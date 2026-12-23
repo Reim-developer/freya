@@ -89,7 +89,7 @@ static void expect_relative_diagnostic(const char *import_line,
     char source[512];
     snprintf(source, sizeof source,
              "%s"
-             "function main() -> void:\n"
+             "private function main() -> void:\n"
              "\tprint(1)\n"
              "end\n",
              import_line);
@@ -122,10 +122,10 @@ void test_regression_086_relative_import_declared_module(void) {
     make_dir("lib/core");
     write_file("build.frey",
                "import \"std/build\" as build\n"
-               "pub function targets(b: build::Builder) -> "
+               "public function targets(b: build::Builder) -> "
                "build::Graph:\n"
                "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
-               "\tb.pub_module(\"core::net\", file: "
+               "\tb.public_module(\"core::net\", file: "
                "\"lib/core/net.frey\")\n"
                "\tb.module(\"core::helper\", file: "
                "\"lib/core/helper.frey\")\n"
@@ -134,17 +134,17 @@ void test_regression_086_relative_import_declared_module(void) {
                "\treturn b.graph([app])\n"
                "end\n");
     write_file("lib/core.frey",
-               "pub function answer() -> int:\n"
+               "public function answer() -> int:\n"
                "\treturn 42\n"
                "end\n");
     write_file("lib/core/net.frey",
-               "pub const NET: int = 7\n");
+               "public const NET: int = 7\n");
     write_file("lib/core/helper.frey",
-               "pub function bonus() -> int:\n"
+               "public function bonus() -> int:\n"
                "\treturn 1\n"
                "end\n");
     write_file("lib/util.frey",
-               "pub function util() -> int:\n"
+               "public function util() -> int:\n"
                "\treturn 3\n"
                "end\n");
 
@@ -168,7 +168,7 @@ void test_regression_086_relative_import_declared_module(void) {
        declaration that would export it. */
     write_file("src/main.frey",
                "import \"../lib/core/helper\" as helper\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(helper::bonus())\n"
                "end\n");
     result = load_entry("src/main.frey");
@@ -179,13 +179,13 @@ void test_regression_086_relative_import_declared_module(void) {
                "write 'import core::helper as helper'"),
         result.diagnostics);
     TEST_ASSERT_NOT_NULL_MESSAGE(
-        strstr(result.diagnostics, "b.pub_module"),
+        strstr(result.diagnostics, "b.public_module"),
         result.diagnostics);
 
     /* The crate-qualified spelling loads. */
     write_file("src/main.frey",
                "import core as core\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(core::answer())\n"
                "end\n");
     result = load_entry("src/main.frey");
@@ -197,7 +197,7 @@ void test_regression_086_relative_import_declared_module(void) {
        declares, not every file in the project. */
     write_file("src/main.frey",
                "import \"../lib/util\" as util\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(util::util())\n"
                "end\n");
     result = load_entry("src/main.frey");

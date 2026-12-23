@@ -9,7 +9,7 @@ exist for exact-width work; see
 [Types](../reference/types.md#numeric-types).
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     var answer: int = 6 * 7
     var ratio: float = 1.0 / 4.0
     var ready: bool = answer > 40 and not false
@@ -39,7 +39,7 @@ and `>>` work on the 64-bit pattern of an `int`.
 Conversions are explicit builtin calls and are range-checked:
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     print(int(2.9))
     print(float(3) / 2.0)
     print(int('a'))
@@ -60,7 +60,7 @@ copies a substring. Byte access is explicit through `byte_len()`,
 `bytes()`, and `byte_at(i)`.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     var greeting: string = "hello"
     print(len(greeting))
     print(greeting[1])
@@ -96,7 +96,7 @@ back to it, so aliases do not observe the mutation. That rule keeps
 mutation visible at the assignment site.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     mutable var words: string[] = ["pear", "apple", "fig"]
     print(words.sort().join(", "))
     words.push("kiwi")
@@ -125,7 +125,7 @@ must be `bool`; there is no truthiness. The conditional expression
 evaluates only the chosen branch.
 
 ```freya run
-function classify(n: int) -> string:
+private function classify(n: int) -> string:
     if n < 0:
         return "negative"
     elif n == 0:
@@ -135,7 +135,7 @@ function classify(n: int) -> string:
     end
 end
 
-function main() -> void:
+private function main() -> void:
     print(classify(-1))
     print(classify(0))
     print(classify(7))
@@ -160,7 +160,7 @@ variable is immutable and its type is annotated. `break` and
 `continue` work as usual.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     for word: string in ["one", "two"]:
         print(word)
     end
@@ -193,10 +193,10 @@ A `const` names a literal value and a `type` declaration names
 another type. Both are declarations, usable anywhere in the module:
 
 ```freya run
-const LIMIT: int = 100
-type Scores = int[]
+private const LIMIT: int = 100
+private type Scores = int[]
 
-function main() -> void:
+private function main() -> void:
     var scores: Scores = [10, 20, 30]
     print(min(LIMIT, scores.sum()))
 end
@@ -213,27 +213,27 @@ conversion, and aliases may chain through other aliases. An
 alias to a struct or class is constructed with `new Alias(...)`,
 which constructs the aliased type. Like other declarations, an
 alias is usable before its declaration in the module, and a
-`pub type` alias is reached from another module through its
+`public type` alias is reached from another module through its
 module alias, as in `lib::Meters`, or brought into scope with
-`use`.
+`private use`.
 
 ```freya run
-type Scores = int[]
-type IntFn = Function(int) -> int
-type Transform = IntFn
+private type Scores = int[]
+private type IntFn = Function(int) -> int
+private type Transform = IntFn
 
-struct Point:
-    x: int
-    y: int
+private struct Point:
+    public x: int
+    public y: int
 end
 
-type Location = Point
+private type Location = Point
 
-function apply(f: Transform, value: int) -> int:
+private function apply(f: Transform, value: int) -> int:
     return f(value)
 end
 
-function main() -> void:
+private function main() -> void:
     var raw: int[] = [10, 20, 30]
     var scores: Scores = raw
     print(scores.sum())
@@ -257,10 +257,10 @@ alias over an element type. An alias also cannot name itself,
 directly or through other aliases or a container:
 
 ```freya compile-error
-type A = B
-type B = A
+private type A = B
+private type B = A
 
-function main() -> void:
+private function main() -> void:
     var x: A = 1
     print(x)
 end

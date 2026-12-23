@@ -38,7 +38,7 @@ An array becomes an `Iterator<T>` through an adapter, for example
 ```freya run
 import "std/iter" as iter
 
-function main() -> void:
+private function main() -> void:
     print(iter::take_while<int>(
         (0..100).map(anonymous function (x: int) -> int => x),
         anonymous function (x: int) -> bool => x < 4).sum())

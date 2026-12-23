@@ -406,7 +406,7 @@ def _unsupported(name, source, needle):
 
 CORPUS = [
     ("scalars", """
-function main() -> void:
+private function main() -> void:
 	print(7 / 2)
 	print(-7 % 2)
 	print(7 div -2)
@@ -423,18 +423,18 @@ function main() -> void:
 end
 """),
     ("overflow-error", """
-function main() -> void:
+private function main() -> void:
 	print(9223372036854775807 + 1)
 end
 """),
     ("division-error", """
-function main() -> void:
+private function main() -> void:
 	var zero: int = 0
 	print(1 / zero)
 end
 """),
     ("strings", r"""
-function main() -> void:
+private function main() -> void:
 	var text: string = "héllo, 世界"
 	print(len(text))
 	print(text[1])
@@ -451,7 +451,7 @@ function main() -> void:
 end
 """),
     ("arrays", """
-function main() -> void:
+private function main() -> void:
 	mutable var xs: int[] = [3, 1, 2]
 	mutable var alias: int[] = xs
 	xs.push(4)
@@ -472,7 +472,7 @@ function main() -> void:
 end
 """),
     ("maps-sets", """
-function main() -> void:
+private function main() -> void:
 	mutable var counts: Map<string, int> = Map<string, int> { "a": 1, "b": 2, "a": 3 }
 	print(counts.get("a").unwrap_or(0))
 	print(counts.insert("b", 5).unwrap_or(0))
@@ -490,18 +490,18 @@ function main() -> void:
 end
 """),
     ("structs-enums-match", """
-struct Point:
-	x: int
-	y: int
+private struct Point:
+	public x: int
+	public y: int
 end
 
-enum Shape:
+private enum Shape:
 	Circle(int)
 	Rect(Point)
 	Unit
 end
 
-function area(shape: Shape) -> int:
+private function area(shape: Shape) -> int:
 	match shape:
 		Circle(r):
 			return r * r * 3
@@ -518,7 +518,7 @@ function area(shape: Shape) -> int:
 	end
 end
 
-function main() -> void:
+private function main() -> void:
 	print(area(Shape::Circle(2)))
 	print(area(Shape::Rect(Point { x: 3, y: 9 })))
 	print(area(Shape::Unit))
@@ -538,36 +538,36 @@ function main() -> void:
 end
 """),
     ("traits-dyn", """
-trait Show:
-	function show(self: Self) -> string
+private trait Show:
+	public function show(self: Self) -> string
 end
 
-trait Named: Show:
-	function name(self: Self) -> string
+private trait Named: Show:
+	public function name(self: Self) -> string
 end
 
-struct Item:
-	label: string
-	count: int
+private struct Item:
+	public label: string
+	public count: int
 end
 
 impl Show for Item:
-	function show(self: Item) -> string:
+	public function show(self: Item) -> string:
 		return "{self.label} x{self.count}"
 	end
 end
 
 impl Named for Item:
-	function name(self: Item) -> string:
+	public function name(self: Item) -> string:
 		return self.label
 	end
 end
 
-function describe(value: dyn Named) -> string:
+private function describe(value: dyn Named) -> string:
 	return "{value.name()}: {value.show()}"
 end
 
-function main() -> void:
+private function main() -> void:
 	var item: Item = Item { label: "bolt", count: 4 }
 	print(describe(item))
 	mutable var items: (dyn Show)[] = [item]
@@ -575,24 +575,24 @@ function main() -> void:
 end
 """),
     ("classes", """
-class Counter:
-	n: int
-	pub init(start: int):
+private class Counter:
+	private n: int
+	public constructor(start: int):
 		self.n = start
 	end
-	pub function bump(mutable var self: Self, by: int) -> int:
+	public function bump(mutable var self: Self, by: int) -> int:
 		self.n = self.n + by
 		return self.n
 	end
-	pub property value: int:
+	public property value: int:
 		return self.n
 	end
-	pub property value set(next: int):
+	public property value set(next: int):
 		self.n = next
 	end
 end
 
-function main() -> void:
+private function main() -> void:
 	mutable var counter: Counter = new Counter(10)
 	print(counter.bump(5))
 	counter.value = 100
@@ -604,15 +604,15 @@ function main() -> void:
 end
 """),
     ("closures-generics", """
-function identity<T>(value: T) -> T:
+private function identity<T>(value: T) -> T:
 	return value
 end
 
-struct Box<T>:
-	value: T
+private struct Box<T>:
+	public value: T
 end
 
-function main() -> void:
+private function main() -> void:
 	print(identity<int>(42))
 	print(identity<string>("freya"))
 	var boxed: Box<Box<int>> = Box<Box<int>> { value: Box<int> { value: 7 } }
@@ -632,12 +632,12 @@ function main() -> void:
 end
 """),
     ("option-result-try", """
-function parse(text: string) -> Result<int, string>:
+private function parse(text: string) -> Result<int, string>:
 	var value: int = text.parse_int()?
 	return Ok(value * 2)
 end
 
-function main() -> void:
+private function main() -> void:
 	print(parse("21").unwrap_or(-1))
 	print(parse("nope").is_err())
 	var maybe: Option<int> = Some(3)
@@ -647,13 +647,13 @@ function main() -> void:
 end
 """),
     ("generators-iterators", """
-generator function squares(limit: int) -> Iterator<int>:
+private generator function squares(limit: int) -> Iterator<int>:
 	for i: int in 0..limit:
 		yield i * i
 	end
 end
 
-function main() -> void:
+private function main() -> void:
 	print(squares(5).sum())
 	print([1, 2, 3, 4].map(anonymous function (n: int) -> int => n * 2)
 		.filter(anonymous function (n: int) -> bool => n > 4).sum())
@@ -664,17 +664,17 @@ function main() -> void:
 end
 """),
     ("defer-using", """
-struct Guard:
-	name: string
+private struct Guard:
+	public name: string
 end
 
 impl Guard:
-	function close(mutable var self: Guard) -> void:
+	public function close(mutable var self: Guard) -> void:
 		print("close {self.name}")
 	end
 end
 
-function work() -> int:
+private function work() -> int:
 	defer anonymous function () -> void:
 		print("deferred")
 	end
@@ -684,18 +684,18 @@ function work() -> int:
 	end
 end
 
-function main() -> void:
+private function main() -> void:
 	print(work())
 end
 """),
     ("generator-drop-defer", """
-generator function inner() -> Iterator<int>:
+private generator function inner() -> Iterator<int>:
 	defer print("inner cleanup")
 	yield 1
 	yield 2
 end
 
-generator function outer() -> Iterator<int>:
+private generator function outer() -> Iterator<int>:
 	defer print("outer cleanup")
 	var it: Iterator<int> = inner()
 	print(it.take(1).sum())
@@ -703,7 +703,7 @@ generator function outer() -> Iterator<int>:
 	yield 20
 end
 
-function main() -> void:
+private function main() -> void:
 	print(outer().take(1).sum())
 	mutable var it: Iterator<int> = inner()
 	print(it.take(1).sum())
@@ -712,13 +712,13 @@ function main() -> void:
 end
 """),
     ("statement-temporary-scope", """
-generator function g() -> Iterator<int>:
+private generator function g() -> Iterator<int>:
 	defer print("cleanup")
 	yield 1
 	yield 2
 end
 
-function main() -> void:
+private function main() -> void:
 	mutable var it: Iterator<int> = [0].map(anonymous function (x: int) -> int => x)
 	it = g()
 	print(it.take(1).sum())
@@ -731,48 +731,48 @@ function main() -> void:
 end
 """),
     ("generator-drop-error", """
-generator function g() -> Iterator<int>:
+private generator function g() -> Iterator<int>:
 	defer print([1][9])
 	defer print("second")
 	yield 1
 	yield 2
 end
 
-function main() -> void:
+private function main() -> void:
 	print(g().take(1).sum())
 	print("after")
 end
 """),
     ("generator-drop-exit", """
-generator function g() -> Iterator<int>:
+private generator function g() -> Iterator<int>:
 	defer exit(7)
 	yield 1
 	yield 2
 end
 
-function main() -> void:
+private function main() -> void:
 	print(g().take(1).sum())
 	print("after")
 end
 """),
     ("defer-unwind-suppression", """
-function main() -> void:
+private function main() -> void:
 	defer print([1][9])
 	defer exit(7)
 	print([1][8])
 end
 """),
     ("recursion-limit", """
-function dive(n: int) -> int:
+private function dive(n: int) -> int:
 	return dive(n + 1)
 end
 
-function main() -> void:
+private function main() -> void:
 	print(dive(0))
 end
 """),
     ("asserts", """
-function main() -> void:
+private function main() -> void:
 	assert_eq([1, 2], [1, 2])
 	assert_ne("a", "b")
 	assert_true(1 < 2, "math")
@@ -780,14 +780,14 @@ function main() -> void:
 end
 """),
     ("assert-failure", """
-function main() -> void:
+private function main() -> void:
 	assert_eq(4, 5, "math")
 end
 """),
     ("json", r"""
 import "std/json" as json
 
-function main() -> void:
+private function main() -> void:
 	var parsed: Result<JsonValue, string> =
 		json::parse("{{\"a\": [1, 2.5, null], \"a\": 3}")
 	match parsed:
@@ -812,56 +812,56 @@ end
     ("async", """
 import "std/async" as async
 
-async function compute(n: int) -> Future<int>:
+private async function compute(n: int) -> Future<int>:
 	await async::sleep(1)
 	return n * 2
 end
 
-async function run() -> Future<int>:
+private async function run() -> Future<int>:
 	var task: Task<int> = spawn(compute(20))
 	var other: int = await compute(1)
 	return await task + other
 end
 
-function main() -> void:
+private function main() -> void:
 	print(block_on(run()))
 end
 """),
     ("async-cancel", """
 import "std/async" as async
 
-async function slow() -> Future<int>:
+private async function slow() -> Future<int>:
 	await async::sleep(10000)
 	return 1
 end
 
-async function run() -> Future<string>:
+private async function run() -> Future<string>:
 	var task: Task<int> = spawn(slow())
 	print(task.cancel())
 	await async::yield_now()
 	return "cancelled"
 end
 
-function main() -> void:
+private function main() -> void:
 	print(block_on(run()))
 end
 """),
     ("async-pending-drop", """
 import "std/async" as async
 
-async function work() -> Future<void>:
+private async function work() -> Future<void>:
 	defer print("task cleanup")
 	await async::sleep(1000)
 	print("work done")
 end
 
-async function run() -> Future<void>:
+private async function run() -> Future<void>:
 	var task: Task<void> = spawn(work())
 	await async::yield_now()
 	print("main done")
 end
 
-function main() -> void:
+private function main() -> void:
 	block_on(run())
 	print("after")
 end
@@ -869,23 +869,23 @@ end
     ("async-pending-drop-error", """
 import "std/async" as async
 
-async function work() -> Future<void>:
+private async function work() -> Future<void>:
 	defer print([1][9])
 	await async::sleep(1000)
 end
 
-async function run() -> Future<void>:
+private async function run() -> Future<void>:
 	var task: Task<void> = spawn(work())
 	await async::yield_now()
 end
 
-function main() -> void:
+private function main() -> void:
 	block_on(run())
 	print("after")
 end
 """),
     ("threads-channels", """
-function main() -> void:
+private function main() -> void:
 	var channel: Channel<int> = new Channel<int>(2)
 	var handle: JoinHandle<int> = thread_spawn(anonymous function [capture channel] () -> int:
 		channel.send(40)
@@ -916,7 +916,7 @@ function main() -> void:
 end
 """),
     ("stored-closure-channel", """
-function main() -> void:
+private function main() -> void:
 	mutable var count: int = 0
 	var inc: Function() -> int = anonymous function [capture count] () -> int:
 		count = count + 1
@@ -940,11 +940,11 @@ function main() -> void:
 end
 """),
     ("stored-closure-boundaries", """
-struct Box:
-	f: Function() -> int
-	n: int
+private struct Box:
+	public f: Function() -> int
+	public n: int
 end
-function main() -> void:
+private function main() -> void:
 	mutable var count: int = 10
 	mutable var fact: Function(int) -> int = anonymous function [capture count, fact] (n: int) -> int:
 		count = count + 1
@@ -997,15 +997,15 @@ end
 unsafe extern function labs(x: int) -> int from "c" symbol "labs"
 unsafe extern function c_strlen(s: string) -> u64 from "c" symbol "strlen"
 
-function main() -> void:
+private function main() -> void:
 	print(unsafe labs(-42))
 	print(unsafe c_strlen("freya"))
 end
 """),
     ("host-unregistered", """
-host function host_add(x: int, y: int) -> int
+private host function host_add(x: int, y: int) -> int
 
-function main() -> void:
+private function main() -> void:
 \tprint("before")
 \tprint(host_add(20, 22))
 end
@@ -1014,20 +1014,20 @@ end
 import "std/ffi" as ffi
 unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
-function fill(p: ptr) -> void:
+private function fill(p: ptr) -> void:
 	mutable var values: int[] = [3, 1, 2]
 	for i: int in 0..3:
 		unsafe ffi::write_int(unsafe ffi::ptr_add(p, i * 8), values[i])
 	end
 end
 
-function show(p: ptr) -> void:
+private function show(p: ptr) -> void:
 	for i: int in 0..3:
 		print(unsafe ffi::read_int(unsafe ffi::ptr_add(p, i * 8)))
 	end
 end
 
-function main() -> void:
+private function main() -> void:
 	var p: ptr = unsafe ffi::alloc(24)
 	fill(p)
 	unsafe c_qsort(p, u64(3), u64(8), anonymous function (a: ptr, b: ptr) -> int:
@@ -1066,14 +1066,14 @@ end
 """),
     ("ffi-structs-variadic", r"""
 import "std/ffi" as ffi
-repr(c) struct DivResult:
-	quot: i32
-	rem: i32
+private repr(c) struct DivResult:
+	public quot: i32
+	public rem: i32
 end
 unsafe extern function c_div(numer: i32, denom: i32) -> DivResult from "c" symbol "div"
 unsafe extern function sprintf(buf: ptr, fmt: string, ...) -> i32 from "c" symbol "sprintf"
 
-function main() -> void:
+private function main() -> void:
 	var d: DivResult = unsafe c_div(i32(17), i32(5))
 	print(d.quot)
 	print(d.rem)
@@ -1087,7 +1087,7 @@ end
 import "std/ffi" as ffi
 unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
-function main() -> void:
+private function main() -> void:
 	var p: ptr = unsafe ffi::alloc(16)
 	defer unsafe ffi::free(p)
 	unsafe ffi::write_int(p, 2)
@@ -1103,7 +1103,7 @@ end
 import "std/ffi" as ffi
 unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
-function main() -> void:
+private function main() -> void:
 	var p: ptr = unsafe ffi::alloc(16)
 	defer unsafe ffi::free(p)
 	unsafe ffi::write_int(p, 2)
@@ -1118,14 +1118,14 @@ end
     ("ffi-nul-string", r"""
 unsafe extern function c_strlen(s: string) -> u64 from "c" symbol "strlen"
 
-function main() -> void:
+private function main() -> void:
 	print(unsafe c_strlen("a\u{0}b"))
 end
 """),
     ("ffi-missing-symbol", """
 unsafe extern function nope(x: int) -> int from "c" symbol "freya_no_such_symbol_xyz"
 
-function main() -> void:
+private function main() -> void:
 	print(unsafe nope(1))
 end
 """),
@@ -1133,12 +1133,12 @@ end
 import "std/reflect" as reflect
 import "std/json" as json
 
-struct Config:
-	host: string
-	port: int
+private struct Config:
+	public host: string
+	public port: int
 end
 
-function main() -> void:
+private function main() -> void:
 	var config: Config = Config { host: "localhost", port: 8080 }
 	print(reflect::type_name<Config>(config))
 	match reflect::to_json<Config>(config):
@@ -1163,40 +1163,40 @@ end
 import "std/reflect" as reflect
 import "std/json" as json
 
-pub annotation Route(target = [type, method, field], retention = runtime, repeatable = true):
+public annotation Route(target = [type, method, field], retention = runtime, repeatable = true):
 	path: string
 	priority: int = 7
 end
 
-pub annotation Internal(target = type, retention = source, repeatable = false):
+public annotation Internal(target = type, retention = source, repeatable = false):
 end
 
 @must_use
 @inline
-function greet(name: string) -> string:
+private function greet(name: string) -> string:
 	return "hello, " + name
 end
 
 @noinline
-function health() -> int:
+private function health() -> int:
 	return 200
 end
 
 @annotations[Route(path = "/api"), Internal]
-class Server:
+private class Server:
 	@Route(path = "/port")
-	pub port: int
-	pub init(port: int):
+	public port: int
+	public constructor(port: int):
 		self.port = port
 	end
 	@Route(path = "/health", priority = 1)
 	@Route(path = "/ready")
-	pub function status(self: Self) -> int:
+	public function status(self: Self) -> int:
 		return health()
 	end
 end
 
-function main() -> void:
+private function main() -> void:
 	print(greet("freya"))
 	var server: Server = new Server(8080)
 	print(server.status())
@@ -1222,13 +1222,13 @@ end
     ("exit-code", """
 import "std/env" as env
 
-function main() -> int:
+private function main() -> int:
 	print("before")
 	return 7
 end
 """),
     ("args-env", """
-function main() -> void:
+private function main() -> void:
 	print(args().join(","))
 	print(env("FREYA_DIFF_MODE").unwrap_or("unset"))
 end
@@ -1236,7 +1236,7 @@ end
     ("stdin", """
 import "std/io" as io
 
-function main() -> void:
+private function main() -> void:
 	match io::read_line():
 		Some(line):
 			print("got {line}")
@@ -1250,7 +1250,7 @@ end
     ("random-seeded", """
 import "std/random" as random
 
-function main() -> void:
+private function main() -> void:
 	random::seed(42)
 	print(random::int(1, 100))
 	print(random::int(1, 100))
@@ -1261,7 +1261,7 @@ import "std/strings" as strings
 import "std/math" as math
 import "std/collections" as collections
 
-function main() -> void:
+private function main() -> void:
 	print(strings::pad_left("42", 5, "0"))
 	print(math::gcd(48, 36))
 	mutable var heap: collections::Heap<int> = collections::heap_new<int>()
@@ -1291,7 +1291,7 @@ differential("import-chain", """
 import "sub/y" as y
 import "x" as x
 
-function main() -> void:
+private function main() -> void:
 	print(y::run())
 	print(x::magnitude(-7))
 	print(x::label(x::Point { x: 3, y: 4 }))
@@ -1300,32 +1300,32 @@ end
     "x.frey": """
 import "std/strings" as strings
 
-pub struct Point:
-	x: int
-	y: int
+public struct Point:
+	public x: int
+	public y: int
 end
 
 unsafe extern function c_labs(value: int) -> int from "c" symbol "labs"
 
-pub generator function values() -> Iterator<int>:
+public generator function values() -> Iterator<int>:
 	defer print("x cleanup")
 	yield 3
 	yield 4
 end
 
-pub function label(point: Point) -> string:
+public function label(point: Point) -> string:
 	return "{point.x}-{point.y},{strings::pad_left(
 		"4", 1, "0")}"
 end
 
-pub function magnitude(value: int) -> int:
+public function magnitude(value: int) -> int:
 	return unsafe c_labs(value)
 end
 """,
     "sub/y.frey": """
 import "../x" as x
 
-pub function run() -> int:
+public function run() -> int:
 	print(x::label(x::Point { x: 0, y: 3 }))
 	print(x::values().take(1).sum())
 	return 10
@@ -1334,7 +1334,7 @@ end
 })
 
 # Declared host functions through the CLI, on the shipped
-# example: the entry file imports a pub host declaration,
+# example: the entry file imports a public host declaration,
 # freya build --target cpp generates its wrapper and
 # registration slot from the declaration alone, and the
 # example host translation unit registering the declared
@@ -1393,9 +1393,9 @@ if SHARD_INDEX == 0:
 
 
 unsupported("host-tree-type", """
-host function host_wait(ch: Channel<int>) -> int
+private host function host_wait(ch: Channel<int>) -> int
 
-function main() -> void:
+private function main() -> void:
 \tvar ch: Channel<int> = new Channel<int>(1)
 \tprint(host_wait(ch))
 end
@@ -1428,7 +1428,7 @@ TEST_SERVER_KEY = '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC
 
 
 differential("select-sync", """
-function main() -> void:
+private function main() -> void:
 \tvar a: Channel<int> = new Channel<int>(1)
 \tvar b: Channel<int> = new Channel<int>(1)
 \ta.send(10)
@@ -1467,7 +1467,7 @@ end
 
 differential("select-rendezvous", """
 import "std/time" as time
-function main() -> void:
+private function main() -> void:
 \tvar ch: Channel<int> = new Channel<int>(0)
 \tvar handle: JoinHandle<int> = thread_spawn(anonymous function [capture ch] () -> int:
 \t\tmutable var got: int = -1
@@ -1496,11 +1496,11 @@ end
 
 differential("select-async", """
 import "std/async" as async
-async function sender(ch: Channel<int>) -> Future<bool>:
+private async function sender(ch: Channel<int>) -> Future<bool>:
 \tawait async::sleep(20)
 \treturn await async::send<int>(ch, 33)
 end
-async function run() -> Future<int>:
+private async function run() -> Future<int>:
 \tvar ch: Channel<int> = new Channel<int>(0)
 \tvar task: Task<bool> = spawn(sender(ch))
 \tmutable var got: int = -1
@@ -1518,7 +1518,7 @@ async function run() -> Future<int>:
 \tend
 \treturn -3
 end
-async function blocked(ch: Channel<int>) -> Future<int>:
+private async function blocked(ch: Channel<int>) -> Future<int>:
 \tselect:
 \t\tcase ok = ch.send(99):
 \t\t\tif ok:
@@ -1529,7 +1529,7 @@ async function blocked(ch: Channel<int>) -> Future<int>:
 \tend
 \treturn -1
 end
-async function cancel_run() -> Future<int>:
+private async function cancel_run() -> Future<int>:
 \tvar ch: Channel<int> = new Channel<int>(0)
 \tvar task: Task<int> = spawn(blocked(ch))
 \tawait async::sleep(20)
@@ -1545,14 +1545,14 @@ async function cancel_run() -> Future<int>:
 \tend
 \treturn -2
 end
-function main() -> void:
+private function main() -> void:
 \tprint(block_on(run()))
 \tprint(block_on(cancel_run()))
 end
 """)
 
 differential("simd-patterns", r'''
-function main() -> void:
+private function main() -> void:
 	mutable var xs: int[] = []
 	mutable var ys: float[] = []
 	for i: int in 0..1000:
@@ -1573,7 +1573,7 @@ end
 differential("crypto-hashes", r'''
 import "std/crypto" as crypto
 
-function main() -> void:
+private function main() -> void:
 	print(crypto::sha256("abc"))
 	print(crypto::sha256(""))
 	print(crypto::sha256("héllo, 世界"))
@@ -1590,7 +1590,7 @@ end
 differential("crypto-random-only", """
 import "std/crypto" as crypto
 
-function main() -> void:
+private function main() -> void:
 	print(len(crypto::random_bytes(8)))
 end
 """)
@@ -1598,7 +1598,7 @@ end
 differential("https-validation", """
 import "std/https" as https
 
-function err_text(result: Result<string, string>) -> string:
+private function err_text(result: Result<string, string>) -> string:
 	match result:
 		Ok(value):
 			return "ok:" + value
@@ -1609,7 +1609,7 @@ function err_text(result: Result<string, string>) -> string:
 	end
 end
 
-function main() -> void:
+private function main() -> void:
 	print(err_text(https::get("http://127.0.0.1/")))
 	print(https::get("HTTPS://127.0.0.1:1/").is_err())
 	print(err_text(https::get_any_scheme("ftp://127.0.0.1/")))
@@ -1625,7 +1625,7 @@ end
 differential("https-embedded-nul", r'''
 import "std/https" as https
 
-function err_text(result: Result<string, string>) -> string:
+private function err_text(result: Result<string, string>) -> string:
 	match result:
 		Ok(value):
 			return "ok:" + value
@@ -1636,7 +1636,7 @@ function err_text(result: Result<string, string>) -> string:
 	end
 end
 
-async function probe() -> Future<void>:
+private async function probe() -> Future<void>:
 	var upper: Result<string, string> =
 		await https::get_async("HTTPS://127.0.0.1:1/")
 	print(err_text(upper))
@@ -1645,7 +1645,7 @@ async function probe() -> Future<void>:
 	print(nul.is_err())
 end
 
-function main() -> void:
+private function main() -> void:
 	print(err_text(https::get("https://127.0.0.1:1/\0x")))
 	print(err_text(https::get_ca("https://127.0.0.1:1/",
 		"ca\0pem")))
@@ -1658,7 +1658,7 @@ end
 differential("tcp-errors", r'''
 import "std/tcp" as tcp
 
-function main() -> void:
+private function main() -> void:
 	print(tcp::TcpStream::connect("127.0.0.1", 0).is_err())
 	print(tcp::TcpStream::connect("127.0.0.1", 70000).is_err())
 	print(tcp::TcpStream::connect("bad\0host", 80).is_err())
@@ -1696,7 +1696,7 @@ TCP_PORT = start_tcp_echo()
 differential("tcp-echo", """
 import "std/tcp" as tcp
 
-function main() -> void:
+private function main() -> void:
 	var port: int = args()[0].parse_int().expect("port")
 	mutable var stream: tcp::TcpStream =
 		tcp::TcpStream::connect("127.0.0.1", port).expect("value")
@@ -1743,7 +1743,7 @@ def tcp_client_once():
 differential("tcp-listener", """
 import "std/tcp" as tcp
 
-function main() -> void:
+private function main() -> void:
 	var port: int = args()[0].parse_int().expect("port")
 	mutable var listener: tcp::TcpListener = tcp::TcpListener::bind(port)
 		.expect("value")
@@ -1850,7 +1850,7 @@ HTTPS_PORT = start_http(tls=True)
 differential("http-local", """
 import "std/https" as https
 
-async function probe(base: string) -> Future<void>:
+private async function probe(base: string) -> Future<void>:
 	var async_body: Result<string, string> = await https::request_async("GET", base + "/hello", [])
 	print(async_body.expect("value"))
 	var async_full: Result<https::HttpResponse, string> =
@@ -1859,7 +1859,7 @@ async function probe(base: string) -> Future<void>:
 	print(async_full.expect("value").status)
 end
 
-function main() -> void:
+private function main() -> void:
 	var base: string = "http://127.0.0.1:" + args()[0]
 	print(https::get_any_scheme(base + "/hello").expect("value"))
 	print(https::get_any_scheme(base + "/missing").expect("value"))
@@ -1886,13 +1886,13 @@ end
 differential("https-local", """
 import "std/https" as https
 
-async function probe(base: string, ca: string) -> Future<void>:
+private async function probe(base: string, ca: string) -> Future<void>:
 	var body: Result<string, string> =
 		await https::get_ca_async(base + "/hello", ca)
 	print(body.expect("value"))
 end
 
-function main() -> void:
+private function main() -> void:
 	var base: string = "https://localhost:" + args()[0]
 	var ca: string = args()[1]
 	var other: string = args()[2]
@@ -1922,7 +1922,7 @@ end
 differential("async-http-many", """
 import "std/https" as https
 
-async function fetch(base: string) -> Future<int>:
+private async function fetch(base: string) -> Future<int>:
 	var body: Result<string, string> = await https::request_async("GET", base + "/slow", [])
 	match body:
 		Ok(text):
@@ -1938,7 +1938,7 @@ async function fetch(base: string) -> Future<int>:
 	end
 end
 
-async function run(base: string) -> Future<int>:
+private async function run(base: string) -> Future<int>:
 	mutable var tasks: Task<int>[] = []
 	mutable var i: int = 0
 	while i < 64:
@@ -1952,7 +1952,7 @@ async function run(base: string) -> Future<int>:
 	return total
 end
 
-function main() -> void:
+private function main() -> void:
 	print(block_on(run("http://127.0.0.1:" + args()[0])))
 end
 """, args=(str(HTTP_PORT),), link_support=True)
@@ -1961,12 +1961,12 @@ differential("async-http-cancel", """
 import "std/async" as async
 import "std/https" as https
 
-async function fetch(base: string) -> Future<int>:
+private async function fetch(base: string) -> Future<int>:
 	var body: Result<string, string> = await https::request_async("GET", base + "/slow", [])
 	return len(body.expect("value"))
 end
 
-async function run(base: string) -> Future<int>:
+private async function run(base: string) -> Future<int>:
 	mutable var tasks: Task<int>[] = []
 	mutable var i: int = 0
 	while i < 12:
@@ -1996,7 +1996,7 @@ async function run(base: string) -> Future<int>:
 	return total
 end
 
-function main() -> void:
+private function main() -> void:
 	print(block_on(run("http://127.0.0.1:" + args()[0])))
 end
 """, args=(str(HTTP_PORT),), link_support=True)
@@ -2004,14 +2004,14 @@ end
 differential("async-http-timeout", """
 import "std/https" as https
 
-async function run(base: string) -> Future<void>:
+private async function run(base: string) -> Future<void>:
 	var body: Result<string, string> = await https::request_async("GET", base + "/slow", [], total_timeout_ms: 50)
 	print(body.is_err())
 	var ok: Result<string, string> = await https::request_async("GET", base + "/hello", [], total_timeout_ms: 5000)
 	print(ok.expect("value"))
 end
 
-function main() -> void:
+private function main() -> void:
 	block_on(run("http://127.0.0.1:" + args()[0]))
 end
 """, args=(str(HTTP_PORT),), link_support=True)
@@ -2020,19 +2020,19 @@ differential("async-timer-http-race", """
 import "std/async" as async
 import "std/https" as https
 
-async function fetch(base: string) -> Future<string>:
+private async function fetch(base: string) -> Future<string>:
 	var body: Result<string, string> = await https::request_async("GET", base + "/slow", [])
 	return body.expect("value")
 end
 
-async function run(base: string) -> Future<void>:
+private async function run(base: string) -> Future<void>:
 	var task: Task<string> = spawn(fetch(base))
 	await async::sleep(10)
 	print("slept")
 	print(await task)
 end
 
-function main() -> void:
+private function main() -> void:
 	block_on(run("http://127.0.0.1:" + args()[0]))
 end
 """, args=(str(HTTP_PORT),), link_support=True)
@@ -2040,17 +2040,17 @@ end
 differential("async-shutdown-pending", """
 import "std/https" as https
 
-async function fetch(base: string) -> Future<void>:
+private async function fetch(base: string) -> Future<void>:
 	var body: Result<string, string> = await https::request_async("GET", base + "/slow", [])
 	print(body.expect("value"))
 end
 
-async function run(base: string) -> Future<void>:
+private async function run(base: string) -> Future<void>:
 	var task: Task<void> = spawn(fetch(base))
 	print("returning")
 end
 
-function main() -> void:
+private function main() -> void:
 	block_on(run("http://127.0.0.1:" + args()[0]))
 	print("done")
 end
@@ -2249,22 +2249,22 @@ project_differential("project-multi-module", {
 import "mathx" as mathx
 import "textx" as textx
 
-function main() -> void:
+private function main() -> void:
 	print(textx::label(mathx::square(9)))
 end
 """,
     "mathx.frey": """
-pub function square(x: int) -> int:
+public function square(x: int) -> int:
 	return x * x
 end
 """,
     "textx.frey": """
-pub function label(value: int) -> string:
+public function label(value: int) -> string:
 	return "value={value}"
 end
 """,
 }, "main.frey", edit=("mathx.frey", """
-pub function square(x: int) -> int:
+public function square(x: int) -> int:
 	return x * x + 1
 end
 """, "_mathx.cpp"))
@@ -2274,13 +2274,13 @@ project_differential("project-support-async", {
 import "std/crypto" as crypto
 import "helper" as helper
 
-function main() -> void:
+private function main() -> void:
 	print(crypto::sha256("abc"))
 	print(helper::answer())
 end
 """,
     "helper.frey": """
-pub function answer() -> int:
+public function answer() -> int:
 	return 42
 end
 """,
@@ -2295,7 +2295,7 @@ def _bazel_render_check():
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         (work / "program.frey").write_text(
-            "function main() -> void:\n\tprint(1)\nend\n",
+            "private function main() -> void:\n\tprint(1)\nend\n",
             encoding="utf-8")
         project = work / "project"
         build = subprocess.run(
@@ -2344,12 +2344,12 @@ bazel_render_check()
 # ----------------------------------------------------------------
 
 differential("cycle-two-node", """
-struct Node:
-	items: Node[]
-	value: int
+private struct Node:
+	public items: Node[]
+	public value: int
 end
 
-function main() -> void:
+private function main() -> void:
 	mutable var total: int = 0
 	mutable var i: int = 0
 	while i < 20000:
@@ -2364,13 +2364,13 @@ end
 """)
 
 differential("cycle-map-set", """
-struct Box:
-	held: Map<string, Box>
-	tags: Set<string>
-	value: int
+private struct Box:
+	public held: Map<string, Box>
+	public tags: Set<string>
+	public value: int
 end
 
-function main() -> void:
+private function main() -> void:
 	mutable var total: int = 0
 	mutable var i: int = 0
 	while i < 5000:
@@ -2389,7 +2389,7 @@ end
 """)
 
 differential("cycle-closure-cell", """
-function main() -> void:
+private function main() -> void:
 	mutable var total: int = 0
 	mutable var i: int = 0
 	while i < 5000:
@@ -2407,27 +2407,27 @@ end
 """)
 
 differential("cycle-enum-dyn", """
-enum Tree:
+private enum Tree:
 	Leaf(int)
 	Branch(Tree[])
 end
 
-trait Named:
-	function name(self: Self) -> string
+private trait Named:
+	public function name(self: Self) -> string
 end
 
-struct Holder:
-	held: dyn Named[]
-	value: int
+private struct Holder:
+	public held: dyn Named[]
+	public value: int
 end
 
 impl Named for Holder:
-	function name(self: Holder) -> string:
+	public function name(self: Holder) -> string:
 		return "holder"
 	end
 end
 
-function main() -> void:
+private function main() -> void:
 	mutable var total: int = 0
 	mutable var i: int = 0
 	while i < 5000:
@@ -2459,12 +2459,12 @@ if (platform.system() == "Linux" and KIND == "posix"
         work = Path(directory)
         program = work / "program.frey"
         program.write_text("""
-struct Node:
-	items: Node[]
-	value: int
+private struct Node:
+	public items: Node[]
+	public value: int
 end
 
-function main() -> void:
+private function main() -> void:
 	mutable var i: int = 0
 	while i < 20000:
 		mutable var a: Node[] = [Node { items: [], value: i }]

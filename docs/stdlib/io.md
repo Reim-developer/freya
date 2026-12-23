@@ -15,7 +15,7 @@ import "std/io" as io
 ```freya check
 import "std/io" as io
 
-function main() -> void:
+private function main() -> void:
     match io::read_line():
         Some(line):
             print(line)

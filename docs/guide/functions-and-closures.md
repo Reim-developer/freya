@@ -7,14 +7,14 @@ function must return a value on every path; a `void` function uses
 bare `return` or falls off the end. Recursion is ordinary:
 
 ```freya run
-function fib(n: int) -> int:
+private function fib(n: int) -> int:
     if n < 2:
         return n
     end
     return fib(n - 1) + fib(n - 2)
 end
 
-function main() -> void:
+private function main() -> void:
     print(fib(20))
 end
 // output:
@@ -31,11 +31,11 @@ arguments by name, and the last parameter may be variadic,
 collecting the trailing arguments into an array:
 
 ```freya run
-function greet(name: string = "world", punct: string = "!") -> string:
+private function greet(name: string = "world", punct: string = "!") -> string:
     return "hello, " + name + punct
 end
 
-function sum(values: int...) -> int:
+private function sum(values: int...) -> int:
     mutable var total: int = 0
     for v: int in values:
         total += v
@@ -43,7 +43,7 @@ function sum(values: int...) -> int:
     return total
 end
 
-function main() -> void:
+private function main() -> void:
     print(greet())
     print(greet(punct: "?"))
     print(greet(punct: ".", name: "tuple"))
@@ -65,12 +65,12 @@ parameter is immutable. Assigning to it never
 affects the caller:
 
 ```freya run
-function bump(mutable var n: int) -> int:
+private function bump(mutable var n: int) -> int:
     n += 1
     return n
 end
 
-function main() -> void:
+private function main() -> void:
     var start: int = 41
     print(bump(start))
     print(start)
@@ -92,15 +92,15 @@ appear anywhere a value may: inline, as an argument, as a
 return value, in an array, a struct field, or a match arm.
 
 ```freya run
-function double(n: int) -> int:
+private function double(n: int) -> int:
     return n * 2
 end
 
-function apply(f: Function(int) -> int, value: int) -> int:
+private function apply(f: Function(int) -> int, value: int) -> int:
     return f(value)
 end
 
-function main() -> void:
+private function main() -> void:
     var f: Function(int) -> int = double
     print(apply(f, 21))
     print(apply(anonymous function (x: int) -> int => x * x, 6))
@@ -126,13 +126,13 @@ function type with an alias keeps signatures short; the alias
 and the spelled-out type are the same type:
 
 ```freya run
-type IntFn = Function(int) -> int
+private type IntFn = Function(int) -> int
 
-function apply(f: IntFn, value: int) -> int:
+private function apply(f: IntFn, value: int) -> int:
     return f(value)
 end
 
-function main() -> void:
+private function main() -> void:
     var total: int = 40
     var add_total: IntFn =
         anonymous function [capture total] (x: int) -> int => x + total
@@ -182,7 +182,7 @@ capturing the same `mutable var`, and assignment outside is
 visible inside.
 
 ```freya run
-function make_counter(start: int) -> Function() -> int:
+private function make_counter(start: int) -> Function() -> int:
     mutable var count: int = start
     return anonymous function [capture count] () -> int:
         count += 1
@@ -190,7 +190,7 @@ function make_counter(start: int) -> Function() -> int:
     end
 end
 
-function main() -> void:
+private function main() -> void:
     var counter: Function() -> int = make_counter(40)
     print(counter())
     print(counter())
@@ -216,7 +216,7 @@ written through a `mutable var`, whose cell exists before the closure is
 created, and names itself in its own capture list:
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     mutable var fact: Function(int) -> int = anonymous function [capture fact] (n: int) -> int =>
         n <= 1 ? 1 : n * fact(n - 1)
     print(fact(5))
@@ -239,7 +239,7 @@ language server shows an inlay hint naming what it captured,
 so the list stays visible while reading.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     var total: int = 40
     mutable var count: int = 1
     var add: Function(int) -> int =
@@ -255,7 +255,7 @@ Using an outer binding without declaring it is an error, not
 a silent capture:
 
 ```freya compile-error
-function main() -> void:
+private function main() -> void:
     var total: int = 40
     var add: Function(int) -> int =
         anonymous function (x: int) -> int => x + total

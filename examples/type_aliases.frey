@@ -1,22 +1,22 @@
 // Type aliases name another type without creating a new one:
 // an alias and its target are interchangeable, aliases may
 // chain, and an alias may name a Function type or a struct.
-type Scores = int[]
-type IntFn = Function(int) -> int
-type Transform = IntFn
+private type Scores = int[]
+private type IntFn = Function(int) -> int
+private type Transform = IntFn
 
-struct Point:
-	x: int
-	y: int
+private struct Point:
+	public x: int
+	public y: int
 end
 
-type Location = Point
+private type Location = Point
 
-function apply(f: Transform, value: int) -> int:
+private function apply(f: Transform, value: int) -> int:
 	return f(value)
 end
 
-function main() -> void:
+private function main() -> void:
 	var scores: Scores = [10, 20, 30]
 	var raw: int[] = scores
 	var again: Scores = raw

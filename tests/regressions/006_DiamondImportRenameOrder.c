@@ -50,7 +50,7 @@ void test_regression_006_diamond_import_rename_order(void) {
     snprintf(path, sizeof path, "%s/math.frey", pattern);
     file = fopen(path, "w");
     TEST_ASSERT_NOT_NULL(file);
-    fputs("pub function add(a: int, b: int) -> int:\n"
+    fputs("public function add(a: int, b: int) -> int:\n"
           "\treturn a + b\n"
           "end\n",
           file);
@@ -60,7 +60,7 @@ void test_regression_006_diamond_import_rename_order(void) {
     file = fopen(path, "w");
     TEST_ASSERT_NOT_NULL(file);
     fputs("import \"math.frey\" as math\n"
-          "pub function left() -> int:\n"
+          "public function left() -> int:\n"
           "\treturn math::add(1, 2)\n"
           "end\n",
           file);
@@ -71,7 +71,7 @@ void test_regression_006_diamond_import_rename_order(void) {
     TEST_ASSERT_NOT_NULL(file);
     fputs("import \"math.frey\" as math\n"
           "import \"left.frey\" as left\n"
-          "function main() -> void:\n"
+          "private function main() -> void:\n"
           "\tprint(math::add(left::left(), 4))\n"
           "end\n",
           file);

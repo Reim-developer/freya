@@ -77,7 +77,7 @@ void test_regression_068_ffi_callback_string_return(void) {
              "unsafe extern function greet("
              "cb: Function(int) -> string, n: int) -> string "
              "from \"%s/libcb.so\" symbol \"greet\"\n"
-             "function main() -> void:\n"
+             "private function main() -> void:\n"
              "\tprint(unsafe apply_cb("
              "anonymous function (s: string, x: float) -> float => "
              "float(len(s)) + x, \"hello\", 1.5))\n"

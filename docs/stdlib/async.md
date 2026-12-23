@@ -19,7 +19,7 @@ import "std/async" as async
 ```freya run
 import "std/async" as async
 
-async function run() -> Future<int>:
+private async function run() -> Future<int>:
     var channel: Channel<int> = Channel<int>::unbounded()
     channel.send(41)
     await async::sleep(1)
@@ -28,7 +28,7 @@ async function run() -> Future<int>:
     return value.unwrap_or(0) + 1
 end
 
-function main() -> void:
+private function main() -> void:
     print(block_on(run()))
 end
 // output:

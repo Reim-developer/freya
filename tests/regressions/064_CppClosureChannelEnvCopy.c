@@ -12,11 +12,11 @@
    closures advanced the sender's count. */
 void test_regression_064_cpp_closure_channel_env_copy(void) {
     const char *source =
-        "struct Box:\n"
-        "\tf: Function() -> int\n"
-        "\tn: int\n"
+        "private struct Box:\n"
+        "\tpublic f: Function() -> int\n"
+        "\tpublic n: int\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var count: int = 10\n"
         "\tmutable var fact: Function(int) -> int = anonymous function [capture count, fact] (n: int) -> int:\n"
         "\t\tcount = count + 1\n"

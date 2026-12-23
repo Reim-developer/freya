@@ -14,12 +14,12 @@
 //   ./https-cpp/build/https
 import "std/https" as https
 
-async function fetch(url: string) -> Future<string>:
+private async function fetch(url: string) -> Future<string>:
 	var result: Result<string, string> = await https::get_follow_async(url)
 	return result.unwrap_or("fetch failed")
 end
 
-function main() -> void:
+private function main() -> void:
 	print(https::DEFAULT_MAX_REDIRECTS)
 	print(https::get("http://example.com/").is_err())
 	print(https::get_any_scheme("ftp://example.com/").is_err())

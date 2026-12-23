@@ -8,16 +8,16 @@ passing, and return; arrays, strings, maps, and sets are shared
 references.
 
 ```freya run
-struct Point:
-    x: int
-    y: int
+private struct Point:
+    public x: int
+    public y: int
 end
 
-function manhattan(p: Point) -> int:
+private function manhattan(p: Point) -> int:
     return p.x + p.y
 end
 
-function main() -> void:
+private function main() -> void:
     var points: Point[] = [new Point(1, 2), new Point(3, 4)]
     mutable var total: int = 0
     for p: Point in points:
@@ -35,23 +35,23 @@ variable when it returns, so it must be called on a mutable
 variable.
 
 ```freya run
-struct Counter:
-    current: int
-    limit: int
+private struct Counter:
+    public current: int
+    public limit: int
 end
 
 impl Counter:
-    function advance(mutable var self: Counter) -> int:
+    public function advance(mutable var self: Counter) -> int:
         var value: int = self.current
         self.current += 1
         return value
     end
-    function remaining(self: Counter) -> int:
+    public function remaining(self: Counter) -> int:
         return self.limit - self.current
     end
 end
 
-function main() -> void:
+private function main() -> void:
     mutable var counter: Counter = Counter { current: 0, limit: 3 }
     print(counter.advance())
     print(counter.advance())
@@ -71,11 +71,11 @@ element at once. A one-element tuple is written `(int,)`; there is
 no zero-element tuple, because `void` is that type.
 
 ```freya run
-function divmod(a: int, b: int) -> (int, int):
+private function divmod(a: int, b: int) -> (int, int):
     return (a / b, a % b)
 end
 
-function main() -> void:
+private function main() -> void:
     var pair: (int, string) = (42, "freya")
     print(pair.0)
     print(pair.1)
@@ -97,16 +97,16 @@ with the qualified name. `Option<T>` and `Result<T, E>` are builtin
 enums for absence and failure; there is no null.
 
 ```freya run
-enum Shape:
+private enum Shape:
     Circle(float)
     Point
 end
 
-function area(shape: Shape) -> float:
+private function area(shape: Shape) -> float:
     return match shape { Circle(radius) => radius * radius, Point => 0.0 }
 end
 
-function main() -> void:
+private function main() -> void:
     print(area(Shape::Circle(2.0)))
     print(area(Shape::Point))
     var maybe: Option<int> = Some(41)
@@ -128,12 +128,12 @@ error naming a witness pattern, and an arm that can never match is
 an unreachable-arm error.
 
 ```freya run
-struct Point:
-    x: int
-    y: int
+private struct Point:
+    public x: int
+    public y: int
 end
 
-function classify(value: Option<Option<int>>) -> string:
+private function classify(value: Option<Option<int>>) -> string:
     return match value {
         Some(Some(0)) => "zero",
         Some(Some(n)) if n > 10 => "big",
@@ -143,7 +143,7 @@ function classify(value: Option<Option<int>>) -> string:
     }
 end
 
-function main() -> void:
+private function main() -> void:
     print(classify(Some(Some(0))))
     print(classify(Some(Some(20))))
     print(classify(None))
@@ -166,7 +166,7 @@ anything without binding.
 Forgetting a case is caught before the program runs:
 
 ```freya compile-error
-function describe(value: Option<int>) -> string:
+private function describe(value: Option<int>) -> string:
     return match value { Some(n) => "some" }
 end
 // error: not exhaustive
@@ -180,7 +180,7 @@ references: `insert` and `add` mutate in place and aliases observe
 the change, unlike array write-back.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     var scores: Map<string, int> = Map<string, int> { "b": 2, "a": 1 }
     print(len(scores))
     for entry: (string, int) in scores:

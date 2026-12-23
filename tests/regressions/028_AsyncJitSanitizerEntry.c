@@ -11,7 +11,7 @@
 void test_regression_028_async_jit_sanitizer_entry(void) {
     const char *source =
         "import \"std/async\" as async\n"
-        "async function step(x: int) -> Future<int>:\n"
+        "private async function step(x: int) -> Future<int>:\n"
         "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..x:\n"
         "\t\ttotal += i\n"
@@ -21,7 +21,7 @@ void test_regression_028_async_jit_sanitizer_entry(void) {
         "\tend\n"
         "\treturn total\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(block_on(step(10)))\n"
         "end\n";
     RunResult jit = run_source_options(source, 1, 1);

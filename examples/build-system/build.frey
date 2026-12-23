@@ -14,7 +14,7 @@
 //   freya build --backend bazel --out-dir build-bazel
 import "std/build" as build
 
-pub function targets(b: build::Builder) -> build::Graph:
+public function targets(b: build::Builder) -> build::Graph:
 	b.set_backend(build::Backend::Native)
 	b.set_cache_dir(".freya-shared-cache")
 	b.set_daemon(true)

@@ -2,8 +2,8 @@
 // owns it, and imported like any other declaration. The
 // host program registers a callback under the declared
 // name, host_add; see host.cpp beside this file.
-pub host function host_add(x: int, y: int) -> int
+public host function host_add(x: int, y: int) -> int
 
-pub function via_lib(x: int) -> int:
+public function via_lib(x: int) -> int:
 	return host_add(x, 1)
 end

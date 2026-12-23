@@ -13,7 +13,7 @@
    still compiles nothing. */
 void test_regression_021_jit_loop_in_main(void) {
     const char *loop =
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..100000:\n"
         "\t\ttotal += i % 7\n"
@@ -21,7 +21,7 @@ void test_regression_021_jit_loop_in_main(void) {
         "\tprint(total)\n"
         "end\n";
     const char *error =
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..10:\n"
         "\t\ttotal += 10 / (3 - i)\n"
@@ -29,7 +29,7 @@ void test_regression_021_jit_loop_in_main(void) {
         "\tprint(total)\n"
         "end\n";
     const char *recursion =
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tfor i: int in 0..1:\n"
         "\t\tmain()\n"
         "\tend\n"

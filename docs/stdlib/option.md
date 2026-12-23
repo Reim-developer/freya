@@ -21,7 +21,7 @@ import "std/option" as option
 ```freya run
 import "std/option" as option
 
-function main() -> void:
+private function main() -> void:
     print(option::zip<int, int>(Some(2), Some(3))
         .map(anonymous function (pair: (int, int)) -> int => pair.0 * pair.1)
         .unwrap_or(0))

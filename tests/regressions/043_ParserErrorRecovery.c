@@ -20,16 +20,16 @@ static int count_occurrences(const char *text, const char *needle) {
 
 void test_regression_043_parser_error_recovery(void) {
     RunResult result = run_source(
-        "struct S:\n"
+        "private struct S:\n"
         "\ta int\n"
-        "\tb: int\n"
+        "\tpublic b: int\n"
         "\tc bool\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar x: int = * 1\n"
         "\tvar y: int = * 2\n"
         "end\n"
-        "function broken( -> void:\n"
+        "private function broken( -> void:\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     /* Two field errors, two statement errors, one parameter
@@ -47,7 +47,7 @@ void test_regression_043_parser_error_recovery(void) {
     /* One mistake, one diagnostic: the missing ':' does not
        cascade into the block or the closing 'end'. */
     result = run_source(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tif true\n"
         "\t\tprint(1)\n"
         "\tend\n"

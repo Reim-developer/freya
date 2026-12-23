@@ -1,9 +1,9 @@
 // Core methods on arrays, strings, Option, and Result, plus
 // constants, type aliases, assert, and math builtins.
-const LIMIT: int = 100
-type Scores = int[]
+private const LIMIT: int = 100
+private type Scores = int[]
 
-function main() -> void:
+private function main() -> void:
 	mutable var words: string[] = ["pear", "apple", "fig"]
 	print(words.sort().join(", "))
 	var scores: Scores = [10, 20, 30]

@@ -15,7 +15,7 @@ fields that kind needs:
 ```text
 import "std/deps" as deps
 
-pub function manifest(d: deps::Deps) -> deps::Manifest:
+public function manifest(d: deps::Deps) -> deps::Manifest:
     d.package("app", version: "0.1.0")
     var greeter: deps::Dependency = d.path("greeter", "../greeter")
     var helper: deps::Dependency = d.git("helper",
@@ -60,7 +60,7 @@ crate and its modules in the module tree in `build.frey`:
 
 ```text
 b.crate("greeter", root: "vendor/greeter/src/greeter.frey")
-b.pub_module("greeter::util", file: "vendor/greeter/src/util.frey")
+b.public_module("greeter::util", file: "vendor/greeter/src/util.frey")
 ```
 
 ```text

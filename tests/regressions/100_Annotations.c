@@ -82,20 +82,20 @@ void test_regression_100_annotations(void) {
     expect_warning(
         "@deprecated::warning(since = \"0.2.0\", reason = "
         "\"use fresh\", replacement = \"fresh\")\n"
-        "function stale() -> int:\n"
+        "private function stale() -> int:\n"
         "\treturn 1\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(stale())\n"
         "end\n",
         "warning[W2002]");
     expect_warning(
         "@deprecated::warning(since = \"0.2.0\", reason = "
         "\"use fresh\", replacement = \"fresh\")\n"
-        "function stale() -> int:\n"
+        "private function stale() -> int:\n"
         "\treturn 1\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(stale())\n"
         "end\n",
         "use 'fresh' instead");
@@ -104,13 +104,13 @@ void test_regression_100_annotations(void) {
         int has_errors = 0;
         check_diagnostics(
             "@deprecated::warning(reason = \"old\")\n"
-            "function fact(n: int) -> int:\n"
+            "private function fact(n: int) -> int:\n"
             "\tif n <= 1:\n"
             "\t\treturn 1\n"
             "\tend\n"
             "\treturn n * fact(n - 1)\n"
             "end\n"
-            "function main() -> void:\n"
+            "private function main() -> void:\n"
             "\tprint(1)\n"
             "end\n",
             diagnostics, sizeof diagnostics, &has_errors);
@@ -119,10 +119,10 @@ void test_regression_100_annotations(void) {
     }
     expect_output(
         "@deprecated::warning(reason = \"old\")\n"
-        "function stale() -> int:\n"
+        "private function stale() -> int:\n"
         "\treturn 42\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(stale())\n"
         "end\n",
         "42\n");
@@ -131,19 +131,19 @@ void test_regression_100_annotations(void) {
        using the result does not warn. */
     expect_warning(
         "@must_use(reason = \"the value is the point\")\n"
-        "function fresh() -> int:\n"
+        "private function fresh() -> int:\n"
         "\treturn 2\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tfresh()\n"
         "end\n",
         "warning[W2003]");
     expect_output(
         "@must_use\n"
-        "function fresh() -> int:\n"
+        "private function fresh() -> int:\n"
         "\treturn 42\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(fresh())\n"
         "end\n",
         "42\n");
@@ -154,28 +154,28 @@ void test_regression_100_annotations(void) {
     expect_output(
         "import \"std/reflect\" as reflect\n"
         "import \"std/json\" as json\n"
-        "pub annotation Route(target = [type, method, field], "
+        "public annotation Route(target = [type, method, field], "
         "retention = runtime, repeatable = true):\n"
         "\tpath: string\n"
         "\tpriority: int = 7\n"
         "end\n"
-        "pub annotation Internal(target = type, "
+        "public annotation Internal(target = type, "
         "retention = source, repeatable = false):\n"
         "end\n"
         "@annotations[Route(path = \"/api\"), Internal]\n"
-        "class Server:\n"
+        "private class Server:\n"
         "\t@Route(path = \"/port\")\n"
-        "\tpub port: int\n"
-        "\tpub init(port: int):\n"
+        "\tpublic port: int\n"
+        "\tpublic constructor(port: int):\n"
         "\t\tself.port = port\n"
         "\tend\n"
         "\t@Route(path = \"/health\", priority = 1)\n"
         "\t@Route(path = \"/ready\")\n"
-        "\tpub function health(self: Self) -> int:\n"
+        "\tpublic function health(self: Self) -> int:\n"
         "\t\treturn 200\n"
         "\tend\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmatch reflect::type_info(\"Server\"):\n"
         "\t\tSome(info):\n"
         "\t\t\tprint(len(info.annotations))\n"
@@ -204,14 +204,14 @@ void test_regression_100_annotations(void) {
     {
         const char *source =
             "@inline\n"
-            "function small(x: int) -> int:\n"
+            "private function small(x: int) -> int:\n"
             "\treturn x + 1\n"
             "end\n"
             "@noinline\n"
-            "function big(x: int) -> int:\n"
+            "private function big(x: int) -> int:\n"
             "\treturn x + 2\n"
             "end\n"
-            "function main() -> void:\n"
+            "private function main() -> void:\n"
             "\tprint(small(40) + big(0))\n"
             "end\n";
         FreyaArena *arena = freya_arena_new();
@@ -254,160 +254,160 @@ void test_regression_100_annotations(void) {
     /* Unknown, misapplied, reserved, and malformed annotations
        are E2001 errors, never fake-accepted. */
     expect_error("@nope\n"
-                 "function f() -> int:\n"
+                 "private function f() -> int:\n"
                  "\treturn 1\n"
                  "end\n"
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tprint(f())\n"
                  "end\n",
                  "error[E2001]: unknown annotation '@nope'");
     expect_error("@must_use\n"
-                 "struct S:\n"
-                 "\tx: int\n"
+                 "private struct S:\n"
+                 "\tpublic x: int\n"
                  "end\n"
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tprint(1)\n"
                  "end\n",
                  "cannot be applied to a type");
     expect_error("@pure\n"
-                 "function f() -> int:\n"
+                 "private function f() -> int:\n"
                  "\treturn 1\n"
                  "end\n"
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tprint(f())\n"
                  "end\n",
                  "reserved");
     expect_error("@thread_safe\n"
-                 "function f() -> int:\n"
+                 "private function f() -> int:\n"
                  "\treturn 1\n"
                  "end\n"
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tprint(f())\n"
                  "end\n",
                  "reserved");
     expect_error("@stable\n"
-                 "function f() -> int:\n"
+                 "private function f() -> int:\n"
                  "\treturn 1\n"
                  "end\n"
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tprint(f())\n"
                  "end\n",
                  "reserved");
     expect_error("@experimental\n"
-                 "function f() -> int:\n"
+                 "private function f() -> int:\n"
                  "\treturn 1\n"
                  "end\n"
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tprint(f())\n"
                  "end\n",
                  "reserved");
     expect_error("@deprecated::error(reason = \"old\")\n"
-                 "function f() -> int:\n"
+                 "private function f() -> int:\n"
                  "\treturn 1\n"
                  "end\n"
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tprint(f())\n"
                  "end\n",
                  "E2001");
     expect_error("@must_use\n"
-                 "function f() -> void:\n"
+                 "private function f() -> void:\n"
                  "\tprint(1)\n"
                  "end\n"
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tf()\n"
                  "end\n",
                  "E2001");
     expect_error("@inline\n"
                  "@noinline\n"
-                 "function f() -> int:\n"
+                 "private function f() -> int:\n"
                  "\treturn 1\n"
                  "end\n"
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tprint(f())\n"
                  "end\n",
                  "E2001");
     expect_error("@must_use(reason = 1 + 2)\n"
-                 "function f() -> int:\n"
+                 "private function f() -> int:\n"
                  "\treturn 1\n"
                  "end\n"
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tprint(f())\n"
                  "end\n",
                  "E2001");
     /* Custom declaration discipline: missing options, wrong
        argument kind, missing required argument, duplicate
        argument, non-repeatable applied twice, wrong target. */
-    expect_error("annotation Tag(retention = source):\n"
+    expect_error("private annotation Tag(retention = source):\n"
                  "end\n"
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tprint(1)\n"
                  "end\n",
                  "E2001");
-    expect_error("pub annotation Route(target = function, "
+    expect_error("public annotation Route(target = function, "
                  "retention = runtime, repeatable = false):\n"
                  "\tpath: string\n"
                  "end\n"
                  "@Route(path = 3)\n"
-                 "function f() -> int:\n"
+                 "private function f() -> int:\n"
                  "\treturn 1\n"
                  "end\n"
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tprint(f())\n"
                  "end\n",
                  "E2001");
-    expect_error("pub annotation Route(target = function, "
+    expect_error("public annotation Route(target = function, "
                  "retention = runtime, repeatable = false):\n"
                  "\tpath: string\n"
                  "end\n"
                  "@Route\n"
-                 "function f() -> int:\n"
+                 "private function f() -> int:\n"
                  "\treturn 1\n"
                  "end\n"
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tprint(f())\n"
                  "end\n",
                  "E2001");
-    expect_error("pub annotation Route(target = function, "
+    expect_error("public annotation Route(target = function, "
                  "retention = runtime, repeatable = false):\n"
                  "\tpath: string\n"
                  "end\n"
                  "@Route(path = \"/a\", path = \"/b\")\n"
-                 "function f() -> int:\n"
+                 "private function f() -> int:\n"
                  "\treturn 1\n"
                  "end\n"
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tprint(f())\n"
                  "end\n",
                  "E2001");
-    expect_error("pub annotation Route(target = function, "
+    expect_error("public annotation Route(target = function, "
                  "retention = runtime, repeatable = false):\n"
                  "\tpath: string\n"
                  "end\n"
                  "@Route(path = \"/a\")\n"
                  "@Route(path = \"/b\")\n"
-                 "function f() -> int:\n"
+                 "private function f() -> int:\n"
                  "\treturn 1\n"
                  "end\n"
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tprint(f())\n"
                  "end\n",
                  "E2001");
-    expect_error("pub annotation Route(target = function, "
+    expect_error("public annotation Route(target = function, "
                  "retention = runtime, repeatable = false):\n"
                  "\tpath: string\n"
                  "end\n"
                  "@Route(path = \"/a\")\n"
-                 "struct S:\n"
-                 "\tx: int\n"
+                 "private struct S:\n"
+                 "\tpublic x: int\n"
                  "end\n"
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tprint(1)\n"
                  "end\n",
                  "E2001");
     /* Misplaced annotation before an import. */
     expect_error("@inline\n"
                  "import \"std/math\" as math\n"
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tprint(1)\n"
                  "end\n",
                  "misplaced annotation");

@@ -71,31 +71,31 @@ static void frame(std::FILE *in, const std::string &body) {
 
 static const char *LIB =
     "// Adds two numbers.\n"
-    "pub function add(left: int, right: int) -> int:\n"
+    "public function add(left: int, right: int) -> int:\n"
     "\treturn left + right\n"
     "end\n"
     "\n"
-    "pub struct Point:\n"
-    "\tx: int\n"
-    "\ty: int\n"
+    "public struct Point:\n"
+    "\tpublic x: int\n"
+    "\tpublic y: int\n"
     "end\n"
     "\n"
     "impl Point:\n"
-    "\tfunction norm2(self: Point) -> int:\n"
+    "\tpublic function norm2(self: Point) -> int:\n"
     "\t\treturn self.x * self.x + self.y * self.y\n"
     "\tend\n"
     "end\n"
     "\n"
-    "pub const ANSWER: int = 42\n";
+    "public const ANSWER: int = 42\n";
 
 static const char *MAIN =
     "import \"lib\" as lib\n"
     "\n"
-    "function greet(name: string) -> string:\n"
+    "private function greet(name: string) -> string:\n"
     "\treturn \"hi \" + name\n"
     "end\n"
     "\n"
-    "function main() -> void:\n"
+    "private function main() -> void:\n"
     "\tvar total: int = lib::add(20, 22)\n"
     "\tvar point: lib::Point = lib::Point { x: 3, y: 4 }\n"
     "\tprint(greet(\"greet\"))\n"
@@ -244,7 +244,7 @@ int main() {
                   "\",\"version\":2},\"contentChanges\":"
                   "[{\"text\":\"" +
                   json_escape(std::string(MAIN) +
-                              "\nfunction broken(:\n") +
+                              "\nprivate function broken(:\n") +
                   "\"}]}}");
     frame(in, "{\"jsonrpc\":\"2.0\",\"method\":"
               "\"textDocument/didChange\",\"params\":"

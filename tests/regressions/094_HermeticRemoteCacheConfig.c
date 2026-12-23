@@ -59,7 +59,7 @@ static const char *graph_with_config(const char *config) {
     static char source[2048];
     snprintf(source, sizeof source,
              "import \"std/build\" as build\n"
-             "pub function targets(b: build::Builder) -> "
+             "public function targets(b: build::Builder) -> "
              "build::Graph:\n"
              "\tb.set_backend(build::Backend::Native)\n"
              "%s"
@@ -89,7 +89,7 @@ void test_regression_094_hermetic_remote_cache_config(void) {
     TEST_ASSERT_EQUAL_INT(0, mkdir(work_dir, 0700));
 #endif
     write_file("main.frey",
-               "function main() -> void:\n\tprint(1)\nend\n");
+               "private function main() -> void:\n\tprint(1)\nend\n");
 
     /* Defaults: hermetic on, no remote cache. */
     TEST_ASSERT_EQUAL_INT(0, analyze(graph_with_config(""),

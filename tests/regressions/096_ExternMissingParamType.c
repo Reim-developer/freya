@@ -11,7 +11,7 @@ void test_regression_096_extern_missing_param_type(void) {
     RunResult result = run_source(
         "unsafe extern function f(x) -> int from \"c\" "
         "symbol \"f\"\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(1)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

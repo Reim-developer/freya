@@ -2,7 +2,7 @@
 // stringifying are the native parse and stringify below.
 // Import with: import "std/json" as json
 
-pub function as_string(value: JsonValue) -> Option<string>:
+public function as_string(value: JsonValue) -> Option<string>:
 	match value:
 		JsonValue::String(text):
 			return Some(text)
@@ -13,7 +13,7 @@ pub function as_string(value: JsonValue) -> Option<string>:
 	end
 end
 
-pub function as_number(value: JsonValue) -> Option<float>:
+public function as_number(value: JsonValue) -> Option<float>:
 	match value:
 		JsonValue::Number(number):
 			return Some(number)
@@ -24,7 +24,7 @@ pub function as_number(value: JsonValue) -> Option<float>:
 	end
 end
 
-pub function as_bool(value: JsonValue) -> Option<bool>:
+public function as_bool(value: JsonValue) -> Option<bool>:
 	match value:
 		JsonValue::Bool(flag):
 			return Some(flag)
@@ -35,7 +35,7 @@ pub function as_bool(value: JsonValue) -> Option<bool>:
 	end
 end
 
-pub function as_array(value: JsonValue) -> Option<JsonValue[]>:
+public function as_array(value: JsonValue) -> Option<JsonValue[]>:
 	match value:
 		JsonValue::Array(items):
 			return Some(items)
@@ -46,7 +46,7 @@ pub function as_array(value: JsonValue) -> Option<JsonValue[]>:
 	end
 end
 
-pub function as_object(value: JsonValue) -> Option<Map<string, JsonValue>>:
+public function as_object(value: JsonValue) -> Option<Map<string, JsonValue>>:
 	match value:
 		JsonValue::Object(fields):
 			return Some(fields)
@@ -58,7 +58,7 @@ pub function as_object(value: JsonValue) -> Option<Map<string, JsonValue>>:
 end
 
 @inline
-pub function is_null(value: JsonValue) -> bool:
+public function is_null(value: JsonValue) -> bool:
 	match value:
 		JsonValue::Null:
 			return true
@@ -71,7 +71,7 @@ end
 
 // Field of an object value, or None when the value is not an
 // object or the field is absent.
-pub function get(value: JsonValue, field: string) -> Option<JsonValue>:
+public function get(value: JsonValue, field: string) -> Option<JsonValue>:
 	match as_object(value):
 		Some(fields):
 			return fields.get(field)
@@ -82,7 +82,7 @@ pub function get(value: JsonValue, field: string) -> Option<JsonValue>:
 	end
 end
 
-pub function string_field(value: JsonValue, field: string) -> Option<string>:
+public function string_field(value: JsonValue, field: string) -> Option<string>:
 	match get(value, field):
 		Some(found):
 			return as_string(found)
@@ -93,7 +93,7 @@ pub function string_field(value: JsonValue, field: string) -> Option<string>:
 	end
 end
 
-pub function number_field(value: JsonValue, field: string) -> Option<float>:
+public function number_field(value: JsonValue, field: string) -> Option<float>:
 	match get(value, field):
 		Some(found):
 			return as_number(found)
@@ -105,7 +105,7 @@ pub function number_field(value: JsonValue, field: string) -> Option<float>:
 end
 
 // Builds a JsonValue array from strings.
-pub function from_strings(values: string[]) -> JsonValue:
+public function from_strings(values: string[]) -> JsonValue:
 	mutable var items: JsonValue[] = []
 	for value: string in values:
 		items.push(JsonValue::String(value))
@@ -115,7 +115,7 @@ end
 
 // Builds a JsonValue object from parallel key/value arrays.
 // Later duplicate keys win, matching the parser.
-pub function from_pairs(keys: string[], values: JsonValue[]) -> JsonValue:
+public function from_pairs(keys: string[], values: JsonValue[]) -> JsonValue:
 	var fields: Map<string, JsonValue> = Map<string, JsonValue> {}
 	var count: int = min(len(keys), len(values))
 	for i: int in 0..count:

@@ -12,11 +12,11 @@
    overwrite, with the JIT on and off, and leak nothing. */
 void test_regression_018_generator_cycle_threshold(void) {
     const char *source =
-        "struct Node:\n"
-        "\titems: Node[]\n"
-        "\tvalue: int\n"
+        "private struct Node:\n"
+        "\tpublic items: Node[]\n"
+        "\tpublic value: int\n"
         "end\n"
-        "generator function live_cycle() -> Iterator<int>:\n"
+        "private generator function live_cycle() -> Iterator<int>:\n"
         "\tmutable var nodes: Node[] = [Node { items: [], value: 7 }]\n"
         "\tnodes[0].items = nodes\n"
         "\tyield nodes[0].items[0].value\n"
@@ -25,7 +25,7 @@ void test_regression_018_generator_cycle_threshold(void) {
         "\tnodes[0].items = nodes\n"
         "\tyield nodes[0].items[0].items[0].value\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(live_cycle().sum())\n"
         "end\n";
     size_t baseline = freya_runtime_live_objects();

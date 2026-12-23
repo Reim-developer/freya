@@ -10,9 +10,9 @@
  *                        replacement = "g")
  *   @must_use
  *   @annotations[inline, Route(path = "/health")]
- *   pub function f() -> int: ... end
+ *   public function f() -> int: ... end
  *
- *   pub annotation Route(target = [function, method],
+ *   public annotation Route(target = [function, method],
  *                        retention = runtime, repeatable = true):
  *       path: string
  *       priority: int = 0

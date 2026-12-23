@@ -22,13 +22,13 @@ static double run_senders(int count, RunResult *result) {
     clock_t start;
     snprintf(source, sizeof source,
              "import \"std/async\" as async\n"
-             "async function worker(channel: Channel<int>, "
+             "private async function worker(channel: Channel<int>, "
              "value: int) -> Future<void>:\n"
              "\tawait async::yield_now()\n"
              "\tvar sent: bool = "
              "await async::send<int>(channel, value)\n"
              "end\n"
-             "async function run() -> Future<int>:\n"
+             "private async function run() -> Future<int>:\n"
              "\tvar channel: Channel<int> = "
              "new Channel<int>(64)\n"
              "\tmutable var i: int = 0\n"
@@ -52,7 +52,7 @@ static double run_senders(int count, RunResult *result) {
              "\tend\n"
              "\treturn total\n"
              "end\n"
-             "function main() -> void:\n"
+             "private function main() -> void:\n"
              "\tprint(block_on(run()))\n"
              "end\n",
              count, count);

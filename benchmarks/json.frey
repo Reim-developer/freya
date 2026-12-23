@@ -3,7 +3,7 @@
 // checksum of the round-tripped lengths.
 import "std/json" as json
 
-function main() -> void:
+private function main() -> void:
 	mutable var parts: string[] = []
 	mutable var i: int = 0
 	while i < 1000:

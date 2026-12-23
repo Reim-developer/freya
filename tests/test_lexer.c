@@ -14,14 +14,16 @@ static void test_keywords_and_symbols(void) {
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
     FreyaLexResult result =
-        lex("function greet(name: string) -> void:", arena, &diags);
+        lex("private function greet(name: string) -> void:", arena, &diags);
     TEST_ASSERT_FALSE(freya_diag_has_errors(&diags));
-    TEST_ASSERT_EQUAL_INT(FREYA_TOK_FUNCTION,
+    TEST_ASSERT_EQUAL_INT(FREYA_TOK_PRIVATE,
                           ((FreyaToken *)freya_vec_get(&result.tokens, 0))->kind);
-    TEST_ASSERT_EQUAL_INT(FREYA_TOK_IDENT,
+    TEST_ASSERT_EQUAL_INT(FREYA_TOK_FUNCTION,
                           ((FreyaToken *)freya_vec_get(&result.tokens, 1))->kind);
+    TEST_ASSERT_EQUAL_INT(FREYA_TOK_IDENT,
+                          ((FreyaToken *)freya_vec_get(&result.tokens, 2))->kind);
     TEST_ASSERT_EQUAL_INT(FREYA_TOK_ARROW,
-                          ((FreyaToken *)freya_vec_get(&result.tokens, 7))->kind);
+                          ((FreyaToken *)freya_vec_get(&result.tokens, 8))->kind);
     freya_arena_free(arena);
 }
 
@@ -332,7 +334,7 @@ static void test_programs_run_identically_with_any_newlines(void) {
     /* Mixed endings in one file, no trailing newline. */
     {
         RunResult result = run_source(
-            "function main() -> void:\r\n"
+            "private function main() -> void:\r\n"
             "    print(1)\r"
             "    print(2)\n"
             "end");
@@ -348,7 +350,7 @@ static void test_diagnostic_position_with_any_newlines(void) {
         char source[256];
         RunResult result;
         snprintf(source, sizeof source,
-                 "function main() -> void:%s"
+                 "private function main() -> void:%s"
                  "    print(unknown_name)%send%s",
                  eol, eol, eol);
         result = run_source(source);

@@ -42,7 +42,7 @@ void test_regression_102_structured_diagnostics(void) {
     /* Type mismatch: code, caret label, expected, found,
        and help all render. */
     result = run_source(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar count: int = \"three\"\n"
         "\tprint(count)\n"
         "end\n");
@@ -59,7 +59,7 @@ void test_regression_102_structured_diagnostics(void) {
 
     /* Parser expectation: structured expected/found tokens. */
     result = run_source(
-        "function main() -> void\n"
+        "private function main() -> void\n"
         "\tprint(1)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -75,7 +75,7 @@ void test_regression_102_structured_diagnostics(void) {
        runtime classes each carry their own code and label;
        none falls back to a generic runtime or syntax code. */
     result = run_source(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(\"bad \\q\")\n"
         "end\n");
     TEST_ASSERT_NOT_NULL(
@@ -84,7 +84,7 @@ void test_regression_102_structured_diagnostics(void) {
         strstr(result.diagnostics, "invalid escape"));
 
     result = run_source(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar x: int = 1\n"
         "\tx = 2\n"
         "end\n");
@@ -94,7 +94,7 @@ void test_regression_102_structured_diagnostics(void) {
         strstr(result.diagnostics, "immutable binding"));
 
     result = run_source(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar xs: int[] = [1, 2]\n"
         "\tprint(xs[5])\n"
         "end\n");

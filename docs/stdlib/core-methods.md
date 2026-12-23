@@ -18,7 +18,7 @@ value.
 | `and_then(Function(T) -> Result<U, E>)` | `Result<U, E>` | Chain a fallible step. |
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     var parsed: Result<int, string> = "42".parse_int()
     print(parsed.map(anonymous function (n: int) -> int => n + 1).unwrap_or(0))
     print(parsed.and_then(anonymous function (n: int) -> Result<int, string> =>
@@ -59,7 +59,7 @@ the receiver is provably unaliased). Sorting is stable: equal elements keep thei
 original order.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     mutable var words: string[] = ["pear", "apple", "fig"]
     print(words.sort().join(", "))
     words.push("kiwi")
@@ -104,7 +104,7 @@ are `Err` values (`"invalid int"` / `"invalid float"`), never
 runtime errors.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     print("a,b,c".split(",")[1])
     print("  freya  ".trim().upper())
     print("hello".replace("l", "L"))
@@ -154,7 +154,7 @@ deterministic with a fixed seed, so iteration order never depends
 on hash values; hash-flooding resistance is not claimed.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     var scores: Map<string, int> = Map<string, int> { "b": 2, "a": 1 }
     print(scores.insert("b", 20).unwrap_or(0))
     print(scores["b"])
@@ -216,7 +216,7 @@ adapter does not write back to the original variable, unlike direct
 `for` over a named iterator.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     print([1, 2, 3, 4].filter(anonymous function (x: int) -> bool => x % 2 == 0).collect()[1])
     print((0..10).skip(8).count())
     print([5, 6, 7].find(anonymous function (x: int) -> bool => x > 5).unwrap_or(0))
@@ -238,7 +238,7 @@ and `wrapping_mul(other)` methods reducing modulo 2^width, the
 explicit alternative to checked arithmetic.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     var biggest: u64 = 18446744073709551615u64
     print(biggest.wrapping_add(1u64))
     print("42".parse_u32().unwrap_or(0u32))

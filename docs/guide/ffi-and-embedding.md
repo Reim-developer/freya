@@ -11,7 +11,7 @@ unsafe boundary is named, never implied.
 unsafe extern function labs(x: int) -> int from "c" symbol "labs"
 unsafe extern function c_strlen(s: string) -> u64 from "c" symbol "strlen"
 
-function main() -> void:
+private function main() -> void:
     print(unsafe labs(-42))
     print(unsafe c_strlen("hello"))
 end
@@ -53,14 +53,14 @@ and restricts fields to scalar, `ptr`, and nested `repr(c)`
 struct types, at most 16 bytes in total:
 
 ```freya run
-repr(c) struct DivResult:
-    quot: i32
-    rem: i32
+private repr(c) struct DivResult:
+    public quot: i32
+    public rem: i32
 end
 
 unsafe extern function c_div(numer: i32, denom: i32) -> DivResult from "c" symbol "div"
 
-function main() -> void:
+private function main() -> void:
     var d: DivResult = unsafe c_div(i32(17), i32(5))
     print(d.quot)
     print(d.rem)
@@ -82,7 +82,7 @@ import "std/ffi" as ffi
 
 unsafe extern function sprintf(buf: ptr, fmt: string, ...) -> i32 from "c" symbol "sprintf"
 
-function main() -> void:
+private function main() -> void:
     var buf: ptr = unsafe ffi::alloc(128)
     var written: i32 = unsafe sprintf(buf, "%d %s %.2f", i32(42), "freya", 1.5)
     print(written)
@@ -116,7 +116,7 @@ import "std/ffi" as ffi
 
 unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
-function main() -> void:
+private function main() -> void:
     var p: ptr = unsafe ffi::alloc(40)
     mutable var values: int[] = [5, 2, 9, 1, 7]
     for i: int in 0..5:
@@ -162,7 +162,7 @@ import "std/ffi" as ffi
 
 unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
-function main() -> void:
+private function main() -> void:
     var cmp: Callback<Function(ptr, ptr) -> int> = unsafe ffi::callback<Function(ptr, ptr) -> int>(anonymous function (a: ptr, b: ptr) -> int:
         var x: int = unsafe ffi::read_int(a)
         var y: int = unsafe ffi::read_int(b)
@@ -232,16 +232,16 @@ and the signature is verified against the registration
 instead of trusted.
 
 ```freya check
-host function host_add(x: int, y: int) -> int
+private host function host_add(x: int, y: int) -> int
 
-function compute(x: int) -> int:
+private function compute(x: int) -> int:
     return host_add(x, 22)
 end
 ```
 
 The declaration type-checks like any function, including as
 a value: `var add: Function(int, int) -> int = host_add` binds the
-host function itself. It may be `pub` and imported like any
+host function itself. It may be `public` and imported like any
 other declaration, so a module declares its host boundary
 once and importers call it as `lib::host_add(...)`. The
 registration name is the declared name and is global across
@@ -261,9 +261,9 @@ runs:
   the call site, never an unknown-name diagnostic:
 
 ```freya runtime-error
-host function host_add(x: int, y: int) -> int
+private host function host_add(x: int, y: int) -> int
 
-function main() -> void:
+private function main() -> void:
     print(host_add(20, 22))
 end
 // error: host function is not registered

@@ -6,10 +6,10 @@
    spelling distinct from a function returning an array. */
 void test_regression_011_function_field_call(void) {
     RunResult result = run_source(
-        "struct Holder:\n"
-        "\tcallback: Function(int) -> int\n"
+        "private struct Holder:\n"
+        "\tpublic callback: Function(int) -> int\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar fns: (Function(int) -> int)[] = "
         "[anonymous function (x: int) -> int => x + 1]\n"
         "\tvar holder: Holder = Holder { callback: fns[0] }\n"

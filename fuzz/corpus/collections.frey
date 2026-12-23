@@ -6,7 +6,7 @@
 // true
 // 3
 
-function main() -> void:
+private function main() -> void:
 	var scores: Map<string, int> = Map<string, int> { "b": 2, "a": 1 }
 	print(len(scores))
 	for entry: (string, int) in scores:

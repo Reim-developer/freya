@@ -98,7 +98,7 @@ typedef struct {
 
 typedef enum {
     FREYA_CPP_PROJECT_BINARY,
-    /* Static library: roots are the entry module's pub
+    /* Static library: roots are the entry module's public
        functions, no main is required or generated. */
     FREYA_CPP_PROJECT_LIBRARY
 } FreyaCppProjectKind;

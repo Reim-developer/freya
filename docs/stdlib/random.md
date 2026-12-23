@@ -22,7 +22,7 @@ import "std/random" as random
 ```freya run
 import "std/random" as random
 
-function main() -> void:
+private function main() -> void:
     random::seed(42)
     mutable var deck: int[] = [1, 2, 3, 4]
     random::shuffle<int>(deck)

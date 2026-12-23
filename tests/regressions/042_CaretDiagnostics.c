@@ -8,7 +8,7 @@
    Rust-style snippet follows it. */
 void test_regression_042_caret_diagnostics(void) {
     RunResult result = run_source(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var count: int = 1\n"
         "\tprint(cuont)\n"
         "end\n");
@@ -26,10 +26,10 @@ void test_regression_042_caret_diagnostics(void) {
 
     /* Unknown types and std functions suggest too. */
     result = run_source(
-        "struct Point:\n"
-        "\tx: int\n"
+        "private struct Point:\n"
+        "\tpublic x: int\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var q: Ponit = Point { x: 1 }\n"
         "\tprint(builtin::https_gett(\"x\"))\n"
         "end\n");

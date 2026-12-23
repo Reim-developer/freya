@@ -5,7 +5,7 @@
    because strtoll ERANGE was not checked. */
 void test_regression_003_huge_int_literal(void) {
     RunResult result = run_source(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(99999999999999999999999999)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

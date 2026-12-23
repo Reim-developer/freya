@@ -25,7 +25,7 @@ static const char *program_source =
     "unsafe extern function c_qsort(base: ptr, count: u64, "
     "size: u64, compare: Function(ptr, ptr) -> int) -> void from "
     "\"c\" symbol \"qsort\"\n"
-    "function main() -> void:\n"
+    "private function main() -> void:\n"
     "\tvar p: ptr = unsafe ffi::alloc(24)\n"
     "\tmutable var values: int[] = [3, 1, 2]\n"
     "\tfor i: int in 0..3:\n"
@@ -112,10 +112,10 @@ void test_regression_066_cpp_ffi_callbacks(void) {
        slot through a function variable. */
     result = run_source(
         "import \"std/ffi\" as ffi\n"
-        "function apply(f: Function(int) -> int, x: int) -> int:\n"
+        "private function apply(f: Function(int) -> int, x: int) -> int:\n"
         "\treturn f(x)\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar cb: Callback<Function(int) -> int> = unsafe "
         "ffi::callback<Function(int) -> int>(anonymous function (x: int) -> int => "
         "x + 1)\n"

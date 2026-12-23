@@ -4,7 +4,7 @@
 
 import "std/random" as random
 
-function clamp(value: int, low: int, high: int) -> int:
+private function clamp(value: int, low: int, high: int) -> int:
 	if value < low:
 		return low
 	end
@@ -14,7 +14,7 @@ function clamp(value: int, low: int, high: int) -> int:
 	return value
 end
 
-function main() -> void:
+private function main() -> void:
 	print(clamp(42, 0, 10))
 end
 

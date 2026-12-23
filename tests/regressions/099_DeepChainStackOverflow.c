@@ -37,7 +37,7 @@ void test_regression_099_deep_chain_stack_overflow(void) {
     char *source;
 
     /* Inside the bound a long chain still evaluates. */
-    source = repeat_join("function main() -> void:\n\tprint(1",
+    source = repeat_join("private function main() -> void:\n\tprint(1",
                          " + 1", 400, ")\nend\n");
     result = run_source(source);
     TEST_ASSERT_EQUAL_INT(0, result.status);
@@ -45,7 +45,7 @@ void test_regression_099_deep_chain_stack_overflow(void) {
     free(source);
 
     /* Past the bound it is a refusal, not a segfault. */
-    source = repeat_join("function main() -> void:\n\tprint(1",
+    source = repeat_join("private function main() -> void:\n\tprint(1",
                          " + 1", 5000, ")\nend\n");
     result = run_source(source);
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -53,7 +53,7 @@ void test_regression_099_deep_chain_stack_overflow(void) {
 
     /* Postfix chains build the same left spine. */
     source = repeat_join(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar xs: int[][] = [[1]]\n\tprint(xs",
         "[0]", 5000, ")\nend\n");
     result = run_source(source);
@@ -63,7 +63,7 @@ void test_regression_099_deep_chain_stack_overflow(void) {
     /* Nested blocks inside the bound run; past it they are
        refused instead of overflowing the parser stack. */
     {
-        char *open = repeat_join("function main() -> void:\n",
+        char *open = repeat_join("private function main() -> void:\n",
                                  "\tif true:\n", 100,
                                  "\tprint(7)\n");
         char *close = repeat_join("", "\tend\n", 100, "end\n");
@@ -79,7 +79,7 @@ void test_regression_099_deep_chain_stack_overflow(void) {
         free(source);
     }
     {
-        char *open = repeat_join("function main() -> void:\n",
+        char *open = repeat_join("private function main() -> void:\n",
                                  "\tif true:\n", 5000,
                                  "\tprint(7)\n");
         char *close = repeat_join("", "\tend\n", 5000, "end\n");

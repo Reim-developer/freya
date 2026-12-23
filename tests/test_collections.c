@@ -21,7 +21,7 @@ static void expect_error(const char *source, const char *needle) {
 
 static void test_map_basics_and_order(void) {
     expect_output(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar m: Map<string, int> = Map<string, int> "
         "{ \"b\": 2, \"a\": 1 }\n"
         "\tprint(len(m))\n"
@@ -52,7 +52,7 @@ static void test_map_basics_and_order(void) {
         "end\n",
         "2\nfalse\n1\ntrue\n2\ntrue\nfalse\ntrue\ntrue\n1\n"
         "b\n2\na\n10\nc\n3\nb\n10\n3\n2\ntrue\na\nb\n0\ntrue\n");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tvar m: Map<string, int> = Map<string, int> {}\n"
                  "\tprint(m[\"missing\"])\nend\n",
                  "map key is not present");
@@ -60,7 +60,7 @@ static void test_map_basics_and_order(void) {
 
 static void test_set_basics_and_equality(void) {
     expect_output(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar s: Set<int> = Set<int> { 3, 1, 3 }\n"
         "\tprint(len(s))\n"
         "\tprint(s.add(2))\n"
@@ -80,7 +80,7 @@ static void test_set_basics_and_equality(void) {
         "2\ntrue\nfalse\ntrue\nfalse\n3\n1\n2\n3\ntrue\ntrue\n"
         "true\nfalse\n2\n");
     expect_output(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar a: Map<string, int> = Map<string, int> "
         "{ \"x\": 1, \"y\": 2 }\n"
         "\tvar b: Map<string, int> = Map<string, int> "
@@ -94,7 +94,7 @@ static void test_set_basics_and_equality(void) {
 
 static void test_aliasing_and_snapshot(void) {
     expect_output(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar m: Map<string, int> = Map<string, int> { \"a\": 1 }\n"
         "\tvar alias: Map<string, int> = m\n"
         "\talias.insert(\"b\", 2)\n"
@@ -111,7 +111,7 @@ static void test_aliasing_and_snapshot(void) {
 
 static void test_growth_and_key_types(void) {
     expect_output(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar m: Map<int, int> = Map<int, int> {}\n"
         "\tmutable var i: int = 0\n"
         "\twhile i < 1000:\n"
@@ -136,42 +136,42 @@ static void test_growth_and_key_types(void) {
 }
 
 static void test_unhashable_keys_rejected(void) {
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tvar m: Map<float, int> = Map<float, int> {}\n"
                  "end\n",
                  "not hashable");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tvar m: Map<int[], int> = Map<int[], int> {}\n"
                  "end\n",
                  "not hashable");
-    expect_error("struct Point:\n\tx: int\nend\n"
-                 "function main() -> void:\n"
+    expect_error("private struct Point:\n\tpublic x: int\nend\n"
+                 "private function main() -> void:\n"
                  "\tvar m: Map<Point, int> = Map<Point, int> {}\n"
                  "end\n",
                  "not hashable");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tvar s: Set<Map<string, int>> = "
                  "Set<Map<string, int>> {}\nend\n",
                  "not hashable");
     expect_error(
-        "function first_key<T>(m: Map<T, int>) -> int:\n"
+        "private function first_key<T>(m: Map<T, int>) -> int:\n"
         "\treturn len(m)\nend\n"
-        "function main() -> void:\n\tprint(1)\nend\n",
+        "private function main() -> void:\n\tprint(1)\nend\n",
         "not hashable");
     expect_error(
-        "struct Point:\n\tx: int\nend\n"
+        "private struct Point:\n\tpublic x: int\nend\n"
         "impl Hash for Point:\n"
-        "\tfunction hash(self: Point) -> u64:\n"
+        "\tpublic function hash(self: Point) -> u64:\n"
         "\t\treturn 0u64\n\tend\nend\n"
-        "function main() -> void:\n\tprint(1)\nend\n",
+        "private function main() -> void:\n\tprint(1)\nend\n",
         "cannot be implemented");
 }
 
 static void test_hash_bound_generic(void) {
     expect_output(
-        "function count_keys<T: Hash>(m: Map<T, int>) -> int:\n"
+        "private function count_keys<T: Hash>(m: Map<T, int>) -> int:\n"
         "\treturn len(m)\nend\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(count_keys<string>(Map<string, int> "
         "{ \"a\": 1 }))\n"
         "end\n",
@@ -182,10 +182,10 @@ static void test_map_cycle_churn_collected(void) {
     size_t baseline = freya_runtime_live_objects();
     size_t collected_before = freya_gc_cycle_objects_collected();
     RunResult result = run_source(
-        "struct Node:\n"
-        "\tkids: Map<string, Node>\n"
+        "private struct Node:\n"
+        "\tpublic kids: Map<string, Node>\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var i: int = 0\n"
         "\twhile i < 2000:\n"
         "\t\tvar node: Node = Node { kids: Map<string, Node> {} }\n"
@@ -206,7 +206,7 @@ static void test_map_cycle_churn_collected(void) {
 
 static void test_adapters_over_collections(void) {
     expect_output(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar m: Map<string, int> = Map<string, int> "
         "{ \"a\": 1, \"b\": 2 }\n"
         "\tprint(m.count())\n"

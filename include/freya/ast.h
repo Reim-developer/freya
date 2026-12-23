@@ -817,7 +817,7 @@ typedef struct {
     FreyaSpan span;
     FreyaType *type;
     int is_pub; /* struct fields are public; class fields are
-                   private unless declared pub */
+                   private unless declared public */
     FreyaVec annotations; /* FreyaAnnotation */
 } FreyaStructField;
 
@@ -922,7 +922,7 @@ typedef struct {
     const char *name;    /* declaration name in the target module */
     const char *as_name; /* name bound in this module */
     FreyaSpan span;
-    int is_pub; /* pub use re-exports; plain use binds locally only */
+    int is_pub; /* public use re-exports; plain use binds locally only */
 } FreyaUse;
 
 /* Macros come in three explicit forms, all invoked name!(...)

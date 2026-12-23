@@ -272,10 +272,10 @@ int cpp_generate_all(FreyaArena *arena, FreyaProgram *ast,
         }
     }
     if (library_mode) {
-        /* Library roots are the entry module's pub
+        /* Library roots are the entry module's public
            functions. A main in the entry module is an
            ordinary function here, reachable only when a
-           pub function calls it; no wrapper is emitted. */
+           public function calls it; no wrapper is emitted. */
         size_t roots = 0;
         for (i = 0; i < program->functions.count; i++) {
             FreyaIrFunction *function =
@@ -291,7 +291,7 @@ int cpp_generate_all(FreyaArena *arena, FreyaProgram *ast,
             cpp_error(&gen, freya_span_make(0, 0, 1, 1),
                 FREYA_DIAG_CODEGEN_UNSUPPORTED,
                       "C++ library generation requires at "
-                      "least one pub function in the entry "
+                      "least one public function in the entry "
                       "module");
             codegen_cleanup(&gen);
             return 0;

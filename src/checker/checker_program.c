@@ -1563,7 +1563,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
         freya_checker_diag(&checker, freya_span_make(0, 0, 1, 1),
             FREYA_DIAG_NAME_UNKNOWN_FUNCTION,
              "program has no main function; declare "
-             "function main() -> void: or function main() -> int:");
+             "private function main() -> void: or private function main() -> int:");
     } else {
         diags->current_file = main_function->file;
         if (main_function->type_params.count != 0) {

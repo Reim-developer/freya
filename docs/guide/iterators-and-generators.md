@@ -9,12 +9,12 @@ alone does not make a type iterable; the trait impl is the explicit
 opt-in.
 
 ```freya run
-struct Countdown:
-    current: int
+private struct Countdown:
+    public current: int
 end
 
 impl Iterator<int> for Countdown:
-    function next(mutable var self: Countdown) -> Option<int>:
+    public function next(mutable var self: Countdown) -> Option<int>:
         if self.current <= 0:
             return None
         end
@@ -24,7 +24,7 @@ impl Iterator<int> for Countdown:
     end
 end
 
-function main() -> void:
+private function main() -> void:
     mutable var countdown: Countdown = Countdown { current: 3 }
     for n: int in countdown:
         print(n)
@@ -53,7 +53,7 @@ terminal operation (`collect`, `count`, `sum`, `any`, `all`,
 `find`, `for_each`, `fold`) or a `for` loop pulls elements.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     var values: int[] = [1, 2, 3, 4, 5, 6]
     print(values
         .map(anonymous function (x: int) -> int => x * x)
@@ -92,7 +92,7 @@ Calling one runs no body code; it returns a lazy `Iterator<T>` that
 composes with `for` and every adapter.
 
 ```freya run
-generator function fibonacci() -> Iterator<int>:
+private generator function fibonacci() -> Iterator<int>:
     mutable var a: int = 0
     mutable var b: int = 1
     while true:
@@ -103,13 +103,13 @@ generator function fibonacci() -> Iterator<int>:
     end
 end
 
-generator function squares(limit: int) -> Iterator<int>:
+private generator function squares(limit: int) -> Iterator<int>:
     for i: int in 0..limit:
         yield i * i
     end
 end
 
-function main() -> void:
+private function main() -> void:
     print(fibonacci().take(7).sum())
     for x: int in squares(4):
         print(x)

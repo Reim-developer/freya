@@ -1,7 +1,7 @@
 // JSON through std/json over JsonValue.
 import "std/json" as json
 
-function main() -> void:
+private function main() -> void:
 	var text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
 	match json::parse(text):
 		Ok(value):

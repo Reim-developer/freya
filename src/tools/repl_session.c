@@ -142,7 +142,7 @@ int freya_repl_compile_attempt(FreyaReplSession *session, const char *extra_decl
         freya_repl_text_append_str(&source, extra_decl);
         freya_repl_text_append_str(&source, "\n");
     }
-    freya_repl_text_append_str(&source, "function main() -> void:\n");
+    freya_repl_text_append_str(&source, "private function main() -> void:\n");
     freya_repl_text_append(&source, session->statements.data == NULL
                              ? ""
                              : session->statements.data,

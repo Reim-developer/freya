@@ -13,17 +13,17 @@ retention, and repeatability.
 One annotation is `@name` or `@name(arguments)`. Several
 annotations may be written one per line, on the declaration
 line, or grouped in one block. Annotations may precede or
-follow `pub`.
+follow `public` or `private`.
 
 ```freya check
 @must_use
 @inline
-function answer() -> int:
+private function answer() -> int:
     return 42
 end
 
 @annotations[inline, must_use(reason = "use the value")]
-function other() -> int:
+private function other() -> int:
     return 1
 end
 ```
@@ -49,15 +49,15 @@ function calling itself does not warn.
 
 ```freya run
 @deprecated::warning(since = "0.2.0", reason = "use greet", replacement = "greet")
-function old_greet() -> string:
+private function old_greet() -> string:
     return "hi"
 end
 
-function greet() -> string:
+private function greet() -> string:
     return "hello"
 end
 
-function main() -> void:
+private function main() -> void:
     print(greet())
 end
 // output:
@@ -104,20 +104,20 @@ Parameters without a default are required at every use site.
 ```freya run
 import "std/reflect" as reflect
 
-pub annotation Route(target = [type, method], retention = runtime, repeatable = true):
+public annotation Route(target = [type, method], retention = runtime, repeatable = true):
     path: string
     priority: int = 0
 end
 
 @Route(path = "/api")
-class Server:
-    pub port: int
-    pub init(port: int):
+private class Server:
+    public port: int
+    public constructor(port: int):
         self.port = port
     end
 end
 
-function main() -> void:
+private function main() -> void:
     match reflect::type_info("Server"):
         Some(info):
             print(len(info.annotations))
@@ -147,8 +147,8 @@ end
   `name` (a bare enum-like name). An `int` constant is
   accepted for a `float` parameter.
 
-A `pub` annotation may be used from another module as
-`@alias::Name(...)`, or brought into scope with `use`. A
+A `public` annotation may be used from another module as
+`@alias::Name(...)`, or brought into scope with `private use`. A
 private annotation used from another module is an error.
 Redeclaring a builtin or reserved name as a custom annotation
 is an error.
@@ -165,11 +165,11 @@ option in a declaration.
 
 ```freya compile-error
 @must_use
-struct Point:
-    x: int
+private struct Point:
+    public x: int
 end
 
-function main() -> void:
+private function main() -> void:
     print(1)
 end
 // error: annotation '@must_use' cannot be applied to a type
