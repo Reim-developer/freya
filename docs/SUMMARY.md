@@ -63,6 +63,7 @@
 - [std/process](stdlib/process.md)
 - [std/crypto](stdlib/crypto.md)
 - [std/tcp](stdlib/tcp.md)
+- [std/tls](stdlib/tls.md)
 - [std/testing](stdlib/testing.md)
 - [std/build](stdlib/build.md)
 - [std/deps](stdlib/deps.md)

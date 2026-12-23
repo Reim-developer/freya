@@ -242,7 +242,15 @@ typedef enum {
        from the statement form; never written as builtin calls.
        Appended for the same bytecode-numbering reason. */
     FREYA_STD_SELECT,
-    FREYA_STD_SELECT_ASYNC
+    FREYA_STD_SELECT_ASYNC,
+    /* TLS server (std/tls, tls_server.c). Appended after the
+       original ids so existing bytecode keeps its std id
+       numbering. */
+    FREYA_STD_TLS_LISTEN,
+    FREYA_STD_TLS_ACCEPT,
+    FREYA_STD_TLS_READ,
+    FREYA_STD_TLS_WRITE,
+    FREYA_STD_TLS_CLOSE
 } FreyaStdFn;
 
 /* Core method ids: the checker resolves a method call to one of

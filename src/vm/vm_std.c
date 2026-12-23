@@ -1054,6 +1054,11 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
     case FREYA_STD_TCP_READ:
     case FREYA_STD_TCP_WRITE:
     case FREYA_STD_TCP_CLOSE:
+    case FREYA_STD_TLS_LISTEN:
+    case FREYA_STD_TLS_ACCEPT:
+    case FREYA_STD_TLS_READ:
+    case FREYA_STD_TLS_WRITE:
+    case FREYA_STD_TLS_CLOSE:
     case FREYA_STD_HTTP_GET:
     case FREYA_STD_HTTPS_GET:
     case FREYA_STD_HTTPS_GET_CA:
