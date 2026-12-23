@@ -263,7 +263,13 @@ int main() {
     frame(in, "{\"jsonrpc\":\"2.0\",\"id\":100,\"method\":"
               "\"workspace/symbol\",\"params\":"
               "{\"query\":\"add\"}}");
-    frame(in, "{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}");
+    /* No exit notification: the server treats it as a process
+       exit by design (std::_Exit, because the reader thread
+       may hold the stream lock), which would end this test
+       before its assertions run and flush no coverage. End
+       of stream after shutdown returns the same status 0
+       through the ordinary path; the subprocess harness
+       covers the exit notification itself. */
     std::rewind(in);
 
     freya::lsp::Server server(in, out, err);
