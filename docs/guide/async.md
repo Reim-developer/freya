@@ -17,9 +17,9 @@ async function fetch(x: int) -> Future<int>:
 end
 
 async function both() -> Future<int>:
-    let a: int = await fetch(21)
-    let task: Task<int> = spawn(fetch(100))
-    let b: int = await task
+    var a: int = await fetch(21)
+    var task: Task<int> = spawn(fetch(100))
+    var b: int = await task
     return a + b
 end
 
@@ -104,7 +104,7 @@ async function slow() -> Future<int>:
 end
 
 async function run() -> Future<void>:
-    let task: Task<int> = spawn(slow())
+    var task: Task<int> = spawn(slow())
     print(task.cancel())
     print(task.cancel())
 end

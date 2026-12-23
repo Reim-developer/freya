@@ -34,7 +34,7 @@ static void expect_format(const char *source, const char *expected) {
 static void test_format_indentation_and_spacing(void) {
     expect_format(
         "function main( )->void:\n"
-        "var total:int=0\n"
+        "mutable var total:int=0\n"
         "for i:int in 0..10:\n"
         "if i%2==0:\n"
         "total+=i\n"
@@ -45,7 +45,7 @@ static void test_format_indentation_and_spacing(void) {
         "print(total)\n"
         "end\n",
         "function main() -> void:\n"
-        "\tvar total: int = 0\n"
+        "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..10:\n"
         "\t\tif i % 2 == 0:\n"
         "\t\t\ttotal += i\n"
@@ -108,16 +108,16 @@ static void test_format_comments_and_blank_lines(void) {
 static void test_format_generics_and_comparisons(void) {
     expect_format(
         "function main() -> void:\n"
-        "\tvar values: Map < string , int > = Map::new()\n"
-        "\tvar nested: Iterator < Iterator < int > > = "
+        "\tmutable var values: Map < string , int > = new Map<string, int>()\n"
+        "\tmutable var nested: Iterator < Iterator < int > > = "
         "repeat<int>(1).map(fn(x: int) -> int: x)\n"
         "\tif len(values) > 0 and 1 < 2:\n"
         "\t\tprint(values)\n"
         "\tend\n"
         "end\n",
         "function main() -> void:\n"
-        "\tvar values: Map<string, int> = Map::new()\n"
-        "\tvar nested: Iterator<Iterator<int>> = "
+        "\tmutable var values: Map<string, int> = new Map<string, int>()\n"
+        "\tmutable var nested: Iterator<Iterator<int>> = "
         "repeat<int>(1).map(fn(x: int) -> int: x)\n"
         "\tif len(values) > 0 and 1 < 2:\n"
         "\t\tprint(values)\n"
@@ -149,7 +149,7 @@ static void test_format_preserves_behavior(void) {
         "y:int\n"
         "end\n"
         "function main()->void:\n"
-        "var p:Point=Point{x:1,y:2}\n"
+        "mutable var p:Point=Point{x:1,y:2}\n"
         "print(match p { Point { x: 1, y } => y, Point { x, .. } => x })\n"
         "end\n";
     char *formatted = format(source);
@@ -167,21 +167,21 @@ static void test_format_preserves_behavior(void) {
 static void test_format_reflow_joins_split_lines(void) {
     expect_format(
         "function main() -> void:\n"
-        "\tvar total: int = first_value + second_value +\n"
+        "\tmutable var total: int = first_value + second_value +\n"
         "\t\tthird_value\n"
         "\tprint(values\n"
         "\t\t.map(fn(x: int) -> int => x * x)\n"
         "\t\t.filter(fn(x: int) -> bool => x % 2 == 0)\n"
         "\t\t.sum())\n"
-        "\tvar xs: int[] = [1,\n"
+        "\tmutable var xs: int[] = [1,\n"
         "\t\t2, 3]\n"
         "\tprint(total + xs[0])\n"
         "end\n",
         "function main() -> void:\n"
-        "\tvar total: int = first_value + second_value + third_value\n"
+        "\tmutable var total: int = first_value + second_value + third_value\n"
         "\tprint(values.map(fn(x: int) -> int => x * x)"
         ".filter(fn(x: int) -> bool => x % 2 == 0).sum())\n"
-        "\tvar xs: int[] = [1, 2, 3]\n"
+        "\tmutable var xs: int[] = [1, 2, 3]\n"
         "\tprint(total + xs[0])\n"
         "end\n");
 }
@@ -231,17 +231,17 @@ static void test_format_reflow_wraps_call_args_and_chain(void) {
 static void test_format_reflow_comments_force_breaks(void) {
     expect_format(
         "function main() -> void:\n"
-        "\tvar total: int = 1 + // add two\n"
+        "\tmutable var total: int = 1 + // add two\n"
         "\t\t2\n"
-        "\tvar xs: int[] = [\n"
+        "\tmutable var xs: int[] = [\n"
         "\t\t// items\n"
         "\t\t1, 2]\n"
         "\tprint(total + xs[0])\n"
         "end\n",
         "function main() -> void:\n"
-        "\tvar total: int = 1 +  // add two\n"
+        "\tmutable var total: int = 1 +  // add two\n"
         "\t\t2\n"
-        "\tvar xs: int[] = [\n"
+        "\tmutable var xs: int[] = [\n"
         "\t\t// items\n"
         "\t\t1, 2]\n"
         "\tprint(total + xs[0])\n"
@@ -260,9 +260,9 @@ static void test_format_reflow_never_splits_string_or_generic(void) {
         "\tprint(\"value {first_value + second_value + "
         "third_value + fourth_value + fifth_value + sixth_value}"
         " end\")\n"
-        "\tvar table: Map<string, Map<string, Map<string, "
+        "\tmutable var table: Map<string, Map<string, Map<string, "
         "Map<string, Map<string, Map<string, int>>>>>> = "
-        "Map::new()\n"
+        "new Map<string, int>()\n"
         "\tprint(len(table))\n"
         "end\n",
         "function main() -> void:\n"
@@ -272,9 +272,9 @@ static void test_format_reflow_never_splits_string_or_generic(void) {
         "\tprint(\"value {first_value + second_value + "
         "third_value + fourth_value + fifth_value + sixth_value}"
         " end\")\n"
-        "\tvar table: Map<string, Map<string, Map<string, "
+        "\tmutable var table: Map<string, Map<string, Map<string, "
         "Map<string, Map<string, Map<string, int>>>>>> =\n"
-        "\t\tMap::new()\n"
+        "\t\tnew Map<string, int>()\n"
         "\tprint(len(table))\n"
         "end\n");
 }
@@ -315,12 +315,12 @@ static void test_format_reflow_match_colon(void) {
 static void test_format_reflow_idempotent(void) {
     const char *source =
         "function main( )->void:\n"
-        "var total:int=alpha_value+beta_value+\n"
+        "mutable var total:int=alpha_value+beta_value+\n"
         "gamma_value div partial\n"
         "print(source_values\n"
         ".map(fn(x: int) -> int => x * x)\n"
         ".filter(fn(x: int) -> bool => x % 2 == 0).sum())\n"
-        "var combined: int = alpha_value + beta_value + "
+        "mutable var combined: int = alpha_value + beta_value + "
         "gamma_value + delta_value + epsilon_value + zeta_value + "
         "eta_value\n"
         "print(combined)\n"
@@ -343,12 +343,12 @@ static void test_format_reflow_preserves_behavior(void) {
         "\treturn first + second + third + fourth\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar values: int[] = [1, 2, 3, 4, 5, 6]\n"
-        "\tvar first_argument_value: int = 1000\n"
-        "\tvar second_argument_value: int = 2000\n"
-        "\tvar third_argument_value: int = 3000\n"
-        "\tvar fourth_argument_value: int = 4000\n"
-        "\tvar total: int = compute(first_argument_value, "
+        "\tmutable var values: int[] = [1, 2, 3, 4, 5, 6]\n"
+        "\tmutable var first_argument_value: int = 1000\n"
+        "\tmutable var second_argument_value: int = 2000\n"
+        "\tmutable var third_argument_value: int = 3000\n"
+        "\tmutable var fourth_argument_value: int = 4000\n"
+        "\tmutable var total: int = compute(first_argument_value, "
         "second_argument_value, third_argument_value, "
         "fourth_argument_value)\n"
         "\tprint(total + values.map(fn(x: int) -> int => x * x)"
@@ -397,13 +397,13 @@ static void expect_repl(const char *input, const char *expected_out,
 }
 
 static void test_repl_persistent_bindings_and_multiline(void) {
-    expect_repl("let x: int = 40\n"
+    expect_repl("var x: int = 40\n"
                 "x + 2\n"
                 "function double(n: int) -> int:\n"
                 "\treturn n * 2\n"
                 "end\n"
                 "double(x)\n"
-                "var total: int = 0\n"
+                "mutable var total: int = 0\n"
                 "for i: int in 0..5:\n"
                 "\ttotal += i\n"
                 "end\n"
@@ -419,7 +419,7 @@ static void test_repl_host_declaration(void) {
 }
 
 static void test_repl_errors_do_not_commit(void) {
-    expect_repl("let x: int = \"no\"\n"
+    expect_repl("var x: int = \"no\"\n"
                 "1 / 0\n"
                 "2 + 3\n",
                 "5\n", "error");
@@ -430,8 +430,8 @@ static void test_repl_errors_do_not_commit(void) {
 static const char *repl_append_x_decl =
     "import \"std/fs\" as fs\n"
     "function append_x(path: string) -> void:\n"
-    "\tlet old: string = fs::read(path).unwrap_or(\"\")\n"
-    "\tlet written: Result<int, string> = "
+    "\tvar old: string = fs::read(path).unwrap_or(\"\")\n"
+    "\tvar written: Result<int, string> = "
     "fs::write(path, old + \"x\")\n"
     "\tmatch written:\n"
     "\t\tOk(count):\n"
@@ -497,7 +497,7 @@ static void test_repl_side_effect_runs_once(void) {
 
 static void test_repl_read_line_runs_once(void) {
     expect_repl("import \"std/io\" as io\n"
-                "let s: Option<string> = io::read_line()\n"
+                "var s: Option<string> = io::read_line()\n"
                 "hello from stdin\n"
                 "match s:\n"
                 "\tSome(value):\n"
@@ -522,19 +522,19 @@ static void test_repl_error_rolls_back_bindings_once(void) {
     size_t got;
     remove(path);
     strcpy(input, repl_append_x_decl);
-    strcat(input, "var x: int = 1\n"
+    strcat(input, "mutable var x: int = 1\n"
                   "if true:\n"
                   "\tappend_x(\"test_repl_error_once.txt\")\n"
                   "\tx = 99\n"
-                  "\tlet y: int = 1 / 0\n"
+                  "\tvar y: int = 1 / 0\n"
                   "end\n"
                   "x\n"
-                  "let y: int = 1 / 0\n"
-                  "let y: int = 7\n"
+                  "var y: int = 1 / 0\n"
+                  "var y: int = 7\n"
                   "y\n");
     run_repl_capture(input, out, sizeof out, err, sizeof err);
     /* The append ran once, x kept its pre-input value, and the
-       failed let y did not commit, so y can be declared after. */
+       failed var y did not commit, so y can be declared after. */
     TEST_ASSERT_EQUAL_STRING("1\n1\n7\n", out);
     TEST_ASSERT_NOT_NULL(strstr(err, "error"));
     file = fopen(path, "rb");
@@ -547,11 +547,11 @@ static void test_repl_error_rolls_back_bindings_once(void) {
 }
 
 static void test_repl_closure_over_session_var(void) {
-    expect_repl("var x: int = 1\n"
-                "let f: fn() -> int = fn() -> int => x\n"
+    expect_repl("mutable var x: int = 1\n"
+                "var f: fn() -> int = fn() -> int => x\n"
                 "x = 2\n"
                 "f()\n"
-                "let g: fn() -> int = fn() -> int:\n"
+                "var g: fn() -> int = fn() -> int:\n"
                 "\tx += 10\n"
                 "\treturn x\n"
                 "end\n"
@@ -563,10 +563,10 @@ static void test_repl_closure_over_session_var(void) {
 static void test_repl_lambda_identity_across_declaration(void) {
     /* The declaration's lambda renumbers the session lambda in
        the fresh compilation; each must keep its own body. */
-    expect_repl("var x: int = 5\n"
-                "let f: fn() -> int = fn() -> int => x\n"
+    expect_repl("mutable var x: int = 5\n"
+                "var f: fn() -> int = fn() -> int => x\n"
                 "function g() -> int:\n"
-                "\tlet h: fn() -> int = fn() -> int => 100\n"
+                "\tvar h: fn() -> int = fn() -> int => 100\n"
                 "\treturn h()\n"
                 "end\n"
                 "g()\n"
@@ -586,8 +586,8 @@ static void test_repl_generic_instantiated_later(void) {
 }
 
 static void test_repl_redeclaration_is_error(void) {
-    expect_repl("let x: int = 40\n"
-                "let x: int = 1\n"
+    expect_repl("var x: int = 40\n"
+                "var x: int = 1\n"
                 "x + 2\n"
                 "function double(n: int) -> int:\n"
                 "\treturn n * 2\n"
@@ -642,11 +642,11 @@ static size_t count_occurrences(const char *text, const char *needle) {
 static void test_debug_breakpoint_step_locals(void) {
     char buffer[8192];
     run_debug("function add(a: int, b: int) -> int:\n"
-              "\tvar sum: int = a + b\n"
+              "\tmutable var sum: int = a + b\n"
               "\treturn sum\n"
               "end\n"
               "function main() -> void:\n"
-              "\tvar total: int = add(20, 22)\n"
+              "\tmutable var total: int = add(20, 22)\n"
               "\tprint(total)\n"
               "end\n",
               "break 3\n"
@@ -677,9 +677,9 @@ static void test_debug_breakpoint_step_locals(void) {
 static void test_debug_shadowing_innermost_wins(void) {
     char buffer[8192];
     run_debug("function main() -> void:\n"
-              "\tvar x: int = 1\n"
+              "\tmutable var x: int = 1\n"
               "\tif x == 1:\n"
-              "\t\tvar x: int = 2\n"
+              "\t\tmutable var x: int = 2\n"
               "\t\tprint(x)\n"
               "\tend\n"
               "\tprint(x)\n"
@@ -704,9 +704,9 @@ static void test_debug_shadowing_innermost_wins(void) {
 static void test_debug_out_of_scope_locals_absent(void) {
     char buffer[8192];
     run_debug("function main() -> void:\n"
-              "\tvar total: int = 0\n"
+              "\tmutable var total: int = 0\n"
               "\tif total == 0:\n"
-              "\t\tvar inner: int = 5\n"
+              "\t\tmutable var inner: int = 5\n"
               "\t\ttotal = inner\n"
               "\tend\n"
               "\tprint(total)\n"
@@ -731,7 +731,7 @@ static void test_debug_out_of_scope_locals_absent(void) {
 static void test_debug_for_variable_named_hidden_absent(void) {
     char buffer[8192];
     run_debug("function main() -> void:\n"
-              "\tvar total: int = 0\n"
+              "\tmutable var total: int = 0\n"
               "\tfor i: int in [10, 20, 30]:\n"
               "\t\ttotal += i\n"
               "\tend\n"
@@ -750,7 +750,7 @@ static void test_debug_for_variable_named_hidden_absent(void) {
     TEST_ASSERT_NULL(strchr(buffer, '$'));
     /* After the loop the loop variable is out of scope. */
     run_debug("function main() -> void:\n"
-              "\tvar total: int = 0\n"
+              "\tmutable var total: int = 0\n"
               "\tfor i: int in [10, 20, 30]:\n"
               "\t\ttotal += i\n"
               "\tend\n"
@@ -770,8 +770,8 @@ static void test_debug_for_variable_named_hidden_absent(void) {
 static void test_debug_captured_local_named(void) {
     char buffer[8192];
     run_debug("function main() -> void:\n"
-              "\tvar base: int = 40\n"
-              "\tlet add_base: fn(int) -> int = "
+              "\tmutable var base: int = 40\n"
+              "\tvar add_base: fn(int) -> int = "
               "fn(step: int) -> int:\n"
               "\t\treturn base + step\n"
               "\tend\n"

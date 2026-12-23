@@ -35,7 +35,7 @@ static void test_lambda_and_function_values(void) {
         "\treturn f(value)\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet add: fn(int) -> int = fn(x: int) -> int => x + 1\n"
+        "\tvar add: fn(int) -> int = fn(x: int) -> int => x + 1\n"
         "\tprint(add(41))\n"
         "\tprint(apply(double, 21))\n"
         "\tprint(apply(add, 1))\n"
@@ -44,18 +44,18 @@ static void test_lambda_and_function_values(void) {
 }
 
 static void test_capture_semantics(void) {
-    /* Immutable captures copy at creation; var captures share one
+    /* Immutable captures copy at creation; mutable var captures share one
        cell across the enclosing scope and every closure. */
     expect_output(
         "function main() -> void:\n"
-        "\tlet base: int = 10\n"
-        "\tlet read_base: fn() -> int = fn() -> int => base\n"
-        "\tvar count: int = 0\n"
-        "\tlet inc: fn() -> int = fn() -> int:\n"
+        "\tvar base: int = 10\n"
+        "\tvar read_base: fn() -> int = fn() -> int => base\n"
+        "\tmutable var count: int = 0\n"
+        "\tvar inc: fn() -> int = fn() -> int:\n"
         "\t\tcount += 1\n"
         "\t\treturn count\n"
         "\tend\n"
-        "\tlet read_count: fn() -> int = fn() -> int => count\n"
+        "\tvar read_count: fn() -> int = fn() -> int => count\n"
         "\tcount = 40\n"
         "\tprint(read_base())\n"
         "\tprint(inc())\n"
@@ -66,13 +66,13 @@ static void test_capture_semantics(void) {
     /* Nested lambda captures propagate through the outer lambda. */
     expect_output(
         "function main() -> void:\n"
-        "\tvar total: int = 1\n"
-        "\tlet outer: fn() -> fn() -> int = fn() -> fn() -> int =>\n"
+        "\tmutable var total: int = 1\n"
+        "\tvar outer: fn() -> fn() -> int = fn() -> fn() -> int =>\n"
         "\t\tfn() -> int:\n"
         "\t\t\ttotal += 10\n"
         "\t\t\treturn total\n"
         "\t\tend\n"
-        "\tlet inner: fn() -> int = outer()\n"
+        "\tvar inner: fn() -> int = outer()\n"
         "\tprint(inner())\n"
         "\tprint(total)\n"
         "end\n",
@@ -92,9 +92,9 @@ static void test_escaping_and_storage(void) {
         "\treturn fn(x: int) -> int => x + amount\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet adders: (fn(int) -> int)[] = [make_adder(1), make_adder(10)]\n"
-        "\tlet holder: Holder = Holder { callback: adders[1] }\n"
-        "\tlet maybe: MaybeFn = MaybeFn::SomeFn(adders[0])\n"
+        "\tvar adders: (fn(int) -> int)[] = [make_adder(1), make_adder(10)]\n"
+        "\tvar holder: Holder = Holder { callback: adders[1] }\n"
+        "\tvar maybe: MaybeFn = MaybeFn::SomeFn(adders[0])\n"
         "\tprint(adders[0](41))\n"
         "\tprint(holder.callback(32))\n"
         "\tprint(match maybe { SomeFn(f) => f(0), NoFn => -1 })\n"
@@ -111,10 +111,10 @@ static void test_recursive_closure_and_generic_hof(void) {
         "\treturn f(value)\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar fact: fn(int) -> int = fn(n: int) -> int =>\n"
+        "\tmutable var fact: fn(int) -> int = fn(n: int) -> int =>\n"
         "\t\tn <= 1 ? 1 : n * fact(n - 1)\n"
         "\tprint(fact(6))\n"
-        "\tlet id: fn(int) -> int = identity<int>\n"
+        "\tvar id: fn(int) -> int = identity<int>\n"
         "\tprint(apply<int>(id, 42))\n"
         "\tprint(apply<string>(fn(s: string) -> string => s + \"!\", \"hi\"))\n"
         "end\n",
@@ -122,14 +122,14 @@ static void test_recursive_closure_and_generic_hof(void) {
 }
 
 static void test_closure_cycle_collected(void) {
-    /* Closure -> captured var cell -> array -> closure is a cycle;
+    /* Closure -> captured mutable var cell -> array -> closure is a cycle;
        churn must return live objects to baseline. */
     expect_no_leak(
         "function main() -> void:\n"
-        "\tvar total: int = 0\n"
+        "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..2000:\n"
-        "\t\tvar box: (fn() -> int)[] = []\n"
-        "\t\tlet f: fn() -> int = fn() -> int => len(box) + i\n"
+        "\t\tmutable var box: (fn() -> int)[] = []\n"
+        "\t\tvar f: fn() -> int = fn() -> int => len(box) + i\n"
         "\t\tbox.push(f)\n"
         "\t\ttotal += box[0]()\n"
         "\tend\n"
@@ -140,16 +140,16 @@ static void test_closure_cycle_collected(void) {
 
 static void test_closure_type_errors(void) {
     expect_error("function main() -> void:\n"
-                 "\tlet f: fn(int) -> int = fn(x: int) -> int => x\n"
+                 "\tvar f: fn(int) -> int = fn(x: int) -> int => x\n"
                  "\tprint(f(1, 2))\n"
                  "end\n",
                  "expects 1 argument");
     expect_error("function main() -> void:\n"
-                 "\tlet f: fn(int) -> int = fn(x: string) -> int => 1\n"
+                 "\tvar f: fn(int) -> int = fn(x: string) -> int => 1\n"
                  "end\n",
                  "expected fn(int) -> int");
     expect_error("function main() -> void:\n"
-                 "\tlet f: fn(int) -> int = fn(x: int) -> int => x\n"
+                 "\tvar f: fn(int) -> int = fn(x: int) -> int => x\n"
                  "\tprint(f(\"x\"))\n"
                  "end\n",
                  "argument type mismatch");
@@ -157,7 +157,7 @@ static void test_closure_type_errors(void) {
                  "\treturn value\n"
                  "end\n"
                  "function main() -> void:\n"
-                 "\tlet f: fn(int) -> int = identity\n"
+                 "\tvar f: fn(int) -> int = identity\n"
                  "end\n",
                  "explicit type argument");
 }
@@ -165,15 +165,15 @@ static void test_closure_type_errors(void) {
 static void test_jit_differential_with_closures(void) {
     const char *source =
         "function hot(n: int) -> int:\n"
-        "\tvar total: int = 0\n"
+        "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..n:\n"
         "\t\ttotal += i\n"
         "\tend\n"
         "\treturn total\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet add: fn(int) -> int = fn(x: int) -> int => x + hot(10)\n"
-        "\tvar total: int = 0\n"
+        "\tvar add: fn(int) -> int = fn(x: int) -> int => x + hot(10)\n"
+        "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..200:\n"
         "\t\ttotal += add(i)\n"
         "\tend\n"

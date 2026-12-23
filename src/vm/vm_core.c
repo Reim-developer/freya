@@ -28,7 +28,7 @@ static FreyaValue array_copy(FreyaValue source, size_t length) {
    is indistinguishable exactly when no alias can observe it:
    either the receiver temporary is the sole owner (refcount 1),
    or the only other owner is the writeback local itself (or its
-   captured-var cell slot) holding this same array (refcount 2).
+   captured mutable-var cell slot) holding this same array (refcount 2).
    Any alias, iterator source, cell, element, or closure capture
    of the array itself adds a reference and forces the copy.
    Returns the writeback slot (cell-aware) or NULL. The pointer

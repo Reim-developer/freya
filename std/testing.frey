@@ -39,7 +39,7 @@ pub function harness_new() -> Harness:
 end
 
 impl Harness:
-	function check(var self: Harness, label: string, condition: bool) -> void:
+	function check(mutable var self: Harness, label: string, condition: bool) -> void:
 		if condition:
 			self.passed += 1
 		else:
@@ -47,7 +47,7 @@ impl Harness:
 			print("FAIL {label}")
 		end
 	end
-	function check_eq_int(var self: Harness, label: string, actual: int, expected: int) -> void:
+	function check_eq_int(mutable var self: Harness, label: string, actual: int, expected: int) -> void:
 		if actual == expected:
 			self.passed += 1
 		else:
@@ -55,7 +55,7 @@ impl Harness:
 			print("FAIL {label}: expected {expected}, got {actual}")
 		end
 	end
-	function check_eq_string(var self: Harness, label: string, actual: string,
+	function check_eq_string(mutable var self: Harness, label: string, actual: string,
 		expected: string) -> void:
 		if actual == expected:
 			self.passed += 1

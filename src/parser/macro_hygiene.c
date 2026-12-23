@@ -153,8 +153,7 @@ static void collect_stmt(Hygiene *hygiene, FreyaStmt *stmt) {
     if (stmt == NULL) {
         return;
     }
-    if ((stmt->kind == FREYA_STMT_LET ||
-         stmt->kind == FREYA_STMT_VAR ||
+    if ((stmt->kind == FREYA_STMT_VAR ||
          stmt->kind == FREYA_STMT_FOR) &&
         stmt->span.macro_origin == hygiene->origin) {
         hygiene_collect(hygiene, stmt->name);
@@ -349,8 +348,7 @@ static void rename_stmt(Hygiene *hygiene, FreyaStmt *stmt) {
     rename_expr(hygiene, stmt->expr);
     rename_expr(hygiene, stmt->target);
     rename_expr(hygiene, stmt->range_end);
-    if ((stmt->kind == FREYA_STMT_LET ||
-         stmt->kind == FREYA_STMT_VAR ||
+    if ((stmt->kind == FREYA_STMT_VAR ||
          stmt->kind == FREYA_STMT_FOR) &&
         stmt->span.macro_origin == hygiene->origin &&
         stmt->name != NULL) {
@@ -406,10 +404,9 @@ static void rename_stmts(Hygiene *hygiene, FreyaVec *body) {
         FreyaStmt *stmt = *(FreyaStmt **)freya_vec_get(body, i);
         size_t j;
         rename_stmt(hygiene, stmt);
-        /* A call-site let/var shadows the rename for the rest
+        /* A call-site var shadows the rename for the rest
            of this block. */
-        if ((stmt->kind == FREYA_STMT_LET ||
-             stmt->kind == FREYA_STMT_VAR) &&
+        if (stmt->kind == FREYA_STMT_VAR &&
             stmt->span.macro_origin != hygiene->origin &&
             stmt->name != NULL) {
             hygiene_shadow_push(hygiene, stmt->name);

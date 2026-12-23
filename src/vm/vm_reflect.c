@@ -181,8 +181,8 @@ static FreyaValue type_info_json(FreyaVm *vm,
                         json_bool_value(vm, method->is_property_setter));
         json_object_put(vm, &entry, "is_constructor",
                         json_bool_value(vm, method->is_constructor));
-        json_object_put(vm, &entry, "var_self",
-                        json_bool_value(vm, method->var_self));
+        json_object_put(vm, &entry, "mutable_self",
+                        json_bool_value(vm, method->mutable_self));
         json_object_put(vm, &entry, "has_default",
                         json_bool_value(vm, method->has_default));
         methods.array->items[i] = json_value(vm, JSON_OBJECT, entry);
@@ -1334,7 +1334,7 @@ static FreyaValue reflect_call_dyn(FreyaVm *vm, FreyaValue dyn,
     freya_value_release(args_json);
     result = freya_vm_dyn_call_value(vm, dyn, found->slot, call_args,
                                      found->method->param_count,
-                                     found->method->var_self, span);
+                                     found->method->mutable_self, span);
     free(call_args);
     if (vm->failed) {
         freya_value_release(result);

@@ -2,7 +2,7 @@
 // Import with: import "std/iter" as iter
 
 // Yields elements while the predicate holds, then stops.
-pub generator function take_while<T>(var source: Iterator<T>, keep: fn(T) -> bool) -> Iterator<T>:
+pub generator function take_while<T>(mutable var source: Iterator<T>, keep: fn(T) -> bool) -> Iterator<T>:
 	for value: T in source:
 		if not keep(value):
 			return
@@ -12,8 +12,8 @@ pub generator function take_while<T>(var source: Iterator<T>, keep: fn(T) -> boo
 end
 
 // Skips elements while the predicate holds, then yields the rest.
-pub generator function drop_while<T>(var source: Iterator<T>, skip: fn(T) -> bool) -> Iterator<T>:
-	var dropping: bool = true
+pub generator function drop_while<T>(mutable var source: Iterator<T>, skip: fn(T) -> bool) -> Iterator<T>:
+	mutable var dropping: bool = true
 	for value: T in source:
 		if dropping and skip(value):
 			continue
@@ -24,9 +24,9 @@ pub generator function drop_while<T>(var source: Iterator<T>, skip: fn(T) -> boo
 end
 
 // Running fold: yields the accumulator after each element.
-pub generator function scan<T, A>(var source: Iterator<T>, init: A,
+pub generator function scan<T, A>(mutable var source: Iterator<T>, init: A,
 	step: fn(A, T) -> A) -> Iterator<A>:
-	var acc: A = init
+	mutable var acc: A = init
 	for value: T in source:
 		acc = step(acc, value)
 		yield acc
@@ -39,7 +39,7 @@ pub generator function range_step(start: int, stop: int, step: int) -> Iterator<
 	if step == 0:
 		return
 	end
-	var current: int = start
+	mutable var current: int = start
 	while (step > 0 and current < stop) or (step < 0 and current > stop):
 		yield current
 		current += step
@@ -69,13 +69,13 @@ end
 // Consecutive non-overlapping chunks; the last may be short.
 // A non-positive size yields an empty array of chunks.
 pub function chunks<T>(xs: T[], size: int) -> T[][]:
-	var result: T[][] = []
+	mutable var result: T[][] = []
 	if size <= 0:
 		return result
 	end
-	var at: int = 0
+	mutable var at: int = 0
 	while at < len(xs):
-		let stop: int = min(at + size, len(xs))
+		var stop: int = min(at + size, len(xs))
 		result.push(xs[at..stop])
 		at = stop
 	end
@@ -84,7 +84,7 @@ end
 
 // Overlapping windows of the given size, in order.
 pub function windows<T>(xs: T[], size: int) -> T[][]:
-	var result: T[][] = []
+	mutable var result: T[][] = []
 	if size <= 0 or size > len(xs):
 		return result
 	end
@@ -96,8 +96,8 @@ end
 
 // First occurrence of each element, order preserved.
 pub function unique<T: Hash>(xs: T[]) -> T[]:
-	let seen: Set<T> = Set<T> {}
-	var result: T[] = []
+	var seen: Set<T> = Set<T> {}
+	mutable var result: T[] = []
 	for x: T in xs:
 		if seen.add(x):
 			result.push(x)
@@ -108,8 +108,8 @@ end
 
 // Splits into (matching, not matching), order preserved in both.
 pub function partition<T>(xs: T[], keep: fn(T) -> bool) -> (T[], T[]):
-	var yes: T[] = []
-	var no: T[] = []
+	mutable var yes: T[] = []
+	mutable var no: T[] = []
 	for x: T in xs:
 		if keep(x):
 			yes.push(x)

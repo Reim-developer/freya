@@ -386,7 +386,6 @@ void freya_compiler_emit_zero_value(Compiler *compiler, const FreyaIrType *type,
     }
 }
 
-
 static void compile_function(Compiler *compiler,
                              const FreyaIrFunction *function,
                              FreyaCompiledFunction *out) {
@@ -438,7 +437,7 @@ static void compile_function(Compiler *compiler,
     for (i = 0; i < function->params.count; i++) {
         const FreyaIrParam *param =
             (const FreyaIrParam *)freya_vec_get(&function->params, i);
-        if (param->is_var && param->is_captured) {
+        if (param->is_mutable && param->is_captured) {
             freya_compiler_emit_load_local(compiler, i, function->span);
             freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_CELL, function->span);
             /* Raw store: slot does not hold a cell yet. */

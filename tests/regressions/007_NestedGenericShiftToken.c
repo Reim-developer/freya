@@ -13,7 +13,7 @@ void test_regression_007_nested_generic_shift_token(void) {
         "\treturn Box<T> { value: value }\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet boxed: Box<Box<int>> = wrap<Box<int>>(\n"
+        "\tvar boxed: Box<Box<int>> = wrap<Box<int>>(\n"
         "\t\tBox<int> { value: 42 })\n"
         "\tprint(boxed.value.value)\n"
         "\tprint(256 >> 2)\n"

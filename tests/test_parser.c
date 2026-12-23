@@ -30,7 +30,7 @@ static void test_precedence(void) {
 static void test_continuation_after_operator(void) {
     RunResult result = run_source(
         "function main() -> void:\n"
-        "\tlet x: int = 1 +\n"
+        "\tvar x: int = 1 +\n"
         "\t\t2\n"
         "\tprint(x)\n"
         "end\n");
@@ -142,7 +142,7 @@ static void test_concise_currying_and_class(void) {
         "end\n"
         "\n"
         "main = do\n"
-        "    let p = Point 3 4\n"
+        "    var p = Point 3 4\n"
         "    print $ inc 41\n"
         "    print p.norm2\n"
         "    print $ fold (+) 0 [1, 2, 3]\n"
@@ -155,7 +155,7 @@ static void test_concise_currying_and_class(void) {
 static void test_compound_assignment_operators(void) {
     RunResult result = run_source(
         "function main() -> void:\n"
-        "\tvar x: int = 10\n"
+        "\tmutable var x: int = 10\n"
         "\tx += 5\n"
         "\tprint(x)\n"
         "\tx -= 3\n"

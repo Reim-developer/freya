@@ -45,11 +45,11 @@ recursively.
 `VariantInfo` carries `name` and `payload_type_name` (`None` for
 a unit variant). `MethodInfo` carries `name`, `signature`
 (rendered `name(param: Type, ...) -> Return`, prefixed with
-`var self` for a mutating receiver), `declaring_trait` (`None`
+`mutable var self` for a mutating receiver), `declaring_trait` (`None`
 for inherent and class-body methods), `param_type_names`,
 `return_type_name`, and the flags `is_pub`, `is_static`,
 `is_property`, `is_property_setter`, `is_constructor`,
-`var_self`, and `has_default`. A property getter keeps the
+`mutable_self`, and `has_default`. A property getter keeps the
 property name; a setter is named `$set$<property>`, which source
 code cannot spell. For a struct or class, trait implementation
 methods, including default methods the impl does not override,
@@ -70,7 +70,7 @@ Freya: `reflect::to_json<Config>(config)`.
 | `method(info: TypeInfo, name: string) -> Option<MethodInfo>` | Method by name, walking supertraits for trait types, or `None`. |
 | `type_name<T>(value: T) -> string` | Declared type name of a value. A `dyn` value reports its concrete type; a generic instantiation reports `Box<int>`; scalars report `int`, `string`, and so on; arrays, tuples, maps, and sets report `array`, `tuple`, `Map`, and `Set`. |
 | `get_field<T>(value: T, name: string) -> Result<JsonValue, string>` | Public field of a struct or class value by name, converted to `JsonValue`. Private fields, unknown fields, `dyn` values, and non-struct values are `Err`. |
-| `call_dyn<T>(value: T, name: string, args: JsonValue[]) -> Result<JsonValue, string>` | Trait or supertrait method of a `dyn` value by name. Arguments convert from `JsonValue` by the registry signature; a `var self` method writes back into the `dyn` value; the return converts to `JsonValue`. Unknown methods, wrong argument counts, and shape mismatches are `Err`. |
+| `call_dyn<T>(value: T, name: string, args: JsonValue[]) -> Result<JsonValue, string>` | Trait or supertrait method of a `dyn` value by name. Arguments convert from `JsonValue` by the registry signature; a `mutable var self` method writes back into the `dyn` value; the return converts to `JsonValue`. Unknown methods, wrong argument counts, and shape mismatches are `Err`. |
 | `to_json<T>(value: T) -> Result<JsonValue, string>` | Serialize by reflection (below). |
 | `from_json<T>(value: JsonValue) -> Result<T, string>` | Deserialize by reflection (below). |
 
@@ -128,7 +128,7 @@ function main() -> void:
         end
     end
     print(reflect::type_info("Nope").is_none())
-    let config: Config = Config { host: "localhost", port: 8080 }
+    var config: Config = Config { host: "localhost", port: 8080 }
     match reflect::to_json<Config>(config):
         Ok(value):
             print(json::stringify(value))

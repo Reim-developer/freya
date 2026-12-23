@@ -37,7 +37,7 @@
  * Hygiene: tokens the transcriber introduces carry the
  * expansion id in their span; fragment tokens keep the
  * call-site origin. Bindings introduced by the transcriber
- * (let/var, for, lambda parameters, destructuring, match
+ * (var/mutable var, for, lambda parameters, destructuring, match
  * patterns) are renamed to a name no source identifier can
  * spell, together with their uses, so a macro-local cannot
  * capture or be captured by call-site names. Free identifiers

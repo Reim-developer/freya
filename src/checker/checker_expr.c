@@ -397,10 +397,127 @@ static int type_has_zero(FreyaChecker *checker, const FreyaType *type,
     }
 }
 
+static void check_constructor_args(FreyaChecker *checker,
+                                   FreyaExpr *expr) {
+    size_t i;
+    for (i = 0; i < expr->args.count; i++) {
+        freya_checker_check_expr(
+            checker, *(FreyaExpr **)freya_vec_get(&expr->args, i),
+            NULL);
+    }
+}
+
+/* new Type(args) on a struct, or on a class without init:
+   positional arguments fill fields in declaration order and
+   named arguments fill fields by name. The node becomes the
+   struct literal the rest of the pipeline already checks,
+   keeping is_new_expr so the literal path can phrase the
+   private-field diagnostic for a class with no constructor. */
+static FreyaType *check_field_constructor(
+    FreyaChecker *checker, FreyaExpr *expr,
+    const FreyaStructDecl *decl) {
+    size_t i;
+    size_t positional = 0;
+    FreyaVec fields;
+    freya_vec_init(&fields, sizeof(FreyaFieldInit));
+    for (i = 0; i < expr->args.count; i++) {
+        FreyaExpr *arg =
+            *(FreyaExpr **)freya_vec_get(&expr->args, i);
+        const char *arg_name =
+            i < expr->arg_names.count
+                ? *(const char *const *)freya_vec_get(
+                      &expr->arg_names, i)
+                : NULL;
+        FreyaFieldInit init;
+        memset(&init, 0, sizeof init);
+        init.span = arg->span;
+        init.value = arg;
+        if (arg_name != NULL) {
+            init.name = arg_name;
+        } else if (positional < decl->fields.count) {
+            const FreyaStructField *field =
+                (const FreyaStructField *)freya_vec_get(
+                    &decl->fields, positional);
+            init.name = field->name;
+            positional++;
+        } else {
+            char help[256];
+            snprintf(help, sizeof help,
+                     "'%s' has %zu field(s); remove the extra "
+                     "argument or name the field it sets",
+                     decl->name, decl->fields.count);
+            freya_checker_diag_ex(
+                checker, arg->span, "unexpected argument", help,
+                "too many arguments to constructor of '%s': "
+                "expected at most %zu field argument(s), found %zu",
+                decl->name, decl->fields.count, expr->args.count);
+            freya_checker_check_expr(checker, arg, NULL);
+            continue;
+        }
+        FREYA_VEC_PUSH(checker->arena, &fields, FreyaFieldInit,
+                       init);
+    }
+    expr->kind = FREYA_EXPR_STRUCT_LITERAL;
+    expr->text = decl->name;
+    expr->fields = fields;
+    expr->args.count = 0;
+    expr->arg_names.count = 0;
+    return freya_checker_check_expr(checker, expr, NULL);
+}
+
 static FreyaType *check_enum_variant(FreyaChecker *checker, FreyaExpr *expr,
                                      FreyaType *expected) {
     const FreyaStructDecl *class_decl =
         freya_checker_find_struct(checker, expr->resolved_name);
+    if (class_decl == NULL && expr->text != NULL &&
+        strcmp(expr->text, "new") == 0 &&
+        expr->resolved_name != NULL) {
+        /* A type alias to a struct or class constructs the
+           aliased type: new Alias(...) is new Target(...). */
+        size_t a;
+        for (a = 0; a < checker->program->aliases.count; a++) {
+            const FreyaAliasDecl *alias =
+                (const FreyaAliasDecl *)freya_vec_get(
+                    &checker->program->aliases, a);
+            if (alias->name != NULL &&
+                strcmp(alias->name, expr->resolved_name) == 0 &&
+                alias->type != NULL &&
+                alias->type->kind == FREYA_TYPE_STRUCT &&
+                alias->type->struct_name != NULL) {
+                class_decl = freya_checker_find_struct(
+                    checker, alias->type->struct_name);
+                if (class_decl != NULL) {
+                    expr->resolved_name = class_decl->name;
+                    if (expr->type_args.count == 0) {
+                        expr->type_args = alias->type->type_args;
+                    }
+                }
+                break;
+            }
+        }
+    }
+    int is_constructor = expr->text != NULL &&
+                         strcmp(expr->text, "new") == 0;
+    if (is_constructor && !expr->is_new_expr) {
+        const char *short_name = expr->resolved_name == NULL
+                                     ? "Type"
+                                     : expr->resolved_name;
+        const char *dot = strrchr(short_name, '.');
+        char help[256];
+        if (dot != NULL) {
+            short_name = dot + 1;
+        }
+        snprintf(help, sizeof help,
+                 "write 'new %s(...)' instead of '%s::new(...)'",
+                 short_name, short_name);
+        freya_checker_diag_ex(
+            checker, expr->span, "removed constructor spelling",
+            help,
+            "the '%s::new(...)' constructor spelling was removed; "
+            "constructors are written 'new %s(...)'",
+            short_name, short_name);
+        expr->is_new_expr = 1;
+    }
     if (class_decl != NULL) {
         /* Type::name(...) on a struct/class: a static method call
            for classes, diagnosed otherwise. Transforms in place
@@ -419,16 +536,24 @@ static FreyaType *check_enum_variant(FreyaChecker *checker, FreyaExpr *expr,
                                expr->module_alias);
         }
         if (!class_decl->is_class) {
-            freya_checker_diag(
-                checker, expr->span,
-                "'%s' is a struct, not a class or enum; :: calls "
-                "are enum variants or class static methods",
-                class_decl->name);
-            for (i = 0; i < expr->args.count; i++) {
-                freya_checker_check_expr(
-                    checker,
-                    *(FreyaExpr **)freya_vec_get(&expr->args, i), NULL);
+            if (is_constructor) {
+                return check_field_constructor(checker, expr,
+                                               class_decl);
             }
+            {
+                char help[256];
+                snprintf(help, sizeof help,
+                         "construct it with 'new %s(...)' or a "
+                         "struct literal '%s { field: value }'",
+                         class_decl->name, class_decl->name);
+                freya_checker_diag_ex(
+                    checker, expr->span, "not a class", help,
+                    "'%s' is a struct, not a class or enum; :: "
+                    "calls are enum variants or class static "
+                    "methods",
+                    class_decl->name);
+            }
+            check_constructor_args(checker, expr);
             return freya_checker_error_type(checker, expr->span);
         }
         receiver = freya_checker_make_type(checker, FREYA_TYPE_STRUCT,
@@ -446,9 +571,9 @@ static FreyaType *check_enum_variant(FreyaChecker *checker, FreyaExpr *expr,
             freya_checker_diag(
                 checker, expr->span,
                 "generic class '%s' requires %zu explicit type "
-                "argument(s), as in %s<int>::%s(...), found %zu",
+                "argument(s), as in new %s<int>(...), found %zu",
                 class_decl->name, class_decl->type_params.count,
-                class_decl->name, expr->text, expr->type_args.count);
+                class_decl->name, expr->type_args.count);
         }
         for (i = 0; i < expr->type_args.count; i++) {
             freya_checker_validate_type(
@@ -461,15 +586,24 @@ static FreyaType *check_enum_variant(FreyaChecker *checker, FreyaExpr *expr,
                                    class_decl->name);
         if (!freya_checker_find_method(checker, receiver, expr->text,
                                        &match)) {
-            freya_checker_diag(
-                checker, expr->span,
-                "class '%s' has no static method '%s'",
-                class_decl->name, expr->text);
-            for (i = 0; i < expr->args.count; i++) {
-                freya_checker_check_expr(
-                    checker,
-                    *(FreyaExpr **)freya_vec_get(&expr->args, i), NULL);
+            if (is_constructor) {
+                /* A class without init is constructed from its
+                   fields, like a struct. */
+                return check_field_constructor(checker, expr,
+                                               class_decl);
             }
+            {
+                char help[256];
+                snprintf(help, sizeof help,
+                         "construct it with 'new %s(...)' or call "
+                         "an instance method on a value",
+                         class_decl->name);
+                freya_checker_diag_ex(
+                    checker, expr->span, "no such static method",
+                    help, "class '%s' has no static method '%s'",
+                    class_decl->name, expr->text);
+            }
+            check_constructor_args(checker, expr);
             return freya_checker_error_type(checker, expr->span);
         }
         if (!match.method->is_static) {
@@ -499,7 +633,9 @@ static FreyaType *check_enum_variant(FreyaChecker *checker, FreyaExpr *expr,
                                        &internal_name);
         freya_checker_normalize_args(checker, expr, &match.method->params,
                                      0, &class_decl->type_params,
-                                     &expr->type_args, "static method",
+                                     &expr->type_args,
+                                     is_constructor ? "constructor"
+                                                    : "static method",
                                      expr->text, 0);
         name_expr = (FreyaExpr *)freya_arena_alloc(checker->arena,
                                                    sizeof *name_expr);
@@ -520,6 +656,7 @@ static FreyaType *check_enum_variant(FreyaChecker *checker, FreyaExpr *expr,
         name_expr->core_method = -1;
         name_expr->variant_index = (size_t)-1;
         expr->kind = FREYA_EXPR_CALL;
+        expr->is_new_expr = 0;
         expr->left = name_expr;
         expr->module_alias = NULL;
         expr->resolved_name = internal_name;
@@ -530,6 +667,68 @@ static FreyaType *check_enum_variant(FreyaChecker *checker, FreyaExpr *expr,
                 &class_decl->type_params, &expr->type_args);
         }
         return match.method->return_type;
+    }
+    if (is_constructor) {
+        const FreyaEnumDecl *enum_decl =
+            freya_checker_find_enum(checker, expr->resolved_name);
+        const char *name = expr->resolved_name == NULL
+                               ? "?"
+                               : expr->resolved_name;
+        if (expr->module_alias != NULL) {
+            freya_checker_diag_ex(
+                checker, expr->span, "unknown module",
+                "import the module first, as in 'import "
+                "path as alias'",
+                "unknown module '%s'", expr->module_alias);
+        }
+        if (enum_decl != NULL) {
+            char help[256];
+            const char *variant = "Variant";
+            if (enum_decl->variants.count > 0) {
+                variant = ((const FreyaEnumVariant *)
+                               freya_vec_get(&enum_decl->variants, 0))
+                              ->name;
+            }
+            snprintf(help, sizeof help,
+                     "construct a variant instead, as in "
+                     "'%s::%s(...)'",
+                     name, variant);
+            freya_checker_diag_ex(
+                checker, expr->span, "enum has no constructor",
+                help,
+                "'%s' is an enum and has no constructor; expected "
+                "a struct or class after 'new', found an enum",
+                name);
+        } else if (freya_checker_is_type_param(checker, name)) {
+            freya_checker_diag_ex(
+                checker, expr->span, "type parameter",
+                "construct a concrete struct or class type, or "
+                "pass a factory function that builds the value",
+                "cannot construct type parameter '%s' with 'new'; "
+                "expected a concrete struct or class type",
+                name);
+        } else {
+            const char *suggestion =
+                freya_checker_suggest_type(checker, name);
+            char help[256];
+            if (suggestion != NULL) {
+                snprintf(help, sizeof help,
+                         "did you mean 'new %s(...)'?",
+                         suggestion);
+            } else {
+                snprintf(help, sizeof help,
+                         "declare a struct or class named '%s' or "
+                         "import the module that declares it",
+                         name);
+            }
+            freya_checker_diag_ex(
+                checker, expr->span, "unknown type", help,
+                "unknown type '%s' in constructor expression; "
+                "expected a struct or class after 'new'",
+                name);
+        }
+        check_constructor_args(checker, expr);
+        return freya_checker_error_type(checker, expr->span);
     }
     freya_checker_reject_named_args(checker, expr, "an enum variant");
     const FreyaEnumDecl *decl;
@@ -1187,13 +1386,29 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                     (const FreyaStructField *)freya_vec_get(
                         &decl->fields, i);
                 if (!field->is_pub) {
-                    freya_checker_diag(
-                        checker, expr->span,
-                        "class '%s' has private fields and cannot "
-                        "be built with a struct literal outside "
-                        "the class body; use its constructor, as "
-                        "in %s::new(...)",
-                        decl->name, decl->name);
+                    if (expr->is_new_expr) {
+                        freya_checker_diag_ex(
+                            checker, expr->span, "private fields",
+                            "declare an 'init' constructor in the "
+                            "class, or make the fields 'pub'",
+                            "class '%s' has private fields and no "
+                            "'init' constructor, so it cannot be "
+                            "constructed outside the class body",
+                            decl->name);
+                    } else {
+                        char help[256];
+                        snprintf(help, sizeof help,
+                                 "use its constructor, as in "
+                                 "'new %s(...)'",
+                                 decl->name);
+                        freya_checker_diag_ex(
+                            checker, expr->span, "private fields",
+                            help,
+                            "class '%s' has private fields and "
+                            "cannot be built with a struct literal "
+                            "outside the class body",
+                            decl->name);
+                    }
                     break;
                 }
             }
@@ -1236,8 +1451,18 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                         field->name, field->name);
                 }
             } else if (!found) {
-                freya_checker_diag(checker, expr->span,
-                     "struct literal is missing field '%s'", field->name);
+                {
+                    char help[256];
+                    snprintf(help, sizeof help,
+                             "add '%s: value' to the literal, or "
+                             "construct with 'new %s(...)'",
+                             field->name, decl->name);
+                    freya_checker_diag_ex(
+                        checker, expr->span, "missing field", help,
+                        "struct literal is missing field '%s': "
+                        "expected every field of '%s' to be set",
+                        field->name, decl->name);
+                }
             }
         }
         for (i = 0; i < expr->fields.count; i++) {
@@ -1551,7 +1776,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
 
 /* Every checked expression passes the dyn coercion boundary: when
    the expected type is a trait object and the value coerces, the
-   expression is wrapped in place. This one boundary covers let
+   expression is wrapped in place. This one boundary covers var
    and var initializers, assignments, returns, call arguments,
    struct fields, array and tuple elements, ternary branches,
    match arms, and enum payloads, because all of them thread an

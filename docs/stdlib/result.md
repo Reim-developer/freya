@@ -21,7 +21,7 @@ import "std/result" as result
 import "std/result" as result
 
 function main() -> void:
-    let bad: Result<int, string> = Err("bad")
+    var bad: Result<int, string> = Err("bad")
     print(result::map_err<int, string, string>(bad,
         fn(e: string) -> string => e + "!").is_err())
     print(result::or_else<int, string>(bad,

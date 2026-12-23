@@ -27,19 +27,19 @@ class Counter:
         self.n = value / 2
     end
     pub static function starting_at(n: int) -> Self:
-        var counter: Counter = Counter::new("seed")
+        mutable var counter: Counter = new Counter("seed")
         counter.doubled = n * 2
         return counter
     end
 end
 
 function main() -> void:
-    var counter: Counter = Counter::new("main")
+    mutable var counter: Counter = new Counter("main")
     print(counter.get())
     counter.doubled = 50
     print(counter.get())
     print(Counter::starting_at(3).get())
-    var copy: Counter = counter
+    mutable var copy: Counter = counter
     copy.doubled = 2
     print(counter.get())
     print(copy.get())
@@ -59,9 +59,11 @@ inherent impl, the class body:
 
 - each field is a struct field carrying member visibility;
 - each method is an inherent impl method;
-- `init` is a static method named `new`, called `Counter::new(...)`;
+- `init` is the constructor, called `new Counter(...)`; the
+  removed `Counter::new(...)` spelling is diagnosed with a
+  suggestion to write `new Counter(...)`;
 - a property getter is an inherent method named for the property,
-  and a setter is a `var self` method with an internal name that
+  and a setter is a `mutable var self` method with an internal name that
   source code cannot spell;
 - a static method is an inherent method with no `self`, called
   `Counter::starting_at(...)`.
@@ -72,7 +74,7 @@ existing identifiers with those names keep working elsewhere. In a
 member signature or field type, `Self` means the class type applied
 to its type parameters, as in `Box<T>`. A class may be generic,
 with bounds on its type parameters exactly as on a struct; static
-calls supply the class arguments, as in `Box<int>::new(7)`, and a
+calls supply the class arguments, as in `new Box<int>(7)`, and a
 method call on a generic receiver takes the impl parameters from
 the receiver type unless the method declares its own.
 
@@ -107,7 +109,7 @@ class Point:
 end
 
 function main() -> void:
-    let point: Point = Point::new(1)
+    var point: Point = new Point(1)
     print(point.x)
 end
 // error: field 'x' of class 'Point' is private
@@ -132,9 +134,15 @@ variant or carries a zero payload. A `dyn`, function, `Iterator`,
 constructor must take a matching parameter for it. That is
 diagnosed at the constructor, naming the field.
 
-A class with no `init` has no constructor: `Point::new` is then an
-unknown static method, and construction is by struct literal when
-every field is public, or by a static factory method. A private
+A class with no `init` is constructed from its fields with
+`new Point(...)`, positional arguments in field declaration order
+or named arguments by field name, exactly like a struct. When a
+field is private, that construction is rejected outside the class
+body and an `init` constructor or a static factory method is the
+explicit form. Structs use the same constructor syntax:
+`new Point(10, 20)` and `new Point(y: 20, x: 10)` build the same
+value as the struct literal. Generic construction supplies the
+class arguments, as in `new Box<int>(7)`. A private
 constructor is callable only inside the class body, which is the
 factory-only form. Declaring `init` twice, or a static method
 named `new` beside it, is a duplicate-method error.
@@ -148,8 +156,8 @@ diagnosed with the correct form.
 
 A property getter is read as `value.doubled`, without parentheses.
 A setter is written `value.doubled = 50` and desugars to a
-`var self` method call, so the receiver must be a mutable
-variable, exactly as for a `var self` method; a nested field
+`mutable var self` method call, so the receiver must be a mutable
+variable, exactly as for a `mutable var self` method; a nested field
 receiver is rejected for the same reason. A getter without a
 setter is read-only, a setter without a getter is write-only, and
 a getter/setter pair must agree on the property type. A property

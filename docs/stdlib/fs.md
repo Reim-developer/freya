@@ -32,8 +32,8 @@ line endings as CRLF on disk and reads them back as LF.
 import "std/fs" as fs
 
 function load(path: string) -> Result<string, string>:
-    let text: string = fs::read(path)?
-    let written: int = fs::write(path + ".copy", text)?
+    var text: string = fs::read(path)?
+    var written: int = fs::write(path + ".copy", text)?
     print(written)
     return Ok(text)
 end

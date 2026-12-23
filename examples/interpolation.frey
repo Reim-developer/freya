@@ -3,8 +3,8 @@
 // Run with: freya run examples/interpolation.frey
 
 function main() -> void:
-	let name: string = "freya"
-	let n: int = 42
+	var name: string = "freya"
+	var n: int = 42
 	print("hello, {name}! n={n + 1}")
 	print("{{literal}} brace")
 end

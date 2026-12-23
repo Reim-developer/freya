@@ -56,7 +56,7 @@ void test_regression_022_osr_loop_in_helper(void) {
        while loop with a short-circuit condition. */
     expect_osr(
         "function helper() -> int:\n"
-        "\tvar total: int = 0\n"
+        "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..100000:\n"
         "\t\ttotal += i % 7\n"
         "\tend\n"
@@ -68,8 +68,8 @@ void test_regression_022_osr_loop_in_helper(void) {
         "299995\n");
     expect_osr(
         "function helper() -> float:\n"
-        "\tvar total: float = 0.0\n"
-        "\tvar i: int = 0\n"
+        "\tmutable var total: float = 0.0\n"
+        "\tmutable var i: int = 0\n"
         "\twhile i < 10000 and total < 100000.0:\n"
         "\t\ttotal += 0.5\n"
         "\t\ti += 1\n"
@@ -82,7 +82,7 @@ void test_regression_022_osr_loop_in_helper(void) {
         "5000\n");
     expect_osr(
         "function helper() -> int:\n"
-        "\tvar total: int = 0\n"
+        "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..200:\n"
         "\t\tfor j: int in 0..200:\n"
         "\t\t\ttotal += (i + j) % 3\n"
@@ -107,12 +107,12 @@ void test_regression_022_osr_loop_in_helper(void) {
         "\tcount: int\n"
         "end\n"
         "function helper() -> int:\n"
-        "\tvar bag: Bag = Bag { name: \"\", count: 0 }\n"
-        "\tvar items: int[] = []\n"
-        "\tvar counts: Map<string, int> = Map<string, int> { \"k\": 0 }\n"
-        "\tvar total: int = 0\n"
+        "\tmutable var bag: Bag = Bag { name: \"\", count: 0 }\n"
+        "\tmutable var items: int[] = []\n"
+        "\tmutable var counts: Map<string, int> = Map<string, int> { \"k\": 0 }\n"
+        "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..20000:\n"
-        "\t\tlet shape: Shape = i % 2 == 0 ? Shape::Circle(i % 5) : Shape::Square(i % 3)\n"
+        "\t\tvar shape: Shape = i % 2 == 0 ? Shape::Circle(i % 5) : Shape::Square(i % 3)\n"
         "\t\ttotal += match shape { Circle(r) => r, Square(s) => s }\n"
         "\t\titems.push(i % 13)\n"
         "\t\tif len(items) > 64:\n"
@@ -141,7 +141,7 @@ void test_regression_022_osr_loop_in_helper(void) {
         "\tcurrent: int\n"
         "end\n"
         "impl Counter:\n"
-        "\tfunction advance_many(var self: Counter, n: int) -> int:\n"
+        "\tfunction advance_many(mutable var self: Counter, n: int) -> int:\n"
         "\t\tfor i: int in 0..n:\n"
         "\t\t\tself.current += 1\n"
         "\t\tend\n"
@@ -149,7 +149,7 @@ void test_regression_022_osr_loop_in_helper(void) {
         "\tend\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar counter: Counter = Counter { current: 0 }\n"
+        "\tmutable var counter: Counter = Counter { current: 0 }\n"
         "\tprint(counter.advance_many(50000))\n"
         "\tprint(counter.current)\n"
         "end\n",
@@ -160,7 +160,7 @@ void test_regression_022_osr_loop_in_helper(void) {
        past the back-edge threshold. */
     expect_osr_error(
         "function helper() -> int:\n"
-        "\tvar total: int = 0\n"
+        "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..1000:\n"
         "\t\ttotal += 10 / (100 - i)\n"
         "\tend\n"
@@ -172,8 +172,8 @@ void test_regression_022_osr_loop_in_helper(void) {
         "division by zero");
     expect_osr_error(
         "function helper() -> int:\n"
-        "\tvar xs: int[] = [1, 2, 3]\n"
-        "\tvar total: int = 0\n"
+        "\tmutable var xs: int[] = [1, 2, 3]\n"
+        "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..1000:\n"
         "\t\ttotal += xs[(i / 50) % 4]\n"
         "\tend\n"
@@ -188,7 +188,7 @@ void test_regression_022_osr_loop_in_helper(void) {
        frame tiers up and then recurses natively. */
     expect_osr_error(
         "function helper(n: int) -> int:\n"
-        "\tvar total: int = 0\n"
+        "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..100:\n"
         "\t\ttotal += i\n"
         "\tend\n"
@@ -210,11 +210,11 @@ void test_regression_022_osr_loop_in_helper(void) {
             "\tvalue: int\n"
             "end\n"
             "function helper() -> int:\n"
-            "\tvar keep: Node[] = [Node { items: [], value: 7 }]\n"
+            "\tmutable var keep: Node[] = [Node { items: [], value: 7 }]\n"
             "\tkeep[0].items = keep\n"
-            "\tvar total: int = 0\n"
+            "\tmutable var total: int = 0\n"
             "\tfor i: int in 0..5000:\n"
-            "\t\tvar nodes: Node[] = [Node { items: [], value: i }]\n"
+            "\t\tmutable var nodes: Node[] = [Node { items: [], value: i }]\n"
             "\t\tnodes[0].items = nodes\n"
             "\t\ttotal += nodes[0].items[0].value\n"
             "\tend\n"

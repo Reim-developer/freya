@@ -898,7 +898,7 @@ static const char *operator_method_name(FreyaOp op) {
 static int dyn_slot_walk(Mono *mono, const char *trait_name,
                          const char *declaring, const char *method,
                          const char **seen, size_t *seen_count,
-                         int *slot, int *var_self_out, int depth) {
+                         int *slot, int *mutable_self_out, int depth) {
     size_t i;
     size_t j;
     const FreyaTraitDecl *trait = NULL;
@@ -933,7 +933,7 @@ static int dyn_slot_walk(Mono *mono, const char *trait_name,
             seen[(*seen_count)++] = super->trait_name;
         }
         if (dyn_slot_walk(mono, super->trait_name, declaring, method,
-                          seen, seen_count, slot, var_self_out,
+                          seen, seen_count, slot, mutable_self_out,
                           depth + 1)) {
             return 1;
         }
@@ -943,10 +943,10 @@ static int dyn_slot_walk(Mono *mono, const char *trait_name,
             (const FreyaFunction *)freya_vec_get(&trait->methods, j);
         if (strcmp(trait->name, declaring) == 0 &&
             strcmp(candidate->name, method) == 0) {
-            if (var_self_out != NULL && candidate->params.count > 0) {
-                *var_self_out = ((const FreyaParam *)freya_vec_get(
+            if (mutable_self_out != NULL && candidate->params.count > 0) {
+                *mutable_self_out = ((const FreyaParam *)freya_vec_get(
                                      &candidate->params, 0))
-                                    ->is_var;
+                                    ->is_mutable;
             }
             return 1;
         }
@@ -957,15 +957,15 @@ static int dyn_slot_walk(Mono *mono, const char *trait_name,
 
 static int dyn_method_slot(Mono *mono, const char *dyn_trait,
                            const char *declaring, const char *method,
-                           int *var_self_out) {
+                           int *mutable_self_out) {
     const char *seen[64];
     size_t seen_count = 0;
     int slot = 0;
-    if (var_self_out != NULL) {
-        *var_self_out = 0;
+    if (mutable_self_out != NULL) {
+        *mutable_self_out = 0;
     }
     if (!dyn_slot_walk(mono, dyn_trait, declaring, method, seen,
-                       &seen_count, &slot, var_self_out, 0)) {
+                       &seen_count, &slot, mutable_self_out, 0)) {
         return -1;
     }
     return slot;
@@ -1040,14 +1040,14 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
         if (expr->left->type != NULL &&
             expr->left->type->kind == FREYA_TYPE_DYN &&
             method_name != NULL) {
-            int var_self = 0;
+            int mutable_self = 0;
             int slot = dyn_method_slot(mono,
                                        expr->left->type->struct_name,
                                        expr->trait_name, method_name,
-                                       &var_self);
+                                       &mutable_self);
             if (slot >= 0) {
                 expr->variant_index = (size_t)slot;
-                expr->inclusive = var_self;
+                expr->inclusive = mutable_self;
             }
         } else {
             resolve_trait_dispatch(mono, expr->trait_name, method_name,

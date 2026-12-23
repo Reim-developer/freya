@@ -1,0 +1,75 @@
+#include "../test_util.h"
+#include "unity.h"
+
+/* Regression: a missing type annotation was either a bare
+   cannot-infer message or accepted silently. Every annotation
+   site now reports the expected annotation, the found value
+   type when known, a caret label, and a concrete help line. */
+void test_regression_090_missing_annotation_diagnostics(void) {
+    RunResult result = run_source(
+        "function main() -> void:\n"
+        "\tvar x = 1\n"
+        "\tprint(x)\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0008]"));
+    TEST_ASSERT_NOT_NULL(strstr(
+        result.diagnostics,
+        "missing type annotation for variable 'x': expected an "
+        "explicit type annotation, found an unannotated value of "
+        "type int"));
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
+                                "^ missing type annotation"));
+    TEST_ASSERT_NOT_NULL(strstr(
+        result.diagnostics, "= help: write 'var x: int = value'"));
+
+    result = run_source(
+        "function f(x) -> int:\n"
+        "\treturn x\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(f(1))\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(
+        result.diagnostics,
+        "missing type annotation for parameter 'x'"));
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
+                                "= help: write 'x: type'"));
+
+    result = run_source(
+        "function f(x: int):\n"
+        "\treturn x\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(f(1))\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(
+        result.diagnostics, "missing return type annotation"));
+    TEST_ASSERT_NOT_NULL(strstr(
+        result.diagnostics, "expected an explicit '-> type'"));
+
+    result = run_source(
+        "function main() -> void:\n"
+        "\tfor i in 0..3:\n"
+        "\t\tprint(i)\n"
+        "\tend\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(
+        result.diagnostics,
+        "missing type annotation for loop variable 'i'"));
+    TEST_ASSERT_NOT_NULL(strstr(
+        result.diagnostics, "= help: write 'for i: int in iterable:'"));
+
+    result = run_source(
+        "const LIMIT = 3\n"
+        "function main() -> void:\n"
+        "\tprint(LIMIT)\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(
+        result.diagnostics,
+        "missing type annotation for constant 'LIMIT'"));
+}

@@ -90,7 +90,7 @@ static FreyaReflectMethod reflect_method(FreyaArena *arena,
             (const FreyaParam *)freya_vec_get(&function->params, 0);
         if (param->name != NULL && strcmp(param->name, "self") == 0) {
             first = 1;
-            method.var_self = param->is_var;
+            method.mutable_self = param->is_mutable;
         }
     }
     method.param_count = function->params.count - first;
@@ -105,7 +105,7 @@ static FreyaReflectMethod reflect_method(FreyaArena *arena,
     method.return_type_name =
         reflect_type_name(arena, function->return_type);
     snprintf(signature, sizeof signature, "%s%s(",
-             method.var_self ? "var self " : "", function->name);
+             method.mutable_self ? "mutable var self " : "", function->name);
     for (i = first; i < function->params.count; i++) {
         const FreyaParam *param =
             (const FreyaParam *)freya_vec_get(&function->params, i);

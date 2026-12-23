@@ -15,8 +15,8 @@ void test_regression_004_two_node_cycle_collect(void) {
         "\tvalue: int\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar a: Node[] = [Node { items: [], value: 1 }]\n"
-        "\tvar b: Node[] = [Node { items: a, value: 2 }]\n"
+        "\tmutable var a: Node[] = [Node { items: [], value: 1 }]\n"
+        "\tmutable var b: Node[] = [Node { items: a, value: 2 }]\n"
         "\ta[0].items = b\n"
         "\tprint(a[0].items[0].value)\n"
         "end\n");

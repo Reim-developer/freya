@@ -26,8 +26,8 @@ void test_regression_043_parser_error_recovery(void) {
         "\tc bool\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet x: int = * 1\n"
-        "\tlet y: int = * 2\n"
+        "\tvar x: int = * 1\n"
+        "\tvar y: int = * 2\n"
         "end\n"
         "function broken( -> void:\n"
         "end\n");
@@ -36,13 +36,13 @@ void test_regression_043_parser_error_recovery(void) {
        error: five independent diagnostics, no duplicates. */
     TEST_ASSERT_EQUAL_INT(
         2, count_occurrences(result.diagnostics,
-                             "error[E0002]: expected ':' after the field name"));
+                             "error[E0004]: expected ':' after the field name"));
     TEST_ASSERT_EQUAL_INT(
         2, count_occurrences(result.diagnostics,
-                             "error[E0002]: expected an expression, found '*'"));
+                             "error[E0004]: expected an expression, found '*'"));
     TEST_ASSERT_EQUAL_INT(
         1, count_occurrences(result.diagnostics,
-                             "error[E0002]: expected a parameter name"));
+                             "error[E0004]: expected a parameter name"));
 
     /* One mistake, one diagnostic: the missing ':' does not
        cascade into the block or the closing 'end'. */

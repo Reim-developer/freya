@@ -10,9 +10,9 @@ detaches the thread. A thread calling `exit(code)` joins as
 
 ```freya run
 function main() -> void:
-    let ch: Channel<int> = channel<int>(0)
-    let handle: JoinHandle<int> = thread_spawn(fn() -> int:
-        var total: int = 0
+    var ch: Channel<int> = channel<int>(0)
+    var handle: JoinHandle<int> = thread_spawn(fn() -> int:
+        mutable var total: int = 0
         for i: int in 0..5:
             match ch.recv():
                 Some(v):
@@ -91,7 +91,7 @@ event loop.
 
 ```freya run
 function main() -> void:
-    let ch: Channel<int> = channel<int>(2)
+    var ch: Channel<int> = channel<int>(2)
     print(ch.try_recv().is_some())
     print(ch.send(7))
     print(ch.recv().unwrap_or(-1))

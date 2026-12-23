@@ -208,6 +208,7 @@ static int is_statement_start(FreyaTokenKind kind) {
     switch (kind) {
     case FREYA_TOK_LET:
     case FREYA_TOK_VAR:
+    case FREYA_TOK_MUTABLE:
     case FREYA_TOK_IF:
     case FREYA_TOK_WHILE:
     case FREYA_TOK_FOR:

@@ -298,7 +298,7 @@ no file) or a file error (a file that cannot be read or written).
 
 ```text
 $ freya repl
->>> let x: int = 40
+>>> var x: int = 40
 >>> x + 2
 42
 >>> function double(n: int) -> int:

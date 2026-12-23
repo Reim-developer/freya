@@ -19,8 +19,16 @@ main.frey:3:8: error[E0001]: unknown variable 'cuont'; did you mean 'count'?
 
 Codes are stable: `E0001` unknown name, `E0002` type
 mismatch, `E0003` argument error, `E0004` syntax error,
-`E0005` sandbox capability denial, and `E0000` for other
-errors. Did-you-mean suggestions cover unknown variables,
+`E0005` sandbox capability denial, `E0006` mutability and
+removed-spelling errors (`let`, `Type::new(...)`, assignment to
+an immutable `var`), `E0007` private-member access, `E0008`
+missing type annotation, `E0009` constructor errors, `E0010`
+module and import errors, `E0011` runtime errors, and `E0000`
+for other errors. Every diagnostic carries a caret span with a
+label, and a `= help:` line whenever a concrete fix is known:
+expected/found types for mismatches, a suggested annotation for
+a missing one, `mutable var` for an immutable assignment, and
+the `new Type(...)` form for the removed constructor spelling. Did-you-mean suggestions cover unknown variables,
 functions, types, struct fields, enum variants, and
 `std.` functions when a close name exists. Tabs in the
 source line expand to four-column tab stops so the carets
@@ -44,7 +52,7 @@ file's path and location.
 ```freya compile-error
 function main() -> void:
     print("before")
-    let count: int = "three"
+    var count: int = "three"
     print(count)
 end
 // error: expected int, found string
@@ -58,8 +66,9 @@ error, never a hang.
 
 ## Runtime errors
 
-Runtime errors are reported with the source location of the
-operation and exit with status 1. They never crash the virtual
+Runtime errors are reported in the same format, with the
+source location of the operation, a caret span, a label, and a
+help line when a fix is known, and exit with status 1. They never crash the virtual
 machine. The conditions are:
 
 - Integer overflow in `+`, `-`, `*`, `**`, negation, `abs`, and the
@@ -84,7 +93,7 @@ machine. The conditions are:
 
 ```freya runtime-error
 function main() -> void:
-    let biggest: int = 9223372036854775807
+    var biggest: int = 9223372036854775807
     print(biggest + 1)
 end
 // error: overflow

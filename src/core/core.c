@@ -373,31 +373,189 @@ void freya_diag_add_source(FreyaArena *arena, FreyaDiagList *list,
     }
 }
 
-/* Stable error codes by class; see docs/reference/errors.md. */
+/* Stable error codes by class; see docs/reference/errors.md.
+   E0000-E0005 keep their original meanings; newer classes get
+   their own codes so tools can match on the class. */
+static int diag_has(const char *buffer, const char *needle) {
+    return strstr(buffer, needle) != NULL;
+}
+
 static const char *diag_code_for(const char *buffer) {
-    if (strstr(buffer, "unknown") != NULL ||
-        strstr(buffer, "no function") != NULL ||
-        strstr(buffer, "no such") != NULL ||
-        strstr(buffer, "has no field") != NULL ||
-        strstr(buffer, "has no variant") != NULL ||
-        strstr(buffer, "has no method") != NULL) {
+    if (diag_has(buffer, "missing type annotation") ||
+        diag_has(buffer, "missing return type annotation") ||
+        diag_has(buffer, "cannot infer the type")) {
+        return "E0008";
+    }
+    if (diag_has(buffer, "immutable") ||
+        diag_has(buffer, "mutable var") ||
+        diag_has(buffer, "'let' keyword was removed") ||
+        diag_has(buffer, "constructor spelling was removed") ||
+        diag_has(buffer, "removed spelling")) {
+        return "E0006";
+    }
+    if (diag_has(buffer, "is private") ||
+        diag_has(buffer, "private fields") ||
+        diag_has(buffer, "private member")) {
+        return "E0007";
+    }
+    if (diag_has(buffer, "constructor") ||
+        diag_has(buffer, "has no static method") ||
+        diag_has(buffer, "is not static")) {
+        return "E0009";
+    }
+    if (diag_has(buffer, "unknown module") ||
+        diag_has(buffer, "import cycle") ||
+        diag_has(buffer, "cannot import") ||
+        (diag_has(buffer, "import") &&
+         (diag_has(buffer, "not found") ||
+          diag_has(buffer, "cycle") ||
+          diag_has(buffer, "does not export")))) {
+        return "E0010";
+    }
+    if (diag_has(buffer, "runtime error") ||
+        diag_has(buffer, "division by zero") ||
+        diag_has(buffer, "overflow") ||
+        diag_has(buffer, "out of bounds") ||
+        diag_has(buffer, "stack overflow")) {
+        return "E0011";
+    }
+    if (diag_has(buffer, "unknown") ||
+        diag_has(buffer, "no function") ||
+        diag_has(buffer, "no such") ||
+        diag_has(buffer, "has no field") ||
+        diag_has(buffer, "has no variant") ||
+        diag_has(buffer, "has no method") ||
+        diag_has(buffer, "not declared") ||
+        diag_has(buffer, "undefined")) {
         return "E0001";
     }
-    if (strstr(buffer, "type mismatch") != NULL ||
-        strstr(buffer, "expected") != NULL) {
+    /* Parser expectations open with "expected " and are syntax
+       errors; checker type errors carry a context prefix or
+       the words "type mismatch", so they never match here. */
+    if (strncmp(buffer, "expected ", 9) == 0) {
+        return "E0004";
+    }
+    if (diag_has(buffer, "type mismatch") ||
+        diag_has(buffer, "must be") ||
+        (diag_has(buffer, "requires") &&
+         diag_has(buffer, "found"))) {
         return "E0002";
     }
-    if (strstr(buffer, "argument") != NULL) {
+    if (diag_has(buffer, "argument")) {
         return "E0003";
     }
-    if (strstr(buffer, "capability") != NULL ||
-        strstr(buffer, "sandbox") != NULL) {
+    if (diag_has(buffer, "capability") ||
+        diag_has(buffer, "sandbox")) {
         return "E0005";
     }
-    if (strstr(buffer, "unexpected") != NULL) {
+    if (diag_has(buffer, "unexpected") ||
+        diag_has(buffer, "unterminated") ||
+        diag_has(buffer, "invalid") ||
+        diag_has(buffer, "escape") ||
+        diag_has(buffer, "literal") ||
+        diag_has(buffer, "expected")) {
         return "E0004";
     }
     return "E0000";
+}
+
+/* Default caret label by diagnostic class, used when the call
+   site did not supply one, so every diagnostic renders with a
+   label under its caret span like rustc. */
+static const char *diag_label_for(const char *buffer,
+                                  const char *code) {
+    if (diag_has(buffer, "missing type annotation") ||
+        diag_has(buffer, "missing return type annotation")) {
+        return "missing type annotation";
+    }
+    if (diag_has(buffer, "immutable")) {
+        return "immutable binding";
+    }
+    if (diag_has(buffer, "'let' keyword was removed")) {
+        return "'let' is not a binding keyword";
+    }
+    if (diag_has(buffer, "constructor spelling was removed")) {
+        return "removed constructor spelling";
+    }
+    if (diag_has(buffer, "is private") ||
+        diag_has(buffer, "private fields")) {
+        return "private member";
+    }
+    if (strcmp(code, "E0001") == 0) {
+        return "not found in this scope";
+    }
+    if (strcmp(code, "E0002") == 0) {
+        return "type mismatch";
+    }
+    if (strcmp(code, "E0003") == 0) {
+        return "argument mismatch";
+    }
+    if (strcmp(code, "E0004") == 0) {
+        return "syntax error";
+    }
+    if (strcmp(code, "E0005") == 0) {
+        return "not permitted here";
+    }
+    if (strcmp(code, "E0009") == 0) {
+        return "constructor error";
+    }
+    if (strcmp(code, "E0010") == 0) {
+        return "module error";
+    }
+    if (strcmp(code, "E0011") == 0) {
+        return "runtime error";
+    }
+    return "error";
+}
+
+/* Default help by diagnostic class, used when the call site
+   supplied none and the message carries no suggestion of its
+   own. Specific call sites override this with a concrete fix. */
+static const char *diag_help_for(const char *buffer,
+                                 const char *code) {
+    if (diag_has(buffer, "; did you mean ")) {
+        return NULL; /* extracted from the message below */
+    }
+    if (diag_has(buffer, "immutable")) {
+        return "declare the binding with 'mutable var' to allow "
+               "mutation";
+    }
+    if (strcmp(code, "E0008") == 0) {
+        return "add an explicit ': type' annotation; annotations "
+               "are required outside concise mode";
+    }
+    if (strcmp(code, "E0001") == 0) {
+        return "check the spelling, or declare or import the "
+               "name before using it";
+    }
+    if (strcmp(code, "E0002") == 0) {
+        return "change the value to the expected type, or change "
+               "the annotation to match the value";
+    }
+    if (strcmp(code, "E0003") == 0) {
+        return "match the declared parameter list: count, order, "
+               "and names";
+    }
+    if (strcmp(code, "E0004") == 0) {
+        return "compare with the grammar in the language "
+               "reference";
+    }
+    if (strcmp(code, "E0005") == 0) {
+        return "grant the capability in build.frey or remove "
+               "the restricted operation";
+    }
+    if (strcmp(code, "E0007") == 0) {
+        return "declare the member 'pub' or access it from "
+               "inside the class body";
+    }
+    if (strcmp(code, "E0009") == 0) {
+        return "construct values with 'new Type(...)'";
+    }
+    if (strcmp(code, "E0010") == 0) {
+        return "check the import path and the module tree in "
+               "build.frey";
+    }
+    return NULL;
 }
 
 static void diag_add_v(FreyaArena *arena, FreyaDiagList *list,
@@ -411,11 +569,18 @@ static void diag_add_v(FreyaArena *arena, FreyaDiagList *list,
     diag.span = span;
     diag.file = list->current_file;
     diag.message = freya_arena_strdup(arena, buffer);
-    diag.code = diag_code_for(buffer);
-    diag.label = label != NULL ? freya_arena_strdup(arena, label)
-                               : NULL;
+    diag.code = label != NULL &&
+                        strcmp(label, "runtime error") == 0
+                        ? "E0011"
+                        : diag_code_for(buffer);
+    diag.label = freya_arena_strdup(
+        arena, label != NULL ? label
+                             : diag_label_for(buffer, diag.code));
     if (help != NULL) {
         diag.help = freya_arena_strdup(arena, help);
+    } else if (diag_help_for(buffer, diag.code) != NULL) {
+        diag.help =
+            freya_arena_strdup(arena, diag_help_for(buffer, diag.code));
     } else {
         /* A "; did you mean 'x'?" tail becomes the help line,
            so the suggestion renders in Rust position even

@@ -8,8 +8,8 @@
 void test_regression_040_trim_trailing_spaces(void) {
     RunResult result = run_source(
         "function main() -> void:\n"
-        "\tvar padded: string = \"hi\"\n"
-        "\tvar i: int = 0\n"
+        "\tmutable var padded: string = \"hi\"\n"
+        "\tmutable var i: int = 0\n"
         "\twhile i < 20000:\n"
         "\t\tpadded = padded + \" \"\n"
         "\t\ti = i + 1\n"

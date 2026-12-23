@@ -93,8 +93,7 @@ void cpp_gen_block(Codegen *gen, FreyaVec *body) {
            temporaries themselves (the declared name must
            outlive them), and a defer guard must outlive the
            statement that registers it. */
-        int scoped = stmt->kind != FREYA_STMT_LET &&
-                     stmt->kind != FREYA_STMT_VAR &&
+        int scoped = stmt->kind != FREYA_STMT_VAR &&
                      stmt->kind != FREYA_STMT_DEFER;
         if (scoped) cpp_block_begin(gen, "{");
         cpp_gen_stmt(gen, stmt);
@@ -397,7 +396,6 @@ static void emit_initializer_block(Codegen *gen,
 void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
     size_t i;
     switch (stmt->kind) {
-    case FREYA_STMT_LET:
     case FREYA_STMT_VAR: {
         if (stmt->bindings.count > 0) {
             char *prelude;
@@ -415,7 +413,7 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
                 FreyaIrBinding *binding = (FreyaIrBinding *)freya_vec_get(
                     &stmt->bindings, i);
                 if (binding->name == NULL) continue;
-                cells[i] = stmt->kind == FREYA_STMT_VAR &&
+                cells[i] = stmt->is_mutable &&
                            binding->is_captured;
                 names[i] = cpp_declare_local(gen, binding->name,
                                              binding->type,
@@ -445,7 +443,7 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
             free(cells);
             break;
         }
-        if (stmt->kind == FREYA_STMT_VAR &&
+        if (stmt->is_mutable &&
             stmt->expr->kind == FREYA_EXPR_LAMBDA &&
             stmt->is_captured) {
             /* Recursive closure: the cell exists before the lambda
@@ -464,8 +462,7 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
         {
             char *prelude;
             char *value = gen_initializer(gen, stmt->expr, &prelude);
-            int cell = stmt->kind == FREYA_STMT_VAR &&
-                       stmt->is_captured;
+            int cell = stmt->is_mutable && stmt->is_captured;
             char *cpp_name = cpp_declare_local(gen, stmt->name,
                                                stmt->declared, cell);
             if (cell) {

@@ -95,20 +95,20 @@ void test_regression_073_host_function_declarations(void) {
          "\tprint(f())\n"
          "end\n",
          "host parameter 'x' cannot be variadic, defaulted, "
-         "or var"},
+         "or mutable var"},
         {"host function f(xs: int...) -> int\n"
          "function main() -> void:\n"
          "\tprint(f(1))\n"
          "end\n",
          "host parameter 'xs' cannot be variadic, defaulted, "
-         "or var"},
-        {"host function f(var x: int) -> int\n"
+         "or mutable var"},
+        {"host function f(mutable var x: int) -> int\n"
          "function main() -> void:\n"
-         "\tvar y: int = 1\n"
+         "\tmutable var y: int = 1\n"
          "\tprint(f(y))\n"
          "end\n",
          "host parameter 'x' cannot be variadic, defaulted, "
-         "or var"},
+         "or mutable var"},
         {"host function f(x: int) -> int\n"
          "host function f(x: int) -> int\n"
          "function main() -> void:\n"
@@ -150,7 +150,7 @@ void test_regression_073_host_function_declarations(void) {
         TEST_ASSERT_EQUAL_STRING("before\n", result.output);
         TEST_ASSERT_NOT_NULL(strstr(
             result.diagnostics,
-            "test.frey:5:8: error[E0000]: host function is "
+            "test.frey:5:8: error[E0011]: host function is "
             "not registered"));
     }
 
@@ -160,13 +160,13 @@ void test_regression_073_host_function_declarations(void) {
     result = run_source(
         "host function host_add(x: int, y: int) -> int\n"
         "function main() -> void:\n"
-        "\tlet f: fn(int, int) -> int = host_add\n"
+        "\tvar f: fn(int, int) -> int = host_add\n"
         "\tprint(f(20, 22))\n"
         "end\n");
     TEST_ASSERT_NOT_EQUAL_INT(0, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
-        "test.frey:4:8: error[E0000]: host function is not "
+        "test.frey:4:8: error[E0011]: host function is not "
         "registered"));
 
     /* Concise files write the same declaration and call it by
@@ -190,8 +190,8 @@ void test_regression_073_host_function_declarations(void) {
         "end\n"
         "\n"
         "function main() -> void:\n"
-        "\tlet host: int = 41\n"
-        "\tlet config: Config = Config { host: \"example\" }\n"
+        "\tvar host: int = 41\n"
+        "\tvar config: Config = Config { host: \"example\" }\n"
         "\tprint(host + 1)\n"
         "\tprint(config.host)\n"
         "end\n");

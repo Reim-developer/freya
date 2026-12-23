@@ -18,8 +18,8 @@ function manhattan(p: Point) -> int:
 end
 
 function main() -> void:
-    var points: Point[] = [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]
-    var total: int = 0
+    var points: Point[] = [new Point(1, 2), new Point(3, 4)]
+    mutable var total: int = 0
     for p: Point in points:
         total += manhattan(p)
     end
@@ -30,7 +30,7 @@ end
 ```
 
 Methods live in `impl` blocks. The first parameter is `self`; a
-`var self` method writes its mutated copy back to the receiver
+`mutable var self` method writes its mutated copy back to the receiver
 variable when it returns, so it must be called on a mutable
 variable.
 
@@ -41,8 +41,8 @@ struct Counter:
 end
 
 impl Counter:
-    function advance(var self: Counter) -> int:
-        let value: int = self.current
+    function advance(mutable var self: Counter) -> int:
+        var value: int = self.current
         self.current += 1
         return value
     end
@@ -52,7 +52,7 @@ impl Counter:
 end
 
 function main() -> void:
-    var counter: Counter = Counter { current: 0, limit: 3 }
+    mutable var counter: Counter = Counter { current: 0, limit: 3 }
     print(counter.advance())
     print(counter.advance())
     print(counter.remaining())
@@ -76,10 +76,10 @@ function divmod(a: int, b: int) -> (int, int):
 end
 
 function main() -> void:
-    let pair: (int, string) = (42, "freya")
+    var pair: (int, string) = (42, "freya")
     print(pair.0)
     print(pair.1)
-    let (q: int, r: int) = divmod(17, 5)
+    var (q: int, r: int) = divmod(17, 5)
     print(q)
     print(r)
 end
@@ -109,7 +109,7 @@ end
 function main() -> void:
     print(area(Shape::Circle(2.0)))
     print(area(Shape::Point))
-    let maybe: Option<int> = Some(41)
+    var maybe: Option<int> = Some(41)
     print(maybe.unwrap_or(0) + 1)
 end
 // output:
@@ -147,7 +147,7 @@ function main() -> void:
     print(classify(Some(Some(0))))
     print(classify(Some(Some(20))))
     print(classify(None))
-    let point: Point = Point { x: 0, y: 7 }
+    var point: Point = Point { x: 0, y: 7 }
     print(match point { Point { x: 0, y } => y, Point { x, .. } => x })
     print(match 5 { 0 => "zero", 1..5 => "low", 5..=10 => "mid", _ => "high" })
 end
@@ -181,12 +181,12 @@ the change, unlike array write-back.
 
 ```freya run
 function main() -> void:
-    let scores: Map<string, int> = Map<string, int> { "b": 2, "a": 1 }
+    var scores: Map<string, int> = Map<string, int> { "b": 2, "a": 1 }
     print(len(scores))
     for entry: (string, int) in scores:
         print(entry.0)
     end
-    let seen: Set<int> = Set<int> { 1, 2, 3 }
+    var seen: Set<int> = Set<int> { 1, 2, 3 }
     print(2 in seen)
     print(scores.get("b").unwrap_or(0) + 1)
     print(scores.get("missing").is_none())

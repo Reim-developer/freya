@@ -16,9 +16,9 @@ terminate through `take`.
 
 | Function | Semantics |
 | --- | --- |
-| `take_while<T>(var source: Iterator<T>, keep: fn(T) -> bool) -> Iterator<T>` | Yields elements while the predicate holds, then stops. |
-| `drop_while<T>(var source: Iterator<T>, skip: fn(T) -> bool) -> Iterator<T>` | Skips elements while the predicate holds, then yields the rest. |
-| `scan<T, A>(var source: Iterator<T>, init: A, step: fn(A, T) -> A) -> Iterator<A>` | Running fold: yields the accumulator after each element. |
+| `take_while<T>(mutable var source: Iterator<T>, keep: fn(T) -> bool) -> Iterator<T>` | Yields elements while the predicate holds, then stops. |
+| `drop_while<T>(mutable var source: Iterator<T>, skip: fn(T) -> bool) -> Iterator<T>` | Skips elements while the predicate holds, then yields the rest. |
+| `scan<T, A>(mutable var source: Iterator<T>, init: A, step: fn(A, T) -> A) -> Iterator<A>` | Running fold: yields the accumulator after each element. |
 | `range_step(start: int, stop: int, step: int) -> Iterator<int>` | Integers from `start` toward `stop` (exclusive) by `step`, which may be negative. A zero step yields nothing. |
 | `repeat<T>(value: T) -> Iterator<T>` | The same value forever; consume through `take`. |
 | `cycle<T>(xs: T[]) -> Iterator<T>` | Cycles through a non-empty array forever; an empty array yields nothing. |
@@ -55,7 +55,7 @@ function main() -> void:
     print(len(iter::chunks<int>([1, 2, 3, 4, 5], 2)))
     print(len(iter::windows<int>([1, 2, 3, 4], 3)))
     print(iter::unique<int>([1, 1, 2, 1, 3]).sum())
-    let parts: (int[], int[]) =
+    var parts: (int[], int[]) =
         iter::partition<int>([1, 2, 3, 4], fn(x: int) -> bool => x % 2 == 0)
     print(parts.0.sum())
     print(parts.1.sum())

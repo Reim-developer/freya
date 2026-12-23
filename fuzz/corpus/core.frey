@@ -4,9 +4,9 @@ const LIMIT: int = 100
 type Scores = int[]
 
 function main() -> void:
-	var words: string[] = ["pear", "apple", "fig"]
+	mutable var words: string[] = ["pear", "apple", "fig"]
 	print(words.sort().join(", "))
-	let scores: Scores = [10, 20, 30]
+	var scores: Scores = [10, 20, 30]
 	print(scores.sum())
 	print("  freya  ".trim().upper())
 	print("42".parse_int().map(fn(n: int) -> int => n + 1).unwrap_or(0))

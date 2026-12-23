@@ -143,14 +143,14 @@ function greet(name: string) -> string:
 end
 
 function shadow(value: int) -> int:
-\tlet value: int = value + 1
+\tvar value: int = value + 1
 \treturn value
 end
 
 function main() -> void:
-\tlet total: int = lib::add(20, 22)
-\tlet point: lib::Point = lib::Point { x: 3, y: 4 }
-\tlet shape: lib::Shape = lib::Shape::Circle(1.5)
+\tvar total: int = lib::add(20, 22)
+\tvar point: lib::Point = lib::Point { x: 3, y: 4 }
+\tvar shape: lib::Shape = lib::Shape::Circle(1.5)
 \tprint(greet("greet"))
 \tprint(total + point.norm2() + lib::ANSWER)
 \tprint(shadow(total))
@@ -381,7 +381,7 @@ def run_suite(argv, root):
     # Diagnostics, did-you-mean code action, incremental fix.
     broken_uri = uri_of(os.path.join(root, "broken.frey"))
     broken = ("function main() -> void:\n"
-              "\tlet total: int = 1\n"
+              "\tvar total: int = 1\n"
               "\tprint(totla)\n"
               "end\n")
     diagnostics = client.open(broken_uri, broken)
@@ -585,7 +585,7 @@ def run_suite(argv, root):
             'import "std/build" as build\n\n'
             "pub function targets(b: build::Builder) "
             "-> build::Graph:\n"
-            '\tlet app: build::Target = b.freya_binary('
+            '\tvar app: build::Target = b.freya_binary('
             '"app", entry: "src/main.frey")\n'
             "\treturn b.graph([app])\n"
             "end\n")

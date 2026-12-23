@@ -14,7 +14,7 @@
    had no release(); a persistent handle could not fill the
    wrapper's Function parameter; and ptr arguments were cast
    with the invalid functional cast void*(value). The checker
-   also let Callback<F> fill any fn type, so assigning a
+   also var Callback<F> fill any fn type, so assigning a
    handle to a function variable and calling it segfaulted
    the VM after release. A handle now fills only an extern
    callback parameter directly, and both backends run closure
@@ -26,16 +26,16 @@ static const char *program_source =
     "size: u64, compare: fn(ptr, ptr) -> int) -> void from "
     "\"c\" symbol \"qsort\"\n"
     "function main() -> void:\n"
-    "\tlet p: ptr = unsafe ffi::alloc(24)\n"
-    "\tvar values: int[] = [3, 1, 2]\n"
+    "\tvar p: ptr = unsafe ffi::alloc(24)\n"
+    "\tmutable var values: int[] = [3, 1, 2]\n"
     "\tfor i: int in 0..3:\n"
     "\t\tunsafe ffi::write_int(unsafe ffi::ptr_add(p, i * 8), "
     "values[i])\n"
     "\tend\n"
     "\tunsafe c_qsort(p, u64(3), u64(8), "
     "fn(a: ptr, b: ptr) -> int:\n"
-    "\t\tlet x: int = unsafe ffi::read_int(a)\n"
-    "\t\tlet y: int = unsafe ffi::read_int(b)\n"
+    "\t\tvar x: int = unsafe ffi::read_int(a)\n"
+    "\t\tvar y: int = unsafe ffi::read_int(b)\n"
     "\t\tif x < y:\n"
     "\t\t\treturn -1\n"
     "\t\tend\n"
@@ -48,11 +48,11 @@ static const char *program_source =
     "\t\tprint(unsafe ffi::read_int(unsafe ffi::ptr_add(p, "
     "i * 8)))\n"
     "\tend\n"
-    "\tlet cmp: Callback<fn(ptr, ptr) -> int> = unsafe "
+    "\tvar cmp: Callback<fn(ptr, ptr) -> int> = unsafe "
     "ffi::callback<fn(ptr, ptr) -> int>("
     "fn(a: ptr, b: ptr) -> int:\n"
-    "\t\tlet x: int = unsafe ffi::read_int(a)\n"
-    "\t\tlet y: int = unsafe ffi::read_int(b)\n"
+    "\t\tvar x: int = unsafe ffi::read_int(a)\n"
+    "\t\tvar y: int = unsafe ffi::read_int(b)\n"
     "\t\tif x > y:\n"
     "\t\t\treturn -1\n"
     "\t\tend\n"
@@ -116,10 +116,10 @@ void test_regression_066_cpp_ffi_callbacks(void) {
         "\treturn f(x)\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet cb: Callback<fn(int) -> int> = unsafe "
+        "\tvar cb: Callback<fn(int) -> int> = unsafe "
         "ffi::callback<fn(int) -> int>(fn(x: int) -> int => "
         "x + 1)\n"
-        "\tlet f: fn(int) -> int = cb\n"
+        "\tvar f: fn(int) -> int = cb\n"
         "\tprint(apply(cb, 1))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

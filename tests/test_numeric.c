@@ -20,10 +20,10 @@ static void expect_error(const char *source, const char *needle) {
 static void test_sized_literals_and_arithmetic(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tlet a: i32 = 40i32\n"
-        "\tlet b: u32 = 4294967295u32\n"
-        "\tlet c: u64 = 18446744073709551615u64\n"
-        "\tlet d: f32 = 1.5f32\n"
+        "\tvar a: i32 = 40i32\n"
+        "\tvar b: u32 = 4294967295u32\n"
+        "\tvar c: u64 = 18446744073709551615u64\n"
+        "\tvar d: f32 = 1.5f32\n"
         "\tprint(a + 2i32)\n"
         "\tprint(b - 1u32)\n"
         "\tprint(c / 3u64)\n"
@@ -46,7 +46,7 @@ static void test_sized_literals_and_arithmetic(void) {
 
 static void test_no_implicit_conversion(void) {
     expect_error("function main() -> void:\n"
-                 "\tlet a: i32 = 1\nend\n",
+                 "\tvar a: i32 = 1\nend\n",
                  "expected i32, found int");
     expect_error("function main() -> void:\n"
                  "\tprint(1i32 + 1)\nend\n",
@@ -85,11 +85,11 @@ static void test_checked_overflow_per_type(void) {
                  "\tprint(65536u32 * 65536u32)\nend\n",
                  "integer overflow");
     expect_error("function main() -> void:\n"
-                 "\tlet a: i32 = -2147483648i32\n"
+                 "\tvar a: i32 = -2147483648i32\n"
                  "\tprint(a / -1i32)\nend\n",
                  "integer overflow");
     expect_error("function main() -> void:\n"
-                 "\tlet a: i32 = -2147483648i32\n"
+                 "\tvar a: i32 = -2147483648i32\n"
                  "\tprint(-a)\nend\n",
                  "integer overflow");
     expect_error("function main() -> void:\n"
@@ -148,11 +148,11 @@ static void test_parse_and_core(void) {
         "\tprint(max(3u64, 2u64))\n"
         "\tprint(abs(-5i32))\n"
         "\tprint(sqrt(4f32))\n"
-        "\tvar values: u32[] = [3u32, 1u32, 2u32]\n"
+        "\tmutable var values: u32[] = [3u32, 1u32, 2u32]\n"
         "\tvalues.sort()\n"
         "\tprint(values[0])\n"
         "\tprint(values.sum())\n"
-        "\tlet empty: i32[] = []\n"
+        "\tvar empty: i32[] = []\n"
         "\tprint(empty.sum())\n"
         "end\n",
         "42\ntrue\n18446744073709551615\ntrue\n1.5\n2\n3\n5\n2\n1\n"
@@ -182,7 +182,7 @@ static void test_patterns_and_generics(void) {
         "\tprint(identity<u64>(7u64))\n"
         "\tprint(classify(5i32))\n"
         "\tprint(classify(-3i32))\n"
-        "\tlet x: u64 = 9u64\n"
+        "\tvar x: u64 = 9u64\n"
         "\tmatch x:\n"
         "\t\t9u64:\n"
         "\t\t\tprint(\"nine\")\n"
@@ -198,7 +198,7 @@ static void test_patterns_and_generics(void) {
 static void test_interpolation_and_increment(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tvar n: u32 = 41u32\n"
+        "\tmutable var n: u32 = 41u32\n"
         "\tn++\n"
         "\tprint(\"n={n} f={1.5f32} big={18446744073709551615u64}\")\n"
         "end\n",

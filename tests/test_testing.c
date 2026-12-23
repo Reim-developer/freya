@@ -304,7 +304,7 @@ static void test_assert_eq_structural_values(void) {
         "\ty: int\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet nested: int[][] = [[1], [2, 3]]\n"
+        "\tvar nested: int[][] = [[1], [2, 3]]\n"
         "\tassert_eq(nested, [[1], [2, 3]])\n"
         "\tassert_eq(Point { x: 1, y: 2 }, Point { x: 1, y: 2 })\n"
         "\tassert_eq((1, \"a\"), (1, \"a\"))\n"
@@ -370,7 +370,7 @@ static void test_assert_type_errors(void) {
         strstr(result.diagnostics, "assert_eq requires"));
     result = run_source(
         "function main() -> void:\n"
-        "\tlet f: fn(int) -> int = fn(x: int) -> int => x\n"
+        "\tvar f: fn(int) -> int = fn(x: int) -> int => x\n"
         "\tassert_eq(f, f)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -398,7 +398,7 @@ static void test_blocks_ignored_by_ordinary_run(void) {
         "\tprint(\"main\")\n"
         "end\n"
         "test \"broken and failing\":\n"
-        "\tlet x: int = \"nope\"\n"
+        "\tvar x: int = \"nope\"\n"
         "\tassert_eq(1, 2)\n"
         "end\n"
         "setup:\n"
@@ -417,7 +417,7 @@ static void test_test_mode_diagnostics(void) {
     /* Type error inside a test is reported, not a crash. */
     count = run_tests(
         "test \"broken\":\n"
-        "\tlet x: int = \"nope\"\n"
+        "\tvar x: int = \"nope\"\n"
         "end\n",
         statuses, 2, output, sizeof output, diagnostics,
         sizeof diagnostics);
@@ -470,8 +470,8 @@ static void test_test_mode_diagnostics(void) {
 static void test_identifiers_stay_ordinary(void) {
     RunResult result = run_source(
         "function test(n: int) -> int:\n"
-        "\tlet setup: int = n + 1\n"
-        "\tlet skip: int = setup + 1\n"
+        "\tvar setup: int = n + 1\n"
+        "\tvar skip: int = setup + 1\n"
         "\treturn skip\n"
         "end\n"
         "function main() -> void:\n"

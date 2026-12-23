@@ -56,7 +56,7 @@ static void test_nested_repetition(void) {
         "\t($([$($e:expr),*]),*) => { [$([$($e),*]),*] }\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet rows: int[][] = grid!([1, 2], [3, 4, 5])\n"
+        "\tvar rows: int[][] = grid!([1, 2], [3, 4, 5])\n"
         "\tprint(rows[0][1] + rows[1][2])\n"
         "end\n",
         "7\n");
@@ -68,12 +68,12 @@ static void test_hygiene(void) {
     expect_output(
         "macro_rules! with_temp:\n"
         "\t($e:expr) => { (fn() -> int:\n"
-        "\t\tlet temp: int = $e\n"
+        "\t\tvar temp: int = $e\n"
         "\t\treturn temp * 2\n"
         "\tend)() }\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet temp: int = 100\n"
+        "\tvar temp: int = 100\n"
         "\tprint(with_temp!(temp + 1))\n"
         "\tprint(temp)\n"
         "end\n",
@@ -94,7 +94,7 @@ static void test_statement_macro_and_fragments(void) {
         "\tend)($v) }\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet who: string = \"freya\"\n"
+        "\tvar who: string = \"freya\"\n"
         "\tgreet!(who)\n"
         "\tprint(typed!(int, 7))\n"
         "end\n",
@@ -150,11 +150,11 @@ static void test_template_typed_and_fragment(void) {
         "\treturn x + x\n"
         "end\n"
         "template with_temp(e: expr) -> int:\n"
-        "\tlet temp: int = e\n"
+        "\tvar temp: int = e\n"
         "\treturn temp * 2\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet temp: int = 100\n"
+        "\tvar temp: int = 100\n"
         "\tprint(twice!(21))\n"
         "\tprint(with_temp!(temp + 1))\n"
         "\tprint(temp)\n"
@@ -174,7 +174,7 @@ static void test_template_typed_and_fragment(void) {
 static void test_template_variadic_and_statement(void) {
     expect_output(
         "template sum_all(values: int...) -> int:\n"
-        "\tvar total: int = 0\n"
+        "\tmutable var total: int = 0\n"
         "\tfor v: int in values:\n"
         "\t\ttotal += v\n"
         "\tend\n"
@@ -185,7 +185,7 @@ static void test_template_variadic_and_statement(void) {
         "end\n"
         "function main() -> void:\n"
         "\tprint(sum_all!(1, 2, 3, 4))\n"
-        "\tvar total: int = 10\n"
+        "\tmutable var total: int = 10\n"
         "\tadd_to!(total, 5)\n"
         "\tprint(total)\n"
         "end\n",
@@ -211,9 +211,9 @@ static void test_item_type_pattern_positions(void) {
         "make_getter!(answer, 42)\n"
         "function main() -> void:\n"
         "\tprint(answer())\n"
-        "\tlet x: int_type!() = 7\n"
+        "\tvar x: int_type!() = 7\n"
         "\tprint(x)\n"
-        "\tlet xs: vec_of!(int) = [1, 2]\n"
+        "\tvar xs: vec_of!(int) = [1, 2]\n"
         "\tprint(xs[0] + xs[1])\n"
         "\tmatch Some(9):\n"
         "\t\tsome_pat!(v):\n"
@@ -236,7 +236,7 @@ static void test_ast_macro_quote_and_comptime(void) {
         "\treturn double_node(node)\n"
         "end\n"
         "macro sum_list(items: ast...) -> ast:\n"
-        "\tvar total: Ast = ast_int(0)\n"
+        "\tmutable var total: Ast = ast_int(0)\n"
         "\tfor item: Ast in items:\n"
         "\t\ttotal = ast_binary(\"+\", total, item)\n"
         "\tend\n"
@@ -261,9 +261,9 @@ static void test_ast_macro_quote_and_comptime(void) {
 static void test_ast_macro_gensym_and_items(void) {
     expect_output(
         "macro with_temp(node: ast) -> ast:\n"
-        "\tlet name: string = ast_gensym(\"tmp\")\n"
+        "\tvar name: string = ast_gensym(\"tmp\")\n"
         "\treturn quote_block:\n"
-        "\t\tlet $(ast_ident(name)): int = $(node)\n"
+        "\t\tvar $(ast_ident(name)): int = $(node)\n"
         "\t\tprint($(ast_ident(name)) + 1)\n"
         "\tend\n"
         "end\n"
@@ -276,7 +276,7 @@ static void test_ast_macro_gensym_and_items(void) {
         "end\n"
         "make_fn!(answer, 42)\n"
         "function main() -> void:\n"
-        "\tlet tmp: int = 100\n"
+        "\tvar tmp: int = 100\n"
         "\twith_temp!(tmp)\n"
         "\tprint(tmp)\n"
         "\tprint(answer())\n"
@@ -306,7 +306,7 @@ static void test_ast_macro_errors(void) {
        endless macro body is a diagnostic, not a hung build. */
     expect_error(
         "macro spin(node: ast) -> ast:\n"
-        "\tvar x: int = 0\n"
+        "\tmutable var x: int = 0\n"
         "\twhile true:\n"
         "\t\tx += 1\n"
         "\tend\n"
@@ -362,10 +362,10 @@ static void test_template_typed_parameter_types(void) {
         "\tprint(id_option!(Some(9)))\n"
         "\tprint(id_tuple!((5, \"x\")))\n"
         "\tprint(apply_fn!(inc))\n"
-        "\tlet m: Map<string, int> = "
+        "\tvar m: Map<string, int> = "
         "Map<string, int> { \"a\": 3 }\n"
         "\tprint(id_map!(m))\n"
-        "\tlet it: Iterator<int> = "
+        "\tvar it: Iterator<int> = "
         "[1, 2, 3].map(fn(x: int) -> int => x)\n"
         "\tprint(sum_iter!(it))\n"
         "end\n",

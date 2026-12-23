@@ -31,7 +31,7 @@ static void test_fib_recursion(void) {
 static void test_loops_break_continue(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tvar total: int = 0\n"
+        "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..10:\n"
         "\t\tif i == 3:\n"
         "\t\t\tcontinue\n"
@@ -42,7 +42,7 @@ static void test_loops_break_continue(void) {
         "\t\ttotal = total + i\n"
         "\tend\n"
         "\tprint(total)\n"
-        "\tvar n: int = 0\n"
+        "\tmutable var n: int = 0\n"
         "\twhile n < 3:\n"
         "\t\tn = n + 1\n"
         "\tend\n"
@@ -54,11 +54,11 @@ static void test_loops_break_continue(void) {
 static void test_arrays_and_len(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tvar xs: int[] = [10, 20, 30]\n"
+        "\tmutable var xs: int[] = [10, 20, 30]\n"
         "\txs[1] = 99\n"
         "\tprint(len(xs))\n"
         "\tprint(xs[0] + xs[1] + xs[2])\n"
-        "\tlet empty: string[] = []\n"
+        "\tvar empty: string[] = []\n"
         "\tprint(len(empty))\n"
         "end\n",
         "3\n139\n0\n");
@@ -67,8 +67,8 @@ static void test_arrays_and_len(void) {
 static void test_array_reference_semantics(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tvar a: int[] = [1, 2]\n"
-        "\tvar b: int[] = a\n"
+        "\tmutable var a: int[] = [1, 2]\n"
+        "\tmutable var b: int[] = a\n"
         "\tb[0] = 42\n"
         "\tprint(a[0])\n"
         "end\n",
@@ -82,8 +82,8 @@ static void test_struct_value_semantics(void) {
         "\ty: int\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar a: Point = Point { x: 1, y: 2 }\n"
-        "\tvar b: Point = a\n"
+        "\tmutable var a: Point = Point { x: 1, y: 2 }\n"
+        "\tmutable var b: Point = a\n"
         "\tb.x = 42\n"
         "\tprint(a.x)\n"
         "\tprint(b.x + b.y)\n"
@@ -94,7 +94,7 @@ static void test_struct_value_semantics(void) {
 static void test_strings(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tlet s: string = \"fre\" + \"ya\"\n"
+        "\tvar s: string = \"fre\" + \"ya\"\n"
         "\tprint(s)\n"
         "\tprint(len(s))\n"
         "\tprint(s == \"freya\")\n"
@@ -178,7 +178,7 @@ static void test_division_by_zero(void) {
 static void test_index_out_of_bounds(void) {
     RunResult result = run_source(
         "function main() -> void:\n"
-        "\tlet xs: int[] = [1, 2]\n"
+        "\tvar xs: int[] = [1, 2]\n"
         "\tprint(xs[5])\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -200,7 +200,7 @@ static void test_recursion_limit(void) {
 static void test_integer_overflow(void) {
     RunResult result = run_source(
         "function main() -> void:\n"
-        "\tlet big: int = 9223372036854775807\n"
+        "\tvar big: int = 9223372036854775807\n"
         "\tprint(big + 1)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -210,7 +210,7 @@ static void test_integer_overflow(void) {
 static void test_nested_loops_break_continue(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tvar total: int = 0\n"
+        "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..5:\n"
         "\t\tfor j: int in 0..5:\n"
         "\t\t\tif j == 2:\n"
@@ -223,7 +223,7 @@ static void test_nested_loops_break_continue(void) {
         "\t\tend\n"
         "\tend\n"
         "\tprint(total)\n"
-        "\tvar n: int = 0\n"
+        "\tmutable var n: int = 0\n"
         "\twhile n < 10:\n"
         "\t\tn = n + 1\n"
         "\t\tif n % 2 == 0:\n"
@@ -249,11 +249,11 @@ static void test_assignment_paths(void) {
         "\tname: string\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar outer: Outer = Outer { items: [Inner { value: 1 },"
+        "\tmutable var outer: Outer = Outer { items: [Inner { value: 1 },"
         " Inner { value: 2 }], name: \"a\" }\n"
         "\touter.items[1].value = 42\n"
         "\touter.name = \"b\" + \"c\"\n"
-        "\tvar grid: int[][] = [[1, 2], [3, 4]]\n"
+        "\tmutable var grid: int[][] = [[1, 2], [3, 4]]\n"
         "\tgrid[1][0] = 99\n"
         "\tprint(outer.items[0].value + outer.items[1].value)\n"
         "\tprint(outer.name)\n"
@@ -275,9 +275,9 @@ static void test_evaluation_order_preserved(void) {
         "\treturn n\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar xs: int[] = [0, 0]\n"
+        "\tmutable var xs: int[] = [0, 0]\n"
         "\txs[trace(1)] = trace(2)\n"
-        "\tlet pair: Duo = Duo { b: trace(3), a: trace(4) }\n"
+        "\tvar pair: Duo = Duo { b: trace(3), a: trace(4) }\n"
         "\tprint(xs[1] + pair.a + pair.b)\n"
         "end\n",
         "2\n1\n3\n4\n9\n");
@@ -286,13 +286,13 @@ static void test_evaluation_order_preserved(void) {
 static void test_shadowing_and_slot_reuse(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tvar x: int = 1\n"
+        "\tmutable var x: int = 1\n"
         "\tif true:\n"
-        "\t\tlet x: string = \"inner\"\n"
+        "\t\tvar x: string = \"inner\"\n"
         "\t\tprint(x)\n"
         "\tend\n"
         "\tif true:\n"
-        "\t\tlet y: string[] = [\"a\", \"b\"]\n"
+        "\t\tvar y: string[] = [\"a\", \"b\"]\n"
         "\t\tprint(y[1])\n"
         "\tend\n"
         "\tprint(x)\n"
@@ -368,7 +368,7 @@ static void test_gc_aggressive_collection_under_vm(void) {
         "\treturn nodes[0].value + nodes[0].items[0].value\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar keep: Node[] = [Node { items: [], value: 5 }]\n"
+        "\tmutable var keep: Node[] = [Node { items: [], value: 5 }]\n"
         "\tkeep[0].items = keep\n"
         "\tprint(total(keep) + total([keep][0]))\n"
         "end\n");

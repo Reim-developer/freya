@@ -274,7 +274,7 @@ typedef struct {
     int is_property;
     int is_property_setter;
     int is_constructor;
-    int var_self;
+    int mutable_self;
     int has_default;
 } FreyaReflectMethod;
 

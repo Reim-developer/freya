@@ -154,6 +154,8 @@ const char *freya_macro_token_spelling(FreyaArena *arena,
             {FREYA_TOK_MATCH, "match"}, {FREYA_TOK_IMPL, "impl"},
             {FREYA_TOK_PUB, "pub"}, {FREYA_TOK_IMPORT, "import"},
             {FREYA_TOK_AS, "as"}, {FREYA_TOK_LET, "let"},
+            {FREYA_TOK_NEW, "new"},
+            {FREYA_TOK_MUTABLE, "mutable"},
             {FREYA_TOK_VAR, "var"}, {FREYA_TOK_IF, "if"},
             {FREYA_TOK_ELIF, "elif"}, {FREYA_TOK_ELSE, "else"},
             {FREYA_TOK_WHILE, "while"}, {FREYA_TOK_FOR, "for"},
@@ -279,7 +281,7 @@ const char *FREYA_MACRO_AST_PRELUDE =
     "\treturn ast_node(\"unary\", op, [operand])\n"
     "end\n"
     "function ast_call(callee: Ast, args: Ast[]) -> Ast:\n"
-    "\tvar children: Ast[] = [callee]\n"
+    "\tmutable var children: Ast[] = [callee]\n"
     "\tfor arg: Ast in args:\n"
     "\t\tchildren.push(arg)\n"
     "\tend\n"
@@ -307,7 +309,7 @@ const char *FREYA_MACRO_AST_PRELUDE =
     "\treturn ast_node(\"token\", text, [])\n"
     "end\n"
     "function ast_join(left: Ast, right: Ast) -> Ast:\n"
-    "\tvar children: Ast[] = []\n"
+    "\tmutable var children: Ast[] = []\n"
     "\tfor child: Ast in left.children:\n"
     "\t\tchildren.push(child)\n"
     "\tend\n"

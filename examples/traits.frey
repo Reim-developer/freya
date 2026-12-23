@@ -48,11 +48,11 @@ struct Countdown:
 end
 
 impl Iterator<int> for Countdown:
-	function next(var self: Countdown) -> Option<int>:
+	function next(mutable var self: Countdown) -> Option<int>:
 		if self.current <= 0:
 			return None
 		end
-		let value: int = self.current
+		var value: int = self.current
 		self.current -= 1
 		return Some(value)
 	end
@@ -76,8 +76,8 @@ impl Named for Vec:
 	end
 end
 
-function drain<I: Iterator<int>>(var it: I) -> int:
-	var sum: int = 0
+function drain<I: Iterator<int>>(mutable var it: I) -> int:
+	mutable var sum: int = 0
 	for n: int in it:
 		sum += n
 	end
@@ -85,8 +85,8 @@ function drain<I: Iterator<int>>(var it: I) -> int:
 end
 
 function main() -> void:
-	var a: Vec = Vec { x: 1, y: 2 }
-	let b: Vec = Vec { x: 3, y: 4 }
+	mutable var a: Vec = Vec { x: 1, y: 2 }
+	var b: Vec = Vec { x: 3, y: 4 }
 	print(describe<Vec>(a))
 	print(total<Vec>(a, b).x)
 	print(total<int>(2, 3))
@@ -94,14 +94,14 @@ function main() -> void:
 	print(a < b)
 	a += b
 	print(a.x)
-	var countdown: Countdown = Countdown { current: 3 }
+	mutable var countdown: Countdown = Countdown { current: 3 }
 	print(drain<Countdown>(countdown))
-	let shapes: dyn Show[] = [Vec { x: 0, y: 0 }]
+	var shapes: dyn Show[] = [Vec { x: 0, y: 0 }]
 	print(shapes[0].label())
-	let named: dyn Named = Vec { x: 1, y: 1 }
+	var named: dyn Named = Vec { x: 1, y: 1 }
 	print(named.name())
-	let shown: dyn Show = named
+	var shown: dyn Show = named
 	print(shown.show())
-	var dyn_it: dyn Iterator<int> = Countdown { current: 2 }
+	mutable var dyn_it: dyn Iterator<int> = Countdown { current: 2 }
 	print(drain<dyn Iterator<int>>(dyn_it))
 end

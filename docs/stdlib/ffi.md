@@ -33,7 +33,7 @@ import "std/ffi" as ffi
 
 function main() -> void:
     print(ffi::is_null(ffi::null()))
-    let p: ptr = unsafe ffi::alloc(16)
+    var p: ptr = unsafe ffi::alloc(16)
     unsafe ffi::write_int(p, 42)
     print(unsafe ffi::read_int(p))
     unsafe ffi::free(p)

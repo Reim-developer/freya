@@ -7,7 +7,7 @@ void tearDown(void) {}
 static void test_result_propagation(void) {
     RunResult result = run_source(
         "function parse_positive(text: string) -> Result<int, string>:\n"
-        "\tlet value: int = text.parse_int()?\n"
+        "\tvar value: int = text.parse_int()?\n"
         "\tif value <= 0:\n"
         "\t\treturn Err(\"not positive\")\n"
         "\tend\n"
@@ -24,8 +24,8 @@ static void test_result_propagation(void) {
 
 static void test_option_propagation(void) {
     RunResult result = run_source(
-        "function head_plus(var xs: int[]) -> Option<int>:\n"
-        "\tlet head: int = xs.pop()?\n"
+        "function head_plus(mutable var xs: int[]) -> Option<int>:\n"
+        "\tvar head: int = xs.pop()?\n"
         "\treturn Some(head + 1)\n"
         "end\n"
         "function main() -> void:\n"
@@ -59,7 +59,7 @@ static void test_propagation_mid_expression(void) {
 static void test_propagation_in_lambda_and_generic(void) {
     RunResult result = run_source(
         "function unwrap_or<T>(value: Option<T>, fallback: T) -> T:\n"
-        "\tlet f: fn(Option<T>) -> Option<T> =\n"
+        "\tvar f: fn(Option<T>) -> Option<T> =\n"
         "\t\tfn(v: Option<T>) -> Option<T> => Some(v?)\n"
         "\treturn f(value).unwrap_or(fallback)\n"
         "end\n"
@@ -77,15 +77,15 @@ static void test_propagation_method_writeback(void) {
         "\tcurrent: int\n"
         "end\n"
         "impl Counter:\n"
-        "\tfunction take(var self: Counter) -> Option<int>:\n"
+        "\tfunction take(mutable var self: Counter) -> Option<int>:\n"
         "\t\tself.current += 1\n"
-        "\t\tlet value: Option<int> = None\n"
-        "\t\tlet ignored: int = value?\n"
+        "\t\tvar value: Option<int> = None\n"
+        "\t\tvar ignored: int = value?\n"
         "\t\treturn Some(ignored)\n"
         "\tend\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar counter: Counter = Counter { current: 41 }\n"
+        "\tmutable var counter: Counter = Counter { current: 41 }\n"
         "\tprint(counter.take().unwrap_or(-1))\n"
         "\tprint(counter.current)\n"
         "end\n");
@@ -96,7 +96,7 @@ static void test_propagation_method_writeback(void) {
 static void test_conditional_still_works(void) {
     RunResult result = run_source(
         "function main() -> void:\n"
-        "\tlet flag: bool = true\n"
+        "\tvar flag: bool = true\n"
         "\tprint(flag ? \"yes\" : \"no\")\n"
         "\tprint(1 < 2 ? 10 : 20)\n"
         "end\n");
@@ -120,7 +120,7 @@ static void test_try_wrong_return_type(void) {
 static void test_try_error_type_mismatch(void) {
     RunResult result = run_source(
         "function f(value: Result<int, string>) -> Result<int, int>:\n"
-        "\tlet n: int = value?\n"
+        "\tvar n: int = value?\n"
         "\treturn Ok(n)\n"
         "end\n"
         "function main() -> void:\n"
@@ -133,7 +133,7 @@ static void test_try_error_type_mismatch(void) {
 static void test_try_non_option_operand(void) {
     RunResult result = run_source(
         "function f() -> Option<int>:\n"
-        "\tlet n: int = 42?\n"
+        "\tvar n: int = 42?\n"
         "\treturn Some(n)\n"
         "end\n"
         "function main() -> void:\n"
@@ -147,7 +147,7 @@ static void test_try_non_option_operand(void) {
 static void test_try_option_in_result_function(void) {
     RunResult result = run_source(
         "function f(value: Option<int>) -> Result<int, string>:\n"
-        "\tlet n: int = value?\n"
+        "\tvar n: int = value?\n"
         "\treturn Ok(n)\n"
         "end\n"
         "function main() -> void:\n"

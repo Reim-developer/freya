@@ -129,7 +129,6 @@ static void pop_loop(Compiler *compiler) {
 static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
     size_t i;
     switch (stmt->kind) {
-    case FREYA_STMT_LET:
     case FREYA_STMT_VAR: {
         size_t slot;
         if (stmt->bindings.count > 0) {
@@ -148,7 +147,7 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
                 freya_compiler_emit_load_local(compiler, hidden, stmt->span);
                 freya_compiler_emit_op(compiler, FREYA_OPCODE_FIELD_LOAD, stmt->span);
                 freya_compiler_emit_u16(compiler, b, stmt->span);
-                if (stmt->kind == FREYA_STMT_VAR && binding->is_captured) {
+                if (stmt->is_mutable && binding->is_captured) {
                     freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_CELL, stmt->span);
                 }
                 binding_slot = freya_compiler_declare_local(compiler, binding->name);
@@ -156,7 +155,7 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
             }
             break;
         }
-        if (stmt->kind == FREYA_STMT_VAR &&
+        if (stmt->is_mutable &&
             stmt->expr->kind == FREYA_EXPR_LAMBDA) {
             slot = freya_compiler_declare_local(compiler, stmt->name);
             freya_compiler_emit_op(compiler, FREYA_OPCODE_VOID, stmt->span);
@@ -166,7 +165,7 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
             freya_compiler_emit_store_local(compiler, slot, stmt->span);
         } else {
             freya_compiler_compile_expr(compiler, stmt->expr);
-            if (stmt->kind == FREYA_STMT_VAR && stmt->is_captured) {
+            if (stmt->is_mutable && stmt->is_captured) {
                 freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_CELL, stmt->span);
             }
             slot = freya_compiler_declare_local(compiler, stmt->name);
@@ -285,7 +284,7 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
         if (stmt->iterable_kind == FREYA_ITERABLE_USER &&
             stmt->expr->kind == FREYA_EXPR_NAME &&
             freya_compiler_resolve_local(compiler, stmt->expr->text, &iterable_slot)) {
-            /* A named iterator advances in place through var self
+            /* A named iterator advances in place through mutable var self
                write-back; the loop does not own the variable. */
         } else if (stmt->iterable_kind == FREYA_ITERABLE_RANGE &&
                    stmt->expr->kind == FREYA_EXPR_RANGE) {

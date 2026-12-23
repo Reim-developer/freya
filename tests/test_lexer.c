@@ -115,11 +115,11 @@ static void test_newline_forms_lex_identically(void) {
         const FreyaToken *newline;
         const FreyaToken *second;
         const FreyaToken *eof;
-        snprintf(source, sizeof source, "let x = 1%slet y = 2%s",
+        snprintf(source, sizeof source, "var x = 1%slet y = 2%s",
                  eol, eol);
         result = lex(source, arena, &diags);
         TEST_ASSERT_FALSE(freya_diag_has_errors(&diags));
-        /* let x = 1 NEWLINE let y = 2 NEWLINE EOF */
+        /* var x = 1 NEWLINE var y = 2 NEWLINE EOF */
         TEST_ASSERT_EQUAL_UINT(11, result.tokens.count);
         newline = token_at(&result, 4);
         TEST_ASSERT_EQUAL_INT(FREYA_TOK_NEWLINE, newline->kind);
@@ -142,7 +142,7 @@ static void test_mixed_newline_forms(void) {
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
     FreyaLexResult result =
-        lex("let a = 1\r\nlet b = 2\rlet c = 3\nlet d = 4", arena,
+        lex("var a = 1\r\nvar b = 2\rlet c = 3\nvar d = 4", arena,
             &diags);
     TEST_ASSERT_FALSE(freya_diag_has_errors(&diags));
     TEST_ASSERT_EQUAL_UINT(2, token_at(&result, 5)->span.line);
@@ -280,7 +280,7 @@ static void test_backslash_newline_is_not_a_continuation(void) {
         TEST_ASSERT_EQUAL_UINT(1 + strlen(NEWLINE_FORMS[form]),
                                diag_at(&diags, 0)->span.length);
         /* Recovery inserts nothing and counts the line, so the
-           string holds "ab" and let is on line 2. */
+           string holds "ab" and var is on line 2. */
         TEST_ASSERT_EQUAL_UINT(2, token_at(&result, 0)->text_length);
         TEST_ASSERT_EQUAL_STRING("ab", token_at(&result, 0)->text);
         TEST_ASSERT_EQUAL_UINT(2, token_at(&result, 1)->span.line);
@@ -293,11 +293,11 @@ static void test_invalid_utf8_line_after_newlines(void) {
         const char *source;
         size_t line;
     } cases[] = {
-        {"let x = 1\n\xff", 2},
-        {"let x = 1\r\n\xff", 2},
-        {"let x = 1\r\xff", 2},
-        {"let x = 1\r\n\r\xff", 3},
-        {"let x = 1\n\r\n\xff", 3},
+        {"var x = 1\n\xff", 2},
+        {"var x = 1\r\n\xff", 2},
+        {"var x = 1\r\xff", 2},
+        {"var x = 1\r\n\r\xff", 3},
+        {"var x = 1\n\r\n\xff", 3},
     };
     size_t i;
     for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {

@@ -9,11 +9,11 @@
 void test_regression_013_map_entries_grow(void) {
     RunResult result = run_source(
         "function main() -> void:\n"
-        "\tvar m: Map<string, int> = Map<string, int> {}\n"
+        "\tmutable var m: Map<string, int> = Map<string, int> {}\n"
         "\tfor i: int in 0..1000:\n"
         "\t\tm.insert(\"key{i}\", i)\n"
         "\tend\n"
-        "\tvar total: int = 0\n"
+        "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..1000:\n"
         "\t\ttotal += m.get(\"key{i}\").unwrap_or(-1)\n"
         "\tend\n"

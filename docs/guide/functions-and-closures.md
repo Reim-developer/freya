@@ -36,7 +36,7 @@ function greet(name: string = "world", punct: string = "!") -> string:
 end
 
 function sum(values: int...) -> int:
-    var total: int = 0
+    mutable var total: int = 0
     for v: int in values:
         total += v
     end
@@ -60,17 +60,18 @@ Defaults are literals only, so a default cannot observe caller
 state. Named arguments come after positional ones and evaluate in
 parameter order. There is no spread syntax; forwarding is explicit.
 
-A `var` parameter is a mutable local copy. Assigning to it never
+A `mutable var` parameter is a mutable local copy; a plain
+parameter is immutable. Assigning to it never
 affects the caller:
 
 ```freya run
-function bump(var n: int) -> int:
+function bump(mutable var n: int) -> int:
     n += 1
     return n
 end
 
 function main() -> void:
-    let start: int = 41
+    var start: int = 41
     print(bump(start))
     print(start)
 end
@@ -96,7 +97,7 @@ function apply(f: fn(int) -> int, value: int) -> int:
 end
 
 function main() -> void:
-    let f: fn(int) -> int = double
+    var f: fn(int) -> int = double
     print(apply(f, 21))
     print(apply(fn(x: int) -> int => x * x, 6))
 end
@@ -112,14 +113,15 @@ therefore have no defaults and are never variadic.
 
 ## Capture rules
 
-Closures capture immutable bindings by value, at creation. A `var`
+Closures capture immutable bindings by value, at creation. A
+`mutable var`
 binding is captured through a shared cell: assignment inside the
 closure is visible outside and in every other closure capturing
-the same `var`, and assignment outside is visible inside.
+the same `mutable var`, and assignment outside is visible inside.
 
 ```freya run
 function make_counter(start: int) -> fn() -> int:
-    var count: int = start
+    mutable var count: int = start
     return fn() -> int:
         count += 1
         return count
@@ -127,11 +129,11 @@ function make_counter(start: int) -> fn() -> int:
 end
 
 function main() -> void:
-    let counter: fn() -> int = make_counter(40)
+    var counter: fn() -> int = make_counter(40)
     print(counter())
     print(counter())
-    var base: int = 10
-    let read: fn() -> int = fn() -> int => base
+    mutable var base: int = 10
+    var read: fn() -> int = fn() -> int => base
     base = 20
     print(read())
 end
@@ -143,12 +145,12 @@ end
 
 The counter keeps its state between calls because `count` lives in
 the shared cell, not in a stack slot. A recursive closure is
-written through a `var`, whose cell exists before the closure is
+written through a `mutable var`, whose cell exists before the closure is
 created:
 
 ```freya run
 function main() -> void:
-    var fact: fn(int) -> int = fn(n: int) -> int =>
+    mutable var fact: fn(int) -> int = fn(n: int) -> int =>
         n <= 1 ? 1 : n * fact(n - 1)
     print(fact(5))
 end

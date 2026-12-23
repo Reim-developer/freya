@@ -191,7 +191,6 @@ static void expand_expr(Expand *expand, FreyaExpr **slot, int depth);
 static void expand_stmts(Expand *expand, FreyaVec *body, int depth);
 static void expand_stmt(Expand *expand, FreyaStmt *stmt, int depth);
 
-
 static void expand_type(Expand *expand, FreyaType **slot, int depth);
 static void expand_pattern(Expand *expand, FreyaPattern **slot,
                            int depth);

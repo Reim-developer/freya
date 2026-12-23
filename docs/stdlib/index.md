@@ -18,7 +18,7 @@ module's typed surface. Import one with a `std/` path:
 import "std/collections" as collections
 
 function main() -> void:
-    var heap: collections::Heap<int> = collections::heap_new<int>()
+    mutable var heap: collections::Heap<int> = collections::heap_new<int>()
     heap.push<int>(3)
     heap.push<int>(9)
     print(heap.pop<int>().unwrap_or(0))

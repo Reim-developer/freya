@@ -29,10 +29,10 @@ import "std/tcp" as tcp
 import "std/tcp" as tcp
 
 function fetch() -> Result<string, string>:
-    let stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", 8080)?
-    let sent: int = stream.write("ping")?
+    var stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", 8080)?
+    var sent: int = stream.write("ping")?
     print(sent)
-    let reply: string = stream.read(4096)?
+    var reply: string = stream.read(4096)?
     stream.close()
     return Ok(reply)
 end

@@ -26,7 +26,7 @@ pub struct MethodInfo:
 	is_property: bool
 	is_property_setter: bool
 	is_constructor: bool
-	var_self: bool
+	mutable_self: bool
 	has_default: bool
 end
 
@@ -107,7 +107,7 @@ function member(fields: Map<string, JsonValue>, name: string) -> JsonValue:
 end
 
 function string_list(value: JsonValue) -> string[]:
-	var result: string[] = []
+	mutable var result: string[] = []
 	for item: JsonValue in as_array(value):
 		result.push(as_string(item))
 	end
@@ -123,23 +123,23 @@ end
 // ("Point", "mod.Box", "Box<int>") or by a unique unqualified
 // name. Unknown or ambiguous names return None.
 pub function type_info(name: string) -> Option<TypeInfo>:
-	let raw: JsonValue = builtin::reflect_type_info(name)
+	var raw: JsonValue = builtin::reflect_type_info(name)
 	match raw:
 		JsonValue::Null:
 			return None
 		end
 		_:
-			let fields: Map<string, JsonValue> = as_object(raw)
-			var field_infos: FieldInfo[] = []
+			var fields: Map<string, JsonValue> = as_object(raw)
+			mutable var field_infos: FieldInfo[] = []
 			for item: JsonValue in as_array(member(fields, "fields")):
-				let entry: Map<string, JsonValue> = as_object(item)
+				var entry: Map<string, JsonValue> = as_object(item)
 				field_infos.push(FieldInfo { name: as_string(member(entry, "name")),
 					type_name: as_string(member(entry, "type_name")),
 					is_pub: as_bool(member(entry, "is_pub")) })
 			end
-			var method_infos: MethodInfo[] = []
+			mutable var method_infos: MethodInfo[] = []
 			for item: JsonValue in as_array(member(fields, "methods")):
-				let entry: Map<string, JsonValue> = as_object(item)
+				var entry: Map<string, JsonValue> = as_object(item)
 				method_infos.push(MethodInfo { name: as_string(member(entry, "name")),
 					signature: as_string(member(entry, "signature")),
 					declaring_trait: as_option_string(member(entry, "declaring_trait")),
@@ -150,12 +150,12 @@ pub function type_info(name: string) -> Option<TypeInfo>:
 					is_property: as_bool(member(entry, "is_property")),
 					is_property_setter: as_bool(member(entry, "is_property_setter")),
 					is_constructor: as_bool(member(entry, "is_constructor")),
-					var_self: as_bool(member(entry, "var_self")),
+					mutable_self: as_bool(member(entry, "mutable_self")),
 					has_default: as_bool(member(entry, "has_default")) })
 			end
-			var variant_infos: VariantInfo[] = []
+			mutable var variant_infos: VariantInfo[] = []
 			for item: JsonValue in as_array(member(fields, "variants")):
-				let entry: Map<string, JsonValue> = as_object(item)
+				var entry: Map<string, JsonValue> = as_object(item)
 				variant_infos.push(VariantInfo { name: as_string(member(entry, "name")),
 					payload_type_name: as_option_string(member(entry, "payload_type_name")) })
 			end
@@ -231,7 +231,7 @@ pub function get_field<T>(value: T, name: string) -> Result<JsonValue, string>:
 end
 
 // Trait method of a dyn value by name, with JsonValue arguments
-// converted by the registry signature. A var self method writes
+// converted by the registry signature. A mutable var self method writes
 // back into the dyn value. Unknown methods and argument shape
 // mismatches are Err values.
 pub function call_dyn<T>(value: T, name: string, args: JsonValue[]) -> Result<JsonValue, string>:

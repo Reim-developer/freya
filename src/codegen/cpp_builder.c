@@ -377,9 +377,9 @@ char *cpp_span(Codegen *gen, FreyaSpan span) {
                            ? gen->current_file
                            : gen->entry_path;
     if (file == NULL) file = "";
-    return cpp_format(gen, "frt::Span{%s, %zu, %zu}",
+    return cpp_format(gen, "frt::Span{%s, %zu, %zu, %zu}",
                       cpp_escape_string(gen, file, strlen(file)),
-                      span.line, span.column);
+                      span.line, span.column, span.length);
 }
 
 char *cpp_temp(Codegen *gen, const char *prefix) {

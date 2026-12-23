@@ -14,6 +14,9 @@
 
 #include "freya_cpp_std_ffi.hpp"
 
+#include <cstdio>
+#include <fstream>
+
 namespace frt {
 
 // ----------------------------------------------------------------
@@ -1132,23 +1135,136 @@ T max_value(T a, T b) {
 // Stable error codes by class, matching the VM diagnostic
 // rendering: the code is derived from the message text.
 inline const char* error_code_for(const std::string& message) {
+    (void)message;
+    // Everything reaching generated code at runtime is a
+    // runtime error, matching the VM label-based code.
+    return "E0011";
+}
+
+inline const char* error_help_for(const std::string& message) {
     auto contains = [&message](const char* needle) {
         return message.find(needle) != std::string::npos;
     };
-    if (contains("unknown") || contains("no function") ||
-        contains("no such") || contains("has no field") ||
-        contains("has no variant") || contains("has no method")) {
-        return "E0001";
+    if (contains("division by zero") ||
+        contains("modulo by zero")) {
+        return "check the divisor before dividing, or use a "
+               "wrapping or checked operation";
     }
-    if (contains("type mismatch") || contains("expected")) {
-        return "E0002";
+    if (contains("overflow")) {
+        return "use a wrapping method such as wrapping_add when "
+               "overflow is intended";
     }
-    if (contains("argument")) return "E0003";
-    if (contains("capability") || contains("sandbox")) {
-        return "E0005";
+    if (contains("out of bounds") || contains("out of range")) {
+        return "check the index against the length before "
+               "accessing";
     }
-    if (contains("unexpected")) return "E0004";
-    return "E0000";
+    if (contains("assert")) {
+        return "the asserted condition was false at this point";
+    }
+    if (contains("FFI:")) {
+        return "check the value against the foreign function "
+               "signature before the call";
+    }
+    if (contains("stack overflow") ||
+        contains("nested calls") ||
+        contains("recursion limit")) {
+        return "reduce the recursion depth or rewrite the "
+               "recursion as a loop";
+    }
+    return "the operation could not be completed at runtime";
+}
+
+// Print the source line and caret span for a runtime error,
+// in the same form as the VM diagnostic renderer, when the
+// source file is readable at run time.
+inline void print_error_source(Span span) {
+    if (span.file == nullptr || span.file[0] == '\0' ||
+        span.line < 1) {
+        return;
+    }
+    std::ifstream in(span.file, std::ios::binary);
+    if (!in) {
+        return;
+    }
+    std::string line;
+    for (int i = 0; i < span.line; i++) {
+        if (!std::getline(in, line)) {
+            return;
+        }
+    }
+    if (!line.empty() && line.back() == '\r') {
+        line.pop_back();
+    }
+    auto visual = [&line](std::size_t begin, std::size_t end) {
+        std::size_t width = 0;
+        for (std::size_t i = begin; i < end && i < line.size();
+             i++) {
+            unsigned char c =
+                static_cast<unsigned char>(line[i]);
+            if (c == '\t') {
+                width += 4 - (width % 4);
+            } else if ((c & 0xC0) != 0x80) {
+                width++;
+            }
+        }
+        return width;
+    };
+    std::size_t gutter = 1;
+    for (int n = span.line; n >= 10; n /= 10) {
+        gutter++;
+    }
+    std::fprintf(stderr, "%*s |\n", static_cast<int>(gutter),
+                 "");
+    std::fprintf(stderr, "%d | ", span.line);
+    std::size_t width = 0;
+    for (char ch : line) {
+        if (ch == '\t') {
+            std::size_t spaces = 4 - (width % 4);
+            for (std::size_t i = 0; i < spaces; i++) {
+                std::fputc(' ', stderr);
+            }
+            width += spaces;
+        } else if (static_cast<unsigned char>(ch) < 0x20 ||
+                   static_cast<unsigned char>(ch) == 0x7F) {
+            std::fputc('?', stderr);
+            width++;
+        } else {
+            std::fputc(ch, stderr);
+            if ((static_cast<unsigned char>(ch) & 0xC0) !=
+                0x80) {
+                width++;
+            }
+        }
+    }
+    std::fputc('\n', stderr);
+    std::size_t start = span.column >= 1
+                            ? static_cast<std::size_t>(
+                                  span.column - 1)
+                            : line.size();
+    if (start > line.size()) {
+        start = line.size();
+    }
+    std::size_t caret_col = visual(0, start);
+    std::size_t end = start + (span.length > 0
+                                   ? static_cast<std::size_t>(
+                                         span.length)
+                                   : 0);
+    if (end > line.size()) {
+        end = line.size();
+    }
+    std::size_t carets = visual(start, end);
+    if (carets == 0) {
+        carets = 1;
+    }
+    std::fprintf(stderr, "%*s | ", static_cast<int>(gutter),
+                 "");
+    for (std::size_t i = 0; i < caret_col; i++) {
+        std::fputc(' ', stderr);
+    }
+    for (std::size_t i = 0; i < carets; i++) {
+        std::fputc('^', stderr);
+    }
+    std::fprintf(stderr, " runtime error\n");
 }
 
 inline std::string truncate_message(const std::string& message,

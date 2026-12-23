@@ -14,7 +14,7 @@ import "std/random" as random
 | --- | --- |
 | `seed(value: int) -> void` | Reseeds the generator. Seed 0 selects the default state. |
 | `int(min: int, max: int) -> int` | Uniform in the inclusive range, without modulo bias. `min > max` is a runtime error. |
-| `shuffle<T>(var xs: T[]) -> void` | Fisher-Yates shuffle in place; the caller observes the new order through the shared array. |
+| `shuffle<T>(mutable var xs: T[]) -> void` | Fisher-Yates shuffle in place; the caller observes the new order through the shared array. |
 | `choice<T>(xs: T[]) -> Option<T>` | A uniformly chosen element, or `None` for an empty array. |
 | `sample<T>(xs: T[], k: int) -> T[]` | `k` distinct elements in random order. `k` is clamped to the array length; a non-positive `k` yields an empty array. The input array is not modified. |
 | `boolean() -> bool` | A uniformly chosen boolean. |
@@ -24,7 +24,7 @@ import "std/random" as random
 
 function main() -> void:
     random::seed(42)
-    var deck: int[] = [1, 2, 3, 4]
+    mutable var deck: int[] = [1, 2, 3, 4]
     random::shuffle<int>(deck)
     print(deck.sum())
     print(len(deck))
@@ -33,7 +33,7 @@ function main() -> void:
     print(len(random::sample<int>([1, 2, 3], 10)))
     print(len(random::sample<int>([1, 2, 3], 0)))
     random::seed(42)
-    let first: bool = random::boolean()
+    var first: bool = random::boolean()
     random::seed(42)
     print(first == random::boolean())
 end

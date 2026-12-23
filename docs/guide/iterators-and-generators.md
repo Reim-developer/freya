@@ -3,7 +3,7 @@
 ## The iterator protocol
 
 A type is iterable when it implements the builtin trait
-`Iterator<T>`: a `next` method taking `var self` and returning
+`Iterator<T>`: a `next` method taking `mutable var self` and returning
 `Option<T>`, where `None` ends iteration. An inherent `next` method
 alone does not make a type iterable; the trait impl is the explicit
 opt-in.
@@ -14,18 +14,18 @@ struct Countdown:
 end
 
 impl Iterator<int> for Countdown:
-    function next(var self: Countdown) -> Option<int>:
+    function next(mutable var self: Countdown) -> Option<int>:
         if self.current <= 0:
             return None
         end
-        let value: int = self.current
+        var value: int = self.current
         self.current -= 1
         return Some(value)
     end
 end
 
 function main() -> void:
-    var countdown: Countdown = Countdown { current: 3 }
+    mutable var countdown: Countdown = Countdown { current: 3 }
     for n: int in countdown:
         print(n)
     end
@@ -38,10 +38,10 @@ end
 // 0
 ```
 
-A named iterator variable advances in place through `var self`
+A named iterator variable advances in place through `mutable var self`
 write-back, so after the loop it holds its final state. Generic
 code can bound a parameter by the protocol:
-`function drain<I: Iterator<int>>(var it: I) -> int:`.
+`function drain<I: Iterator<int>>(mutable var it: I) -> int:`.
 
 ## Lazy adapters
 
@@ -54,7 +54,7 @@ terminal operation (`collect`, `count`, `sum`, `any`, `all`,
 
 ```freya run
 function main() -> void:
-    let values: int[] = [1, 2, 3, 4, 5, 6]
+    var values: int[] = [1, 2, 3, 4, 5, 6]
     print(values
         .map(fn(x: int) -> int => x * x)
         .filter(fn(x: int) -> bool => x % 2 == 0)
@@ -92,11 +92,11 @@ composes with `for` and every adapter.
 
 ```freya run
 generator function fibonacci() -> Iterator<int>:
-    var a: int = 0
-    var b: int = 1
+    mutable var a: int = 0
+    mutable var b: int = 1
     while true:
         yield a
-        let next: int = a + b
+        var next: int = a + b
         a = b
         b = next
     end
