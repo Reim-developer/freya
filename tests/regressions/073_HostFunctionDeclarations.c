@@ -114,7 +114,7 @@ void test_regression_073_host_function_declarations(void) {
          "private function main() -> void:\n"
          "\tprint(f(1))\n"
          "end\n",
-         "private function 'f' is already declared"},
+         "function 'f' is already declared"},
         {"private host function main() -> void\n",
          "main cannot be an extern or host function"},
         {"private host function f(x: int) -> int:\n"
