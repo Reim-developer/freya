@@ -267,8 +267,17 @@ void freya_parser_parse_struct_repr(Parser *parser, FreyaProgram *program,
         if (check(parser, FREYA_TOK_END)) {
             break;
         }
-        if (!freya_parser_parse_visibility(parser, &field_pub)) {
-            field_pub = 1;
+        {
+            FreyaSpan field_span = peek(parser)->span;
+            int written =
+                freya_parser_parse_visibility(parser, &field_pub);
+            freya_parser_require_visibility(
+                parser, written, field_span, "struct field",
+                "write 'public name: type' or "
+                "'private name: type'");
+            if (!written) {
+                field_pub = 1;
+            }
         }
         freya_parser_parse_annotations(parser);
         field_name =
@@ -421,8 +430,14 @@ void freya_parser_parse_trait(Parser *parser, FreyaProgram *program,
             FreyaSpan visibility_span = peek(parser)->span;
             int written =
                 freya_parser_parse_visibility(parser, &method_pub);
-            if (written && !method_pub) {
-                freya_parser_error_ex(
+            freya_parser_require_visibility(
+                parser, written, visibility_span, "trait method",
+                "declare the trait method 'public'; a trait "
+                "is a public contract");
+            if (!written) {
+                method_pub = 1;
+            } else if (!method_pub) {
+                freya_parser_error_ex_recoverable(
                     parser, visibility_span,
                     FREYA_DIAG_PARSE_VISIBILITY,
                     "trait methods are public",
@@ -500,10 +515,17 @@ void freya_parser_parse_impl(Parser *parser, FreyaProgram *program) {
             FreyaSpan visibility_span = peek(parser)->span;
             int written =
                 freya_parser_parse_visibility(parser, &is_pub);
+            freya_parser_require_visibility(
+                parser, written, visibility_span, "impl method",
+                decl.trait_name != NULL
+                    ? "declare the method 'public'; it "
+                      "implements a public trait contract"
+                    : "write 'public function ...' or "
+                      "'private function ...'");
             if (!written) {
                 is_pub = 1;
             } else if (!is_pub && decl.trait_name != NULL) {
-                freya_parser_error_ex(
+                freya_parser_error_ex_recoverable(
                     parser, visibility_span,
                     FREYA_DIAG_PARSE_VISIBILITY,
                     "trait methods are public",
@@ -723,7 +745,37 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
         if (check(parser, FREYA_TOK_END)) {
             break;
         }
-        freya_parser_parse_visibility(parser, &member_pub);
+        {
+            FreyaSpan member_span = peek(parser)->span;
+            int written =
+                freya_parser_parse_visibility(parser, &member_pub);
+            int recognized =
+                check(parser, FREYA_TOK_FUNCTION) ||
+                check(parser, FREYA_TOK_ASYNC) ||
+                check(parser, FREYA_TOK_IDENT) ||
+                check(parser, FREYA_TOK_AT);
+            int removed_init =
+                member_is(parser, "init") &&
+                peek_at(parser, 1)->kind == FREYA_TOK_LPAREN;
+            if (recognized && !removed_init) {
+                freya_parser_require_visibility(
+                    parser, written, member_span, "class member",
+                    "write 'public' or 'private' before the "
+                    "field, method, property, static method, or "
+                    "constructor");
+            }
+            if (removed_init) {
+                freya_parser_error_ex_recoverable(
+                    parser, peek(parser)->span,
+                    FREYA_DIAG_PARSE_REMOVED_SPELLING,
+                    "'init' is not a constructor declaration",
+                    "write 'public constructor(...)' or "
+                    "'private constructor(...)'; callers write "
+                    "'new Type(...)'",
+                    "the 'init' constructor spelling was "
+                    "removed; declare 'constructor(...)'");
+            }
+        }
         freya_parser_parse_annotations(parser);
         if (member_is(parser, "static") &&
             (peek_at(parser, 1)->kind == FREYA_TOK_FUNCTION ||

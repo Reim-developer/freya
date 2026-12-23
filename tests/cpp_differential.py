@@ -537,6 +537,37 @@ private function main() -> void:
 	end
 end
 """),
+    ("explicit-visibility", """
+private class Box:
+\tprivate value: int
+\tprivate constructor(value: int)
+\tpublic static function make(value: int) -> Box:
+\t\treturn new Box(value)
+\tend
+\tpublic function get(self: Self) -> int:
+\t\treturn self.value
+\tend
+end
+
+private struct Point:
+\tpublic x: int
+\tprivate y: int
+end
+
+impl Point:
+\tprivate function secret(self: Point) -> int:
+\t\treturn self.y
+\tend
+\tpublic function total(self: Point) -> int:
+\t\treturn self.x + self.secret()
+\tend
+end
+
+private function main() -> void:
+\tvar p: Point = Point { x: 40, y: 2 }
+\tprint(Box::make(p.total()).get())
+end
+"""),
     ("traits-dyn", """
 private trait Show:
 	public function show(self: Self) -> string
@@ -994,8 +1025,8 @@ private function main() -> void:
 end
 """),
     ("ffi", """
-unsafe extern function labs(x: int) -> int from "c" symbol "labs"
-unsafe extern function c_strlen(s: string) -> u64 from "c" symbol "strlen"
+private unsafe extern function labs(x: int) -> int from "c" symbol "labs"
+private unsafe extern function c_strlen(s: string) -> u64 from "c" symbol "strlen"
 
 private function main() -> void:
 	print(unsafe labs(-42))
@@ -1012,7 +1043,7 @@ end
 """),
     ("ffi-callbacks", r"""
 import "std/ffi" as ffi
-unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
+private unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
 private function fill(p: ptr) -> void:
 	mutable var values: int[] = [3, 1, 2]
@@ -1070,8 +1101,8 @@ private repr(c) struct DivResult:
 	public quot: i32
 	public rem: i32
 end
-unsafe extern function c_div(numer: i32, denom: i32) -> DivResult from "c" symbol "div"
-unsafe extern function sprintf(buf: ptr, fmt: string, ...) -> i32 from "c" symbol "sprintf"
+private unsafe extern function c_div(numer: i32, denom: i32) -> DivResult from "c" symbol "div"
+private unsafe extern function sprintf(buf: ptr, fmt: string, ...) -> i32 from "c" symbol "sprintf"
 
 private function main() -> void:
 	var d: DivResult = unsafe c_div(i32(17), i32(5))
@@ -1085,7 +1116,7 @@ end
 """),
     ("ffi-callback-error", r"""
 import "std/ffi" as ffi
-unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
+private unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
 private function main() -> void:
 	var p: ptr = unsafe ffi::alloc(16)
@@ -1101,7 +1132,7 @@ end
 """),
     ("ffi-callback-exit", r"""
 import "std/ffi" as ffi
-unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
+private unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
 private function main() -> void:
 	var p: ptr = unsafe ffi::alloc(16)
@@ -1116,14 +1147,14 @@ private function main() -> void:
 end
 """),
     ("ffi-nul-string", r"""
-unsafe extern function c_strlen(s: string) -> u64 from "c" symbol "strlen"
+private unsafe extern function c_strlen(s: string) -> u64 from "c" symbol "strlen"
 
 private function main() -> void:
 	print(unsafe c_strlen("a\u{0}b"))
 end
 """),
     ("ffi-missing-symbol", """
-unsafe extern function nope(x: int) -> int from "c" symbol "freya_no_such_symbol_xyz"
+private unsafe extern function nope(x: int) -> int from "c" symbol "freya_no_such_symbol_xyz"
 
 private function main() -> void:
 	print(unsafe nope(1))
@@ -1305,7 +1336,7 @@ public struct Point:
 	public y: int
 end
 
-unsafe extern function c_labs(value: int) -> int from "c" symbol "labs"
+private unsafe extern function c_labs(value: int) -> int from "c" symbol "labs"
 
 public generator function values() -> Iterator<int>:
 	defer print("x cleanup")

@@ -72,7 +72,7 @@ void test_regression_101_function_type_spelling(void) {
        parameter is a Function type. */
     expect_output(
         "import \"std/ffi\" as ffi\n"
-        "unsafe extern function c_qsort(base: ptr, count: u64, "
+        "private unsafe extern function c_qsort(base: ptr, count: u64, "
         "size: u64, compare: Function(ptr, ptr) -> int) -> void "
         "from \"c\" symbol \"qsort\"\n"
         "private function main() -> void:\n"

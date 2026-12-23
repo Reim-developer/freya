@@ -8,8 +8,8 @@ every call site must be inside an `unsafe` expression: the
 unsafe boundary is named, never implied.
 
 ```freya run
-unsafe extern function labs(x: int) -> int from "c" symbol "labs"
-unsafe extern function c_strlen(s: string) -> u64 from "c" symbol "strlen"
+private unsafe extern function labs(x: int) -> int from "c" symbol "labs"
+private unsafe extern function c_strlen(s: string) -> u64 from "c" symbol "strlen"
 
 private function main() -> void:
     print(unsafe labs(-42))
@@ -58,7 +58,7 @@ private repr(c) struct DivResult:
     public rem: i32
 end
 
-unsafe extern function c_div(numer: i32, denom: i32) -> DivResult from "c" symbol "div"
+private unsafe extern function c_div(numer: i32, denom: i32) -> DivResult from "c" symbol "div"
 
 private function main() -> void:
     var d: DivResult = unsafe c_div(i32(17), i32(5))
@@ -80,7 +80,7 @@ with `...`:
 ```freya check
 import "std/ffi" as ffi
 
-unsafe extern function sprintf(buf: ptr, fmt: string, ...) -> i32 from "c" symbol "sprintf"
+private unsafe extern function sprintf(buf: ptr, fmt: string, ...) -> i32 from "c" symbol "sprintf"
 
 private function main() -> void:
     var buf: ptr = unsafe ffi::alloc(128)
@@ -114,7 +114,7 @@ the extern call:
 ```freya run
 import "std/ffi" as ffi
 
-unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
+private unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
 private function main() -> void:
     var p: ptr = unsafe ffi::alloc(40)
@@ -160,7 +160,7 @@ a comparator stored by a library - create an explicit handle:
 ```freya run
 import "std/ffi" as ffi
 
-unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
+private unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
 private function main() -> void:
     var cmp: Callback<Function(ptr, ptr) -> int> = unsafe ffi::callback<Function(ptr, ptr) -> int>(anonymous function (a: ptr, b: ptr) -> int:

@@ -1,0 +1,6 @@
+exit: 1
+parser_missing_visibility.frey:1:1: error[E0209]: a function declaration must declare 'public' or 'private'; visibility has no default
+  |
+1 | function main() -> void:
+  | ^^^^^^^^ explicit visibility required
+  = help: write 'public' for a public declaration, or 'private' for a private one

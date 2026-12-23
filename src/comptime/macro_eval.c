@@ -278,6 +278,10 @@ static int evaluate_macro(FreyaArena *arena,
                     free(helper_out.tokens);
                     goto done;
                 }
+                /* Helper tokens start at 'function'; the
+                   assembled program declares them private. */
+                freya_macro_tv_kind(&assembled, FREYA_TOK_PRIVATE,
+                                    span);
                 for (j = 0; j < helper_out.count; j++) {
                     freya_macro_tv_push(&assembled, helper_out.tokens[j]);
                 }
@@ -286,6 +290,7 @@ static int evaluate_macro(FreyaArena *arena,
             }
         }
     }
+    freya_macro_tv_kind(&assembled, FREYA_TOK_PRIVATE, span);
     freya_macro_tv_kind(&assembled, FREYA_TOK_FUNCTION, span);
     freya_macro_tv_ident(&assembled, "__freya_macro", span);
     freya_macro_tv_kind(&assembled, FREYA_TOK_LPAREN, span);

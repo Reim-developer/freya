@@ -44,6 +44,27 @@ void freya_parser_error_ex(Parser *parser, FreyaSpan span,
     }
 }
 
+/* A diagnostic for a declaration that still parses exactly
+   as written (a removed spelling, a missing or misplaced
+   visibility): report it without suppressing the rest of the
+   declaration, so every such site is named and no recovery
+   synchronization skips the following member. */
+void freya_parser_error_ex_recoverable(Parser *parser,
+                                       FreyaSpan span,
+                                       FreyaDiagCode code,
+                                       const char *label,
+                                       const char *help,
+                                       const char *message) {
+    parser->failed = 1;
+    if (parser->suppress ||
+        parser->error_count >= FREYA_PARSER_MAX_ERRORS) {
+        return;
+    }
+    parser->error_count++;
+    freya_diag_add_ex(parser->arena, parser->diags, span, code,
+                      label, help, "%s", message);
+}
+
 void freya_parser_error_let(Parser *parser, FreyaSpan span) {
     freya_parser_error_ex(
         parser, span, FREYA_DIAG_PARSE_REMOVED_SPELLING,
@@ -61,8 +82,18 @@ int freya_parser_parse_visibility(Parser *parser, int *is_pub) {
            check(parser, FREYA_TOK_PRIVATE) ||
            check(parser, FREYA_TOK_PUB)) {
         const FreyaToken *token = advance(parser);
+        if (token->kind == FREYA_TOK_PUB) {
+            freya_parser_error_ex_recoverable(
+                parser, token->span,
+                FREYA_DIAG_PARSE_REMOVED_SPELLING,
+                "'pub' is not a visibility keyword",
+                "write 'public' for a public declaration, or "
+                "'private' for a private one",
+                "the 'pub' visibility spelling was removed; "
+                "visibility is declared 'public' or 'private'");
+        }
         if (written) {
-            freya_parser_error_ex(
+            freya_parser_error_ex_recoverable(
                 parser, token->span, FREYA_DIAG_PARSE_VISIBILITY,
                 "visibility is declared once",
                 "write exactly one of 'public' or 'private'",
@@ -74,6 +105,23 @@ int freya_parser_parse_visibility(Parser *parser, int *is_pub) {
         written = 1;
     }
     return written;
+}
+
+void freya_parser_require_visibility(Parser *parser, int written,
+                                     FreyaSpan span,
+                                     const char *what,
+                                     const char *help) {
+    char message[192];
+    if (written) {
+        return;
+    }
+    snprintf(message, sizeof message,
+             "a %s must declare 'public' or 'private'; "
+             "visibility has no default",
+             what);
+    freya_parser_error_ex_recoverable(
+        parser, span, FREYA_DIAG_PARSE_VISIBILITY,
+        "explicit visibility required", help, message);
 }
 
 /* A parameter mutability prefix: 'mutable var' is mutable, no

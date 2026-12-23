@@ -160,7 +160,7 @@ end
 
 private macro make_fn(name: ast, value: ast) -> ast:
     return quote_item:
-        function $(name)() -> int:
+        private function $(name)() -> int:
             return $(value)
         end
     end

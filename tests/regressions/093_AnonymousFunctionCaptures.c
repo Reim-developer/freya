@@ -242,7 +242,7 @@ void test_regression_093_anonymous_function_captures(void) {
         "private function main() -> void:\n"
         "\tvar total: int = 40\n"
         "\tvar outer: Function() -> Function(int) -> int = anonymous "
-        "private function () -> Function(int) -> int => anonymous "
+        "function () -> Function(int) -> int => anonymous "
         "function [capture total] (x: int) -> int => "
         "x + total\n"
         "\tprint(outer()(2))\n"

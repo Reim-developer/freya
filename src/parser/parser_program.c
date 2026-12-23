@@ -187,6 +187,85 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
         visibility_written =
             freya_parser_parse_visibility(&parser, &is_pub);
         freya_parser_parse_annotations(&parser);
+        {
+            const char *what = NULL;
+            const char *no_visibility = NULL;
+            if (check(&parser, FREYA_TOK_FUNCTION) ||
+                check(&parser, FREYA_TOK_GENERATOR) ||
+                check(&parser, FREYA_TOK_ASYNC) ||
+                check(&parser, FREYA_TOK_UNSAFE) ||
+                (check(&parser, FREYA_TOK_IDENT) &&
+                 ((strcmp(peek(&parser)->text, "host") == 0 &&
+                   peek_at(&parser, 1)->kind ==
+                       FREYA_TOK_FUNCTION) ||
+                  (strcmp(peek(&parser)->text, "comptime") == 0 &&
+                   peek_at(&parser, 1)->kind ==
+                       FREYA_TOK_FUNCTION)))) {
+                what = "function declaration";
+            } else if (check(&parser, FREYA_TOK_STRUCT) ||
+                       (check(&parser, FREYA_TOK_IDENT) &&
+                        strcmp(peek(&parser)->text, "repr") == 0)) {
+                what = "struct declaration";
+            } else if (check(&parser, FREYA_TOK_IDENT) &&
+                       strcmp(peek(&parser)->text, "class") == 0) {
+                what = "class declaration";
+            } else if (check(&parser, FREYA_TOK_ENUM)) {
+                what = "enum declaration";
+            } else if (check(&parser, FREYA_TOK_TRAIT)) {
+                what = "trait declaration";
+            } else if (check(&parser, FREYA_TOK_TYPE)) {
+                what = "type alias";
+            } else if (check(&parser, FREYA_TOK_CONST)) {
+                what = "const declaration";
+            } else if (check(&parser, FREYA_TOK_USE)) {
+                what = "use binding";
+            } else if (check(&parser, FREYA_TOK_IDENT) &&
+                       strcmp(peek(&parser)->text,
+                              "annotation") == 0 &&
+                       peek_at(&parser, 1)->kind ==
+                           FREYA_TOK_IDENT) {
+                what = "annotation declaration";
+            } else if (check(&parser, FREYA_TOK_IDENT) &&
+                       (strcmp(peek(&parser)->text,
+                               "macro_rules") == 0 ||
+                        strcmp(peek(&parser)->text, "template") == 0 ||
+                        strcmp(peek(&parser)->text, "macro") == 0)) {
+                what = "macro declaration";
+            } else if (check(&parser, FREYA_TOK_IMPL)) {
+                no_visibility =
+                    "an impl block declares no visibility; its "
+                    "methods declare 'public' or 'private'";
+            } else if (check(&parser, FREYA_TOK_IMPORT)) {
+                no_visibility =
+                    "an import declares no visibility; write "
+                    "'private use' to bind a name locally or "
+                    "'public use' to re-export it";
+            } else if (freya_parser_at_test_block(&parser,
+                                                   &test_kind)) {
+                no_visibility =
+                    "a test, setup, or teardown block declares "
+                    "no visibility";
+            } else if (freya_parser_at_macro_invocation(&parser)) {
+                no_visibility =
+                    "a macro invocation declares no visibility; "
+                    "the declarations it expands to declare "
+                    "their own";
+            }
+            if (what != NULL) {
+                freya_parser_require_visibility(
+                    &parser, visibility_written,
+                    peek(&parser)->span, what,
+                    "write 'public' for a public declaration, "
+                    "or 'private' for a private one");
+            } else if (no_visibility != NULL &&
+                       visibility_written) {
+                freya_parser_error_ex_recoverable(
+                    &parser, peek(&parser)->span,
+                    FREYA_DIAG_PARSE_VISIBILITY,
+                    "no visibility here", no_visibility,
+                    no_visibility);
+            }
+        }
         if (check(&parser, FREYA_TOK_GENERATOR)) {
             advance(&parser);
             if (!check(&parser, FREYA_TOK_FUNCTION)) {
@@ -257,7 +336,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             freya_parser_parse_class(&parser, &result.program, is_pub);
         } else if (check(&parser, FREYA_TOK_ENUM)) {
             freya_parser_parse_enum(&parser, &result.program, is_pub);
-        } else if (!visibility_written && check(&parser, FREYA_TOK_IMPL)) {
+        } else if (check(&parser, FREYA_TOK_IMPL)) {
             freya_parser_parse_impl(&parser, &result.program);
         } else if (check(&parser, FREYA_TOK_TRAIT)) {
             freya_parser_parse_trait(&parser, &result.program, is_pub);
@@ -265,10 +344,9 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             freya_parser_parse_alias(&parser, &result.program, is_pub);
         } else if (check(&parser, FREYA_TOK_CONST)) {
             freya_parser_parse_const(&parser, &result.program, is_pub);
-        } else if (!visibility_written && check(&parser, FREYA_TOK_IMPORT)) {
+        } else if (check(&parser, FREYA_TOK_IMPORT)) {
             freya_parser_parse_import(&parser, &result.program);
-        } else if (!visibility_written &&
-                   freya_parser_at_test_block(&parser, &test_kind)) {
+        } else if (freya_parser_at_test_block(&parser, &test_kind)) {
             freya_parser_parse_test_block(&parser, &result.program, test_kind);
         } else if (check(&parser, FREYA_TOK_USE)) {
             freya_parser_parse_use(&parser, &result.program, is_pub);
@@ -311,8 +389,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                    strcmp(peek(&parser)->text, "comptime") == 0 &&
                    peek_at(&parser, 1)->kind == FREYA_TOK_FUNCTION) {
             freya_parser_parse_comptime_decl(&parser, &result.program, is_pub);
-        } else if (!visibility_written &&
-                   freya_parser_at_macro_invocation(&parser)) {
+        } else if (freya_parser_at_macro_invocation(&parser)) {
             freya_parser_parse_item_macro(&parser, &result.program);
         } else {
             if (freya_parser_report_error(&parser)) {

@@ -89,7 +89,7 @@ void test_regression_073_host_function_declarations(void) {
          "private function main() -> void:\n"
          "\tprint(1)\n"
          "end\n",
-         "private host function 'f' cannot be generic"},
+         "host function 'f' cannot be generic"},
         {"private host function f(x: int = 1) -> int\n"
          "private function main() -> void:\n"
          "\tprint(f())\n"

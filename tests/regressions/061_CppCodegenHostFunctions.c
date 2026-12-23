@@ -455,7 +455,7 @@ void test_regression_061_cpp_codegen_host_functions(void) {
             &generated));
     TEST_ASSERT_NULL(generated);
     TEST_ASSERT_NOT_NULL(
-        strstr(freya_embed_last_error(vm), "private host function type"));
+        strstr(freya_embed_last_error(vm), "host function type"));
     TEST_ASSERT_NOT_NULL(strstr(freya_embed_last_error(vm),
                                 "synchronized handles"));
 

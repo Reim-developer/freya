@@ -374,6 +374,30 @@ JsonBuilder::Value Features::codeActions(
             continue;
         }
         /* Removed-syntax and mutability quickfixes. */
+        if (diagnostic.message.find(
+                "'pub' visibility spelling was removed") !=
+            std::string::npos) {
+            addAction("Change 'pub' to 'public'", "quickfix",
+                      diagnostic.range, "public");
+            continue;
+        }
+        if (diagnostic.message.find(
+                "'init' constructor spelling was removed") !=
+            std::string::npos) {
+            addAction("Change 'init' to 'constructor'",
+                      "quickfix", diagnostic.range,
+                      "constructor");
+            continue;
+        }
+        if (diagnostic.message.find(
+                "must declare 'public' or 'private'") !=
+            std::string::npos) {
+            addAction("Declare 'public'", "quickfix",
+                      {diagnostic.range.offset, 0}, "public ");
+            addAction("Declare 'private'", "quickfix",
+                      {diagnostic.range.offset, 0}, "private ");
+            continue;
+        }
         if (diagnostic.message.find("'let' keyword was removed") !=
             std::string::npos) {
             addAction("Change 'let' to 'var'", "quickfix",

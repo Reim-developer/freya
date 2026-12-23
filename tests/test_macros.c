@@ -269,7 +269,7 @@ static void test_ast_macro_gensym_and_items(void) {
         "end\n"
         "private macro make_fn(name: ast, value: ast) -> ast:\n"
         "\treturn quote_item:\n"
-        "\t\tfunction $(name)() -> int:\n"
+        "\t\tprivate function $(name)() -> int:\n"
         "\t\t\treturn $(value)\n"
         "\t\tend\n"
         "\tend\n"
