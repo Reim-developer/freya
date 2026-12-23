@@ -1380,6 +1380,20 @@ cc_test(
     deps = FREYA_LIBRARIES + ["@unity", "@libtomcrypt", "@mbedtls"],
 )
 
+# In-process LSP session over the Server class: the harness
+# below drives the shipped binaries, this drives the same
+# layers as a unit test so coverage and sanitizers see them.
+cc_test(
+    name = "test_lsp",
+    srcs = ["tests/test_lsp.cxx"],
+    copts = CXXOPTS,
+    data = [":std_files"],
+    defines = DEFINES,
+    linkopts = STACK_LINKOPTS,
+    linkstatic = True,
+    deps = FREYA_LIBRARIES + [":freya_lsp_impl"],
+)
+
 # Forced-JIT differential over the example corpus.
 cc_test(
     name = "test_jit_examples",
