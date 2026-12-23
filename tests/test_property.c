@@ -56,7 +56,7 @@ static uint32_t rng_next(Rng *rng) {
     rng->state = old * UINT64_C(6364136223846793005) + rng->stream;
     xorshifted = (uint32_t)(((old >> 18) ^ old) >> 27);
     rot = (uint32_t)(old >> 59);
-    return (xorshifted >> rot) | (xorshifted << ((-rot) & 31));
+    return (xorshifted >> rot) | (xorshifted << ((32u - rot) & 31u));
 }
 
 /* Uniform in [0, bound) by rejection, no modulo bias. */
