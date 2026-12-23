@@ -98,7 +98,8 @@ void test_regression_091_rust_quality_diagnostics(void);
 void test_regression_092_new_optional_name(void);
 void test_regression_093_anonymous_function_captures(void);
 void test_regression_094_hermetic_remote_cache_config(void);
-void test_regression_095_annotations(void);
+void test_regression_095_windows_std_discovery(void);
+void test_regression_096_annotations(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -197,6 +198,7 @@ int main(void) {
     RUN_TEST(test_regression_092_new_optional_name);
     RUN_TEST(test_regression_093_anonymous_function_captures);
     RUN_TEST(test_regression_094_hermetic_remote_cache_config);
-    RUN_TEST(test_regression_095_annotations);
+    RUN_TEST(test_regression_095_windows_std_discovery);
+    RUN_TEST(test_regression_096_annotations);
     return UNITY_END();
 }

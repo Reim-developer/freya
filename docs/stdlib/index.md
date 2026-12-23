@@ -35,10 +35,18 @@ everywhere in Freya: `heap.push<int>(3)`, not `heap.push(3)`.
 `import "std/<name>"` names a standard library module; the
 extension is never written. The loader searches, in order:
 
-1. `$FREYA_STD`, when `FREYA_STD` is set
-2. the executable directory layouts (`<exe-dir>/std`,
-   `<exe-dir>/../std`, and `<exe-dir>/../share/freya/std`, the
-   installed layout the `//:dist` distribution archive contains)
+1. `$FREYA_STD`, when `FREYA_STD` is set to a non-empty
+   value. An empty `FREYA_STD` is treated as unset, so
+   exporting `FREYA_STD=` never shadows the installed
+   library.
+2. The executable directory and its ancestors (three
+   levels up), each probed for `std/` and then
+   `share/freya/std/`. This covers every shipped layout
+   with no configuration: the Windows MSI (executable in
+   the install folder, `share/freya/std` beside it), the
+   distribution archive and the Linux, macOS, and Homebrew
+   installs (`bin/freya` with `share/freya/std` at the
+   root), and a source checkout (`std/` above the binary).
 3. `./std` relative to the working directory
 
 The first location holding the module wins whole. A module is
@@ -51,9 +59,10 @@ only a typed surface over the native client, imports the same
 way. A name defined in both files is an error. The part after
 `std/` must stay inside the std directory: empty, `.`, and `..`
 components are an error, and a missing module is an error
-naming the searched locations, never a silent fallback to a
-relative file. Ordinary imports stay relative to the importing
-file; see [Modules](../reference/modules.md#import-rules).
+naming every root searched and the `FREYA_STD` state, never
+a silent fallback to a relative file. Ordinary imports stay
+relative to the importing file; see
+[Modules](../reference/modules.md#import-rules).
 
 ## Modules
 

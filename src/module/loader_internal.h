@@ -150,7 +150,11 @@ const char *freya_loader_import_base(Loader *loader,
 int freya_loader_is_std_import(const char *path);
 int freya_loader_std_rest_is_safe(const char *rest);
 int freya_loader_resolve_std_path(Loader *loader, const char *rest,
-                                  ModuleFiles *files);
+                                  ModuleFiles *files,
+                                  const char **searched_out);
+/* Diagnostic suffix naming the FREYA_STD state ("", or that
+   it is unset / empty-and-treated-as-unset). */
+const char *freya_loader_std_env_note(void);
 int freya_loader_is_absolute_import(const char *path);
 const char *freya_loader_unique_qualifier(Loader *loader,
                                           const char *hint);
