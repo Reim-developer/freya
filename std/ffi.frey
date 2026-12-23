@@ -5,11 +5,13 @@
 // Import with: import "std/ffi" as ffi
 
 // The null pointer. Needs no unsafe.
+@inline
 pub function null() -> ptr:
 	return builtin::ffi_null()
 end
 
 // Whether p is null. Needs no unsafe.
+@inline
 pub function is_null(p: ptr) -> bool:
 	return builtin::ffi_is_null(p)
 end

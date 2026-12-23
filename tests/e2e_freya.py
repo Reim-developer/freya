@@ -152,6 +152,9 @@ for name, expected in [("hello.frey", "hello, freya\n"),
                         "{\"host\":\"localhost\",\"port\":8080,"
                         "\"tags\":[\"a\",\"b\"]}\n"
                         "localhost\n8080\n"),
+                       ("annotations.frey",
+                        "hello, freya\n200\n1\nRoute\n"
+                        "\"/api\"\n0\n2\n"),
                        ("operators.frey",
                         "2\n1024\n-4\n1024\n-4\n-4\nababab\n61\n"
                         "big\ntrue\ntrue\n2\nell\n4\ntrue\n"),
@@ -1200,7 +1203,7 @@ with tempfile.TemporaryDirectory() as directory:
                               / "std_test.frey")], cwd=directory)
     check("std tests from foreign cwd", result.returncode == 0
           and result.stdout.endswith(
-              "100 passed, 0 failed, 0 skipped\n")
+              "101 passed, 0 failed, 0 skipped\n")
           and "FAILED" not in result.stdout,
           f"rc={result.returncode} out={result.stdout!r} "
           f"err={result.stderr!r}")

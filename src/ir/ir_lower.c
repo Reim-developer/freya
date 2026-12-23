@@ -596,6 +596,8 @@ static void lower_function(Lower *lower, const FreyaFunction *from,
             lower, *(FreyaStmt *const *)freya_vec_get(&from->body, i));
         FREYA_VEC_PUSH(lower->arena, &to->body, FreyaIrStmt *, stmt);
     }
+    to->inline_hint =
+        freya_annotation_inline_hint(&from->annotations);
     to->is_method = from->is_method;
     to->is_lambda = from->is_lambda;
     to->is_generator = from->is_generator;

@@ -280,6 +280,7 @@ struct FreyaIrFunction {
     FreyaVec captures; /* FreyaIrCapture for lambdas */
     FreyaIrType *return_type;
     FreyaVec body; /* FreyaIrStmt* */
+    int inline_hint; /* @inline 1, @noinline -1, neither 0 */
     int is_method; /* lowered impl method: self writes back */
     int is_lambda;
     int is_generator; /* generator function/lambda: yield, Iterator<T> */

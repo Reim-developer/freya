@@ -109,7 +109,8 @@ typedef enum {
     DECL_ALIAS,
     DECL_CONST,
     DECL_TRAIT,
-    DECL_MACRO
+    DECL_MACRO,
+    DECL_ANNOTATION
 } DeclKind;
 
 typedef struct {
@@ -220,5 +221,10 @@ void freya_loader_rewrite_bounds(Rewrite *rewrite, FreyaVec *params);
 void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr);
 void freya_loader_rewrite_function_body(Rewrite *rewrite,
                                         FreyaFunction *function);
+/* Resolves custom annotation names on every declaration of a
+   module to internal qualified names; builtins and unknown
+   names are left for the checker to judge. */
+void freya_loader_rewrite_program_annotations(Loader *loader,
+                                              Module *module);
 
 #endif

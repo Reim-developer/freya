@@ -126,6 +126,53 @@ static FreyaValue string_array_json(FreyaVm *vm, const char **items,
     return json_value(vm, JSON_ARRAY, array);
 }
 
+static FreyaValue annotations_json(
+    FreyaVm *vm, const FreyaReflectAnnotation *annotations,
+    size_t count) {
+    FreyaValue array = freya_value_array(count);
+    size_t i;
+    for (i = 0; i < count; i++) {
+        FreyaValue entry = freya_vm_map_new();
+        FreyaValue arguments = freya_vm_map_new();
+        size_t a;
+        json_object_put(vm, &entry, "name",
+                        json_string_value(vm, annotations[i].name));
+        for (a = 0; a < annotations[i].arg_count; a++) {
+            const FreyaReflectAnnotationArg *arg =
+                &annotations[i].args[a];
+            FreyaValue value;
+            switch ((FreyaAnnotationConstKind)arg->kind) {
+            case FREYA_ANNOTATION_CONST_STRING:
+            case FREYA_ANNOTATION_CONST_NAME:
+                value = json_string_value(
+                    vm, arg->text == NULL ? "" : arg->text);
+                break;
+            case FREYA_ANNOTATION_CONST_INT:
+                value = json_value(
+                    vm, JSON_NUMBER,
+                    freya_value_float((double)arg->int_value));
+                break;
+            case FREYA_ANNOTATION_CONST_FLOAT:
+                value = json_value(vm, JSON_NUMBER,
+                                   freya_value_float(
+                                       arg->float_value));
+                break;
+            case FREYA_ANNOTATION_CONST_BOOL:
+                value = json_bool_value(vm, arg->bool_value);
+                break;
+            default:
+                value = json_null(vm);
+                break;
+            }
+            json_object_put(vm, &arguments, arg->name, value);
+        }
+        json_object_put(vm, &entry, "arguments",
+                        json_value(vm, JSON_OBJECT, arguments));
+        array.array->items[i] = json_value(vm, JSON_OBJECT, entry);
+    }
+    return json_value(vm, JSON_ARRAY, array);
+}
+
 static FreyaValue type_info_json(FreyaVm *vm,
                                  const FreyaReflectType *type) {
     FreyaValue map = freya_vm_map_new();
@@ -149,6 +196,10 @@ static FreyaValue type_info_json(FreyaVm *vm,
                                           type->fields[i].type_name));
         json_object_put(vm, &field, "is_pub",
                         json_bool_value(vm, type->fields[i].is_pub));
+        json_object_put(
+            vm, &field, "annotations",
+            annotations_json(vm, type->fields[i].annotations,
+                             type->fields[i].annotation_count));
         fields.array->items[i] = json_value(vm, JSON_OBJECT, field);
     }
     json_object_put(vm, &map, "fields",
@@ -185,6 +236,10 @@ static FreyaValue type_info_json(FreyaVm *vm,
                         json_bool_value(vm, method->mutable_self));
         json_object_put(vm, &entry, "has_default",
                         json_bool_value(vm, method->has_default));
+        json_object_put(
+            vm, &entry, "annotations",
+            annotations_json(vm, method->annotations,
+                             method->annotation_count));
         methods.array->items[i] = json_value(vm, JSON_OBJECT, entry);
     }
     json_object_put(vm, &map, "methods",
@@ -199,6 +254,10 @@ static FreyaValue type_info_json(FreyaVm *vm,
                             : json_string_value(
                                   vm,
                                   type->variants[i].payload_type_name));
+        json_object_put(
+            vm, &variant, "annotations",
+            annotations_json(vm, type->variants[i].annotations,
+                             type->variants[i].annotation_count));
         variants.array->items[i] = json_value(vm, JSON_OBJECT, variant);
     }
     json_object_put(vm, &map, "variants",
@@ -209,6 +268,9 @@ static FreyaValue type_info_json(FreyaVm *vm,
     json_object_put(vm, &map, "implemented_traits",
                     string_array_json(vm, type->implemented_traits,
                                       type->implemented_trait_count));
+    json_object_put(vm, &map, "annotations",
+                    annotations_json(vm, type->annotations,
+                                     type->annotation_count));
     return json_value(vm, JSON_OBJECT, map);
 }
 

@@ -125,12 +125,23 @@ static int callee_inlinable(const FreyaCompiledProgram *program,
         return 0;
     }
     callee = &program->functions[callee_index];
+    /* @noinline is honored unconditionally; @inline raises
+       the size and locals budgets fourfold. Both remain
+       hints within the leaf/scalar rules below: a callee
+       that calls anything still cannot be spliced. */
+    if (callee->inline_hint < 0) {
+        return 0;
+    }
     if (callee->is_generator || callee->is_async ||
         callee->is_extern || callee->is_host ||
         callee->arity != argc ||
         callee->capture_count != 0 ||
-        callee->chunk.count > FREYA_JIT_INLINE_MAX_CALLEE_BYTES ||
-        callee->max_locals > FREYA_JIT_INLINE_MAX_CALLEE_LOCALS) {
+        callee->chunk.count >
+            (size_t)FREYA_JIT_INLINE_MAX_CALLEE_BYTES *
+                (callee->inline_hint > 0 ? 4 : 1) ||
+        callee->max_locals >
+            (size_t)FREYA_JIT_INLINE_MAX_CALLEE_LOCALS *
+                (callee->inline_hint > 0 ? 4 : 1)) {
         return 0;
     }
     while (ip < callee->chunk.count) {

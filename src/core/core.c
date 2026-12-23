@@ -424,6 +424,22 @@ static const char *diag_code_for(const char *buffer) {
         diag_has(buffer, "stack overflow")) {
         return "E0011";
     }
+    if (diag_has(buffer, "annotation '") ||
+        diag_has(buffer, "annotation '@") ||
+        diag_has(buffer, "annotation block") ||
+        diag_has(buffer, "annotation argument") ||
+        diag_has(buffer, "annotation target") ||
+        diag_has(buffer, "annotation retention") ||
+        diag_has(buffer, "annotation option") ||
+        diag_has(buffer, "annotation parameter") ||
+        diag_has(buffer, "annotation default") ||
+        diag_has(buffer, "annotations[") ||
+        diag_has(buffer, "'@must_use'") ||
+        diag_has(buffer, "'@inline'") ||
+        diag_has(buffer, "'@deprecated") ||
+        diag_has(buffer, "deprecation level")) {
+        return "E0013";
+    }
     if (diag_has(buffer, "unknown") ||
         diag_has(buffer, "no function") ||
         diag_has(buffer, "no such") ||
@@ -515,6 +531,9 @@ static const char *diag_label_for(const char *buffer,
     if (strcmp(code, "E0012") == 0) {
         return "capture error";
     }
+    if (strcmp(code, "E0013") == 0) {
+        return "annotation error";
+    }
     return "error";
 }
 
@@ -573,7 +592,8 @@ static const char *diag_help_for(const char *buffer,
 }
 
 static void diag_add_v(FreyaArena *arena, FreyaDiagList *list,
-                       FreyaSpan span, const char *label,
+                       FreyaSpan span, const char *code,
+                       const char *label,
                        const char *help, const char *format,
                        va_list args) {
     /* Exact-size formatting: a diagnostic naming every
@@ -596,10 +616,12 @@ static void diag_add_v(FreyaArena *arena, FreyaDiagList *list,
     diag.span = span;
     diag.file = list->current_file;
     diag.message = buffer;
-    diag.code = label != NULL &&
+    diag.code = code != NULL ? code
+                : label != NULL &&
                         strcmp(label, "runtime error") == 0
                         ? "E0011"
                         : diag_code_for(buffer);
+    diag.is_warning = diag.code[0] == 'W';
     diag.label = freya_arena_strdup(
         arena, label != NULL ? label
                              : diag_label_for(buffer, diag.code));
@@ -624,7 +646,7 @@ void freya_diag_add(FreyaArena *arena, FreyaDiagList *list, FreyaSpan span,
                     const char *format, ...) {
     va_list args;
     va_start(args, format);
-    diag_add_v(arena, list, span, NULL, NULL, format, args);
+    diag_add_v(arena, list, span, NULL, NULL, NULL, format, args);
     va_end(args);
 }
 
@@ -633,12 +655,42 @@ void freya_diag_add_ex(FreyaArena *arena, FreyaDiagList *list,
                        const char *help, const char *format, ...) {
     va_list args;
     va_start(args, format);
-    diag_add_v(arena, list, span, label, help, format, args);
+    diag_add_v(arena, list, span, NULL, label, help, format, args);
+    va_end(args);
+}
+
+void freya_diag_add_coded(FreyaArena *arena, FreyaDiagList *list,
+                          FreyaSpan span, const char *code,
+                          const char *label, const char *help,
+                          const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    diag_add_v(arena, list, span, code, label, help, format, args);
     va_end(args);
 }
 
 int freya_diag_has_errors(const FreyaDiagList *list) {
-    return list->items.count > 0;
+    size_t i;
+    for (i = 0; i < list->items.count; i++) {
+        const FreyaDiag *diag =
+            (const FreyaDiag *)freya_vec_get(&list->items, i);
+        if (!diag->is_warning) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int freya_diag_has_warnings(const FreyaDiagList *list) {
+    size_t i;
+    for (i = 0; i < list->items.count; i++) {
+        const FreyaDiag *diag =
+            (const FreyaDiag *)freya_vec_get(&list->items, i);
+        if (diag->is_warning) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /* The registered source for file, or NULL. A diagnostic with
@@ -720,8 +772,14 @@ static void diag_print_line(FILE *out, const char *line, size_t start,
 
 void freya_diag_print(const FreyaDiagList *list, const char *file_name,
                       FILE *out) {
+    freya_diag_print_from(list, file_name, out, 0);
+}
+
+void freya_diag_print_from(const FreyaDiagList *list,
+                           const char *file_name, FILE *out,
+                           size_t from) {
     size_t i;
-    for (i = 0; i < list->items.count; i++) {
+    for (i = from; i < list->items.count; i++) {
         const FreyaDiag *diag =
             (const FreyaDiag *)freya_vec_get(&list->items, i);
         const char *file =
@@ -730,8 +788,9 @@ void freya_diag_print(const FreyaDiagList *list, const char *file_name,
             diag_source_for(list, diag->file);
         size_t gutter = 1;
         size_t line_no = diag->span.line;
-        fprintf(out, "%s:%zu:%zu: error[%s]: %s\n", file,
+        fprintf(out, "%s:%zu:%zu: %s[%s]: %s\n", file,
                 diag->span.line, diag->span.column,
+                diag->is_warning ? "warning" : "error",
                 diag->code == NULL ? "E0000" : diag->code,
                 diag->message);
         while (line_no >= 10) {

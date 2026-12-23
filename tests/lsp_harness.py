@@ -418,6 +418,65 @@ def run_suite(argv, root):
         "position": {"line": 2, "character": 8}})["result"]
     assert hover and "total" in hover["contents"]["value"], hover
 
+    # Annotations: warning severity, hover on the annotated
+    # declaration and on builtin/custom names, completion
+    # after '@' and inside @annotations[...].
+    annot_uri = uri_of(os.path.join(root, "annot.frey"))
+    annot = ("pub annotation Route(target = function, "
+             "retention = runtime, repeatable = false):\n"
+             "\tpath: string\n"
+             "end\n"
+             "\n"
+             "@deprecated::warning(since = \"0.2.0\", "
+             "reason = \"use fresh\")\n"
+             "function stale() -> int:\n"
+             "\treturn 1\n"
+             "end\n"
+             "\n"
+             "@must_use\n"
+             "function fresh() -> int:\n"
+             "\treturn 2\n"
+             "end\n"
+             "\n"
+             "@annotations[Route(path = \"/health\")]\n"
+             "function health() -> int:\n"
+             "\treturn 200\n"
+             "end\n"
+             "\n"
+             "function main() -> void:\n"
+             "\tprint(stale())\n"
+             "\tfresh()\n"
+             "\tprint(health())\n"
+             "end\n")
+    diagnostics = client.open(annot_uri, annot)
+    severities = sorted(d["severity"] for d in diagnostics)
+    assert severities == [2, 2], diagnostics
+    codes = sorted(d.get("code", "") for d in diagnostics)
+    assert codes == ["W0001", "W0002"], diagnostics
+    hover = client.request("textDocument/hover", {
+        "textDocument": {"uri": annot_uri},
+        "position": at(annot, "function stale", 0, 10)})["result"]
+    assert "@deprecated::warning" in hover["contents"]["value"], hover
+    hover = client.request("textDocument/hover", {
+        "textDocument": {"uri": annot_uri},
+        "position": at(annot, "@must_use", 0, 2)})["result"]
+    assert "Builtin annotation" in hover["contents"]["value"], hover
+    hover = client.request("textDocument/hover", {
+        "textDocument": {"uri": annot_uri},
+        "position": at(annot, "Route(path", 0, 2)})["result"]
+    assert "annotation Route" in hover["contents"]["value"], hover
+    items = client.request("textDocument/completion", {
+        "textDocument": {"uri": annot_uri},
+        "position": at(annot, "@must_use", 0, 1)})["result"]["items"]
+    labels = [item["label"] for item in items]
+    assert "must_use" in labels and "Route" in labels, labels
+    assert "deprecated" in labels and "inline" in labels, labels
+    items = client.request("textDocument/completion", {
+        "textDocument": {"uri": annot_uri},
+        "position": at(annot, "@annotations[", 0, 13)})["result"]["items"]
+    labels = [item["label"] for item in items]
+    assert "Route" in labels and "noinline" in labels, labels
+
     # Capture lists: [auto capture] shows an inlay hint naming
     # what it captured, and a declared capture name is a
     # reference rename must rewrite with its binding.

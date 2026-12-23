@@ -28,6 +28,7 @@
 - [Expressions](reference/expressions.md)
 - [Statements](reference/statements.md)
 - [Declarations](reference/declarations.md)
+- [Annotations](reference/annotations.md)
 - [Generics](reference/generics.md)
 - [Traits](reference/traits.md)
 - [Classes](reference/classes.md)

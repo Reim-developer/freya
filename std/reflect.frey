@@ -9,10 +9,19 @@
 // and private class fields are never read or serialized: their
 // metadata is visible, their values are not.
 
+// One runtime-retention custom annotation. Arguments are
+// materialized: declared defaults fill omitted arguments.
+// Source-retention and builtin annotations never appear.
+pub struct AnnotationInfo:
+	name: string
+	arguments: Map<string, JsonValue>
+end
+
 pub struct FieldInfo:
 	name: string
 	type_name: string
 	is_pub: bool
+	annotations: AnnotationInfo[]
 end
 
 pub struct MethodInfo:
@@ -28,11 +37,13 @@ pub struct MethodInfo:
 	is_constructor: bool
 	mutable_self: bool
 	has_default: bool
+	annotations: AnnotationInfo[]
 end
 
 pub struct VariantInfo:
 	name: string
 	payload_type_name: Option<string>
+	annotations: AnnotationInfo[]
 end
 
 pub struct TypeInfo:
@@ -45,6 +56,7 @@ pub struct TypeInfo:
 	variants: VariantInfo[]
 	supertraits: string[]
 	implemented_traits: string[]
+	annotations: AnnotationInfo[]
 end
 
 function as_object(value: JsonValue) -> Map<string, JsonValue>:
@@ -114,6 +126,29 @@ function string_list(value: JsonValue) -> string[]:
 	return result
 end
 
+function annotation_list(value: JsonValue) -> AnnotationInfo[]:
+	mutable var result: AnnotationInfo[] = []
+	for item: JsonValue in as_array(value):
+		var entry: Map<string, JsonValue> = as_object(item)
+		result.push(AnnotationInfo { name: as_string(member(entry, "name")),
+			arguments: as_object(member(entry, "arguments")) })
+	end
+	return result
+end
+
+// Runtime-retention annotations named `name` on a type, in
+// declaration order. The name is the registry name ("Route"
+// or "mod.Route"); a unique unqualified suffix also matches.
+pub function annotations(info: TypeInfo, name: string) -> AnnotationInfo[]:
+	mutable var result: AnnotationInfo[] = []
+	for entry: AnnotationInfo in info.annotations:
+		if entry.name == name or entry.name.ends_with("." + name):
+			result.push(entry)
+		end
+	end
+	return result
+end
+
 // Every registry name, in deterministic declaration order.
 pub function type_names() -> string[]:
 	return builtin::reflect_type_names()
@@ -122,6 +157,7 @@ end
 // Registry entry for a declared type, by exact registry name
 // ("Point", "mod.Box", "Box<int>") or by a unique unqualified
 // name. Unknown or ambiguous names return None.
+@must_use
 pub function type_info(name: string) -> Option<TypeInfo>:
 	var raw: JsonValue = builtin::reflect_type_info(name)
 	match raw:
@@ -135,7 +171,8 @@ pub function type_info(name: string) -> Option<TypeInfo>:
 				var entry: Map<string, JsonValue> = as_object(item)
 				field_infos.push(FieldInfo { name: as_string(member(entry, "name")),
 					type_name: as_string(member(entry, "type_name")),
-					is_pub: as_bool(member(entry, "is_pub")) })
+					is_pub: as_bool(member(entry, "is_pub")),
+					annotations: annotation_list(member(entry, "annotations")) })
 			end
 			mutable var method_infos: MethodInfo[] = []
 			for item: JsonValue in as_array(member(fields, "methods")):
@@ -151,20 +188,23 @@ pub function type_info(name: string) -> Option<TypeInfo>:
 					is_property_setter: as_bool(member(entry, "is_property_setter")),
 					is_constructor: as_bool(member(entry, "is_constructor")),
 					mutable_self: as_bool(member(entry, "mutable_self")),
-					has_default: as_bool(member(entry, "has_default")) })
+					has_default: as_bool(member(entry, "has_default")),
+					annotations: annotation_list(member(entry, "annotations")) })
 			end
 			mutable var variant_infos: VariantInfo[] = []
 			for item: JsonValue in as_array(member(fields, "variants")):
 				var entry: Map<string, JsonValue> = as_object(item)
 				variant_infos.push(VariantInfo { name: as_string(member(entry, "name")),
-					payload_type_name: as_option_string(member(entry, "payload_type_name")) })
+					payload_type_name: as_option_string(member(entry, "payload_type_name")),
+					annotations: annotation_list(member(entry, "annotations")) })
 			end
 			return Some(TypeInfo { name: as_string(member(fields, "name")),
 				kind: as_string(member(fields, "kind")), is_pub: as_bool(member(fields, "is_pub")),
 				type_params: string_list(member(fields, "type_params")), fields: field_infos,
 				methods: method_infos, variants: variant_infos,
 				supertraits: string_list(member(fields, "supertraits")),
-				implemented_traits: string_list(member(fields, "implemented_traits")) })
+				implemented_traits: string_list(member(fields, "implemented_traits")),
+				annotations: annotation_list(member(fields, "annotations")) })
 		end
 	end
 end
@@ -226,6 +266,7 @@ end
 // Public field of a struct or class value by name, as JsonValue.
 // Private class fields, unknown fields, dyn values, and
 // non-struct values are Err values, never crashes.
+@must_use
 pub function get_field<T>(value: T, name: string) -> Result<JsonValue, string>:
 	return builtin::reflect_get_field(value, name)
 end
@@ -234,6 +275,7 @@ end
 // converted by the registry signature. A mutable var self method writes
 // back into the dyn value. Unknown methods and argument shape
 // mismatches are Err values.
+@must_use
 pub function call_dyn<T>(value: T, name: string, args: JsonValue[]) -> Result<JsonValue, string>:
 	return builtin::reflect_call_dyn(value, name, args)
 end
@@ -244,6 +286,7 @@ end
 // payload); arrays, tuples, and sets become arrays; a
 // Map<string, V> becomes an object. Function, iterator, and
 // cyclic values are Err values.
+@must_use
 pub function to_json<T>(value: T) -> Result<JsonValue, string>:
 	return builtin::reflect_to_json(value)
 end
@@ -252,6 +295,7 @@ end
 // to_json. A class with private fields cannot be deserialized,
 // and neither can dyn, function, or iterator types; shape
 // mismatches are Err values naming the expected form.
+@must_use
 pub function from_json<T>(value: JsonValue) -> Result<T, string>:
 	return builtin::reflect_from_json<T>(value)
 end

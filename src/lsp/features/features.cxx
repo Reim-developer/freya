@@ -91,6 +91,19 @@ JsonBuilder::Value Features::hover(
     std::string markdown;
     if (!occurrence.declarations.empty()) {
         markdown = hoverMarkdown(occurrence.declarations.front());
+    } else if ([&] {
+                   for (const Builtin &item :
+                        builtinAnnotations()) {
+                       if (occurrence.name == item.name) {
+                           markdown =
+                               "```freya\n" +
+                               std::string(item.detail) +
+                               "\n```\n\nBuiltin annotation.";
+                           return true;
+                       }
+                   }
+                   return false;
+               }()) {
     } else if (isBuiltinName(occurrence.name)) {
         for (const Builtin &builtin : builtins()) {
             if (occurrence.name == builtin.name) {

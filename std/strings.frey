@@ -132,6 +132,7 @@ end
 
 // Validates byte values 0..255 as UTF-8 and builds the string.
 // Invalid input is Err("invalid UTF-8").
+@must_use
 pub function from_bytes(bytes: int[]) -> Result<string, string>:
 	return builtin::string_from_bytes(bytes)
 end

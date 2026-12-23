@@ -495,6 +495,37 @@ test "reflect native stub":
 	assert_eq(reflect::type_name<int>(1), "int")
 end
 
+pub annotation StdRoute(target = [type, field], retention = runtime, repeatable = true):
+	path: string
+	priority: int = 3
+end
+
+@annotations[StdRoute(path = "/point")]
+struct AnnotatedPoint:
+	@StdRoute(path = "/x", priority = 1)
+	x: int
+	y: int
+end
+
+test "reflect runtime annotations":
+	match reflect::type_info("AnnotatedPoint"):
+		Some(info):
+			assert_eq(len(info.annotations), 1)
+			assert_eq(info.annotations[0].name, "StdRoute")
+			assert_eq(json::stringify(info.annotations[0].arguments.get("path")
+				.unwrap_or(JsonValue::Null)), "\"/point\"")
+			assert_eq(json::stringify(info.annotations[0].arguments.get("priority")
+				.unwrap_or(JsonValue::Null)), "3")
+			assert_eq(len(reflect::annotations(info, "StdRoute")), 1)
+			assert_eq(len(info.fields[0].annotations), 1)
+			assert_eq(len(info.fields[1].annotations), 0)
+		end
+		None:
+			assert_true(false)
+		end
+	end
+end
+
 test "https session defaults and json helpers":
 	mutable var session: https::Session = https::session(headers: ["X-App: test"], total_timeout_ms: 5000)
 	assert_eq(session.max_redirects, 10)

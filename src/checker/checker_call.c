@@ -859,6 +859,10 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
             }
             return freya_checker_error_type(checker, expr->span);
         }
+        expr->callee_function = function;
+        freya_checker_annotation_use_site(
+            checker, expr->span, &function->annotations,
+            "function", name, function->name);
         infer_generic_type_args(checker, expr, function);
         if (function->type_params.count == 0 &&
             expr->type_args.count > 0) {

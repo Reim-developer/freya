@@ -292,6 +292,18 @@ void freya_checker_method_signature(FreyaChecker *checker,
    private class members only from the same class body. */
 int freya_checker_member_accessible(const FreyaChecker *checker,
                                     const char *decl_name, int is_pub);
+/* Annotations (checker_annotations.c): whole-program
+   validation, deprecated use-site warnings (W0001), and
+   discarded @must_use results (W0002). */
+void freya_checker_validate_annotations(FreyaChecker *checker);
+int freya_checker_annotation_has(const FreyaVec *annotations,
+                                 const char *name);
+void freya_checker_annotation_use_site(
+    FreyaChecker *checker, FreyaSpan span,
+    const FreyaVec *annotations, const char *kind,
+    const char *display_name, const char *internal_name);
+void freya_checker_annotation_discarded(FreyaChecker *checker,
+                                        FreyaExpr *expr);
 void freya_checker_diag_private_member(FreyaChecker *checker,
                                        FreyaSpan span,
                                        const char *kind,

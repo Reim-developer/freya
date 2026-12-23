@@ -92,6 +92,9 @@ FreyaType *freya_checker_check_function_ref(FreyaChecker *checker,
                            expr->text);
         return freya_checker_error_type(checker, expr->span);
     }
+    freya_checker_annotation_use_site(
+        checker, expr->span, &function->annotations, "function",
+        expr->text, function->name);
     if (function->is_extern) {
         freya_checker_diag(
             checker, expr->span,

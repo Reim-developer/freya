@@ -635,6 +635,12 @@ static void merge_generated_items(Expand *expand,
                        *(FreyaMacroDecl *)freya_vec_get(
                            &generated->macros, i));
     }
+    for (i = 0; i < generated->annotation_decls.count; i++) {
+        FREYA_VEC_PUSH(expand->arena, &program->annotation_decls,
+                       FreyaAnnotationDecl,
+                       *(FreyaAnnotationDecl *)freya_vec_get(
+                           &generated->annotation_decls, i));
+    }
     for (i = 0; i < generated->comptime_functions.count; i++) {
         FREYA_VEC_PUSH(expand->arena, &program->comptime_functions,
                        FreyaComptimeDecl,

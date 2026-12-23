@@ -340,7 +340,10 @@ void cpp_emit_function_prototypes(Codegen *gen) {
         if (!gen->function_reachable[i]) continue;
         function = cpp_function_at(gen, (int)i);
         if (function->is_extern) continue;
-        cpp_line(gen, "%s fn_%zu(%s); // %s",
+        cpp_line(gen, "%s%s fn_%zu(%s); // %s",
+                 function->inline_hint > 0 ? "inline "
+                 : function->inline_hint < 0 ? "FRT_NOINLINE "
+                                              : "",
                  cpp_type(gen, function->return_type), i,
                  function_param_types(gen, function), function->name);
     }

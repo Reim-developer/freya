@@ -56,6 +56,7 @@ int semanticTypeFor(SymbolKind kind) {
     case SymbolKind::Macro: return 11;
     case SymbolKind::Method: return 12;
     case SymbolKind::Constant: return 8;
+    case SymbolKind::Annotation: return 19; /* macro */
     }
     return 8;
 }

@@ -642,6 +642,11 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
         freya_checker_check_bounds(checker, &decl->type_params,
                                    &type->type_args, type->span,
                                    decl->name);
+        if (!decl->is_builtin) {
+            freya_checker_annotation_use_site(
+                checker, type->span, &decl->annotations, "type",
+                decl->name, decl->name);
+        }
         return;
     }
     if (type->kind == FREYA_TYPE_STRUCT) {
@@ -707,6 +712,11 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
         freya_checker_check_bounds(checker, &decl->type_params,
                                    &type->type_args, type->span,
                                    decl->name);
+        if (!decl->is_builtin) {
+            freya_checker_annotation_use_site(
+                checker, type->span, &decl->annotations, "type",
+                decl->name, decl->name);
+        }
         return;
     }
     if (type->kind == FREYA_TYPE_ARRAY) {

@@ -19,6 +19,18 @@
 
 #pragma once
 
+// @inline / @noinline hints from Freya source. @inline is
+// the portable inline specifier (a hint every C++ compiler
+// understands, with no always_inline recursion trap);
+// @noinline is the platform attribute that forbids inlining.
+#if defined(_MSC_VER)
+#define FRT_NOINLINE __declspec(noinline)
+#elif defined(__GNUC__) || defined(__clang__)
+#define FRT_NOINLINE __attribute__((noinline))
+#else
+#define FRT_NOINLINE
+#endif
+
 #include <algorithm>
 #include <array>
 #include <atomic>

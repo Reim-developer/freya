@@ -419,6 +419,9 @@ static FreyaType *check_field_constructor(
     size_t i;
     size_t positional = 0;
     FreyaVec fields;
+    freya_checker_annotation_use_site(
+        checker, expr->span, &decl->annotations, "type",
+        decl->name, decl->name);
     freya_vec_init(&fields, sizeof(FreyaFieldInit));
     for (i = 0; i < expr->args.count; i++) {
         FreyaExpr *arg =
@@ -736,6 +739,15 @@ static FreyaType *check_enum_variant(FreyaChecker *checker, FreyaExpr *expr,
         }
         freya_checker_method_signature(checker, &match, &params,
                                        &internal_name);
+        expr->callee_function = match.method;
+        freya_checker_annotation_use_site(
+            checker, expr->span, &match.method->annotations,
+            is_constructor ? "constructor" : "method",
+            is_constructor ? class_decl->name : expr->text,
+            internal_name);
+        freya_checker_annotation_use_site(
+            checker, expr->span, &class_decl->annotations,
+            "type", class_decl->name, class_decl->name);
         freya_checker_normalize_args(checker, expr, &match.method->params,
                                      0, &class_decl->type_params,
                                      &expr->type_args,
@@ -921,6 +933,14 @@ static FreyaType *check_enum_variant(FreyaChecker *checker, FreyaExpr *expr,
             break;
         }
     }
+    if (variant != NULL) {
+        freya_checker_annotation_use_site(
+            checker, expr->span, &variant->annotations,
+            "variant", variant->name, NULL);
+        freya_checker_annotation_use_site(
+            checker, expr->span, &decl->annotations, "type",
+            decl->name, decl->name);
+    }
     if (variant == NULL) {
         const char *names[64];
         size_t name_count = decl->variants.count < 64
@@ -1051,6 +1071,9 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
             const FreyaConstDecl *decl =
                 freya_checker_find_const(checker, expr->text);
             expr->resolved_name = decl->name;
+            freya_checker_annotation_use_site(
+                checker, expr->span, &decl->annotations,
+                "constant", expr->text, decl->name);
             result = decl->type;
         } else if (freya_checker_find_function(checker, expr->text) != NULL) {
             expr->kind = FREYA_EXPR_FUNCTION_REF;
@@ -1270,6 +1293,10 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                         (const FreyaStructField *)freya_vec_get(
                             &decl->fields, i);
                     if (strcmp(field->name, expr->text) == 0) {
+                        freya_checker_annotation_use_site(
+                            checker, expr->span,
+                            &field->annotations, "field",
+                            field->name, NULL);
                         if (decl->is_class &&
                             !freya_checker_member_accessible(
                                 checker, decl->name, field->is_pub)) {

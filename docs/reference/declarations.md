@@ -67,6 +67,12 @@ impl        = "impl" [ type-params ]
               { function } "end" ;
 ```
 
+A declaration, a class or struct member, an enum variant, and
+a parameter may carry annotations, written `@name`,
+`@name(arguments)`, or grouped in `@annotations[...]`. Custom
+annotations are declared with an `annotation` declaration.
+See [Annotations](annotations.md).
+
 Test blocks are native tests, specified in
 [Native testing](../advanced/testing.md): `freya run`, `check`, and
 `disasm` ignore them entirely, and `freya test` checks and runs the
@@ -284,4 +290,4 @@ end
 
 ---
 
-Previous: [Statements](statements.md) | Next: [Generics](generics.md)
+Previous: [Statements](statements.md) | Next: [Annotations](annotations.md)
