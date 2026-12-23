@@ -23,7 +23,12 @@
    accepted, connected) and echo correctly. Before the fix the
    loop hung within a few hundred iterations; the distinct
    handle assertions also catch a duplicate claim that happens
-   to complete the exchange. */
+   to complete the exchange. The listener binds port 0 and
+   reads the assigned port back with freya_tcp_local_port:
+   scanning guessed ports in the ephemeral range can claim a
+   port another test process already holds on loopback (the
+   wildcard SO_REUSEADDR bind succeeds over it on macOS), and
+   the connect then reaches that process instead. */
 
 typedef struct {
     int64_t listener;
@@ -87,7 +92,7 @@ void test_regression_072_tcp_concurrent_handles(void) {
     for (i = 0; i < 500; i++) {
         int64_t listener = 0;
         int64_t client = 0;
-        int port;
+        int64_t port = 0;
         const char *error = NULL;
         AcceptJob job;
         char reply[5];
@@ -96,13 +101,13 @@ void test_regression_072_tcp_concurrent_handles(void) {
 #else
         pthread_t thread;
 #endif
-        for (port = 49152; port < 49352; port++) {
-            if (freya_tcp_listen(port, &listener, &error)) {
-                break;
-            }
-        }
-        TEST_ASSERT_TRUE_MESSAGE(port < 49352,
-                                 "a loopback port must bind");
+        TEST_ASSERT_TRUE_MESSAGE(
+            freya_tcp_listen(0, &listener, &error),
+            "bind(0) must succeed");
+        TEST_ASSERT_TRUE_MESSAGE(
+            freya_tcp_local_port(listener, &port, &error) &&
+                port > 0,
+            "local_port must report the assigned port");
         memset(&job, 0, sizeof job);
         job.listener = listener;
 #if defined(_WIN32)
