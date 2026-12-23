@@ -28,10 +28,11 @@ typedef struct {
 } Mono;
 
 static void mono_error(Mono *mono, FreyaSpan span, const char *file,
-                       const char *message) {
+                       FreyaDiagCode code, const char *message) {
     if (!mono->failed) {
         mono->diags->current_file = file;
-        freya_diag_add(mono->arena, mono->diags, span, "%s", message);
+        freya_diag_add(mono->arena, mono->diags, span, code, "%s",
+                       message);
         mono->diags->current_file = NULL;
     }
     mono->failed = 1;
@@ -156,7 +157,7 @@ static void append_type_name(Mono *mono, FreyaVec *buffer,
         append_text(mono, buffer, ")");
         return;
     case FREYA_TYPE_FUNCTION:
-        append_text(mono, buffer, "fn(");
+        append_text(mono, buffer, "Function(");
         for (i = 0; i < type->params.count; i++) {
             if (i > 0) append_text(mono, buffer, ",");
             append_type_name(mono, buffer,
@@ -260,7 +261,7 @@ static const char *request_instantiation(Mono *mono, int kind,
     for (i = 0; i < args->count; i++) {
         if (type_depth(*(FreyaType *const *)freya_vec_get(args, i)) >
             FREYA_MAX_TYPE_DEPTH) {
-            mono_error(mono, span, file,
+            mono_error(mono, span, file, FREYA_DIAG_GENERIC_LIMIT,
                        "generic instantiation is nested too deeply "
                        "(limit 32); recursive generic expansion is not "
                        "allowed");
@@ -274,7 +275,7 @@ static const char *request_instantiation(Mono *mono, int kind,
         }
     }
     if (mono->requested.count >= FREYA_MAX_INSTANTIATIONS) {
-        mono_error(mono, span, file,
+        mono_error(mono, span, file, FREYA_DIAG_GENERIC_LIMIT,
                    "too many generic instantiations (limit 512); "
                    "recursive generic expansion is not allowed");
         return mangled;
@@ -694,8 +695,8 @@ static FreyaType *parse_mangled_type(Mono *mono, const char **cursor) {
             return NULL;
         }
         (*cursor)++;
-    } else if (strncmp(*cursor, "fn(", 3) == 0) {
-        *cursor += 3;
+    } else if (strncmp(*cursor, "Function(", 9) == 0) {
+        *cursor += 9;
         type = (FreyaType *)freya_arena_alloc(mono->arena, sizeof *type);
         memset(type, 0, sizeof *type);
         type->kind = FREYA_TYPE_FUNCTION;
@@ -1683,6 +1684,7 @@ int freya_monomorphize(FreyaArena *arena, FreyaProgram *program,
             clone.is_generator = decl->is_generator;
             clone.is_async = decl->is_async;
             clone.has_body = decl->has_body;
+            clone.annotations = decl->annotations;
             freya_vec_init(&clone.type_params, sizeof(FreyaTypeParam));
             freya_vec_init(&clone.params, sizeof(FreyaParam));
             freya_vec_init(&clone.captures, sizeof(FreyaCapture));

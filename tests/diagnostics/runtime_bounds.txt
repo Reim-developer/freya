@@ -1,0 +1,6 @@
+exit: 1
+runtime_bounds.frey:3:11: error[E1002]: array index 5 is out of bounds for length 2
+  |
+3 |     print(xs[5])
+  |           ^^ out of bounds
+  = help: check the index against the length before accessing

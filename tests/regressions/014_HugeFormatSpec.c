@@ -18,7 +18,7 @@ void test_regression_014_huge_format_spec(void) {
         char source[256];
         RunResult result;
         snprintf(source, sizeof source,
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tvar x: float = 1.5\n"
                  "\tprint(\"%s\")\n"
                  "end\n",
@@ -31,7 +31,7 @@ void test_regression_014_huge_format_spec(void) {
     }
     {
         RunResult result = run_source(
-            "function main() -> void:\n"
+            "private function main() -> void:\n"
             "\tvar x: float = 1.5\n"
             "\tprint(\"{x:8.2}\")\n"
             "end\n");

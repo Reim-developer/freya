@@ -16,8 +16,19 @@
   with its declaration. The standard library suite is split
   from one `std_test.frey` into one `<module>_test.frey` file
   per std module under `tests/freya/`, declared in its
-  `build.frey`, with the same 100 tests and 141 assertions;
+  `build.frey`, with the same 101 tests and 149 assertions;
   the CI gate pins the total.
+- Visibility is explicit: every declaration, field, method,
+  property, and constructor is declared `public` or `private`,
+  with no default. The removed `pub` spelling and the class
+  `init(...)` constructor spelling are diagnosed with the
+  migration; a constructor is declared
+  `public constructor(...)` or `private constructor(...)` and
+  called with `new Type(...)`. Private struct fields and
+  inherent impl methods are scoped to their declaring module,
+  private class members to the class body, and trait methods
+  are always public. `b.pub_module` is now `b.public_module`,
+  and reflection metadata reports `is_public`.
 
 - The Freya mascot is now the project icon everywhere:
   a goofy pink hippopotamus with buck teeth, replacing
@@ -38,6 +49,17 @@
   archive `bin/` layout already did. An empty `FREYA_STD`
   is treated as unset, and a missing std module diagnostic
   names every root searched and the `FREYA_STD` state.
+
+- Diagnostics are structured at every call site: lexer,
+  parser, checker, module, build, macro, runtime, code
+  generation, and language-server errors name a stable code
+  from the grouped index in the error reference (`E01xx`
+  lexer through `E20xx` annotations), with a caret span, label,
+  help line, and structured expected/found values where the
+  mismatch has them. The old flat codes and the
+  message-text classification behind them are removed;
+  generated C++ programs and the language server report the
+  same codes as the virtual machine.
 
 - Hermetic execution is enforced on the native backend,
   not only declared: each action runs in a staging
@@ -72,19 +94,30 @@
 - Anonymous functions and explicit captures: the literal is
   `anonymous function [capture total] (x: int) -> int => x + total`
   (block form with `:` and `end`; `async` and `generator`
-  prefixes included), and `fn(T) -> U` remains the function
-  type only. The capture list names every outer binding the
-  body uses; `[auto capture]` opts in to every free variable
-  the body uses, with an LSP inlay hint naming them. A
+  prefixes included), and the function type is
+  `Function(T) -> U` only. The capture list names every
+  outer binding the body uses; `[auto capture]` opts in to
+  every free variable the body uses, with an LSP inlay hint
+  naming them. A
   captured `var` is copied by value and a captured
   `mutable var` shares one cell. Undeclared, unused,
-  duplicate, and global captures are E0012 diagnostics with
+  duplicate, and global captures are E1401/E1402 diagnostics with
   the exact list to write, `self` is captured explicitly, and
   a literal closure capturing a `mutable var` passed directly
   to `thread_spawn` is diagnosed instead of silently
   detaching the shared cell. The removed `fn(...)` literal
   spelling is diagnosed with the migration. Concise lambdas
   remain exempt from capture lists.
+- The function type is spelled `Function(A) -> B` everywhere:
+  source in both explicit and concise files, diagnostics,
+  reflect type names, LSP hover, and embedding registration
+  signatures such as `"Function(int) -> int"`. The removed
+  `fn(A) -> B` spelling is diagnosed with the migration, and
+  `Function` is reserved in type position, so a bare or
+  generic `Function` and a user type named `Function` are
+  errors. An array of functions is
+  `(Function(int) -> int)[]`; `Function(int) -> int[]` returns
+  an array.
 - `freya pkg init` is removed; its scaffolding merges
   into `freya new`, whose name is now optional: bare
   `freya new` scaffolds the standard project in the
@@ -200,7 +233,7 @@
   `import std::strings as strings` names the builtin `std`
   crate. The tree is declared in `build.frey` beside the
   targets: `b.crate` names a crate root file,
-  `b.pub_module` a module importable from outside its
+  `b.public_module` a module importable from outside its
   crate, and `b.module` a private module. Every node names
   its file directly; there is no `lib.frey` convention, a
   file no declaration names is not part of any crate, and

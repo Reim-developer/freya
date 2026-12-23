@@ -20,7 +20,7 @@ static void expect_output(const char *source, const char *output) {
 void test_regression_097_select_closed_drained(void) {
     expect_output(
 		"import \"std/time\" as time\n"
-		"function main() -> void:\n"
+		"private function main() -> void:\n"
 		"\tvar ch: Channel<int> = new Channel<int>(0)\n"
 		"\tvar done: Channel<int> = Channel<int>::unbounded()\n"
 		"\tvar handle: JoinHandle<int> = thread_spawn(anonymous function [capture ch, done] () -> int:\n"

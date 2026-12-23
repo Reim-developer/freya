@@ -78,25 +78,25 @@ static void label_body(const char *module, char *out,
 void test_regression_075_incremental_project_regeneration(
     void) {
     const char *before =
-        "function square(x: int) -> int:\n"
+        "private function square(x: int) -> int:\n"
         "\treturn x * x\n"
         "end\n"
-        "function label(value: int) -> string:\n"
+        "private function label(value: int) -> string:\n"
         "\treturn \"value={value}\"\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(label(square(9)))\n"
         "end\n";
     /* The edit adds one temporary to square; label is
        untouched, so its emitted body must not change. */
     const char *after =
-        "function square(x: int) -> int:\n"
+        "private function square(x: int) -> int:\n"
         "\treturn x * x + 1\n"
         "end\n"
-        "function label(value: int) -> string:\n"
+        "private function label(value: int) -> string:\n"
         "\treturn \"value={value}\"\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(label(square(9)))\n"
         "end\n";
     FreyaCppProject first = generate_project(before);

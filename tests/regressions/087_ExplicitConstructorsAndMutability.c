@@ -8,27 +8,27 @@
    with migration help. */
 void test_regression_087_explicit_constructors_and_mutability(void) {
     RunResult result = run_source(
-        "struct Point:\n"
-        "\tx: int\n"
-        "\ty: int\n"
+        "private struct Point:\n"
+        "\tpublic x: int\n"
+        "\tpublic y: int\n"
         "end\n"
-        "class Counter:\n"
-        "\tpub value: int\n"
-        "\tpub init(start: int):\n"
+        "private class Counter:\n"
+        "\tpublic value: int\n"
+        "\tpublic constructor(start: int):\n"
         "\t\tself.value = start\n"
         "\tend\n"
-        "\tpub function inc(mutable var self: Self) -> void:\n"
+        "\tpublic function inc(mutable var self: Self) -> void:\n"
         "\t\tself.value = self.value + 1\n"
         "\tend\n"
         "end\n"
-        "class Box<T>:\n"
-        "\tvalue: T\n"
-        "\tpub init(value: T)\n"
-        "\tpub function get(self: Self) -> T:\n"
+        "private class Box<T>:\n"
+        "\tprivate value: T\n"
+        "\tpublic constructor(value: T)\n"
+        "\tpublic function get(self: Self) -> T:\n"
         "\t\treturn self.value\n"
         "\tend\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar p: Point = new Point(10, 20)\n"
         "\tvar q: Point = new Point(y: 2, x: 1)\n"
         "\tmutable var c: Counter = new Counter(41)\n"
@@ -40,12 +40,12 @@ void test_regression_087_explicit_constructors_and_mutability(void) {
     TEST_ASSERT_EQUAL_STRING("61\n", result.output);
 
     result = run_source(
-        "struct Point:\n"
-        "\tx: int\n"
-        "\ty: int\n"
+        "private struct Point:\n"
+        "\tpublic x: int\n"
+        "\tpublic y: int\n"
         "end\n"
-        "type Location = Point\n"
-        "function main() -> void:\n"
+        "private type Location = Point\n"
+        "private function main() -> void:\n"
         "\tvar p: Point = new Location(3, 4)\n"
         "\tprint(p.x + p.y)\n"
         "end\n");
@@ -53,12 +53,12 @@ void test_regression_087_explicit_constructors_and_mutability(void) {
     TEST_ASSERT_EQUAL_STRING("7\n", result.output);
 
     result = run_source(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tlet x: int = 1\n"
         "\tprint(x)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0006]"));
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0203]"));
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics, "the 'let' keyword was removed"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
@@ -67,11 +67,11 @@ void test_regression_087_explicit_constructors_and_mutability(void) {
         result.diagnostics, "= help: write 'var name: type = value'"));
 
     result = run_source(
-        "struct Point:\n"
-        "\tx: int\n"
-        "\ty: int\n"
+        "private struct Point:\n"
+        "\tpublic x: int\n"
+        "\tpublic y: int\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar p: Point = Point::new(1, 2)\n"
         "\tprint(p.x)\n"
         "end\n");
@@ -82,7 +82,7 @@ void test_regression_087_explicit_constructors_and_mutability(void) {
         result.diagnostics, "= help: write 'new Point(...)'"));
 
     result = run_source(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar x: int = 1\n"
         "\tx = 2\n"
         "end\n");
@@ -96,10 +96,10 @@ void test_regression_087_explicit_constructors_and_mutability(void) {
         result.diagnostics, "declare 'x' with 'mutable var'"));
 
     result = run_source(
-        "function bump(var x: int) -> int:\n"
+        "private function bump(var x: int) -> int:\n"
         "\treturn x + 1\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(bump(1))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

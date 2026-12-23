@@ -107,8 +107,8 @@ static FreyaIrType *parse_mangled_type(Lower *lower,
         }
         if (**cursor != ')') return NULL;
         (*cursor)++;
-    } else if (strncmp(*cursor, "fn(", 3) == 0) {
-        *cursor += 3;
+    } else if (strncmp(*cursor, "Function(", 9) == 0) {
+        *cursor += 9;
         type = freya_ir_type_new(lower->arena, FREYA_TYPE_FUNCTION,
                                  span);
         if (**cursor != ')') {
@@ -596,6 +596,8 @@ static void lower_function(Lower *lower, const FreyaFunction *from,
             lower, *(FreyaStmt *const *)freya_vec_get(&from->body, i));
         FREYA_VEC_PUSH(lower->arena, &to->body, FreyaIrStmt *, stmt);
     }
+    to->inline_hint =
+        freya_annotation_inline_hint(&from->annotations);
     to->is_method = from->is_method;
     to->is_lambda = from->is_lambda;
     to->is_generator = from->is_generator;

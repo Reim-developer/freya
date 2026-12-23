@@ -8,10 +8,10 @@ every call site must be inside an `unsafe` expression: the
 unsafe boundary is named, never implied.
 
 ```freya run
-unsafe extern function labs(x: int) -> int from "c" symbol "labs"
-unsafe extern function c_strlen(s: string) -> u64 from "c" symbol "strlen"
+private unsafe extern function labs(x: int) -> int from "c" symbol "labs"
+private unsafe extern function c_strlen(s: string) -> u64 from "c" symbol "strlen"
 
-function main() -> void:
+private function main() -> void:
     print(unsafe labs(-42))
     print(unsafe c_strlen("hello"))
 end
@@ -53,14 +53,14 @@ and restricts fields to scalar, `ptr`, and nested `repr(c)`
 struct types, at most 16 bytes in total:
 
 ```freya run
-repr(c) struct DivResult:
-    quot: i32
-    rem: i32
+private repr(c) struct DivResult:
+    public quot: i32
+    public rem: i32
 end
 
-unsafe extern function c_div(numer: i32, denom: i32) -> DivResult from "c" symbol "div"
+private unsafe extern function c_div(numer: i32, denom: i32) -> DivResult from "c" symbol "div"
 
-function main() -> void:
+private function main() -> void:
     var d: DivResult = unsafe c_div(i32(17), i32(5))
     print(d.quot)
     print(d.rem)
@@ -80,9 +80,9 @@ with `...`:
 ```freya check
 import "std/ffi" as ffi
 
-unsafe extern function sprintf(buf: ptr, fmt: string, ...) -> i32 from "c" symbol "sprintf"
+private unsafe extern function sprintf(buf: ptr, fmt: string, ...) -> i32 from "c" symbol "sprintf"
 
-function main() -> void:
+private function main() -> void:
     var buf: ptr = unsafe ffi::alloc(128)
     var written: i32 = unsafe sprintf(buf, "%d %s %.2f", i32(42), "freya", 1.5)
     print(written)
@@ -107,16 +107,16 @@ return is a runtime error.
 
 ### Callbacks: C calling Freya
 
-A parameter of function type `fn(...) -> T` passes a Freya
+A parameter of function type `Function(...) -> T` passes a Freya
 closure as a C function pointer, so C code can call back during
 the extern call:
 
 ```freya run
 import "std/ffi" as ffi
 
-unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr, ptr) -> int) -> void from "c" symbol "qsort"
+private unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
-function main() -> void:
+private function main() -> void:
     var p: ptr = unsafe ffi::alloc(40)
     mutable var values: int[] = [5, 2, 9, 1, 7]
     for i: int in 0..5:
@@ -160,10 +160,10 @@ a comparator stored by a library - create an explicit handle:
 ```freya run
 import "std/ffi" as ffi
 
-unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr, ptr) -> int) -> void from "c" symbol "qsort"
+private unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
-function main() -> void:
-    var cmp: Callback<fn(ptr, ptr) -> int> = unsafe ffi::callback<fn(ptr, ptr) -> int>(anonymous function (a: ptr, b: ptr) -> int:
+private function main() -> void:
+    var cmp: Callback<Function(ptr, ptr) -> int> = unsafe ffi::callback<Function(ptr, ptr) -> int>(anonymous function (a: ptr, b: ptr) -> int:
         var x: int = unsafe ffi::read_int(a)
         var y: int = unsafe ffi::read_int(b)
         if x < y:
@@ -200,7 +200,7 @@ handle does not release it, because C may still hold the
 pointer. A handle fills an extern callback parameter
 directly, as above; it is not a Freya function value and
 cannot be assigned to, passed as, or returned as an
-`fn(...) -> T`. `release()` returns whether this call
+`Function(...) -> T`. `release()` returns whether this call
 released it, and a released or wrong-thread invocation
 returns the default value to C instead of touching a dead
 heap. Passing a released handle to an extern call is a
@@ -232,16 +232,16 @@ and the signature is verified against the registration
 instead of trusted.
 
 ```freya check
-host function host_add(x: int, y: int) -> int
+private host function host_add(x: int, y: int) -> int
 
-function compute(x: int) -> int:
+private function compute(x: int) -> int:
     return host_add(x, 22)
 end
 ```
 
 The declaration type-checks like any function, including as
-a value: `var add: fn(int, int) -> int = host_add` binds the
-host function itself. It may be `pub` and imported like any
+a value: `var add: Function(int, int) -> int = host_add` binds the
+host function itself. It may be `public` and imported like any
 other declaration, so a module declares its host boundary
 once and importers call it as `lib::host_add(...)`. The
 registration name is the declared name and is global across
@@ -261,9 +261,9 @@ runs:
   the call site, never an unknown-name diagnostic:
 
 ```freya runtime-error
-host function host_add(x: int, y: int) -> int
+private host function host_add(x: int, y: int) -> int
 
-function main() -> void:
+private function main() -> void:
     print(host_add(20, 22))
 end
 // error: host function is not registered
@@ -385,7 +385,7 @@ native callback receives borrowed arguments and transfers
 ownership of its result tree to the VM. Scalar registration
 covers scalar signatures; `freya_embed_register_native_typed`
 takes a full signature such as
-`"fn(int[], Map<string, int>) -> Point"` for tree types.
+`"Function(int[], Map<string, int>) -> Point"` for tree types.
 `freya_embed_eval` evaluates one expression against the
 loaded program, and `freya_embed_version` reports the library
 version. A VM is used from one thread at a time; distinct VMs

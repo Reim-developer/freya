@@ -5,7 +5,7 @@ Freya has native tests: `test` blocks in `.frey` files, run with
 for a test file.
 
 ```freya test
-function double(n: int) -> int:
+private function double(n: int) -> int:
 	return n * 2
 end
 
@@ -49,7 +49,7 @@ In a project, tests are declared like every other target.
 ```text
 import "std/build" as build
 
-pub function targets(b: build::Builder) -> build::Graph:
+public function targets(b: build::Builder) -> build::Graph:
     var app: build::Target = b.freya_binary("app",
         entry: "src/main.frey")
     var tests: build::Target = b.freya_test("app-tests",
@@ -252,7 +252,7 @@ tests colocated with a program.
 | `std/option` | `option_test.frey` | 5 |
 | `std/result` | `result_test.frey` | 4 |
 | `std/random` | `random_test.frey` | 4 |
-| `std/reflect` | `reflect_test.frey` | 4 |
+| `std/reflect` | `reflect_test.frey` | 5 |
 | `std/time` | `time_test.frey` | 3 |
 | `std/fs` | `fs_test.frey` | 2 |
 | `std/https` | `https_test.frey` | 2 |

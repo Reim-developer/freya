@@ -6,14 +6,14 @@ void tearDown(void) {}
 
 static void test_result_propagation(void) {
     RunResult result = run_source(
-        "function parse_positive(text: string) -> Result<int, string>:\n"
+        "private function parse_positive(text: string) -> Result<int, string>:\n"
         "\tvar value: int = text.parse_int()?\n"
         "\tif value <= 0:\n"
         "\t\treturn Err(\"not positive\")\n"
         "\tend\n"
         "\treturn Ok(value)\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(parse_positive(\"42\").unwrap_or(-1))\n"
         "\tprint(parse_positive(\"x\").unwrap_or(-1))\n"
         "\tprint(parse_positive(\"-3\").is_err())\n"
@@ -24,11 +24,11 @@ static void test_result_propagation(void) {
 
 static void test_option_propagation(void) {
     RunResult result = run_source(
-        "function head_plus(mutable var xs: int[]) -> Option<int>:\n"
+        "private function head_plus(mutable var xs: int[]) -> Option<int>:\n"
         "\tvar head: int = xs.pop()?\n"
         "\treturn Some(head + 1)\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(head_plus([10, 20]).unwrap_or(-1))\n"
         "\tprint(head_plus([]).unwrap_or(-1))\n"
         "end\n");
@@ -38,16 +38,16 @@ static void test_option_propagation(void) {
 
 static void test_propagation_mid_expression(void) {
     RunResult result = run_source(
-        "function maybe(flag: bool) -> Option<string>:\n"
+        "private function maybe(flag: bool) -> Option<string>:\n"
         "\tif flag:\n"
         "\t\treturn Some(\"value\")\n"
         "\tend\n"
         "\treturn None\n"
         "end\n"
-        "function join(flag: bool) -> Option<string>:\n"
+        "private function join(flag: bool) -> Option<string>:\n"
         "\treturn Some(\"prefix-\" + maybe(flag)? + \"-suffix\")\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(join(true).unwrap_or(\"none\"))\n"
         "\tprint(join(false).unwrap_or(\"none\"))\n"
         "end\n");
@@ -58,12 +58,12 @@ static void test_propagation_mid_expression(void) {
 
 static void test_propagation_in_lambda_and_generic(void) {
     RunResult result = run_source(
-        "function unwrap_or<T>(value: Option<T>, fallback: T) -> T:\n"
-        "\tvar f: fn(Option<T>) -> Option<T> =\n"
+        "private function unwrap_or<T>(value: Option<T>, fallback: T) -> T:\n"
+        "\tvar f: Function(Option<T>) -> Option<T> =\n"
         "\t\tanonymous function (v: Option<T>) -> Option<T> => Some(v?)\n"
         "\treturn f(value).unwrap_or(fallback)\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(unwrap_or<int>(Some(3), 9))\n"
         "\tprint(unwrap_or<int>(None, 9))\n"
         "end\n");
@@ -73,18 +73,18 @@ static void test_propagation_in_lambda_and_generic(void) {
 
 static void test_propagation_method_writeback(void) {
     RunResult result = run_source(
-        "struct Counter:\n"
-        "\tcurrent: int\n"
+        "private struct Counter:\n"
+        "\tpublic current: int\n"
         "end\n"
         "impl Counter:\n"
-        "\tfunction take(mutable var self: Counter) -> Option<int>:\n"
+        "\tpublic function take(mutable var self: Counter) -> Option<int>:\n"
         "\t\tself.current += 1\n"
         "\t\tvar value: Option<int> = None\n"
         "\t\tvar ignored: int = value?\n"
         "\t\treturn Some(ignored)\n"
         "\tend\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var counter: Counter = Counter { current: 41 }\n"
         "\tprint(counter.take().unwrap_or(-1))\n"
         "\tprint(counter.current)\n"
@@ -95,7 +95,7 @@ static void test_propagation_method_writeback(void) {
 
 static void test_conditional_still_works(void) {
     RunResult result = run_source(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar flag: bool = true\n"
         "\tprint(flag ? \"yes\" : \"no\")\n"
         "\tprint(1 < 2 ? 10 : 20)\n"
@@ -106,10 +106,10 @@ static void test_conditional_still_works(void) {
 
 static void test_try_wrong_return_type(void) {
     RunResult result = run_source(
-        "function f(value: Option<int>) -> int:\n"
+        "private function f(value: Option<int>) -> int:\n"
         "\treturn value?\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(f(Some(1)))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -119,11 +119,11 @@ static void test_try_wrong_return_type(void) {
 
 static void test_try_error_type_mismatch(void) {
     RunResult result = run_source(
-        "function f(value: Result<int, string>) -> Result<int, int>:\n"
+        "private function f(value: Result<int, string>) -> Result<int, int>:\n"
         "\tvar n: int = value?\n"
         "\treturn Ok(n)\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(f(Ok(1)).unwrap_or(-1))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -132,11 +132,11 @@ static void test_try_error_type_mismatch(void) {
 
 static void test_try_non_option_operand(void) {
     RunResult result = run_source(
-        "function f() -> Option<int>:\n"
+        "private function f() -> Option<int>:\n"
         "\tvar n: int = 42?\n"
         "\treturn Some(n)\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(f().unwrap_or(-1))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -146,11 +146,11 @@ static void test_try_non_option_operand(void) {
 
 static void test_try_option_in_result_function(void) {
     RunResult result = run_source(
-        "function f(value: Option<int>) -> Result<int, string>:\n"
+        "private function f(value: Option<int>) -> Result<int, string>:\n"
         "\tvar n: int = value?\n"
         "\treturn Ok(n)\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(f(Some(1)).unwrap_or(-1))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

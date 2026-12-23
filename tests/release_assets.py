@@ -5,7 +5,7 @@ The distribution workflow builds one installer set per
 platform and the nightly workflow publishes every artifact
 file into a single rolling prerelease, so asset basenames
 must be unique per platform and every installer build must
-use the same tooling contract as its smoke script. These
+private use the same tooling contract as its smoke script. These
 checks pin that wiring: the Windows MSI is built with the
 pinned WixToolset.UI extension its authoring requires and
 smoke-tested through the both-scope smoke script (the

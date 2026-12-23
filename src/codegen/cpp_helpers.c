@@ -557,7 +557,7 @@ void cpp_emit_deepcopy_definitions(Codegen *gen) {
                 : type->kind == FREYA_TYPE_CALLBACK
                     ? "Callback"
                     : "iterator";
-            cpp_expr_stmtf(gen, "frt::fail(span, \"a %s value cannot be sent between threads; send data, strings, closures, or channels instead\")", kind_name);
+            cpp_expr_stmtf(gen, "frt::fail(span, \"E1601\", \"a %s value cannot be sent between threads; send data, strings, closures, or channels instead\")", kind_name);
             break;
         }
         case FREYA_TYPE_CELL:

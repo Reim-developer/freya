@@ -90,13 +90,13 @@ static FreyaEmbedVm *make_vm(FILE *output) {
         const char *name;
         const char *signature;
     } natives[] = {
-        {"host_opt", "fn(Option<int>) -> Option<int>"},
-        {"host_shape", "fn(Shape) -> Shape"},
-        {"host_set", "fn(Set<int>) -> Set<int>"},
-        {"host_range", "fn(range) -> range"},
-        {"host_ptr", "fn(ptr) -> ptr"},
-        {"host_bad", "fn(int) -> Option<int>"},
-        {"host_channel", "fn(Channel<int>) -> int"},
+        {"host_opt", "Function(Option<int>) -> Option<int>"},
+        {"host_shape", "Function(Shape) -> Shape"},
+        {"host_set", "Function(Set<int>) -> Set<int>"},
+        {"host_range", "Function(range) -> range"},
+        {"host_ptr", "Function(ptr) -> ptr"},
+        {"host_bad", "Function(int) -> Option<int>"},
+        {"host_channel", "Function(Channel<int>) -> int"},
     };
     size_t i;
     memset(&config, 0, sizeof config);
@@ -117,11 +117,11 @@ static FreyaEmbedVm *make_vm(FILE *output) {
 
 static const char *program_source =
     "import \"std/ffi\" as ffi\n"
-    "enum Shape:\n"
+    "private enum Shape:\n"
     "\tCircle(int)\n"
     "\tUnit\n"
     "end\n"
-    "function main() -> void:\n"
+    "private function main() -> void:\n"
     "\tprint(host_opt(Option::Some(41)).unwrap_or(-1))\n"
     "\tvar none: Option<int> = Option::None\n"
     "\tprint(host_opt(none).unwrap_or(-1))\n"
@@ -357,11 +357,11 @@ void test_regression_065_cpp_host_tree_types(void) {
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "host.frey",
-            "enum Shape:\n"
+            "private enum Shape:\n"
             "\tCircle(int)\n"
             "\tUnit\n"
             "end\n"
-            "function main() -> void:\n"
+            "private function main() -> void:\n"
             "\tprint(host_bad(1).unwrap_or(-1))\n"
             "end\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_ERROR,
@@ -374,11 +374,11 @@ void test_regression_065_cpp_host_tree_types(void) {
         FREYA_EMBED_OK,
         freya_embed_generate_cpp(
             vm, "host.frey",
-            "enum Shape:\n"
+            "private enum Shape:\n"
             "\tCircle(int)\n"
             "\tUnit\n"
             "end\n"
-            "function main() -> void:\n"
+            "private function main() -> void:\n"
             "\tprint(host_bad(1).unwrap_or(-1))\n"
             "end\n",
             &generated));
@@ -400,11 +400,11 @@ void test_regression_065_cpp_host_tree_types(void) {
         FREYA_EMBED_ERROR,
         freya_embed_generate_cpp(
             vm, "host.frey",
-            "enum Shape:\n"
+            "private enum Shape:\n"
             "\tCircle(int)\n"
             "\tUnit\n"
             "end\n"
-            "function main() -> void:\n"
+            "private function main() -> void:\n"
             "\tprint(host_channel(Channel<int>::unbounded()))\n"
             "end\n",
             &generated));

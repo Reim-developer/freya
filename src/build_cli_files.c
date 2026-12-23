@@ -329,7 +329,7 @@ int freya_build_cli_run_external(char *const argv[]) {
     intptr_t status = _spawnvp(_P_WAIT, argv[0],
                                (const char *const *)argv);
     if (status == -1) {
-        fprintf(stderr, "freya: cannot run '%s'\n", argv[0]);
+        fprintf(stderr, "freya: error[E1105]: cannot run '%s'\n", argv[0]);
         return 2;
     }
     return (int)status;
@@ -337,7 +337,7 @@ int freya_build_cli_run_external(char *const argv[]) {
     pid_t pid = fork();
     int status;
     if (pid < 0) {
-        fprintf(stderr, "freya: cannot run '%s'\n", argv[0]);
+        fprintf(stderr, "freya: error[E1105]: cannot run '%s'\n", argv[0]);
         return 2;
     }
     if (pid == 0) {
@@ -361,7 +361,7 @@ int freya_build_cli_run_external_in(char *const argv[],
 #if defined(_WIN32)
     if (_getcwd(cwd, sizeof cwd) == NULL ||
         _chdir(directory) != 0) {
-        fprintf(stderr, "freya: cannot enter '%s'\n", directory);
+        fprintf(stderr, "freya: error[E1105]: cannot enter '%s'\n", directory);
         return 2;
     }
     status = freya_build_cli_run_external(argv);
@@ -369,7 +369,7 @@ int freya_build_cli_run_external_in(char *const argv[],
 #else
     if (getcwd(cwd, sizeof cwd) == NULL ||
         chdir(directory) != 0) {
-        fprintf(stderr, "freya: cannot enter '%s'\n", directory);
+        fprintf(stderr, "freya: error[E1105]: cannot enter '%s'\n", directory);
         return 2;
     }
     status = freya_build_cli_run_external(argv);
@@ -407,7 +407,7 @@ char *freya_build_cli_absolute_path(const char *path) {
 #endif
         joined = freya_build_join_path(cwd, path);
         if (joined == NULL) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             exit(2);
         }
     }
@@ -441,7 +441,7 @@ char *freya_build_cli_absolute_path(const char *path) {
     for (i = 0; i < count; i++) length += strlen(parts[i]) + 1;
     result = (char *)malloc(length + 3);
     if (result == NULL) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         exit(2);
     }
     result[0] = '\0';

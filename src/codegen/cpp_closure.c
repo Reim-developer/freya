@@ -22,7 +22,7 @@ char *cpp_gen_closure(Codegen *gen, FreyaIrExpr *expr,
         CppLocal *local = cpp_lookup_local(gen, capture->name);
         if (i > 0) cpp_buf_puts(&captures, ", ");
         if (local == NULL) {
-            cpp_error(gen, expr->span,
+            cpp_error(gen, expr->span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                       "C++ code generation does not support the "
                       "unknown capture '%s'",
                       capture->name);
@@ -330,7 +330,7 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaIrExpr *expr) {
         cpp_block_begin(gen, "[](const dyn_%d&, frt::DeepCopy&, "
                       "frt::Span span) -> dyn_%d {",
                  dyn_index, dyn_index);
-        cpp_expr_stmt(gen, "frt::fail(span, \"a iterator value cannot be sent between threads; send data, strings, closures, or channels instead\")");
+        cpp_expr_stmt(gen, "frt::fail(span, \"E1601\", \"a iterator value cannot be sent between threads; send data, strings, closures, or channels instead\")");
         cpp_block_end_with(gen, "},");
         cpp_block_begin(gen, "[](void*, const void*, int) -> "
                       "frt::JsonOutcome {");

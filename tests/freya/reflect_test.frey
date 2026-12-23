@@ -4,9 +4,9 @@
 import "std/reflect" as reflect
 import "std/json" as json
 
-struct ReflectPoint:
-	x: int
-	y: int
+private struct ReflectPoint:
+	public x: int
+	public y: int
 end
 
 test "reflect type_info":
@@ -62,4 +62,35 @@ end
 test "reflect native stub":
 	assert_true(reflect::type_names().contains("ReflectPoint"))
 	assert_eq(reflect::type_name<int>(1), "int")
+end
+
+public annotation StdRoute(target = [type, field], retention = runtime, repeatable = true):
+	path: string
+	priority: int = 3
+end
+
+@annotations[StdRoute(path = "/point")]
+private struct AnnotatedPoint:
+	@StdRoute(path = "/x", priority = 1)
+	public x: int
+	public y: int
+end
+
+test "reflect runtime annotations":
+	match reflect::type_info("AnnotatedPoint"):
+		Some(info):
+			assert_eq(len(info.annotations), 1)
+			assert_eq(info.annotations[0].name, "StdRoute")
+			assert_eq(json::stringify(info.annotations[0].arguments.get("path")
+				.unwrap_or(JsonValue::Null)), "\"/point\"")
+			assert_eq(json::stringify(info.annotations[0].arguments.get("priority")
+				.unwrap_or(JsonValue::Null)), "3")
+			assert_eq(len(reflect::annotations(info, "StdRoute")), 1)
+			assert_eq(len(info.fields[0].annotations), 1)
+			assert_eq(len(info.fields[1].annotations), 0)
+		end
+		None:
+			assert_true(false)
+		end
+	end
 end

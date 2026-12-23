@@ -6,16 +6,16 @@ parameters are supported, as in `struct Duo<A, B>:`. Type arguments
 may nest: `Box<Box<int>>`, `identity<int[]>`, `Box<T>[]`.
 
 ```freya run
-struct Duo<A, B>:
-    first: A
-    second: B
+private struct Duo<A, B>:
+    public first: A
+    public second: B
 end
 
-function identity<T>(value: T) -> T:
+private function identity<T>(value: T) -> T:
     return value
 end
 
-function main() -> void:
+private function main() -> void:
     var pair: Duo<string, int> = Duo<string, int> { first: "freya", second: 7 }
     print(pair.first)
     print(identity<int>(pair.second))
@@ -35,11 +35,11 @@ error. A generic function used as a value requires explicit type
 arguments: `identity<int>`.
 
 ```freya compile-error
-function identity<T>(value: T) -> T:
+private function identity<T>(value: T) -> T:
     return value
 end
 
-function main() -> void:
+private function main() -> void:
     print(identity(42))
 end
 // error: type argument
@@ -78,15 +78,15 @@ satisfies a bound only when its own bounds include the same trait
 with equal trait arguments.
 
 ```freya check
-struct Heap<T: Ord>:
-    items: T[]
+private struct Heap<T: Ord>:
+    public items: T[]
 end
 
-function largest<T: Ord>(a: T, b: T) -> T:
+private function largest<T: Ord>(a: T, b: T) -> T:
     return a >= b ? a : b
 end
 
-function main() -> void:
+private function main() -> void:
     print(largest<int>(3, 7))
     print(largest<string>("a", "b"))
 end
@@ -117,4 +117,4 @@ a hand-written struct.
 
 ---
 
-Previous: [Declarations](declarations.md) | Next: [Traits](traits.md)
+Previous: [Annotations](annotations.md) | Next: [Traits](traits.md)

@@ -3,7 +3,7 @@
 // runner can prove the work happened.
 import "std/strings" as strings
 
-function main() -> void:
+private function main() -> void:
 	mutable var words: string[] = []
 	mutable var i: int = 0
 	while i < 4000:

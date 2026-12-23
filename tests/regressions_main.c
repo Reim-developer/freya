@@ -103,7 +103,11 @@ void test_regression_096_extern_missing_param_type(void);
 void test_regression_097_select_closed_drained(void);
 void test_regression_098_pkg_git_shell_injection(void);
 void test_regression_099_deep_chain_stack_overflow(void);
-void test_regression_100_symlinked_test_discovery(void);
+void test_regression_100_annotations(void);
+void test_regression_101_function_type_spelling(void);
+void test_regression_102_structured_diagnostics(void);
+void test_regression_103_explicit_visibility(void);
+void test_regression_104_symlinked_test_discovery(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -207,6 +211,10 @@ int main(void) {
     RUN_TEST(test_regression_097_select_closed_drained);
     RUN_TEST(test_regression_098_pkg_git_shell_injection);
     RUN_TEST(test_regression_099_deep_chain_stack_overflow);
-    RUN_TEST(test_regression_100_symlinked_test_discovery);
+    RUN_TEST(test_regression_100_annotations);
+    RUN_TEST(test_regression_101_function_type_spelling);
+    RUN_TEST(test_regression_102_structured_diagnostics);
+    RUN_TEST(test_regression_103_explicit_visibility);
+    RUN_TEST(test_regression_104_symlinked_test_discovery);
     return UNITY_END();
 }

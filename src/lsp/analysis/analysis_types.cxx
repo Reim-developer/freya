@@ -51,7 +51,7 @@ std::string renderType(const FreyaType *type) {
     case FREYA_TYPE_TUPLE:
         return renderTypeList(type->params, "(", ")");
     case FREYA_TYPE_FUNCTION: {
-        std::string result = "fn" + renderTypeList(type->params, "(", ")");
+        std::string result = "Function" + renderTypeList(type->params, "(", ")");
         result += " -> " + renderType(type->return_type);
         return result;
     }

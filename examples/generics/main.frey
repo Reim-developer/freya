@@ -3,7 +3,7 @@
 
 import "containers" as containers
 
-function main() -> void:
+private function main() -> void:
 	var boxed: containers::Box<containers::Box<int>> =
 		containers::wrap<containers::Box<int>>(containers::Box<int> { value: 42 })
 	print(containers::identity<int>(boxed.value.value))

@@ -348,12 +348,16 @@ void Server::publishDiagnostics(
         }
         json.add(item, "source", json.string("freya"));
         std::string message = diagnostic.message;
-        if (!diagnostic.label.empty() &&
-            message.find(diagnostic.label) == std::string::npos) {
+        if (!diagnostic.label.empty()) {
             message += " (" + diagnostic.label + ")";
         }
-        if (!diagnostic.help.empty() &&
-            message.find(diagnostic.help) == std::string::npos) {
+        if (!diagnostic.expected.empty()) {
+            message += "\nexpected: " + diagnostic.expected;
+        }
+        if (!diagnostic.found.empty()) {
+            message += "\nfound: " + diagnostic.found;
+        }
+        if (!diagnostic.help.empty()) {
             message += "\nhelp: " + diagnostic.help;
         }
         json.add(item, "message", json.string(message));
@@ -418,7 +422,8 @@ void Server::publishUnlinked(
     diagnostic.range = {0, document->text().empty()
                                    ? std::size_t{0}
                                    : std::size_t{1}};
-    diagnostic.code = "unlinked-file";
+    diagnostic.code = "E1901";
+    diagnostic.label = "file outside the module tree";
     diagnostic.message =
         "this file is not part of any module tree: no "
         "declared target entry imports it, so FreyaLSP "

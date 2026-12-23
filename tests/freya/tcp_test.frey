@@ -3,7 +3,7 @@
 // or the whole suite: freya test tests/freya
 import "std/tcp" as tcp
 
-function bind_ephemeral(port: int) -> (tcp::TcpListener, int):
+private function bind_ephemeral(port: int) -> (tcp::TcpListener, int):
 	match tcp::TcpListener::bind(port):
 		Ok(listener):
 			return (listener, port)

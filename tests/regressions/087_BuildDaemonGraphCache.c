@@ -74,12 +74,12 @@ void test_regression_087_build_daemon_graph_cache(void) {
 #endif
     make_dir("src");
     write_file("src/main.frey",
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(1)\n"
                "end\n");
     write_file("build.frey",
                "import \"std/build\" as build\n"
-               "pub function targets(b: build::Builder) -> "
+               "public function targets(b: build::Builder) -> "
                "build::Graph:\n"
                "\tb.set_backend(build::Backend::Native)\n"
                "\tb.set_cache_dir(\"shared-cache\")\n"
@@ -126,7 +126,7 @@ void test_regression_087_build_daemon_graph_cache(void) {
     TEST_ASSERT_EQUAL_STRING(fingerprint, again);
     free(again);
     write_file("src/main.frey",
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(2)\n"
                "end\n");
     changed = freya_declared_graph_fingerprint(&graph);
@@ -135,7 +135,7 @@ void test_regression_087_build_daemon_graph_cache(void) {
     fingerprint = changed;
     write_file("build.frey",
                "import \"std/build\" as build\n"
-               "pub function targets(b: build::Builder) -> "
+               "public function targets(b: build::Builder) -> "
                "build::Graph:\n"
                "\tb.set_backend(build::Backend::Native)\n"
                "\tb.set_daemon(true)\n"

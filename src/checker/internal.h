@@ -44,6 +44,11 @@ typedef struct {
        separate inherent impls do not gain private access. */
     const char *current_class_name;
     int current_is_constructor;
+    /* Defining module path of the function being checked, or
+       NULL in a single-module program: private struct fields
+       and private inherent methods are accessible only from
+       the module that declares them. */
+    const char *current_file;
 } FreyaChecker;
 
 FreyaType *freya_checker_make_type(FreyaChecker *checker, FreyaTypeKind kind,
@@ -61,11 +66,17 @@ const char *freya_checker_suggest_candidate(
 const char *freya_checker_suggest_type(FreyaChecker *checker,
                                        const char *name);
 void freya_checker_diag(FreyaChecker *checker, FreyaSpan span,
-                        const char *format, ...);
+                        FreyaDiagCode code, const char *format, ...);
 /* freya_checker_diag with a caret label and help line. */
 void freya_checker_diag_ex(FreyaChecker *checker, FreyaSpan span,
-                           const char *label, const char *help,
-                           const char *format, ...);
+                           FreyaDiagCode code, const char *label,
+                           const char *help, const char *format, ...);
+/* freya_checker_diag with structured expected/found types. */
+void freya_checker_diag_expected(FreyaChecker *checker, FreyaSpan span,
+                                 FreyaDiagCode code,
+                                 const char *expected,
+                                 const char *found,
+                                 const char *format, ...);
 /* Immutable-binding diagnostic: the caller's message plus the
    'mutable var' migration help for name. */
 void freya_checker_diag_immutable(FreyaChecker *checker,
@@ -96,7 +107,7 @@ void freya_checker_expect_type(FreyaChecker *checker, FreyaSpan span,
                                const FreyaType *expected,
                                const FreyaType *actual,
                                const char *context);
-/* The one context where Callback<F> fills an fn parameter:
+/* The one context where Callback<F> fills a Function parameter:
    a fixed argument of an extern call. */
 void freya_checker_expect_extern_arg(FreyaChecker *checker,
                                      FreyaSpan span,
@@ -288,14 +299,36 @@ void freya_checker_method_signature(FreyaChecker *checker,
                                     const FreyaMethodMatch *match,
                                     FreyaVec *params_out,
                                     const char **name_out);
-/* Member visibility: public members are always accessible;
-   private class members only from the same class body. */
+/* Member visibility: public members are always accessible.
+   A private class member is accessible only from the same
+   class body; a private struct field or inherent method only
+   from the module that declares it. */
 int freya_checker_member_accessible(const FreyaChecker *checker,
                                     const char *decl_name, int is_pub);
+int freya_checker_field_accessible(const FreyaChecker *checker,
+                                   const FreyaStructDecl *decl,
+                                   int is_pub);
+int freya_checker_method_accessible(const FreyaChecker *checker,
+                                    const FreyaImplDecl *impl,
+                                    const FreyaFunction *method,
+                                    const char *receiver_name);
+/* Annotations (checker_annotations.c): whole-program
+   validation, deprecated use-site warnings (W2002), and
+   discarded @must_use results (W2003). */
+void freya_checker_validate_annotations(FreyaChecker *checker);
+int freya_checker_annotation_has(const FreyaVec *annotations,
+                                 const char *name);
+void freya_checker_annotation_use_site(
+    FreyaChecker *checker, FreyaSpan span,
+    const FreyaVec *annotations, const char *kind,
+    const char *display_name, const char *internal_name);
+void freya_checker_annotation_discarded(FreyaChecker *checker,
+                                        FreyaExpr *expr);
 void freya_checker_diag_private_member(FreyaChecker *checker,
                                        FreyaSpan span,
                                        const char *kind,
                                        const char *decl_name,
-                                       const char *member_name);
+                                       const char *member_name,
+                                       int is_class);
 
 #endif

@@ -2,7 +2,7 @@
 // Import with: import "std/iter" as iter
 
 // Yields elements while the predicate holds, then stops.
-pub generator function take_while<T>(mutable var source: Iterator<T>, keep: fn(T) -> bool) -> Iterator<T>:
+public generator function take_while<T>(mutable var source: Iterator<T>, keep: Function(T) -> bool) -> Iterator<T>:
 	for value: T in source:
 		if not keep(value):
 			return
@@ -12,7 +12,7 @@ pub generator function take_while<T>(mutable var source: Iterator<T>, keep: fn(T
 end
 
 // Skips elements while the predicate holds, then yields the rest.
-pub generator function drop_while<T>(mutable var source: Iterator<T>, skip: fn(T) -> bool) -> Iterator<T>:
+public generator function drop_while<T>(mutable var source: Iterator<T>, skip: Function(T) -> bool) -> Iterator<T>:
 	mutable var dropping: bool = true
 	for value: T in source:
 		if dropping and skip(value):
@@ -24,8 +24,8 @@ pub generator function drop_while<T>(mutable var source: Iterator<T>, skip: fn(T
 end
 
 // Running fold: yields the accumulator after each element.
-pub generator function scan<T, A>(mutable var source: Iterator<T>, init: A,
-	step: fn(A, T) -> A) -> Iterator<A>:
+public generator function scan<T, A>(mutable var source: Iterator<T>, init: A,
+	step: Function(A, T) -> A) -> Iterator<A>:
 	mutable var acc: A = init
 	for value: T in source:
 		acc = step(acc, value)
@@ -35,7 +35,7 @@ end
 
 // Integers from start toward end (exclusive) by step, which may
 // be negative. A zero step yields nothing.
-pub generator function range_step(start: int, stop: int, step: int) -> Iterator<int>:
+public generator function range_step(start: int, stop: int, step: int) -> Iterator<int>:
 	if step == 0:
 		return
 	end
@@ -47,7 +47,7 @@ pub generator function range_step(start: int, stop: int, step: int) -> Iterator<
 end
 
 // The same value forever; consume through take.
-pub generator function repeat<T>(value: T) -> Iterator<T>:
+public generator function repeat<T>(value: T) -> Iterator<T>:
 	while true:
 		yield value
 	end
@@ -55,7 +55,7 @@ end
 
 // Cycles through a non-empty array forever; an empty array
 // yields nothing.
-pub generator function cycle<T>(xs: T[]) -> Iterator<T>:
+public generator function cycle<T>(xs: T[]) -> Iterator<T>:
 	if len(xs) == 0:
 		return
 	end
@@ -68,7 +68,7 @@ end
 
 // Consecutive non-overlapping chunks; the last may be short.
 // A non-positive size yields an empty array of chunks.
-pub function chunks<T>(xs: T[], size: int) -> T[][]:
+public function chunks<T>(xs: T[], size: int) -> T[][]:
 	mutable var result: T[][] = []
 	if size <= 0:
 		return result
@@ -83,7 +83,7 @@ pub function chunks<T>(xs: T[], size: int) -> T[][]:
 end
 
 // Overlapping windows of the given size, in order.
-pub function windows<T>(xs: T[], size: int) -> T[][]:
+public function windows<T>(xs: T[], size: int) -> T[][]:
 	mutable var result: T[][] = []
 	if size <= 0 or size > len(xs):
 		return result
@@ -95,7 +95,7 @@ pub function windows<T>(xs: T[], size: int) -> T[][]:
 end
 
 // First occurrence of each element, order preserved.
-pub function unique<T: Hash>(xs: T[]) -> T[]:
+public function unique<T: Hash>(xs: T[]) -> T[]:
 	var seen: Set<T> = Set<T> {}
 	mutable var result: T[] = []
 	for x: T in xs:
@@ -107,7 +107,7 @@ pub function unique<T: Hash>(xs: T[]) -> T[]:
 end
 
 // Splits into (matching, not matching), order preserved in both.
-pub function partition<T>(xs: T[], keep: fn(T) -> bool) -> (T[], T[]):
+public function partition<T>(xs: T[], keep: Function(T) -> bool) -> (T[], T[]):
 	mutable var yes: T[] = []
 	mutable var no: T[] = []
 	for x: T in xs:

@@ -1,0 +1,6 @@
+exit: 1
+name_duplicate.frey:3:5: error[E0305]: 'x' is already declared in this scope
+  |
+3 |     var x: int = 2
+  |     ^^^ declared more than once
+  = help: rename or remove one of the declarations

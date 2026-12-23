@@ -4,26 +4,26 @@
 // value; trait objects (dyn) are the shared, dispatched form.
 // Run with: freya run examples/classes.frey
 
-trait Show:
-	function show(self: Self) -> string
+private trait Show:
+	public function show(self: Self) -> string
 end
 
-class Counter:
-	n: int
-	pub name: string
-	pub init(name: string):
+private class Counter:
+	private n: int
+	public name: string
+	public constructor(name: string):
 		self.n = 10
 	end
-	pub function get(self: Self) -> int:
+	public function get(self: Self) -> int:
 		return self.n
 	end
-	pub property doubled: int:
+	public property doubled: int:
 		return self.n * 2
 	end
-	pub property doubled set(value: int):
+	public property doubled set(value: int):
 		self.n = value / 2
 	end
-	pub static function starting_at(n: int) -> Self:
+	public static function starting_at(n: int) -> Self:
 		mutable var counter: Counter = new Counter("seed")
 		counter.doubled = n * 2
 		return counter
@@ -31,20 +31,20 @@ class Counter:
 end
 
 impl Show for Counter:
-	function show(self: Counter) -> string:
+	public function show(self: Counter) -> string:
 		return self.name
 	end
 end
 
-class Box<T>:
-	value: T
-	pub init(value: T)
-	pub function get(self: Self) -> T:
+private class Box<T>:
+	private value: T
+	public constructor(value: T)
+	public function get(self: Self) -> T:
 		return self.value
 	end
 end
 
-function main() -> void:
+private function main() -> void:
 	mutable var counter: Counter = new Counter("main")
 	print(counter.get())
 	print(counter.doubled)

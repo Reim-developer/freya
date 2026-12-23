@@ -12,7 +12,7 @@
  * Manifest deps.frey, analyzed in the sandbox like
  * build.frey (see include/freya/deps_file.h):
  *   import "std/deps" as deps
- *   pub function manifest(d: deps::Deps) -> deps::Manifest:
+ *   public function manifest(d: deps::Deps) -> deps::Manifest:
  *       d.package("app", version: "0.1.0")
  *       var greeter: deps::Dependency = d.path("greeter", "../greeter")
  *       var helper: deps::Dependency = d.git("helper",
@@ -63,7 +63,7 @@ static int scaffold_project(FILE *out, FILE *err,
     char test_file[1200];
     size_t i;
     if (package[0] == '\0') {
-        fprintf(err, "freya: package name must not be "
+        fprintf(err, "freya: error[E1104]: package name must not be "
                      "empty\n");
         return 2;
     }
@@ -73,7 +73,7 @@ static int scaffold_project(FILE *out, FILE *err,
                  (c >= 'A' && c <= 'Z') ||
                  (c >= '0' && c <= '9') || c == '-' || c == '_';
         if (!ok) {
-            fprintf(err, "freya: package name '%s' must use "
+            fprintf(err, "freya: error[E1104]: package name '%s' must use "
                          "letters, digits, '-' or '_'\n",
                     package);
             return 2;
@@ -92,31 +92,31 @@ static int scaffold_project(FILE *out, FILE *err,
     if (freya_pkg_file_exists(deps_file) || freya_pkg_file_exists(build_file) ||
         freya_pkg_file_exists(main_file) ||
         freya_pkg_file_exists(test_file)) {
-        fprintf(err, "freya: deps.frey, build.frey, "
+        fprintf(err, "freya: error[E1104]: deps.frey, build.frey, "
                      "src/main.frey, or tests/%s_test.frey "
                      "already exists in '%s'\n",
                 package, root);
         return 1;
     }
     if (strcmp(root, ".") != 0 && !freya_pkg_make_dir(root)) {
-        fprintf(err, "freya: cannot create directory '%s'\n",
+        fprintf(err, "freya: error[E1105]: cannot create directory '%s'\n",
                 root);
         return 1;
     }
     snprintf(text, sizeof text,
              "import \"std/deps\" as deps\n\n"
-             "pub function manifest(d: deps::Deps) -> "
+             "public function manifest(d: deps::Deps) -> "
              "deps::Manifest:\n"
              "\td.package(\"%s\", version: \"0.1.0\")\n"
              "\treturn d.manifest([])\nend\n",
              package);
     if (!freya_pkg_write_file(deps_file, text)) {
-        fprintf(err, "freya: cannot write %s\n", deps_file);
+        fprintf(err, "freya: error[E1105]: cannot write %s\n", deps_file);
         return 1;
     }
     snprintf(text, sizeof text,
              "import \"std/build\" as build\n\n"
-             "pub function targets(b: build::Builder) -> "
+             "public function targets(b: build::Builder) -> "
              "build::Graph:\n"
              "\tvar app: build::Target = b.freya_binary(\"%s\", "
              "entry: \"src/main.frey\")\n"
@@ -125,14 +125,14 @@ static int scaffold_project(FILE *out, FILE *err,
              "\treturn b.graph([app, tests])\nend\n",
              package, package, package);
     if (!freya_pkg_write_file(build_file, text)) {
-        fprintf(err, "freya: cannot write %s\n", build_file);
+        fprintf(err, "freya: error[E1105]: cannot write %s\n", build_file);
         return 1;
     }
     if (!freya_pkg_make_dir(src_dir) ||
         !freya_pkg_write_file(main_file,
-                    "function main() -> void:\n"
+                    "private function main() -> void:\n"
                     "\tprint(\"hello, freya\")\nend\n")) {
-        fprintf(err, "freya: cannot write %s\n", main_file);
+        fprintf(err, "freya: error[E1105]: cannot write %s\n", main_file);
         return 1;
     }
     if (!freya_pkg_make_dir(tests_dir) ||
@@ -143,7 +143,8 @@ static int scaffold_project(FILE *out, FILE *err,
                     "freya test\n\n"
                     "test \"arithmetic\":\n"
                     "\tassert_eq(1 + 1, 2)\nend\n")) {
-        fprintf(err, "freya: cannot write %s\n", test_file);
+        fprintf(err, "freya: error[E1105]: cannot write %s\n",
+                test_file);
         return 1;
     }
     fprintf(out, "created %s/deps.frey, %s/build.frey, "
@@ -167,7 +168,7 @@ int freya_new_command(int argc, char **argv, FILE *out,
         return 2;
     }
     if (stat(argv[2], &info) == 0) {
-        fprintf(err, "freya new: '%s' already exists\n",
+        fprintf(err, "freya new: error[E1102]: '%s' already exists\n",
                 argv[2]);
         return 1;
     }
@@ -228,7 +229,7 @@ static int pkg_add(FILE *out, FILE *err, int argc,
         strcmp(ident, "d") == 0 ||
         strcmp(ident, "deps") == 0) {
         fprintf(err,
-                "freya pkg: dependency name '%s' cannot be "
+                "freya pkg: error[E1104]: dependency name '%s' cannot be "
                 "recorded as a deps.frey binding; declare "
                 "it in deps.frey directly\n",
                 argv[3]);
@@ -247,7 +248,7 @@ static int pkg_add(FILE *out, FILE *err, int argc,
                    argv[3]) == 0 ||
             strcmp(other, ident) == 0) {
             fprintf(err,
-                    "freya pkg: dependency '%s' is already "
+                    "freya pkg: error[E1104]: dependency '%s' is already "
                     "declared in deps.frey\n",
                     argv[3]);
             freya_deps_manifest_free(&manifest);
@@ -270,7 +271,7 @@ static int pkg_add(FILE *out, FILE *err, int argc,
     }
     if (!writable_literal(argv[3]) ||
         !writable_literal(value)) {
-        fprintf(err, "freya pkg: dependency name and source "
+        fprintf(err, "freya pkg: error[E1104]: dependency name and source "
                      "must be non-empty and contain no "
                      "quotes, backslashes, or newlines\n");
         return 2;
@@ -281,7 +282,7 @@ static int pkg_add(FILE *out, FILE *err, int argc,
              ident, method, argv[3], value);
     text = freya_pkg_read_file("deps.frey");
     if (text == NULL) {
-        fprintf(err, "freya pkg: cannot read deps.frey\n");
+        fprintf(err, "freya pkg: error[E1102]: cannot read deps.frey\n");
         return 2;
     }
     /* Record the declaration in the standard shape: a var
@@ -294,7 +295,7 @@ static int pkg_add(FILE *out, FILE *err, int argc,
                      ? NULL
                      : strstr(manifest_call, "])");
     if (manifest_call == NULL || list_close == NULL) {
-        fprintf(err, "freya pkg: deps.frey does not end in "
+        fprintf(err, "freya pkg: error[E1104]: deps.frey does not end in "
                      "the standard return d.manifest([...]) "
                      "shape; declare '%s' in deps.frey "
                      "directly, then run freya pkg "
@@ -315,7 +316,7 @@ static int pkg_add(FILE *out, FILE *err, int argc,
         updated = (char *)malloc(capacity);
         if (updated == NULL) {
             free(text);
-            fprintf(err, "freya pkg: out of memory\n");
+            fprintf(err, "freya pkg: error[E1008]: out of memory\n");
             return 1;
         }
         snprintf(updated, capacity, "%.*s%s\t%.*s%s%s",
@@ -326,7 +327,7 @@ static int pkg_add(FILE *out, FILE *err, int argc,
     }
     free(text);
     if (!freya_pkg_write_file("deps.frey", updated)) {
-        fprintf(err, "freya pkg: cannot write deps.frey\n");
+        fprintf(err, "freya pkg: error[E1104]: cannot write deps.frey\n");
         free(updated);
         return 1;
     }
@@ -367,7 +368,7 @@ int freya_pkg_command(int argc, char **argv, FILE *out, FILE *err) {
         return 2;
     }
     if (strcmp(argv[2], "init") == 0) {
-        fprintf(err, "freya pkg: 'init' is removed; use "
+        fprintf(err, "freya pkg: error[E1902]: 'init' is removed; use "
                      "'freya new' to scaffold in the "
                      "current directory, or 'freya new "
                      "<name>' to scaffold in ./<name>\n");
@@ -379,6 +380,6 @@ int freya_pkg_command(int argc, char **argv, FILE *out, FILE *err) {
             return subcommands[i].run(argc, argv, out, err);
         }
     }
-    fprintf(err, "freya pkg: unknown subcommand '%s'\n", argv[2]);
+    fprintf(err, "freya pkg: error[E1902]: unknown subcommand '%s'\n", argv[2]);
     return 2;
 }

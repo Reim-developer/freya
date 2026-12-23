@@ -19,9 +19,9 @@
    main. */
 
 static const char *host_program =
-    "host function host_add(x: int, y: int) -> int\n"
+    "private host function host_add(x: int, y: int) -> int\n"
     "\n"
-    "function main() -> void:\n"
+    "private function main() -> void:\n"
     "\tprint(\"before\")\n"
     "\tprint(host_add(20, 22))\n"
     "end\n";
@@ -85,57 +85,57 @@ void test_regression_073_host_function_declarations(void) {
         const char *source;
         const char *needle;
     } rejected[] = {
-        {"host function f<T>(x: T) -> T\n"
-         "function main() -> void:\n"
+        {"private host function f<T>(x: T) -> T\n"
+         "private function main() -> void:\n"
          "\tprint(1)\n"
          "end\n",
          "host function 'f' cannot be generic"},
-        {"host function f(x: int = 1) -> int\n"
-         "function main() -> void:\n"
+        {"private host function f(x: int = 1) -> int\n"
+         "private function main() -> void:\n"
          "\tprint(f())\n"
          "end\n",
          "host parameter 'x' cannot be variadic, defaulted, "
          "or mutable var"},
-        {"host function f(xs: int...) -> int\n"
-         "function main() -> void:\n"
+        {"private host function f(xs: int...) -> int\n"
+         "private function main() -> void:\n"
          "\tprint(f(1))\n"
          "end\n",
          "host parameter 'xs' cannot be variadic, defaulted, "
          "or mutable var"},
-        {"host function f(mutable var x: int) -> int\n"
-         "function main() -> void:\n"
+        {"private host function f(mutable var x: int) -> int\n"
+         "private function main() -> void:\n"
          "\tmutable var y: int = 1\n"
          "\tprint(f(y))\n"
          "end\n",
          "host parameter 'x' cannot be variadic, defaulted, "
          "or mutable var"},
-        {"host function f(x: int) -> int\n"
-         "host function f(x: int) -> int\n"
-         "function main() -> void:\n"
+        {"private host function f(x: int) -> int\n"
+         "private host function f(x: int) -> int\n"
+         "private function main() -> void:\n"
          "\tprint(f(1))\n"
          "end\n",
          "function 'f' is already declared"},
-        {"host function main() -> void\n",
+        {"private host function main() -> void\n",
          "main cannot be an extern or host function"},
-        {"host function f(x: int) -> int:\n"
+        {"private host function f(x: int) -> int:\n"
          "\treturn x\n"
          "end\n"
-         "function main() -> void:\n"
+         "private function main() -> void:\n"
          "\tprint(f(1))\n"
          "end\n",
          "expected a declaration"},
-        {"unsafe host function f(x: int) -> int\n"
-         "function main() -> void:\n"
+        {"private unsafe host function f(x: int) -> int\n"
+         "private function main() -> void:\n"
          "\tprint(unsafe f(1))\n"
          "end\n",
          "'function' or 'extern function' after 'unsafe'"},
-        {"host function f(x: Nope) -> int\n"
-         "function main() -> void:\n"
+        {"private host function f(x: Nope) -> int\n"
+         "private function main() -> void:\n"
          "\tprint(f(1))\n"
          "end\n",
          "unknown type 'Nope'"},
-        {"host function f(x: int) -> string\n"
-         "function main() -> void:\n"
+        {"private host function f(x: int) -> string\n"
+         "private function main() -> void:\n"
          "\tprint(f(1) + 1)\n"
          "end\n",
          "arithmetic requires two numeric operands"},
@@ -150,7 +150,7 @@ void test_regression_073_host_function_declarations(void) {
         TEST_ASSERT_EQUAL_STRING("before\n", result.output);
         TEST_ASSERT_NOT_NULL(strstr(
             result.diagnostics,
-            "test.frey:5:8: error[E0011]: host function is "
+            "test.frey:5:8: error[E1006]: host function is "
             "not registered"));
     }
 
@@ -158,15 +158,15 @@ void test_regression_073_host_function_declarations(void) {
        registered one: the VM reports the call through the
        value at that call site. */
     result = run_source(
-        "host function host_add(x: int, y: int) -> int\n"
-        "function main() -> void:\n"
-        "\tvar f: fn(int, int) -> int = host_add\n"
+        "private host function host_add(x: int, y: int) -> int\n"
+        "private function main() -> void:\n"
+        "\tvar f: Function(int, int) -> int = host_add\n"
         "\tprint(f(20, 22))\n"
         "end\n");
     TEST_ASSERT_NOT_EQUAL_INT(0, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
-        "test.frey:4:8: error[E0011]: host function is not "
+        "test.frey:4:8: error[E1006]: host function is not "
         "registered"));
 
     /* Concise files write the same declaration and call it by
@@ -174,7 +174,7 @@ void test_regression_073_host_function_declarations(void) {
     result = run_source(
         "enable: concise;\n"
         "\n"
-        "host function host_add(x: int, y: int) -> int\n"
+        "private host function host_add(x: int, y: int) -> int\n"
         "\n"
         "main = print $ host_add 20 22\n");
     TEST_ASSERT_NOT_EQUAL_INT(0, result.status);
@@ -185,11 +185,11 @@ void test_regression_073_host_function_declarations(void) {
     /* host stays an ordinary identifier outside the
        declaration: a local and a field keep the name. */
     result = run_source(
-        "struct Config:\n"
-        "\thost: string\n"
+        "private struct Config:\n"
+        "\tpublic host: string\n"
         "end\n"
         "\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar host: int = 41\n"
         "\tvar config: Config = Config { host: \"example\" }\n"
         "\tprint(host + 1)\n"
@@ -235,8 +235,8 @@ void test_regression_073_host_function_declarations(void) {
        an unreachable signature with no value-tree form is
        silent, exactly as for a registered native. */
     generated = cpp_regression_generate(
-        "host function host_wait(ch: Channel<int>) -> int\n"
-        "function main() -> void:\n"
+        "private host function host_wait(ch: Channel<int>) -> int\n"
+        "private function main() -> void:\n"
         "\tprint(42)\n"
         "end\n");
     TEST_ASSERT_NULL(strstr(generated, "host_wait"));

@@ -6,13 +6,13 @@
    parser expected two closing angle brackets. */
 void test_regression_007_nested_generic_shift_token(void) {
     RunResult result = run_source(
-        "struct Box<T>:\n"
-        "\tvalue: T\n"
+        "private struct Box<T>:\n"
+        "\tpublic value: T\n"
         "end\n"
-        "function wrap<T>(value: T) -> Box<T>:\n"
+        "private function wrap<T>(value: T) -> Box<T>:\n"
         "\treturn Box<T> { value: value }\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar boxed: Box<Box<int>> = wrap<Box<int>>(\n"
         "\t\tBox<int> { value: 42 })\n"
         "\tprint(boxed.value.value)\n"

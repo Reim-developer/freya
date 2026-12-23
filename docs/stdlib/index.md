@@ -17,7 +17,7 @@ module's typed surface. Import one with a `std/` path:
 ```freya run
 import "std/collections" as collections
 
-function main() -> void:
+private function main() -> void:
     mutable var heap: collections::Heap<int> = collections::heap_new<int>()
     heap.push<int>(3)
     heap.push<int>(9)

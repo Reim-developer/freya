@@ -11,29 +11,29 @@ collector. The shared, dynamically dispatched form is `dyn Trait`,
 whose values alias like arrays.
 
 ```freya run
-class Counter:
-    n: int
-    pub name: string
-    pub init(name: string):
+private class Counter:
+    private n: int
+    public name: string
+    public constructor(name: string):
         self.n = 10
     end
-    pub function get(self: Self) -> int:
+    public function get(self: Self) -> int:
         return self.n
     end
-    pub property doubled: int:
+    public property doubled: int:
         return self.n * 2
     end
-    pub property doubled set(value: int):
+    public property doubled set(value: int):
         self.n = value / 2
     end
-    pub static function starting_at(n: int) -> Self:
+    public static function starting_at(n: int) -> Self:
         mutable var counter: Counter = new Counter("seed")
         counter.doubled = n * 2
         return counter
     end
 end
 
-function main() -> void:
+private function main() -> void:
     mutable var counter: Counter = new Counter("main")
     print(counter.get())
     counter.doubled = 50
@@ -59,16 +59,17 @@ inherent impl, the class body:
 
 - each field is a struct field carrying member visibility;
 - each method is an inherent impl method;
-- `init` is the constructor, called `new Counter(...)`; the
-  removed `Counter::new(...)` spelling is diagnosed with a
-  suggestion to write `new Counter(...)`;
+- `constructor` declares the constructor, called
+  `new Counter(...)`; the removed `Counter::new(...)` and
+  `init(...)` spellings are diagnosed with a suggestion to
+  write the current form;
 - a property getter is an inherent method named for the property,
   and a setter is a `mutable var self` method with an internal name that
   source code cannot spell;
 - a static method is an inherent method with no `self`, called
   `Counter::starting_at(...)`.
 
-`class`, `static`, `property`, and `init` are contextual: they are
+`class`, `static`, `property`, and `constructor` are contextual: they are
 special only where a class or a class member is expected, so
 existing identifiers with those names keep working elsewhere. In a
 member signature or field type, `Self` means the class type applied
@@ -85,13 +86,18 @@ in a class body. A class implements traits with ordinary
 
 ## Visibility
 
-Class members are private by default; `pub` makes a field, method,
-property, static method, or constructor public. Private members
-are accessible only from inside the same class body, including its
-constructor, static methods, properties, and closures written
-there. A trait impl for the class and a separate inherent impl do
-not gain private access; they see the public surface only. Struct
-fields and struct impl methods keep their existing public default.
+Every field, method, property, static method, and constructor
+declares its visibility explicitly: `public` or `private`, with
+no default. A private class member is accessible only from
+inside the same class body, including its constructor, static
+methods, properties, and closures written there. A trait impl
+for the class and a separate inherent impl do not gain private
+access; they see the public surface only. A private constructor
+is callable only inside the class body, which is the
+factory-only form. The same explicit rule covers struct fields
+and inherent impl methods, whose private scope is the declaring
+module instead of a class body; see
+[Declarations](declarations.md#visibility).
 
 Visibility is enforced on field access, function-field calls,
 method and property access, static calls, struct literals, and
@@ -103,12 +109,12 @@ struct. A pattern may ignore private fields with `..`, but may not
 name them outside the class body.
 
 ```freya compile-error
-class Point:
-    x: int
-    pub init(x: int)
+private class Point:
+    private x: int
+    public constructor(x: int)
 end
 
-function main() -> void:
+private function main() -> void:
     var point: Point = new Point(1)
     print(point.x)
 end
@@ -117,7 +123,8 @@ end
 
 ## Constructor
 
-`init` declares the one constructor. Its body is optional; with a
+`public constructor(...)` or `private constructor(...)`
+declares the one constructor. Its body is optional; with a
 body, the body initializes `self` and must not return, because
 `self` is returned implicitly. A parameter whose name matches a
 field auto-assigns that field before the body runs, and its type
@@ -134,17 +141,16 @@ variant or carries a zero payload. A `dyn`, function, `Iterator`,
 constructor must take a matching parameter for it. That is
 diagnosed at the constructor, naming the field.
 
-A class with no `init` is constructed from its fields with
+A class with no constructor is constructed from its fields with
 `new Point(...)`, positional arguments in field declaration order
 or named arguments by field name, exactly like a struct. When a
 field is private, that construction is rejected outside the class
-body and an `init` constructor or a static factory method is the
+body and a constructor or a static factory method is the
 explicit form. Structs use the same constructor syntax:
 `new Point(10, 20)` and `new Point(y: 20, x: 10)` build the same
 value as the struct literal. Generic construction supplies the
-class arguments, as in `new Box<int>(7)`. A private
-constructor is callable only inside the class body, which is the
-factory-only form. Declaring `init` twice, or a static method
+class arguments, as in `new Box<int>(7)`. Declaring the
+constructor twice, or a static method
 named `new` beside it, is a duplicate-method error.
 
 ## Static methods and properties

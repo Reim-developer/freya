@@ -15,12 +15,15 @@ function, never an entry point.
 ```text
 module      = { import | declaration | test-block } ;
 import      = "import" string-literal "as" ident ;
-declaration = [ "pub" ] ( function | generator-function
+visibility  = "public" | "private" ;
+declaration = visibility ( function | generator-function
             | async-function | unsafe-function | extern-function
             | host-function | macro-decl
-            | struct | class | enum | trait | alias | const )
-            | impl | use ;
-use         = [ "pub" ] "use" ident "." ident [ "as" ident ] ;
+            | struct | class | enum | trait | alias | const
+            | annotation )
+            | impl | visibility use ;
+use         = "use" ident "::"
+              ( ident [ "as" ident ] | "*" ) ;
 test-block  = "test" string-literal [ "skip" ] ":" block "end"
             | "setup" ":" block "end"
             | "teardown" ":" block "end" ;
@@ -45,11 +48,12 @@ trait-bound = ident [ "." ident ] [ type-args ] ;
 params      = param { "," param } ;
 param       = [ "var" ] ident ":" type [ "..." ] [ "=" literal ] ;
 struct      = "struct" ident [ type-params ] ":"
-              { ident ":" type newline } "end" ;
+              { visibility ident ":" type newline } "end" ;
 class       = "class" ident [ type-params ] ":"
               { class-member } "end" ;
-class-member = [ "pub" ] ( ident ":" type newline
-            | "init" "(" [ params ] ")" [ ":" block "end" ]
+class-member = visibility ( ident ":" type newline
+            | "constructor" "(" [ params ] ")"
+              [ ":" block "end" ]
             | "static" function
             | "property" ident ":" type ":" block "end"
             | "property" ident "set" "(" param ")"
@@ -60,12 +64,18 @@ enum        = "enum" ident [ type-params ] ":"
 trait       = "trait" ident [ type-params ]
               [ ":" trait-bound { "+" trait-bound } ] ":"
               { trait-method } "end" ;
-trait-method = "function" ident "(" params ")" "->" type
-              ( newline | ":" block "end" ) ;
+trait-method = "public" "function" ident "(" params ")"
+              "->" type ( newline | ":" block "end" ) ;
 impl        = "impl" [ type-params ]
               ( type | trait-bound "for" type ) ":"
-              { function } "end" ;
+              { visibility function } "end" ;
 ```
+
+A declaration, a class or struct member, an enum variant, and
+a parameter may carry annotations, written `@name`,
+`@name(arguments)`, or grouped in `@annotations[...]`. Custom
+annotations are declared with an `annotation` declaration.
+See [Annotations](annotations.md).
 
 Test blocks are native tests, specified in
 [Native testing](../advanced/testing.md): `freya run`, `check`, and
@@ -74,6 +84,37 @@ entry file's blocks with no `main` required.
 
 Functions, structs, and enums are visible regardless of definition
 order within their module.
+
+## Visibility
+
+Visibility is explicit everywhere a declaration can be reached
+from outside its smallest enclosing scope: every top-level
+declaration, `use` binding, struct and class field, class
+method, property, static method and constructor, and impl
+method is declared `public` or `private`. There is no default;
+omitting the keyword is an error naming the two choices, and
+the removed `pub` spelling is diagnosed with a suggestion to
+write `public`. `import`, `impl`, and test blocks carry no
+visibility of their own: an impl block's methods declare
+theirs, and a trait method is always `public`, because a trait
+is a public contract; a `private` trait method or
+trait-implementation method is an error.
+
+`private` names the smallest enclosing scope. A private
+top-level declaration or `private use` binding is visible only
+in its module; `public` exports it to importing modules, and
+`public use` re-exports it (see [Modules](modules.md)). A
+private struct field or inherent impl method is accessible
+only from the module that declares it, so a struct with a
+private field is constructed inside that module, behind a
+public function when other modules need values. A private
+class member is accessible only from the class body (see
+[Classes](classes.md#visibility)). Enum variants and
+annotation parameters carry no visibility; they follow the
+enum or annotation declaration. Concise mode is the one
+exception: its equations and concise class members keep their
+implicit visibility, while an explicit declaration written in a
+concise file declares `public` or `private` like any other.
 
 ## Functions
 
@@ -116,7 +157,7 @@ mapping are specified in
 A host declaration, `host function name(params) -> type`, names
 a function the host program supplies, with no body and no
 `unsafe` at call sites: values cross as checked embedding
-trees. It may be `pub` and imported. The declared name is the
+trees. It may be `public` and imported. The declared name is the
 registration name and is global across modules, so the same
 host name declared in two modules is an error. A host function
 must not be generic, and its parameters must not be variadic,
@@ -130,8 +171,8 @@ with an optional `-> type`, or `macro name(params: ast) -> ast`;
 a `comptime function` is callable only from AST macro bodies.
 See [Macros](../guide/macros.md).
 
-A generator function is declared `generator function` (optionally
-`pub`, and generic, with default, named, and variadic parameters
+A generator function is declared `generator function` (with
+`public` or `private`, and generic, with default, named, and variadic parameters
 like any function). It must return `Iterator<T>` and the `yield`
 operand must have type `T`. Calling one runs no body code. A
 generator used as a value has the ordinary function type
@@ -146,7 +187,7 @@ itself through an array is allowed.
 An enum variant carries zero or one payload value. Construction is
 qualified: `Shape::Circle(1.5)`, `Shape::Point`,
 `Outcome<int>::Ok(7)`, and across modules
-`shapes::Shape::Circle(1.5)` for a `pub enum`. Generic type
+`shapes::Shape::Circle(1.5)` for a `public enum`. Generic type
 arguments are explicit, apart from the inference exceptions in
 [Types](types.md#inference-exceptions).
 
@@ -160,7 +201,7 @@ inference exceptions stated in
 [Types](types.md#inference-exceptions).
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     print(Some<int>(41).unwrap_or(0) + 1)
     print(None<int>().unwrap_or(7))
     print(Ok<int, string>(3).unwrap_or(0))
@@ -171,10 +212,14 @@ end
 // 3
 ```
 
-A type alias is a non-generic name for another type, expanded
-during checking; recursive aliases are an error. An alias to a
-struct or class can be constructed with `new Alias(...)`, which
-constructs the aliased type. A constant has an
+A type alias, `type Name = Type`, declared `public` or `private`, is a
+non-generic transparent name for another type, expanded during
+checking; recursive aliases are an error. An alias to a struct
+or class can be constructed with `new Alias(...)`, which
+constructs the aliased type. See
+[Types](types.md#type-aliases) for the full statement, and
+[Types](types.md#function-types) for the `Function(A) -> B`
+type an alias commonly names. A constant has an
 `int`, `float`, `bool`, or `string` type and a literal value (a
 leading `-` is allowed on numeric literals); it is read like an
 immutable variable and cannot be assigned or captured mutably.
@@ -191,7 +236,7 @@ variable, not a temporary or an immutable `var` binding. Method calls are
 impl parameters first: `repeat.peek<string, int>(7)`.
 
 Impl blocks are not exported as declarations; methods travel with
-the receiver type, so a `pub struct` iterator can be used by
+the receiver type, so a `public struct` iterator can be used by
 importing modules. Method resolution order is inherent impl method,
 then trait method, then core method, then a struct field holding a
 function value, which is called with method-call syntax:
@@ -205,7 +250,7 @@ list names: `[capture total, count]` before the parameters, or
 no list it captures nothing. Using an outer binding without
 declaring it, declaring a capture the body never uses,
 capturing a global, function, or constant, and capturing one
-binding twice are errors (E0012). `self` is captured
+binding twice are errors (E1402). `self` is captured
 explicitly with `[capture self]`, like any other binding.
 The concise lambda is exempt from capture lists.
 
@@ -270,7 +315,7 @@ that can never match because earlier unguarded arms already cover
 it is an unreachable-arm type error, whether or not it has a guard.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     var whole: Option<int> = Some(9)
     print(match whole { value @ Some(n) => n + value.unwrap_or(0), None => 0 })
     print(match -3 { ..0 => "negative", 0 => "zero", _ => "positive" })
@@ -284,4 +329,4 @@ end
 
 ---
 
-Previous: [Statements](statements.md) | Next: [Generics](generics.md)
+Previous: [Statements](statements.md) | Next: [Annotations](annotations.md)

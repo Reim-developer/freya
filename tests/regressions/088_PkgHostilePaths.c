@@ -164,7 +164,7 @@ static void remove_tree(const char *path) {
 #if defined(_WIN32)
 static const char *APP_DEPS =
     "import \"std/deps\" as deps\n"
-    "pub function manifest(d: deps::Deps) -> deps::Manifest:\n"
+    "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
     "\td.package(\"app\", version: \"0.1.0\")\n"
     "\tvar greeter: deps::Dependency = d.path(\"greeter\", \"../" HOSTILE_DIR "\")\n"
     "\treturn d.manifest([greeter])\n"
@@ -175,7 +175,7 @@ static const char *APP_DEPS =
    receives is the unescaped name. */
 static const char *APP_DEPS =
     "import \"std/deps\" as deps\n"
-    "pub function manifest(d: deps::Deps) -> deps::Manifest:\n"
+    "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
     "\td.package(\"app\", version: \"0.1.0\")\n"
     "\tvar greeter: deps::Dependency = d.path(\"greeter\", \"../greeter "
     "dir\\\";touch pwned;echo \\\" '$(touch pwned2)' "
@@ -186,14 +186,14 @@ static const char *APP_DEPS =
 
 static const char *GREETER_DEPS =
     "import \"std/deps\" as deps\n"
-    "pub function manifest(d: deps::Deps) -> deps::Manifest:\n"
+    "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
     "\td.package(\"greeter\", version: \"0.2.0\")\n"
     "\treturn d.manifest([])\n"
     "end\n";
 
 static const char *BUILD_FILE =
     "import \"std/build\" as build\n"
-    "pub function targets(b: build::Builder) -> build::Graph:\n"
+    "public function targets(b: build::Builder) -> build::Graph:\n"
     "\tvar app: build::Target = b.freya_binary(\"app\", "
     "entry: \"src/main.frey\")\n"
     "\treturn b.graph([app])\n"
@@ -231,7 +231,7 @@ void test_regression_088_pkg_hostile_paths(void) {
     join(path, sizeof path, HOSTILE_DIR, "src");
     TEST_ASSERT_TRUE(make_dir(path));
     join(nested, sizeof nested, path, "greeter.frey");
-    TEST_ASSERT_TRUE(write_text(nested, "pub function greet() "
+    TEST_ASSERT_TRUE(write_text(nested, "public function greet() "
                                         "-> string:\n"
                                         "\treturn \"hi\"\nend\n"));
     join(path, sizeof path, HOSTILE_DIR, "sub dir");
@@ -287,7 +287,7 @@ void test_regression_088_pkg_hostile_paths(void) {
     /* The vendored tree is the dependency tree: nested and
        hidden files, the empty directory, no stale file. */
     TEST_ASSERT_TRUE(read_equals("vendor/greeter/src/greeter.frey",
-                                 "pub function greet() -> "
+                                 "public function greet() -> "
                                  "string:\n\treturn \"hi\"\nend\n"));
     TEST_ASSERT_TRUE(read_equals(
         "vendor/greeter/sub dir/$(touch pwned2).txt", "nested\n"));
@@ -330,7 +330,7 @@ void test_regression_088_pkg_hostile_paths(void) {
     TEST_ASSERT_EQUAL_INT(0, status);
     TEST_ASSERT_TRUE(read_equals("../outside/keep.txt", "keep\n"));
     TEST_ASSERT_TRUE(read_equals("vendor/greeter/src/greeter.frey",
-                                 "pub function greet() -> "
+                                 "public function greet() -> "
                                  "string:\n\treturn \"hi\"\nend\n"));
     TEST_ASSERT_FALSE(path_exists("pwned"));
 #endif

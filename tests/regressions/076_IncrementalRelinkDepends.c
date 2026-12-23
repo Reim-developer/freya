@@ -80,10 +80,10 @@ static size_t count_occurrences(const char *text,
 
 void test_regression_076_incremental_relink_depends(void) {
     const char *source =
-        "function square(x: int) -> int:\n"
+        "private function square(x: int) -> int:\n"
         "\treturn x * x\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(square(9))\n"
         "end\n";
     FreyaCppProject cmake =

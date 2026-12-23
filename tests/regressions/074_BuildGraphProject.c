@@ -16,7 +16,7 @@
    both renderers describe the same targets from one graph,
    the project form splits modules into their own units
    with the reactor definitions in the runtime library unit
-   only, a library project roots at its pub functions with
+   only, a library project roots at its public functions with
    no main unit, and the native backend generates sources
    with no build file to render. */
 
@@ -78,7 +78,7 @@ static FreyaCppProject generate_project(const char *source,
 void test_regression_074_build_graph_project(void) {
     const char *source =
         "import \"std/crypto\" as crypto\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(crypto::sha256(\"abc\"))\n"
         "end\n";
     FreyaCppProject cmake =
@@ -215,14 +215,14 @@ void test_regression_074_build_graph_project(void) {
         freya_cpp_project_free(&native);
     }
     /* A library project: one static archive target, no
-       main unit, pub roots present and private uncalled
+       main unit, public roots present and private uncalled
        code absent. */
     {
         FreyaCppProject library = generate_project_kind(
-            "pub function answer() -> int:\n"
+            "public function answer() -> int:\n"
             "\treturn 42\n"
             "end\n"
-            "function unused() -> int:\n"
+            "private function unused() -> int:\n"
             "\treturn 7\n"
             "end\n",
             FREYA_BUILD_BACKEND_CMAKE,

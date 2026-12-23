@@ -29,7 +29,7 @@ and the rest) are in [Core methods](core-methods.md#strings).
 ```freya run
 import "std/strings" as strings
 
-function main() -> void:
+private function main() -> void:
     print(strings::pad_left("42", 5, "0"))
     print(strings::pad_right("42", 5, "."))
     print(strings::center("hi", 6, "-"))

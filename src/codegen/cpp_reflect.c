@@ -214,7 +214,7 @@ void cpp_emit_json_converters(Codegen *gen) {
                   "int depth, frt::Span span) {",
              index);
     cpp_block_begin(gen, "if (depth > 128) {");
-    cpp_expr_stmt(gen, "frt::fail(span, \"JSON value is nested deeper than 128 (or cyclic) and cannot be stringified\")");
+    cpp_expr_stmt(gen, "frt::fail(span, \"E1005\", \"JSON value is nested deeper than 128 (or cyclic) and cannot be stringified\")");
     cpp_block_end(gen);
     cpp_line(gen, "switch (value.tag) {");
     cpp_line(gen, "case 0: return frt::Json{};");
@@ -248,6 +248,71 @@ static char *json_string_literal(Codegen *gen, const char *text) {
     if (text == NULL) return freya_arena_strdup(gen->arena, "frt::Json{}");
     return cpp_format(gen, "frt::Json::make_string(%s)",
                       cpp_escape_string(gen, text, strlen(text)));
+}
+
+
+/* Emits `target.put("annotations", ...)` for one registry
+   entry, matching the VM type_info JSON shape exactly. */
+static void emit_annotations(Codegen *gen, const char *target,
+                             const FreyaReflectAnnotation *annotations,
+                             size_t count) {
+    size_t i;
+    cpp_block_begin(gen, "{");
+    cpp_expr_stmt(gen, "frt::Json list");
+    cpp_assign(gen, "list.kind", "frt::Json::Kind::Array");
+    for (i = 0; i < count; i++) {
+        size_t a;
+        cpp_block_begin(gen, "{");
+        cpp_expr_stmt(gen, "frt::Json entry");
+        cpp_assign(gen, "entry.kind", "frt::Json::Kind::Object");
+        cpp_expr_stmtf(gen, "entry.put(\"name\", %s)",
+                       json_string_literal(gen, annotations[i].name));
+        cpp_block_begin(gen, "{");
+        cpp_expr_stmt(gen, "frt::Json arguments");
+        cpp_assign(gen, "arguments.kind",
+                   "frt::Json::Kind::Object");
+        for (a = 0; a < annotations[i].arg_count; a++) {
+            const FreyaReflectAnnotationArg *arg =
+                &annotations[i].args[a];
+            char *value;
+            switch ((FreyaAnnotationConstKind)arg->kind) {
+            case FREYA_ANNOTATION_CONST_STRING:
+            case FREYA_ANNOTATION_CONST_NAME:
+                value = json_string_literal(
+                    gen, arg->text == NULL ? "" : arg->text);
+                break;
+            case FREYA_ANNOTATION_CONST_INT:
+                value = cpp_format(
+                    gen, "frt::Json::make_number(%lld.0)",
+                    (long long)arg->int_value);
+                break;
+            case FREYA_ANNOTATION_CONST_FLOAT:
+                value = cpp_format(
+                    gen, "frt::Json::make_number(%.17g)",
+                    arg->float_value);
+                break;
+            case FREYA_ANNOTATION_CONST_BOOL:
+                value = cpp_format(
+                    gen, "frt::Json::make_bool(%s)",
+                    arg->bool_value ? "true" : "false");
+                break;
+            default:
+                value = freya_arena_strdup(gen->arena, "frt::Json{}");
+                break;
+            }
+            cpp_expr_stmtf(gen, "arguments.put(\"%s\", %s)",
+                           arg->name, value);
+        }
+        cpp_expr_stmt(gen,
+                      "entry.put(\"arguments\", "
+                      "std::move(arguments))");
+        cpp_block_end(gen);
+        cpp_expr_stmt(gen, "list.items.push_back(std::move(entry))");
+        cpp_block_end(gen);
+    }
+    cpp_expr_stmtf(gen, "%s.put(\"annotations\", std::move(list))",
+                   target);
+    cpp_block_end(gen);
 }
 
 void cpp_emit_reflect_registry(Codegen *gen) {
@@ -301,7 +366,7 @@ void cpp_emit_reflect_registry(Codegen *gen) {
         cpp_assign(gen, "out.kind", "frt::Json::Kind::Object");
         cpp_expr_stmtf(gen, "out.put(\"name\", %s)", json_string_literal(gen, type->name));
         cpp_expr_stmtf(gen, "out.put(\"kind\", %s)", json_string_literal(gen, type->kind));
-        cpp_expr_stmtf(gen, "out.put(\"is_pub\", frt::Json::make_bool(%s))", type->is_pub ? "true" : "false");
+        cpp_expr_stmtf(gen, "out.put(\"is_public\", frt::Json::make_bool(%s))", type->is_pub ? "true" : "false");
         cpp_block_begin(gen, "{");
         cpp_expr_stmt(gen, "frt::Json list");
         cpp_assign(gen, "list.kind", "frt::Json::Kind::Array");
@@ -321,7 +386,9 @@ void cpp_emit_reflect_registry(Codegen *gen) {
             cpp_expr_stmtf(gen, "entry.put(\"name\", %s)", json_string_literal(gen, type->fields[j].name));
             cpp_expr_stmtf(gen, "entry.put(\"type_name\", %s)", json_string_literal(
                          gen, type->fields[j].type_name));
-            cpp_expr_stmtf(gen, "entry.put(\"is_pub\", frt::Json::make_bool(%s))", type->fields[j].is_pub ? "true" : "false");
+            cpp_expr_stmtf(gen, "entry.put(\"is_public\", frt::Json::make_bool(%s))", type->fields[j].is_pub ? "true" : "false");
+            emit_annotations(gen, "entry", type->fields[j].annotations,
+                             type->fields[j].annotation_count);
             cpp_expr_stmt(gen, "list.items.push_back(std::move(entry))");
             cpp_block_end(gen);
         }
@@ -351,13 +418,15 @@ void cpp_emit_reflect_registry(Codegen *gen) {
             cpp_block_end(gen);
             cpp_expr_stmtf(gen, "entry.put(\"return_type_name\", %s)", json_string_literal(
                          gen, method->return_type_name));
-            cpp_expr_stmtf(gen, "entry.put(\"is_pub\", frt::Json::make_bool(%s))", method->is_pub ? "true" : "false");
+            cpp_expr_stmtf(gen, "entry.put(\"is_public\", frt::Json::make_bool(%s))", method->is_pub ? "true" : "false");
             cpp_expr_stmtf(gen, "entry.put(\"is_static\", frt::Json::make_bool(%s))", method->is_static ? "true" : "false");
             cpp_expr_stmtf(gen, "entry.put(\"is_property\", frt::Json::make_bool(%s))", method->is_property ? "true" : "false");
             cpp_expr_stmtf(gen, "entry.put(\"is_property_setter\", frt::Json::make_bool(%s))", method->is_property_setter ? "true" : "false");
             cpp_expr_stmtf(gen, "entry.put(\"is_constructor\", frt::Json::make_bool(%s))", method->is_constructor ? "true" : "false");
             cpp_expr_stmtf(gen, "entry.put(\"mutable_self\", frt::Json::make_bool(%s))", method->mutable_self ? "true" : "false");
             cpp_expr_stmtf(gen, "entry.put(\"has_default\", frt::Json::make_bool(%s))", method->has_default ? "true" : "false");
+            emit_annotations(gen, "entry", method->annotations,
+                             method->annotation_count);
             cpp_expr_stmt(gen, "list.items.push_back(std::move(entry))");
             cpp_block_end(gen);
         }
@@ -374,6 +443,9 @@ void cpp_emit_reflect_registry(Codegen *gen) {
                                          type->variants[j].name));
             cpp_expr_stmtf(gen, "entry.put(\"payload_type_name\", %s)", json_string_literal(
                          gen, type->variants[j].payload_type_name));
+            emit_annotations(gen, "entry",
+                             type->variants[j].annotations,
+                             type->variants[j].annotation_count);
             cpp_expr_stmt(gen, "list.items.push_back(std::move(entry))");
             cpp_block_end(gen);
         }
@@ -397,6 +469,8 @@ void cpp_emit_reflect_registry(Codegen *gen) {
         }
         cpp_expr_stmt(gen, "out.put(\"implemented_traits\", std::move(list))");
         cpp_block_end(gen);
+        emit_annotations(gen, "out", type->annotations,
+                         type->annotation_count);
         cpp_break_stmt(gen);
         cpp_block_end(gen);
     }

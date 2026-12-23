@@ -7,40 +7,40 @@
    carry a code, caret label, and help line. */
 void test_regression_091_rust_quality_diagnostics(void) {
     RunResult result = run_source(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar x: int = \"three\"\n"
         "\tprint(x)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0002]"));
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0401]"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "expected int"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "found string"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "= help:"));
 
     result = run_source(
-        "enum Shape:\n"
+        "private enum Shape:\n"
         "\tCircle(float)\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar s: Shape = new Shape(1.0)\n"
         "\tprint(s)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0009]"));
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0801]"));
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics, "is an enum and has no constructor"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
                                 "construct a variant instead"));
 
     result = run_source(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(1 / 0)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0011]"));
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E1001]"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
                                 "division by zero"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
-                                "runtime error"));
+                                "arithmetic error"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "= help:"));
 }

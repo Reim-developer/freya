@@ -13,12 +13,12 @@ value.
 | `is_ok()` / `is_err()` | `bool` | Whether a `Result` holds a value. |
 | `unwrap_or(default)` | `T` | The value, or the default. |
 | `expect(message)` | `T` | The value, or a runtime error carrying the message on `None` or `Err`. |
-| `map(fn(T) -> U)` | `Option<U>` / `Result<U, E>` | Transform the value when present. |
-| `and_then(fn(T) -> Option<U>)` | `Option<U>` | Chain a fallible step. |
-| `and_then(fn(T) -> Result<U, E>)` | `Result<U, E>` | Chain a fallible step. |
+| `map(Function(T) -> U)` | `Option<U>` / `Result<U, E>` | Transform the value when present. |
+| `and_then(Function(T) -> Option<U>)` | `Option<U>` | Chain a fallible step. |
+| `and_then(Function(T) -> Result<U, E>)` | `Result<U, E>` | Chain a fallible step. |
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     var parsed: Result<int, string> = "42".parse_int()
     print(parsed.map(anonymous function (n: int) -> int => n + 1).unwrap_or(0))
     print(parsed.and_then(anonymous function (n: int) -> Result<int, string> =>
@@ -47,7 +47,7 @@ Further combinators are in [std/option](option.md) and
 | `remove(index) -> Option<T>` | Remove and return the element; `None` out of range. |
 | `contains(value) -> bool` | Membership for scalar elements. |
 | `sort()` | Stable sort for `int`, `float`, or `string` elements. Returns the receiver array for chaining. |
-| `sort(fn(T, T) -> int)` | Stable sort with a comparator returning negative, zero, or positive. |
+| `sort(Function(T, T) -> int)` | Stable sort with a comparator returning negative, zero, or positive. |
 | `reverse()` | Reverse in write-back form. Returns the receiver array for chaining. |
 | `join(separator) -> string` | Join a `string[]` with a separator. |
 
@@ -59,7 +59,7 @@ the receiver is provably unaliased). Sorting is stable: equal elements keep thei
 original order.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     mutable var words: string[] = ["pear", "apple", "fig"]
     print(words.sort().join(", "))
     words.push("kiwi")
@@ -104,7 +104,7 @@ are `Err` values (`"invalid int"` / `"invalid float"`), never
 runtime errors.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     print("a,b,c".split(",")[1])
     print("  freya  ".trim().upper())
     print("hello".replace("l", "L"))
@@ -154,7 +154,7 @@ deterministic with a fixed seed, so iteration order never depends
 on hash values; hash-flooding resistance is not claimed.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     var scores: Map<string, int> = Map<string, int> { "b": 2, "a": 1 }
     print(scores.insert("b", 20).unwrap_or(0))
     print(scores["b"])
@@ -190,8 +190,8 @@ types; there are no explicit type arguments on adapters.
 
 | Method | Result | Meaning |
 | --- | --- | --- |
-| `map(fn(T) -> U)` | `Iterator<U>` | Apply the function per element. |
-| `filter(fn(T) -> bool)` | `Iterator<T>` | Keep elements passing the predicate. |
+| `map(Function(T) -> U)` | `Iterator<U>` | Apply the function per element. |
+| `filter(Function(T) -> bool)` | `Iterator<T>` | Keep elements passing the predicate. |
 | `take(int)` | `Iterator<T>` | At most that many elements; a negative count yields none. |
 | `skip(int)` | `Iterator<T>` | Drop that many elements; a negative count drops none. |
 | `enumerate()` | `Iterator<Pair<int, T>>` | Pair each element with its index from 0. |
@@ -199,11 +199,11 @@ types; there are no explicit type arguments on adapters.
 | `collect()` | `T[]` | Consume into a new array. |
 | `count()` | `int` | Consume and count. |
 | `sum()` | `int` or `float` | Consume and add; element type must be numeric. |
-| `any(fn(T) -> bool)` | `bool` | Short-circuits on the first true. |
-| `all(fn(T) -> bool)` | `bool` | Short-circuits on the first false. |
-| `find(fn(T) -> bool)` | `Option<T>` | First matching element, short-circuiting. |
-| `for_each(fn(T) -> void)` | `void` | Call per element. |
-| `fold(init, fn(A, T) -> A)` | `A` | Left fold with an explicit initial value; `reduce` is an alias with the same signature. |
+| `any(Function(T) -> bool)` | `bool` | Short-circuits on the first true. |
+| `all(Function(T) -> bool)` | `bool` | Short-circuits on the first false. |
+| `find(Function(T) -> bool)` | `Option<T>` | First matching element, short-circuiting. |
+| `for_each(Function(T) -> void)` | `void` | Call per element. |
+| `fold(init, Function(A, T) -> A)` | `A` | Left fold with an explicit initial value; `reduce` is an alias with the same signature. |
 
 Laziness is observable: the `map` function is not called until
 consumption, and `take` on an infinite user iterator terminates. An
@@ -216,7 +216,7 @@ adapter does not write back to the original variable, unlike direct
 `for` over a named iterator.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     print([1, 2, 3, 4].filter(anonymous function (x: int) -> bool => x % 2 == 0).collect()[1])
     print((0..10).skip(8).count())
     print([5, 6, 7].find(anonymous function (x: int) -> bool => x > 5).unwrap_or(0))
@@ -238,7 +238,7 @@ and `wrapping_mul(other)` methods reducing modulo 2^width, the
 explicit alternative to checked arithmetic.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     var biggest: u64 = 18446744073709551615u64
     print(biggest.wrapping_add(1u64))
     print("42".parse_u32().unwrap_or(0u32))

@@ -33,7 +33,7 @@ char *freya_declared_copy_range(const char *text, size_t length) {
 }
 
 void freya_declared_oom(void) {
-    fputs("freya: out of memory\n", stderr);
+    fputs("freya: error[E1008]: out of memory\n", stderr);
     exit(2);
 }
 
@@ -170,14 +170,15 @@ FreyaDeclaredTarget *freya_declared_graph_add_target(
 }
 
 void freya_declared_diag(FreyaArena *arena, FreyaDiagList *diags,
-                 const char *file, const char *format, ...) {
+                         const char *file, FreyaDiagCode code,
+                         const char *format, ...) {
     char buffer[1024];
     va_list args;
     va_start(args, format);
     vsnprintf(buffer, sizeof buffer, format, args);
     va_end(args);
     diags->current_file = file;
-    freya_diag_add(arena, diags, freya_span_make(0, 0, 1, 1),
+    freya_diag_add(arena, diags, freya_span_make(0, 0, 1, 1), code,
                    "%s", buffer);
     diags->current_file = NULL;
 }
@@ -198,12 +199,13 @@ char *freya_declared_validate_path(FreyaArena *arena,
     size_t i;
     memset(&parts, 0, sizeof parts);
     if (path[0] == '\0') {
-        freya_declared_diag(arena, diags, file, "%s declares an empty path",
+        freya_declared_diag(arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
+                            "%s declares an empty path",
              what);
         return NULL;
     }
     if (strpbrk(path, "*?[") != NULL) {
-        freya_declared_diag(arena, diags, file,
+        freya_declared_diag(arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
              "%s path '%s' contains a glob character; "
              "build files declare every input explicitly, "
              "there is no glob",
@@ -212,7 +214,7 @@ char *freya_declared_validate_path(FreyaArena *arena,
     }
     if (path[0] == '/' || path[0] == '\\' ||
         (isalpha((unsigned char)path[0]) && path[1] == ':')) {
-        freya_declared_diag(arena, diags, file,
+        freya_declared_diag(arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
              "%s path '%s' is absolute; declared paths are "
              "relative to the project root",
              what, path);
@@ -231,7 +233,7 @@ char *freya_declared_validate_path(FreyaArena *arena,
         } else if (part_length == 2 && cursor[0] == '.' &&
                    cursor[1] == '.') {
             if (parts.count == 0) {
-                freya_declared_diag(arena, diags, file,
+                freya_declared_diag(arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
                      "%s path '%s' escapes the project root; "
                      "declared paths stay inside it",
                      what, path);
@@ -249,7 +251,7 @@ char *freya_declared_validate_path(FreyaArena *arena,
         cursor = slash + 1;
     }
     if (parts.count == 0) {
-        freya_declared_diag(arena, diags, file,
+        freya_declared_diag(arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
              "%s path '%s' names the project root itself",
              what, path);
         freya_declared_list_free(&parts);
@@ -297,7 +299,7 @@ char *freya_declared_normalize_dep(FreyaArena *arena,
         if (strchr(colon + 1, ':') != NULL ||
             colon[1] == '\0') {
             freya_declared_diag(arena, diags, file,
-                 "target '%s' dependency '%s' is not a "
+                 FREYA_DIAG_BUILD_GRAPH, "target '%s' dependency '%s' is not a "
                  "target label; write \":name\" or \"name\"",
                  target_name, label);
             return NULL;
@@ -305,7 +307,7 @@ char *freya_declared_normalize_dep(FreyaArena *arena,
         name = colon + 1;
     }
     if (!freya_declared_valid_name(name)) {
-        freya_declared_diag(arena, diags, file,
+        freya_declared_diag(arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
              "target '%s' dependency '%s' does not name a "
              "declared target",
              target_name, label);
@@ -326,7 +328,7 @@ int freya_declared_validate_target(FreyaArena *arena,
              target->name == NULL ? "?" : target->name);
     if (target->name == NULL ||
         !freya_declared_valid_name(target->name)) {
-        freya_declared_diag(arena, diags, file,
+        freya_declared_diag(arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
              "build target name '%s' is invalid; names start "
              "with a letter or underscore and carry letters, "
              "digits, underscores, and hyphens",
@@ -336,14 +338,14 @@ int freya_declared_validate_target(FreyaArena *arena,
     if (target->kind == FREYA_DECLARED_CUSTOM) {
         if (target->argv.count == 0) {
             freya_declared_diag(arena, diags, file,
-                 "custom action '%s' declares no argv; a "
+                 FREYA_DIAG_BUILD_GRAPH, "custom action '%s' declares no argv; a "
                  "custom action is an explicit argv, never "
                  "a shell command",
                  target->name);
             ok = 0;
         }
         if (target->outputs.count == 0) {
-            freya_declared_diag(arena, diags, file,
+            freya_declared_diag(arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
                  "custom action '%s' declares no outputs",
                  target->name);
             ok = 0;
@@ -379,7 +381,7 @@ int freya_declared_validate_target(FreyaArena *arena,
                 }
                 if (!valid) {
                     freya_declared_diag(
-                        arena, diags, file,
+                        arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
                         "custom action '%s' argv placeholder "
                         "'@%s@' is unknown or out of range; "
                         "placeholders are @root@, @out@, "
@@ -394,7 +396,7 @@ int freya_declared_validate_target(FreyaArena *arena,
             const char *entry = target->env.items[i];
             const char *equals = strchr(entry, '=');
             if (equals == NULL || equals == entry) {
-                freya_declared_diag(arena, diags, file,
+                freya_declared_diag(arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
                      "custom action '%s' environment entry "
                      "'%s' is not NAME=value",
                      target->name, entry);
@@ -405,7 +407,7 @@ int freya_declared_validate_target(FreyaArena *arena,
         char *entry;
         size_t length;
         if (target->entry == NULL || target->entry[0] == '\0') {
-            freya_declared_diag(arena, diags, file,
+            freya_declared_diag(arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
                  "target '%s' declares no entry module",
                  target->name);
             return 0;
@@ -419,14 +421,14 @@ int freya_declared_validate_target(FreyaArena *arena,
         if (length <= 5 ||
             strcmp(entry + length - 5, ".frey") != 0) {
             freya_declared_diag(arena, diags, file,
-                 "target '%s' entry '%s' is not a .frey "
+                 FREYA_DIAG_BUILD_GRAPH, "target '%s' entry '%s' is not a .frey "
                  "module",
                  target->name, entry);
             ok = 0;
         }
         if (target->argv.count > 0 ||
             target->outputs.count > 0) {
-            freya_declared_diag(arena, diags, file,
+            freya_declared_diag(arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
                  "target '%s' is a Freya target and may not "
                  "declare argv or outputs; use "
                  "custom_action for a command",
@@ -493,11 +495,11 @@ int freya_declared_validate_modules(FreyaArena *arena,
         const char *module_file;
         size_t j;
         if (tab1 == NULL || tab2 == NULL ||
-            (strncmp(entry, "pub\t", 4) != 0 &&
+            (strncmp(entry, "public\t", 7) != 0 &&
              strncmp(entry, "mod\t", 4) != 0)) {
-            freya_declared_diag(arena, diags, file,
+            freya_declared_diag(arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
                  "module tree entry '%s' is malformed; declare "
-                 "modules with b.crate, b.pub_module, and "
+                 "modules with b.crate, b.public_module, and "
                  "b.module",
                  entry);
             ok = 0;
@@ -516,7 +518,7 @@ int freya_declared_validate_modules(FreyaArena *arena,
                 (size_t)(other_tab2 - other_tab - 1) ==
                     strlen(path) &&
                 strncmp(other_tab + 1, path, strlen(path)) == 0) {
-                freya_declared_diag(arena, diags, file,
+                freya_declared_diag(arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
                      "module '%s' is declared twice in the "
                      "tree",
                      path);
@@ -535,13 +537,14 @@ int freya_declared_validate_modules(FreyaArena *arena,
                 if (!freya_declared_valid_name(path) ||
                     strchr(path, '-') != NULL) {
                     freya_declared_diag(arena, diags, file,
-                         "crate name '%s' is invalid; a crate "
+                         FREYA_DIAG_BUILD_CONFIG, "crate name '%s' is invalid; a crate "
                          "name is an identifier",
                          path);
                     ok = 0;
                 }
                 if (strcmp(path, "std") == 0) {
                     freya_declared_diag(arena, diags, file,
+                        FREYA_DIAG_BUILD_CONFIG,
                          "crate name 'std' is reserved for the "
                          "standard library");
                     ok = 0;
@@ -567,6 +570,7 @@ int freya_declared_validate_modules(FreyaArena *arena,
                 }
                 if (!parent_found) {
                     freya_declared_diag(arena, diags, file,
+                        FREYA_DIAG_BUILD_CONFIG,
                          "module '%s' declares no parent; "
                          "declare '%s' in the tree first",
                          path, parent);
@@ -650,6 +654,7 @@ int freya_declared_check_cycles(FreyaArena *arena, FreyaDiagList *diags,
                     snprintf(path + used, sizeof path - used,
                              " -> %s", dep->name);
                     freya_declared_diag(arena, diags, file,
+                        FREYA_DIAG_BUILD_CONFIG,
                          "build target dependency cycle: %s",
                          path);
                     ok = 0;
@@ -712,7 +717,7 @@ int freya_declared_graph_retain(FreyaArena *arena,
         for (i = 0; i < count; i++) found |= keep[i];
         if (!found) {
             freya_declared_diag(
-                arena, diags, graph->build_file,
+                arena, diags, graph->build_file, FREYA_DIAG_BUILD_CONFIG,
                 "build target '%s' is not declared in %s",
                 selected, graph->build_file);
             free(keep);

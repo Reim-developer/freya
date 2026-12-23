@@ -82,7 +82,7 @@ static int host_type_supported(Codegen *gen, FreyaIrType *type,
                 break;
             }
         }
-        cpp_error(gen, span,
+        cpp_error(gen, span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                   "C++ code generation does not support the "
                   "host function type '%s': %s, so it cannot "
                   "cross the embedding boundary as a value "
@@ -135,7 +135,7 @@ void cpp_demand_host(Codegen *gen, FreyaIrType *type,
         int index = cpp_find_enum_type(gen, type);
         FreyaIrEnumDecl *decl;
         if (index < 0) {
-            cpp_error(gen, span,
+            cpp_error(gen, span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                       "C++ code generation cannot find the "
                       "host enum type '%s'",
                       type->struct_name);
@@ -158,7 +158,7 @@ void cpp_demand_host(Codegen *gen, FreyaIrType *type,
         FreyaIrStructDecl *decl;
         if (index < 0) {
             host_type_supported(gen, type, span);
-            cpp_error(gen, span,
+            cpp_error(gen, span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                       "C++ code generation cannot find the "
                       "host struct type '%s'",
                       type->struct_name);
@@ -591,7 +591,7 @@ static void emit_from_tree(Codegen *gen, FreyaIrType *type) {
             cpp_block_end(gen);
             cpp_block_end(gen);
             cpp_block_begin(gen, "if (%s == tree.count) {", at);
-            cpp_expr_stmt(gen, "frt::fail(span, \"embed struct is missing a field\")");
+            cpp_expr_stmt(gen, "frt::fail(span, \"E1006\", \"embed struct is missing a field\")");
             cpp_block_end(gen);
             cpp_block_end(gen);
             cpp_assign(gen, cpp_format(gen, "out.f_%s", field->name),
@@ -776,7 +776,7 @@ void cpp_emit_host_wrapper(Codegen *gen, int index) {
     cpp_decl(gen, "frt::HostSlot&", "slot",
              cpp_format(gen, "frt::host_slots()[%zu]", slot));
     cpp_block_begin(gen, "if (slot.callback == nullptr) {");
-    cpp_expr_stmt(gen, "frt::fail(span, \"host function is not registered\")");
+    cpp_expr_stmt(gen, "frt::fail(span, \"E1006\", \"host function is not registered\")");
     cpp_block_end(gen);
     if (function->params.count > 0) {
         cpp_line(gen, "FreyaCppHostValue args[%zu]{};",
@@ -806,7 +806,7 @@ void cpp_emit_host_wrapper(Codegen *gen, int index) {
                           function->params.count));
     cpp_block_end(gen);
     cpp_block_begin(gen, "if (status != 0) {");
-    cpp_expr_stmt(gen, "frt::fail(span, error[0] != '\\0' ? error : \"host function failed\")");
+    cpp_expr_stmt(gen, "frt::fail(span, \"E1006\", error[0] != '\\0' ? error : \"host function failed\")");
     cpp_block_end(gen);
     if (function->return_type->kind == FREYA_TYPE_VOID) {
         cpp_expr_stmt(

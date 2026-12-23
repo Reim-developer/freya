@@ -42,7 +42,7 @@
 static void set_error(char *error, size_t capacity,
                       const char *message) {
     if (error == NULL || capacity == 0) return;
-    snprintf(error, capacity, "%s", message);
+    snprintf(error, capacity, "error[E1104]: %s", message);
 }
 
 static int valid_auth_env_name(const char *name) {

@@ -8,7 +8,7 @@ import core as core
 import core::net::http as http
 import std::strings as strings
 
-function main() -> void:
+private function main() -> void:
 	print(core::ANSWER + http::status())
 	print(strings::capitalize("freya"))
 end

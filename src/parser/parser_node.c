@@ -204,6 +204,7 @@ void freya_parser_init_function(FreyaFunction *function,
     freya_vec_init(&function->declared_captures,
                    sizeof(FreyaCaptureDecl));
     freya_vec_init(&function->body, sizeof(FreyaStmt *));
+    freya_vec_init(&function->annotations, sizeof(FreyaAnnotation));
 }
 
 FreyaFunction *freya_parser_new_function(Parser *parser,
@@ -436,4 +437,85 @@ const char *freya_parser_elem_type_name(FreyaTypeKind kind) {
     return named_type_name(ELEM_TYPES,
                            sizeof ELEM_TYPES / sizeof ELEM_TYPES[0],
                            kind);
+}
+
+/* Annotation lookup helpers, shared by the checker, the
+   compiler reflection snapshot, and the C++ codegen. */
+const FreyaAnnotation *freya_annotation_find(
+    const FreyaVec *annotations, const char *name) {
+    size_t i;
+    if (annotations == NULL || name == NULL) {
+        return NULL;
+    }
+    for (i = 0; i < annotations->count; i++) {
+        const FreyaAnnotation *annotation =
+            (const FreyaAnnotation *)freya_vec_get(annotations, i);
+        if ((annotation->name != NULL &&
+             strcmp(annotation->name, name) == 0) ||
+            (annotation->resolved_name != NULL &&
+             strcmp(annotation->resolved_name, name) == 0)) {
+            return annotation;
+        }
+    }
+    return NULL;
+}
+
+const FreyaAnnotationArg *freya_annotation_arg(
+    const FreyaAnnotation *annotation, const char *name) {
+    size_t i;
+    if (annotation == NULL) {
+        return NULL;
+    }
+    for (i = 0; i < annotation->args.count; i++) {
+        const FreyaAnnotationArg *arg =
+            (const FreyaAnnotationArg *)freya_vec_get(
+                &annotation->args, i);
+        if (arg->name != NULL && strcmp(arg->name, name) == 0) {
+            return arg;
+        }
+    }
+    return NULL;
+}
+
+int freya_annotation_inline_hint(const FreyaVec *annotations) {
+    if (freya_annotation_find(annotations, "inline") != NULL) {
+        return 1;
+    }
+    if (freya_annotation_find(annotations, "noinline") != NULL) {
+        return -1;
+    }
+    return 0;
+}
+
+const char *freya_annotation_string_arg(
+    const FreyaAnnotation *annotation, const char *name,
+    size_t positional) {
+    const FreyaAnnotationArg *arg =
+        freya_annotation_arg(annotation, name);
+    size_t seen = 0;
+    size_t i;
+    if (arg != NULL) {
+        return arg->kind == FREYA_ANNOTATION_CONST_STRING
+                   ? arg->text
+                   : NULL;
+    }
+    if (annotation == NULL) {
+        return NULL;
+    }
+    for (i = 0; i < annotation->args.count; i++) {
+        const FreyaAnnotationArg *candidate =
+            (const FreyaAnnotationArg *)freya_vec_get(
+                &annotation->args, i);
+        if (candidate->name != NULL) {
+            continue;
+        }
+        if (seen == positional) {
+            return candidate->kind ==
+                           FREYA_ANNOTATION_CONST_STRING
+                       ? candidate->text
+                       : NULL;
+        }
+        seen++;
+    }
+    return NULL;
 }

@@ -56,6 +56,7 @@ int semanticTypeFor(SymbolKind kind) {
     case SymbolKind::Macro: return 11;
     case SymbolKind::Method: return 12;
     case SymbolKind::Constant: return 8;
+    case SymbolKind::Annotation: return 19; /* macro */
     }
     return 8;
 }
@@ -158,7 +159,7 @@ JsonBuilder::Value Features::semanticTokens(
                 continue;
             }
             if (token.text == "static" || token.text == "property" ||
-                token.text == "init" || token.text == "self" ||
+                token.text == "constructor" || token.text == "self" ||
                 token.text == "set" || token.text == "test" ||
                 token.text == "setup" || token.text == "teardown") {
                 type = 13;
@@ -373,6 +374,30 @@ JsonBuilder::Value Features::codeActions(
             continue;
         }
         /* Removed-syntax and mutability quickfixes. */
+        if (diagnostic.message.find(
+                "'pub' visibility spelling was removed") !=
+            std::string::npos) {
+            addAction("Change 'pub' to 'public'", "quickfix",
+                      diagnostic.range, "public");
+            continue;
+        }
+        if (diagnostic.message.find(
+                "'init' constructor spelling was removed") !=
+            std::string::npos) {
+            addAction("Change 'init' to 'constructor'",
+                      "quickfix", diagnostic.range,
+                      "constructor");
+            continue;
+        }
+        if (diagnostic.message.find(
+                "must declare 'public' or 'private'") !=
+            std::string::npos) {
+            addAction("Declare 'public'", "quickfix",
+                      {diagnostic.range.offset, 0}, "public ");
+            addAction("Declare 'private'", "quickfix",
+                      {diagnostic.range.offset, 0}, "private ");
+            continue;
+        }
         if (diagnostic.message.find("'let' keyword was removed") !=
             std::string::npos) {
             addAction("Change 'let' to 'var'", "quickfix",

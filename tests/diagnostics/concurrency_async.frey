@@ -1,0 +1,4 @@
+private function main() -> void:
+    var x: int = await 1
+    print(x)
+end

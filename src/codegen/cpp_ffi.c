@@ -2,7 +2,7 @@
 
 /* FFI emission: extern wrappers with lazy symbol loading and
    callback trampoline bridges. A closure argument and a
-   persistent Callback<F> handle both fill an extern fn
+   persistent Callback<F> handle both fill an extern Function
    parameter: the wrapper takes a variant of the two, a closure
    gets a temporary trampoline slot for the call, and a handle
    contributes its own slot pointer so C may keep it. */
@@ -52,7 +52,7 @@ static char *c_type(Codegen *gen, FreyaIrType *type) {
     default: {
         char name[256];
         freya_ir_type_name(type, name, sizeof name);
-        cpp_error(gen, type->span,
+        cpp_error(gen, type->span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                   "C++ code generation does not support the FFI "
                   "type '%s'",
                   name);
@@ -198,7 +198,7 @@ void cpp_emit_callback_bridges(Codegen *gen) {
         cpp_block_begin(gen, "if (owner != std::this_thread::get_id() || !fn) {");
         cpp_block_begin(gen, "if (error != nullptr && !*error) {");
         cpp_assign(gen, "*error",
-                   "std::make_exception_ptr(frt::Error(\"FFI callback invoked on a thread other than its owning VM thread\", call_span))");
+                   "std::make_exception_ptr(frt::Error(\"E1006\", \"FFI callback invoked on a thread other than its owning VM thread\", call_span))");
         cpp_block_end(gen);
         if (fn_type->return_type->kind == FREYA_TYPE_VOID) {
             cpp_return(gen, NULL);
@@ -229,7 +229,7 @@ void cpp_emit_callback_bridges(Codegen *gen) {
         }
         cpp_block_end_with(gen, "};");
         cpp_block_begin(gen, "if (!frt::callback_budget_acquire()) {");
-        cpp_expr_stmt(gen, "frt::fail(span, limit_message)");
+        cpp_expr_stmt(gen, "frt::fail(span, \"E1008\", limit_message)");
         cpp_block_end(gen);
         cpp_expr_stmt(gen, "std::lock_guard<std::mutex> lock(mutex)");
         cpp_block_begin(gen, "for (int slot = 0; slot < 32; slot++) {");
@@ -251,7 +251,7 @@ void cpp_emit_callback_bridges(Codegen *gen) {
         cpp_block_end(gen);
         cpp_block_end(gen);
         cpp_expr_stmt(gen, "frt::callback_budget_release()");
-        cpp_expr_stmt(gen, "frt::fail(span, limit_message)");
+        cpp_expr_stmt(gen, "frt::fail(span, \"E1006\", limit_message)");
         cpp_block_end(gen);
         cpp_block_begin(gen, "static frt::Callback<Fn> make(Fn fn, "
                       "frt::Span span) {");
@@ -367,7 +367,7 @@ void cpp_emit_extern_wrapper(Codegen *gen, int index) {
             cpp_block_begin(gen, "if (std::holds_alternative<frt::Callback<%s>>(a%zu)) {", fn_type, i);
             cpp_expr_stmtf(gen, "auto& handle_%zu = std::get<frt::Callback<%s>>(a%zu)", i, fn_type, i);
             cpp_block_begin(gen, "if (handle_%zu.is_released()) {", i);
-            cpp_expr_stmt(gen, "frt::fail(span, \"FFI: callback handle was released\")");
+            cpp_expr_stmt(gen, "frt::fail(span, \"E1006\", \"FFI: callback handle was released\")");
             cpp_block_end(gen);
             cpp_assignf(gen, cpp_format(gen, "c_a%zu", i),
                         "reinterpret_cast<%s>(handle_%zu.ptr(span))",
@@ -420,9 +420,9 @@ void cpp_emit_extern_wrapper(Codegen *gen, int index) {
     cpp_block_begin(gen, "try {");
     cpp_expr_stmt(gen, "std::rethrow_exception(callback_failure)");
     cpp_block_reopen(gen, "} catch (const frt::Error& error) {");
-    cpp_expr_stmt(gen, "frt::fail(span, error.message)");
+    cpp_expr_stmt(gen, "frt::fail(span, \"E1006\", error.message)");
     cpp_block_reopen(gen, "} catch (...) {");
-    cpp_expr_stmt(gen, "frt::fail(span, \"FFI callback failed\")");
+    cpp_expr_stmt(gen, "frt::fail(span, \"E1006\", \"FFI callback failed\")");
     cpp_block_end(gen);
     cpp_block_end(gen);
     if (function->return_type->kind != FREYA_TYPE_VOID) {

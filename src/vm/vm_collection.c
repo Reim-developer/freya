@@ -410,7 +410,8 @@ FreyaValue freya_vm_collection_index(FreyaVm *vm, FreyaValue base,
     size_t position = collection_find(&base, &index);
     FreyaValue result;
     if (position == (size_t)-1) {
-        freya_vm_runtime_error(vm, span, "map key is not present");
+        freya_vm_runtime_error(vm, span,
+            FREYA_DIAG_RUNTIME_BOUNDS, "map key is not present");
         result = freya_value_void();
     } else {
         result = freya_value_retain(

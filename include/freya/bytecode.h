@@ -224,6 +224,8 @@ typedef struct {
     size_t capture_count;
     FreyaTypeKind *param_kinds; /* arity entries, owned */
     FreyaTypeKind return_kind;
+    int inline_hint; /* @inline 1, @noinline -1, neither 0;
+                        the JIT inliner honors both */
     int is_generator; /* calling creates a generator, body deferred */
     int is_async; /* calling creates a Future, body deferred */
     int is_extern; /* FFI declaration, no chunk body */
@@ -256,10 +258,32 @@ typedef struct {
    rendered "name(param: Type, ...) -> Return"; a property getter
    keeps its property name, a setter is named "$set$<property>".
    declaring_trait is NULL for inherent and class-body methods. */
+/* One runtime-retention custom annotation in the registry.
+   Source-retention and builtin annotations never appear.
+   Arguments are materialized: declared defaults fill any
+   argument the use site omitted. kind is the
+   FreyaAnnotationConstKind of the value. */
+typedef struct {
+    const char *name;
+    int kind;
+    const char *text; /* string bytes or name text */
+    int64_t int_value;
+    double float_value;
+    int bool_value;
+} FreyaReflectAnnotationArg;
+
+typedef struct {
+    const char *name; /* registry name, e.g. "Route", "mod.Route" */
+    FreyaReflectAnnotationArg *args;
+    size_t arg_count;
+} FreyaReflectAnnotation;
+
 typedef struct {
     const char *name;
     const char *type_name;
     int is_pub;
+    FreyaReflectAnnotation *annotations;
+    size_t annotation_count;
 } FreyaReflectField;
 
 typedef struct {
@@ -276,11 +300,15 @@ typedef struct {
     int is_constructor;
     int mutable_self;
     int has_default;
+    FreyaReflectAnnotation *annotations;
+    size_t annotation_count;
 } FreyaReflectMethod;
 
 typedef struct {
     const char *name;
     const char *payload_type_name; /* NULL for a unit variant */
+    FreyaReflectAnnotation *annotations;
+    size_t annotation_count;
 } FreyaReflectVariant;
 
 typedef struct {
@@ -299,6 +327,8 @@ typedef struct {
     size_t supertrait_count;
     const char **implemented_traits;
     size_t implemented_trait_count;
+    FreyaReflectAnnotation *annotations;
+    size_t annotation_count;
 } FreyaReflectType;
 
 /* Type descriptor for reflect.from_json<T>, built by the

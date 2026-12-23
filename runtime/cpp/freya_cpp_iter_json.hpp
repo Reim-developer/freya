@@ -850,7 +850,7 @@ inline bool json_write(std::string& out, const Json& value,
         return true;
     case Json::Kind::Number: {
         if (!std::isfinite(value.number)) {
-            fail(span, "cannot stringify a non-finite JSON number");
+            fail(span, "E1005", "cannot stringify a non-finite JSON number");
         }
         char buffer[64];
         if (value.number == std::floor(value.number) &&
@@ -869,7 +869,7 @@ inline bool json_write(std::string& out, const Json& value,
         return true;
     case Json::Kind::Array: {
         if (depth >= 128) {
-            fail(span, "JSON value is nested deeper than 128 (or "
+            fail(span, "E1005", "JSON value is nested deeper than 128 (or "
                        "cyclic) and cannot be stringified");
         }
         out.push_back('[');
@@ -884,7 +884,7 @@ inline bool json_write(std::string& out, const Json& value,
     }
     case Json::Kind::Object: {
         if (depth >= 128) {
-            fail(span, "JSON value is nested deeper than 128 (or "
+            fail(span, "E1005", "JSON value is nested deeper than 128 (or "
                        "cyclic) and cannot be stringified");
         }
         out.push_back('{');

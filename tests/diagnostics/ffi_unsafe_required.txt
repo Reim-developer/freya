@@ -1,0 +1,6 @@
+exit: 1
+ffi_unsafe_required.frey:3:11: error[E1501]: call to extern function 'labs' is outside an unsafe expression; write unsafe labs(...) at the FFI boundary
+  |
+3 |     print(labs(-1))
+  |           ^^^^ unsafe required
+  = help: write the operation inside an 'unsafe' expression at the FFI boundary

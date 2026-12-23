@@ -14,8 +14,8 @@ void test_regression_056_module_access_colon_colon(void) {
     RunResult result = run_source(
         "import \"std/math\" as math\n"
         "import \"std/collections\" as collections\n"
-        "use math::gcd as greatest\n"
-        "function main() -> void:\n"
+        "private use math::gcd as greatest\n"
+        "private function main() -> void:\n"
         "\tprint(math::gcd(48, 36))\n"
         "\tprint(greatest(48, 36))\n"
         "\tmutable var heap: collections::Heap<int> =\n"
@@ -31,7 +31,7 @@ void test_regression_056_module_access_colon_colon(void) {
 
     result = run_source(
         "import \"std/math\" as math\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(math.gcd(48, 36))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -43,7 +43,7 @@ void test_regression_056_module_access_colon_colon(void) {
         strstr(result.diagnostics, "help: write 'math::gcd'"));
 
     result = run_source(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tstd.exit(3)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -55,7 +55,7 @@ void test_regression_056_module_access_colon_colon(void) {
 
     result = run_source(
         "import \"std/math\" as math\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar value: math.Box<int> = math::Box<int> { value: 1 }\n"
         "\tprint(value.value)\n"
         "end\n");

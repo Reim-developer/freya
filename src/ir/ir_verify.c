@@ -16,7 +16,7 @@ typedef struct {
 
 static void verify_fail(Verify *verify, FreyaSpan span,
                         const char *message) {
-    freya_diag_add(verify->arena, verify->diags, span,
+    freya_diag_add(verify->arena, verify->diags, span, FREYA_DIAG_IR_INVALID,
                    "internal error: invalid IR: %s", message);
     verify->valid = 0;
 }

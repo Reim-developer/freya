@@ -28,10 +28,10 @@ static void expect_error_no_leak(const char *source) {
 
 static void test_self_assignment(void) {
     expect_no_leak(
-        "struct Box:\n"
-        "\titems: string[]\n"
+        "private struct Box:\n"
+        "\tpublic items: string[]\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var s: string = \"fre\" + \"ya\"\n"
         "\ts = s\n"
         "\tmutable var xs: string[] = [s, s]\n"
@@ -50,7 +50,7 @@ static void test_self_assignment(void) {
 
 static void test_aliasing_overwrite(void) {
     expect_no_leak(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var a: string[] = [\"one\", \"two\"]\n"
         "\tmutable var b: string[] = a\n"
         "\ta = b\n"
@@ -66,11 +66,11 @@ static void test_aliasing_overwrite(void) {
 
 static void test_struct_copy_retains_fields(void) {
     expect_no_leak(
-        "struct Bag:\n"
-        "\tname: string\n"
-        "\titems: int[]\n"
+        "private struct Bag:\n"
+        "\tpublic name: string\n"
+        "\tpublic items: int[]\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var a: Bag = Bag { name: \"a\" + \"b\", items: [1, 2] }\n"
         "\tmutable var b: Bag = a\n"
         "\tb.name = \"changed\"\n"
@@ -84,18 +84,18 @@ static void test_struct_copy_retains_fields(void) {
 
 static void test_function_return_and_argument_aliasing(void) {
     expect_no_leak(
-        "function make(n: int) -> string[]:\n"
+        "private function make(n: int) -> string[]:\n"
         "\tmutable var xs: string[] = [\"v\", \"w\"]\n"
         "\tif n > 0:\n"
         "\t\treturn xs\n"
         "\tend\n"
         "\treturn [\"z\"]\n"
         "end\n"
-        "function poke(xs: string[]) -> void:\n"
+        "private function poke(xs: string[]) -> void:\n"
         "\tmutable var ys: string[] = xs\n"
         "\tys[0] = \"poked\"\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var a: string[] = make(1)\n"
         "\tpoke(a)\n"
         "\tprint(a[0])\n"
@@ -106,7 +106,7 @@ static void test_function_return_and_argument_aliasing(void) {
 
 static void test_break_continue_release_locals(void) {
     expect_no_leak(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..100:\n"
         "\t\tvar s: string = \"iter\" + \"ation\"\n"
@@ -126,7 +126,7 @@ static void test_break_continue_release_locals(void) {
 
 static void test_early_return_releases_locals(void) {
     expect_no_leak(
-        "function find(xs: string[], want: string) -> string:\n"
+        "private function find(xs: string[], want: string) -> string:\n"
         "\tfor i: int in 0..len(xs):\n"
         "\t\tvar candidate: string = xs[i] + \"!\"\n"
         "\t\tif xs[i] == want:\n"
@@ -135,7 +135,7 @@ static void test_early_return_releases_locals(void) {
         "\tend\n"
         "\treturn \"none\"\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(find([\"a\", \"b\", \"c\"], \"b\"))\n"
         "\tprint(find([\"a\"], \"z\"))\n"
         "end\n",
@@ -144,20 +144,20 @@ static void test_early_return_releases_locals(void) {
 
 static void test_error_mid_expression_releases_temporaries(void) {
     expect_error_no_leak(
-        "function boom() -> string:\n"
+        "private function boom() -> string:\n"
         "\tvar s: string = \"before\" + \"error\"\n"
         "\tprint(s)\n"
         "\tvar xs: int[] = [1]\n"
         "\tprint(xs[9])\n"
         "\treturn s\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar kept: string = \"kept\"\n"
         "\tvar xs: string[] = [kept, boom(), \"never\"]\n"
         "\tprint(xs[0])\n"
         "end\n");
     expect_error_no_leak(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var xs: string[] = [\"old\"]\n"
         "\txs[9] = \"new\" + \"value\"\n"
         "\tprint(xs[0])\n"
@@ -168,11 +168,11 @@ static void test_reassignment_churn_bounded(void) {
     size_t baseline = freya_runtime_live_objects();
     size_t allocated_before = freya_runtime_total_allocations();
     RunResult result = run_source(
-        "struct Bag:\n"
-        "\tname: string\n"
-        "\titems: string[]\n"
+        "private struct Bag:\n"
+        "\tpublic name: string\n"
+        "\tpublic items: string[]\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var bag: Bag = Bag { name: \"\", items: [] }\n"
         "\tfor i: int in 0..200000:\n"
         "\t\tvar s: string = \"fre\" + \"ya\"\n"
@@ -209,11 +209,11 @@ static void test_value_api_retain_release(void) {
 static void test_self_loop_cycle_collected(void) {
     size_t collected_before = freya_gc_cycle_objects_collected();
     expect_no_leak(
-        "struct Node:\n"
-        "\titems: Node[]\n"
-        "\tvalue: int\n"
+        "private struct Node:\n"
+        "\tpublic items: Node[]\n"
+        "\tpublic value: int\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var nodes: Node[] = [Node { items: [], value: 7 }]\n"
         "\tnodes[0].items = nodes\n"
         "\tprint(nodes[0].items[0].value)\n"
@@ -224,11 +224,11 @@ static void test_self_loop_cycle_collected(void) {
 
 static void test_two_node_and_disjoint_cycles_collected(void) {
     expect_no_leak(
-        "struct Node:\n"
-        "\titems: Node[]\n"
-        "\tvalue: int\n"
+        "private struct Node:\n"
+        "\tpublic items: Node[]\n"
+        "\tpublic value: int\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var a: Node[] = [Node { items: [], value: 1 }]\n"
         "\tmutable var b: Node[] = [Node { items: a, value: 2 }]\n"
         "\ta[0].items = b\n"
@@ -249,11 +249,11 @@ static void test_long_chain_cycle_collected(void) {
        collector worklists are explicit, so chain length is not
        bounded by the C call stack. */
     expect_no_leak(
-        "struct Node:\n"
-        "\titems: Node[]\n"
-        "\tvalue: int\n"
+        "private struct Node:\n"
+        "\tpublic items: Node[]\n"
+        "\tpublic value: int\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var head: Node[] = [Node { items: [], value: 0 }]\n"
         "\tmutable var tail: Node[] = head\n"
         "\tfor i: int in 1..10000:\n"
@@ -269,12 +269,12 @@ static void test_long_chain_cycle_collected(void) {
 
 static void test_cycle_with_hanging_tree_collected(void) {
     expect_no_leak(
-        "struct Node:\n"
-        "\titems: Node[]\n"
-        "\ttags: string[]\n"
-        "\tvalue: int\n"
+        "private struct Node:\n"
+        "\tpublic items: Node[]\n"
+        "\tpublic tags: string[]\n"
+        "\tpublic value: int\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var shared: string = \"shared\" + \"tag\"\n"
         "\tmutable var nodes: Node[] = [Node { items: [],"
         " tags: [shared, \"x\" + \"y\"], value: 3 }]\n"
@@ -292,11 +292,11 @@ static void test_reachable_cycle_survives_collection(void) {
     size_t previous = freya_gc_set_root_threshold(1);
     size_t collections_before = freya_gc_collections();
     expect_no_leak(
-        "struct Node:\n"
-        "\titems: Node[]\n"
-        "\tvalue: int\n"
+        "private struct Node:\n"
+        "\tpublic items: Node[]\n"
+        "\tpublic value: int\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var keep: Node[] = [Node { items: [], value: 1 }]\n"
         "\tkeep[0].items = keep\n"
         "\tmutable var alias: Node[] = keep\n"
@@ -323,14 +323,14 @@ static void test_collection_mid_expression_temporaries(void) {
        only references to parts of a live cycle. */
     size_t previous = freya_gc_set_root_threshold(1);
     expect_no_leak(
-        "struct Node:\n"
-        "\titems: Node[]\n"
-        "\tvalue: int\n"
+        "private struct Node:\n"
+        "\tpublic items: Node[]\n"
+        "\tpublic value: int\n"
         "end\n"
-        "function total(nodes: Node[]) -> int:\n"
+        "private function total(nodes: Node[]) -> int:\n"
         "\treturn nodes[0].value + nodes[0].items[0].value\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var keep: Node[] = [Node { items: [], value: 5 }]\n"
         "\tkeep[0].items = keep\n"
         "\tmutable var many: Node[][] = [keep, keep, keep]\n"
@@ -343,11 +343,11 @@ static void test_collection_mid_expression_temporaries(void) {
 
 static void test_error_path_with_live_cycle(void) {
     expect_error_no_leak(
-        "struct Node:\n"
-        "\titems: Node[]\n"
-        "\tvalue: int\n"
+        "private struct Node:\n"
+        "\tpublic items: Node[]\n"
+        "\tpublic value: int\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var nodes: Node[] = [Node { items: [], value: 1 }]\n"
         "\tnodes[0].items = nodes\n"
         "\tvar xs: int[] = [1]\n"
@@ -359,11 +359,11 @@ static void test_cycle_churn_bounded(void) {
     size_t baseline = freya_runtime_live_objects();
     size_t collections_before = freya_gc_collections();
     RunResult result = run_source(
-        "struct Node:\n"
-        "\titems: Node[]\n"
-        "\tvalue: int\n"
+        "private struct Node:\n"
+        "\tpublic items: Node[]\n"
+        "\tpublic value: int\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..200000:\n"
         "\t\tmutable var nodes: Node[] = [Node { items: [], value: i }]\n"

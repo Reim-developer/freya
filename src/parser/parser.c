@@ -22,40 +22,106 @@ int freya_parser_report_error(Parser *parser) {
     return 1;
 }
 
-void freya_parser_error_at(Parser *parser, FreyaSpan span, const char *message) {
+void freya_parser_error_at(Parser *parser, FreyaSpan span,
+                           FreyaDiagCode code, const char *message) {
     if (freya_parser_report_error(parser)) {
-        const char *label = "syntax error";
-        const char *help =
-            "compare with the grammar in the language reference";
-        if (strncmp(message, "expected ", 9) == 0) {
-            label = message;
-        } else if (strstr(message, "unterminated") != NULL) {
-            label = "unterminated construct";
-            help = "close the construct before the end of the file";
-        } else if (strstr(message, "outside") != NULL) {
-            label = "not allowed here";
-        }
-        freya_diag_add_ex(parser->arena, parser->diags, span, label,
-                          help, "%s", message);
+        /* An expected-token diagnostic labels its caret with
+           the expectation itself; every other code takes the
+           code table's label and help. */
+        const char *label =
+            code == FREYA_DIAG_PARSE_EXPECTED ? message : NULL;
+        freya_diag_add_ex(parser->arena, parser->diags, span, code,
+                          label, NULL, "%s", message);
     }
 }
 
 void freya_parser_error_ex(Parser *parser, FreyaSpan span,
-                           const char *label, const char *help,
-                           const char *message) {
+                           FreyaDiagCode code, const char *label,
+                           const char *help, const char *message) {
     if (freya_parser_report_error(parser)) {
-        freya_diag_add_ex(parser->arena, parser->diags, span, label,
-                          help, "%s", message);
+        freya_diag_add_ex(parser->arena, parser->diags, span, code,
+                          label, help, "%s", message);
     }
+}
+
+/* A diagnostic for a declaration that still parses exactly
+   as written (a removed spelling, a missing or misplaced
+   visibility): report it without suppressing the rest of the
+   declaration, so every such site is named and no recovery
+   synchronization skips the following member. */
+void freya_parser_error_ex_recoverable(Parser *parser,
+                                       FreyaSpan span,
+                                       FreyaDiagCode code,
+                                       const char *label,
+                                       const char *help,
+                                       const char *message) {
+    parser->failed = 1;
+    if (parser->suppress ||
+        parser->error_count >= FREYA_PARSER_MAX_ERRORS) {
+        return;
+    }
+    parser->error_count++;
+    freya_diag_add_ex(parser->arena, parser->diags, span, code,
+                      label, help, "%s", message);
 }
 
 void freya_parser_error_let(Parser *parser, FreyaSpan span) {
     freya_parser_error_ex(
-        parser, span, "'let' is not a binding keyword",
+        parser, span, FREYA_DIAG_PARSE_REMOVED_SPELLING,
+        "'let' is not a binding keyword",
         "write 'var name: type = value' for an immutable binding, "
         "or 'mutable var name: type = value' for a mutable one",
         "the 'let' keyword was removed; bindings are declared "
         "with 'var'");
+}
+
+int freya_parser_parse_visibility(Parser *parser, int *is_pub) {
+    int written = 0;
+    *is_pub = 0;
+    while (check(parser, FREYA_TOK_PUBLIC) ||
+           check(parser, FREYA_TOK_PRIVATE) ||
+           check(parser, FREYA_TOK_PUB)) {
+        const FreyaToken *token = advance(parser);
+        if (token->kind == FREYA_TOK_PUB) {
+            freya_parser_error_ex_recoverable(
+                parser, token->span,
+                FREYA_DIAG_PARSE_REMOVED_SPELLING,
+                "'pub' is not a visibility keyword",
+                "write 'public' for a public declaration, or "
+                "'private' for a private one",
+                "the 'pub' visibility spelling was removed; "
+                "visibility is declared 'public' or 'private'");
+        }
+        if (written) {
+            freya_parser_error_ex_recoverable(
+                parser, token->span, FREYA_DIAG_PARSE_VISIBILITY,
+                "visibility is declared once",
+                "write exactly one of 'public' or 'private'",
+                "visibility is declared more than once; write "
+                "exactly one of 'public' or 'private'");
+        } else {
+            *is_pub = token->kind != FREYA_TOK_PRIVATE;
+        }
+        written = 1;
+    }
+    return written;
+}
+
+void freya_parser_require_visibility(Parser *parser, int written,
+                                     FreyaSpan span,
+                                     const char *what,
+                                     const char *help) {
+    char message[192];
+    if (written) {
+        return;
+    }
+    snprintf(message, sizeof message,
+             "%s %s must declare 'public' or 'private'; "
+             "visibility has no default",
+             strchr("aeio", what[0]) != NULL ? "an" : "a", what);
+    freya_parser_error_ex_recoverable(
+        parser, span, FREYA_DIAG_PARSE_VISIBILITY,
+        "explicit visibility required", help, message);
 }
 
 /* A parameter mutability prefix: 'mutable var' is mutable, no
@@ -66,7 +132,7 @@ int freya_parser_parse_mutable_param(Parser *parser) {
         advance(parser);
         if (!match(parser, FREYA_TOK_VAR)) {
             freya_parser_error_ex(
-                parser, peek(parser)->span,
+                parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
                 "expected 'var' after 'mutable'",
                 "write 'mutable var name: type'",
                 "expected 'var' after 'mutable', found a parameter "
@@ -77,7 +143,8 @@ int freya_parser_parse_mutable_param(Parser *parser) {
     if (check(parser, FREYA_TOK_VAR)) {
         FreyaSpan span = advance(parser)->span;
         freya_parser_error_ex(
-            parser, span, "'var' alone does not make a parameter mutable",
+            parser, span, FREYA_DIAG_PARSE_REMOVED_SPELLING,
+            "'var' alone does not make a parameter mutable",
             "write 'mutable var name: type' for a mutable parameter, "
             "or 'name: type' for an immutable one",
             "a bare 'var' parameter was removed; parameters are "
@@ -98,6 +165,7 @@ void freya_parser_error_module_dot(Parser *parser, FreyaSpan span,
     parser->error_count++;
     snprintf(help, sizeof help, "write '%s::%s'", alias, name);
     freya_diag_add_ex(parser->arena, parser->diags, span,
+                      FREYA_DIAG_PARSE_MODULE_ACCESS,
                       "module access uses '::'", help,
                       "module access uses '::', not '.': "
                       "'%s.%s' is not valid",
@@ -112,12 +180,12 @@ const FreyaToken *freya_parser_expect(Parser *parser, FreyaTokenKind kind,
     if (freya_parser_report_error(parser)) {
         char label[160];
         snprintf(label, sizeof label, "expected %s", what);
-        freya_diag_add_ex(parser->arena, parser->diags,
-                          peek(parser)->span, label,
-                          "compare with the grammar in the language "
-                          "reference",
-                          "expected %s, found %s", what,
-                          freya_token_kind_name(peek(parser)->kind));
+        freya_diag_add_expected(
+            parser->arena, parser->diags, peek(parser)->span,
+            FREYA_DIAG_PARSE_EXPECTED, what,
+            freya_token_kind_name(peek(parser)->kind), label, NULL,
+            "expected %s, found %s", what,
+            freya_token_kind_name(peek(parser)->kind));
     }
     return peek(parser);
 }
@@ -128,6 +196,7 @@ static void parser_note_error_cap(Parser *parser) {
         parser->cap_reported = 1;
         freya_diag_add_ex(
             parser->arena, parser->diags, peek(parser)->span,
+            FREYA_DIAG_PARSE_TOO_MANY_ERRORS,
             "further syntax errors are suppressed", NULL,
             "too many syntax errors; further errors are "
             "suppressed");
@@ -174,6 +243,8 @@ void freya_parser_synchronize_line(Parser *parser) {
 static int at_item_starter(Parser *parser) {
     switch (peek(parser)->kind) {
     case FREYA_TOK_PUB:
+    case FREYA_TOK_PUBLIC:
+    case FREYA_TOK_PRIVATE:
     case FREYA_TOK_FUNCTION:
     case FREYA_TOK_STRUCT:
     case FREYA_TOK_ENUM:
@@ -247,7 +318,7 @@ void freya_parser_expect_statement_end(Parser *parser) {
     }
     if (freya_parser_report_error(parser)) {
         freya_diag_add_ex(parser->arena, parser->diags,
-                          peek(parser)->span,
+                          peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
                           "expected a newline after the statement",
                           NULL,
                           "expected a newline after the statement, "
@@ -287,7 +358,7 @@ static FreyaStmt *parse_if(Parser *parser) {
 static void check_assign_target(Parser *parser, FreyaExpr *expr) {
     if (expr->kind != FREYA_EXPR_NAME && expr->kind != FREYA_EXPR_FIELD &&
         expr->kind != FREYA_EXPR_INDEX) {
-        freya_parser_error_at(parser, expr->span,
+        freya_parser_error_at(parser, expr->span, FREYA_DIAG_PARSE_UNEXPECTED,
                  "the left side of an assignment must be a "
                  "variable, field, or element");
     }
@@ -376,6 +447,7 @@ static FreyaStmt *parse_select(Parser *parser) {
             if (!at_contextual(parser, "case")) {
                 freya_parser_error_ex(
                     parser, peek(parser)->span,
+                    FREYA_DIAG_PARSE_EXPECTED,
                     "expected a select case",
                     "write 'case value = channel.recv():', "
                     "'case ok = channel.send(value):', "
@@ -409,6 +481,7 @@ static FreyaStmt *parse_select(Parser *parser) {
                 if (arm.binding != NULL) {
                     freya_parser_error_ex(
                         parser, arm.binding_span,
+                        FREYA_DIAG_PARSE_UNEXPECTED,
                         "after binds no value",
                         "write 'case after(milliseconds):' with "
                         "no binding",
@@ -423,6 +496,7 @@ static FreyaStmt *parse_select(Parser *parser) {
                      strcmp(head->text, "send") != 0)) {
                     freya_parser_error_ex(
                         parser, head->span,
+                        FREYA_DIAG_PARSE_UNEXPECTED,
                         "not a channel operation",
                         "write 'case value = channel.recv():' or "
                         "'case ok = channel.send(value):'",
@@ -436,6 +510,7 @@ static FreyaStmt *parse_select(Parser *parser) {
                     if (head->args.count != 0) {
                         freya_parser_error_at(
                             parser, head->span,
+                            FREYA_DIAG_ARG_COUNT,
                             "channel.recv() in a select case "
                             "takes no arguments");
                     }
@@ -445,6 +520,7 @@ static FreyaStmt *parse_select(Parser *parser) {
                     if (head->args.count != 1) {
                         freya_parser_error_at(
                             parser, head->span,
+                            FREYA_DIAG_ARG_COUNT,
                             "channel.send(value) in a select case "
                             "takes exactly one value");
                     } else {
@@ -455,6 +531,7 @@ static FreyaStmt *parse_select(Parser *parser) {
                                 &head->arg_names, 0) != NULL) {
                             freya_parser_error_at(
                                 parser, head->span,
+                                FREYA_DIAG_ARG_NAMED,
                                 "channel.send(value) in a select "
                                 "case takes no named argument");
                         }
@@ -504,7 +581,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
             is_mutable = 1;
             if (!match(parser, FREYA_TOK_VAR)) {
                 freya_parser_error_ex(
-                    parser, peek(parser)->span,
+                    parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
                     "expected 'var' after 'mutable'",
                     "write 'mutable var name: type = value'",
                     "expected 'var' after 'mutable', found a "
@@ -590,7 +667,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
             stmt->is_mutable = 1;
             if (!match(parser, FREYA_TOK_VAR)) {
                 freya_parser_error_ex(
-                    parser, peek(parser)->span,
+                    parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
                     "expected 'var' after 'mutable'",
                     "write 'for mutable var name: type in iterable:'",
                     "expected 'var' after 'mutable', found a loop "
@@ -598,7 +675,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
             }
         } else if (check(parser, FREYA_TOK_VAR)) {
             freya_parser_error_ex(
-                parser, peek(parser)->span,
+                parser, peek(parser)->span, FREYA_DIAG_PARSE_UNEXPECTED,
                 "'var' alone does not make a loop variable mutable",
                 "write 'for mutable var name: type in iterable:' "
                 "for a mutable loop variable, or 'for name: type "
@@ -798,6 +875,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
                 expr->kind != FREYA_EXPR_FIELD &&
                 expr->kind != FREYA_EXPR_INDEX) {
                 freya_parser_error_at(parser, expr->span,
+                    FREYA_DIAG_PARSE_UNEXPECTED,
                          "the left side of an assignment must be a "
                          "variable, field, or element");
             }
@@ -851,6 +929,7 @@ static void skip_block_body(Parser *parser) {
 void freya_parser_parse_block(Parser *parser, FreyaVec *body) {
     if (++parser->block_depth > FREYA_MAX_BLOCK_DEPTH) {
         freya_parser_error_at(parser, peek(parser)->span,
+                              FREYA_DIAG_PARSE_TOO_DEEP,
                               "block is nested too deeply");
         skip_block_body(parser);
         parser->block_depth--;

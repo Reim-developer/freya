@@ -204,7 +204,7 @@ inline std::optional<std::string> read_line(Span span) {
         }
     }
     if (!utf8_valid(line)) {
-        fail(span, "io.read_line input is not valid UTF-8");
+        fail(span, "E1005", "io.read_line input is not valid UTF-8");
     }
     return line;
 }
@@ -213,7 +213,7 @@ inline Array<std::string> std_args(Span span) {
     Array<std::string> out;
     for (const std::string& arg : program_args()) {
         if (!utf8_valid(arg)) {
-            fail(span, "program argument is not valid UTF-8");
+            fail(span, "E1005", "program argument is not valid UTF-8");
         }
         out.items->push_back(arg);
     }
@@ -226,7 +226,7 @@ inline std::optional<std::string> std_env(const std::string& name,
     if (value == nullptr) return std::nullopt;
     std::string text(value);
     if (!utf8_valid(text)) {
-        fail(span, "environment value is not valid UTF-8");
+        fail(span, "E1005", "environment value is not valid UTF-8");
     }
     return text;
 }
@@ -246,7 +246,7 @@ inline double time_now() {
 }
 
 inline void sleep_ms(int64_t ms, Span span) {
-    if (ms < 0) fail(span, "time.sleep_ms duration is negative");
+    if (ms < 0) fail(span, "E1001", "time.sleep_ms duration is negative");
     SafeRegion safe;
     std::this_thread::sleep_for(std::chrono::milliseconds(ms));
 }
@@ -275,7 +275,7 @@ inline uint64_t random_next() {
 
 inline int64_t random_int(int64_t low, int64_t high, Span span) {
     if (low > high) {
-        fail(span, "random.int minimum exceeds maximum");
+        fail(span, "E1001", "random.int minimum exceeds maximum");
     }
     uint64_t span_count = static_cast<uint64_t>(high) -
                           static_cast<uint64_t>(low) + 1;
@@ -294,7 +294,7 @@ inline int64_t random_int(int64_t low, int64_t high, Span span) {
 
 inline std::string random_bytes_hex(int64_t count, Span span) {
     if (count < 0 || count > 1048576) {
-        fail(span, "crypto.random_bytes count must be between 0 "
+        fail(span, "E1007", "crypto.random_bytes count must be between 0 "
                    "and 1048576");
     }
     std::string out;
@@ -358,7 +358,7 @@ inline void* ffi_symbol(const std::string& library,
         if (found != nullptr) return found;
         handle = LoadLibraryA("ucrtbase.dll");
         if (handle == nullptr) {
-            fail(span, "FFI: cannot load library '" + library + "'");
+            fail(span, "E1006", "FFI: cannot load library '" + library + "'");
         }
         found = reinterpret_cast<void*>(
             GetProcAddress(handle, symbol.c_str()));
@@ -373,19 +373,19 @@ inline void* ffi_symbol(const std::string& library,
             }
         }
         if (found == nullptr) {
-            fail(span, "FFI: library '" + library +
+            fail(span, "E1006", "FFI: library '" + library +
                            "' has no symbol '" + symbol + "'");
         }
         return found;
     }
     handle = LoadLibraryA(library.c_str());
     if (handle == nullptr) {
-        fail(span, "FFI: cannot load library '" + library + "'");
+        fail(span, "E1006", "FFI: cannot load library '" + library + "'");
     }
     void* found = reinterpret_cast<void*>(
         GetProcAddress(handle, symbol.c_str()));
     if (found == nullptr) {
-        fail(span, "FFI: library '" + library + "' has no symbol '" +
+        fail(span, "E1006", "FFI: library '" + library + "' has no symbol '" +
                        symbol + "'");
     }
     return found;
@@ -396,12 +396,12 @@ inline void* ffi_symbol(const std::string& library,
     } else {
         handle = dlopen(library.c_str(), RTLD_NOW | RTLD_LOCAL);
         if (handle == nullptr) {
-            fail(span, "FFI: cannot load library '" + library + "'");
+            fail(span, "E1006", "FFI: cannot load library '" + library + "'");
         }
     }
     void* found = dlsym(handle, symbol.c_str());
     if (found == nullptr) {
-        fail(span, "FFI: library '" + library + "' has no symbol '" +
+        fail(span, "E1006", "FFI: library '" + library + "' has no symbol '" +
                        symbol + "'");
     }
     return found;
@@ -410,7 +410,7 @@ inline void* ffi_symbol(const std::string& library,
 
 inline const char* ffi_cstring(const std::string& text, Span span) {
     if (text.find('\0') != std::string::npos) {
-        fail(span, "FFI: string argument contains a NUL byte and "
+        fail(span, "E1006", "FFI: string argument contains a NUL byte and "
                    "cannot cross as a C string");
     }
     return text.c_str();
@@ -418,7 +418,7 @@ inline const char* ffi_cstring(const std::string& text, Span span) {
 
 inline std::string ffi_string(const char* text, Span span) {
     if (text == nullptr) {
-        fail(span, "FFI: C function returned a null string");
+        fail(span, "E1006", "FFI: C function returned a null string");
     }
     return std::string(text);
 }
@@ -426,18 +426,18 @@ inline std::string ffi_string(const char* text, Span span) {
 inline std::string ffi_callback_string(const char* text,
                                        Span span) {
     if (text == nullptr) {
-        fail(span, "FFI callback received a null string");
+        fail(span, "E1006", "FFI callback received a null string");
     }
     return std::string(text);
 }
 
 inline void* ffi_alloc(int64_t bytes, Span span) {
     if (bytes < 1 || bytes > 268435456) {
-        fail(span, "ffi.alloc size must be between 1 and "
+        fail(span, "E1005", "ffi.alloc size must be between 1 and "
                    "268435456 bytes");
     }
     void* memory = std::calloc(1, static_cast<size_t>(bytes));
-    if (memory == nullptr) fail(span, "ffi.alloc out of memory");
+    if (memory == nullptr) fail(span, "E1005", "ffi.alloc out of memory");
     return memory;
 }
 
@@ -445,39 +445,39 @@ inline void ffi_free(void* memory) { std::free(memory); }
 
 inline void* ffi_ptr_add(void* base, int64_t offset, Span span) {
     if (base == nullptr) {
-        fail(span, "ffi.ptr_add on a null pointer");
+        fail(span, "E1006", "ffi.ptr_add on a null pointer");
     }
     return static_cast<char*>(base) + offset;
 }
 
 inline int64_t ffi_read_int(void* at, Span span) {
-    if (at == nullptr) fail(span, "ffi.read_int on a null pointer");
+    if (at == nullptr) fail(span, "E1006", "ffi.read_int on a null pointer");
     int64_t value;
     std::memcpy(&value, at, sizeof value);
     return value;
 }
 inline void ffi_write_int(void* at, int64_t value, Span span) {
-    if (at == nullptr) fail(span, "ffi.write_int on a null pointer");
+    if (at == nullptr) fail(span, "E1006", "ffi.write_int on a null pointer");
     std::memcpy(at, &value, sizeof value);
 }
 inline double ffi_read_float(void* at, Span span) {
-    if (at == nullptr) fail(span, "ffi.read_float on a null pointer");
+    if (at == nullptr) fail(span, "E1006", "ffi.read_float on a null pointer");
     double value;
     std::memcpy(&value, at, sizeof value);
     return value;
 }
 inline void ffi_write_float(void* at, double value, Span span) {
     if (at == nullptr) {
-        fail(span, "ffi.write_float on a null pointer");
+        fail(span, "E1006", "ffi.write_float on a null pointer");
     }
     std::memcpy(at, &value, sizeof value);
 }
 inline int64_t ffi_read_byte(void* at, Span span) {
-    if (at == nullptr) fail(span, "ffi.read_byte on a null pointer");
+    if (at == nullptr) fail(span, "E1006", "ffi.read_byte on a null pointer");
     return *static_cast<unsigned char*>(at);
 }
 inline void ffi_write_byte(void* at, int64_t value, Span span) {
-    if (at == nullptr) fail(span, "ffi.write_byte on a null pointer");
+    if (at == nullptr) fail(span, "E1006", "ffi.write_byte on a null pointer");
     *static_cast<unsigned char*>(at) =
         static_cast<unsigned char>(value);
 }

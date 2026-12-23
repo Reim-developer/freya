@@ -100,7 +100,7 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
         {
             char name_buffer[160];
             freya_checker_diag(
-                checker, expr->span,
+                checker, expr->span, FREYA_DIAG_NAME_UNKNOWN_MEMBER,
                 "type %s has no method '%s'; a trait object exposes "
                 "only the methods of its trait and supertraits",
                 freya_type_name(receiver, name_buffer,
@@ -123,7 +123,7 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
             if (ambiguous) {
                 char name_buffer[160];
                 freya_checker_diag(
-                    checker, expr->span,
+                    checker, expr->span, FREYA_DIAG_TYPE_INVALID,
                     "method '%s' is ambiguous for type %s: more than "
                     "one trait provides it",
                     expr->text,
@@ -161,12 +161,11 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
                             &decl->fields, field_index);
                     FreyaType *field_type;
                     if (strcmp(field->name, expr->text) != 0) continue;
-                    if (decl->is_class &&
-                        !freya_checker_member_accessible(
-                            checker, decl->name, field->is_pub)) {
+                    if (!freya_checker_field_accessible(
+                            checker, decl, field->is_pub)) {
                         freya_checker_diag_private_member(
                             checker, expr->span, "field", decl->name,
-                            field->name);
+                            field->name, decl->is_class);
                     }
                     field_type = field->type;
                     if (decl->type_params.count > 0 &&
@@ -180,7 +179,7 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
                         expr->is_field_call = 1;
                         if (expr->args.count != field_type->params.count) {
                             freya_checker_diag(
-                                checker, expr->span,
+                                checker, expr->span, FREYA_DIAG_ARG_COUNT,
                                 "function field '%s' expects %zu "
                                 "argument(s), found %zu",
                                 expr->text, field_type->params.count,
@@ -210,7 +209,8 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
         }
         {
             char name_buffer[160];
-            freya_checker_diag(checker, expr->span, "type %s has no method '%s'",
+            freya_checker_diag(checker, expr->span,
+                FREYA_DIAG_NAME_UNKNOWN_MEMBER, "type %s has no method '%s'",
                  freya_type_name(receiver, name_buffer,
                                  sizeof name_buffer),
                  expr->text);
@@ -224,7 +224,7 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
     if (match.method->is_static) {
         char name_buffer[160];
         freya_checker_diag(
-            checker, expr->span,
+            checker, expr->span, FREYA_DIAG_CONSTRUCTOR_INVALID,
             "method '%s' is static; call it as %s::%s(...) instead "
             "of on a value",
             expr->text,
@@ -241,25 +241,29 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
         !match.method->is_property_setter &&
         expr->args.count != 0) {
         freya_checker_diag(
-            checker, expr->span,
+            checker, expr->span, FREYA_DIAG_CONSTRUCTOR_FIELDS,
             "property '%s' is accessed without parentheses, as in "
             "value.%s",
             expr->text, expr->text);
     }
-    if (match.method->is_class_member &&
-        !freya_checker_member_accessible(checker,
-                                         receiver->struct_name,
-                                         match.method->is_pub)) {
+    if (!freya_checker_method_accessible(checker, match.impl,
+                                         match.method,
+                                         receiver->struct_name)) {
         freya_checker_diag_private_member(
             checker, expr->span,
             match.method->is_property ? "property" : "method",
             receiver->struct_name,
             match.method->is_property_setter
                 ? match.method->name + 5
-                : match.method->name);
+                : match.method->name,
+            match.method->is_class_member);
     }
     freya_checker_method_signature(checker, &match, &params, &internal_name);
     expr->resolved_name = internal_name;
+    expr->callee_function = match.method;
+    freya_checker_annotation_use_site(
+        checker, expr->span, &match.method->annotations,
+        "method", expr->text, internal_name);
     if (expr->type_args.count == 0 && match.impl->type_params.count > 0 &&
         match.method->type_params.count == 0 &&
         receiver->type_args.count == match.impl->type_params.count) {
@@ -274,11 +278,12 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
         }
     }
     if (params.count == 0 && expr->type_args.count > 0) {
-        freya_checker_diag(checker, expr->span, "method '%s' is not generic",
+        freya_checker_diag(checker, expr->span,
+            FREYA_DIAG_TYPE_ARGUMENT_COUNT, "method '%s' is not generic",
              expr->text);
     }
     if (params.count > 0 && expr->type_args.count != params.count) {
-        freya_checker_diag(checker, expr->span,
+        freya_checker_diag(checker, expr->span, FREYA_DIAG_TYPE_MISMATCH,
              "generic method '%s' requires %zu explicit type "
              "argument(s) (impl parameters first), found %zu",
              expr->text, params.count, expr->type_args.count);
@@ -298,6 +303,7 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
         if (self_param->is_mutable) {
             if (expr->left->kind != FREYA_EXPR_NAME) {
                 freya_checker_diag(checker, expr->span,
+                    FREYA_DIAG_MUTABILITY_RECEIVER,
                      "method '%s' takes mutable var self and must be called "
                      "on a mutable variable",
                      expr->text);

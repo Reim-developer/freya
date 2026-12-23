@@ -11,8 +11,8 @@
 // registers no host callbacks.
 import "lib" as lib
 
-function main() -> void:
+private function main() -> void:
 	print(lib::via_lib(41))
-	var add: fn(int, int) -> int = lib::host_add
+	var add: Function(int, int) -> int = lib::host_add
 	print(add(20, 22))
 end

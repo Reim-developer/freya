@@ -3,7 +3,7 @@
 // or the whole suite: freya test tests/freya
 import "std/json" as json
 
-function parsed_json() -> JsonValue:
+private function parsed_json() -> JsonValue:
 	return json::parse("{{\"name\": \"freya\", \"n\": 42, \"tags\": [\"a\"]}").expect("json parses")
 end
 

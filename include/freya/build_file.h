@@ -114,7 +114,7 @@ typedef struct {
     FreyaDeclaredTarget *targets;
     size_t target_count;
     /* The declared module tree: one entry per crate or
-       module, "pub\t<path>\t<file>" or
+       module, "public\t<path>\t<file>" or
        "mod\t<path>\t<file>", paths crate-qualified and
        files root-relative. Empty when the build file
        declares no tree. */

@@ -5,25 +5,25 @@
 
 // Timer future; completes after at least ms milliseconds on the
 // event loop. A negative duration is a runtime error.
-pub async function sleep(ms: int) -> Future<void>:
+public async function sleep(ms: int) -> Future<void>:
 	await builtin::async_sleep(ms)
 end
 
 // Completes on the next poll, requeueing the caller behind other
 // runnable tasks.
-pub async function yield_now() -> Future<void>:
+public async function yield_now() -> Future<void>:
 	await builtin::async_yield()
 end
 
 // Completes with the next message on the channel, or None when
 // the channel is closed and drained, without blocking the loop.
-pub async function recv<T>(channel: Channel<T>) -> Future<Option<T>>:
+public async function recv<T>(channel: Channel<T>) -> Future<Option<T>>:
 	return await builtin::async_recv(channel)
 end
 
 // Completes with true once the value is queued or taken,
 // parking while a bounded channel is full or a rendezvous
 // channel has no receiver; false when the channel is closed.
-pub async function send<T>(channel: Channel<T>, value: T) -> Future<bool>:
+public async function send<T>(channel: Channel<T>, value: T) -> Future<bool>:
 	return await builtin::async_send(channel, value)
 end

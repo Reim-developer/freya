@@ -1,7 +1,7 @@
 // Option combinators beyond the core methods, written in Freya.
 // Import with: import "std/option" as option
 
-pub function zip<A, B>(a: Option<A>, b: Option<B>) -> Option<(A, B)>:
+public function zip<A, B>(a: Option<A>, b: Option<B>) -> Option<(A, B)>:
 	match a:
 		Some(left):
 			match b:
@@ -19,7 +19,7 @@ pub function zip<A, B>(a: Option<A>, b: Option<B>) -> Option<(A, B)>:
 	end
 end
 
-pub function flatten<T>(value: Option<Option<T>>) -> Option<T>:
+public function flatten<T>(value: Option<Option<T>>) -> Option<T>:
 	match value:
 		Some(inner):
 			return inner
@@ -30,7 +30,7 @@ pub function flatten<T>(value: Option<Option<T>>) -> Option<T>:
 	end
 end
 
-pub function filter<T>(value: Option<T>, keep: fn(T) -> bool) -> Option<T>:
+public function filter<T>(value: Option<T>, keep: Function(T) -> bool) -> Option<T>:
 	match value:
 		Some(inner):
 			return keep(inner) ? Some(inner) : None
@@ -42,14 +42,14 @@ pub function filter<T>(value: Option<T>, keep: fn(T) -> bool) -> Option<T>:
 end
 
 // The value, or the lazily computed alternative.
-pub function or_else<T>(value: Option<T>, fallback: fn() -> Option<T>) -> Option<T>:
+public function or_else<T>(value: Option<T>, fallback: Function() -> Option<T>) -> Option<T>:
 	if value.is_some():
 		return value
 	end
 	return fallback()
 end
 
-pub function map_or<T, U>(value: Option<T>, fallback: U, f: fn(T) -> U) -> U:
+public function map_or<T, U>(value: Option<T>, fallback: U, f: Function(T) -> U) -> U:
 	match value:
 		Some(inner):
 			return f(inner)
@@ -60,7 +60,7 @@ pub function map_or<T, U>(value: Option<T>, fallback: U, f: fn(T) -> U) -> U:
 	end
 end
 
-pub function contains<T: Eq>(value: Option<T>, target: T) -> bool:
+public function contains<T: Eq>(value: Option<T>, target: T) -> bool:
 	match value:
 		Some(inner):
 			return inner == target
@@ -72,7 +72,7 @@ pub function contains<T: Eq>(value: Option<T>, target: T) -> bool:
 end
 
 // Option<Result<T, E>> becomes Result<Option<T>, E>.
-pub function transpose<T, E>(value: Option<Result<T, E>>) -> Result<Option<T>, E>:
+public function transpose<T, E>(value: Option<Result<T, E>>) -> Result<Option<T>, E>:
 	match value:
 		Some(Ok(inner)):
 			return Ok(Some(inner))

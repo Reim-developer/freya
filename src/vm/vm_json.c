@@ -244,7 +244,7 @@ static yyjson_mut_val *build_value(FreyaVm *vm, yyjson_mut_doc *doc,
          value->enum_variant == JSON_OBJECT) &&
         depth >= FREYA_JSON_MAX_DEPTH) {
         freya_vm_runtime_error(
-            vm, span,
+            vm, span, FREYA_DIAG_RUNTIME_CONVERSION,
             "JSON value is nested deeper than 128 (or cyclic) and "
             "cannot be stringified");
         return NULL;
@@ -258,7 +258,7 @@ static yyjson_mut_val *build_value(FreyaVm *vm, yyjson_mut_doc *doc,
         char number[64];
         if (!isfinite(payload->float_value)) {
             freya_vm_runtime_error(
-                vm, span,
+                vm, span, FREYA_DIAG_RUNTIME_CONVERSION,
                 "cannot stringify a non-finite JSON number");
             return NULL;
         }
@@ -306,7 +306,8 @@ static yyjson_mut_val *build_value(FreyaVm *vm, yyjson_mut_doc *doc,
         return object;
     }
     default:
-        freya_vm_runtime_error(vm, span, "invalid JsonValue variant");
+        freya_vm_runtime_error(vm, span,
+            FREYA_DIAG_RUNTIME_INVALID, "invalid JsonValue variant");
         return NULL;
     }
 }
@@ -320,7 +321,8 @@ FreyaValue freya_vm_json_stringify(FreyaVm *vm, FreyaValue value,
     char *text;
     FreyaValue result;
     if (doc == NULL) {
-        freya_vm_runtime_error(vm, span, "out of memory");
+        freya_vm_runtime_error(vm, span,
+            FREYA_DIAG_RUNTIME_RESOURCE, "out of memory");
         freya_value_release(value);
         return freya_value_string("", 0);
     }
@@ -335,7 +337,7 @@ FreyaValue freya_vm_json_stringify(FreyaVm *vm, FreyaValue value,
     text = yyjson_mut_write_opts(doc, 0, NULL, &length, &error);
     yyjson_mut_doc_free(doc);
     if (text == NULL) {
-        freya_vm_runtime_error(vm, span,
+        freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_CONVERSION,
                                "cannot stringify JSON value");
         freya_value_release(value);
         return freya_value_string("", 0);

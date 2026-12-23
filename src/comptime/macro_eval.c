@@ -167,7 +167,7 @@ static int evaluate_macro(FreyaArena *arena,
     int ok = 0;
 
     if (eval_depth >= 64) {
-        freya_diag_add(arena, diags, span,
+        freya_diag_add(arena, diags, span, FREYA_DIAG_MACRO_COMPTIME,
                        "macro '%s' expansion is nested too deep "
                        "(limit 64)",
                        decl->name);
@@ -199,6 +199,7 @@ static int evaluate_macro(FreyaArena *arena,
                     }
                     if (arg_count >= 128) {
                         freya_diag_add(arena, diags, span,
+                            FREYA_DIAG_MACRO_EXPANSION,
                                        "macro '%s' takes at most "
                                        "128 arguments",
                                        decl->name);
@@ -219,7 +220,7 @@ static int evaluate_macro(FreyaArena *arena,
     }
     if ((!variadic && arg_count != param_count) ||
         (variadic && arg_count + 1 < param_count)) {
-        freya_diag_add(arena, diags, span,
+        freya_diag_add(arena, diags, span, FREYA_DIAG_MACRO_EXPANSION,
                        "macro '%s' expects %s%zu argument(s), "
                        "found %zu",
                        decl->name, variadic ? "at least " : "",
@@ -231,7 +232,8 @@ static int evaluate_macro(FreyaArena *arena,
     if (!freya_macro_transform_body(arena, (const FreyaToken *)decl->body,
                         decl->body_count, &transformed, message,
                         sizeof message, &error_span)) {
-        freya_diag_add(arena, diags, span, "in macro '%s': %s",
+        freya_diag_add(arena, diags, span,
+            FREYA_DIAG_MACRO_EXPANSION, "in macro '%s': %s",
                        decl->name, message);
         goto done;
     }
@@ -270,11 +272,16 @@ static int evaluate_macro(FreyaArena *arena,
                                     message, sizeof message,
                                     &error_span)) {
                     freya_diag_add(arena, diags, span,
+                        FREYA_DIAG_MACRO_EXPANSION,
                                    "in macro '%s': %s", decl->name,
                                    message);
                     free(helper_out.tokens);
                     goto done;
                 }
+                /* Helper tokens start at 'function'; the
+                   assembled program declares them private. */
+                freya_macro_tv_kind(&assembled, FREYA_TOK_PRIVATE,
+                                    span);
                 for (j = 0; j < helper_out.count; j++) {
                     freya_macro_tv_push(&assembled, helper_out.tokens[j]);
                 }
@@ -283,6 +290,7 @@ static int evaluate_macro(FreyaArena *arena,
             }
         }
     }
+    freya_macro_tv_kind(&assembled, FREYA_TOK_PRIVATE, span);
     freya_macro_tv_kind(&assembled, FREYA_TOK_FUNCTION, span);
     freya_macro_tv_ident(&assembled, "__freya_macro", span);
     freya_macro_tv_kind(&assembled, FREYA_TOK_LPAREN, span);
@@ -324,7 +332,7 @@ static int evaluate_macro(FreyaArena *arena,
     if (freya_diag_has_errors(&scratch)) {
         const FreyaDiag *diag = (const FreyaDiag *)freya_vec_get(
             &scratch.items, 0);
-        freya_diag_add(arena, diags, span,
+        freya_diag_add(arena, diags, span, FREYA_DIAG_MACRO_EXPANSION,
                        "in macro '%s': %s (line %u)", decl->name,
                        diag->message, diag->span.line);
         goto done;
@@ -344,7 +352,7 @@ static int evaluate_macro(FreyaArena *arena,
             }
         }
         if (!ast_prelude) {
-            freya_diag_add(arena, diags, span,
+            freya_diag_add(arena, diags, span, FREYA_DIAG_MACRO_EXPANSION,
                            "in macro '%s': Ast prelude is missing",
                            decl->name);
             goto done;
@@ -379,7 +387,8 @@ static int evaluate_macro(FreyaArena *arena,
         if (!ok) {
             const FreyaDiag *diag = (const FreyaDiag *)
                 freya_vec_get(&scratch.items, 0);
-            freya_diag_add(arena, diags, span, "in macro '%s': %s",
+            freya_diag_add(arena, diags, span,
+                FREYA_DIAG_MACRO_EXPANSION, "in macro '%s': %s",
                            decl->name, diag->message);
             ok = 0;
             goto done;
@@ -395,7 +404,7 @@ static int evaluate_macro(FreyaArena *arena,
                                       &scratch, options)) {
             const FreyaDiag *diag = (const FreyaDiag *)
                 freya_vec_get(&scratch.items, 0);
-            freya_diag_add(arena, diags, span,
+            freya_diag_add(arena, diags, span, FREYA_DIAG_MACRO_EXPANSION,
                            "in macro '%s': %s (line %u)",
                            decl->name, diag->message,
                            diag->span.line);
@@ -407,7 +416,8 @@ static int evaluate_macro(FreyaArena *arena,
     if (compiled == NULL) {
         const FreyaDiag *diag =
             (const FreyaDiag *)freya_vec_get(&scratch.items, 0);
-        freya_diag_add(arena, diags, span, "in macro '%s': %s",
+        freya_diag_add(arena, diags, span,
+            FREYA_DIAG_MACRO_EXPANSION, "in macro '%s': %s",
                        decl->name, diag->message);
         goto done;
     }
@@ -420,7 +430,7 @@ static int evaluate_macro(FreyaArena *arena,
         }
     }
     if (ast_decl == NULL) {
-        freya_diag_add(arena, diags, span,
+        freya_diag_add(arena, diags, span, FREYA_DIAG_MACRO_EXPANSION,
                        "in macro '%s': Ast prelude is missing",
                        decl->name);
         goto done;
@@ -440,7 +450,7 @@ static int evaluate_macro(FreyaArena *arena,
             }
         }
         if (function_index == compiled->function_count) {
-            freya_diag_add(arena, diags, span,
+            freya_diag_add(arena, diags, span, FREYA_DIAG_MACRO_EXPANSION,
                            "in macro '%s': macro function was "
                            "not compiled",
                            decl->name);
@@ -503,16 +513,16 @@ static int evaluate_macro(FreyaArena *arena,
             if (scratch.items.count > 0) {
                 const FreyaDiag *diag = (const FreyaDiag *)
                     freya_vec_get(&scratch.items, 0);
-                freya_diag_add(arena, diags, span,
+                freya_diag_add(arena, diags, span, FREYA_DIAG_MACRO_EXPANSION,
                                "in macro '%s': %s", decl->name,
                                diag->message);
             } else if (cap_exceeded) {
-                freya_diag_add(arena, diags, span,
+                freya_diag_add(arena, diags, span, FREYA_DIAG_MACRO_COMPTIME,
                                "in macro '%s': compile-time "
                                "memory cap exceeded",
                                decl->name);
             } else {
-                freya_diag_add(arena, diags, span,
+                freya_diag_add(arena, diags, span, FREYA_DIAG_MACRO_EXPANSION,
                                "in macro '%s': compile-time "
                                "evaluation failed",
                                decl->name);
@@ -529,7 +539,8 @@ static int evaluate_macro(FreyaArena *arena,
         emit.origin = origin;
         freya_macro_emit_ast_value(&emit, &emitted, &result, 0);
         if (emit.failed) {
-            freya_diag_add(arena, diags, span, "in macro '%s': %s",
+            freya_diag_add(arena, diags, span,
+                FREYA_DIAG_MACRO_EXPANSION, "in macro '%s': %s",
                            decl->name, emit.message);
             free(emitted.tokens);
             goto done;

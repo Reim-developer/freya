@@ -72,11 +72,11 @@ evaluates once, before any binding is declared, so bindings cannot
 refer to each other.
 
 ```freya run
-function divmod(a: int, b: int) -> (int, int):
+private function divmod(a: int, b: int) -> (int, int):
     return (a / b, a % b)
 end
 
-function main() -> void:
+private function main() -> void:
     mutable var (q: int, r: int) = divmod(17, 5)
     q += 1
     print(q)
@@ -103,7 +103,7 @@ pre/post value distinction. Assignment through a struct field or
 tuple index requires a `mutable var` root.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     mutable var total: int = 10
     total += 5
     total <<= 2
@@ -150,7 +150,7 @@ iteration does not affect the snapshot. A named user iterator
 advances in place; a temporary iterator is owned by the loop.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     mutable var xs: int[] = [1, 2, 3]
     for x: int in xs:
         if x == 1:
@@ -172,7 +172,7 @@ the same pattern rules as the match expression. A match statement
 returns on every path only when every arm returns.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     var maybe: Option<int> = Some(41)
     match maybe:
         Some(value):
@@ -229,7 +229,7 @@ enclosing loop, and a select returns on every path only
 when every arm returns.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     var ch: Channel<int> = Channel<int>::unbounded()
     ch.close()
     select:
@@ -266,17 +266,17 @@ and calls `name.close()` when the block exits; a type without a
 `close` method is a compile error.
 
 ```freya run
-struct Connection:
-    name: string
+private struct Connection:
+    public name: string
 end
 
 impl Connection:
-    function close(mutable var self: Connection) -> void:
+    public function close(mutable var self: Connection) -> void:
         print("closed " + self.name)
     end
 end
 
-function main() -> void:
+private function main() -> void:
     defer print("main cleanup")
     using conn: Connection = Connection { name: "db" }:
         defer print("block cleanup")

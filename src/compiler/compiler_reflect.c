@@ -65,7 +65,135 @@ static void reflect_type_params(FreyaArena *arena, FreyaReflectType *type,
     }
 }
 
+
+/* Runtime-retention custom annotations of one declaration,
+   with declared defaults materialized into the argument list.
+   Source-retention and builtin annotations are compiler/LSP
+   metadata only and never enter the registry. */
+static void reflect_annotations(FreyaArena *arena,
+                                const FreyaProgram *program,
+                                const FreyaVec *annotations,
+                                FreyaReflectAnnotation **out,
+                                size_t *count_out) {
+    size_t i;
+    size_t count = 0;
+    *out = NULL;
+    *count_out = 0;
+    if (annotations == NULL) {
+        return;
+    }
+    for (i = 0; i < annotations->count; i++) {
+        const FreyaAnnotation *annotation =
+            (const FreyaAnnotation *)freya_vec_get(annotations, i);
+        const FreyaAnnotationDecl *decl = NULL;
+        size_t d;
+        if (annotation->resolved_name == NULL) {
+            continue;
+        }
+        for (d = 0; d < program->annotation_decls.count; d++) {
+            const FreyaAnnotationDecl *candidate =
+                (const FreyaAnnotationDecl *)freya_vec_get(
+                    &program->annotation_decls, d);
+            if (candidate->name != NULL &&
+                strcmp(candidate->name,
+                       annotation->resolved_name) == 0) {
+                decl = candidate;
+                break;
+            }
+        }
+        if (decl == NULL || decl->retention_runtime != 1) {
+            continue;
+        }
+        count++;
+    }
+    if (count == 0) {
+        return;
+    }
+    *out = (FreyaReflectAnnotation *)freya_arena_alloc(
+        arena, count * sizeof **out);
+    memset(*out, 0, count * sizeof **out);
+    *count_out = count;
+    count = 0;
+    for (i = 0; i < annotations->count; i++) {
+        const FreyaAnnotation *annotation =
+            (const FreyaAnnotation *)freya_vec_get(annotations, i);
+        const FreyaAnnotationDecl *decl = NULL;
+        FreyaReflectAnnotation *entry;
+        size_t d;
+        size_t p;
+        size_t positional = 0;
+        if (annotation->resolved_name == NULL) {
+            continue;
+        }
+        for (d = 0; d < program->annotation_decls.count; d++) {
+            const FreyaAnnotationDecl *candidate =
+                (const FreyaAnnotationDecl *)freya_vec_get(
+                    &program->annotation_decls, d);
+            if (candidate->name != NULL &&
+                strcmp(candidate->name,
+                       annotation->resolved_name) == 0) {
+                decl = candidate;
+                break;
+            }
+        }
+        if (decl == NULL || decl->retention_runtime != 1) {
+            continue;
+        }
+        entry = &(*out)[count++];
+        entry->name = reflect_strdup(arena, decl->name);
+        entry->arg_count = decl->params.count;
+        if (entry->arg_count > 0) {
+            entry->args = (FreyaReflectAnnotationArg *)
+                freya_arena_alloc(arena,
+                                  entry->arg_count *
+                                      sizeof *entry->args);
+            memset(entry->args, 0,
+                   entry->arg_count * sizeof *entry->args);
+        }
+        for (p = 0; p < decl->params.count; p++) {
+            const FreyaAnnotationParam *param =
+                (const FreyaAnnotationParam *)freya_vec_get(
+                    &decl->params, p);
+            const FreyaAnnotationArg *value =
+                freya_annotation_arg(annotation, param->name);
+            size_t a;
+            size_t seen = 0;
+            if (value == NULL) {
+                for (a = 0; a < annotation->args.count; a++) {
+                    const FreyaAnnotationArg *candidate =
+                        (const FreyaAnnotationArg *)freya_vec_get(
+                            &annotation->args, a);
+                    if (candidate->name != NULL) {
+                        continue;
+                    }
+                    if (seen == positional) {
+                        value = candidate;
+                        break;
+                    }
+                    seen++;
+                }
+                positional++;
+            }
+            if (value == NULL && param->has_default) {
+                value = &param->default_value;
+            }
+            entry->args[p].name = reflect_strdup(arena, param->name);
+            if (value != NULL) {
+                entry->args[p].kind = (int)value->kind;
+                entry->args[p].text =
+                    value->text == NULL
+                        ? NULL
+                        : reflect_strdup(arena, value->text);
+                entry->args[p].int_value = value->int_value;
+                entry->args[p].float_value = value->float_value;
+                entry->args[p].bool_value = value->bool_value;
+            }
+        }
+    }
+}
+
 static FreyaReflectMethod reflect_method(FreyaArena *arena,
+                                         const FreyaProgram *program,
                                          const FreyaFunction *function,
                                          const char *declaring_trait,
                                          int is_pub) {
@@ -85,6 +213,9 @@ static FreyaReflectMethod reflect_method(FreyaArena *arena,
     method.is_property_setter = function->is_property_setter;
     method.is_constructor = function->is_constructor;
     method.has_default = function->has_body;
+    reflect_annotations(arena, program, &function->annotations,
+                        &method.annotations,
+                        &method.annotation_count);
     if (function->params.count > 0) {
         const FreyaParam *param =
             (const FreyaParam *)freya_vec_get(&function->params, 0);
@@ -229,6 +360,9 @@ void freya_compiler_reflect_snapshot(FreyaArena *arena, FreyaProgram *program,
             arena, registry, decl->name,
             decl->is_class ? "class" : "struct", decl->is_pub);
         reflect_type_params(arena, type, &decl->type_params);
+        reflect_annotations(arena, program, &decl->annotations,
+                            &type->annotations,
+                            &type->annotation_count);
         type->field_count = decl->fields.count;
         if (type->field_count > 0) {
             type->fields = (FreyaReflectField *)freya_arena_alloc(
@@ -241,6 +375,10 @@ void freya_compiler_reflect_snapshot(FreyaArena *arena, FreyaProgram *program,
                 type->fields[j].type_name =
                     reflect_type_name(arena, field->type);
                 type->fields[j].is_pub = field->is_pub;
+                reflect_annotations(
+                    arena, program, &field->annotations,
+                    &type->fields[j].annotations,
+                    &type->fields[j].annotation_count);
             }
         }
     }
@@ -251,6 +389,9 @@ void freya_compiler_reflect_snapshot(FreyaArena *arena, FreyaProgram *program,
             reflect_add_type(arena, registry, decl->name, "enum",
                              decl->is_pub);
         reflect_type_params(arena, type, &decl->type_params);
+        reflect_annotations(arena, program, &decl->annotations,
+                            &type->annotations,
+                            &type->annotation_count);
         type->variant_count = decl->variants.count;
         if (type->variant_count > 0) {
             type->variants = (FreyaReflectVariant *)freya_arena_alloc(
@@ -265,6 +406,10 @@ void freya_compiler_reflect_snapshot(FreyaArena *arena, FreyaProgram *program,
                     variant->payload == NULL
                         ? NULL
                         : reflect_type_name(arena, variant->payload);
+                reflect_annotations(
+                    arena, program, &variant->annotations,
+                    &type->variants[j].annotations,
+                    &type->variants[j].annotation_count);
             }
         }
     }
@@ -275,6 +420,9 @@ void freya_compiler_reflect_snapshot(FreyaArena *arena, FreyaProgram *program,
             reflect_add_type(arena, registry, decl->name, "trait",
                              decl->is_pub);
         reflect_type_params(arena, type, &decl->type_params);
+        reflect_annotations(arena, program, &decl->annotations,
+                            &type->annotations,
+                            &type->annotation_count);
         for (j = 0; j < decl->supertraits.count; j++) {
             const FreyaBound *bound =
                 (const FreyaBound *)freya_vec_get(&decl->supertraits, j);
@@ -286,7 +434,7 @@ void freya_compiler_reflect_snapshot(FreyaArena *arena, FreyaProgram *program,
             const FreyaFunction *method =
                 (const FreyaFunction *)freya_vec_get(&decl->methods, j);
             reflect_push_method(arena, type,
-                                reflect_method(arena, method, decl->name,
+                                reflect_method(arena, program, method, decl->name,
                                                1));
         }
     }
@@ -311,10 +459,10 @@ void freya_compiler_reflect_snapshot(FreyaArena *arena, FreyaProgram *program,
         for (j = 0; j < impl->methods.count; j++) {
             const FreyaFunction *method =
                 (const FreyaFunction *)freya_vec_get(&impl->methods, j);
-            int is_pub = method->is_class_member ? method->is_pub : 1;
+            int is_pub = method->is_pub;
             reflect_push_method(
                 arena, type,
-                reflect_method(arena, method, impl->trait_name, is_pub));
+                reflect_method(arena, program, method, impl->trait_name, is_pub));
         }
         if (impl->trait_name != NULL) {
             const FreyaTraitDecl *trait = NULL;
@@ -346,7 +494,7 @@ void freya_compiler_reflect_snapshot(FreyaArena *arena, FreyaProgram *program,
                     if (!overridden) {
                         reflect_push_method(
                             arena, type,
-                            reflect_method(arena, method, trait->name,
+                            reflect_method(arena, program, method, trait->name,
                                            1));
                     }
                 }
@@ -385,6 +533,10 @@ void freya_compiler_reflect_append_instantiations(FreyaArena *arena,
                 type->fields[j].type_name =
                     reflect_type_name(arena, field->type);
                 type->fields[j].is_pub = field->is_pub;
+                reflect_annotations(
+                    arena, program, &field->annotations,
+                    &type->fields[j].annotations,
+                    &type->fields[j].annotation_count);
             }
         }
     }
@@ -409,6 +561,10 @@ void freya_compiler_reflect_append_instantiations(FreyaArena *arena,
                     variant->payload == NULL
                         ? NULL
                         : reflect_type_name(arena, variant->payload);
+                reflect_annotations(
+                    arena, program, &variant->annotations,
+                    &type->variants[j].annotations,
+                    &type->variants[j].annotation_count);
             }
         }
     }

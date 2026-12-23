@@ -10,17 +10,17 @@ import "std/result" as result
 
 | Function | Semantics |
 | --- | --- |
-| `map_err<T, E, F>(value: Result<T, E>, f: fn(E) -> F) -> Result<T, F>` | Transforms the error when present. |
-| `or_else<T, E>(value: Result<T, E>, fallback: fn(E) -> Result<T, E>) -> Result<T, E>` | The value, or the fallback computed from the error. |
-| `unwrap_or_else<T, E>(value: Result<T, E>, fallback: fn(E) -> T) -> T` | The value, or the fallback computed from the error. |
-| `is_ok_and<T, E>(value: Result<T, E>, check: fn(T) -> bool) -> bool` | Whether the value is `Ok` and passes the check. |
+| `map_err<T, E, F>(value: Result<T, E>, f: Function(E) -> F) -> Result<T, F>` | Transforms the error when present. |
+| `or_else<T, E>(value: Result<T, E>, fallback: Function(E) -> Result<T, E>) -> Result<T, E>` | The value, or the fallback computed from the error. |
+| `unwrap_or_else<T, E>(value: Result<T, E>, fallback: Function(E) -> T) -> T` | The value, or the fallback computed from the error. |
+| `is_ok_and<T, E>(value: Result<T, E>, check: Function(T) -> bool) -> bool` | Whether the value is `Ok` and passes the check. |
 | `transpose<T, E>(value: Result<Option<T>, E>) -> Option<Result<T, E>>` | `Ok(None)` becomes `None`; `Err(e)` becomes `Some(Err(e))`. |
 | `collect<T, E>(values: Result<T, E>[]) -> Result<T[], E>` | Collects results into one `Result` of an array, stopping at the first `Err`. |
 
 ```freya run
 import "std/result" as result
 
-function main() -> void:
+private function main() -> void:
     var bad: Result<int, string> = Err("bad")
     print(result::map_err<int, string, string>(bad,
         anonymous function (e: string) -> string => e + "!").is_err())

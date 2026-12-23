@@ -116,7 +116,7 @@ typedef enum {
     FREYA_TYPE_PARAM,
     FREYA_TYPE_MACRO, /* macro invocation in type position;
                          expanded before checking */
-    FREYA_TYPE_CALLBACK, /* Callback<fn(...) -> T>: persistent
+    FREYA_TYPE_CALLBACK, /* Callback<Function(...) -> T>: persistent
                             FFI callback handle */
     FREYA_TYPE_ERROR
 } FreyaTypeKind;
@@ -233,24 +233,131 @@ void *freya_vec_get(const FreyaVec *vec, size_t index);
     } while (0)
 
 /* Diagnostics: user-facing errors with source locations.
- * Rendering is Rust-style: the stable one-line header
- * "file:line:column: error[CODE]: message" comes first, then,
- * when the source text for the file is registered with the
- * list, the offending source line with a caret span under it,
- * an optional label after the carets, and an optional help
- * line ("= help: ...", which is where did-you-mean
- * suggestions live). The lexer registers every source it
- * lexes, so parse, check, and runtime diagnostics for a
- * loaded program all render with carets; a diagnostic whose
- * source was never registered renders as the header alone. */
+ * Every diagnostic is structured at its call site: the caller
+ * names a FreyaDiagCode, never a bare message, so the code,
+ * caret label, and help line are chosen where the error is
+ * known, not guessed from the message text later. Rendering
+ * is Rust-style: the stable one-line header
+ * "file:line:column: error[E0301]: message" comes first,
+ * then, when the source text for the file is registered with
+ * the list, the offending source line with a caret span under
+ * it and a label after the carets, then "= expected:" and
+ * "= found:" lines when the call site recorded them, then an
+ * "= help:" line. A call site may override the label and help
+ * with a concrete fix; NULL takes the code table's default,
+ * so every diagnostic renders with both. The lexer registers
+ * every source it lexes, so parse, check, and runtime
+ * diagnostics for a loaded program all render with carets; a
+ * diagnostic whose source was never registered renders as
+ * the header, expected/found, and help lines alone.
+ * docs/reference/errors.md is the index of these codes. */
+typedef enum {
+    FREYA_DIAG_INTERNAL = 0,
+    FREYA_DIAG_LEX_INVALID_CHARACTER = 101,
+    FREYA_DIAG_LEX_UNTERMINATED = 102,
+    FREYA_DIAG_LEX_INVALID_ESCAPE = 103,
+    FREYA_DIAG_LEX_INVALID_LITERAL = 104,
+    FREYA_DIAG_LEX_SOURCE_ENCODING = 105,
+    FREYA_DIAG_LEX_LITERAL_RANGE = 106,
+    FREYA_DIAG_PARSE_EXPECTED = 201,
+    FREYA_DIAG_PARSE_UNEXPECTED = 202,
+    FREYA_DIAG_PARSE_REMOVED_SPELLING = 203,
+    FREYA_DIAG_PARSE_TOO_DEEP = 204,
+    FREYA_DIAG_PARSE_INVALID_DECLARATION = 205,
+    FREYA_DIAG_PARSE_TOO_MANY_ERRORS = 206,
+    FREYA_DIAG_PARSE_MODULE_ACCESS = 207,
+    FREYA_DIAG_PARSE_FORMAT_SPEC = 208,
+    FREYA_DIAG_PARSE_VISIBILITY = 209,
+    FREYA_DIAG_NAME_UNKNOWN_VARIABLE = 301,
+    FREYA_DIAG_NAME_UNKNOWN_FUNCTION = 302,
+    FREYA_DIAG_NAME_UNKNOWN_TYPE = 303,
+    FREYA_DIAG_NAME_UNKNOWN_MEMBER = 304,
+    FREYA_DIAG_NAME_DUPLICATE = 305,
+    FREYA_DIAG_NAME_INVALID_USE = 306,
+    FREYA_DIAG_TYPE_MISMATCH = 401,
+    FREYA_DIAG_TYPE_INVALID = 402,
+    FREYA_DIAG_TYPE_ARGUMENT_COUNT = 403,
+    FREYA_DIAG_TYPE_BOUND = 404,
+    FREYA_DIAG_TYPE_OPERATOR = 405,
+    FREYA_DIAG_TYPE_RECURSIVE = 406,
+    FREYA_DIAG_TYPE_CANNOT_INFER = 407,
+    FREYA_DIAG_TYPE_MISSING_ANNOTATION = 408,
+    FREYA_DIAG_TYPE_MISSING_RETURN = 409,
+    FREYA_DIAG_TYPE_REQUIREMENT = 410,
+    FREYA_DIAG_ARG_COUNT = 501,
+    FREYA_DIAG_ARG_NAMED = 502,
+    FREYA_DIAG_ARG_NOT_CALLABLE = 503,
+    FREYA_DIAG_MUTABILITY_IMMUTABLE = 601,
+    FREYA_DIAG_MUTABILITY_RECEIVER = 602,
+    FREYA_DIAG_PRIVACY_PRIVATE = 701,
+    FREYA_DIAG_CONSTRUCTOR_INVALID = 801,
+    FREYA_DIAG_CONSTRUCTOR_FIELDS = 802,
+    FREYA_DIAG_MODULE_NOT_FOUND = 901,
+    FREYA_DIAG_MODULE_CYCLE = 902,
+    FREYA_DIAG_MODULE_NO_EXPORT = 903,
+    FREYA_DIAG_MODULE_INVALID_IMPORT = 904,
+    FREYA_DIAG_MODULE_AMBIGUOUS = 905,
+    FREYA_DIAG_RUNTIME_ARITHMETIC = 1001,
+    FREYA_DIAG_RUNTIME_BOUNDS = 1002,
+    FREYA_DIAG_RUNTIME_ASSERTION = 1003,
+    FREYA_DIAG_RUNTIME_RECURSION = 1004,
+    FREYA_DIAG_RUNTIME_CONVERSION = 1005,
+    FREYA_DIAG_RUNTIME_HOST = 1006,
+    FREYA_DIAG_RUNTIME_FAILURE = 1007,
+    FREYA_DIAG_RUNTIME_RESOURCE = 1008,
+    FREYA_DIAG_RUNTIME_CONCURRENCY = 1009,
+    FREYA_DIAG_RUNTIME_INVALID = 1010,
+    FREYA_DIAG_BUILD_CONFIG = 1101,
+    FREYA_DIAG_BUILD_MISSING = 1102,
+    FREYA_DIAG_BUILD_SANDBOX = 1103,
+    FREYA_DIAG_BUILD_PACKAGE = 1104,
+    FREYA_DIAG_BUILD_BACKEND = 1105,
+    FREYA_DIAG_BUILD_GRAPH = 1106,
+    FREYA_DIAG_MACRO_EXPANSION = 1201,
+    FREYA_DIAG_MACRO_COMPTIME = 1202,
+    FREYA_DIAG_CODEGEN_UNSUPPORTED = 1301,
+    FREYA_DIAG_CODEGEN_INTERNAL = 1302,
+    FREYA_DIAG_IR_INVALID = 1303,
+    FREYA_DIAG_CAPTURE_UNDECLARED = 1401,
+    FREYA_DIAG_CAPTURE_INVALID = 1402,
+    FREYA_DIAG_FFI_UNSAFE_REQUIRED = 1501,
+    FREYA_DIAG_FFI_SIGNATURE = 1502,
+    FREYA_DIAG_FFI_HOST_DECLARATION = 1503,
+    FREYA_DIAG_CONCURRENCY_SEND = 1601,
+    FREYA_DIAG_CONCURRENCY_ASYNC = 1602,
+    FREYA_DIAG_CONCURRENCY_SELECT = 1603,
+    FREYA_DIAG_PATTERN_NON_EXHAUSTIVE = 1701,
+    FREYA_DIAG_PATTERN_INVALID = 1702,
+    FREYA_DIAG_PATTERN_UNREACHABLE = 1703,
+    FREYA_DIAG_GENERIC_LIMIT = 1801,
+    FREYA_DIAG_LSP_UNLINKED_FILE = 1901,
+    FREYA_DIAG_CLI_USAGE = 1902,
+    FREYA_DIAG_ANNOTATION_INVALID = 2001,
+    FREYA_DIAG_WARNING_DEPRECATED = 2002,
+    FREYA_DIAG_WARNING_MUST_USE = 2003,
+} FreyaDiagCode;
+
 typedef struct {
     FreyaSpan span;
     const char *file; /* defining module path, or NULL */
     char *message;
-    const char *code; /* stable error code, e.g. "E0001" */
-    char *label;      /* text after the caret span, or NULL */
-    char *help;       /* suggestion line, or NULL */
+    FreyaDiagCode code;
+    const char *code_name; /* "E0301" or "W2002", from the table */
+    int is_warning; /* W codes: reported, never blocks the build */
+    char *label;    /* text after the caret span */
+    char *help;     /* suggestion line */
+    char *expected; /* expected type or token, or NULL */
+    char *found;    /* found type or token, or NULL */
 } FreyaDiag;
+
+/* The code table: one row per FreyaDiagCode. */
+const char *freya_diag_code_name(FreyaDiagCode code);
+const char *freya_diag_code_title(FreyaDiagCode code);
+const char *freya_diag_code_label(FreyaDiagCode code);
+const char *freya_diag_code_help(FreyaDiagCode code);
+/* Every code in table order, for tools and the error index. */
+size_t freya_diag_code_count(void);
+FreyaDiagCode freya_diag_code_at(size_t index);
 
 /* One registered source text, keyed by file path (NULL keys
    the anonymous source of a bare lex/parse/check call). The
@@ -276,20 +383,31 @@ void freya_diag_add_source(FreyaArena *arena, FreyaDiagList *list,
                            const char *file, const char *source,
                            size_t length);
 void freya_diag_add(FreyaArena *arena, FreyaDiagList *list, FreyaSpan span,
-                    const char *format, ...);
+                    FreyaDiagCode code, const char *format, ...);
 /* freya_diag_add with an explicit caret label and help line;
-   either may be NULL. A "; did you mean 'x'?" tail in the
-   formatted message also becomes the help line when help is
-   NULL, so existing suggestion messages render both ways. */
+   either may be NULL for the code table's default. */
 void freya_diag_add_ex(FreyaArena *arena, FreyaDiagList *list,
-                       FreyaSpan span, const char *label,
-                       const char *help, const char *format, ...);
+                       FreyaSpan span, FreyaDiagCode code,
+                       const char *label, const char *help,
+                       const char *format, ...);
+/* freya_diag_add_ex with structured expected/found values,
+   rendered as their own lines; either may be NULL. */
+void freya_diag_add_expected(FreyaArena *arena, FreyaDiagList *list,
+                             FreyaSpan span, FreyaDiagCode code,
+                             const char *expected, const char *found,
+                             const char *label, const char *help,
+                             const char *format, ...);
 int freya_diag_has_errors(const FreyaDiagList *list);
+int freya_diag_has_warnings(const FreyaDiagList *list);
 void freya_diag_print(const FreyaDiagList *list, const char *file_name,
                       FILE *out);
+/* Prints only diagnostics from index `from` on, so a caller that
+   already printed warnings can print later runtime errors
+   without repeating them. */
+void freya_diag_print_from(const FreyaDiagList *list,
+                           const char *file_name, FILE *out,
+                           size_t from);
 
-/* Returns 1 when the byte range is valid UTF-8 with no NUL bytes.
-   On failure, *bad_offset receives the first offending byte offset. */
 int freya_source_is_clean(const char *source, size_t length,
                           size_t *bad_offset);
 

@@ -5,7 +5,7 @@
 // Pads on the left with the pad string (repeated, then truncated)
 // until the result has at least width codepoints. An empty pad
 // returns the original string.
-pub function pad_left(text: string, width: int, pad: string) -> string:
+public function pad_left(text: string, width: int, pad: string) -> string:
 	if len(text) >= width or len(pad) == 0:
 		return text
 	end
@@ -16,7 +16,7 @@ pub function pad_left(text: string, width: int, pad: string) -> string:
 	return filler[0..width - len(text)] + text
 end
 
-pub function pad_right(text: string, width: int, pad: string) -> string:
+public function pad_right(text: string, width: int, pad: string) -> string:
 	if len(text) >= width or len(pad) == 0:
 		return text
 	end
@@ -29,7 +29,7 @@ end
 
 // Centers text in width codepoints; the extra codepoint of an odd
 // margin goes on the right.
-pub function center(text: string, width: int, pad: string) -> string:
+public function center(text: string, width: int, pad: string) -> string:
 	if len(text) >= width:
 		return text
 	end
@@ -39,7 +39,7 @@ end
 
 // Splits into lines on "\n", stripping a trailing "\r" from each.
 // A trailing newline does not produce a final empty line.
-pub function lines(text: string) -> string[]:
+public function lines(text: string) -> string[]:
 	if len(text) == 0:
 		return []
 	end
@@ -59,7 +59,7 @@ pub function lines(text: string) -> string[]:
 end
 
 // Splits on runs of whitespace, dropping empty parts.
-pub function words(text: string) -> string[]:
+public function words(text: string) -> string[]:
 	mutable var result: string[] = []
 	mutable var current: string = ""
 	for c: char in text.chars():
@@ -79,7 +79,7 @@ pub function words(text: string) -> string[]:
 end
 
 // Uppercases the first codepoint, leaving the rest unchanged.
-pub function capitalize(text: string) -> string:
+public function capitalize(text: string) -> string:
 	if len(text) == 0:
 		return text
 	end
@@ -87,37 +87,37 @@ pub function capitalize(text: string) -> string:
 end
 
 // Reverses by codepoint, not by byte. Native hot path.
-pub function reverse(text: string) -> string:
+public function reverse(text: string) -> string:
 	return builtin::string_reverse(text)
 end
 
 // Non-overlapping occurrences of needle. An empty needle counts 0.
 // Native hot path.
-pub function count_occurrences(text: string, needle: string) -> int:
+public function count_occurrences(text: string, needle: string) -> int:
 	return builtin::string_count(text, needle)
 end
 
-pub function strip_prefix(text: string, prefix: string) -> Option<string>:
+public function strip_prefix(text: string, prefix: string) -> Option<string>:
 	if text.starts_with(prefix):
 		return Some(text[len(prefix)..])
 	end
 	return None
 end
 
-pub function strip_suffix(text: string, suffix: string) -> Option<string>:
+public function strip_suffix(text: string, suffix: string) -> Option<string>:
 	if text.ends_with(suffix):
 		return Some(text[0..len(text) - len(suffix)])
 	end
 	return None
 end
 
-pub function is_blank(text: string) -> bool:
+public function is_blank(text: string) -> bool:
 	return len(text.trim()) == 0
 end
 
 // Truncates to at most width codepoints, ending with an ellipsis
 // when truncation happened and width leaves room for it.
-pub function truncate(text: string, width: int) -> string:
+public function truncate(text: string, width: int) -> string:
 	if width <= 0:
 		return ""
 	end
@@ -132,6 +132,7 @@ end
 
 // Validates byte values 0..255 as UTF-8 and builds the string.
 // Invalid input is Err("invalid UTF-8").
-pub function from_bytes(bytes: int[]) -> Result<string, string>:
+@must_use
+public function from_bytes(bytes: int[]) -> Result<string, string>:
 	return builtin::string_from_bytes(bytes)
 end

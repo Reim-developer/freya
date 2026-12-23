@@ -144,7 +144,7 @@ class Example:
             fail(self.where, "grouped example needs file=")
         if self.file and not self.group:
             fail(self.where, "file= needs group=")
-        if self.mode == "run" and "function main(" not in self.source \
+        if self.mode == "run" and "private function main(" not in self.source \
                 and not re.search(r"^main\s*=", self.source, re.M):
             fail(self.where, "run example must declare function main")
 
@@ -298,8 +298,8 @@ def main():
         for number, example in enumerate(singles):
             source = example.source
             if example.mode in ("check", "compile-error") \
-                    and "function main(" not in source:
-                source += "\nfunction main() -> void:\nend\n"
+                    and "private function main(" not in source:
+                source += "\nprivate function main() -> void:\nend\n"
             path = base / f"example-{number}.frey"
             path.write_text(source, encoding="utf-8")
             check_example(example, path, base)

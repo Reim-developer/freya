@@ -656,7 +656,8 @@ static Serial *serialize_or_error(FreyaVm *vm, FreyaValue value,
     free((void *)state.sources);
     free(state.nodes);
     if (state.failed) {
-        freya_vm_runtime_error(vm, span, state.message);
+        freya_vm_runtime_error(vm, span,
+            FREYA_DIAG_RUNTIME_CONCURRENCY, state.message);
         /* Channel references taken during the failed walk are
            returned with the tree. */
         serial_dispose(node);
@@ -699,6 +700,7 @@ FreyaValue freya_vm_channel_new(FreyaVm *vm, int64_t capacity,
                                 FreyaSpan span) {
     if (capacity < 0) {
         freya_vm_runtime_error(vm, span,
+                               FREYA_DIAG_RUNTIME_CONCURRENCY,
                                "channel capacity is negative");
         return freya_value_void();
     }
@@ -1225,7 +1227,7 @@ void *freya_vm_select_create(FreyaVm *vm, FreyaValue *args,
             int64_t now = freya_now_ms();
             if (value.int_value < 0) {
                 freya_vm_runtime_error(
-                    vm, span,
+                    vm, span, FREYA_DIAG_RUNTIME_CONCURRENCY,
                     "select after duration is negative");
                 failed = 1;
             } else if (value.int_value > INT64_MAX - now) {
@@ -1473,7 +1475,9 @@ FreyaValue freya_vm_select_blocking(FreyaVm *vm, FreyaValue *args,
             break;
         }
         if (tried < 0) {
-            freya_vm_runtime_error(vm, span, error);
+            freya_vm_runtime_error(vm, span,
+                                   FREYA_DIAG_RUNTIME_CONCURRENCY,
+                                   error);
             break;
         }
         deadline = freya_vm_select_deadline(select);
@@ -1572,7 +1576,7 @@ FreyaValue freya_vm_thread_spawn(FreyaVm *vm, FreyaValue closure,
         return freya_value_void();
     }
     if (closure.kind != FREYA_TYPE_FUNCTION) {
-        freya_vm_runtime_error(vm, span,
+        freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_ASSERTION,
                                "thread_spawn expects a closure");
         return freya_value_void();
     }
@@ -1595,7 +1599,7 @@ FreyaValue freya_vm_thread_spawn(FreyaVm *vm, FreyaValue closure,
     /* The worker gets a fresh instruction budget of the same
        size; memory cap applies per thread. */
     if (!freya_thread_start(&join->thread, thread_main, job)) {
-        freya_vm_runtime_error(vm, span,
+        freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_CONCURRENCY,
                                "could not start an OS thread");
         join->refcount = 1;
         join_release(join);

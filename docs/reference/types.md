@@ -37,7 +37,8 @@ base-type  = "void" | "int" | "float" | "i32" | "u32" | "u64"
            | "f32" | "char" | "bool" | "string" | "range"
            | ident [ type-args ]
            | ident "." ident [ type-args ]
-           | "fn" "(" [ type { "," type } ] ")" "->" type
+           | "Function" "(" [ type { "," type } ] ")" "->" type
+           | "Callback" "<" type ">"
            | "Iterator" "<" type ">"
            | "Future" "<" type ">"
            | "Task" "<" type ">"
@@ -56,13 +57,53 @@ type-args  = "<" type { "," type } ">" ;
 and with trait type arguments, as in `dyn Show`, `dyn show.Show`,
 and `dyn Iterator<int>`; see
 [Traits](traits.md#trait-objects-dyn-trait).
-`fn(A) -> B` is a type only; the value form is
+`Function(A) -> B` is a type only, and `Function` is
+reserved in type position: a bare `Function`, a generic
+`Function<T>`, and a user type named `Function` are errors.
+The value form is
 `anonymous function [capture name] (x: A) -> B => ...`.
-An array of functions needs parentheses, `(fn(int) -> int)[]`,
-because `fn(int) -> int[]` is a function returning an array. A
+An array of functions needs parentheses, `(Function(int) -> int)[]`,
+because `Function(int) -> int[]` is a function returning an array. A
 tuple type `(A, B)` has at least one element; a one-element tuple
 is `(A,)`. There is no zero-element tuple: `void` is that type.
 `void` is a real type, valid only as a function return type.
+
+## Type aliases
+
+A type alias is declared `type Name = Type`, optionally with
+`public` or `private`, and names an existing type. It is expanded during
+checking and creates no new type: the alias and its target are
+interchangeable in every type position, including through a
+chain of aliases, and no conversion exists or is needed between
+them. The target may be any type, including an array, tuple,
+`Map`, `Set`, struct, class, enum, or `Function(A) -> B` type.
+An alias takes no type parameters, so `type Name<T> = T[]` is a
+syntax error; name a concrete instantiation instead. A recursive
+alias, direct or through other aliases or a container such as
+`type A = A[]`, is an error. An alias to a struct or class can
+be constructed with `new Alias(...)`, which constructs the
+aliased type. A `public` alias is named from another module as
+`alias::Name` or brought into scope with `private use`, like any other
+declaration.
+
+## Function types
+
+`Function(A, B) -> C` is the type of a function value taking an
+`A` and a `B` and returning a `C`. The parameter list may be
+empty, `Function() -> C`, and the return type may be `void`,
+`Function(A) -> void`. The return type may itself be a function
+type, `Function() -> Function(A) -> B`, and a function type may
+appear in any type position, including as a generic argument.
+An array suffix binds to the return type, so an array of
+functions is parenthesized: `(Function(A) -> B)[]`. A named
+function, an `anonymous function` value, and a concise lambda
+all have function types, and a value of one function type is
+assignable only to the same parameter and return types; there
+is no subtyping between function types. Function values have no
+equality and cannot be `Map` keys or `Set` elements. Capture
+rules for the value forms are stated in
+[Declarations](declarations.md#impl-blocks-and-methods) and
+[Concise mode](../guide/concise-mode.md).
 
 ## Numeric types
 
@@ -73,7 +114,7 @@ sized types: `1 + 2.5`, `1i32 + 1`, and `1f32 + 1.0` are type
 errors.
 
 ```freya compile-error
-function main() -> void:
+private function main() -> void:
     print(1 + 2.5)
 end
 // error: no implicit conversion
@@ -117,7 +158,7 @@ byte bounds-checked, `s.chars()` is the `char[]` of codepoints, and
 ```freya run
 import "std/strings" as strings
 
-function main() -> void:
+private function main() -> void:
     var greeting: string = "hello"
     print(len(greeting))
     print(greeting.byte_len())
@@ -158,7 +199,7 @@ UTF-8 there is a runtime error naming the source.
   and type parameters bounded by `Hash`. Any other key type,
   including `float`, arrays, maps, sets, structs, and functions, is
   a type error wherever the collection type appears.
-- Function types `fn(A) -> B` are values. A variadic function value
+- Function types `Function(A) -> B` are values. A variadic function value
   takes the collected array, and defaults are not applied through a
   function value.
 - `Iterator<T>` is a lazy shared cursor. Aliasing it shares the

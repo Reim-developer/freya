@@ -48,7 +48,7 @@
 char *freya_build_cli_copy_cli_string(const char *text) {
     char *copy = (char *)malloc(strlen(text) + 1);
     if (copy == NULL) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         exit(2);
     }
     strcpy(copy, text);
@@ -58,7 +58,7 @@ char *freya_build_cli_copy_cli_string(const char *text) {
 char *freya_build_cli_copy_cli_range(const char *text, size_t length) {
     char *copy = (char *)malloc(length + 1);
     if (copy == NULL) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         exit(2);
     }
     memcpy(copy, text, length);
@@ -119,7 +119,7 @@ static char *relative_prefix(const char *from_dir,
     }
     result = (char *)malloc(length + 1);
     if (result == NULL) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         exit(2);
     }
     result[0] = '\0';
@@ -245,13 +245,13 @@ static int analyze_declared(const FreyaBuildCliOptions *options,
     if (status == 2) {
         if (options->file == NULL) {
             fprintf(stderr,
-                    "freya build: build.frey is required; add "
+                    "freya build: error[E1102]: build.frey is required; add "
                     "one declaring the project targets (freya "
                     "new scaffolds the standard project), "
                     "or name another build file with --file\n");
         } else {
             fprintf(stderr,
-                    "freya build: cannot read '%s'\n",
+                    "freya build: error[E1102]: cannot read '%s'\n",
                     build_file);
         }
         freya_declared_graph_free(graph);
@@ -302,7 +302,7 @@ static int build_declared_serving(
     if (!freya_daemon_paths_for_build_file(build_file,
                                            &paths)) {
         freya_arena_free(arena);
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         return 2;
     }
     if (freya_daemon_cache_lookup(paths.build_file, &graph)) {
@@ -377,7 +377,7 @@ int freya_build_cli_build_declared(
     }
     if (!freya_daemon_paths_for_build_file(build_file,
                                            &paths)) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         return 2;
     }
     state_file = fopen(paths.state_path, "rb");
@@ -499,7 +499,7 @@ static int build_declared_with_graph(
             strcmp(graph.root, ".") == 0 ? "." : graph.root,
             "build");
         if (owned_out_dir == NULL) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             freya_declared_graph_free(&graph);
             freya_arena_free(arena);
             return 2;
@@ -512,7 +512,7 @@ static int build_declared_with_graph(
          options->target_triple != NULL ||
          options->sysroot != NULL)) {
         fprintf(stderr,
-                "freya build: toolchain options need the "
+                "freya build: error[E1101]: toolchain options need the "
                 "native backend; the %s backend selects its "
                 "toolchain itself\n",
                 backend_name(graph.backend));
@@ -524,7 +524,7 @@ static int build_declared_with_graph(
     if (graph.backend == FREYA_BUILD_BACKEND_NATIVE &&
         (options->configure || options->build ||
          options->generator != NULL)) {
-        fputs("freya build: the native backend builds "
+        fputs("freya build: error[E1105]: the native backend builds "
               "directly; --configure, --build, and "
               "--generator belong to the cmake and bazel "
               "backends\n",
@@ -540,7 +540,7 @@ static int build_declared_with_graph(
          options->hermetic != 0 ||
          graph.remote_cache_url != NULL)) {
         fprintf(stderr,
-                "freya build: hermetic execution and the "
+                "freya build: error[E1101]: hermetic execution and the "
                 "remote cache belong to the native "
                 "backend; the %s backend does not execute "
                 "the action graph\n",
@@ -552,7 +552,7 @@ static int build_declared_with_graph(
     }
     if (graph.backend == FREYA_BUILD_BACKEND_BAZEL &&
         options->configure) {
-        fputs("freya build: bazel has no configure step; "
+        fputs("freya build: error[E1105]: bazel has no configure step; "
               "use --build to build the generated "
               "workspace\n",
               stderr);
@@ -563,7 +563,7 @@ static int build_declared_with_graph(
     }
     if (options->generator != NULL &&
         graph.backend != FREYA_BUILD_BACKEND_CMAKE) {
-        fputs("freya build: --generator names a CMake "
+        fputs("freya build: error[E1105]: --generator names a CMake "
               "generator and needs the cmake backend\n",
               stderr);
         free(owned_out_dir);
@@ -574,7 +574,7 @@ static int build_declared_with_graph(
     if (graph.backend != FREYA_BUILD_BACKEND_NATIVE &&
         options->cache_dir != NULL) {
         fprintf(stderr,
-                "freya build: --cache-dir needs the "
+                "freya build: error[E1105]: --cache-dir needs the "
                 "native backend; the %s backend manages "
                 "its own cache\n",
                 backend_name(graph.backend));
@@ -697,7 +697,7 @@ static int build_declared_with_graph(
         int generated;
         if (custom_prefix == NULL) {
             fprintf(stderr,
-                    "freya build: output directory '%s' "
+                    "freya build: error[E1101]: output directory '%s' "
                     "and project root '%s' are on "
                     "different drives; custom actions "
                     "cannot name their inputs from the "
@@ -724,7 +724,7 @@ static int build_declared_with_graph(
         char *file_path =
             freya_build_join_path(out_dir, project.files[i].path);
         if (file_path == NULL) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             freya_cpp_project_free(&project);
             free(owned_out_dir);
             freya_declared_graph_free(&graph);
@@ -734,7 +734,7 @@ static int build_declared_with_graph(
         if (!freya_build_make_parent_directories(file_path) ||
             !freya_build_cli_write_text_file_if_changed(
                 file_path, project.files[i].content)) {
-            fprintf(stderr, "freya: cannot write '%s'\n",
+            fprintf(stderr, "freya: error[E1105]: cannot write '%s'\n",
                     file_path);
             free(file_path);
             freya_cpp_project_free(&project);
@@ -775,7 +775,7 @@ static int build_declared_with_graph(
                 if (source == NULL || destination == NULL ||
                     !copy_file_if_changed(source, destination)) {
                     fprintf(stderr,
-                            "freya: cannot copy custom "
+                            "freya: error[E1105]: cannot copy custom "
                             "input '%s' into '%s'\n",
                             input, out_dir);
                     free(source);
@@ -809,7 +809,7 @@ static int build_declared_with_graph(
         if (archive_path == NULL ||
             !freya_build_make_parent_directories(archive_path) ||
             !freya_build_cli_write_support_bundle_if_changed(archive_path)) {
-            fprintf(stderr, "freya: cannot write '%s'\n",
+            fprintf(stderr, "freya: error[E1105]: cannot write '%s'\n",
                     archive_path == NULL ? out_dir
                                          : archive_path);
             free(archive_path);
@@ -840,7 +840,7 @@ static int build_declared_with_graph(
         char *configure_argv[9];
         int at = 0;
         if (build_dir == NULL) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             free(owned_out_dir);
             freya_declared_graph_free(&graph);
             freya_arena_free(arena);
@@ -882,7 +882,7 @@ static int build_declared_with_graph(
             size_t length = strlen(options->selected) + 3;
             label = (char *)malloc(length);
             if (label == NULL) {
-                fputs("freya: out of memory\n", stderr);
+                fputs("freya: error[E1008]: out of memory\n", stderr);
                 free(owned_out_dir);
                 freya_declared_graph_free(&graph);
                 freya_arena_free(arena);

@@ -1,2 +1,2 @@
 // The core::net module, declared in ../../build.frey.
-pub const NET: int = 7
+public const NET: int = 7

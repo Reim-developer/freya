@@ -63,6 +63,9 @@ typedef struct {
                            is pattern application, not a call */
     int no_pipe; /* comprehension element: | separates, not or */
     int no_in; /* var initializer: in separates, not membership */
+    FreyaVec pending_annotations; /* FreyaAnnotation parsed before
+                                     the next declaration, which
+                                     takes them (parser_annotation.c) */
 } Parser;
 
 static inline const FreyaToken *peek(const Parser *parser) {
@@ -107,15 +110,31 @@ static inline void skip_newlines(Parser *parser) {
 /* Diagnostics (parser.c) and node constructors
    (parser_node.c, shared with concise mode). */
 void freya_parser_error_at(Parser *parser, FreyaSpan span,
-                           const char *message);
+                           FreyaDiagCode code, const char *message);
 /* freya_parser_error_at with a caret label and help line. */
 void freya_parser_error_ex(Parser *parser, FreyaSpan span,
-                           const char *label, const char *help,
-                           const char *message);
+                           FreyaDiagCode code, const char *label,
+                           const char *help, const char *message);
 /* Removed-syntax diagnostics with migration help: 'let' bindings
    and bare 'var' parameters. Parsing continues with the new
    meaning so one error does not cascade. */
 void freya_parser_error_let(Parser *parser, FreyaSpan span);
+/* One explicit visibility prefix: 'public' or 'private' (the
+   removed 'pub' spelling still parses as public here and is
+   diagnosed by the migration round). Returns 1 when a prefix
+   was written and stores the decision in *is_pub; a repeated
+   prefix is diagnosed and the first decision wins. */
+int freya_parser_parse_visibility(Parser *parser, int *is_pub);
+void freya_parser_error_ex_recoverable(Parser *parser,
+                                       FreyaSpan span,
+                                       FreyaDiagCode code,
+                                       const char *label,
+                                       const char *help,
+                                       const char *message);
+void freya_parser_require_visibility(Parser *parser, int written,
+                                     FreyaSpan span,
+                                     const char *what,
+                                     const char *help);
 int freya_parser_parse_mutable_param(Parser *parser);
 /* The removed alias.name module access: a caret diagnostic
    naming the alias::name form. Parsing continues with the
@@ -261,6 +280,20 @@ FreyaType *freya_parser_builtin_named_type(Parser *parser,
                                            const char *name);
 void freya_parser_add_builtin_traits(Parser *parser,
                                      FreyaProgram *program);
+
+/* Annotations (parser_annotation.c). parse_annotations consumes
+   leading @name / @annotations[...] forms into
+   pending_annotations; the following declaration takes them
+   with take_annotations, or the caller rejects them for a
+   declaration kind that cannot carry annotations. */
+int freya_parser_parse_annotations(Parser *parser);
+void freya_parser_take_annotations(Parser *parser, FreyaVec *out);
+int freya_parser_annotations_pending(const Parser *parser);
+void freya_parser_reject_pending_annotations(Parser *parser,
+                                             const char *what);
+void freya_parser_parse_annotation_decl(Parser *parser,
+                                        FreyaProgram *program,
+                                        int is_pub);
 
 /* Concise mode: pure syntax sugar that desugars to the
    ordinary AST, so no backend knows it exists.

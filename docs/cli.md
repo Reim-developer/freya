@@ -192,7 +192,7 @@ selected backend, CMake by default. The default project
 directory is `<stem>-cpp` beside the entry file;
 `--out-dir` selects it, `--name` the target and project
 name, `--kind binary|library` the target kind (binary by
-default; a library roots at the entry module's pub
+default; a library roots at the entry module's public
 functions and needs no `main`), and `--profile
 debug|release` the graph profile (release by default).
 Generation never runs a build system implicitly:

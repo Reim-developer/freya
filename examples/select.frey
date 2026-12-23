@@ -1,7 +1,7 @@
 // Select: wait on several channel operations at once.
 // Run with: freya run examples/select.frey
 
-function main() -> void:
+private function main() -> void:
 	var jobs: Channel<int> = new Channel<int>(0)
 	var results: Channel<int> = Channel<int>::unbounded()
 	var worker: JoinHandle<int> = thread_spawn(anonymous function [capture jobs, results] () -> int:

@@ -69,6 +69,27 @@ declares its captures with `[capture name]` or
 `[auto capture]`, exactly as in an explicit file. `$` is low-precedence application, so
 `print $ f x` reads as `print (f x)` without parentheses.
 
+```freya run
+enable: concise;
+
+main = do
+    var total = 40
+    var add: Function(int) -> int = \x -> x + total
+    print $ add 2
+    print $ map (\x: int -> x * x) [1, 2, 3] |> sum
+end
+// output:
+// 42
+// 14
+```
+
+The lambda `\x -> x + total` captures `total` with no capture
+list, and its parameter type comes from the `Function(int) -> int`
+annotation; the second lambda annotates its parameter directly.
+The same closure in an explicit file is the `anonymous function`
+form with `[capture total]`; see
+[Functions and closures](functions-and-closures.md#capture-rules).
+
 ## Composition and pipeline
 
 `f >> g` composes two function-like sides: lambdas, prelude

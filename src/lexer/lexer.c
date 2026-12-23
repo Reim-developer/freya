@@ -86,7 +86,8 @@ static const Keyword KEYWORDS[] = {
     {"function", 8, FREYA_TOK_FUNCTION}, {"struct", 6, FREYA_TOK_STRUCT},
     {"enum", 4, FREYA_TOK_ENUM}, {"match", 5, FREYA_TOK_MATCH},
     {"impl", 4, FREYA_TOK_IMPL},
-    {"pub", 3, FREYA_TOK_PUB},           {"import", 6, FREYA_TOK_IMPORT},
+    {"pub", 3, FREYA_TOK_PUB},           {"public", 6, FREYA_TOK_PUBLIC},
+    {"private", 7, FREYA_TOK_PRIVATE},   {"import", 6, FREYA_TOK_IMPORT},
     {"as", 2, FREYA_TOK_AS},
     {"let", 3, FREYA_TOK_LET},           {"var", 3, FREYA_TOK_VAR},
     {"if", 2, FREYA_TOK_IF},             {"elif", 4, FREYA_TOK_ELIF},
@@ -202,6 +203,7 @@ static void lex_number(Lexer *lx) {
         } else {
             freya_diag_add(lx->arena, lx->diags,
                            span_at(lx, suffix_start, suffix_length),
+                               FREYA_DIAG_LEX_INVALID_LITERAL,
                            "invalid numeric literal suffix; use i32, "
                            "u32, u64, or f32");
         }
@@ -217,6 +219,7 @@ static void lex_number(Lexer *lx) {
             float narrowed = (float)token.float_value;
             if (isinf(narrowed) && isfinite(token.float_value)) {
                 freya_diag_add(lx->arena, lx->diags, token.span,
+                    FREYA_DIAG_LEX_LITERAL_RANGE,
                                "f32 literal is out of range");
             }
             token.float_value = (double)narrowed;
@@ -247,6 +250,7 @@ static void lex_number(Lexer *lx) {
             (token.literal_kind == FREYA_TYPE_U32 &&
              value > (uint64_t)UINT32_MAX)) {
             freya_diag_add(lx->arena, lx->diags, token.span,
+                FREYA_DIAG_LEX_LITERAL_RANGE,
                            "integer literal is too large for its type");
             value = 0;
             token.uint_value = 0;
@@ -275,6 +279,7 @@ static int32_t lex_unicode_escape(Lexer *lx, size_t escape_offset) {
     if (lx->pos >= lx->length || lx->source[lx->pos] != '{') {
         freya_diag_add(lx->arena, lx->diags,
                        span_at(lx, escape_offset, 2),
+                           FREYA_DIAG_LEX_INVALID_ESCAPE,
                        "unicode escape must be written \\u{...}");
         return -1;
     }
@@ -291,6 +296,7 @@ static int32_t lex_unicode_escape(Lexer *lx, size_t escape_offset) {
             freya_diag_add(lx->arena, lx->diags,
                            span_at(lx, escape_offset,
                                    lx->pos - escape_offset),
+                                       FREYA_DIAG_LEX_INVALID_ESCAPE,
                            "unicode escape is above U+10FFFF");
             while (lx->pos < lx->length && lx->source[lx->pos] != '}') {
                 lx->pos++;
@@ -306,6 +312,7 @@ static int32_t lex_unicode_escape(Lexer *lx, size_t escape_offset) {
         freya_diag_add(lx->arena, lx->diags,
                        span_at(lx, escape_offset,
                                lx->pos - escape_offset),
+                                   FREYA_DIAG_LEX_INVALID_ESCAPE,
                        "unicode escape must be \\u{...} with hex digits");
         return -1;
     }
@@ -314,6 +321,7 @@ static int32_t lex_unicode_escape(Lexer *lx, size_t escape_offset) {
         freya_diag_add(lx->arena, lx->diags,
                        span_at(lx, escape_offset,
                                lx->pos - escape_offset),
+                                   FREYA_DIAG_LEX_INVALID_ESCAPE,
                        "unicode escape is a surrogate, not a scalar value");
         return -1;
     }
@@ -344,6 +352,7 @@ static int32_t lex_escape(Lexer *lx, size_t escape_offset) {
             freya_diag_add(lx->arena, lx->diags,
                            span_at(lx, escape_offset,
                                    1 + newline_length(lx, lx->pos)),
+                                       FREYA_DIAG_LEX_INVALID_LITERAL,
                            "a newline cannot follow a backslash in a "
                            "string or char literal; use \\n or \\r");
             advance_newline(lx);
@@ -351,6 +360,7 @@ static int32_t lex_escape(Lexer *lx, size_t escape_offset) {
         }
         freya_diag_add(lx->arena, lx->diags,
                        span_at(lx, escape_offset, 2),
+                           FREYA_DIAG_LEX_INVALID_ESCAPE,
                        "invalid escape sequence '\\%c'", c);
         lx->pos++;
         return (unsigned char)c;
@@ -365,6 +375,7 @@ static void lex_char(Lexer *lx) {
     lx->pos++; /* opening quote */
     if (lx->pos < lx->length && lx->source[lx->pos] == '\'') {
         freya_diag_add(lx->arena, lx->diags, span_at(lx, start, 2),
+            FREYA_DIAG_LEX_INVALID_LITERAL,
                        "empty char literal");
         lx->pos++;
     } else if (lx->pos < lx->length && lx->source[lx->pos] == '\\') {
@@ -381,6 +392,7 @@ static void lex_char(Lexer *lx) {
                                         &codepoint);
         if (step == 0) {
             freya_diag_add(lx->arena, lx->diags, span_at(lx, lx->pos, 1),
+                FREYA_DIAG_LEX_SOURCE_ENCODING,
                            "invalid UTF-8 in char literal");
             lx->pos++;
         } else {
@@ -391,6 +403,7 @@ static void lex_char(Lexer *lx) {
         lx->pos++;
     } else {
         freya_diag_add(lx->arena, lx->diags, span_at(lx, start, 1),
+            FREYA_DIAG_LEX_INVALID_LITERAL,
                        "char literal must contain exactly one "
                        "character");
         while (lx->pos < lx->length && lx->source[lx->pos] != '\'' &&
@@ -440,6 +453,7 @@ static void lex_string_chunk(Lexer *lx, int resume) {
                 sizeof lx->interp_depths / sizeof lx->interp_depths[0]) {
                 freya_diag_add(lx->arena, lx->diags,
                                span_at(lx, lx->pos, 1),
+                                   FREYA_DIAG_LEX_INVALID_LITERAL,
                                "string interpolation is nested too "
                                "deeply");
                 FREYA_VEC_PUSH(lx->arena, &bytes, char, '{');
@@ -490,6 +504,7 @@ static void lex_string_chunk(Lexer *lx, int resume) {
     }
     if (!closed) {
         freya_diag_add(lx->arena, lx->diags, span_at(lx, start, 1),
+            FREYA_DIAG_LEX_UNTERMINATED,
                        "unterminated string literal");
     }
     memset(&token, 0, sizeof token);
@@ -586,6 +601,7 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
         freya_diag_add(arena, diags,
                        freya_span_make(bad_offset, 1, line,
                                        bad_offset - line_start + 1),
+                                           FREYA_DIAG_LEX_SOURCE_ENCODING,
                        source[bad_offset] == '\0'
                            ? "NUL byte in source"
                            : "invalid UTF-8 in source");
@@ -650,6 +666,7 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
                     arena, diags,
                     freya_span_make(start, 2, start_line,
                                     start - start_line_start + 1),
+                                        FREYA_DIAG_LEX_UNTERMINATED,
                     "unterminated block comment");
             } else if (saw_newline) {
                 FreyaToken token;
@@ -719,15 +736,18 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
         }
         if (c >= 0x20 && c < 0x7F) {
             freya_diag_add(arena, diags, span_at(&lx, lx.pos, 1),
+                FREYA_DIAG_LEX_INVALID_CHARACTER,
                            "unexpected character '%c'", c);
         } else {
             freya_diag_add(arena, diags, span_at(&lx, lx.pos, 1),
+                FREYA_DIAG_LEX_INVALID_CHARACTER,
                            "unexpected byte 0x%02x", c);
         }
         lx.pos++;
     }
     if (lx.interp_count > 0) {
         freya_diag_add(arena, diags, span_at(&lx, lx.pos, 0),
+            FREYA_DIAG_LEX_UNTERMINATED,
                        "unterminated string interpolation");
     }
     push_token(&lx, FREYA_TOK_EOF, lx.pos, 0);
@@ -739,7 +759,7 @@ const char *freya_token_kind_name(FreyaTokenKind kind) {
     static const char *const NAMES[] = {
         "end of file", "newline", "identifier", "integer", "float",
         "string", "char literal", "function", "struct", "enum", "match",
-        "impl", "pub", "import", "as", "let",
+        "impl", "pub", "public", "private", "import", "as", "let",
         "var", "if", "elif", "else", "while",
         "for", "in", "break", "continue", "return",
         "end", "true", "false", "and", "or",

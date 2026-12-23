@@ -1,0 +1,13 @@
+exit: 1
+lexer_unterminated_string.frey:2:11: error[E0102]: unterminated string literal
+  |
+2 |     print("unterminated)
+  |           ^ unterminated construct
+  = help: close the construct before the end of the file
+lexer_unterminated_string.frey:3:1: error[E0201]: expected ')' after arguments, found end
+  |
+3 | end
+  | ^^^ expected ')' after arguments
+  = expected: ')' after arguments
+  = found: end
+  = help: compare with the grammar in the language reference

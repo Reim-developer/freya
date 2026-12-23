@@ -109,7 +109,8 @@ typedef enum {
     DECL_ALIAS,
     DECL_CONST,
     DECL_TRAIT,
-    DECL_MACRO
+    DECL_MACRO,
+    DECL_ANNOTATION
 } DeclKind;
 
 typedef struct {
@@ -121,7 +122,8 @@ typedef struct {
 
 /* Diagnostics and path resolution (loader_path.c). */
 void freya_loader_diag(Loader *loader, const char *file,
-                       FreyaSpan span, const char *message);
+                       FreyaSpan span, FreyaDiagCode code,
+                       const char *message);
 void freya_loader_diag_module_dot(Loader *loader, const char *file,
                                   FreyaSpan span, const char *alias,
                                   const char *name);
@@ -212,6 +214,10 @@ ResolvedDecl freya_loader_resolve_decl(Loader *loader,
                                        const Module *module,
                                        const char *name, int external,
                                        int depth);
+/* Expands every spread import (use alias::* / pub use
+   alias::*) into one single-name use binding per public
+   declaration of its target module. */
+void freya_loader_expand_glob_uses(Loader *loader);
 void freya_loader_rewrite_type(Rewrite *rewrite, FreyaType *type);
 void freya_loader_rewrite_trait_ref(Rewrite *rewrite,
                                     const char **name,
@@ -220,5 +226,10 @@ void freya_loader_rewrite_bounds(Rewrite *rewrite, FreyaVec *params);
 void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr);
 void freya_loader_rewrite_function_body(Rewrite *rewrite,
                                         FreyaFunction *function);
+/* Resolves custom annotation names on every declaration of a
+   module to internal qualified names; builtins and unknown
+   names are left for the checker to judge. */
+void freya_loader_rewrite_program_annotations(Loader *loader,
+                                              Module *module);
 
 #endif

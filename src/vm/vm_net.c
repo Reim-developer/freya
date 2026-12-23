@@ -129,7 +129,8 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
         freya_value_release(args[0]);
         return freya_value_void();
     default:
-        freya_vm_runtime_error(vm, span, "invalid std function");
+        freya_vm_runtime_error(vm, span,
+            FREYA_DIAG_RUNTIME_INVALID, "invalid std function");
         return freya_value_void();
     }
 }

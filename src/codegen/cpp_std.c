@@ -445,7 +445,7 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
             span);
     }
     default:
-        cpp_error(gen, expr->span,
+        cpp_error(gen, expr->span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                   "C++ code generation does not support this "
                   "standard library primitive");
         return freya_arena_strdup(gen->arena, "frt::Unit{}");

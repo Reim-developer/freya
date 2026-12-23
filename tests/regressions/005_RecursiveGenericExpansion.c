@@ -7,14 +7,14 @@
    names truncated, so distinct instantiations deduplicated into one. */
 void test_regression_005_recursive_generic_expansion(void) {
     RunResult result = run_source(
-        "struct Box<T>:\n"
-        "\tvalue: T\n"
+        "private struct Box<T>:\n"
+        "\tpublic value: T\n"
         "end\n"
-        "function f<T>(value: T) -> int:\n"
+        "private function f<T>(value: T) -> int:\n"
         "\tvar b: Box<T> = Box<T> { value: value }\n"
         "\treturn f<Box<T>>(b)\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(f<int>(1))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

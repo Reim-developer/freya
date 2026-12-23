@@ -3,11 +3,11 @@
 // or the whole suite: freya test tests/freya
 import "std/collections" as collections
 
-function sorted_ints() -> int[]:
+private function sorted_ints() -> int[]:
 	return [1, 3, 3, 7, 9]
 end
 
-function filled_heap() -> collections::Heap<int>:
+private function filled_heap() -> collections::Heap<int>:
 	mutable var heap: collections::Heap<int> = collections::heap_new<int>()
 	for n: int in [5, 1, 9, 3, 9]:
 		heap.push<int>(n)
@@ -15,7 +15,7 @@ function filled_heap() -> collections::Heap<int>:
 	return heap
 end
 
-function filled_deque() -> collections::Deque<string>:
+private function filled_deque() -> collections::Deque<string>:
 	mutable var deque: collections::Deque<string> = collections::deque_new<string>()
 	deque.push_back<string>("b")
 	deque.push_front<string>("a")

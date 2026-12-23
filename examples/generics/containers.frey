@@ -1,18 +1,18 @@
 // Generic containers shared by the example program.
 
-pub struct Box<T>:
-	value: T
+public struct Box<T>:
+	public value: T
 end
 
-pub struct Duo<A, B>:
-	first: A
-	second: B
+public struct Duo<A, B>:
+	public first: A
+	public second: B
 end
 
-pub function identity<T>(value: T) -> T:
+public function identity<T>(value: T) -> T:
 	return value
 end
 
-pub function wrap<T>(value: T) -> Box<T>:
+public function wrap<T>(value: T) -> Box<T>:
 	return Box<T> { value: value }
 end

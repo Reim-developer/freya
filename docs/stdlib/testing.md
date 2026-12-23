@@ -38,7 +38,7 @@ readable.
 ```freya run
 import "std/testing" as testing
 
-function main() -> int:
+private function main() -> int:
     testing::assert_eq_int(42, 42, "answer")
     testing::assert_eq_string("freya", "freya", "name")
     mutable var harness: testing::Harness = testing::harness_new()

@@ -57,7 +57,7 @@ static int build_single_file(const FreyaBuildCliOptions *options) {
     if (output_path == NULL) {
         owned_output = freya_build_cli_default_cpp_output(path);
         if (owned_output == NULL) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             return 2;
         }
         output_path = owned_output;
@@ -86,7 +86,7 @@ static int build_single_file(const FreyaBuildCliOptions *options) {
         char *bundle_path = freya_build_cli_support_bundle_path(output_path);
         FreyaBuildCliStamp previous_bundle;
         if (bundle_path == NULL) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             free(generated.source);
             freya_arena_free(arena);
             free(owned_output);
@@ -94,7 +94,7 @@ static int build_single_file(const FreyaBuildCliOptions *options) {
         }
         if (freya_build_cli_same_path(bundle_path, output_path)) {
             fprintf(stderr,
-                    "freya: output '%s' is the support "
+                    "freya: error[E1101]: output '%s' is the support "
                     "archive path; choose another -o path\n",
                     output_path);
             free(bundle_path);
@@ -108,7 +108,7 @@ static int build_single_file(const FreyaBuildCliOptions *options) {
         if (!freya_cpp_support_bundle_write(bundle_path) ||
             !freya_build_cli_stamp_generated_file(bundle_path,
                                   previous_bundle)) {
-            fprintf(stderr, "freya: cannot write '%s'\n",
+            fprintf(stderr, "freya: error[E1105]: cannot write '%s'\n",
                     bundle_path);
             free(bundle_path);
             free(generated.source);
@@ -120,7 +120,7 @@ static int build_single_file(const FreyaBuildCliOptions *options) {
     }
     if (!freya_build_cli_write_text_file(output_path, generated.source) ||
         !freya_build_cli_stamp_generated_file(output_path, previous_output)) {
-        fprintf(stderr, "freya: cannot write '%s'\n",
+        fprintf(stderr, "freya: error[E1105]: cannot write '%s'\n",
                 output_path);
         free(generated.source);
         freya_arena_free(arena);
@@ -147,7 +147,7 @@ static int build_project(const FreyaBuildCliOptions *options) {
     if (out_dir == NULL) {
         owned_dir = freya_build_cli_default_project_dir(path);
         if (owned_dir == NULL) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             return 2;
         }
         out_dir = owned_dir;
@@ -182,7 +182,7 @@ static int build_project(const FreyaBuildCliOptions *options) {
         char *file_path =
             freya_build_join_path(out_dir, project.files[i].path);
         if (file_path == NULL) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             freya_cpp_project_free(&project);
             freya_arena_free(arena);
             free(owned_dir);
@@ -191,7 +191,7 @@ static int build_project(const FreyaBuildCliOptions *options) {
         if (!freya_build_make_parent_directories(file_path) ||
             !freya_build_cli_write_text_file_if_changed(
                 file_path, project.files[i].content)) {
-            fprintf(stderr, "freya: cannot write '%s'\n",
+            fprintf(stderr, "freya: error[E1105]: cannot write '%s'\n",
                     file_path);
             free(file_path);
             freya_cpp_project_free(&project);
@@ -220,7 +220,7 @@ static int build_project(const FreyaBuildCliOptions *options) {
                              : freya_build_join_path(out_dir, location);
         if (archive_path == NULL ||
             !freya_build_cli_write_support_bundle_if_changed(archive_path)) {
-            fprintf(stderr, "freya: cannot write '%s'\n",
+            fprintf(stderr, "freya: error[E1105]: cannot write '%s'\n",
                     archive_path == NULL ? out_dir
                                          : archive_path);
             free(archive_path);
@@ -263,7 +263,7 @@ static int build_project(const FreyaBuildCliOptions *options) {
         char *configure_argv[9];
         int at = 0;
         if (build_dir == NULL) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             free(owned_dir);
             return 2;
         }
@@ -365,7 +365,7 @@ static int build_native_entry(const FreyaBuildCliOptions *options) {
         size_t length = strlen(stem_dir);
         owned_dir = (char *)malloc(length + 4);
         if (owned_dir == NULL) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             free(stem_dir);
             freya_declared_graph_free(&graph);
             freya_arena_free(arena);
@@ -450,7 +450,7 @@ int freya_build_command(int argc, char **argv) {
             if (strcmp(arg, value_options[v]) == 0) {
                 if (i + 1 >= argc) {
                     fprintf(stderr,
-                            "freya build: %s expects a "
+                            "freya build: error[E1902]: %s expects a "
                             "value\n",
                             arg);
                     freya_cli_print_usage(stderr);
@@ -480,7 +480,7 @@ int freya_build_command(int argc, char **argv) {
                             FREYA_BUILD_BACKEND_NATIVE;
                     } else {
                         fprintf(stderr,
-                                "freya build: unsupported "
+                                "freya build: error[E1902]: unsupported "
                                 "backend '%s'; supported "
                                 "backends are 'cmake', "
                                 "'bazel', and 'native'\n",
@@ -499,7 +499,7 @@ int freya_build_command(int argc, char **argv) {
                             FREYA_BUILD_PROFILE_RELEASE;
                     } else {
                         fprintf(stderr,
-                                "freya build: unsupported "
+                                "freya build: error[E1902]: unsupported "
                                 "profile '%s'; supported "
                                 "profiles are 'debug' and "
                                 "'release'\n",
@@ -516,7 +516,7 @@ int freya_build_command(int argc, char **argv) {
                     if (strcmp(value, "binary") != 0 &&
                         strcmp(value, "library") != 0) {
                         fprintf(stderr,
-                                "freya build: unsupported "
+                                "freya build: error[E1902]: unsupported "
                                 "kind '%s'; supported kinds "
                                 "are 'binary' and "
                                 "'library'\n",
@@ -528,7 +528,7 @@ int freya_build_command(int argc, char **argv) {
                     if (strcmp(value, "gnu") != 0 &&
                         strcmp(value, "msvc") != 0) {
                         fprintf(stderr,
-                                "freya build: unsupported "
+                                "freya build: error[E1902]: unsupported "
                                 "toolchain '%s'; supported "
                                 "toolchains are 'gnu' and "
                                 "'msvc'\n",
@@ -556,7 +556,7 @@ int freya_build_command(int argc, char **argv) {
                     if (end == value || *end != '\0' ||
                         idle < 1 || idle > 86400) {
                         fprintf(stderr,
-                                "freya build: "
+                                "freya build: error[E1902]: "
                                 "--daemon-idle-seconds "
                                 "expects an integer in "
                                 "1..86400, found '%s'\n",
@@ -570,7 +570,7 @@ int freya_build_command(int argc, char **argv) {
                     if (end == value || *end != '\0' ||
                         jobs < 1 || jobs > 1024) {
                         fprintf(stderr,
-                                "freya build: --jobs "
+                                "freya build: error[E1101]: --jobs "
                                 "expects a positive "
                                 "integer, found '%s'\n",
                                 value);
@@ -584,7 +584,7 @@ int freya_build_command(int argc, char **argv) {
         if (matched) continue;
         if (strcmp(arg, "-o") == 0) {
             if (i + 1 >= argc) {
-                fputs("freya build: -o expects a value\n",
+                fputs("freya build: error[E1902]: -o expects a value\n",
                       stderr);
                 freya_cli_print_usage(stderr);
                 return 2;
@@ -598,7 +598,7 @@ int freya_build_command(int argc, char **argv) {
             long jobs;
             if (strcmp(arg, "-j") == 0) {
                 if (i + 1 >= argc) {
-                    fputs("freya build: -j expects a value\n",
+                    fputs("freya build: error[E1902]: -j expects a value\n",
                           stderr);
                     freya_cli_print_usage(stderr);
                     return 2;
@@ -611,7 +611,7 @@ int freya_build_command(int argc, char **argv) {
             if (end == jobs_text || *end != '\0' || jobs < 1 ||
                 jobs > 1024) {
                 fprintf(stderr,
-                        "freya build: -j expects a positive "
+                        "freya build: error[E1902]: -j expects a positive "
                         "integer, found '%s'\n",
                         jobs_text);
                 return 2;
@@ -630,7 +630,7 @@ int freya_build_command(int argc, char **argv) {
             int mode = strcmp(arg, "--daemon") == 0 ? 1 : -1;
             if (options.daemon_mode != 0 &&
                 options.daemon_mode != mode) {
-                fputs("freya build: --daemon and "
+                fputs("freya build: error[E1902]: --daemon and "
                       "--no-daemon conflict; select one\n",
                       stderr);
                 return 2;
@@ -643,12 +643,12 @@ int freya_build_command(int argc, char **argv) {
         } else if (strcmp(arg, "--no-hermetic") == 0) {
             options.hermetic = -1;
         } else if (arg[0] == '-' && arg[1] != '\0') {
-            fprintf(stderr, "freya build: unknown option '%s'\n",
+            fprintf(stderr, "freya build: error[E1902]: unknown option '%s'\n",
                     arg);
             freya_cli_print_usage(stderr);
             return 2;
         } else if (options.path != NULL) {
-            fputs("freya build: exactly one input file or "
+            fputs("freya build: error[E1105]: exactly one input file or "
                   "target is expected\n",
                   stderr);
             freya_cli_print_usage(stderr);
@@ -665,7 +665,7 @@ int freya_build_command(int argc, char **argv) {
         if (options.single_file || options.output_path != NULL ||
             options.project_name != NULL ||
             options.kind != NULL || options.generate_only) {
-            fputs("freya build: --single-file, -o, --name, "
+            fputs("freya build: error[E1105]: --single-file, -o, --name, "
                   "--kind, and --generate-only belong to "
                   "the --target cpp form; a build.frey "
                   "graph declares its targets\n",
@@ -678,7 +678,7 @@ int freya_build_command(int argc, char **argv) {
                 strcmp(options.path + length - 5, ".frey") ==
                     0) {
                 fprintf(stderr,
-                        "freya build: '%s' is a Freya "
+                        "freya build: error[E1105]: '%s' is a Freya "
                         "module; build it with --target "
                         "cpp, or name it with --file when "
                         "it is a build file\n",
@@ -690,7 +690,7 @@ int freya_build_command(int argc, char **argv) {
         }
         if (options.generator != NULL && !options.configure &&
             !options.build) {
-            fputs("freya build: --generator only applies "
+            fputs("freya build: error[E1105]: --generator only applies "
                   "with --configure or --build\n",
                   stderr);
             return 2;
@@ -699,27 +699,27 @@ int freya_build_command(int argc, char **argv) {
     }
     if (strcmp(options.target, "cpp") != 0) {
         fprintf(stderr,
-                "freya build: unsupported target '%s'; the "
+                "freya build: error[E1902]: unsupported target '%s'; the "
                 "supported target is 'cpp'\n",
                 options.target);
         return 2;
     }
     if (options.path == NULL) {
-        fputs("freya build: --target cpp expects an input "
+        fputs("freya build: error[E1902]: --target cpp expects an input "
               "file\n",
               stderr);
         freya_cli_print_usage(stderr);
         return 2;
     }
     if (options.file != NULL) {
-        fputs("freya build: --file names a build.frey graph "
+        fputs("freya build: error[E1101]: --file names a build.frey graph "
               "and does not combine with --target cpp\n",
               stderr);
         return 2;
     }
     if (options.daemon_mode != 0 ||
         options.daemon_idle_seconds != 0) {
-        fputs("freya build: --daemon, --no-daemon, and "
+        fputs("freya build: error[E1902]: --daemon, --no-daemon, and "
               "--daemon-idle-seconds belong to the "
               "build.frey form; a single entry module has "
               "no project daemon\n",
@@ -741,7 +741,7 @@ int freya_build_command(int argc, char **argv) {
             options.hermetic != 0 ||
             options.cache_dir != NULL ||
             options.backend != FREYA_BUILD_BACKEND_CMAKE) {
-            fputs("freya build: --single-file takes only -o; "
+            fputs("freya build: error[E1105]: --single-file takes only -o; "
                   "project options (--backend, --out-dir, "
                   "--name, --kind, --configure, --build, "
                   "--generator, --explain, toolchain "
@@ -752,7 +752,7 @@ int freya_build_command(int argc, char **argv) {
         return build_single_file(&options);
     }
     if (options.output_path != NULL) {
-        fputs("freya build: -o names the single-file output "
+        fputs("freya build: error[E1101]: -o names the single-file output "
               "and needs --single-file; the project form "
               "takes --out-dir\n",
               stderr);
@@ -760,7 +760,7 @@ int freya_build_command(int argc, char **argv) {
     }
     if (options.generate_only &&
         options.backend != FREYA_BUILD_BACKEND_NATIVE) {
-        fputs("freya build: --generate-only writes the "
+        fputs("freya build: error[E1105]: --generate-only writes the "
               "native backend's generated sources without "
               "executing them and needs --backend native\n",
               stderr);
@@ -770,7 +770,7 @@ int freya_build_command(int argc, char **argv) {
         (options.remote_cache_url != NULL ||
          options.remote_cache_auth_env != NULL ||
          options.hermetic != 0)) {
-        fputs("freya build: --generate-only executes no "
+        fputs("freya build: error[E1105]: --generate-only executes no "
               "actions, so hermetic and remote cache "
               "options do not apply; drop them or drop "
               "--generate-only\n",
@@ -781,7 +781,7 @@ int freya_build_command(int argc, char **argv) {
         !options.generate_only) {
         if (options.configure || options.build ||
             options.generator != NULL) {
-            fputs("freya build: the native backend builds "
+            fputs("freya build: error[E1105]: the native backend builds "
                   "directly; --configure, --build, and "
                   "--generator belong to the cmake and "
                   "bazel backends\n",
@@ -798,7 +798,7 @@ int freya_build_command(int argc, char **argv) {
         options.remote_cache_auth_env != NULL ||
         options.hermetic != 0 ||
         options.cache_dir != NULL) {
-        fputs("freya build: --explain, --cache-dir, and "
+        fputs("freya build: error[E1101]: --explain, --cache-dir, and "
               "toolchain options need the native backend; "
               "the cmake and bazel backends select their "
               "toolchain and cache themselves\n",
@@ -807,14 +807,14 @@ int freya_build_command(int argc, char **argv) {
     }
     if (options.generator != NULL && !options.configure &&
         !options.build) {
-        fputs("freya build: --generator only applies with "
+        fputs("freya build: error[E1105]: --generator only applies with "
               "--configure or --build\n",
               stderr);
         return 2;
     }
     if (options.configure &&
         options.backend != FREYA_BUILD_BACKEND_CMAKE) {
-        fputs("freya build: --configure runs the CMake "
+        fputs("freya build: error[E1105]: --configure runs the CMake "
               "configure step and needs --backend cmake; "
               "bazel has no configure step\n",
               stderr);
@@ -822,7 +822,7 @@ int freya_build_command(int argc, char **argv) {
     }
     if (options.build &&
         options.backend == FREYA_BUILD_BACKEND_NATIVE) {
-        fputs("freya build: --build with --generate-only "
+        fputs("freya build: error[E1105]: --build with --generate-only "
               "would both generate and build; drop "
               "--generate-only to build natively\n",
               stderr);

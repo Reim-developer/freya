@@ -306,6 +306,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
                 uint64_t next = usum + element.uint_value;
                 if (next < usum) {
                     freya_vm_runtime_error(vm, span,
+                        FREYA_DIAG_RUNTIME_ARITHMETIC,
                                            "integer overflow");
                     break;
                 }
@@ -319,6 +320,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
                     (kind == FREYA_TYPE_U32 &&
                      next > (int64_t)UINT32_MAX)) {
                     freya_vm_runtime_error(vm, span,
+                        FREYA_DIAG_RUNTIME_ARITHMETIC,
                                            "integer overflow");
                     break;
                 }
@@ -434,7 +436,8 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             if (length >= sizeof message) length = sizeof message - 1;
             memcpy(message, args[1].string->data, length);
             message[length] = '\0';
-            freya_vm_runtime_error(vm, span, message);
+            freya_vm_runtime_error(vm, span,
+                FREYA_DIAG_RUNTIME_ASSERTION, message);
             result = freya_value_void();
         } else {
             result = freya_value_retain(*receiver.enum_payload);
@@ -476,7 +479,8 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             if (length >= sizeof message) length = sizeof message - 1;
             memcpy(message, args[1].string->data, length);
             message[length] = '\0';
-            freya_vm_runtime_error(vm, span, message);
+            freya_vm_runtime_error(vm, span,
+                FREYA_DIAG_RUNTIME_ASSERTION, message);
             result = freya_value_void();
         } else {
             result = freya_value_retain(*receiver.enum_payload);
@@ -556,7 +560,8 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         size_t at;
         FreyaValue grown;
         if (index < 0 || (uint64_t)index > receiver.array->length) {
-            freya_vm_runtime_error(vm, span, "insert index out of bounds");
+            freya_vm_runtime_error(vm, span,
+                FREYA_DIAG_RUNTIME_BOUNDS, "insert index out of bounds");
             result = freya_value_void();
             break;
         }
@@ -861,7 +866,8 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
                      "byte index %lld is out of bounds for byte "
                      "length %zu",
                      (long long)index, receiver.string->length);
-            freya_vm_runtime_error(vm, span, message);
+            freya_vm_runtime_error(vm, span,
+                FREYA_DIAG_RUNTIME_BOUNDS, message);
             result = freya_value_void();
         } else {
             result = freya_value_int(

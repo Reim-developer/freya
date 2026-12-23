@@ -322,6 +322,7 @@ int freya_vm_run_session_chunk(FreyaArena *arena,
     size_t i;
     if (function_index >= program->function_count) {
         freya_diag_add(arena, diags, freya_span_make(0, 0, 1, 1),
+            FREYA_DIAG_RUNTIME_INVALID,
                        "no such session chunk function");
         return 1;
     }
@@ -386,6 +387,7 @@ int freya_vm_run_with_options(FreyaArena *arena,
     int status;
     if (program->main_index < 0) {
         freya_diag_add(arena, diags, freya_span_make(0, 0, 1, 1),
+            FREYA_DIAG_RUNTIME_INVALID,
                        "program has no main function");
         freya_gc_collect();
         return 1;
@@ -404,6 +406,7 @@ int freya_vm_run_test(FreyaArena *arena,
     int status = 0;
     if (test_index >= program->test_count) {
         freya_diag_add(arena, diags, freya_span_make(0, 0, 1, 1),
+            FREYA_DIAG_RUNTIME_INVALID,
                        "no such test");
         return 1;
     }
@@ -442,6 +445,7 @@ int freya_vm_run_test(FreyaArena *arena,
                     diags->current_file = test->file;
                     freya_diag_add(
                         arena, diags, freya_span_make(0, 0, 1, 1),
+                            FREYA_DIAG_RUNTIME_FAILURE,
                         "%s exited with code %d", phases[phase].phase,
                         phase_status);
                     diags->current_file = NULL;
@@ -467,6 +471,7 @@ int freya_vm_call_function(FreyaArena *arena,
             freya_value_release(args[i]);
         }
         freya_diag_add(arena, diags, freya_span_make(0, 0, 1, 1),
+            FREYA_DIAG_RUNTIME_INVALID,
                        "no such function");
         return 1;
     }
@@ -486,6 +491,7 @@ int freya_vm_call_function(FreyaArena *arena,
         vm_finish(&vm, 1, 1);
         freya_runtime_reset_accounting();
         freya_diag_add(arena, diags, freya_span_make(0, 0, 1, 1),
+            FREYA_DIAG_RUNTIME_RESOURCE,
                        "memory cap exceeded");
         return 1;
     }
@@ -532,6 +538,7 @@ int freya_vm_call_closure(FreyaArena *arena,
     *result_out = freya_value_void();
     if (closure.kind != FREYA_TYPE_FUNCTION) {
         freya_diag_add(arena, diags, freya_span_make(0, 0, 1, 1),
+            FREYA_DIAG_RUNTIME_CONCURRENCY,
                        "thread entry is not a closure");
         return 1;
     }

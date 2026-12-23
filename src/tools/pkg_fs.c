@@ -106,7 +106,7 @@ int freya_pkg_require_build_file(FILE *err) {
     if (freya_pkg_file_exists("build.frey")) {
         return 1;
     }
-    fprintf(err, "freya pkg: build.frey is required; add one "
+    fprintf(err, "freya pkg: error[E1102]: build.frey is required; add one "
                  "declaring the project targets (freya new "
                  "scaffolds the standard project shape)\n");
     return 0;
@@ -120,13 +120,13 @@ int freya_pkg_require_deps_file(FILE *err) {
         return 1;
     }
     if (freya_pkg_file_exists("freya.toml")) {
-        fprintf(err, "freya pkg: freya.toml is no longer "
+        fprintf(err, "freya pkg: error[E1105]: freya.toml is no longer "
                      "read; declare the package and its "
                      "dependencies in deps.frey through "
                      "std/deps and remove freya.toml\n");
         return 0;
     }
-    fprintf(err, "freya pkg: no deps.frey; scaffold the "
+    fprintf(err, "freya pkg: error[E1104]: no deps.frey; scaffold the "
                  "standard project with freya new first\n");
     return 0;
 }

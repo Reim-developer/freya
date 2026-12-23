@@ -51,7 +51,7 @@ static void emit_type_tokens(Emit *emit, const FreyaType *type,
         emit_punct(emit, FREYA_TOK_RBRACKET, span, origin);
         break;
     case FREYA_TYPE_FUNCTION:
-        emit_punct(emit, FREYA_TOK_FN, span, origin);
+        emit_ident(emit, "Function", span, origin);
         emit_punct(emit, FREYA_TOK_LPAREN, span, origin);
         for (i = 0; i < type->params.count; i++) {
             if (i > 0) {
