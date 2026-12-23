@@ -16,6 +16,8 @@ char *freya_pkg_read_file(const char *path);
 int freya_pkg_write_file(const char *path, const char *text);
 int freya_pkg_make_dir(const char *path);
 int freya_pkg_file_exists(const char *path);
+int freya_pkg_directory_exists(const char *path);
+int freya_pkg_path_is_link(const char *path);
 int freya_pkg_require_build_file(FILE *err);
 int freya_pkg_require_deps_file(FILE *err);
 /* Runs argv with no shell, output discarded. A manifest

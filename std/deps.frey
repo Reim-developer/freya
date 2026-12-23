@@ -9,8 +9,11 @@
 //       var greeter: deps::Dependency = d.path("greeter", "../greeter")
 //       var helper: deps::Dependency = d.git("helper",
 //           "https://example.com/helper.git", tag: "v1.0.0")
+//       var hippo: deps::Dependency = d.git("hippo",
+//           "https://github.com/Reim-developer/freya.git",
+//           tag: "hippo/v0.1.0", subdir: "libs/hippo")
 //       var json: deps::Dependency = d.registry("json", "^1.2.0")
-//       return d.manifest([greeter, helper, json])
+//       return d.manifest([greeter, helper, hippo, json])
 //   end
 //
 // The manifest is data, not a program: analysis runs in a
@@ -27,9 +30,11 @@
 // data the host validates; declare dependencies through
 // Deps methods, not literals, so kind and fields stay
 // consistent. Exactly the fields of the declared kind are
-// set: path for "path", git plus rev for "git" (rev is
-// the tag or revision to check out, "" for the default
-// branch), constraint for "registry".
+// set: path for "path", git plus rev and subdir for
+// "git" (rev is the tag or revision to check out, ""
+// for the default branch; subdir is the package
+// directory inside the repository, "" for its root),
+// constraint for "registry".
 public struct Dependency:
 	public name: string
 	public kind: string
@@ -37,6 +42,7 @@ public struct Dependency:
 	public path: string
 	public git: string
 	public rev: string
+	public subdir: string
 end
 
 // The declarative manifest a deps file returns: the
@@ -86,13 +92,20 @@ public class Deps:
 			"dependency '" + name + "' declares no path")
 		return self.declare(Dependency {
 			name: name, kind: "path", constraint: "",
-			path: path, git: "", rev: "" })
+			path: path, git: "", rev: "", subdir: "" })
 	end
 	// Declares a dependency cloned from a git URL,
 	// checked out at tag or rev when one is named. Naming
 	// both is ambiguous and rejected; naming neither
-	// tracks the default branch explicitly.
-	public function git(self: Self, name: string, url: string, tag: string = "", rev: string = "") -> Dependency:
+	// tracks the default branch explicitly. subdir names
+	// the package directory inside the repository, for a
+	// package that lives in a subdirectory of a larger
+	// repository (Hippo is libs/hippo in the Freya
+	// repository, tagged hippo/v<version>); it is a
+	// relative path with no absolute prefix, "..", ".",
+	// or ".git" segment, and only that directory is
+	// vendored and locked. "" is the repository root.
+	public function git(self: Self, name: string, url: string, tag: string = "", rev: string = "", subdir: string = "") -> Dependency:
 		assert(len(url) > 0,
 			"dependency '" + name + "' declares no git url")
 		assert(len(tag) == 0 or len(rev) == 0,
@@ -100,7 +113,8 @@ public class Deps:
 		return self.declare(Dependency {
 			name: name, kind: "git", constraint: "",
 			path: "", git: url,
-			rev: len(tag) > 0 ? tag : rev })
+			rev: len(tag) > 0 ? tag : rev,
+			subdir: subdir })
 	end
 	// Declares a registry dependency with an explicit
 	// version constraint: exact, caret, tilde, minimum,
@@ -113,7 +127,7 @@ public class Deps:
 		return self.declare(Dependency {
 			name: name, kind: "registry",
 			constraint: constraint, path: "", git: "",
-			rev: "" })
+			rev: "", subdir: "" })
 	end
 	// Assembles the manifest from the declared identity
 	// and the dependencies to include, in declaration
