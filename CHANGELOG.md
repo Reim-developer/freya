@@ -23,8 +23,14 @@
   routing (including the bundled header and CORS
   middleware), request/response values with JSON helpers,
   and an HTTP/1.1 server over `std/tcp` with bounded
-  headers and bodies. It is depended on explicitly, not
-  through the standard library: a git dependency now
+  headers and bodies, or over TLS with
+  `app.listen_tls(port, config)`: Hippo terminates TLS
+  itself through `std/tls`, with the certificate chain
+  and key named explicitly (`hippo::tls_config` /
+  `hippo::tls_config_from_files`), validated before
+  binding, and no plaintext fallback on a TLS port. It
+  is depended on explicitly, not through the standard
+  library: a git dependency now
   names a `subdir:` inside the repository
   (`d.git("hippo", "https://github.com/Reim-developer/freya.git", tag: "hippo/v0.1.0", subdir: "libs/hippo")`),
   only that directory is vendored, and `freya.lock`

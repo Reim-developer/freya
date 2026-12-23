@@ -10,7 +10,11 @@ locked like any other dependency.
 ## Depending on Hippo
 
 Declare it in `deps.frey` as a git dependency naming the
-subdirectory it lives in and its prefixed tag:
+subdirectory it lives in and its prefixed tag. The
+`hippo/v0.1.0` tag does not exist yet, so the git form
+below does not install today; depend on Hippo by path
+inside the repository (as the examples do) until the tag
+is published:
 
 ```text
 import "std/deps" as deps
@@ -24,9 +28,10 @@ public function manifest(d: deps::Deps) -> deps::Manifest:
 end
 ```
 
-`freya pkg install` clones the repository, checks out
-the tag, vendors only `libs/hippo` into `vendor/hippo`,
-and records the pin in `freya.lock`:
+Once the tag exists, `freya pkg install` clones the
+repository, checks out the tag, vendors only
+`libs/hippo` into `vendor/hippo`, and records the pin in
+`freya.lock`:
 
 ```text
 hippo	0.1.0	git:https://github.com/Reim-developer/freya.git@hippo/v0.1.0#subdir=libs/hippo
@@ -72,6 +77,8 @@ The runnable form is
 [`libs/hippo/examples/hello`](../../libs/hippo/examples/hello),
 which depends on Hippo by path so it runs inside the
 repository; its `deps.frey` shows the git form above.
+[`libs/hippo/examples/https`](../../libs/hippo/examples/https)
+is the same application over TLS.
 
 ## Routing
 
@@ -131,8 +138,47 @@ HTTP/1.1 request, and closes (`Connection: close`).
 Header blocks over `hippo::MAX_HEADER_BYTES` are answered
 431 and bodies over `hippo::MAX_BODY_BYTES` 413, before
 any handler runs; chunked request bodies are refused
-400. There is no TLS server in this slice: terminate TLS
-in front of Hippo or serve on a trusted network.
+400.
+
+## Serving HTTPS
+
+`app.listen_tls(port, config)` serves the same
+application over TLS, terminating it in Hippo through
+[`std/tls`](../stdlib/tls.md) (mbedTLS) instead of
+requiring a proxy in front. The certificate is explicit:
+`config` is a `hippo::TlsConfig` holding the certificate
+chain and private key in PEM form, built from text the
+application holds with `hippo::tls_config(cert_pem,
+key_pem)`, or from files it names with
+`hippo::tls_config_from_files(cert_path, key_path)`,
+whose `Err` names the file that could not be read.
+Nothing is discovered from a default location or the
+environment, and there is no plaintext fallback: a peer
+that speaks plain HTTP to a TLS port fails its handshake,
+is closed without a response, and the server keeps
+serving.
+
+```text
+var config: hippo::TlsConfig =
+    hippo::tls_config_from_files("cert.pem", "key.pem")
+        .expect("read the named TLS files")
+app.listen_tls(8443, config).expect("hippo listen_tls")
+```
+
+The chain is leaf first, then any intermediates, and the
+key is the matching unencrypted PEM private key. Both
+are validated before the socket binds - parse, the
+validity window of every certificate in the chain, and
+key pairing - so an expired certificate or a mismatched
+key is an `Err` at startup naming the reason, not a
+failure at the first client. The floor is TLS 1.2, ALPN
+offers only `http/1.1`, no client certificate is
+requested, and session resumption is off.
+`app.serve_tls(port, max_requests, config)` and
+`app.serve_tls_listener(listener, max_requests)` are the
+bounded and already-bound forms, mirroring `serve` and
+`serve_listener`; the bound counts every accepted
+connection, including one whose handshake then fails.
 
 `app.handle(request)` answers a request through the
 same middleware and routing without a socket, and

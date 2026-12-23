@@ -2,11 +2,16 @@
 
 Hippo is the Freya web framework: a router, handlers,
 and middleware over HTTP/1.1, written in Freya on
-`std/tcp`. It is a package in `libs/hippo` of the Freya
-repository, not part of the standard library.
+`std/tcp`, with HTTPS serving over `std/tls` (mbedTLS).
+It is a package in `libs/hippo` of the Freya repository,
+not part of the standard library.
 
 Depend on it explicitly from `deps.frey`, naming the
-subdirectory and the prefixed tag:
+subdirectory and the prefixed tag. The `hippo/v0.1.0`
+tag does not exist yet, so the git form below does not
+install today; depend on Hippo by path inside the
+repository (as the examples do) until the tag is
+published:
 
 ```text
 var hippo: deps::Dependency = d.git("hippo",
@@ -14,8 +19,9 @@ var hippo: deps::Dependency = d.git("hippo",
     tag: "hippo/v0.1.0", subdir: "libs/hippo")
 ```
 
-`freya pkg install` vendors only this directory into
-`vendor/hippo` and locks the pin in `freya.lock`. Then:
+Once the tag exists, `freya pkg install` vendors only
+this directory into `vendor/hippo` and locks the pin in
+`freya.lock`. Then:
 
 ```text
 import hippo as hippo
@@ -33,19 +39,36 @@ private function main() -> void:
 end
 ```
 
+HTTPS is the same application with an explicit
+certificate: `hippo::tls_config_from_files(cert_path,
+key_path)` reads the two files the caller names (an
+unreadable file is an `Err` naming its path), or
+`hippo::tls_config(cert_pem, key_pem)` takes PEM text
+directly, and `app.listen_tls(port, config)` terminates
+TLS in Hippo through `std/tls`. There is no implicit
+certificate discovery and no plaintext fallback: plain
+HTTP to a TLS port fails its handshake and is closed
+without a response. The certificate chain (leaf first)
+and key are validated before the socket binds, so an
+expired certificate or a mismatched key fails at
+startup with the reason. The floor is TLS 1.2, ALPN
+offers only `http/1.1`, no client certificate is
+requested, and session resumption is off.
+
 The full guide is
 [docs/guide/hippo.md](../../docs/guide/hippo.md). The
-runnable example is [examples/hello](examples/hello)
-(`freya pkg install`, `freya build`, `./build/hello`
+runnable examples are [examples/hello](examples/hello)
+and [examples/https](examples/https) (`freya pkg
+install`, `freya build`, then `./build/hello`, or
+`CERT_PATH=cert.pem KEY_PATH=key.pem ./build/https`,
 from that directory), and the native tests are
 [tests/hippo_test.frey](tests/hippo_test.frey)
 (`freya test libs/hippo/tests/hippo_test.frey` from the
-repository root).
+repository root), including a verified HTTPS round trip
+and a plain-HTTP-to-TLS-port refusal.
 
 This slice serves HTTP/1.1, one request per connection,
-with bounded headers and bodies. There is no TLS server
-yet: terminate TLS in front of Hippo or serve on a
-trusted network.
+with bounded headers and bodies, over plain TCP or TLS.
 
 ## License
 

@@ -1,6 +1,9 @@
 // Hippo's package declaration. Hippo has no dependencies
-// beyond the standard library; consumers depend on it as
-// a git dependency naming this directory explicitly:
+// beyond the standard library; consumers will depend on
+// it as a git dependency naming this directory
+// explicitly, once the hippo/v0.1.0 tag is published (it
+// does not exist yet, so the git form does not install
+// today; depend on it by path inside the repository):
 //
 //   var hippo: deps::Dependency = d.git("hippo",
 //       "https://github.com/Reim-developer/freya.git",

@@ -1,7 +1,9 @@
 // The hello example depends on Hippo by path so it runs
 // inside this repository. A consumer outside the
-// repository declares the same package from git, naming
-// the subdirectory and the prefixed tag explicitly:
+// repository will declare the same package from git,
+// naming the subdirectory and the prefixed tag
+// explicitly, once the hippo/v0.1.0 tag is published
+// (it does not exist yet):
 //
 //   var hippo: deps::Dependency = d.git("hippo",
 //       "https://github.com/Reim-developer/freya.git",

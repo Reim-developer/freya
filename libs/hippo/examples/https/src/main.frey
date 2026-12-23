@@ -1,0 +1,30 @@
+// A Hippo application over HTTPS: Hippo terminates TLS
+// itself through std/tls, with the certificate and key
+// files named explicitly by the environment - nothing is
+// discovered from a default location. Run from this
+// directory:
+//   freya pkg install
+//   freya build
+//   CERT_PATH=cert.pem KEY_PATH=key.pem ./build/https
+// then: curl --cacert ca.pem https://127.0.0.1:8443/
+// Plain HTTP to the same port fails its handshake and is
+// closed without a response.
+import hippo as hippo
+
+private function main() -> void:
+	mutable var app: hippo::App = hippo::app()
+	app.middleware(hippo::header_middleware("X-Powered-By", "Hippo"))
+	app.get("/", anonymous function (request: hippo::Request) -> hippo::Response =>
+		hippo::text("hello, hippo over tls"))
+	app.get("/users/:id", anonymous function (request: hippo::Request) -> hippo::Response:
+		return hippo::json_text("{{\"id\":\"" + request.param("id").unwrap_or("") + "\"}")
+	end)
+	var cert_path: string = env("CERT_PATH")
+		.expect("name the certificate file explicitly: CERT_PATH=cert.pem")
+	var key_path: string = env("KEY_PATH").expect("name the key file explicitly: KEY_PATH=key.pem")
+	var config: hippo::TlsConfig = hippo::tls_config_from_files(cert_path, key_path)
+		.expect("read the named TLS certificate and key files")
+	var port: int = env("PORT").unwrap_or("8443").parse_int().unwrap_or(8443)
+	print("hippo " + hippo::VERSION + " listening on https://127.0.0.1:" + "{port}" + "/")
+	app.listen_tls(port, config).expect("hippo listen_tls")
+end
