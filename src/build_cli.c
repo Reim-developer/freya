@@ -401,6 +401,14 @@ static int build_native_entry(const FreyaBuildCliOptions *options) {
             options->remote_cache_url;
         native_options.remote_cache_auth_env =
             options->remote_cache_auth_env;
+        native_options.remote_worker_address =
+            options->remote_worker_off
+                ? NULL
+                : options->remote_worker_address;
+        native_options.remote_worker_auth_env =
+            options->remote_worker_off
+                ? NULL
+                : options->remote_worker_auth_env;
         native_options.freya_executable =
             options->freya_executable;
         status = freya_build_native(arena, &graph, out_dir,
@@ -439,7 +447,8 @@ int freya_build_command(int argc, char **argv) {
             "--cxx",       "--ar",      "--target-triple",
             "--sysroot",   "--jobs",    "--remote-cache",
             "--remote-cache-auth-env",  "--cache-dir",
-            "--daemon-idle-seconds",
+            "--daemon-idle-seconds", "--remote-worker",
+            "--remote-worker-auth-env",
         };
         size_t v;
         int matched = 0;
@@ -550,6 +559,10 @@ int freya_build_command(int argc, char **argv) {
                     options.remote_cache_auth_env = value;
                 } else if (v == 16) {
                     options.cache_dir = value;
+                } else if (v == 18) {
+                    options.remote_worker_address = value;
+                } else if (v == 19) {
+                    options.remote_worker_auth_env = value;
                 } else if (v == 17) {
                     char *end = NULL;
                     long idle = strtol(value, &end, 10);
@@ -636,6 +649,8 @@ int freya_build_command(int argc, char **argv) {
                 return 2;
             }
             options.daemon_mode = mode;
+        } else if (strcmp(arg, "--no-remote-worker") == 0) {
+            options.remote_worker_off = 1;
         } else if (strcmp(arg, "--generate-only") == 0) {
             options.generate_only = 1;
         } else if (strcmp(arg, "--hermetic") == 0) {
@@ -656,6 +671,15 @@ int freya_build_command(int argc, char **argv) {
         } else {
             options.path = arg;
         }
+    }
+    if (options.remote_worker_off &&
+        (options.remote_worker_address != NULL ||
+         options.remote_worker_auth_env != NULL)) {
+        fputs("freya build: error[E1902]: --no-remote-worker "
+              "conflicts with --remote-worker and "
+              "--remote-worker-auth-env; select one\n",
+              stderr);
+        return 2;
     }
     if (options.target == NULL) {
         /* The build.frey form. The positional argument, when
@@ -738,6 +762,9 @@ int freya_build_command(int argc, char **argv) {
             options.sysroot != NULL ||
             options.remote_cache_url != NULL ||
             options.remote_cache_auth_env != NULL ||
+            options.remote_worker_address != NULL ||
+            options.remote_worker_auth_env != NULL ||
+            options.remote_worker_off ||
             options.hermetic != 0 ||
             options.cache_dir != NULL ||
             options.backend != FREYA_BUILD_BACKEND_CMAKE) {
@@ -769,11 +796,14 @@ int freya_build_command(int argc, char **argv) {
     if (options.generate_only &&
         (options.remote_cache_url != NULL ||
          options.remote_cache_auth_env != NULL ||
+         options.remote_worker_address != NULL ||
+         options.remote_worker_auth_env != NULL ||
+         options.remote_worker_off ||
          options.hermetic != 0)) {
         fputs("freya build: error[E1105]: --generate-only executes no "
-              "actions, so hermetic and remote cache "
-              "options do not apply; drop them or drop "
-              "--generate-only\n",
+              "actions, so hermetic, remote cache, and "
+              "remote worker options do not apply; drop "
+              "them or drop --generate-only\n",
               stderr);
         return 2;
     }
@@ -796,6 +826,9 @@ int freya_build_command(int argc, char **argv) {
         options.sysroot != NULL ||
         options.remote_cache_url != NULL ||
         options.remote_cache_auth_env != NULL ||
+        options.remote_worker_address != NULL ||
+        options.remote_worker_auth_env != NULL ||
+        options.remote_worker_off ||
         options.hermetic != 0 ||
         options.cache_dir != NULL) {
         fputs("freya build: error[E1101]: --explain, --cache-dir, and "

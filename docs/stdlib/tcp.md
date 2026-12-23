@@ -21,7 +21,8 @@ import "std/tcp" as tcp
 | `stream.read(max)` | `Result<string, string>` | Up to `max` bytes; empty at end of stream. Inactivity over 30 seconds is an `Err`. |
 | `stream.write(text)` | `Result<int, string>` | Bytes sent. Inactivity over 30 seconds is an `Err`. |
 | `stream.close()` | `void` | Closes the socket; closing twice is a no-op. |
-| `tcp::TcpListener::bind(port)` | `Result<tcp::TcpListener, string>` | Listens on `port` on all interfaces. Port 0 asks the system for a free port. |
+| `tcp::TcpListener::bind(port)` | `Result<tcp::TcpListener, string>` | Listens on `port` on all interfaces. Port 0 asks the system for a free port; read it back with `local_port`. |
+| `listener.local_port()` | `Result<int, string>` | The port the listener is bound to: the assigned port when `bind` asked for port 0. |
 | `listener.accept()` | `Result<tcp::TcpStream, string>` | The next connection; blocks until one arrives. |
 | `listener.close()` | `void` | Closes the listener; closing twice is a no-op. |
 

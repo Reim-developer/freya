@@ -345,6 +345,10 @@ static const StdSignature STD_SIGNATURES[] = {
      {FREYA_TYPE_INT, FREYA_TYPE_STRING, 0}, 0, "tls", "stream::write"},
     {"tls_close", FREYA_STD_TLS_CLOSE, 1, {FREYA_TYPE_INT, 0, 0}, 0, "tls",
      "stream::close"},
+    {"tcp_local_port", FREYA_STD_TCP_LOCAL_PORT, 1,
+     {FREYA_TYPE_INT, 0, 0}, 0, "tcp", "listener::local_port"},
+    {"tls_local_port", FREYA_STD_TLS_LOCAL_PORT, 1,
+     {FREYA_TYPE_INT, 0, 0}, 0, "tls", "listener::local_port"},
     {"http_get", FREYA_STD_HTTP_GET, 1, {FREYA_TYPE_STRING, 0, 0}, 0, "https", "https::get_any_scheme"},
     {"string_reverse", FREYA_STD_STRING_REVERSE, 1,
      {FREYA_TYPE_STRING, 0, 0}, 0, "strings", "strings::reverse"},
@@ -639,6 +643,8 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
     case FREYA_STD_TLS_LISTEN:
     case FREYA_STD_TLS_ACCEPT:
     case FREYA_STD_TLS_WRITE:
+    case FREYA_STD_TCP_LOCAL_PORT:
+    case FREYA_STD_TLS_LOCAL_PORT:
         return std_enum_type(checker, "Result", FREYA_TYPE_INT,
                              FREYA_TYPE_STRING, expr->span);
     case FREYA_STD_STRING_COUNT:

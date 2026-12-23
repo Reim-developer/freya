@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- Remote execution workers for the native backend,
+  explicit opt-in only: `b.set_remote_worker(
+  "worker.example.com:4711", auth_env:
+  "FREYA_WORKER_TOKEN")` in `build.frey`, or
+  `--remote-worker` for one invocation
+  (`--no-remote-worker` disables a declaration), and
+  `freya build-worker --listen <host:port>
+  [--auth-env <name>]` where the work should run.
+  Hermetic actions dispatch with their declared inputs
+  by content hash, run in a staging sandbox on the
+  worker, and return only their declared outputs,
+  verified by hash before any byte is trusted; the
+  program hash is checked across the wire. Any worker
+  failure is a diagnostic naming the worker and a
+  local execution, never a silent wrong result. There
+  is no discovery and no transport encryption in this
+  version: loopback or a trusted network, with the
+  shared token on shared networks. See the build
+  system guide.
+
 - `std/tls` is the TLS server mirror of `std/tcp` and of
   the `std/https` client, over the same mbedTLS engine in
   the VM and in generated C++: `tls::TlsListener::bind`
@@ -15,6 +35,16 @@
   port - fails that connection with a diagnostic naming
   the handshake and never stalls the accept loop. See
   `docs/stdlib/tls.md`.
+
+- `TcpListener` and `TlsListener` report the port they
+  are bound to with `local_port()`, so `bind(0)` - ask
+  the system for a free port - is usable end to end: a
+  server no longer guesses a fixed port another process
+  may already hold. The Hippo and std socket tests bind
+  port 0 this way; a guessed port in the ephemeral range
+  could be a parallel test process's assigned port, and
+  on macOS the wildcard bind could succeed over that
+  process's loopback listener and send clients to it.
 
 - Daemon builds stream output live: stdout and stderr
   reach the client as the build produces them, each to

@@ -593,6 +593,18 @@ int freya_tls_accept(int64_t listener, int64_t *handle_out,
     return 1;
 }
 
+int freya_tls_local_port(int64_t listener, int64_t *port_out,
+                         const char **error_out) {
+    TlsEntry *entry = tls_lookup(listener, 1);
+    freya_net_init();
+    if (entry == NULL ||
+        !freya_net_socket_local_port(entry->sock, port_out)) {
+        *error_out = "tls_local_port failed";
+        return 0;
+    }
+    return 1;
+}
+
 int freya_tls_read(int64_t handle, int64_t want,
                    char **data_out, size_t *length_out,
                    const char **error_out) {

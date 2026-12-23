@@ -6,6 +6,7 @@
 
 #include "build/declared_internal.h"
 #include "build/native_internal.h"
+#include "build/remote_internal.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -166,7 +167,7 @@ static int copy_file(const char *source,
     return ok;
 }
 
-static int remove_tree(const char *path) {
+int freya_build_remove_tree(const char *path) {
     struct stat info;
     int is_directory;
     if (stat(path, &info) != 0) return 1;
@@ -191,7 +192,7 @@ static int remove_tree(const char *path) {
                     continue;
                 }
                 child = join2(path, found.cFileName);
-                if (!remove_tree(child)) ok = 0;
+                if (!freya_build_remove_tree(child)) ok = 0;
                 free(child);
             } while (FindNextFileA(handle, &found));
             FindClose(handle);
@@ -211,7 +212,7 @@ static int remove_tree(const char *path) {
                 continue;
             }
             child = join2(path, entry->d_name);
-            if (!remove_tree(child)) ok = 0;
+            if (!freya_build_remove_tree(child)) ok = 0;
             free(child);
         }
         closedir(dir);
@@ -352,7 +353,7 @@ int freya_sandbox_prepare(FreyaBatchItem *item) {
     /* A leftover sandbox from a killed build is ours by
        construction (under <out>/.freya-sandbox); remove
        it so no stale file can leak into this action. */
-    remove_tree(item->sandbox_dir);
+    freya_build_remove_tree(item->sandbox_dir);
     item->effective_cwd = join2(item->sandbox_dir, "root");
     tmp_dir = join2(item->sandbox_dir, "tmp");
     home_dir = join2(item->sandbox_dir, "home");
@@ -486,13 +487,13 @@ int freya_sandbox_collect(FreyaBatchItem *item) {
         }
         free(staged);
     }
-    remove_tree(item->sandbox_dir);
+    freya_build_remove_tree(item->sandbox_dir);
     return ok;
 }
 
 void freya_sandbox_discard(FreyaBatchItem *item) {
     if (item->sandbox_dir != NULL) {
-        remove_tree(item->sandbox_dir);
+        freya_build_remove_tree(item->sandbox_dir);
     }
 }
 

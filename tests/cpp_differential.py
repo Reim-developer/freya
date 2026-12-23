@@ -1885,6 +1885,37 @@ end
     args=(str(TLS_LISTEN_PORT),), link_support=True,
     before_run=tls_client_once)
 
+# Listener local_port: bind(0) asks the system for a free
+# port and local_port reports the assigned one, so a server
+# never guesses a fixed port another process may hold (on
+# macOS a wildcard SO_REUSEADDR bind can succeed over a
+# loopback listener in the ephemeral range, and clients
+# then reach that other process). Both listeners report a
+# real, distinct, stable port; a closed listener is Err.
+differential("listener-local-port", """
+import "std/tcp" as tcp
+import "std/tls" as tls
+
+private function main() -> void:
+\tvar tcp_listener: tcp::TcpListener =
+\t\ttcp::TcpListener::bind(0).expect("value")
+\tvar tcp_port: int = tcp_listener.local_port().expect("value")
+\tprint(tcp_port > 0)
+\tprint(tcp_listener.local_port().expect("value") == tcp_port)
+\tvar tls_listener: tls::TlsListener =
+\t\ttls::TlsListener::bind(0, "%s", "%s").expect("value")
+\tvar tls_port: int = tls_listener.local_port().expect("value")
+\tprint(tls_port > 0)
+\tprint(tls_port != tcp_port)
+\ttcp_listener.close()
+\ttls_listener.close()
+\tprint(tcp_listener.local_port().is_err())
+\tprint(tls_listener.local_port().is_err())
+end
+""" % (TEST_SERVER_PEM.replace("\n", "\\n"),
+       TEST_SERVER_KEY.replace("\n", "\\n")),
+    link_support=True)
+
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"

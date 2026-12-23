@@ -58,7 +58,10 @@ public class TlsListener:
 	// intermediates) with key_pem (the matching
 	// unencrypted PEM private key). Both are explicit:
 	// empty text is Err, never a search for a certificate
-	// on disk. Port 0 asks the system for a free port.
+	// on disk. Port 0 asks the system for a free port;
+	// local_port reports the assigned port, so a server
+	// never has to guess a fixed port another process may
+	// already hold.
 	public static function bind(port: int, cert_pem: string,
 		key_pem: string) -> Result<TlsListener, string>:
 		match builtin::tls_listen(port, cert_pem, key_pem):
@@ -84,6 +87,11 @@ public class TlsListener:
 				return Err(message)
 			end
 		end
+	end
+	// The port this listener is bound to: the assigned
+	// port when bind asked for port 0.
+	public function local_port(self: Self) -> Result<int, string>:
+		return builtin::tls_local_port(self.handle)
 	end
 	// Closes the listener; closing twice is a no-op.
 	// Streams already accepted keep serving.
