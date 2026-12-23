@@ -394,6 +394,350 @@ static void test_template_invalid_fragments(void) {
     }
 }
 
+
+/* The Ast node an invocation argument arrives as: kind,
+   text, and child count for every supported expression
+   form, plus the tokens fallback for a form with no
+   structured node. The macro reports the node it was
+   handed, so a conversion that mislabels a kind, drops a
+   child, or loses the operator spelling fails here. */
+static void test_ast_node_shapes(void) {
+    expect_output(
+        "private macro describe(node: ast) -> ast:\n"
+        "\treturn ast_string(node.kind + \":\" + node.text + "
+        "\":\" + \"{len(node.children)}\")\n"
+        "end\n"
+        "private struct Point:\n"
+        "\tpublic x: int\n"
+        "\tpublic y: int\n"
+        "end\n"
+        "private function main() -> void:\n"
+        "\tprint(describe!(42))\n"
+        "\tprint(describe!(1.5))\n"
+        "\tprint(describe!(\"hi\"))\n"
+        "\tprint(describe!(true))\n"
+        "\tprint(describe!(value))\n"
+        "\tprint(describe!(1 + 2))\n"
+        "\tprint(describe!(7 div 2))\n"
+        "\tprint(describe!(-value))\n"
+        "\tprint(describe!(not ready))\n"
+        "\tprint(describe!(compute(1, 2)))\n"
+        "\tprint(describe!(xs.sum()))\n"
+        "\tprint(describe!(point.x))\n"
+        "\tprint(describe!(xs[0]))\n"
+        "\tprint(describe!([1, 2, 3]))\n"
+        "\tprint(describe!((1, \"x\")))\n"
+        "\tprint(describe!(0..10))\n"
+        "\tprint(describe!(0..=10))\n"
+        "\tprint(describe!(ready ? 1 : 2))\n"
+        "\tprint(describe!(Point { x: 1, y: 2 }))\n"
+        "\tprint(describe!(compute()?))\n"
+        "\tprint(describe!(await fetch()))\n"
+        "\tprint(describe!(unsafe labs(-1)))\n"
+        "\tprint(describe!(match value { _ => 1 }))\n"
+        "end\n",
+        "int:42:0\n"
+        "float:1.5:0\n"
+        "string:hi:0\n"
+        "bool:true:0\n"
+        "ident:value:0\n"
+        "binary:+:2\n"
+        "binary:div:2\n"
+        "unary:-:1\n"
+        "unary:not:1\n"
+        "call::3\n"
+        "method:sum:1\n"
+        "field:x:1\n"
+        "index::2\n"
+        "array::3\n"
+        "tuple::2\n"
+        "range:..:2\n"
+        "range:..=:2\n"
+        "ternary::3\n"
+        "struct:Point:2\n"
+        "try::1\n"
+        "await::1\n"
+        "unsafe::1\n"
+        "tokens::7\n");
+    /* Span and origin: an argument node carries the
+       invocation position and origin 0, so a macro can
+       point its own diagnostics at the call site. */
+    expect_output(
+        "private macro locate(node: ast) -> ast:\n"
+        "\treturn ast_string(\"{node.line}:{node.col}:"
+        "{node.origin}\")\n"
+        "end\n"
+        "private function main() -> void:\n"
+        "\tprint(locate!(1))\n"
+        "end\n",
+        "5:16:0\n");
+}
+
+/* Every Ast constructor, evaluated: the value each built
+   node computes is the assertion, so an emit path that
+   drops parentheses, misspells an operator, or loses a
+   child changes the printed result. */
+static void test_ast_constructors_evaluate(void) {
+    expect_output(
+        "private struct Point:\n"
+        "\tpublic x: int\n"
+        "\tpublic y: int\n"
+        "end\n"
+        "private macro build(node: ast) -> ast:\n"
+        "\tvar point: Ast = ast_node(\"struct\", \"Point\", [\n"
+        "\t\tast_node(\"field_init\", \"x\", [ast_int(3)]),\n"
+        "\t\tast_node(\"field_init\", \"y\", [ast_int(4)])])\n"
+        "\treturn ast_binary(\"+\",\n"
+        "\t\tast_field(point, \"x\"),\n"
+        "\t\tast_field(point, \"y\"))\n"
+        "end\n"
+        "private macro ops(node: ast) -> ast:\n"
+        "\treturn ast_array([\n"
+        "\t\tast_binary(\"div\", ast_int(7), ast_int(2)),\n"
+        "\t\tast_unary(\"-\", ast_int(5)),\n"
+        "\t\tast_unary(\"~\", ast_int(5)),\n"
+        "\t\tast_index(ast_array([ast_int(10), "
+        "ast_int(20)]), ast_int(1)),\n"
+        "\t\tast_node(\"ternary\", \"\", [ast_bool(true), "
+        "ast_int(1), ast_int(2)]),\n"
+        "\t\tast_binary(\"*\", ast_node(\"group\", \"\", [\n"
+        "\t\t\tast_binary(\"+\", ast_int(1), ast_int(2))]),\n"
+        "\t\t\tast_int(10)),\n"
+        "\t\tast_call(ast_ident(\"len\"), [\n"
+        "\t\t\tast_array([ast_int(1), ast_int(2), "
+        "ast_int(3)])])])\n"
+        "end\n"
+        "private macro joined(node: ast) -> ast:\n"
+        "\treturn ast_join(ast_tokens([ast_int(1)]),\n"
+        "\t\tast_tokens([ast_token(\"+\"), ast_int(2)]))\n"
+        "end\n"
+        "private macro pair(node: ast) -> ast:\n"
+        "\treturn ast_node(\"tuple\", \"\", [ast_int(40), "
+        "ast_string(\"xy\")])\n"
+        "end\n"
+        "private function main() -> void:\n"
+        "\tprint(build!(0))\n"
+        "\tvar values: int[] = ops!(0)\n"
+        "\tfor value: int in values:\n"
+        "\t\tprint(value)\n"
+        "\tend\n"
+        "\tprint(joined!(0))\n"
+        "\tvar p: (int, string) = pair!(0)\n"
+        "\tprint(p.0 + len(p.1))\n"
+        "\tprint(5 not in [1, 2])\n"
+        "end\n",
+        "7\n3\n-5\n-6\n20\n1\n30\n3\n3\n42\ntrue\n");
+    /* The not-in operator and the bool spelling through
+       constructed nodes, and a string node whose text
+       needs escaping in source but is a value here. */
+    expect_output(
+        "private macro make(node: ast) -> ast:\n"
+        "\treturn ast_binary(\"not in\", ast_int(5),\n"
+        "\t\tast_array([ast_int(1), ast_int(2)]))\n"
+        "end\n"
+        "private macro truthy(node: ast) -> ast:\n"
+        "\treturn ast_node(\"bool\", \"yes\", [])\n"
+        "end\n"
+        "private macro text(node: ast) -> ast:\n"
+        "\treturn ast_string(\"a\\\"b\\\\c\\nd\")\n"
+        "end\n"
+        "private function main() -> void:\n"
+        "\tprint(make!(0))\n"
+        "\tprint(truthy!(0))\n"
+        "\tprint(len(text!(0)))\n"
+        "end\n",
+        "true\nfalse\n7\n");
+}
+
+/* A comptime walk that rewrites operators: + becomes *
+   and * becomes +, recursively. The expected values are
+   the oracle computed by hand; a walk that misses a
+   subtree or rebuilds children in the wrong order
+   prints a different number. */
+static void test_ast_rewrite_walk(void) {
+    expect_output(
+        "private comptime function swap(node: Ast) -> Ast:\n"
+        "\tmutable var children: Ast[] = []\n"
+        "\tfor child: Ast in node.children:\n"
+        "\t\tchildren.push(swap(child))\n"
+        "\tend\n"
+        "\tif node.kind == \"binary\" and node.text == \"+\":\n"
+        "\t\treturn ast_node(\"binary\", \"*\", children)\n"
+        "\tend\n"
+        "\tif node.kind == \"binary\" and node.text == \"*\":\n"
+        "\t\treturn ast_node(\"binary\", \"+\", children)\n"
+        "\tend\n"
+        "\treturn ast_node(node.kind, node.text, children)\n"
+        "end\n"
+        "private macro swapped(node: ast) -> ast:\n"
+        "\treturn swap(node)\n"
+        "end\n"
+        "private function main() -> void:\n"
+        "\tprint(swapped!((1 + 2) * (3 + 4)))\n"
+        "\tprint(swapped!(2 * 3 + 4 * 5))\n"
+        "\tprint(swapped!(-(1 + 2)))\n"
+        "end\n",
+        "14\n45\n-2\n");
+}
+
+/* quote_type and quote_pattern build nodes for the type
+   and pattern positions; ast_block and ast_items compose
+   statement and declaration sequences. */
+static void test_quote_type_pattern_and_compose(void) {
+    expect_output(
+        "private macro int_list(node: ast) -> ast:\n"
+        "\treturn quote_type(int[])\n"
+        "end\n"
+        "private macro some_value(node: ast) -> ast:\n"
+        "\treturn quote_pattern(Some(v))\n"
+        "end\n"
+        "private macro two_prints(node: ast) -> ast:\n"
+        "\treturn ast_block([ast_tokens(["
+        "ast_token(\"print\"), ast_token(\"(\"), "
+        "ast_int(1), ast_token(\")\"), "
+        "ast_token(\"\\n\"), ast_token(\"print\"), "
+        "ast_token(\"(\"), ast_int(2), "
+        "ast_token(\")\")])])\n"
+        "end\n"
+        "private macro two_fns(node: ast) -> ast:\n"
+        "\treturn ast_items([\n"
+        "\t\tquote_item:\n"
+        "\t\t\tprivate function first() -> int:\n"
+        "\t\t\t\treturn 10\n"
+        "\t\t\tend\n"
+        "\t\tend,\n"
+        "\t\tquote_item:\n"
+        "\t\t\tprivate function second() -> int:\n"
+        "\t\t\t\treturn 32\n"
+        "\t\t\tend\n"
+        "\t\tend])\n"
+        "end\n"
+        "two_fns!(0)\n"
+        "private function main() -> void:\n"
+        "\tvar xs: int_list!(0) = [20, 22]\n"
+        "\tprint(xs[0] + xs[1])\n"
+        "\tmatch Some(9):\n"
+        "\t\tsome_value!(0):\n"
+        "\t\t\tprint(v)\n"
+        "\t\tend\n"
+        "\t\tNone:\n"
+        "\t\t\tprint(0)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\ttwo_prints!(0)\n"
+        "\tprint(first() + second())\n"
+        "end\n",
+        "42\n9\n1\n2\n42\n");
+}
+
+/* Gensym names are fresh per call: two bindings from one
+   expansion and two expansions in one scope coexist, and
+   neither captures the call-site name. */
+static void test_ast_gensym_freshness(void) {
+    expect_output(
+        "private macro declare(node: ast) -> ast:\n"
+        "\tvar a: string = ast_gensym(\"tmp\")\n"
+        "\tvar b: string = ast_gensym(\"tmp\")\n"
+        "\treturn quote_block:\n"
+        "\t\tvar $(ast_ident(a)): int = $(node)\n"
+        "\t\tvar $(ast_ident(b)): int = $(node) + 1\n"
+        "\t\tprint($(ast_ident(a)) + $(ast_ident(b)))\n"
+        "\tend\n"
+        "end\n"
+        "private function main() -> void:\n"
+        "\tvar tmp: int = 100\n"
+        "\tdeclare!(10)\n"
+        "\tdeclare!(20)\n"
+        "\tprint(tmp)\n"
+        "end\n",
+        "21\n41\n100\n");
+}
+
+/* Malformed Ast nodes are diagnostics naming the defect,
+   never a crash, a hang, or silently wrong code. */
+static void test_ast_malformed_nodes(void) {
+    static const struct {
+        const char *body;
+        const char *needle;
+    } cases[] = {
+        {"return ast_node(\"binary\", \"+\", [ast_int(1)])",
+         "needs 2 children, found 1"},
+        {"return ast_node(\"unary\", \"-\", [])",
+         "needs 1 children, found 0"},
+        {"return ast_node(\"call\", \"\", [])",
+         "Ast call needs a callee child"},
+        {"return ast_node(\"method\", \"sum\", [])",
+         "Ast method needs a receiver child"},
+        {"return ast_node(\"field\", \"x\", "
+         "[ast_int(1), ast_int(2)])",
+         "needs 1 children, found 2"},
+        {"return ast_node(\"ternary\", \"\", [ast_bool(true)])",
+         "needs 3 children, found 1"},
+        {"return ast_node(\"int\", \"12x\", [])",
+         "invalid integer literal '12x'"},
+        {"return ast_node(\"float\", \"1.2.3\", [])",
+         "invalid float literal '1.2.3'"},
+        {"return ast_binary(\"+++\", ast_int(1), ast_int(2))",
+         "invalid operator '+++'"},
+        {"return ast_unary(\"++\", ast_int(1))",
+         "invalid unary operator '++'"},
+        {"return ast_token(\"1 2\")",
+         "is not one token"},
+        {"return ast_token(\"`\")",
+         "is not one token"},
+    };
+    size_t i;
+    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        char source[1024];
+        snprintf(source, sizeof source,
+                 "private macro bad(node: ast) -> ast:\n"
+                 "\t%s\n"
+                 "end\n"
+                 "private function main() -> void:\n"
+                 "\tprint(bad!(1))\n"
+                 "end\n",
+                 cases[i].body);
+        expect_error(source, cases[i].needle);
+    }
+    /* An overlong integer literal and a node nested past
+       the depth bound are refused by name. */
+    expect_error(
+        "private macro bad(node: ast) -> ast:\n"
+        "\treturn ast_node(\"int\", "
+        "\"1111111111111111111111111111111111111111"
+        "1111111111111111111111111111111111111111\", [])\n"
+        "end\n"
+        "private function main() -> void:\n"
+        "\tprint(bad!(1))\n"
+        "end\n",
+        "integer literal in Ast is too long");
+    expect_error(
+        "private macro deep(node: ast) -> ast:\n"
+        "\tmutable var current: Ast = ast_int(1)\n"
+        "\tmutable var i: int = 0\n"
+        "\twhile i < 600:\n"
+        "\t\tcurrent = ast_unary(\"-\", current)\n"
+        "\t\ti += 1\n"
+        "\tend\n"
+        "\treturn current\n"
+        "end\n"
+        "private function main() -> void:\n"
+        "\tprint(deep!(1))\n"
+        "end\n",
+        "too large or too deep");
+    /* A macro body that fails at runtime reports the
+       failure at the invocation, naming the macro. */
+    expect_error(
+        "private macro boom(node: ast) -> ast:\n"
+        "\tvar xs: int[] = [1]\n"
+        "\treturn ast_int(xs[5])\n"
+        "end\n"
+        "private function main() -> void:\n"
+        "\tprint(boom!(1))\n"
+        "end\n",
+        "boom");
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_expression_macro);
@@ -411,5 +755,11 @@ int main(void) {
     RUN_TEST(test_ast_macro_errors);
     RUN_TEST(test_template_typed_parameter_types);
     RUN_TEST(test_template_invalid_fragments);
+    RUN_TEST(test_ast_node_shapes);
+    RUN_TEST(test_ast_constructors_evaluate);
+    RUN_TEST(test_ast_rewrite_walk);
+    RUN_TEST(test_quote_type_pattern_and_compose);
+    RUN_TEST(test_ast_gensym_freshness);
+    RUN_TEST(test_ast_malformed_nodes);
     return UNITY_END();
 }

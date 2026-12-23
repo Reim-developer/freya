@@ -2490,6 +2490,129 @@ with tempfile.TemporaryDirectory() as directory:
           f"rc={result.returncode} "
           f"status={status.returncode} "
           f"err={result.stderr!r}")
+    # Live-streamed daemon output: the executor prints the
+    # action line before the action runs, and the action
+    # cannot finish until the test releases its gate file,
+    # so the line reaching the client while the client
+    # process is still running and the gate is still shut
+    # proves output streams during the build instead of
+    # arriving at completion. The gated action then fails:
+    # its captured log and the failure diagnostic reach
+    # stderr and the exit status is the build's. A fixed
+    # action rebuilds through the same daemon.
+    import queue as queue_module
+    import threading as threading_module
+    stream_proj = work / "daemon-stream-project"
+    (stream_proj / "tools").mkdir(parents=True)
+    (stream_proj / "tools" / "gate.py").write_text(
+        "import os, sys, time\n"
+        "print('gate-action-stdout', flush=True)\n"
+        "print('gate-action-stderr', file=sys.stderr,\n"
+        "      flush=True)\n"
+        "deadline = time.time() + 60\n"
+        "while not os.path.exists('release-gate'):\n"
+        "    if time.time() > deadline:\n"
+        "        sys.exit(3)\n"
+        "    time.sleep(0.02)\n"
+        "sys.exit(7)\n",
+        encoding="utf-8")
+    stream_python = freya_string_literal(
+        sys.executable if os.name == "nt" else "python3")
+    (stream_proj / "build.frey").write_text(
+        'import "std/build" as build\n'
+        "public function targets(b: build::Builder) -> "
+        "build::Graph:\n"
+        "\tb.set_backend(build::Backend::Native)\n"
+        "\tb.set_daemon(true)\n"
+        "\tvar gate: build::Target = b.custom_action("
+        f"\"gate\", argv: [{stream_python}, "
+        '"tools/gate.py", "@output0@"], '
+        'inputs: ["tools/gate.py"], '
+        'outputs: ["generated/out.txt"])\n'
+        "\treturn b.graph([gate])\nend\n",
+        encoding="utf-8")
+    stream_proc = subprocess.Popen(
+        [FREYA, "build", "--no-hermetic"], cwd=stream_proj,
+        env=BUILD_ENV, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, text=True,
+        encoding="utf-8", errors="replace")
+    stream_lines = queue_module.Queue()
+    stream_stderr = []
+
+    def collect_stream(stream, sink):
+        for line in stream:
+            sink(line)
+
+    stream_threads = [
+        threading_module.Thread(
+            target=collect_stream,
+            args=(stream_proc.stdout, stream_lines.put),
+            daemon=True),
+        threading_module.Thread(
+            target=collect_stream,
+            args=(stream_proc.stderr, stream_stderr.append),
+            daemon=True),
+    ]
+    for stream_thread in stream_threads:
+        stream_thread.start()
+    stream_early = []
+    stream_deadline = time.monotonic() + 20
+    while time.monotonic() < stream_deadline:
+        try:
+            stream_line = stream_lines.get(timeout=0.5)
+        except queue_module.Empty:
+            if stream_proc.poll() is not None:
+                break
+            continue
+        stream_early.append(stream_line)
+        if "[1] custom:gate" in stream_line:
+            break
+    check("daemon streamed output arrives before build "
+          "finishes",
+          any("[1] custom:gate" in line
+              for line in stream_early)
+          and stream_proc.poll() is None
+          and not (stream_proj / "release-gate").exists(),
+          f"early={stream_early!r} "
+          f"rc={stream_proc.poll()!r}")
+    (stream_proj / "release-gate").write_text(
+        "release\n", encoding="utf-8")
+    try:
+        stream_rc = stream_proc.wait(timeout=60)
+    except subprocess.TimeoutExpired:
+        stream_proc.kill()
+        stream_rc = stream_proc.wait(timeout=10)
+    for stream_thread in stream_threads:
+        stream_thread.join(timeout=10)
+    stream_stderr_text = "".join(stream_stderr)
+    check("daemon streamed failure keeps diagnostics "
+          "and status",
+          stream_rc == 1
+          and "custom:gate failed with status 7"
+          in stream_stderr_text
+          and "gate-action-stdout" in stream_stderr_text
+          and "gate-action-stderr" in stream_stderr_text,
+          f"rc={stream_rc} err={stream_stderr_text!r}")
+    (stream_proj / "tools" / "gate.py").write_text(
+        "import sys\n"
+        "open(sys.argv[1], 'w').write('streamed\\n')\n",
+        encoding="utf-8")
+    result = run_long(["build", "--no-hermetic"],
+                      cwd=stream_proj, env=BUILD_ENV)
+    stream_output = stream_proj / "generated" / "out.txt"
+    check("daemon streamed rebuild succeeds",
+          result.returncode == 0
+          and "1 executed" in result.stdout
+          and stream_output.exists()
+          and stream_output.read_text(encoding="utf-8")
+          == "streamed\n",
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    result = run_long(["daemon", "stop"], cwd=stream_proj,
+                      env=BUILD_ENV)
+    check("daemon streamed project stop",
+          result.returncode == 0,
+          f"rc={result.returncode} err={result.stderr!r}")
     # The shipped example builds through its daemon and
     # shared cache, twice, and stops cleanly.
     example = work / "example-build-system"

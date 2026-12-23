@@ -33,14 +33,18 @@ from pathlib import Path
 # property, hostile, fuzz-replay, and in-process LSP tests;
 # 78.5% after them (49 of 50 tests, archive_smoke failing
 # only on the MSI layout until the loader searches
-# share/freya/std). The floor sits below the measured value
-# with headroom for platform variance and ratchets toward
-# the 80-85% band as coverage is earned; never lower
-# silently. Remaining gaps are named in the gate output:
-# comptime macro AST, embed, tools CLI paths, VM and net
-# error paths, codegen helpers, LSP analysis walk, and the
-# build CLI and daemon entry points.
-MIN_LINE_COVERAGE = 76.0
+# share/freya/std). The in-process CLI, macro AST, embed,
+# LSP session, property, tools, and hostile error-path
+# tests then measured 81.17% (50298/61967 lines, all 54
+# tests passing under bazel coverage --config=coverage
+# //...), so the floor ratchets to 80. The floor sits below
+# the measured value with headroom for platform variance
+# and ratchets toward the 80-85% band as coverage is
+# earned; never lower silently. Remaining gaps are named
+# in the gate output: codegen JSON and helper emission,
+# framed HTTP, the LSP analysis walk, VM reflection, and
+# package resolution.
+MIN_LINE_COVERAGE = 80.0
 
 INCLUDE_PREFIXES = ("src/", "include/")
 EXCLUDE_SUBSTRINGS = (

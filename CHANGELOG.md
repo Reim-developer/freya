@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Daemon builds stream output live: stdout and stderr
+  reach the client as the build produces them, each to
+  the matching client stream and in order, instead of
+  arriving whole at completion. Forwarding is chunked
+  with backpressure, so the daemon does not buffer build
+  output in memory and no size limit truncates it; the
+  exit status follows when the build finishes. A process
+  a build leaves running with the streams open does not
+  hold the client past a 2-second no-output grace period
+  after the build returns.
+
 - Hippo, the Freya web framework, ships as the
   `libs/hippo` package: a router with `:param` and
   trailing-`*` segments, handlers as
