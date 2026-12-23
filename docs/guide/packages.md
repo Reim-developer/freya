@@ -51,9 +51,19 @@ dependency is written `"*"`, never implied.
 `./<name>/`; bare `freya new` creates it in the current
 directory as package `app`: the `deps.frey` manifest, a
 `build.frey` declaring one `freya_binary` target named
-after the package, and `src/main.frey`.
+after the package, `src/main.frey`, and a `.gitignore`
+covering the generated directories below (`.freya-git/`,
+`.freya-daemon/`, and `build/`) when the directory does
+not already carry one; an existing `.gitignore` is left
+untouched, and `vendor/` is deliberately not ignored, for
+the reason below.
 `freya pkg add <name> [--path <dir> | --git <url> [--tag <tag> | --rev <rev>] [--subdir <dir>] | <constraint>]`
 records the dependency in `deps.frey` and installs it.
+The add is atomic: when the install fails -- a tag or rev
+that does not exist on the remote, an unreachable remote
+-- `deps.frey` is restored exactly as it was and no
+success is reported, so fixing the pin and retrying the
+same add works.
 `freya pkg install` (also `vendor` and `update`) resolves
 every dependency transitively, copies each package into
 `vendor/<name>/`, and writes `freya.lock`: generated
@@ -61,7 +71,16 @@ data, one tab-separated name, version, and source line
 per package, with the exact resolved version and source
 of each. Commit both `deps.frey` and `freya.lock`;
 `vendor/` is reproducible from them and may be committed
-or regenerated. Package paths are literal filesystem paths:
+or regenerated, which is why the scaffolded `.gitignore`
+does not list it. A git dependency is cloned in full into
+`.freya-git/<name>/` in the project root before the named
+tag or rev is checked out and the package (or its
+`subdir:`) is vendored; the clone is a generated cache,
+never committed, safe to delete, and recreated by the
+next `freya pkg install`. It is not shallow in this
+version: a subdirectory package in a large repository
+clones the whole repository history into `.freya-git/`,
+even though only the subdirectory is vendored. Package paths are literal filesystem paths:
 spaces, quotes, and other characters the filesystem allows
 in a name are never interpreted by a shell, and vendoring
 never follows a symlink inside a package tree. A build requires the lock to cover every
