@@ -1,0 +1,130 @@
+// Text, path, and field helpers for the native build
+// executor (std/build_executor), in concise mode: pattern
+// equations, guards, pipelines, and comprehensions replace
+// the if/else chains an explicit spelling would need.
+// Everything here is pure; the manifest, state, and cache
+// field encodings are byte-for-byte the ones the executor
+// has always written, so existing state and cache entries
+// stay valid.
+
+enable: concise;
+
+// One percent-escape in a manifest or state field. The
+// empty string is not an escape: the caller keeps the '%'
+// itself, exactly as an unknown code was kept before.
+escape_of "09" = "\t"
+escape_of "0A" = "\n"
+escape_of "0D" = "\r"
+escape_of "25" = "%"
+escape_of _ = ""
+
+pub function decode_field(field: string) -> string:
+	mutable var result: string = ""
+	mutable var i: int = 0
+	while i < len(field):
+		var escaped: string = field[i..i + 1] == "%" and i + 2 <
+			len(field) ? escape_of(field[i + 1..i + 3]) : ""
+		if len(escaped) > 0:
+			result += escaped
+			i += 3
+		else:
+			result += field[i..i + 1]
+			i += 1
+		end
+	end
+	return result
+end
+
+pub encode_field field = field.replace("%", "%25").replace("\t", "%09").replace("\n", "%0A")
+	.replace("\r", "%0D")
+
+pub split_fields line = line.split("\t").map(decode_field).collect()
+
+pub join_path left right
+| len(right) == 0 = left
+| right.starts_with("/") or right.starts_with("\\") = right
+| len(left) == 0 = right
+| left.ends_with("/") or left.ends_with("\\") = left + right
+| true = left + "/" + right
+
+// The index of the last path separator, or -1.
+function last_separator(text: string) -> int:
+	var chars: char[] = text.chars()
+	return (0..len(chars))
+		.fold(-1, anonymous function [capture chars] (found: int, i: int) -> int =>
+		match chars[i] { '/' => i, '\\' => i, _ => found })
+end
+
+pub function dirname_of(path: string) -> string:
+	return match last_separator(path) { -1 => ".", 0 => "/", at => path[0..at] }
+end
+
+pub function basename_of(path: string) -> string:
+	var at: int = last_separator(path)
+	return at < 0 ? path : path[at + 1..]
+end
+
+pub function stem_of(path: string) -> string:
+	var base: string = basename_of(path)
+	var chars: char[] = base.chars()
+	var at: int = (1..len(chars))
+		.fold(-1, anonymous function [capture chars] (found: int, i: int) -> int =>
+		match chars[i] { '.' => i, _ => found })
+	return at < 0 ? base : base[0..at]
+end
+
+name_char c
+| (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') = true
+| true = "-_.".contains("{c}")
+
+pub sanitize text = text.chars().map(\c -> name_char(c) ? "{c}" : "_").collect().join("")
+
+pub function contains_string(values: string[], value: string) -> bool:
+	return values.contains(value)
+end
+
+pub function push_unique(values: string[], value: string) -> string[]:
+	mutable var result: string[] = values
+	if not result.contains(value):
+		result.push(value)
+	end
+	return result
+end
+
+pub function extend_strings(values: string[], extra: string[]) -> string[]:
+	mutable var result: string[] = values
+	for item: string in extra:
+		result.push(item)
+	end
+	return result
+end
+
+escape_json '"' = "\\\""
+escape_json '\\' = "\\\\"
+escape_json '\n' = "\\n"
+escape_json '\r' = "\\r"
+escape_json '\t' = "\\t"
+escape_json c = "{c}"
+
+pub json_escape text = text.chars().map(escape_json).collect().join("")
+
+pub function json_string(text: string) -> string:
+	return "\"" + json_escape(text) + "\""
+end
+
+// The wanted fields starting at from, stopping at the end
+// of the record: a truncated state or cache record yields
+// the fields it has, never an out-of-range read.
+pub function field_slice(fields: string[], from: int, wanted: int) -> string[]:
+	mutable var result: string[] = []
+	for i: int in 0..wanted:
+		if from + i < len(fields):
+			result.push(fields[from + i])
+		end
+	end
+	return result
+end
+
+pub function parse_count(fields: string[], at: int, fallback: int) -> int:
+	return at < len(fields) ? fields[at].parse_int().unwrap_or(fallback) : fallback
+end
