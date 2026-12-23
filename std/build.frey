@@ -154,7 +154,11 @@ pub class Builder:
 	end
 	// Shared action cache directory, relative to the
 	// project root or absolute; empty keeps the cache
-	// under the output directory.
+	// under the output directory. The native executor
+	// stores content-addressed action outputs there, so
+	// projects and checkouts naming the same directory
+	// restore each other's actions. --cache-dir overrides
+	// it for one invocation.
 	pub function set_cache_dir(self: Self, dir: string) -> void:
 		mutable var settings: string[] = self.settings
 		settings[8] = dir
@@ -189,9 +193,11 @@ pub class Builder:
 		settings[12] = url
 		settings[13] = auth_env
 	end
-	// Daemon mode is declared configuration; a build that
-	// requests it is diagnosed until the daemon ships,
-	// never silently run without one.
+	// Daemon mode: builds route through a persistent
+	// per-project build daemon that caches the analyzed
+	// and prepared graph across invocations. --daemon and
+	// --no-daemon override the declaration for one
+	// invocation; freya daemon stop ends the daemon.
 	pub function set_daemon(self: Self, daemon: bool) -> void:
 		mutable var settings: string[] = self.settings
 		settings[10] = daemon ? "daemon" : "no-daemon"

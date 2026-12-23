@@ -255,6 +255,100 @@ static void add_unique(FreyaBuildStringList *list,
     }
 }
 
+/* SHA-256 of a file's bytes, or "-" when it cannot be
+   read. The executor folds the compiler and archiver
+   hashes into every action key, so a shared cache never
+   restores an object a different toolchain produced. */
+static char *hash_file_or_dash(const char *path) {
+    FILE *file = fopen(path, "rb");
+    unsigned char *data = NULL;
+    size_t length = 0;
+    size_t capacity = 0;
+    char hex[65];
+    if (file == NULL) return freya_native_copy_string("-");
+    for (;;) {
+        size_t read;
+        if (length + 65536 > capacity) {
+            capacity = capacity == 0 ? 131072 : capacity * 2;
+            data = (unsigned char *)realloc(data, capacity);
+            if (data == NULL) freya_declared_oom();
+        }
+        read = fread(data + length, 1, 65536, file);
+        length += read;
+        if (read < 65536) break;
+    }
+    if (ferror(file)) {
+        fclose(file);
+        free(data);
+        return freya_native_copy_string("-");
+    }
+    fclose(file);
+    freya_crypto_sha256_hex(data, length, hex);
+    free(data);
+    return freya_native_copy_string(hex);
+}
+
+/* Hashes a toolchain program: a path as written, or a bare
+   name resolved through the host PATH (with the Windows
+   executable suffix) the way the batch runner resolves it.
+   "-" when no such program is found; the name itself is
+   still in every action key through argv. */
+static char *hash_tool_program(const char *program) {
+    const char *path_env;
+    const char *cursor;
+    if (strchr(program, '/') != NULL ||
+        strchr(program, '\\') != NULL) {
+        return hash_file_or_dash(program);
+    }
+    path_env = getenv("PATH");
+    if (path_env == NULL) return freya_native_copy_string("-");
+    cursor = path_env;
+    for (;;) {
+#if defined(_WIN32)
+        const char *sep = strchr(cursor, ';');
+#else
+        const char *sep = strchr(cursor, ':');
+#endif
+        size_t length =
+            sep == NULL ? strlen(cursor)
+                        : (size_t)(sep - cursor);
+        char *dir = freya_declared_copy_range(cursor, length);
+        char *candidate;
+        char *hash;
+        if (dir == NULL) freya_declared_oom();
+        candidate = freya_native_join_path(
+            dir[0] == '\0' ? "." : dir, program);
+        free(dir);
+        hash = hash_file_or_dash(candidate);
+        free(candidate);
+        if (strcmp(hash, "-") != 0) return hash;
+        free(hash);
+#if defined(_WIN32)
+        {
+            char *exe_name = (char *)malloc(strlen(program) + 5);
+            char *dir2 =
+                freya_declared_copy_range(cursor, length);
+            char *candidate2;
+            if (exe_name == NULL || dir2 == NULL) {
+                freya_declared_oom();
+            }
+            sprintf(exe_name, "%s.exe", program);
+            candidate2 = freya_native_join_path(
+                dir2[0] == '\0' ? "." : dir2, exe_name);
+            free(dir2);
+            free(exe_name);
+            hash = hash_file_or_dash(candidate2);
+            free(candidate2);
+            if (strcmp(hash, "-") != 0) return hash;
+            free(hash);
+        }
+#endif
+        if (sep == NULL) break;
+        cursor = sep + 1;
+    }
+    return freya_native_copy_string("-");
+}
+
 char *freya_native_build_manifest(FreyaArena *arena,
                             const FreyaDeclaredGraph *graph,
                             const char *out_dir,
@@ -318,33 +412,58 @@ char *freya_native_build_manifest(FreyaArena *arena,
                    options.sysroot == NULL ? "-"
                                            : options.sysroot,
                    0);
-    if (options.cache_dir == NULL) {
-        freya_native_manifest_field(&manifest, "-", 0);
-    } else if (is_absolute_path(options.cache_dir)) {
-        freya_native_manifest_field(&manifest,
-                                    options.cache_dir, 0);
-    } else {
-        /* A declared shared cache directory is relative
-           to the project root, wherever the CLI runs. */
-        char *cache = freya_native_join_path(
-            root_abs, options.cache_dir);
-        freya_native_manifest_field(&manifest, cache, 0);
-        free(cache);
+    {
+        /* The shared cache directory is root-relative when
+           written relative (set_cache_dir), so two checkouts
+           naming the same shared directory reach the same
+           cache wherever the client was invoked from. */
+        char *cache_abs = NULL;
+        char *cxx_hash;
+        char *ar_hash;
+        if (options.cache_dir != NULL) {
+            if (is_absolute_path(options.cache_dir)) {
+                cache_abs =
+                    normalize_absolute(options.cache_dir);
+            } else {
+                char *joined = freya_native_join_path(
+                    root_abs, options.cache_dir);
+                cache_abs = normalize_absolute(joined);
+                free(joined);
+            }
+        }
+        freya_native_manifest_field(
+            &manifest, cache_abs == NULL ? "-" : cache_abs, 0);
+        free(cache_abs);
+        freya_native_manifest_field(
+            &manifest, options.hermetic ? "hermetic" : "open",
+            0);
+        freya_native_manifest_field(
+            &manifest,
+            options.remote_cache_url == NULL
+                ? "-"
+                : options.remote_cache_url,
+            0);
+        freya_native_manifest_field(
+            &manifest,
+            options.remote_cache_auth_env == NULL
+                ? "-"
+                : options.remote_cache_auth_env,
+            0);
+        cxx_hash = hash_tool_program(
+            options.cxx != NULL
+                ? options.cxx
+                : strcmp(toolchain, "msvc") == 0 ? "cl"
+                                                 : "c++");
+        ar_hash = hash_tool_program(
+            options.ar != NULL
+                ? options.ar
+                : strcmp(toolchain, "msvc") == 0 ? "lib"
+                                                 : "ar");
+        freya_native_manifest_field(&manifest, cxx_hash, 0);
+        freya_native_manifest_field(&manifest, ar_hash, 0);
+        free(cxx_hash);
+        free(ar_hash);
     }
-    freya_native_manifest_field(
-        &manifest, options.hermetic ? "hermetic" : "open", 0);
-    freya_native_manifest_field(
-        &manifest,
-        options.remote_cache_url == NULL
-            ? "-"
-            : options.remote_cache_url,
-        0);
-    freya_native_manifest_field(
-        &manifest,
-        options.remote_cache_auth_env == NULL
-            ? "-"
-            : options.remote_cache_auth_env,
-        0);
     freya_native_manifest_line_end(&manifest);
     free(freya_exe);
 

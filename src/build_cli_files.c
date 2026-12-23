@@ -378,3 +378,85 @@ int freya_build_cli_run_external_in(char *const argv[],
     return status;
 }
 
+/* Lexical absolute path for relative-prefix computation:
+   joins the working directory and cancels "." and ".."
+   components without touching the filesystem. */
+char *freya_build_cli_absolute_path(const char *path) {
+    char cwd[4096];
+    char *joined;
+    char *copy;
+    char *parts[512];
+    size_t count = 0;
+    char *cursor;
+    char *result;
+    size_t length = 2;
+    size_t i;
+    int windows_drive = 0;
+    if (path[0] == '/' || path[0] == '\\' ||
+        (path[0] != '\0' && path[1] == ':')) {
+        joined = freya_build_cli_copy_cli_string(path);
+    } else {
+#if defined(_WIN32)
+        if (_getcwd(cwd, sizeof cwd) == NULL) {
+            return freya_build_cli_copy_cli_string(path);
+        }
+#else
+        if (getcwd(cwd, sizeof cwd) == NULL) {
+            return freya_build_cli_copy_cli_string(path);
+        }
+#endif
+        joined = freya_build_join_path(cwd, path);
+        if (joined == NULL) {
+            fputs("freya: out of memory\n", stderr);
+            exit(2);
+        }
+    }
+    copy = joined;
+    if (copy[0] != '\0' && copy[1] == ':') {
+        windows_drive = 1;
+        cursor = copy + 2;
+    } else {
+        cursor = copy;
+    }
+    while (*cursor != '\0' && count < 512) {
+        char *slash = cursor;
+        while (*slash != '\0' && *slash != '/' &&
+               *slash != '\\') {
+            slash++;
+        }
+        if (slash > cursor) {
+            size_t part_length = (size_t)(slash - cursor);
+            if (part_length == 1 && cursor[0] == '.') {
+                /* Drop. */
+            } else if (part_length == 2 && cursor[0] == '.' &&
+                       cursor[1] == '.') {
+                if (count > 0) count--;
+            } else {
+                parts[count++] =
+                    freya_build_cli_copy_cli_range(cursor, part_length);
+            }
+        }
+        cursor = *slash == '\0' ? slash : slash + 1;
+    }
+    for (i = 0; i < count; i++) length += strlen(parts[i]) + 1;
+    result = (char *)malloc(length + 3);
+    if (result == NULL) {
+        fputs("freya: out of memory\n", stderr);
+        exit(2);
+    }
+    result[0] = '\0';
+    if (windows_drive) {
+        result[0] = copy[0];
+        result[1] = ':';
+        result[2] = '\0';
+    }
+    for (i = 0; i < count; i++) {
+        strcat(result, "/");
+        strcat(result, parts[i]);
+        free(parts[i]);
+    }
+    if (result[0] == '\0') strcpy(result, "/");
+    free(joined);
+    return result;
+}
+

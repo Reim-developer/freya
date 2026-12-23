@@ -6,11 +6,15 @@ freya check <file.frey>
 freya disasm [--ir] <file.frey>
 freya new [name]
 freya doctor
+freya daemon <stop|status> [--file <build.frey>]
 freya pkg <add|install|vendor|update>
 freya build [target] [--file <build.frey>]
                   [--backend cmake|bazel|native]
                   [--out-dir <dir>] [--profile debug|release]
                   [--configure] [--build] [--explain] [-j <jobs>]
+                  [--cache-dir <dir>]
+                  [--daemon|--no-daemon]
+                  [--daemon-idle-seconds <seconds>]
 freya build --target cpp <file.frey>
                   [--backend cmake|bazel|native]
                   [--out-dir <dir>] [--profile debug|release]
@@ -169,7 +173,15 @@ actions (default 4), `--explain` prints what would run
 and why without executing, and `--toolchain gnu|msvc`,
 `--cxx <program>`, `--ar <program>`, `--target-triple
 <triple>`, and `--sysroot <path>` select the toolchain
-explicitly. See [Build system](guide/build-system.md).
+explicitly. `--cache-dir <dir>` overrides the shared
+action cache directory `set_cache_dir` declares in
+`build.frey` for one invocation (native backend only).
+`--daemon` routes the build through the per-project
+build daemon and `--no-daemon` bypasses it, overriding
+`set_daemon` in `build.frey` for one invocation;
+`--daemon-idle-seconds <seconds>` sets the idle timeout
+of a daemon that invocation starts. See
+[Build system](guide/build-system.md).
 
 With `--target cpp <file.frey>`, the command generates
 one entry module's C++20 project: an intermediate target
@@ -219,6 +231,23 @@ code generation, or build action failure, and 2 on a
 command-line or file error, including an unsupported
 `--target`, `--backend`, `--profile`, `--kind`, or
 `--toolchain` value.
+
+## freya daemon
+
+```sh
+freya daemon status
+freya daemon stop
+freya daemon stop --file path/to/build.frey
+```
+
+Reports or ends the per-project build daemon that
+`set_daemon(true)` in `build.frey` (or `--daemon`)
+routes builds through. `status` exits 0 when a daemon is
+running for the project and 1 when none is; `stop` waits
+for a running build to finish, then ends the daemon and
+exits 0, including when none was running. The daemon
+also exits after its idle period (600 seconds by
+default). See [Build system](guide/build-system.md).
 
 ## freya test
 

@@ -73,6 +73,28 @@
   by class, caret spans with labels, expected/found wording,
   and `= help:` suggestions, including concrete suggested
   types for missing annotations.
+- `set_daemon(true)` in `build.frey` routes builds through
+  a persistent per-project build daemon (loopback TCP,
+  random token in `.freya-daemon/state`) that caches the
+  analyzed and prepared graph across invocations, serving
+  it only while every input still hashes to the recorded
+  fingerprint. `--daemon` and `--no-daemon` override the
+  declaration for one invocation,
+  `--daemon-idle-seconds` sets the idle shutdown, and
+  `freya daemon status|stop` reports and ends the daemon.
+  A daemon from another `freya` binary is replaced, stale
+  state is recovered, and removing the declaration shuts
+  the daemon down after that build runs locally.
+- The native action cache is content-addressed and truly
+  shared: action keys normalize the project root, output
+  and cache directories, and the `freya` executable, and
+  include the compiler and archiver hashes, so a
+  `set_cache_dir` directory (or `--cache-dir`) restores
+  actions across projects, checkouts, and output
+  directories. Blobs and entries publish by atomic
+  rename, so concurrent writers never expose a partial
+  entry, and a corrupted entry or blob is a cache miss
+  that reruns and heals.
 
 - Packages declare themselves in `deps.frey`, analyzed in
   the same capability-free sandbox as `build.frey`:
