@@ -119,7 +119,7 @@ end
 
 test "group_by":
 	var groups: Map<int, int[]> =
-		collections::group_by<int, int>([1, 2, 3, 4], fn(n: int) -> int => n % 2)
+		collections::group_by<int, int>([1, 2, 3, 4], anonymous function (n: int) -> int => n % 2)
 	assert_eq(len(groups.get(0).unwrap_or([])), 2)
 end
 
@@ -231,7 +231,7 @@ end
 
 test "option zip":
 	assert_eq(option::zip<int, int>(Some(2), Some(3))
-		.map(fn(pair: (int, int)) -> int => pair.0 * pair.1).unwrap_or(0), 6)
+		.map(anonymous function (pair: (int, int)) -> int => pair.0 * pair.1).unwrap_or(0), 6)
 end
 
 test "option flatten":
@@ -239,11 +239,11 @@ test "option flatten":
 end
 
 test "option filter":
-	assert_true(option::filter<int>(Some(3), fn(n: int) -> bool => n > 5).is_none())
+	assert_true(option::filter<int>(Some(3), anonymous function (n: int) -> bool => n > 5).is_none())
 end
 
 test "option or_else":
-	assert_eq(option::or_else<int>(None, fn() -> Option<int> => Some(9)).unwrap_or(0), 9)
+	assert_eq(option::or_else<int>(None, anonymous function () -> Option<int> => Some(9)).unwrap_or(0), 9)
 end
 
 test "option transpose err":
@@ -252,7 +252,7 @@ end
 
 test "result map_err":
 	assert_eq(result::unwrap_or_else<int, string>(result::map_err<int, string, string>(Err("bad"),
-		fn(e: string) -> string => e + "!"), fn(e: string) -> int => len(e)), 4)
+		anonymous function (e: string) -> string => e + "!"), anonymous function (e: string) -> int => len(e)), 4)
 end
 
 test "result collect":
@@ -270,17 +270,17 @@ end
 // iter
 
 test "take_while":
-	assert_eq(iter::take_while<int>((0..100).map(fn(x: int) -> int => x), fn(x: int) -> bool => x < 4).sum(),
+	assert_eq(iter::take_while<int>((0..100).map(anonymous function (x: int) -> int => x), anonymous function (x: int) -> bool => x < 4).sum(),
 		6)
 end
 
 test "drop_while":
-	assert_eq(iter::drop_while<int>([1, 2, 9, 1].map(fn(x: int) -> int => x), fn(x: int) -> bool => x < 5)
+	assert_eq(iter::drop_while<int>([1, 2, 9, 1].map(anonymous function (x: int) -> int => x), anonymous function (x: int) -> bool => x < 5)
 		.sum(), 10)
 end
 
 test "scan":
-	assert_eq(iter::scan<int, int>([1, 2, 3].map(fn(x: int) -> int => x), 0, fn(acc: int, x: int) -> int =>
+	assert_eq(iter::scan<int, int>([1, 2, 3].map(anonymous function (x: int) -> int => x), 0, anonymous function (acc: int, x: int) -> int =>
 		acc + x).collect()[2], 6)
 end
 
@@ -313,7 +313,7 @@ test "unique":
 end
 
 test "partition":
-	var parts: (int[], int[]) = iter::partition<int>([1, 2, 3, 4], fn(x: int) -> bool => x % 2 == 0)
+	var parts: (int[], int[]) = iter::partition<int>([1, 2, 3, 4], anonymous function (x: int) -> bool => x % 2 == 0)
 	assert_eq(len(parts.0) * 10 + len(parts.1), 22)
 end
 
@@ -553,7 +553,7 @@ end
 
 test "fs async round trip":
 	var path: string = "freya-std-test-async.txt"
-	var run: fn() -> Future<bool> = async fn() -> Future<bool>:
+	var run: fn() -> Future<bool> = async anonymous function [capture path] () -> Future<bool>:
 		var written: Result<int, string> = await fs::write_async(path, "async hello")
 		var read: Result<string, string> = await fs::read_async(path)
 		return written.is_ok() and read.unwrap_or("?") == "async hello"
@@ -563,7 +563,7 @@ test "fs async round trip":
 end
 
 test "async sleep yield recv send":
-	var run: fn() -> Future<int> = async fn() -> Future<int>:
+	var run: fn() -> Future<int> = async anonymous function () -> Future<int>:
 		var channel: Channel<int> = channel<int>(1)
 		var sent: bool = await async::send<int>(channel, 41)
 		await async::sleep(1)
@@ -612,7 +612,7 @@ end
 test "tcp loopback":
 	var bound: (tcp::TcpListener, int) = bind_ephemeral(49152)
 	var listener: tcp::TcpListener = bound.0
-	var handle: JoinHandle<string> = thread_spawn(fn() -> string:
+	var handle: JoinHandle<string> = thread_spawn(anonymous function [capture listener] () -> string:
 		match listener.accept():
 			Ok(stream):
 				var text: string = stream.read(64).unwrap_or("?")

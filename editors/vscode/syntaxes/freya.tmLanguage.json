@@ -97,6 +97,25 @@
               "name": "keyword.declaration.function.freya"
             },
             "2": {
+              "name": "keyword.declaration.function.freya"
+            }
+          },
+          "match": "\\b(anonymous)\\s+(function)\\b"
+        },
+        {
+          "captures": {
+            "1": {
+              "name": "keyword.modifier.capture.freya"
+            }
+          },
+          "match": "\\[\\s*(auto\\s+capture|capture)\\b"
+        },
+        {
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.function.freya"
+            },
+            "2": {
               "name": "entity.name.function.freya"
             }
           },

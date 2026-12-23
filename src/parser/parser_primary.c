@@ -173,8 +173,111 @@ FreyaExpr *freya_parser_parse_enum_variant_tail(Parser *parser,
     return expr;
 }
 
+/* The capture list of an anonymous function literal:
+   [capture total, count] names every outer binding the body
+   uses, [auto capture] opts in to capturing every free
+   variable the body uses, and an absent list captures
+   nothing. 'capture' and 'auto' are contextual: they stay
+   ordinary identifiers everywhere else. */
+static void parse_capture_list(Parser *parser,
+                               FreyaFunction *function) {
+    const FreyaToken *open = advance(parser); /* [ */
+    const FreyaToken *close;
+    skip_newlines(parser);
+    function->capture_mode = FREYA_CAPTURE_EXPLICIT;
+    if (check(parser, FREYA_TOK_IDENT) &&
+        strcmp(peek(parser)->text, "auto") == 0) {
+        advance(parser); /* auto */
+        skip_newlines(parser);
+        if (check(parser, FREYA_TOK_IDENT) &&
+            strcmp(peek(parser)->text, "capture") == 0) {
+            advance(parser); /* capture */
+            function->capture_mode = FREYA_CAPTURE_AUTO;
+        } else {
+            freya_parser_error_ex(
+                parser, open->span, "incomplete capture list",
+                "write '[auto capture]' to capture every free "
+                "variable the body uses, or '[capture name]' to "
+                "name them",
+                "expected 'capture' after 'auto' in the capture "
+                "list");
+            function->capture_mode = FREYA_CAPTURE_AUTO;
+        }
+        skip_newlines(parser);
+        if (!check(parser, FREYA_TOK_RBRACKET)) {
+            freya_parser_error_ex(
+                parser, peek(parser)->span,
+                "names after '[auto capture]'",
+                "write '[auto capture]' alone, or name every "
+                "capture as in '[capture total, count]'",
+                "'[auto capture]' takes no names; it captures "
+                "every free variable the body uses");
+            while (!check(parser, FREYA_TOK_RBRACKET) &&
+                   !check(parser, FREYA_TOK_EOF) &&
+                   !check(parser, FREYA_TOK_NEWLINE)) {
+                advance(parser);
+            }
+        }
+    } else {
+        if (check(parser, FREYA_TOK_IDENT) &&
+            strcmp(peek(parser)->text, "capture") == 0) {
+            advance(parser); /* capture */
+        } else {
+            freya_parser_error_ex(
+                parser, open->span, "missing 'capture'",
+                "write '[capture total]' to name the captured "
+                "bindings, or '[auto capture]' for every free "
+                "variable the body uses",
+                "expected 'capture' or 'auto capture' in the "
+                "capture list");
+        }
+        skip_newlines(parser);
+        while (!check(parser, FREYA_TOK_RBRACKET) &&
+               !check(parser, FREYA_TOK_EOF)) {
+            const FreyaToken *name;
+            FreyaCaptureDecl decl;
+            if (check(parser, FREYA_TOK_MUTABLE)) {
+                freya_parser_error_ex(
+                    parser, peek(parser)->span,
+                    "'mutable' in the capture list",
+                    "write '[capture count]'; whether the capture "
+                    "shares a cell comes from the binding, so a "
+                    "'mutable var' is captured by reference and a "
+                    "'var' by value",
+                    "the capture list names bindings only; "
+                    "'mutable' belongs on the declaration");
+                advance(parser); /* mutable */
+                skip_newlines(parser);
+            }
+            name = freya_parser_expect(parser, FREYA_TOK_IDENT,
+                                       "a captured binding name");
+            decl.name = name->text;
+            decl.span = name->span;
+            FREYA_VEC_PUSH(parser->arena,
+                           &function->declared_captures,
+                           FreyaCaptureDecl, decl);
+            skip_newlines(parser);
+            if (!match(parser, FREYA_TOK_COMMA)) break;
+            skip_newlines(parser);
+        }
+    }
+    skip_newlines(parser);
+    close = freya_parser_expect(parser, FREYA_TOK_RBRACKET,
+                                "']' to close the capture list");
+    function->capture_list_span = open->span;
+    function->capture_list_span.length =
+        close->span.offset + close->span.length - open->span.offset;
+}
+
+/* Parses an anonymous function literal after its head
+   ('anonymous function', optionally preceded by 'async' or
+   'generator', or the removed 'fn' spelling the caller has
+   already diagnosed). The capture list comes before the
+   parameters; '=>' introduces an expression body and ':'
+   a block body closed by 'end'. */
 static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
-                               int is_generator, int is_async) {
+                               int is_generator, int is_async,
+                               int removed_fn_spelling) {
     FreyaFunction *function =
         freya_parser_new_function(parser, "<lambda>", span);
     FreyaExpr *expr =
@@ -182,7 +285,39 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
     function->is_lambda = 1;
     function->is_generator = is_generator;
     function->is_async = is_async;
-    freya_parser_expect(parser, FREYA_TOK_LPAREN, "'(' after fn");
+    /* The removed fn spelling captured implicitly; keep that
+       meaning during recovery so its one migration diagnostic
+       does not cascade into capture errors. */
+    function->capture_mode = removed_fn_spelling
+                                 ? FREYA_CAPTURE_AUTO
+                                 : FREYA_CAPTURE_EXPLICIT;
+    if (check(parser, FREYA_TOK_LT)) {
+        int depth = 0;
+        freya_parser_error_ex(
+            parser, peek(parser)->span,
+            "generic anonymous function",
+            "declare a named generic function and use it as a "
+            "value with explicit type arguments, as in "
+            "'identity<int>', or write the concrete parameter "
+            "types here",
+            "an anonymous function cannot declare type "
+            "parameters; its type 'fn(T) -> U' is always "
+            "concrete");
+        do {
+            if (check(parser, FREYA_TOK_LT)) depth++;
+            if (check(parser, FREYA_TOK_GT)) depth--;
+            if (check(parser, FREYA_TOK_SHR)) depth -= 2;
+            advance(parser);
+        } while (depth > 0 && !check(parser, FREYA_TOK_EOF) &&
+                 !check(parser, FREYA_TOK_NEWLINE));
+    }
+    skip_newlines(parser);
+    if (check(parser, FREYA_TOK_LBRACKET)) {
+        parse_capture_list(parser, function);
+        skip_newlines(parser);
+    }
+    freya_parser_expect(parser, FREYA_TOK_LPAREN,
+                        "'(' after 'anonymous function'");
     skip_newlines(parser);
     if (!check(parser, FREYA_TOK_RPAREN)) {
         for (;;) {
@@ -206,9 +341,9 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
             if (check(parser, FREYA_TOK_ELLIPSIS) ||
                 check(parser, FREYA_TOK_ASSIGN)) {
                 freya_parser_error_at(parser, peek(parser)->span,
-                         "lambda parameters cannot have default values "
-                         "or be variadic; function values take every "
-                         "argument explicitly");
+                         "anonymous function parameters cannot have "
+                         "default values or be variadic; function "
+                         "values take every argument explicitly");
                 if (match(parser, FREYA_TOK_ASSIGN)) {
                     skip_newlines(parser);
                     freya_parser_parse_expr(parser);
@@ -236,16 +371,12 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
     if (match(parser, FREYA_TOK_FAT_ARROW)) {
         FreyaStmt *stmt = freya_parser_new_stmt(parser, FREYA_STMT_RETURN, span);
         if (is_generator) {
-            freya_parser_error_at(parser, span,
-                     "a generator lambda must use a block body "
-                     "('generator fn(...) -> Iterator<T>:' ... 'end') "
-                     "with yield statements");
-        }
-        if (is_async) {
-            freya_parser_error_at(parser, span,
-                     "an async lambda must use a block body "
-                     "('async fn(...) -> Future<T>:' ... 'end') "
-                     "with await expressions");
+            freya_parser_error_ex(
+                parser, span, "generator expression body",
+                "write 'generator anonymous function (...) -> "
+                "Iterator<T>:' with yield statements and 'end'",
+                "a generator anonymous function must use a block "
+                "body with yield statements");
         }
         skip_newlines(parser);
         parser->depth++;
@@ -255,7 +386,8 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
     } else {
         freya_parser_expect(parser, FREYA_TOK_COLON, "':' or '=>' after the return type");
         freya_parser_parse_block(parser, &function->body);
-        freya_parser_expect(parser, FREYA_TOK_END, "'end' to close the lambda");
+        freya_parser_expect(parser, FREYA_TOK_END,
+                            "'end' to close the anonymous function");
     }
     return expr;
 }
@@ -282,6 +414,61 @@ static int clamp_format_value(int64_t value) {
     return value > INT_MAX ? INT_MAX : (int)value;
 }
 
+/* The removed fn(...) literal spelling: 'fn' now names only
+   the function type fn(T) -> U. Parsing continues with the
+   old meaning so one diagnostic does not cascade. */
+static void error_removed_fn_literal(Parser *parser, FreyaSpan span,
+                                     const char *prefix) {
+    char help[256];
+    snprintf(help, sizeof help,
+             "write '%sanonymous function [capture name] "
+             "(x: int) -> int => x + 1', naming every captured "
+             "binding, or '[auto capture]' for all of them; "
+             "'fn(int) -> int' remains the type",
+             prefix);
+    freya_parser_error_ex(
+        parser, span, "removed 'fn' literal spelling", help,
+        "the 'fn' anonymous function spelling was removed; "
+        "'fn' now names only the function type");
+}
+
+/* Parses an anonymous function literal whose async or
+   generator prefix (possibly empty) the caller consumed:
+   'anonymous function' starts the literal, the removed 'fn'
+   spelling is diagnosed and recovered. */
+static FreyaExpr *parse_anonymous_function(Parser *parser,
+                                          FreyaSpan span,
+                                          int is_generator,
+                                          int is_async) {
+    const char *prefix = is_generator ? "generator "
+                         : is_async   ? "async "
+                                      : "";
+    if (check(parser, FREYA_TOK_IDENT) &&
+        strcmp(peek(parser)->text, "anonymous") == 0 &&
+        peek_at(parser, 1)->kind == FREYA_TOK_FUNCTION) {
+        advance(parser); /* anonymous */
+        advance(parser); /* function */
+        return parse_lambda(parser, span, is_generator, is_async, 0);
+    }
+    if (check(parser, FREYA_TOK_FN)) {
+        error_removed_fn_literal(parser, peek(parser)->span, prefix);
+        advance(parser); /* fn */
+        return parse_lambda(parser, span, is_generator, is_async, 1);
+    }
+    {
+        char help[192];
+        snprintf(help, sizeof help,
+                 "write '%sanonymous function (x: int) -> int "
+                 "=> x + 1'",
+                 prefix);
+        freya_parser_error_ex(
+            parser, peek(parser)->span,
+            "expected 'anonymous function'", help,
+            "expected 'anonymous function' after the prefix");
+    }
+    return parse_lambda(parser, span, is_generator, is_async, 1);
+}
+
 FreyaExpr *freya_parser_parse_primary(Parser *parser) {
     const FreyaToken *token = peek(parser);
     FreyaExpr *expr;
@@ -296,6 +483,23 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
     if (parser->concise && token->kind == FREYA_TOK_BACKSLASH) {
         advance(parser);
         return freya_parser_concise_lambda(parser, token->span);
+    }
+    if (!parser->concise && token->kind == FREYA_TOK_BACKSLASH) {
+        advance(parser);
+        freya_parser_error_ex(
+            parser, token->span, "concise lambda in explicit file",
+            "write 'anonymous function [capture name] "
+            "(x: int) -> int => x + 1' with explicit types and "
+            "captures, or enable concise mode for this file "
+            "with 'enable: concise;' as its first declaration",
+            "the concise lambda spelling is only available in "
+            "a concise file");
+        return freya_parser_concise_lambda(parser, token->span);
+    }
+    if (token->kind == FREYA_TOK_IDENT &&
+        strcmp(token->text, "anonymous") == 0 &&
+        peek_at(parser, 1)->kind == FREYA_TOK_FUNCTION) {
+        return parse_anonymous_function(parser, token->span, 0, 0);
     }
     if (parser->concise && token->kind == FREYA_TOK_IDENT &&
         strcmp(token->text, "do") == 0 &&
@@ -379,18 +583,16 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
         return expr;
     }
     case FREYA_TOK_FN:
-        advance(parser);
-        return parse_lambda(parser, token->span, 0, 0);
+        return parse_anonymous_function(parser, token->span, 0, 0);
     case FREYA_TOK_GENERATOR:
         advance(parser);
-        freya_parser_expect(parser, FREYA_TOK_FN,
-               "'fn' after 'generator' in a generator lambda");
-        return parse_lambda(parser, token->span, 1, 0);
+        return parse_anonymous_function(parser, token->span, 1, 0);
     case FREYA_TOK_ASYNC:
         /* async::sleep(...) is a module-qualified call through
-           the async alias; async fn(...) is a lambda. The '::'
-           decides. The removed async.sleep(...) form parses as
-           a name so the loader can name the new form. */
+           the async alias; async anonymous function is a
+           literal. The '::' decides. The removed
+           async.sleep(...) form parses as a name so the
+           loader can name the new form. */
         if (peek_at(parser, 1)->kind == FREYA_TOK_COLONCOLON) {
             FreyaVec empty;
             advance(parser);
@@ -406,9 +608,7 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
             return expr;
         }
         advance(parser);
-        freya_parser_expect(parser, FREYA_TOK_FN,
-               "'fn' after 'async' in an async lambda");
-        return parse_lambda(parser, token->span, 0, 1);
+        return parse_anonymous_function(parser, token->span, 0, 1);
     case FREYA_TOK_MATCH:
         advance(parser);
         return freya_parser_parse_match_expr(parser, token->span);

@@ -65,7 +65,7 @@ function main() -> void:
     print(deque.to_array<int>().sum())
     print(collections::frequencies<string>(["a", "b", "a"])["a"])
     var groups: Map<int, int[]> =
-        collections::group_by<int, int>([1, 2, 3, 4], fn(n: int) -> int => n % 2)
+        collections::group_by<int, int>([1, 2, 3, 4], anonymous function (n: int) -> int => n % 2)
     print(groups[0].sum())
 end
 // output:

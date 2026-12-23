@@ -61,7 +61,12 @@ end
 ```
 
 The lambda form is `\x y -> body`, with optional parameter
-annotations. `$` is low-precedence application, so
+annotations. Concise lambdas capture free variables
+implicitly and are exempt from capture lists; that exemption
+is part of the concise opt-in. An `anonymous function`
+written in a concise file is the explicit form and still
+declares its captures with `[capture name]` or
+`[auto capture]`, exactly as in an explicit file. `$` is low-precedence application, so
 `print $ f x` reads as `print (f x)` without parentheses.
 
 ## Composition and pipeline

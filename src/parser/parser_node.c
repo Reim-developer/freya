@@ -200,6 +200,8 @@ void freya_parser_init_function(FreyaFunction *function,
     freya_vec_init(&function->type_params, sizeof(FreyaTypeParam));
     freya_vec_init(&function->params, sizeof(FreyaParam));
     freya_vec_init(&function->captures, sizeof(FreyaCapture));
+    freya_vec_init(&function->declared_captures,
+                   sizeof(FreyaCaptureDecl));
     freya_vec_init(&function->body, sizeof(FreyaStmt *));
 }
 

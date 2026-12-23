@@ -158,7 +158,7 @@ for name, expected in [("hello.frey", "hello, freya\n"),
                        ("iterators.frey",
                         "4\n42\n10\n20\n30\na\nb\n0\n1\n2\n"
                         "0\n1\n2\n3\n"),
-                       ("closures.frey", "41\n42\n36\n120\n"),
+                       ("closures.frey", "41\n42\n36\n42\n41\n120\n"),
                        ("adapters.frey", "56\n6\n0\na\n1\nb\n20\n"),
                        ("core.frey",
                         "apple, fig, pear\n60\nFREYA\n43\ntrue\n42\n"),
@@ -689,7 +689,7 @@ REFLECT_SOURCE = (
     '\tprint(reflect::type_info("Nope").is_none())\n'
     '\tmatch reflect::type_info("Box"):\n'
     '\t\tSome(info):\n'
-    '\t\t\tprint(reflect::field(info, "value").map(fn(f: reflect::FieldInfo) -> string => f.type_name).unwrap_or("?"))\n'
+    '\t\t\tprint(reflect::field(info, "value").map(anonymous function (f: reflect::FieldInfo) -> string => f.type_name).unwrap_or("?"))\n'
     '\t\tend\n'
     '\t\tNone:\n'
     '\t\t\tprint("missing")\n'
@@ -699,7 +699,7 @@ REFLECT_SOURCE = (
     '\tprint(reflect::type_name<Box<int>>(boxed))\n'
     '\tmatch reflect::type_info("Box<int>"):\n'
     '\t\tSome(info):\n'
-    '\t\t\tprint(reflect::field(info, "value").map(fn(f: reflect::FieldInfo) -> string => f.type_name).unwrap_or("?"))\n'
+    '\t\t\tprint(reflect::field(info, "value").map(anonymous function (f: reflect::FieldInfo) -> string => f.type_name).unwrap_or("?"))\n'
     '\t\tend\n'
     '\t\tNone:\n'
     '\t\t\tprint("missing")\n'
@@ -916,8 +916,19 @@ differential("closures and adapters",
              "\treturn total\nend\n"
              "function main() -> void:\n"
              "\tvar add: fn(int) -> int = "
-             "fn(x: int) -> int => x + hot(10)\n"
+             "anonymous function (x: int) -> int => x + hot(10)\n"
              "\tprint((0..200).map(add).sum())\nend\n")
+differential("explicit captures",
+             "function main() -> void:\n"
+             "\tmutable var count: int = 0\n"
+             "\tvar total: int = 40\n"
+             "\tvar bump: fn(int) -> int = anonymous function "
+             "[capture count, total] (x: int) -> int:\n"
+             "\t\tcount += x\n"
+             "\t\treturn count + total\n"
+             "\tend\n"
+             "\tprint((0..200).map(bump).sum())\n"
+             "\tprint(count)\nend\n")
 result = module_program({
     "lib.frey": "pub const LIMIT: int = 40\n"
                 "pub type IntFn = fn(int) -> int\n"

@@ -86,9 +86,9 @@ on the right.
 | CALL_METHOD | u16 function, u16 argc, u16 writeback slot | `arg... -> value` | Call an impl method; on return, local 0 (`self`) is copied back into the caller's writeback slot, or discarded when the slot is 0xFFFF. |
 | MAKE_DYN | u8 mode, u16 count, count u16 entries | `trait-name concrete-name value -> dyn`, or `trait-name dyn -> dyn` for an upcast | Build a trait object: the concrete value plus a vtable of count entries (function indexes, or the `Option<T>` enum index for a `dyn Iterator<T>` built from an iterable). The mode selects a concrete, abstract, upcast, or iterator coercion; an upcast copies the selected vtable slots from the source `dyn` value. |
 | CALL_DYN | u16 slot, u16 argc, u8 var-self | `dyn arg... -> value` | Call the trait method in vtable slot of a trait object. When var-self is set, the mutated concrete value is written back into the shared `dyn` value, so every alias observes it. |
-| MAKE_CELL | | `value -> cell` | Box a captured `mutable var` value in a shared cell. Only `mutable var` bindings captured by a lambda are boxed. |
-| LOAD_RAW_LOCAL | u16 slot | `-> value` | Push a local without dereferencing a cell; used to capture a `var` cell itself. LOAD_LOCAL and STORE_LOCAL dereference cells transparently. |
-| MAKE_CLOSURE | u16 function, u16 capture count | `capture... -> closure` | Build a closure value: function index plus captured values (cells for `var` captures, copies otherwise). A named function value is a closure with zero captures. |
+| MAKE_CELL | | `value -> cell` | Box a captured `mutable var` value in a shared cell. Only `mutable var` bindings captured by an anonymous function are boxed. |
+| LOAD_RAW_LOCAL | u16 slot | `-> value` | Push a local without dereferencing a cell; used to capture a `mutable var` cell itself. LOAD_LOCAL and STORE_LOCAL dereference cells transparently. |
+| MAKE_CLOSURE | u16 function, u16 capture count | `capture... -> closure` | Build a closure value: function index plus captured values (cells for `mutable var` captures, copies otherwise). A named function value is a closure with zero captures. |
 | CALL_VALUE | u16 argc | `closure arg... -> value` | Call a closure; captures become locals after the parameters. |
 | MAKE_ITERATOR | u8 source kind, u16 aux | `source -> iterator` | Wrap an array, string, range, or user iterator (aux is the `next` function index) as lazy adapter state. |
 | ITER_NEXT | u16 enum | `iterator -> Option<T>` | Pull one element from adapter state; the operand is the concrete `Option<T>` enum index. |
@@ -132,9 +132,10 @@ on the right.
   plain comparison, keeping it on the scalar JIT path. Other iterables hold
   the iterable and length in hidden locals; a user iterator calls
   `next` through CALL_METHOD each iteration and ends on `None`.
-- Lambdas compile to ordinary functions whose captures are extra
-  locals after the parameters. Only a `var` that a lambda captures
-  is boxed in a cell (MAKE_CELL at declaration, or at function
+- Anonymous functions compile to ordinary functions whose captures
+  are extra locals after the parameters. Only a `mutable var` that
+  an anonymous function captures is boxed in a cell (MAKE_CELL at
+  declaration, or at function
   entry for a captured `mutable var` parameter); uncaptured `mutable var` locals
   stay plain slots, so scalar loops remain on the scalar JIT path.
 - A generator call (CALL or CALL_VALUE to a function marked as a

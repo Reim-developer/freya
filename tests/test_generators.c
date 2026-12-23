@@ -110,7 +110,7 @@ static void test_nested_calls_closures_adapters(void) {
         "\treturn x * 2\n"
         "end\n"
         "generator function outer() -> Iterator<int>:\n"
-        "\tvar add: fn(int) -> int = fn(x: int) -> int => x + 1\n"
+        "\tvar add: fn(int) -> int = anonymous function (x: int) -> int => x + 1\n"
         "\tfor v: int in inner(3).map(add):\n"
         "\t\tyield double(v)\n"
         "\tend\n"
@@ -119,7 +119,7 @@ static void test_nested_calls_closures_adapters(void) {
         "function main() -> void:\n"
         "\tprint(outer().sum())\n"
         "\tprint(outer().enumerate()"
-        ".map(fn(p: Pair<int, int>) -> int => p.first + p.second)"
+        ".map(anonymous function (p: Pair<int, int>) -> int => p.first + p.second)"
         ".sum())\n"
         "end\n",
         "76\n82\n");
@@ -157,7 +157,7 @@ static void test_generator_lambda_captures(void) {
     expect_no_leak(
         "function main() -> void:\n"
         "\tmutable var base: int = 100\n"
-        "\tvar g: fn(int) -> Iterator<int> = generator fn(n: int) "
+        "\tvar g: fn(int) -> Iterator<int> = generator anonymous function [capture base] (n: int) "
         "-> Iterator<int>:\n"
         "\t\tfor i: int in 0..n:\n"
         "\t\t\tbase += 1\n"
@@ -198,8 +198,8 @@ static void test_cycle_through_generator_locals(void) {
     expect_no_leak(
         "function main() -> void:\n"
         "\tmutable var holder: Iterator<int> = "
-        "[0].map(fn(x: int) -> int => x)\n"
-        "\tvar make: fn() -> Iterator<int> = generator fn() "
+        "[0].map(anonymous function (x: int) -> int => x)\n"
+        "\tvar make: fn() -> Iterator<int> = generator anonymous function [capture holder] () "
         "-> Iterator<int>:\n"
         "\t\tvar cycle: Iterator<int>[] = [holder]\n"
         "\t\tyield len(cycle)\n"
@@ -207,7 +207,7 @@ static void test_cycle_through_generator_locals(void) {
         "\tend\n"
         "\tholder = make()\n"
         "\tprint(holder.take(1).sum())\n"
-        "\tholder = [0].map(fn(x: int) -> int => x)\n"
+        "\tholder = [0].map(anonymous function (x: int) -> int => x)\n"
         "\tmutable var i: int = 0\n"
         "\twhile i < 20000:\n"
         "\t\tvar s: string = \"churn\" + \"x\"\n"
@@ -245,8 +245,8 @@ static void test_reentrant_pull_is_error(void) {
     RunResult result = run_source(
         "function main() -> void:\n"
         "\tmutable var holder: Iterator<int> = "
-        "[0].map(fn(x: int) -> int => x)\n"
-        "\tvar selfish: fn() -> Iterator<int> = generator fn() "
+        "[0].map(anonymous function (x: int) -> int => x)\n"
+        "\tvar selfish: fn() -> Iterator<int> = generator anonymous function [capture holder] () "
         "-> Iterator<int>:\n"
         "\t\tyield 1\n"
         "\t\tprint(holder.sum())\n"
@@ -285,7 +285,7 @@ static void test_hostile_declarations(void) {
                  "end\n",
                  "yield outside a generator");
     expect_error("generator function g() -> Iterator<int>:\n"
-                 "\tvar f: fn() -> int = fn() -> int:\n"
+                 "\tvar f: fn() -> int = anonymous function () -> int:\n"
                  "\t\tyield 1\n"
                  "\t\treturn 2\n"
                  "\tend\n"
@@ -321,11 +321,11 @@ static void test_hostile_declarations(void) {
                  "end\n",
                  "main cannot be a generator");
     expect_error("function main() -> void:\n"
-                 "\tvar g: fn() -> Iterator<int> = generator fn() "
-                 "-> Iterator<int> => [1].map(fn(x: int) -> int => x)\n"
+                 "\tvar g: fn() -> Iterator<int> = generator anonymous function () "
+                 "-> Iterator<int> => [1].map(anonymous function (x: int) -> int => x)\n"
                  "\tprint(g().sum())\n"
                  "end\n",
-                 "generator lambda must use a block body");
+                 "generator anonymous function must use a block body");
     /* ? has no Option/Result return to propagate through. */
     expect_error("generator function g() -> Iterator<int>:\n"
                  "\tvar maybe: Option<int> = Some(1)\n"
@@ -413,7 +413,7 @@ static void test_jit_generator_state_machine(void) {
     expect_jit_differential(
         "function main() -> void:\n"
         "\tmutable var base: int = 10\n"
-        "\tvar g: fn(int) -> Iterator<int> = generator fn(n: int) "
+        "\tvar g: fn(int) -> Iterator<int> = generator anonymous function [capture base] (n: int) "
         "-> Iterator<int>:\n"
         "\t\tfor i: int in 0..n:\n"
         "\t\t\tbase += 1\n"
@@ -452,8 +452,8 @@ static void test_jit_generator_errors_and_reentrancy(void) {
     expect_jit_differential(
         "function main() -> void:\n"
         "\tmutable var holder: Iterator<int> = "
-        "[0].map(fn(x: int) -> int => x)\n"
-        "\tvar selfish: fn() -> Iterator<int> = generator fn() "
+        "[0].map(anonymous function (x: int) -> int => x)\n"
+        "\tvar selfish: fn() -> Iterator<int> = generator anonymous function [capture holder] () "
         "-> Iterator<int>:\n"
         "\t\tyield 1\n"
         "\t\tprint(holder.sum())\n"
@@ -491,8 +491,8 @@ static void test_jit_generator_gc_drop_and_cycle(void) {
     const char *cycle =
         "function main() -> void:\n"
         "\tmutable var holder: Iterator<int> = "
-        "[0].map(fn(x: int) -> int => x)\n"
-        "\tvar make: fn() -> Iterator<int> = generator fn() "
+        "[0].map(anonymous function (x: int) -> int => x)\n"
+        "\tvar make: fn() -> Iterator<int> = generator anonymous function [capture holder] () "
         "-> Iterator<int>:\n"
         "\t\tvar cycle: Iterator<int>[] = [holder]\n"
         "\t\tyield len(cycle)\n"
@@ -500,7 +500,7 @@ static void test_jit_generator_gc_drop_and_cycle(void) {
         "\tend\n"
         "\tholder = make()\n"
         "\tprint(holder.take(1).sum())\n"
-        "\tholder = [0].map(fn(x: int) -> int => x)\n"
+        "\tholder = [0].map(anonymous function (x: int) -> int => x)\n"
         "\tmutable var i: int = 0\n"
         "\twhile i < 20000:\n"
         "\t\tvar s: string = \"churn\" + \"x\"\n"

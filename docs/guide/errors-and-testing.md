@@ -9,10 +9,10 @@ failure is `Result<T, E>`, and both are handled explicitly with
 ```freya run
 function main() -> void:
     var parsed: Result<int, string> = "42".parse_int()
-    print(parsed.map(fn(n: int) -> int => n + 1).unwrap_or(0))
+    print(parsed.map(anonymous function (n: int) -> int => n + 1).unwrap_or(0))
     print("nope".parse_int().is_err())
     var maybe: Option<int> = Some(41)
-    print(maybe.map(fn(n: int) -> int => n + 1).unwrap_or(0))
+    print(maybe.map(anonymous function (n: int) -> int => n + 1).unwrap_or(0))
     var missing: Option<int> = None
     print(missing.is_none())
 end

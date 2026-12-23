@@ -23,15 +23,15 @@ import "std/result" as result
 function main() -> void:
     var bad: Result<int, string> = Err("bad")
     print(result::map_err<int, string, string>(bad,
-        fn(e: string) -> string => e + "!").is_err())
+        anonymous function (e: string) -> string => e + "!").is_err())
     print(result::or_else<int, string>(bad,
-        fn(e: string) -> Result<int, string> => Ok(7)).unwrap_or(0))
+        anonymous function (e: string) -> Result<int, string> => Ok(7)).unwrap_or(0))
     print(result::unwrap_or_else<int, string>(bad,
-        fn(e: string) -> int => len(e)))
+        anonymous function (e: string) -> int => len(e)))
     print(result::is_ok_and<int, string>(Ok(4),
-        fn(n: int) -> bool => n % 2 == 0))
+        anonymous function (n: int) -> bool => n % 2 == 0))
     print(result::transpose<int, string>(Ok(Some(5)))
-        .map(fn(r: Result<int, string>) -> int => r.unwrap_or(0))
+        .map(anonymous function (r: Result<int, string>) -> int => r.unwrap_or(0))
         .unwrap_or(-1))
     print(result::collect<int, string>([Ok(1), Ok(2)])
         .unwrap_or([]).sum())

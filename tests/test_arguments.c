@@ -240,7 +240,7 @@ static void test_named_builtin_and_value_rejected(void) {
         "end\n");
     RunResult value = run_source(
         "function main() -> void:\n"
-        "\tvar f: fn(int) -> int = fn(x: int) -> int => x\n"
+        "\tvar f: fn(int) -> int = anonymous function (x: int) -> int => x\n"
         "\tprint(f(x: 1))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, builtin.status);

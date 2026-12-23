@@ -381,6 +381,11 @@ static int diag_has(const char *buffer, const char *needle) {
 }
 
 static const char *diag_code_for(const char *buffer) {
+    if (diag_has(buffer, "capture '") ||
+        diag_has(buffer, "capture list") ||
+        diag_has(buffer, "capture of mutable")) {
+        return "E0012";
+    }
     if (diag_has(buffer, "missing type annotation") ||
         diag_has(buffer, "missing return type annotation") ||
         diag_has(buffer, "cannot infer the type")) {
@@ -389,7 +394,7 @@ static const char *diag_code_for(const char *buffer) {
     if (diag_has(buffer, "immutable") ||
         diag_has(buffer, "mutable var") ||
         diag_has(buffer, "'let' keyword was removed") ||
-        diag_has(buffer, "constructor spelling was removed") ||
+        diag_has(buffer, "spelling was removed") ||
         diag_has(buffer, "removed spelling")) {
         return "E0006";
     }
@@ -432,7 +437,9 @@ static const char *diag_code_for(const char *buffer) {
     /* Parser expectations open with "expected " and are syntax
        errors; checker type errors carry a context prefix or
        the words "type mismatch", so they never match here. */
-    if (strncmp(buffer, "expected ", 9) == 0) {
+    if (strncmp(buffer, "expected ", 9) == 0 ||
+        diag_has(buffer, "cannot declare type parameters") ||
+        diag_has(buffer, "takes no names")) {
         return "E0004";
     }
     if (diag_has(buffer, "type mismatch") ||
@@ -505,6 +512,9 @@ static const char *diag_label_for(const char *buffer,
     if (strcmp(code, "E0011") == 0) {
         return "runtime error";
     }
+    if (strcmp(code, "E0012") == 0) {
+        return "capture error";
+    }
     return "error";
 }
 
@@ -554,6 +564,10 @@ static const char *diag_help_for(const char *buffer,
     if (strcmp(code, "E0010") == 0) {
         return "check the import path and the module tree in "
                "build.frey";
+    }
+    if (strcmp(code, "E0012") == 0) {
+        return "name every captured binding in the "
+               "'[capture ...]' list, or write '[auto capture]'";
     }
     return NULL;
 }

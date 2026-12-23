@@ -619,11 +619,11 @@ function main() -> void:
 	print(boxed.value.value)
 	mutable var callbacks: (fn() -> int)[] = []
 	for i: int in 0..3:
-		callbacks.push(fn() -> int => i * 10)
+		callbacks.push(anonymous function [capture i] () -> int => i * 10)
 	end
 	print(callbacks[0]() + callbacks[1]() + callbacks[2]())
 	mutable var total: int = 0
-	var add: fn(int) -> void = fn(n: int) -> void:
+	var add: fn(int) -> void = anonymous function [capture total] (n: int) -> void:
 		total = total + n
 	end
 	add(5)
@@ -641,7 +641,7 @@ function main() -> void:
 	print(parse("21").unwrap_or(-1))
 	print(parse("nope").is_err())
 	var maybe: Option<int> = Some(3)
-	print(maybe.map(fn(n: int) -> int => n + 1).unwrap_or(0))
+	print(maybe.map(anonymous function (n: int) -> int => n + 1).unwrap_or(0))
 	var none: Option<int> = None
 	print(none.unwrap_or(9))
 end
@@ -655,8 +655,8 @@ end
 
 function main() -> void:
 	print(squares(5).sum())
-	print([1, 2, 3, 4].map(fn(n: int) -> int => n * 2)
-		.filter(fn(n: int) -> bool => n > 4).sum())
+	print([1, 2, 3, 4].map(anonymous function (n: int) -> int => n * 2)
+		.filter(anonymous function (n: int) -> bool => n > 4).sum())
 	for pair: Pair<int, string> in ["a", "b"].enumerate():
 		print("{pair.first}:{pair.second}")
 	end
@@ -675,7 +675,7 @@ impl Guard:
 end
 
 function work() -> int:
-	defer fn() -> void:
+	defer anonymous function () -> void:
 		print("deferred")
 	end
 	using guard: Guard = Guard { name: "g" }:
@@ -707,7 +707,7 @@ function main() -> void:
 	print(outer().take(1).sum())
 	mutable var it: Iterator<int> = inner()
 	print(it.take(1).sum())
-	it = [0].map(fn(x: int) -> int => x)
+	it = [0].map(anonymous function (x: int) -> int => x)
 	print("after")
 end
 """),
@@ -719,14 +719,14 @@ generator function g() -> Iterator<int>:
 end
 
 function main() -> void:
-	mutable var it: Iterator<int> = [0].map(fn(x: int) -> int => x)
+	mutable var it: Iterator<int> = [0].map(anonymous function (x: int) -> int => x)
 	it = g()
 	print(it.take(1).sum())
-	it = [0].map(fn(x: int) -> int => x)
+	it = [0].map(anonymous function (x: int) -> int => x)
 	print("after assign")
 	mutable var jt: Iterator<int> = [g()][0]
 	print(jt.take(1).sum())
-	jt = [0].map(fn(x: int) -> int => x)
+	jt = [0].map(anonymous function (x: int) -> int => x)
 	print("after decl")
 end
 """),
@@ -887,7 +887,7 @@ end
     ("threads-channels", """
 function main() -> void:
 	var channel: Channel<int> = channel<int>(2)
-	var handle: JoinHandle<int> = thread_spawn(fn() -> int:
+	var handle: JoinHandle<int> = thread_spawn(anonymous function [capture channel] () -> int:
 		channel.send(40)
 		channel.send(2)
 		channel.close()
@@ -918,7 +918,7 @@ end
     ("stored-closure-channel", """
 function main() -> void:
 	mutable var count: int = 0
-	var inc: fn() -> int = fn() -> int:
+	var inc: fn() -> int = anonymous function [capture count] () -> int:
 		count = count + 1
 		return count
 	end
@@ -946,7 +946,7 @@ struct Box:
 end
 function main() -> void:
 	mutable var count: int = 10
-	mutable var fact: fn(int) -> int = fn(n: int) -> int:
+	mutable var fact: fn(int) -> int = anonymous function [capture count, fact] (n: int) -> int:
 		count = count + 1
 		if n <= 1:
 			return count
@@ -955,7 +955,7 @@ function main() -> void:
 	end
 	print(fact(3))
 	var ch: Channel<Box> = channel<Box>(0)
-	var stored: fn() -> int = fn() -> int:
+	var stored: fn() -> int = anonymous function [capture count] () -> int:
 		count = count + 100
 		return count
 	end
@@ -972,7 +972,7 @@ function main() -> void:
 		end
 	end
 	print(count)
-	var worker: fn() -> int = fn() -> int:
+	var worker: fn() -> int = anonymous function [capture count] () -> int:
 		count = count + 1000
 		return count
 	end
@@ -1030,7 +1030,7 @@ end
 function main() -> void:
 	var p: ptr = unsafe ffi::alloc(24)
 	fill(p)
-	unsafe c_qsort(p, u64(3), u64(8), fn(a: ptr, b: ptr) -> int:
+	unsafe c_qsort(p, u64(3), u64(8), anonymous function (a: ptr, b: ptr) -> int:
 		var x: int = unsafe ffi::read_int(a)
 		var y: int = unsafe ffi::read_int(b)
 		if x < y:
@@ -1042,7 +1042,7 @@ function main() -> void:
 		return 0
 	end)
 	show(p)
-	var cmp: Callback<fn(ptr, ptr) -> int> = unsafe ffi::callback<fn(ptr, ptr) -> int>(fn(a: ptr, b: ptr) -> int:
+	var cmp: Callback<fn(ptr, ptr) -> int> = unsafe ffi::callback<fn(ptr, ptr) -> int>(anonymous function (a: ptr, b: ptr) -> int:
 		var x: int = unsafe ffi::read_int(a)
 		var y: int = unsafe ffi::read_int(b)
 		if x > y:
@@ -1092,7 +1092,7 @@ function main() -> void:
 	defer unsafe ffi::free(p)
 	unsafe ffi::write_int(p, 2)
 	unsafe ffi::write_int(unsafe ffi::ptr_add(p, 8), 1)
-	unsafe c_qsort(p, u64(2), u64(8), fn(a: ptr, b: ptr) -> int:
+	unsafe c_qsort(p, u64(2), u64(8), anonymous function (a: ptr, b: ptr) -> int:
 		print([1][9])
 		return 0
 	end)
@@ -1108,7 +1108,7 @@ function main() -> void:
 	defer unsafe ffi::free(p)
 	unsafe ffi::write_int(p, 2)
 	unsafe ffi::write_int(unsafe ffi::ptr_add(p, 8), 1)
-	unsafe c_qsort(p, u64(2), u64(8), fn(a: ptr, b: ptr) -> int:
+	unsafe c_qsort(p, u64(2), u64(8), anonymous function (a: ptr, b: ptr) -> int:
 		exit(7)
 		return 0
 	end)
@@ -2210,7 +2210,7 @@ function main() -> void:
 	while i < 5000:
 		mutable var box: (fn() -> int)[] = []
 		mutable var step: int = i
-		mutable var f: fn() -> int = fn() -> int:
+		mutable var f: fn() -> int = anonymous function [capture box, step] () -> int:
 			return len(box) + step
 		end
 		box.push(f)

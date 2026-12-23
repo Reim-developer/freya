@@ -148,7 +148,7 @@ static void test_adapters_over_string(void) {
     expect_output(
         "function main() -> void:\n"
         "\tprint(\"a\xc3\xa9" "b\".count())\n"
-        "\tprint(\"abc\".map(fn(c: char) -> int => int(c)).sum())\n"
+        "\tprint(\"abc\".map(anonymous function (c: char) -> int => int(c)).sum())\n"
         "\tprint(\"h\xc3\xa9" "\".collect()[1])\n"
         "end\n",
         "3\n294\n\xc3\xa9\n");

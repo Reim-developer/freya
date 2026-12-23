@@ -405,7 +405,15 @@ int freya_macro_expand_template(Expand *expand,
            the body its own scope; return yields the value. */
         size_t typed_index = 0;
         emit_punct(emit, FREYA_TOK_LPAREN, span, origin);
-        emit_punct(emit, FREYA_TOK_FN, span, origin);
+        emit_ident(emit, "anonymous", span, origin);
+        emit_punct(emit, FREYA_TOK_FUNCTION, span, origin);
+        /* Fragment arguments may name call-site bindings, so
+           the synthesized anonymous function captures every
+           free variable its body uses. */
+        emit_punct(emit, FREYA_TOK_LBRACKET, span, origin);
+        emit_ident(emit, "auto", span, origin);
+        emit_ident(emit, "capture", span, origin);
+        emit_punct(emit, FREYA_TOK_RBRACKET, span, origin);
         emit_punct(emit, FREYA_TOK_LPAREN, span, origin);
         for (i = 0; i < decl->params.count; i++) {
             const FreyaMacroParam *param =

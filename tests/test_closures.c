@@ -35,7 +35,7 @@ static void test_lambda_and_function_values(void) {
         "\treturn f(value)\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar add: fn(int) -> int = fn(x: int) -> int => x + 1\n"
+        "\tvar add: fn(int) -> int = anonymous function (x: int) -> int => x + 1\n"
         "\tprint(add(41))\n"
         "\tprint(apply(double, 21))\n"
         "\tprint(apply(add, 1))\n"
@@ -49,13 +49,13 @@ static void test_capture_semantics(void) {
     expect_output(
         "function main() -> void:\n"
         "\tvar base: int = 10\n"
-        "\tvar read_base: fn() -> int = fn() -> int => base\n"
+        "\tvar read_base: fn() -> int = anonymous function [capture base] () -> int => base\n"
         "\tmutable var count: int = 0\n"
-        "\tvar inc: fn() -> int = fn() -> int:\n"
+        "\tvar inc: fn() -> int = anonymous function [capture count] () -> int:\n"
         "\t\tcount += 1\n"
         "\t\treturn count\n"
         "\tend\n"
-        "\tvar read_count: fn() -> int = fn() -> int => count\n"
+        "\tvar read_count: fn() -> int = anonymous function [capture count] () -> int => count\n"
         "\tcount = 40\n"
         "\tprint(read_base())\n"
         "\tprint(inc())\n"
@@ -67,8 +67,9 @@ static void test_capture_semantics(void) {
     expect_output(
         "function main() -> void:\n"
         "\tmutable var total: int = 1\n"
-        "\tvar outer: fn() -> fn() -> int = fn() -> fn() -> int =>\n"
-        "\t\tfn() -> int:\n"
+        "\tvar outer: fn() -> fn() -> int = anonymous function "
+        "[capture total] () -> fn() -> int =>\n"
+        "\t\tanonymous function [capture total] () -> int:\n"
         "\t\t\ttotal += 10\n"
         "\t\t\treturn total\n"
         "\t\tend\n"
@@ -89,7 +90,7 @@ static void test_escaping_and_storage(void) {
         "\tNoFn\n"
         "end\n"
         "function make_adder(amount: int) -> fn(int) -> int:\n"
-        "\treturn fn(x: int) -> int => x + amount\n"
+        "\treturn anonymous function [capture amount] (x: int) -> int => x + amount\n"
         "end\n"
         "function main() -> void:\n"
         "\tvar adders: (fn(int) -> int)[] = [make_adder(1), make_adder(10)]\n"
@@ -111,12 +112,12 @@ static void test_recursive_closure_and_generic_hof(void) {
         "\treturn f(value)\n"
         "end\n"
         "function main() -> void:\n"
-        "\tmutable var fact: fn(int) -> int = fn(n: int) -> int =>\n"
+        "\tmutable var fact: fn(int) -> int = anonymous function [capture fact] (n: int) -> int =>\n"
         "\t\tn <= 1 ? 1 : n * fact(n - 1)\n"
         "\tprint(fact(6))\n"
         "\tvar id: fn(int) -> int = identity<int>\n"
         "\tprint(apply<int>(id, 42))\n"
-        "\tprint(apply<string>(fn(s: string) -> string => s + \"!\", \"hi\"))\n"
+        "\tprint(apply<string>(anonymous function (s: string) -> string => s + \"!\", \"hi\"))\n"
         "end\n",
         "720\n42\nhi!\n");
 }
@@ -129,7 +130,7 @@ static void test_closure_cycle_collected(void) {
         "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..2000:\n"
         "\t\tmutable var box: (fn() -> int)[] = []\n"
-        "\t\tvar f: fn() -> int = fn() -> int => len(box) + i\n"
+        "\t\tvar f: fn() -> int = anonymous function [capture box, i] () -> int => len(box) + i\n"
         "\t\tbox.push(f)\n"
         "\t\ttotal += box[0]()\n"
         "\tend\n"
@@ -140,16 +141,16 @@ static void test_closure_cycle_collected(void) {
 
 static void test_closure_type_errors(void) {
     expect_error("function main() -> void:\n"
-                 "\tvar f: fn(int) -> int = fn(x: int) -> int => x\n"
+                 "\tvar f: fn(int) -> int = anonymous function (x: int) -> int => x\n"
                  "\tprint(f(1, 2))\n"
                  "end\n",
                  "expects 1 argument");
     expect_error("function main() -> void:\n"
-                 "\tvar f: fn(int) -> int = fn(x: string) -> int => 1\n"
+                 "\tvar f: fn(int) -> int = anonymous function (x: string) -> int => 1\n"
                  "end\n",
                  "expected fn(int) -> int");
     expect_error("function main() -> void:\n"
-                 "\tvar f: fn(int) -> int = fn(x: int) -> int => x\n"
+                 "\tvar f: fn(int) -> int = anonymous function (x: int) -> int => x\n"
                  "\tprint(f(\"x\"))\n"
                  "end\n",
                  "argument type mismatch");
@@ -172,7 +173,7 @@ static void test_jit_differential_with_closures(void) {
         "\treturn total\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar add: fn(int) -> int = fn(x: int) -> int => x + hot(10)\n"
+        "\tvar add: fn(int) -> int = anonymous function (x: int) -> int => x + hot(10)\n"
         "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..200:\n"
         "\t\ttotal += add(i)\n"

@@ -336,6 +336,27 @@ static int space_between(const FreyaToken *tokens, size_t count,
     if (prev == FREYA_TOK_LBRACE) {
         return cur != FREYA_TOK_RBRACE;
     }
+    /* The parameter list of an anonymous function keeps its
+       space after the capture list: [capture total] (x: int).
+       The matching '[' follows the 'function' keyword. */
+    if (cur == FREYA_TOK_LPAREN && prev == FREYA_TOK_RBRACKET) {
+        int depth = 0;
+        size_t j = at;
+        while (j-- > 0) {
+            if (freya_format_is_close_bracket(tokens[j].kind)) {
+                depth++;
+            } else if (freya_format_is_open_bracket(tokens[j].kind)) {
+                depth--;
+                if (depth == 0) {
+                    if (j > 0 &&
+                        tokens[j - 1].kind == FREYA_TOK_FUNCTION) {
+                        return 1;
+                    }
+                    break;
+                }
+            }
+        }
+    }
     /* A call, index, or generic argument list hugs its callee:
        name(, name[, name<. A bracket after a keyword or operator
        is a literal or grouping and keeps its space. */

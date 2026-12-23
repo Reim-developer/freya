@@ -11,7 +11,7 @@ detaches the thread. A thread calling `exit(code)` joins as
 ```freya run
 function main() -> void:
     var ch: Channel<int> = channel<int>(0)
-    var handle: JoinHandle<int> = thread_spawn(fn() -> int:
+    var handle: JoinHandle<int> = thread_spawn(anonymous function [capture ch] () -> int:
         mutable var total: int = 0
         for i: int in 0..5:
             match ch.recv():
@@ -53,6 +53,18 @@ cycles inside a copied graph are preserved. Mutating a received
 array cannot touch the sender's copy. Data races on Freya
 values are therefore impossible by construction; there is no
 shared mutable state to lock.
+
+A `mutable var` capture is a shared cell, and a shared cell
+cannot cross to the worker heap: deep-copying it would
+silently detach the sharing. A literal closure passed
+directly to `thread_spawn` that captures a `mutable var` is
+therefore a compile error. Capture a snapshot instead --
+`var count_snapshot: int = count`, then
+`[capture count_snapshot]` -- or send updates over a channel.
+A closure value stored in a variable first and then spawned
+is deep-copied with its environment, cell included, so the
+worker's copy is detached from the original; that copy is
+the documented semantics for indirect closures.
 
 Three things cross by reference, deliberately:
 

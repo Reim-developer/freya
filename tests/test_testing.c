@@ -370,7 +370,7 @@ static void test_assert_type_errors(void) {
         strstr(result.diagnostics, "assert_eq requires"));
     result = run_source(
         "function main() -> void:\n"
-        "\tvar f: fn(int) -> int = fn(x: int) -> int => x\n"
+        "\tvar f: fn(int) -> int = anonymous function (x: int) -> int => x\n"
         "\tassert_eq(f, f)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

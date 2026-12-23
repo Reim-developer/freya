@@ -56,6 +56,8 @@ type-args  = "<" type { "," type } ">" ;
 and with trait type arguments, as in `dyn Show`, `dyn show.Show`,
 and `dyn Iterator<int>`; see
 [Traits](traits.md#trait-objects-dyn-trait).
+`fn(A) -> B` is a type only; the value form is
+`anonymous function [capture name] (x: A) -> B => ...`.
 An array of functions needs parentheses, `(fn(int) -> int)[]`,
 because `fn(int) -> int[]` is a function returning an array. A
 tuple type `(A, B)` has at least one element; a one-element tuple

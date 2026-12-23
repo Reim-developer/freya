@@ -66,8 +66,11 @@ and HTTP work runs on a bounded worker pool, so the loop
 never blocks on it and no thread is spawned per request. A
 request cancelled while queued never starts; cancelling a
 running one completes its future and discards the result.
-Waiting costs no polling in either backend. Async lambdas use the same form:
-`async fn(x: int) -> Future<int>: ... end`.
+Waiting costs no polling in either backend. An async
+anonymous function uses the same capture rules as any other:
+`async anonymous function [capture total] (x: int) -> Future<int> => x + total`,
+or the block form ending with `end`. The expression body may
+`await`; its value is the future's result.
 
 Methods can be async in impl blocks, class bodies (including
 `static async function`), and trait declarations:

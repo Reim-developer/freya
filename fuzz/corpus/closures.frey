@@ -2,7 +2,7 @@
 // through a shared cell, so a counter keeps its state between calls.
 function make_counter(start: int) -> fn() -> int:
 	mutable var count: int = start
-	return fn() -> int:
+	return anonymous function [capture count] () -> int:
 		count += 1
 		return count
 	end
@@ -16,8 +16,8 @@ function main() -> void:
 	var counter: fn() -> int = make_counter(40)
 	print(counter())
 	print(counter())
-	print(apply(fn(x: int) -> int => x * x, 6))
-	mutable var fact: fn(int) -> int = fn(n: int) -> int =>
+	print(apply(anonymous function (x: int) -> int => x * x, 6))
+	mutable var fact: fn(int) -> int = anonymous function [capture fact] (n: int) -> int =>
 		n <= 1 ? 1 : n * fact(n - 1)
 	print(fact(5))
 end
