@@ -168,7 +168,9 @@ The native backend executes the action graph directly:
 one code generation action per Freya target, one compile
 action per generated translation unit, and a link or
 archive action per target, plus declared custom actions.
-The executor logic is Freya code (`std/build_executor`)
+The executor logic is Freya code (`std/build_executor`,
+with its text helpers and data model in
+`std/build_executor_text` and `std/build_executor_model`)
 running on the VM inside the `freya` binary; the host
 supplies only hashing, file movement, and parallel
 explicit-argv process execution with captured logs. It is

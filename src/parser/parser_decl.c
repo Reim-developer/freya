@@ -942,26 +942,56 @@ void freya_parser_parse_use(Parser *parser, FreyaProgram *program, int is_pub) {
                                   "a module alias after 'use'");
     const FreyaToken *name;
     FreyaUse use;
+    memset(&use, 0, sizeof use);
     if (match(parser, FREYA_TOK_DOT)) {
         name = freya_parser_expect(parser, FREYA_TOK_IDENT,
                       "a declaration name after '.' in 'use'");
         freya_parser_error_module_dot(parser, span, alias->text,
                                       name->text);
+        use.name = name->text;
+        use.as_name = name->text;
     } else {
         freya_parser_expect(parser, FREYA_TOK_COLONCOLON,
                             "'::' after the module alias in 'use'");
-        name = freya_parser_expect(parser, FREYA_TOK_IDENT,
-                      "a declaration name after '::' in 'use'");
+        if (match(parser, FREYA_TOK_STAR)) {
+            /* Spread import: use alias::* binds every public
+               declaration of the module under its own name;
+               pub use alias::* re-exports them all. There is
+               no single bound name to rename, so 'as' is
+               diagnosed rather than silently dropped. */
+            use.name = "*";
+            use.as_name = "*";
+            use.is_glob = 1;
+            if (check(parser, FREYA_TOK_AS)) {
+                freya_parser_error_ex(
+                    parser, peek(parser)->span,
+                    FREYA_DIAG_PARSE_EXPECTED,
+                    "a spread import binds each name as written",
+                    "drop 'as ...', or bind one declaration with "
+                    "'use alias::name as other'",
+                    "a spread import ('use alias::*') cannot be "
+                    "renamed with 'as'");
+                advance(parser); /* as */
+                freya_parser_expect(parser, FREYA_TOK_IDENT,
+                                    "a name after 'as'");
+            }
+        } else {
+            name = freya_parser_expect(
+                parser, FREYA_TOK_IDENT,
+                "a declaration name or '*' after '::' in 'use'");
+            use.name = name->text;
+            use.as_name = name->text;
+            if (match(parser, FREYA_TOK_AS)) {
+                use.as_name = freya_parser_expect(
+                                  parser, FREYA_TOK_IDENT,
+                                  "a name after 'as'")
+                                  ->text;
+            }
+        }
     }
     use.module_alias = alias->text;
-    use.name = name->text;
-    use.as_name = name->text;
     use.span = span;
     use.is_pub = is_pub;
-    if (match(parser, FREYA_TOK_AS)) {
-        use.as_name =
-            freya_parser_expect(parser, FREYA_TOK_IDENT, "a name after 'as'")->text;
-    }
     FREYA_VEC_PUSH(parser->arena, &program->uses, FreyaUse, use);
     if (check(parser, FREYA_TOK_NEWLINE)) {
         skip_newlines(parser);

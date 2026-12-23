@@ -1,0 +1,272 @@
+// The build executor's data model and pure argv builders,
+// in concise mode. The C host supplies only the declared
+// host functions below: hashing, file movement, and one
+// batch of explicit argv processes with captured logs and
+// fail-fast termination. No shell is involved at any
+// point, and no environment variable is read here:
+// toolchain programs, profile, jobs, and cross settings
+// arrive in the manifest from explicit CLI options.
+//
+// Config is the manifest's toolchain and path facts as one
+// value, so the builders below are pure functions of it:
+// pattern matching on (kind, toolchain, profile) and
+// fragment pipelines replace the nested if/else chains,
+// and the argv each builder returns is token-for-token the
+// argv the executor has always run, so action keys and
+// cache entries are unchanged.
+
+enable: concise;
+
+import "std/build_executor_text" as text
+
+use text::*
+
+pub host function build_host_hash_file(path: string) -> string
+pub host function build_host_hash_text(text: string) -> string
+pub host function build_host_read_text(path: string) -> string
+pub host function build_host_write_text(path: string, content: string) -> bool
+pub host function build_host_write_text_atomic(path: string, content: string) -> bool
+pub host function build_host_exists(path: string) -> bool
+pub host function build_host_remove(path: string) -> bool
+pub host function build_host_copy_file(source: string, destination: string) -> bool
+pub host function build_host_mkdir(path: string) -> bool
+pub host function build_host_error(text: string) -> void
+pub host function build_host_run_batch(spec: string) -> string
+pub host function build_host_hermetic_env() -> string
+pub host function build_host_remote_get(url: string, auth_env: string, key: string) -> string
+pub host function build_host_remote_put(url: string, auth_env: string, key: string,
+	body: string) -> string
+pub host function build_host_read_base64(path: string) -> string
+pub host function build_host_write_base64(path: string, encoded: string) -> bool
+pub host function build_host_file_mode(path: string) -> int
+pub host function build_host_set_file_mode(path: string, mode: int) -> bool
+
+pub struct TargetInfo:
+	name: string
+	kind: string
+	profile: string
+	entry: string
+	deps: string[]
+	support: string
+	link_libs: string[]
+	windows_libs: string[]
+	objects: string[]
+	compile_actions: int[]
+	codegen_action: int
+	final_action: int
+end
+
+pub struct Action:
+	id: string
+	kind: string
+	target: string
+	argv: string[]
+	env: string[]
+	env_mode: string
+	inputs: string[]
+	outputs: string[]
+	dep_names: string[]
+	deps: int[]
+	source: string
+	depfile: string
+	done: bool
+	will_run: bool
+	may_run: bool
+	reason: string
+end
+
+pub struct StateEntry:
+	key: string
+	dep_inputs: string[]
+	output_hashes: string[]
+end
+
+pub struct Config:
+	root: string
+	out_dir: string
+	freya_exe: string
+	platform: string
+	toolchain: string
+	cxx: string
+	ar: string
+	triple: string
+	sysroot: string
+	shared_cache: string
+	hermetic: bool
+end
+
+pub function empty_action() -> Action:
+	return Action { id: "", kind: "", target: "", argv: [], env: [], env_mode: "inherit",
+		inputs: [], outputs: [], dep_names: [], deps: [], source: "", depfile: "", done: false,
+		will_run: false, may_run: false, reason: "" }
+end
+
+pub function empty_target() -> TargetInfo:
+	return TargetInfo { name: "", kind: "", profile: "", entry: "", deps: [], support: "-",
+		link_libs: [], windows_libs: [], objects: [], compile_actions: [], codegen_action: -1,
+		final_action: -1 }
+end
+
+pub function empty_state() -> StateEntry:
+	return StateEntry { key: "", dep_inputs: [], output_hashes: [] }
+end
+
+pub function cxx_program(config: Config) -> string:
+	return match (config.cxx, config.toolchain) { ("-", "msvc") => "cl", ("-", _) => "c++",
+		(program, _) => program }
+end
+
+pub function ar_program(config: Config) -> string:
+	return match (config.ar, config.toolchain) { ("-", "msvc") => "lib", ("-", _) => "ar",
+		(program, _) => program }
+end
+
+pub function artifact_path(config: Config, target: TargetInfo) -> string:
+	return match (target.kind, config.toolchain) { ("library", "msvc") =>
+		join_path(config.out_dir, target.name + ".lib"), ("library", _) =>
+		join_path(config.out_dir, "lib" + target.name + ".a"), _ if config.platform == "windows" or
+		config.triple.contains("windows") or config.triple.contains("mingw") =>
+		join_path(config.out_dir, target.name + ".exe"), _ =>
+		join_path(config.out_dir, target.name) }
+end
+
+// One argv fragment, present only when its condition holds.
+function when_strings(condition: bool, values: string[]) -> string[]:
+	return condition ? values : []
+end
+
+// Fragments in order, as one argv.
+function flatten(fragments: string[][]) -> string[]:
+	mutable var argv: string[] = []
+	for fragment: string[] in fragments:
+		argv = extend_strings(argv, fragment)
+	end
+	return argv
+end
+
+function prefixed(prefix: string, values: string[]) -> string[]:
+	return values
+		.map(anonymous function [capture prefix] (value: string) -> string => prefix + value)
+		.collect()
+end
+
+function include_flags(config: Config, prefix: string, includes: string[]) -> string[]:
+	return includes
+		.map(anonymous function [capture config, prefix] (include: string) -> string => prefix +
+		join_path(config.out_dir, include)).collect()
+end
+
+function compile_profile_flags(toolchain: string, profile: string, object_path: string) -> string[]:
+	return match (toolchain, profile) { ("msvc", "debug") =>
+		["/Od", "/Zi", "/MTd", "/Fd" + object_path + ".pdb"], ("msvc", _) =>
+		["/O2", "/DNDEBUG", "/MT"], (_, "debug") => ["-O0", "-g"], _ => ["-O2", "-DNDEBUG"] }
+end
+
+pub function compile_argv(config: Config, target: TargetInfo, source: string, object_path: string,
+	depfile: string, includes: string[], defines: string[]) -> string[]:
+	var toolchain: string = config.toolchain
+	var profile_flags: string[] = compile_profile_flags(toolchain, target.profile, object_path)
+	return match toolchain { "msvc" =>
+		flatten([[cxx_program(config), "/nologo"], when_strings(config.hermetic, ["/Brepro"]),
+		["/std:c++20", "/EHsc"], profile_flags, include_flags(config, "/I", includes),
+		prefixed("/D", defines), ["/c", source, "/Fo" + object_path]]), _ =>
+		flatten([[cxx_program(config), "-std=c++20"],
+		when_strings(config.hermetic,
+		["-ffile-prefix-map=" + config.root + "=.", "-ffile-prefix-map=" + config.out_dir + "=.",
+		"-Wdate-time"]), profile_flags,
+		when_strings(config.triple != "-", ["--target=" + config.triple]),
+		when_strings(config.sysroot != "-", ["--sysroot=" + config.sysroot]),
+		include_flags(config, "-I", includes), prefixed("-D", defines),
+		["-MMD", "-MF", depfile, "-c", source, "-o", object_path]]) }
+end
+
+// Link libraries whose flag is not -l<name>, as a dispatch
+// table; every other library takes the -l form.
+function link_flag(library: string) -> string:
+	var table: Map<string, string> = Map<string, string> { "threads": "-pthread", "dl": "-ldl" }
+	return table.get(library).unwrap_or("-l" + library)
+end
+
+function support_fragment(config: Config, target: TargetInfo) -> string[]:
+	return when_strings(target.support != "-", [join_path(config.out_dir, target.support)])
+end
+
+function link_profile_flags(profile: string) -> string[]:
+	return match profile { "debug" => ["/Od", "/Zi", "/MTd"], _ => ["/O2", "/DNDEBUG", "/MT"] }
+end
+
+pub function final_argv(config: Config, target: TargetInfo, artifact: string) -> string[]:
+	return match (target.kind, config.toolchain) { ("library", "msvc") =>
+		flatten([[ar_program(config), "/nologo"], when_strings(config.hermetic, ["/Brepro"]),
+		["/OUT:" + artifact], target.objects]), ("library", _) =>
+		flatten([[ar_program(config), "rcs", artifact], target.objects]), (_, "msvc") =>
+		flatten([[cxx_program(config), "/nologo"], when_strings(config.hermetic, ["/Brepro"]),
+		link_profile_flags(target.profile), target.objects, support_fragment(config, target),
+		["/Fe" + artifact, "/link"], when_strings(target.profile == "debug", ["/DEBUG"]), target
+		.windows_libs.map(\library -> library + ".lib").collect()]), _ =>
+		flatten([[cxx_program(config)],
+		when_strings(config.triple != "-", ["--target=" + config.triple]),
+		when_strings(config.sysroot != "-", ["--sysroot=" + config.sysroot]), target.objects,
+		support_fragment(config, target),
+		when_strings(config.hermetic and config.platform == "linux", ["-Wl,--build-id=none"]),
+		["-o", artifact], target.link_libs.map(link_flag).collect(),
+		when_strings(config.platform == "windows", prefixed("-l", target.windows_libs))]) }
+end
+
+// Replaces prefix only where it ends at a path boundary,
+// so a sibling directory sharing the prefix spelling
+// (/work/app2 beside /work/app) is never rewritten.
+function replace_bounded(text: string, prefix: string, placeholder: string) -> string:
+	mutable var result: string = ""
+	mutable var i: int = 0
+	while i < len(text):
+		if i + len(prefix) <= len(text) and text[i..i + len(prefix)] == prefix:
+			var after: int = i + len(prefix)
+			if after == len(text) or "/\\:;,'\") \t=]".contains(text[after..after + 1]):
+				result += placeholder
+				i = after
+				continue
+			end
+		end
+		result += text[i..i + 1]
+		i += 1
+	end
+	return result
+end
+
+pub function normalize_text(config: Config, text: string) -> string:
+	// Longest, most specific prefixes first: the output
+	// and cache directories may sit under the root, and
+	// the freya executable may sit under either. Both
+	// separator spellings are normalized, because argv
+	// tokens are built with the spelling the host gave.
+	mutable var pairs: (string, string)[] = [(config.out_dir, "@out@")]
+	if config.shared_cache != "-":
+		pairs.push((config.shared_cache, "@cache@"))
+	end
+	pairs.push((config.freya_exe, "@freya@"))
+	pairs.push((config.root, "@root@"))
+	return pairs.fold(text, anonymous function (result: string, pair: (string, string)) -> string =>
+		len(pair.0) >
+		1 ? replace_bounded(replace_bounded(result, pair.0, pair.1), pair.0.replace("/", "\\"), pair
+		.1) : result)
+end
+
+pub function denormalize_path(config: Config, path: string) -> string:
+	return match path { "@out@" => config.out_dir, _ if path.starts_with("@out@/") =>
+		join_path(config.out_dir, path[6..]), "@root@" => config.root, _ if path
+		.starts_with("@root@/") => join_path(config.root, path[7..]), "@cache@" if config
+		.shared_cache != "-" => config.shared_cache, _ if config.shared_cache != "-" and path
+		.starts_with("@cache@/") => join_path(config.shared_cache, path[8..]), "@freya@" => config
+		.freya_exe, _ => path }
+end
+
+pub function cache_root(config: Config) -> string:
+	return config.shared_cache != "-" ? config
+		.shared_cache : join_path(config.out_dir, ".freya-cache")
+end
+
+pub function is_hash(text: string) -> bool:
+	return len(text) == 64 and text.chars()
+		.all(\c -> (c >= '0' and c <= '9') or (c >= 'a' and c <= 'f'))
+end

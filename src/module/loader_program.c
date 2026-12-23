@@ -95,6 +95,14 @@ static int load_program_common(FreyaArena *arena,
         return 1;
     }
 
+    /* Spread imports expand to single-name bindings before
+       any validation, so collisions and privacy are judged
+       by the same rules as a written use. */
+    freya_loader_expand_glob_uses(&loader);
+    if (loader.failed) {
+        return 1;
+    }
+
     /* Declaration kinds a new binding name may not collide
        with. The import alias check covers fewer kinds than
        the use and macro name checks. */
