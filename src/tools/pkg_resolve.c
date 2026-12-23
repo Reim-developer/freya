@@ -175,7 +175,7 @@ static int resolve_into(FILE *err, const char *root,
                         Resolution *resolution, int depth) {
     size_t i;
     if (depth > 16) {
-        fprintf(err, "freya pkg: dependency graph too deep\n");
+        fprintf(err, "freya pkg: error[E1104]: dependency graph too deep\n");
         return 0;
     }
     for (i = 0; i < manifest->dependency_count; i++) {
@@ -195,7 +195,7 @@ static int resolve_into(FILE *err, const char *root,
                 !version_satisfies(existing->version,
                                    dep->constraint)) {
                 fprintf(err,
-                        "freya pkg: %s %s does not satisfy %s\n",
+                        "freya pkg: error[E1105]: %s %s does not satisfy %s\n",
                         dep->name, existing->version,
                         dep->constraint);
                 return 0;
@@ -228,7 +228,7 @@ static int resolve_into(FILE *err, const char *root,
                      "%s/.freya-git/%s", root, dep->name);
             if (!freya_pkg_remove_tree(source_dir)) {
                 fprintf(err,
-                        "freya pkg: cannot remove stale %s\n",
+                        "freya pkg: error[E1105]: cannot remove stale %s\n",
                         source_dir);
                 return 0;
             }
@@ -244,7 +244,7 @@ static int resolve_into(FILE *err, const char *root,
                                       source_dir, NULL};
                 if (!freya_pkg_run_quiet_argv(clone_argv)) {
                     fprintf(err,
-                            "freya pkg: git clone failed for %s\n",
+                            "freya pkg: error[E1105]: git clone failed for %s\n",
                             dep->name);
                     return 0;
                 }
@@ -255,7 +255,7 @@ static int resolve_into(FILE *err, const char *root,
                     "--quiet", (char *)dep->rev, NULL};
                 if (!freya_pkg_run_quiet_argv(checkout_argv)) {
                     fprintf(err,
-                            "freya pkg: git checkout %s "
+                            "freya pkg: error[E1105]: git checkout %s "
                             "failed for %s\n",
                             dep->rev, dep->name);
                     return 0;
@@ -275,7 +275,7 @@ static int resolve_into(FILE *err, const char *root,
                                   source_dir,
                                   sizeof source_dir)) {
                 fprintf(err,
-                        "freya pkg: cannot resolve %s %s "
+                        "freya pkg: error[E1105]: cannot resolve %s %s "
                         "(set FREYA_REGISTRY to a registry "
                         "directory)\n",
                         dep->name, dep->constraint);
@@ -300,7 +300,7 @@ static int resolve_into(FILE *err, const char *root,
         } else if (child_status == 2 &&
                    freya_pkg_file_exists(child_toml)) {
             fprintf(err,
-                    "freya pkg: dependency %s declares "
+                    "freya pkg: error[E1104]: dependency %s declares "
                     "freya.toml, which is no longer read; "
                     "it must declare deps.frey through "
                     "std/deps\n",
@@ -312,7 +312,7 @@ static int resolve_into(FILE *err, const char *root,
             return 0;
         }
         if (resolution->count >= 128) {
-            fprintf(err, "freya pkg: too many dependencies\n");
+            fprintf(err, "freya pkg: error[E1105]: too many dependencies\n");
             freya_deps_manifest_free(&child);
             return 0;
         }
@@ -330,7 +330,7 @@ static int resolve_into(FILE *err, const char *root,
                      vendor_dir, dep->name);
             if (!freya_pkg_remove_tree(target)) {
                 fprintf(err,
-                        "freya pkg: cannot remove stale "
+                        "freya pkg: error[E1105]: cannot remove stale "
                         "vendor tree %s\n",
                         target);
                 freya_deps_manifest_free(&child);
@@ -339,7 +339,7 @@ static int resolve_into(FILE *err, const char *root,
             freya_pkg_make_dir(target);
             if (!freya_pkg_copy_tree(source_dir, target)) {
                 fprintf(err,
-                        "freya pkg: cannot vendor %s from "
+                        "freya pkg: error[E1105]: cannot vendor %s from "
                         "%s\n",
                         dep->name, source_dir);
                 freya_deps_manifest_free(&child);
@@ -351,7 +351,7 @@ static int resolve_into(FILE *err, const char *root,
                          target);
                 if (!freya_pkg_remove_tree(git_dir)) {
                     fprintf(err,
-                            "freya pkg: cannot remove %s "
+                            "freya pkg: error[E1105]: cannot remove %s "
                             "from the vendored tree\n",
                             git_dir);
                     freya_deps_manifest_free(&child);
@@ -406,7 +406,7 @@ int freya_pkg_install(FILE *out, FILE *err) {
                 dep->version);
     }
     if (!freya_pkg_write_file("freya.lock", lock)) {
-        fprintf(err, "freya pkg: cannot write freya.lock\n");
+        fprintf(err, "freya pkg: error[E1105]: cannot write freya.lock\n");
         return 1;
     }
     return 0;

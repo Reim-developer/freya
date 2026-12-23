@@ -395,7 +395,7 @@ static int ensure_daemon(const FreyaDaemonPaths *paths,
     int attempt;
     if (!freya_build_make_directories(paths->state_dir)) {
         fprintf(stderr,
-                "freya build: cannot create the build "
+                "freya build: error[E1105]: cannot create the build "
                 "daemon state directory '%s'\n",
                 paths->state_dir);
         return 0;
@@ -419,7 +419,7 @@ static int ensure_daemon(const FreyaDaemonPaths *paths,
                         return 1;
                     }
                     fprintf(stderr,
-                            "freya build: the build daemon "
+                            "freya build: error[E1105]: the build daemon "
                             "for '%s' is not responding; "
                             "stop it with 'freya daemon "
                             "stop' or remove '%s'\n",
@@ -441,7 +441,7 @@ static int ensure_daemon(const FreyaDaemonPaths *paths,
                     freya_daemon_message_free(&response);
                     if (!wait_lock_free(paths, 10000)) {
                         fprintf(stderr,
-                                "freya build: the build "
+                                "freya build: error[E1105]: the build "
                                 "daemon for '%s' did not "
                                 "stop\n",
                                 paths->root);
@@ -450,7 +450,7 @@ static int ensure_daemon(const FreyaDaemonPaths *paths,
                     }
                 } else if (freya_daemon_lock_is_held(paths)) {
                     fprintf(stderr,
-                            "freya build: a build daemon "
+                            "freya build: error[E1105]: a build daemon "
                             "from another freya version "
                             "serves '%s' and is not "
                             "responding; stop it before "
@@ -472,7 +472,7 @@ static int ensure_daemon(const FreyaDaemonPaths *paths,
         }
         if (!spawn_daemon(paths, executable, idle_seconds)) {
             fprintf(stderr,
-                    "freya build: cannot start the build "
+                    "freya build: error[E1105]: cannot start the build "
                     "daemon for '%s'\n",
                     paths->root);
             return 0;
@@ -482,14 +482,14 @@ static int ensure_daemon(const FreyaDaemonPaths *paths,
         }
         if (!freya_daemon_lock_is_held(paths)) {
             fprintf(stderr,
-                    "freya build: the build daemon for '%s' "
+                    "freya build: error[E1105]: the build daemon for '%s' "
                     "failed to start; see '%s'\n",
                     paths->root, paths->log_path);
             return 0;
         }
     }
     fprintf(stderr,
-            "freya build: the build daemon for '%s' did not "
+            "freya build: error[E1105]: the build daemon for '%s' did not "
             "become ready\n",
             paths->root);
     return 0;
@@ -510,14 +510,14 @@ int freya_daemon_route_build(
                            : FREYA_DAEMON_DEFAULT_IDLE_SECONDS;
     if (!freya_daemon_paths_for_build_file(build_file,
                                            &paths)) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         return 2;
     }
     executable = freya_daemon_own_executable(
         options->argc > 0 ? options->argv[0] : NULL);
     if (executable == NULL) {
         fprintf(stderr,
-                "freya build: cannot locate the running "
+                "freya build: error[E1105]: cannot locate the running "
                 "freya executable to start the build "
                 "daemon\n");
         freya_daemon_paths_free(&paths);
@@ -540,7 +540,7 @@ int freya_daemon_route_build(
            send path cannot distinguish the two here, so
            report instead of guessing. */
         fprintf(stderr,
-                "freya build: the build daemon for '%s' "
+                "freya build: error[E1105]: the build daemon for '%s' "
                 "stopped responding; the build may not "
                 "have run\n",
                 paths.root);
@@ -572,7 +572,7 @@ int freya_daemon_route_build(
         if (status < 0 || status > 125) status = 2;
     } else {
         fprintf(stderr,
-                "freya build: the build daemon for '%s' "
+                "freya build: error[E1105]: the build daemon for '%s' "
                 "reported an error\n",
                 paths.root);
         status = 2;
@@ -592,7 +592,7 @@ static int daemon_status_or_stop(const char *build_file,
     long pid = 0;
     if (!freya_daemon_paths_for_build_file(build_file,
                                            &paths)) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         return 2;
     }
     if (!freya_daemon_read_state(&paths, &state) ||
@@ -626,7 +626,7 @@ static int daemon_status_or_stop(const char *build_file,
         freya_daemon_message_free(&response);
         if (!replied || !wait_lock_free(&paths, 10000)) {
             fprintf(stderr,
-                    "freya daemon: the build daemon for "
+                    "freya daemon: error[E1105]: the build daemon for "
                     "'%s' did not stop\n",
                     paths.root);
             freya_daemon_state_free(&state);
@@ -660,7 +660,7 @@ int freya_daemon_command(int argc, char **argv) {
                 idle_seconds = atoi(argv[++i]);
             } else {
                 fprintf(stderr,
-                        "freya daemon serve: unknown "
+                        "freya daemon serve: error[E1902]: unknown "
                         "option '%s'\n",
                         argv[i]);
                 return 2;
@@ -668,7 +668,7 @@ int freya_daemon_command(int argc, char **argv) {
         }
         if (root == NULL || idle_seconds < 1 ||
             idle_seconds > 86400) {
-            fputs("freya daemon serve: --root <dir> and an "
+            fputs("freya daemon serve: error[E1902]: --root <dir> and an "
                   "idle timeout of 1..86400 seconds are "
                   "expected; the daemon is normally started "
                   "by 'freya build'\n",
@@ -681,7 +681,7 @@ int freya_daemon_command(int argc, char **argv) {
     if (strcmp(argv[2], "stop") != 0 &&
         strcmp(argv[2], "status") != 0) {
         fprintf(stderr,
-                "freya daemon: unknown command '%s'; "
+                "freya daemon: error[E1902]: unknown command '%s'; "
                 "supported commands are 'stop' and "
                 "'status'\n",
                 argv[2]);
@@ -695,7 +695,7 @@ int freya_daemon_command(int argc, char **argv) {
             build_file = argv[i] + 7;
         } else {
             fprintf(stderr,
-                    "freya daemon %s: unknown option '%s'\n",
+                    "freya daemon %s: error[E1902]: unknown option '%s'\n",
                     argv[2], argv[i]);
             freya_cli_print_usage(stderr);
             return 2;

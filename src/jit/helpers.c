@@ -253,7 +253,8 @@ int freya_jit_op_unary(FreyaJitContext *context, FreyaJitFrame *frame,
         freya_vm_call_dyn(vm, first, second, (uint8_t)third, span);
         break;
     default:
-        freya_vm_runtime_error(vm, span, "invalid bytecode instruction");
+        freya_vm_runtime_error(vm, span,
+            FREYA_DIAG_RUNTIME_INVALID, "invalid bytecode instruction");
         freya_vm_push(vm, freya_value_void());
         break;
     }
@@ -301,7 +302,8 @@ int freya_jit_op_build(FreyaJitContext *context, FreyaJitFrame *frame,
         break;
     default:
         (void)third;
-        freya_vm_runtime_error(vm, span, "invalid bytecode instruction");
+        freya_vm_runtime_error(vm, span,
+            FREYA_DIAG_RUNTIME_INVALID, "invalid bytecode instruction");
         freya_vm_push(vm, freya_value_void());
         break;
     }
@@ -465,6 +467,7 @@ int freya_jit_op_await(FreyaJitContext *context, FreyaJitFrame *frame,
         }
         freya_value_release(future);
         freya_vm_runtime_error(vm, helper_span(vm, frame, offset),
+            FREYA_DIAG_RUNTIME_CONCURRENCY,
                                message);
         return helper_finish(vm, frame);
     }

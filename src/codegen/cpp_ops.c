@@ -282,7 +282,7 @@ char *cpp_gen_binary(Codegen *gen, FreyaOp op, FreyaIrType *left_type,
                    : cpp_format(gen, "(!%s)", contains);
     }
     default:
-        cpp_error(gen, span,
+        cpp_error(gen, span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                   "C++ code generation does not support this "
                   "operator");
         return freya_arena_strdup(gen->arena, "0");
@@ -313,7 +313,7 @@ char *cpp_gen_unary(Codegen *gen, FreyaOp op, FreyaIrType *type,
     case FREYA_OP_POS:
         return freya_arena_strdup(gen->arena, operand);
     default:
-        cpp_error(gen, span,
+        cpp_error(gen, span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                   "C++ code generation does not support this "
                   "unary operator");
         return freya_arena_strdup(gen->arena, "0");

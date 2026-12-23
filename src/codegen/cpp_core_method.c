@@ -141,7 +141,7 @@ char *cpp_gen_core_method(Codegen *gen, FreyaIrExpr *expr) {
             cpp_block_begin(gen, "if (%s.tag == 0) {", receiver);
             cpp_assignf(gen, temp, "std::get<0>(%s.payload)", receiver);
             cpp_block_reopen(gen, "} else {");
-            cpp_expr_stmtf(gen, "frt::fail(%s, frt::truncate_message(%s, 511))", span, args);
+            cpp_expr_stmtf(gen, "frt::fail(%s, \"E1007\", frt::truncate_message(%s, 511))", span, args);
             cpp_block_end(gen);
             return temp;
         case FREYA_CORE_OPTION_MAP: {
@@ -514,7 +514,7 @@ char *cpp_gen_core_method(Codegen *gen, FreyaIrExpr *expr) {
         case FREYA_CORE_CALLBACK_PTR:
             return cpp_format(gen, "%s.ptr(%s)", receiver, span);
         default:
-            cpp_error(gen, expr->span,
+            cpp_error(gen, expr->span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                       "C++ code generation does not support this "
                       "core method");
             return freya_arena_strdup(gen->arena, "0");

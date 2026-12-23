@@ -70,6 +70,7 @@ int freya_declared_graph_prepare(FreyaArena *arena,
         FILE *file = fopen(lock, "rb");
         if (file == NULL) {
             freya_declared_diag(arena, diags, graph->build_file,
+                FREYA_DIAG_BUILD_CONFIG,
                  "deps.frey declares dependencies but "
                  "freya.lock is missing; run freya pkg "
                  "install so the build reads vendored, "
@@ -106,6 +107,7 @@ int freya_declared_graph_prepare(FreyaArena *arena,
                             &locked, name)) {
                         freya_declared_diag(
                             arena, diags, graph->build_file,
+                                FREYA_DIAG_BUILD_CONFIG,
                             "dependency '%s' is declared in "
                             "deps.frey but not in freya.lock; "
                             "run freya pkg install",
@@ -115,6 +117,7 @@ int freya_declared_graph_prepare(FreyaArena *arena,
                                    full)) {
                         freya_declared_diag(
                             arena, diags, graph->build_file,
+                                FREYA_DIAG_BUILD_CONFIG,
                             "dependency '%s' is locked but "
                             "vendor/%s is missing; run freya "
                             "pkg install",
@@ -148,6 +151,7 @@ int freya_declared_graph_prepare(FreyaArena *arena,
                 full = freya_declared_join_root(graph->root, input);
                 if (!produced && !freya_declared_file_exists(full)) {
                     freya_declared_diag(arena, diags, graph->build_file,
+                        FREYA_DIAG_BUILD_MISSING,
                          "custom action '%s' input '%s' "
                          "does not exist and no declared "
                          "action produces it; declare the "
@@ -174,6 +178,7 @@ int freya_declared_graph_prepare(FreyaArena *arena,
             if (!produced &&
                 !freya_declared_file_exists(full)) {
                 freya_declared_diag(arena, diags, graph->build_file,
+                    FREYA_DIAG_BUILD_CONFIG,
                      "target '%s' declared src '%s' does "
                      "not exist",
                      target->name, target->srcs.items[j]);
@@ -195,6 +200,7 @@ int freya_declared_graph_prepare(FreyaArena *arena,
                                         &program, &entry_diags);
             if (status == 2) {
                 freya_declared_diag(arena, diags, graph->build_file,
+                    FREYA_DIAG_BUILD_MISSING,
                      "target '%s' entry '%s' does not exist",
                      target->name, target->entry);
                 ok = 0;
@@ -211,6 +217,7 @@ int freya_declared_graph_prepare(FreyaArena *arena,
                         item->file == NULL ? entry_path
                                            : item->file;
                     freya_diag_add(arena, diags, item->span,
+                        FREYA_DIAG_BUILD_CONFIG,
                                    "%s", item->message);
                     diags->current_file = NULL;
                 }
@@ -233,6 +240,7 @@ int freya_declared_graph_prepare(FreyaArena *arena,
                             item->file == NULL ? entry_path
                                                : item->file;
                         freya_diag_add(arena, diags, item->span,
+                            FREYA_DIAG_BUILD_CONFIG,
                                        "%s", item->message);
                         diags->current_file = NULL;
                     }
@@ -380,6 +388,7 @@ int freya_declared_graph_prepare(FreyaArena *arena,
                     }
                     if (!covered) {
                     freya_declared_diag(arena, diags, graph->build_file,
+                        FREYA_DIAG_BUILD_CONFIG,
                          "target '%s' imports '%s', which "
                          "target '%s' declares, without "
                          "depending on it; add \":%s\" to "

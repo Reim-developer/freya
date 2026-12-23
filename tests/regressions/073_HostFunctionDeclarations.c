@@ -150,7 +150,7 @@ void test_regression_073_host_function_declarations(void) {
         TEST_ASSERT_EQUAL_STRING("before\n", result.output);
         TEST_ASSERT_NOT_NULL(strstr(
             result.diagnostics,
-            "test.frey:5:8: error[E0011]: host function is "
+            "test.frey:5:8: error[E1006]: host function is "
             "not registered"));
     }
 
@@ -166,7 +166,7 @@ void test_regression_073_host_function_declarations(void) {
     TEST_ASSERT_NOT_EQUAL_INT(0, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
-        "test.frey:4:8: error[E0011]: host function is not "
+        "test.frey:4:8: error[E1006]: host function is not "
         "registered"));
 
     /* Concise files write the same declaration and call it by

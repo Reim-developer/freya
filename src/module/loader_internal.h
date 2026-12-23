@@ -122,7 +122,8 @@ typedef struct {
 
 /* Diagnostics and path resolution (loader_path.c). */
 void freya_loader_diag(Loader *loader, const char *file,
-                       FreyaSpan span, const char *message);
+                       FreyaSpan span, FreyaDiagCode code,
+                       const char *message);
 void freya_loader_diag_module_dot(Loader *loader, const char *file,
                                   FreyaSpan span, const char *alias,
                                   const char *name);

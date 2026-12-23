@@ -135,7 +135,7 @@ inline std::string crypto_hmac_sha256(const std::string& key,
         key.size(),
         reinterpret_cast<const unsigned char*>(text.data()),
         text.size(), hex);
-    if (!ok) fail(span, "crypto.hmac_sha256 failed");
+    if (!ok) fail(span, "E1007", "crypto.hmac_sha256 failed");
     return std::string(hex, 64);
 }
 

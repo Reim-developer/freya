@@ -4,9 +4,9 @@
  *
  * Builtins are enforceable or they do not exist:
  *   @deprecated::warning(since, reason, replacement)
- *       a W0001 warning at every use site
+ *       a W2002 warning at every use site
  *   @must_use[(reason)]
- *       a W0002 warning when a call result is discarded
+ *       a W2003 warning when a call result is discarded
  *   @inline / @noinline
  *       hints the JIT inliner and the C++ codegen honor
  * Reserved names (pure, thread_safe, stable, experimental)
@@ -18,7 +18,7 @@
  * Custom annotations carry explicit targets, retention, and
  * repeatability from their declaration; misapplication,
  * unknown names, wrong argument names, wrong constant kinds,
- * and missing required arguments are all E0013 errors. */
+ * and missing required arguments are all E2001 errors. */
 
 static const char *const BUILTIN_NAMES[] = {
     "deprecated", "must_use", "inline", "noinline",
@@ -192,7 +192,7 @@ static void validate_args(FreyaChecker *checker,
                              "this annotation takes no arguments");
                 }
                 freya_checker_diag_ex(
-                    checker, arg->span, "unknown annotation argument",
+                    checker, arg->span, FREYA_DIAG_ANNOTATION_INVALID, "unknown annotation argument",
                     help,
                     "annotation '@%s' has no argument '%s'",
                     annotation->name, arg->name);
@@ -201,7 +201,7 @@ static void validate_args(FreyaChecker *checker,
         } else {
             if (positional >= param_count) {
                 freya_checker_diag_ex(
-                    checker, arg->span,
+                    checker, arg->span, FREYA_DIAG_ANNOTATION_INVALID,
                     "too many annotation arguments",
                     "remove the extra argument or name the "
                     "arguments it sets",
@@ -236,7 +236,7 @@ static void validate_args(FreyaChecker *checker,
             }
             if (duplicate) {
                 freya_checker_diag_ex(
-                    checker, arg->span,
+                    checker, arg->span, FREYA_DIAG_ANNOTATION_INVALID,
                     "duplicate annotation argument",
                     "set each argument once",
                     "annotation '@%s' argument '%s' is set "
@@ -250,7 +250,7 @@ static void validate_args(FreyaChecker *checker,
             snprintf(help, sizeof help, "write %s as a %s constant",
                      param->name, param->type_name);
             freya_checker_diag_ex(
-                checker, arg->span, "annotation argument type",
+                checker, arg->span, FREYA_DIAG_ANNOTATION_INVALID, "annotation argument type",
                 help,
                 "annotation '@%s' argument '%s' must be %s, "
                 "found %s",
@@ -284,7 +284,7 @@ static void validate_args(FreyaChecker *checker,
                      annotation->name, params[i].name,
                      params[i].type_name);
             freya_checker_diag_ex(
-                checker, annotation->span,
+                checker, annotation->span, FREYA_DIAG_ANNOTATION_INVALID,
                 "missing annotation argument", help,
                 "annotation '@%s' on %s is missing required "
                 "argument '%s'",
@@ -300,7 +300,7 @@ static void diag_misapplied(FreyaChecker *checker,
     snprintf(help, sizeof help, "'@%s' applies to %s",
              annotation->name, allowed);
     freya_checker_diag_ex(
-        checker, annotation->span, "misapplied annotation", help,
+        checker, annotation->span, FREYA_DIAG_ANNOTATION_INVALID, "misapplied annotation", help,
         "annotation '@%s' cannot be applied to a %s",
         annotation->name, target_name(target));
 }
@@ -318,7 +318,7 @@ static void validate_one(FreyaChecker *checker,
 
     if (strcmp(name, "annotations") == 0) {
         freya_checker_diag_ex(
-            checker, annotation->span, "annotation block form",
+            checker, annotation->span, FREYA_DIAG_ANNOTATION_INVALID, "annotation block form",
             "write '@annotations[inline, must_use]' with the "
             "annotations inside the brackets",
             "annotation '@annotations' needs its block form "
@@ -343,7 +343,7 @@ static void validate_one(FreyaChecker *checker,
                  "enforced",
                  name);
         freya_checker_diag_ex(
-            checker, annotation->span, "reserved annotation", help,
+            checker, annotation->span, FREYA_DIAG_ANNOTATION_INVALID, "reserved annotation", help,
             "annotation '@%s' is reserved and not implemented: "
             "%s",
             name, why);
@@ -360,7 +360,7 @@ static void validate_one(FreyaChecker *checker,
         if (strncmp(name, "deprecated::", 12) == 0 &&
             strcmp(name, "deprecated::warning") != 0) {
             freya_checker_diag_ex(
-                checker, annotation->span,
+                checker, annotation->span, FREYA_DIAG_ANNOTATION_INVALID,
                 "unknown deprecation level",
                 "write '@deprecated::warning(...)'",
                 "annotation '@%s' names an unknown deprecation "
@@ -396,7 +396,7 @@ static void validate_one(FreyaChecker *checker,
             function->return_type->kind == FREYA_TYPE_VOID &&
             !function->return_inferred) {
             freya_checker_diag_ex(
-                checker, annotation->span,
+                checker, annotation->span, FREYA_DIAG_ANNOTATION_INVALID,
                 "must_use on a void function",
                 "return a value, or remove '@must_use'",
                 "annotation '@must_use' on '%s' is meaningless: "
@@ -417,7 +417,7 @@ static void validate_one(FreyaChecker *checker,
         }
         if (annotation->args.count > 0) {
             freya_checker_diag_ex(
-                checker, annotation->span,
+                checker, annotation->span, FREYA_DIAG_ANNOTATION_INVALID,
                 "annotation takes no arguments",
                 "write the annotation without parentheses",
                 "annotation '@%s' takes no arguments", name);
@@ -426,7 +426,7 @@ static void validate_one(FreyaChecker *checker,
             (function->is_extern || function->is_host ||
              function->is_generator || function->is_async)) {
             freya_checker_diag_ex(
-                checker, annotation->span,
+                checker, annotation->span, FREYA_DIAG_ANNOTATION_INVALID,
                 "inline hint cannot be honored",
                 "remove '@inline', or give the function an "
                 "ordinary Freya body",
@@ -445,7 +445,7 @@ static void validate_one(FreyaChecker *checker,
             find_decl(checker, annotation->resolved_name);
         if (decl == NULL) {
             freya_checker_diag_ex(
-                checker, annotation->span, "unknown annotation",
+                checker, annotation->span, FREYA_DIAG_ANNOTATION_INVALID, "unknown annotation",
                 "declare the annotation, or import the module "
                 "that declares it",
                 "unknown annotation '@%s'", name);
@@ -478,7 +478,7 @@ static void validate_one(FreyaChecker *checker,
                     strcmp(earlier->resolved_name,
                            annotation->resolved_name) == 0) {
                     freya_checker_diag_ex(
-                        checker, annotation->span,
+                        checker, annotation->span, FREYA_DIAG_ANNOTATION_INVALID,
                         "annotation is not repeatable",
                         "keep one, or declare the annotation "
                         "with 'repeatable = true'",
@@ -542,7 +542,7 @@ static void validate_one(FreyaChecker *checker,
                      "= ..., retention = ..., repeatable = "
                      "...):' or import its module");
         }
-        freya_checker_diag_ex(checker, annotation->span,
+        freya_checker_diag_ex(checker, annotation->span, FREYA_DIAG_ANNOTATION_INVALID,
                               "unknown annotation", help,
                               "unknown annotation '@%s'", name);
     }
@@ -566,7 +566,7 @@ static void validate_list(FreyaChecker *checker,
         const FreyaAnnotation *second =
             freya_annotation_find(annotations, "noinline");
         freya_checker_diag_ex(
-            checker, second->span, "conflicting annotations",
+            checker, second->span, FREYA_DIAG_ANNOTATION_INVALID, "conflicting annotations",
             "keep '@inline' or '@noinline', not both",
             "annotation '@inline' conflicts with '@noinline' "
             "on %s",
@@ -618,7 +618,7 @@ static void validate_decl(FreyaChecker *checker,
                 sizeof RESERVED_NAMES / sizeof RESERVED_NAMES[0]) ||
         strcmp(short_name(decl->name), "annotations") == 0) {
         freya_checker_diag_ex(
-            checker, decl->span, "annotation name is taken",
+            checker, decl->span, FREYA_DIAG_ANNOTATION_INVALID, "annotation name is taken",
             "choose another name; builtins and reserved names "
             "cannot be redeclared",
             "annotation '%s' cannot be declared: the name is a "
@@ -632,7 +632,7 @@ static void validate_decl(FreyaChecker *checker,
                  "retention = source, repeatable = false):'",
                  short_name(decl->name));
         freya_checker_diag_ex(
-            checker, decl->span, "missing annotation target",
+            checker, decl->span, FREYA_DIAG_ANNOTATION_INVALID, "missing annotation target",
             help,
             "annotation '%s' must declare its target "
             "explicitly",
@@ -645,7 +645,7 @@ static void validate_decl(FreyaChecker *checker,
                  "only, or 'retention = runtime' to appear in "
                  "reflection");
         freya_checker_diag_ex(
-            checker, decl->span, "missing annotation retention",
+            checker, decl->span, FREYA_DIAG_ANNOTATION_INVALID, "missing annotation retention",
             help,
             "annotation '%s' must declare its retention "
             "explicitly",
@@ -653,7 +653,7 @@ static void validate_decl(FreyaChecker *checker,
     }
     if (decl->repeatable < 0) {
         freya_checker_diag_ex(
-            checker, decl->span,
+            checker, decl->span, FREYA_DIAG_ANNOTATION_INVALID,
             "missing annotation repeatability",
             "write 'repeatable = true' or 'repeatable = false'",
             "annotation '%s' must declare whether it is "
@@ -666,7 +666,7 @@ static void validate_decl(FreyaChecker *checker,
                 &decl->params, i);
         if (!param_type_known(param->type_name)) {
             freya_checker_diag_ex(
-                checker, param->span,
+                checker, param->span, FREYA_DIAG_ANNOTATION_INVALID,
                 "unknown annotation parameter type",
                 "parameter types are string, int, float, "
                 "bool, and name",
@@ -681,6 +681,7 @@ static void validate_decl(FreyaChecker *checker,
                                        param->default_value.kind)) {
             freya_checker_diag_ex(
                 checker, param->default_value.span,
+                FREYA_DIAG_ANNOTATION_INVALID,
                 "annotation default type",
                 "match the default constant to the parameter "
                 "type",
@@ -696,7 +697,7 @@ static void validate_decl(FreyaChecker *checker,
                     &decl->params, j);
             if (strcmp(other->name, param->name) == 0) {
                 freya_checker_diag_ex(
-                    checker, param->span,
+                    checker, param->span, FREYA_DIAG_ANNOTATION_INVALID,
                     "duplicate annotation parameter",
                     "rename one of the parameters",
                     "annotation '%s' parameter '%s' is "
@@ -728,7 +729,7 @@ void freya_checker_validate_annotations(FreyaChecker *checker) {
                     checker->diags->current_file = decl->file;
                 }
                 freya_checker_diag_ex(
-                    checker, decl->span,
+                    checker, decl->span, FREYA_DIAG_ANNOTATION_INVALID,
                     "duplicate annotation declaration",
                     "rename one of the declarations",
                     "annotation '%s' is already declared",
@@ -851,7 +852,7 @@ void freya_checker_validate_annotations(FreyaChecker *checker) {
     }
 }
 
-/* Use-site deprecation warning (W0001). kind is "function",
+/* Use-site deprecation warning (W2002). kind is "function",
    "method", "type", "field", "variant", or "constant";
    display_name is the name as the user wrote it. A use inside
    the deprecated declaration itself (recursion) does not
@@ -916,8 +917,7 @@ void freya_checker_annotation_use_site(
                 (const FreyaDiag *)freya_vec_get(
                     &checker->diags->items, i);
             if (earlier->is_warning &&
-                earlier->code != NULL &&
-                strcmp(earlier->code, "W0001") == 0 &&
+                earlier->code == FREYA_DIAG_WARNING_DEPRECATED &&
                 earlier->span.offset == span.offset &&
                 earlier->span.line == span.line &&
                 strcmp(earlier->message, message) == 0 &&
@@ -931,12 +931,12 @@ void freya_checker_annotation_use_site(
             }
         }
     }
-    freya_diag_add_coded(checker->arena, checker->diags, span,
-                         "W0001", "deprecated", help, "%s",
-                         message);
+    freya_diag_add_ex(checker->arena, checker->diags, span,
+                      FREYA_DIAG_WARNING_DEPRECATED, "deprecated",
+                      help, "%s", message);
 }
 
-/* Discarded-result warning (W0002) for an expression
+/* Discarded-result warning (W2003) for an expression
    statement whose call target is @must_use. The checker
    stamps callee_function on resolved calls; a discarded
    await/try of such a call is still a discarded result. */
@@ -967,8 +967,9 @@ void freya_checker_annotation_discarded(FreyaChecker *checker,
              "bind the result with 'var', return it, or pass "
              "it on; discarding it is almost certainly a bug");
     if (reason != NULL) {
-        freya_diag_add_coded(
-            checker->arena, checker->diags, expr->span, "W0002",
+        freya_diag_add_ex(
+            checker->arena, checker->diags, expr->span,
+            FREYA_DIAG_WARNING_MUST_USE,
             "unused result", help,
             "unused result of '@must_use' %s '%s': %s",
             callee->is_method || callee->is_class_member
@@ -976,8 +977,9 @@ void freya_checker_annotation_discarded(FreyaChecker *checker,
                 : "function",
             short_name(callee->name), reason);
     } else {
-        freya_diag_add_coded(
-            checker->arena, checker->diags, expr->span, "W0002",
+        freya_diag_add_ex(
+            checker->arena, checker->diags, expr->span,
+            FREYA_DIAG_WARNING_MUST_USE,
             "unused result", help,
             "unused result of '@must_use' %s '%s'",
             callee->is_method || callee->is_class_member

@@ -99,7 +99,7 @@ int freya_declared_run_sandbox(
         if (function->is_host || function->is_extern) {
             diags->current_file = path;
             freya_diag_add(
-                arena, diags, function->span,
+                arena, diags, function->span, FREYA_DIAG_BUILD_SANDBOX,
                 "%s function '%s' is not allowed in a %s "
                 "file: analysis declares data in the "
                 "sandbox and calls no host code",
@@ -139,7 +139,7 @@ int freya_declared_run_sandbox(
         if (entry_fn == NULL || !entry_fn->is_pub ||
             entry_fn->params.count != 1 ||
             entry_fn->is_async || entry_fn->is_generator) {
-            freya_declared_diag(arena, diags, path,
+            freya_declared_diag(arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
                                 "%s file must declare %s",
                                 file_kind, entry_signature);
             return 1;
@@ -190,7 +190,7 @@ int freya_declared_run_sandbox(
             }
         }
         if (entry_index == compiled->function_count) {
-            freya_declared_diag(arena, diags, path,
+            freya_declared_diag(arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
                                 "%s file %s function was not "
                                 "compiled",
                                 file_kind, entry_name);
@@ -206,7 +206,7 @@ int freya_declared_run_sandbox(
         }
         if (declarator_decl == NULL) {
             freya_declared_diag(
-                arena, diags, path,
+                arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
                 "%s file does not import \"%s\"; %s",
                 file_kind, allowed_std_module,
                 entry_signature);
@@ -240,7 +240,7 @@ int freya_declared_run_sandbox(
         if (status != 0) {
             if (!freya_diag_has_errors(diags)) {
                 freya_declared_diag(
-                    arena, diags, path,
+                    arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
                     cap_exceeded
                         ? "%s file analysis exceeded the "
                           "memory cap"

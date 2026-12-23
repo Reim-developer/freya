@@ -58,15 +58,18 @@ static int file_exists(const char *path) {
 static void graph_diag(Loader *loader, const char *build_path,
                        FreyaSpan span, const char *message) {
     loader->diags->current_file = build_path;
-    freya_diag_add(loader->arena, loader->diags, span, "%s", message);
+    freya_diag_add(loader->arena, loader->diags, span,
+                   FREYA_DIAG_BUILD_CONFIG, "%s", message);
     loader->diags->current_file = NULL;
     loader->failed = 1;
 }
 
 static void import_diag(Loader *loader, const char *importer_path,
-                        FreyaSpan span, const char *message) {
+                        FreyaSpan span, FreyaDiagCode code,
+                        const char *message) {
     loader->diags->current_file = importer_path;
-    freya_diag_add(loader->arena, loader->diags, span, "%s", message);
+    freya_diag_add(loader->arena, loader->diags, span, code, "%s",
+                   message);
     loader->diags->current_file = NULL;
     loader->failed = 1;
 }
@@ -622,7 +625,7 @@ int freya_loader_diagnose_declared_string_import(
                  import->path, match->path, graph->build_path,
                  match->file_base, match->path, import->alias);
     }
-    import_diag(loader, importer_path, import->span, message);
+    import_diag(loader, importer_path, import->span, FREYA_DIAG_MODULE_INVALID_IMPORT, message);
     return 1;
 }
 
@@ -647,7 +650,7 @@ static int load_declared_module(Loader *loader,
                  "%s/mod.frey); the tree declaration must name "
                  "an existing file",
                  decl->path, graph->build_path, base, base, base);
-        import_diag(loader, importer_path, import->span, message);
+        import_diag(loader, importer_path, import->span, FREYA_DIAG_MODULE_NOT_FOUND, message);
         return 0;
     }
     if (found < 0) {
@@ -656,7 +659,7 @@ static int load_declared_module(Loader *loader,
                  "(%s.frey) and a directory module "
                  "(%s/mod.frey) exist; remove one",
                  decl->path, base, base);
-        import_diag(loader, importer_path, import->span, message);
+        import_diag(loader, importer_path, import->span, FREYA_DIAG_MODULE_AMBIGUOUS, message);
         return 0;
     }
     if (inside_crate) {
@@ -717,7 +720,7 @@ int freya_loader_load_crate_import(Loader *loader,
         int found;
         if (rest == NULL) {
             import_diag(loader, importer_path, import->span,
-                        "std is a crate of modules, not a module; "
+                        FREYA_DIAG_MODULE_NOT_FOUND, "std is a crate of modules, not a module; "
                         "write 'import std::strings as strings'");
             return 0;
         }
@@ -733,6 +736,7 @@ int freya_loader_load_crate_import(Loader *loader,
                 loader->diags->current_file = importer_path;
                 freya_diag_add(
                     loader->arena, loader->diags, import->span,
+                    FREYA_DIAG_MODULE_NOT_FOUND,
                     "cannot find standard library module '%s' "
                     "(searched %s for %s.frey, %s.typed.frey, "
                     "and %s/mod.frey%s)",
@@ -750,7 +754,7 @@ int freya_loader_load_crate_import(Loader *loader,
                      "module (std/%s.frey) and a directory "
                      "module (std/%s/mod.frey) exist; remove one",
                      import->path, rest_path, rest_path);
-            import_diag(loader, importer_path, import->span, message);
+            import_diag(loader, importer_path, import->span, FREYA_DIAG_MODULE_AMBIGUOUS, message);
             return 0;
         }
         return freya_loader_load_module(
@@ -766,7 +770,7 @@ int freya_loader_load_crate_import(Loader *loader,
                  "build.frey with b.crate(\"%s\", root: "
                  "\"<root module file>\")",
                  crate_name, importer_path, crate_name);
-        import_diag(loader, importer_path, import->span, message);
+        import_diag(loader, importer_path, import->span, FREYA_DIAG_MODULE_NOT_FOUND, message);
         return 0;
     }
     if (graph->failed) {
@@ -800,7 +804,7 @@ int freya_loader_load_crate_import(Loader *loader,
                  "file>\") to build.frey or fix the import",
                  crate_name, graph->build_path,
                  declared[0] != '\0' ? declared : "none", crate_name);
-        import_diag(loader, importer_path, import->span, message);
+        import_diag(loader, importer_path, import->span, FREYA_DIAG_MODULE_NOT_FOUND, message);
         return 0;
     }
 
@@ -837,7 +841,7 @@ int freya_loader_load_crate_import(Loader *loader,
                      "declaration names is not part of the crate",
                      import->path, graph->build_path, prefix,
                      prefix);
-            import_diag(loader, importer_path, import->span, message);
+            import_diag(loader, importer_path, import->span, FREYA_DIAG_MODULE_NOT_FOUND, message);
             return 0;
         }
         if (!decl->is_pub && !inside_crate) {
@@ -847,7 +851,7 @@ int freya_loader_load_crate_import(Loader *loader,
                      "inside crate '%s' may import it; declare "
                      "it with b.pub_module to export it",
                      prefix, crate_name);
-            import_diag(loader, importer_path, import->span, message);
+            import_diag(loader, importer_path, import->span, FREYA_DIAG_PRIVACY_PRIVATE, message);
             return 0;
         }
         if (!load_declared_module(loader, graph, decl, segment,

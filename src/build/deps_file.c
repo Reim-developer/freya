@@ -133,14 +133,14 @@ static int validate_dependency(FreyaArena *arena,
         !freya_declared_valid_name(dep->name)) {
         freya_declared_diag(
             arena, diags, path,
-            "dependency name '%s' is not a valid package "
+            FREYA_DIAG_BUILD_PACKAGE, "dependency name '%s' is not a valid package "
             "name",
             dep->name == NULL ? "" : dep->name);
         return 0;
     }
     if (kind == NULL) {
         freya_declared_diag(
-            arena, diags, path,
+            arena, diags, path, FREYA_DIAG_BUILD_PACKAGE,
             "dependency '%s' declares no source kind; "
             "declare it with d.path, d.git, or d.registry",
             dep->name);
@@ -151,14 +151,14 @@ static int validate_dependency(FreyaArena *arena,
         if (dep->path == NULL) {
             freya_declared_diag(
                 arena, diags, path,
-                "path dependency '%s' declares no path",
+                FREYA_DIAG_BUILD_PACKAGE, "path dependency '%s' declares no path",
                 dep->name);
             ok = 0;
         }
         if (dep->constraint != NULL || dep->git != NULL ||
             dep->rev != NULL) {
             freya_declared_diag(
-                arena, diags, path,
+                arena, diags, path, FREYA_DIAG_BUILD_PACKAGE,
                 "path dependency '%s' also declares "
                 "constraint, git, or rev fields; a "
                 "dependency has exactly one source",
@@ -170,12 +170,12 @@ static int validate_dependency(FreyaArena *arena,
         if (dep->git == NULL) {
             freya_declared_diag(
                 arena, diags, path,
-                "git dependency '%s' declares no url",
+                FREYA_DIAG_BUILD_PACKAGE, "git dependency '%s' declares no url",
                 dep->name);
             ok = 0;
         } else if (!valid_git_argument(dep->git)) {
             freya_declared_diag(
-                arena, diags, path,
+                arena, diags, path, FREYA_DIAG_BUILD_PACKAGE,
                 "git dependency '%s' url is not a valid git "
                 "url; it must not start with '-' or contain "
                 "whitespace or control characters",
@@ -184,7 +184,7 @@ static int validate_dependency(FreyaArena *arena,
         }
         if (dep->rev != NULL && !valid_git_argument(dep->rev)) {
             freya_declared_diag(
-                arena, diags, path,
+                arena, diags, path, FREYA_DIAG_BUILD_PACKAGE,
                 "git dependency '%s' rev is not a valid git "
                 "revision; it must not start with '-' or "
                 "contain whitespace or control characters",
@@ -193,7 +193,7 @@ static int validate_dependency(FreyaArena *arena,
         }
         if (dep->constraint != NULL || dep->path != NULL) {
             freya_declared_diag(
-                arena, diags, path,
+                arena, diags, path, FREYA_DIAG_BUILD_PACKAGE,
                 "git dependency '%s' also declares "
                 "constraint or path fields; a dependency "
                 "has exactly one source",
@@ -204,7 +204,7 @@ static int validate_dependency(FreyaArena *arena,
     case FREYA_DEPENDENCY_REGISTRY:
         if (!valid_constraint(dep->constraint)) {
             freya_declared_diag(
-                arena, diags, path,
+                arena, diags, path, FREYA_DIAG_BUILD_PACKAGE,
                 "registry dependency '%s' constraint '%s' "
                 "is not a version constraint; write an "
                 "exact version, ^, ~, >=, or \"*\"",
@@ -216,7 +216,7 @@ static int validate_dependency(FreyaArena *arena,
         if (dep->path != NULL || dep->git != NULL ||
             dep->rev != NULL) {
             freya_declared_diag(
-                arena, diags, path,
+                arena, diags, path, FREYA_DIAG_BUILD_PACKAGE,
                 "registry dependency '%s' also declares "
                 "path, git, or rev fields; a dependency "
                 "has exactly one source",
@@ -248,7 +248,7 @@ int freya_analyze_deps_file(FreyaArena *arena, const char *path,
     if (result.kind != FREYA_TYPE_STRUCT ||
         !freya_declared_name_has_suffix(
             result.struct_decl->name, ".Manifest")) {
-        freya_declared_diag(arena, diags, path,
+        freya_declared_diag(arena, diags, path, FREYA_DIAG_BUILD_PACKAGE,
                             "manifest must return a "
                             "deps::Manifest");
         ok = 0;
@@ -262,7 +262,7 @@ int freya_analyze_deps_file(FreyaArena *arena, const char *path,
         if (manifest_out->name == NULL ||
             !freya_declared_valid_name(manifest_out->name)) {
             freya_declared_diag(
-                arena, diags, path,
+                arena, diags, path, FREYA_DIAG_BUILD_PACKAGE,
                 "package name '%s' is not a valid package "
                 "name; declare it with d.package(name, "
                 "version: ...)",
@@ -273,7 +273,7 @@ int freya_analyze_deps_file(FreyaArena *arena, const char *path,
         }
         if (!valid_version(manifest_out->version)) {
             freya_declared_diag(
-                arena, diags, path,
+                arena, diags, path, FREYA_DIAG_BUILD_PACKAGE,
                 "package '%s' version '%s' is not a "
                 "dotted numeric version",
                 manifest_out->name == NULL
@@ -286,7 +286,7 @@ int freya_analyze_deps_file(FreyaArena *arena, const char *path,
         }
         if (dependencies == NULL ||
             dependencies->kind != FREYA_TYPE_ARRAY) {
-            freya_declared_diag(arena, diags, path,
+            freya_declared_diag(arena, diags, path, FREYA_DIAG_BUILD_PACKAGE,
                                 "manifest dependencies "
                                 "are not a dependency "
                                 "list");
@@ -304,7 +304,7 @@ int freya_analyze_deps_file(FreyaArena *arena, const char *path,
                         item->struct_decl->name,
                         ".Dependency")) {
                     freya_declared_diag(
-                        arena, diags, path,
+                        arena, diags, path, FREYA_DIAG_BUILD_PACKAGE,
                         "manifest dependency %zu is not a "
                         "deps::Dependency",
                         i);
@@ -332,7 +332,7 @@ int freya_analyze_deps_file(FreyaArena *arena, const char *path,
                     dep->kind = FREYA_DEPENDENCY_REGISTRY;
                 } else {
                     freya_declared_diag(
-                        arena, diags, path,
+                        arena, diags, path, FREYA_DIAG_BUILD_PACKAGE,
                         "dependency '%s' kind '%s' is "
                         "unknown; declare it with d.path, "
                         "d.git, or d.registry",
@@ -355,7 +355,7 @@ int freya_analyze_deps_file(FreyaArena *arena, const char *path,
                         strcmp(dep->name, other->name) ==
                             0) {
                         freya_declared_diag(
-                            arena, diags, path,
+                            arena, diags, path, FREYA_DIAG_BUILD_PACKAGE,
                             "duplicate dependency '%s'",
                             dep->name);
                         ok = 0;
@@ -366,7 +366,7 @@ int freya_analyze_deps_file(FreyaArena *arena, const char *path,
                     strcmp(dep->name, manifest_out->name) ==
                         0) {
                     freya_declared_diag(
-                        arena, diags, path,
+                        arena, diags, path, FREYA_DIAG_BUILD_PACKAGE,
                         "package '%s' depends on itself",
                         dep->name);
                     ok = 0;

@@ -207,6 +207,7 @@ void freya_parser_parse_bodyless_function(Parser *parser,
         if (!(check(parser, FREYA_TOK_IDENT) &&
               strcmp(peek(parser)->text, "from") == 0)) {
             freya_parser_error_at(parser, peek(parser)->span,
+                FREYA_DIAG_PARSE_EXPECTED,
                      "expected 'from' and a library name after "
                      "the extern return type, as in from \"c\" "
                      "symbol \"labs\"");
@@ -220,6 +221,7 @@ void freya_parser_parse_bodyless_function(Parser *parser,
         if (!(check(parser, FREYA_TOK_IDENT) &&
               strcmp(peek(parser)->text, "symbol") == 0)) {
             freya_parser_error_at(parser, peek(parser)->span,
+                FREYA_DIAG_PARSE_EXPECTED,
                      "expected 'symbol' and a C symbol name "
                      "after the extern library");
         } else {
@@ -278,7 +280,8 @@ void freya_parser_parse_struct_repr(Parser *parser, FreyaProgram *program,
                      "write '%s: type' with the field type",
                      field.name != NULL ? field.name : "field");
             freya_parser_error_ex(
-                parser, field.span, "missing type annotation", help,
+                parser, field.span,
+                    FREYA_DIAG_PARSE_EXPECTED, "missing type annotation", help,
                 "missing type annotation for field: expected "
                 "'name: type', found a field name alone");
             field.type = freya_parser_new_type(
@@ -414,6 +417,7 @@ void freya_parser_parse_trait(Parser *parser, FreyaProgram *program,
         if (!parse_method_into(parser, &decl.methods, method_pub,
                                1)) {
             freya_parser_error_at(parser, peek(parser)->span,
+                FREYA_DIAG_PARSE_INVALID_DECLARATION,
                      "a trait block may contain only function declarations");
         }
         if (parser->suppress) {
@@ -476,6 +480,7 @@ void freya_parser_parse_impl(Parser *parser, FreyaProgram *program) {
         freya_parser_parse_annotations(parser);
         if (!parse_method_into(parser, &decl.methods, is_pub, 0)) {
             freya_parser_error_at(parser, peek(parser)->span,
+                FREYA_DIAG_PARSE_INVALID_DECLARATION,
                      "an impl block may contain only function declarations");
         }
         if (parser->suppress) {
@@ -789,7 +794,8 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
                          "write '%s: type' with the field type",
                          field.name);
                 freya_parser_error_ex(
-                    parser, field.span, "missing type annotation",
+                    parser, field.span,
+                        FREYA_DIAG_PARSE_EXPECTED, "missing type annotation",
                     help,
                     "missing type annotation for field: expected "
                     "'name: type', found a field name alone");
@@ -807,6 +813,7 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
             freya_parser_reject_pending_annotations(
                 parser, "this class member");
             freya_parser_error_at(parser, peek(parser)->span,
+                FREYA_DIAG_PARSE_INVALID_DECLARATION,
                      "a class body may contain fields, methods, "
                      "static methods, properties, and a constructor");
         }

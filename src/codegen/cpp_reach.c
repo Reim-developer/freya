@@ -134,7 +134,7 @@ static void walk_expr(Codegen *gen, FreyaIrExpr *expr) {
     }
     switch (expr->kind) {
     case FREYA_EXPR_MACRO_CALL:
-        cpp_error(gen, expr->span,
+        cpp_error(gen, expr->span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                   "C++ code generation does not support the "
                   "unexpanded macro call '%s'",
                   expr->text != NULL ? expr->text : "?");

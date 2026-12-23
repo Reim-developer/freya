@@ -148,7 +148,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
         if (result.kind != FREYA_TYPE_STRUCT ||
             !freya_declared_name_has_suffix(result.struct_decl->name,
                              ".Graph")) {
-            freya_declared_diag(arena, diags, path,
+            freya_declared_diag(arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
                  "targets must return a build::Graph");
             freya_value_release(result);
             freya_compiled_program_free(compiled);
@@ -157,7 +157,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
         if (!extract_string_list(
                 freya_declared_struct_field(&result, "modules"),
                 &graph_out->modules)) {
-            freya_declared_diag(arena, diags, path,
+            freya_declared_diag(arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
                  "build graph modules field is not a string "
                  "list");
             ok = 0;
@@ -169,7 +169,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
         profile_text = freya_declared_value_string(profile_value);
         if (backend_text == NULL ||
             !parse_backend(backend_text, &graph_out->backend)) {
-            freya_declared_diag(arena, diags, path,
+            freya_declared_diag(arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
                  "build graph backend '%s' is not available "
                  "in this version; select "
                  "build::Backend::CMake, "
@@ -180,7 +180,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
         }
         if (profile_text == NULL ||
             !parse_profile(profile_text, &graph_out->profile)) {
-            freya_declared_diag(arena, diags, path,
+            freya_declared_diag(arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
                  "build graph profile '%s' is unknown; "
                  "select build::Profile::Debug or "
                  "build::Profile::Release",
@@ -215,7 +215,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                     if (graph_out->jobs < 1 ||
                         graph_out->jobs > 1024) {
                         freya_declared_diag(
-                            arena, diags, path,
+                            arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
                             "build config jobs '%s' is out of "
                             "range 1..1024",
                             jobs == NULL ? "" : jobs);
@@ -243,7 +243,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                         strcmp(graph_out->async_runtime,
                                "thread-pool") != 0) {
                         freya_declared_diag(
-                            arena, diags, path,
+                            arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
                             "build config async runtime '%s' "
                             "is unknown; select reactor or "
                             "thread-pool",
@@ -277,7 +277,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                             remote_error,
                             sizeof remote_error)) {
                         freya_declared_diag(arena, diags,
-                                           path, "%s",
+                                           path, FREYA_DIAG_BUILD_PACKAGE, "%s",
                                            remote_error);
                         ok = 0;
                     }
@@ -287,7 +287,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
         if (targets_value == NULL ||
             targets_value->kind != FREYA_TYPE_ARRAY ||
             targets_value->array->length == 0) {
-            freya_declared_diag(arena, diags, path,
+            freya_declared_diag(arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
                  "build graph declares no targets");
             ok = 0;
         } else {
@@ -301,6 +301,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                     !freya_declared_name_has_suffix(item->struct_decl->name,
                                      ".Target")) {
                     freya_declared_diag(arena, diags, path,
+                        FREYA_DIAG_BUILD_CONFIG,
                          "build graph target %zu is not a "
                          "build::Target",
                          i);
@@ -326,6 +327,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                     target->kind = FREYA_DECLARED_CUSTOM;
                 } else {
                     freya_declared_diag(arena, diags, path,
+                        FREYA_DIAG_BUILD_CONFIG,
                          "target '%s' kind '%s' is unknown; "
                          "declare it with freya_binary, "
                          "freya_library, or custom_action",
@@ -360,6 +362,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                         freya_declared_struct_field(item, "outputs"),
                         &target->outputs)) {
                     freya_declared_diag(arena, diags, path,
+                        FREYA_DIAG_BUILD_CONFIG,
                          "target '%s' has a field that is "
                          "not a string list",
                          target->name);
@@ -372,6 +375,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                     if (!parse_profile(profile,
                                        &target->profile)) {
                         freya_declared_diag(arena, diags, path,
+                            FREYA_DIAG_BUILD_CONFIG,
                              "target '%s' profile '%s' is "
                              "unknown",
                              target->name, profile);
@@ -395,7 +399,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
         for (j = i + 1; j < graph_out->target_count; j++) {
             if (strcmp(graph_out->targets[i].name,
                        graph_out->targets[j].name) == 0) {
-                freya_declared_diag(arena, diags, path,
+                freya_declared_diag(arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
                      "duplicate build target '%s'",
                      graph_out->targets[i].name);
                 ok = 0;
@@ -407,14 +411,14 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                 graph_out->targets[i].deps.items[j];
             if (strcmp(dep, graph_out->targets[i].name) ==
                 0) {
-                freya_declared_diag(arena, diags, path,
+                freya_declared_diag(arena, diags, path, FREYA_DIAG_BUILD_GRAPH,
                      "build target '%s' depends on itself",
                      dep);
                 ok = 0;
             } else if (freya_declared_graph_find(graph_out,
                                                  dep) ==
                        NULL) {
-                freya_declared_diag(arena, diags, path,
+                freya_declared_diag(arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
                      "build target '%s' depends on unknown "
                      "target '%s'; declare it in the same "
                      "build file",
@@ -442,6 +446,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                                graph_out->targets[m]
                                    .outputs.items[k]) == 0) {
                         freya_declared_diag(arena, diags, path,
+                            FREYA_DIAG_BUILD_CONFIG,
                              "custom output '%s' is "
                              "declared by both '%s' and "
                              "'%s'",
@@ -480,7 +485,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
         freya_declared_list_add_or_oom(&graph_out->common_inputs, base);
         if (freya_declared_file_exists(toml_path)) {
             freya_declared_diag(
-                arena, diags, path,
+                arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
                 "freya.toml is no longer read; declare the "
                 "package and its dependencies in deps.frey "
                 "through std/deps and remove freya.toml");

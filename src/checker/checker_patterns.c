@@ -48,7 +48,7 @@ static void validate_variant_pattern(FreyaChecker *checker,
     size_t i;
     if (type->kind != FREYA_TYPE_ENUM) {
         char name_buffer[160];
-        freya_checker_diag(checker, pattern->span,
+        freya_checker_diag(checker, pattern->span, FREYA_DIAG_PATTERN_INVALID,
                            "variant pattern '%s' requires an enum value, "
                            "found %s",
                            pattern->name,
@@ -58,17 +58,19 @@ static void validate_variant_pattern(FreyaChecker *checker,
     }
     decl = freya_checker_find_enum(checker, type->struct_name);
     if (decl == NULL) {
-        freya_checker_diag(checker, pattern->span, "unknown enum '%s'",
+        freya_checker_diag(checker, pattern->span,
+            FREYA_DIAG_NAME_UNKNOWN_TYPE, "unknown enum '%s'",
                            type->struct_name);
         return;
     }
     if (pattern->module_alias != NULL) {
-        freya_checker_diag(checker, pattern->span, "unknown module '%s'",
+        freya_checker_diag(checker, pattern->span,
+            FREYA_DIAG_MODULE_NOT_FOUND, "unknown module '%s'",
                            pattern->module_alias);
     }
     if (pattern->qualifier != NULL &&
         !qualifier_matches(pattern->qualifier, decl->name)) {
-        freya_checker_diag(checker, pattern->span,
+        freya_checker_diag(checker, pattern->span, FREYA_DIAG_PATTERN_INVALID,
                            "pattern enum '%s' does not match the "
                            "scrutinee enum '%s'",
                            pattern->qualifier, short_name(decl->name));
@@ -84,6 +86,7 @@ static void validate_variant_pattern(FreyaChecker *checker,
     }
     if (variant == NULL) {
         freya_checker_diag(checker, pattern->span,
+            FREYA_DIAG_NAME_UNKNOWN_MEMBER,
                            "enum '%s' has no variant '%s'",
                            short_name(decl->name), pattern->name);
         return;
@@ -91,6 +94,7 @@ static void validate_variant_pattern(FreyaChecker *checker,
     if (variant->payload == NULL) {
         if (pattern->sub != NULL) {
             freya_checker_diag(checker, pattern->span,
+                FREYA_DIAG_PATTERN_INVALID,
                                "variant '%s' has no payload to match",
                                pattern->name);
         }
@@ -112,7 +116,7 @@ static void validate_struct_pattern(FreyaChecker *checker,
     size_t j;
     if (type->kind != FREYA_TYPE_STRUCT) {
         char name_buffer[160];
-        freya_checker_diag(checker, pattern->span,
+        freya_checker_diag(checker, pattern->span, FREYA_DIAG_PATTERN_INVALID,
                            "struct pattern '%s' requires a struct value, "
                            "found %s",
                            pattern->name,
@@ -122,17 +126,19 @@ static void validate_struct_pattern(FreyaChecker *checker,
     }
     decl = freya_checker_find_struct(checker, type->struct_name);
     if (decl == NULL) {
-        freya_checker_diag(checker, pattern->span, "unknown struct '%s'",
+        freya_checker_diag(checker, pattern->span,
+            FREYA_DIAG_NAME_UNKNOWN_TYPE, "unknown struct '%s'",
                            type->struct_name);
         return;
     }
     if (pattern->module_alias != NULL) {
-        freya_checker_diag(checker, pattern->span, "unknown module '%s'",
+        freya_checker_diag(checker, pattern->span,
+            FREYA_DIAG_MODULE_NOT_FOUND, "unknown module '%s'",
                            pattern->module_alias);
     }
     if (pattern->qualifier != NULL &&
         !qualifier_matches(pattern->qualifier, decl->name)) {
-        freya_checker_diag(checker, pattern->span,
+        freya_checker_diag(checker, pattern->span, FREYA_DIAG_PATTERN_INVALID,
                            "pattern struct '%s' does not match the "
                            "scrutinee struct '%s'",
                            pattern->qualifier, short_name(decl->name));
@@ -153,6 +159,7 @@ static void validate_struct_pattern(FreyaChecker *checker,
         }
         if (decl_field == NULL) {
             freya_checker_diag(checker, field->span,
+                FREYA_DIAG_NAME_UNKNOWN_MEMBER,
                                "struct '%s' has no field '%s'",
                                short_name(decl->name), field->name);
             continue;
@@ -170,6 +177,7 @@ static void validate_struct_pattern(FreyaChecker *checker,
                                                          j);
             if (earlier->field_index == field->field_index) {
                 freya_checker_diag(checker, field->span,
+                    FREYA_DIAG_NAME_DUPLICATE,
                                    "field '%s' is matched twice in the "
                                    "struct pattern",
                                    field->name);
@@ -195,7 +203,7 @@ static void validate_struct_pattern(FreyaChecker *checker,
             }
             if (!listed) {
                 freya_checker_diag(
-                    checker, pattern->span,
+                    checker, pattern->span, FREYA_DIAG_PATTERN_INVALID,
                     "struct pattern does not match field '%s' of '%s'; "
                     "add the field or '..' to ignore the rest",
                     decl_field->name, short_name(decl->name));
@@ -255,14 +263,14 @@ static void validate_pattern(FreyaChecker *checker, FreyaPattern *pattern,
     case FREYA_PATTERN_MACRO:
         /* Expansion runs before checking; reaching here means an
            embedder skipped it. */
-        freya_checker_diag(checker, pattern->span,
+        freya_checker_diag(checker, pattern->span, FREYA_DIAG_PATTERN_INVALID,
                            "macro pattern was not expanded");
         break;
     case FREYA_PATTERN_LITERAL:
         if (type->kind != pattern->literal_kind) {
             char name_buffer[160];
             freya_checker_diag(
-                checker, pattern->span,
+                checker, pattern->span, FREYA_DIAG_PATTERN_INVALID,
                 "literal pattern does not match the scrutinee type %s",
                 freya_type_name(type, name_buffer, sizeof name_buffer));
         }
@@ -283,7 +291,7 @@ static void validate_pattern(FreyaChecker *checker, FreyaPattern *pattern,
             pattern->literal_kind != type->kind) {
             char name_buffer[160];
             freya_checker_diag(
-                checker, pattern->span,
+                checker, pattern->span, FREYA_DIAG_PATTERN_INVALID,
                 "range pattern requires an int, i32, or u32 value "
                 "with bounds of the same type, found %s",
                 freya_type_name(type, name_buffer, sizeof name_buffer));
@@ -300,6 +308,7 @@ static void validate_pattern(FreyaChecker *checker, FreyaPattern *pattern,
         }
         if (lo > hi) {
             freya_checker_diag(checker, pattern->span,
+                FREYA_DIAG_PATTERN_INVALID,
                                "range pattern is empty");
         }
         break;
@@ -314,14 +323,14 @@ static void validate_pattern(FreyaChecker *checker, FreyaPattern *pattern,
         if (type->kind != FREYA_TYPE_TUPLE) {
             char name_buffer[160];
             freya_checker_diag(
-                checker, pattern->span,
+                checker, pattern->span, FREYA_DIAG_PATTERN_INVALID,
                 "tuple pattern requires a tuple value, found %s",
                 freya_type_name(type, name_buffer, sizeof name_buffer));
             break;
         }
         if (pattern->elems.count != type->params.count) {
             freya_checker_diag(
-                checker, pattern->span,
+                checker, pattern->span, FREYA_DIAG_PATTERN_INVALID,
                 "tuple pattern has %zu element(s) but the scrutinee "
                 "tuple has %zu",
                 pattern->elems.count, type->params.count);
@@ -1088,7 +1097,8 @@ FreyaType *freya_checker_check_match_arms(FreyaChecker *checker,
         *all_return_out = 0;
     }
     if (arms->count == 0) {
-        freya_checker_diag(checker, span, "match has no arms");
+        freya_checker_diag(checker, span,
+            FREYA_DIAG_PATTERN_INVALID, "match has no arms");
     }
     for (i = 0; i < arms->count; i++) {
         FreyaMatchArm *arm = (FreyaMatchArm *)freya_vec_get(arms, i);
@@ -1105,6 +1115,7 @@ FreyaType *freya_checker_check_match_arms(FreyaChecker *checker,
                 guard_type->kind != FREYA_TYPE_ERROR) {
                 char name_buffer[160];
                 freya_checker_diag(checker, arm->guard->span,
+                    FREYA_DIAG_PATTERN_INVALID,
                                    "match guard must be bool, found %s",
                                    freya_type_name(guard_type, name_buffer,
                                                    sizeof name_buffer));
@@ -1158,6 +1169,7 @@ FreyaType *freya_checker_check_match_arms(FreyaChecker *checker,
                     useful(&ctx, rows, nrows, query, types, 1, witness);
                 if (result_useful == 0) {
                     freya_checker_diag(checker, arm->span,
+                        FREYA_DIAG_PATTERN_UNREACHABLE,
                                        "match arm is unreachable");
                 }
                 if (arm->guard == NULL) {
@@ -1174,7 +1186,7 @@ FreyaType *freya_checker_check_match_arms(FreyaChecker *checker,
                     useful(&ctx, rows, nrows, query, types, 1, witness);
                 if (result_useful == 1) {
                     freya_checker_diag(
-                        checker, span,
+                        checker, span, FREYA_DIAG_PATTERN_NON_EXHAUSTIVE,
                         "match is not exhaustive: pattern `%s` is not "
                         "covered",
                         witness[0] == NULL ? "_" : witness[0]);
@@ -1182,7 +1194,7 @@ FreyaType *freya_checker_check_match_arms(FreyaChecker *checker,
             }
             if (ctx.too_complex) {
                 freya_checker_diag(
-                    checker, span,
+                    checker, span, FREYA_DIAG_PATTERN_INVALID,
                     "match is too complex to check for exhaustiveness");
             }
         }

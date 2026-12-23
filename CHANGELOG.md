@@ -22,6 +22,17 @@
   is treated as unset, and a missing std module diagnostic
   names every root searched and the `FREYA_STD` state.
 
+- Diagnostics are structured at every call site: lexer,
+  parser, checker, module, build, macro, runtime, code
+  generation, and language-server errors name a stable code
+  from the grouped index in the error reference (`E01xx`
+  lexer through `E20xx` annotations), with a caret span, label,
+  help line, and structured expected/found values where the
+  mismatch has them. The old flat codes and the
+  message-text classification behind them are removed;
+  generated C++ programs and the language server report the
+  same codes as the virtual machine.
+
 - Hermetic execution is enforced on the native backend,
   not only declared: each action runs in a staging
   sandbox holding exactly its declared inputs, with a
@@ -62,7 +73,7 @@
   naming them. A
   captured `var` is copied by value and a captured
   `mutable var` shares one cell. Undeclared, unused,
-  duplicate, and global captures are E0012 diagnostics with
+  duplicate, and global captures are E1401/E1402 diagnostics with
   the exact list to write, `self` is captured explicitly, and
   a literal closure capturing a `mutable var` passed directly
   to `thread_spawn` is diagnosed instead of silently

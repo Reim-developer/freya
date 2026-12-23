@@ -60,7 +60,8 @@ void freya_vm_op_store_path(FreyaVm *vm, size_t base, const FreyaChunk *chunk,
                              "length %zu",
                              (long long)index.int_value,
                              slot->array->length);
-                    freya_vm_runtime_error(vm, span, message);
+                    freya_vm_runtime_error(vm, span,
+                        FREYA_DIAG_RUNTIME_BOUNDS, message);
                     ok = 0;
                 } else {
                     slot = &slot->array->items[index.int_value];
@@ -120,7 +121,8 @@ static void push_int_result(FreyaVm *vm, FreyaTypeKind kind, int64_t value,
                             int overflow, FreyaSpan span) {
     if (overflow || value < int_kind_min(kind) ||
         (kind != FREYA_TYPE_U64 && value > int_kind_max(kind))) {
-        freya_vm_runtime_error(vm, span, "integer overflow");
+        freya_vm_runtime_error(vm, span,
+            FREYA_DIAG_RUNTIME_ARITHMETIC, "integer overflow");
         freya_vm_push(vm, freya_value_void());
     } else {
         freya_vm_push(vm, make_int_kind(kind, value));
@@ -132,7 +134,8 @@ void freya_vm_op_int_arithmetic(FreyaVm *vm, FreyaOpcode opcode,
     if (opcode == FREYA_OPCODE_NEG_INT) {
         FreyaValue operand = freya_vm_pop(vm);
         if (operand.int_value == int_kind_min(operand.kind)) {
-            freya_vm_runtime_error(vm, span, "integer overflow");
+            freya_vm_runtime_error(vm, span,
+                FREYA_DIAG_RUNTIME_ARITHMETIC, "integer overflow");
             freya_vm_push(vm, freya_value_void());
         } else {
             freya_vm_push(vm, make_int_kind(operand.kind,
@@ -170,7 +173,7 @@ void freya_vm_op_int_arithmetic(FreyaVm *vm, FreyaOpcode opcode,
                                        : (int64_t)right.uint_value)
                                 : right.int_value;
             if (count < 0 || count >= (int64_t)int_kind_width(kind)) {
-                freya_vm_runtime_error(vm, span,
+                freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_ARITHMETIC,
                                        "shift count out of range");
                 freya_vm_push(vm, freya_value_void());
             } else if (kind == FREYA_TYPE_U64) {
@@ -227,7 +230,8 @@ void freya_vm_op_int_arithmetic(FreyaVm *vm, FreyaOpcode opcode,
             case FREYA_OPCODE_DIV_INT:
             case FREYA_OPCODE_FLOOR_DIV_INT:
                 if (b == 0) {
-                    freya_vm_runtime_error(vm, span, "division by zero");
+                    freya_vm_runtime_error(vm, span,
+                        FREYA_DIAG_RUNTIME_ARITHMETIC, "division by zero");
                     freya_vm_push(vm, freya_value_void());
                     return;
                 }
@@ -235,7 +239,8 @@ void freya_vm_op_int_arithmetic(FreyaVm *vm, FreyaOpcode opcode,
                 break;
             case FREYA_OPCODE_MOD_INT:
                 if (b == 0) {
-                    freya_vm_runtime_error(vm, span, "modulo by zero");
+                    freya_vm_runtime_error(vm, span,
+                        FREYA_DIAG_RUNTIME_ARITHMETIC, "modulo by zero");
                     freya_vm_push(vm, freya_value_void());
                     return;
                 }
@@ -266,7 +271,8 @@ void freya_vm_op_int_arithmetic(FreyaVm *vm, FreyaOpcode opcode,
             default: break;
             }
             if (overflow) {
-                freya_vm_runtime_error(vm, span, "integer overflow");
+                freya_vm_runtime_error(vm, span,
+                    FREYA_DIAG_RUNTIME_ARITHMETIC, "integer overflow");
                 freya_vm_push(vm, freya_value_void());
             } else {
                 freya_vm_push(vm, freya_value_u64(result));
@@ -301,7 +307,7 @@ void freya_vm_op_int_arithmetic(FreyaVm *vm, FreyaOpcode opcode,
                 int64_t remainder;
                 if (b == 0) {
                     freya_vm_runtime_error(
-                        vm, span,
+                        vm, span, FREYA_DIAG_RUNTIME_ARITHMETIC,
                         opcode == FREYA_OPCODE_MOD_INT
                             ? "modulo by zero"
                             : "division by zero");
@@ -310,7 +316,8 @@ void freya_vm_op_int_arithmetic(FreyaVm *vm, FreyaOpcode opcode,
                 }
                 if (a == int_kind_min(kind) && b == -1 &&
                     opcode != FREYA_OPCODE_MOD_INT) {
-                    freya_vm_runtime_error(vm, span, "integer overflow");
+                    freya_vm_runtime_error(vm, span,
+                        FREYA_DIAG_RUNTIME_ARITHMETIC, "integer overflow");
                     freya_vm_push(vm, freya_value_void());
                     return;
                 }
@@ -339,7 +346,7 @@ void freya_vm_op_int_arithmetic(FreyaVm *vm, FreyaOpcode opcode,
                 int failed = 0;
                 if (exponent < 0) {
                     freya_vm_runtime_error(
-                        vm, span,
+                        vm, span, FREYA_DIAG_RUNTIME_ARITHMETIC,
                         "negative exponent for integer power; use "
                         "float power for fractional results");
                     freya_vm_push(vm, freya_value_void());
@@ -394,7 +401,8 @@ void freya_vm_op_float_arithmetic(FreyaVm *vm, FreyaOpcode opcode,
         if ((opcode == FREYA_OPCODE_DIV_FLOAT ||
              opcode == FREYA_OPCODE_FLOOR_DIV_FLOAT) &&
             right.float_value == 0.0) {
-            freya_vm_runtime_error(vm, span, "division by zero");
+            freya_vm_runtime_error(vm, span,
+                FREYA_DIAG_RUNTIME_ARITHMETIC, "division by zero");
             freya_vm_push(vm, freya_value_void());
             return;
         }
@@ -629,7 +637,8 @@ void freya_vm_op_index_load(FreyaVm *vm, FreyaSpan span) {
                              (long long)index.int_value,
                              freya_utf8_count(base.string->data,
                                               base.string->length));
-                    freya_vm_runtime_error(vm, span, message);
+                    freya_vm_runtime_error(vm, span,
+                        FREYA_DIAG_RUNTIME_BOUNDS, message);
                     freya_value_release(base);
                     freya_vm_push(vm, freya_value_void());
                 } else {
@@ -648,7 +657,8 @@ void freya_vm_op_index_load(FreyaVm *vm, FreyaSpan span) {
                 snprintf(message, sizeof message,
                          "array index %lld is out of bounds for length %zu",
                          (long long)index.int_value, base.array->length);
-                freya_vm_runtime_error(vm, span, message);
+                freya_vm_runtime_error(vm, span,
+                    FREYA_DIAG_RUNTIME_BOUNDS, message);
                 freya_value_release(base);
                 freya_vm_push(vm, freya_value_void());
             } else {
@@ -682,7 +692,8 @@ void freya_vm_op_repeat_string(FreyaVm *vm, FreyaSpan span) {
     size_t i;
     FreyaValue result;
     if (count < 0) {
-        freya_vm_runtime_error(vm, span, "string repeat count is negative");
+        freya_vm_runtime_error(vm, span,
+            FREYA_DIAG_RUNTIME_ARITHMETIC, "string repeat count is negative");
         freya_value_release(left);
         freya_value_release(right);
         freya_vm_push(vm, freya_value_void());
@@ -692,7 +703,8 @@ void freya_vm_op_repeat_string(FreyaVm *vm, FreyaSpan span) {
         (uint64_t)count >
             (uint64_t)(64u * 1024u * 1024u) /
                 string_value->string->length) {
-        freya_vm_runtime_error(vm, span, "string repeat result is too large");
+        freya_vm_runtime_error(vm, span,
+            FREYA_DIAG_RUNTIME_RESOURCE, "string repeat result is too large");
         freya_value_release(left);
         freya_value_release(right);
         freya_vm_push(vm, freya_value_void());
@@ -760,7 +772,7 @@ void freya_vm_op_slice(FreyaVm *vm, uint8_t flags, FreyaSpan span,
                  "slice bounds %lld..%lld are out of range for "
                  "length %lld",
                  (long long)start, (long long)end, (long long)length);
-        freya_vm_runtime_error(vm, span, message);
+        freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_BOUNDS, message);
         freya_value_release(base);
         freya_vm_push(vm, freya_value_void());
         return;

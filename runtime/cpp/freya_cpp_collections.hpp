@@ -76,7 +76,7 @@ struct Array {
 template <typename T>
 T& array_index(const Array<T>& array, int64_t index, Span span) {
     if (index < 0 || index >= array.size()) {
-        fail(span, "array index " + std::to_string(index) +
+        fail(span, "E1002", "array index " + std::to_string(index) +
                        " is out of bounds for length " +
                        std::to_string(array.size()));
     }
@@ -88,7 +88,7 @@ Array<T> array_slice(const Array<T>& array, int64_t lo, int64_t hi,
                      Span span) {
     int64_t length = array.size();
     if (lo < 0 || hi < lo || hi > length) {
-        fail(span, "slice bounds " + std::to_string(lo) + ".." +
+        fail(span, "E1002", "slice bounds " + std::to_string(lo) + ".." +
                        std::to_string(hi) +
                        " are out of range for length " +
                        std::to_string(length));
@@ -125,7 +125,7 @@ template <typename T>
 void array_insert(Array<T>& array, int64_t index, T value,
                   Span span) {
     if (index < 0 || index > array.size()) {
-        fail(span, "insert index out of bounds");
+        fail(span, "E1002", "insert index out of bounds");
     }
     array_detach(array);
     array.items->insert(array.items->begin() +
@@ -303,7 +303,7 @@ struct Map {
     V index_or_fail(const K& key, Span span) const {
         auto found = impl->index.find(key);
         if (found == impl->index.end()) {
-            fail(span, "map key is not present");
+            fail(span, "E1002", "map key is not present");
         }
         return impl->entries[found->second].second;
     }
@@ -602,7 +602,7 @@ inline void assert_condition(bool condition, Span span,
                              const std::optional<std::string>&
                                  message) {
     if (!condition) {
-        fail(span, std::string(headline) +
+        fail(span, "E1003", std::string(headline) +
                        assert_message_suffix(message));
     }
 }
@@ -611,9 +611,9 @@ inline void assert_plain(bool condition, Span span,
                          const std::optional<std::string>& message) {
     if (!condition) {
         if (message.has_value()) {
-            fail(span, message->substr(0, 511));
+            fail(span, "E1003", message->substr(0, 511));
         }
-        fail(span, "assertion failed");
+        fail(span, "E1003", "assertion failed");
     }
 }
 

@@ -14,7 +14,7 @@ void cpp_buf_init(CppBuf *buf) {
     /* data is never NULL: callers pass it to %s formatting. */
     buf->data = (char *)malloc(1);
     if (buf->data == NULL) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         exit(2);
     }
     buf->data[0] = '\0';
@@ -35,7 +35,7 @@ static void buf_reserve(CppBuf *buf, size_t extra) {
         while (capacity < buf->length + extra + 1) capacity *= 2;
         buf->data = (char *)realloc(buf->data, capacity);
         if (buf->data == NULL) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             exit(2);
         }
         buf->capacity = capacity;
@@ -92,7 +92,7 @@ void cpp_emit(Codegen *gen, const char *format, ...) {
     {
         char *heap = (char *)malloc((size_t)needed + 1);
         if (heap == NULL) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             exit(2);
         }
         va_start(args, format);
@@ -123,7 +123,7 @@ static void cpp_vline(Codegen *gen, const char *format,
     } else if (needed >= 0) {
         char *heap = (char *)malloc((size_t)needed + 1);
         if (heap == NULL) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             exit(2);
         }
         vsnprintf(heap, (size_t)needed + 1, format, args);
@@ -313,7 +313,7 @@ static char *cpp_vformat(Codegen *gen, const char *format,
         char *heap = (char *)malloc((size_t)needed + 1);
         char *copy;
         if (heap == NULL) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             exit(2);
         }
         vsnprintf(heap, (size_t)needed + 1, format, args);
@@ -332,15 +332,15 @@ char *cpp_format(Codegen *gen, const char *format, ...) {
     return result;
 }
 
-void cpp_error(Codegen *gen, FreyaSpan span, const char *format,
-               ...) {
+void cpp_error(Codegen *gen, FreyaSpan span, FreyaDiagCode code,
+               const char *format, ...) {
     char stack[1024];
     va_list args;
     va_start(args, format);
     vsnprintf(stack, sizeof stack, format, args);
     va_end(args);
     gen->diags->current_file = gen->current_file;
-    freya_diag_add(gen->arena, gen->diags, span, "%s", stack);
+    freya_diag_add(gen->arena, gen->diags, span, code, "%s", stack);
     gen->failed = 1;
 }
 

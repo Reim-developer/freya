@@ -562,7 +562,7 @@ void freya_parser_concise_parse_equations(Parser *parser, FreyaProgram *program,
             arity = equation.patterns.count;
         } else if (equation.patterns.count != arity) {
             freya_parser_error_at(
-                parser, name->span,
+                parser, name->span, FREYA_DIAG_PARSE_INVALID_DECLARATION,
                 "every equation of a concise definition takes "
                 "the same number of parameters");
         }

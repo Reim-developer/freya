@@ -1,0 +1,7 @@
+enum Shape:
+    Circle(float)
+end
+function main() -> void:
+    var s: Shape = new Shape(1.0)
+    print(1)
+end

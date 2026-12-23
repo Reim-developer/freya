@@ -170,7 +170,7 @@ char *cpp_pattern_test(Codegen *gen, FreyaIrPattern *pattern,
     case FREYA_PATTERN_AT:
         return cpp_pattern_test(gen, pattern->sub, path, type);
     default:
-        cpp_error(gen, pattern->span,
+        cpp_error(gen, pattern->span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                   "C++ code generation does not support this "
                   "pattern");
         return freya_arena_strdup(gen->arena, "false");

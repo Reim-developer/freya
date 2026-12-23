@@ -45,7 +45,8 @@ static const char *display_name(const char *qualified) {
 
 static void expand_diag(Expand *expand, FreyaSpan span,
                         const char *format, const char *argument) {
-    freya_diag_add(expand->arena, expand->diags, span, format,
+    freya_diag_add(expand->arena, expand->diags, span,
+                   FREYA_DIAG_MACRO_EXPANSION, format,
                    argument);
     expand->failed = 1;
 }
@@ -54,6 +55,7 @@ static void expand_diag_detail(Expand *expand, FreyaSpan span,
                                const char *name,
                                const char *detail) {
     freya_diag_add(expand->arena, expand->diags, span,
+                   FREYA_DIAG_MACRO_EXPANSION,
                    "in macro '%s': %s", display_name(name), detail);
     expand->failed = 1;
 }
@@ -379,8 +381,11 @@ static void expand_expr(Expand *expand, FreyaExpr **slot, int depth) {
             if (scratch.items.count > 0) {
                 FreyaDiag *diag = (FreyaDiag *)freya_vec_get(
                     &scratch.items, 0);
-                freya_diag_add(expand->arena, expand->diags,
-                               diag->span, "%s", diag->message);
+                freya_diag_add_expected(expand->arena, expand->diags,
+                                        diag->span, diag->code,
+                                        diag->expected, diag->found,
+                                        diag->label, diag->help, "%s",
+                                        diag->message);
             }
             free(emit.tokens);
             return;
@@ -505,9 +510,11 @@ static void expand_stmts(Expand *expand, FreyaVec *body, int depth) {
                     if (scratch.items.count > 0) {
                         FreyaDiag *diag = (FreyaDiag *)freya_vec_get(
                             &scratch.items, 0);
-                        freya_diag_add(expand->arena, expand->diags,
-                                       diag->span, "%s",
-                                       diag->message);
+                        freya_diag_add_expected(expand->arena, expand->diags,
+                                        diag->span, diag->code,
+                                        diag->expected, diag->found,
+                                        diag->label, diag->help, "%s",
+                                        diag->message);
                     }
                     free(emit.tokens);
                     break;
@@ -690,8 +697,11 @@ static void expand_item_macros(Expand *expand) {
             if (scratch.items.count > 0) {
                 FreyaDiag *diag = (FreyaDiag *)freya_vec_get(
                     &scratch.items, 0);
-                freya_diag_add(expand->arena, expand->diags,
-                               diag->span, "%s", diag->message);
+                freya_diag_add_expected(expand->arena, expand->diags,
+                                        diag->span, diag->code,
+                                        diag->expected, diag->found,
+                                        diag->label, diag->help, "%s",
+                                        diag->message);
             }
             free(emit.tokens);
             return;

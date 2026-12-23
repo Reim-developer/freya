@@ -29,6 +29,7 @@ FreyaExpr *freya_parser_parse_postfix(Parser *parser) {
            the bound is chain length plus that last look. */
         if (++chain > FREYA_MAX_EXPR_CHAIN + 1) {
             freya_parser_error_at(parser, peek(parser)->span,
+                                  FREYA_DIAG_PARSE_TOO_DEEP,
                                   "expression is nested too deeply");
             return expr;
         }
@@ -212,6 +213,7 @@ FreyaExpr *freya_parser_parse_postfix(Parser *parser) {
                 field = advance(parser);
                 if (field->int_value < 0) {
                     freya_parser_error_at(parser, field->span,
+                        FREYA_DIAG_PARSE_UNEXPECTED,
                              "tuple index must not be negative");
                 }
                 access->variant_index = (size_t)field->int_value;
@@ -435,6 +437,7 @@ FreyaExpr *freya_parser_parse_binary(Parser *parser, int min_precedence) {
             parser->depth--;
             if (++chain > FREYA_MAX_EXPR_CHAIN) {
                 freya_parser_error_at(parser, span,
+                                      FREYA_DIAG_PARSE_TOO_DEEP,
                                       "expression is nested too deeply");
                 continue;
             }
@@ -484,6 +487,7 @@ FreyaExpr *freya_parser_parse_binary(Parser *parser, int min_precedence) {
                already fails the parse, and a bounded AST keeps
                later walks (LSP analysis) off the stack edge. */
             freya_parser_error_at(parser, span,
+                                  FREYA_DIAG_PARSE_TOO_DEEP,
                                   "expression is nested too deeply");
             continue;
         }

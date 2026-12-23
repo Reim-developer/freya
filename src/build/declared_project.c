@@ -241,12 +241,14 @@ int freya_generate_declared_project(
                         item->file == NULL ? entry_path
                                            : item->file;
                     freya_diag_add(arena, diags, item->span,
+                        FREYA_DIAG_BUILD_CONFIG,
                                    "%s", item->message);
                     diags->current_file = NULL;
                 }
                 if (status == 2) {
                     freya_declared_diag(
                         arena, diags, graph->build_file,
+                            FREYA_DIAG_BUILD_CONFIG,
                         "target '%s' entry '%s' does not "
                         "exist",
                         declared->name, declared->entry);
@@ -275,6 +277,7 @@ int freya_generate_declared_project(
                         item->file == NULL ? entry_path
                                            : item->file;
                     freya_diag_add(arena, diags, item->span,
+                        FREYA_DIAG_BUILD_CONFIG,
                                    "%s", item->message);
                     diags->current_file = NULL;
                 }
@@ -347,7 +350,7 @@ int freya_generate_declared_project(
             freya_build_backend_filename(backend);
         if (rendered == NULL || filename == NULL) {
             freya_declared_diag(
-                arena, diags, graph->build_file,
+                arena, diags, graph->build_file, FREYA_DIAG_BUILD_CONFIG,
                 backend == FREYA_BUILD_BACKEND_BAZEL
                     ? "the bazel backend cannot render a "
                       "custom action with a declared "

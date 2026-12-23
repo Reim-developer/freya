@@ -226,7 +226,7 @@ static void run_file(const char *path, const FreyaTestOptions *options,
     freya_diag_init(&diags);
     status = freya_load_program(arena, path, &program, &diags);
     if (status == 2) {
-        fprintf(stderr, "freya test: cannot read '%s'\n", path);
+        fprintf(stderr, "freya test: error[E1102]: cannot read '%s'\n", path);
         totals->file_errors++;
         freya_arena_free(arena);
         return;
@@ -333,7 +333,7 @@ int freya_test_command(const char *const *paths, size_t path_count,
         int exists = 0;
         int is_directory = path_is_directory(paths[i], &exists);
         if (!exists) {
-            fprintf(stderr, "freya test: no such file or directory "
+            fprintf(stderr, "freya test: error[E1102]: no such file or directory "
                             "'%s'\n",
                     paths[i]);
             return 2;
@@ -341,7 +341,7 @@ int freya_test_command(const char *const *paths, size_t path_count,
         if (is_directory) {
             if (!discover_in_directory(&files, paths[i], 0)) {
                 fprintf(stderr,
-                        "freya test: cannot read directory '%s'\n",
+                        "freya test: error[E1102]: cannot read directory '%s'\n",
                         paths[i]);
                 return 2;
             }
@@ -349,7 +349,7 @@ int freya_test_command(const char *const *paths, size_t path_count,
             path_list_push(&files, xstrdup(paths[i]));
         } else {
             fprintf(stderr,
-                    "freya test: '%s' is not a .frey file or a "
+                    "freya test: error[E1105]: '%s' is not a .frey file or a "
                     "directory\n",
                     paths[i]);
             return 2;
@@ -379,7 +379,7 @@ int freya_test_command(const char *const *paths, size_t path_count,
     free(files.items);
     if (options.list_only) {
         if (totals.selected == 0 && totals.file_errors == 0) {
-            fprintf(stderr, "freya test: no tests %s\n",
+            fprintf(stderr, "freya test: error[E1102]: no tests %s\n",
                     options.filter != NULL
                         ? "matched the filter"
                         : "found");
@@ -397,7 +397,7 @@ int freya_test_command(const char *const *paths, size_t path_count,
     }
     printf("\n");
     if (totals.selected == 0 && totals.file_errors == 0) {
-        fprintf(stderr, "freya test: no tests %s\n",
+        fprintf(stderr, "freya test: error[E1102]: no tests %s\n",
                 options.filter != NULL ? "matched the filter"
                                        : "found");
         return 1;

@@ -195,7 +195,8 @@ static void parse_capture_list(Parser *parser,
             function->capture_mode = FREYA_CAPTURE_AUTO;
         } else {
             freya_parser_error_ex(
-                parser, open->span, "incomplete capture list",
+                parser, open->span,
+                    FREYA_DIAG_PARSE_EXPECTED, "incomplete capture list",
                 "write '[auto capture]' to capture every free "
                 "variable the body uses, or '[capture name]' to "
                 "name them",
@@ -207,6 +208,7 @@ static void parse_capture_list(Parser *parser,
         if (!check(parser, FREYA_TOK_RBRACKET)) {
             freya_parser_error_ex(
                 parser, peek(parser)->span,
+                    FREYA_DIAG_PARSE_INVALID_DECLARATION,
                 "names after '[auto capture]'",
                 "write '[auto capture]' alone, or name every "
                 "capture as in '[capture total, count]'",
@@ -224,7 +226,8 @@ static void parse_capture_list(Parser *parser,
             advance(parser); /* capture */
         } else {
             freya_parser_error_ex(
-                parser, open->span, "missing 'capture'",
+                parser, open->span,
+                    FREYA_DIAG_PARSE_EXPECTED, "missing 'capture'",
                 "write '[capture total]' to name the captured "
                 "bindings, or '[auto capture]' for every free "
                 "variable the body uses",
@@ -238,7 +241,7 @@ static void parse_capture_list(Parser *parser,
             FreyaCaptureDecl decl;
             if (check(parser, FREYA_TOK_MUTABLE)) {
                 freya_parser_error_ex(
-                    parser, peek(parser)->span,
+                    parser, peek(parser)->span, FREYA_DIAG_PARSE_UNEXPECTED,
                     "'mutable' in the capture list",
                     "write '[capture count]'; whether the capture "
                     "shares a cell comes from the binding, so a "
@@ -294,7 +297,7 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
     if (check(parser, FREYA_TOK_LT)) {
         int depth = 0;
         freya_parser_error_ex(
-            parser, peek(parser)->span,
+            parser, peek(parser)->span, FREYA_DIAG_PARSE_INVALID_DECLARATION,
             "generic anonymous function",
             "declare a named generic function and use it as a "
             "value with explicit type arguments, as in "
@@ -341,6 +344,7 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
             if (check(parser, FREYA_TOK_ELLIPSIS) ||
                 check(parser, FREYA_TOK_ASSIGN)) {
                 freya_parser_error_at(parser, peek(parser)->span,
+                    FREYA_DIAG_PARSE_UNEXPECTED,
                          "anonymous function parameters cannot have "
                          "default values or be variadic; function "
                          "values take every argument explicitly");
@@ -372,7 +376,8 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
         FreyaStmt *stmt = freya_parser_new_stmt(parser, FREYA_STMT_RETURN, span);
         if (is_generator) {
             freya_parser_error_ex(
-                parser, span, "generator expression body",
+                parser, span,
+                    FREYA_DIAG_PARSE_UNEXPECTED, "generator expression body",
                 "write 'generator anonymous function (...) -> "
                 "Iterator<T>:' with yield statements and 'end'",
                 "a generator anonymous function must use a block "
@@ -426,7 +431,9 @@ static void error_removed_fn_literal(Parser *parser, FreyaSpan span,
              "'Function(int) -> int' is the type",
              prefix);
     freya_parser_error_ex(
-        parser, span, "removed 'fn' literal spelling", help,
+        parser, span,
+            FREYA_DIAG_PARSE_REMOVED_SPELLING,
+            "removed 'fn' literal spelling", help,
         "the 'fn' anonymous function spelling was removed; "
         "the function type is spelled 'Function(A) -> B'");
 }
@@ -461,7 +468,7 @@ static FreyaExpr *parse_anonymous_function(Parser *parser,
                  "=> x + 1'",
                  prefix);
         freya_parser_error_ex(
-            parser, peek(parser)->span,
+            parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
             "expected 'anonymous function'", help,
             "expected 'anonymous function' after the prefix");
     }
@@ -472,7 +479,8 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
     const FreyaToken *token = peek(parser);
     FreyaExpr *expr;
     if (parser->depth > FREYA_MAX_EXPR_DEPTH) {
-        freya_parser_error_at(parser, token->span, "expression is nested too deeply");
+        freya_parser_error_at(parser, token->span,
+            FREYA_DIAG_PARSE_TOO_DEEP, "expression is nested too deeply");
         if (!check(parser, FREYA_TOK_EOF) &&
             !check(parser, FREYA_TOK_NEWLINE)) {
             advance(parser); /* guarantee recovery makes progress */
@@ -486,7 +494,8 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
     if (!parser->concise && token->kind == FREYA_TOK_BACKSLASH) {
         advance(parser);
         freya_parser_error_ex(
-            parser, token->span, "concise lambda in explicit file",
+            parser, token->span,
+                FREYA_DIAG_PARSE_UNEXPECTED, "concise lambda in explicit file",
             "write 'anonymous function [capture name] "
             "(x: int) -> int => x + 1' with explicit types and "
             "captures, or enable concise mode for this file "
@@ -519,7 +528,7 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
         advance(parser);
         if (is_mutable && !match(parser, FREYA_TOK_VAR)) {
             freya_parser_error_ex(
-                parser, peek(parser)->span,
+                parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
                 "expected 'var' after 'mutable'",
                 "write 'mutable var name = value in body'",
                 "expected 'var' after 'mutable', found a "
@@ -539,7 +548,7 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
         advance(parser); /* new */
         if (!check(parser, FREYA_TOK_IDENT)) {
             freya_parser_error_ex(
-                parser, peek(parser)->span,
+                parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
                 "expected a type name after 'new'",
                 "write 'new Point(10, 20)'",
                 "expected a type name after 'new', found an "
@@ -572,7 +581,7 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
             freya_parser_parse_call_args(parser, expr);
         } else {
             freya_parser_error_ex(
-                parser, peek(parser)->span,
+                parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
                 "expected '(' after the constructor type",
                 "write 'new Point(10, 20)' with the constructor "
                 "arguments in parentheses",
@@ -694,12 +703,14 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
                             advance(parser)->int_value);
                     } else {
                         freya_parser_error_at(parser, peek(parser)->span,
+                            FREYA_DIAG_PARSE_FORMAT_SPEC,
                                  "format precision must be an integer");
                     }
                 }
                 if (spec->format_width < 0 &&
                     spec->format_precision < 0) {
                     freya_parser_error_at(parser, peek(parser)->span,
+                        FREYA_DIAG_PARSE_FORMAT_SPEC,
                              "format spec must be :width, "
                              ":width.precision, or :.precision");
                 }
@@ -879,7 +890,9 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
     default:
         if (freya_parser_report_error(parser)) {
             freya_diag_add_ex(parser->arena, parser->diags,
-                              token->span, "expected an expression",
+                              token->span,
+                                  FREYA_DIAG_PARSE_EXPECTED,
+                                  "expected an expression",
                               NULL,
                               "expected an expression, found %s",
                               freya_token_kind_name(token->kind));

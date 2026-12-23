@@ -668,10 +668,12 @@ void collectDiagnostics(ParsedAst &out, const FreyaDiagList &diags,
         Diagnostic entry;
         entry.range = rangeOf(diag->span);
         entry.message = textOf(diag->message);
-        entry.code = textOf(diag->code);
+        entry.code = textOf(diag->code_name);
         entry.label = textOf(diag->label);
         entry.help = textOf(diag->help);
         entry.severity = diag->is_warning ? 2 : 1;
+        entry.expected = textOf(diag->expected);
+        entry.found = textOf(diag->found);
         std::string key = std::to_string(entry.range.offset) + ":" +
                           entry.message;
         if (seen.insert(key).second) {

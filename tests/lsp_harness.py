@@ -452,7 +452,7 @@ def run_suite(argv, root):
     severities = sorted(d["severity"] for d in diagnostics)
     assert severities == [2, 2], diagnostics
     codes = sorted(d.get("code", "") for d in diagnostics)
-    assert codes == ["W0001", "W0002"], diagnostics
+    assert codes == ["W2002", "W2003"], diagnostics
     hover = client.request("textDocument/hover", {
         "textDocument": {"uri": annot_uri},
         "position": at(annot, "function stale", 0, 10)})["result"]
@@ -622,7 +622,7 @@ def run_suite(argv, root):
         handle.write(orphan)
     diagnostics = client.open(orphan_uri, orphan)
     assert len(diagnostics) == 1, diagnostics
-    assert diagnostics[0]["code"] == "unlinked-file", diagnostics
+    assert diagnostics[0]["code"] == "E1901", diagnostics
     assert "module tree" in diagnostics[0]["message"], diagnostics
     hover = client.request("textDocument/hover", {
         "textDocument": {"uri": orphan_uri},
@@ -661,7 +661,7 @@ def run_suite(argv, root):
     assert client.diagnostics(main_uri) == []
     diagnostics = client.diagnostics(orphan_uri)
     assert len(diagnostics) == 1, diagnostics
-    assert diagnostics[0]["code"] == "unlinked-file", diagnostics
+    assert diagnostics[0]["code"] == "E1901", diagnostics
     client.notify("textDocument/didClose",
                   {"textDocument": {"uri": orphan_uri}})
     assert client.diagnostics(orphan_uri) == []
@@ -696,7 +696,7 @@ def run_suite(argv, root):
         os.path.join(project, "src", "orphan.frey"))
     diagnostics = client.open(project_orphan_uri, orphan)
     assert len(diagnostics) == 1, diagnostics
-    assert diagnostics[0]["code"] == "unlinked-file", diagnostics
+    assert diagnostics[0]["code"] == "E1901", diagnostics
     project_lib_uri = uri_of(
         os.path.join(project, "src", "lib.frey"))
     assert client.open(project_lib_uri, project_lib) == []

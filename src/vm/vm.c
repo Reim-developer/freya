@@ -54,56 +54,31 @@ void freya_vm_ensure_stack(FreyaVm *vm, size_t extra) {
     }
 }
 
-static const char *runtime_help_for(const char *message) {
-    if (strstr(message, "division by zero") != NULL ||
-        strstr(message, "modulo by zero") != NULL) {
-        return "check the divisor before dividing, or use a "
-               "wrapping or checked operation";
-    }
-    if (strstr(message, "overflow") != NULL) {
-        return "use a wrapping method such as wrapping_add when "
-               "overflow is intended";
-    }
-    if (strstr(message, "out of bounds") != NULL ||
-        strstr(message, "out of range") != NULL) {
-        return "check the index against the length before "
-               "accessing";
-    }
-    if (strstr(message, "assertion failed") != NULL ||
-        strstr(message, "assert") != NULL) {
-        return "the asserted condition was false at this point";
-    }
-    if (strstr(message, "FFI:") != NULL) {
-        return "check the value against the foreign function "
-               "signature before the call";
-    }
-    if (strstr(message, "stack overflow") != NULL ||
-        strstr(message, "nested calls") != NULL) {
-        return "reduce the recursion depth or rewrite the "
-               "recursion as a loop";
-    }
-    return "the operation could not be completed at runtime";
-}
-
-void freya_vm_runtime_error(FreyaVm *vm, FreyaSpan span, const char *message) {
+/* The caller names the runtime diagnostic code; the code
+   table supplies the caret label and help line. Nothing here
+   guesses a class from the message text. */
+void freya_vm_runtime_error(FreyaVm *vm, FreyaSpan span,
+                            FreyaDiagCode code, const char *message) {
     if (!vm->failed) {
         if (vm->frame_count > 0) {
             vm->diags->current_file =
                 vm->frames[vm->frame_count - 1].function->file;
         }
-        freya_diag_add_ex(vm->arena, vm->diags, span, "runtime error",
-                          runtime_help_for(message), "%s", message);
+        freya_diag_add(vm->arena, vm->diags, span, code, "%s",
+                       message);
         vm->diags->current_file = NULL;
     }
     vm->failed = 1;
 }
 
-void freya_vm_runtime_error_at(FreyaVm *vm, const FreyaCompiledFunction *function,
-                             FreyaSpan span, const char *message) {
+void freya_vm_runtime_error_at(FreyaVm *vm,
+                               const FreyaCompiledFunction *function,
+                               FreyaSpan span, FreyaDiagCode code,
+                               const char *message) {
     if (!vm->failed) {
         vm->diags->current_file = function->file;
-        freya_diag_add_ex(vm->arena, vm->diags, span, "runtime error",
-                          runtime_help_for(message), "%s", message);
+        freya_diag_add(vm->arena, vm->diags, span, code, "%s",
+                       message);
         vm->diags->current_file = NULL;
     }
     vm->failed = 1;
@@ -550,7 +525,7 @@ int freya_vm_enter_function(FreyaVm *vm, size_t index, size_t argc,
     FreyaVmFrame *next;
     size_t i;
     if (vm->call_depth >= FREYA_MAX_CALL_DEPTH) {
-        freya_vm_runtime_error(vm, span,
+        freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_RECURSION,
                                "recursion limit exceeded (256 nested calls)");
         return 0;
     }
@@ -691,7 +666,7 @@ int freya_vm_has_capability(FreyaVm *vm, unsigned capability, FreyaSpan span,
         snprintf(message, sizeof message,
                  "%s is disabled by the embedding capability sandbox",
                  what);
-        freya_vm_runtime_error(vm, span, message);
+        freya_vm_runtime_error(vm, span, FREYA_DIAG_BUILD_SANDBOX, message);
     }
     return 0;
 }
@@ -740,7 +715,7 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
         if (vm->budget_remaining != (size_t)-1) {
             if (vm->budget_remaining == 0) {
                 freya_vm_runtime_error(
-                    vm, span,
+                    vm, span, FREYA_DIAG_RUNTIME_RESOURCE,
                     "instruction budget exceeded (embedding sandbox)");
                 return;
             }
@@ -1188,12 +1163,12 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
             FreyaValue future = freya_vm_pop(vm);
             if (vm->frame_count != 1 || !frame->function->is_async) {
                 freya_value_release(future);
-                freya_vm_runtime_error(vm, span,
+                freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_CONCURRENCY,
                                        "await outside an async function");
             } else if (future.kind != FREYA_TYPE_FUTURE &&
                        future.kind != FREYA_TYPE_TASK) {
                 freya_value_release(future);
-                freya_vm_runtime_error(vm, span,
+                freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_CONCURRENCY,
                                        "await of a non-future value");
             } else {
                 int64_t state = future.array->items[0].int_value;
@@ -1219,7 +1194,8 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
                                  "awaited task was cancelled");
                     }
                     freya_value_release(future);
-                    freya_vm_runtime_error(vm, span, message);
+                    freya_vm_runtime_error(vm, span,
+                        FREYA_DIAG_RUNTIME_CONCURRENCY, message);
                     freya_vm_push(vm, freya_value_void());
                 } else {
                     /* Suspend: the poll wrapper records the wait
@@ -1238,7 +1214,7 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
                    statement boundary. Anything else is corrupt
                    bytecode, never a user program. */
                 freya_value_release(freya_vm_pop(vm));
-                freya_vm_runtime_error(vm, span,
+                freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_CONCURRENCY,
                                        "yield outside a generator");
             } else {
                 vm->yield_value = freya_vm_pop(vm);
@@ -1260,7 +1236,8 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
             break;
         case FREYA_OPCODE_COUNT:
         default:
-            freya_vm_runtime_error(vm, span, "invalid bytecode instruction");
+            freya_vm_runtime_error(vm, span,
+                FREYA_DIAG_RUNTIME_INVALID, "invalid bytecode instruction");
             break;
         }
         /* Generator-drop finalizers run between instructions:

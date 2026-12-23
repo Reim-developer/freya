@@ -172,25 +172,41 @@ const char *freya_checker_suggest_type(FreyaChecker *checker,
     return best;
 }
 
-void freya_checker_diag(FreyaChecker *checker, FreyaSpan span, const char *format, ...) {
-    char buffer[512];
+void freya_checker_diag(FreyaChecker *checker, FreyaSpan span,
+                        FreyaDiagCode code, const char *format, ...) {
+    char buffer[1024];
     va_list args;
     va_start(args, format);
     vsnprintf(buffer, sizeof buffer, format, args);
     va_end(args);
-    freya_diag_add(checker->arena, checker->diags, span, "%s", buffer);
+    freya_diag_add(checker->arena, checker->diags, span, code, "%s",
+                   buffer);
 }
 
 void freya_checker_diag_ex(FreyaChecker *checker, FreyaSpan span,
-                           const char *label, const char *help,
-                           const char *format, ...) {
-    char buffer[512];
+                           FreyaDiagCode code, const char *label,
+                           const char *help, const char *format, ...) {
+    char buffer[1024];
     va_list args;
     va_start(args, format);
     vsnprintf(buffer, sizeof buffer, format, args);
     va_end(args);
-    freya_diag_add_ex(checker->arena, checker->diags, span, label,
-                      help, "%s", buffer);
+    freya_diag_add_ex(checker->arena, checker->diags, span, code,
+                      label, help, "%s", buffer);
+}
+
+void freya_checker_diag_expected(FreyaChecker *checker, FreyaSpan span,
+                                 FreyaDiagCode code,
+                                 const char *expected,
+                                 const char *found,
+                                 const char *format, ...) {
+    char buffer[1024];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(buffer, sizeof buffer, format, args);
+    va_end(args);
+    freya_diag_add_expected(checker->arena, checker->diags, span, code,
+                            expected, found, NULL, NULL, "%s", buffer);
 }
 
 void freya_checker_diag_immutable(FreyaChecker *checker,
@@ -207,6 +223,7 @@ void freya_checker_diag_immutable(FreyaChecker *checker,
              "as in 'mutable var %s: type = value'",
              name, name);
     freya_diag_add_ex(checker->arena, checker->diags, span,
+                      FREYA_DIAG_MUTABILITY_IMMUTABLE,
                       "immutable binding", help, "%s", buffer);
 }
 
@@ -226,14 +243,23 @@ void freya_checker_diag_missing_annotation(
              "outside concise mode",
              example_prefix, type_name, example_suffix);
     if (found != NULL && found->kind != FREYA_TYPE_ERROR) {
-        freya_checker_diag_ex(
-            checker, span, "missing type annotation", help,
+        char found_text[192];
+        snprintf(found_text, sizeof found_text,
+                 "an unannotated value of type %s", type_name);
+        freya_diag_add_expected(
+            checker->arena, checker->diags, span,
+            FREYA_DIAG_TYPE_MISSING_ANNOTATION,
+            "an explicit type annotation", found_text,
+            "missing type annotation", help,
             "missing type annotation for %s: expected an explicit "
             "type annotation, found an unannotated value of type %s",
             what, type_name);
     } else {
-        freya_checker_diag_ex(
-            checker, span, "missing type annotation", help,
+        freya_diag_add_expected(
+            checker->arena, checker->diags, span,
+            FREYA_DIAG_TYPE_MISSING_ANNOTATION,
+            "an explicit type annotation", "none",
+            "missing type annotation", help,
             "missing type annotation for %s: expected an explicit "
             "type annotation, found none",
             what);
@@ -250,12 +276,14 @@ static void diag_unknown_type(FreyaChecker *checker, FreyaSpan span,
     if (suggestion != NULL) {
         snprintf(help, sizeof help, "did you mean '%s'?",
                  suggestion);
-        freya_checker_diag_ex(checker, span, "unknown type", help,
+        freya_checker_diag_ex(checker, span,
+            FREYA_DIAG_NAME_UNKNOWN_TYPE, "unknown type", help,
                               "unknown type '%s'; did you mean "
                               "'%s'?",
                               name, suggestion);
     } else {
-        freya_checker_diag_ex(checker, span, "unknown type", NULL,
+        freya_checker_diag_ex(checker, span,
+            FREYA_DIAG_NAME_UNKNOWN_TYPE, "unknown type", NULL,
                               "unknown type '%s'", name);
     }
 }
@@ -334,7 +362,7 @@ void freya_checker_diag_private_member(FreyaChecker *checker,
         short_decl = dot + 1;
     }
     freya_checker_diag_ex(
-        checker, span, "private member",
+        checker, span, FREYA_DIAG_PRIVACY_PRIVATE, "private member",
         "declare the member 'pub' or access it from inside the "
         "class body",
         "%s '%s' of class '%s' is private; declare it pub or "
@@ -452,6 +480,9 @@ FreyaType *freya_checker_substitute_type(FreyaChecker *checker, const FreyaType 
 void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int allow_void,
                           const char *context) {
     size_t i;
+    if (type == NULL) {
+        return;
+    }
     if ((type->kind == FREYA_TYPE_STRUCT ||
          type->kind == FREYA_TYPE_ENUM ||
          type->kind == FREYA_TYPE_DYN ||
@@ -462,13 +493,16 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
            built by a macro or a declaration probe lands here. */
         freya_checker_diag(
             checker, type->span,
+            FREYA_DIAG_PARSE_INVALID_DECLARATION,
             "'Function' is reserved for the function type "
             "Function(A) -> B and cannot name another type");
         type->kind = FREYA_TYPE_ERROR;
         return;
     }
     if (type->kind == FREYA_TYPE_VOID && !allow_void) {
-        freya_checker_diag(checker, type->span, "void is not a valid type for %s", context);
+        freya_checker_diag(checker, type->span,
+            FREYA_DIAG_TYPE_MISMATCH,
+            "void is not a valid type for %s", context);
         return;
     }
     if (type->kind == FREYA_TYPE_FUNCTION) {
@@ -505,7 +539,7 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
             type->elem->kind != FREYA_TYPE_ERROR) {
             char name_buffer[160];
             freya_checker_diag(
-                checker, type->span,
+                checker, type->span, FREYA_DIAG_TYPE_ARGUMENT_COUNT,
                 "Callback requires a function type argument, "
                 "found %s",
                 freya_type_name(type->elem, name_buffer,
@@ -514,7 +548,7 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
                    !freya_checker_extern_type_ok(type->elem, 0)) {
             char name_buffer[160];
             freya_checker_diag(
-                checker, type->span,
+                checker, type->span, FREYA_DIAG_FFI_SIGNATURE,
                 "Callback signature %s has no C ABI mapping; "
                 "parameters and result must be int, i32, u32, "
                 "u64, float, f32, bool, char, string, ptr, or "
@@ -533,7 +567,8 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
         size_t expected = type->kind == FREYA_TYPE_MAP ? 2 : 1;
         if (type->type_args.count != expected) {
             freya_checker_diag(
-                checker, type->span, "%s requires %zu type "
+                checker, type->span,
+                    FREYA_DIAG_ARG_COUNT, "%s requires %zu type "
                 "argument(s), found %zu",
                 type->kind == FREYA_TYPE_MAP ? "Map" : "Set", expected,
                 type->type_args.count);
@@ -552,7 +587,7 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
                 !freya_checker_type_is_hashable(checker, key)) {
                 char name_buffer[160];
                 freya_checker_diag(
-                    checker, key->span,
+                    checker, key->span, FREYA_DIAG_TYPE_BOUND,
                     "type %s is not hashable and cannot be a %s; "
                     "hashable types are int, i32, u32, u64, bool, "
                     "char, string, range, tuples of hashable types, "
@@ -568,7 +603,7 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
     }
     if (type->kind == FREYA_TYPE_TUPLE) {
         if (type->params.count == 0) {
-            freya_checker_diag(checker, type->span,
+            freya_checker_diag(checker, type->span, FREYA_DIAG_TYPE_MISMATCH,
                                "tuple type must have at least one element");
         }
         for (i = 0; i < type->params.count; i++) {
@@ -592,6 +627,7 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
                     if (strcmp(*(const char **)freya_vec_get(
                                    &checker->alias_stack, s), alias->name) == 0) {
                         freya_checker_diag(checker, type->span,
+                            FREYA_DIAG_TYPE_RECURSIVE,
                             "type alias '%s' is recursive", alias->name);
                         type->kind = FREYA_TYPE_ERROR;
                         return;
@@ -625,7 +661,8 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
     if (type->kind == FREYA_TYPE_ENUM) {
         const FreyaEnumDecl *decl;
         if (type->module_alias != NULL) {
-            freya_checker_diag(checker, type->span, "unknown module '%s'",
+            freya_checker_diag(checker, type->span,
+                FREYA_DIAG_MODULE_NOT_FOUND, "unknown module '%s'",
                  type->module_alias);
             return;
         }
@@ -639,12 +676,14 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
             return;
         }
         if (decl->type_params.count == 0 && type->type_args.count > 0) {
-            freya_checker_diag(checker, type->span, "enum '%s' is not generic",
+            freya_checker_diag(checker, type->span,
+                FREYA_DIAG_TYPE_ARGUMENT_COUNT, "enum '%s' is not generic",
                  decl->name);
         }
         if (decl->type_params.count > 0 &&
             type->type_args.count != decl->type_params.count) {
             freya_checker_diag(checker, type->span,
+                FREYA_DIAG_TYPE_ARGUMENT_COUNT,
                  "generic enum '%s' requires %zu explicit type "
                  "argument(s), found %zu",
                  decl->name, decl->type_params.count,
@@ -668,7 +707,8 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
     if (type->kind == FREYA_TYPE_STRUCT) {
         const FreyaStructDecl *decl;
         if (type->module_alias != NULL) {
-            freya_checker_diag(checker, type->span, "unknown module '%s'",
+            freya_checker_diag(checker, type->span,
+                FREYA_DIAG_MODULE_NOT_FOUND, "unknown module '%s'",
                  type->module_alias);
             return;
         }
@@ -684,7 +724,8 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
               strcmp(type->struct_name, "bool") == 0 ||
               strcmp(type->struct_name, "string") == 0 ||
               strcmp(type->struct_name, "char") == 0))) {
-            freya_checker_diag(checker, type->span, "'%s' is not a generic type",
+            freya_checker_diag(checker, type->span,
+                FREYA_DIAG_TYPE_ARGUMENT_COUNT, "'%s' is not a generic type",
                  type->struct_name);
             return;
         }
@@ -693,7 +734,7 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
             if (freya_checker_find_trait(checker, type->struct_name) !=
                 NULL) {
                 freya_checker_diag(
-                    checker, type->span,
+                    checker, type->span, FREYA_DIAG_TYPE_BOUND,
                     "'%s' is a trait, not a type; use it as a bound, "
                     "as in <T: %s>, as a trait object, as in dyn %s, "
                     "or a concrete implementing type",
@@ -709,12 +750,14 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
             return;
         }
         if (decl->type_params.count == 0 && type->type_args.count > 0) {
-            freya_checker_diag(checker, type->span, "struct '%s' is not generic",
+            freya_checker_diag(checker, type->span,
+                FREYA_DIAG_TYPE_ARGUMENT_COUNT, "struct '%s' is not generic",
                  decl->name);
         }
         if (decl->type_params.count > 0 &&
             type->type_args.count != decl->type_params.count) {
             freya_checker_diag(checker, type->span,
+                FREYA_DIAG_TYPE_ARGUMENT_COUNT,
                  "generic struct '%s' requires %zu explicit type "
                  "argument(s), found %zu",
                  decl->name, decl->type_params.count,
@@ -741,12 +784,14 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
     if (type->kind == FREYA_TYPE_STRUCT && type->struct_name != NULL &&
         strcmp(type->struct_name, "Iterator") == 0) {
         freya_checker_diag(checker, type->span,
-            "Iterator requires one element type: Iterator<T>");
+                           FREYA_DIAG_TYPE_ARGUMENT_COUNT,
+                           "Iterator requires one element type: "
+                           "Iterator<T>");
     }
     if (type->kind == FREYA_TYPE_STRUCT && type->struct_name != NULL &&
         (strcmp(type->struct_name, "Map") == 0 ||
          strcmp(type->struct_name, "Set") == 0)) {
-        freya_checker_diag(checker, type->span,
+        freya_checker_diag(checker, type->span, FREYA_DIAG_TYPE_ARGUMENT_COUNT,
             "%s requires explicit type arguments: %s",
             type->struct_name,
             strcmp(type->struct_name, "Map") == 0 ? "Map<K, V>"
@@ -774,8 +819,12 @@ static void expect_type(FreyaChecker *checker, FreyaSpan span,
                lifetime and C receives its slot trampoline. */
             return;
         }
-        freya_checker_diag(
-            checker, span,
+        freya_checker_diag_expected(
+            checker, span, FREYA_DIAG_FFI_SIGNATURE,
+            freya_type_name(expected, expected_name,
+                            sizeof expected_name),
+            freya_type_name(actual, actual_name,
+                            sizeof actual_name),
             "%s: expected %s, found %s; a Callback handle is "
             "not a Freya function value and can only fill an "
             "extern callback parameter directly",
@@ -787,9 +836,14 @@ static void expect_type(FreyaChecker *checker, FreyaSpan span,
         return;
     }
     if (!freya_type_equal(expected, actual)) {
-        freya_checker_diag(checker, span, "%s: expected %s, found %s", context,
-             freya_type_name(expected, expected_name, sizeof expected_name),
-             freya_type_name(actual, actual_name, sizeof actual_name));
+        freya_checker_diag_expected(
+            checker, span, FREYA_DIAG_TYPE_MISMATCH,
+            freya_type_name(expected, expected_name,
+                            sizeof expected_name),
+            freya_type_name(actual, actual_name,
+                            sizeof actual_name),
+            "%s: expected %s, found %s", context, expected_name,
+            actual_name);
     }
 }
 
@@ -841,7 +895,7 @@ static void diag_undeclared_capture(FreyaChecker *checker,
                  : "; a 'var' capture copies the value at "
                    "creation");
     freya_checker_diag_ex(
-        checker, enclosing ? lambda->span : span,
+        checker, enclosing ? lambda->span : span, FREYA_DIAG_CAPTURE_UNDECLARED,
         "capture not declared", help,
         "%s captures '%s' without declaring it in the "
         "capture list",
@@ -910,7 +964,9 @@ void freya_checker_declare_symbol_flag(FreyaChecker *checker, const char *name,
             (const FreyaCheckerSymbol *)freya_vec_get(&checker->symbols, i);
         if (existing->depth == checker->scope_depth &&
             strcmp(existing->name, name) == 0) {
-            freya_checker_diag(checker, span, "'%s' is already declared in this scope",
+            freya_checker_diag(checker, span,
+                FREYA_DIAG_NAME_DUPLICATE,
+                "'%s' is already declared in this scope",
                  name);
             return;
         }

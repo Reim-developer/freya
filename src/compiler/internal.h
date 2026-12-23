@@ -82,6 +82,7 @@ typedef struct {
 
 /* Emission, locals, and lookup (compiler.c). */
 void freya_compiler_error(Compiler *compiler, FreyaSpan span,
+                          FreyaDiagCode code,
                           const char *message);
 void freya_compiler_emit_byte(Compiler *compiler, uint8_t byte,
                               FreyaSpan span);

@@ -87,7 +87,7 @@ static void *ffi_open_library(FreyaVm *vm, const char *name,
         char message[256];
         snprintf(message, sizeof message,
                  "FFI: cannot load library '%s'", name);
-        freya_vm_runtime_error(vm, span, message);
+        freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_HOST, message);
         return NULL;
     }
     if (vm->ffi_count == vm->ffi_capacity) {
@@ -170,7 +170,7 @@ static void *ffi_lookup(FreyaVm *vm, void *handle, const char *library,
         snprintf(message, sizeof message,
                  "FFI: library '%s' has no symbol '%s'", library,
                  symbol);
-        freya_vm_runtime_error(vm, span, message);
+        freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_HOST, message);
     }
     return address;
 }
@@ -1095,7 +1095,7 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
             if (memchr(args[i].string->data, '\0',
                        args[i].string->length) != NULL) {
                 freya_vm_runtime_error(
-                    vm, span,
+                    vm, span, FREYA_DIAG_RUNTIME_HOST,
                     "FFI: string argument contains a NUL byte and "
                     "cannot cross as a C string");
                 failed = 1;
@@ -1118,7 +1118,7 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
                 if (slot_index >= FREYA_FFI_CALLBACK_SLOTS ||
                     !callback_slots[slot_index].in_use) {
                     freya_vm_runtime_error(
-                        vm, span,
+                        vm, span, FREYA_DIAG_RUNTIME_HOST,
                         "FFI: callback handle was released");
                     failed = 1;
                     break;
@@ -1141,7 +1141,7 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
                         param->type->return_type->kind, span, 0,
                         &slot_index)) {
                 freya_vm_runtime_error(
-                    vm, span,
+                    vm, span, FREYA_DIAG_RUNTIME_HOST,
                     "FFI: too many nested callbacks in flight");
                     failed = 1;
                     break;
@@ -1160,7 +1160,8 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
             size_t k;
             if (struct_decl == NULL) {
                 freya_vm_runtime_error(
-                    vm, span, "FFI: unknown repr(c) struct");
+                    vm, span,
+                        FREYA_DIAG_RUNTIME_HOST, "FFI: unknown repr(c) struct");
                 failed = 1;
                 break;
             }
@@ -1183,7 +1184,7 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
             continue;
         }
         default:
-            freya_vm_runtime_error(vm, span,
+            freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_HOST,
                                    "FFI: unsupported parameter type");
             failed = 1;
             break;
@@ -1231,7 +1232,7 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
                       (int)fixed_slots,
                       decl->is_extern_variadic, return_class, slots,
                       result_slots)) {
-        freya_vm_runtime_error(vm, span,
+        freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_HOST,
                                "FFI: unsupported signature pattern");
         failed = 1;
     }
@@ -1241,7 +1242,7 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
         if (!failed && slot->has_error) {
             char message[512];
             snprintf(message, sizeof message, "%s", slot->error);
-            freya_vm_runtime_error(vm, span, message);
+            freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_HOST, message);
             failed = 1;
         }
     }
@@ -1291,7 +1292,9 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
         const char *text = (const char *)(uintptr_t)result_slots[0].i;
         if (text == NULL) {
             freya_vm_runtime_error(
-                vm, span, "FFI: C function returned a null string");
+                vm, span,
+                    FREYA_DIAG_RUNTIME_HOST,
+                    "FFI: C function returned a null string");
             freya_vm_push(vm, freya_value_void());
         } else {
             freya_vm_push(vm,
@@ -1352,7 +1355,7 @@ void freya_vm_call_host(FreyaVm *vm, size_t index, size_t argc,
     error[0] = '\0';
     if (decl->host_index >= vm->options.host_function_count ||
         vm->options.host_functions[decl->host_index].callback == NULL) {
-        freya_vm_runtime_error(vm, span,
+        freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_HOST,
                                "host function is not registered");
         failed = 1;
     } else {
@@ -1372,7 +1375,7 @@ void freya_vm_call_host(FreyaVm *vm, size_t index, size_t argc,
     if (failed) {
         freya_value_release(result);
         freya_vm_runtime_error(
-            vm, span,
+            vm, span, FREYA_DIAG_RUNTIME_HOST,
             error[0] != '\0' ? error : "host function failed");
         freya_vm_push(vm, freya_value_void());
         return;
@@ -1409,7 +1412,7 @@ FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
             return freya_value_void();
         }
         if (descriptor == NULL || descriptor->arg_count > 6) {
-            freya_vm_runtime_error(vm, span,
+            freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_HOST,
                                    "FFI: callback type missing");
             return freya_value_void();
         }
@@ -1421,7 +1424,9 @@ FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
                 descriptor->return_type->kind, span, 1,
                 &slot_index)) {
             freya_vm_runtime_error(
-                vm, span, "FFI: too many callbacks in flight");
+                vm, span,
+                    FREYA_DIAG_RUNTIME_HOST,
+                    "FFI: too many callbacks in flight");
             return freya_value_void();
         }
         handle = freya_value_heap(FREYA_TYPE_CALLBACK, 1);
@@ -1443,14 +1448,14 @@ FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
         void *memory;
         if (size <= 0 || size > (int64_t)256 * 1024 * 1024) {
             freya_vm_runtime_error(
-                vm, span,
+                vm, span, FREYA_DIAG_RUNTIME_HOST,
                 "ffi::alloc size must be between 1 and "
                 "268435456 bytes");
             return freya_value_void();
         }
         memory = malloc((size_t)size);
         if (memory == NULL) {
-            freya_vm_runtime_error(vm, span,
+            freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_HOST,
                                    "ffi::alloc out of memory");
             return freya_value_void();
         }
@@ -1463,7 +1468,7 @@ FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
     case FREYA_STD_FFI_PTR_ADD: {
         char *base = (char *)freya_value_as_ptr(args[0]);
         if (base == NULL) {
-            freya_vm_runtime_error(vm, span,
+            freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_HOST,
                                    "ffi::ptr_add on a null pointer");
             return freya_value_void();
         }
@@ -1472,7 +1477,7 @@ FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
     case FREYA_STD_FFI_READ_INT: {
         int64_t value;
         if (freya_value_as_ptr(args[0]) == NULL) {
-            freya_vm_runtime_error(vm, span,
+            freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_HOST,
                                    "ffi::read_int on a null pointer");
             return freya_value_void();
         }
@@ -1483,7 +1488,9 @@ FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
         int64_t value = args[1].int_value;
         if (freya_value_as_ptr(args[0]) == NULL) {
             freya_vm_runtime_error(
-                vm, span, "ffi::write_int on a null pointer");
+                vm, span,
+                    FREYA_DIAG_RUNTIME_HOST,
+                    "ffi::write_int on a null pointer");
             return freya_value_void();
         }
         memcpy(freya_value_as_ptr(args[0]), &value, sizeof value);
@@ -1493,7 +1500,9 @@ FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
         double value;
         if (freya_value_as_ptr(args[0]) == NULL) {
             freya_vm_runtime_error(
-                vm, span, "ffi::read_float on a null pointer");
+                vm, span,
+                    FREYA_DIAG_RUNTIME_HOST,
+                    "ffi::read_float on a null pointer");
             return freya_value_void();
         }
         memcpy(&value, freya_value_as_ptr(args[0]), sizeof value);
@@ -1503,7 +1512,9 @@ FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
         double value = args[1].float_value;
         if (freya_value_as_ptr(args[0]) == NULL) {
             freya_vm_runtime_error(
-                vm, span, "ffi::write_float on a null pointer");
+                vm, span,
+                    FREYA_DIAG_RUNTIME_HOST,
+                    "ffi::write_float on a null pointer");
             return freya_value_void();
         }
         memcpy(freya_value_as_ptr(args[0]), &value, sizeof value);
@@ -1513,7 +1524,9 @@ FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
         unsigned char value;
         if (freya_value_as_ptr(args[0]) == NULL) {
             freya_vm_runtime_error(
-                vm, span, "ffi::read_byte on a null pointer");
+                vm, span,
+                    FREYA_DIAG_RUNTIME_HOST,
+                    "ffi::read_byte on a null pointer");
             return freya_value_void();
         }
         memcpy(&value, freya_value_as_ptr(args[0]), sizeof value);
@@ -1523,14 +1536,17 @@ FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
         unsigned char value = (unsigned char)args[1].int_value;
         if (freya_value_as_ptr(args[0]) == NULL) {
             freya_vm_runtime_error(
-                vm, span, "ffi::write_byte on a null pointer");
+                vm, span,
+                    FREYA_DIAG_RUNTIME_HOST,
+                    "ffi::write_byte on a null pointer");
             return freya_value_void();
         }
         memcpy(freya_value_as_ptr(args[0]), &value, sizeof value);
         return freya_value_void();
     }
     default:
-        freya_vm_runtime_error(vm, span, "unknown FFI primitive");
+        freya_vm_runtime_error(vm, span,
+            FREYA_DIAG_RUNTIME_HOST, "unknown FFI primitive");
         return freya_value_void();
     }
 }

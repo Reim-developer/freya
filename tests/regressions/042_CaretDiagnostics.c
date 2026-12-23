@@ -15,7 +15,7 @@ void test_regression_042_caret_diagnostics(void) {
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
-        "test.frey:3:8: error[E0001]: unknown variable "
+        "test.frey:3:8: error[E0301]: unknown variable "
         "'cuont'; did you mean 'count'?"));
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "3 |     print(cuont)"));

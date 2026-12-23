@@ -124,7 +124,7 @@ static void log_message(const FreyaBatchItem *item,
     freya_build_make_parent_directories(item->log_path);
     log = fopen(item->log_path, "ab");
     if (log == NULL) return;
-    fprintf(log, "freya build: hermetic action %s %s %s\n",
+    fprintf(log, "freya build: error[E1101]: hermetic action %s %s %s\n",
             item->id, message, detail == NULL ? "" : detail);
     fclose(log);
 }

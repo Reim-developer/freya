@@ -168,11 +168,11 @@ void test_regression_093_anonymous_function_captures(void) {
         "(x: int) -> int => x + total\n"
         "\tprint $ f 2\n"
         "end\n",
-        "error[E0012]: the anonymous function captures "
+        "error[E1401]: the anonymous function captures "
         "'total' without declaring it in the capture list");
 
     /* Undeclared, unused, duplicate, unknown, global, self,
-       and parameter-conflicting captures are E0012 with the
+       and parameter-conflicting captures are E1402 with the
        exact list to write. */
     expect_error(
         "function main() -> void:\n"
@@ -181,7 +181,7 @@ void test_regression_093_anonymous_function_captures(void) {
         "(x: int) -> int => x + total\n"
         "\tprint(f(2))\n"
         "end\n",
-        "error[E0012]: the anonymous function captures "
+        "error[E1401]: the anonymous function captures "
         "'total' without declaring it in the capture list");
     expect_error(
         "function main() -> void:\n"
@@ -190,7 +190,7 @@ void test_regression_093_anonymous_function_captures(void) {
         "[capture total] (x: int) -> int => x + 1\n"
         "\tprint(f(2))\n"
         "end\n",
-        "error[E0012]: capture 'total' is never used in "
+        "error[E1402]: capture 'total' is never used in "
         "the body");
     expect_error(
         "function main() -> void:\n"
@@ -199,7 +199,7 @@ void test_regression_093_anonymous_function_captures(void) {
         "[capture total, total] (x: int) -> int => x + total\n"
         "\tprint(f(2))\n"
         "end\n",
-        "error[E0012]: capture 'total' is declared twice");
+        "error[E1402]: capture 'total' is declared twice");
     expect_error(
         "function main() -> void:\n"
         "\tvar total: int = 40\n"
@@ -217,7 +217,7 @@ void test_regression_093_anonymous_function_captures(void) {
         "[capture helper] () -> int => helper()\n"
         "\tprint(f())\n"
         "end\n",
-        "error[E0012]: capture 'helper' does not name a "
+        "error[E1402]: capture 'helper' does not name a "
         "local binding");
     expect_error(
         "function main() -> void:\n"
@@ -225,7 +225,7 @@ void test_regression_093_anonymous_function_captures(void) {
         "[capture self] () -> int => 1\n"
         "\tprint(f())\n"
         "end\n",
-        "error[E0012]: capture 'self' has no binding here");
+        "error[E1402]: capture 'self' has no binding here");
     expect_error(
         "function main() -> void:\n"
         "\tvar total: int = 40\n"
@@ -233,7 +233,7 @@ void test_regression_093_anonymous_function_captures(void) {
         "[capture total] (total: int) -> int => total + 1\n"
         "\tprint(f(2))\n"
         "end\n",
-        "error[E0012]: capture 'total' conflicts with the "
+        "error[E1402]: capture 'total' conflicts with the "
         "parameter");
 
     /* An inner capture the outer function does not declare
@@ -247,7 +247,7 @@ void test_regression_093_anonymous_function_captures(void) {
         "x + total\n"
         "\tprint(outer()(2))\n"
         "end\n",
-        "error[E0012]: an enclosing anonymous function "
+        "error[E1401]: an enclosing anonymous function "
         "captures 'total' without declaring it");
 
     /* The removed fn(...) literal, the concise spelling in
@@ -260,7 +260,7 @@ void test_regression_093_anonymous_function_captures(void) {
         "x + total\n"
         "\tprint(f(2))\n"
         "end\n",
-        "error[E0006]: the 'fn' anonymous function spelling "
+        "error[E0203]: the 'fn' anonymous function spelling "
         "was removed");
     expect_error(
         "function main() -> void:\n"
@@ -305,6 +305,6 @@ void test_regression_093_anonymous_function_captures(void) {
         "=> count + 2)\n"
         "\tprint(handle.join().unwrap_or(-1))\n"
         "end\n",
-        "error[E0012]: thread_spawn capture of mutable "
+        "error[E1402]: thread_spawn capture of mutable "
         "'count' shares one cell");
 }

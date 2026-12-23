@@ -437,7 +437,7 @@ reference, as in the VM.
 
 ## Errors and exit status
 
-Runtime errors print the same `file:line:column: error[E0011]:`
+Runtime errors print the same `file:line:column: error[E1007]:`
 header as the VM and exit with status 1. `main` returning an
 `int` sets the exit status, `exit` unwinds through deferred
 cleanups, and the 256 nested-call recursion limit applies with
