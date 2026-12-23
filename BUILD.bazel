@@ -125,6 +125,18 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+# Hippo, the web framework package in libs/hippo. It is
+# depended on by git subdir, never linked into the
+# compiler; the files travel as test data so the native
+# suite and example run against the shipped package.
+filegroup(
+    name = "hippo_files",
+    srcs = glob([
+        "libs/hippo/**/*.frey",
+        "libs/hippo/**/*.md",
+    ]),
+)
+
 filegroup(
     name = "example_files",
     srcs = glob([
@@ -1459,6 +1471,34 @@ py_test(
     size = "large",
 )
 
+# Hippo's native Freya test suite plus its hello example
+# installed, built, served, and answered over a socket.
+py_test(
+    name = "hippo_native",
+    srcs = ["tests/hippo_native.py"],
+    args = [
+        "$(rootpath :freya)",
+        "libs/hippo",
+    ],
+    data = [
+        ":freya",
+        ":hippo_files",
+        ":std_files",
+    ],
+    env_inherit = [
+        "CC",
+        "CXX",
+        "PATH",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "SystemRoot",
+        "TEMP",
+        "TMP",
+    ],
+    main = "tests/hippo_native.py",
+    size = "large",
+)
+
 # Every Freya example in README.md, CONTRIBUTING.md, and docs/ is
 # extracted and verified with the real binary; internal links and
 # anchors are checked too.
@@ -1472,6 +1512,7 @@ py_test(
     data = [
         ":example_files",
         ":freya",
+        ":hippo_files",
         "CONTRIBUTING.md",
         "LICENSE",
         "NOTICE",

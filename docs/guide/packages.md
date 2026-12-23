@@ -120,4 +120,4 @@ the package and its dependencies in `deps.frey` through
 ---
 
 Previous: [Modules and the standard library](modules-and-stdlib.md) |
-Next: [Macros](macros.md)
+Next: [Hippo, the web framework](hippo.md)

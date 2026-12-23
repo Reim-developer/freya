@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Hippo, the Freya web framework, ships as the
+  `libs/hippo` package: a router with `:param` and
+  trailing-`*` segments, handlers as
+  `Function(Request) -> Response`, middleware that wraps
+  routing (including the bundled header and CORS
+  middleware), request/response values with JSON helpers,
+  and an HTTP/1.1 server over `std/tcp` with bounded
+  headers and bodies. It is depended on explicitly, not
+  through the standard library: a git dependency now
+  names a `subdir:` inside the repository
+  (`d.git("hippo", "https://github.com/Reim-developer/freya.git", tag: "hippo/v0.1.0", subdir: "libs/hippo")`),
+  only that directory is vendored, and `freya.lock`
+  records the pin as `git:<url>@<tag>#subdir=<dir>`. A
+  subdir that could escape the clone is an analysis
+  error; `freya pkg add` records `--tag`, `--rev`, and
+  `--subdir` for git dependencies. See the Hippo guide.
+
 - Visibility is explicit: every declaration, field, method,
   property, and constructor is declared `public` or `private`,
   with no default. The removed `pub` spelling and the class
