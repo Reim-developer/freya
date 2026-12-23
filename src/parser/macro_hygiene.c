@@ -183,6 +183,16 @@ static void collect_stmt(Hygiene *hygiene, FreyaStmt *stmt) {
         collect_expr(hygiene, arm->value);
         collect_stmts(hygiene, &arm->body);
     }
+    for (i = 0; i < stmt->select_arms.count; i++) {
+        FreyaSelectArm *arm = (FreyaSelectArm *)freya_vec_get(
+            &stmt->select_arms, i);
+        if (arm->binding_span.macro_origin == hygiene->origin) {
+            hygiene_collect(hygiene, arm->binding);
+        }
+        collect_expr(hygiene, arm->channel);
+        collect_expr(hygiene, arm->value);
+        collect_stmts(hygiene, &arm->body);
+    }
 }
 
 static void collect_stmts(Hygiene *hygiene, FreyaVec *body) {
@@ -408,6 +418,26 @@ static void rename_stmt(Hygiene *hygiene, FreyaStmt *stmt) {
         pushed = shadow_pattern(hygiene, arm->pattern);
         rename_expr(hygiene, arm->guard);
         rename_expr(hygiene, arm->value);
+        rename_stmts(hygiene, &arm->body);
+        hygiene->shadow_count -= pushed;
+    }
+    for (i = 0; i < stmt->select_arms.count; i++) {
+        FreyaSelectArm *arm = (FreyaSelectArm *)freya_vec_get(
+            &stmt->select_arms, i);
+        int pushed = 0;
+        rename_expr(hygiene, arm->channel);
+        rename_expr(hygiene, arm->value);
+        if (arm->binding != NULL &&
+            arm->binding_span.macro_origin == hygiene->origin) {
+            const char *renamed =
+                hygiene_renamed(hygiene, arm->binding);
+            if (renamed != NULL) {
+                arm->binding = renamed;
+            }
+        } else if (arm->binding != NULL) {
+            hygiene_shadow_push(hygiene, arm->binding);
+            pushed = 1;
+        }
         rename_stmts(hygiene, &arm->body);
         hygiene->shadow_count -= pushed;
     }

@@ -630,6 +630,111 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
         cpp_scope_leave(gen, mark);
         break;
     }
+    case FREYA_STMT_SELECT: {
+        /* Build the runtime select state evaluating every
+           case operand once in source order, run it (blocking
+           on this thread, or suspending the task inside an
+           async function), then dispatch on the chosen index
+           with the binding declared in its arm only. */
+        size_t mark = cpp_scope_mark(gen);
+        char *state = cpp_temp(gen, "select_state");
+        char *chosen = cpp_temp(gen, "select_chosen");
+        size_t arm_index;
+        cpp_block_begin(gen, "{");
+        cpp_expr_stmtf(gen, "auto %s = frt::make_select_state(%s)",
+                       state, cpp_span(gen, stmt->span));
+        cpp_emit_frame_slot(gen, state, NULL);
+        for (arm_index = 0;
+                 arm_index < stmt->select_arms.count;
+                 arm_index++) {
+            FreyaIrSelectArm *arm =
+                (FreyaIrSelectArm *)freya_vec_get(
+                    &stmt->select_arms, arm_index);
+            if (arm->kind == FREYA_SELECT_RECV) {
+                char *channel = cpp_gen_operand(gen, arm->channel);
+                cpp_expr_stmtf(gen,
+                               "frt::select_add_recv(%s, %s)",
+                               state, channel);
+            } else if (arm->kind == FREYA_SELECT_SEND) {
+                char *channel = cpp_gen_operand(gen, arm->channel);
+                char *value = cpp_gen_operand(gen, arm->value);
+                char *ctx = cpp_temp(gen, "copy_ctx");
+                int index;
+                cpp_demand_deepcopy(gen, arm->value->type);
+                index = cpp_type_list_index(&gen->deepcopy_types,
+                                            arm->value->type);
+                cpp_expr_stmtf(gen, "frt::DeepCopy %s", ctx);
+                cpp_expr_stmtf(
+                    gen,
+                    "frt::select_add_send(%s, %s, "
+                    "copy_%d(%s, %s, %s))",
+                    state, channel, index, value, ctx,
+                    cpp_span(gen, arm->span));
+            } else if (arm->kind == FREYA_SELECT_AFTER) {
+                char *duration = cpp_gen_operand(gen, arm->value);
+                cpp_expr_stmtf(
+                    gen, "frt::select_add_after(%s, %s, %s)",
+                    state, duration, cpp_span(gen, arm->span));
+            } else {
+                cpp_expr_stmtf(gen, "frt::select_add_default(%s)",
+                               state);
+            }
+        }
+        if (gen->current_function != NULL &&
+            gen->current_function->is_async) {
+            cpp_expr_stmtf(
+                gen,
+                "std::int64_t %s = co_await frt::await_future("
+                "frt::select_async(%s, %s), %s)",
+                chosen, state, cpp_span(gen, stmt->span),
+                cpp_span(gen, stmt->span));
+        } else {
+            cpp_expr_stmtf(
+                gen, "std::int64_t %s = frt::select_run(%s, %s)",
+                chosen, state, cpp_span(gen, stmt->span));
+        }
+        for (arm_index = 0;
+                 arm_index < stmt->select_arms.count;
+                 arm_index++) {
+            FreyaIrSelectArm *arm =
+                (FreyaIrSelectArm *)freya_vec_get(
+                    &stmt->select_arms, arm_index);
+            size_t arm_mark = cpp_scope_mark(gen);
+            cpp_block_begin(gen, "if (%s == %zu) {", chosen, arm_index);
+            if (arm->binding != NULL) {
+                char *cpp_name = cpp_declare_local(
+                    gen, arm->binding, arm->binding_type, 0);
+                if (arm->kind == FREYA_SELECT_RECV) {
+                    char *temp = cpp_temp(gen, "select_value");
+                    FreyaIrType *elem =
+                        arm->channel->type->elem;
+                    cpp_expr_stmtf(
+                        gen,
+                        "auto %s = std::any_cast<"
+                        "std::optional<%s>>(%s->result)",
+                        temp, cpp_type(gen, elem), state);
+                    cpp_decl(
+                        gen, cpp_type(gen, arm->binding_type),
+                        cpp_name,
+                        cpp_option_from_optional(
+                            gen, arm->binding_type, temp));
+                } else {
+                    cpp_expr_stmtf(
+                        gen,
+                        "bool %s = std::any_cast<bool>(%s->result)",
+                        cpp_name, state);
+                }
+                cpp_emit_frame_slot(gen, cpp_name,
+                                    arm->binding_type);
+            }
+            cpp_gen_block(gen, &arm->body);
+            cpp_block_end(gen);
+            cpp_scope_leave(gen, arm_mark);
+        }
+        cpp_block_end(gen);
+        cpp_scope_leave(gen, mark);
+        break;
+    }
     case FREYA_STMT_MACRO_CALL:
         cpp_error(gen, stmt->span,
                   "C++ code generation does not support the "

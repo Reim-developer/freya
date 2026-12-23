@@ -450,7 +450,7 @@ void test_regression_061_cpp_codegen_host_functions(void) {
             "\ty: int\n"
             "end\n"
             "function main() -> void:\n"
-            "\tprint(host_unused(channel<int>(0)))\n"
+            "\tprint(host_unused(Channel<int>::unbounded()))\n"
             "end\n",
             &generated));
     TEST_ASSERT_NULL(generated);

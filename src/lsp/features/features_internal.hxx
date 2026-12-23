@@ -88,7 +88,7 @@ inline const std::vector<Builtin> &builtins() {
         {"exit", "function exit(code: int) -> void"},
         {"block_on", "function block_on(future: Future<T>) -> T"},
         {"spawn", "function spawn(future: Future<T>) -> Task<T>"},
-        {"channel", "function channel<T>(capacity: int) -> Channel<T>"},
+        {"Channel", "new Channel<T>(capacity: int) -> Channel<T>; Channel<T>::unbounded() -> Channel<T>"},
         {"thread_spawn",
          "function thread_spawn(fn) -> JoinHandle<T>"},
     };

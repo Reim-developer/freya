@@ -221,6 +221,14 @@
     "keywords": {
       "patterns": [
         {
+          "match": "^\\s*(select|case|default)\\b",
+          "name": "keyword.control.flow.freya"
+        },
+        {
+          "match": "\\b(after)(?=\\s*\\()",
+          "name": "keyword.control.flow.freya"
+        },
+        {
           "match": "\\b(if|elif|else|while|for|in|match|break|continue|return|yield|await|defer|end)\\b",
           "name": "keyword.control.flow.freya"
         },

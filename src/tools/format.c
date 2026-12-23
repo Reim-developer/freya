@@ -183,8 +183,10 @@ char *freya_format_source(FreyaArena *arena, const char *source,
             if (is_header) {
                 freya_format_block_push(&stack,
                            stack.count > 0 &&
-                                   stack.items[stack.count - 1] ==
-                                       BLOCK_MATCH
+                                   (stack.items[stack.count - 1] ==
+                                        BLOCK_MATCH ||
+                                    stack.items[stack.count - 1] ==
+                                        BLOCK_SELECT)
                                ? BLOCK_ARM
                                : BLOCK_PLAIN);
             }
@@ -195,8 +197,17 @@ char *freya_format_source(FreyaArena *arena, const char *source,
             FreyaFormatBlockKind kind = BLOCK_PLAIN;
             if (first == FREYA_TOK_MATCH) {
                 kind = BLOCK_MATCH;
+            } else if (freya_format_ident_is(
+                           &stmt.tokens[head], "select") &&
+                       head + 1 < stmt.count &&
+                       stmt.tokens[head + 1].kind ==
+                           FREYA_TOK_COLON) {
+                kind = BLOCK_SELECT;
             } else if (stack.count > 0 &&
-                       stack.items[stack.count - 1] == BLOCK_MATCH) {
+                       (stack.items[stack.count - 1] ==
+                            BLOCK_MATCH ||
+                        stack.items[stack.count - 1] ==
+                            BLOCK_SELECT)) {
                 kind = BLOCK_ARM;
             }
             freya_format_block_push(&stack, kind);

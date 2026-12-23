@@ -338,6 +338,20 @@ static int token_opens_block(const Parser *parser, size_t pos) {
             parser->tokens[pos + 1].kind == FREYA_TOK_COLON) {
             return 1;
         }
+        /* A select header and each case/default arm open a
+           block closed by its own end. */
+        if ((strcmp(token->text, "select") == 0 ||
+             strcmp(token->text, "default") == 0) &&
+            pos + 1 < parser->count &&
+            parser->tokens[pos + 1].kind == FREYA_TOK_COLON) {
+            return 1;
+        }
+        if (strcmp(token->text, "case") == 0 &&
+            (pos == 0 ||
+             parser->tokens[pos - 1].kind == FREYA_TOK_NEWLINE ||
+             parser->tokens[pos - 1].kind == FREYA_TOK_COLON)) {
+            return 1;
+        }
         if ((strcmp(token->text, "test") == 0 ||
              strcmp(token->text, "setup") == 0 ||
              strcmp(token->text, "teardown") == 0) &&
