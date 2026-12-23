@@ -766,7 +766,6 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         return std_process_output_type(checker, expr->span);
     case FREYA_STD_PROCESS_SPAWN:
     case FREYA_STD_PROCESS_KILL:
-    case FREYA_STD_TCP_LOCAL_PORT:
         return std_enum_type(checker, "Result", FREYA_TYPE_INT,
                              FREYA_TYPE_STRING, expr->span);
     case FREYA_STD_PROCESS_ID:

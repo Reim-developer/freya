@@ -48,7 +48,6 @@ static int std_needs_net_support(FreyaStdFn id) {
     case FREYA_STD_PROCESS_WAIT:
     case FREYA_STD_PROCESS_KILL:
     case FREYA_STD_PROCESS_ID:
-    case FREYA_STD_TCP_LOCAL_PORT:
         return 1;
     default:
         return 0;

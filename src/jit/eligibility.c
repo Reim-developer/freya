@@ -187,7 +187,6 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_STRING_REVERSE:
     case FREYA_STD_PROCESS_KILL:
     case FREYA_STD_PROCESS_ID:
-    case FREYA_STD_TCP_LOCAL_PORT:
     case FREYA_STD_FS_READ_BYTES:
     case FREYA_STD_FS_REMOVE_ALL:
     case FREYA_STD_FS_IS_DIR:
