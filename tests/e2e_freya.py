@@ -2059,7 +2059,7 @@ with tempfile.TemporaryDirectory() as directory:
             "build::Graph:\n"
             "\tb.set_backend(build::Backend::Native)\n"
             '\tb.set_cache_dir("../shared-action-cache")\n'
-            '\tlet app: build::Target = b.freya_binary("app", '
+            '\tvar app: build::Target = b.freya_binary("app", '
             'entry: "src/main.frey")\n'
             "\treturn b.graph([app])\nend\n",
             encoding="utf-8")
@@ -2175,7 +2175,7 @@ with tempfile.TemporaryDirectory() as directory:
             "build::Graph:\n"
             "\tb.set_backend(build::Backend::Native)\n"
             f"\tb.set_daemon({daemon_declared})\n"
-            '\tlet app: build::Target = b.freya_binary("app", '
+            '\tvar app: build::Target = b.freya_binary("app", '
             'entry: "src/main.frey")\n'
             "\treturn b.graph([app])\nend\n",
             encoding="utf-8")
@@ -2231,7 +2231,7 @@ with tempfile.TemporaryDirectory() as directory:
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::Native)\n"
         "\tb.set_daemon(false)\n"
-        '\tlet app: build::Target = b.freya_binary("app", '
+        '\tvar app: build::Target = b.freya_binary("app", '
         'entry: "src/main.frey")\n'
         "\treturn b.graph([app])\nend\n",
         encoding="utf-8")
