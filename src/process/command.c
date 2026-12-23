@@ -10,6 +10,7 @@
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
+#define _WIN32_WINNT 0x0600
 #include <windows.h>
 #else
 #include <fcntl.h>
@@ -279,6 +280,8 @@ static int env_build(const FreyaCommandSpec *spec, EnvList *out) {
 
 typedef struct Child {
     int used;
+    int waiting;
+    int64_t generation;
     int64_t pid;
     int capture;
     char *stdin_data;
@@ -297,6 +300,7 @@ typedef struct Child {
     HANDLE stderr_read;
     HANDLE out_thread;
     HANDLE err_thread;
+    HANDLE in_thread;
 #else
     int stdin_fd;
     int stdout_fd;
@@ -323,14 +327,18 @@ static void children_lock_release(void) {
 }
 #endif
 
+/* Handles encode a generation beside the table slot, so a
+   stale copy naming a waited-on child cannot alias the next
+   child that reuses the slot. */
 static Child *child_claim(int64_t handle) {
     Child *child;
-    if (handle < 1 || handle > FREYA_CHILD_TABLE_SIZE) {
+    if (handle < 1) {
         return NULL;
     }
     children_lock_acquire();
-    child = &children[handle - 1];
-    if (!child->used) {
+    child = &children[(handle - 1) % FREYA_CHILD_TABLE_SIZE];
+    if (!child->used ||
+        child->generation != (handle - 1) / FREYA_CHILD_TABLE_SIZE) {
         children_lock_release();
         return NULL;
     }
@@ -810,6 +818,34 @@ static DWORD WINAPI reader_main(void *parameter) {
     return 0;
 }
 
+typedef struct {
+    HANDLE pipe;
+    const char *data;
+    size_t length;
+} WriterArgs;
+
+/* Feeds stdin on its own thread: a synchronous WriteFile on
+   the waiting thread blocks while the pipe buffer is full,
+   so a child that never reads a large stdin would defeat
+   the timeout. The writer owns and closes the pipe. */
+static DWORD WINAPI writer_main(void *parameter) {
+    WriterArgs *args = (WriterArgs *)parameter;
+    size_t sent = 0;
+    while (sent < args->length) {
+        DWORD written = 0;
+        size_t remaining = args->length - sent;
+        DWORD chunk = remaining > 65536 ? 65536 : (DWORD)remaining;
+        if (!WriteFile(args->pipe, args->data + sent, chunk,
+                       &written, NULL) ||
+            written == 0) {
+            break;
+        }
+        sent += written;
+    }
+    CloseHandle(args->pipe);
+    return 0;
+}
+
 static int windows_spawn_child(const FreyaCommandSpec *spec,
                                Child *child, char **error_out) {
     EnvList env;
@@ -933,12 +969,14 @@ static void windows_kill(Child *child) {
     }
 }
 
-/* Reader threads drain the capture pipes while this thread
-   feeds stdin and watches the deadline, so no stream can
-   deadlock the others. */
+/* Reader threads drain the capture pipes and a writer
+   thread feeds stdin while this thread watches the
+   deadline, so no stream can deadlock the others or defeat
+   the timeout. */
 static int windows_wait(Child *child, int64_t timeout_ms) {
     ReaderArgs out_args;
     ReaderArgs err_args;
+    WriterArgs in_args;
     int64_t deadline =
         timeout_ms > 0 ? monotonic_ms() + timeout_ms : 0;
     out_args.pipe = child->stdout_read;
@@ -947,34 +985,29 @@ static int windows_wait(Child *child, int64_t timeout_ms) {
     err_args.pipe = child->stderr_read;
     err_args.capture = &child->err;
     err_args.child = child;
+    in_args.pipe = child->stdin_write;
+    in_args.data = child->stdin_data;
+    in_args.length = child->stdin_length;
     if (child->capture) {
         child->out_thread =
             CreateThread(NULL, 0, reader_main, &out_args, 0, NULL);
         child->err_thread =
             CreateThread(NULL, 0, reader_main, &err_args, 0, NULL);
+        if (child->out_thread == NULL || child->err_thread == NULL) {
+            child->out.overflow = 1;
+            windows_kill(child);
+        }
+    }
+    if (child->stdin_write != NULL) {
+        child->in_thread =
+            CreateThread(NULL, 0, writer_main, &in_args, 0, NULL);
+        if (child->in_thread == NULL) {
+            CloseHandle(child->stdin_write);
+            child->stdin_write = NULL;
+        }
     }
     for (;;) {
         DWORD wait = WaitForSingleObject(child->process, 10);
-        if (child->stdin_write != NULL) {
-            if (child->stdin_sent >= child->stdin_length) {
-                CloseHandle(child->stdin_write);
-                child->stdin_write = NULL;
-            } else {
-                DWORD written = 0;
-                size_t remaining =
-                    child->stdin_length - child->stdin_sent;
-                DWORD chunk =
-                    remaining > 65536 ? 65536 : (DWORD)remaining;
-                if (WriteFile(child->stdin_write,
-                              child->stdin_data + child->stdin_sent,
-                              chunk, &written, NULL)) {
-                    child->stdin_sent += written;
-                } else {
-                    CloseHandle(child->stdin_write);
-                    child->stdin_write = NULL;
-                }
-            }
-        }
         if (wait == WAIT_OBJECT_0) break;
         if (deadline > 0 && !child->timed_out &&
             monotonic_ms() >= deadline) {
@@ -982,8 +1015,18 @@ static int windows_wait(Child *child, int64_t timeout_ms) {
             windows_kill(child);
         }
     }
-    if (child->stdin_write != NULL) {
-        CloseHandle(child->stdin_write);
+    if (child->in_thread != NULL) {
+        /* The child is gone; a grandchild may still hold the
+           read end, so cancel a writer blocked on a full
+           pipe instead of joining it forever. The writer
+           closes the pipe on every path. */
+        if (WaitForSingleObject(child->in_thread, 0) !=
+            WAIT_OBJECT_0) {
+            CancelSynchronousIo(child->in_thread);
+        }
+        WaitForSingleObject(child->in_thread, INFINITE);
+        CloseHandle(child->in_thread);
+        child->in_thread = NULL;
         child->stdin_write = NULL;
     }
     {
@@ -1010,6 +1053,7 @@ static int windows_wait(Child *child, int64_t timeout_ms) {
 /* ---- Public surface ---- */
 
 static void child_reset(Child *child) {
+    int64_t generation = child->generation + 1;
     free(child->stdin_data);
     free(child->out.data);
     free(child->err.data);
@@ -1018,12 +1062,16 @@ static void child_reset(Child *child) {
     if (child->stdin_write != NULL) CloseHandle(child->stdin_write);
     if (child->stdout_read != NULL) CloseHandle(child->stdout_read);
     if (child->stderr_read != NULL) CloseHandle(child->stderr_read);
+    if (child->in_thread != NULL) CloseHandle(child->in_thread);
+    if (child->out_thread != NULL) CloseHandle(child->out_thread);
+    if (child->err_thread != NULL) CloseHandle(child->err_thread);
 #else
     if (child->stdin_fd >= 0) close(child->stdin_fd);
     if (child->stdout_fd >= 0) close(child->stdout_fd);
     if (child->stderr_fd >= 0) close(child->stderr_fd);
 #endif
     memset(child, 0, sizeof *child);
+    child->generation = generation;
 #if !defined(_WIN32)
     child->stdin_fd = -1;
     child->stdout_fd = -1;
@@ -1039,6 +1087,11 @@ int freya_command_spawn(const FreyaCommandSpec *spec,
         *error_out = duplicate_text("process::command program is empty");
         return 0;
     }
+#if !defined(_WIN32)
+    /* Feeding stdin to a child that already exited must be
+       an EPIPE error, never a signal that kills the parent. */
+    signal(SIGPIPE, SIG_IGN);
+#endif
     children_lock_acquire();
     for (i = 0; i < FREYA_CHILD_TABLE_SIZE; i++) {
         if (!children[i].used) break;
@@ -1051,7 +1104,9 @@ int freya_command_spawn(const FreyaCommandSpec *spec,
     }
     {
         Child *child = &children[i];
+        int64_t generation = child->generation;
         memset(child, 0, sizeof *child);
+        child->generation = generation;
 #if !defined(_WIN32)
         child->stdin_fd = -1;
         child->stdout_fd = -1;
@@ -1070,7 +1125,8 @@ int freya_command_spawn(const FreyaCommandSpec *spec,
             }
             child->stdin_length = spec->stdin_length;
         }
-        *handle_out = (int64_t)i + 1;
+        *handle_out =
+            child->generation * FREYA_CHILD_TABLE_SIZE + (int64_t)i + 1;
     }
     children_lock_release();
     {
@@ -1102,11 +1158,13 @@ int freya_command_wait(int64_t handle, int64_t timeout_ms,
     int ok;
     memset(output, 0, sizeof *output);
     child = child_claim(handle);
-    if (child == NULL) {
+    if (child == NULL || child->waiting) {
+        if (child != NULL) children_lock_release();
         output->error =
             duplicate_text("process::command child already waited on");
         return 0;
     }
+    child->waiting = 1;
     children_lock_release();
 #if defined(_WIN32)
     ok = windows_wait(child, timeout_ms);
