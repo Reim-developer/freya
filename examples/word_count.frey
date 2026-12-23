@@ -3,7 +3,7 @@
 // Run with: freya run examples/word_count.frey
 // Build native: freya build --target cpp examples/word_count.frey
 
-function main() -> void:
+private function main() -> void:
 	var text: string = "the quick brown fox jumps over the lazy dog the fox runs and the dog sleeps"
 	mutable var counts: Map<string, int> = Map<string, int> {}
 	for word: string in text.split(" "):

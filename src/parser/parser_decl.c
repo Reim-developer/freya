@@ -262,10 +262,24 @@ void freya_parser_parse_struct_repr(Parser *parser, FreyaProgram *program,
     while (!check(parser, FREYA_TOK_END) && !check(parser, FREYA_TOK_EOF)) {
         const FreyaToken *field_name;
         FreyaStructField field;
+        int field_pub = 1;
         freya_parser_parse_annotations(parser);
         if (check(parser, FREYA_TOK_END)) {
             break;
         }
+        {
+            FreyaSpan field_span = peek(parser)->span;
+            int written =
+                freya_parser_parse_visibility(parser, &field_pub);
+            freya_parser_require_visibility(
+                parser, written, field_span, "struct field",
+                "write 'public name: type' or "
+                "'private name: type'");
+            if (!written) {
+                field_pub = 1;
+            }
+        }
+        freya_parser_parse_annotations(parser);
         field_name =
             freya_parser_expect(parser, FREYA_TOK_IDENT, "a field name");
         memset(&field, 0, sizeof field);
@@ -290,7 +304,7 @@ void freya_parser_parse_struct_repr(Parser *parser, FreyaProgram *program,
             freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the field name");
             field.type = freya_parser_parse_type(parser);
         }
-        field.is_pub = 1;
+        field.is_pub = field_pub;
         FREYA_VEC_PUSH(parser->arena, &decl.fields, FreyaStructField, field);
         if (check(parser, FREYA_TOK_NEWLINE)) {
             skip_newlines(parser);
@@ -412,7 +426,28 @@ void freya_parser_parse_trait(Parser *parser, FreyaProgram *program,
         if (check(parser, FREYA_TOK_END)) {
             break;
         }
-        method_pub = match(parser, FREYA_TOK_PUB);
+        {
+            FreyaSpan visibility_span = peek(parser)->span;
+            int written =
+                freya_parser_parse_visibility(parser, &method_pub);
+            freya_parser_require_visibility(
+                parser, written, visibility_span, "trait method",
+                "declare the trait method 'public'; a trait "
+                "is a public contract");
+            if (!written) {
+                method_pub = 1;
+            } else if (!method_pub) {
+                freya_parser_error_ex_recoverable(
+                    parser, visibility_span,
+                    FREYA_DIAG_PARSE_VISIBILITY,
+                    "trait methods are public",
+                    "declare the trait method 'public'; a trait "
+                    "is a public contract",
+                    "a trait method cannot be 'private'; trait "
+                    "methods are public");
+                method_pub = 1;
+            }
+        }
         freya_parser_parse_annotations(parser);
         if (!parse_method_into(parser, &decl.methods, method_pub,
                                1)) {
@@ -476,7 +511,31 @@ void freya_parser_parse_impl(Parser *parser, FreyaProgram *program) {
         if (check(parser, FREYA_TOK_END)) {
             break;
         }
-        is_pub = match(parser, FREYA_TOK_PUB);
+        {
+            FreyaSpan visibility_span = peek(parser)->span;
+            int written =
+                freya_parser_parse_visibility(parser, &is_pub);
+            freya_parser_require_visibility(
+                parser, written, visibility_span, "impl method",
+                decl.trait_name != NULL
+                    ? "declare the method 'public'; it "
+                      "implements a public trait contract"
+                    : "write 'public function ...' or "
+                      "'private function ...'");
+            if (!written) {
+                is_pub = 1;
+            } else if (!is_pub && decl.trait_name != NULL) {
+                freya_parser_error_ex_recoverable(
+                    parser, visibility_span,
+                    FREYA_DIAG_PARSE_VISIBILITY,
+                    "trait methods are public",
+                    "declare the method 'public'; it implements "
+                    "a public trait contract",
+                    "a trait implementation method cannot be "
+                    "'private'; trait methods are public");
+                is_pub = 1;
+            }
+        }
         freya_parser_parse_annotations(parser);
         if (!parse_method_into(parser, &decl.methods, is_pub, 0)) {
             freya_parser_error_at(parser, peek(parser)->span,
@@ -501,7 +560,7 @@ void freya_parser_parse_impl(Parser *parser, FreyaProgram *program) {
    getter is an inherent method named for the property, and a
    property setter is a mutable-var-self method named
    $set$<property>.
-   class, static, property, and init are contextual: they are
+   class, static, property, and constructor are contextual: they are
    special only where a class or class member is expected, so
    existing identifiers keep working elsewhere. Self in a member
    signature or field type means the class type applied to its
@@ -686,7 +745,37 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
         if (check(parser, FREYA_TOK_END)) {
             break;
         }
-        member_pub = match(parser, FREYA_TOK_PUB);
+        {
+            FreyaSpan member_span = peek(parser)->span;
+            int written =
+                freya_parser_parse_visibility(parser, &member_pub);
+            int recognized =
+                check(parser, FREYA_TOK_FUNCTION) ||
+                check(parser, FREYA_TOK_ASYNC) ||
+                check(parser, FREYA_TOK_IDENT) ||
+                check(parser, FREYA_TOK_AT);
+            int removed_init =
+                member_is(parser, "init") &&
+                peek_at(parser, 1)->kind == FREYA_TOK_LPAREN;
+            if (recognized && !removed_init) {
+                freya_parser_require_visibility(
+                    parser, written, member_span, "class member",
+                    "write 'public' or 'private' before the "
+                    "field, method, property, static method, or "
+                    "constructor");
+            }
+            if (removed_init) {
+                freya_parser_error_ex_recoverable(
+                    parser, peek(parser)->span,
+                    FREYA_DIAG_PARSE_REMOVED_SPELLING,
+                    "'init' is not a constructor declaration",
+                    "write 'public constructor(...)' or "
+                    "'private constructor(...)'; callers write "
+                    "'new Type(...)'",
+                    "the 'init' constructor spelling was "
+                    "removed; declare 'constructor(...)'");
+            }
+        }
         freya_parser_parse_annotations(parser);
         if (member_is(parser, "static") &&
             (peek_at(parser, 1)->kind == FREYA_TOK_FUNCTION ||
@@ -749,9 +838,10 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
                    "'end' to close the property");
             FREYA_VEC_PUSH(parser->arena, &impl.methods, FreyaFunction,
                            function);
-        } else if (member_is(parser, "init") &&
+        } else if ((member_is(parser, "constructor") ||
+                    member_is(parser, "init")) &&
                    peek_at(parser, 1)->kind == FREYA_TOK_LPAREN) {
-            FreyaSpan member_span = advance(parser)->span; /* init */
+            FreyaSpan member_span = advance(parser)->span; /* constructor */
             FreyaFunction function;
             freya_parser_init_function(&function, "new", member_span);
             freya_parser_take_annotations(parser,
@@ -942,26 +1032,56 @@ void freya_parser_parse_use(Parser *parser, FreyaProgram *program, int is_pub) {
                                   "a module alias after 'use'");
     const FreyaToken *name;
     FreyaUse use;
+    memset(&use, 0, sizeof use);
     if (match(parser, FREYA_TOK_DOT)) {
         name = freya_parser_expect(parser, FREYA_TOK_IDENT,
                       "a declaration name after '.' in 'use'");
         freya_parser_error_module_dot(parser, span, alias->text,
                                       name->text);
+        use.name = name->text;
+        use.as_name = name->text;
     } else {
         freya_parser_expect(parser, FREYA_TOK_COLONCOLON,
                             "'::' after the module alias in 'use'");
-        name = freya_parser_expect(parser, FREYA_TOK_IDENT,
-                      "a declaration name after '::' in 'use'");
+        if (match(parser, FREYA_TOK_STAR)) {
+            /* Spread import: use alias::* binds every public
+               declaration of the module under its own name;
+               public use alias::* re-exports them all. There is
+               no single bound name to rename, so 'as' is
+               diagnosed rather than silently dropped. */
+            use.name = "*";
+            use.as_name = "*";
+            use.is_glob = 1;
+            if (check(parser, FREYA_TOK_AS)) {
+                freya_parser_error_ex(
+                    parser, peek(parser)->span,
+                    FREYA_DIAG_PARSE_EXPECTED,
+                    "a spread import binds each name as written",
+                    "drop 'as ...', or bind one declaration with "
+                    "'use alias::name as other'",
+                    "a spread import ('use alias::*') cannot be "
+                    "renamed with 'as'");
+                advance(parser); /* as */
+                freya_parser_expect(parser, FREYA_TOK_IDENT,
+                                    "a name after 'as'");
+            }
+        } else {
+            name = freya_parser_expect(
+                parser, FREYA_TOK_IDENT,
+                "a declaration name or '*' after '::' in 'use'");
+            use.name = name->text;
+            use.as_name = name->text;
+            if (match(parser, FREYA_TOK_AS)) {
+                use.as_name = freya_parser_expect(
+                                  parser, FREYA_TOK_IDENT,
+                                  "a name after 'as'")
+                                  ->text;
+            }
+        }
     }
     use.module_alias = alias->text;
-    use.name = name->text;
-    use.as_name = name->text;
     use.span = span;
     use.is_pub = is_pub;
-    if (match(parser, FREYA_TOK_AS)) {
-        use.as_name =
-            freya_parser_expect(parser, FREYA_TOK_IDENT, "a name after 'as'")->text;
-    }
     FREYA_VEC_PUSH(parser->arena, &program->uses, FreyaUse, use);
     if (check(parser, FREYA_TOK_NEWLINE)) {
         skip_newlines(parser);

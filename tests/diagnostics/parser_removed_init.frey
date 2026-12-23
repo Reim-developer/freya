@@ -1,0 +1,7 @@
+private class Box:
+	private value: int
+	private init(value: int)
+end
+private function main() -> void:
+	print(1)
+end

@@ -32,20 +32,20 @@ void test_regression_101_function_type_spelling(void) {
        array; (Function(int) -> int)[] is the array form. */
     expect_output(
         "import \"std/reflect\" as reflect\n"
-        "struct Handler:\n"
-        "\tf: Function(int) -> int\n"
+        "private struct Handler:\n"
+        "\tpublic f: Function(int) -> int\n"
         "end\n"
-        "function apply(f: Function(int) -> int, x: int) -> int:\n"
+        "private function apply(f: Function(int) -> int, x: int) -> int:\n"
         "\treturn f(x)\n"
         "end\n"
-        "function make(total: int) -> Function(int) -> int:\n"
+        "private function make(total: int) -> Function(int) -> int:\n"
         "\treturn anonymous function [capture total] "
         "(x: int) -> int => x + total\n"
         "end\n"
-        "function pair(f: Function(int) -> int) -> int[]:\n"
+        "private function pair(f: Function(int) -> int) -> int[]:\n"
         "\treturn [f(1), f(2)]\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar f: Function(int) -> int = make(40)\n"
         "\tvar outer: Function() -> Function(int) -> int = "
         "anonymous function [capture f] () -> "
@@ -72,10 +72,10 @@ void test_regression_101_function_type_spelling(void) {
        parameter is a Function type. */
     expect_output(
         "import \"std/ffi\" as ffi\n"
-        "unsafe extern function c_qsort(base: ptr, count: u64, "
+        "private unsafe extern function c_qsort(base: ptr, count: u64, "
         "size: u64, compare: Function(ptr, ptr) -> int) -> void "
         "from \"c\" symbol \"qsort\"\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar cmp: Callback<Function(ptr, ptr) -> int> = "
         "unsafe ffi::callback<Function(ptr, ptr) -> int>("
         "anonymous function (a: ptr, b: ptr) -> int => 0)\n"
@@ -96,7 +96,7 @@ void test_regression_101_function_type_spelling(void) {
 
     /* A type mismatch names the canonical spelling. */
     expect_error(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar f: Function(int) -> int = 1\n"
         "\tprint(f(2))\n"
         "end\n",
@@ -106,7 +106,7 @@ void test_regression_101_function_type_spelling(void) {
        diagnostic suggests Function(A) -> B, in explicit and
        concise files and inside generics. */
     expect_error(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar f: fn(int) -> int = anonymous function "
         "(x: int) -> int => x + 1\n"
         "\tprint(f(2))\n"
@@ -114,7 +114,7 @@ void test_regression_101_function_type_spelling(void) {
         "error[E0203]: the 'fn' function type spelling was "
         "removed; the type is spelled 'Function(A) -> B'");
     expect_error(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar ch: Channel<fn(int) -> int> = "
         "Channel<fn(int) -> int>::unbounded()\n"
         "\tprint(1)\n"
@@ -133,66 +133,66 @@ void test_regression_101_function_type_spelling(void) {
        qualified, and dyn uses do not resolve to a user type,
        and no declaration may take the name. */
     expect_error(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar f: Function = 1\n"
         "\tprint(f)\n"
         "end\n",
         "'Function' is reserved for the function type");
     expect_error(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar f: Function<int> = 1\n"
         "\tprint(f)\n"
         "end\n",
         "'Function' is reserved for the function type");
     expect_error(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar f: dyn Function = 1\n"
         "\tprint(f)\n"
         "end\n",
         "'Function' is reserved for the function type");
     expect_error(
-        "struct Function:\n"
-        "\tx: int\n"
+        "private struct Function:\n"
+        "\tpublic x: int\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(1)\n"
         "end\n",
         "struct name 'Function' collides");
     expect_error(
-        "enum Function:\n"
+        "private enum Function:\n"
         "\tOnly\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(1)\n"
         "end\n",
         "enum name 'Function' is reserved");
     expect_error(
-        "trait Function:\n"
-        "\tfunction show(self: Self) -> string\n"
+        "private trait Function:\n"
+        "\tpublic function show(self: Self) -> string\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(1)\n"
         "end\n",
         "trait name 'Function' collides");
     expect_error(
-        "type Function = int\n"
-        "function main() -> void:\n"
+        "private type Function = int\n"
+        "private function main() -> void:\n"
         "\tprint(1)\n"
         "end\n",
         "'Function' is reserved for the function type");
     expect_error(
-        "function identity<Function>(x: Function) -> Function:\n"
+        "private function identity<Function>(x: Function) -> Function:\n"
         "\treturn x\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(identity<int>(1))\n"
         "end\n",
         "reserved for the function type");
     expect_error(
-        "function apply<T: Function>(x: T) -> T:\n"
+        "private function apply<T: Function>(x: T) -> T:\n"
         "\treturn x\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(apply<int>(1))\n"
         "end\n",
         "'Function' is reserved for the function type");

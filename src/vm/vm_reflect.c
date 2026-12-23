@@ -182,7 +182,7 @@ static FreyaValue type_info_json(FreyaVm *vm,
     size_t i;
     json_object_put(vm, &map, "name", json_string_value(vm, type->name));
     json_object_put(vm, &map, "kind", json_string_value(vm, type->kind));
-    json_object_put(vm, &map, "is_pub",
+    json_object_put(vm, &map, "is_public",
                     json_bool_value(vm, type->is_pub));
     json_object_put(vm, &map, "type_params",
                     string_array_json(vm, type->type_params,
@@ -194,7 +194,7 @@ static FreyaValue type_info_json(FreyaVm *vm,
         json_object_put(vm, &field, "type_name",
                         json_string_value(vm,
                                           type->fields[i].type_name));
-        json_object_put(vm, &field, "is_pub",
+        json_object_put(vm, &field, "is_public",
                         json_bool_value(vm, type->fields[i].is_pub));
         json_object_put(
             vm, &field, "annotations",
@@ -222,7 +222,7 @@ static FreyaValue type_info_json(FreyaVm *vm,
         json_object_put(vm, &entry, "return_type_name",
                         json_string_value(vm,
                                           method->return_type_name));
-        json_object_put(vm, &entry, "is_pub",
+        json_object_put(vm, &entry, "is_public",
                         json_bool_value(vm, method->is_pub));
         json_object_put(vm, &entry, "is_static",
                         json_bool_value(vm, method->is_static));

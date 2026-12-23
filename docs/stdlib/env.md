@@ -15,7 +15,7 @@ import "std/env" as env
 ```freya run
 import "std/env" as env
 
-function main() -> void:
+private function main() -> void:
     env::set("FREYA_EXAMPLE_MODE", "on")
     print(env("FREYA_EXAMPLE_MODE").unwrap_or("off"))
 end

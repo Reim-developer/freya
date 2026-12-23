@@ -41,7 +41,7 @@ void test_regression_054_cpp_codegen_net_support(void) {
     char *net = generate(
         "import \"std/crypto\" as crypto\n"
         "import \"std/https\" as https\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(crypto::sha256(\"freya\"))\n"
         "\tprint(https::get(\"https://example.com\").is_ok())\n"
         "end\n");
@@ -54,7 +54,7 @@ void test_regression_054_cpp_codegen_net_support(void) {
     TEST_ASSERT_NOT_NULL(strstr(net, "freya_crypto_sha256_hex"));
     free(net);
 
-    plain = generate("function main() -> void:\n"
+    plain = generate("private function main() -> void:\n"
                      "\tprint(\"hello\")\n"
                      "end\n");
     TEST_ASSERT_NOT_NULL(plain);

@@ -1742,9 +1742,18 @@ JoinHandle<T> thread_spawn(F fn) {
             std::thread([state, fn = std::move(fn)]() mutable {
         register_mutator();
         try {
-            Storage<T> value = fn();
-            std::lock_guard<std::mutex> lock(state->mutex);
-            state->value = std::move(value);
+            // A void worker (JoinHandle<void>) stores the
+            // unit value; fn() itself returns nothing to
+            // assign.
+            if constexpr (std::is_void_v<T>) {
+                fn();
+                std::lock_guard<std::mutex> lock(state->mutex);
+                state->value = Storage<T>{};
+            } else {
+                Storage<T> value = fn();
+                std::lock_guard<std::mutex> lock(state->mutex);
+                state->value = std::move(value);
+            }
         } catch (const Exit& exit) {
             std::lock_guard<std::mutex> lock(state->mutex);
             state->has_error = true;

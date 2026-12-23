@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+- Hippo, the Freya web framework, ships as the
+  `libs/hippo` package: a router with `:param` and
+  trailing-`*` segments, handlers as
+  `Function(Request) -> Response`, middleware that wraps
+  routing (including the bundled header and CORS
+  middleware), request/response values with JSON helpers,
+  and an HTTP/1.1 server over `std/tcp` with bounded
+  headers and bodies. It is depended on explicitly, not
+  through the standard library: a git dependency now
+  names a `subdir:` inside the repository
+  (`d.git("hippo", "https://github.com/Reim-developer/freya.git", tag: "hippo/v0.1.0", subdir: "libs/hippo")`),
+  only that directory is vendored, and `freya.lock`
+  records the pin as `git:<url>@<tag>#subdir=<dir>`. A
+  subdir that could escape the clone is an analysis
+  error; `freya pkg add` records `--tag`, `--rev`, and
+  `--subdir` for git dependencies. See the Hippo guide.
+
+- Visibility is explicit: every declaration, field, method,
+  property, and constructor is declared `public` or `private`,
+  with no default. The removed `pub` spelling and the class
+  `init(...)` constructor spelling are diagnosed with the
+  migration; a constructor is declared
+  `public constructor(...)` or `private constructor(...)` and
+  called with `new Type(...)`. Private struct fields and
+  inherent impl methods are scoped to their declaring module,
+  private class members to the class body, and trait methods
+  are always public. `b.pub_module` is now `b.public_module`,
+  and reflection metadata reports `is_public`.
+
 - The Freya mascot is now the project icon everywhere:
   a goofy pink hippopotamus with buck teeth, replacing
   the generic letterform. The hippo with the word
@@ -205,7 +234,7 @@
   `import std::strings as strings` names the builtin `std`
   crate. The tree is declared in `build.frey` beside the
   targets: `b.crate` names a crate root file,
-  `b.pub_module` a module importable from outside its
+  `b.public_module` a module importable from outside its
   crate, and `b.module` a private module. Every node names
   its file directly; there is no `lib.frey` convention, a
   file no declaration names is not part of any crate, and

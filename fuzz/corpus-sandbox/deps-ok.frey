@@ -1,5 +1,5 @@
 import "std/deps" as deps
-pub function manifest(d: deps::Deps) -> deps::Manifest:
+public function manifest(d: deps::Deps) -> deps::Manifest:
 	d.package("app", version: "0.1.0")
 	var greeter: deps::Dependency = d.git("greeter", "https://example.com/greeter.git", tag: "v1.0.0")
 	return d.manifest([greeter])

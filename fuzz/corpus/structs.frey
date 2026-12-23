@@ -1,13 +1,13 @@
-struct Point:
-	x: int
-	y: int
+private struct Point:
+	public x: int
+	public y: int
 end
 
-function manhattan(p: Point) -> int:
+private function manhattan(p: Point) -> int:
 	return p.x + p.y
 end
 
-function main() -> void:
+private function main() -> void:
 	mutable var points: Point[] = [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]
 	mutable var total: int = 0
 	for i: int in 0..len(points):

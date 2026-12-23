@@ -29,7 +29,7 @@ and the native executor written in Freya.
 ```text
 import "std/build" as build
 
-pub function targets(b: build::Builder) -> build::Graph:
+public function targets(b: build::Builder) -> build::Graph:
     b.set_backend(build::Backend::Native)
     b.crate("core", root: "lib/core.frey")
     var core: build::Target = b.freya_library("core", entry: "lib/core.frey")
@@ -46,7 +46,7 @@ freya build --explain  # what would run, and why
 ```
 
 The module tree is declared in the same graph: `b.crate`
-names a crate root file, `b.pub_module` a module importable
+names a crate root file, `b.public_module` a module importable
 from outside its crate, and `b.module` a private module.
 Targets import crates by name (`import core::net::http as
 http`), resolved through the declared tree rather than
@@ -168,7 +168,9 @@ The native backend executes the action graph directly:
 one code generation action per Freya target, one compile
 action per generated translation unit, and a link or
 archive action per target, plus declared custom actions.
-The executor logic is Freya code (`std/build_executor`)
+The executor logic is Freya code (`std/build_executor`,
+with its text helpers and data model in
+`std/build_executor_text` and `std/build_executor_model`)
 running on the VM inside the `freya` binary; the host
 supplies only hashing, file movement, and parallel
 explicit-argv process execution with captured logs. It is
@@ -437,5 +439,5 @@ silent gap: they are absent from the surface above.
 
 ---
 
-Previous: [Packages](packages.md) |
+Previous: [Hippo, the web framework](hippo.md) |
 Next: [Installing Freya](install.md)

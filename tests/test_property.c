@@ -302,7 +302,7 @@ static int expr_case_passes(Expr *expr) {
     rendered[0] = '\0';
     render_expr(expr, rendered, sizeof rendered, &used);
     snprintf(source, sizeof source,
-             "function main() -> void:\n\tprint(%s)\nend\n",
+             "private function main() -> void:\n\tprint(%s)\nend\n",
              rendered);
     for (mode = 0; mode < 2; mode++) {
         RunResult result = run_source_options(
@@ -495,7 +495,7 @@ static void test_generated_strings(void) {
         b_points = codepoints(b);
         slice_end = a_points / 2;
         snprintf(source, sizeof source,
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tvar a: string = \"%s\"\n"
                  "\tvar b: string = \"%s\"\n"
                  "\tprint(len(a))\n"
@@ -549,7 +549,7 @@ static void test_generated_arrays_sort_and_sum(void) {
         }
         qsort(values, count, sizeof values[0], compare_int64);
         snprintf(source, sizeof source,
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tmutable var xs: int[] = [%s]\n"
                  "\tvar sorted: int[] = xs.sort()\n"
                  "\tprint(sorted[0])\n"
@@ -605,7 +605,7 @@ static void test_generated_maps(void) {
                 if (keys[j] == 0) last = (int)j;
             }
             snprintf(source, sizeof source,
-                     "function main() -> void:\n"
+                     "private function main() -> void:\n"
                      "\tmutable var m: Map<string, int> = "
                      "Map<string, int> {}\n"
                      "%s"
@@ -634,7 +634,7 @@ static void test_random_int_uniform_chi_square(void) {
        with probability 0.001 under uniformity. */
     RunResult result = run_source(
         "import \"std/random\" as random\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\trandom::seed(20261223)\n"
         "\tmutable var counts: int[] = "
         "[0, 0, 0, 0, 0, 0, 0, 0, 0, 0]\n"
@@ -669,7 +669,7 @@ static void test_random_boolean_fair(void) {
        below 1e-6 over seed choice. */
     RunResult result = run_source(
         "import \"std/random\" as random\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\trandom::seed(987654321)\n"
         "\tmutable var heads: int = 0\n"
         "\tmutable var i: int = 0\n"
@@ -697,7 +697,7 @@ static void test_random_shuffle_is_permutation(void) {
        0.001 under uniformity. */
     RunResult result = run_source(
         "import \"std/random\" as random\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\trandom::seed(424242)\n"
         "\tmutable var positions: int[] = []\n"
         "\tmutable var p: int = 0\n"

@@ -9,7 +9,7 @@ detaches the thread. A thread calling `exit(code)` joins as
 `Err("thread exited with code N")`; it cannot exit the process.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     var ch: Channel<int> = Channel<int>::unbounded()
     var handle: JoinHandle<int> = thread_spawn(anonymous function [capture ch] () -> int:
         mutable var total: int = 0
@@ -118,7 +118,7 @@ program's explicit `join()`; structured concurrency with an
 automatic join is a separate facility, not part of `using`.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     var ch: Channel<int> = new Channel<int>(2)
     print(ch.try_recv().is_some())
     print(ch.send(7))
@@ -149,7 +149,7 @@ rotates between executions instead of following source order,
 so a busy first case cannot starve the rest.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     var jobs: Channel<int> = new Channel<int>(1)
     var results: Channel<int> = new Channel<int>(1)
     print(jobs.send(20))

@@ -11,19 +11,19 @@ completion and returns its value.
 ```freya run
 import "std/async" as async
 
-async function fetch(x: int) -> Future<int>:
+private async function fetch(x: int) -> Future<int>:
     await async::sleep(1)
     return x * 2
 end
 
-async function both() -> Future<int>:
+private async function both() -> Future<int>:
     var a: int = await fetch(21)
     var task: Task<int> = spawn(fetch(100))
     var b: int = await task
     return a + b
 end
 
-function main() -> void:
+private function main() -> void:
     print(block_on(both()))
 end
 // output:
@@ -109,18 +109,18 @@ registered by the task run when cancellation is delivered.
 ```freya run
 import "std/async" as async
 
-async function slow() -> Future<int>:
+private async function slow() -> Future<int>:
     await async::sleep(10000)
     return 1
 end
 
-async function run() -> Future<void>:
+private async function run() -> Future<void>:
     var task: Task<int> = spawn(slow())
     print(task.cancel())
     print(task.cancel())
 end
 
-function main() -> void:
+private function main() -> void:
     block_on(run())
 end
 // output:

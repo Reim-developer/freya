@@ -9,7 +9,7 @@ The guide is [Build system](../guide/build-system.md).
 ## Backend
 
 ```text
-pub enum Backend:
+public enum Backend:
     CMake
     Bazel
     Native
@@ -25,7 +25,7 @@ graph or with `--backend`.
 ## Profile
 
 ```text
-pub enum Profile:
+public enum Profile:
     Debug
     Release
 end
@@ -65,10 +65,10 @@ receives a `Builder`; it does not construct one.
 | `set_daemon(daemon)` | Declare daemon mode. |
 | `set_async_runtime(runtime)` | Select `"reactor"` or `"thread-pool"` async support. |
 | `crate(name, root:)` | Declare a crate root file. |
-| `pub_module(path, file:)` | Declare a public module in the tree. |
+| `public_module(path, file:)` | Declare a public module in the tree. |
 | `module(path, file:)` | Declare a private module in the tree. |
 | `freya_binary(name, entry, deps: [], srcs: [])` | An executable from a Freya entry module with a `main` function. |
-| `freya_library(name, entry, deps: [], srcs: [])` | A static library rooted at the entry module's pub functions; no `main` is required or generated. |
+| `freya_library(name, entry, deps: [], srcs: [])` | A static library rooted at the entry module's public functions; no `main` is required or generated. |
 | `custom_action(name, argv, inputs: [], outputs: [], env: [], deps: [])` | An explicit argv, never a shell, with every input and output declared and the environment named as `NAME=value` entries. |
 | `graph(targets)` | Assemble the graph from declared targets. |
 

@@ -10,11 +10,11 @@
 void test_regression_004_two_node_cycle_collect(void) {
     size_t baseline = freya_runtime_live_objects();
     RunResult result = run_source(
-        "struct Node:\n"
-        "\titems: Node[]\n"
-        "\tvalue: int\n"
+        "private struct Node:\n"
+        "\tpublic items: Node[]\n"
+        "\tpublic value: int\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var a: Node[] = [Node { items: [], value: 1 }]\n"
         "\tmutable var b: Node[] = [Node { items: a, value: 2 }]\n"
         "\ta[0].items = b\n"

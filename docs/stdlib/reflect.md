@@ -24,7 +24,7 @@ a unique unqualified name; unknown or ambiguous names return
 Reflection is controlled. Only declared types are in the
 registry; there is no arbitrary memory access and no way to name
 a type the program does not declare. Private class fields appear
-in field metadata with `is_pub` false, but their values are never
+in field metadata with `is_public` false, but their values are never
 read by `get_field` and never serialized by `to_json`: reflection
 does not bypass visibility. Runtime-retention custom
 annotations are part of the metadata (below); source-retention
@@ -34,7 +34,7 @@ and builtin annotations never appear. See
 ## Types
 
 `TypeInfo` carries `name`, `kind` (`"struct"`, `"class"`,
-`"enum"`, or `"trait"`), `is_pub`, `type_params`, `fields`,
+`"enum"`, or `"trait"`), `is_public`, `type_params`, `fields`,
 `methods`, `variants`, `supertraits`, `implemented_traits`,
 and `annotations`.
 A generic declaration reflects its parameter types (`Box` has a
@@ -43,7 +43,7 @@ field of type `T`); an instantiation reflects concrete types
 registry entries that name each other; lookup never expands
 recursively.
 
-`FieldInfo` carries `name`, `type_name`, `is_pub`, and
+`FieldInfo` carries `name`, `type_name`, `is_public`, and
 `annotations`. `VariantInfo` carries `name`,
 `payload_type_name` (`None` for a unit variant), and
 `annotations`. `AnnotationInfo` carries `name` (the registry
@@ -54,7 +54,7 @@ integers above 2^53 lose precision. `MethodInfo` carries `name`, `signature`
 (rendered `name(param: Type, ...) -> Return`, prefixed with
 `mutable var self` for a mutating receiver), `declaring_trait` (`None`
 for inherent and class-body methods), `param_type_names`,
-`return_type_name`, and the flags `is_pub`, `is_static`,
+`return_type_name`, and the flags `is_public`, `is_static`,
 `is_property`, `is_property_setter`, `is_constructor`,
 `mutable_self`, `has_default`, and `annotations`. A property getter keeps the
 property name; a setter is named `$set$<property>`, which source
@@ -120,12 +120,12 @@ import "std/json" as json
 
 import "std/reflect" as reflect
 
-struct Config:
-    host: string
-    port: int
+private struct Config:
+    public host: string
+    public port: int
 end
 
-function main() -> void:
+private function main() -> void:
     match reflect::type_info("Config"):
         Some(info):
             print(info.kind)

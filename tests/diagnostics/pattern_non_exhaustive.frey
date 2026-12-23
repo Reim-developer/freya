@@ -1,8 +1,8 @@
-enum Shape:
+private enum Shape:
     Circle(float)
     Square(float)
 end
-function main() -> void:
+private function main() -> void:
     var s: Shape = Shape::Circle(1.0)
     match s:
         Shape::Circle(r):

@@ -119,6 +119,22 @@ void freya_parser_error_ex(Parser *parser, FreyaSpan span,
    and bare 'var' parameters. Parsing continues with the new
    meaning so one error does not cascade. */
 void freya_parser_error_let(Parser *parser, FreyaSpan span);
+/* One explicit visibility prefix: 'public' or 'private' (the
+   removed 'pub' spelling still parses as public here and is
+   diagnosed by the migration round). Returns 1 when a prefix
+   was written and stores the decision in *is_pub; a repeated
+   prefix is diagnosed and the first decision wins. */
+int freya_parser_parse_visibility(Parser *parser, int *is_pub);
+void freya_parser_error_ex_recoverable(Parser *parser,
+                                       FreyaSpan span,
+                                       FreyaDiagCode code,
+                                       const char *label,
+                                       const char *help,
+                                       const char *message);
+void freya_parser_require_visibility(Parser *parser, int written,
+                                     FreyaSpan span,
+                                     const char *what,
+                                     const char *help);
 int freya_parser_parse_mutable_param(Parser *parser);
 /* The removed alias.name module access: a caret diagnostic
    naming the alias::name form. Parsing continues with the

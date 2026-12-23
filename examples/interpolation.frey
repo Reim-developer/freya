@@ -2,7 +2,7 @@
 // {{ for a literal brace.
 // Run with: freya run examples/interpolation.frey
 
-function main() -> void:
+private function main() -> void:
 	var name: string = "freya"
 	var n: int = 42
 	print("hello, {name}! n={n + 1}")

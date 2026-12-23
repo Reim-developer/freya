@@ -86,7 +86,7 @@ static void expect_error(const char *source,
 
 #define DEPS_HEAD                                                  \
     "import \"std/deps\" as deps\n"                                 \
-    "pub function manifest(d: deps::Deps) -> "                     \
+    "public function manifest(d: deps::Deps) -> "                     \
     "deps::Manifest:\n"                                            \
     "\td.package(\"app\", version: \"0.1.0\")\n"
 
@@ -115,7 +115,7 @@ void test_regression_081_deps_file_sandbox(void) {
         "\"greeter\", \"../greeter\")\n"
         "\tvar helper: deps::Dependency = d.git("
         "\"helper\", \"https://example.com/helper.git\", "
-        "tag: \"v1.0.0\")\n"
+        "tag: \"hippo/v1.0.0\", subdir: \"libs/hippo\")\n"
         "\tvar json: deps::Dependency = d.registry("
         "\"json\", \"^1.2.0\")\n"
         "\treturn d.manifest([greeter, helper, json])\n"
@@ -136,7 +136,12 @@ void test_regression_081_deps_file_sandbox(void) {
         FREYA_DEPENDENCY_GIT,
         result.manifest.dependencies[1].kind);
     TEST_ASSERT_EQUAL_STRING(
-        "v1.0.0", result.manifest.dependencies[1].rev);
+        "hippo/v1.0.0",
+        result.manifest.dependencies[1].rev);
+    TEST_ASSERT_EQUAL_STRING(
+        "libs/hippo",
+        result.manifest.dependencies[1].subdir);
+    TEST_ASSERT_NULL(result.manifest.dependencies[0].subdir);
     TEST_ASSERT_EQUAL_INT(
         FREYA_DEPENDENCY_REGISTRY,
         result.manifest.dependencies[2].kind);
@@ -161,7 +166,7 @@ void test_regression_081_deps_file_sandbox(void) {
     expect_error(
         "import \"std/deps\" as deps\n"
         "import \"std/fs\" as fs\n"
-        "pub function manifest(d: deps::Deps) -> "
+        "public function manifest(d: deps::Deps) -> "
         "deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
         "\treturn d.manifest([])\n"
@@ -169,7 +174,7 @@ void test_regression_081_deps_file_sandbox(void) {
         "not allowed in a deps file");
     expect_error(
         "import \"std/deps\" as deps\n"
-        "pub function manifest(d: deps::Deps) -> "
+        "public function manifest(d: deps::Deps) -> "
         "deps::Manifest:\n"
         "\tvar home: string = env(\"HOME\")"
         ".unwrap_or(\"\")\n"
@@ -179,8 +184,8 @@ void test_regression_081_deps_file_sandbox(void) {
         "capability");
     expect_error(
         "import \"std/deps\" as deps\n"
-        "host function steal() -> string\n"
-        "pub function manifest(d: deps::Deps) -> "
+        "private host function steal() -> string\n"
+        "public function manifest(d: deps::Deps) -> "
         "deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
         "\treturn d.manifest([])\n"
@@ -207,14 +212,14 @@ void test_regression_081_deps_file_sandbox(void) {
                  "depends on itself");
     expect_error(
         "import \"std/deps\" as deps\n"
-        "pub function manifest(d: deps::Deps) -> "
+        "public function manifest(d: deps::Deps) -> "
         "deps::Manifest:\n"
         "\treturn d.manifest([])\n"
         "end\n",
         "declares no package");
     expect_error(
         "import \"std/deps\" as deps\n"
-        "pub function manifest(d: deps::Deps) -> "
+        "public function manifest(d: deps::Deps) -> "
         "deps::Manifest:\n"
         "\td.package(\"app\", version: \"latest\")\n"
         "\treturn d.manifest([])\n"
@@ -239,7 +244,7 @@ void test_regression_081_deps_file_sandbox(void) {
         "version: \"0.1.0\", dependencies: ["
         "deps::Dependency { name: \"json\", "
         "kind: \"registry\", constraint: \"*\", "
-        "path: \"../json\", git: \"\", rev: \"\" }] }\n"
+        "path: \"../json\", git: \"\", rev: \"\", subdir: \"\" }] }\n"
         "end\n",
         "exactly one source");
     expect_error(
@@ -248,10 +253,50 @@ void test_regression_081_deps_file_sandbox(void) {
         "version: \"0.1.0\", dependencies: ["
         "deps::Dependency { name: \"json\", "
         "kind: \"registry\", constraint: \"*\", "
-        "path: \"\", git: \"\", rev: \"\" }, "
+        "path: \"\", git: \"\", rev: \"\", subdir: \"\" }, "
         "deps::Dependency { name: \"json\", "
         "kind: \"path\", constraint: \"\", "
-        "path: \"../json\", git: \"\", rev: \"\" }] }\n"
+        "path: \"../json\", git: \"\", rev: \"\", subdir: \"\" }] }\n"
         "end\n",
         "duplicate dependency");
+
+    /* Hostile subdir spellings: each could name a
+       directory outside the clone (or the clone metadata)
+       if it were joined unchecked, so each is refused at
+       analysis with the valid spelling named. */
+    {
+        static const char *const hostile_subdirs[] = {
+            "../outside", "libs/../../outside", "/etc",
+            "libs//hippo", "libs/./hippo", ".git",
+            "libs/.git/hooks", "libs\\hippo", "C:/outside",
+            "libs/hippo/", "./libs/hippo", "libs/hip po",
+            "libs/$(touch pwned)", "..", ".",
+        };
+        size_t at;
+        for (at = 0;
+             at < sizeof hostile_subdirs /
+                      sizeof hostile_subdirs[0];
+             at++) {
+            char source[1024];
+            /* The backslash spelling needs Freya escaping
+               to reach analysis as one backslash. */
+            const char *spelling =
+                strcmp(hostile_subdirs[at],
+                       "libs\\hippo") == 0
+                    ? "libs\\\\hippo"
+                    : hostile_subdirs[at];
+            snprintf(source, sizeof source,
+                     DEPS_HEAD
+                     "\tvar a: deps::Dependency = d.git("
+                     "\"hippo\", "
+                     "\"https://example.com/freya.git\", "
+                     "subdir: \"%s\")\n"
+                     "\treturn d.manifest([a])\n"
+                     "end\n",
+                     spelling);
+            expect_error(source,
+                         "not a valid package "
+                         "subdirectory");
+        }
+    }
 }

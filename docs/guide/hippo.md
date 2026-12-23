@@ -1,0 +1,152 @@
+# Hippo, the web framework
+
+Hippo is Freya's web framework: a router, handlers, and
+middleware over HTTP/1.1, in the `libs/hippo` package of
+the Freya repository. It is a package, not part of the
+standard library, so an application depends on it
+explicitly and the exact version it builds against is
+locked like any other dependency.
+
+## Depending on Hippo
+
+Declare it in `deps.frey` as a git dependency naming the
+subdirectory it lives in and its prefixed tag:
+
+```text
+import "std/deps" as deps
+
+public function manifest(d: deps::Deps) -> deps::Manifest:
+    d.package("app", version: "0.1.0")
+    var hippo: deps::Dependency = d.git("hippo",
+        "https://github.com/Reim-developer/freya.git",
+        tag: "hippo/v0.1.0", subdir: "libs/hippo")
+    return d.manifest([hippo])
+end
+```
+
+`freya pkg install` clones the repository, checks out
+the tag, vendors only `libs/hippo` into `vendor/hippo`,
+and records the pin in `freya.lock`:
+
+```text
+hippo	0.1.0	git:https://github.com/Reim-developer/freya.git@hippo/v0.1.0#subdir=libs/hippo
+```
+
+The same declaration from the command line is
+`freya pkg add hippo --git https://github.com/Reim-developer/freya.git --tag hippo/v0.1.0 --subdir libs/hippo`.
+Declare the crate over the vendored package in
+`build.frey` (`b.crate("hippo", root: "vendor/hippo/mod.frey")`),
+or import the vendored package by name with
+`import "hippo" as hippo`.
+
+## An application
+
+```text
+import hippo as hippo
+
+private function main() -> void:
+    mutable var app: hippo::App = hippo::app()
+    app.middleware(hippo::header_middleware("X-Powered-By", "Hippo"))
+    app.middleware(hippo::cors_middleware("*"))
+    app.get("/", anonymous function (request: hippo::Request) -> hippo::Response =>
+        hippo::text("hello, hippo"))
+    app.get("/users/:id", anonymous function (request: hippo::Request) -> hippo::Response:
+        return hippo::json_text("{{\"id\":\"" +
+            request.param("id").unwrap_or("") + "\"}")
+    end)
+    app.post("/echo", anonymous function (request: hippo::Request) -> hippo::Response:
+        match request.json():
+            Ok(value):
+                return hippo::json_value(value, status: 201)
+            end
+            Err(message):
+                return hippo::text("not json: " + message, status: 400)
+            end
+        end
+    end)
+    app.listen(8080).expect("hippo listen on 8080")
+end
+```
+
+The runnable form is
+[`libs/hippo/examples/hello`](../../libs/hippo/examples/hello),
+which depends on Hippo by path so it runs inside the
+repository; its `deps.frey` shows the git form above.
+
+## Routing
+
+`app.get`, `post`, `put`, `patch`, `delete`, and `head`
+register a handler for a pattern; `app.route(method,
+pattern, handler)` is the general form. A pattern is
+`/`-separated segments: a literal matches itself,
+`:name` captures one segment into `request.param("name")`,
+and a trailing `*` captures the remaining path as
+`request.param("*")`. The first matching route in
+registration order wins. A path with no route is 404; a
+path routed only under other methods is 405 with an
+`Allow` header. `HEAD` falls back to the `GET` route and
+the body is stripped on the wire.
+
+## Requests and responses
+
+A handler is a `hippo::Handler`,
+`Function(hippo::Request) -> hippo::Response`. The
+request carries the upper-case `method`, the
+percent-decoded `path`, the raw `query`, `headers` as
+`"Name: value"` lines, the text `body`, and the captured
+`params`; `request.header(name)`,
+`request.query_param(name)`, and `request.json()` read
+them without reparsing by hand.
+
+Responses are values built by `hippo::text`,
+`hippo::html`, `hippo::json_text`, `hippo::json_value`,
+`hippo::empty`, and `hippo::redirect`, each taking an
+explicit `status:` when it is not the default.
+`response.with_header(name, value)` returns a copy with
+one header appended. `Content-Length` and `Connection`
+are written by the framework exactly once; declaring
+them in a response replaces, never duplicates.
+
+## Middleware
+
+A middleware is a `hippo::Middleware`,
+`Function(hippo::Request, hippo::Handler) -> hippo::Response`:
+it receives the request and the rest of the chain as
+`next`, and may answer itself, pass a changed request
+on, or change the response on the way back. Middleware
+registered first runs outermost, and it wraps routing
+itself, so its headers land on 404 and 405 responses
+too. `hippo::header_middleware(name, value)` stamps one
+header on every response; `hippo::cors_middleware(origin)`
+answers CORS preflights and stamps
+`Access-Control-Allow-Origin` on the rest. The origin is
+explicit: `"*"` only when any origin may read responses.
+
+## Serving and testing
+
+`app.listen(port)` serves on all interfaces until the
+process ends; bind and accept failures are `Err` values.
+Each connection runs on its own thread, answers one
+HTTP/1.1 request, and closes (`Connection: close`).
+Header blocks over `hippo::MAX_HEADER_BYTES` are answered
+431 and bodies over `hippo::MAX_BODY_BYTES` 413, before
+any handler runs; chunked request bodies are refused
+400. There is no TLS server in this slice: terminate TLS
+in front of Hippo or serve on a trusted network.
+
+`app.handle(request)` answers a request through the
+same middleware and routing without a socket, and
+`hippo::request(method, target, headers:, body:)`
+builds the request value, which is how the framework's
+own tests drive it
+([`libs/hippo/tests/hippo_test.frey`](../../libs/hippo/tests/hippo_test.frey)).
+`app.serve(port, max_requests)` and
+`app.serve_listener(listener, max_requests)` bound the
+number of connections for tests and socket activation;
+`hippo::parse_request` and `hippo::render_response` are
+the exact wire forms the server speaks.
+
+---
+
+Previous: [Packages](packages.md) |
+Next: [Build system](build-system.md)

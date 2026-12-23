@@ -54,7 +54,7 @@ static void run_case(const char *response, int framed_proxy,
            by framing, so this exercises the framed reader. */
         snprintf(source, sizeof source,
                  "import \"std/https\" as https\n"
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tmatch https::request(\"GET\", "
                  "\"http://example.com/\", [], "
                  "proxy_url: \"http://127.0.0.1:%d\", "
@@ -73,7 +73,7 @@ static void run_case(const char *response, int framed_proxy,
     } else {
         snprintf(source, sizeof source,
                  "import \"std/https\" as https\n"
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tmatch https::request(\"GET\", "
                  "\"http://127.0.0.1:%d/\", []):\n"
                  "\t\tOk(body):\n"

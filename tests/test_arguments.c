@@ -6,11 +6,11 @@ void tearDown(void) {}
 
 static void test_defaults(void) {
     RunResult result = run_source(
-        "function greet(name: string = \"world\", "
+        "private function greet(name: string = \"world\", "
         "punct: string = \"!\") -> string:\n"
         "\treturn \"hello, \" + name + punct\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(greet())\n"
         "\tprint(greet(\"freya\"))\n"
         "\tprint(greet(\"freya\", \"?\"))\n"
@@ -23,11 +23,11 @@ static void test_defaults(void) {
 
 static void test_named_arguments(void) {
     RunResult result = run_source(
-        "function greet(name: string = \"world\", "
+        "private function greet(name: string = \"world\", "
         "punct: string = \"!\") -> string:\n"
         "\treturn \"hello, \" + name + punct\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(greet(punct: \"?\"))\n"
         "\tprint(greet(punct: \".\", name: \"tuple\"))\n"
         "\tprint(greet(\"freya\", punct: \"...\"))\n"
@@ -40,17 +40,17 @@ static void test_named_arguments(void) {
 
 static void test_variadic(void) {
     RunResult result = run_source(
-        "function sum(values: int...) -> int:\n"
+        "private function sum(values: int...) -> int:\n"
         "\tmutable var total: int = 0\n"
         "\tfor v: int in values:\n"
         "\t\ttotal += v\n"
         "\tend\n"
         "\treturn total\n"
         "end\n"
-        "function join(sep: string, parts: string...) -> string:\n"
+        "private function join(sep: string, parts: string...) -> string:\n"
         "\treturn parts.join(sep)\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(sum())\n"
         "\tprint(sum(1, 2, 3, 4))\n"
         "\tprint(join(\", \", \"a\", \"b\", \"c\"))\n"
@@ -62,11 +62,11 @@ static void test_variadic(void) {
 
 static void test_default_and_variadic_and_method(void) {
     RunResult result = run_source(
-        "struct Acc:\n"
-        "\tbase: int\n"
+        "private struct Acc:\n"
+        "\tpublic base: int\n"
         "end\n"
         "impl Acc:\n"
-        "\tfunction add(self: Acc, factor: int = 1, "
+        "\tpublic function add(self: Acc, factor: int = 1, "
         "values: int...) -> int:\n"
         "\t\tmutable var total: int = self.base\n"
         "\t\tfor v: int in values:\n"
@@ -75,7 +75,7 @@ static void test_default_and_variadic_and_method(void) {
         "\t\treturn total\n"
         "\tend\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar acc: Acc = Acc { base: 100 }\n"
         "\tprint(acc.add())\n"
         "\tprint(acc.add(2, 3, 4))\n"
@@ -89,17 +89,17 @@ static void test_function_value_arity(void) {
     /* Defaults are not applied through a function value; a variadic
        function value takes the collected array explicitly. */
     RunResult result = run_source(
-        "function sum(values: int...) -> int:\n"
+        "private function sum(values: int...) -> int:\n"
         "\tmutable var total: int = 0\n"
         "\tfor v: int in values:\n"
         "\t\ttotal += v\n"
         "\tend\n"
         "\treturn total\n"
         "end\n"
-        "function greet(name: string = \"world\") -> string:\n"
+        "private function greet(name: string = \"world\") -> string:\n"
         "\treturn name\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar f: Function(int[]) -> int = sum\n"
         "\tvar g: Function(string) -> string = greet\n"
         "\tprint(f([5, 6]))\n"
@@ -111,11 +111,11 @@ static void test_function_value_arity(void) {
 
 static void test_generic_with_default_and_variadic(void) {
     RunResult result = run_source(
-        "function count<T>(label: string = \"n\", values: T...) -> int:\n"
+        "private function count<T>(label: string = \"n\", values: T...) -> int:\n"
         "\tprint(label)\n"
         "\treturn len(values)\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(count<int>())\n"
         "\tprint(count<string>(\"items\", \"a\", \"b\"))\n"
         "end\n");
@@ -125,10 +125,10 @@ static void test_generic_with_default_and_variadic(void) {
 
 static void test_named_unknown(void) {
     RunResult result = run_source(
-        "function f(a: int) -> int:\n"
+        "private function f(a: int) -> int:\n"
         "\treturn a\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(f(b: 1))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -138,10 +138,10 @@ static void test_named_unknown(void) {
 
 static void test_named_duplicate(void) {
     RunResult result = run_source(
-        "function f(a: int, b: int) -> int:\n"
+        "private function f(a: int, b: int) -> int:\n"
         "\treturn a + b\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(f(1, a: 2))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -150,10 +150,10 @@ static void test_named_duplicate(void) {
 
 static void test_positional_after_named(void) {
     RunResult result = run_source(
-        "function f(a: int, b: int) -> int:\n"
+        "private function f(a: int, b: int) -> int:\n"
         "\treturn a + b\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(f(b: 2, 1))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -165,10 +165,10 @@ static void test_default_after_non_default_rejected(void) {
     /* A required parameter after a defaulted one can never be
        omitted, so the declaration itself is rejected. */
     RunResult result = run_source(
-        "function f(a: int = 1, b: int) -> int:\n"
+        "private function f(a: int = 1, b: int) -> int:\n"
         "\treturn a + b\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(f(1, 2))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -177,10 +177,10 @@ static void test_default_after_non_default_rejected(void) {
 
 static void test_variadic_not_last(void) {
     RunResult result = run_source(
-        "function f(values: int..., tail: int) -> int:\n"
+        "private function f(values: int..., tail: int) -> int:\n"
         "\treturn tail\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(f(1, 2))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -189,10 +189,10 @@ static void test_variadic_not_last(void) {
 
 static void test_variadic_named_rejected(void) {
     RunResult result = run_source(
-        "function f(values: int...) -> int:\n"
+        "private function f(values: int...) -> int:\n"
         "\treturn len(values)\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(f(values: 1))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -202,17 +202,17 @@ static void test_variadic_named_rejected(void) {
 
 static void test_missing_and_extra_arguments(void) {
     RunResult missing = run_source(
-        "function f(a: int, b: int = 2) -> int:\n"
+        "private function f(a: int, b: int = 2) -> int:\n"
         "\treturn a + b\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(f())\n"
         "end\n");
     RunResult extra = run_source(
-        "function f(a: int) -> int:\n"
+        "private function f(a: int) -> int:\n"
         "\treturn a\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(f(1, 2))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, missing.status);
@@ -223,10 +223,10 @@ static void test_missing_and_extra_arguments(void) {
 
 static void test_default_must_be_literal(void) {
     RunResult result = run_source(
-        "function f(a: int = 1 + 2) -> int:\n"
+        "private function f(a: int = 1 + 2) -> int:\n"
         "\treturn a\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(f())\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -235,11 +235,11 @@ static void test_default_must_be_literal(void) {
 
 static void test_named_builtin_and_value_rejected(void) {
     RunResult builtin = run_source(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(value: 1)\n"
         "end\n");
     RunResult value = run_source(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar f: Function(int) -> int = anonymous function (x: int) -> int => x\n"
         "\tprint(f(x: 1))\n"
         "end\n");

@@ -37,11 +37,11 @@ substitute `bazel-bin/freya` when running from a build tree, or
 Save this program as `hello.frey`:
 
 ```freya run
-function greet(name: string) -> void:
+private function greet(name: string) -> void:
     print("hello, " + name)
 end
 
-function main() -> void:
+private function main() -> void:
     greet("freya")
 end
 // output:
@@ -77,7 +77,7 @@ The next program uses variables, a loop, and string interpolation.
 `var` declares an immutable binding and `mutable var` a mutable one:
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     var limit: int = 5
     mutable var total: int = 0
     for i: int in 1..=limit:
@@ -99,7 +99,7 @@ Because checking happens first, this program prints nothing at all.
 The diagnostic names the file, line, and column:
 
 ```freya compile-error
-function main() -> void:
+private function main() -> void:
     print("before")
     var count: int = "three"
     print(count)
@@ -110,7 +110,7 @@ end
 Runtime errors are reported the same way and exit with status 1:
 
 ```freya runtime-error
-function main() -> void:
+private function main() -> void:
     print(1 / 0)
 end
 // error: division by zero

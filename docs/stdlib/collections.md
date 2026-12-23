@@ -47,7 +47,7 @@ compacts when the dead prefix grows past half of it.
 ```freya run
 import "std/collections" as collections
 
-function main() -> void:
+private function main() -> void:
     var sorted: int[] = [1, 2, 2, 4]
     print(collections::lower_bound<int>(sorted, 2))
     print(collections::upper_bound<int>(sorted, 2))

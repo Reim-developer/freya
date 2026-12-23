@@ -95,6 +95,14 @@ static int load_program_common(FreyaArena *arena,
         return 1;
     }
 
+    /* Spread imports expand to single-name bindings before
+       any validation, so collisions and privacy are judged
+       by the same rules as a written use. */
+    freya_loader_expand_glob_uses(&loader);
+    if (loader.failed) {
+        return 1;
+    }
+
     /* Declaration kinds a new binding name may not collide
        with. The import alias check covers fewer kinds than
        the use and macro name checks. */
@@ -132,9 +140,9 @@ static int load_program_common(FreyaArena *arena,
         return 1;
     }
 
-    /* Validate use/pub use bindings: the alias must be imported,
+    /* Validate use/public use bindings: the alias must be imported,
        the target must be a public declaration (possibly through a
-       pub use chain), and the bound name must not collide. */
+       public use chain), and the bound name must not collide. */
     for (i = 0; i < loader.modules.count; i++) {
         Module *module = (Module *)freya_vec_get(&loader.modules, i);
         for (j = 0; j < module->program.uses.count; j++) {
@@ -167,7 +175,7 @@ static int load_program_common(FreyaArena *arena,
                         "declaration '%s' is private in module '%s'; "
                         "%s cannot %s it",
                         use->name, use->module_alias,
-                        use->is_pub ? "pub use" : "use",
+                        use->is_pub ? "public use" : "private use",
                         use->is_pub ? "re-export" : "import");
                     loader.failed = 1;
                 }
@@ -207,7 +215,7 @@ static int load_program_common(FreyaArena *arena,
     /* Merge macro declarations first, then expand invocations
        in each module before rewriting: transcriber identifiers
        resolve at the call site and qualify like source names,
-       and a pub macro is invocable through an import alias or a
+       and a public macro is invocable through an import alias or a
        use binding. */
     for (i = 0; i < loader.modules.count; i++) {
         Module *module = (Module *)freya_vec_get(&loader.modules, i);

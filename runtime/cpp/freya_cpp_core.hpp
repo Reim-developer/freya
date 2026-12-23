@@ -510,6 +510,22 @@ inline std::string string_slice(const std::string& text, int64_t lo,
     return text.substr(begin, end - begin);
 }
 
+// Byte-wise prefix and suffix tests, matching the VM:
+// a multi-byte codepoint is never split by a well-formed
+// needle, and an ill-formed one simply does not match.
+inline bool string_starts_with(const std::string& text,
+                               const std::string& prefix) {
+    return prefix.size() <= text.size() &&
+           text.compare(0, prefix.size(), prefix) == 0;
+}
+
+inline bool string_ends_with(const std::string& text,
+                             const std::string& suffix) {
+    return suffix.size() <= text.size() &&
+           text.compare(text.size() - suffix.size(),
+                        suffix.size(), suffix) == 0;
+}
+
 inline bool is_space(char32_t cp) {
     if (cp == ' ' || cp == '\t' || cp == '\n' || cp == '\r' ||
         cp == '\v' || cp == '\f') {

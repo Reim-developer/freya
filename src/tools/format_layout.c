@@ -631,7 +631,6 @@ int freya_format_is_break_operator(const FreyaToken *tokens, size_t at) {
     case FREYA_TOK_LE:
     case FREYA_TOK_GT:
     case FREYA_TOK_GE:
-    case FREYA_TOK_STAR:
     case FREYA_TOK_SLASH:
     case FREYA_TOK_PERCENT:
     case FREYA_TOK_AMP:
@@ -649,6 +648,11 @@ int freya_format_is_break_operator(const FreyaToken *tokens, size_t at) {
     case FREYA_TOK_PIPE_GT:
     case FREYA_TOK_LEFT_ARROW:
         return 1;
+    case FREYA_TOK_STAR:
+        /* A spread import's '*' (use alias::*) ends the
+           declaration; only a multiplication continues. */
+        return !(at > 0 &&
+                 tokens[at - 1].kind == FREYA_TOK_COLONCOLON);
     case FREYA_TOK_PLUS:
     case FREYA_TOK_MINUS:
         /* Binary only: a newline after a unary sign is illegal. */
@@ -726,11 +730,13 @@ static int dot_break_allowed(const FreyaToken *tokens, size_t count,
     return 0;
 }
 
-/* Index of the first token of a statement past pub/generator. */
+/* Index of the first token of a statement past visibility/generator. */
 size_t freya_format_statement_head(const FreyaToken *tokens, size_t count) {
     size_t at = 0;
     while (at < count &&
            (tokens[at].kind == FREYA_TOK_PUB ||
+            tokens[at].kind == FREYA_TOK_PUBLIC ||
+            tokens[at].kind == FREYA_TOK_PRIVATE ||
             tokens[at].kind == FREYA_TOK_GENERATOR)) {
         at++;
     }

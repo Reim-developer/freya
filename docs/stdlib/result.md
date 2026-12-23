@@ -20,7 +20,7 @@ import "std/result" as result
 ```freya run
 import "std/result" as result
 
-function main() -> void:
+private function main() -> void:
     var bad: Result<int, string> = Err("bad")
     print(result::map_err<int, string, string>(bad,
         anonymous function (e: string) -> string => e + "!").is_err())

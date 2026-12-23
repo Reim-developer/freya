@@ -115,12 +115,12 @@ void test_regression_078_build_file_sandbox(void) {
     make_dir("src");
     make_dir("lib");
     write_file("lib/core.frey",
-               "pub function answer() -> int:\n"
+               "public function answer() -> int:\n"
                "\treturn 42\n"
                "end\n");
     write_file("src/main.frey",
                "import core as core\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(core::answer())\n"
                "end\n");
 
@@ -130,7 +130,7 @@ void test_regression_078_build_file_sandbox(void) {
        outputs, and environment. */
     result = analyze(
         "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::Native)\n"
         "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
@@ -174,7 +174,7 @@ void test_regression_078_build_file_sandbox(void) {
     expect_error(
         "import \"std/build\" as build\n"
         "import \"std/fs\" as fs\n"
-        "pub function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tvar app: build::Target = b.freya_binary("
         "\"app\", entry: \"src/main.frey\")\n"
@@ -183,7 +183,7 @@ void test_regression_078_build_file_sandbox(void) {
         "not allowed in a build file");
     expect_error(
         "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tvar home: string = env(\"HOME\").unwrap_or(\"\")\n"
         "\tvar app: build::Target = b.freya_binary(home, "
@@ -193,8 +193,8 @@ void test_regression_078_build_file_sandbox(void) {
         "capability");
     expect_error(
         "import \"std/build\" as build\n"
-        "host function steal() -> string\n"
-        "pub function targets(b: build::Builder) -> "
+        "private host function steal() -> string\n"
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tvar app: build::Target = b.freya_binary("
         "\"app\", entry: \"src/main.frey\")\n"
@@ -207,7 +207,7 @@ void test_regression_078_build_file_sandbox(void) {
        action without outputs. */
     expect_error(
         "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tvar app: build::Target = b.freya_binary("
         "\"app\", entry: \"src/*.frey\")\n"
@@ -216,7 +216,7 @@ void test_regression_078_build_file_sandbox(void) {
         "glob");
     expect_error(
         "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tvar app: build::Target = b.freya_binary("
         "\"app\", entry: \"../outside.frey\")\n"
@@ -225,7 +225,7 @@ void test_regression_078_build_file_sandbox(void) {
         "escapes the project root");
     expect_error(
         "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tvar a: build::Target = b.freya_binary("
         "\"app\", entry: \"src/main.frey\")\n"
@@ -236,7 +236,7 @@ void test_regression_078_build_file_sandbox(void) {
         "duplicate build target");
     expect_error(
         "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tvar a: build::Target = b.freya_library("
         "\"a\", entry: \"lib/core.frey\", deps: [\":c\"])\n"
@@ -247,7 +247,7 @@ void test_regression_078_build_file_sandbox(void) {
         "dependency cycle");
     expect_error(
         "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tvar a: build::Target = b.freya_binary("
         "\"app\", entry: \"src/main.frey\", "
@@ -257,7 +257,7 @@ void test_regression_078_build_file_sandbox(void) {
         "unknown target");
     expect_error(
         "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tvar a: build::Target = b.freya_binary("
         "\"app\", entry: \"src/main.frey\")\n"
@@ -267,7 +267,7 @@ void test_regression_078_build_file_sandbox(void) {
         "backend 'make' is not available");
     expect_error(
         "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tvar g: build::Target = b.custom_action("
         "\"gen\", argv: [\"tool\"])\n"
@@ -279,7 +279,7 @@ void test_regression_078_build_file_sandbox(void) {
        without declaring the dependency fails prepare. */
     result = analyze(
         "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
         "\tvar core: build::Target = b.freya_library("

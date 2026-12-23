@@ -226,7 +226,7 @@ std::optional<std::string> Features::prepareRename(
         return std::string("no symbol at this position to rename");
     }
     const Symbol &decl = occurrence.declarations.front();
-    if (decl.detail.find("function new") != std::string::npos ||
+    if (decl.detail.find("constructor(") != std::string::npos ||
         decl.name == "self") {
         return std::string("this name is fixed by the language");
     }

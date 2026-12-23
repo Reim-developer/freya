@@ -8,27 +8,27 @@ import "std/json" as json
 
 import "std/reflect" as reflect
 
-trait Named:
-	function name(self: Self) -> string
+private trait Named:
+	public function name(self: Self) -> string
 end
 
-trait Tagged: Named:
-	function tag(self: Self) -> string:
+private trait Tagged: Named:
+	public function tag(self: Self) -> string:
 		return "tag=" + self.name()
 	end
 end
 
-class Item:
-	pub id: int
-	secret: string
-	pub init(id: int, secret: string)
-	pub function label(self: Self) -> string:
+private class Item:
+	public id: int
+	private secret: string
+	public constructor(id: int, secret: string)
+	public function label(self: Self) -> string:
 		return self.secret
 	end
 end
 
 impl Named for Item:
-	function name(self: Item) -> string:
+	public function name(self: Item) -> string:
 		return "item"
 	end
 end
@@ -36,19 +36,19 @@ end
 impl Tagged for Item:
 end
 
-struct Config:
-	host: string
-	port: int
-	tags: string[]
+private struct Config:
+	public host: string
+	public port: int
+	public tags: string[]
 end
 
-function main() -> void:
+private function main() -> void:
 	match reflect::type_info("Item"):
 		Some(info):
 			print(info.kind)
 			print(len(info.fields))
 			print(reflect::field(info, "secret")
-				.map(anonymous function (f: reflect::FieldInfo) -> bool => f.is_pub)
+				.map(anonymous function (f: reflect::FieldInfo) -> bool => f.is_public)
 				.unwrap_or(true))
 			print(reflect::method(info, "tag")
 				.map(anonymous function (m: reflect::MethodInfo) -> string => m.declaring_trait

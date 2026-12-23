@@ -2,6 +2,6 @@
 // times whole-process runs of this file, so the number covers
 // process start, lexing, parsing, checking, compiling, and
 // running main.
-function main() -> void:
+private function main() -> void:
 	print("ready")
 end

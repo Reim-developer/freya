@@ -31,7 +31,7 @@ STD_PROGRAM = (
     'import "std/strings" as strings\n'
     'import "std/random" as random\n'
     "\n"
-    "function main() -> void:\n"
+    "private function main() -> void:\n"
     "\trandom::seed(7)\n"
     '\tprint(strings::capitalize("freya"))\n'
     "\tprint(random::int(1, 1))\n"

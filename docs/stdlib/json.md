@@ -70,7 +70,7 @@ Each accessor returns an `Option`: the extracted value when the
 ```freya run
 import "std/json" as json
 
-function main() -> void:
+private function main() -> void:
     var text: string = "{{\"name\": \"freya\", \"count\": 3, \"tags\": [\"a\", \"b\"]}"
     match json::parse(text):
         Ok(value):

@@ -7,7 +7,7 @@ failure is `Result<T, E>`, and both are handled explicitly with
 ## Option and Result
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     var parsed: Result<int, string> = "42".parse_int()
     print(parsed.map(anonymous function (n: int) -> int => n + 1).unwrap_or(0))
     print("nope".parse_int().is_err())
@@ -40,7 +40,7 @@ conversion. The enclosing function must return a matching `Option`
 or `Result` type.
 
 ```freya run
-function parse_positive(text: string) -> Result<int, string>:
+private function parse_positive(text: string) -> Result<int, string>:
     var value: int = text.parse_int()?
     if value <= 0:
         return Err("not positive")
@@ -48,7 +48,7 @@ function parse_positive(text: string) -> Result<int, string>:
     return Ok(value)
 end
 
-function main() -> void:
+private function main() -> void:
     print(parse_positive("42").unwrap_or(-1))
     print(parse_positive("x").unwrap_or(-1))
     print(parse_positive("-3").is_err())
@@ -71,7 +71,7 @@ enums, structs, maps, and sets built from scalars all compare, and
 a failure reports both values.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     assert_eq([1, 2], [1, 2])
     assert_ne("freya", "other")
     assert_true(3 > 2)
@@ -89,7 +89,7 @@ by `freya test`. There is no harness to import and no `main` to
 write for a test file.
 
 ```freya test
-function clamp(value: int, low: int, high: int) -> int:
+private function clamp(value: int, low: int, high: int) -> int:
     if value < low:
         return low
     end
@@ -136,7 +136,7 @@ Checked arithmetic, bounds checks, and the call-depth limit make
 runtime errors explicit and located instead of crashes:
 
 ```freya runtime-error
-function main() -> void:
+private function main() -> void:
     var values: int[] = [1, 2, 3]
     print(values[10])
 end

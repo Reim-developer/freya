@@ -10,10 +10,10 @@
    a lambda is not a structured Ast expression. */
 void test_regression_082_macro_token_string_spelling(void) {
     RunResult result = run_source(
-        "macro identity(node: ast) -> ast:\n"
+        "private macro identity(node: ast) -> ast:\n"
         "\treturn node\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar f: Function() -> string ="
         " identity!(anonymous function () -> string => \"a{{b\\u{1}c\")\n"
         "\tprint(len(f()))\n"

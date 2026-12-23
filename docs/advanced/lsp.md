@@ -17,7 +17,7 @@ freya lsp
 | --- | --- |
 | Diagnostics | The real loader and checker run on every open and change, including test blocks. Warnings (`W2001`, `W2002`) publish at severity 2. A module file needs no `main`. Diagnostics in imported files are reported against those files, not the importer. A file outside every module tree gets one `E1901` diagnostic and no services (see Module trees). |
 | Hover | Signature, doc comment, and inferred-type notes for declarations, locals, builtins, and imported symbols. An annotated declaration shows its annotations; builtin and custom annotation names hover with their declaration. |
-| Definition | Across imports, `pub use` re-exports, methods, fields, enum variants, and into standard library modules. |
+| Definition | Across imports, `public use` re-exports, methods, fields, enum variants, and into standard library modules. |
 | References and highlight | Semantic: occurrences resolve through scope, imports, and containers. Comments, strings, and shadowed bindings are never matches. |
 | Rename | Workspace-wide `WorkspaceEdit` with per-document versions, with `prepareRename`. Invalid names and language-fixed names are rejected with an error. |
 | Completion | Keywords, builtins, locals in scope, declarations, module members after `alias::`, fields, methods, and core methods after `.`, and builtin and custom annotations after `@` and inside `@annotations[...]`. |

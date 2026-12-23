@@ -1,4 +1,4 @@
-function main() -> void:
+private function main() -> void:
 	mutable var xs: string[] = []
 	mutable var i: int = 0
 	while i < 10000:

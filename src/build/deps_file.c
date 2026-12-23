@@ -119,6 +119,51 @@ static int valid_git_argument(const char *text) {
     return 1;
 }
 
+
+/* A git subdir names the package directory inside the
+   cloned repository. It is joined onto the clone path and
+   vendored, so it must be a plain relative path: segments
+   of letters, digits, '.', '-', and '_' separated by '/',
+   with no absolute prefix, no empty, ".", "..", or ".git"
+   segment, no backslash or drive spelling, and no
+   whitespace or control characters. Anything else could
+   name a directory outside the clone, so it is an
+   analysis error naming the spelling to write instead. */
+static int valid_subdir(const char *text) {
+    const char *segment = text;
+    size_t length;
+    if (text == NULL || text[0] == '\0') return 0;
+    length = strlen(text);
+    if (length >= 512 || text[0] == '/' ||
+        text[length - 1] == '/') {
+        return 0;
+    }
+    for (;;) {
+        const char *slash = strchr(segment, '/');
+        size_t segment_length = slash == NULL
+            ? strlen(segment)
+            : (size_t)(slash - segment);
+        size_t i;
+        if (segment_length == 0 ||
+            (segment_length == 1 && segment[0] == '.') ||
+            (segment_length == 2 && segment[0] == '.' &&
+             segment[1] == '.') ||
+            (segment_length == 4 &&
+             strncmp(segment, ".git", 4) == 0)) {
+            return 0;
+        }
+        for (i = 0; i < segment_length; i++) {
+            unsigned char c = (unsigned char)segment[i];
+            if (!isalnum(c) && c != '.' && c != '-' &&
+                c != '_') {
+                return 0;
+            }
+        }
+        if (slash == NULL) return 1;
+        segment = slash + 1;
+    }
+}
+
 /* Validates one extracted dependency: a valid name, a
    known kind, and exactly the fields that kind uses --
    a field the kind does not use is an implicit second
@@ -156,11 +201,11 @@ static int validate_dependency(FreyaArena *arena,
             ok = 0;
         }
         if (dep->constraint != NULL || dep->git != NULL ||
-            dep->rev != NULL) {
+            dep->rev != NULL || dep->subdir != NULL) {
             freya_declared_diag(
                 arena, diags, path, FREYA_DIAG_BUILD_PACKAGE,
                 "path dependency '%s' also declares "
-                "constraint, git, or rev fields; a "
+                "constraint, git, rev, or subdir fields; a "
                 "dependency has exactly one source",
                 dep->name);
             ok = 0;
@@ -191,6 +236,19 @@ static int validate_dependency(FreyaArena *arena,
                 dep->name);
             ok = 0;
         }
+        if (dep->subdir != NULL &&
+            !valid_subdir(dep->subdir)) {
+            freya_declared_diag(
+                arena, diags, path, FREYA_DIAG_BUILD_PACKAGE,
+                "git dependency '%s' subdir '%s' is not a "
+                "valid package subdirectory; write a "
+                "relative path inside the repository such "
+                "as \"libs/hippo\", with no absolute "
+                "prefix, '..', '.', or '.git' segment, "
+                "backslash, or empty segment",
+                dep->name, dep->subdir);
+            ok = 0;
+        }
         if (dep->constraint != NULL || dep->path != NULL) {
             freya_declared_diag(
                 arena, diags, path, FREYA_DIAG_BUILD_PACKAGE,
@@ -214,11 +272,11 @@ static int validate_dependency(FreyaArena *arena,
             ok = 0;
         }
         if (dep->path != NULL || dep->git != NULL ||
-            dep->rev != NULL) {
+            dep->rev != NULL || dep->subdir != NULL) {
             freya_declared_diag(
                 arena, diags, path, FREYA_DIAG_BUILD_PACKAGE,
                 "registry dependency '%s' also declares "
-                "path, git, or rev fields; a dependency "
+                "path, git, rev, or subdir fields; a dependency "
                 "has exactly one source",
                 dep->name);
             ok = 0;
@@ -240,7 +298,7 @@ int freya_analyze_deps_file(FreyaArena *arena, const char *path,
     memset(manifest_out, 0, sizeof *manifest_out);
     status = freya_declared_run_sandbox(
         arena, path, "std/deps", "deps", "manifest",
-        "pub function manifest(d: deps::Deps) -> "
+        "public function manifest(d: deps::Deps) -> "
         "deps::Manifest",
         ".Deps", seed_deps, diags, &result, &compiled);
     if (status != 0) return status;
@@ -318,6 +376,7 @@ int freya_analyze_deps_file(FreyaArena *arena, const char *path,
                 dep->path = copy_field(item, "path");
                 dep->git = copy_field(item, "git");
                 dep->rev = copy_field(item, "rev");
+                dep->subdir = copy_field(item, "subdir");
                 kind = freya_declared_value_string(
                     freya_declared_struct_field(item,
                                                 "kind"));
@@ -391,6 +450,7 @@ void freya_deps_manifest_free(FreyaDepsManifest *manifest) {
         free(dep->path);
         free(dep->git);
         free(dep->rev);
+        free(dep->subdir);
     }
     free(manifest->dependencies);
     memset(manifest, 0, sizeof *manifest);

@@ -167,7 +167,7 @@ char *freya_declared_graph_fingerprint(
     add_fingerprint_list(&paths, graph->root,
                          &graph->common_inputs);
     for (i = 0; i < graph->modules.count; i++) {
-        /* "pub\t<path>\t<file>" or "mod\t<path>\t<file>". */
+        /* "public\t<path>\t<file>" or "mod\t<path>\t<file>". */
         const char *entry = graph->modules.items[i];
         const char *first_tab = strchr(entry, '\t');
         const char *second_tab =

@@ -104,19 +104,19 @@ void test_regression_079_declared_graph_backends(void) {
     make_dir("src");
     make_dir("lib");
     write_file("lib/core.frey",
-               "pub function answer() -> int:\n"
+               "public function answer() -> int:\n"
                "\treturn 42\n"
                "end\n");
     write_file("src/main.frey",
                "import core as core\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(core::answer())\n"
                "end\n");
     write_file("input.txt", "hello\n");
 
     graph = analyze_graph(
         "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
         "\tvar core: build::Target = b.freya_library("
@@ -190,7 +190,7 @@ void test_regression_079_declared_graph_backends(void) {
        with declared inputs and outputs. */
     graph = analyze_graph(
         "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tvar gen: build::Target = b.custom_action("
         "\"gen\", argv: [\"tool\", \"@input0@\", "
@@ -221,7 +221,7 @@ void test_regression_079_declared_graph_backends(void) {
     freya_declared_graph_free(&graph);
     graph = analyze_graph(
         "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
         "\tvar core: build::Target = b.freya_library("

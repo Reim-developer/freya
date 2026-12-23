@@ -366,7 +366,7 @@ void cpp_emit_reflect_registry(Codegen *gen) {
         cpp_assign(gen, "out.kind", "frt::Json::Kind::Object");
         cpp_expr_stmtf(gen, "out.put(\"name\", %s)", json_string_literal(gen, type->name));
         cpp_expr_stmtf(gen, "out.put(\"kind\", %s)", json_string_literal(gen, type->kind));
-        cpp_expr_stmtf(gen, "out.put(\"is_pub\", frt::Json::make_bool(%s))", type->is_pub ? "true" : "false");
+        cpp_expr_stmtf(gen, "out.put(\"is_public\", frt::Json::make_bool(%s))", type->is_pub ? "true" : "false");
         cpp_block_begin(gen, "{");
         cpp_expr_stmt(gen, "frt::Json list");
         cpp_assign(gen, "list.kind", "frt::Json::Kind::Array");
@@ -386,7 +386,7 @@ void cpp_emit_reflect_registry(Codegen *gen) {
             cpp_expr_stmtf(gen, "entry.put(\"name\", %s)", json_string_literal(gen, type->fields[j].name));
             cpp_expr_stmtf(gen, "entry.put(\"type_name\", %s)", json_string_literal(
                          gen, type->fields[j].type_name));
-            cpp_expr_stmtf(gen, "entry.put(\"is_pub\", frt::Json::make_bool(%s))", type->fields[j].is_pub ? "true" : "false");
+            cpp_expr_stmtf(gen, "entry.put(\"is_public\", frt::Json::make_bool(%s))", type->fields[j].is_pub ? "true" : "false");
             emit_annotations(gen, "entry", type->fields[j].annotations,
                              type->fields[j].annotation_count);
             cpp_expr_stmt(gen, "list.items.push_back(std::move(entry))");
@@ -418,7 +418,7 @@ void cpp_emit_reflect_registry(Codegen *gen) {
             cpp_block_end(gen);
             cpp_expr_stmtf(gen, "entry.put(\"return_type_name\", %s)", json_string_literal(
                          gen, method->return_type_name));
-            cpp_expr_stmtf(gen, "entry.put(\"is_pub\", frt::Json::make_bool(%s))", method->is_pub ? "true" : "false");
+            cpp_expr_stmtf(gen, "entry.put(\"is_public\", frt::Json::make_bool(%s))", method->is_pub ? "true" : "false");
             cpp_expr_stmtf(gen, "entry.put(\"is_static\", frt::Json::make_bool(%s))", method->is_static ? "true" : "false");
             cpp_expr_stmtf(gen, "entry.put(\"is_property\", frt::Json::make_bool(%s))", method->is_property ? "true" : "false");
             cpp_expr_stmtf(gen, "entry.put(\"is_property_setter\", frt::Json::make_bool(%s))", method->is_property_setter ? "true" : "false");

@@ -1,4 +1,4 @@
-function main() -> void:
+private function main() -> void:
 	mutable var i: int = 0
 	mutable var total: int = 0
 	while i < 100000:

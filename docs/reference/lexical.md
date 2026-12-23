@@ -26,7 +26,7 @@ the line break it spans. An unterminated block comment is a
 diagnostic at its opening span. There is no `#` comment.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     // A line comment runs to the end of the line.
     /* A block comment /* nests */ like this. */
     var total: int = 1 +
@@ -68,9 +68,14 @@ not declare a binding.
 
 `use` is a reserved keyword: it introduces a use binding or a
 re-export (see [Modules](modules.md)) and cannot name a variable,
-parameter, field, function, or type. The words `class`, `static`,
-`property`, `init`, and `dyn` are contextual. `class` is special
-only in declaration position, `static`, `property`, and `init` only
+parameter, field, function, or type. `public` and `private` are
+reserved keywords: they declare visibility and cannot name a
+variable, parameter, field, function, or type. The removed `pub`
+spelling is reserved only so it can be diagnosed with a migration
+suggestion. The words `class`, `static`, `property`,
+`constructor`, and `dyn` are contextual. `class` is special
+only in declaration position, `static`, `property`, and
+`constructor` only
 where a class member is expected, and `dyn` only in type position
 before a trait name; elsewhere each remains an ordinary identifier,
 so existing identifiers with those names keep working. See
@@ -88,7 +93,7 @@ minima written with a leading `-`: `-2147483648i32` and
 `-9223372036854775808`.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     var answer: i32 = 40i32 + 2i32
     var biggest: u64 = 18446744073709551615u64
     print(answer)
@@ -127,7 +132,7 @@ places for `float` and `f32`, and a maximum codepoint count for
 Width and precision are at most 1000.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     var name: string = "freya"
     var n: int = 42
     print("hello, {name}! n={n + 1}")

@@ -1,5 +1,5 @@
 import "std/build" as build
-pub function targets(b: build::Builder) -> build::Graph:
+public function targets(b: build::Builder) -> build::Graph:
 	var app: build::Target = b.freya_binary("app", entry: "src/main.frey")
 	return b.graph([app])
 end

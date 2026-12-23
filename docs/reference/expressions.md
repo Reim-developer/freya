@@ -69,8 +69,8 @@ the name and the opening parenthesis or brace, as in
 `identity<int>(42)` and `Box<int> { value: 1 }`. A constructor expression is `new Type(args)`, with explicit type
 arguments for a generic type (`new Box<int>(7)`) and a module
 qualifier for an imported type (`new math::Counter("main")`).
-For a class with `init` it calls the constructor; for a struct,
-or a class without `init`, positional arguments fill fields in
+For a class with a constructor it calls the constructor; for a
+struct, or a class without one, positional arguments fill fields in
 declaration order and named arguments fill fields by name. The
 `::` form is a static call or an enum variant:
 `Counter::starting_at(3)`, `shapes::Shape::Circle(1.5)`. The
@@ -117,7 +117,7 @@ conditional colon is consumed first: `if cond ? a : b:` needs both
 colons.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     print(2 + 3 * 4)
     print(2 ** 3 ** 2)
     print(true or false and false)
@@ -168,7 +168,7 @@ end
   Ranges support equality and membership and are iterable.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     print(6 & 3)
     print(1 << 10)
     print(-16 >> 2)
@@ -202,7 +202,7 @@ clamped: `0 <= start <= end <= len` must hold or the slice is a
 runtime error. String slice bounds count codepoints.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     var xs: int[] = [1, 2, 3, 4]
     print(xs[1..3][0])
     print(xs[2..].sum())

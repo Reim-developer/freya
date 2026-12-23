@@ -2,32 +2,32 @@
 // with compile-time evaluation.
 // Run with: freya run examples/macros.frey
 
-macro_rules! sum:
+private macro_rules! sum:
 	() => { 0 }
 	($first:expr $(, $rest:expr)*) => { $first + sum!($($rest),*) }
 end
 
-template twice(x: int) -> int:
+private template twice(x: int) -> int:
 	return x + x
 end
 
-comptime function double_node(node: Ast) -> Ast:
+private comptime function double_node(node: Ast) -> Ast:
 	return quote($(node) + $(node))
 end
 
-macro doubled(node: ast) -> ast:
+private macro doubled(node: ast) -> ast:
 	return double_node(node)
 end
 
-template make_getter(name: ident, value: expr):
-	function name() -> int:
+private template make_getter(name: ident, value: expr):
+	private function name() -> int:
 		return value
 	end
 end
 
 make_getter!(answer, 42)
 
-function main() -> void:
+private function main() -> void:
 	print(sum!(1, 2, 3, 4))
 	print(twice!(21))
 	print(doubled!(21))

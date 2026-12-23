@@ -14,29 +14,29 @@ of their own, and neither trait signatures nor trait impl methods
 take default or variadic parameters.
 
 ```freya run
-trait Show:
-    function show(self: Self) -> string
-    function label(self: Self) -> string:
+private trait Show:
+    public function show(self: Self) -> string
+    public function label(self: Self) -> string:
         return "[" + self.show() + "]"
     end
 end
 
-struct Vec:
-    x: int
-    y: int
+private struct Vec:
+    public x: int
+    public y: int
 end
 
 impl Show for Vec:
-    function show(self: Vec) -> string:
+    public function show(self: Vec) -> string:
         return "vec"
     end
 end
 
-function describe<T: Show>(value: T) -> string:
+private function describe<T: Show>(value: T) -> string:
     return value.label()
 end
 
-function main() -> void:
+private function main() -> void:
     print(describe<Vec>(Vec { x: 1, y: 2 }))
 end
 // output:
@@ -85,38 +85,38 @@ could not choose; a diamond reaching the same trait with the same
 arguments is one provider, not a collision.
 
 ```freya run
-trait Show:
-    function show(self: Self) -> string
+private trait Show:
+    public function show(self: Self) -> string
 end
 
-trait Named: Show:
-    function name(self: Self) -> string
-    function describe(self: Self) -> string:
+private trait Named: Show:
+    public function name(self: Self) -> string
+    public function describe(self: Self) -> string:
         return self.name() + "=" + self.show()
     end
 end
 
-struct Tag:
-    text: string
+private struct Tag:
+    public text: string
 end
 
 impl Show for Tag:
-    function show(self: Tag) -> string:
+    public function show(self: Tag) -> string:
         return self.text
     end
 end
 
 impl Named for Tag:
-    function name(self: Tag) -> string:
+    public function name(self: Tag) -> string:
         return "tag"
     end
 end
 
-function render<T: Named>(value: T) -> string:
+private function render<T: Named>(value: T) -> string:
     return value.describe() + " " + value.show()
 end
 
-function main() -> void:
+private function main() -> void:
     print(render<Tag>(Tag { text: "x" }))
 end
 // output:
@@ -164,31 +164,31 @@ is not callable. A marker trait with no methods is allowed; its
 vtable is empty.
 
 ```freya run
-trait Show:
-    function show(self: Self) -> string
+private trait Show:
+    public function show(self: Self) -> string
 end
 
-struct Tag:
-    text: string
+private struct Tag:
+    public text: string
 end
 
-struct Counter:
-    n: int
+private struct Counter:
+    public n: int
 end
 
 impl Show for Tag:
-    function show(self: Tag) -> string:
+    public function show(self: Tag) -> string:
         return self.text
     end
 end
 
 impl Show for Counter:
-    function show(self: Counter) -> string:
+    public function show(self: Counter) -> string:
         return "counter"
     end
 end
 
-function main() -> void:
+private function main() -> void:
     var items: dyn Show[] = [Tag { text: "a" }, Counter { n: 2 }]
     for item: dyn Show in items:
         print(item.show())
@@ -228,13 +228,13 @@ Primitive types implement the builtin traits as builtin impls:
 methods are callable directly: `5.add(2)`, `5.cmp(3)`.
 
 ```freya run
-struct Vec:
-    x: int
-    y: int
+private struct Vec:
+    public x: int
+    public y: int
 end
 
 impl Ord for Vec:
-    function cmp(self: Vec, other: Vec) -> int:
+    public function cmp(self: Vec, other: Vec) -> int:
         if self.x != other.x:
             return self.x < other.x ? -1 : 1
         end
@@ -242,7 +242,7 @@ impl Ord for Vec:
     end
 end
 
-function main() -> void:
+private function main() -> void:
     var a: Vec = Vec { x: 1, y: 2 }
     var b: Vec = Vec { x: 3, y: 4 }
     print(a < b)

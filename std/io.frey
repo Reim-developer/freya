@@ -6,6 +6,6 @@
 // terminate a line. None at end of input; a final line without a
 // terminator is Some, and an empty line is Some(""). Invalid
 // UTF-8 input is a runtime error.
-pub function read_line() -> Option<string>:
+public function read_line() -> Option<string>:
 	return builtin::read_line()
 end

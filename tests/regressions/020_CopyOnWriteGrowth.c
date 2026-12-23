@@ -14,7 +14,7 @@
    its snapshot, and builder loops allocate logarithmically. */
 void test_regression_020_copy_on_write_growth(void) {
     const char *source =
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var xs: int[] = [3, 1, 2]\n"
         "\tmutable var alias: int[] = xs\n"
         "\txs[0] = 30\n"
@@ -83,7 +83,7 @@ void test_regression_020_copy_on_write_growth(void) {
         "33\n6\n2\n2\n3\na\nab\nab\nabc\n5000\n4999\n"
         "12497500\n5000\n";
     const char *growth =
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var grown: int[] = []\n"
         "\tfor i: int in 0..5000:\n"
         "\t\tgrown.push(i)\n"
