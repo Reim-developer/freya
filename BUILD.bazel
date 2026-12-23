@@ -1573,3 +1573,28 @@ py_test(
     main = "tests/cpp_differential.py",
     size = "large",
 ) for shard in range(3)]
+
+# Installed-artifact smoke: the distribution archive
+# extracted and run in both shipped layouts (archive
+# bin/ + share/freya/std, MSI root + share/freya/std) with
+# FREYA_STD unset and empty. Std discovery must come from
+# the installed layout; this is the test that catches a
+# loader correct for every layout except the installer's.
+py_test(
+    name = "archive_smoke",
+    srcs = ["tests/archive_smoke.py"],
+    args = ["$(rootpath :dist)"],
+    data = [":dist"],
+    env_inherit = [
+        "CC",
+        "CXX",
+        "PATH",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "SystemRoot",
+        "TEMP",
+        "TMP",
+    ],
+    main = "tests/archive_smoke.py",
+    size = "large",
+)
