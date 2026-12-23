@@ -22,6 +22,13 @@
                         Linux Landlock confinement
      remote_cache.c     HTTP content-addressed cache
                         client and the bundle base64
+     remote_exec.c      remote execution client: worker
+                        address validation and hermetic
+                        action dispatch with local
+                        fallback
+     remote_worker.c    the build-worker server: one
+                        hermetic action at a time in a
+                        staging sandbox
    No freshness or scheduling decision lives here; the
    executor is Freya code. */
 
@@ -65,6 +72,15 @@ typedef struct {
     FreyaBuildStringList argv;
     FreyaBuildStringList inputs;
     FreyaBuildStringList outputs;
+    /* Set when a remote worker already settled this
+       item (status, log, outputs); the local batch
+       skips it. Also set on the rest of a batch after
+       a remote failure, as the fail-fast cancel. */
+    int remote_done;
+    /* Set by the remote worker, which stages its own
+       sandbox: the batch spawn confines and captures
+       the log but neither prepares nor collects. */
+    int external_sandbox;
     /* Sandbox state, filled by freya_sandbox_prepare. */
     char *sandbox_dir;
     char *effective_cwd;
@@ -112,6 +128,19 @@ char *freya_remote_cache_read_base64(const char *path);
 int freya_remote_cache_write_base64(const char *path,
                                     const char *encoded,
                                     size_t length);
+
+/* Remote execution (remote_exec.c, remote_worker.c).
+   The auth variable name rule is shared with the remote
+   cache. Parse splits a host:port or [ipv6]:port
+   address; allow_zero_port is the worker --listen
+   spelling only. */
+int freya_remote_auth_env_name_valid(const char *name);
+int freya_remote_worker_parse(const char *address,
+                              int allow_zero_port,
+                              char *host_out,
+                              size_t host_capacity,
+                              int *port_out, char *error,
+                              size_t error_capacity);
 
 /* native_host.c: the string argument of a host primitive,
    or "" when the argument is not a string. */

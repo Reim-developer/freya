@@ -81,13 +81,13 @@ static FreyaValue seed_builder(
         } else if (strcmp(field->name, "modules") == 0) {
             builder.struct_fields[f] = freya_value_array(0);
         } else if (strcmp(field->name, "settings") == 0) {
-            static const char *const defaults[14] = {
+            static const char *const defaults[16] = {
                 "cmake", "release", "", "", "", "", "",
                 "4", "", "hermetic", "no-daemon", "reactor",
-                "", ""};
-            FreyaValue settings = freya_value_array(14);
+                "", "", "", ""};
+            FreyaValue settings = freya_value_array(16);
             size_t k;
-            for (k = 0; k < 14; k++) {
+            for (k = 0; k < 16; k++) {
                 settings.array->items[k] =
                     freya_value_string(defaults[k],
                                        strlen(defaults[k]));
@@ -277,8 +277,39 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                             remote_error,
                             sizeof remote_error)) {
                         freya_declared_diag(arena, diags,
-                                           path, FREYA_DIAG_BUILD_PACKAGE, "%s",
+                                           path, FREYA_DIAG_BUILD_CONFIG, "%s",
                                            remote_error);
+                        ok = 0;
+                    }
+                }
+                if (config_value->array->length >= 16) {
+                    const char *worker_address =
+                        freya_declared_value_string(
+                            &config_value->array->items[14]);
+                    const char *worker_auth =
+                        freya_declared_value_string(
+                            &config_value->array->items[15]);
+                    char worker_error[256];
+                    if (worker_address != NULL &&
+                        worker_address[0] != '\0') {
+                        graph_out->remote_worker_address =
+                            freya_declared_copy_string(
+                                worker_address);
+                    }
+                    if (worker_auth != NULL &&
+                        worker_auth[0] != '\0') {
+                        graph_out->remote_worker_auth_env =
+                            freya_declared_copy_string(
+                                worker_auth);
+                    }
+                    if (!freya_remote_worker_validate(
+                            graph_out->remote_worker_address,
+                            graph_out->remote_worker_auth_env,
+                            worker_error,
+                            sizeof worker_error)) {
+                        freya_declared_diag(arena, diags,
+                                           path, FREYA_DIAG_BUILD_CONFIG, "%s",
+                                           worker_error);
                         ok = 0;
                     }
                 }

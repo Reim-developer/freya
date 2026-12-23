@@ -132,6 +132,8 @@ void freya_declared_graph_free(FreyaDeclaredGraph *graph) {
     free(graph->cache_dir);
     free(graph->remote_cache_url);
     free(graph->remote_cache_auth_env);
+    free(graph->remote_worker_address);
+    free(graph->remote_worker_auth_env);
     free(graph->async_runtime);
     freya_declared_list_free(&graph->common_inputs);
     freya_declared_list_free(&graph->modules);

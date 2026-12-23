@@ -96,7 +96,9 @@ public struct Graph:
 	// target triple, sysroot, jobs, shared cache
 	// directory, hermetic mode, daemon mode, async
 	// runtime, remote cache URL, remote cache auth
-	// environment variable name. Empty strings select
+	// environment variable name, remote worker address,
+	// remote worker auth environment variable name.
+	// Empty strings select
 	// the documented defaults; the CLI overrides any of
 	// it for one invocation.
 	public config: string[]
@@ -117,7 +119,7 @@ public class Builder:
 		self.declared = Map<string, int> {}
 		self.modules = []
 		self.module_names = Map<string, int> {}
-		self.settings = ["cmake", "release", "", "", "", "", "", "4", "", "hermetic", "no-daemon", "reactor", "", ""]
+		self.settings = ["cmake", "release", "", "", "", "", "", "4", "", "hermetic", "no-daemon", "reactor", "", "", "", ""]
 	end
 	// Selects the backend explicitly. The default is CMake.
 	public function set_backend(self: Self, backend: Backend) -> void:
@@ -185,13 +187,34 @@ public class Builder:
 	// token to send; the token value is never declared
 	// here. A remote failure is a diagnostic and a local
 	// build, never a silent wrong hit. This is a cache,
-	// not remote execution: actions run locally or
-	// restore from a verified entry.
+	// not remote execution: actions restore from a
+	// verified entry or execute, locally or on a
+	// declared remote worker.
 	public function set_remote_cache(self: Self, url: string, auth_env: string = "") -> void:
 		assert(len(url) > 0, "remote cache declares no URL")
 		mutable var settings: string[] = self.settings
 		settings[12] = url
 		settings[13] = auth_env
+	end
+	// Remote execution worker, explicit opt-in: the
+	// host:port address of a worker started with
+	// "freya build-worker --listen <address>". Hermetic
+	// actions dispatch to it with their declared inputs
+	// by content hash and only their declared outputs
+	// return; auth_env names the environment variable
+	// holding the shared token to present, and the
+	// token value is never declared here. There is no
+	// discovery: no other address is ever contacted. A
+	// worker failure is a diagnostic naming the worker
+	// and a local execution, never a silent wrong
+	// result. --remote-worker overrides the address for
+	// one invocation and --no-remote-worker disables
+	// the declaration for one invocation.
+	public function set_remote_worker(self: Self, address: string, auth_env: string = "") -> void:
+		assert(len(address) > 0, "remote worker declares no address")
+		mutable var settings: string[] = self.settings
+		settings[14] = address
+		settings[15] = auth_env
 	end
 	// Daemon mode: builds route through a persistent
 	// per-project build daemon that caches the analyzed

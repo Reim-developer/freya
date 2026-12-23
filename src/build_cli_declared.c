@@ -492,13 +492,18 @@ static int build_declared_with_graph(
     if (graph.backend != FREYA_BUILD_BACKEND_NATIVE &&
         (options->remote_cache_url != NULL ||
          options->remote_cache_auth_env != NULL ||
+         options->remote_worker_address != NULL ||
+         options->remote_worker_auth_env != NULL ||
+         options->remote_worker_off ||
          options->hermetic != 0 ||
-         graph.remote_cache_url != NULL)) {
+         graph.remote_cache_url != NULL ||
+         graph.remote_worker_address != NULL)) {
         fprintf(stderr,
-                "freya build: error[E1101]: hermetic execution and the "
-                "remote cache belong to the native "
-                "backend; the %s backend does not execute "
-                "the action graph\n",
+                "freya build: error[E1101]: hermetic execution, the "
+                "remote cache, and the remote worker "
+                "belong to the native backend; the %s "
+                "backend does not execute the action "
+                "graph\n",
                 backend_name(graph.backend));
         free(owned_out_dir);
         freya_declared_graph_free(&graph);
@@ -630,6 +635,27 @@ static int build_declared_with_graph(
                     : (options->remote_cache_auth_env != NULL
                            ? options->remote_cache_auth_env
                            : graph.remote_cache_auth_env);
+            /* A CLI remote worker replaces the declared
+               pair whole, token included, for the same
+               reason as the remote cache; --no-remote-
+               worker disables the declaration. */
+            native_options.remote_worker_address =
+                options->remote_worker_off
+                    ? NULL
+                    : (options->remote_worker_address != NULL
+                           ? options->remote_worker_address
+                           : graph.remote_worker_address);
+            native_options.remote_worker_auth_env =
+                options->remote_worker_off
+                    ? NULL
+                    : (options->remote_worker_address != NULL
+                           ? options->remote_worker_auth_env
+                           : (options->remote_worker_auth_env !=
+                                      NULL
+                                  ? options
+                                        ->remote_worker_auth_env
+                                  : graph
+                                        .remote_worker_auth_env));
             native_options.freya_executable =
                 options->freya_executable;
             status = freya_build_native(arena, &graph, out_dir,

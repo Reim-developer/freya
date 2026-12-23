@@ -44,6 +44,11 @@ typedef struct {
     const char *sysroot;
     const char *remote_cache_url;
     const char *remote_cache_auth_env;
+    const char *remote_worker_address;
+    const char *remote_worker_auth_env;
+    /* --no-remote-worker: disable a declared worker
+       for one invocation. */
+    int remote_worker_off;
     const char *cache_dir; /* --cache-dir, native form */
     const char *freya_executable;
     FreyaBuildBackend backend;

@@ -480,6 +480,7 @@ cc_library(
         "src/build/native_manifest.c",
         "src/build/native_sandbox.c",
         "src/build/remote_cache.c",
+        "src/build/remote_exec.c",
     ],
     hdrs = [
         "include/freya/build_file.h",
