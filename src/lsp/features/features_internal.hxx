@@ -41,7 +41,8 @@ inline bool containsCursor(ByteRange range, std::size_t offset) {
 
 inline const std::vector<std::string> &keywords() {
     static const std::vector<std::string> words = {
-        "and", "as", "async", "await", "break", "class",
+        "and", "annotation", "annotations", "as", "async",
+        "await", "break", "class",
         "const", "continue", "defer", "elif", "else", "end",
         "enum", "extern", "false", "fn", "for", "function",
         "generator", "host", "if", "impl", "import", "in",
@@ -91,6 +92,18 @@ inline const std::vector<Builtin> &builtins() {
         {"channel", "function channel<T>(capacity: int) -> Channel<T>"},
         {"thread_spawn",
          "function thread_spawn(fn) -> JoinHandle<T>"},
+    };
+    return items;
+}
+
+inline const std::vector<Builtin> &builtinAnnotations() {
+    static const std::vector<Builtin> items = {
+        {"deprecated",
+         "@deprecated::warning(since, reason, replacement)"},
+        {"must_use", "@must_use(reason)"},
+        {"inline", "@inline"},
+        {"noinline", "@noinline"},
+        {"annotations", "@annotations[...]"},
     };
     return items;
 }

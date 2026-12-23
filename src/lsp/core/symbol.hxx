@@ -28,6 +28,7 @@ enum class SymbolKind {
     Constant,
     Alias,
     Macro,
+    Annotation,
     Module,
     Parameter,
     Variable,
