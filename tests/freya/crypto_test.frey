@@ -1,0 +1,11 @@
+// std/crypto tests. Run with:
+//   freya test tests/freya/crypto_test.frey
+// or the whole suite: freya test tests/freya
+import "std/crypto" as crypto
+
+test "crypto hashes and random bytes":
+	assert_eq(len(crypto::sha256("freya")), 64)
+	assert_eq(crypto::sha256("freya"), crypto::sha256("freya"))
+	assert_eq(len(crypto::hmac_sha256("key", "freya")), 64)
+	assert_eq(len(crypto::random_bytes(16)), 32)
+end

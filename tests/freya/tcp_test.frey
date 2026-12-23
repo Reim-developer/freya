@@ -1,0 +1,48 @@
+// std/tcp tests. Run with:
+//   freya test tests/freya/tcp_test.frey
+// or the whole suite: freya test tests/freya
+import "std/tcp" as tcp
+
+function bind_ephemeral(port: int) -> (tcp::TcpListener, int):
+	match tcp::TcpListener::bind(port):
+		Ok(listener):
+			return (listener, port)
+		end
+		Err(message):
+			assert_true(port < 49252)
+			return bind_ephemeral(port + 1)
+		end
+	end
+end
+
+test "tcp loopback":
+	var bound: (tcp::TcpListener, int) = bind_ephemeral(49152)
+	var listener: tcp::TcpListener = bound.0
+	var handle: JoinHandle<string> = thread_spawn(anonymous function [capture listener] () -> string:
+		match listener.accept():
+			Ok(stream):
+				var text: string = stream.read(64).unwrap_or("?")
+				stream.write(text + "!")
+				stream.close()
+				return text
+			end
+			Err(message):
+				return message
+			end
+		end
+	end)
+	var stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", bound.1).expect("connect")
+	assert_true(stream.write("ping").is_ok())
+	assert_eq(stream.read(64).unwrap_or("?"), "ping!")
+	stream.close()
+	stream.close()
+	listener.close()
+	match handle.join():
+		Ok(text):
+			assert_eq(text, "ping")
+		end
+		Err(message):
+			assert_eq(message, "")
+		end
+	end
+end

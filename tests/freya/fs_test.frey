@@ -1,0 +1,25 @@
+// std/fs tests. Run with:
+//   freya test tests/freya/fs_test.frey
+// or the whole suite: freya test tests/freya
+import "std/fs" as fs
+
+test "fs round trip":
+	var path: string = "freya-std-test.txt"
+	assert_true(fs::write(path, "hello").is_ok())
+	assert_true(fs::exists(path))
+	assert_eq(fs::read(path).unwrap_or("?"), "hello")
+	assert_true(fs::read_dir(".").is_ok())
+	assert_true(fs::remove(path).is_ok())
+	assert_true(not fs::exists(path))
+end
+
+test "fs async round trip":
+	var path: string = "freya-std-test-async.txt"
+	var run: fn() -> Future<bool> = async anonymous function [capture path] () -> Future<bool>:
+		var written: Result<int, string> = await fs::write_async(path, "async hello")
+		var read: Result<string, string> = await fs::read_async(path)
+		return written.is_ok() and read.unwrap_or("?") == "async hello"
+	end
+	assert_true(block_on(run()))
+	assert_true(fs::remove(path).is_ok())
+end

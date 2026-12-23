@@ -1,0 +1,65 @@
+// std/reflect tests. Run with:
+//   freya test tests/freya/reflect_test.frey
+// or the whole suite: freya test tests/freya
+import "std/reflect" as reflect
+import "std/json" as json
+
+struct ReflectPoint:
+	x: int
+	y: int
+end
+
+test "reflect type_info":
+	match reflect::type_info("ReflectPoint"):
+		Some(info):
+			assert_eq(info.kind, "struct")
+			assert_eq(len(info.fields), 2)
+			assert_true(reflect::field(info, "x").is_some())
+			assert_true(reflect::field(info, "nope").is_none())
+		end
+		None:
+			assert_true(false)
+		end
+	end
+	assert_true(reflect::type_info("Nope").is_none())
+	assert_true(reflect::type_names().contains("ReflectPoint"))
+end
+
+test "reflect json round trip":
+	var point: ReflectPoint = ReflectPoint { x: 1, y: 2 }
+	match reflect::to_json<ReflectPoint>(point):
+		Ok(value):
+			assert_eq(json::stringify(value), "{{\"x\":1,\"y\":2}")
+			match reflect::from_json<ReflectPoint>(value):
+				Ok(back):
+					assert_eq(back.y, 2)
+				end
+				Err(message):
+					assert_eq(message, "")
+				end
+			end
+		end
+		Err(message):
+			assert_eq(message, "")
+		end
+	end
+end
+
+test "reflect type_name and get_field":
+	var point: ReflectPoint = ReflectPoint { x: 3, y: 4 }
+	assert_eq(reflect::type_name<ReflectPoint>(point), "ReflectPoint")
+	match reflect::get_field<ReflectPoint>(point, "x"):
+		Ok(value):
+			assert_eq(json::stringify(value), "3")
+		end
+		Err(message):
+			assert_eq(message, "")
+		end
+	end
+	assert_true(reflect::get_field<ReflectPoint>(point, "nope").is_err())
+end
+
+test "reflect native stub":
+	assert_true(reflect::type_names().contains("ReflectPoint"))
+	assert_eq(reflect::type_name<int>(1), "int")
+end

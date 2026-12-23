@@ -1366,8 +1366,7 @@ py_test(
     data = [
         ":example_files",
         ":freya",
-        "tests/freya/std_test.frey",
-    ],
+    ] + glob(["tests/freya/*_test.frey"]),
     main = "tests/e2e_freya.py",
     # The suite drives many real native builds (hermetic
     # sandbox, remote cache store/restore/poison), each
@@ -1464,20 +1463,24 @@ py_test(
     main = "tests/lsp_harness.py",
 )
 
-# The standard library's native test program, run from a foreign
-# working directory so std imports must resolve through the
-# binary's runfiles, never the cwd.
+# The standard library's native test suite: one
+# <module>_test.frey file per std module under tests/freya,
+# declared as freya_test targets in its build.frey, run from
+# a foreign working directory so std imports must resolve
+# through the binary's runfiles, never the cwd. The pinned
+# summary count in std_native.py is the gate against a test
+# dropped while moving files.
 py_test(
     name = "std_native",
     srcs = ["tests/std_native.py"],
     args = [
         "$(rootpath :freya)",
-        "tests/freya/std_test.frey",
+        "tests/freya",
     ],
     data = [
         ":freya",
-        "tests/freya/std_test.frey",
-    ],
+        "tests/freya/build.frey",
+    ] + glob(["tests/freya/*_test.frey"]),
     main = "tests/std_native.py",
 )
 

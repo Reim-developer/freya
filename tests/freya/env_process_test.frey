@@ -1,0 +1,11 @@
+// std/env and std/process tests. Run with:
+//   freya test tests/freya/env_process_test.frey
+// or the whole suite: freya test tests/freya
+import "std/env" as env
+import "std/process" as process
+
+test "env set and process run_shell":
+	env::set("FREYA_STD_TEST_MODE", "on")
+	assert_eq(env("FREYA_STD_TEST_MODE").unwrap_or("off"), "on")
+	assert_true(process::run_shell("true").is_ok())
+end

@@ -1,0 +1,30 @@
+// std/random tests. Run with:
+//   freya test tests/freya/random_test.frey
+// or the whole suite: freya test tests/freya
+import "std/random" as random
+
+setup:
+	random::seed(42)
+end
+
+test "shuffle is permutation":
+	mutable var deck: int[] = [1, 2, 3, 4, 5]
+	random::shuffle<int>(deck)
+	mutable var deck_sorted: int[] = deck
+	var deck_ordered: int[] = deck_sorted.sort()
+	assert_eq(deck_ordered, [1, 2, 3, 4, 5])
+end
+
+test "sample size":
+	assert_eq(len(random::sample<int>([1, 2, 3], 10)), 3)
+end
+
+test "choice empty":
+	assert_true(random::choice<int>([]).is_none())
+end
+
+test "random int seeded":
+	random::seed(42)
+	assert_eq(random::int(1, 100), 1)
+	assert_eq(random::int(1, 100), 99)
+end

@@ -1,0 +1,21 @@
+// std/result tests. Run with:
+//   freya test tests/freya/result_test.frey
+// or the whole suite: freya test tests/freya
+import "std/result" as result
+
+test "result map_err":
+	assert_eq(result::unwrap_or_else<int, string>(result::map_err<int, string, string>(Err("bad"),
+		anonymous function (e: string) -> string => e + "!"), anonymous function (e: string) -> int => len(e)), 4)
+end
+
+test "result collect":
+	assert_eq(result::collect<int, string>([Ok(1), Ok(2)]).unwrap_or([]).sum(), 3)
+end
+
+test "result collect err":
+	assert_true(result::collect<int, string>([Ok(1), Err("x")]).is_err())
+end
+
+test "result transpose":
+	assert_true(result::transpose<int, string>(Err("x")).is_some())
+end

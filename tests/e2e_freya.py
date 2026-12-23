@@ -1186,17 +1186,17 @@ check("disasm fib", result.returncode == 0
       f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
 
 # Standard library modules written in Freya: the tour example,
-# the Freya test program run from a foreign working directory
-# (std imports resolve through the executable, not the cwd), and
-# hostile std import paths.
+# the per-module Freya test suite run from a foreign working
+# directory (std imports resolve through the executable, not
+# the cwd), and hostile std import paths.
 result = run(["run", str(EXAMPLES / "stdlib_modules.frey")])
 check("example stdlib_modules", result.returncode == 0
       and result.stdout == "9\n00042\n12\n18\na/c\n64\non\n2m 05s\nhi\n",
       f"rc={result.returncode} out={result.stdout!r} "
       f"err={result.stderr!r}")
 with tempfile.TemporaryDirectory() as directory:
-    result = run(["test", str(EXAMPLES.parent / "tests" / "freya"
-                              / "std_test.frey")], cwd=directory)
+    result = run(["test", str(EXAMPLES.parent / "tests"
+                              / "freya")], cwd=directory)
     check("std tests from foreign cwd", result.returncode == 0
           and result.stdout.endswith(
               "100 passed, 0 failed, 0 skipped\n")

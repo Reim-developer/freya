@@ -1,0 +1,52 @@
+// std/iter tests. Run with:
+//   freya test tests/freya/iter_test.frey
+// or the whole suite: freya test tests/freya
+import "std/iter" as iter
+
+test "take_while":
+	assert_eq(iter::take_while<int>((0..100).map(anonymous function (x: int) -> int => x), anonymous function (x: int) -> bool => x < 4).sum(),
+		6)
+end
+
+test "drop_while":
+	assert_eq(iter::drop_while<int>([1, 2, 9, 1].map(anonymous function (x: int) -> int => x), anonymous function (x: int) -> bool => x < 5)
+		.sum(), 10)
+end
+
+test "scan":
+	assert_eq(iter::scan<int, int>([1, 2, 3].map(anonymous function (x: int) -> int => x), 0, anonymous function (acc: int, x: int) -> int =>
+		acc + x).collect()[2], 6)
+end
+
+test "range_step":
+	assert_eq(iter::range_step(10, 0, -3).sum(), 22)
+end
+
+test "range_step zero":
+	assert_eq(iter::range_step(0, 10, 0).count(), 0)
+end
+
+test "repeat take":
+	assert_eq(iter::repeat<int>(7).take(3).sum(), 21)
+end
+
+test "cycle take":
+	assert_eq(iter::cycle<int>([1, 2]).take(5).sum(), 7)
+end
+
+test "chunks":
+	assert_eq(len(iter::chunks<int>([1, 2, 3, 4, 5], 2)), 3)
+end
+
+test "windows":
+	assert_eq(len(iter::windows<int>([1, 2, 3, 4], 3)), 2)
+end
+
+test "unique":
+	assert_eq(len(iter::unique<int>([1, 1, 2, 3, 2])), 3)
+end
+
+test "partition":
+	var parts: (int[], int[]) = iter::partition<int>([1, 2, 3, 4], anonymous function (x: int) -> bool => x % 2 == 0)
+	assert_eq(len(parts.0) * 10 + len(parts.1), 22)
+end
