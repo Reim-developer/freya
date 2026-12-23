@@ -4,6 +4,7 @@
 
 #include "build/declared_internal.h"
 #include "build/native_internal.h"
+#include "build/remote_internal.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -203,7 +204,8 @@ static void run_batch_posix(BatchItem *items, size_t count) {
         const char *cwd = items[i].cwd;
         FreyaBuildStringList *argv_list = &items[i].argv;
         FreyaBuildStringList *env_list = &items[i].env;
-        if (items[i].hermetic &&
+        if (items[i].remote_done) continue;
+        if (items[i].hermetic && !items[i].external_sandbox &&
             !freya_sandbox_prepare(&items[i])) {
             items[i].status = 126;
             continue;
@@ -326,7 +328,10 @@ static void run_batch_posix(BatchItem *items, size_t count) {
         }
     }
     for (i = 0; i < count; i++) {
-        if (!items[i].hermetic) continue;
+        if (!items[i].hermetic || items[i].remote_done ||
+            items[i].external_sandbox) {
+            continue;
+        }
         if (items[i].status == 0) {
             if (!freya_sandbox_collect(&items[i])) {
                 items[i].status = 1;
@@ -398,7 +403,8 @@ static void run_batch_windows(BatchItem *items, size_t count) {
         const char *cwd = items[i].cwd;
         FreyaBuildStringList *argv_list = &items[i].argv;
         FreyaBuildStringList *env_list = &items[i].env;
-        if (items[i].hermetic &&
+        if (items[i].remote_done) continue;
+        if (items[i].hermetic && !items[i].external_sandbox &&
             !freya_sandbox_prepare(&items[i])) {
             items[i].status = 126;
             continue;
@@ -542,7 +548,10 @@ static void run_batch_windows(BatchItem *items, size_t count) {
         }
     }
     for (i = 0; i < count; i++) {
-        if (!items[i].hermetic) continue;
+        if (!items[i].hermetic || items[i].remote_done ||
+            items[i].external_sandbox) {
+            continue;
+        }
         if (items[i].status == 0) {
             if (!freya_sandbox_collect(&items[i])) {
                 items[i].status = 1;
@@ -554,6 +563,15 @@ static void run_batch_windows(BatchItem *items, size_t count) {
     free(processes);
 }
 #endif
+
+int freya_native_run_one(FreyaBatchItem *item) {
+#if defined(_WIN32)
+    run_batch_windows(item, 1);
+#else
+    run_batch_posix(item, 1);
+#endif
+    return item->status;
+}
 
 int freya_native_host_run_batch(void *userdata, const FreyaValue *args,
                           size_t argc, FreyaValue *result,
@@ -567,6 +585,26 @@ int freya_native_host_run_batch(void *userdata, const FreyaValue *args,
     (void)error;
     (void)error_capacity;
     items = parse_batch(freya_native_arg_string(args, 0), &count);
+    if (freya_remote_exec_configured()) {
+        /* Dispatch to the declared worker first, one
+           action at a time; whatever it does not run
+           (ineligible, refused, unreachable) runs in
+           the local batch below. A remote failure
+           cancels the rest of the batch, as a local
+           failure terminates it. */
+        for (i = 0; i < count; i++) {
+            if (!freya_remote_exec_try(&items[i])) continue;
+            items[i].remote_done = 1;
+            if (items[i].status != 0) {
+                size_t m;
+                for (m = i + 1; m < count; m++) {
+                    items[m].status = 125;
+                    items[m].remote_done = 1;
+                }
+                break;
+            }
+        }
+    }
 #if defined(_WIN32)
     run_batch_windows(items, count);
 #else

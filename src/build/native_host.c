@@ -54,6 +54,7 @@
 */
 
 #include "build/native_internal.h"
+#include "build/remote_internal.h"
 
 /* ---- Host primitives ---- */
 
@@ -575,10 +576,14 @@ int freya_build_native(FreyaArena *arena,
         if (!freya_remote_cache_validate(
                 options.remote_cache_url,
                 options.remote_cache_auth_env, remote_error,
+                sizeof remote_error) ||
+            !freya_remote_worker_validate(
+                options.remote_worker_address,
+                options.remote_worker_auth_env, remote_error,
                 sizeof remote_error)) {
             freya_declared_diag(arena, diags,
                                 graph->build_file,
-                                    FREYA_DIAG_BUILD_PACKAGE, "%s",
+                                    FREYA_DIAG_BUILD_CONFIG, "%s",
                                 remote_error);
             return 2;
         }
@@ -671,9 +676,13 @@ int freya_build_native(FreyaArena *arena,
     vm_options.host_functions = host_functions;
     vm_options.host_function_count =
         sizeof host_functions / sizeof host_functions[0];
+    freya_remote_exec_configure(
+        options.remote_worker_address,
+        options.remote_worker_auth_env);
     status = freya_vm_call_function(
         arena, compiled, diags, stdout, vm_options,
         function_index, args, 1, &result);
+    freya_remote_exec_configure(NULL, NULL);
     freya_compiled_program_free(compiled);
     if (status != 0) {
         freya_value_release(result);

@@ -26,9 +26,12 @@
                         address validation and hermetic
                         action dispatch with local
                         fallback
-     remote_worker.c    the build-worker server: one
-                        hermetic action at a time in a
-                        staging sandbox
+     remote_worker.c    the build-worker command and
+                        accept loop
+     remote_worker_action.c
+                        one worker action: request
+                        validation, staging sandbox,
+                        spawn, declared outputs only
    No freshness or scheduling decision lives here; the
    executor is Freya code. */
 
