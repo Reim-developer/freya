@@ -156,7 +156,7 @@ static void append_type_name(Mono *mono, FreyaVec *buffer,
         append_text(mono, buffer, ")");
         return;
     case FREYA_TYPE_FUNCTION:
-        append_text(mono, buffer, "fn(");
+        append_text(mono, buffer, "Function(");
         for (i = 0; i < type->params.count; i++) {
             if (i > 0) append_text(mono, buffer, ",");
             append_type_name(mono, buffer,
@@ -694,8 +694,8 @@ static FreyaType *parse_mangled_type(Mono *mono, const char **cursor) {
             return NULL;
         }
         (*cursor)++;
-    } else if (strncmp(*cursor, "fn(", 3) == 0) {
-        *cursor += 3;
+    } else if (strncmp(*cursor, "Function(", 9) == 0) {
+        *cursor += 9;
         type = (FreyaType *)freya_arena_alloc(mono->arena, sizeof *type);
         memset(type, 0, sizeof *type);
         type->kind = FREYA_TYPE_FUNCTION;

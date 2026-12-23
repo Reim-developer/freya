@@ -145,7 +145,7 @@ void test_regression_067_generator_drop_defer(void) {
         "\tmutable var holder: Iterator<int> = [0].map("
         "anonymous function (x: int) -> int => x)\n"
         "\tmutable var saved: Iterator<int>[] = []\n"
-        "\tvar make: fn() -> Iterator<int> = generator anonymous function [capture holder, saved] () "
+        "\tvar make: Function() -> Iterator<int> = generator anonymous function [capture holder, saved] () "
         "-> Iterator<int>:\n"
         "\t\tvar cycle: Iterator<int>[] = [holder]\n"
         "\t\tdefer saved.push(cycle[0])\n"

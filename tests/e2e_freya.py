@@ -919,14 +919,14 @@ differential("closures and adapters",
              "\tfor i: int in 0..n:\n\t\ttotal += i\n\tend\n"
              "\treturn total\nend\n"
              "function main() -> void:\n"
-             "\tvar add: fn(int) -> int = "
+             "\tvar add: Function(int) -> int = "
              "anonymous function (x: int) -> int => x + hot(10)\n"
              "\tprint((0..200).map(add).sum())\nend\n")
 differential("explicit captures",
              "function main() -> void:\n"
              "\tmutable var count: int = 0\n"
              "\tvar total: int = 40\n"
-             "\tvar bump: fn(int) -> int = anonymous function "
+             "\tvar bump: Function(int) -> int = anonymous function "
              "[capture count, total] (x: int) -> int:\n"
              "\t\tcount += x\n"
              "\t\treturn count + total\n"
@@ -935,7 +935,7 @@ differential("explicit captures",
              "\tprint(count)\nend\n")
 result = module_program({
     "lib.frey": "pub const LIMIT: int = 40\n"
-                "pub type IntFn = fn(int) -> int\n"
+                "pub type IntFn = Function(int) -> int\n"
                 "pub function double(n: int) -> int:\n"
                 "\treturn n * 2\nend\n",
     "main.frey": "import \"lib.frey\" as lib\n"

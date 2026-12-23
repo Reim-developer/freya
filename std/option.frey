@@ -30,7 +30,7 @@ pub function flatten<T>(value: Option<Option<T>>) -> Option<T>:
 	end
 end
 
-pub function filter<T>(value: Option<T>, keep: fn(T) -> bool) -> Option<T>:
+pub function filter<T>(value: Option<T>, keep: Function(T) -> bool) -> Option<T>:
 	match value:
 		Some(inner):
 			return keep(inner) ? Some(inner) : None
@@ -42,14 +42,14 @@ pub function filter<T>(value: Option<T>, keep: fn(T) -> bool) -> Option<T>:
 end
 
 // The value, or the lazily computed alternative.
-pub function or_else<T>(value: Option<T>, fallback: fn() -> Option<T>) -> Option<T>:
+pub function or_else<T>(value: Option<T>, fallback: Function() -> Option<T>) -> Option<T>:
 	if value.is_some():
 		return value
 	end
 	return fallback()
 end
 
-pub function map_or<T, U>(value: Option<T>, fallback: U, f: fn(T) -> U) -> U:
+pub function map_or<T, U>(value: Option<T>, fallback: U, f: Function(T) -> U) -> U:
 	match value:
 		Some(inner):
 			return f(inner)

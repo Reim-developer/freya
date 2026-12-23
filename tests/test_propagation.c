@@ -59,7 +59,7 @@ static void test_propagation_mid_expression(void) {
 static void test_propagation_in_lambda_and_generic(void) {
     RunResult result = run_source(
         "function unwrap_or<T>(value: Option<T>, fallback: T) -> T:\n"
-        "\tvar f: fn(Option<T>) -> Option<T> =\n"
+        "\tvar f: Function(Option<T>) -> Option<T> =\n"
         "\t\tanonymous function (v: Option<T>) -> Option<T> => Some(v?)\n"
         "\treturn f(value).unwrap_or(fallback)\n"
         "end\n"

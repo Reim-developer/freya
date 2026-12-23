@@ -110,7 +110,7 @@ static void test_nested_calls_closures_adapters(void) {
         "\treturn x * 2\n"
         "end\n"
         "generator function outer() -> Iterator<int>:\n"
-        "\tvar add: fn(int) -> int = anonymous function (x: int) -> int => x + 1\n"
+        "\tvar add: Function(int) -> int = anonymous function (x: int) -> int => x + 1\n"
         "\tfor v: int in inner(3).map(add):\n"
         "\t\tyield double(v)\n"
         "\tend\n"
@@ -147,7 +147,7 @@ static void test_generic_defaults_variadic_value(void) {
         "\tprint(seeded().sum())\n"
         "\tprint(seeded(1, 2, 3).sum())\n"
         "\tprint(seeded(start: 10).sum())\n"
-        "\tvar f: fn(int, int[]) -> Iterator<int> = seeded\n"
+        "\tvar f: Function(int, int[]) -> Iterator<int> = seeded\n"
         "\tprint(f(7, [8]).sum())\n"
         "end\n",
         "ab-ab-ab\n5\n6\n10\n15\n");
@@ -157,7 +157,7 @@ static void test_generator_lambda_captures(void) {
     expect_no_leak(
         "function main() -> void:\n"
         "\tmutable var base: int = 100\n"
-        "\tvar g: fn(int) -> Iterator<int> = generator anonymous function [capture base] (n: int) "
+        "\tvar g: Function(int) -> Iterator<int> = generator anonymous function [capture base] (n: int) "
         "-> Iterator<int>:\n"
         "\t\tfor i: int in 0..n:\n"
         "\t\t\tbase += 1\n"
@@ -199,7 +199,7 @@ static void test_cycle_through_generator_locals(void) {
         "function main() -> void:\n"
         "\tmutable var holder: Iterator<int> = "
         "[0].map(anonymous function (x: int) -> int => x)\n"
-        "\tvar make: fn() -> Iterator<int> = generator anonymous function [capture holder] () "
+        "\tvar make: Function() -> Iterator<int> = generator anonymous function [capture holder] () "
         "-> Iterator<int>:\n"
         "\t\tvar cycle: Iterator<int>[] = [holder]\n"
         "\t\tyield len(cycle)\n"
@@ -246,7 +246,7 @@ static void test_reentrant_pull_is_error(void) {
         "function main() -> void:\n"
         "\tmutable var holder: Iterator<int> = "
         "[0].map(anonymous function (x: int) -> int => x)\n"
-        "\tvar selfish: fn() -> Iterator<int> = generator anonymous function [capture holder] () "
+        "\tvar selfish: Function() -> Iterator<int> = generator anonymous function [capture holder] () "
         "-> Iterator<int>:\n"
         "\t\tyield 1\n"
         "\t\tprint(holder.sum())\n"
@@ -285,7 +285,7 @@ static void test_hostile_declarations(void) {
                  "end\n",
                  "yield outside a generator");
     expect_error("generator function g() -> Iterator<int>:\n"
-                 "\tvar f: fn() -> int = anonymous function () -> int:\n"
+                 "\tvar f: Function() -> int = anonymous function () -> int:\n"
                  "\t\tyield 1\n"
                  "\t\treturn 2\n"
                  "\tend\n"
@@ -321,7 +321,7 @@ static void test_hostile_declarations(void) {
                  "end\n",
                  "main cannot be a generator");
     expect_error("function main() -> void:\n"
-                 "\tvar g: fn() -> Iterator<int> = generator anonymous function () "
+                 "\tvar g: Function() -> Iterator<int> = generator anonymous function () "
                  "-> Iterator<int> => [1].map(anonymous function (x: int) -> int => x)\n"
                  "\tprint(g().sum())\n"
                  "end\n",
@@ -413,7 +413,7 @@ static void test_jit_generator_state_machine(void) {
     expect_jit_differential(
         "function main() -> void:\n"
         "\tmutable var base: int = 10\n"
-        "\tvar g: fn(int) -> Iterator<int> = generator anonymous function [capture base] (n: int) "
+        "\tvar g: Function(int) -> Iterator<int> = generator anonymous function [capture base] (n: int) "
         "-> Iterator<int>:\n"
         "\t\tfor i: int in 0..n:\n"
         "\t\t\tbase += 1\n"
@@ -453,7 +453,7 @@ static void test_jit_generator_errors_and_reentrancy(void) {
         "function main() -> void:\n"
         "\tmutable var holder: Iterator<int> = "
         "[0].map(anonymous function (x: int) -> int => x)\n"
-        "\tvar selfish: fn() -> Iterator<int> = generator anonymous function [capture holder] () "
+        "\tvar selfish: Function() -> Iterator<int> = generator anonymous function [capture holder] () "
         "-> Iterator<int>:\n"
         "\t\tyield 1\n"
         "\t\tprint(holder.sum())\n"
@@ -492,7 +492,7 @@ static void test_jit_generator_gc_drop_and_cycle(void) {
         "function main() -> void:\n"
         "\tmutable var holder: Iterator<int> = "
         "[0].map(anonymous function (x: int) -> int => x)\n"
-        "\tvar make: fn() -> Iterator<int> = generator anonymous function [capture holder] () "
+        "\tvar make: Function() -> Iterator<int> = generator anonymous function [capture holder] () "
         "-> Iterator<int>:\n"
         "\t\tvar cycle: Iterator<int>[] = [holder]\n"
         "\t\tyield len(cycle)\n"

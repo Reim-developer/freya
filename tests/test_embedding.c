@@ -260,7 +260,7 @@ static void test_value_trees_and_typed_native(void) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native_typed(
-            vm, "host_sum", "fn(int[]) -> int", host_sum, NULL));
+            vm, "host_sum", "Function(int[]) -> int", host_sum, NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_load_source(
@@ -334,11 +334,11 @@ static void test_declared_host_functions(void) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native_typed(
-            vm, "host_sum", "fn(int[]) -> int", host_sum, NULL));
+            vm, "host_sum", "Function(int[]) -> int", host_sum, NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native_typed(
-            vm, "host_count", "fn(int) -> int", native_identity,
+            vm, "host_count", "Function(int) -> int", native_identity,
             NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
@@ -351,7 +351,7 @@ static void test_declared_host_functions(void) {
             "host function host_add(x: int, y: int) -> int\n"
             "host function host_sum(xs: int[]) -> int\n"
             "function compute(x: int) -> int:\n"
-            "\tvar add: fn(int, int) -> int = host_add\n"
+            "\tvar add: Function(int, int) -> int = host_add\n"
             "\treturn add(x, 22) + host_sum([1, 2, 3]) - 6"
             " + host_count(0)\n"
             "end\n"
@@ -444,7 +444,7 @@ static void test_imported_declared_host_function(void) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native_typed(
-            vm, "host_shift", "fn(Point) -> Point", native_shift,
+            vm, "host_shift", "Function(Point) -> Point", native_shift,
             NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
@@ -497,7 +497,7 @@ static void test_declared_host_signature_mismatch(void) {
         TEST_ASSERT_EQUAL_INT(
             FREYA_EMBED_OK,
             freya_embed_register_native_typed(
-                vm, "host_sum", "fn(int[]) -> int", host_sum,
+                vm, "host_sum", "Function(int[]) -> int", host_sum,
                 NULL));
         TEST_ASSERT_EQUAL_INT(
             FREYA_EMBED_ERROR,

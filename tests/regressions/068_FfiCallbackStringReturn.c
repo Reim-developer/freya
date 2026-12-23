@@ -71,11 +71,11 @@ void test_regression_068_ffi_callback_string_return(void) {
 
     snprintf(source, sizeof source,
              "unsafe extern function apply_cb("
-             "cb: fn(string, float) -> float, s: string, "
+             "cb: Function(string, float) -> float, s: string, "
              "x: float) -> float from \"%s/libcb.so\" "
              "symbol \"apply_cb\"\n"
              "unsafe extern function greet("
-             "cb: fn(int) -> string, n: int) -> string "
+             "cb: Function(int) -> string, n: int) -> string "
              "from \"%s/libcb.so\" symbol \"greet\"\n"
              "function main() -> void:\n"
              "\tprint(unsafe apply_cb("

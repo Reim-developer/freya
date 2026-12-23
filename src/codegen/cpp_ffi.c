@@ -2,7 +2,7 @@
 
 /* FFI emission: extern wrappers with lazy symbol loading and
    callback trampoline bridges. A closure argument and a
-   persistent Callback<F> handle both fill an extern fn
+   persistent Callback<F> handle both fill an extern Function
    parameter: the wrapper takes a variant of the two, a closure
    gets a temporary trampoline slot for the call, and a handle
    contributes its own slot pointer so C may keep it. */

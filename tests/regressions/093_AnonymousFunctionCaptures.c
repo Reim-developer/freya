@@ -5,8 +5,8 @@
    implicitly under the removed fn(...) literal spelling, so
    what a closure captured, and whether it shared a mutable
    cell, was invisible at the literal. The literal is now
-   'anonymous function [capture name] (params) -> T', 'fn(T) -> U'
-   is the type only, and every capture is declared, diagnosed
+   'anonymous function [capture name] (params) -> T',
+   'Function(T) -> U' is the type only, and every capture is declared, diagnosed
    when undeclared, unused, duplicated, or global. */
 
 static void expect_output(const char *source, const char *output) {
@@ -29,22 +29,22 @@ void test_regression_093_anonymous_function_captures(void) {
        positions; var by value, mutable var by shared cell. */
     expect_output(
         "struct Box:\n"
-        "\tf: fn(int) -> int\n"
+        "\tf: Function(int) -> int\n"
         "end\n"
-        "function make(total: int) -> fn(int) -> int:\n"
+        "function make(total: int) -> Function(int) -> int:\n"
         "\treturn anonymous function [capture total] "
         "(x: int) -> int => x + total\n"
         "end\n"
         "function main() -> void:\n"
         "\tvar total: int = 40\n"
         "\tmutable var count: int = 0\n"
-        "\tvar bump: fn() -> int = anonymous function "
+        "\tvar bump: Function() -> int = anonymous function "
         "[capture count] () -> int:\n"
         "\t\tcount += 1\n"
         "\t\treturn count\n"
         "\tend\n"
         "\tvar boxes: Box[] = [Box { f: make(total) }]\n"
-        "\tvar picked: fn(int) -> int = true ? boxes[0].f : "
+        "\tvar picked: Function(int) -> int = true ? boxes[0].f : "
         "anonymous function (x: int) -> int => x\n"
         "\tvar matched: int = match Some(1) { Some(n) => "
         "(anonymous function [capture total] (x: int) -> int "
@@ -68,7 +68,7 @@ void test_regression_093_anonymous_function_captures(void) {
         "function main() -> void:\n"
         "\tvar total: int = 40\n"
         "\tmutable var count: int = 1\n"
-        "\tvar f: fn(int) -> int = anonymous function "
+        "\tvar f: Function(int) -> int = anonymous function "
         "[auto capture] (x: int) -> int => "
         "twice(x) + total + count\n"
         "\tcount = 2\n"
@@ -82,16 +82,16 @@ void test_regression_093_anonymous_function_captures(void) {
     expect_output(
         "function main() -> void:\n"
         "\tvar total: int = 40\n"
-        "\tvar outer: fn() -> fn(int) -> int = anonymous "
-        "function [capture total] () -> fn(int) -> int => "
+        "\tvar outer: Function() -> Function(int) -> int = anonymous "
+        "function [capture total] () -> Function(int) -> int => "
         "anonymous function [capture total] (x: int) -> int "
         "=> x + total\n"
         "\tprint(outer()(2))\n"
-        "\tvar f: fn(int) -> Future<int> = async anonymous "
+        "\tvar f: Function(int) -> Future<int> = async anonymous "
         "function [capture total] (x: int) -> Future<int> "
         "=> x + total\n"
         "\tprint(block_on(f(2)))\n"
-        "\tvar g: fn(int) -> Iterator<int> = generator "
+        "\tvar g: Function(int) -> Iterator<int> = generator "
         "anonymous function [capture total] (n: int) -> "
         "Iterator<int>:\n"
         "\t\tyield total + n\n"
@@ -107,7 +107,7 @@ void test_regression_093_anonymous_function_captures(void) {
         "\tbase: int\n"
         "end\n"
         "impl Counter:\n"
-        "\tfunction adder(self: Counter) -> fn(int) -> int:\n"
+        "\tfunction adder(self: Counter) -> Function(int) -> int:\n"
         "\t\treturn anonymous function [capture self] "
         "(x: int) -> int => x + self.base\n"
         "\tend\n"
@@ -136,7 +136,7 @@ void test_regression_093_anonymous_function_captures(void) {
         "macro_rules! with_total:\n"
         "\t($e:expr) => { (anonymous function () -> int:\n"
         "\t\tvar total: int = 40\n"
-        "\t\tvar f: fn(int) -> int = anonymous function "
+        "\t\tvar f: Function(int) -> int = anonymous function "
         "[capture total] (x: int) -> int => x + total\n"
         "\t\treturn f($e)\n"
         "\tend)() }\n"
@@ -164,7 +164,7 @@ void test_regression_093_anonymous_function_captures(void) {
         "\n"
         "main = do\n"
         "\tvar total = 40\n"
-        "\tvar f: fn(int) -> int = anonymous function "
+        "\tvar f: Function(int) -> int = anonymous function "
         "(x: int) -> int => x + total\n"
         "\tprint $ f 2\n"
         "end\n",
@@ -177,7 +177,7 @@ void test_regression_093_anonymous_function_captures(void) {
     expect_error(
         "function main() -> void:\n"
         "\tvar total: int = 40\n"
-        "\tvar f: fn(int) -> int = anonymous function "
+        "\tvar f: Function(int) -> int = anonymous function "
         "(x: int) -> int => x + total\n"
         "\tprint(f(2))\n"
         "end\n",
@@ -186,7 +186,7 @@ void test_regression_093_anonymous_function_captures(void) {
     expect_error(
         "function main() -> void:\n"
         "\tvar total: int = 40\n"
-        "\tvar f: fn(int) -> int = anonymous function "
+        "\tvar f: Function(int) -> int = anonymous function "
         "[capture total] (x: int) -> int => x + 1\n"
         "\tprint(f(2))\n"
         "end\n",
@@ -195,7 +195,7 @@ void test_regression_093_anonymous_function_captures(void) {
     expect_error(
         "function main() -> void:\n"
         "\tvar total: int = 40\n"
-        "\tvar f: fn(int) -> int = anonymous function "
+        "\tvar f: Function(int) -> int = anonymous function "
         "[capture total, total] (x: int) -> int => x + total\n"
         "\tprint(f(2))\n"
         "end\n",
@@ -203,7 +203,7 @@ void test_regression_093_anonymous_function_captures(void) {
     expect_error(
         "function main() -> void:\n"
         "\tvar total: int = 40\n"
-        "\tvar f: fn(int) -> int = anonymous function "
+        "\tvar f: Function(int) -> int = anonymous function "
         "[capture totl] (x: int) -> int => x + total\n"
         "\tprint(f(2))\n"
         "end\n",
@@ -213,7 +213,7 @@ void test_regression_093_anonymous_function_captures(void) {
         "\treturn 1\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar f: fn() -> int = anonymous function "
+        "\tvar f: Function() -> int = anonymous function "
         "[capture helper] () -> int => helper()\n"
         "\tprint(f())\n"
         "end\n",
@@ -221,7 +221,7 @@ void test_regression_093_anonymous_function_captures(void) {
         "local binding");
     expect_error(
         "function main() -> void:\n"
-        "\tvar f: fn() -> int = anonymous function "
+        "\tvar f: Function() -> int = anonymous function "
         "[capture self] () -> int => 1\n"
         "\tprint(f())\n"
         "end\n",
@@ -229,7 +229,7 @@ void test_regression_093_anonymous_function_captures(void) {
     expect_error(
         "function main() -> void:\n"
         "\tvar total: int = 40\n"
-        "\tvar f: fn(int) -> int = anonymous function "
+        "\tvar f: Function(int) -> int = anonymous function "
         "[capture total] (total: int) -> int => total + 1\n"
         "\tprint(f(2))\n"
         "end\n",
@@ -241,8 +241,8 @@ void test_regression_093_anonymous_function_captures(void) {
     expect_error(
         "function main() -> void:\n"
         "\tvar total: int = 40\n"
-        "\tvar outer: fn() -> fn(int) -> int = anonymous "
-        "function () -> fn(int) -> int => anonymous "
+        "\tvar outer: Function() -> Function(int) -> int = anonymous "
+        "function () -> Function(int) -> int => anonymous "
         "function [capture total] (x: int) -> int => "
         "x + total\n"
         "\tprint(outer()(2))\n"
@@ -256,7 +256,7 @@ void test_regression_093_anonymous_function_captures(void) {
     expect_error(
         "function main() -> void:\n"
         "\tvar total: int = 40\n"
-        "\tvar f: fn(int) -> int = fn(x: int) -> int => "
+        "\tvar f: Function(int) -> int = fn(x: int) -> int => "
         "x + total\n"
         "\tprint(f(2))\n"
         "end\n",
@@ -264,14 +264,14 @@ void test_regression_093_anonymous_function_captures(void) {
         "was removed");
     expect_error(
         "function main() -> void:\n"
-        "\tvar f: fn(int) -> int = \\x -> x + 1\n"
+        "\tvar f: Function(int) -> int = \\x -> x + 1\n"
         "\tprint(f(2))\n"
         "end\n",
         "the concise lambda spelling is only available in "
         "a concise file");
     expect_error(
         "function main() -> void:\n"
-        "\tvar f: fn(int) -> int = anonymous function <T> "
+        "\tvar f: Function(int) -> int = anonymous function <T> "
         "(x: T) -> T => x\n"
         "\tprint(f(2))\n"
         "end\n",
@@ -280,7 +280,7 @@ void test_regression_093_anonymous_function_captures(void) {
     expect_error(
         "function main() -> void:\n"
         "\tvar total: int = 40\n"
-        "\tvar f: fn(int) -> int = anonymous function "
+        "\tvar f: Function(int) -> int = anonymous function "
         "[total] (x: int) -> int => x + total\n"
         "\tprint(f(2))\n"
         "end\n",
@@ -289,7 +289,7 @@ void test_regression_093_anonymous_function_captures(void) {
     expect_error(
         "function main() -> void:\n"
         "\tmutable var count: int = 1\n"
-        "\tvar f: fn() -> int = anonymous function "
+        "\tvar f: Function() -> int = anonymous function "
         "[capture mutable count] () -> int => count\n"
         "\tprint(f())\n"
         "end\n",

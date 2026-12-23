@@ -854,7 +854,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                 char name_buffer[160];
                 freya_checker_diag(
                     checker, expr->span,
-                    "thread_spawn expects fn() -> T, found %s; "
+                    "thread_spawn expects Function() -> T, found %s; "
                     "capture channels and values in the closure",
                     freya_type_name(arg, name_buffer,
                                     sizeof name_buffer));

@@ -107,8 +107,8 @@ static FreyaIrType *parse_mangled_type(Lower *lower,
         }
         if (**cursor != ')') return NULL;
         (*cursor)++;
-    } else if (strncmp(*cursor, "fn(", 3) == 0) {
-        *cursor += 3;
+    } else if (strncmp(*cursor, "Function(", 9) == 0) {
+        *cursor += 9;
         type = freya_ir_type_new(lower->arena, FREYA_TYPE_FUNCTION,
                                  span);
         if (**cursor != ')') {

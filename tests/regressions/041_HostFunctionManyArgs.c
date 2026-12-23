@@ -34,7 +34,7 @@ void test_regression_041_host_function_many_args(void) {
         FREYA_EMBED_OK,
         freya_embed_register_native_typed(
             vm, "host_sum20",
-            "fn(int, int, int, int, int, int, int, int, int, int, "
+            "Function(int, int, int, int, int, int, int, int, int, int, "
             "int, int, int, int, int, int, int, int, int, int) "
             "-> int",
             native_sum20, NULL));

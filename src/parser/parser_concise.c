@@ -463,7 +463,8 @@ FreyaExpr *freya_parser_concise_section(Parser *parser) {
         advance(parser);
         skip_newlines(parser);
         if (match(parser, FREYA_TOK_RPAREN)) {
-            /* Operator section: (+) is fn(x, y) => x + y. */
+            /* Operator section: (+) is a two-parameter anonymous
+               function returning x + y. */
             body = freya_parser_make_binary_expr(parser, op,
                                freya_parser_make_name_expr(parser, "$x", span),
                                freya_parser_make_name_expr(parser, "$y", span), span);

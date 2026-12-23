@@ -237,8 +237,9 @@ void freya_parser_parse_macro_decl(Parser *parser, FreyaProgram *program,
  * template parameters and the compile-time evaluator
  * (src/comptime/macro_eval.c) runs AST macro bodies. */
 
-/* Whether the fn token at pos opens a lambda body (fn(...) ->
-   T: ... end) rather than a function type (fn(...) -> T). */
+/* Whether the fn token at pos opens a removed-spelling
+   lambda body (fn(...) -> T: ... end) rather than a
+   function type. */
 static int fn_opens_lambda(const Parser *parser, size_t pos) {
     size_t i = pos + 1;
     int depth = 0;

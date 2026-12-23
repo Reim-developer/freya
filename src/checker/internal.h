@@ -96,7 +96,7 @@ void freya_checker_expect_type(FreyaChecker *checker, FreyaSpan span,
                                const FreyaType *expected,
                                const FreyaType *actual,
                                const char *context);
-/* The one context where Callback<F> fills an fn parameter:
+/* The one context where Callback<F> fills a Function parameter:
    a fixed argument of an extern call. */
 void freya_checker_expect_extern_arg(FreyaChecker *checker,
                                      FreyaSpan span,

@@ -240,6 +240,14 @@ void freya_checker_validate_supertraits(FreyaChecker *checker,
         const FreyaBound *bound = (const FreyaBound *)freya_vec_get(
             &trait->supertraits, i);
         const FreyaTraitDecl *super;
+        if (bound->trait_name != NULL &&
+            strcmp(bound->trait_name, "Function") == 0) {
+            freya_checker_diag(
+                checker, bound->span,
+                "'Function' is reserved for the function type "
+                "Function(A) -> B and cannot name a trait");
+            continue;
+        }
         if (bound->module_alias != NULL) {
             freya_checker_diag(checker, bound->span,
                                "unknown module '%s'",
@@ -766,6 +774,14 @@ void freya_checker_validate_bounds(FreyaChecker *checker,
             const FreyaBound *bound =
                 (const FreyaBound *)freya_vec_get(&param->bounds, j);
             const FreyaTraitDecl *trait;
+            if (bound->trait_name != NULL &&
+                strcmp(bound->trait_name, "Function") == 0) {
+                freya_checker_diag(
+                    checker, bound->span,
+                    "'Function' is reserved for the function type "
+                    "Function(A) -> B and cannot name a trait");
+                continue;
+            }
             if (bound->module_alias != NULL) {
                 freya_checker_diag(checker, bound->span,
                                    "unknown module '%s'",

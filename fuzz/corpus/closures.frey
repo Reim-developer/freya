@@ -1,6 +1,6 @@
 // Closures capture immutable bindings by value and var bindings
 // through a shared cell, so a counter keeps its state between calls.
-function make_counter(start: int) -> fn() -> int:
+function make_counter(start: int) -> Function() -> int:
 	mutable var count: int = start
 	return anonymous function [capture count] () -> int:
 		count += 1
@@ -8,16 +8,16 @@ function make_counter(start: int) -> fn() -> int:
 	end
 end
 
-function apply(f: fn(int) -> int, value: int) -> int:
+function apply(f: Function(int) -> int, value: int) -> int:
 	return f(value)
 end
 
 function main() -> void:
-	var counter: fn() -> int = make_counter(40)
+	var counter: Function() -> int = make_counter(40)
 	print(counter())
 	print(counter())
 	print(apply(anonymous function (x: int) -> int => x * x, 6))
-	mutable var fact: fn(int) -> int = anonymous function [capture fact] (n: int) -> int =>
+	mutable var fact: Function(int) -> int = anonymous function [capture fact] (n: int) -> int =>
 		n <= 1 ? 1 : n * fact(n - 1)
 	print(fact(5))
 end

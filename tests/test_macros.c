@@ -341,7 +341,7 @@ static void test_template_typed_parameter_types(void) {
         "template id_tuple(x: (int, string)) -> int:\n"
         "\treturn x.0\n"
         "end\n"
-        "template apply_fn(f: fn(int) -> int) -> int:\n"
+        "template apply_fn(f: Function(int) -> int) -> int:\n"
         "\treturn f(41)\n"
         "end\n"
         "template sum_iter(x: Iterator<int>) -> int:\n"

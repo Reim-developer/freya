@@ -28,8 +28,9 @@ static int token_opens_block(const FreyaToken *tokens, size_t count,
     case FREYA_TOK_GENERATOR:
         return 1;
     case FREYA_TOK_FN: {
-        /* A lambda fn(...) -> T: opens; a function type does
-           not end in a colon at this nesting. */
+        /* The removed fn(...) -> T: lambda spelling opens; a
+           function type does not end in a colon at this
+           nesting. */
         int depth = 0;
         size_t j;
         for (j = i + 1; j < count; j++) {

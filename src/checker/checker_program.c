@@ -69,6 +69,7 @@ static void validate_type_params(FreyaChecker *checker, const FreyaVec *params,
             continue;
         }
         if (freya_checker_is_builtin_name(param->name) ||
+            strcmp(param->name, "Function") == 0 ||
             strcmp(param->name, "void") == 0 ||
             strcmp(param->name, "bool") == 0 ||
             strcmp(param->name, "string") == 0 ||
@@ -108,10 +109,11 @@ static void validate_type_params(FreyaChecker *checker, const FreyaVec *params,
 /* C ABI mapping for extern signatures. Scalars map to the C
    types of the same width (int is int64_t, float is double,
    bool is _Bool, char is uint32_t), string is a borrowed
-   NUL-terminated const char*, ptr is void*, and a callback fn
-   type is a C function pointer whose parameters and result are
-   integer-class, string, or ptr (floating-point callback
-   arguments have no portable trampoline and are rejected). */
+   NUL-terminated const char*, ptr is void*, and a callback
+   Function type is a C function pointer whose parameters
+   and result are integer-class, string, or ptr
+   (floating-point callback arguments have no portable
+   trampoline and are rejected). */
 
 static const FreyaStructDecl *checker_struct_lookup(
     const void *context, const char *name) {
@@ -197,6 +199,7 @@ static void validate_function_signature(FreyaChecker *checker,
          strcmp(function->name, "Task") == 0 ||
          strcmp(function->name, "Channel") == 0 ||
          strcmp(function->name, "JoinHandle") == 0 ||
+         strcmp(function->name, "Function") == 0 ||
          freya_checker_is_builtin_trait_name(function->name))) {
         freya_checker_diag(checker, function->span,
              "'%s' is a builtin and cannot be redeclared",
@@ -333,7 +336,7 @@ static void validate_function_signature(FreyaChecker *checker,
                     "no C ABI mapping; use int, i32, u32, u64, "
                     "float, f32, bool, char, string, ptr, a "
                     "repr(c) struct of at most 16 bytes, or a "
-                    "callback fn type",
+                    "callback Function type",
                     param->name,
                     freya_type_name(param->type, name_buffer,
                                     sizeof name_buffer));
@@ -686,6 +689,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
              strcmp(decl->name, "Result") == 0 ||
              strcmp(decl->name, "Pair") == 0 ||
              strcmp(decl->name, "JsonValue") == 0 ||
+             strcmp(decl->name, "Function") == 0 ||
              strcmp(decl->name, "Iterator") == 0 ||
              strcmp(decl->name, "Some") == 0 ||
              strcmp(decl->name, "None") == 0 ||
@@ -835,6 +839,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
              strcmp(decl->name, "Result") == 0 ||
              strcmp(decl->name, "Pair") == 0 ||
              strcmp(decl->name, "JsonValue") == 0 ||
+             strcmp(decl->name, "Function") == 0 ||
              freya_checker_is_builtin_trait_name(decl->name) ||
              freya_checker_find_trait(&checker, decl->name) != NULL ||
              strcmp(decl->name, "Iterator") == 0)) {
@@ -998,6 +1003,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                  strcmp(decl->name, "Result") == 0 ||
                  strcmp(decl->name, "Pair") == 0 ||
              strcmp(decl->name, "JsonValue") == 0 ||
+             strcmp(decl->name, "Function") == 0 ||
                  strcmp(decl->name, "Some") == 0 ||
                  strcmp(decl->name, "None") == 0 ||
                  strcmp(decl->name, "Ok") == 0 ||
@@ -1123,7 +1129,12 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                     "Hash is a builtin marker bound and cannot be "
                     "implemented; hashable types are fixed");
             }
-            if (trait == NULL) {
+            if (strcmp(impl->trait_name, "Function") == 0) {
+                freya_checker_diag(
+                    &checker, impl->span,
+                    "'Function' is reserved for the function type "
+                    "Function(A) -> B and cannot name a trait");
+            } else if (trait == NULL) {
                 freya_checker_diag(&checker, impl->span,
                      "unknown trait '%s' in impl", impl->trait_name);
             } else {

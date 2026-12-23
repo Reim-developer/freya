@@ -584,7 +584,7 @@ end
 
 test "fs async round trip":
 	var path: string = "freya-std-test-async.txt"
-	var run: fn() -> Future<bool> = async anonymous function [capture path] () -> Future<bool>:
+	var run: Function() -> Future<bool> = async anonymous function [capture path] () -> Future<bool>:
 		var written: Result<int, string> = await fs::write_async(path, "async hello")
 		var read: Result<string, string> = await fs::read_async(path)
 		return written.is_ok() and read.unwrap_or("?") == "async hello"
@@ -594,7 +594,7 @@ test "fs async round trip":
 end
 
 test "async sleep yield recv send":
-	var run: fn() -> Future<int> = async anonymous function () -> Future<int>:
+	var run: Function() -> Future<int> = async anonymous function () -> Future<int>:
 		var channel: Channel<int> = new Channel<int>(1)
 		var sent: bool = await async::send<int>(channel, 41)
 		await async::sleep(1)

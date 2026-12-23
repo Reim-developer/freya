@@ -753,19 +753,19 @@ static void test_heap_maps_sets(void) {
 
 static void test_heap_closures_cells(void) {
     expect_heap_differential(
-        "function make_counter(start: int) -> fn() -> int:\n"
+        "function make_counter(start: int) -> Function() -> int:\n"
         "\tmutable var count: int = start\n"
         "\treturn anonymous function [capture count] () -> int:\n"
         "\t\tcount += 1\n"
         "\t\treturn count\n"
         "\tend\n"
         "end\n"
-        "function apply(f: fn(string) -> string, value: string) "
+        "function apply(f: Function(string) -> string, value: string) "
         "-> string:\n"
         "\treturn f(value)\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar counter: fn() -> int = make_counter(40)\n"
+        "\tvar counter: Function() -> int = make_counter(40)\n"
         "\tprint(counter())\n"
         "\tprint(counter())\n"
         "\tmutable var suffix: string = \"!\"\n"
@@ -986,16 +986,16 @@ static void test_jit_gc_reachable_cycle_in_native_frame(void) {
 static void test_jit_gc_closure_array_cycle(void) {
     /* A closure capturing an array that contains the closure. */
     expect_jit_gc_no_leak(
-        "function make() -> fn() -> int:\n"
-        "\tmutable var holder: (fn() -> int)[] = []\n"
-        "\tvar f: fn() -> int = anonymous function [capture holder] () -> int => len(holder)\n"
+        "function make() -> Function() -> int:\n"
+        "\tmutable var holder: (Function() -> int)[] = []\n"
+        "\tvar f: Function() -> int = anonymous function [capture holder] () -> int => len(holder)\n"
         "\tholder.push(f)\n"
         "\treturn f\n"
         "end\n"
         "function main() -> void:\n"
         "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..200:\n"
-        "\t\tvar f: fn() -> int = make()\n"
+        "\t\tvar f: Function() -> int = make()\n"
         "\t\ttotal = total + f()\n"
         "\tend\n"
         "\tprint(total)\n"

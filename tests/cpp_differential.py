@@ -617,13 +617,13 @@ function main() -> void:
 	print(identity<string>("freya"))
 	var boxed: Box<Box<int>> = Box<Box<int>> { value: Box<int> { value: 7 } }
 	print(boxed.value.value)
-	mutable var callbacks: (fn() -> int)[] = []
+	mutable var callbacks: (Function() -> int)[] = []
 	for i: int in 0..3:
 		callbacks.push(anonymous function [capture i] () -> int => i * 10)
 	end
 	print(callbacks[0]() + callbacks[1]() + callbacks[2]())
 	mutable var total: int = 0
-	var add: fn(int) -> void = anonymous function [capture total] (n: int) -> void:
+	var add: Function(int) -> void = anonymous function [capture total] (n: int) -> void:
 		total = total + n
 	end
 	add(5)
@@ -918,12 +918,12 @@ end
     ("stored-closure-channel", """
 function main() -> void:
 	mutable var count: int = 0
-	var inc: fn() -> int = anonymous function [capture count] () -> int:
+	var inc: Function() -> int = anonymous function [capture count] () -> int:
 		count = count + 1
 		return count
 	end
 	print(inc())
-	var ch: Channel<fn() -> int> = Channel::unbounded()
+	var ch: Channel<Function() -> int> = Channel::unbounded()
 	print(ch.send(inc))
 	print(count)
 	match ch.recv():
@@ -941,12 +941,12 @@ end
 """),
     ("stored-closure-boundaries", """
 struct Box:
-	f: fn() -> int
+	f: Function() -> int
 	n: int
 end
 function main() -> void:
 	mutable var count: int = 10
-	mutable var fact: fn(int) -> int = anonymous function [capture count, fact] (n: int) -> int:
+	mutable var fact: Function(int) -> int = anonymous function [capture count, fact] (n: int) -> int:
 		count = count + 1
 		if n <= 1:
 			return count
@@ -955,7 +955,7 @@ function main() -> void:
 	end
 	print(fact(3))
 	var ch: Channel<Box> = Channel<Box>::unbounded()
-	var stored: fn() -> int = anonymous function [capture count] () -> int:
+	var stored: Function() -> int = anonymous function [capture count] () -> int:
 		count = count + 100
 		return count
 	end
@@ -972,7 +972,7 @@ function main() -> void:
 		end
 	end
 	print(count)
-	var worker: fn() -> int = anonymous function [capture count] () -> int:
+	var worker: Function() -> int = anonymous function [capture count] () -> int:
 		count = count + 1000
 		return count
 	end
@@ -980,7 +980,7 @@ function main() -> void:
 	print(handle.join().unwrap_or(-1))
 	print(count)
 	print(worker())
-	var ch2: Channel<fn(int) -> int> = Channel::unbounded()
+	var ch2: Channel<Function(int) -> int> = Channel::unbounded()
 	print(ch2.send(fact))
 	match ch2.recv():
 		Some(f):
@@ -1012,7 +1012,7 @@ end
 """),
     ("ffi-callbacks", r"""
 import "std/ffi" as ffi
-unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr, ptr) -> int) -> void from "c" symbol "qsort"
+unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
 function fill(p: ptr) -> void:
 	mutable var values: int[] = [3, 1, 2]
@@ -1042,7 +1042,7 @@ function main() -> void:
 		return 0
 	end)
 	show(p)
-	var cmp: Callback<fn(ptr, ptr) -> int> = unsafe ffi::callback<fn(ptr, ptr) -> int>(anonymous function (a: ptr, b: ptr) -> int:
+	var cmp: Callback<Function(ptr, ptr) -> int> = unsafe ffi::callback<Function(ptr, ptr) -> int>(anonymous function (a: ptr, b: ptr) -> int:
 		var x: int = unsafe ffi::read_int(a)
 		var y: int = unsafe ffi::read_int(b)
 		if x > y:
@@ -1085,7 +1085,7 @@ end
 """),
     ("ffi-callback-error", r"""
 import "std/ffi" as ffi
-unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr, ptr) -> int) -> void from "c" symbol "qsort"
+unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
 function main() -> void:
 	var p: ptr = unsafe ffi::alloc(16)
@@ -1101,7 +1101,7 @@ end
 """),
     ("ffi-callback-exit", r"""
 import "std/ffi" as ffi
-unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr, ptr) -> int) -> void from "c" symbol "qsort"
+unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
 function main() -> void:
 	var p: ptr = unsafe ffi::alloc(16)
@@ -2393,9 +2393,9 @@ function main() -> void:
 	mutable var total: int = 0
 	mutable var i: int = 0
 	while i < 5000:
-		mutable var box: (fn() -> int)[] = []
+		mutable var box: (Function() -> int)[] = []
 		mutable var step: int = i
-		mutable var f: fn() -> int = anonymous function [capture box, step] () -> int:
+		mutable var f: Function() -> int = anonymous function [capture box, step] () -> int:
 			return len(box) + step
 		end
 		box.push(f)

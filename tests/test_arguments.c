@@ -100,8 +100,8 @@ static void test_function_value_arity(void) {
         "\treturn name\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar f: fn(int[]) -> int = sum\n"
-        "\tvar g: fn(string) -> string = greet\n"
+        "\tvar f: Function(int[]) -> int = sum\n"
+        "\tvar g: Function(string) -> string = greet\n"
         "\tprint(f([5, 6]))\n"
         "\tprint(g(\"explicit\"))\n"
         "end\n");
@@ -240,7 +240,7 @@ static void test_named_builtin_and_value_rejected(void) {
         "end\n");
     RunResult value = run_source(
         "function main() -> void:\n"
-        "\tvar f: fn(int) -> int = anonymous function (x: int) -> int => x\n"
+        "\tvar f: Function(int) -> int = anonymous function (x: int) -> int => x\n"
         "\tprint(f(x: 1))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, builtin.status);
