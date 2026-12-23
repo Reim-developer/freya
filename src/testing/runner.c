@@ -86,7 +86,9 @@ static char *join_path(const char *directory, const char *name) {
 
 /* Recursive *_test.frey discovery. Hidden directories are skipped
    and symlinked directories are not followed, so a search cannot
-   wander into .git or loop through a link cycle. With
+   wander into .git or loop through a link cycle; a symlinked
+   test file is discovered, because runfiles trees (Bazel) link
+   every source file. With
    project_scan, the project root's build/ output and vendor/
    dependencies are skipped too: neither is project source, so
    a test file there is not an undeclared project test.
@@ -153,6 +155,17 @@ static int discover_in_directory(PathList *list, const char *directory,
             path = join_path(directory, entry->d_name);
             if (lstat(path, &info) != 0) {
                 free(path);
+                continue;
+            }
+            if (S_ISLNK(info.st_mode)) {
+                struct stat target;
+                if (stat(path, &target) == 0 &&
+                    S_ISREG(target.st_mode) &&
+                    has_suffix(entry->d_name, "_test.frey")) {
+                    path_list_push(list, path);
+                } else {
+                    free(path);
+                }
                 continue;
             }
             if (S_ISDIR(info.st_mode)) {

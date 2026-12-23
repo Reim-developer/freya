@@ -111,6 +111,7 @@ void test_regression_104_join_handle_void_codegen(void);
 void test_regression_105_pkg_add_atomic(void);
 void test_regression_106_trait_param_missing_annotation(void);
 void test_regression_107_remote_worker_config(void);
+void test_regression_108_symlinked_test_discovery(void);
 void test_regression_109_import_forms(void);
 void test_regression_110_multi_file_modules(void);
 void test_regression_111_freya_packages_store(void);
@@ -228,6 +229,7 @@ int main(void) {
     RUN_TEST(test_regression_105_pkg_add_atomic);
     RUN_TEST(test_regression_106_trait_param_missing_annotation);
     RUN_TEST(test_regression_107_remote_worker_config);
+    RUN_TEST(test_regression_108_symlinked_test_discovery);
     RUN_TEST(test_regression_109_import_forms);
     RUN_TEST(test_regression_110_multi_file_modules);
     RUN_TEST(test_regression_111_freya_packages_store);
