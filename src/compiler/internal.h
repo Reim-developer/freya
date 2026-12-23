@@ -7,7 +7,8 @@
 /* Compiler internals shared by the translation units that split
    the AST-to-bytecode compiler by responsibility:
      compiler.c         emission, locals/scopes, functions, program
-     compiler_expr.c    expressions, patterns, match, calls
+     compiler_expr.c    expressions and calls
+     compiler_pattern.c patterns and match arms
      compiler_stmt.c    statements and assignment paths
      compiler_reflect.c controlled-reflection registry snapshot
    Cross-unit functions carry a freya_compiler_ prefix so no

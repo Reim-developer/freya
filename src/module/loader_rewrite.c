@@ -620,7 +620,6 @@ static void rewrite_push_pattern_bindings(Rewrite *rewrite,
 }
 
 static void rewrite_stmt(Rewrite *rewrite, FreyaStmt *stmt);
-void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr);
 static void rewrite_block(Rewrite *rewrite, FreyaVec *body) {
     size_t mark = rewrite->locals.count;
     size_t i;

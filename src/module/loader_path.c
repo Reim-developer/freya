@@ -254,7 +254,7 @@ const char *freya_loader_resolve_import_path(Loader *loader,
    The first candidate that exists wins; when none exists
    the import is an error naming every root searched, never
    a silent relative-file fallback. */
-static int file_exists(const char *path) {
+int freya_loader_file_exists(const char *path) {
     FILE *file = fopen(path, "rb");
     if (file == NULL) {
         return 0;
@@ -271,7 +271,7 @@ int freya_loader_source_exists(Loader *loader, const char *path) {
             return 1;
         }
     }
-    return file_exists(path);
+    return freya_loader_file_exists(path);
 }
 
 char *freya_loader_read_source(Loader *loader, const char *path,
@@ -496,7 +496,7 @@ static const char *manifest_lookup(Loader *loader,
                         real[length - 1] == '\r')) {
                     real[--length] = '\0';
                 }
-                if (file_exists(real)) {
+                if (freya_loader_file_exists(real)) {
                     const char *candidate =
                         freya_arena_strdup(loader->arena, real);
                     fclose(manifest);

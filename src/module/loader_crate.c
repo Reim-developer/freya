@@ -46,15 +46,6 @@
    no declared node keep their relative and vendor meaning,
    so a project migrates one crate at a time. */
 
-static int file_exists(const char *path) {
-    FILE *file = fopen(path, "rb");
-    if (file == NULL) {
-        return 0;
-    }
-    fclose(file);
-    return 1;
-}
-
 static void graph_diag(Loader *loader, const char *build_path,
                        FreyaSpan span, const char *message) {
     loader->diags->current_file = build_path;
@@ -431,7 +422,7 @@ static CrateGraph *find_crate_graph(Loader *loader,
         }
         build_path = freya_loader_join_path(loader, candidate_dir,
                                             "build.frey");
-        if (file_exists(build_path)) {
+        if (freya_loader_file_exists(build_path)) {
             for (i = 0; i < loader->graphs.count; i++) {
                 CrateGraph *graph = *(CrateGraph **)freya_vec_get(
                     &loader->graphs, i);
