@@ -1,0 +1,6 @@
+// The second file of core::net. It calls the private
+// base declared in ../net.frey directly: private is
+// module-private across the files of one module.
+public function net_status() -> int:
+	return base() + NET
+end

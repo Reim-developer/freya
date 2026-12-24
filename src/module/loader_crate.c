@@ -11,20 +11,23 @@
    targets that import it:
 
        b.crate("core", root: "lib/core.frey")
-       b.public_module("core::net", file: "lib/core/net.frey")
-       b.public_module("core::net::http",
-           file: "lib/core/net/http.frey")
-       b.module("core::helper", file: "lib/core/helper.frey")
+       b.public_module("core::net",
+           files: ["lib/core/net/tcp.frey",
+                   "lib/core/net/http.frey"])
+       b.module("core::helper",
+           files: ["lib/core/helper.frey"])
 
-   Every node names its file directly; there is no lib.frey
-   convention and no directory guessing. A file no
+   Every node names its files directly; there is no lib.frey
+   convention and no directory guessing. Several files form
+   one module: their declarations merge and private names
+   are module-private across the files. A file no
    declaration names is not part of any crate, however it is
    laid out on disk, and mod.frey is a module only when a
    declaration names it as a crate root file. A public_module
    is importable from outside its crate; a module is
    importable only from inside it. The loader discovers the
    nearest build.frey at or above the importing file, so a
-   vendored crate carrying its own build.frey resolves its
+   crate carrying its own build.frey resolves its
    imports against its own tree, and moving a module file is
    one build.frey edit, never an import rewrite. std is the
    one builtin crate: import std::strings from std resolves
@@ -132,21 +135,30 @@ static const ModuleDecl *find_module_decl(const CrateGraph *graph,
 }
 
 /* One b.crate / b.public_module / b.module call with literal
-   arguments, recorded as a tree node. */
+   arguments, recorded as a tree node. A crate names its one
+   root file; a module names its files as a list, and
+   several files form one module. */
 static void record_declaration(Loader *loader, CrateGraph *graph,
                                const FreyaExpr *call, int is_crate,
                                int is_pub) {
     char message[640];
     const FreyaExpr *path_expr;
-    const FreyaExpr *file_expr = NULL;
-    const char *base;
+    const FreyaExpr *files_expr = NULL;
+    ModuleDecl decl;
     size_t i;
     if (call->args.count < 2) {
-        snprintf(message, sizeof message,
-                 "module tree declaration '%s' needs a path and "
-                 "a file: b.%s(\"core::net\", file: "
-                 "\"lib/core/net.frey\")",
-                 call->text, call->text);
+        if (is_crate) {
+            snprintf(message, sizeof message,
+                     "module tree declaration 'crate' needs a "
+                     "name and a root file: b.crate(\"core\", "
+                     "root: \"lib/core.frey\")");
+        } else {
+            snprintf(message, sizeof message,
+                     "module tree declaration '%s' needs a path "
+                     "and its files: b.%s(\"core::net\", files: "
+                     "[\"lib/core/net.frey\"])",
+                     call->text, call->text);
+        }
         graph_diag(loader, graph->build_path, call->span, message);
         graph->failed = 1;
         return;
@@ -158,21 +170,29 @@ static void record_declaration(Loader *loader, CrateGraph *graph,
                 ? *(const char *const *)freya_vec_get(
                       &call->arg_names, i)
                 : NULL;
-        if (arg_name == NULL || strcmp(arg_name, "root") == 0 ||
-            strcmp(arg_name, "file") == 0) {
-            file_expr =
+        if (arg_name == NULL ||
+            strcmp(arg_name, is_crate ? "root" : "files") == 0) {
+            files_expr =
                 *(FreyaExpr *const *)freya_vec_get(&call->args, i);
         }
     }
     if (path_expr->kind != FREYA_EXPR_STRING ||
-        file_expr == NULL ||
-        file_expr->kind != FREYA_EXPR_STRING ||
+        files_expr == NULL ||
         path_expr->text_length != strlen(path_expr->text) ||
-        file_expr->text_length != strlen(file_expr->text)) {
+        (is_crate && files_expr->kind != FREYA_EXPR_STRING) ||
+        (!is_crate &&
+         files_expr->kind != FREYA_EXPR_ARRAY_LITERAL)) {
         graph_diag(loader, graph->build_path, call->span,
-                   "module tree declarations in build.frey must "
-                   "use string literals; the loader reads the "
-                   "tree without executing the build file");
+                   is_crate
+                       ? "module tree declarations in build.frey "
+                         "must use string literals; the loader "
+                         "reads the tree without executing the "
+                         "build file"
+                       : "a module declaration names its files "
+                         "as a list of string literals: "
+                         "files: [\"lib/core/net.frey\"]; the "
+                         "loader reads the tree without "
+                         "executing the build file");
         graph->failed = 1;
         return;
     }
@@ -216,32 +236,112 @@ static void record_declaration(Loader *loader, CrateGraph *graph,
     if (find_module_decl(graph, path_expr->text) != NULL) {
         snprintf(message, sizeof message,
                  "module '%s' is declared twice in the tree "
-                 "in build.frey; a tree path denotes one file",
+                 "in build.frey; declare its files in one "
+                 "files list",
                  path_expr->text);
         graph_diag(loader, graph->build_path, call->span, message);
         graph->failed = 1;
         return;
     }
-    base = declared_file_base(loader, file_expr->text);
-    if (base == NULL) {
-        snprintf(message, sizeof message,
-                 "module '%s' file '%s' must be a module path "
-                 "inside the project, relative to build.frey "
-                 "with no '..' component",
-                 path_expr->text, file_expr->text);
-        graph_diag(loader, graph->build_path, call->span, message);
-        graph->failed = 1;
-        return;
-    }
+    memset(&decl, 0, sizeof decl);
+    decl.path = path_expr->text;
+    decl.is_pub = is_pub;
+    decl.span = call->span;
+    freya_vec_init(&decl.file_bases, sizeof(const char *));
     {
-        ModuleDecl decl;
-        decl.path = path_expr->text;
-        decl.file_base = base;
-        decl.is_pub = is_pub;
-        decl.span = call->span;
-        FREYA_VEC_PUSH(loader->arena, &graph->modules, ModuleDecl,
-                       decl);
+        size_t count = is_crate ? 1 : files_expr->args.count;
+        if (count == 0) {
+            snprintf(message, sizeof message,
+                     "module '%s' declares no files; name at "
+                     "least one file in its files list",
+                     path_expr->text);
+            graph_diag(loader, graph->build_path, call->span,
+                       message);
+            graph->failed = 1;
+            return;
+        }
+        for (i = 0; i < count; i++) {
+            const FreyaExpr *file_expr =
+                is_crate ? files_expr
+                         : *(FreyaExpr *const *)freya_vec_get(
+                               &files_expr->args, i);
+            const char *base;
+            size_t j;
+            if (file_expr->kind != FREYA_EXPR_STRING ||
+                file_expr->text_length !=
+                    strlen(file_expr->text)) {
+                graph_diag(loader, graph->build_path, call->span,
+                           "module tree declarations in "
+                           "build.frey must use string "
+                           "literals; the loader reads the "
+                           "tree without executing the build "
+                           "file");
+                graph->failed = 1;
+                return;
+            }
+            base = declared_file_base(loader, file_expr->text);
+            if (base == NULL) {
+                snprintf(message, sizeof message,
+                         "module '%s' file '%s' must be a "
+                         "module path inside the project, "
+                         "relative to build.frey with no "
+                         "'..' component",
+                         path_expr->text, file_expr->text);
+                graph_diag(loader, graph->build_path, call->span,
+                           message);
+                graph->failed = 1;
+                return;
+            }
+            /* One file belongs to one module: naming it in
+               two modules, or twice in one files list, would
+               merge it into both. */
+            for (j = 0; j < decl.file_bases.count; j++) {
+                const char *other =
+                    *(const char *const *)freya_vec_get(
+                        &decl.file_bases, j);
+                if (strcmp(other, base) == 0) {
+                    snprintf(message, sizeof message,
+                             "module '%s' names file '%s' "
+                             "twice in its files list",
+                             path_expr->text, file_expr->text);
+                    graph_diag(loader, graph->build_path,
+                               call->span, message);
+                    graph->failed = 1;
+                    return;
+                }
+            }
+            for (j = 0; j < graph->modules.count; j++) {
+                const ModuleDecl *other_decl =
+                    (const ModuleDecl *)freya_vec_get(
+                        &graph->modules, j);
+                size_t k;
+                for (k = 0; k < other_decl->file_bases.count;
+                     k++) {
+                    const char *other =
+                        *(const char *const *)freya_vec_get(
+                            &other_decl->file_bases, k);
+                    if (strcmp(other, base) == 0) {
+                        snprintf(message, sizeof message,
+                                 "file '%s' is declared in "
+                                 "both module '%s' and module "
+                                 "'%s'; one file belongs to "
+                                 "one module",
+                                 file_expr->text,
+                                 other_decl->path,
+                                 path_expr->text);
+                        graph_diag(loader, graph->build_path,
+                                   call->span, message);
+                        graph->failed = 1;
+                        return;
+                    }
+                }
+            }
+            FREYA_VEC_PUSH(loader->arena, &decl.file_bases,
+                           const char *, base);
+        }
     }
+    FREYA_VEC_PUSH(loader->arena, &graph->modules, ModuleDecl,
+                   decl);
 }
 
 static void walk_expr(Loader *loader, CrateGraph *graph,
@@ -445,8 +545,8 @@ static char *segments_to_path(Loader *loader, const char *rest) {
 }
 
 /* Whether the importer is itself a declared module of the
-   crate: its file is the root or a declared submodule file
-   (or a typed companion of one). */
+   crate: its file is the root or one of the declared files
+   of a submodule (or a typed companion of one). */
 static int importer_inside_crate(Loader *loader,
                                  const CrateGraph *graph,
                                  const char *crate_name,
@@ -458,24 +558,58 @@ static int importer_inside_crate(Loader *loader,
     for (i = 0; i < graph->modules.count; i++) {
         const ModuleDecl *decl =
             (const ModuleDecl *)freya_vec_get(&graph->modules, i);
-        const char *base;
+        size_t f;
         if (strncmp(decl->path, crate_name, crate_length) != 0 ||
             (decl->path[crate_length] != '\0' &&
              strncmp(decl->path + crate_length, "::", 2) != 0)) {
             continue;
         }
-        base = freya_loader_join_path(loader, graph->dir,
-                                      decl->file_base);
-        if (strncmp(importer, base, strlen(base)) == 0 &&
-            (strcmp(importer + strlen(base), ".frey") == 0 ||
-             strcmp(importer + strlen(base), ".typed.frey") == 0)) {
-            return 1;
+        for (f = 0; f < decl->file_bases.count; f++) {
+            const char *file_base =
+                *(const char *const *)freya_vec_get(
+                    &decl->file_bases, f);
+            const char *base = freya_loader_join_path(
+                loader, graph->dir, file_base);
+            if (strncmp(importer, base, strlen(base)) == 0 &&
+                (strcmp(importer + strlen(base), ".frey") == 0 ||
+                 strcmp(importer + strlen(base),
+                        ".typed.frey") == 0)) {
+                return 1;
+            }
         }
     }
     return 0;
 }
 
-/* Loads one declared tree node. Returns 1 on success. */
+static int module_matches_files(const Module *existing,
+                                const char *const *paths,
+                                size_t path_count,
+                                const char *const *companions,
+                                size_t companion_count) {
+    size_t i;
+    size_t j;
+    for (i = 0; i < path_count + companion_count; i++) {
+        const char *candidate =
+            i < path_count ? paths[i] : companions[i - path_count];
+        if (strcmp(existing->path, candidate) == 0 ||
+            (existing->companion_path != NULL &&
+             strcmp(existing->companion_path, candidate) == 0)) {
+            return 1;
+        }
+        for (j = 0; j < existing->extra_paths.count; j++) {
+            const char *extra =
+                *(const char *const *)freya_vec_get(
+                    &existing->extra_paths, j);
+            if (strcmp(extra, candidate) == 0) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* Loads one declared tree node: every file in its files
+   list, merged into one module. Returns 1 on success. */
 static int load_declared_module(Loader *loader,
                                 const CrateGraph *graph,
                                 const ModuleDecl *decl,
@@ -484,19 +618,37 @@ static int load_declared_module(Loader *loader,
                                 const char *importer_path,
                                 int inside_crate,
                                 size_t *target_out) {
-    const char *base =
-        freya_loader_join_path(loader, graph->dir, decl->file_base);
-    ModuleFiles files;
+    size_t count = decl->file_bases.count;
+    const char **paths = (const char **)freya_arena_alloc(
+        loader->arena, count * sizeof(const char *));
+    const char **companions = (const char **)freya_arena_alloc(
+        loader->arena, count * sizeof(const char *));
+    size_t path_count = 0;
+    size_t companion_count = 0;
+    size_t f;
     char message[1024];
-    int found = freya_loader_probe_module(loader, base, &files);
-    if (found == 0) {
-        snprintf(message, sizeof message,
-                 "cannot find module '%s' declared in '%s' "
-                 "(searched %s.frey and %s.typed.frey); the "
-                 "tree declaration must name an existing file",
-                 decl->path, graph->build_path, base, base);
-        import_diag(loader, importer_path, import->span, FREYA_DIAG_MODULE_NOT_FOUND, message);
-        return 0;
+    for (f = 0; f < count; f++) {
+        const char *file_base =
+            *(const char *const *)freya_vec_get(&decl->file_bases,
+                                                f);
+        const char *base =
+            freya_loader_join_path(loader, graph->dir, file_base);
+        ModuleFiles files;
+        if (!freya_loader_probe_module(loader, base, &files)) {
+            snprintf(message, sizeof message,
+                     "cannot find module '%s' declared in '%s' "
+                     "(searched %s.frey and %s.typed.frey); the "
+                     "tree declaration must name existing "
+                     "files",
+                     decl->path, graph->build_path, base, base);
+            import_diag(loader, importer_path, import->span,
+                        FREYA_DIAG_MODULE_NOT_FOUND, message);
+            return 0;
+        }
+        paths[path_count++] = files.primary;
+        if (files.companion != NULL) {
+            companions[companion_count++] = files.companion;
+        }
     }
     if (inside_crate) {
         /* An import from inside the crate naming an ancestor
@@ -510,21 +662,92 @@ static int load_declared_module(Loader *loader,
         for (i = 0; i < loader->modules.count; i++) {
             const Module *existing =
                 (const Module *)freya_vec_get(&loader->modules, i);
-            if (strcmp(existing->path, files.primary) == 0 ||
-                (files.companion != NULL &&
-                 strcmp(existing->path, files.companion) == 0) ||
-                (existing->companion_path != NULL &&
-                 strcmp(existing->companion_path, files.primary) ==
-                     0)) {
+            if (module_matches_files(existing, paths, path_count,
+                                     companions,
+                                     companion_count)) {
                 *target_out = i;
                 return 1;
             }
         }
     }
-    return freya_loader_load_module(loader, files.primary,
-                                    files.companion, qualifier_hint,
-                                    import->span, importer_path, 0,
-                                    target_out);
+    return freya_loader_load_module_files(
+        loader, paths, path_count, companions, companion_count,
+        qualifier_hint, import->span, importer_path, 0,
+        target_out);
+}
+
+
+/* When the entry file is one file of a declared multi-file
+   module, the entry module is the whole module: every file
+   in the declaration merges, so running or analyzing one
+   partition file sees its sibling declarations and private
+   names exactly as an importer of the module does. Returns
+   1 and fills the file lists in declaration order, or 0
+   when the entry is not such a file. */
+int freya_loader_entry_module_files(
+    Loader *loader, const char *entry_path,
+    const char ***paths_out, size_t *path_count_out,
+    const char ***companions_out, size_t *companion_count_out,
+    const char **qualifier_out) {
+    CrateGraph *graph = find_crate_graph(loader, entry_path);
+    size_t i;
+    if (graph == NULL || graph->failed) {
+        return 0;
+    }
+    for (i = 0; i < graph->modules.count; i++) {
+        const ModuleDecl *decl =
+            (const ModuleDecl *)freya_vec_get(&graph->modules, i);
+        size_t count = decl->file_bases.count;
+        const char **paths;
+        const char **companions;
+        size_t path_count = 0;
+        size_t companion_count = 0;
+        int contains_entry = 0;
+        size_t f;
+        if (count < 2) {
+            continue;
+        }
+        paths = (const char **)freya_arena_alloc(
+            loader->arena, count * sizeof(const char *));
+        companions = (const char **)freya_arena_alloc(
+            loader->arena, count * sizeof(const char *));
+        for (f = 0; f < count; f++) {
+            const char *file_base =
+                *(const char *const *)freya_vec_get(
+                    &decl->file_bases, f);
+            const char *base = freya_loader_join_path(
+                loader, graph->dir, file_base);
+            ModuleFiles files;
+            if (!freya_loader_probe_module(loader, base,
+                                           &files)) {
+                return 0;
+            }
+            paths[path_count++] = files.primary;
+            if (strcmp(files.primary, entry_path) == 0) {
+                contains_entry = 1;
+            }
+            if (files.companion != NULL) {
+                companions[companion_count++] = files.companion;
+                if (strcmp(files.companion, entry_path) == 0) {
+                    contains_entry = 1;
+                }
+            }
+        }
+        if (contains_entry) {
+            const char *segment = decl->path;
+            const char *found;
+            while ((found = strstr(segment, "::")) != NULL) {
+                segment = found + 2;
+            }
+            *paths_out = paths;
+            *path_count_out = path_count;
+            *companions_out = companions;
+            *companion_count_out = companion_count;
+            *qualifier_out = segment;
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /* Resolves and loads a crate-qualified import through the
@@ -663,8 +886,9 @@ int freya_loader_load_crate_import(Loader *loader,
             snprintf(message, sizeof message,
                      "module '%s' is not in the declared module "
                      "tree in '%s': no declaration names '%s'; "
-                     "add b.public_module(\"%s\", file: \"<module "
-                     "file>\") to build.frey - a file no "
+                     "add b.public_module(\"%s\", files: "
+                     "[\"<module file>\"]) to build.frey - a "
+                     "file no "
                      "declaration names is not part of the crate",
                      import->path, graph->build_path, prefix,
                      prefix);

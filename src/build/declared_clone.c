@@ -171,14 +171,29 @@ char *freya_declared_graph_fingerprint(
     add_fingerprint_list(&paths, graph->root,
                          &graph->common_inputs);
     for (i = 0; i < graph->modules.count; i++) {
-        /* "public\t<path>\t<file>" or "mod\t<path>\t<file>". */
+        /* "public\t<path>\t<file>..." or
+           "mod\t<path>\t<file>...": every file of a
+           multi-file module fingerprints the graph. */
         const char *entry = graph->modules.items[i];
         const char *first_tab = strchr(entry, '\t');
-        const char *second_tab =
+        const char *cursor =
             first_tab == NULL ? NULL : strchr(first_tab + 1, '\t');
-        if (second_tab != NULL) {
-            add_fingerprint_path(&paths, graph->root,
-                                 second_tab + 1);
+        if (cursor != NULL) {
+            cursor++;
+            while (*cursor != '\0') {
+                const char *tab = strchr(cursor, '\t');
+                size_t length = tab == NULL
+                                    ? strlen(cursor)
+                                    : (size_t)(tab - cursor);
+                char *file = (char *)malloc(length + 1);
+                if (file == NULL) freya_declared_oom();
+                memcpy(file, cursor, length);
+                file[length] = '\0';
+                add_fingerprint_path(&paths, graph->root, file);
+                free(file);
+                if (tab == NULL) break;
+                cursor = tab + 1;
+            }
         }
     }
     for (i = 0; i < graph->package_dependencies.count; i++) {
