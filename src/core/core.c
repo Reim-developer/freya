@@ -706,7 +706,16 @@ static void diag_add_v(FreyaArena *arena, FreyaDiagList *list,
     vsnprintf(buffer, (size_t)needed + 1, format, args);
     memset(&diag, 0, sizeof diag);
     diag.span = span;
-    diag.file = list->current_file;
+    /* Copy the file name into the diagnostic arena like
+       the message: current_file is borrowed and can name
+       a string in a shorter-lived arena than the list
+       (build preparation replays entry diagnostics into
+       the caller's list, then frees the entry arena
+       before the caller prints). */
+    diag.file = list->current_file != NULL
+                    ? freya_arena_strdup(arena,
+                                         list->current_file)
+                    : NULL;
     diag.message = buffer;
     diag.code = info->code;
     diag.code_name = info->name;
