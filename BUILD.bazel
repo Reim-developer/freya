@@ -489,7 +489,6 @@ cc_library(
         "src/build/remote_protocol.c",
         "src/build/remote_worker.c",
         "src/build/remote_worker_action.c",
-        "src/build/package_hash.c",
     ],
     hdrs = [
         "include/freya/build_file.h",
@@ -625,6 +624,7 @@ cc_library(
         "src/module/loader.c",
         "src/module/loader_crate.c",
         "src/module/package_store.c",
+        "src/module/package_hash.c",
         "src/module/loader_path.c",
         "src/module/loader_program.c",
         "src/module/loader_rewrite.c",
@@ -640,6 +640,7 @@ cc_library(
     linkstatic = True,
     deps = [
         ":freya_comptime",
+        ":freya_cpp_support",
         ":freya_parser",
     ],
 )
