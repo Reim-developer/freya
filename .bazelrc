@@ -59,6 +59,13 @@ build:coverage --compilation_mode=dbg
 build:coverage --collect_code_coverage
 build:coverage --instrumentation_filter=^//:
 build:coverage --copt=--coverage
+# gcov counters are plain increments by default, so the
+# multithreaded VM, channel, and async tests lose updates;
+# gcov then derives some line counts by subtracting arc
+# counts and the result goes negative (observed in CI as
+# DA:1051,-19 for src/vm/vm_core.c), which lcov 2.x rejects
+# outright. Atomic counter updates keep every count exact.
+build:coverage --copt=-fprofile-update=atomic
 build:coverage --linkopt=--coverage
 
 # The define flips //:fuzz_frontend from the standalone corpus
