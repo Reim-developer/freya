@@ -307,16 +307,14 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
         expr->resolved_name != NULL) {
         /* A type alias to a struct or class constructs the
            aliased type: new Alias(...) is new Target(...). */
-        size_t a;
-        for (a = 0; a < checker->program->aliases.count; a++) {
-            const FreyaAliasDecl *alias =
-                (const FreyaAliasDecl *)freya_vec_get(
-                    &checker->program->aliases, a);
-            if (alias->name != NULL &&
-                strcmp(alias->name, expr->resolved_name) == 0 &&
-                alias->type != NULL &&
-                alias->type->kind == FREYA_TYPE_STRUCT &&
-                alias->type->struct_name != NULL) {
+        const FreyaAliasDecl *alias =
+            (const FreyaAliasDecl *)freya_checker_find_decl(
+                &checker->alias_index, &checker->program->aliases,
+                expr->resolved_name);
+        if (alias != NULL && alias->type != NULL &&
+            alias->type->kind == FREYA_TYPE_STRUCT &&
+            alias->type->struct_name != NULL) {
+            {
                 class_decl = freya_checker_find_struct(
                     checker, alias->type->struct_name);
                 if (class_decl != NULL) {
@@ -325,7 +323,6 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
                         expr->type_args = alias->type->type_args;
                     }
                 }
-                break;
             }
         }
     }
