@@ -1302,8 +1302,11 @@ FUZZ_TARGETS = [
 # libFuzzer workflow is the exploratory half.
 py_test(
     name = "fuzz_replay",
-    srcs = ["tests/fuzz_replay.py"],
+    srcs = ["tests/e2e/launcher.py"],
     args = [
+        "fuzz_replay",
+        "$(rootpath :freya)",
+        ".",
         "$(rootpath :fuzz_frontend):fuzz/corpus",
         "$(rootpath :fuzz_vm):fuzz/corpus-vm",
         "$(rootpath :fuzz_sandbox):fuzz/corpus-sandbox",
@@ -1311,20 +1314,35 @@ py_test(
         "$(rootpath :fuzz_lsp):fuzz/corpus-lsp",
     ],
     data = [
+        ":freya",
         ":fuzz_frontend",
         ":fuzz_http",
         ":fuzz_lsp",
         ":fuzz_sandbox",
         ":fuzz_vm",
+        ":hippo_files",
         ":std_files",
+        "tests/e2e/freya.lock",
     ] + glob([
         "fuzz/corpus/*",
         "fuzz/corpus-http/*",
         "fuzz/corpus-lsp/*",
         "fuzz/corpus-sandbox/*",
         "fuzz/corpus-vm/*",
+        "tests/e2e/*.frey",
     ]),
-    main = "tests/fuzz_replay.py",
+    env_inherit = [
+        "CC",
+        "CXX",
+        "PATH",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "SystemRoot",
+        "TEMP",
+        "TMP",
+    ],
+    legacy_create_init = 0,
+    main = "tests/e2e/launcher.py",
 )
 
 # Unit tests (Unity). Each test links every library, as the test
