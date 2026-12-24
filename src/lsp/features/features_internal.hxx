@@ -291,9 +291,10 @@ struct FeatureResolver {
             if (use.asName == name) {
                 auto target =
                     importTarget(*snapshot, use.moduleAlias);
-                auto found = topLevelIn(target, use.name, depth + 1);
-                result.insert(result.end(), found.begin(),
-                              found.end());
+                auto reexported =
+                    topLevelIn(target, use.name, depth + 1);
+                result.insert(result.end(), reexported.begin(),
+                              reexported.end());
             }
         }
         return result;
