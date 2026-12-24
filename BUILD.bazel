@@ -1711,10 +1711,30 @@ py_test(
 # one file merge, and the ratchet floor binds.
 py_test(
     name = "coverage_gate",
-    srcs = ["tests/coverage_gate_test.py"],
-    args = ["."],
-    data = ["tools/coverage_gate.py"],
-    main = "tests/coverage_gate_test.py",
+    srcs = ["tests/e2e/launcher.py"],
+    args = [
+        "coverage_gate",
+        "$(rootpath :freya)",
+        ".",
+    ],
+    data = [
+        "tools/coverage_gate.py",
+        ":freya",
+        ":hippo_files",
+        "tests/e2e/freya.lock",
+    ] + glob(["tests/e2e/*.frey"]),
+    env_inherit = [
+        "CC",
+        "CXX",
+        "PATH",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "SystemRoot",
+        "TEMP",
+        "TMP",
+    ],
+    legacy_create_init = 0,
+    main = "tests/e2e/launcher.py",
 )
 
 # Static checks for the mascot icon assets and every
