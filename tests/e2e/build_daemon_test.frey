@@ -1,0 +1,124 @@
+// The build daemon end to end, plus the launcher host
+// checks that belong with it (daemon output streaming and
+// the fake hostile remote worker). Split from the
+// build_system shard for ASan timeout margin: see that
+// shard's header for the measured times.
+import e2e from e2e as harness
+import std::path from std as path
+import std::process from std as process
+
+private function main() -> int:
+	mutable var h: harness::Harness = harness::harness_new()
+	var work: string = h.temp_dir("build-daemon")
+	h = daemon_checks(h, work)
+	return h.finish("build_daemon", 19)
+end
+
+// Build daemon: set_daemon(true) routes builds through a
+// persistent per-project daemon that caches the prepared
+// graph, sees source and build-file edits, recovers from
+// stale state, exits on idle and on stop, and shuts down
+// when the declaration is removed. --daemon forces it,
+// --no-daemon bypasses it. The shipped example builds
+// through its daemon and shared cache, twice, and stops
+// cleanly. The JavaScript backend is diagnosed, not silent.
+private function daemon_project(h: harness::Harness, work: string, name: string, declared: string,
+	value: int) -> string:
+	var project: string = path::join(work, name)
+	harness::write_app(h, project, value, "\tb.set_daemon({declared})\n")
+	return project
+end
+
+private function daemon_checks(mutable var h: harness::Harness, work: string) -> harness::Harness:
+	var project: string = daemon_project(h, work, "daemon-project", "true", 7)
+	var first_build: process::Output = h.run_long(["build"], project)
+	h.check("daemon first build", first_build.status == 0 and harness::artifact_output(h, project, "app") ==
+		"7\n", "rc={first_build.status} out={first_build.stdout} err={first_build.stderr}")
+	var running: process::Output = h.run_long(["daemon", "status"], project)
+	h.check("daemon status running", running.status == 0 and running.stdout
+		.contains("build daemon running"),
+		"rc={running.status} out={running.stdout} err={running.stderr}")
+	var second_build: process::Output = h.run_long(["build"], project)
+	h.check("daemon second build is fresh", second_build.status == 0 and second_build.stdout
+		.contains("0 executed"), "rc={second_build.status} out={second_build.stdout}")
+	h.write(path::join(project, "src/main.frey"), "private function main() -> void:\n\tprint(8)\nend\n")
+	var edited_build: process::Output = h.run_long(["build"], project)
+	h.check("daemon sees source edit", edited_build.status == 0 and
+		harness::artifact_output(h, project, "app") == "8\n",
+		"rc={edited_build.status} out={edited_build.stdout} err={edited_build.stderr}")
+	h.write(path::join(project, "build.frey"), harness::app_build_file("\tb.set_daemon(false)\n"))
+	var local_build: process::Output = h.run_long(["build"], project)
+	h.check("daemon declaration removed builds locally", local_build.status == 0 and
+		harness::artifact_output(h, project, "app") == "8\n",
+		"rc={local_build.status} out={local_build.stdout} err={local_build.stderr}")
+	var after_removal: process::Output = h.run_long(["daemon", "status"], project)
+	h.check("daemon shut down after declaration removed", after_removal.status == 1 and
+		after_removal.stdout.contains("no build daemon running"),
+		"rc={after_removal.status} out={after_removal.stdout} err={after_removal.stderr}")
+	// Stale state: garbage state file, no daemon. The next
+	// daemon build replaces it and succeeds.
+	h.write(path::join(project, "build.frey"), harness::app_build_file("\tb.set_daemon(true)\n"))
+	h.write(path::join(project, ".freya-daemon/state"),
+		"port=1\npid=999999\ntoken=stale\nversion=0.0.0\nexecutable=/nonexistent/freya\n")
+	var stale_build: process::Output = h.run_long(["build"], project)
+	h.check("daemon stale state recovered", stale_build.status == 0 and
+		harness::artifact_output(h, project, "app") == "8\n",
+		"rc={stale_build.status} out={stale_build.stdout} err={stale_build.stderr}")
+	var stopped: process::Output = h.run_long(["daemon", "stop"], project)
+	h.check("daemon stop", stopped.status == 0 and stopped.stdout.contains("build daemon stopped"),
+		"rc={stopped.status} out={stopped.stdout} err={stopped.stderr}")
+	var after_stop: process::Output = h.run_long(["daemon", "status"], project)
+	h.check("daemon status after stop", after_stop.status == 1 and after_stop.stdout
+		.contains("no build daemon running"), "rc={after_stop.status} out={after_stop.stdout}")
+	// Idle shutdown: a daemon started with a two-second idle
+	// timeout exits on its own.
+	var idle_build: process::Output = h.run_long(["build", "--daemon-idle-seconds", "2"], project)
+	h.check("daemon idle build", idle_build.status == 0,
+		"rc={idle_build.status} err={idle_build.stderr}")
+	var before_idle: process::Output = h.run_long(["daemon", "status"], project)
+	h.check("daemon running before idle timeout", before_idle.status == 0,
+		"rc={before_idle.status} out={before_idle.stdout}")
+	harness::sleep_ms(4000)
+	var after_idle: process::Output = h.run_long(["daemon", "status"], project)
+	h.check("daemon exited after idle timeout", after_idle.status == 1 and after_idle.stdout
+		.contains("no build daemon running"), "rc={after_idle.status} out={after_idle.stdout}")
+	// --no-daemon bypasses a declared daemon and starts
+	// nothing; --daemon forces one for a project that does
+	// not declare it, and the next plain build shuts it down
+	// again.
+	var bypass_build: process::Output = h.run_long(["build", "--no-daemon"], project)
+	var bypass_status: process::Output = h.run_long(["daemon", "status"], project)
+	h.check("daemon no-daemon bypass", bypass_build.status == 0 and bypass_status.status == 1,
+		"rc={bypass_build.status} status={bypass_status.status} err={bypass_build.stderr}")
+	var forced: string = daemon_project(h, work, "daemon-forced", "false", 9)
+	var forced_build: process::Output = h.run_long(["build", "--daemon"], forced)
+	var forced_status: process::Output = h.run_long(["daemon", "status"], forced)
+	h.check("daemon forced by flag", forced_build.status == 0 and
+		harness::artifact_output(h, forced, "app") == "9\n" and forced_status.status == 0,
+		"rc={forced_build.status} status={forced_status.status} err={forced_build.stderr}")
+	var plain_build: process::Output = h.run_long(["build"], forced)
+	var plain_status: process::Output = h.run_long(["daemon", "status"], forced)
+	h.check("daemon forced daemon shuts down on plain build", plain_build.status == 0 and
+		plain_status.status == 1,
+		"rc={plain_build.status} status={plain_status.status} err={plain_build.stderr}")
+	var example: string = path::join(work, "example-build-system")
+	h.copy_tree(path::join(h.examples, "build-system"), example)
+	var example_build: process::Output = h.run_long(["build"], example)
+	h.check("example build-system daemon build", example_build.status == 0 and
+		harness::artifact_output(h, example, "app") == "42\n",
+		"rc={example_build.status} out={example_build.stdout} err={example_build.stderr}")
+	var example_rebuild: process::Output = h.run_long(["build"], example)
+	h.check("example build-system daemon rebuild", example_rebuild.status == 0 and example_rebuild
+		.stdout.contains("0 executed"),
+		"rc={example_rebuild.status} out={example_rebuild.stdout} err={example_rebuild.stderr}")
+	var example_stop: process::Output = h.run_long(["daemon", "stop"], example)
+	h.check("example build-system daemon stop", example_stop.status == 0,
+		"rc={example_stop.status} err={example_stop.stderr}")
+	var js_project: string = path::join(work, "config-project")
+	h.write(path::join(js_project, "build.frey"),
+		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.set_backend(build::Backend::JavaScript)\n\tvar app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\")\n\treturn b.graph([app])\nend\n")
+	var js_build: process::Output = h.run_long(["build"], js_project)
+	h.check("build.frey javascript backend diagnosed", js_build.status == 1 and js_build.stderr
+		.contains("not available"), "rc={js_build.status} err={js_build.stderr}")
+	return h
+end

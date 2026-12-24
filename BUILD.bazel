@@ -1490,29 +1490,73 @@ py_test(
     main = "tests/diagnostics_golden.py",
 )
 
-# End-to-end tests driving the real binary over the examples.
-py_test(
-    name = "e2e_freya",
-    srcs = ["tests/e2e_freya.py"],
-    env = {"FREYA_VERSION": FREYA_VERSION},
-    args = [
-        "$(rootpath :freya)",
+# End-to-end tests driving the real binary, as Hippo
+# suites under tests/e2e/: one target per shard so the
+# native-build shards each stay comfortably inside the
+# large timeout under ASan+UBSan Clang (the combined
+# suite ran 880s of its 900s cap). The Python launcher
+# owns only the host-side checks (peak-RSS flatness,
+# invalid-UTF-8 bytes, daemon streaming, hostile remote
+# worker, Windows vcvars capture) and spawning the shard;
+# every shard pins its check count, and the launcher pins
+# the host counts, so a dropped check cannot pass
+# silently. Shards import Hippo through tests/e2e/deps.frey
+# (path dependency on libs/hippo, locked in
+# tests/e2e/freya.lock).
+[
+    py_test(
+        name = "e2e_" + shard,
+        srcs = ["tests/e2e/launcher.py"],
+        args = [
+            shard,
+            "$(rootpath :freya)",
+            "examples",
+        ],
+        data = [
+            ":example_files",
+            ":freya",
+            ":hippo_files",
+            "tests/e2e/freya.lock",
+        ] + glob([
+            "tests/e2e/*.frey",
+            "tests/freya/*_test.frey",
+        ]),
+        env = {"FREYA_VERSION": FREYA_VERSION},
+        env_inherit = [
+            "CC",
+            "CXX",
+            "PATH",
+            "ProgramFiles",
+            "ProgramFiles(x86)",
+            "SystemRoot",
+            "TEMP",
+            "TMP",
+        ],
+        legacy_create_init = 0,
+        main = "tests/e2e/launcher.py",
+        size = "large" if shard in (
+            "build_system",
+            "build_cache",
+            "build_daemon",
+        ) else "medium",
+    )
+    for shard in (
         "examples",
-    ],
-    data = [
-        ":example_files",
-        ":freya",
-        "tests/fixtures/freya_package_repo/packages/greeter/deps.frey",
-        "tests/fixtures/freya_package_repo/packages/greeter/mod.frey",
-        "tests/freya/std_test.frey",
-    ],
-    main = "tests/e2e_freya.py",
-    # The suite drives many real native builds (hermetic
-    # sandbox, remote cache store/restore/poison), each
-    # compiling the generated runtime; the default medium
-    # timeout (300s) times out on the slowest Tier 1
-    # runners (macOS) while every check passes.
-    size = "large",
+        "language",
+        "cli",
+        "build",
+        "build_system",
+        "build_cache",
+        "build_daemon",
+    )
+]
+
+# The docs workflow names //:e2e_freya explicitly; it runs
+# the examples shard there, while the full matrix runs
+# every shard through //....
+alias(
+    name = "e2e_freya",
+    actual = ":e2e_examples",
 )
 
 # Hippo's own Freya tests plus its example suite

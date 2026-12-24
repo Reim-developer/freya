@@ -1,0 +1,11 @@
+// The e2e shards' declared tree: the harness is the e2e
+// crate root, and Hippo resolves through deps.frey as a
+// path dependency on libs/hippo.
+import std::build from std as build
+
+public function targets(b: build::Builder) -> build::Graph:
+	b.crate("e2e", root: "harness.frey")
+	var app: build::Target =
+		b.freya_binary("e2e", entry: "examples_test.frey")
+	return b.graph([app])
+end

@@ -150,6 +150,15 @@
   `.gitignore` for the generated directories
   (`.freya-daemon/`, `build/`). See the Hippo guide.
 
+- The end-to-end suite is Hippo shards under `tests/e2e/`
+  (examples, language, cli, build, build_system,
+  build_cache, build_daemon), each a separate CI target
+  pinning its check count, replacing `tests/e2e_freya.py`.
+  A thin Python launcher keeps only the host-side checks
+  no Freya API exposes: peak-RSS flatness, invalid-UTF-8
+  bytes, daemon output streaming, the hostile remote
+  worker, and Windows vcvars capture.
+
 - Visibility is explicit: every declaration, field, method,
   property, and constructor is declared `public` or `private`,
   with no default. The removed `pub` spelling and the class
