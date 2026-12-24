@@ -193,7 +193,7 @@ jobs:
           run bazel-bin/freya --version
           run bazel-bin/freya run examples/hello.frey
           run bazel-bin/freya run examples/stdlib_modules.frey
-          run bazel-bin/freya test tests/freya/std_test.frey
+          run bazel-bin/freya test tests/freya
           run bazel-bin/test_lexer
           run bazel-bin/test_parser
           run bazel-bin/test_vm
@@ -223,7 +223,7 @@ jobs:
             bazel-bin/freya --version
             bazel-bin/freya run examples/hello.frey
             bazel-bin/freya run examples/stdlib_modules.frey
-            bazel-bin/freya test tests/freya/std_test.frey
+            bazel-bin/freya test tests/freya
             bazel-bin/test_lexer
             bazel-bin/test_parser
             bazel-bin/test_vm
