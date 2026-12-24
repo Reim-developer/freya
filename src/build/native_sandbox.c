@@ -38,7 +38,10 @@
  * A hermetic action does not run in the project root. It
  * runs in <out>/.freya-sandbox/<action>/, a staging tree
  * holding copies of exactly its declared inputs: inputs
- * under the project root mirror under root/, inputs
+ * under the project root mirror under root/ (or under
+ * mirror/ at the root's depth below the common ancestor
+ * of the root and any path dependency inputs, which
+ * stage beside it at their relative places), inputs
  * under the output directory mirror under out/, and the
  * working directory is the staged root. Argv and
  * environment paths naming the real root or output
@@ -221,6 +224,145 @@ int freya_build_remove_tree(const char *path) {
 #endif
 }
 
+static int has_frey_suffix(const char *path) {
+    size_t length = strlen(path);
+    return length > 5 &&
+           strcmp(path + length - 5, ".frey") == 0;
+}
+
+static const char *env_value(const FreyaBatchItem *item,
+                             const char *name) {
+    size_t name_length = strlen(name);
+    size_t i;
+    for (i = 0; i < item->env.count; i++) {
+        const char *entry = item->env.items[i];
+        if (strncmp(entry, name, name_length) == 0 &&
+            entry[name_length] == '=') {
+            return entry + name_length + 1;
+        }
+    }
+    return NULL;
+}
+
+/* A declared .frey input outside the root and output
+   directory that is not a standard library or store file:
+   a path dependency's module or manifest file. Those stage
+   beside the root mirror at their relative depth, so the
+   loader's relative path resolution finds them inside the
+   sandbox exactly as it does in the real tree. Store and
+   std files stay at their real absolute paths, which the
+   loader reaches through FREYA_PACKAGES and FREYA_STD. */
+static int external_package_input(const FreyaBatchItem *item,
+                                  const char *path) {
+    const char *std_dir;
+    const char *store_dir;
+    if (!has_frey_suffix(path) ||
+        path_below(path, item->root) != NULL ||
+        path_below(path, item->out_dir) != NULL) {
+        return 0;
+    }
+    std_dir = env_value(item, "FREYA_STD");
+    if (std_dir != NULL && std_dir[0] != '\0' &&
+        path_below(path, std_dir) != NULL) {
+        return 0;
+    }
+    store_dir = env_value(item, "FREYA_PACKAGES");
+    if (store_dir != NULL && store_dir[0] != '\0' &&
+        path_below(path, store_dir) != NULL) {
+        return 0;
+    }
+    return 1;
+}
+
+/* The longest common ancestor directory of two paths, as
+   a malloc-owned string, or NULL when they share none
+   (different drives). */
+static char *common_ancestor(const char *left,
+                             const char *right) {
+    size_t length = 0;
+    size_t at = 0;
+    while (left[at] != '\0' && right[at] != '\0' &&
+           path_equal_ci(left + at, right + at, 1)) {
+        at++;
+        if (is_separator(left[at - 1])) {
+            length = at - 1;
+        }
+    }
+    if (left[at] == '\0' &&
+        (right[at] == '\0' || is_separator(right[at]))) {
+        length = at;
+    } else if (right[at] == '\0' && is_separator(left[at])) {
+        length = at;
+    }
+    if (length == 0) {
+        /* The filesystem root itself is a common ancestor
+           on POSIX; on Windows a bare drive is not a
+           directory the mirror can sit under. */
+        if (left[0] == '/' && right[0] == '/') {
+            return freya_declared_copy_range("/", 1);
+        }
+        return NULL;
+    }
+    return freya_declared_copy_range(left, length);
+}
+
+static char *parent_directory(const char *path);
+
+/* Fills root_mirror and mirror_ancestor. Without external
+   package inputs the root mirrors at sandbox/root as
+   before. With them, the root mirrors under
+   sandbox/mirror at its depth below the common ancestor
+   of the root and those inputs, and each such input
+   stages at the same relative place, preserving every
+   relative path between the project and its path
+   dependencies. */
+static void compute_mirror(FreyaBatchItem *item) {
+    char *ancestor = NULL;
+    size_t i;
+    for (i = 0; i < item->inputs.count; i++) {
+        const char *input = item->inputs.items[i];
+        char *dir;
+        char *next;
+        if (!external_package_input(item, input)) {
+            continue;
+        }
+        dir = parent_directory(input);
+        if (dir == NULL) {
+            free(ancestor);
+            ancestor = NULL;
+            break;
+        }
+        next = common_ancestor(
+            ancestor == NULL ? item->root : ancestor, dir);
+        free(dir);
+        free(ancestor);
+        ancestor = next;
+        if (ancestor == NULL) {
+            break;
+        }
+    }
+    item->mirror_ancestor = ancestor;
+    if (ancestor == NULL) {
+        item->root_mirror = join2(item->sandbox_dir, "root");
+    } else {
+        const char *below = path_below(item->root, ancestor);
+        char *mirror = join2(item->sandbox_dir, "mirror");
+        if (below == NULL || below[0] == '\0') {
+            item->root_mirror = mirror;
+        } else {
+            item->root_mirror = join2(mirror, below);
+            free(mirror);
+        }
+    }
+}
+
+static char *root_mirror_of(const FreyaBatchItem *item) {
+    if (item->root_mirror != NULL) {
+        return freya_native_copy_string(item->root_mirror);
+    }
+    return join2(item->sandbox_dir, "root");
+}
+
 /* Maps a real path into the sandbox. Returns a
    malloc-owned staged path, or NULL when the path is
    external (declared toolchain/system territory) and
@@ -232,10 +374,17 @@ static char *stage_path(const FreyaBatchItem *item,
     char *staged;
     if (below != NULL) {
         mirror = join2(item->sandbox_dir, "out");
+    } else if ((below = path_below(path, item->root)) !=
+               NULL) {
+        mirror = root_mirror_of(item);
+    } else if (item->mirror_ancestor != NULL &&
+               external_package_input(item, path) &&
+               (below = path_below(path,
+                                   item->mirror_ancestor)) !=
+                   NULL) {
+        mirror = join2(item->sandbox_dir, "mirror");
     } else {
-        below = path_below(path, item->root);
-        if (below == NULL) return NULL;
-        mirror = join2(item->sandbox_dir, "root");
+        return NULL;
     }
     staged = below[0] == '\0' ? mirror : join2(mirror, below);
     if (staged != mirror) free(mirror);
@@ -252,7 +401,7 @@ static char *stage_path(const FreyaBatchItem *item,
    after the prefix is a separator or the end. */
 static char *rewrite_token(const FreyaBatchItem *item,
                            const char *token, int reverse) {
-    char *root_mirror = join2(item->sandbox_dir, "root");
+    char *root_mirror = root_mirror_of(item);
     char *out_mirror = join2(item->sandbox_dir, "out");
     const char *from[2];
     const char *to[2];
@@ -350,11 +499,12 @@ int freya_sandbox_prepare(FreyaBatchItem *item) {
     char *tmp_dir;
     char *home_dir;
     item->sandbox_dir = sandbox_directory(item);
+    compute_mirror(item);
     /* A leftover sandbox from a killed build is ours by
        construction (under <out>/.freya-sandbox); remove
        it so no stale file can leak into this action. */
     freya_build_remove_tree(item->sandbox_dir);
-    item->effective_cwd = join2(item->sandbox_dir, "root");
+    item->effective_cwd = root_mirror_of(item);
     tmp_dir = join2(item->sandbox_dir, "tmp");
     home_dir = join2(item->sandbox_dir, "home");
     if (!freya_build_make_directories(item->effective_cwd) ||
@@ -499,10 +649,14 @@ void freya_sandbox_discard(FreyaBatchItem *item) {
 
 void freya_sandbox_item_clear(FreyaBatchItem *item) {
     free(item->sandbox_dir);
+    free(item->root_mirror);
+    free(item->mirror_ancestor);
     free(item->effective_cwd);
     freya_declared_list_free(&item->effective_env);
     freya_declared_list_free(&item->effective_argv);
     item->sandbox_dir = NULL;
+    item->root_mirror = NULL;
+    item->mirror_ancestor = NULL;
     item->effective_cwd = NULL;
 }
 

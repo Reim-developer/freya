@@ -86,6 +86,17 @@ typedef struct {
     int external_sandbox;
     /* Sandbox state, filled by freya_sandbox_prepare. */
     char *sandbox_dir;
+    /* Where the project root mirrors inside the sandbox,
+       and the common ancestor of the root and every
+       external .frey input (a path dependency's files)
+       when one exists: the mirror preserves the root's
+       depth below that ancestor, so a relative path
+       dependency resolves to its staged copy. Both NULL
+       until freya_sandbox_prepare fills them; without
+       external inputs the root mirrors at sandbox/root
+       and mirror_ancestor stays NULL. */
+    char *root_mirror;
+    char *mirror_ancestor;
     char *effective_cwd;
     FreyaBuildStringList effective_env;
     FreyaBuildStringList effective_argv;
