@@ -115,12 +115,12 @@ end
   Unqualified imported names do not leak into the importing
   module on their own. Functions, constants, and type
   aliases cross modules the same way.
-- An import alias must not collide with a declaration in the
-  importing module, and one module must not import the same alias
-  twice.
+- A bound module name (the full path, or an `as` alias) must not
+  collide with a declaration in the importing module, and one
+  module must not bind the same name twice.
 - Each file is loaded and checked once, however many modules import
-  it. Two aliases for the same file denote the same module, and its
-  generic instantiations are shared.
+  it. Two bound names for the same file denote the same module,
+  and its generic instantiations are shared.
 - Import cycles are an error. The diagnostic names the cycle, for
   example `import cycle: a.frey -> b.frey -> a.frey` with full
   paths.
@@ -221,20 +221,22 @@ cycle across crates is diagnosed as a cycle.
 
 `uses add from math` binds one declaration of a crate module
 directly under its own name, without binding the module.
-`private use math::add` does the same through an import alias
-already bound in this module, and `private use math::add as
-plus` binds it under a new name. Functions, structs, classes, enums, type
-aliases, constants, and macros can be bound. A `public` macro
+`private use math::add` does the same through a module name
+already bound in this module (an `as` alias or a full path),
+and `private use math::add as plus` binds it under a new name.
+Functions, structs, classes, enums, type aliases, constants,
+and macros can be bound. A `public` macro
 declaration of any form
 (`macro_rules!`, `template`, or `macro`) is invoked
-through its alias as `alias::name!(...)` or bound with `private use` and
-invoked unqualified; a private macro is an error from another
-module. Free identifiers in a transcriber resolve in the
+through its bound module name as `alias::name!(...)` or
+`crate::module::name!(...)`, or bound with `uses` or
+`private use` and invoked unqualified; a private macro is an
+error from another module. Free identifiers in a transcriber resolve in the
 invoking module. See [Macros](../guide/macros.md). The target must
 be `public` in its module (or itself re-exported, below); binding
 a private or unknown declaration is an
-error, as is a bound name colliding with a declaration, a module
-alias, or another use binding.
+error, as is a bound name colliding with a declaration, a bound
+module name, or another use binding.
 
 `public use math::add` also re-exports the declaration: modules
 importing this one reach it as `mid::add`, bind it with their own

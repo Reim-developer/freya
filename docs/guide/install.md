@@ -18,6 +18,10 @@ Installers:
 - Homebrew: `brew install freya` from the project tap.
 - winget: `winget install Scheherazade.Freya`.
 
+Every shape installs `freya-lsp`, the language server, beside
+`freya` (the `.exe` forms on Windows), so editors find it on the
+same `PATH`; see [FreyaLSP](../advanced/lsp.md).
+
 Every release artifact ships with a SHA-256 checksum file;
 verify it before installing:
 
@@ -25,9 +29,9 @@ verify it before installing:
 sha256sum -c freya-<platform>.tar.gz.sha256
 ```
 
-The archive layout is `bin/freya`, `share/freya/std/`,
-`include/Freya.h`, and `lib/`. The binary finds its standard
-library beside itself, so the archive works unpacked anywhere.
+The archive layout is `bin/freya`, `bin/freya-lsp`,
+`share/freya/std/`, `include/Freya.h`, and `lib/`. The binary
+finds its standard library beside itself, so the archive works unpacked anywhere.
 No environment variable is needed: `FREYA_STD` exists only to
 override the search with a different standard library tree,
 and an empty `FREYA_STD` is treated as unset. See
@@ -39,8 +43,9 @@ for the exact search order.
 On Windows `freya.exe` is a thin launcher and the CLI
 lives in `libfreya.dll`, bundled beside the executable
 by both the MSI and the tarball, the way Python ships
-`python.exe` with its DLL. Keep the two files together.
-The MSI places both files in the install folder itself,
+`python.exe` with its DLL. Keep the files together, with
+`freya-lsp.exe` beside them.
+The MSI places them in the install folder itself,
 with the standard library under `share\freya\std` beside
 them; the tarball places them under `bin\` with
 `share\freya\std` at the archive root. Either way the

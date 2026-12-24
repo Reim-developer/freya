@@ -1,7 +1,8 @@
 # Macros
 
 Freya has three macro forms, and every invocation is written
-`name!(...)` (or `alias::name!(...)` across modules), so an
+`name!(...)` (or through a bound module name across modules,
+`alias::name!(...)` or `crate::module::name!(...)`), so an
 expansion is always visible at the call site. A macro expands
 in expression, statement, item, type, and pattern position.
 
@@ -274,9 +275,11 @@ module's comptime scope, so their helpers resolve there.
 ## Macros across modules
 
 `public macro_rules!`, `public template`, and `public macro` export a
-macro. It is invoked through the import alias,
-`alias::name!(...)`, or brought into scope with `private use`. A
-private macro invoked from another module is an error.
+macro. It is invoked through the bound module name,
+`alias::name!(...)` or `crate::module::name!(...)`, or bound into
+scope with `uses name from crate::module` or
+`private use alias::name`. A private macro invoked from
+another module is an error.
 Expansion happens per module before name resolution, so an
 expansion is checked and compiled exactly like source
 written at the call site.

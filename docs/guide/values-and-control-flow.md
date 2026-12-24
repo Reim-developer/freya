@@ -214,8 +214,9 @@ alias to a struct or class is constructed with `new Alias(...)`,
 which constructs the aliased type. Like other declarations, an
 alias is usable before its declaration in the module, and a
 `public type` alias is reached from another module through its
-module alias, as in `lib::Meters`, or brought into scope with
-`private use`.
+bound module name, as in `lib::Meters` or
+`crate::module::Meters`, or bound into scope with
+`uses Meters from crate::module` or `private use lib::Meters`.
 
 ```freya run
 private type Scores = int[]

@@ -83,8 +83,9 @@ alias, direct or through other aliases or a container such as
 `type A = A[]`, is an error. An alias to a struct or class can
 be constructed with `new Alias(...)`, which constructs the
 aliased type. A `public` alias is named from another module as
-`alias::Name` or brought into scope with `private use`, like any other
-declaration.
+`alias::Name` or `crate::module::Name`, or bound into scope with
+`uses Name from crate::module` or `private use alias::Name`, like
+any other declaration.
 
 ## Function types
 
