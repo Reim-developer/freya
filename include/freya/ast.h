@@ -274,7 +274,15 @@ typedef enum {
     FREYA_STD_FS_IS_DIR,
     FREYA_STD_FS_MKDIR_ALL,
     FREYA_STD_FS_MODIFIED_MS,
-    FREYA_STD_FS_SET_MODIFIED_MS
+    FREYA_STD_FS_SET_MODIFIED_MS,
+    /* Interactive child pipes (std/process spawn_piped):
+       write stdin, read one captured stream with an explicit
+       timeout, close stdin. Appended for the same
+       bytecode-numbering reason. */
+    FREYA_STD_PROCESS_SPAWN_PIPED,
+    FREYA_STD_PROCESS_WRITE_STDIN,
+    FREYA_STD_PROCESS_READ_PIPE,
+    FREYA_STD_PROCESS_CLOSE_STDIN
 } FreyaStdFn;
 
 /* Core method ids: the checker resolves a method call to one of

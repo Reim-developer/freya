@@ -39,7 +39,7 @@ def main():
         print(f"std_native: freya test exited {result.returncode}",
               file=sys.stderr)
         return 1
-    if not result.stdout.endswith("111 passed, 0 failed, 0 skipped\n"):
+    if not result.stdout.endswith("113 passed, 0 failed, 0 skipped\n"):
         print("std_native: unexpected summary line", file=sys.stderr)
         return 1
     return 0

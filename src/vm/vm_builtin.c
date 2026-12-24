@@ -383,6 +383,11 @@ void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
             format_scalar(&value, buffer, sizeof buffer);
             fprintf(vm->out, "%s\n", buffer);
         }
+        /* Flush per print, as generated C++ does: a parent
+           reading this process through a pipe (std/process
+           spawn_piped) must see each line before the program
+           blocks on stdin again, not at buffer-full or exit. */
+        fflush(vm->out);
         freya_value_release(value);
         freya_vm_push(vm, freya_value_void());
         break;

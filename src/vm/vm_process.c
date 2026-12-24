@@ -60,10 +60,15 @@ static void string_array_free(char **items, size_t count) {
 static FreyaValue output_value(FreyaVm *vm, size_t enum_index,
                                FreyaCommandOutput *output) {
     FreyaValue tuple;
-    if (!freya_utf8_is_valid(output->stdout_data,
-                             output->stdout_length) ||
-        !freya_utf8_is_valid(output->stderr_data,
-                             output->stderr_length)) {
+    /* An interactive child's unread remainder is raw bytes:
+       earlier pipe reads may have split a multi-byte
+       sequence, so UTF-8 validation would reject output the
+       caller already partly consumed. */
+    if (!output->interactive &&
+        (!freya_utf8_is_valid(output->stdout_data,
+                              output->stdout_length) ||
+         !freya_utf8_is_valid(output->stderr_data,
+                              output->stderr_length))) {
         freya_command_output_free(output);
         return process_err(
             vm, enum_index,
@@ -114,6 +119,71 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
         }
         return output_value(vm, enum_index, &output);
     }
+    if (id == FREYA_STD_PROCESS_WRITE_STDIN) {
+        char *error = NULL;
+        int64_t written = 0;
+        int ok = freya_command_write_stdin(
+            args[0].int_value, args[1].string->data,
+            args[1].string->length, args[2].int_value, &written,
+            &error);
+        freya_value_release(args[0]);
+        freya_value_release(args[1]);
+        freya_value_release(args[2]);
+        if (!ok) {
+            result = process_err(
+                vm, enum_index,
+                error != NULL ? error
+                              : "process::command write stdin failed");
+            free(error);
+            return result;
+        }
+        return freya_vm_result_value(vm, enum_index, 1,
+                                     freya_value_int(written));
+    }
+    if (id == FREYA_STD_PROCESS_READ_PIPE) {
+        FreyaPipeRead pipe_read;
+        int ok = freya_command_read_pipe(
+            args[0].int_value, (int)args[1].int_value,
+            args[2].int_value, args[3].int_value, &pipe_read);
+        FreyaValue tuple;
+        freya_value_release(args[0]);
+        freya_value_release(args[1]);
+        freya_value_release(args[2]);
+        freya_value_release(args[3]);
+        if (!ok) {
+            result = process_err(
+                vm, enum_index,
+                pipe_read.error != NULL
+                    ? pipe_read.error
+                    : "process::command read pipe failed");
+            freya_command_pipe_read_free(&pipe_read);
+            return result;
+        }
+        tuple = freya_value_tuple(3);
+        tuple.tuple_fields[0] =
+            freya_value_string(pipe_read.data, pipe_read.length);
+        tuple.tuple_fields[1] = freya_value_bool(pipe_read.eof);
+        tuple.tuple_fields[2] =
+            freya_value_bool(pipe_read.timed_out);
+        freya_command_pipe_read_free(&pipe_read);
+        return freya_vm_result_value(vm, enum_index, 1, tuple);
+    }
+    if (id == FREYA_STD_PROCESS_CLOSE_STDIN) {
+        char *error = NULL;
+        int ok = freya_command_close_stdin(args[0].int_value,
+                                           &error);
+        freya_value_release(args[0]);
+        if (!ok) {
+            result = process_err(
+                vm, enum_index,
+                error != NULL ? error
+                              : "process::command close stdin failed");
+            free(error);
+            return result;
+        }
+        return freya_vm_result_value(vm, enum_index, 1,
+                                     freya_value_int(0));
+    }
     if (id == FREYA_STD_PROCESS_KILL) {
         char *error = NULL;
         int ok = freya_command_kill(args[0].int_value, &error);
@@ -158,6 +228,8 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
             spec.env_clear = args[5].bool_value;
             spec.cwd = cwd;
             spec.capture = 1;
+            spec.interactive =
+                id == FREYA_STD_PROCESS_SPAWN_PIPED;
             if (id == FREYA_STD_PROCESS_COMMAND) {
                 FreyaCommandOutput output;
                 int ok;

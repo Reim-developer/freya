@@ -66,6 +66,43 @@ int freya_cmd_capture_append(Capture *capture, const char *data,
     return 1;
 }
 
+char *freya_cmd_capture_take(Capture *capture, size_t max_bytes,
+                             size_t *length_out) {
+    size_t take = capture->length < max_bytes ? capture->length
+                                              : max_bytes;
+    char *data = freya_cmd_duplicate_range(
+        capture->data != NULL ? capture->data : "", take);
+    if (data == NULL) {
+        return NULL;
+    }
+    if (take < capture->length) {
+        memmove(capture->data, capture->data + take,
+                capture->length - take);
+    }
+    capture->length -= take;
+    if (capture->data != NULL) {
+        capture->data[capture->length] = '\0';
+    }
+    *length_out = take;
+    return data;
+}
+
+void freya_cmd_buffer_lock(Child *child) {
+#if defined(_WIN32)
+    AcquireSRWLockExclusive(&child->buffer_lock);
+#else
+    (void)child;
+#endif
+}
+
+void freya_cmd_buffer_unlock(Child *child) {
+#if defined(_WIN32)
+    ReleaseSRWLockExclusive(&child->buffer_lock);
+#else
+    (void)child;
+#endif
+}
+
 char *freya_cmd_duplicate_range(const char *text, size_t length) {
     char *copy = (char *)malloc(length + 1);
     if (copy == NULL) {
@@ -91,8 +128,7 @@ char *freya_cmd_error_format(const char *what, const char *detail) {
 }
 
 #if defined(_WIN32)
-char *freya_cmd_os_error_text(const char *what) {
-    DWORD code = GetLastError();
+char *freya_cmd_os_error_code_text(const char *what, DWORD code) {
     char buffer[256];
     DWORD written = FormatMessageA(
         FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
@@ -108,6 +144,10 @@ char *freya_cmd_os_error_text(const char *what) {
         }
     }
     return freya_cmd_error_format(what, buffer);
+}
+
+char *freya_cmd_os_error_text(const char *what) {
+    return freya_cmd_os_error_code_text(what, GetLastError());
 }
 #else
 char *freya_cmd_os_error_text(const char *what) {
@@ -324,21 +364,41 @@ void freya_command_output_free(FreyaCommandOutput *output) {
 
 static void child_reset(Child *child) {
     int64_t generation = child->generation + 1;
-    free(child->stdin_data);
-    free(child->out.data);
-    free(child->err.data);
 #if defined(_WIN32)
+    /* Threads first: a reader still appending to a capture
+       must be stopped before the captures are freed below.
+       Wait joins them on the normal path; this covers
+       spawn-failure and abandoned children. */
+    {
+        HANDLE threads[3] = {child->in_thread, child->out_thread,
+                             child->err_thread};
+        size_t i;
+        for (i = 0; i < 3; i++) {
+            if (threads[i] != NULL) {
+                if (WaitForSingleObject(threads[i], 0) !=
+                    WAIT_OBJECT_0) {
+                    CancelSynchronousIo(threads[i]);
+                }
+                WaitForSingleObject(threads[i], INFINITE);
+                CloseHandle(threads[i]);
+            }
+        }
+    }
     if (child->process != NULL) CloseHandle(child->process);
     if (child->stdin_write != NULL) CloseHandle(child->stdin_write);
     if (child->stdout_read != NULL) CloseHandle(child->stdout_read);
     if (child->stderr_read != NULL) CloseHandle(child->stderr_read);
-    if (child->in_thread != NULL) CloseHandle(child->in_thread);
-    if (child->out_thread != NULL) CloseHandle(child->out_thread);
-    if (child->err_thread != NULL) CloseHandle(child->err_thread);
 #else
     if (child->stdin_fd >= 0) close(child->stdin_fd);
     if (child->stdout_fd >= 0) close(child->stdout_fd);
     if (child->stderr_fd >= 0) close(child->stderr_fd);
+#endif
+    free(child->stdin_data);
+    free(child->out.data);
+    free(child->err.data);
+#if defined(_WIN32)
+    free(child->out_args);
+    free(child->err_args);
 #endif
     memset(child, 0, sizeof *child);
     child->generation = generation;
@@ -349,9 +409,20 @@ static void child_reset(Child *child) {
 #endif
 }
 
-int freya_command_spawn(const FreyaCommandSpec *spec,
+int freya_command_spawn(const FreyaCommandSpec *given,
                         int64_t *handle_out, char **error_out) {
+    /* An interactive child always has all three pipes and no
+       preset stdin: normalize here so every caller (VM,
+       generated C++) spawns the same shape. */
+    FreyaCommandSpec normalized = *given;
+    const FreyaCommandSpec *spec = &normalized;
     size_t i;
+    if (normalized.interactive) {
+        normalized.stdin_piped = 1;
+        normalized.capture = 1;
+        normalized.stdin_data = NULL;
+        normalized.stdin_length = 0;
+    }
     *error_out = NULL;
     if (spec->argc == 0 || spec->argv[0][0] == '\0') {
         *error_out = freya_cmd_duplicate_text("process::command program is empty");
@@ -384,6 +455,7 @@ int freya_command_spawn(const FreyaCommandSpec *spec,
 #endif
         child->used = 1;
         child->capture = spec->capture;
+        child->interactive = spec->interactive;
         if (spec->stdin_piped && spec->stdin_length > 0) {
             child->stdin_data =
                 freya_cmd_duplicate_range(spec->stdin_data, spec->stdin_length);
@@ -428,10 +500,12 @@ int freya_command_wait(int64_t handle, int64_t timeout_ms,
     int ok;
     memset(output, 0, sizeof *output);
     child = freya_cmd_child_claim(handle);
-    if (child == NULL || child->waiting) {
+    if (child == NULL || child->waiting || child->pipe_busy) {
         if (child != NULL) freya_cmd_children_lock_release();
-        output->error =
-            freya_cmd_duplicate_text("process::command child already waited on");
+        output->error = freya_cmd_duplicate_text(
+            child != NULL && child->pipe_busy
+                ? "process::command pipe operation in progress"
+                : "process::command child already waited on");
         return 0;
     }
     child->waiting = 1;
@@ -444,6 +518,7 @@ int freya_command_wait(int64_t handle, int64_t timeout_ms,
     output->status = child->status;
     output->signal = child->signal;
     output->timed_out = child->timed_out;
+    output->interactive = child->interactive;
     output->stdout_data = child->out.data;
     output->stdout_length = child->out.length;
     output->stderr_data = child->err.data;
@@ -493,6 +568,136 @@ int64_t freya_command_id(int64_t handle) {
     pid = child->pid;
     freya_cmd_children_lock_release();
     return pid;
+}
+
+void freya_command_pipe_read_free(FreyaPipeRead *read_out) {
+    if (read_out == NULL) return;
+    free(read_out->data);
+    free(read_out->error);
+    memset(read_out, 0, sizeof *read_out);
+}
+
+/* Claims the child for one pipe operation: interactive only,
+   not waiting, not already busy. The table lock is released
+   before the operation; pipe_busy keeps wait and a second
+   pipe operation out until pipe_release. NULL with a malloc'd
+   error otherwise. */
+static Child *pipe_claim(int64_t handle, char **error_out) {
+    Child *child = freya_cmd_child_claim(handle);
+    const char *problem = NULL;
+    if (child == NULL) {
+        problem = "process::command child already waited on";
+    } else if (!child->interactive) {
+        problem = "process::command child has no interactive "
+                  "pipes; use spawn_piped";
+    } else if (child->waiting) {
+        problem = "process::command child already waited on";
+    } else if (child->pipe_busy) {
+        problem = "process::command pipe operation in progress";
+    }
+    if (problem != NULL) {
+        if (child != NULL) freya_cmd_children_lock_release();
+        *error_out = freya_cmd_duplicate_text(problem);
+        return NULL;
+    }
+    child->pipe_busy = 1;
+    freya_cmd_children_lock_release();
+    return child;
+}
+
+static void pipe_release(Child *child) {
+    freya_cmd_children_lock_acquire();
+    child->pipe_busy = 0;
+    freya_cmd_children_lock_release();
+}
+
+int freya_command_write_stdin(int64_t handle, const char *data,
+                              size_t length, int64_t timeout_ms,
+                              int64_t *written_out,
+                              char **error_out) {
+    Child *child;
+    int ok;
+    *error_out = NULL;
+    *written_out = 0;
+    if (timeout_ms <= 0) {
+        *error_out = freya_cmd_duplicate_text(
+            "process::command write_stdin timeout_ms must be "
+            "positive");
+        return 0;
+    }
+    child = pipe_claim(handle, error_out);
+    if (child == NULL) return 0;
+    if (child->stdin_closed) {
+        pipe_release(child);
+        *error_out = freya_cmd_duplicate_text(
+            "process::command stdin is closed");
+        return 0;
+    }
+#if defined(_WIN32)
+    ok = freya_cmd_windows_write_stdin(child, data, length,
+                                       timeout_ms, written_out,
+                                       error_out);
+#else
+    ok = freya_cmd_posix_write_stdin(child, data, length,
+                                     timeout_ms, written_out,
+                                     error_out);
+#endif
+    pipe_release(child);
+    return ok;
+}
+
+int freya_command_read_pipe(int64_t handle, int stream,
+                            int64_t max_bytes, int64_t timeout_ms,
+                            FreyaPipeRead *read_out) {
+    Child *child;
+    int ok;
+    memset(read_out, 0, sizeof *read_out);
+    if (stream != 0 && stream != 1) {
+        read_out->error = freya_cmd_duplicate_text(
+            "process::command pipe stream must be 0 or 1");
+        return 0;
+    }
+    if (max_bytes <= 0) {
+        read_out->error = freya_cmd_duplicate_text(
+            "process::command read max_bytes must be positive");
+        return 0;
+    }
+    if (timeout_ms <= 0) {
+        read_out->error = freya_cmd_duplicate_text(
+            "process::command read timeout_ms must be positive");
+        return 0;
+    }
+    child = pipe_claim(handle, &read_out->error);
+    if (child == NULL) return 0;
+#if defined(_WIN32)
+    ok = freya_cmd_windows_read_pipe(child, stream, max_bytes,
+                                     timeout_ms, read_out);
+#else
+    ok = freya_cmd_posix_read_pipe(child, stream, max_bytes,
+                                   timeout_ms, read_out);
+#endif
+    pipe_release(child);
+    if (ok && read_out->data == NULL) {
+        read_out->data = freya_cmd_duplicate_text("");
+    }
+    return ok;
+}
+
+int freya_command_close_stdin(int64_t handle, char **error_out) {
+    Child *child;
+    *error_out = NULL;
+    child = pipe_claim(handle, error_out);
+    if (child == NULL) return 0;
+    if (!child->stdin_closed) {
+#if defined(_WIN32)
+        freya_cmd_windows_close_stdin(child);
+#else
+        freya_cmd_posix_close_stdin(child);
+#endif
+        child->stdin_closed = 1;
+    }
+    pipe_release(child);
+    return 1;
 }
 
 int freya_command_run(const FreyaCommandSpec *spec,

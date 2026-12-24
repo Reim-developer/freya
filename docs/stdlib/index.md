@@ -85,7 +85,7 @@ through the tree declared in `build.frey`; see
 | [std/async](async.md) | Timers and channel waits on the event loop |
 | [std/ffi](ffi.md) | Raw pointer operations behind unsafe functions |
 | [std/env](env.md) | Setting environment variables |
-| [std/process](process.md) | Running shell commands |
+| [std/process](process.md) | Child processes: captured, inherited, and interactive pipes |
 | [std/crypto](crypto.md) | SHA-256, HMAC-SHA-256, cryptographic random bytes |
 | [std/tcp](tcp.md) | TCP streams and listeners as distinct types |
 | [std/tls](tls.md) | TLS server streams and listeners over mbedTLS, explicit certificate and key |

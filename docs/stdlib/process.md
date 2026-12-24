@@ -29,6 +29,7 @@ program containing a path separator is used as given.
 | `output()` | Spawn, capture stdout and stderr, feed any `stdin_data`, and wait. Returns `Result<Output, string>`. |
 | `status()` | Spawn with stdout and stderr inherited and wait. The `Output` carries only status, signal, and `timed_out`. |
 | `spawn()` | Spawn with captured stdout and stderr and return the running `Child`. `timeout_ms` does not apply; bound the wait instead. |
+| `spawn_piped()` | Spawn with stdin, stdout, and stderr all piped and open for interactive protocols. `stdin_data` is an `Err` here; the caller owns stdin. |
 
 The environment is inherited unless `env_clear` opts out;
 `env` and `env_remove` adjust it by name, and an overridden
@@ -49,11 +50,29 @@ wait timed out), `signal`, `stdout`, `stderr`, and
 | Method | Semantics |
 | --- | --- |
 | `id()` | The operating-system process id, or 0 once waited on. |
+| `write_stdin(text, timeout_ms)` | Write to a `spawn_piped` child's stdin. `timeout_ms` must be positive. `Ok` is the bytes written, short of `len(text)` only on timeout. |
+| `read_stdout(max_bytes, timeout_ms)` | Read up to `max_bytes` from a `spawn_piped` child's stdout. Returns `Result<PipeRead, string>`. |
+| `read_stderr(max_bytes, timeout_ms)` | The `read_stdout` contract on stderr. |
+| `close_stdin()` | Close a `spawn_piped` child's stdin. Closing twice is `Ok`. |
 | `kill()` | Kill the child. The exit is still collected with `wait`. |
 | `wait()` | Wait without a deadline and collect the captured output. |
 | `wait_timeout(milliseconds)` | Wait at most `milliseconds` (0 is no deadline); on expiry the child is killed and the `Output` reports `timed_out`. |
 
-Waiting twice is an `Err`, never a crash.
+Waiting twice is an `Err`, never a crash. Pipe operations on
+a child that was not `spawn_piped`, a non-positive pipe
+timeout, and writing after `close_stdin` are `Err` values.
+
+`PipeRead` is a struct with `data`, `eof`, and `timed_out`;
+exactly one outcome holds per read: non-empty `data`, `eof`
+(the stream is closed and drained), or `timed_out` (the
+deadline passed with no data). `data` is raw bytes and may
+split a multi-byte UTF-8 sequence, so frame by length or
+accumulate before decoding. Reading one stream drains the
+other into its buffer meanwhile, so a child filling stderr
+cannot deadlock a stdout read; unread buffered output is
+bounded at 64 MiB per stream. `wait` on a `spawn_piped`
+child closes stdin first and collects the output left
+unread, as raw bytes.
 
 ## Shell
 

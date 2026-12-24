@@ -166,3 +166,116 @@ test "command spawn failure and negative timeout are errors":
 	cmd.timeout_ms(-1)
 	assert_true(cmd.output().is_err())
 end
+
+test "spawn_piped writes then reads interactively":
+	var binary: string = test_binary()
+	if binary == "":
+		return
+	end
+	var child: string = "freya-process-test-echo.frey"
+	assert_true(fs::write(child,
+		"import std::io from std as io\nprivate function main() -> int:\n\tmutable var line: Option<string> = io::read_line()\n\twhile line.is_some():\n\t\tprint(\"got:\" + line.unwrap_or(\"\"))\n\t\tline = io::read_line()\n\tend\n\tprint(\"done\")\n\treturn 7\nend\n")
+		.is_ok())
+	mutable var cmd: process::Command = process::command(binary)
+	cmd.args(["run", child])
+	match cmd.spawn_piped():
+		Ok(running):
+			// No output yet: the bounded read times out
+			// instead of blocking.
+			match running.read_stdout(65536, 200):
+				Ok(chunk):
+					assert_true(chunk.timed_out)
+					assert_eq(chunk.data, "")
+					assert_false(chunk.eof)
+				end
+				Err(message):
+					assert_eq(message, "")
+				end
+			end
+			assert_eq(running.write_stdin("hello\n", 5000).unwrap_or(-1), 6)
+			mutable var seen: string = ""
+			while not seen.contains("got:hello\n"):
+				match running.read_stdout(65536, 5000):
+					Ok(chunk):
+						assert_false(chunk.timed_out)
+						assert_false(chunk.eof)
+						seen = seen + chunk.data
+					end
+					Err(message):
+						assert_eq(message, "")
+					end
+				end
+			end
+			assert_eq(running.write_stdin("bye\n", 5000).unwrap_or(-1), 4)
+			assert_true(running.close_stdin().is_ok())
+			assert_true(running.close_stdin().is_ok())
+			assert_true(running.write_stdin("late\n", 1000).is_err())
+			mutable var rest: string = ""
+			mutable var at_eof: bool = false
+			while not at_eof:
+				match running.read_stdout(65536, 5000):
+					Ok(chunk):
+						rest = rest + chunk.data
+						at_eof = chunk.eof
+					end
+					Err(message):
+						assert_eq(message, "")
+						at_eof = true
+					end
+				end
+			end
+			assert_eq(rest, "got:bye\ndone\n")
+			match running.wait_timeout(5000):
+				Ok(out):
+					assert_eq(out.status, 7)
+					assert_eq(out.stdout, "")
+				end
+				Err(message):
+					assert_eq(message, "")
+				end
+			end
+		end
+		Err(message):
+			assert_eq(message, "")
+		end
+	end
+	assert_true(fs::remove(child).is_ok())
+end
+
+test "pipe operations reject explicit misuse":
+	var binary: string = test_binary()
+	if binary == "":
+		return
+	end
+	mutable var preset: process::Command = process::command(binary)
+	preset.args(["--version"])
+	preset.stdin_data("nope")
+	assert_true(preset.spawn_piped().is_err())
+	mutable var plain: process::Command = process::command(binary)
+	plain.args(["--version"])
+	match plain.spawn():
+		Ok(running):
+			assert_true(running.read_stdout(10, 100).is_err())
+			assert_true(running.write_stdin("x", 100).is_err())
+			assert_true(running.close_stdin().is_err())
+			assert_true(running.wait_timeout(30000).is_ok())
+		end
+		Err(message):
+			assert_eq(message, "")
+		end
+	end
+	mutable var piped: process::Command = process::command(binary)
+	piped.args(["--version"])
+	match piped.spawn_piped():
+		Ok(running):
+			assert_true(running.read_stdout(10, 0).is_err())
+			assert_true(running.read_stdout(0, 100).is_err())
+			assert_true(running.write_stdin("x", -1).is_err())
+			assert_true(running.kill().is_ok())
+			assert_true(running.wait_timeout(30000).is_ok())
+		end
+		Err(message):
+			assert_eq(message, "")
+		end
+	end
+end

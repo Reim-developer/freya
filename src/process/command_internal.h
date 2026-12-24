@@ -57,6 +57,11 @@ typedef struct {
 typedef struct Child {
     int used;
     int waiting;
+    int pipe_busy;
+    int interactive;
+    int stdin_closed;
+    int out_eof;
+    int err_eof;
     int64_t generation;
     int64_t pid;
     int capture;
@@ -77,6 +82,12 @@ typedef struct Child {
     HANDLE out_thread;
     HANDLE err_thread;
     HANDLE in_thread;
+    /* Guards out/err captures and the eof flags between the
+       reader threads and an interactive read; zero is
+       SRWLOCK_INIT, so the table memset re-arms it. */
+    SRWLOCK buffer_lock;
+    struct FreyaReaderArgs *out_args;
+    struct FreyaReaderArgs *err_args;
 #else
     int stdin_fd;
     int stdout_fd;
@@ -88,10 +99,23 @@ extern Child freya_cmd_children[FREYA_CHILD_TABLE_SIZE];
 
 int freya_cmd_capture_append(Capture *capture, const char *data,
                              size_t length);
+/* Moves up to max_bytes from the front of the capture into a
+   malloc'd buffer (length in length_out), shifting the rest
+   down. NULL only on allocation failure. */
+char *freya_cmd_capture_take(Capture *capture, size_t max_bytes,
+                             size_t *length_out);
+/* Buffer lock for the capture/eof pair: a real SRWLOCK on
+   Windows, where reader threads append; a no-op on POSIX,
+   where the reading thread itself drives both pipes. */
+void freya_cmd_buffer_lock(Child *child);
+void freya_cmd_buffer_unlock(Child *child);
 char *freya_cmd_duplicate_range(const char *text, size_t length);
 char *freya_cmd_duplicate_text(const char *text);
 char *freya_cmd_error_format(const char *what, const char *detail);
 char *freya_cmd_os_error_text(const char *what);
+#if defined(_WIN32)
+char *freya_cmd_os_error_code_text(const char *what, DWORD code);
+#endif
 
 int freya_cmd_env_list_set(EnvList *list, const char *entry);
 void freya_cmd_env_list_remove(EnvList *list, const char *name);
@@ -115,11 +139,30 @@ int freya_cmd_windows_spawn(const FreyaCommandSpec *spec,
                             Child *child, char **error_out);
 int freya_cmd_windows_wait(Child *child, int64_t timeout_ms);
 void freya_cmd_windows_kill(Child *child);
+int freya_cmd_windows_write_stdin(Child *child, const char *data,
+                                  size_t length,
+                                  int64_t timeout_ms,
+                                  int64_t *written_out,
+                                  char **error_out);
+int freya_cmd_windows_read_pipe(Child *child, int stream,
+                                int64_t max_bytes,
+                                int64_t timeout_ms,
+                                FreyaPipeRead *read_out);
+void freya_cmd_windows_close_stdin(Child *child);
 #else
 int freya_cmd_posix_spawn(const FreyaCommandSpec *spec,
                           Child *child, char **error_out);
 int freya_cmd_posix_wait(Child *child, int64_t timeout_ms);
 void freya_cmd_posix_kill(Child *child);
+int freya_cmd_posix_write_stdin(Child *child, const char *data,
+                                size_t length, int64_t timeout_ms,
+                                int64_t *written_out,
+                                char **error_out);
+int freya_cmd_posix_read_pipe(Child *child, int stream,
+                              int64_t max_bytes,
+                              int64_t timeout_ms,
+                              FreyaPipeRead *read_out);
+void freya_cmd_posix_close_stdin(Child *child);
 #endif
 
 #endif
