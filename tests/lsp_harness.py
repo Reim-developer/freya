@@ -737,6 +737,55 @@ def run_suite(argv, root):
                   {"textDocument": {"uri": project_lib_uri}})
     assert client.diagnostics(project_lib_uri) == []
 
+    # A multi-file module: every file in the files list is
+    # linked, and the second file checks against the private
+    # declaration in the first.
+    multifile = os.path.join(root, "multifile")
+    os.makedirs(os.path.join(multifile, "src"))
+    with open(os.path.join(multifile, "build.frey"), "w") as handle:
+        handle.write(
+            'import std::build from std as build\n\n'
+            "public function targets(b: build::Builder) "
+            "-> build::Graph:\n"
+            '\tb.crate("lib", root: "src/lib.frey")\n'
+            '\tb.public_module("lib::net", files: '
+            '["src/net_a.frey", "src/net_b.frey"])\n'
+            '\tvar app: build::Target = b.freya_binary('
+            '"app", entry: "src/main.frey")\n'
+            "\treturn b.graph([app])\n"
+            "end\n")
+    net_a = ("private function base() -> int:\n"
+             "\treturn 200\n"
+             "end\n")
+    net_b = ("public function status() -> int:\n"
+             "\treturn base() + 1\n"
+             "end\n")
+    multifile_files = [
+        ("lib.frey", "public const ANSWER: int = 42\n"),
+        ("net_a.frey", net_a),
+        ("net_b.frey", net_b),
+        ("main.frey",
+         'import lib::net from lib as net\n\n'
+         "private function main() -> void:\n"
+         "\tprint(net::status())\n"
+         "end\n"),
+    ]
+    for name, text in multifile_files:
+        with open(os.path.join(multifile, "src", name),
+                  "w") as handle:
+            handle.write(text)
+    net_b_uri = uri_of(os.path.join(multifile, "src",
+                                    "net_b.frey"))
+    net_b_diagnostics = client.open(net_b_uri, net_b)
+    assert net_b_diagnostics == [], net_b_diagnostics
+    hover = client.request("textDocument/hover", {
+        "textDocument": {"uri": net_b_uri},
+        "position": at(net_b, "status")})["result"]
+    assert hover and "status" in hover["contents"]["value"], hover
+    client.notify("textDocument/didClose",
+                  {"textDocument": {"uri": net_b_uri}})
+    assert client.diagnostics(net_b_uri) == []
+
     # didClose clears diagnostics.
     client.notify("textDocument/didClose",
                   {"textDocument": {"uri": broken_uri}})

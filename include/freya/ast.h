@@ -914,6 +914,11 @@ typedef struct {
     const char *alias;
     FreyaSpan span;
     int is_synthetic; /* implicit import behind a uses binding */
+    /* The file that wrote the import, stamped by the loader.
+       The same import in two files of one multi-file module
+       binds once; written twice in one file it is an error.
+       NULL until the loader stamps it. */
+    const char *file;
 } FreyaImport;
 
 typedef struct {

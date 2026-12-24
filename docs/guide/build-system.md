@@ -63,10 +63,14 @@ binary itself is the goal.
 The module tree is declared in the same graph: `b.crate`
 names a crate root file, `b.public_module` a module importable
 from outside its crate, and `b.module` a private module.
-Targets import crates by name (`import core::net::http as
-http`), resolved through the declared tree rather than
-relative to the importing file. Every node names its file
-directly; there is no `lib.frey` convention. See
+A module declaration names its files as a list
+(`files: ["lib/core/net/tcp.frey", "lib/core/net/http.frey"]`),
+and several files form one module with merged declarations
+and module-private names across its files. Targets import
+crates by name (`import core::net from core as net`),
+resolved through the declared tree rather than relative to
+the importing file. Every node names its files directly;
+there is no `lib.frey` convention. See
 [Modules](../reference/modules.md#crates-and-the-module-tree).
 
 `freya build` reads `./build.frey`; `--file <path>` names

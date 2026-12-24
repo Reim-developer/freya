@@ -70,8 +70,8 @@ receives a `Builder`; it does not construct one.
 | `set_daemon(daemon)` | Declare daemon mode. |
 | `set_async_runtime(runtime)` | Select `"reactor"` or `"thread-pool"` async support. |
 | `crate(name, root:)` | Declare a crate root file. |
-| `public_module(path, file:)` | Declare a public module in the tree. |
-| `module(path, file:)` | Declare a private module in the tree. |
+| `public_module(path, files:)` | Declare a public module in the tree; the files list names every file of the module. |
+| `module(path, files:)` | Declare a private module in the tree; the files list names every file of the module. |
 | `freya_binary(name, entry, deps: [], srcs: [])` | An executable from a Freya entry module with a `main` function. |
 | `freya_library(name, entry, deps: [], srcs: [])` | A static library rooted at the entry module's public functions; no `main` is required or generated. |
 | `custom_action(name, argv, inputs: [], outputs: [], env: [], deps: [])` | An explicit argv, never a shell, with every input and output declared and the environment named as `NAME=value` entries. |

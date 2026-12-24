@@ -90,6 +90,7 @@ with the same codes as the virtual machine.
 | `E0903` | module has no such declaration |
 | `E0904` | invalid import |
 | `E0905` | ambiguous or duplicate import |
+| `E0906` | duplicate declaration in one module |
 | `E1001` | arithmetic error |
 | `E1002` | index or slice out of bounds |
 | `E1003` | assertion or expect failure |

@@ -1004,7 +1004,7 @@ check("example glob_import", result.returncode == 0
 # declared in build.frey, not relative to the importing file.
 result = run(["run", str(EXAMPLES / "crate-modules" / "src" / "main.frey")])
 check("example crate-modules", result.returncode == 0
-      and result.stdout == "242\nFreya\n",
+      and result.stdout == "242\n207\nFreya\n",
       f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
 
 # The build-system example imports its library crate by its

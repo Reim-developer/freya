@@ -16,6 +16,20 @@
   explicitly declared crate root file. See the modules
   reference.
 
+- A module may be split across several files, declared in
+  one files list: `b.module("core::net", files:
+  ["lib/core/net/tcp.frey", "lib/core/net/http.frey"])`.
+  The files form one module: declarations merge, a
+  declaration in one file calls the others directly, and
+  `private` is module-private across the files and visible
+  nowhere else. A name defined in two files of one module
+  is an error naming both files, and one file belongs to
+  one module. `b.public_module` and `b.module` take
+  `files:`; the single-file `file:` spelling is removed.
+  Crate roots stay one thin file of declarations and
+  re-exports, with logic in the named module files. See
+  the modules reference.
+
 - Remote execution workers for the native backend,
   explicit opt-in only: `b.set_remote_worker(
   "worker.example.com:4711", auth_env:
@@ -316,10 +330,11 @@
   crate. The tree is declared in `build.frey` beside the
   targets: `b.crate` names a crate root file,
   `b.public_module` a module importable from outside its
-  crate, and `b.module` a private module. Every node names
-  its file directly; there is no `lib.frey` convention, a
-  file no declaration names is not part of any crate, and
-  the nearest `build.frey` at or above the importing file
+  crate, and `b.module` a private module, each naming its
+  files as a list. Every node names its files directly;
+  there is no `lib.frey` convention, a file no declaration
+  names is not part of any crate, and the nearest
+  `build.frey` at or above the importing file
   governs, so a vendored crate with its own `build.frey`
   resolves against its own tree. Unknown crates list the
   declared crates, undeclared submodules name the
