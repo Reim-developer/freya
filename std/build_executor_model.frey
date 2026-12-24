@@ -17,7 +17,7 @@
 
 enable: concise;
 
-import "std/build_executor_text" as text
+import std::build_executor_text from std as text
 
 private use text::*
 

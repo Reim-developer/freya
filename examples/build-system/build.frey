@@ -2,7 +2,7 @@
 // built through the per-project build daemon with a
 // shared action cache. The module tree is declared beside
 // the targets: b.crate names the core crate root, so
-// src/main.frey imports it as `import core as core`, never
+// src/main.frey imports it as `import core from core`, never
 // by a relative path. Build it natively from this
 // directory:
 //   freya build
@@ -12,7 +12,7 @@
 // Or render the same graph for another backend:
 //   freya build --backend cmake --out-dir build-cmake --build
 //   freya build --backend bazel --out-dir build-bazel
-import "std/build" as build
+import std::build from std as build
 
 public function targets(b: build::Builder) -> build::Graph:
 	b.set_backend(build::Backend::Native)

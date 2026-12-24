@@ -428,7 +428,7 @@ static void test_repl_errors_do_not_commit(void) {
 /* Appends one x to a file and prints the new length, so a
    replayed input is visible in both the file and the output. */
 static const char *repl_append_x_decl =
-    "import \"std/fs\" as fs\n"
+    "import std::fs from std as fs\n"
     "private function append_x(path: string) -> void:\n"
     "\tvar old: string = fs::read(path).unwrap_or(\"\")\n"
     "\tvar written: Result<int, string> = "
@@ -496,7 +496,7 @@ static void test_repl_side_effect_runs_once(void) {
 }
 
 static void test_repl_read_line_runs_once(void) {
-    expect_repl("import \"std/io\" as io\n"
+    expect_repl("import std::io from std as io\n"
                 "var s: Option<string> = io::read_line()\n"
                 "hello from stdin\n"
                 "match s:\n"

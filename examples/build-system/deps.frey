@@ -2,7 +2,7 @@
 // dependencies, declared in the deps.frey sandbox.
 // Build it from this directory:
 //   freya build
-import "std/deps" as deps
+import std::deps from std as deps
 
 public function manifest(d: deps::Deps) -> deps::Manifest:
 	d.package("build-system", version: "0.1.0")

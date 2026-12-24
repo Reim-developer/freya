@@ -202,7 +202,7 @@ def main():
             ("ALLUSERS=1", "smoke covers explicit all-users"),
             ("--version", "smoke runs freya --version"),
             ("hello", "smoke runs the hello example"),
-            ("std/strings", "smoke runs a std import"),
+            ("std::strings", "smoke runs a std import"),
             ("FREYA_STD", "smoke controls FREYA_STD"),
             ("'unset'", "smoke covers FREYA_STD unset"),
             ("'empty'", "smoke covers FREYA_STD empty"),

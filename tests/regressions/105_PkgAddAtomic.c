@@ -92,7 +92,7 @@ static int stream_contains(FILE *stream, const char *needle) {
 }
 
 static const char *DEPS_FILE =
-    "import \"std/deps\" as deps\n"
+    "import std::deps from std as deps\n"
     "\n"
     "public function manifest(d: deps::Deps) -> "
     "deps::Manifest:\n"
@@ -101,7 +101,7 @@ static const char *DEPS_FILE =
     "end\n";
 
 static const char *BUILD_FILE =
-    "import \"std/build\" as build\n"
+    "import std::build from std as build\n"
     "\n"
     "public function targets(b: build::Builder) -> "
     "build::Graph:\n"
@@ -111,7 +111,7 @@ static const char *BUILD_FILE =
     "end\n";
 
 static const char *HIPPO_DEPS =
-    "import \"std/deps\" as deps\n"
+    "import std::deps from std as deps\n"
     "\n"
     "public function manifest(d: deps::Deps) -> "
     "deps::Manifest:\n"

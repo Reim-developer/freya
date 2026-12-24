@@ -217,7 +217,18 @@ std::set<std::string> Index::reachablePaths(
     while (!frontier.empty()) {
         std::string current = frontier.back();
         frontier.pop_back();
-        auto snapshot = loadPath(current);
+        /* The database input is the latest text of an open
+           buffer; the dynamic snapshot lags it until the
+           edit that changed it finishes publishing, and
+           linkage must already see the new imports. */
+        std::shared_ptr<const ParsedAst> snapshot;
+        std::string uri = pathToUri(current);
+        if (database_.hasInput(uri)) {
+            snapshot = database_.syntax(uri);
+        }
+        if (snapshot == nullptr) {
+            snapshot = loadPath(current);
+        }
         if (snapshot == nullptr) {
             if (auto found = findByPath(current)) {
                 snapshot = found;

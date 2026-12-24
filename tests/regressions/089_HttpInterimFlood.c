@@ -53,7 +53,7 @@ static void run_case(const char *response, int framed_proxy,
         /* A plain proxy under the NTLM opt-in reads its legs
            by framing, so this exercises the framed reader. */
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
+                 "import std::https from std as https\n"
                  "private function main() -> void:\n"
                  "\tmatch https::request(\"GET\", "
                  "\"http://example.com/\", [], "
@@ -72,7 +72,7 @@ static void run_case(const char *response, int framed_proxy,
                  server.port);
     } else {
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
+                 "import std::https from std as https\n"
                  "private function main() -> void:\n"
                  "\tmatch https::request(\"GET\", "
                  "\"http://127.0.0.1:%d/\", []):\n"

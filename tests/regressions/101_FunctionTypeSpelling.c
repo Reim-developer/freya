@@ -31,7 +31,7 @@ void test_regression_101_function_type_spelling(void) {
        in reflect output. Function(int) -> int[] returns an
        array; (Function(int) -> int)[] is the array form. */
     expect_output(
-        "import \"std/reflect\" as reflect\n"
+        "import std::reflect from std as reflect\n"
         "private struct Handler:\n"
         "\tpublic f: Function(int) -> int\n"
         "end\n"
@@ -71,7 +71,7 @@ void test_regression_101_function_type_spelling(void) {
        spelling inside nested generics, and an extern callback
        parameter is a Function type. */
     expect_output(
-        "import \"std/ffi\" as ffi\n"
+        "import std::ffi from std as ffi\n"
         "private unsafe extern function c_qsort(base: ptr, count: u64, "
         "size: u64, compare: Function(ptr, ptr) -> int) -> void "
         "from \"c\" symbol \"qsort\"\n"

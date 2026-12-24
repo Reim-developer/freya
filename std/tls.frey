@@ -20,7 +20,7 @@
 // twice is a no-op, and closing a listener never
 // invalidates a stream it accepted. Failure is Err, never
 // a runtime error.
-// Import with: import "std/tls" as tls
+// Import with: import std::tls from std as tls
 
 public class TlsStream:
 	private handle: int

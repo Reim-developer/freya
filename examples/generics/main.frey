@@ -1,7 +1,8 @@
-// Multi-file example: generic containers imported from a sibling module.
+// Multi-file example: generic containers imported from the
+// containers crate declared in build.frey.
 // Run with: freya run examples/generics/main.frey
 
-import "containers" as containers
+import containers from containers
 
 private function main() -> void:
 	var boxed: containers::Box<containers::Box<int>> =

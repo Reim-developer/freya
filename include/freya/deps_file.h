@@ -8,7 +8,7 @@
 /* The declared manifest a deps.frey file returns, and its
    sandboxed analysis.
  *
- * A deps file imports only std/deps and declares the
+ * A deps file imports only std::deps and declares the
  * package identity and its dependencies through the
  * declarator it is handed; analysis runs that declaration
  * in the embedding sandbox (capability mask granting

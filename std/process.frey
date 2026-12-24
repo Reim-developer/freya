@@ -1,7 +1,7 @@
 // Child processes. Exiting and reading argv are the exit and
 // args builtins; running another program is an explicit
 // import.
-// Import with: import "std/process" as process
+// Import with: import std::process from std as process
 
 // Runs a shell command and waits for it; Ok is the system
 // status. The command is one shell string, with everything that

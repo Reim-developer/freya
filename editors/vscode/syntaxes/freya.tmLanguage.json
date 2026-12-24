@@ -193,7 +193,30 @@
               "name": "keyword.control.import.freya"
             },
             "2": {
-              "name": "string.quoted.double.freya"
+              "name": "entity.name.namespace.freya"
+            },
+            "3": {
+              "name": "keyword.control.freya"
+            },
+            "4": {
+              "name": "entity.name.namespace.freya"
+            },
+            "5": {
+              "name": "keyword.control.freya"
+            },
+            "6": {
+              "name": "entity.name.namespace.freya"
+            }
+          },
+          "match": "\\b(import)\\s+([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*)\\s+(from)\\s+([A-Za-z_][A-Za-z0-9_]*)(?:\\s+(as)\\s+([A-Za-z_][A-Za-z0-9_]*))?"
+        },
+        {
+          "captures": {
+            "1": {
+              "name": "keyword.control.import.freya"
+            },
+            "2": {
+              "name": "entity.name.function.freya"
             },
             "3": {
               "name": "keyword.control.freya"
@@ -202,7 +225,7 @@
               "name": "entity.name.namespace.freya"
             }
           },
-          "match": "\\b(import)\\s+(\"[^\"]*\")\\s+(as)\\s+([A-Za-z_][A-Za-z0-9_]*)"
+          "match": "\\b(uses)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+(from)\\s+([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*)"
         }
       ]
     },

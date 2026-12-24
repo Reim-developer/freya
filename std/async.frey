@@ -1,7 +1,7 @@
 // Event-loop helpers. The runtime builtins spawn and
 // block_on need no import; timers and
 // channel waits are explicit imports.
-// Import with: import "std/async" as async
+// Import with: import std::async from std as async
 
 // Timer future; completes after at least ms milliseconds on the
 // event loop. A negative duration is a runtime error.

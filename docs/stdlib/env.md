@@ -5,7 +5,7 @@ builtin; setting one is an explicit import, because it changes
 process state every later read observes.
 
 ```text
-import "std/env" as env
+import std::env from std as env
 ```
 
 | Function | Type | Semantics |
@@ -13,7 +13,7 @@ import "std/env" as env
 | `set(name, value)` | `void` | Sets an environment variable for this process. |
 
 ```freya run
-import "std/env" as env
+import std::env from std as env
 
 private function main() -> void:
     env::set("FREYA_EXAMPLE_MODE", "on")

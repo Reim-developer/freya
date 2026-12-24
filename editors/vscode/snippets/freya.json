@@ -79,10 +79,24 @@
   },
   "Import": {
     "body": [
-      "import \"${1:module}\" as ${2:module}"
+      "import ${1:crate}::${2:module} from $1"
     ],
-    "description": "Module import",
+    "description": "Module import, full path bound",
     "prefix": "import"
+  },
+  "Import as": {
+    "body": [
+      "import ${1:crate}::${2:module} from $1 as ${3:module}"
+    ],
+    "description": "Module import with alias",
+    "prefix": "importas"
+  },
+  "Uses": {
+    "body": [
+      "uses ${1:name} from ${2:crate}::${3:module}"
+    ],
+    "description": "Bind one declaration directly",
+    "prefix": "uses"
   },
   "Main": {
     "body": [

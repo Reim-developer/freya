@@ -89,7 +89,7 @@ static const char *LIB =
     "public const ANSWER: int = 42\n";
 
 static const char *MAIN =
-    "import \"lib\" as lib\n"
+    "import lib from lib\n"
     "\n"
     "private function greet(name: string) -> string:\n"
     "\treturn \"hi \" + name\n"
@@ -245,6 +245,17 @@ static void rich_session(const std::string &root) {
                      "private function broken(:\n"),
           "write broken.frey");
     check(write_file(dir + "/empty.frey", ""), "write empty.frey");
+    /* The rich document is its own declared project, so the
+       parent session's build.frey does not detach it. */
+    check(write_file(dir + "/build.frey",
+                     "import std::build from std as build\n\n"
+                     "public function targets(b: build::Builder) "
+                     "-> build::Graph:\n"
+                     "\tvar app: build::Target = "
+                     "b.freya_binary(\"app\", entry: "
+                     "\"rich.frey\")\n"
+                     "\treturn b.graph([app])\nend\n"),
+          "write rich build.frey");
     std::string root_uri = "file://" + dir;
     std::string rich_uri = root_uri + "/rich.frey";
     std::string broken_uri = root_uri + "/broken.frey";
@@ -497,6 +508,7 @@ static void rich_session(const std::string &root) {
     std::remove((dir + "/rich.frey").c_str());
     std::remove((dir + "/broken.frey").c_str());
     std::remove((dir + "/empty.frey").c_str());
+    std::remove((dir + "/build.frey").c_str());
 #if defined(_WIN32)
     _rmdir(dir.c_str());
 #else
@@ -530,6 +542,16 @@ int main() {
 #endif
     check(write_file(root + "/lib.frey", LIB), "write lib.frey");
     check(write_file(root + "/main.frey", MAIN), "write main.frey");
+    check(write_file(root + "/build.frey",
+                     "import std::build from std as build\n\n"
+                     "public function targets(b: build::Builder) "
+                     "-> build::Graph:\n"
+                     "\tb.crate(\"lib\", root: \"lib.frey\")\n"
+                     "\tvar app: build::Target = "
+                     "b.freya_binary(\"app\", "
+                     "entry: \"main.frey\", srcs: [\"lib.frey\"])\n"
+                     "\treturn b.graph([app])\nend\n"),
+          "write build.frey");
     std::string root_uri = "file://" + root;
     std::string main_uri = root_uri + "/main.frey";
     std::string lib_uri = root_uri + "/lib.frey";
@@ -706,6 +728,7 @@ int main() {
     rich_session(root);
     std::remove((root + "/lib.frey").c_str());
     std::remove((root + "/main.frey").c_str());
+    std::remove((root + "/build.frey").c_str());
 #if defined(_WIN32)
     _rmdir(directory);
 #else

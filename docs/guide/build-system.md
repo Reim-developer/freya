@@ -2,7 +2,7 @@
 
 `build.frey` is a standard requirement: every Freya
 project declares its targets in `build.frey`, a Freya
-module that imports only `std/build` and returns a
+module that imports only `std::build` and returns a
 declarative graph. A directory with a `deps.frey`
 manifest but no `build.frey` is not a complete project:
 `freya build`
@@ -29,7 +29,7 @@ backends, selected explicitly: CMake (the default), Bazel,
 and the native executor written in Freya.
 
 ```text
-import "std/build" as build
+import std::build from std as build
 
 public function targets(b: build::Builder) -> build::Graph:
     b.set_backend(build::Backend::Native)
@@ -146,7 +146,7 @@ no build system at all. The everyday workflow is
 Analysis runs `targets` in the embedding sandbox with no
 file, environment, process, stdin, thread, FFI, or network
 capability, an instruction budget, and a memory cap. The
-only import a build file may make is `std/build`; host and
+only import a build file may make is `std::build`; host and
 extern declarations are rejected. The graph it returns is
 therefore a pure function of the build file text.
 

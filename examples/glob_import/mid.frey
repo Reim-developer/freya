@@ -2,6 +2,6 @@
 // public declaration of lib through this module.
 // Run examples/glob_import/main.frey.
 
-import "lib" as lib
+import lib from lib
 
 public use lib::*

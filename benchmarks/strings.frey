@@ -1,7 +1,7 @@
 // String workload: build, join, split, search, replace, and
 // reverse over a few thousand words. Prints a checksum so the
 // runner can prove the work happened.
-import "std/strings" as strings
+import std::strings from std as strings
 
 private function main() -> void:
 	mutable var words: string[] = []

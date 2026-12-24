@@ -1,0 +1,12 @@
+// The declared module tree: lib and mid are crates rooted at
+// their files, so each module imports the next by crate name,
+// never by a path relative to the importing file.
+import std::build from std as build
+
+public function targets(b: build::Builder) -> build::Graph:
+	b.crate("lib", root: "lib.frey")
+	b.crate("mid", root: "mid.frey")
+	var app: build::Target =
+		b.freya_binary("app", entry: "main.frey", srcs: ["mid.frey", "lib.frey"])
+	return b.graph([app])
+end

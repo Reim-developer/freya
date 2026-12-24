@@ -29,7 +29,7 @@ static void expect_no_leak(const char *source, const char *expected) {
 }
 
 static const char *SHOW =
-    "import \"std/json\" as json\n"
+    "import std::json from std as json\n"
     "private function show(text: string) -> void:\n"
     "\tmatch json::parse(text):\n"
     "\t\tOk(value):\n"
@@ -177,7 +177,7 @@ static void test_depth_cap(void) {
 
 static void test_construct_match_and_propagate(void) {
     expect_no_leak(
-        "import \"std/json\" as json\n"
+        "import std::json from std as json\n"
         "private function load(text: string) -> Result<JsonValue, string>:\n"
         "\tvar value: JsonValue = json::parse(text)?\n"
         "\treturn Ok(value)\n"
@@ -224,14 +224,14 @@ static void test_construct_match_and_propagate(void) {
 
 static void test_stringify_hostile_values(void) {
     /* Non-finite numbers are a runtime error, not a fake null. */
-    expect_error("import \"std/json\" as json\n"
+    expect_error("import std::json from std as json\n"
 "private function main() -> void:\n"
                  "\tprint(json::stringify("
                  "JsonValue::Number(pow(10.0, 400.0))))\n"
                  "end\n",
                  "non-finite JSON number");
     /* Hand-built nesting past the cap is a runtime error. */
-    expect_error("import \"std/json\" as json\n"
+    expect_error("import std::json from std as json\n"
 "private function main() -> void:\n"
                  "\tmutable var value: JsonValue = JsonValue::Null\n"
                  "\tmutable var i: int = 0\n"
@@ -246,7 +246,7 @@ static void test_stringify_hostile_values(void) {
     {
         size_t baseline = freya_runtime_live_objects();
         RunResult result = run_source(
-            "import \"std/json\" as json\n"
+            "import std::json from std as json\n"
             "private function main() -> void:\n"
             "\tmutable var fields: Map<string, JsonValue> = "
             "Map<string, JsonValue> {}\n"
@@ -279,17 +279,17 @@ static void test_number_precision_is_float(void) {
 }
 
 static void test_type_errors(void) {
-    expect_error("import \"std/json\" as json\n"
+    expect_error("import std::json from std as json\n"
 "private function main() -> void:\n"
                  "\tprint(json::parse(1))\n"
                  "end\n",
                  "argument type mismatch");
-    expect_error("import \"std/json\" as json\n"
+    expect_error("import std::json from std as json\n"
 "private function main() -> void:\n"
                  "\tprint(json::stringify(\"x\"))\n"
                  "end\n",
                  "argument type mismatch");
-    expect_error("import \"std/json\" as json\n"
+    expect_error("import std::json from std as json\n"
 "private function main() -> void:\n"
                  "\tvar value: JsonValue = "
                  "JsonValue::Number(\"x\")\n"
@@ -303,7 +303,7 @@ static void test_type_errors(void) {
                  "\tprint(1)\n"
                  "end\n",
                  "reserved");
-    expect_error("import \"std/json\" as json\n"
+    expect_error("import std::json from std as json\n"
 "private function main() -> void:\n"
                  "\tvar value: JsonValue<int> = JsonValue::Null\n"
                  "\tprint(json::stringify(value))\n"

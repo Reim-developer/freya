@@ -207,7 +207,7 @@ int freya_declared_run_sandbox(
         if (declarator_decl == NULL) {
             freya_declared_diag(
                 arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
-                "%s file does not import \"%s\"; %s",
+                "%s file does not import '%s'; %s",
                 file_kind, allowed_std_module,
                 entry_signature);
             freya_compiled_program_free(compiled);

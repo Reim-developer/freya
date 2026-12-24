@@ -5,7 +5,7 @@ enum, plus accessors and builders written in Freya. Parsing
 and stringifying run in yyjson behind the typed surface.
 
 ```text
-import "std/json" as json
+import std::json from std as json
 ```
 
 | Function | Type | Semantics |
@@ -68,7 +68,7 @@ Each accessor returns an `Option`: the extracted value when the
 | `from_pairs(keys: string[], values: JsonValue[]) -> JsonValue` | Builds a `JsonValue` object from parallel key and value arrays. Later duplicate keys win, matching the parser. The shorter array bounds the pairs. |
 
 ```freya run
-import "std/json" as json
+import std::json from std as json
 
 private function main() -> void:
     var text: string = "{{\"name\": \"freya\", \"count\": 3, \"tags\": [\"a\", \"b\"]}"

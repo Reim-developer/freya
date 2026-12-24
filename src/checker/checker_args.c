@@ -216,7 +216,7 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
    library modules, resolved by the loader into a call with
    module_alias "builtin". Only the language builtins in
    the table with no public replacement are callable from user
-   programs; the rest are hidden behind std/<module> wrappers and
+   programs; the rest are hidden behind std::<module> wrappers and
    callable only from standard library modules. Signatures are
    fixed; file errors are Result values, never runtime errors.
    exit diverges: its type is the expected type when one is
@@ -237,7 +237,7 @@ typedef struct {
     size_t argc;
     FreyaTypeKind params[FREYA_STD_MAX_PARAMS];
     unsigned any_mask; /* bit i: parameter i accepts any type */
-    /* Public replacement for a hidden primitive: the std/<module>
+    /* Public replacement for a hidden primitive: the std::<module>
        to import and the call to write, with the conventional
        alias. Both NULL for the closed list of language builtins
        that stay plain builtins (exit, args, env, block_on,
@@ -507,7 +507,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             if (near != NULL && near->public_module != NULL) {
                 char help[256];
                 snprintf(help, sizeof help,
-                         "import \"std/%s\" as %s and call %s(...)",
+                         "import std::%s from std as %s and call %s(...)",
                          near->public_module, near->public_module,
                          near->public_call);
                 freya_checker_diag_ex(
@@ -515,7 +515,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                         FREYA_DIAG_NAME_UNKNOWN_FUNCTION,
                         "no such builtin function", help,
                     "unknown builtin function 'builtin::%s'; did you "
-                    "mean '%s' from \"std/%s\"?",
+                    "mean '%s' from 'std::%s'?",
                     name, near->public_call, near->public_module);
                 reported = 1;
             }
@@ -565,7 +565,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         !checker->in_stdlib_module) {
         char help[256];
         snprintf(help, sizeof help,
-                 "import \"std/%s\" as %s and call %s(...)",
+                 "import std::%s from std as %s and call %s(...)",
                  signature->public_module, signature->public_module,
                  signature->public_call);
         freya_checker_diag_ex(
@@ -573,7 +573,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                 FREYA_DIAG_NAME_UNKNOWN_FUNCTION, "not a public function", help,
             "'builtin::%s' is not part of the public surface; "
             "use '%s' "
-            "from \"std/%s\"",
+            "from 'std::%s'",
             name, signature->public_call, signature->public_module);
     }
     if (expr->args.count != signature->argc) {
@@ -1173,7 +1173,7 @@ void freya_checker_diag_removed_std(FreyaChecker *checker,
         if (strcmp(STD_SIGNATURES[i].name, name) == 0 &&
             STD_SIGNATURES[i].public_module != NULL) {
             snprintf(help, sizeof help,
-                     "import \"std/%s\" as %s and call %s(...)",
+                     "import std::%s from std as %s and call %s(...)",
                      STD_SIGNATURES[i].public_module,
                      STD_SIGNATURES[i].public_module,
                      STD_SIGNATURES[i].public_call);

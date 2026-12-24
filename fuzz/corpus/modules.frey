@@ -1,4 +1,4 @@
-import "math" as math
+import math from math
 public struct Pair<A, B>:
 	public first: A
 	public second: B

@@ -6,7 +6,7 @@ channel waits are explicit imports. See
 [Async and await](../guide/async.md) for the model.
 
 ```text
-import "std/async" as async
+import std::async from std as async
 ```
 
 | Function | Type | Semantics |
@@ -17,7 +17,7 @@ import "std/async" as async
 | `send<T>(channel, value)` | `Future<bool>` | Completes with `true` once the value is queued or taken, parking while a bounded channel is full or a rendezvous channel has no receiver; `false` when the channel is closed. |
 
 ```freya run
-import "std/async" as async
+import std::async from std as async
 
 private async function run() -> Future<int>:
     var channel: Channel<int> = Channel<int>::unbounded()

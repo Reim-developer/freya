@@ -8,7 +8,7 @@
 //       "https://github.com/Reim-developer/freya.git",
 //       rev: "291879e92fdffbcf92b928ac5128e6ebd0a5deb1",
 //       subdir: "libs/hippo")
-import "std/deps" as deps
+import std::deps from std as deps
 
 public function manifest(d: deps::Deps) -> deps::Manifest:
 	d.package("hippo-hello", version: "0.1.0")

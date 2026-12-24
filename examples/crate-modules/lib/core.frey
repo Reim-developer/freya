@@ -1,6 +1,6 @@
 // The core crate root, declared in ../build.frey. The
 // private helper module is importable only inside core.
-import core::helper as helper
+import core::helper from core as helper
 
 public const ANSWER: int = 42
 

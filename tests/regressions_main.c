@@ -88,7 +88,7 @@ void test_regression_082_macro_token_string_spelling(void);
 void test_regression_083_build_path_helpers(void);
 void test_regression_084_pkg_write_failure(void);
 void test_regression_085_crate_import_malformed_segment(void);
-void test_regression_086_relative_import_declared_module(void);
+void test_regression_086_string_import_rejected(void);
 void test_regression_087_build_daemon_graph_cache(void);
 void test_regression_088_pkg_hostile_paths(void);
 void test_regression_089_http_interim_flood(void);
@@ -111,6 +111,7 @@ void test_regression_104_join_handle_void_codegen(void);
 void test_regression_105_pkg_add_atomic(void);
 void test_regression_106_trait_param_missing_annotation(void);
 void test_regression_107_remote_worker_config(void);
+void test_regression_109_import_forms(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -199,7 +200,7 @@ int main(void) {
     RUN_TEST(test_regression_083_build_path_helpers);
     RUN_TEST(test_regression_084_pkg_write_failure);
     RUN_TEST(test_regression_085_crate_import_malformed_segment);
-    RUN_TEST(test_regression_086_relative_import_declared_module);
+    RUN_TEST(test_regression_086_string_import_rejected);
     RUN_TEST(test_regression_087_build_daemon_graph_cache);
     RUN_TEST(test_regression_088_pkg_hostile_paths);
     RUN_TEST(test_regression_089_http_interim_flood);
@@ -222,5 +223,6 @@ int main(void) {
     RUN_TEST(test_regression_105_pkg_add_atomic);
     RUN_TEST(test_regression_106_trait_param_missing_annotation);
     RUN_TEST(test_regression_107_remote_worker_config);
+    RUN_TEST(test_regression_109_import_forms);
     return UNITY_END();
 }

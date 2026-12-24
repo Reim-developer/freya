@@ -12,8 +12,8 @@
    legacy alias. */
 void test_regression_056_module_access_colon_colon(void) {
     RunResult result = run_source(
-        "import \"std/math\" as math\n"
-        "import \"std/collections\" as collections\n"
+        "import std::math from std as math\n"
+        "import std::collections from std as collections\n"
         "private use math::gcd as greatest\n"
         "private function main() -> void:\n"
         "\tprint(math::gcd(48, 36))\n"
@@ -30,7 +30,7 @@ void test_regression_056_module_access_colon_colon(void) {
     TEST_ASSERT_EQUAL_STRING("12\n12\n7\ntrue\n0\n", result.output);
 
     result = run_source(
-        "import \"std/math\" as math\n"
+        "import std::math from std as math\n"
         "private function main() -> void:\n"
         "\tprint(math.gcd(48, 36))\n"
         "end\n");
@@ -54,7 +54,7 @@ void test_regression_056_module_access_colon_colon(void) {
         strstr(result.diagnostics, "help: write 'exit(...)'"));
 
     result = run_source(
-        "import \"std/math\" as math\n"
+        "import std::math from std as math\n"
         "private function main() -> void:\n"
         "\tvar value: math.Box<int> = math::Box<int> { value: 1 }\n"
         "\tprint(value.value)\n"

@@ -2,10 +2,10 @@
 // forms, and one real socket round trip through serve.
 // Run from the repository root with the built compiler:
 //   freya test libs/hippo/tests/hippo_test.frey
-import hippo as hippo
-import "std/tcp" as tcp
-import "std/tls" as tls
-import "std/https" as https
+import hippo from hippo
+import std::tcp from std as tcp
+import std::tls from std as tls
+import std::https from std as https
 
 // Test-only TLS fixture: the same CA and localhost
 // server certificate tests/test_https.c uses, so the

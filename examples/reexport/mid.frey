@@ -1,7 +1,7 @@
 // Multi-file example: public use re-exports lib declarations
 // through this module. Run examples/reexport/main.frey.
 
-import "lib" as lib
+import lib from lib
 
 public use lib::add
 public use lib::ANSWER

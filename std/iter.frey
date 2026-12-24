@@ -1,5 +1,5 @@
 // Iterator helpers beyond the core adapters, written in Freya.
-// Import with: import "std/iter" as iter
+// Import with: import std::iter from std as iter
 
 // Yields elements while the predicate holds, then stops.
 public generator function take_while<T>(mutable var source: Iterator<T>, keep: Function(T) -> bool) -> Iterator<T>:

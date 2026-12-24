@@ -75,7 +75,7 @@ void test_regression_045_defer_runs_on_panic(void) {
 
 void test_regression_045_defer_runs_on_async_cancel(void) {
     RunResult result = run_source(
-        "import \"std/async\" as async\n"
+        "import std::async from std as async\n"
         "private async function slow() -> Future<int>:\n"
         "\tdefer print(\"cleanup slow\")\n"
         "\tawait async::sleep(10000)\n"

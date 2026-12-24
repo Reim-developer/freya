@@ -1,7 +1,7 @@
 # std/build
 
 The declarative build graph a `build.frey` file returns.
-Import with `import "std/build" as build`. It is the only
+Import with `import std::build from std as build`. It is the only
 module a build file may import; analysis runs in a sandbox
 with no file, environment, process, or network capability.
 The guide is [Build system](../guide/build-system.md).

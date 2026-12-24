@@ -6,7 +6,7 @@ platform, and the `text` pair is the explicit translation.
 Failure is an `Err` value, never a runtime error.
 
 ```text
-import "std/fs" as fs
+import std::fs from std as fs
 ```
 
 | Function | Type | Semantics |
@@ -29,7 +29,7 @@ with `read` keeps its CR bytes and a string written with
 line endings as CRLF on disk and reads them back as LF.
 
 ```freya check
-import "std/fs" as fs
+import std::fs from std as fs
 
 private function load(path: string) -> Result<string, string>:
     var text: string = fs::read(path)?

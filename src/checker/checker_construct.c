@@ -538,7 +538,7 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
                 checker, expr->span,
                     FREYA_DIAG_MODULE_NOT_FOUND, "unknown module",
                 "import the module first, as in 'import "
-                "path as alias'",
+                "std::strings from std as strings'",
                 "unknown module '%s'", expr->module_alias);
         }
         if (enum_decl != NULL) {

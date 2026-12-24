@@ -6,7 +6,7 @@
 // this one. Parsing and stringifying run in yyjson; this
 // module is the user-facing typed declaration of that
 // native surface.
-// Import with: import "std/json" as json
+// Import with: import std::json from std as json
 
 @must_use
 public function parse(text: string) -> Result<JsonValue, string>:

@@ -5,7 +5,7 @@
 //   freya pkg install
 //   freya build --backend native
 //   ./build/https
-import "std/build" as build
+import std::build from std as build
 
 public function targets(b: build::Builder) -> build::Graph:
 	b.crate("hippo", root: "vendor/hippo/mod.frey")

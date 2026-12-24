@@ -3,7 +3,7 @@
 // sequence on every run, and seed makes a sequence reproducible.
 // It is not cryptographic; use std/crypto random_bytes for
 // secrets.
-// Import with: import "std/random" as random
+// Import with: import std::random from std as random
 
 // Fisher-Yates shuffle in place; the caller observes the new
 // order through the shared array.

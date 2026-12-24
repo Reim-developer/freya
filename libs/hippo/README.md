@@ -29,7 +29,7 @@ b.crate("hippo", root: "vendor/hippo/mod.frey")
 Then import it by crate name:
 
 ```text
-import hippo as hippo
+import hippo from hippo
 
 private function main() -> void:
     mutable var app: hippo::App = hippo::app()

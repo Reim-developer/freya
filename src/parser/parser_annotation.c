@@ -38,18 +38,6 @@ static void annotation_error(Parser *parser, FreyaSpan span,
                           help, buffer);
 }
 
-static const char *join_segments(Parser *parser, const char *left,
-                                 const char *right) {
-    size_t have = strlen(left);
-    size_t add = strlen(right);
-    char *joined = (char *)freya_arena_alloc(parser->arena,
-                                             have + add + 3);
-    memcpy(joined, left, have);
-    memcpy(joined + have, "::", 2);
-    memcpy(joined + have + 2, right, add + 1);
-    return joined;
-}
-
 /* ident (:: ident)* as one "::"-joined name. */
 static const char *parse_qualified_name(Parser *parser,
                                         const char *what) {
@@ -60,7 +48,8 @@ static const char *parse_qualified_name(Parser *parser,
            peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
         advance(parser); /* :: */
         segment = advance(parser);
-        name = join_segments(parser, name, segment->text);
+        name = freya_parser_join_qualified(parser, name,
+                                               segment->text);
     }
     return name;
 }

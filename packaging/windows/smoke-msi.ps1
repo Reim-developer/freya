@@ -273,8 +273,8 @@ function Invoke-InstalledFreya {
              [Guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $project | Out-Null
         $program = @(
-            'import "std/strings" as strings',
-            'import "std/random" as random',
+            'import std::strings from std as strings',
+            'import std::random from std as random',
             '',
             'private function main() -> void:',
             "`trandom::seed(7)",
@@ -309,7 +309,7 @@ function New-StdProbeProject {
     New-Item -ItemType Directory -Path (Join-Path $probe 'lib') `
         -Force | Out-Null
     $buildFrey = @'
-import "std/build" as build
+import std::build from std as build
 
 public function targets(b: build::Builder) -> build::Graph:
 `tb.set_backend(build::Backend::Native)
@@ -332,8 +332,8 @@ end
     Set-Content -Path (Join-Path $probe 'lib\core.frey') `
         -Value $coreFrey.Replace('`t', "`t") -Encoding utf8
     $mainFrey = @'
-import "std/collections" as collections
-import core as core
+import std::collections from std as collections
+import core from core
 
 private function main() -> void:
 `tmutable var heap: collections::Heap<int> = collections::heap_new<int>()

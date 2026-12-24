@@ -2,7 +2,7 @@
 // imports only this module and returns a Graph from its
 // targets function:
 //
-//   import "std/build" as build
+//   import std::build from std as build
 //
 //   public function targets(b: build::Builder) -> build::Graph:
 //       b.set_backend(build::Backend::Native)
@@ -26,7 +26,7 @@
 // concerned. The same graph renders for the CMake and
 // Bazel backends and executes on the native executor; the
 // backend is selected explicitly, CMake by default.
-// Import with: import "std/build" as build
+// Import with: import std::build from std as build
 
 // The build system that consumes the graph. CMake renders
 // CMakeLists.txt, Bazel renders BUILD.bazel, and Native
@@ -113,12 +113,14 @@ end
 public class Builder:
 	private declared: Map<string, int>
 	private settings: string[]
-	private modules: string[]
-	private module_names: Map<string, int>
+	// Declared tree entries by module path, in declaration
+	// order: a map is a shared mutable reference, so
+	// declaring a module records it through the immutable
+	// builder handle a build file receives.
+	private module_entries: Map<string, string>
 	private constructor():
 		self.declared = Map<string, int> {}
-		self.modules = []
-		self.module_names = Map<string, int> {}
+		self.module_entries = Map<string, string> {}
 		self.settings = ["cmake", "release", "", "", "", "", "", "4", "", "hermetic", "no-daemon", "reactor", "", "", "", ""]
 	end
 	// Selects the backend explicitly. The default is CMake.
@@ -239,7 +241,7 @@ public class Builder:
 	// Declares a crate: the root of one module tree. The
 	// root file is explicit; there is no lib.frey
 	// convention. Imports name the crate and its declared
-	// modules (import core::net::http as http), never a
+	// modules (import core::net::http from core), never a
 	// path relative to the importing file.
 	public function crate(self: Self, name: string, root: string) -> void:
 		self.declare_module(name, root, true)
@@ -259,12 +261,10 @@ public class Builder:
 	private function declare_module(self: Self, path: string, file: string, is_public: bool) -> void:
 		assert(len(path) > 0, "module declaration names no path")
 		assert(len(file) > 0, "module '" + path + "' declares no file")
-		assert(self.module_names.get(path).is_none(),
+		assert(self.module_entries.get(path).is_none(),
 			"module '" + path + "' is declared twice in the tree")
-		var names: Map<string, int> = self.module_names
-		names.insert(path, 1)
-		mutable var modules: string[] = self.modules
-		modules.push((is_public ? "public" : "mod") + "\t" + path + "\t" + file)
+		var entries: Map<string, string> = self.module_entries
+		entries.insert(path, (is_public ? "public" : "mod") + "\t" + path + "\t" + file)
 	end
 	// Declares an executable from a Freya entry module with
 	// a main function. deps names other declared targets
@@ -317,7 +317,7 @@ public class Builder:
 			backend: self.settings[0],
 			profile: self.settings[1],
 			targets: targets,
-			modules: self.modules,
+			modules: self.module_entries.values(),
 			config: self.settings }
 	end
 	private function declare(self: Self, target: Target) -> Target:

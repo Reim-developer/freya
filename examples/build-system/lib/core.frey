@@ -1,5 +1,5 @@
 // The core crate root, declared in ../build.frey and
-// imported as `import core as core`. Its public functions are
+// imported as `import core from core`. Its public functions are
 // the library roots; no main is required.
 public function answer() -> int:
 	return 42

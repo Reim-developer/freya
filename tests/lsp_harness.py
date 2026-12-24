@@ -135,7 +135,7 @@ end
 public const ANSWER: int = 42
 """
 
-MAIN = """import "lib" as lib
+MAIN = """import lib from lib
 
 // greet is mentioned in a comment and a string below.
 private function greet(name: string) -> string:
@@ -157,7 +157,7 @@ private function main() -> void:
 end
 """
 
-OTHER = """import "lib" as lib
+OTHER = """import lib from lib
 
 private function helper() -> int:
 \treturn lib::add(1, 2)
@@ -177,6 +177,30 @@ def run_suite(argv, root):
                        (other_path, OTHER)]:
         with open(path, "w") as handle:
             handle.write(text)
+    with open(os.path.join(root, "build.frey"), "w") as handle:
+        handle.write(
+            "import std::build from std as build\n\n"
+            "public function targets(b: build::Builder) "
+            "-> build::Graph:\n"
+            '\tb.crate("lib", root: "lib.frey")\n'
+            '\tb.crate("orphan", root: "orphan.frey")\n'
+            '\tvar app: build::Target = b.freya_binary('
+            '"app", entry: "main.frey", srcs: ["lib.frey"])\n'
+            '\tvar other: build::Target = b.freya_binary('
+            '"other", entry: "other.frey", srcs: ["lib.frey"])\n'
+            # Every standalone document the suite opens is a
+            # declared entry; orphan.frey alone stays outside
+            # the tree until main imports it.
+            '\tvar broken: build::Target = b.freya_binary('
+            '"broken", entry: "broken.frey")\n'
+            '\tvar annot: build::Target = b.freya_binary('
+            '"annot", entry: "annot.frey")\n'
+            '\tvar captures: build::Target = b.freya_binary('
+            '"captures", entry: "captures.frey")\n'
+            '\tvar ugly: build::Target = b.freya_binary('
+            '"ugly", entry: "ugly.frey")\n'
+            "\treturn b.graph([app, other, broken, annot, "
+            "captures, ugly])\nend\n")
     lib_uri, main_uri = uri_of(lib_path), uri_of(main_path)
 
     client = Client(argv, root)
@@ -648,7 +672,7 @@ def run_suite(argv, root):
     client.notify("textDocument/didChange", {
         "textDocument": {"uri": main_uri, "version": 2},
         "contentChanges": [
-            {"text": 'import "orphan" as orphan\n' + MAIN}]})
+            {"text": 'import orphan from orphan\n' + MAIN}]})
     assert client.diagnostics(main_uri) == []
     assert client.diagnostics(orphan_uri) == []
     hover = client.request("textDocument/hover", {
@@ -673,14 +697,16 @@ def run_suite(argv, root):
     os.makedirs(os.path.join(project, "src"))
     with open(os.path.join(project, "build.frey"), "w") as handle:
         handle.write(
-            'import "std/build" as build\n\n'
+            'import std::build from std as build\n\n'
             "public function targets(b: build::Builder) "
             "-> build::Graph:\n"
+            '\tb.crate("lib", root: "src/lib.frey")\n'
             '\tvar app: build::Target = b.freya_binary('
-            '"app", entry: "src/main.frey")\n'
+            '"app", entry: "src/main.frey", '
+            'srcs: ["src/lib.frey"])\n'
             "\treturn b.graph([app])\n"
             "end\n")
-    entry = ('import "lib" as lib\n\n'
+    entry = ('import lib from lib\n\n'
              "private function main() -> void:\n"
              "\tprint(lib::answer())\n"
              "end\n")

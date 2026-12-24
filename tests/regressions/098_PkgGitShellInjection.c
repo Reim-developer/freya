@@ -70,7 +70,7 @@ static int write_text(const char *path, const char *text) {
 }
 
 static const char *BUILD_FILE =
-    "import \"std/build\" as build\n"
+    "import std::build from std as build\n"
     "public function targets(b: build::Builder) -> build::Graph:\n"
     "\tvar app: build::Target = b.freya_binary(\"app\", "
     "entry: \"src/main.frey\")\n"
@@ -111,7 +111,7 @@ void test_regression_098_pkg_git_shell_injection(void) {
 
     /* Command substitution in the URL. */
     expect_install_refused(
-        "import \"std/deps\" as deps\n"
+        "import std::deps from std as deps\n"
         "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
         "\tvar evil: deps::Dependency = d.git(\"evil\", "
@@ -121,7 +121,7 @@ void test_regression_098_pkg_git_shell_injection(void) {
         "pwned");
     /* Backticks and a quote breakout in the URL. */
     expect_install_refused(
-        "import \"std/deps\" as deps\n"
+        "import std::deps from std as deps\n"
         "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
         "\tvar evil: deps::Dependency = d.git(\"evil\", "
@@ -131,7 +131,7 @@ void test_regression_098_pkg_git_shell_injection(void) {
         "pwned2");
     /* Git option injection through the URL. */
     expect_install_refused(
-        "import \"std/deps\" as deps\n"
+        "import std::deps from std as deps\n"
         "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
         "\tvar evil: deps::Dependency = d.git(\"evil\", "
@@ -144,7 +144,7 @@ void test_regression_098_pkg_git_shell_injection(void) {
        checkout either way; validation refuses the rev
        spelling itself. */
     expect_install_refused(
-        "import \"std/deps\" as deps\n"
+        "import std::deps from std as deps\n"
         "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
         "\tvar evil: deps::Dependency = d.git(\"evil\", "

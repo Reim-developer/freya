@@ -816,7 +816,7 @@ private function main() -> void:
 end
 """),
     ("json", r"""
-import "std/json" as json
+import std::json from std as json
 
 private function main() -> void:
 	var parsed: Result<JsonValue, string> =
@@ -841,7 +841,7 @@ private function main() -> void:
 end
 """),
     ("async", """
-import "std/async" as async
+import std::async from std as async
 
 private async function compute(n: int) -> Future<int>:
 	await async::sleep(1)
@@ -859,7 +859,7 @@ private function main() -> void:
 end
 """),
     ("async-cancel", """
-import "std/async" as async
+import std::async from std as async
 
 private async function slow() -> Future<int>:
 	await async::sleep(10000)
@@ -878,7 +878,7 @@ private function main() -> void:
 end
 """),
     ("async-pending-drop", """
-import "std/async" as async
+import std::async from std as async
 
 private async function work() -> Future<void>:
 	defer print("task cleanup")
@@ -898,7 +898,7 @@ private function main() -> void:
 end
 """),
     ("async-pending-drop-error", """
-import "std/async" as async
+import std::async from std as async
 
 private async function work() -> Future<void>:
 	defer print([1][9])
@@ -1042,7 +1042,7 @@ private function main() -> void:
 end
 """),
     ("ffi-callbacks", r"""
-import "std/ffi" as ffi
+import std::ffi from std as ffi
 private unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
 private function fill(p: ptr) -> void:
@@ -1096,7 +1096,7 @@ private function main() -> void:
 end
 """),
     ("ffi-structs-variadic", r"""
-import "std/ffi" as ffi
+import std::ffi from std as ffi
 private repr(c) struct DivResult:
 	public quot: i32
 	public rem: i32
@@ -1115,7 +1115,7 @@ private function main() -> void:
 end
 """),
     ("ffi-callback-error", r"""
-import "std/ffi" as ffi
+import std::ffi from std as ffi
 private unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
 private function main() -> void:
@@ -1131,7 +1131,7 @@ private function main() -> void:
 end
 """),
     ("ffi-callback-exit", r"""
-import "std/ffi" as ffi
+import std::ffi from std as ffi
 private unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
 private function main() -> void:
@@ -1161,8 +1161,8 @@ private function main() -> void:
 end
 """),
     ("reflection", """
-import "std/reflect" as reflect
-import "std/json" as json
+import std::reflect from std as reflect
+import std::json from std as json
 
 private struct Config:
 	public host: string
@@ -1191,8 +1191,8 @@ private function main() -> void:
 end
 """),
     ("annotations", """
-import "std/reflect" as reflect
-import "std/json" as json
+import std::reflect from std as reflect
+import std::json from std as json
 
 public annotation Route(target = [type, method, field], retention = runtime, repeatable = true):
 	path: string
@@ -1251,7 +1251,7 @@ private function main() -> void:
 end
 """),
     ("exit-code", """
-import "std/env" as env
+import std::env from std as env
 
 private function main() -> int:
 	print("before")
@@ -1265,7 +1265,7 @@ private function main() -> void:
 end
 """),
     ("stdin", """
-import "std/io" as io
+import std::io from std as io
 
 private function main() -> void:
 	match io::read_line():
@@ -1279,7 +1279,7 @@ private function main() -> void:
 end
 """),
     ("random-seeded", """
-import "std/random" as random
+import std::random from std as random
 
 private function main() -> void:
 	random::seed(42)
@@ -1288,9 +1288,9 @@ private function main() -> void:
 end
 """),
     ("modules", """
-import "std/strings" as strings
-import "std/math" as math
-import "std/collections" as collections
+import std::strings from std as strings
+import std::math from std as math
+import std::collections from std as collections
 
 private function main() -> void:
 	print(strings::pad_left("42", 5, "0"))
@@ -1313,14 +1313,15 @@ for name, source in CORPUS:
         kwargs = {"stdin": b"hello\n"}
     differential(name, source, **kwargs)
 
-# Import chain: the entry file imports sub/y, which imports
-# ../x, which imports std/strings, declares a private extern,
+# Import chain: the entry file imports the declared y crate
+# (root sub/y.frey), which imports the declared x crate,
+# which imports std::strings, declares a private extern,
 # a struct, and a generator with defer. Building the entry
 # file alone merges every reachable module into one C++
 # translation unit; X and Y are never built separately.
 differential("import-chain", """
-import "sub/y" as y
-import "x" as x
+import y from y
+import x from x
 
 private function main() -> void:
 	print(y::run())
@@ -1329,7 +1330,7 @@ private function main() -> void:
 end
 """, files={
     "x.frey": """
-import "std/strings" as strings
+import std::strings from std as strings
 
 public struct Point:
 	public x: int
@@ -1354,12 +1355,22 @@ public function magnitude(value: int) -> int:
 end
 """,
     "sub/y.frey": """
-import "../x" as x
+import x from x
 
 public function run() -> int:
 	print(x::label(x::Point { x: 0, y: 3 }))
 	print(x::values().take(1).sum())
 	return 10
+end
+""",
+    "build.frey": """
+import std::build from std as build
+
+public function targets(b: build::Builder) -> build::Graph:
+	b.crate("x", root: "x.frey")
+	b.crate("y", root: "sub/y.frey")
+	var app: build::Target = b.freya_binary("app", entry: "program.frey", srcs: ["x.frey", "sub/y.frey"])
+	return b.graph([app])
 end
 """,
 })
@@ -1497,7 +1508,7 @@ end
 """)
 
 differential("select-rendezvous", """
-import "std/time" as time
+import std::time from std as time
 private function main() -> void:
 \tvar ch: Channel<int> = new Channel<int>(0)
 \tvar handle: JoinHandle<int> = thread_spawn(anonymous function [capture ch] () -> int:
@@ -1526,7 +1537,7 @@ end
 """)
 
 differential("select-async", """
-import "std/async" as async
+import std::async from std as async
 private async function sender(ch: Channel<int>) -> Future<bool>:
 \tawait async::sleep(20)
 \treturn await async::send<int>(ch, 33)
@@ -1602,7 +1613,7 @@ end
 ''')
 
 differential("crypto-hashes", r'''
-import "std/crypto" as crypto
+import std::crypto from std as crypto
 
 private function main() -> void:
 	print(crypto::sha256("abc"))
@@ -1619,7 +1630,7 @@ end
 # Importing std/crypto without reaching a hash primitive needs
 # no link: random_bytes stays in the embedded runtime.
 differential("crypto-random-only", """
-import "std/crypto" as crypto
+import std::crypto from std as crypto
 
 private function main() -> void:
 	print(len(crypto::random_bytes(8)))
@@ -1627,7 +1638,7 @@ end
 """)
 
 differential("https-validation", """
-import "std/https" as https
+import std::https from std as https
 
 private function err_text(result: Result<string, string>) -> string:
 	match result:
@@ -1654,7 +1665,7 @@ end
 """, link_support=True)
 
 differential("https-embedded-nul", r'''
-import "std/https" as https
+import std::https from std as https
 
 private function err_text(result: Result<string, string>) -> string:
 	match result:
@@ -1687,7 +1698,7 @@ end
 ''', link_support=True)
 
 differential("tcp-errors", r'''
-import "std/tcp" as tcp
+import std::tcp from std as tcp
 
 private function main() -> void:
 	print(tcp::TcpStream::connect("127.0.0.1", 0).is_err())
@@ -1725,7 +1736,7 @@ def start_tcp_echo():
 TCP_PORT = start_tcp_echo()
 
 differential("tcp-echo", """
-import "std/tcp" as tcp
+import std::tcp from std as tcp
 
 private function main() -> void:
 	var port: int = args()[0].parse_int().expect("port")
@@ -1772,7 +1783,7 @@ def tcp_client_once():
 
 
 differential("tcp-listener", """
-import "std/tcp" as tcp
+import std::tcp from std as tcp
 
 private function main() -> void:
 	var port: int = args()[0].parse_int().expect("port")
@@ -1795,7 +1806,7 @@ end
 # so the second run overwrites the first run's files with
 # the same bytes and prints the same lines.
 differential("fs-file-io", r'''
-import "std/fs" as fs
+import std::fs from std as fs
 
 private async function async_round_trip() -> Future<string>:
 	var written: Result<int, string> =
@@ -1864,7 +1875,7 @@ def tls_client_once():
 
 
 differential("tls-listener", """
-import "std/tls" as tls
+import std::tls from std as tls
 
 private function main() -> void:
 \tvar port: int = args()[0].parse_int().expect("port")
@@ -1893,8 +1904,8 @@ end
 # then reach that other process). Both listeners report a
 # real, distinct, stable port; a closed listener is Err.
 differential("listener-local-port", """
-import "std/tcp" as tcp
-import "std/tls" as tls
+import std::tcp from std as tcp
+import std::tls from std as tls
 
 private function main() -> void:
 \tvar tcp_listener: tcp::TcpListener =
@@ -2006,7 +2017,7 @@ HTTP_PORT = start_http()
 HTTPS_PORT = start_http(tls=True)
 
 differential("http-local", """
-import "std/https" as https
+import std::https from std as https
 
 private async function probe(base: string) -> Future<void>:
 	var async_body: Result<string, string> = await https::request_async("GET", base + "/hello", [])
@@ -2042,7 +2053,7 @@ end
 """, args=(str(HTTP_PORT),), link_support=True)
 
 differential("https-local", """
-import "std/https" as https
+import std::https from std as https
 
 private async function probe(base: string, ca: string) -> Future<void>:
 	var body: Result<string, string> =
@@ -2078,7 +2089,7 @@ end
 # ----------------------------------------------------------------
 
 differential("async-http-many", """
-import "std/https" as https
+import std::https from std as https
 
 private async function fetch(base: string) -> Future<int>:
 	var body: Result<string, string> = await https::request_async("GET", base + "/slow", [])
@@ -2116,8 +2127,8 @@ end
 """, args=(str(HTTP_PORT),), link_support=True)
 
 differential("async-http-cancel", """
-import "std/async" as async
-import "std/https" as https
+import std::async from std as async
+import std::https from std as https
 
 private async function fetch(base: string) -> Future<int>:
 	var body: Result<string, string> = await https::request_async("GET", base + "/slow", [])
@@ -2160,7 +2171,7 @@ end
 """, args=(str(HTTP_PORT),), link_support=True)
 
 differential("async-http-timeout", """
-import "std/https" as https
+import std::https from std as https
 
 private async function run(base: string) -> Future<void>:
 	var body: Result<string, string> = await https::request_async("GET", base + "/slow", [], total_timeout_ms: 50)
@@ -2175,8 +2186,8 @@ end
 """, args=(str(HTTP_PORT),), link_support=True)
 
 differential("async-timer-http-race", """
-import "std/async" as async
-import "std/https" as https
+import std::async from std as async
+import std::https from std as https
 
 private async function fetch(base: string) -> Future<string>:
 	var body: Result<string, string> = await https::request_async("GET", base + "/slow", [])
@@ -2196,7 +2207,7 @@ end
 """, args=(str(HTTP_PORT),), link_support=True)
 
 differential("async-shutdown-pending", """
-import "std/https" as https
+import std::https from std as https
 
 private async function fetch(base: string) -> Future<void>:
 	var body: Result<string, string> = await https::request_async("GET", base + "/slow", [])
@@ -2403,9 +2414,19 @@ def _project_differential(name, files, entry, args=(),
 
 
 project_differential("project-multi-module", {
+    "build.frey": """
+import std::build from std as build
+
+public function targets(b: build::Builder) -> build::Graph:
+	b.crate("mathx", root: "mathx.frey")
+	b.crate("textx", root: "textx.frey")
+	var app: build::Target = b.freya_binary("app", entry: "main.frey", srcs: ["mathx.frey", "textx.frey"])
+	return b.graph([app])
+end
+""",
     "main.frey": """
-import "mathx" as mathx
-import "textx" as textx
+import mathx from mathx
+import textx from textx
 
 private function main() -> void:
 	print(textx::label(mathx::square(9)))
@@ -2428,9 +2449,18 @@ end
 """, "_mathx.cpp"))
 
 project_differential("project-support-async", {
+    "build.frey": """
+import std::build from std as build
+
+public function targets(b: build::Builder) -> build::Graph:
+	b.crate("helper", root: "helper.frey")
+	var app: build::Target = b.freya_binary("app", entry: "main.frey", srcs: ["helper.frey"])
+	return b.graph([app])
+end
+""",
     "main.frey": """
-import "std/crypto" as crypto
-import "helper" as helper
+import std::crypto from std as crypto
+import helper from helper
 
 private function main() -> void:
 	print(crypto::sha256("abc"))

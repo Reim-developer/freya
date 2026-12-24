@@ -9,7 +9,7 @@
 // then: curl --cacert ca.pem https://127.0.0.1:8443/
 // Plain HTTP to the same port fails its handshake and is
 // closed without a response.
-import hippo as hippo
+import hippo from hippo
 
 private function main() -> void:
 	mutable var app: hippo::App = hippo::app()

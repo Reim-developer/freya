@@ -1,7 +1,7 @@
 // JSON workload: parse and stringify a generated array of
 // objects, the shape of a typical API response. Prints a
 // checksum of the round-tripped lengths.
-import "std/json" as json
+import std::json from std as json
 
 private function main() -> void:
 	mutable var parts: string[] = []

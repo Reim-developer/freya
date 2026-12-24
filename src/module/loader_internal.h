@@ -42,8 +42,8 @@ typedef struct {
     FreyaProgram program;
     FreyaVec resolved; /* ResolvedImport, parallel to program.imports */
     int visiting;
-    /* Loaded through a std/<name> import: its functions may call
-       the hidden std.* primitives behind the public wrappers. */
+    /* Loaded from the std crate: its functions may call the
+       hidden std.* primitives behind the public wrappers. */
     int is_stdlib;
 } Module;
 
@@ -55,8 +55,8 @@ typedef struct {
     FreyaVec graphs;  /* CrateGraph*, parsed build.frey trees */
     int failed;
     /* Entry source supplied in memory (the REPL), or NULL to read
-       the entry file. Imports still resolve from disk, relative
-       to the entry name's directory. */
+       the entry file. Imports still resolve from disk through
+       the declared tree above the entry name's directory. */
     const char *entry_source;
     size_t entry_source_length;
     /* Import restriction for sandboxed analysis, or NULL
@@ -142,17 +142,12 @@ char *freya_loader_arena_join(Loader *loader, const char *first,
                                     size_t second_length);
 const char *freya_loader_normalize_path(Loader *loader,
                                         const char *path);
-const char *freya_loader_resolve_import_path(Loader *loader,
-                                             const char *importer,
-                                             const char *path);
 const char *freya_loader_join_path(Loader *loader, const char *base,
                                    const char *path);
 int freya_loader_probe_module(Loader *loader, const char *base,
                               ModuleFiles *files);
 const char *freya_loader_import_base(Loader *loader,
                                      const char *path);
-int freya_loader_is_std_import(const char *path);
-int freya_loader_std_rest_is_safe(const char *rest);
 int freya_loader_resolve_std_path(Loader *loader, const char *rest,
                                   ModuleFiles *files,
                                   const char **searched_out);
@@ -169,16 +164,6 @@ int freya_loader_load_crate_import(Loader *loader,
                                    const char *importer_path,
                                    const FreyaImport *import,
                                    size_t *target_out);
-const ModuleDecl *freya_loader_declared_crate(
-    Loader *loader, const char *importer_path, const char *name,
-    const CrateGraph **graph_out);
-/* Diagnoses a string import that resolves to a declared
-   tree node, naming the crate-qualified import to write.
-   Returns 1 when a diagnostic was emitted. */
-int freya_loader_diagnose_declared_string_import(
-    Loader *loader, const char *importer_path,
-    const FreyaImport *import, const char *relative_base,
-    const ModuleFiles *files);
 
 /* Module loading (loader.c). */
 int freya_loader_load_module(Loader *loader, const char *path,

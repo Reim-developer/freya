@@ -524,32 +524,45 @@ JsonBuilder::Value Features::codeActions(
                 if (symbol.name == name && symbol.isPublic &&
                     symbol.scopeOffset == 0 &&
                     symbol.container.empty()) {
-                    std::string stem = baseName(file->path());
-                    stripSuffix(stem, ".frey");
+                    /* Only a module the declared tree names
+                       can be imported; an undeclared file
+                       beside the importer is not guessed. */
+                    std::string importPath =
+                        index_.importPathForFile(snapshot->path(),
+                                                 file->path());
+                    if (importPath.empty()) {
+                        continue;
+                    }
+                    std::size_t cut = importPath.rfind("::");
+                    std::string stem =
+                        cut == std::string::npos
+                            ? importPath
+                            : importPath.substr(cut + 2);
+                    std::string crate =
+                        cut == std::string::npos
+                            ? importPath
+                            : importPath.substr(
+                                  0, importPath.find("::"));
                     if (!isValidIdentifier(stem)) {
                         continue;
                     }
                     bool alreadyImported = false;
                     for (const Import &import :
                          snapshot->file().imports) {
-                        if (import.alias == stem) {
+                        if (import.alias == stem ||
+                            import.alias == importPath) {
                             alreadyImported = true;
                         }
                     }
                     if (alreadyImported) {
                         continue;
                     }
-                    std::string importPath = stem;
-                    std::string dir = parentPath(snapshot->path());
-                    if (parentPath(file->path()) != dir) {
-                        continue; /* only same-directory modules */
-                    }
-                    addAction("Import '" + name + "' from \"" +
-                                  importPath + "\" as " + stem +
+                    addAction("Import '" + name + "' from " +
+                                  importPath + " as " + stem +
                                   " and qualify the use",
                               "quickfix", {0, 0},
-                              "import \"" + importPath + "\" as " +
-                                  stem + "\n");
+                              "import " + importPath + " from " +
+                                  crate + " as " + stem + "\n");
                     addAction("Qualify as " + stem + "::" + name,
                               "quickfix", word, stem + "::" + name);
                     goto nextDiagnostic;

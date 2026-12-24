@@ -309,7 +309,7 @@ static void test_nontransferable_rejected_statically(void) {
         "end\n",
         "cannot carry Future values");
     expect_error(
-        "import \"std/async\" as async\n"
+        "import std::async from std as async\n"
         "private function main() -> void:\n"
         "\tvar handle: JoinHandle<Future<int>> = thread_spawn(anonymous function () -> Future<int>:\n"
         "\t\treturn async::sleep(1)\n"
@@ -325,7 +325,7 @@ static void test_rendezvous_channel_blocks_sender(void) {
        until a receiver takes the value. The done channel is
        empty after a sleep, then the handoff completes both. */
     expect_output(
-        "import \"std/time\" as time\n"
+        "import std::time from std as time\n"
         "private function main() -> void:\n"
         "\tvar ch: Channel<int> = new Channel<int>(0)\n"
         "\tvar done: Channel<int> = Channel<int>::unbounded()\n"
@@ -355,7 +355,7 @@ static void test_rendezvous_channel_blocks_sender(void) {
 
 static void test_rendezvous_close_fails_pending_sender(void) {
     expect_output(
-        "import \"std/time\" as time\n"
+        "import std::time from std as time\n"
         "private function main() -> void:\n"
         "\tvar ch: Channel<int> = new Channel<int>(0)\n"
         "\tvar handle: JoinHandle<int> = thread_spawn(anonymous function [capture ch] () -> int:\n"
@@ -550,7 +550,7 @@ static void test_select_rendezvous_pair(void) {
 	   holding both a send and a receive case on the same
 	   rendezvous channel does not hand off to itself. */
 	expect_output(
-		"import \"std/time\" as time\n"
+		"import std::time from std as time\n"
 		"private function main() -> void:\n"
 		"\tvar ch: Channel<int> = new Channel<int>(0)\n"
 		"\tvar handle: JoinHandle<int> = thread_spawn(anonymous function [capture ch] () -> int:\n"

@@ -90,7 +90,7 @@ static void test_char_type(void) {
 
 static void test_invalid_utf8_explicit(void) {
     expect_output(
-        "import \"std/strings\" as strings\n"
+        "import std::strings from std as strings\n"
         "private function main() -> void:\n"
         "\tprint(strings::from_bytes([104, 195, 169])"
         ".unwrap_or(\"bad\"))\n"

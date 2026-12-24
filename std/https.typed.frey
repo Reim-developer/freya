@@ -5,7 +5,7 @@
 // hot path is native C (mbedTLS) exposed through a typed stub
 // like this one. Certificate verification is always required;
 // there is no insecure mode. Import with:
-// import "std/https" as https
+// import std::https from std as https
 //
 // Policy is explicit: get and get_ca never follow redirects
 // and always connect directly. request and request_async

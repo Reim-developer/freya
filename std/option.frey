@@ -1,5 +1,5 @@
 // Option combinators beyond the core methods, written in Freya.
-// Import with: import "std/option" as option
+// Import with: import std::option from std as option
 
 public function zip<A, B>(a: Option<A>, b: Option<B>) -> Option<(A, B)>:
 	match a:

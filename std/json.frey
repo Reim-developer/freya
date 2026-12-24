@@ -1,6 +1,6 @@
 // JsonValue helpers, written in Freya. Parsing and
 // stringifying are the native parse and stringify below.
-// Import with: import "std/json" as json
+// Import with: import std::json from std as json
 
 public function as_string(value: JsonValue) -> Option<string>:
 	match value:

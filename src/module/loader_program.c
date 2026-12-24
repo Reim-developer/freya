@@ -121,7 +121,12 @@ static int load_program_common(FreyaArena *arena,
         for (j = 0; j < module->program.imports.count; j++) {
             const FreyaImport *import = (const FreyaImport *)freya_vec_get(
                 &module->program.imports, j);
-            if (freya_loader_has_any_own_decl(
+            /* Only a written alias can collide with a
+               declaration: a full-path binding and a synthetic
+               uses import bind no short name. */
+            if (!import->is_synthetic &&
+                strstr(import->alias, "::") == NULL &&
+                freya_loader_has_any_own_decl(
                     module, import->alias, ALIAS_COLLISIONS,
                     sizeof ALIAS_COLLISIONS /
                         sizeof ALIAS_COLLISIONS[0])) {
@@ -163,20 +168,33 @@ static int load_program_common(FreyaArena *arena,
                 ResolvedDecl resolved =
                     freya_loader_resolve_decl(&loader, target, use->name, 1, 0);
                 if (resolved.kind == DECL_NONE) {
-                    freya_diag_add(arena, diags, use->span,
+                    freya_diag_add(
+                        arena, diags, use->span,
                         FREYA_DIAG_MODULE_NO_EXPORT,
-                                   "module '%s' has no declaration "
-                                   "'%s'",
-                                   use->module_alias, use->name);
+                        "module '%s' has no declaration '%s'",
+                        use->from_path != NULL ? use->from_path
+                                               : use->module_alias,
+                        use->name);
                     loader.failed = 1;
                 } else if (!resolved.is_pub) {
-                    freya_diag_add(
-                        arena, diags, use->span, FREYA_DIAG_PRIVACY_PRIVATE,
-                        "declaration '%s' is private in module '%s'; "
-                        "%s cannot %s it",
-                        use->name, use->module_alias,
-                        use->is_pub ? "public use" : "private use",
-                        use->is_pub ? "re-export" : "import");
+                    if (use->from_path != NULL) {
+                        freya_diag_add(
+                            arena, diags, use->span,
+                            FREYA_DIAG_PRIVACY_PRIVATE,
+                            "declaration '%s' is private in "
+                            "module '%s'",
+                            use->name, use->from_path);
+                    } else {
+                        freya_diag_add(
+                            arena, diags, use->span,
+                            FREYA_DIAG_PRIVACY_PRIVATE,
+                            "declaration '%s' is private in "
+                            "module '%s'; %s cannot %s it",
+                            use->name, use->module_alias,
+                            use->is_pub ? "public use"
+                                        : "private use",
+                            use->is_pub ? "re-export" : "import");
+                    }
                     loader.failed = 1;
                 }
             }

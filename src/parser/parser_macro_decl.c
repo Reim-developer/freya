@@ -82,49 +82,55 @@ const FreyaToken *freya_parser_collect_delimited(Parser *parser,
     return copy;
 }
 
-/* name!(...) or alias::name!(...) ahead of the cursor. The
-   removed alias.name!(...) form is also recognized so the
-   parser can name the new form in a diagnostic. */
+/* name!(...), alias::name!(...), or the full path
+   std::macros::name!(...) ahead of the cursor. The removed
+   alias.name!(...) form is also recognized so the parser can
+   name the new form in a diagnostic. */
 int freya_parser_at_macro_invocation(const Parser *parser) {
+    size_t ahead = 1;
     if (!check(parser, FREYA_TOK_IDENT)) {
         return 0;
     }
-    if (peek_at(parser, 1)->kind == FREYA_TOK_BANG &&
-        is_open_delimiter(peek_at(parser, 2)->kind)) {
-        return 1;
+    while ((peek_at(parser, ahead)->kind == FREYA_TOK_COLONCOLON ||
+            peek_at(parser, ahead)->kind == FREYA_TOK_DOT) &&
+           peek_at(parser, ahead + 1)->kind == FREYA_TOK_IDENT) {
+        ahead += 2;
     }
-    return (peek_at(parser, 1)->kind == FREYA_TOK_COLONCOLON ||
-            peek_at(parser, 1)->kind == FREYA_TOK_DOT) &&
-           peek_at(parser, 2)->kind == FREYA_TOK_IDENT &&
-           peek_at(parser, 3)->kind == FREYA_TOK_BANG &&
-           is_open_delimiter(peek_at(parser, 4)->kind);
+    return peek_at(parser, ahead)->kind == FREYA_TOK_BANG &&
+           is_open_delimiter(peek_at(parser, ahead + 1)->kind);
 }
 
-/* Consumes the qualifier separator of a macro invocation when
-   one is present, diagnosing the removed dot form. Returns 1
-   when the invocation was qualified. */
+/* Consumes the qualifier chain of a macro invocation when one
+   is present, diagnosing the removed dot form. The qualifier
+   is every segment before the macro name. Returns 1 when the
+   invocation was qualified. */
 static int parse_macro_qualifier(Parser *parser,
                                  const FreyaToken *first,
                                  const char **alias_out,
                                  const char **name_out) {
-    if (match(parser, FREYA_TOK_COLONCOLON)) {
-        *alias_out = first->text;
-        *name_out = freya_parser_expect(parser, FREYA_TOK_IDENT,
-                            "a macro name after '::'")
-                         ->text;
-        return 1;
+    const char *qualifier = NULL;
+    const char *name = first->text;
+    while ((check(parser, FREYA_TOK_COLONCOLON) ||
+            check(parser, FREYA_TOK_DOT)) &&
+           peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
+        int dotted = check(parser, FREYA_TOK_DOT);
+        const FreyaToken *member;
+        advance(parser); /* :: or . */
+        member = advance(parser);
+        if (dotted) {
+            freya_parser_error_module_dot(parser, first->span, name,
+                                          member->text);
+        }
+        qualifier = qualifier == NULL
+                        ? name
+                        : freya_parser_join_qualified(parser,
+                                                      qualifier,
+                                                      name);
+        name = member->text;
     }
-    if (match(parser, FREYA_TOK_DOT)) {
-        *alias_out = first->text;
-        *name_out = freya_parser_expect(parser, FREYA_TOK_IDENT,
-                            "a macro name after '.'")
-                         ->text;
-        freya_parser_error_module_dot(parser, first->span,
-                                      *alias_out, *name_out);
-        return 1;
-    }
-    *name_out = first->text;
-    return 0;
+    *alias_out = qualifier;
+    *name_out = name;
+    return qualifier != NULL;
 }
 
 FreyaExpr *freya_parser_parse_macro_call_expr(Parser *parser) {

@@ -1,6 +1,6 @@
 // Wall-clock time, sleeping, and duration formatting.
 // The clock and sleep are native; formatting is Freya.
-// Import with: import "std/time" as time
+// Import with: import std::time from std as time
 
 private function two_digits(value: int) -> string:
 	return value < 10 ? "0{value}" : "{value}"

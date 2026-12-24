@@ -101,21 +101,26 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
         const FreyaToken *first = advance(parser);
         FreyaType *type = freya_parser_new_type(parser, FREYA_TYPE_MACRO,
                                    first->span);
-        if (match(parser, FREYA_TOK_COLONCOLON) ||
-            check(parser, FREYA_TOK_DOT)) {
-            int dotted = match(parser, FREYA_TOK_DOT);
-            type->macro_module_alias = first->text;
-            type->macro_name =
-                freya_parser_expect(parser, FREYA_TOK_IDENT,
-                       "a macro name after '::'")
-                    ->text;
+        type->macro_name = first->text;
+        while ((check(parser, FREYA_TOK_COLONCOLON) ||
+                check(parser, FREYA_TOK_DOT)) &&
+               peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
+            int dotted = check(parser, FREYA_TOK_DOT);
+            const FreyaToken *member;
+            advance(parser); /* :: or . */
+            member = advance(parser);
             if (dotted) {
                 freya_parser_error_module_dot(
-                    parser, first->span, type->macro_module_alias,
-                    type->macro_name);
+                    parser, first->span, type->macro_name,
+                    member->text);
             }
-        } else {
-            type->macro_name = first->text;
+            type->macro_module_alias =
+                type->macro_module_alias == NULL
+                    ? type->macro_name
+                    : freya_parser_join_qualified(
+                          parser, type->macro_module_alias,
+                          type->macro_name);
+            type->macro_name = member->text;
         }
         freya_parser_expect(parser, FREYA_TOK_BANG, "'!' in a macro invocation");
         type->macro_tokens = freya_parser_collect_delimited(
@@ -184,22 +189,27 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
         const FreyaToken *trait = advance(parser);
         FreyaType *type = freya_parser_new_type(parser, FREYA_TYPE_DYN, span);
         type->struct_name = trait->text;
-        if ((check(parser, FREYA_TOK_COLONCOLON) ||
-             check(parser, FREYA_TOK_DOT)) &&
-            peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
+        while ((check(parser, FREYA_TOK_COLONCOLON) ||
+                check(parser, FREYA_TOK_DOT)) &&
+               peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
             int dotted = check(parser, FREYA_TOK_DOT);
             const FreyaToken *member;
             advance(parser); /* :: or . */
             member = advance(parser);
-            type->module_alias = trait->text;
+            if (dotted &&
+                strcmp(member->text, "Function") != 0) {
+                freya_parser_error_module_dot(parser, span,
+                                              type->struct_name,
+                                              member->text);
+            }
+            type->module_alias =
+                type->module_alias == NULL
+                    ? type->struct_name
+                    : freya_parser_join_qualified(
+                          parser, type->module_alias,
+                          type->struct_name);
             type->struct_name = member->text;
             trait = member;
-            if (dotted &&
-                strcmp(type->struct_name, "Function") != 0) {
-                freya_parser_error_module_dot(parser, span,
-                                              type->module_alias,
-                                              type->struct_name);
-            }
         }
         if (strcmp(type->struct_name, "Function") == 0) {
             return error_reserved_function(parser, trait->span);
@@ -234,22 +244,40 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
     }
     if (check(parser, FREYA_TOK_COLONCOLON) ||
         check(parser, FREYA_TOK_DOT)) {
-        const FreyaToken *member;
-        int dotted = check(parser, FREYA_TOK_DOT);
-        advance(parser);
-        member = freya_parser_expect(parser, FREYA_TOK_IDENT,
-                        "a type name after the module qualifier");
-        if (member->text != NULL &&
-            strcmp(member->text, "Function") == 0) {
-            return error_reserved_function(parser, member->span);
+        /* A qualified type: alias::Type or the full path
+           std::build::Builder. The qualifier is every segment
+           before the type name. */
+        const char *qualifier = name->text;
+        const FreyaToken *member = name;
+        while (check(parser, FREYA_TOK_COLONCOLON) ||
+               check(parser, FREYA_TOK_DOT)) {
+            int dotted = check(parser, FREYA_TOK_DOT);
+            advance(parser);
+            member = freya_parser_expect(
+                parser, FREYA_TOK_IDENT,
+                "a type name after the module qualifier");
+            if (member->text == NULL) {
+                break;
+            }
+            if (dotted) {
+                freya_parser_error_module_dot(parser, name->span,
+                                              qualifier,
+                                              member->text);
+            }
+            if (strcmp(member->text, "Function") == 0 &&
+                !check(parser, FREYA_TOK_COLONCOLON) &&
+                !check(parser, FREYA_TOK_DOT)) {
+                return error_reserved_function(parser, member->span);
+            }
+            if (check(parser, FREYA_TOK_COLONCOLON) ||
+                check(parser, FREYA_TOK_DOT)) {
+                qualifier = freya_parser_join_qualified(
+                    parser, qualifier, member->text);
+            }
         }
         type = freya_parser_new_type(parser, FREYA_TYPE_STRUCT, name->span);
-        type->module_alias = name->text;
+        type->module_alias = qualifier;
         type->struct_name = member->text;
-        if (dotted) {
-            freya_parser_error_module_dot(parser, name->span,
-                                          name->text, member->text);
-        }
     } else if (!check(parser, FREYA_TOK_LT)) {
         FreyaTypeKind builtin;
         if (freya_parser_builtin_type_kind(name->text, &builtin)) {
@@ -385,9 +413,9 @@ int freya_parser_try_parse_type_args(Parser *parser, FreyaVec *out) {
     return 1;
 }
 
-/* Parses a trait reference: Name, module::Name, or
-   Name<type, ...>. Used for type parameter bounds and trait
-   impl headers. */
+/* Parses a trait reference: Name, alias::Name, the full path
+   std::iter::Iterator, or Name<type, ...>. Used for type
+   parameter bounds and trait impl headers. */
 void freya_parser_parse_trait_ref(Parser *parser, FreyaBound *bound) {
     const FreyaToken *name =
         freya_parser_expect(parser, FREYA_TOK_IDENT, "a trait name");
@@ -395,19 +423,25 @@ void freya_parser_parse_trait_ref(Parser *parser, FreyaBound *bound) {
     bound->span = name->span;
     bound->trait_name = name->text;
     freya_vec_init(&bound->type_args, sizeof(FreyaType *));
-    if ((check(parser, FREYA_TOK_COLONCOLON) ||
-         check(parser, FREYA_TOK_DOT)) &&
-        peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
+    while ((check(parser, FREYA_TOK_COLONCOLON) ||
+            check(parser, FREYA_TOK_DOT)) &&
+           peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
         const FreyaToken *member;
         int dotted = check(parser, FREYA_TOK_DOT);
         advance(parser); /* :: or . */
         member = advance(parser);
-        bound->module_alias = name->text;
-        bound->trait_name = member->text;
         if (dotted) {
             freya_parser_error_module_dot(parser, name->span,
-                                          name->text, member->text);
+                                          bound->trait_name,
+                                          member->text);
         }
+        bound->module_alias =
+            bound->module_alias == NULL
+                ? bound->trait_name
+                : freya_parser_join_qualified(
+                      parser, bound->module_alias,
+                      bound->trait_name);
+        bound->trait_name = member->text;
     }
     if (match(parser, FREYA_TOK_LT)) {
         skip_newlines(parser);

@@ -18,17 +18,14 @@
 #include "freya/core.h"
 #include "freya/loader.h"
 
-/* Regression: a relative-path string import reached a module
-   declared in the build.frey module tree without any
-   diagnostic. The migration diagnostic only fired when the
-   first component named a declared crate, so
-   import "../lib/core" as core silently bypassed the tree
-   that declares core at lib/core.frey, while
-   import "core" as core was diagnosed. A string import that
-   resolves to a declared tree node is diagnosed whatever
-   spelling reaches it, and the diagnostic names the
-   crate-qualified import to write. String imports that
-   resolve to no declared node keep their relative meaning. */
+/* Regression: a string import reached a module by relative
+   path, bypassing the module tree declared in build.frey.
+   Imports name a crate and a module in its declared tree
+   only: a string is a plain error with no suggested
+   spelling, whether it names a declared module, a private
+   module, or a file no declaration names. The declared
+   import loads; an undeclared crate is unknown even when
+   its file sits in the project. */
 
 static char work_dir[256];
 
@@ -83,8 +80,8 @@ static LoadResult load_entry(const char *relative) {
     return result;
 }
 
-static void expect_relative_diagnostic(const char *import_line,
-                                       const char *needle) {
+static void expect_string_import_rejected(
+    const char *import_line) {
     LoadResult result;
     char source[512];
     snprintf(source, sizeof source,
@@ -98,10 +95,15 @@ static void expect_relative_diagnostic(const char *import_line,
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                   result.diagnostics);
     TEST_ASSERT_NOT_NULL_MESSAGE(
-        strstr(result.diagnostics, needle), result.diagnostics);
+        strstr(result.diagnostics,
+               "a string is not an import path"),
+        result.diagnostics);
+    TEST_ASSERT_NULL_MESSAGE(
+        strstr(result.diagnostics, "write 'import"),
+        result.diagnostics);
 }
 
-void test_regression_086_relative_import_declared_module(void) {
+void test_regression_086_string_import_rejected(void) {
     long pid;
     LoadResult result;
 #if defined(_WIN32)
@@ -121,7 +123,7 @@ void test_regression_086_relative_import_declared_module(void) {
     make_dir("lib");
     make_dir("lib/core");
     write_file("build.frey",
-               "import \"std/build\" as build\n"
+               "import std::build from std as build\n"
                "public function targets(b: build::Builder) -> "
                "build::Graph:\n"
                "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
@@ -148,26 +150,37 @@ void test_regression_086_relative_import_declared_module(void) {
                "\treturn 3\n"
                "end\n");
 
-    /* The reported bypass: a parent-relative path to the
-       declared crate root. */
-    expect_relative_diagnostic(
-        "import \"../lib/core\" as core\n",
-        "write 'import core as core'");
-    /* A parent-relative path to a declared submodule names
-       the full crate-qualified import. */
-    expect_relative_diagnostic(
-        "import \"../lib/core/net\" as net\n",
-        "write 'import core::net as net'");
-    /* Dot components and a written extension reach the same
-       declared node and are diagnosed the same way. */
-    expect_relative_diagnostic(
-        "import \"./../lib/core.frey\" as core\n",
-        "write 'import core as core'");
-    /* A private module reached by relative path from outside
-       its crate names both the crate import and the
-       declaration that would export it. */
+    /* Every string spelling is the same plain error: a
+       parent-relative path to the declared crate root, to a
+       declared submodule, with dot components and a written
+       extension, to a private module, and to a file no
+       declaration names. */
+    expect_string_import_rejected(
+        "import \"../lib/core\" as core\n");
+    expect_string_import_rejected(
+        "import \"../lib/core/net\" as net\n");
+    expect_string_import_rejected(
+        "import \"./../lib/core.frey\" as core\n");
+    expect_string_import_rejected(
+        "import \"../lib/core/helper\" as helper\n");
+    expect_string_import_rejected(
+        "import \"../lib/util\" as util\n");
+
+    /* The declared import loads, root and submodule. */
     write_file("src/main.frey",
-               "import \"../lib/core/helper\" as helper\n"
+               "import core from core\n"
+               "import core::net from core\n"
+               "private function main() -> void:\n"
+               "\tprint(core::answer() + core::net::NET)\n"
+               "end\n");
+    result = load_entry("src/main.frey");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+
+    /* A private module stays private through the declared
+       import from outside its crate. */
+    write_file("src/main.frey",
+               "import core::helper from core as helper\n"
                "private function main() -> void:\n"
                "\tprint(helper::bonus())\n"
                "end\n");
@@ -175,32 +188,21 @@ void test_regression_086_relative_import_declared_module(void) {
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                   result.diagnostics);
     TEST_ASSERT_NOT_NULL_MESSAGE(
-        strstr(result.diagnostics,
-               "write 'import core::helper as helper'"),
-        result.diagnostics);
-    TEST_ASSERT_NOT_NULL_MESSAGE(
-        strstr(result.diagnostics, "b.public_module"),
+        strstr(result.diagnostics, "module 'core::helper' is "
+                                   "private"),
         result.diagnostics);
 
-    /* The crate-qualified spelling loads. */
+    /* A file no declaration names is not a crate, however
+       it is laid out in the project. */
     write_file("src/main.frey",
-               "import core as core\n"
-               "private function main() -> void:\n"
-               "\tprint(core::answer())\n"
-               "end\n");
-    result = load_entry("src/main.frey");
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
-                                  result.diagnostics);
-
-    /* A relative import resolving to no declared node keeps
-       its relative meaning: the tree governs the modules it
-       declares, not every file in the project. */
-    write_file("src/main.frey",
-               "import \"../lib/util\" as util\n"
+               "import util from util\n"
                "private function main() -> void:\n"
                "\tprint(util::util())\n"
                "end\n");
     result = load_entry("src/main.frey");
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                   result.diagnostics);
+    TEST_ASSERT_NOT_NULL_MESSAGE(
+        strstr(result.diagnostics, "unknown crate 'util'"),
+        result.diagnostics);
 }

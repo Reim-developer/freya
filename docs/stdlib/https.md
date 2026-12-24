@@ -10,7 +10,7 @@ only when the caller asks with a budget, and a proxy is used
 only when the caller names one or opts into the environment.
 
 ```text
-import "std/https" as https
+import std::https from std as https
 ```
 
 ## Functions
@@ -336,7 +336,7 @@ and the environment is not consulted.
 ## Examples
 
 ```freya run
-import "std/https" as https
+import std::https from std as https
 
 private async function fetch(url: string) -> Future<string>:
     var result: Result<string, string> =

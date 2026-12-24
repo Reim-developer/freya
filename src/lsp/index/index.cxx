@@ -26,6 +26,7 @@
 #include <windows.h>
 #endif
 
+#include "freya/build_file.h"
 #include "lsp/core/uri.hxx"
 
 namespace freya::lsp {
@@ -91,6 +92,24 @@ std::string executableDir() {
 bool exists(const std::string &path) {
     std::error_code error;
     return std::filesystem::is_regular_file(path, error);
+}
+
+std::string projectRootFor(const std::string &path) {
+    if (path.empty()) {
+        return "";
+    }
+    std::string dir = parentPath(path);
+    for (int depth = 0; depth < 64 && !dir.empty(); depth++) {
+        if (exists(joinPath(dir, "build.frey"))) {
+            return dir;
+        }
+        std::string parent = parentPath(dir);
+        if (parent == dir) {
+            break;
+        }
+        dir = parent;
+    }
+    return "";
 }
 
 } // namespace
@@ -352,15 +371,70 @@ std::shared_ptr<const ParsedAst> Index::findByPath(
     return nullptr;
 }
 
+std::vector<std::pair<std::string, std::string>>
+Index::declaredModules(const std::string &forPath) const {
+    std::string root = projectRootFor(forPath);
+    if (root.empty()) {
+        return {};
+    }
+    std::string buildFile = joinPath(root, "build.frey");
+    std::string text;
+    if (!readFile(buildFile, text, kMaxBackgroundFileBytes)) {
+        return {};
+    }
+    std::string key = buildFile + "\n" + text;
+    std::lock_guard<std::mutex> lock(declaredMutex_);
+    if (key == declaredKey_) {
+        return declaredCache_;
+    }
+    std::vector<std::pair<std::string, std::string>> result;
+    FreyaArena *arena = freya_arena_new();
+    FreyaDiagList diags;
+    freya_diag_init(&diags);
+    FreyaDeclaredGraph graph;
+    int status = freya_analyze_build_file(
+        arena, buildFile.c_str(), &graph, &diags);
+    if (status == 0) {
+        for (std::size_t i = 0; i < graph.modules.count; i++) {
+            /* "public\t<path>\t<file>" or "mod\t<path>\t<file>". */
+            std::string entry = graph.modules.items[i];
+            std::size_t first = entry.find('\t');
+            std::size_t second =
+                first == std::string::npos
+                    ? std::string::npos
+                    : entry.find('\t', first + 1);
+            if (second == std::string::npos) {
+                continue;
+            }
+            std::string path =
+                entry.substr(first + 1, second - first - 1);
+            std::string file = entry.substr(second + 1);
+            result.emplace_back(
+                path, normalizePath(joinPath(root, file)));
+        }
+    }
+    freya_declared_graph_free(&graph);
+    freya_arena_free(arena);
+    declaredKey_ = key;
+    declaredCache_ = result;
+    return result;
+}
+
 std::string Index::resolveImport(const std::string &fromPath,
                                  const std::string &importPath)
     const {
-    std::string name = importPath;
-    if (name.ends_with(".frey")) {
-        name = name.substr(0, name.size() - 5);
-    }
-    if (name.starts_with("std/")) {
-        std::string leaf = name.substr(4);
+    if (importPath.starts_with("std::")) {
+        std::string leaf = importPath.substr(5);
+        std::size_t at = 0;
+        while ((at = leaf.find("::", at)) != std::string::npos) {
+            leaf.replace(at, 2, "/");
+            at++;
+        }
+        if (leaf.empty() || leaf.starts_with("/") ||
+            leaf.ends_with("/") ||
+            leaf.find("..") != std::string::npos) {
+            return "";
+        }
         std::vector<std::string> roots = stdRoots_;
         if (const char *env = std::getenv("FREYA_STD");
             env != nullptr && *env != '\0') {
@@ -374,7 +448,7 @@ std::string Index::resolveImport(const std::string &fromPath,
                the MSI layout (exe in the install folder,
                share/freya/std beside it), the archive layout
                (bin/ below share/), and a source checkout.
-               Mirrors freya_loader_resolve_std_path. */
+               Mirrors the loader std search. */
             std::string ancestor = exeDir;
             for (int level = 0; level < 4 && !ancestor.empty();
                  level++) {
@@ -418,25 +492,25 @@ std::string Index::resolveImport(const std::string &fromPath,
         }
         return "";
     }
-    if (fromPath.empty()) {
+    if (importPath.empty() || importPath == "std") {
         return "";
     }
-    std::string dir = parentPath(fromPath);
-    for (int depth = 0; depth < 32; depth++) {
-        std::string base = depth == 0 ? dir : joinPath(dir, "vendor");
-        std::string file = joinPath(base, name + ".frey");
-        if (exists(file)) {
-            return file;
+    for (const auto &declared : declaredModules(fromPath)) {
+        if (declared.first == importPath) {
+            return declared.second;
         }
-        std::string module = joinPath(base, name + "/mod.frey");
-        if (exists(module)) {
-            return module;
+    }
+    return "";
+}
+
+std::string Index::importPathForFile(
+    const std::string &fromPath,
+    const std::string &filePath) const {
+    std::string target = normalizePath(filePath);
+    for (const auto &declared : declaredModules(fromPath)) {
+        if (declared.second == target) {
+            return declared.first;
         }
-        std::string parent = parentPath(dir);
-        if (parent == dir) {
-            break;
-        }
-        dir = parent;
     }
     return "";
 }

@@ -3,7 +3,7 @@
 Wall-clock time, sleeping, and duration formatting.
 
 ```text
-import "std/time" as time
+import std::time from std as time
 ```
 
 | Function | Semantics |
@@ -14,7 +14,7 @@ import "std/time" as time
 | `elapsed_ms(since: float) -> int` | Milliseconds elapsed since a `now()` reading. |
 
 ```freya run
-import "std/time" as time
+import std::time from std as time
 
 private function main() -> void:
     print(time::format_duration_ms(3723000))

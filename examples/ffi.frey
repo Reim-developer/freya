@@ -2,7 +2,7 @@
 // only inside an unsafe expression.
 // Run with: freya run examples/ffi.frey
 
-import "std/ffi" as ffi
+import std::ffi from std as ffi
 
 private unsafe extern function labs(x: int) -> int from "c" symbol "labs"
 private unsafe extern function c_strlen(s: string) -> u64 from "c" symbol "strlen"
