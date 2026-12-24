@@ -529,11 +529,26 @@ static int fs_mkdir_all_path(const char *path) {
 }
 
 static int fs_modified_ms_path(const char *path, int64_t *out) {
+#if defined(_WIN32)
+    /* The MSVC CRT stat reports st_mtime in local time, so a
+       runner east of UTC reads every stamp hours behind the
+       FILETIME set_modified_ms wrote. Read the FILETIME
+       itself, which is UTC, and convert its epoch. */
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    ULARGE_INTEGER ticks;
+    if (!GetFileAttributesExA(path, GetFileExInfoStandard,
+                              &data)) {
+        return 0;
+    }
+    ticks.LowPart = data.ftLastWriteTime.dwLowDateTime;
+    ticks.HighPart = data.ftLastWriteTime.dwHighDateTime;
+    *out = (int64_t)(ticks.QuadPart / 10000ULL) -
+           11644473600000LL;
+    return 1;
+#else
     struct stat info;
     if (stat(path, &info) != 0) return 0;
-#if defined(_WIN32)
-    *out = (int64_t)info.st_mtime * 1000;
-#elif defined(__APPLE__)
+#if defined(__APPLE__)
     *out = (int64_t)info.st_mtimespec.tv_sec * 1000 +
            info.st_mtimespec.tv_nsec / 1000000;
 #else
@@ -541,6 +556,7 @@ static int fs_modified_ms_path(const char *path, int64_t *out) {
            info.st_mtim.tv_nsec / 1000000;
 #endif
     return 1;
+#endif
 }
 
 static int fs_set_modified_ms_path(const char *path, int64_t ms) {
