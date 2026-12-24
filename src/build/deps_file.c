@@ -350,13 +350,22 @@ int freya_analyze_deps_file(FreyaArena *arena, const char *path,
                                 "list");
             ok = 0;
         } else {
+            /* Dependency name counts replace the scan of
+               every earlier dependency per dependency,
+               quadratic in a generated manifest. A
+               dependency is recorded when it is added, so
+               one rejected for its kind still counts
+               against later duplicates, as the scan saw
+               it. */
+            FreyaNameIndex dep_seen;
+            freya_name_index_init(
+                &dep_seen, dependencies->array->length);
             for (i = 0; i < dependencies->array->length;
                  i++) {
                 const FreyaValue *item =
                     &dependencies->array->items[i];
                 FreyaDependency *dep;
                 const char *kind;
-                size_t j;
                 if (item->kind != FREYA_TYPE_STRUCT ||
                     !freya_declared_name_has_suffix(
                         item->struct_decl->name,
@@ -371,6 +380,14 @@ int freya_analyze_deps_file(FreyaArena *arena, const char *path,
                 }
                 dep = manifest_add_dependency(manifest_out);
                 dep->name = copy_field(item, "name");
+                if (dep->name != NULL) {
+                    size_t count = 0;
+                    (void)freya_name_index_get(&dep_seen,
+                                               dep->name,
+                                               &count);
+                    freya_name_index_put(&dep_seen, dep->name,
+                                         count + 1, NULL, NULL);
+                }
                 dep->constraint =
                     copy_field(item, "constraint");
                 dep->path = copy_field(item, "path");
@@ -404,17 +421,18 @@ int freya_analyze_deps_file(FreyaArena *arena, const char *path,
                                          dep, kind)) {
                     ok = 0;
                 }
-                for (j = 0;
-                     j + 1 < manifest_out->dependency_count;
-                     j++) {
-                    const FreyaDependency *other =
-                        &manifest_out->dependencies[j];
-                    if (dep->name != NULL &&
-                        other->name != NULL &&
-                        strcmp(dep->name, other->name) ==
-                            0) {
+                {
+                    size_t count = 0;
+                    if (dep->name != NULL) {
+                        (void)freya_name_index_get(
+                            &dep_seen, dep->name, &count);
+                        count--; /* this dependency itself */
+                    }
+                    while (count > 0) {
+                        count--;
                         freya_declared_diag(
-                            arena, diags, path, FREYA_DIAG_BUILD_PACKAGE,
+                            arena, diags, path,
+                            FREYA_DIAG_BUILD_PACKAGE,
                             "duplicate dependency '%s'",
                             dep->name);
                         ok = 0;
@@ -431,6 +449,7 @@ int freya_analyze_deps_file(FreyaArena *arena, const char *path,
                     ok = 0;
                 }
             }
+            freya_name_index_free(&dep_seen);
         }
     }
     freya_value_release(result);
