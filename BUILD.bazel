@@ -1626,6 +1626,18 @@ py_test(
     main = "tests/windows_installer.py",
 )
 
+# Behavior checks for the coverage gate: a zero-byte or
+# record-free tracefile fails, negative gcov hit counts
+# clamp to uncovered and are reported, path spellings of
+# one file merge, and the ratchet floor binds.
+py_test(
+    name = "coverage_gate",
+    srcs = ["tests/coverage_gate.py"],
+    args = ["."],
+    data = ["tools/coverage_gate.py"],
+    main = "tests/coverage_gate.py",
+)
+
 # Static checks for the mascot icon assets and every
 # surface referencing them: derived PNG/ICO/ICNS sizes,
 # installer bitmaps and presentation, extension and file
