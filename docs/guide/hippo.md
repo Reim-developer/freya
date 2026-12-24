@@ -28,20 +28,24 @@ public function manifest(d: deps::Deps) -> deps::Manifest:
 end
 ```
 
-`freya pkg install` clones the repository into
-`.freya-git/hippo`, checks out the revision, vendors only
-`libs/hippo` into `vendor/hippo`, and records the pin in
-`freya.lock`:
+`freya pkg install` clones the repository into a staging
+directory inside the FreyaPackages store, checks out the
+revision, installs only `libs/hippo` read-only at
+`FreyaPackages/hippo@0.1.0/`, and records the pin and the
+package tree hash in `freya.lock`:
 
 ```text
-hippo	0.1.0	git:https://github.com/Reim-developer/freya.git@291879e92fdffbcf92b928ac5128e6ebd0a5deb1#subdir=libs/hippo
+hippo	0.1.0	git:https://github.com/Reim-developer/freya.git@291879e92fdffbcf92b928ac5128e6ebd0a5deb1#subdir=libs/hippo	sha256:<hex>
 ```
 
 The same declaration from the command line is
 `freya pkg add hippo --git https://github.com/Reim-developer/freya.git --rev 291879e92fdffbcf92b928ac5128e6ebd0a5deb1 --subdir libs/hippo`.
-Declare the crate over the vendored package in
-`build.frey` (`b.crate("hippo", root: "vendor/hippo/mod.frey")`)
-and import it by crate name, `import hippo from hippo`.
+No crate declaration in `build.frey` is needed: the
+`deps.frey` declaration and the lock pin are the whole
+declaration, and the application imports it by crate
+name, `import hippo from hippo`. See
+[Packages](packages.md#the-freyapackages-store) for the
+store location and the `FREYA_PACKAGES` override.
 Build and run the application with the native backend,
 which executes the graph and places the binary at
 `build/<target>`:

@@ -78,10 +78,15 @@ end
   `std` is the builtin crate and resolves against the
   standard library locations instead; see
   [Standard library overview](../stdlib/index.md#resolution).
-  Nothing resolves beside the importing file, in a `vendor/`
-  directory, or by directory guessing: `mod.frey` is a
-  module only when a declaration names it as a crate root
-  file. The declared file merges with its typed companion
+  A crate the local tree does not declare resolves only as
+  a dependency the importing package's `deps.frey`
+  declares and the consumer `freya.lock` pins, from the
+  FreyaPackages store or an in-place consumer path
+  directory; the store is never scanned by name. Nothing
+  resolves beside the importing file or by directory
+  guessing: `mod.frey` is a module only when a declaration
+  names it as a crate root file, or as the root of a
+  dependency package with no `build.frey`. The declared file merges with its typed companion
   `<name>.typed.frey` when both exist (the companion declares
   the native surface of the same module; a name defined in
   both files is an error). An unknown crate, a module no
@@ -144,7 +149,6 @@ b.crate("core", root: "lib/core.frey")
 b.public_module("core::net", file: "lib/core/net.frey")
 b.public_module("core::net::http", file: "lib/core/net/http.frey")
 b.module("core::helper", file: "lib/core/helper.frey")
-b.crate("greeter", root: "vendor/greeter/src/greeter.frey")
 ```
 
 Every node names its file directly. There is no `lib.frey`
@@ -164,16 +168,21 @@ its crate. `b.module` declares a private module, importable
 only from modules inside the same crate; importing it from
 outside is an error naming the declaration to change.
 Resolution uses the nearest `build.frey` at or above the
-importing file, so a vendored crate carrying its own
+importing file, so an installed package carrying its own
 `build.frey` resolves its imports against its own tree.
 `std` is the one builtin crate and may not be redeclared:
 `import std::strings from std` resolves against the
 standard library locations, and `import std from std` is an
 error, because `std` is a crate of modules, not a module.
-A vendored package is declared the same way, with its root
-over the vendored file: `b.crate("greeter", root:
-"vendor/greeter/mod.frey")` makes `import greeter from
-greeter` reach exactly that file.
+A dependency package needs no crate declaration in the
+consumer `build.frey`: `deps.frey` declaring it and
+`freya.lock` pinning its version make `import greeter
+from greeter` reach the package in the FreyaPackages
+store (or in place, for a consumer path dependency),
+through its own declared tree when it has a `build.frey`
+and as the single root module `mod.frey` when it does
+not. An import no `deps.frey` declares is an unknown
+crate even when the store holds that package.
 
 An unknown crate is an error listing the declared crates
 and the declaration to add. A submodule no declaration
