@@ -503,7 +503,11 @@ def remote_worker_checks(freya, work, env):
         target=drain_worker, daemon=True)
     worker_thread.start()
     worker_address = None
-    deadline = time.time() + 30
+    # Same cold-start liveness bound as the daemon
+    # streaming check: a sanitizer debug binary reaching
+    # its first observable output is not a latency
+    # assertion.
+    deadline = time.time() + COLD_START_DEADLINE_SECONDS
     while time.time() < deadline and worker_address is None:
         for line in worker_lines:
             match = re_module.search(
@@ -562,7 +566,8 @@ def remote_worker_checks(freya, work, env):
                               env=worker_env)
             generated = (worker_project / "generated"
                          / "out.txt")
-            deadline = time.time() + 10
+            deadline = time.time() + \
+                COLD_START_DEADLINE_SECONDS
             while (time.time() < deadline and not any(
                     "executed custom:gen" in line
                     for line in worker_lines)):
