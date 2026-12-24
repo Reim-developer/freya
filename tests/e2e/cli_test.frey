@@ -9,8 +9,9 @@ private function main() -> int:
 	mutable var h: harness::Harness = harness::harness_new()
 	h = stdlib_io(h)
 	h = native_testing(h)
+	h = declared_test_targets(h)
 	h = cli_contract(h)
-	return h.finish("cli", 27)
+	return h.finish("cli", 35)
 end
 
 private function stdlib_io(mutable var h: harness::Harness) -> harness::Harness:
@@ -94,16 +95,22 @@ private function stdlib_io(mutable var h: harness::Harness) -> harness::Harness:
 	// executable, not the cwd.
 	var foreign: string = h.temp_dir("foreign")
 	var suite: string = path::join(path::dirname(h.subject), "tests/freya")
-	// Explicit files, not directory discovery: under Bazel
-	// the runfiles entries are symlinks discovery does not
-	// follow, and the point here is std resolution from a
-	// foreign cwd, not discovery (covered below).
-	var std_tests: process::Output =
-		h.run_full(["test", path::join(suite, "std_test.frey"),
-		path::join(suite, "env_process_test.frey"), path::join(suite, "fs_test.frey")],
+	// Explicit files, not directory discovery: the point
+	// here is std resolution from a foreign cwd, not
+	// discovery (covered below, and by the std_native gate
+	// running the whole directory).
+	var std_tests: process::Output = h.run_full(
+		["test",
+		path::join(suite, "async_test.frey"), path::join(suite, "collections_test.frey"), path::join(suite, "crypto_test.frey"),
+		path::join(suite, "env_process_test.frey"), path::join(suite, "ffi_test.frey"), path::join(suite, "fs_test.frey"),
+		path::join(suite, "https_test.frey"), path::join(suite, "iter_test.frey"), path::join(suite, "json_test.frey"),
+		path::join(suite, "math_test.frey"), path::join(suite, "option_test.frey"), path::join(suite, "path_test.frey"),
+		path::join(suite, "random_test.frey"), path::join(suite, "reflect_test.frey"), path::join(suite, "result_test.frey"),
+		path::join(suite, "strings_test.frey"), path::join(suite, "tcp_test.frey"), path::join(suite, "time_test.frey"),
+		path::join(suite, "tls_test.frey")],
 		["FREYA_TEST_BINARY={h.binary}"], "", false, foreign, 120000)
 	h.check("std tests from foreign cwd", std_tests.status == 0 and std_tests.stdout
-		.ends_with("116 passed, 0 failed, 0 skipped\n") and not std_tests.stdout.contains("FAILED"),
+		.ends_with("113 passed, 0 failed, 0 skipped\n") and not std_tests.stdout.contains("FAILED"),
 		"rc={std_tests.status} out={std_tests.stdout} err={std_tests.stderr}")
 	// A string is not an import path, and the diagnostic
 	// offers no migration spelling.
@@ -210,6 +217,72 @@ private function native_testing(mutable var h: harness::Harness) -> harness::Har
 		"run")
 	h.check("broken test does not affect run", broken.status == 0 and broken.stdout == "main\n",
 		"rc={broken.status} out={broken.stdout} err={broken.stderr}")
+	return h
+end
+
+// Declared test targets: in a project, freya test with no
+// path runs exactly the build.frey freya_test entries.
+private function declared_test_targets(mutable var h: harness::Harness) -> harness::Harness:
+	var root: string = h.temp_dir("declared-tests")
+	h.write(path::join(root, "src/main.frey"), "private function main() -> void:\n\tprint(1)\nend\n")
+	h.write(path::join(root, "tests/math_test.frey"), "test \"adds\":\n\tassert_eq(1 + 1, 2)\nend\n")
+	h.write(path::join(root, "build.frey"),
+		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvar app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\")\n\tvar tests: build::Target = b.freya_test(\"app-tests\", entry: \"tests/math_test.frey\")\n\treturn b.graph([app, tests])\nend\n")
+	var declared: process::Output = h.run_full(["test"], [], "", false, root, 30000)
+	h.check("freya test declared project targets", declared.status == 0 and declared.stdout
+		.contains("tests/math_test.frey::adds ... ok") and declared.stdout
+		.ends_with("1 passed, 0 failed, 0 skipped\n"),
+		"rc={declared.status} out={declared.stdout} err={declared.stderr}")
+	var filtered: process::Output = h.run_full(["test", "--filter", "adds"], [], "", false, root, 30000)
+	h.check("freya test declared project filter", filtered.status == 0 and filtered.stdout
+		.contains("1 passed, 0 failed, 0 skipped"),
+		"rc={filtered.status} out={filtered.stdout} err={filtered.stderr}")
+	// An undeclared test file is a diagnostic, never a
+	// silent skip, and nothing runs.
+	h.write(path::join(root, "tests/extra_test.frey"), "test \"extra\":\n\tassert_true(true)\nend\n")
+	var undeclared: process::Output = h.run_full(["test"], [], "", false, root, 30000)
+	h.check("freya test undeclared file diagnosed", undeclared.status == 1 and undeclared.stderr
+		.contains("tests/extra_test.frey' is not declared") and not undeclared.stdout
+		.contains("adds"),
+		"rc={undeclared.status} out={undeclared.stdout} err={undeclared.stderr}")
+	var removed_extra: Result<int, string> = fs::remove(path::join(root, "tests/extra_test.frey"))
+	// A declared entry that does not exist is a diagnostic
+	// naming the target and counts as a file error.
+	var removed_math: Result<int, string> = fs::remove(path::join(root, "tests/math_test.frey"))
+	var missing: process::Output = h.run_full(["test"], [], "", false, root, 30000)
+	h.check("freya test missing declared entry diagnosed", removed_extra.is_ok() and removed_math
+		.is_ok() and missing.status == 1 and missing.stderr.contains(
+		"test target 'app-tests' entry 'tests/math_test.frey' does not exist") and missing.stdout
+		.contains("1 file error(s)"),
+		"rc={missing.status} out={missing.stdout} err={missing.stderr}")
+	// Explicit paths still discover, project or not.
+	h.write(path::join(root, "tests/math_test.frey"), "test \"adds\":\n\tassert_eq(1 + 1, 2)\nend\n")
+	var explicit: process::Output = h.run_full(["test", "tests"], [], "", false, root, 30000)
+	h.check("freya test explicit directory in project", explicit.status == 0 and explicit.stdout
+		.contains("1 passed, 0 failed, 0 skipped"),
+		"rc={explicit.status} out={explicit.stdout} err={explicit.stderr}")
+	// Selecting a test target to build names the remedy.
+	var build_test: process::Output = h.run_full(["build", "app-tests"], [], "", false, root, 30000)
+	h.check("freya build test target diagnosed", build_test.status == 2 and build_test.stderr
+		.contains("'app-tests' is a test target") and build_test.stderr.contains("freya test"),
+		"rc={build_test.status} err={build_test.stderr}")
+	// A binary depending on a test target is an analysis
+	// error: a test target builds no artifact.
+	h.write(path::join(root, "build.frey"),
+		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvar tests: build::Target = b.freya_test(\"app-tests\", entry: \"tests/math_test.frey\")\n\tvar app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\", deps: [\":app-tests\"])\n\treturn b.graph([app, tests])\nend\n")
+	var dependent: process::Output = h.run_full(["test"], [], "", false, root, 30000)
+	h.check("binary depending on test target diagnosed", dependent.status == 1 and dependent.stderr
+		.contains("depends on test target 'app-tests'"),
+		"rc={dependent.status} out={dependent.stdout} err={dependent.stderr}")
+	// A project declaring no test target says so instead of
+	// discovering whatever the filesystem holds.
+	h.write(path::join(root, "build.frey"),
+		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvar app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\")\n\treturn b.graph([app])\nend\n")
+	var removed_again: Result<int, string> = fs::remove(path::join(root, "tests/math_test.frey"))
+	var none_declared: process::Output = h.run_full(["test"], [], "", false, root, 30000)
+	h.check("freya test project without test targets", removed_again.is_ok() and none_declared
+		.status == 1 and none_declared.stderr.contains("declares no test targets"),
+		"rc={none_declared.status} out={none_declared.stdout} err={none_declared.stderr}")
 	return h
 end
 

@@ -17,7 +17,7 @@ private function main() -> int:
 	h = native_project(h, work)
 	h = scaffold_and_deps(h, work)
 	h = git_subdir_checks(h, work)
-	return h.finish("build_system", h.is_windows() ? 53 : 54)
+	return h.finish("build_system", h.is_windows() ? 54 : 55)
 end
 
 // Sandboxed analysis, explicit backend selection, and the
@@ -127,7 +127,9 @@ private function scaffold_and_deps(mutable var h: harness::Harness, work: string
 		.exists(path::join(scaffold, "deps.frey")) and h.read(path::join(scaffold, "deps.frey"))
 		.contains("d.package(\"app\"") and not h.exists(path::join(scaffold, "freya.toml")) and h
 		.exists(path::join(scaffold, "build.frey")) and h
-		.exists(path::join(scaffold, "src/main.frey")) and not h
+		.exists(path::join(scaffold, "src/main.frey")) and h
+		.exists(path::join(scaffold, "tests/app_test.frey")) and h
+		.read(path::join(scaffold, "build.frey")).contains("freya_test") and not h
 		.read(path::join(scaffold, ".gitignore")).contains(".freya-git/") and h
 		.read(path::join(scaffold, ".gitignore")).contains("build/") and not h
 		.read(path::join(scaffold, ".gitignore")).contains("vendor/"),
@@ -141,6 +143,11 @@ private function scaffold_and_deps(mutable var h: harness::Harness, work: string
 		"rc={scaffold_build.status} err={scaffold_build.stderr}")
 	h.check("freya new bare project runs", harness::artifact_output(h, scaffold, "app") == "hello, freya\n",
 		"scaffold artifact output is not the greeting")
+	var scaffold_tests: process::Output = h.run_long(["test"], scaffold)
+	h.check("freya new bare project tests run", scaffold_tests.status == 0 and scaffold_tests.stdout
+		.contains("tests/app_test.frey::arithmetic ... ok") and scaffold_tests.stdout
+		.contains("1 passed, 0 failed, 0 skipped"),
+		"rc={scaffold_tests.status} out={scaffold_tests.stdout} err={scaffold_tests.stderr}")
 	var legacy: string = path::join(work, "legacy")
 	h.write(path::join(legacy, "freya.toml"),
 		"[package]\nname = \"legacy\"\nversion = \"0.1.0\"\n\n[dependencies]\n")
@@ -196,6 +203,7 @@ private function scaffold_and_deps(mutable var h: harness::Harness, work: string
 		.exists(path::join(work, "fresh/deps.frey")) and h
 		.exists(path::join(work, "fresh/build.frey")) and h
 		.exists(path::join(work, "fresh/src/main.frey")) and h
+		.exists(path::join(work, "fresh/tests/fresh_test.frey")) and h
 		.exists(path::join(work, "fresh/.gitignore")),
 		"rc={fresh_created.status} err={fresh_created.stderr}")
 	var fresh_again: process::Output = h.run_long(["new", "fresh"], work)

@@ -274,8 +274,12 @@ Discovers and runs native `test "...":` blocks. A directory
 argument is searched recursively for files whose name ends in
 `_test.frey`; hidden directories are skipped and symlinked
 directories are not followed. An explicit `.frey` file argument is
-tested whatever its name. With no path arguments the current
-directory is searched. `--` ends option parsing, so later arguments
+tested whatever its name. With no path arguments in a project
+(a `build.frey` in the working directory) the declared
+`b.freya_test` targets run, and a `*_test.frey` file in the
+project that no target declares is a diagnostic; with no path
+arguments and no `build.frey` the current directory is searched.
+`--` ends option parsing, so later arguments
 are paths even when they start with `-`.
 
 | Flag | Meaning |

@@ -232,6 +232,23 @@
   `.frey` file icon, and the documentation favicon.
   `assets/derive.py` regenerates every size from the
   supplied source artwork.
+- Declared test targets: `b.freya_test(name, entry: ...)` in
+  `build.frey` declares a native test module, and `freya test`
+  with no path in a project runs exactly the declared entries
+  with the same per-test reporting and `--filter` as
+  discovery. A `*_test.frey` file in the project that no
+  target declares, a declared entry that does not exist, and
+  a project declaring no test target are diagnostics, never
+  silent skips. `freya build` checks test entries with their
+  test blocks and builds no artifact for them; selecting one
+  to build, or depending on one from a binary or library, is
+  diagnosed. `freya new` scaffolds `tests/<name>_test.frey`
+  with its declaration. The standard library suite is split
+  from one `std_test.frey` into one `<module>_test.frey` file
+  per std module under `tests/freya/`, declared in its
+  `build.frey`, with 113 tests and 280 assertions;
+  the CI gate pins the total.
+
 - Standard library discovery now matches every shipped
   layout: the executable directory and its ancestors are
   each probed for `std/` and `share/freya/std/`, so the

@@ -1,0 +1,56 @@
+// std/path tests. Run with:
+//   freya test tests/freya/path_test.frey
+// or the whole suite: freya test tests/freya
+import std::path from std as path
+
+test "basename":
+	assert_eq(path::basename("a/b/c.txt"), "c.txt")
+end
+
+test "basename trailing":
+	assert_eq(path::basename("a/b/"), "b")
+end
+
+test "dirname":
+	assert_eq(path::dirname("a/b/c.txt"), "a/b")
+end
+
+test "dirname bare":
+	assert_eq(path::dirname("c.txt"), ".")
+end
+
+test "extension":
+	assert_eq(path::extension("a/b.tar.gz"), "gz")
+end
+
+test "extension dotfile":
+	assert_eq(path::extension(".gitignore"), "")
+end
+
+test "stem":
+	assert_eq(path::stem("a/b.txt"), "b")
+end
+
+test "is_absolute":
+	assert_true(path::is_absolute("/x") and path::is_absolute("C:/x") and not path::is_absolute("a/b"))
+end
+
+test "join":
+	assert_eq(path::join("a/b", "c.txt"), "a/b/c.txt")
+end
+
+test "join absolute":
+	assert_eq(path::join("a/b", "/c.txt"), "/c.txt")
+end
+
+test "normalize":
+	assert_eq(path::normalize("a/./b/../c//d"), "a/c/d")
+end
+
+test "normalize escape":
+	assert_eq(path::normalize("../a"), "../a")
+end
+
+test "normalize root":
+	assert_eq(path::normalize("/../a"), "/a")
+end

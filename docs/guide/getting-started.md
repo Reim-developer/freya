@@ -128,10 +128,11 @@ standard files: `deps.frey` (package name, version, and
 dependencies, declared through `std/deps`) and
 `build.frey` (the declared targets).
 `freya new <name>` creates both plus `src/main.frey`
-in a new directory (bare `freya new` does the same in
+and a declared `tests/<name>_test.frey` test module in a
+new directory (bare `freya new` does the same in
 the current directory), and
 `freya build` in that directory builds every declared
-target. See [Build system](build-system.md) and
+target while `freya test` runs the declared test target. See [Build system](build-system.md) and
 [Packages](packages.md).
 
 The everyday project workflow needs no CMake or other

@@ -13,7 +13,11 @@ typedef struct {
 /* Runs the freya test command. Paths name .frey files (tested
    whatever their name) or directories (searched recursively for
    *_test.frey files, hidden directories skipped); with no paths
-   the current directory is searched. Files run in sorted path
+   in a project (build.frey in the working directory) the
+   declared freya_test targets run, and an undeclared
+   *_test.frey file in the project is a diagnostic; with no
+   paths and no build.frey the current directory is searched.
+   Files run in sorted path
    order, tests in declaration order, each test isolated in a
    fresh VM with its stdout captured and shown only on failure.
    Returns 0 when every selected test passes, 1 on any failure,

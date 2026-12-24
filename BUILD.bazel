@@ -848,7 +848,9 @@ cc_library(
     deps = [":freya_vm"],
 )
 
-# Private: the native test runner behind `freya test`.
+# Private: the native test runner behind `freya test`. It
+# reads build.frey through the declared graph when run with
+# no path in a project, so it depends on freya_build_file.
 cc_library(
     name = "freya_testing",
     srcs = ["src/testing/runner.c"],
@@ -858,6 +860,7 @@ cc_library(
     includes = ["include"],
     linkstatic = True,
     deps = [
+        ":freya_build_file",
         ":freya_checker",
         ":freya_compiler",
         ":freya_jit",
@@ -1847,9 +1850,13 @@ py_test(
     size = "large",
 )
 
-# The standard library's native test program, run from a foreign
-# working directory so std imports must resolve through the
-# binary's runfiles, never the cwd.
+# The standard library's native test suite: one
+# <module>_test.frey file per std module under tests/freya,
+# declared as freya_test targets in its build.frey, run from
+# a foreign working directory so std imports must resolve
+# through the binary's runfiles, never the cwd. The pinned
+# summary count in tests/e2e/std_native_test.frey is
+# the gate against a test dropped while moving files.
 py_test(
     name = "std_native",
     srcs = ["tests/e2e/launcher.py"],
@@ -1857,18 +1864,17 @@ py_test(
         "std_native",
         "$(rootpath :freya)",
         ".",
-        "tests/freya/std_test.frey",
-        "tests/freya/env_process_test.frey",
-        "tests/freya/fs_test.frey",
+        "tests/freya",
     ],
     data = [
         ":freya",
         ":hippo_files",
         "tests/e2e/freya.lock",
-        "tests/freya/env_process_test.frey",
-        "tests/freya/fs_test.frey",
-        "tests/freya/std_test.frey",
-    ] + glob(["tests/e2e/*.frey"]),
+        "tests/freya/build.frey",
+    ] + glob([
+        "tests/e2e/*.frey",
+        "tests/freya/*_test.frey",
+    ]),
     env_inherit = [
         "CC",
         "CXX",

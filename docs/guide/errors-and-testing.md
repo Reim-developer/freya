@@ -115,7 +115,8 @@ end
 ```
 
 ```sh
-freya test                  # discover *_test.frey under this directory
+freya test                  # declared freya_test targets in a
+                            # project, else discover *_test.frey
 freya test math_test.frey   # one explicit file, any name
 freya test --filter clamp   # substring of path::name
 freya test --list           # list selected tests, run nothing

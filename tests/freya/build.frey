@@ -1,0 +1,35 @@
+// The standard library test suite, declared: one freya_test
+// target per std module, each entry the module's native test
+// file beside this build file. Run the suite with:
+//   freya test tests/freya        (discovery)
+//   freya test                    (from this directory, declared)
+// One module: freya test tests/freya/math_test.frey, or filter
+// the suite: freya test --filter math_test tests/freya.
+import std::build from std as build
+
+public function targets(b: build::Builder) -> build::Graph:
+	var async_tests: build::Target = b.freya_test("std-async", entry: "async_test.frey")
+	var collections_tests: build::Target =
+		b.freya_test("std-collections", entry: "collections_test.frey")
+	var crypto_tests: build::Target = b.freya_test("std-crypto", entry: "crypto_test.frey")
+	var env_process_tests: build::Target =
+		b.freya_test("std-env-process", entry: "env_process_test.frey")
+	var ffi_tests: build::Target = b.freya_test("std-ffi", entry: "ffi_test.frey")
+	var fs_tests: build::Target = b.freya_test("std-fs", entry: "fs_test.frey")
+	var https_tests: build::Target = b.freya_test("std-https", entry: "https_test.frey")
+	var iter_tests: build::Target = b.freya_test("std-iter", entry: "iter_test.frey")
+	var json_tests: build::Target = b.freya_test("std-json", entry: "json_test.frey")
+	var math_tests: build::Target = b.freya_test("std-math", entry: "math_test.frey")
+	var option_tests: build::Target = b.freya_test("std-option", entry: "option_test.frey")
+	var path_tests: build::Target = b.freya_test("std-path", entry: "path_test.frey")
+	var random_tests: build::Target = b.freya_test("std-random", entry: "random_test.frey")
+	var reflect_tests: build::Target = b.freya_test("std-reflect", entry: "reflect_test.frey")
+	var result_tests: build::Target = b.freya_test("std-result", entry: "result_test.frey")
+	var strings_tests: build::Target = b.freya_test("std-strings", entry: "strings_test.frey")
+	var tcp_tests: build::Target = b.freya_test("std-tcp", entry: "tcp_test.frey")
+	var time_tests: build::Target = b.freya_test("std-time", entry: "time_test.frey")
+	var tls_tests: build::Target = b.freya_test("std-tls", entry: "tls_test.frey")
+	return b.graph([async_tests, collections_tests, crypto_tests, env_process_tests, ffi_tests,
+		fs_tests, https_tests, iter_tests, json_tests, math_tests, option_tests, path_tests,
+		random_tests, reflect_tests, result_tests, strings_tests, tcp_tests, time_tests, tls_tests])
+end

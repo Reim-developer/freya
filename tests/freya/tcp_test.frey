@@ -1,0 +1,88 @@
+// std/tcp tests. Run with:
+//   freya test tests/freya/tcp_test.frey
+// or the whole suite: freya test tests/freya
+import std::tcp from std as tcp
+
+private function bind_ephemeral() -> (tcp::TcpListener, int):
+	// Port 0 plus local_port: a guessed fixed port in
+	// the ephemeral range can already be another
+	// process's assigned port.
+	var listener: tcp::TcpListener =
+		tcp::TcpListener::bind(0).expect("bind tcp port 0")
+	var port: int = listener.local_port().expect("tcp local port")
+	assert_true(port > 0)
+	return (listener, port)
+end
+
+test "tcp loopback":
+	var bound: (tcp::TcpListener, int) = bind_ephemeral()
+	var listener: tcp::TcpListener = bound.0
+	var handle: JoinHandle<string> = thread_spawn(anonymous function [capture listener] () -> string:
+		match listener.accept():
+			Ok(stream):
+				var text: string = stream.read(64).unwrap_or("?")
+				stream.write(text + "!")
+				stream.close()
+				return text
+			end
+			Err(message):
+				return message
+			end
+		end
+	end)
+	var stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", bound.1).expect("connect")
+	assert_true(stream.write("ping").is_ok())
+	assert_eq(stream.read(64).unwrap_or("?"), "ping!")
+	stream.close()
+	stream.close()
+	listener.close()
+	match handle.join():
+		Ok(text):
+			assert_eq(text, "ping")
+		end
+		Err(message):
+			assert_eq(message, "")
+		end
+	end
+end
+
+test "tcp byte loopback":
+	// Binary payloads move as byte values, including the
+	// bytes UTF-8 text cannot spell; an out-of-range value
+	// is Err and sends nothing, so the stream stays in sync
+	// for the next write.
+	var bound: (tcp::TcpListener, int) = bind_ephemeral()
+	var listener: tcp::TcpListener = bound.0
+	var handle: JoinHandle<int[]> = thread_spawn(anonymous function [capture listener] () -> int[]:
+		match listener.accept():
+			Ok(stream):
+				var bytes: int[] = stream.read_bytes(64).unwrap_or([])
+				stream.write_bytes(bytes)
+				var second: int[] = stream.read_bytes(64).unwrap_or([])
+				stream.write_bytes(second)
+				stream.close()
+				return bytes
+			end
+			Err(message):
+				return []
+			end
+		end
+	end)
+	var stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", bound.1).expect("connect")
+	assert_eq(stream.write_bytes([0, 255, 104, 105]).unwrap_or(-1), 4)
+	assert_eq(stream.read_bytes(64).unwrap_or([]), [0, 255, 104, 105])
+	assert_true(stream.write_bytes([256]).is_err())
+	assert_true(stream.write_bytes([-1]).is_err())
+	assert_eq(stream.write_bytes([7]).unwrap_or(-1), 1)
+	assert_eq(stream.read_bytes(64).unwrap_or([]), [7])
+	stream.close()
+	listener.close()
+	match handle.join():
+		Ok(bytes):
+			assert_eq(bytes, [0, 255, 104, 105])
+		end
+		Err(message):
+			assert_eq(message, "")
+		end
+	end
+end

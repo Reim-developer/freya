@@ -1,0 +1,32 @@
+// std/https tests. Run with:
+//   freya test tests/freya/https_test.frey
+// or the whole suite: freya test tests/freya
+import std::https from std as https
+import std::json from std as json
+
+test "https session defaults and json helpers":
+	mutable var session: https::Session = https::session(headers: ["X-App: test"], total_timeout_ms: 5000)
+	assert_eq(session.max_redirects, 10)
+	assert_eq(session.total_timeout_ms, 5000)
+	assert_eq(len(session.cookies), 0)
+	assert_eq(len(session.headers), 1)
+	var response: https::HttpResponse =
+		https::HttpResponse { status: 200, headers: [], body: "{{\"answer\":42}", cookies: [],
+		version: "HTTP/2" }
+	assert_true(https::ok(response))
+	assert_eq(json::as_number(json::get(https::response_json(response).unwrap_or(JsonValue::Null), "answer")
+		.unwrap_or(JsonValue::Null)).unwrap_or(0.0), 42.0)
+end
+
+test "https response header helpers":
+	var response: https::HttpResponse =
+		https::HttpResponse { status: 404,
+		headers: ["X-Tag: one", "Content-Type: text/plain", "X-Tag: two"], body: "missing",
+		cookies: [], version: "HTTP/1.1" }
+	assert_eq(response.status, 404)
+	assert_eq(response.body, "missing")
+	assert_eq(https::header(response, "x-tag").unwrap_or("none"), "two")
+	assert_eq(len(https::headers_all(response, "X-Tag")), 2)
+	assert_eq(https::header(response, "content-type").unwrap_or("none"), "text/plain")
+	assert_true(https::header(response, "absent").is_none())
+end
