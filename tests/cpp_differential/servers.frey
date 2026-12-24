@@ -1,9 +1,15 @@
 // Local servers for the network differential cases, in
 // Freya on std/tcp and std/tls: a TCP echo server and an
 // HTTP/HTTPS server with deterministic responses (no
-// dates, no ports in anything the programs print), each
-// connection on its own thread so the async-http-many
-// burst is served concurrently. Everything binds port 0
+// dates, no ports in anything the programs print). Each
+// server accepts into a bounded queue drained by a pool
+// of pre-spawned worker threads, so the async-http-many
+// burst is served concurrently and the accept loop never
+// waits on thread or VM creation: spawning a thread per
+// connection made accept drain depend on spawn cost under
+// load, and on contended CI runners the pending
+// connections reset or timed out instead of being served.
+// Everything binds port 0
 // and reports the assigned port; no external network is
 // touched. The listener clients for the tcp-listener and
 // tls-listener cases read the port the program publishes
@@ -70,14 +76,27 @@ public function start_servers() -> Ports:
 end
 
 private function serve_echo(listener: tcp::TcpListener) -> void:
+	var queue: Channel<tcp::TcpStream> = new Channel<tcp::TcpStream>(256)
+	for i: int in 0..8:
+		var worker: JoinHandle<int> = thread_spawn(
+			anonymous function [capture queue] () -> int:
+				while true:
+					match queue.recv():
+						Some(stream):
+							echo_conn(stream)
+						end
+						None:
+							return 0
+						end
+					end
+				end
+				return 0
+			end)
+	end
 	while true:
 		match listener.accept():
 			Ok(stream):
-				var conn: JoinHandle<int> = thread_spawn(
-					anonymous function [capture stream] () -> int:
-						echo_conn(stream)
-						return 0
-					end)
+				queue.send(stream)
 			end
 			Err(message):
 				// A transient accept failure (descriptor
@@ -110,14 +129,27 @@ private function echo_conn(stream: tcp::TcpStream) -> void:
 end
 
 private function serve_http(listener: tcp::TcpListener) -> void:
+	var queue: Channel<tcp::TcpStream> = new Channel<tcp::TcpStream>(256)
+	for i: int in 0..32:
+		var worker: JoinHandle<int> = thread_spawn(
+			anonymous function [capture queue] () -> int:
+				while true:
+					match queue.recv():
+						Some(stream):
+							http_conn(stream)
+						end
+						None:
+							return 0
+						end
+					end
+				end
+				return 0
+			end)
+	end
 	while true:
 		match listener.accept():
 			Ok(stream):
-				var conn: JoinHandle<int> = thread_spawn(
-					anonymous function [capture stream] () -> int:
-						http_conn(stream)
-						return 0
-					end)
+				queue.send(stream)
 			end
 			Err(message):
 				// A transient accept failure (descriptor
@@ -131,14 +163,27 @@ private function serve_http(listener: tcp::TcpListener) -> void:
 end
 
 private function serve_https(listener: tls::TlsListener) -> void:
+	var queue: Channel<tls::TlsStream> = new Channel<tls::TlsStream>(256)
+	for i: int in 0..16:
+		var worker: JoinHandle<int> = thread_spawn(
+			anonymous function [capture queue] () -> int:
+				while true:
+					match queue.recv():
+						Some(stream):
+							https_conn(stream)
+						end
+						None:
+							return 0
+						end
+					end
+				end
+				return 0
+			end)
+	end
 	while true:
 		match listener.accept():
 			Ok(stream):
-				var conn: JoinHandle<int> = thread_spawn(
-					anonymous function [capture stream] () -> int:
-						https_conn(stream)
-						return 0
-					end)
+				queue.send(stream)
 			end
 			Err(message):
 				// A transient accept failure (descriptor
