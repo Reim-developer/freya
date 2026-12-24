@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- The end-to-end suite is written in Freya: six shard
+- The end-to-end suite is written in Freya: seven shard
   programs under `tests/e2e/` (examples, language, cli,
-  build, build_system, build_cache) drive the shipped binary through
+  build, build_system, build_cache, build_daemon) drive the shipped binary through
   `std/process` Command, each a Bazel target with a pinned
   check count, replacing the single Python driver. A thin
   host launcher keeps only what a shard cannot do itself:

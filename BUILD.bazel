@@ -1496,7 +1496,7 @@ py_test(
 # flatness, invalid-UTF-8 byte checks, daemon output
 # streaming, the fake hostile remote worker, and the
 # Windows vcvars capture). Each shard pins its check
-# count; the six pins plus the launcher host checks are
+# count; the seven pins plus the launcher host checks are
 # the suite total.
 [py_test(
     name = "e2e_%s" % shard,
@@ -1527,14 +1527,16 @@ py_test(
     ],
     legacy_create_init = 0,
     main = "tests/e2e/launcher.py",
-    # The two build shards drive many real native builds,
+    # The three build shards drive many real native builds,
     # each compiling the generated runtime; the default
     # medium timeout (300s) times out on the slowest Tier 1
     # runners (macOS) while every check passes. They are
     # split by surface because one combined shard ran 880s
-    # of the 900s large cap under ASan+UBSan Clang; each
-    # half now keeps real margin in parallel.
-    size = "large" if shard in ("build_system", "build_cache")
+    # of the 900s large cap under ASan+UBSan Clang and the
+    # daemon half still ran 790s split two ways; each third
+    # now keeps real margin in parallel.
+    size = "large" if shard in ("build_system", "build_cache",
+                                "build_daemon")
         else "medium",
 ) for shard in [
     "examples",
@@ -1543,6 +1545,7 @@ py_test(
     "build",
     "build_system",
     "build_cache",
+    "build_daemon",
 ]]
 
 # Hippo's native Freya test suite plus its hello example

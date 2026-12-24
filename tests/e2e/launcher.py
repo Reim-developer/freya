@@ -14,7 +14,7 @@ Windows vcvars environment capture the native executor
 inherits, and spawning one shard in a fresh work
 directory. Host checks run with the shard whose scenarios
 they belong to: language (RSS, invalid UTF-8) and
-build_system (daemon streaming, remote workers).
+build_daemon (daemon streaming, remote workers).
 """
 
 import os
@@ -26,7 +26,7 @@ import time
 from pathlib import Path
 
 SHARDS = ("examples", "language", "cli", "build",
-          "build_system", "build_cache")
+          "build_system", "build_cache", "build_daemon")
 TIMEOUT_SECONDS = 30
 
 failures = []
@@ -728,7 +728,7 @@ def remote_worker_checks(freya, work, env):
 # bytes. Build_system: daemon streamed output (4) and
 # remote execution workers (8), which need incremental
 # pipe reads and a fake hostile worker socket.
-HOST_CHECKS = {"language": 8, "build_system": 12}
+HOST_CHECKS = {"language": 8, "build_daemon": 12}
 
 
 def main():
