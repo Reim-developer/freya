@@ -41,6 +41,21 @@ SHARDS = ("examples", "language", "cli", "build",
           "fuzz_replay", "release_assets", "archive_smoke",
           "hippo_native")
 TIMEOUT_SECONDS = 30
+# Liveness bound for a host check waiting on another
+# process to produce its first observable output: a cold
+# sanitizer-instrumented binary starting, answering, and
+# dispatching work under CI load. This is not a latency
+# assertion. The daemon streaming witness below does not
+# depend on its size (the gated action outlives it, so a
+# line seen inside the bound still proves streaming), and
+# the daemon's own readiness wait already allows 10
+# seconds for one step of the path this covers, while the
+# per-build graph and executor work before the first
+# streamed line is itself seconds under a sanitizer debug
+# build. The bound therefore sits well above that
+# measured latency and well inside the shard timeout. A
+# larger bound can only delay reporting a genuine hang.
+COLD_START_DEADLINE_SECONDS = 120
 
 failures = []
 checks = 0
@@ -287,22 +302,34 @@ def daemon_stream_checks(freya, work, env):
     diagnostic reach stderr and the exit status is the
     build's. A fixed action rebuilds through the same
     daemon.
+
+    A warm-up build runs first, under the long native-build
+    bound, so the daemon cold start and readiness wait are
+    paid outside the timed window. What remains inside it
+    is still not small: the executor prints its first
+    action line only after the daemon has analyzed or
+    revalidated the graph and planned the build, and under
+    a sanitizer debug build that per-build work alone puts
+    the first line seconds out, so a short deadline
+    anchored at client spawn intermittently expired before
+    any line could exist, with the build still running.
+    The gated build therefore waits on the cold-start
+    liveness bound, and the gate outlives that bound by
+    construction, so a line observed inside it cannot have
+    been buffered until build completion: completion
+    requires the gate to exit, and the gate cannot exit
+    before its release file appears or its lifetime ends,
+    both after the observation. Output buffered to the end
+    therefore still fails this check; it just fails at the
+    bound instead of hanging.
     """
     import queue as queue_module
     import threading as threading_module
     stream_proj = work / "daemon-stream-project"
     (stream_proj / "tools").mkdir(parents=True)
     (stream_proj / "tools" / "gate.py").write_text(
-        "import os, sys, time\n"
-        "print('gate-action-stdout', flush=True)\n"
-        "print('gate-action-stderr', file=sys.stderr,\n"
-        "      flush=True)\n"
-        "deadline = time.time() + 60\n"
-        "while not os.path.exists('release-gate'):\n"
-        "    if time.time() > deadline:\n"
-        "        sys.exit(3)\n"
-        "    time.sleep(0.02)\n"
-        "sys.exit(7)\n",
+        "import sys\n"
+        "open(sys.argv[1], 'w').write('warm\\n')\n",
         encoding="utf-8")
     stream_python = freya_string_literal(
         sys.executable if os.name == "nt" else "python3")
@@ -318,6 +345,36 @@ def daemon_stream_checks(freya, work, env):
         'inputs: ["tools/gate.py"], '
         'outputs: ["generated/out.txt"])\n'
         "\treturn b.graph([gate])\nend\n",
+        encoding="utf-8")
+    # Warm-up: start the daemon and populate its graph
+    # cache with a succeeding action, so the timed gated
+    # build below measures streaming, not cold startup.
+    # The gated and fixed actions differ in content from
+    # this one and from each other, so each rebuild
+    # re-executes instead of reading as fresh.
+    result = run_long(freya, ["build", "--no-hermetic"],
+                      cwd=stream_proj, env=env)
+    check("daemon streamed project warm-up build succeeds",
+          result.returncode == 0
+          and "1 executed" in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    # The gate lifetime exceeds the first-line bound by a
+    # margin, and the gate starts after the client spawns,
+    # so the gate is still shut at every moment the bound
+    # can observe the streamed line.
+    gate_lifetime = COLD_START_DEADLINE_SECONDS + 60
+    (stream_proj / "tools" / "gate.py").write_text(
+        "import os, sys, time\n"
+        "print('gate-action-stdout', flush=True)\n"
+        "print('gate-action-stderr', file=sys.stderr,\n"
+        "      flush=True)\n"
+        f"deadline = time.time() + {gate_lifetime}\n"
+        "while not os.path.exists('release-gate'):\n"
+        "    if time.time() > deadline:\n"
+        "        sys.exit(3)\n"
+        "    time.sleep(0.02)\n"
+        "sys.exit(7)\n",
         encoding="utf-8")
     stream_proc = subprocess.Popen(
         [freya, "build", "--no-hermetic"], cwd=stream_proj,
@@ -344,7 +401,8 @@ def daemon_stream_checks(freya, work, env):
     for stream_thread in stream_threads:
         stream_thread.start()
     stream_early = []
-    stream_deadline = time.monotonic() + 20
+    stream_deadline = time.monotonic() + \
+        COLD_START_DEADLINE_SECONDS
     while time.monotonic() < stream_deadline:
         try:
             stream_line = stream_lines.get(timeout=0.5)
@@ -366,7 +424,8 @@ def daemon_stream_checks(freya, work, env):
     (stream_proj / "release-gate").write_text(
         "release\n", encoding="utf-8")
     try:
-        stream_rc = stream_proc.wait(timeout=60)
+        stream_rc = stream_proc.wait(
+            timeout=COLD_START_DEADLINE_SECONDS)
     except subprocess.TimeoutExpired:
         stream_proc.kill()
         stream_rc = stream_proc.wait(timeout=10)
@@ -444,7 +503,11 @@ def remote_worker_checks(freya, work, env):
         target=drain_worker, daemon=True)
     worker_thread.start()
     worker_address = None
-    deadline = time.time() + 30
+    # Same cold-start liveness bound as the daemon
+    # streaming check: a sanitizer debug binary reaching
+    # its first observable output is not a latency
+    # assertion.
+    deadline = time.time() + COLD_START_DEADLINE_SECONDS
     while time.time() < deadline and worker_address is None:
         for line in worker_lines:
             match = re_module.search(
@@ -503,7 +566,8 @@ def remote_worker_checks(freya, work, env):
                               env=worker_env)
             generated = (worker_project / "generated"
                          / "out.txt")
-            deadline = time.time() + 10
+            deadline = time.time() + \
+                COLD_START_DEADLINE_SECONDS
             while (time.time() < deadline and not any(
                     "executed custom:gen" in line
                     for line in worker_lines)):
@@ -738,10 +802,10 @@ def remote_worker_checks(freya, work, env):
 # Host-side check totals, pinned per shard. Language: cycle
 # churn and generic cycle churn (100k, 1M, and RSS flatness
 # where measurable), fs::read invalid utf-8, and hostile
-# bytes. Build_system: daemon streamed output (4) and
-# remote execution workers (8), which need incremental
-# pipe reads and a fake hostile worker socket.
-HOST_CHECKS = {"language": 8, "build_daemon": 12}
+# bytes. Build_daemon: daemon streamed output (5, warm-up
+# included) and remote execution workers (8), which need
+# incremental pipe reads and a fake hostile worker socket.
+HOST_CHECKS = {"language": 8, "build_daemon": 13}
 
 
 def main():
