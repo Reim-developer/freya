@@ -274,7 +274,10 @@ typedef enum {
     FREYA_STD_FS_IS_DIR,
     FREYA_STD_FS_MKDIR_ALL,
     FREYA_STD_FS_MODIFIED_MS,
-    FREYA_STD_FS_SET_MODIFIED_MS
+    FREYA_STD_FS_SET_MODIFIED_MS,
+    /* Native glob matcher behind fs::glob. Appended for the
+       same bytecode-numbering reason. */
+    FREYA_STD_FS_GLOB_MATCH
 } FreyaStdFn;
 
 /* Core method ids: the checker resolves a method call to one of

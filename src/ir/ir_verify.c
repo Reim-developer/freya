@@ -236,7 +236,7 @@ static void verify_expr(Verify *verify, const FreyaIrExpr *expr) {
                     "core method id on a non-method-call");
     }
     if (expr->std_id < FREYA_STD_NONE ||
-        expr->std_id > FREYA_STD_FS_SET_MODIFIED_MS) {
+        expr->std_id > FREYA_STD_FS_GLOB_MATCH) {
         verify_fail(verify, expr->span,
                     "std primitive id is out of range");
     }
