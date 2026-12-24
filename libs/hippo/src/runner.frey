@@ -1,0 +1,158 @@
+// The suite runner: filter, list, shard, report, exit
+// code. This file and suite.frey form the one
+// hippo::suite module; declarations merge across them.
+//
+// Sharding is selection, not scheduling: --shard k/n runs
+// every n-th test starting at k (1-based), so n processes
+// launched in parallel by the caller (CI targets, a shell
+// loop) cover the suite exactly once. Hippo itself runs
+// the selected tests sequentially in declaration order,
+// which keeps output deterministic.
+
+import hippo::assert from hippo as assert
+
+private struct Selection:
+	private list_only: bool
+	private filter: string
+	private shard_index: int
+	private shard_count: int
+	private error: string
+end
+
+private function parse_args(args: string[]) -> Selection:
+	mutable var selection: Selection =
+		Selection { list_only: false, filter: "", shard_index: 1, shard_count: 1, error: "" }
+	mutable var i: int = 0
+	while i < len(args):
+		var arg: string = args[i]
+		if arg == "--" and i == 0:
+			// The separator freya run puts before program
+			// arguments.
+		else:
+			if arg == "--list":
+				selection.list_only = true
+			else:
+				if arg == "--filter" and i + 1 < len(args):
+					i += 1
+					selection.filter = args[i]
+				else:
+					if arg.starts_with("--filter="):
+						selection.filter = arg[9..]
+					else:
+						if arg == "--shard" and i + 1 < len(args):
+							i += 1
+							selection = parse_shard(selection, args[i])
+						else:
+							if arg.starts_with("--shard="):
+								selection = parse_shard(selection, arg[8..])
+							else:
+								selection.error =
+									"unknown argument {arg}; expected --list, --filter <text>, or --shard <k>/<n>"
+							end
+						end
+					end
+				end
+			end
+		end
+		i += 1
+	end
+	return selection
+end
+
+private function parse_shard(selection: Selection, text: string) -> Selection:
+	mutable var result: Selection = selection
+	var parts: string[] = text.split("/")
+	if len(parts) != 2:
+		result.error = "shard must be <k>/<n>, got {text}"
+		return result
+	end
+	result.shard_index = parts[0].parse_int().unwrap_or(0)
+	result.shard_count = parts[1].parse_int().unwrap_or(0)
+	if result.shard_count < 1 or result.shard_index < 1 or result.shard_index > result.shard_count:
+		result.error = "shard must satisfy 1 <= k <= n, got {text}"
+	end
+	return result
+end
+
+private function selected(selection: Selection, suite_name: string, test_name: string,
+	position: int) -> bool:
+	if selection.filter != "" and not "{suite_name}::{test_name}".contains(selection.filter):
+		return false
+	end
+	return (position % selection.shard_count) == (selection.shard_index - 1)
+end
+
+// Runs the suites under the given arguments and returns
+// the process exit code: 0 when every selected check
+// passed, 1 on any failure, 2 on a bad argument. Each
+// failure prints as it is found; the summary line is
+// "<passed>/<checks> checks passed, <failed> failed" over
+// the selected tests, plus the selected test count.
+public function run_suites(suites: Suite[], args: string[]) -> int:
+	var selection: Selection = parse_args(args)
+	if selection.error != "":
+		print("hippo: {selection.error}")
+		return 2
+	end
+	mutable var position: int = 0
+	mutable var selected_tests: int = 0
+	mutable var total: assert::Outcome = assert::outcome_new()
+	for current: Suite in suites:
+		mutable var suite_selected: bool = false
+		for case: TestCase in current.tests:
+			if selected(selection, current.name, case.name, position):
+				suite_selected = true
+			end
+			position += 1
+		end
+		if not suite_selected:
+			continue
+		end
+		if selection.list_only:
+			position = position - len(current.tests)
+			for case: TestCase in current.tests:
+				if selected(selection, current.name, case.name, position):
+					print("{current.name}::{case.name}")
+					selected_tests += 1
+				end
+				position += 1
+			end
+			continue
+		end
+		var setup_error: string = current.setup()
+		if setup_error != "":
+			total.checks += 1
+			mutable var failures: string[] = total.failures
+			failures.push("{current.name} setup: {setup_error}")
+			total.failures = failures
+			print("FAIL {current.name} setup: {setup_error}")
+		else:
+			position = position - len(current.tests)
+			for case: TestCase in current.tests:
+				if selected(selection, current.name, case.name, position):
+					selected_tests += 1
+					var outcome: assert::Outcome = case.run()
+					for failure: string in outcome.failures:
+						print("FAIL {current.name}::{case.name}: {failure}")
+					end
+					total.absorb(outcome)
+				end
+				position += 1
+			end
+		end
+		current.teardown()
+	end
+	if selection.list_only:
+		print("{selected_tests} tests listed")
+		return 0
+	end
+	var passed: int = total.checks - len(total.failures)
+	print("hippo: {passed}/{total.checks} checks passed, {len(total.failures)} failed, {selected_tests} tests selected")
+	return len(total.failures) == 0 ? 0 : 1
+end
+
+// run with the process arguments: the suite program's
+// main is `return hippo::run_main(suites)`.
+public function run_main(suites: Suite[]) -> int:
+	return run_suites(suites, args())
+end

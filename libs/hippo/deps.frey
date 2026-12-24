@@ -4,7 +4,7 @@
 //
 //   var hippo: deps::Dependency = d.git("hippo",
 //       "https://github.com/Reim-developer/freya.git",
-//       rev: "291879e92fdffbcf92b928ac5128e6ebd0a5deb1",
+//       rev: "HIPPO_REV",
 //       subdir: "libs/hippo")
 import std::deps from std as deps
 

@@ -1,0 +1,45 @@
+// Explicit test declaration. A suite is a value: a name,
+// setup and teardown functions, and the list of tests.
+// Registration is the list itself, written in the suite
+// program; nothing is discovered by scanning, naming
+// convention, or import side effect. The runner half of
+// this module lives in runner.frey; the two files form
+// the one hippo::suite module.
+
+import hippo::assert from hippo as assert
+
+public struct TestCase:
+	public name: string
+	public run: Function() -> assert::Outcome
+end
+
+public function test_case(name: string, run: Function() -> assert::Outcome) -> TestCase:
+	return TestCase { name: name, run: run }
+end
+
+public struct Suite:
+	public name: string
+	// Setup returns the empty string on success or the
+	// failure message; teardown always runs after setup
+	// was attempted, so fixtures release what they took
+	// even when a test or the setup itself failed.
+	public setup: Function() -> string
+	public teardown: Function() -> void
+	public tests: TestCase[]
+end
+
+private function no_setup() -> string:
+	return ""
+end
+
+private function no_teardown() -> void:
+end
+
+public function suite(name: string, tests: TestCase[]) -> Suite:
+	return Suite { name: name, setup: no_setup, teardown: no_teardown, tests: tests }
+end
+
+public function suite_with_fixture(name: string, setup: Function() -> string,
+	teardown: Function() -> void, tests: TestCase[]) -> Suite:
+	return Suite { name: name, setup: setup, teardown: teardown, tests: tests }
+end

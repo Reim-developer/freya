@@ -109,7 +109,7 @@
   are bound to with `local_port()`, so `bind(0)` - ask
   the system for a free port - is usable end to end: a
   server no longer guesses a fixed port another process
-  may already hold. The Hippo and std socket tests bind
+  may already hold. The std socket tests bind
   port 0 this way; a guessed port in the ephemeral range
   could be a parallel test process's assigned port, and
   on macOS the wildcard bind could succeed over that
@@ -126,30 +126,25 @@
   hold the client past a 2-second no-output grace period
   after the build returns.
 
-- Hippo, the Freya web framework, ships as the
-  `libs/hippo` package: a router with `:param` and
-  trailing-`*` segments, handlers as
-  `Function(Request) -> Response`, middleware that wraps
-  routing (including the bundled header and CORS
-  middleware), request/response values with JSON helpers,
-  and an HTTP/1.1 server over `std::tcp` with bounded
-  headers and bodies, or over TLS with
-  `app.listen_tls(port, config)`: Hippo terminates TLS
-  itself through `std::tls`, with the certificate chain
-  and key named explicitly (`hippo::tls_config` /
-  `hippo::tls_config_from_files`), validated before
-  binding, and no plaintext fallback on a TLS port. It
-  is depended on explicitly, not through the standard
-  library: a git dependency now
-  names a `subdir:` inside the repository
-  (`d.git("hippo", "https://github.com/Reim-developer/freya.git", rev: "291879e92fdffbcf92b928ac5128e6ebd0a5deb1", subdir: "libs/hippo")`,
-  rev-pinned until the `hippo/v0.1.0` tag is published),
+- Hippo is the Freya testing framework, shipping as the
+  `libs/hippo` package: explicit suites with assertions
+  that report every failure, fixture setup and teardown,
+  process spawning through the new `std::process`
+  Command API for testing a binary end to end, temporary
+  directories, and a runner with filter, list, and shard
+  selection. It is split across module files
+  (`hippo::assert`, `hippo::suite`, `hippo::process`,
+  `hippo::fixture`) behind a thin re-export root, and is
+  depended on explicitly, not through the standard
+  library: a git dependency names a `subdir:` inside the
+  repository
+  (`d.git("hippo", "https://github.com/Reim-developer/freya.git", rev: "HIPPO_REV", subdir: "libs/hippo")`),
   only that directory is installed into the FreyaPackages
   store, and `freya.lock` records the pin as
   `git:<url>@<rev>#subdir=<dir>` with the tree hash. A
   subdir that could escape the clone is an analysis
   error; `freya pkg add` records `--tag`, `--rev`, and
-  `--subdir` for git dependencies, and a failed add now
+  `--subdir` for git dependencies, and a failed add
   restores `deps.frey` instead of leaving a dependency
   that cannot install. `freya new` scaffolds a
   `.gitignore` for the generated directories

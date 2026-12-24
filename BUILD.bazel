@@ -125,10 +125,10 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-# Hippo, the web framework package in libs/hippo. It is
-# depended on by git subdir, never linked into the
-# compiler; the files travel as test data so the native
-# suite and example run against the shipped package.
+# Hippo, the testing framework package in libs/hippo. It
+# is depended on by git subdir, never linked into the
+# compiler; the files travel as test data so Hippo's own
+# tests and example suite run against the shipped package.
 filegroup(
     name = "hippo_files",
     srcs = glob([
@@ -1515,8 +1515,9 @@ py_test(
     size = "large",
 )
 
-# Hippo's native Freya test suite plus its hello example
-# installed, built, served, and answered over a socket.
+# Hippo's own Freya tests plus its example suite
+# installed by path dependency and run through the
+# runner (full, list, filter, and shard selection).
 py_test(
     name = "hippo_native",
     srcs = ["tests/hippo_native.py"],

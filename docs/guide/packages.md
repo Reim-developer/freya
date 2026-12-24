@@ -22,7 +22,7 @@ public function manifest(d: deps::Deps) -> deps::Manifest:
         "https://example.com/helper.git", tag: "v1.0.0")
     var hippo: deps::Dependency = d.git("hippo",
         "https://github.com/Reim-developer/freya.git",
-        rev: "291879e92fdffbcf92b928ac5128e6ebd0a5deb1",
+        rev: "HIPPO_REV",
         subdir: "libs/hippo")
     var json: deps::Dependency = d.registry("json", "^1.2.0")
     return d.manifest([greeter, helper, hippo, json])
@@ -187,4 +187,4 @@ A `freya.toml` manifest is not read.
 ---
 
 Previous: [Modules and the standard library](modules-and-stdlib.md) |
-Next: [Hippo, the web framework](hippo.md)
+Next: [Hippo, the testing framework](hippo.md)
