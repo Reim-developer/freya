@@ -64,9 +64,17 @@ static int load_program_common(FreyaArena *arena,
     loader.entry_source_length = entry_source_length;
     loader.policy = policy;
     loader.overlay = overlay;
+    loader.project_dir = NULL;
+    loader.lock_malformed = 0;
     freya_vec_init(&loader.modules, sizeof(Module));
     freya_vec_init(&loader.stack, sizeof(size_t));
     freya_vec_init(&loader.graphs, sizeof(CrateGraph *));
+    freya_vec_init(&loader.lock_entries, sizeof(LockEntry));
+    freya_vec_init(&loader.dep_dirs, sizeof(const char *));
+    freya_vec_init(&loader.dep_decls, sizeof(DepDecl));
+    freya_loader_init_packages(
+        &loader,
+        freya_loader_normalize_path(&loader, entry_path));
     freya_vec_init(&program_out->imports, sizeof(FreyaImport));
     freya_vec_init(&program_out->uses, sizeof(FreyaUse));
     freya_vec_init(&program_out->functions, sizeof(FreyaFunction));

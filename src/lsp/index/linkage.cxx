@@ -264,7 +264,7 @@ Linkage Index::linkage(const std::string &path) {
     if (baseName(normalized) == "build.frey" ||
         durabilityFor(normalized) == Durability::High) {
         /* The build file defines the tree; standard library
-           and vendor modules belong to theirs. */
+           and installed package modules belong to theirs. */
         return Linkage::Linked;
     }
     /* Without a declared project, a file declaring main is

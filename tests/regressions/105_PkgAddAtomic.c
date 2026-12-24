@@ -27,7 +27,7 @@
 /* Regression: freya pkg add rewrote deps.frey and printed
    "added <name>" before installing, so a git dependency
    whose tag does not exist on the remote left the project
-   declaring a dependency it could not vendor or build
+   declaring a dependency it could not install or build
    against, after being told the add succeeded. The add is
    atomic now: a failed install restores deps.frey byte for
    byte, prints no success line, and the checkout failure
@@ -194,6 +194,11 @@ void test_regression_105_pkg_add_atomic(void) {
     TEST_ASSERT_NOT_NULL(mkdtemp(root));
 #endif
     TEST_ASSERT_TRUE(change_dir(root));
+#if defined(_WIN32)
+    _putenv_s("FREYA_PACKAGES", "../store");
+#else
+    setenv("FREYA_PACKAGES", "../store", 1);
+#endif
     if (git_available()) {
         make_upstream();
     }
@@ -218,6 +223,11 @@ void test_regression_105_pkg_add_atomic(void) {
         TEST_ASSERT_TRUE(stream_contains(
             err, "git clone failed for hippo"));
         TEST_ASSERT_TRUE(change_dir("../.."));
+#if defined(_WIN32)
+        _putenv_s("FREYA_PACKAGES", "");
+#else
+        unsetenv("FREYA_PACKAGES");
+#endif
         fclose(out);
         fclose(err);
         return;
@@ -250,10 +260,17 @@ void test_regression_105_pkg_add_atomic(void) {
         read_text("deps.frey", after, sizeof after));
     TEST_ASSERT_NOT_NULL(
         strstr(after, "tag: \"hippo/v0.1.0\""));
-    TEST_ASSERT_TRUE(path_exists("vendor/hippo/mod.frey"));
+    TEST_ASSERT_TRUE(
+        path_exists("../store/hippo@0.1.0/mod.frey"));
+    TEST_ASSERT_FALSE(path_exists("vendor"));
     TEST_ASSERT_TRUE(path_exists("freya.lock"));
 
     TEST_ASSERT_TRUE(change_dir("../.."));
+#if defined(_WIN32)
+    _putenv_s("FREYA_PACKAGES", "");
+#else
+    unsetenv("FREYA_PACKAGES");
+#endif
     fclose(out);
     fclose(err);
 }

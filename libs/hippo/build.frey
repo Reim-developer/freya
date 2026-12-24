@@ -1,6 +1,7 @@
 // Hippo's declared build graph: the hippo crate rooted
-// at mod.frey, which is also the file a consumer declares
-// its vendored crate over and imports as `import hippo`.
+// at mod.frey, which a consumer imports as
+// `import hippo from hippo` once deps.frey declares the
+// dependency and freya pkg install locks it.
 // Build the library check from this directory with:
 // freya build --backend native
 import std::build from std as build

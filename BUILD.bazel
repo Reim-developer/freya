@@ -489,10 +489,12 @@ cc_library(
         "src/build/remote_protocol.c",
         "src/build/remote_worker.c",
         "src/build/remote_worker_action.c",
+        "src/build/package_hash.c",
     ],
     hdrs = [
         "include/freya/build_file.h",
         "include/freya/deps_file.h",
+        "include/freya/package_store.h",
         "src/build/declared_internal.h",
         "src/build/native_internal.h",
         "src/build/remote_internal.h",
@@ -622,12 +624,14 @@ cc_library(
     srcs = [
         "src/module/loader.c",
         "src/module/loader_crate.c",
+        "src/module/package_store.c",
         "src/module/loader_path.c",
         "src/module/loader_program.c",
         "src/module/loader_rewrite.c",
     ],
     hdrs = [
         "include/freya/loader.h",
+        "include/freya/package_store.h",
         "src/module/loader_internal.h",
     ],
     copts = COPTS,
@@ -1492,6 +1496,8 @@ py_test(
     data = [
         ":example_files",
         ":freya",
+        "tests/fixtures/freya_package_repo/packages/greeter/deps.frey",
+        "tests/fixtures/freya_package_repo/packages/greeter/mod.frey",
         "tests/freya/std_test.frey",
     ],
     main = "tests/e2e_freya.py",

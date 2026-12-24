@@ -8,7 +8,7 @@
 /* Package manager internals, split by responsibility:
      pkg.c         project scaffolding, pkg add, dispatch
      pkg_resolve.c manifest loading, version resolution,
-                   transitive vendoring, the lockfile
+                   transitive store installation, the lockfile
      pkg_fs.c      the filesystem primitives both use */
 
 /* pkg_fs.c */
@@ -25,6 +25,15 @@ int freya_pkg_require_deps_file(FILE *err);
 int freya_pkg_run_quiet_argv(char *const argv[]);
 int freya_pkg_copy_tree(const char *from, const char *to);
 int freya_pkg_remove_tree(const char *path);
+/* Creates path and every missing parent directory. */
+int freya_pkg_make_dirs(const char *path);
+/* Removes write permission from every file and directory
+   in the tree (executable bits stay), so an installed
+   store entry is read-only. Symlinks are not followed. */
+int freya_pkg_make_readonly_tree(const char *path);
+/* Renames a directory within one filesystem; the
+   destination must not exist. */
+int freya_pkg_rename_path(const char *from, const char *to);
 
 /* pkg_resolve.c */
 int freya_pkg_load_manifest(FILE *err, const char *path,

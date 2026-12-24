@@ -70,7 +70,7 @@ void freya_cli_print_usage(FILE *out) {
           "[--file <build.frey>]\n"
           "       freya build-worker --listen <host:port>\n"
           "                  [--auth-env <name>]\n"
-          "       freya pkg <add|install|vendor|update>\n"
+          "       freya pkg <add|install>\n"
           "       freya lsp\n"
           "       freya lint <file.frey> [...]\n"
           "       freya doc <file.frey>\n"

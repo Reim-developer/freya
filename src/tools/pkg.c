@@ -23,9 +23,11 @@
  *
  * install resolves dependencies (transitively, highest
  * version satisfying every constraint), copies each package
- * into vendor/<name>/, and writes freya.lock with the exact
- * version and source of each, one tab-separated
- * name/version/source line per package. The lockfile is
+ * into the FreyaPackages store at <store>/<name>@<version>/
+ * (a consumer path dependency stays in place), and writes
+ * freya.lock with the exact version, source, and tree hash
+ * of each, one tab-separated name/version/source/hash line
+ * per package. The lockfile is
  * generated data: a build requires it to cover every
  * dependency deps.frey declares. Registry dependencies
  * resolve against $FREYA_REGISTRY, a directory laid out as
@@ -41,7 +43,7 @@
 /* Split by responsibility:
      pkg.c         project scaffolding, pkg add, dispatch
      pkg_resolve.c manifest loading, version resolution,
-                   transitive vendoring, the lockfile
+                   transitive store installation, the lockfile
      pkg_fs.c      the filesystem primitives both use */
 
 /* The standard project shape freya new scaffolds, in the
@@ -49,11 +51,11 @@
    deps.frey declaring the package with no dependencies,
    build.frey declaring one freya_binary target, its
    src/main.frey entry module, and a .gitignore covering
-   the generated directories (.freya-git/ clones,
-   .freya-daemon/ state, build/ artifacts) when the
-   directory does not already carry one. vendor/ is not
-   ignored: it is reproducible from deps.frey and
-   freya.lock, and committing it is a supported choice. */
+   the generated directories (.freya-daemon/ state, build/
+   artifacts) when the directory does not already carry
+   one. Installed packages live in the FreyaPackages store
+   outside the project, so no package directory is
+   generated here. */
 static int scaffold_project(FILE *out, FILE *err,
                             const char *root,
                             const char *package) {
@@ -143,7 +145,6 @@ static int scaffold_project(FILE *out, FILE *err,
                 "build;\n"
                 "# reproducible from deps.frey, freya.lock, "
                 "and build.frey.\n"
-                ".freya-git/\n"
                 ".freya-daemon/\n"
                 "build/\n")) {
             fprintf(err, "freya: error[E1105]: cannot write %s\n",
@@ -408,7 +409,7 @@ static int pkg_add(FILE *out, FILE *err, int argc,
        unreachable remote) restores deps.frey byte for byte
        instead of leaving a dependency the project cannot
        build against, and "added" is printed only once the
-       dependency is actually vendored and locked. */
+       dependency is actually installed and locked. */
     status = freya_pkg_install(out, err);
     if (status != 0) {
         if (!freya_pkg_write_file("deps.frey", text)) {
@@ -448,13 +449,11 @@ int freya_pkg_command(int argc, char **argv, FILE *out, FILE *err) {
     } subcommands[] = {
         {"add", pkg_add_command},
         {"install", pkg_install_command},
-        {"vendor", pkg_install_command},
-        {"update", pkg_install_command},
     };
     size_t i;
     if (argc < 3) {
         fprintf(err, "usage: freya pkg "
-                     "<add|install|vendor|update>\n");
+                     "<add|install>\n");
         return 2;
     }
     if (strcmp(argv[2], "init") == 0) {

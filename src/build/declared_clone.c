@@ -10,6 +10,7 @@
 #include <sys/stat.h>
 
 #include "freya/cpp_support.h"
+#include "freya/package_store.h"
 
 /* Deep copies of a prepared declared graph and the content
    fingerprint the build daemon caches it under. The daemon
@@ -157,6 +158,9 @@ char *freya_declared_graph_fingerprint(
     size_t length = 0;
     size_t capacity = 0;
     char hex[65];
+    char *package_text = NULL;
+    size_t package_length = 0;
+    size_t package_capacity = 0;
     char *result;
     size_t i;
     memset(&paths, 0, sizeof paths);
@@ -181,12 +185,87 @@ char *freya_declared_graph_fingerprint(
                                  second_tab + 1);
         }
     }
-    for (i = 0; i < graph->package_dependencies.count; i++) {
-        char *vendor = freya_build_join_path(
-            "vendor", graph->package_dependencies.items[i]);
-        if (vendor == NULL) freya_declared_oom();
-        add_fingerprint_path(&paths, graph->root, vendor);
-        free(vendor);
+    {
+        /* Installed dependency directories: the store entry
+           each locked dependency resolves to, or the
+           in-place directory of a consumer path dependency.
+           The lockfile itself is fingerprinted above, so a
+           version change invalidates through it as well. */
+        char *lock_path =
+            freya_declared_join_root(graph->root, "freya.lock");
+        FreyaPackageLockEntry *entries = NULL;
+        size_t entry_count = 0;
+        int lock_status = freya_package_lock_read(
+            lock_path, &entries, &entry_count);
+        for (i = 0; i < graph->package_dependencies.count; i++) {
+            const char *name =
+                graph->package_dependencies.items[i];
+            const FreyaPackageLockEntry *entry =
+                lock_status == 1
+                    ? freya_package_lock_find(entries, entry_count,
+                                              name)
+                    : NULL;
+            char store_entry[2600];
+            if (entry != NULL &&
+                strcmp(entry->hash, "-") == 0 &&
+                strncmp(entry->source, "path:", 5) == 0) {
+                add_fingerprint_path(&paths, graph->root,
+                                     entry->source + 5);
+            } else if (entry != NULL &&
+                       freya_package_store_entry(
+                           store_entry, sizeof store_entry,
+                           entry->name, entry->version)) {
+                add_fingerprint_path(&paths, graph->root,
+                                     store_entry);
+            } else {
+                add_fingerprint_path(&paths, graph->root, name);
+            }
+        }
+        /* Every locked store entry contributes its tree hash,
+           so tampering with a file no target imports still
+           invalidates a cached graph instead of being served
+           past the build-time hash verification. */
+        if (lock_status == 1) {
+            size_t e;
+            for (e = 0; e < entry_count; e++) {
+                char store_entry[2600];
+                char tree_hex[65];
+                const char *state = "missing";
+                size_t line_length;
+                if (strcmp(entries[e].hash, "-") == 0) continue;
+                if (freya_package_store_entry(
+                        store_entry, sizeof store_entry,
+                        entries[e].name, entries[e].version) &&
+                    freya_package_tree_hash(store_entry,
+                                            tree_hex)) {
+                    state = tree_hex;
+                }
+                line_length = strlen(entries[e].name) +
+                              strlen(entries[e].version) +
+                              strlen(state) + 16;
+                if (package_length + line_length + 1 >
+                    package_capacity) {
+                    package_capacity =
+                        package_capacity == 0 ? 1024
+                                              : package_capacity;
+                    while (package_length + line_length + 1 >
+                           package_capacity) {
+                        package_capacity *= 2;
+                    }
+                    package_text = (char *)realloc(
+                        package_text, package_capacity);
+                    if (package_text == NULL)
+                        freya_declared_oom();
+                }
+                package_length += (size_t)snprintf(
+                    package_text + package_length,
+                    package_capacity - package_length,
+                    "package\t%s@%s\t%s\n", entries[e].name,
+                    entries[e].version, state);
+            }
+        }
+        freya_package_lock_free(entries, entry_count);
+        free(lock_path);
     }
     for (i = 0; i < graph->target_count; i++) {
         const FreyaDeclaredTarget *target = &graph->targets[i];
@@ -237,6 +316,19 @@ char *freya_declared_graph_fingerprint(
         free(hash);
     }
     freya_declared_list_free(&paths);
+    if (package_text != NULL) {
+        if (length + package_length + 1 > capacity) {
+            capacity = capacity == 0 ? 4096 : capacity;
+            while (length + package_length + 1 > capacity) {
+                capacity *= 2;
+            }
+            text = (char *)realloc(text, capacity);
+            if (text == NULL) freya_declared_oom();
+        }
+        memcpy(text + length, package_text, package_length);
+        length += package_length;
+        free(package_text);
+    }
     freya_crypto_sha256_hex((const unsigned char *)text, length,
                             hex);
     free(text);

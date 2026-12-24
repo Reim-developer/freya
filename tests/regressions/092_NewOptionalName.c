@@ -174,10 +174,11 @@ void test_regression_092_new_optional_name(void) {
     TEST_ASSERT_TRUE(path_exists("build.frey"));
     TEST_ASSERT_TRUE(path_exists("src/main.frey"));
     /* The scaffold ignores the generated directories a
-       consumer otherwise commits by accident: git clones,
-       daemon state, and build artifacts. vendor/ stays
-       committable, so it is not listed. */
-    TEST_ASSERT_TRUE(
+       consumer otherwise commits by accident: daemon state
+       and build artifacts. Installed packages live in the
+       FreyaPackages store outside the project, so no clone
+       or vendor directory is generated or listed. */
+    TEST_ASSERT_FALSE(
         file_contains(".gitignore", ".freya-git/"));
     TEST_ASSERT_TRUE(
         file_contains(".gitignore", ".freya-daemon/"));
@@ -200,8 +201,10 @@ void test_regression_092_new_optional_name(void) {
     TEST_ASSERT_EQUAL_INT(
         1, freya_new_command(3, new_existing_file, out, err));
 
-    TEST_ASSERT_TRUE(
+    TEST_ASSERT_FALSE(
         file_contains("demo/.gitignore", ".freya-git/"));
+    TEST_ASSERT_TRUE(
+        file_contains("demo/.gitignore", ".freya-daemon/"));
 
     /* A .gitignore the directory already carries is the
        developer's: bare scaffolding leaves it untouched. */

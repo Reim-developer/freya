@@ -1,5 +1,7 @@
 #include "module/loader_internal.h"
 
+#include "freya/package_store.h"
+
 /* Crate-qualified module resolution through the module tree
    declared in build.frey.
 
@@ -24,7 +26,7 @@
    is importable from outside its crate; a module is
    importable only from inside it. The loader discovers the
    nearest build.frey at or above the importing file, so a
-   vendored crate carrying its own build.frey resolves its
+   installed package carrying its own build.frey resolves its
    imports against its own tree, and moving a module file is
    one build.frey edit, never an import rewrite. std is the
    one builtin crate: import std::strings from std resolves
@@ -527,6 +529,557 @@ static int load_declared_module(Loader *loader,
                                     target_out);
 }
 
+
+/* ---- Declared dependencies and the FreyaPackages store ----
+
+   A crate the local tree does not declare may still be a
+   declared dependency: the importing package's deps.frey
+   names it, the consumer project's freya.lock pins its
+   version, and its sources live in the FreyaPackages store
+   at <store>/<name>@<version>/ -- or, for a path dependency
+   the consumer project itself declares, in place at the
+   declared path. Nothing else resolves: the store is never
+   scanned by name, so an undeclared import is an error even
+   when the store already holds the package. The loader
+   reads dependency declarations literally from deps.frey,
+   exactly as it reads the module tree from build.frey;
+   install analyzes the same file in the sandbox and
+   validates the same declarations. */
+
+static const char *parent_dir(Loader *loader, const char *dir) {
+    const char *slash;
+    if (strcmp(dir, ".") == 0 || strcmp(dir, "/") == 0) {
+        return NULL;
+    }
+    slash = freya_loader_find_last_separator(dir);
+    if (slash == NULL) {
+        return ".";
+    }
+    if (slash == dir) {
+        return "/";
+    }
+    return freya_arena_strndup(loader->arena, dir,
+                               (size_t)(slash - dir));
+}
+
+static const char *path_dir(Loader *loader, const char *path) {
+    const char *slash = freya_loader_find_last_separator(path);
+    if (slash == NULL) {
+        return ".";
+    }
+    if (slash == path) {
+        return "/";
+    }
+    return freya_arena_strndup(loader->arena, path,
+                               (size_t)(slash - path));
+}
+
+/* The store entry directory containing path, or NULL when
+   path is not inside the store. Governing-deps search for
+   a store module stops at its entry: a package that
+   declares no deps.frey does not inherit declarations from
+   whatever directory holds the store. */
+static const char *store_entry_dir(Loader *loader,
+                                   const char *path) {
+    char root[2048];
+    const char *normalized_root;
+    const char *normalized_path =
+        freya_loader_normalize_path(loader, path);
+    size_t length;
+    const char *rest;
+    const char *slash;
+    if (!freya_package_store_root(root, sizeof root)) {
+        return NULL;
+    }
+    normalized_root = freya_loader_normalize_path(loader, root);
+    length = strlen(normalized_root);
+    if (strncmp(normalized_path, normalized_root, length) != 0 ||
+        normalized_path[length] != '/') {
+        return NULL;
+    }
+    rest = normalized_path + length + 1;
+    slash = strchr(rest, '/');
+    if (slash == NULL) {
+        return normalized_path;
+    }
+    return freya_arena_strndup(
+        loader->arena, normalized_path,
+        (size_t)(slash - normalized_path));
+}
+
+/* The directory whose deps.frey governs importer_path: the
+   nearest ancestor holding one, without crossing the
+   consumer project root, a nested package root (a nearer
+   build.frey with no deps.frey beside it), or the store
+   entry containing the importer. NULL when no deps.frey
+   governs it, which declares no dependencies. */
+static const char *governing_deps_dir(Loader *loader,
+                                      const char *importer_path) {
+    const char *boundary = store_entry_dir(loader, importer_path);
+    const char *dir = path_dir(
+        loader, freya_loader_normalize_path(loader, importer_path));
+    while (dir != NULL) {
+        const char *deps_path =
+            freya_loader_join_path(loader, dir, "deps.frey");
+        if (freya_loader_file_exists(deps_path)) {
+            return dir;
+        }
+        if (boundary != NULL && strcmp(dir, boundary) == 0) {
+            return NULL;
+        }
+        if (loader->project_dir != NULL &&
+            strcmp(dir, loader->project_dir) == 0) {
+            return NULL;
+        }
+        if (freya_loader_file_exists(freya_loader_join_path(
+                loader, dir, "build.frey"))) {
+            return NULL;
+        }
+        dir = parent_dir(loader, dir);
+    }
+    return NULL;
+}
+
+static void walk_deps_expr(Loader *loader, const char *dir,
+                           const FreyaExpr *expr);
+static void walk_deps_stmts(Loader *loader, const char *dir,
+                            const FreyaVec *body);
+
+static void record_dependency(Loader *loader, const char *dir,
+                              const FreyaExpr *call) {
+    const FreyaExpr *name_expr;
+    const FreyaExpr *value_expr;
+    DepDecl decl;
+    if (call->args.count < 2) {
+        return;
+    }
+    name_expr = *(FreyaExpr *const *)freya_vec_get(&call->args, 0);
+    value_expr = *(FreyaExpr *const *)freya_vec_get(&call->args, 1);
+    if (name_expr->kind != FREYA_EXPR_STRING ||
+        value_expr->kind != FREYA_EXPR_STRING ||
+        name_expr->text_length != strlen(name_expr->text) ||
+        value_expr->text_length != strlen(value_expr->text)) {
+        return;
+    }
+    decl.dir = dir;
+    decl.name = name_expr->text;
+    decl.kind = call->text;
+    decl.path = strcmp(call->text, "path") == 0
+                    ? value_expr->text
+                    : NULL;
+    FREYA_VEC_PUSH(loader->arena, &loader->dep_decls, DepDecl,
+                   decl);
+}
+
+static void walk_deps_expr(Loader *loader, const char *dir,
+                           const FreyaExpr *expr) {
+    size_t i;
+    if (expr == NULL) {
+        return;
+    }
+    if (expr->kind == FREYA_EXPR_METHOD_CALL &&
+        expr->text != NULL &&
+        (strcmp(expr->text, "path") == 0 ||
+         strcmp(expr->text, "git") == 0 ||
+         strcmp(expr->text, "registry") == 0)) {
+        record_dependency(loader, dir, expr);
+    }
+    walk_deps_expr(loader, dir, expr->left);
+    walk_deps_expr(loader, dir, expr->right);
+    for (i = 0; i < expr->args.count; i++) {
+        walk_deps_expr(
+            loader, dir,
+            *(FreyaExpr *const *)freya_vec_get(&expr->args, i));
+    }
+    for (i = 0; i < expr->fields.count; i++) {
+        const FreyaFieldInit *field =
+            (const FreyaFieldInit *)freya_vec_get(&expr->fields, i);
+        walk_deps_expr(loader, dir, field->value);
+    }
+    for (i = 0; i < expr->arms.count; i++) {
+        const FreyaMatchArm *arm =
+            (const FreyaMatchArm *)freya_vec_get(&expr->arms, i);
+        walk_deps_expr(loader, dir, arm->value);
+        walk_deps_stmts(loader, dir, &arm->body);
+    }
+    if (expr->lambda != NULL) {
+        walk_deps_stmts(loader, dir, &expr->lambda->body);
+    }
+}
+
+static void walk_deps_stmts(Loader *loader, const char *dir,
+                            const FreyaVec *body) {
+    size_t i;
+    size_t j;
+    for (i = 0; i < body->count; i++) {
+        const FreyaStmt *stmt =
+            *(FreyaStmt *const *)freya_vec_get(body, i);
+        walk_deps_expr(loader, dir, stmt->expr);
+        walk_deps_expr(loader, dir, stmt->target);
+        walk_deps_expr(loader, dir, stmt->range_end);
+        for (j = 0; j < stmt->branches.count; j++) {
+            const FreyaBranch *branch =
+                (const FreyaBranch *)freya_vec_get(&stmt->branches,
+                                                   j);
+            walk_deps_expr(loader, dir, branch->condition);
+            walk_deps_stmts(loader, dir, &branch->body);
+        }
+        walk_deps_stmts(loader, dir, &stmt->body);
+        for (j = 0; j < stmt->arms.count; j++) {
+            const FreyaMatchArm *arm =
+                (const FreyaMatchArm *)freya_vec_get(&stmt->arms, j);
+            walk_deps_expr(loader, dir, arm->value);
+            walk_deps_stmts(loader, dir, &arm->body);
+        }
+        for (j = 0; j < stmt->select_arms.count; j++) {
+            const FreyaSelectArm *arm =
+                (const FreyaSelectArm *)freya_vec_get(
+                    &stmt->select_arms, j);
+            walk_deps_expr(loader, dir, arm->channel);
+            walk_deps_expr(loader, dir, arm->value);
+            walk_deps_stmts(loader, dir, &arm->body);
+        }
+    }
+}
+
+/* Reads one deps.frey's literal dependency declarations
+   once per load. */
+static void read_deps_decls(Loader *loader, const char *dir) {
+    size_t i;
+    const char *deps_path;
+    size_t length = 0;
+    char *source;
+    FreyaLexResult lexed;
+    FreyaParseResult parsed;
+    for (i = 0; i < loader->dep_dirs.count; i++) {
+        if (strcmp(*(const char *const *)freya_vec_get(
+                       &loader->dep_dirs, i),
+                   dir) == 0) {
+            return;
+        }
+    }
+    FREYA_VEC_PUSH(loader->arena, &loader->dep_dirs, const char *,
+                   dir);
+    deps_path = freya_loader_join_path(loader, dir, "deps.frey");
+    source = freya_loader_read_file(deps_path, &length);
+    if (source == NULL) {
+        return;
+    }
+    loader->diags->current_file = deps_path;
+    lexed = freya_lex(loader->arena, source, length, loader->diags);
+    parsed = freya_parse(loader->arena, &lexed, loader->diags);
+    loader->diags->current_file = NULL;
+    free(source);
+    if (freya_diag_has_errors(loader->diags)) {
+        loader->failed = 1;
+        return;
+    }
+    for (i = 0; i < parsed.program.functions.count; i++) {
+        const FreyaFunction *function =
+            (const FreyaFunction *)freya_vec_get(
+                &parsed.program.functions, i);
+        if (strcmp(function->name, "manifest") == 0) {
+            walk_deps_stmts(loader, dir, &function->body);
+        }
+    }
+}
+
+static const DepDecl *find_dependency(Loader *loader,
+                                      const char *importer_path,
+                                      const char *crate_name,
+                                      const char **governing_out) {
+    const char *dir = governing_deps_dir(loader, importer_path);
+    size_t i;
+    *governing_out = dir;
+    if (dir == NULL) {
+        return NULL;
+    }
+    read_deps_decls(loader, dir);
+    for (i = 0; i < loader->dep_decls.count; i++) {
+        const DepDecl *decl =
+            (const DepDecl *)freya_vec_get(&loader->dep_decls, i);
+        if (strcmp(decl->dir, dir) == 0 &&
+            strcmp(decl->name, crate_name) == 0) {
+            return decl;
+        }
+    }
+    return NULL;
+}
+
+static const LockEntry *find_lock_entry(Loader *loader,
+                                        const char *name) {
+    size_t i;
+    for (i = 0; i < loader->lock_entries.count; i++) {
+        const LockEntry *entry =
+            (const LockEntry *)freya_vec_get(&loader->lock_entries,
+                                             i);
+        if (strcmp(entry->name, name) == 0) {
+            return entry;
+        }
+    }
+    return NULL;
+}
+
+/* Finds the consumer project for a load: the nearest
+   ancestor of the entry holding deps.frey or freya.lock,
+   and reads its lockfile. A load with no such ancestor
+   resolves no dependencies. */
+void freya_loader_init_packages(Loader *loader,
+                                const char *entry_path) {
+    const char *dir = path_dir(loader, entry_path);
+    while (dir != NULL) {
+        if (freya_loader_file_exists(freya_loader_join_path(
+                loader, dir, "deps.frey")) ||
+            freya_loader_file_exists(freya_loader_join_path(
+                loader, dir, "freya.lock"))) {
+            loader->project_dir = dir;
+            break;
+        }
+        dir = parent_dir(loader, dir);
+    }
+    if (loader->project_dir == NULL) {
+        return;
+    }
+    {
+        const char *lock_path = freya_loader_join_path(
+            loader, loader->project_dir, "freya.lock");
+        FreyaPackageLockEntry *entries = NULL;
+        size_t count = 0;
+        size_t i;
+        int status =
+            freya_package_lock_read(lock_path, &entries, &count);
+        if (status < 0) {
+            loader->lock_malformed = 1;
+            return;
+        }
+        for (i = 0; i < count; i++) {
+            LockEntry entry;
+            entry.name =
+                freya_arena_strdup(loader->arena, entries[i].name);
+            entry.version = freya_arena_strdup(
+                loader->arena, entries[i].version);
+            entry.source =
+                freya_arena_strdup(loader->arena, entries[i].source);
+            entry.hash =
+                freya_arena_strdup(loader->arena, entries[i].hash);
+            FREYA_VEC_PUSH(loader->arena, &loader->lock_entries,
+                           LockEntry, entry);
+        }
+        freya_package_lock_free(entries, count);
+    }
+}
+
+/* Loads a crate and the named submodule chain from one
+   declared tree. The root must be declared in the graph. */
+static int load_from_graph(Loader *loader, CrateGraph *graph,
+                           const char *crate_name,
+                           const char *rest,
+                           const FreyaImport *import,
+                           const char *importer_path,
+                           size_t *target_out) {
+    const ModuleDecl *root = find_module_decl(graph, crate_name);
+    int inside_crate = importer_inside_crate(
+        loader, graph, crate_name, importer_path);
+    const char *prefix = crate_name;
+    const char *cursor = rest;
+    char message[1024];
+    if (root == NULL) {
+        return 0;
+    }
+    if (!load_declared_module(loader, graph, root, crate_name,
+                              import, importer_path,
+                              inside_crate, target_out)) {
+        return 0;
+    }
+    while (cursor != NULL && *cursor != '\0') {
+        const char *next = strstr(cursor, "::");
+        const char *segment =
+            next == NULL
+                ? cursor
+                : freya_arena_strndup(loader->arena, cursor,
+                                      (size_t)(next - cursor));
+        const ModuleDecl *decl;
+        prefix = freya_loader_arena_join(loader, prefix,
+                                         strlen(prefix), '\0',
+                                         "::", 2);
+        prefix = freya_loader_arena_join(
+            loader, prefix, strlen(prefix), '\0', segment,
+            strlen(segment));
+        decl = find_module_decl(graph, prefix);
+        if (decl == NULL) {
+            snprintf(message, sizeof message,
+                     "module '%s' is not in the declared module "
+                     "tree in '%s': no declaration names '%s'; "
+                     "add b.public_module(\"%s\", file: \"<module "
+                     "file>\") to build.frey - a file no "
+                     "declaration names is not part of the crate",
+                     import->path, graph->build_path, prefix,
+                     prefix);
+            import_diag(loader, importer_path, import->span,
+                        FREYA_DIAG_MODULE_NOT_FOUND, message);
+            return 0;
+        }
+        if (!decl->is_pub && !inside_crate) {
+            snprintf(message, sizeof message,
+                     "module '%s' is private: build.frey "
+                     "declares it with b.module, so only modules "
+                     "inside crate '%s' may import it; declare "
+                     "it with b.public_module to export it",
+                     prefix, crate_name);
+            import_diag(loader, importer_path, import->span,
+                        FREYA_DIAG_PRIVACY_PRIVATE, message);
+            return 0;
+        }
+        if (!load_declared_module(loader, graph, decl, segment,
+                                  import, importer_path,
+                                  inside_crate, target_out)) {
+            return 0;
+        }
+        cursor = next == NULL ? NULL : next + 2;
+    }
+    return 1;
+}
+
+/* Loads a declared dependency crate: a consumer path
+   dependency in place, every other dependency from its
+   locked FreyaPackages store entry. A package with its
+   own build.frey resolves through its declared tree; a
+   package without one is the single module mod.frey at
+   its root, and declares no submodules. */
+static int load_dependency_crate(Loader *loader,
+                                 const char *importer_path,
+                                 const FreyaImport *import,
+                                 const char *crate_name,
+                                 const char *rest,
+                                 const DepDecl *dep,
+                                 const char *governing,
+                                 size_t *target_out) {
+    char message[1400];
+    const LockEntry *lock = find_lock_entry(loader, crate_name);
+    const char *package_dir;
+    const char *build_path;
+    if (loader->lock_malformed) {
+        snprintf(message, sizeof message,
+                 "freya.lock in '%s' is malformed; run freya "
+                 "pkg install",
+                 loader->project_dir == NULL
+                     ? "."
+                     : loader->project_dir);
+        import_diag(loader, importer_path, import->span,
+                    FREYA_DIAG_MODULE_NOT_FOUND, message);
+        return 0;
+    }
+    if (lock == NULL) {
+        snprintf(message, sizeof message,
+                 "dependency '%s' is declared in '%s/deps.frey' "
+                 "but is not in freya.lock; run freya pkg "
+                 "install",
+                 crate_name, governing);
+        import_diag(loader, importer_path, import->span,
+                    FREYA_DIAG_MODULE_NOT_FOUND, message);
+        return 0;
+    }
+    if (strcmp(dep->kind, "path") == 0 &&
+        loader->project_dir != NULL &&
+        strcmp(governing, loader->project_dir) == 0) {
+        package_dir = freya_loader_normalize_path(
+            loader,
+            freya_loader_join_path(loader, governing, dep->path));
+    } else {
+        char entry[2600];
+        if (!freya_package_store_entry(entry, sizeof entry,
+                                       lock->name,
+                                       lock->version)) {
+            snprintf(message, sizeof message,
+                     "cannot determine the FreyaPackages store "
+                     "location for dependency '%s'; set "
+                     "FREYA_PACKAGES to the store directory",
+                     crate_name);
+            import_diag(loader, importer_path, import->span,
+                        FREYA_DIAG_MODULE_NOT_FOUND, message);
+            return 0;
+        }
+        package_dir = freya_arena_strdup(loader->arena, entry);
+        if (!freya_loader_file_exists(freya_loader_join_path(
+                loader, package_dir, "deps.frey")) &&
+            !freya_loader_file_exists(freya_loader_join_path(
+                loader, package_dir, "build.frey")) &&
+            !freya_loader_file_exists(freya_loader_join_path(
+                loader, package_dir, "mod.frey"))) {
+            snprintf(message, sizeof message,
+                     "dependency '%s' %s is not installed in "
+                     "the FreyaPackages store at '%s'; run "
+                     "freya pkg install",
+                     crate_name, lock->version, package_dir);
+            import_diag(loader, importer_path, import->span,
+                        FREYA_DIAG_MODULE_NOT_FOUND, message);
+            return 0;
+        }
+    }
+    build_path =
+        freya_loader_join_path(loader, package_dir, "build.frey");
+    if (freya_loader_file_exists(build_path)) {
+        CrateGraph *graph = NULL;
+        size_t i;
+        for (i = 0; i < loader->graphs.count; i++) {
+            CrateGraph *candidate = *(CrateGraph **)freya_vec_get(
+                &loader->graphs, i);
+            if (strcmp(candidate->build_path, build_path) == 0) {
+                graph = candidate;
+                break;
+            }
+        }
+        if (graph == NULL) {
+            graph = parse_crate_graph(loader, build_path,
+                                      package_dir);
+        }
+        if (graph->failed) {
+            return 0;
+        }
+        if (find_module_decl(graph, crate_name) == NULL) {
+            snprintf(message, sizeof message,
+                     "dependency '%s' at '%s' declares no crate "
+                     "'%s' in its build.frey",
+                     crate_name, package_dir, crate_name);
+            import_diag(loader, importer_path, import->span,
+                        FREYA_DIAG_MODULE_NOT_FOUND, message);
+            return 0;
+        }
+        return load_from_graph(loader, graph, crate_name, rest,
+                               import, importer_path, target_out);
+    }
+    if (rest != NULL && rest[0] != '\0') {
+        snprintf(message, sizeof message,
+                 "module '%s' is not declared by dependency "
+                 "'%s': the package at '%s' has no build.frey, "
+                 "so it is the single module '%s' and declares "
+                 "no submodules",
+                 import->path, crate_name, package_dir,
+                 crate_name);
+        import_diag(loader, importer_path, import->span,
+                    FREYA_DIAG_MODULE_NOT_FOUND, message);
+        return 0;
+    }
+    {
+        CrateGraph *graph = (CrateGraph *)freya_arena_alloc(
+            loader->arena, sizeof *graph);
+        ModuleDecl decl;
+        memset(graph, 0, sizeof *graph);
+        graph->build_path = freya_loader_join_path(
+            loader, package_dir, "deps.frey");
+        graph->dir = package_dir;
+        freya_vec_init(&graph->modules, sizeof(ModuleDecl));
+        decl.path = crate_name;
+        decl.file_base = "mod";
+        decl.is_pub = 1;
+        decl.span = import->span;
+        FREYA_VEC_PUSH(loader->arena, &graph->modules, ModuleDecl,
+                       decl);
+        return load_from_graph(loader, graph, crate_name, rest,
+                               import, importer_path, target_out);
+    }
+}
+
 /* Resolves and loads a crate-qualified import through the
    declared tree, returning the target module index. Each
    node on the path must be declared; parent modules load
@@ -546,9 +1099,6 @@ int freya_loader_load_crate_import(Loader *loader,
     char message[1024];
     CrateGraph *graph;
     const ModuleDecl *root;
-    int inside_crate;
-    const char *cursor;
-    const char *prefix;
 
     if (strcmp(crate_name, "std") == 0) {
         ModuleFiles files;
@@ -590,21 +1140,41 @@ int freya_loader_load_crate_import(Loader *loader,
     }
 
     graph = find_crate_graph(loader, importer_path);
+    if (graph != NULL && graph->failed) {
+        return 0; /* build.frey diagnostics already emitted */
+    }
+    root = graph == NULL ? NULL
+                         : find_module_decl(graph, crate_name);
+    if (root != NULL) {
+        return load_from_graph(loader, graph, crate_name, rest,
+                               import, importer_path, target_out);
+    }
+    {
+        const char *governing = NULL;
+        const DepDecl *dep = find_dependency(
+            loader, importer_path, crate_name, &governing);
+        if (dep != NULL) {
+            return load_dependency_crate(
+                loader, importer_path, import, crate_name, rest,
+                dep, governing, target_out);
+        }
+        if (loader->failed) {
+            return 0; /* deps.frey diagnostics already emitted */
+        }
+    }
     if (graph == NULL) {
         snprintf(message, sizeof message,
                  "cannot find crate '%s': no build.frey at or "
-                 "above '%s' declares it; declare the tree in "
-                 "build.frey with b.crate(\"%s\", root: "
-                 "\"<root module file>\")",
+                 "above '%s' declares it and no deps.frey "
+                 "declares it as a dependency; declare the "
+                 "tree in build.frey with b.crate(\"%s\", "
+                 "root: \"<root module file>\") or declare "
+                 "the dependency in deps.frey",
                  crate_name, importer_path, crate_name);
         import_diag(loader, importer_path, import->span, FREYA_DIAG_MODULE_NOT_FOUND, message);
         return 0;
     }
-    if (graph->failed) {
-        return 0; /* build.frey diagnostics already emitted */
-    }
-    root = find_module_decl(graph, crate_name);
-    if (root == NULL) {
+    {
         char declared[512];
         size_t used = 0;
         size_t i;
@@ -628,65 +1198,12 @@ int freya_loader_load_crate_import(Loader *loader,
         snprintf(message, sizeof message,
                  "unknown crate '%s' in '%s' (declared crates: "
                  "%s); add b.crate(\"%s\", root: \"<root module "
-                 "file>\") to build.frey or fix the import",
+                 "file>\") to build.frey, declare it as a "
+                 "dependency in deps.frey, or fix the import",
                  crate_name, graph->build_path,
                  declared[0] != '\0' ? declared : "none", crate_name);
         import_diag(loader, importer_path, import->span, FREYA_DIAG_MODULE_NOT_FOUND, message);
         return 0;
-    }
-
-    inside_crate = importer_inside_crate(loader, graph, crate_name,
-                                         importer_path);
-    if (!load_declared_module(loader, graph, root, crate_name, import,
-                              importer_path, inside_crate,
-                              target_out)) {
-        return 0;
-    }
-    prefix = crate_name;
-    cursor = rest;
-    while (cursor != NULL && *cursor != '\0') {
-        const char *next = strstr(cursor, "::");
-        const char *segment =
-            next == NULL
-                ? cursor
-                : freya_arena_strndup(loader->arena, cursor,
-                                      (size_t)(next - cursor));
-        const ModuleDecl *decl;
-        prefix = freya_loader_arena_join(loader, prefix,
-                                         strlen(prefix), '\0', "::",
-                                         2);
-        prefix = freya_loader_arena_join(loader, prefix,
-                                         strlen(prefix), '\0', segment,
-                                         strlen(segment));
-        decl = find_module_decl(graph, prefix);
-        if (decl == NULL) {
-            snprintf(message, sizeof message,
-                     "module '%s' is not in the declared module "
-                     "tree in '%s': no declaration names '%s'; "
-                     "add b.public_module(\"%s\", file: \"<module "
-                     "file>\") to build.frey - a file no "
-                     "declaration names is not part of the crate",
-                     import->path, graph->build_path, prefix,
-                     prefix);
-            import_diag(loader, importer_path, import->span, FREYA_DIAG_MODULE_NOT_FOUND, message);
-            return 0;
-        }
-        if (!decl->is_pub && !inside_crate) {
-            snprintf(message, sizeof message,
-                     "module '%s' is private: build.frey "
-                     "declares it with b.module, so only modules "
-                     "inside crate '%s' may import it; declare "
-                     "it with b.public_module to export it",
-                     prefix, crate_name);
-            import_diag(loader, importer_path, import->span, FREYA_DIAG_PRIVACY_PRIVATE, message);
-            return 0;
-        }
-        if (!load_declared_module(loader, graph, decl, segment,
-                                  import, importer_path,
-                                  inside_crate, target_out)) {
-            return 0;
-        }
-        cursor = next == NULL ? NULL : next + 2;
     }
     return 1;
 }

@@ -31,10 +31,10 @@ char *freya_format_source(FreyaArena *arena, const char *source,
    file is not formatted, naming each such file on out. */
 int freya_fmt_command(int argc, char **argv, FILE *out, FILE *err);
 
-/* freya pkg <add|install|vendor|update>: manifest
-   deps.frey, lockfile freya.lock, dependencies vendored
-   into vendor/. The removed init subcommand is diagnosed
-   with the freya new migration. */
+/* freya pkg <add|install>: manifest deps.frey, lockfile
+   freya.lock, dependencies installed into the
+   FreyaPackages store. The removed init subcommand is
+   diagnosed with the freya new migration. */
 int freya_pkg_command(int argc, char **argv, FILE *out, FILE *err);
 
 /* freya new [name]: scaffold the standard project

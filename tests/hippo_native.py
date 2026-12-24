@@ -147,8 +147,8 @@ def build_example(package, env, name):
     result = run(["pkg", "install"], cwd=example, env=env)
     check(f"{name} example installs hippo by path",
           result.returncode == 0
-          and (example / "vendor" / "hippo" / "mod.frey").exists()
-          and "hippo\t0.1.0\tpath:../.."
+          and not (example / "vendor").exists()
+          and "hippo\t0.1.0\tpath:../..\t-"
           in (example / "freya.lock").read_text(encoding="utf-8"),
           f"rc={result.returncode} err={result.stderr!r}")
     result = run(["build", "--backend", "native"], cwd=example,
@@ -228,20 +228,21 @@ check("hippo native test suite", result.returncode == 0,
       f"rc={result.returncode} err={result.stderr!r}")
 
 with tempfile.TemporaryDirectory() as directory:
-    # The examples install Hippo from ../.. by path, so
+    # The examples depend on Hippo from ../.. by path, so
     # copy the whole package and build in the copy: the
-    # vendored tree and lockfile are build products, not
-    # sources.
+    # lockfile is a build product, not a source, and the
+    # path dependency stays in place in the copy.
     package = Path(directory) / "hippo"
     shutil.copytree(
         HIPPO, package,
         ignore=shutil.ignore_patterns(
-            "vendor", "build", "freya.lock", ".freya-git"))
+            "build", "freya.lock"))
     # The hermetic codegen sandbox confines reads to the
     # FREYA_STD directory itself, so it must hold real
     # files: a Bazel runfiles std tree is symlinks out of
     # the sandbox. Copy it beside the package.
     env = dict(ENV)
+    env["FREYA_PACKAGES"] = str(Path(directory) / "FreyaPackages")
     if STD.is_dir():
         std_copy = Path(directory) / "std"
         shutil.copytree(STD, std_copy)

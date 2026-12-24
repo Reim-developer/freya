@@ -637,7 +637,7 @@ void freya_sandbox_confine(const FreyaBatchItem *item) {
             free(parent);
         }
     }
-    /* Toolchain search and explicit sysroot/FREYA_STD
+    /* Toolchain search and explicit sysroot/FREYA_STD/FREYA_PACKAGES
        directories named by the declared environment or
        argv are readable; they are configuration, and
        their values are part of the action key. */
@@ -657,6 +657,11 @@ void freya_sandbox_confine(const FreyaBatchItem *item) {
         } else if (strncmp(entry, "FREYA_STD=", 10) == 0 &&
                    entry[10] == '/') {
             ll_allow(ruleset, entry + 10, read_exec);
+        } else if (strncmp(entry, "FREYA_PACKAGES=", 15) == 0 &&
+                   entry[15] == '/') {
+            /* The FreyaPackages store: code generation reads
+               installed dependency modules from it. */
+            ll_allow(ruleset, entry + 15, read_exec);
         }
     }
     for (i = 0; i < item->effective_argv.count; i++) {

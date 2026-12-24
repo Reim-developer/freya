@@ -23,8 +23,10 @@
  *
  * Resolution is a separate phase: the package manager
  * resolves the declared dependencies transitively,
- * vendors them under vendor/, and writes freya.lock with
- * the exact resolved version and source of each. The
+ * installs them into the FreyaPackages store (a consumer
+ * path dependency stays in place), and writes freya.lock
+ * with the exact resolved version, source, and tree hash
+ * of each. The
  * lockfile is generated data, never edited: a build that
  * reads declared dependencies requires the lock to cover
  * every one of them.

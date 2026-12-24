@@ -370,7 +370,7 @@ int freya_loader_load_module(Loader *loader, const char *path,
     /* Resolve imports depth-first. The module vector may grow, so
        always refetch by index. Every import names a crate and a
        module in its declared tree (or the builtin std crate);
-       there is no relative, vendored, or directory resolution. */
+       there is no relative or directory resolution. */
     for (i = 0; i < parsed.program.imports.count; i++) {
         const FreyaImport *import =
             (const FreyaImport *)freya_vec_get(&parsed.program.imports, i);

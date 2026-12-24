@@ -105,7 +105,7 @@ public:
 
     Database &database() { return database_; }
 
-    /* Standard library and vendor files change rarely and
+    /* Standard library and installed package files change rarely and
        are High durability inputs; everything else is Low. */
     Durability durabilityFor(const std::string &path) const;
 

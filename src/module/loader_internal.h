@@ -47,6 +47,25 @@ typedef struct {
     int is_stdlib;
 } Module;
 
+/* One freya.lock line, copied into the arena. */
+typedef struct {
+    const char *name;
+    const char *version;
+    const char *source;
+    const char *hash;
+} LockEntry;
+
+/* One dependency declaration read literally from a
+   deps.frey manifest: the declaring directory, the crate
+   name, its kind ("path", "git", or "registry"), and the
+   path for a path dependency. */
+typedef struct {
+    const char *dir;
+    const char *name;
+    const char *kind;
+    const char *path;
+} DepDecl;
+
 typedef struct {
     FreyaArena *arena;
     FreyaDiagList *diags;
@@ -54,6 +73,15 @@ typedef struct {
     FreyaVec stack;   /* size_t module indices on the import path */
     FreyaVec graphs;  /* CrateGraph*, parsed build.frey trees */
     int failed;
+    /* Consumer project directory: the nearest ancestor of
+       the entry holding deps.frey or freya.lock, or NULL.
+       Its lockfile pins every dependency version the load
+       may resolve into the FreyaPackages store. */
+    const char *project_dir;
+    FreyaVec lock_entries; /* LockEntry */
+    int lock_malformed;
+    FreyaVec dep_dirs;  /* const char*, deps.frey dirs read */
+    FreyaVec dep_decls; /* DepDecl */
     /* Entry source supplied in memory (the REPL), or NULL to read
        the entry file. Imports still resolve from disk through
        the declared tree above the entry name's directory. */
@@ -160,6 +188,8 @@ const char *freya_loader_unique_qualifier(Loader *loader,
 const char *freya_loader_find_last_separator(const char *text);
 
 /* Crate graph resolution (loader_crate.c). */
+void freya_loader_init_packages(Loader *loader,
+                                const char *entry_path);
 int freya_loader_load_crate_import(Loader *loader,
                                    const char *importer_path,
                                    const FreyaImport *import,
