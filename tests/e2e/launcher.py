@@ -1,12 +1,21 @@
 #!/usr/bin/env python3
 """Thin host launcher for the Freya end-to-end shards.
 
-Usage: launcher.py <shard> <freya-binary> <examples-directory>
+Usage: launcher.py <shard> <freya-binary> <subject-path>
+       [program-args...]
 
 The shards under tests/e2e/ are Hippo suites (Freya
 programs on libs/hippo) that drive the shipped binary
-through std/process Command. This launcher
-owns only what must stay host-side: peak-RSS flatness
+through std/process Command. The subject path is the
+examples directory for the end-to-end shards and the
+suite's own input (a diagnostics directory, the
+repository root, the distribution archive, the Hippo
+package) for the migrated suites; extra program
+arguments reach the shard through args(), exactly as
+the Python suites they replaced received them, and
+FREYA_E2E_ROOT names the directory those relative
+arguments resolve against. This launcher owns only what
+must stay host-side: peak-RSS flatness
 (wait4/ru_maxrss, which no Freya API exposes), invalid-UTF-8
 byte checks, daemon output streaming (incremental pipe
 reads Command does not expose), remote-worker checks that
@@ -27,7 +36,9 @@ import time
 from pathlib import Path
 
 SHARDS = ("examples", "language", "cli", "build",
-          "build_system", "build_cache", "build_daemon")
+          "build_system", "build_cache", "build_daemon",
+          "diagnostics_golden", "std_native", "fuzz_replay",
+          "release_assets", "archive_smoke", "hippo_native")
 TIMEOUT_SECONDS = 30
 
 failures = []
@@ -739,10 +750,13 @@ def main():
         return 2
     # Resolve both arguments up front: several checks run the
     # binary from a foreign working directory, where a
-    # relative binary or examples path (as Bazel runfiles
-    # arguments are) would break.
+    # relative binary or subject path (as Bazel runfiles
+    # arguments are) would break. The launch directory is
+    # the root the forwarded program arguments resolve
+    # against, for the same reason.
     freya = str(Path(sys.argv[2]).resolve())
-    examples = str(Path(sys.argv[3]).resolve())
+    subject = str(Path(sys.argv[3]).resolve())
+    root = str(Path.cwd().resolve())
     # The shard program is a sibling in the runfiles tree;
     # do not resolve the launcher symlink out of it.
     shard_file = Path(__file__).absolute().parent / \
@@ -751,16 +765,21 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         env["FREYA_E2E_BINARY"] = freya
-        env["FREYA_E2E_EXAMPLES"] = examples
+        env["FREYA_E2E_SUBJECT"] = subject
         env["FREYA_E2E_WORK"] = str(work)
+        env["FREYA_E2E_ROOT"] = root
         env["FREYA_E2E_PYTHON"] = sys.executable
         # Package installs in the shards land in an isolated
         # FreyaPackages store inside the work directory.
         env["FREYA_PACKAGES"] = str(work / "FreyaPackages")
         if os.environ.get("FREYA_VERSION"):
             env["FREYA_VERSION"] = os.environ["FREYA_VERSION"]
+        # Forwarded arguments follow the shard file directly:
+        # `freya run <file> a b` puts a and b in args(), and
+        # a "--" separator would land in args() itself.
+        command = [freya, "run", str(shard_file), *sys.argv[4:]]
         result = subprocess.run(
-            [freya, "run", str(shard_file)],
+            command,
             capture_output=True, text=True, encoding="utf-8",
             errors="replace", timeout=1800, env=env, cwd=work)
         sys.stdout.write(result.stdout)

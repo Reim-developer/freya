@@ -293,7 +293,7 @@ private function reflection(mutable var h: harness::Harness) -> harness::Harness
 end
 
 private function differentials(mutable var h: harness::Harness) -> harness::Harness:
-	h.differential("fib", h.read(path::join(h.examples, "fib.frey")))
+	h.differential("fib", h.read(path::join(h.subject, "fib.frey")))
 	h.differential("dyn trait objects", DYN_SOURCE)
 	h.differential("classes", CLASS_SOURCE)
 	h.differential("reflection", REFLECT_SOURCE)

@@ -13,9 +13,12 @@
 // Windows vcvars environment capture, and spawning the
 // shards.
 //
-// The launcher names the binary, the examples directory, and
-// a fresh work directory through the environment; every path
-// is absolute, because several checks run the binary from a
+// The launcher names the binary, the subject path (the
+// examples directory for the end-to-end shards, the suite's
+// own input for the migrated suites), a fresh work
+// directory, and the root forwarded program arguments
+// resolve against, through the environment; every path is
+// absolute, because several checks run the binary from a
 // foreign working directory.
 
 import hippo from hippo
@@ -26,14 +29,16 @@ import std::time from std as time
 
 public class Harness:
 	public binary: string
-	public examples: string
+	public subject: string
 	public work: string
+	public root: string
 	private context: hippo::Context
 	private counter: int
-	public constructor(binary: string, examples: string, work: string):
+	public constructor(binary: string, subject: string, work: string, root: string):
 		self.binary = binary
-		self.examples = examples
+		self.subject = subject
 		self.work = work
+		self.root = root
 		self.context = hippo::context()
 		self.counter = 0
 	end
@@ -70,6 +75,16 @@ public class Harness:
 	end
 	public function read(self: Self, file: string) -> string:
 		return fs::read(file).unwrap_or("")
+	end
+	// A forwarded program argument as an absolute path:
+	// relative arguments resolve against the launcher's
+	// root (the Bazel runfiles directory), never against
+	// the suite's foreign working directory.
+	public function resolve(self: Self, file: string) -> string:
+		if path::is_absolute(file):
+			return file
+		end
+		return path::join(self.root, file)
 	end
 	// Runs the binary with a 30 second hang bound: every
 	// subprocess here normally finishes in well under a
@@ -129,29 +144,43 @@ public class Harness:
 	// Runs an arbitrary program (a built artifact) with the
 	// short bound.
 	public function run_program(self: Self, program: string, arguments: string[]) -> process::Output:
-		mutable var cmd: process::Command = process::command(program)
-		cmd.args(arguments)
-		cmd.timeout_ms(30000)
-		match cmd.output():
-			Ok(out):
-				return out
-			end
-			Err(message):
-				return process::Output { status: -999, signal: 0, stdout: "", stderr: message,
-					timed_out: false }
-			end
-		end
+		return self.run_program_full(program, arguments, [], [], "", 30000)
 	end
 	// Runs an arbitrary program in a working directory
 	// (git fixture setup) with the short bound.
 	public function run_program_in(self: Self, program: string, arguments: string[],
 		cwd: string) -> process::Output:
+		return self.run_program_full(program, arguments, [], [], cwd, 30000)
+	end
+	// Runs an arbitrary program with explicit environment
+	// pairs and removals, a working directory, and a hang
+	// bound: the extracted distribution binary and the fuzz
+	// harness binaries, whose bounds and environments are
+	// part of the check. A timeout reports status 124 and
+	// a spawn failure status -999, as run_env does for the
+	// shipped binary.
+	public function run_program_full(self: Self, program: string, arguments: string[],
+		env_pairs: string[], env_removals: string[], cwd: string,
+		timeout_ms: int) -> process::Output:
 		mutable var cmd: process::Command = process::command(program)
 		cmd.args(arguments)
-		cmd.current_dir(cwd)
-		cmd.timeout_ms(30000)
+		for pair: string in env_pairs:
+			var at: int = pair_index(pair)
+			cmd.env(pair[0..at], pair[at + 1..len(pair)])
+		end
+		for name: string in env_removals:
+			cmd.env_remove(name)
+		end
+		if cwd != "":
+			cmd.current_dir(cwd)
+		end
+		cmd.timeout_ms(timeout_ms)
 		match cmd.output():
 			Ok(out):
+				if out.timed_out:
+					return process::Output { status: 124, signal: out.signal, stdout: out.stdout,
+						stderr: out.stderr + "timed out after {timeout_ms} ms\n", timed_out: true }
+				end
 				return out
 			end
 			Err(message):
@@ -324,13 +353,14 @@ end
 // Builds the harness from the launcher environment.
 public function harness_new() -> Harness:
 	var binary: string = env("FREYA_E2E_BINARY").unwrap_or("")
-	var examples: string = env("FREYA_E2E_EXAMPLES").unwrap_or("")
+	var subject: string = env("FREYA_E2E_SUBJECT").unwrap_or("")
 	var work: string = env("FREYA_E2E_WORK").unwrap_or("")
-	if binary == "" or examples == "" or work == "":
-		print("harness: FREYA_E2E_BINARY, FREYA_E2E_EXAMPLES, and FREYA_E2E_WORK must be set by the launcher")
+	var root: string = env("FREYA_E2E_ROOT").unwrap_or("")
+	if binary == "" or subject == "" or work == "" or root == "":
+		print("harness: FREYA_E2E_BINARY, FREYA_E2E_SUBJECT, FREYA_E2E_WORK, and FREYA_E2E_ROOT must be set by the launcher")
 		exit(2)
 	end
-	return new Harness(binary, examples, work)
+	return new Harness(binary, subject, work, root)
 end
 
 // Wall-clock seconds, for regeneration stamp checks.

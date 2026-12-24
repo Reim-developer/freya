@@ -102,7 +102,7 @@ private function daemon_checks(mutable var h: harness::Harness, work: string) ->
 		plain_status.status == 1,
 		"rc={plain_build.status} status={plain_status.status} err={plain_build.stderr}")
 	var example: string = path::join(work, "example-build-system")
-	h.copy_tree(path::join(h.examples, "build-system"), example)
+	h.copy_tree(path::join(h.subject, "build-system"), example)
 	var example_build: process::Output = h.run_long(["build"], example)
 	h.check("example build-system daemon build", example_build.status == 0 and
 		harness::artifact_output(h, example, "app") == "42\n",
