@@ -18,8 +18,8 @@ binary it launches is selected on the same two channels:
 
 | Channel | Extension version | FreyaLSP binary |
 | --- | --- | --- |
-| Stable | Even minor: `0.2.0`, `0.2.1`, `0.4.0` | `freya-lsp` from a stable Freya release |
-| Nightly | Odd minor, monotonic build counter as patch: `0.3.1`, `0.3.2` | Nightly FreyaLSP, published as a Marketplace pre-release |
+| Stable | Even minor: `0.2.0`, `0.2.1`, `0.4.0` | Released `freya-lsp` preferred, stable channel by default |
+| Nightly | Odd minor, monotonic build counter as patch: `0.3.1`, `0.3.2` | Nightly FreyaLSP preferred, nightly channel by default, published as a Marketplace pre-release |
 
 The Marketplace does not accept version suffixes such as
 `0.2.0-nightly.20261223`, so the channel is encoded in the
@@ -69,51 +69,96 @@ in every release note rather than implied. Older servers
 may lack current protocol features such as module-tree
 linkage diagnostics.
 
-Install Freya so `freya-lsp` is on your `PATH`. The server
-ships beside the `freya` binary in every distribution
-archive. When only `freya` is installed, point the
-extension at it instead:
+The stable Freya `0.1.1` release predates FreyaLSP and
+contains no `freya-lsp` binary, so it cannot serve this
+extension on its own. Install a Freya nightly, or a Freya
+release that contains `freya-lsp`. To install a nightly
+with no settings, extract the nightly archive into
+`~/.freya/nightly/` so that
+`~/.freya/nightly/bin/freya-lsp` exists
+(`freya-lsp.exe` on Windows); the extension finds it
+there. The server also ships beside the `freya` binary in
+distribution archives, and an install that has `freya`
+without a separate `freya-lsp` is launched as `freya lsp`,
+which runs the same server in-process.
 
-```json
-{
-  "freya.server.path": "freya",
-  "freya.server.args": ["lsp"]
-}
-```
+## How the server binary is found
+
+The extension never launches a binary it has not verified
+to exist. A bare name in a setting is searched on the
+`PATH`; a path is checked as written. A configured value
+that does not exist does not fail the launch: discovery
+continues down this chain, and only a total failure is
+reported, naming every location searched.
+
+1. `freya.server.path`, when set.
+2. The channel path: `freya.server.stablePath` on the
+   stable channel (empty searches the `PATH` for
+   `freya-lsp`), or `freya.server.nightlyPath` on the
+   nightly channel.
+3. The nightly install: `$FREYA_HOME/nightly/bin/freya-lsp`,
+   then `~/.freya/nightly/bin/freya-lsp`. On the nightly
+   channel with no `freya.server.nightlyPath`, then
+   `freya-lsp-nightly` on the `PATH`.
+4. Common install locations: on Windows
+   `%LOCALAPPDATA%\Programs\Freya\freya-lsp.exe` and
+   `%ProgramFiles%\Freya\freya-lsp.exe`; on macOS
+   `/usr/local/bin` and `/opt/homebrew/bin`; on Linux
+   `/usr/local/bin`, `/usr/bin`, and `~/.local/bin`; then
+   `~/.freya/bin/freya-lsp` on every platform.
+5. A `freya` binary beside any `freya-lsp` location
+   searched above, launched as `freya lsp`.
+6. A `freya` binary on the `PATH`, launched as
+   `freya lsp`.
+
+If nothing is found, install a nightly into
+`~/.freya/nightly/` as above, install a release that
+contains `freya-lsp`, set `freya.server.path` to the
+server binary, or add its `bin` directory to the `PATH`,
+then run **Freya: Restart Language Server**.
 
 ## Selecting the FreyaLSP channel
 
 Run **Freya: Select Language Server Channel** from the
-command palette, or set `freya.channel` to `"stable"` (the
-default) or `"nightly"`. The server restarts when the
-channel or a `freya.server.*` setting changes.
+command palette, or set `freya.channel` to `"stable"` or
+`"nightly"`. When `freya.channel` is unset, a nightly
+(odd-minor) extension build defaults to the nightly
+channel and a stable (even-minor) build defaults to the
+stable channel; an explicit setting always wins. The
+channel is a preference, not a hard boundary: either
+channel falls back through the discovery chain above when
+its preferred server is missing, so a stable extension
+still finds a nightly install and a nightly extension
+still finds a released server. The server restarts when
+the channel or a `freya.server.*` setting changes.
 
-- Stable launches `freya.server.stablePath`, default
-  `freya-lsp`.
-- Nightly launches `freya.server.nightlyPath` when set.
-  Otherwise it uses the first existing binary in the
-  nightly install convention, `$FREYA_HOME/nightly/bin/`
-  then `~/.freya/nightly/bin/`, and falls back to
-  `freya-lsp-nightly` on the `PATH`. Unpack a nightly
-  Freya archive into `~/.freya/nightly/` to use the
-  convention with no settings.
-- `freya.server.path` is an explicit override: when set,
-  it wins over the channel. Clear it to launch the
-  selected channel's binary.
+- `freya.server.path` is the explicit escape hatch: when
+  set and existing, it is launched before the channel.
+  Point it at a `freya-lsp` binary, or at a `freya` binary
+  to launch it as `freya lsp`. Clear it to return to
+  channel discovery.
+- `freya.server.args` is used exactly as written when you
+  set it. When unset, a `freya-lsp` binary is launched
+  with `--stdio` and a `freya` binary with `lsp`.
 
 ## Settings
 
-- `freya.channel`: `stable` or `nightly`. Default
-  `stable`.
-- `freya.server.path`: explicit server binary overriding
-  the channel. Default empty.
-- `freya.server.stablePath`: stable server binary, default
-  `freya-lsp`.
-- `freya.server.nightlyPath`: nightly server binary,
-  default empty (convention install, then
-  `freya-lsp-nightly`).
-- `freya.server.args`: server arguments, default
-  `["--stdio"]`.
+- `freya.channel`: `stable` or `nightly`. Unset defaults
+  to the extension build's channel: nightly for odd-minor
+  builds, stable for even-minor builds.
+- `freya.server.path`: explicit server binary, checked
+  before the channel. Default empty (discovery).
+- `freya.server.stablePath`: stable server binary, a path
+  or a bare name searched on the `PATH`. Default empty
+  (`freya-lsp` on the `PATH`, then discovery).
+- `freya.server.nightlyPath`: nightly server binary, a
+  path or a bare name searched on the `PATH`. Default
+  empty (nightly install convention, then
+  `freya-lsp-nightly` on the `PATH`, then discovery).
+- `freya.server.args`: server arguments. Default
+  `["--stdio"]` for a `freya-lsp` binary; a discovered
+  `freya` binary is launched with `["lsp"]` unless this
+  setting is set explicitly.
 - `freya.backgroundIndex`: scan the workspace in the
   background so symbols, references, and rename cover
   unopened files. Default on.
