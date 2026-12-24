@@ -1398,10 +1398,7 @@ int freya_loader_load_crate_import(Loader *loader,
                  "root: \"<root module file>\") or declare "
                  "the dependency in deps.frey",
                  crate_name, importer_path, crate_name);
-        import_diag(loader, importer_path, import->span, FREYA_DIAG_MODULE_NOT_FOUND, message);
-        return 0;
-    }
-    {
+    } else {
         char declared[512];
         size_t used = 0;
         size_t i;
@@ -1429,8 +1426,8 @@ int freya_loader_load_crate_import(Loader *loader,
                  "dependency in deps.frey, or fix the import",
                  crate_name, graph->build_path,
                  declared[0] != '\0' ? declared : "none", crate_name);
-        import_diag(loader, importer_path, import->span, FREYA_DIAG_MODULE_NOT_FOUND, message);
-        return 0;
     }
-    return 1;
+    import_diag(loader, importer_path, import->span,
+                FREYA_DIAG_MODULE_NOT_FOUND, message);
+    return 0;
 }

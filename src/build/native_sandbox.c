@@ -306,7 +306,18 @@ static char *common_ancestor(const char *left,
     return freya_declared_copy_range(left, length);
 }
 
-static char *parent_directory(const char *path);
+static char *parent_directory(const char *path) {
+    const char *slash = strrchr(path, '/');
+    const char *backslash = strrchr(path, '\\');
+    if (backslash != NULL &&
+        (slash == NULL || backslash > slash)) {
+        slash = backslash;
+    }
+    if (slash == NULL) return NULL;
+    if (slash == path) return freya_native_copy_string("/");
+    return freya_declared_copy_range(
+        path, (size_t)(slash - path));
+}
 
 /* Fills root_mirror and mirror_ancestor. Without external
    package inputs the root mirrors at sandbox/root as
@@ -722,14 +733,6 @@ static void ll_allow(int ruleset, const char *path,
     syscall(SYS_landlock_add_rule, ruleset,
             FREYA_LL_RULE_PATH_BENEATH, &attr, 0);
     close(fd);
-}
-
-static char *parent_directory(const char *path) {
-    const char *slash = strrchr(path, '/');
-    if (slash == NULL) return NULL;
-    if (slash == path) return freya_native_copy_string("/");
-    return freya_declared_copy_range(
-        path, (size_t)(slash - path));
 }
 
 void freya_sandbox_confine(const FreyaBatchItem *item) {
