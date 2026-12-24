@@ -1,0 +1,126 @@
+// Behavior checks for tools/coverage_gate.py.
+//
+// The gate is the summarizer of record for the coverage
+// tracefile: lcov 2.x rejects the negative hit counts gcov
+// can derive, and an empty report once shipped green. These
+// checks pin the truth-telling behavior on synthetic
+// tracefiles: a zero-byte or record-free tracefile fails, a
+// negative count is clamped to uncovered and reported (never
+// counted as covered, never silently absorbed), the same
+// file under different path spellings merges into one
+// denominator entry, test sources stay out of the
+// denominator, and the ratchet floor fails the run below it
+// and passes at or above it. The subject path is the
+// repository root.
+import e2e from e2e as harness
+import std::path from std as path
+import std::process from std as process
+
+private function main() -> int:
+	mutable var h: harness::Harness = harness::harness_new()
+	var gate: string = path::join(h.subject, "tools/coverage_gate.py")
+	// A bare python3 resolves through PATH; Windows has no
+	// python3 guarantee and python3 may be a store stub, so
+	// it keeps the launcher interpreter, named through
+	// FREYA_E2E_PYTHON.
+	var python: string = h.is_windows() ? env("FREYA_E2E_PYTHON").unwrap_or("python3") : "python3"
+
+	// Zero bytes is a broken coverage run, never a pass.
+	var zero: (harness::Harness, process::Output) = run_gate(h, python, gate, "")
+	h = zero.0
+	h.check("zero-byte tracefile fails by name",
+		zero.1.status != 0 and combined(zero.1).contains("zero bytes"),
+		detail(zero.1))
+
+	// Records only outside src/ and include/ are no evidence.
+	var test_only: (harness::Harness, process::Output) = run_gate(h, python, gate,
+		record("tests/test_vm.c", lines(1, 2, 5)))
+	h = test_only.0
+	h.check("test-only tracefile fails, tests are not the denominator",
+		test_only.1.status != 0 and combined(test_only.1).contains("no implementation records"),
+		detail(test_only.1))
+
+	// Nine of ten implementation lines covered clears the
+	// floor; the uncovered test file must not dilute it.
+	var ninety: (harness::Harness, process::Output) = run_gate(h, python, gate,
+		record("src/vm/vm_core.c", lines(1, 9, 3) + "DA:10,0\n") +
+		record("tests/test_vm.c", lines(1, 100, 0)))
+	h = ninety.0
+	h.check("90% of src/ passes and tests/ stays excluded",
+		ninety.1.status == 0 and combined(ninety.1).contains("90.00%"),
+		detail(ninety.1))
+
+	// Below the floor fails even with real records.
+	var seventy: (harness::Harness, process::Output) = run_gate(h, python, gate,
+		record("src/vm/vm_core.c", lines(1, 7, 3) + lines(8, 10, 0)))
+	h = seventy.0
+	h.check("70% of src/ fails below the ratchet floor",
+		seventy.1.status != 0 and combined(seventy.1).contains("below the") and
+			combined(seventy.1).contains("70.00%"),
+		detail(seventy.1))
+
+	// A negative gcov count is reported and clamped to
+	// uncovered: 8 covered of 10 with one negative is 80.00%,
+	// not the 90.00% counting it as covered would claim, and
+	// the run does not die the way lcov --summary does.
+	var negative: (harness::Harness, process::Output) = run_gate(h, python, gate,
+		record("src/vm/vm_core.c", lines(1, 8, 3) + "DA:9,-19\nDA:10,0\n"))
+	h = negative.0
+	h.check("negative count clamps to uncovered, not covered",
+		negative.1.status == 0 and combined(negative.1).contains("80.00%"),
+		detail(negative.1))
+	h.check("negative count is reported with file and line",
+		combined(negative.1).contains("1 negative hit count(s)") and
+			combined(negative.1).contains("src/vm/vm_core.c:9 (-19)"),
+		detail(negative.1))
+
+	// The same file under relative, ./-prefixed, and absolute
+	// spellings is one denominator entry, merged by line.
+	var merged: (harness::Harness, process::Output) = run_gate(h, python, gate,
+		record("src/a.c", "DA:1,1\nDA:2,0\n") +
+		record("./src/a.c", "DA:2,4\nDA:3,0\n") +
+		record("/home/runner/work/freya/freya/src/a.c", "DA:3,2\nDA:4,0\n") +
+		record("include/freya.h", "DA:1,1\n"))
+	h = merged.0
+	h.check("path spellings merge into one file entry",
+		combined(merged.1).contains("4/5") and combined(merged.1).contains("80.00%"),
+		detail(merged.1))
+
+	return h.finish("coverage_gate", 7)
+end
+
+// Writes the tracefile text to a fresh file and runs the
+// gate on it, threading the harness so each run gets its
+// own work directory.
+private function run_gate(mutable var h: harness::Harness, python: string,
+	gate: string, tracefile: string) -> (harness::Harness, process::Output):
+	var dir: string = h.temp_dir("coverage-gate")
+	var file: string = path::join(dir, "trace.dat")
+	h.write(file, tracefile)
+	var out: process::Output = h.run_program(python, [gate, file])
+	return (h, out)
+end
+
+private function combined(out: process::Output) -> string:
+	return out.stdout + out.stderr
+end
+
+private function detail(out: process::Output) -> string:
+	return "rc={out.status} out={out.stdout} err={out.stderr}"
+end
+
+private function record(file: string, body: string) -> string:
+	return "TN:\nSF:{file}\n{body}end_of_record\n"
+end
+
+// DA records for lines first..last, each with the same hit
+// count.
+private function lines(first: int, last: int, hits: int) -> string:
+	mutable var body: string = ""
+	mutable var number: int = first
+	while number <= last:
+		body = body + "DA:{number},{hits}\n"
+		number += 1
+	end
+	return body
+end

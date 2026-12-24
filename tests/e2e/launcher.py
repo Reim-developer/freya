@@ -39,7 +39,7 @@ SHARDS = ("examples", "language", "cli", "build",
           "build_system", "build_cache", "build_daemon",
           "docs", "diagnostics_golden", "std_native",
           "fuzz_replay", "release_assets", "archive_smoke",
-          "hippo_native")
+          "hippo_native", "coverage_gate")
 TIMEOUT_SECONDS = 30
 # Liveness bound for a host check waiting on another
 # process to produce its first observable output: a cold
