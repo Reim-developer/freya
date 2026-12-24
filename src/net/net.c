@@ -65,6 +65,43 @@ void freya_net_close(FreyaSocket sock) {
 #endif
 }
 
+/* Graceful close for a stream the program is done with:
+   shutdown the write side so FIN follows the queued output,
+   then drain pending input briefly before closing. Closing
+   a socket that still holds unread received data makes the
+   kernel answer with RST instead of FIN, and on Windows
+   that reset discards response bytes the peer has not read
+   yet, so a server that wrote its response and closed at
+   once intermittently failed its clients with a connection
+   reset (the async-http-many differential case on MSVC
+   runners). Draining first is the lingering close every
+   HTTP server performs. The drain is bounded in both time
+   and bytes: a peer that already closed answers EOF at
+   once, a peer reading to EOF closes when it sees the FIN,
+   and a peer that holds the connection open silently costs
+   one short timeout, never the socket inactivity timeout.
+   Shutdown and drain errors are ignored: an unconnected or
+   listening socket has nothing to drain. */
+void freya_net_close_graceful(FreyaSocket sock) {
+    char sink[4096];
+    int rounds;
+    if (sock == FREYA_INVALID_SOCKET) {
+        return;
+    }
+#if defined(_WIN32)
+    shutdown(sock, SD_SEND);
+#else
+    shutdown(sock, SHUT_WR);
+#endif
+    freya_net_set_timeouts(sock, 100);
+    for (rounds = 0; rounds < 16; rounds++) {
+        if (recv(sock, sink, (int)sizeof sink, 0) <= 0) {
+            break;
+        }
+    }
+    freya_net_close(sock);
+}
+
 int freya_net_init(void) {
     static FreyaNetLock init_lock = FREYA_NET_LOCK_INIT;
     static int started;
@@ -546,6 +583,6 @@ void freya_tcp_close(int64_t handle) {
        the socket is closed exactly once. */
     FreyaSocket sock = socket_take(handle);
     if (sock != FREYA_INVALID_SOCKET) {
-        freya_net_close(sock);
+        freya_net_close_graceful(sock);
     }
 }

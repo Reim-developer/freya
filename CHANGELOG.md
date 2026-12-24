@@ -21,6 +21,18 @@
   so hashing a large file never materializes it as an
   `int[]`; an unreadable file is an `Err`.
 
+- Socket close is graceful: `std/tcp` and `std/tls` stream
+  `close()` shuts down the write side and drains pending
+  input briefly before closing, so unread received data
+  cannot turn the close into a reset that discards a
+  response the peer has not read yet (intermittent
+  connection resets for Windows clients of a Freya
+  server). The process socket tables also size past
+  connection bursts (4096 TCP handles, 512 TLS), so a
+  server accepting dozens of concurrent connections no
+  longer runs out of handles, and Windows thread stacks
+  reserve instead of committing 8 MiB per thread.
+
 - Imports name a crate and a module in its declared tree,
   in exactly three forms: `import std::build from std`
   binds the full path (`std::build::Builder`, no short

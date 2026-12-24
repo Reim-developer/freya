@@ -42,7 +42,10 @@ public class TcpStream:
 	public function write_bytes(self: Self, bytes: int[]) -> Result<int, string>:
 		return builtin::tcp_write_bytes(self.handle, bytes)
 	end
-	// Closes the socket; closing twice is a no-op.
+	// Closes the socket gracefully: FIN follows queued
+	// output and pending input is drained briefly, so a
+	// response already written is not discarded by a
+	// reset. Closing twice is a no-op.
 	public function close(self: Self) -> void:
 		builtin::tcp_close(self.handle)
 	end

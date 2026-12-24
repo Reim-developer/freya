@@ -710,7 +710,7 @@ void freya_tls_close(int64_t handle) {
         }
         mbedtls_ssl_free(&entry->ssl);
     }
-    freya_net_close(entry->sock);
+    freya_net_close_graceful(entry->sock);
     tls_finish_close(entry);
     tls_server_release(server);
 }
