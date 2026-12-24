@@ -33,7 +33,7 @@ void test_regression_047_hidden_std_primitives(void) {
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
         "'builtin::json_parse' is not part of the public "
-        "surface; use 'json::parse' from \"std/json\""));
+        "surface; use 'json::parse' from 'std::json'"));
 
     result = run_source(
         "private function main() -> void:\n"

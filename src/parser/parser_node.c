@@ -11,6 +11,11 @@
 const char *freya_parser_join_qualified(Parser *parser,
                                         const char *left,
                                         const char *right) {
+    /* Malformed chains can carry a null segment; joining
+       keeps the written segment instead of crashing the
+       recovery path. */
+    if (left == NULL || left[0] == '\0') return right;
+    if (right == NULL || right[0] == '\0') return left;
     size_t have = strlen(left);
     size_t add = strlen(right);
     char *joined = (char *)freya_arena_alloc(parser->arena,

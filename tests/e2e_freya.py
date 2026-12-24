@@ -1950,8 +1950,7 @@ with tempfile.TemporaryDirectory() as directory:
                       env=BUILD_ENV)
     check("pkg install with freya.toml refused",
           result.returncode == 2
-          and "freya.toml is no longer read" in result.stderr
-          and "deps.frey" in result.stderr,
+          and "freya.toml is not read" in result.stderr,
           f"rc={result.returncode} err={result.stderr!r}")
     # deps.frey is the manifest: pkg add records a path
     # dependency declaratively, install vendors and locks

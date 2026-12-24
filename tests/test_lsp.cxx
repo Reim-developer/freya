@@ -245,6 +245,17 @@ static void rich_session(const std::string &root) {
                      "private function broken(:\n"),
           "write broken.frey");
     check(write_file(dir + "/empty.frey", ""), "write empty.frey");
+    /* The rich document is its own declared project, so the
+       parent session's build.frey does not detach it. */
+    check(write_file(dir + "/build.frey",
+                     "import std::build from std as build\n\n"
+                     "public function targets(b: build::Builder) "
+                     "-> build::Graph:\n"
+                     "\tvar app: build::Target = "
+                     "b.freya_binary(\"app\", entry: "
+                     "\"rich.frey\")\n"
+                     "\treturn b.graph([app])\nend\n"),
+          "write rich build.frey");
     std::string root_uri = "file://" + dir;
     std::string rich_uri = root_uri + "/rich.frey";
     std::string broken_uri = root_uri + "/broken.frey";
@@ -497,6 +508,7 @@ static void rich_session(const std::string &root) {
     std::remove((dir + "/rich.frey").c_str());
     std::remove((dir + "/broken.frey").c_str());
     std::remove((dir + "/empty.frey").c_str());
+    std::remove((dir + "/build.frey").c_str());
 #if defined(_WIN32)
     _rmdir(dir.c_str());
 #else

@@ -188,7 +188,19 @@ def run_suite(argv, root):
             '"app", entry: "main.frey", srcs: ["lib.frey"])\n'
             '\tvar other: build::Target = b.freya_binary('
             '"other", entry: "other.frey", srcs: ["lib.frey"])\n'
-            "\treturn b.graph([app, other])\nend\n")
+            # Every standalone document the suite opens is a
+            # declared entry; orphan.frey alone stays outside
+            # the tree until main imports it.
+            '\tvar broken: build::Target = b.freya_binary('
+            '"broken", entry: "broken.frey")\n'
+            '\tvar annot: build::Target = b.freya_binary('
+            '"annot", entry: "annot.frey")\n'
+            '\tvar captures: build::Target = b.freya_binary('
+            '"captures", entry: "captures.frey")\n'
+            '\tvar ugly: build::Target = b.freya_binary('
+            '"ugly", entry: "ugly.frey")\n'
+            "\treturn b.graph([app, other, broken, annot, "
+            "captures, ugly])\nend\n")
     lib_uri, main_uri = uri_of(lib_path), uri_of(main_path)
 
     client = Client(argv, root)

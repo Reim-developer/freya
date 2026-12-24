@@ -337,6 +337,14 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
             if (token.span.offset >= lineEnd) {
                 break;
             }
+            if (token.kind == FREYA_TOK_IMPORT) {
+                sawImport = true;
+                continue;
+            }
+            if (token.kind == FREYA_TOK_AS) {
+                sawAs = true;
+                continue;
+            }
             if (token.kind != FREYA_TOK_IDENT) {
                 continue;
             }

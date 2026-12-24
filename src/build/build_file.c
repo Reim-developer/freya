@@ -76,10 +76,8 @@ static FreyaValue seed_builder(
             (const FreyaIrStructField *)freya_vec_get(
                 &builder_decl->fields, f);
         if (strcmp(field->name, "declared") == 0 ||
-            strcmp(field->name, "module_names") == 0) {
+            strcmp(field->name, "module_entries") == 0) {
             builder.struct_fields[f] = freya_vm_map_new();
-        } else if (strcmp(field->name, "modules") == 0) {
-            builder.struct_fields[f] = freya_value_array(0);
         } else if (strcmp(field->name, "settings") == 0) {
             static const char *const defaults[16] = {
                 "cmake", "release", "", "", "", "", "",
