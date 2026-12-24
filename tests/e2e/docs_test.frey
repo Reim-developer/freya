@@ -1,0 +1,449 @@
+// Documentation examples and internal Markdown links,
+// verified with the real binary as a Hippo suite. Every
+// fenced Freya block in README.md, CONTRIBUTING.md, and
+// docs/ declares its checking mode in the info string
+// (docs_markdown.frey spells the contract); run, check,
+// compile-error, runtime-error, and test examples execute
+// through the shipped binary, multi-file groups are
+// written out whole, internal links and anchors resolve,
+// docs/SUMMARY.md lists every docs page, book pages carry
+// Previous/Next navigation, and repo prose uses ASCII
+// quotes and hyphens.
+//
+// The launcher passes the repository root in its third
+// argument slot (the examples directory for the other
+// shards; BUILD.bazel passes "." for this one), the binary
+// and a fresh work directory through the environment as
+// usual. Extracted counts are pinned below, so a dropped
+// example, link, or anchor cannot pass silently: adding
+// documentation updates the pins in the same change.
+
+import e2e from e2e as harness
+import e2e::docs_markdown from e2e as markdown
+import std::fs from std as fs
+import std::path from std as path
+import std::process from std as process
+
+private const PIN_PAGES: int = 70
+private const PIN_DOCS_PAGES: int = 68
+private const PIN_EXAMPLES: int = 151
+private const PIN_RUN: int = 115
+private const PIN_CHECK: int = 10
+private const PIN_COMPILE_ERROR: int = 11
+private const PIN_RUNTIME_ERROR: int = 5
+private const PIN_TEST: int = 3
+private const PIN_FILE: int = 7
+private const PIN_LINKS: int = 421
+private const PIN_ANCHORS: int = 43
+// Hippo checks recorded by a clean run: ASCII prose per
+// page, declaration per example, one per internal link,
+// one per anchor, SUMMARY listing and navigation per docs
+// page, one per group, companion file, and executed
+// example, and the eleven count pins above.
+private const PIN_TOTAL: int = 983
+
+private class Docs:
+	private h: harness::Harness
+	private root: string
+	private docs_pages: string[]
+	private page_rels: string[]
+	private page_texts: string[]
+	private links_checked: int
+	private anchors_checked: int
+	private cache_paths: string[]
+	private cache_anchors: string[][]
+	// Extracted and executed example counts by mode:
+	// run, check, compile-error, runtime-error, test, file.
+	private extracted: int[]
+	private executed: int[]
+	public constructor(h: harness::Harness, root: string):
+		self.h = h
+		self.root = root
+		self.docs_pages = []
+		self.page_rels = []
+		self.page_texts = []
+		self.links_checked = 0
+		self.anchors_checked = 0
+		self.cache_paths = []
+		self.cache_anchors = []
+		self.extracted = [0, 0, 0, 0, 0, 0]
+		self.executed = [0, 0, 0, 0, 0, 0]
+	end
+	public function run(mutable var self: Self) -> int:
+		mutable var examples: markdown::Example[] = []
+		for rel: string in self.page_list():
+			examples = self.process_page(rel, examples)
+		end
+		self.check_summary()
+		self.execute(examples)
+		self.check_pins()
+		var done: int[] = self.executed
+		var total: int = done[0] + done[1] + done[2] + done[3] + done[4] + done[5]
+		var run_count: int = done[0]
+		var check_count: int = done[1]
+		var compile_count: int = done[2]
+		var runtime_count: int = done[3]
+		var test_count: int = done[4]
+		var file_count: int = done[5]
+		var links: int = self.links_checked
+		var anchors: int = self.anchors_checked
+		print("docs examples verified: {total} ({run_count} run, {check_count} check, {compile_count} compile-error, {runtime_count} runtime-error, {test_count} test, {file_count} companion files); {links} internal links checked, {anchors} anchors checked")
+		var h: harness::Harness = self.h
+		return h.finish("docs", PIN_TOTAL)
+	end
+	private function check(mutable var self: Self, name: string, condition: bool,
+		detail: string) -> void:
+		mutable var h: harness::Harness = self.h
+		h.check(name, condition, detail)
+		self.h = h
+	end
+	private function check_eq(mutable var self: Self, name: string, actual: int,
+		expected: int) -> void:
+		self.check(name, actual == expected,
+			"expected {expected}, got {actual}")
+	end
+	// README.md, CONTRIBUTING.md when present, then every
+	// Markdown page under docs/ in path order. Discovery
+	// is fs::walk_files with an explicit depth bound far
+	// past the book's nesting; the count pin catches a
+	// page the bound or the walk ever misses.
+	private function page_list(mutable var self: Self) -> string[]:
+		mutable var pages: string[] = ["README.md"]
+		if fs::exists("{self.root}/CONTRIBUTING.md"):
+			pages.push("CONTRIBUTING.md")
+		end
+		mutable var docs: string[] = []
+		match fs::walk_files("{self.root}/docs", 16):
+			Ok(found):
+				for file: string in found:
+					if file.ends_with(".md"):
+						docs.push(file[len(self.root) + 1..])
+					end
+				end
+			end
+			Err(message):
+				self.check("walk docs", false, message)
+			end
+		end
+		docs.sort()
+		self.docs_pages = docs
+		for rel: string in docs:
+			pages.push(rel)
+		end
+		return pages
+	end
+	// Parses one page, records its prose, declaration, and
+	// link checks, and appends its examples.
+	private function process_page(mutable var self: Self, rel: string,
+		examples: markdown::Example[]) -> markdown::Example[]:
+		mutable var all: markdown::Example[] = examples
+		match fs::read("{self.root}/{rel}"):
+			Ok(text):
+				mutable var rels: string[] = self.page_rels
+				rels.push(rel)
+				self.page_rels = rels
+				mutable var texts: string[] = self.page_texts
+				texts.push(text)
+				self.page_texts = texts
+				var page: markdown::Page = markdown::parse_page(rel, text)
+				self.check("ascii prose {rel}", len(page.prose_issues) == 0,
+					page.prose_issues.join("; "))
+				for issue: string in page.parse_issues:
+					self.check(issue, false, "")
+				end
+				for example: markdown::Example in page.examples:
+					self.check(example.where, len(example.issues) == 0,
+						example.issues.join("; "))
+					mutable var counts: int[] = self.extracted
+					var at: int = mode_index(example.mode)
+					counts[at] = counts[at] + 1
+					self.extracted = counts
+					all.push(example)
+				end
+				for link: markdown::Link in page.links:
+					self.check_link(rel, link)
+				end
+			end
+			Err(message):
+				self.check("read {rel}", false, message)
+			end
+		end
+		return all
+	end
+	private function check_link(mutable var self: Self, rel: string,
+		link: markdown::Link) -> void:
+		var target: string = link.target
+		if target.starts_with("http://") or target.starts_with("https://") or
+			target.starts_with("mailto:"):
+			return
+		end
+		self.links_checked += 1
+		var hash: int = index_of(target, "#")
+		var path_part: string = hash < 0 ? target : target[0..hash]
+		var anchor: string = hash < 0 ? "" : target[hash + 1..]
+		var page_path: string = "{self.root}/{rel}"
+		var resolved: string = path_part == "" ? page_path :
+			path::join(path::dirname(page_path), path_part)
+		var exists: bool = path_part == "" or fs::exists(resolved)
+		var line: int = link.line
+		self.check("{rel}:{line}", exists, "dead link '{target}'")
+		if exists and anchor != "" and path::extension(resolved) == "md":
+			self.anchors_checked += 1
+			self.check("{rel}:{line}",
+				self.anchors_of(resolved).contains(anchor),
+				"dead anchor '{target}'")
+		end
+	end
+	private function anchors_of(mutable var self: Self, file: string) -> string[]:
+		for i: int in 0..len(self.cache_paths):
+			if self.cache_paths[i] == file:
+				return self.cache_anchors[i]
+			end
+		end
+		var found: string[] = markdown::anchors(fs::read(file).unwrap_or(""))
+		mutable var paths: string[] = self.cache_paths
+		paths.push(file)
+		self.cache_paths = paths
+		mutable var cached: string[][] = self.cache_anchors
+		cached.push(found)
+		self.cache_anchors = cached
+		return found
+	end
+	// docs/SUMMARY.md, when present, lists every docs page
+	// and book pages carry Previous/Next navigation. The
+	// summary is parsed a second time for its links, so
+	// its own prose and declarations are checked again
+	// exactly as the page pass checked them.
+	private function check_summary(mutable var self: Self) -> void:
+		if not fs::exists("{self.root}/docs/SUMMARY.md"):
+			return
+		end
+		if not self.page_rels.contains("docs/SUMMARY.md"):
+			return
+		end
+		var page: markdown::Page = markdown::parse_page("docs/SUMMARY.md",
+			self.text_of("docs/SUMMARY.md"))
+		for issue: string in page.prose_issues:
+			self.check(issue, false, "")
+		end
+		for issue: string in page.parse_issues:
+			self.check(issue, false, "")
+		end
+		for example: markdown::Example in page.examples:
+			if len(example.issues) > 0:
+				self.check(example.where, false, example.issues.join("; "))
+			end
+		end
+		mutable var listed: string[] = []
+		for link: markdown::Link in page.links:
+			if link.target.starts_with("http://") or
+				link.target.starts_with("https://"):
+				continue
+			end
+			var hash: int = index_of(link.target, "#")
+			var path_part: string = hash < 0 ? link.target : link.target[0..hash]
+			listed.push(path::normalize(
+				path::join("{self.root}/docs", path_part)))
+		end
+		for rel: string in self.docs_pages:
+			if rel == "docs/SUMMARY.md":
+				continue
+			end
+			self.check(rel,
+				listed.contains(path::normalize("{self.root}/{rel}")),
+				"page is not listed in docs/SUMMARY.md")
+			if path::basename(rel) != "README.md":
+				var text: string = self.text_of(rel)
+				self.check(rel, self.page_rels.contains(rel) and
+					(text.contains("Previous:") or text.contains("Next:")),
+					"book page has no Previous/Next navigation")
+			end
+		end
+	end
+	private function text_of(self: Self, rel: string) -> string:
+		for i: int in 0..len(self.page_rels):
+			if self.page_rels[i] == rel:
+				return self.page_texts[i]
+			end
+		end
+		return ""
+	end
+	// Singles first in page order, then groups in name
+	// order, each written under the work directory and
+	// driven through the real binary.
+	private function execute(mutable var self: Self,
+		examples: markdown::Example[]) -> void:
+		mutable var h: harness::Harness = self.h
+		var base: string = h.temp_dir("docs")
+		self.h = h
+		mutable var singles: markdown::Example[] = []
+		mutable var groups: string[] = []
+		for example: markdown::Example in examples:
+			if example.group == "":
+				singles.push(example)
+			elif not groups.contains(example.group):
+				groups.push(example.group)
+			end
+		end
+		mutable var number: int = 0
+		for example: markdown::Example in singles:
+			mutable var source: string = example.source
+			if (example.mode == "check" or example.mode == "compile-error") and
+				not source.contains("private function main("):
+				source += "\nprivate function main() -> void:\nend\n"
+			end
+			var file: string = "{base}/example-{number}.frey"
+			number += 1
+			self.write(file, source)
+			self.check_example(example, file, base)
+		end
+		groups.sort()
+		for name: string in groups:
+			self.execute_group(name, examples, base)
+		end
+	end
+	private function execute_group(mutable var self: Self, name: string,
+		examples: markdown::Example[], base: string) -> void:
+		mutable var members: markdown::Example[] = []
+		mutable var entries: int = 0
+		for example: markdown::Example in examples:
+			if example.group == name:
+				members.push(example)
+				if example.mode != "file":
+					entries += 1
+				end
+			end
+		end
+		self.check("group {name}", entries == 1,
+			"group '{name}' needs exactly one entry block, found {entries}")
+		if entries != 1:
+			return
+		end
+		var dir: string = "{base}/group-{name}"
+		mutable var entry: markdown::Example = members[0]
+		for member: markdown::Example in members:
+			self.write("{dir}/{member.file}", member.source)
+			if member.mode == "file":
+				mutable var counts: int[] = self.executed
+				counts[5] = counts[5] + 1
+				self.executed = counts
+				self.check(member.where, fs::exists("{dir}/{member.file}"),
+					"companion file {member.file} was not written")
+			else:
+				entry = member
+			end
+		end
+		self.check_example(entry, "{dir}/{entry.file}", dir)
+	end
+	private function write(self: Self, file: string, content: string) -> void:
+		var h: harness::Harness = self.h
+		h.write(file, content)
+	end
+	// One example through the real binary with a 15 second
+	// bound: every example normally finishes in well under
+	// a second, so the bound only ever fires on a hang,
+	// which the timeout status then reports as a failure.
+	private function check_example(mutable var self: Self,
+		example: markdown::Example, entry: string, cwd: string) -> void:
+		mutable var counts: int[] = self.executed
+		var at: int = mode_index(example.mode)
+		counts[at] = counts[at] + 1
+		self.executed = counts
+		if example.mode == "file":
+			// A lone companion block: declaration validation
+			// already failed it, and there is nothing to run.
+			return
+		end
+		var command: string = (example.mode == "run" or
+			example.mode == "runtime-error") ? "run" :
+			(example.mode == "test" ? "test" : "check")
+		var h: harness::Harness = self.h
+		var ran: process::Output = h.run_full([command, entry], [], "", false,
+			cwd, 15000)
+		mutable var expected: string = ""
+		for line: string in example.output:
+			expected += line + "\n"
+		end
+		if example.mode == "run":
+			self.check(example.where,
+				ran.status == 0 and ran.stdout == expected,
+				"run rc={ran.status} stdout=\"{ran.stdout}\" expected=\"{expected}\" stderr=\"{ran.stderr}\"")
+		elif example.mode == "check":
+			self.check(example.where, ran.status == 0,
+				"check rc={ran.status} stderr=\"{ran.stderr}\"")
+		elif example.mode == "compile-error":
+			self.check(example.where, ran.status == 1 and
+				ran.stderr.contains(example.error),
+				"compile-error rc={ran.status} stderr=\"{ran.stderr}\" wanted \"{example.error}\"")
+		elif example.mode == "runtime-error":
+			self.check(example.where, ran.status == 1 and
+				ran.stderr.contains(example.error) and
+				(not example.has_output or ran.stdout == expected),
+				"runtime-error rc={ran.status} stdout=\"{ran.stdout}\" stderr=\"{ran.stderr}\" wanted \"{example.error}\"")
+		else:
+			mutable var missing: string[] = []
+			for text: string in example.contains:
+				if not ran.stdout.contains(text):
+					missing.push(text)
+				end
+			end
+			var missing_text: string = missing.join(", ")
+			self.check(example.where, ran.status == 0 and len(missing) == 0,
+				"test rc={ran.status} stdout=\"{ran.stdout}\" stderr=\"{ran.stderr}\" missing={missing_text}")
+		end
+	end
+	private function check_pins(mutable var self: Self) -> void:
+		var found: int[] = self.extracted
+		self.check_eq("pages pinned", len(self.page_rels), PIN_PAGES)
+		self.check_eq("docs pages pinned", len(self.docs_pages), PIN_DOCS_PAGES)
+		self.check_eq("examples extracted pinned",
+			found[0] + found[1] + found[2] + found[3] + found[4] + found[5],
+			PIN_EXAMPLES)
+		self.check_eq("run examples pinned", found[0], PIN_RUN)
+		self.check_eq("check examples pinned", found[1], PIN_CHECK)
+		self.check_eq("compile-error examples pinned", found[2],
+			PIN_COMPILE_ERROR)
+		self.check_eq("runtime-error examples pinned", found[3],
+			PIN_RUNTIME_ERROR)
+		self.check_eq("test examples pinned", found[4], PIN_TEST)
+		self.check_eq("companion files pinned", found[5], PIN_FILE)
+		self.check_eq("internal links pinned", self.links_checked, PIN_LINKS)
+		self.check_eq("anchors pinned", self.anchors_checked, PIN_ANCHORS)
+	end
+end
+
+private function mode_index(mode: string) -> int:
+	if mode == "run":
+		return 0
+	elif mode == "check":
+		return 1
+	elif mode == "compile-error":
+		return 2
+	elif mode == "runtime-error":
+		return 3
+	elif mode == "test":
+		return 4
+	end
+	return 5
+end
+
+private function index_of(text: string, needle: string) -> int:
+	mutable var i: int = 0
+	while i + len(needle) <= len(text):
+		if text[i..i + len(needle)] == needle:
+			return i
+		end
+		i += 1
+	end
+	return -1
+end
+
+private function main() -> int:
+	var h: harness::Harness = harness::harness_new()
+	mutable var root: string = h.examples
+	while len(root) > 1 and (root.ends_with("/") or root.ends_with("\\")):
+		root = root[0..len(root) - 1]
+	end
+	mutable var docs: Docs = new Docs(h, root)
+	return docs.run()
+end

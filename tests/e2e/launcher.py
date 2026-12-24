@@ -3,6 +3,10 @@
 
 Usage: launcher.py <shard> <freya-binary> <examples-directory>
 
+The third argument is the examples directory for the e2e
+shards and the repository root for the docs shard, whose
+suite verifies the documentation tree itself.
+
 The shards under tests/e2e/ are Hippo suites (Freya
 programs on libs/hippo) that drive the shipped binary
 through std/process Command. This launcher
@@ -27,7 +31,8 @@ import time
 from pathlib import Path
 
 SHARDS = ("examples", "language", "cli", "build",
-          "build_system", "build_cache", "build_daemon")
+          "build_system", "build_cache", "build_daemon",
+          "docs")
 TIMEOUT_SECONDS = 30
 
 failures = []

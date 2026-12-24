@@ -1590,11 +1590,17 @@ py_test(
 
 # Every Freya example in README.md, CONTRIBUTING.md, and docs/ is
 # extracted and verified with the real binary; internal links and
-# anchors are checked too.
+# anchors are checked too. The suite is the docs Hippo shard
+# under tests/e2e/ (docs_test.frey on the e2e::docs_markdown
+# module), spawned by the shared e2e launcher with the repository
+# root in its third argument slot. Extracted example, link, and
+# anchor counts are pinned in the suite, so a dropped check
+# cannot pass silently.
 py_test(
     name = "docs_examples",
-    srcs = ["tests/docs_check.py"],
+    srcs = ["tests/e2e/launcher.py"],
     args = [
+        "docs",
         "$(rootpath :freya)",
         ".",
     ],
@@ -1606,8 +1612,24 @@ py_test(
         "LICENSE",
         "NOTICE",
         "README.md",
-    ] + glob(["docs/**/*.md"]),
-    main = "tests/docs_check.py",
+        "tests/e2e/freya.lock",
+    ] + glob([
+        "docs/**/*.md",
+        "tests/e2e/*.frey",
+    ]),
+    env_inherit = [
+        "CC",
+        "CXX",
+        "PATH",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "SystemRoot",
+        "TEMP",
+        "TMP",
+    ],
+    legacy_create_init = 0,
+    main = "tests/e2e/launcher.py",
+    size = "medium",
 )
 
 # Static checks for the Windows MSI authoring: dual scope,
