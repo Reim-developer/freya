@@ -28,6 +28,15 @@ work="$(mktemp -d)"
 pkgbuild --root "$stage" --identifier dev.freya.freya \
   --version "$version" --install-location / \
   "$work/freya-component.pkg"
+# The built payload, not the staging tree, is the contract:
+# both binaries must be inside the component package.
+pkg_contents="$(pkgutil --payload-files "$work/freya-component.pkg")"
+for binary in freya freya-lsp; do
+  printf '%s\n' "$pkg_contents" | grep -qxF "./usr/local/bin/$binary" || {
+    echo "build-pkg: pkg payload lacks usr/local/bin/$binary" >&2
+    exit 1
+  }
+done
 sed "s/__VERSION__/$version/" \
   "$script_dir/distribution.xml" > "$work/distribution.xml"
 productbuild --distribution "$work/distribution.xml" \

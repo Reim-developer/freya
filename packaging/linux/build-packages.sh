@@ -35,6 +35,16 @@ CONTROL
 chmod 755 "$deb_root/DEBIAN"
 dpkg-deb --build "$deb_root" "$out/freya_${version}_${arch}.deb"
 
+# The built payload, not the staging tree, is the contract:
+# both binaries must be inside the package that ships.
+deb_contents="$(dpkg-deb -c "$out/freya_${version}_${arch}.deb")"
+for binary in freya freya-lsp; do
+  printf '%s\n' "$deb_contents" | grep -q " \./usr/bin/$binary\$" || {
+    echo "build-packages: deb payload lacks usr/bin/$binary" >&2
+    exit 1
+  }
+done
+
 # RPM package with rpmbuild when available. RPM architecture
 # names differ from Debian ones.
 case "$arch" in
@@ -76,4 +86,11 @@ SPEC
   rpmbuild --define "_topdir $rpm_root" -bb \
     "$rpm_root/SPECS/freya.spec"
   cp "$rpm_root"/RPMS/*/*.rpm "$out/"
+  rpm_contents="$(rpm -qpl "$out/freya-$version-1.$rpm_arch.rpm")"
+  for binary in freya freya-lsp; do
+    printf '%s\n' "$rpm_contents" | grep -qx "/usr/bin/$binary" || {
+      echo "build-packages: rpm payload lacks /usr/bin/$binary" >&2
+      exit 1
+    }
+  done
 fi
