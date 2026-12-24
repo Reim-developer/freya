@@ -138,7 +138,7 @@
   depended on explicitly, not through the standard
   library: a git dependency names a `subdir:` inside the
   repository
-  (`d.git("hippo", "https://github.com/Reim-developer/freya.git", rev: "HIPPO_REV", subdir: "libs/hippo")`),
+  (`d.git("hippo", "https://github.com/Reim-developer/freya.git", rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa", subdir: "libs/hippo")`),
   only that directory is installed into the FreyaPackages
   store, and `freya.lock` records the pin as
   `git:<url>@<rev>#subdir=<dir>` with the tree hash. A

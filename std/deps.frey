@@ -11,7 +11,7 @@
 //           "https://example.com/helper.git", tag: "v1.0.0")
 //       var hippo: deps::Dependency = d.git("hippo",
 //           "https://github.com/Reim-developer/freya.git",
-//           rev: "HIPPO_REV",
+//           rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
 //           subdir: "libs/hippo")
 //       var json: deps::Dependency = d.registry("json", "^1.2.0")
 //       return d.manifest([greeter, helper, hippo, json])

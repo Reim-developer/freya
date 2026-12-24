@@ -24,7 +24,7 @@ public function manifest(d: deps::Deps) -> deps::Manifest:
     d.package("app", version: "0.1.0")
     var hippo: deps::Dependency = d.git("hippo",
         "https://github.com/Reim-developer/freya.git",
-        rev: "HIPPO_REV",
+        rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
         subdir: "libs/hippo")
     return d.manifest([hippo])
 end
