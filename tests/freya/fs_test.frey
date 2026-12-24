@@ -74,3 +74,53 @@ test "fs temp dir and glob":
 	end
 	assert_true(fs::temp_dir("a/b").is_err())
 end
+
+test "fs walk_files":
+	match fs::temp_dir("freya-fs-walk"):
+		Ok(dir):
+			assert_true(fs::mkdir_all("{dir}/sub/deep").is_ok())
+			assert_true(fs::write("{dir}/a.txt", "a").is_ok())
+			assert_true(fs::write("{dir}/b.md", "b").is_ok())
+			assert_true(fs::write("{dir}/sub/c.md", "c").is_ok())
+			assert_true(fs::write("{dir}/sub/a.log", "log").is_ok())
+			assert_true(fs::write("{dir}/sub/deep/d.md", "d").is_ok())
+			match fs::walk_files(dir, 0):
+				Ok(files):
+					assert_eq(len(files), 2)
+					assert_eq(files[0], "{dir}/a.txt")
+					assert_eq(files[1], "{dir}/b.md")
+				end
+				Err(message):
+					assert_eq(message, "")
+				end
+			end
+			match fs::walk_files("{dir}/", 1):
+				Ok(files):
+					assert_eq(len(files), 4)
+					assert_eq(files[0], "{dir}/a.txt")
+					assert_eq(files[2], "{dir}/sub/a.log")
+					assert_eq(files[3], "{dir}/sub/c.md")
+				end
+				Err(message):
+					assert_eq(message, "")
+				end
+			end
+			match fs::walk_files(dir, 16):
+				Ok(files):
+					assert_eq(len(files), 5)
+					assert_eq(files[4], "{dir}/sub/deep/d.md")
+				end
+				Err(message):
+					assert_eq(message, "")
+				end
+			end
+			assert_true(fs::walk_files(dir, -1).is_err())
+			assert_true(fs::walk_files("{dir}/missing", 1).is_err())
+			assert_true(fs::walk_files("{dir}/a.txt", 1).is_err())
+			assert_true(fs::remove_all(dir).is_ok())
+		end
+		Err(message):
+			assert_eq(message, "")
+		end
+	end
+end
