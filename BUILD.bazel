@@ -1758,9 +1758,10 @@ py_test(
 
 # Static checks for the release and nightly asset wiring:
 # the MSI builds with its pinned UI extension and is
-# smoke-tested in both install scopes, and installer asset
+# smoke-tested in both install scopes, installer asset
 # basenames are unique per platform for the rolling nightly
-# prerelease.
+# prerelease, and the deb, rpm, pkg, and Homebrew shapes
+# install freya-lsp beside freya.
 py_test(
     name = "release_assets",
     srcs = ["tests/e2e/launcher.py"],
@@ -1772,6 +1773,9 @@ py_test(
     data = [
         ".github/workflows/nightly.yml",
         ".github/workflows/release.yml",
+        "packaging/homebrew/freya.rb",
+        "packaging/linux/build-packages.sh",
+        "packaging/macos/build-pkg.sh",
         ":freya",
         ":hippo_files",
         "tests/e2e/freya.lock",
