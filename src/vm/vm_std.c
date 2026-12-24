@@ -691,6 +691,57 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         freya_value_release(args[0]);
         break;
     }
+    case FREYA_STD_ENV_OS:
+    case FREYA_STD_ENV_ARCH: {
+        /* Platform identity is part of the environment a
+           host may withhold, so it carries the same
+           capability as reading a variable. The names are
+           the documented std/env set; generated C++ reports
+           the same strings for the same platform. */
+        const char *name;
+        if (!freya_vm_has_capability(
+                vm, FREYA_CAP_ENV, span,
+                id == FREYA_STD_ENV_OS ? "env.os" : "env.arch")) {
+            freya_vm_push(vm, freya_value_void());
+            break;
+        }
+        if (id == FREYA_STD_ENV_OS) {
+#if defined(_WIN32)
+            name = "windows";
+#elif defined(__APPLE__)
+            name = "macos";
+#elif defined(__linux__)
+            name = "linux";
+#elif defined(__FreeBSD__)
+            name = "freebsd";
+#elif defined(__NetBSD__)
+            name = "netbsd";
+#elif defined(__OpenBSD__)
+            name = "openbsd";
+#elif defined(__DragonFly__)
+            name = "dragonfly";
+#else
+            name = "unknown";
+#endif
+        } else {
+#if defined(__x86_64__) || defined(_M_X64)
+            name = "x86_64";
+#elif defined(__aarch64__) || defined(_M_ARM64)
+            name = "aarch64";
+#elif defined(__i386__) || defined(_M_IX86)
+            name = "x86";
+#elif defined(__arm__) || defined(_M_ARM)
+            name = "arm";
+#elif defined(__riscv) && __riscv_xlen == 64
+            name = "riscv64";
+#else
+            name = "unknown";
+#endif
+        }
+        freya_vm_push(vm,
+                      freya_value_string(name, strlen(name)));
+        break;
+    }
     case FREYA_STD_TIME_NOW: {
 #if defined(_WIN32)
         /* FILETIME counts 100 ns intervals since 1601; the Unix
@@ -1285,6 +1336,31 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         freya_vm_push(vm, freya_value_string(hex, 64));
         break;
     }
+    case FREYA_STD_CRYPTO_SHA256_FILE: {
+        char hex[65];
+        char *path;
+        int ok;
+        if (!freya_vm_has_capability(vm, FREYA_CAP_FILE, span,
+                                     "crypto::sha256_file")) {
+            freya_value_release(args[0]);
+            freya_vm_push(vm, freya_value_void());
+            break;
+        }
+        path = path_copy(&args[0]);
+        ok = path != NULL &&
+             freya_crypto_sha256_file_hex(path, hex);
+        free(path);
+        freya_value_release(args[0]);
+        if (!ok) {
+            freya_vm_push(vm, std_error(vm, enum_index,
+                                        "filesystem operation failed"));
+            break;
+        }
+        freya_vm_push(vm, freya_vm_result_value(
+                              vm, enum_index, 1,
+                              freya_value_string(hex, 64)));
+        break;
+    }
     case FREYA_STD_CRYPTO_HMAC_SHA256: {
         char hex[65];
         int ok = freya_crypto_hmac_sha256_hex(
@@ -1364,11 +1440,15 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
     case FREYA_STD_TCP_ACCEPT:
     case FREYA_STD_TCP_READ:
     case FREYA_STD_TCP_WRITE:
+    case FREYA_STD_TCP_READ_BYTES:
+    case FREYA_STD_TCP_WRITE_BYTES:
     case FREYA_STD_TCP_CLOSE:
     case FREYA_STD_TLS_LISTEN:
     case FREYA_STD_TLS_ACCEPT:
     case FREYA_STD_TLS_READ:
     case FREYA_STD_TLS_WRITE:
+    case FREYA_STD_TLS_READ_BYTES:
+    case FREYA_STD_TLS_WRITE_BYTES:
     case FREYA_STD_TLS_CLOSE:
     case FREYA_STD_TCP_LOCAL_PORT:
     case FREYA_STD_TLS_LOCAL_PORT:

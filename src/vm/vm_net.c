@@ -33,6 +33,66 @@ char *freya_net_string_copy(FreyaValue value) {
     return copy;
 }
 
+/* Binary stream IO: strings are UTF-8 text, so the byte
+   forms move int[] values 0..255. Writing validates every
+   byte before sending, so an out-of-range value sends
+   nothing instead of a partial prefix; generated C++
+   reports the same error text. */
+static FreyaValue net_read_bytes(FreyaVm *vm, size_t enum_index,
+                                 int tls, int64_t handle,
+                                 int64_t want) {
+    const char *error = NULL;
+    char *buffer = NULL;
+    size_t length = 0;
+    size_t i;
+    FreyaValue array;
+    int ok = tls ? freya_tls_read(handle, want, &buffer, &length,
+                                  &error)
+                 : freya_tcp_read(handle, want, &buffer, &length,
+                                  &error);
+    if (!ok) return freya_net_err(vm, enum_index, error);
+    array = freya_value_array(length);
+    for (i = 0; i < length; i++) {
+        array.array->items[i] =
+            freya_value_int((unsigned char)buffer[i]);
+    }
+    free(buffer);
+    return freya_vm_result_value(vm, enum_index, 1, array);
+}
+
+static FreyaValue net_write_bytes(FreyaVm *vm, size_t enum_index,
+                                  int tls, int64_t handle,
+                                  FreyaValue bytes) {
+    const char *error = NULL;
+    int64_t sent = 0;
+    size_t i;
+    size_t length = bytes.array->length;
+    char *buffer = (char *)malloc(length == 0 ? 1 : length);
+    int ok;
+    if (buffer == NULL) {
+        return freya_net_err(vm, enum_index,
+                             tls ? "tls_write failed"
+                                 : "tcp_write failed");
+    }
+    for (i = 0; i < length; i++) {
+        int64_t byte = bytes.array->items[i].int_value;
+        if (byte < 0 || byte > 255) {
+            free(buffer);
+            return freya_net_err(vm, enum_index,
+                                 "byte value out of range 0..255");
+        }
+        buffer[i] = (char)byte;
+    }
+    ok = tls ? freya_tls_write(handle, buffer, length, &sent,
+                               &error)
+             : freya_tcp_write(handle, buffer, length, &sent,
+                               &error);
+    free(buffer);
+    if (!ok) return freya_net_err(vm, enum_index, error);
+    return freya_vm_result_value(vm, enum_index, 1,
+                                 freya_value_int(sent));
+}
+
 /* ---------------------------------------------------------------- */
 /* Freya std dispatch                                               */
 
@@ -124,6 +184,21 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
         return freya_vm_result_value(vm, enum_index, 1,
                                      freya_value_int(sent));
     }
+    case FREYA_STD_TCP_READ_BYTES: {
+        int64_t handle = args[0].int_value;
+        int64_t want = args[1].int_value;
+        freya_value_release(args[0]);
+        freya_value_release(args[1]);
+        return net_read_bytes(vm, enum_index, 0, handle, want);
+    }
+    case FREYA_STD_TCP_WRITE_BYTES: {
+        int64_t handle = args[0].int_value;
+        FreyaValue value =
+            net_write_bytes(vm, enum_index, 0, handle, args[1]);
+        freya_value_release(args[0]);
+        freya_value_release(args[1]);
+        return value;
+    }
     case FREYA_STD_TCP_LOCAL_PORT: {
         int64_t listener = args[0].int_value;
         const char *error = NULL;
@@ -202,6 +277,21 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
         if (!ok) return freya_net_err(vm, enum_index, error);
         return freya_vm_result_value(vm, enum_index, 1,
                                      freya_value_int(sent));
+    }
+    case FREYA_STD_TLS_READ_BYTES: {
+        int64_t handle = args[0].int_value;
+        int64_t want = args[1].int_value;
+        freya_value_release(args[0]);
+        freya_value_release(args[1]);
+        return net_read_bytes(vm, enum_index, 1, handle, want);
+    }
+    case FREYA_STD_TLS_WRITE_BYTES: {
+        int64_t handle = args[0].int_value;
+        FreyaValue value =
+            net_write_bytes(vm, enum_index, 1, handle, args[1]);
+        freya_value_release(args[0]);
+        freya_value_release(args[1]);
+        return value;
     }
     case FREYA_STD_TLS_LOCAL_PORT: {
         int64_t listener = args[0].int_value;

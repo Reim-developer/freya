@@ -30,6 +30,18 @@ public class TcpStream:
 	public function write(self: Self, text: string) -> Result<int, string>:
 		return builtin::tcp_write(self.handle, text)
 	end
+	// Up to max bytes as values 0..255; empty at end of
+	// stream. The byte form of read, for binary protocols
+	// whose payload is not UTF-8 text.
+	public function read_bytes(self: Self, max: int) -> Result<int[], string>:
+		return builtin::tcp_read_bytes(self.handle, max)
+	end
+	// Sends byte values 0..255; Ok is the count sent. Every
+	// value is validated before sending, so an out-of-range
+	// value is Err and sends nothing, never a partial prefix.
+	public function write_bytes(self: Self, bytes: int[]) -> Result<int, string>:
+		return builtin::tcp_write_bytes(self.handle, bytes)
+	end
 	// Closes the socket; closing twice is a no-op.
 	public function close(self: Self) -> void:
 		builtin::tcp_close(self.handle)

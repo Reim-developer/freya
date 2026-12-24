@@ -20,6 +20,8 @@ import std::tcp from std as tcp
 | `tcp::TcpStream::connect(host, port)` | `Result<tcp::TcpStream, string>` | Connects to `host:port`. Name resolution and connection establishment together are bounded by 30 seconds. |
 | `stream.read(max)` | `Result<string, string>` | Up to `max` bytes; empty at end of stream. Inactivity over 30 seconds is an `Err`. |
 | `stream.write(text)` | `Result<int, string>` | Bytes sent. Inactivity over 30 seconds is an `Err`. |
+| `stream.read_bytes(max)` | `Result<int[], string>` | Up to `max` bytes as values 0..255; empty at end of stream. The byte form of `read`, for binary protocols whose payload is not UTF-8 text. |
+| `stream.write_bytes(bytes)` | `Result<int, string>` | Sends byte values 0..255; `Ok` is the count sent. Every value is validated before sending, so an out-of-range value is `Err` and sends nothing, never a partial prefix. |
 | `stream.close()` | `void` | Closes the socket; closing twice is a no-op. |
 | `tcp::TcpListener::bind(port)` | `Result<tcp::TcpListener, string>` | Listens on `port` on all interfaces. Port 0 asks the system for a free port; read it back with `local_port`. |
 | `listener.local_port()` | `Result<int, string>` | The port the listener is bound to: the assigned port when `bind` asked for port 0. |

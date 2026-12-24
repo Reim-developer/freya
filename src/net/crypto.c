@@ -1,5 +1,7 @@
 #include "net/net_internal.h"
 
+#include <stdio.h>
+
 #include "mbedtls/md.h"
 #include "mbedtls/sha256.h"
 
@@ -34,6 +36,41 @@ int freya_crypto_hmac_sha256_hex(const unsigned char *key,
                  mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),
                  key, key_length, data, length, digest) == 0;
     if (!ok) return 0;
+    hex_encode(digest, sizeof digest, out_hex);
+    return 1;
+}
+
+int freya_crypto_sha256_file_hex(const char *path,
+                                 char out_hex[65]) {
+    mbedtls_sha256_context context;
+    unsigned char digest[32];
+    unsigned char buffer[65536];
+    size_t got;
+    FILE *file = fopen(path, "rb");
+    if (file == NULL) {
+        return 0;
+    }
+    mbedtls_sha256_init(&context);
+    if (mbedtls_sha256_starts(&context, 0) != 0) {
+        mbedtls_sha256_free(&context);
+        fclose(file);
+        return 0;
+    }
+    while ((got = fread(buffer, 1, sizeof buffer, file)) > 0) {
+        if (mbedtls_sha256_update(&context, buffer, got) != 0) {
+            mbedtls_sha256_free(&context);
+            fclose(file);
+            return 0;
+        }
+    }
+    if (ferror(file) ||
+        mbedtls_sha256_finish(&context, digest) != 0) {
+        mbedtls_sha256_free(&context);
+        fclose(file);
+        return 0;
+    }
+    mbedtls_sha256_free(&context);
+    fclose(file);
     hex_encode(digest, sizeof digest, out_hex);
     return 1;
 }

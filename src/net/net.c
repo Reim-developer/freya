@@ -388,9 +388,15 @@ FreyaSocket freya_net_listen_socket(int64_t port,
     address.sin_family = AF_INET;
     address.sin_addr.s_addr = htonl(INADDR_ANY);
     address.sin_port = htons((unsigned short)port);
+    /* A backlog sized for connection bursts: a client that
+       opens dozens of connections at once (the async HTTP
+       pool does) overflows a small backlog before the accept
+       loop drains it, and on Windows the excess connections
+       are reset instead of queued. The OS caps the value at
+       its own maximum. */
     if (bind(sock, (struct sockaddr *)&address,
              sizeof address) != 0 ||
-        listen(sock, 16) != 0) {
+        listen(sock, 512) != 0) {
         freya_net_close(sock);
         *error_out = failure_message;
         return FREYA_INVALID_SOCKET;
