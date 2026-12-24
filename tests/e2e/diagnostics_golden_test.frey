@@ -1,0 +1,42 @@
+// Golden snapshot corpus for structured diagnostics.
+//
+// Each case in the subject directory (tests/diagnostics/) is
+// a .frey program that fails with one diagnostic class, plus
+// a .txt snapshot of the exact exit status and stderr
+// rendering (code, span, caret label, expected/found, help).
+// The snapshot is the contract: a change to a code, label,
+// help line, or span fails here and must be reviewed case by
+// case, never regenerated blindly. The check total pins the
+// corpus size, so adding a case updates the pin on purpose.
+import e2e from e2e as harness
+import std::fs from std as fs
+import std::path from std as path
+import std::process from std as process
+
+private function main() -> int:
+	mutable var h: harness::Harness = harness::harness_new()
+	for name: string in h.list_dir(h.subject):
+		if not name.ends_with(".frey"):
+			continue
+		end
+		var case_file: string = path::join(h.subject, name)
+		var snapshot_name: string = "{path::stem(name)}.txt"
+		var snapshot_file: string = path::join(h.subject, snapshot_name)
+		var snapshot_exists: bool = h.exists(snapshot_file)
+		var ran: process::Output =
+			h.run_full(["run", case_file], [], "", false, "", 60000)
+		mutable var rendered: string =
+			ran.stderr.replace("\r\n", "\n").replace("\r", "\n")
+		rendered = rendered.replace(case_file, name)
+		rendered = rendered.replace(case_file.replace("\\", "/"), name)
+		rendered = rendered.replace(case_file.replace("/", "\\"), name)
+		var actual: string = "exit: {ran.status}\n{rendered}"
+		var expected: string = snapshot_exists ?
+			fs::read_text(snapshot_file).unwrap_or("") : ""
+		var detail: string = snapshot_exists ?
+			"--- expected ---\n{expected}--- actual ---\n{actual}" :
+			"missing snapshot {snapshot_name}"
+		h.check(name, snapshot_exists and actual == expected, detail)
+	end
+	return h.finish("diagnostics_golden", 27)
+end
