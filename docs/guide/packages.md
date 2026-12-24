@@ -120,10 +120,17 @@ existing lock pins for the same version and source, and
 against any entry already in the store: a different hash
 under the same name and version is a hash mismatch
 error, never an overwrite. A build verifies every
-locked store entry against its hash the same way, so a
-tampered store entry fails the build instead of silently
-changing it. A git dependency is cloned with the system
-git into a staging directory inside the store, the named
+locked store entry against its hash the same way, and
+the loader verifies a store entry against its lock hash
+before reading any file in it, so a tampered store entry
+fails the build and fails `freya run`, `freya check`, and
+`freya test` with a hash mismatch naming the package and
+the expected and actual hashes, instead of silently
+changing the build or executing tampered package code.
+Nothing is re-downloaded or repaired implicitly: remove
+the store entry and run `freya pkg install` to restore
+the locked content. A git dependency is cloned with the
+system git into a staging directory inside the store, the named
 tag or rev is checked out, the package (or its
 `subdir:`) is installed, and the staging clone is
 removed; no clone remains in the project. Package paths

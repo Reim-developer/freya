@@ -199,8 +199,12 @@ from greeter` reach the package in the FreyaPackages
 store (or in place, for a consumer path dependency),
 through its own declared tree when it has a `build.frey`
 and as the single root module `mod.frey` when it does
-not. An import no `deps.frey` declares is an unknown
-crate even when the store holds that package.
+not. Before any file in a store entry is read, the entry
+is verified against the tree hash `freya.lock` pins for
+it; a mismatch is an error naming the package and the
+expected and actual hashes, and no package code loads.
+An import no `deps.frey` declares is an unknown crate
+even when the store holds that package.
 
 An unknown crate is an error listing the declared crates
 and the declaration to add. A submodule no declaration

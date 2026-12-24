@@ -430,7 +430,12 @@ CPP_RUNTIME_TEMPLATES = [
     "runtime/cpp/freya_cpp_function.hpp",
     "runtime/cpp/freya_cpp_iter_json.hpp",
     "runtime/cpp/freya_cpp_std_ffi.hpp",
-    "runtime/cpp/freya_cpp_async.hpp",
+    "runtime/cpp/freya_cpp_task.hpp",
+    "runtime/cpp/freya_cpp_generator.hpp",
+    "runtime/cpp/freya_cpp_channel.hpp",
+    "runtime/cpp/freya_cpp_select.hpp",
+    "runtime/cpp/freya_cpp_thread.hpp",
+    "runtime/cpp/freya_cpp_program.hpp",
     "runtime/cpp/freya_cpp_reactor.hpp",
     "runtime/cpp/freya_cpp_host.hpp",
     "runtime/cpp/freya_cpp_net.hpp",
@@ -489,7 +494,6 @@ cc_library(
         "src/build/remote_protocol.c",
         "src/build/remote_worker.c",
         "src/build/remote_worker_action.c",
-        "src/build/package_hash.c",
     ],
     hdrs = [
         "include/freya/build_file.h",
@@ -625,6 +629,7 @@ cc_library(
         "src/module/loader.c",
         "src/module/loader_crate.c",
         "src/module/package_store.c",
+        "src/module/package_hash.c",
         "src/module/loader_path.c",
         "src/module/loader_program.c",
         "src/module/loader_rewrite.c",
@@ -640,6 +645,7 @@ cc_library(
     linkstatic = True,
     deps = [
         ":freya_comptime",
+        ":freya_cpp_support",
         ":freya_parser",
     ],
 )
@@ -1207,7 +1213,12 @@ pkg_files(
 
 pkg_files(
     name = "dist_cpp_runtime",
-    srcs = ["runtime/freya_cpp_runtime.hpp"] + CPP_RUNTIME_TEMPLATES,
+    # The async umbrella header ships beside the templates it
+    # includes; it is not itself an embedded template.
+    srcs = [
+        "runtime/freya_cpp_runtime.hpp",
+        "runtime/cpp/freya_cpp_async.hpp",
+    ] + CPP_RUNTIME_TEMPLATES,
     prefix = "share/freya/cpp",
     strip_prefix = "runtime",
 )
@@ -1302,8 +1313,11 @@ FUZZ_TARGETS = [
 # libFuzzer workflow is the exploratory half.
 py_test(
     name = "fuzz_replay",
-    srcs = ["tests/fuzz_replay.py"],
+    srcs = ["tests/e2e/launcher.py"],
     args = [
+        "fuzz_replay",
+        "$(rootpath :freya)",
+        ".",
         "$(rootpath :fuzz_frontend):fuzz/corpus",
         "$(rootpath :fuzz_vm):fuzz/corpus-vm",
         "$(rootpath :fuzz_sandbox):fuzz/corpus-sandbox",
@@ -1311,20 +1325,35 @@ py_test(
         "$(rootpath :fuzz_lsp):fuzz/corpus-lsp",
     ],
     data = [
+        ":freya",
         ":fuzz_frontend",
         ":fuzz_http",
         ":fuzz_lsp",
         ":fuzz_sandbox",
         ":fuzz_vm",
+        ":hippo_files",
         ":std_files",
+        "tests/e2e/freya.lock",
     ] + glob([
         "fuzz/corpus/*",
         "fuzz/corpus-http/*",
         "fuzz/corpus-lsp/*",
         "fuzz/corpus-sandbox/*",
         "fuzz/corpus-vm/*",
+        "tests/e2e/*.frey",
     ]),
-    main = "tests/fuzz_replay.py",
+    env_inherit = [
+        "CC",
+        "CXX",
+        "PATH",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "SystemRoot",
+        "TEMP",
+        "TMP",
+    ],
+    legacy_create_init = 0,
+    main = "tests/e2e/launcher.py",
 )
 
 # Unit tests (Unity). Each test links every library, as the test
@@ -1477,17 +1506,37 @@ cc_test(
 
 # Golden snapshot corpus for structured diagnostics: one
 # failing program per diagnostic class, exact stderr frozen.
+# A Hippo suite under tests/e2e/, spawned by the launcher
+# with the corpus directory as its subject, like the
+# migrated suites below.
 py_test(
     name = "diagnostics_golden",
-    srcs = ["tests/diagnostics_golden.py"],
+    srcs = ["tests/e2e/launcher.py"],
     args = [
+        "diagnostics_golden",
         "$(rootpath :freya)",
         "tests/diagnostics",
     ],
     data = [
         ":freya",
-    ] + glob(["tests/diagnostics/*"]),
-    main = "tests/diagnostics_golden.py",
+        ":hippo_files",
+        "tests/e2e/freya.lock",
+    ] + glob([
+        "tests/diagnostics/*",
+        "tests/e2e/*.frey",
+    ]),
+    env_inherit = [
+        "CC",
+        "CXX",
+        "PATH",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "SystemRoot",
+        "TEMP",
+        "TMP",
+    ],
+    legacy_create_init = 0,
+    main = "tests/e2e/launcher.py",
 )
 
 # End-to-end tests driving the real binary, as Hippo
@@ -1564,8 +1613,9 @@ alias(
 # runner (full, list, filter, and shard selection).
 py_test(
     name = "hippo_native",
-    srcs = ["tests/hippo_native.py"],
+    srcs = ["tests/e2e/launcher.py"],
     args = [
+        "hippo_native",
         "$(rootpath :freya)",
         "libs/hippo",
     ],
@@ -1573,7 +1623,8 @@ py_test(
         ":freya",
         ":hippo_files",
         ":std_files",
-    ],
+        "tests/e2e/freya.lock",
+    ] + glob(["tests/e2e/*.frey"]),
     env_inherit = [
         "CC",
         "CXX",
@@ -1584,7 +1635,8 @@ py_test(
         "TEMP",
         "TMP",
     ],
-    main = "tests/hippo_native.py",
+    legacy_create_init = 0,
+    main = "tests/e2e/launcher.py",
     size = "large",
 )
 
@@ -1687,13 +1739,31 @@ py_test(
 # prerelease.
 py_test(
     name = "release_assets",
-    srcs = ["tests/release_assets.py"],
-    args = ["."],
+    srcs = ["tests/e2e/launcher.py"],
+    args = [
+        "release_assets",
+        "$(rootpath :freya)",
+        ".",
+    ],
     data = [
         ".github/workflows/nightly.yml",
         ".github/workflows/release.yml",
+        ":freya",
+        ":hippo_files",
+        "tests/e2e/freya.lock",
+    ] + glob(["tests/e2e/*.frey"]),
+    env_inherit = [
+        "CC",
+        "CXX",
+        "PATH",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "SystemRoot",
+        "TEMP",
+        "TMP",
     ],
-    main = "tests/release_assets.py",
+    legacy_create_init = 0,
+    main = "tests/e2e/launcher.py",
 )
 
 # Benchmark programs must run and print their checksums. Speed
@@ -1754,20 +1824,35 @@ py_test(
 # binary's runfiles, never the cwd.
 py_test(
     name = "std_native",
-    srcs = ["tests/std_native.py"],
+    srcs = ["tests/e2e/launcher.py"],
     args = [
+        "std_native",
         "$(rootpath :freya)",
+        ".",
         "tests/freya/std_test.frey",
         "tests/freya/env_process_test.frey",
         "tests/freya/fs_test.frey",
     ],
     data = [
         ":freya",
+        ":hippo_files",
+        "tests/e2e/freya.lock",
         "tests/freya/env_process_test.frey",
         "tests/freya/fs_test.frey",
         "tests/freya/std_test.frey",
+    ] + glob(["tests/e2e/*.frey"]),
+    env_inherit = [
+        "CC",
+        "CXX",
+        "PATH",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "SystemRoot",
+        "TEMP",
+        "TMP",
     ],
-    main = "tests/std_native.py",
+    legacy_create_init = 0,
+    main = "tests/e2e/launcher.py",
 )
 
 # Differential tests for the C++ code generation target: corpus
@@ -1815,9 +1900,18 @@ py_test(
 # loader correct for every layout except the installer's.
 py_test(
     name = "archive_smoke",
-    srcs = ["tests/archive_smoke.py"],
-    args = ["$(rootpath :dist)"],
-    data = [":dist"],
+    srcs = ["tests/e2e/launcher.py"],
+    args = [
+        "archive_smoke",
+        "$(rootpath :freya)",
+        "$(rootpath :dist)",
+    ],
+    data = [
+        ":dist",
+        ":freya",
+        ":hippo_files",
+        "tests/e2e/freya.lock",
+    ] + glob(["tests/e2e/*.frey"]),
     env_inherit = [
         "CC",
         "CXX",
@@ -1828,6 +1922,7 @@ py_test(
         "TEMP",
         "TMP",
     ],
-    main = "tests/archive_smoke.py",
+    legacy_create_init = 0,
+    main = "tests/e2e/launcher.py",
     size = "large",
 )
