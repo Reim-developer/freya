@@ -32,7 +32,7 @@ receives a `Deps`; it does not construct one.
 | --- | --- |
 | `package(name, version:)` | Declare the package identity, exactly once. |
 | `path(name, path)` | Depend on the package directory at `path`, relative to the package root. |
-| `git(name, url, tag: "", rev: "", subdir: "")` | Depend on a git clone, checked out at the named tag or rev (naming both is rejected); `subdir` names the package directory inside the repository, and only it is vendored and locked. |
+| `git(name, url, tag: "", rev: "", subdir: "")` | Depend on a git clone, checked out at the named tag or rev (naming both is rejected); `subdir` names the package directory inside the repository, and only it is installed and locked. |
 | `registry(name, constraint)` | Depend on a registry package under an explicit version constraint; `"*"` is any version. |
 | `manifest(dependencies)` | Assemble the manifest from the declared identity and dependencies. |
 

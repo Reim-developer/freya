@@ -1,6 +1,6 @@
-// The hello example's build graph. The hippo crate is
-// declared over the vendored package freya pkg install
-// writes, so src/main.frey imports it by crate name.
+// The hello example's build graph. The hippo dependency
+// is declared in deps.frey and locked by freya pkg
+// install, so src/main.frey imports it by crate name.
 // Run from this directory:
 //   freya pkg install
 //   freya build --backend native
@@ -8,7 +8,6 @@
 import std::build from std as build
 
 public function targets(b: build::Builder) -> build::Graph:
-	b.crate("hippo", root: "vendor/hippo/mod.frey")
 	var hello: build::Target = b.freya_binary("hello", entry: "src/main.frey")
 	return b.graph([hello])
 end

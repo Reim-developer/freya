@@ -7,8 +7,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#if defined(_WIN32)
+#include <direct.h>
+#else
+#include <unistd.h>
+#endif
 
 #include "freya/checker.h"
+#include "freya/package_store.h"
 #include "freya/loader.h"
 
 /* Declared-graph preparation: entry programs, transitive
@@ -31,6 +38,182 @@ static void collect_module_file(FreyaDeclaredTarget *target,
     if (!freya_declared_list_contains(&target->module_files, relative)) {
         freya_declared_list_add_or_oom(&target->module_files, relative);
     }
+}
+
+/* Lexically normalize a path: drop "." components and
+   resolve ".." against earlier components, so a module
+   file collected as ../greeter/src/util.frey names the
+   same package directory as its absolute spelling. */
+static char *normalize_lexical(const char *path) {
+    FreyaBuildStringList parts;
+    char *result;
+    size_t i;
+    const char *cursor = path;
+    int absolute = path[0] == '/' ||
+                   (path[0] != '\0' && path[1] == ':');
+    memset(&parts, 0, sizeof parts);
+    while (*cursor != '\0') {
+        const char *slash = cursor;
+        size_t length;
+        while (*slash != '\0' && *slash != '/' &&
+               *slash != '\\') {
+            slash++;
+        }
+        length = (size_t)(slash - cursor);
+        if (length == 1 && cursor[0] == '.') {
+            /* skip */
+        } else if (length == 2 && cursor[0] == '.' &&
+                   cursor[1] == '.') {
+            if (parts.count > 0 &&
+                strcmp(parts.items[parts.count - 1],
+                       "..") != 0) {
+                free(parts.items[--parts.count]);
+            } else if (!absolute) {
+                freya_declared_list_add_or_oom(&parts, "..");
+            }
+        } else if (length > 0) {
+            char *part = freya_declared_copy_range(cursor,
+                                                   length);
+            freya_declared_list_add_or_oom(&parts, part);
+            free(part);
+        }
+        cursor = *slash == '\0' ? slash : slash + 1;
+    }
+    {
+        size_t total = absolute ? 1 : 0;
+        size_t at = 0;
+        for (i = 0; i < parts.count; i++) {
+            total += strlen(parts.items[i]) + 1;
+        }
+        result = (char *)malloc(total + 1);
+        if (result == NULL) freya_declared_oom();
+        if (absolute) result[at++] = '/';
+        for (i = 0; i < parts.count; i++) {
+            size_t length = strlen(parts.items[i]);
+            if (at > 0 && result[at - 1] != '/') {
+                result[at++] = '/';
+            }
+            memcpy(result + at, parts.items[i], length);
+            at += length;
+        }
+        result[at] = '\0';
+    }
+    freya_declared_list_free(&parts);
+    return result;
+}
+
+static int file_exists_at(const char *dir, const char *name) {
+    char *path = freya_declared_join_root(dir, name);
+    struct stat info;
+    int exists;
+    if (path == NULL || stat(path, &info) != 0) {
+        free(path);
+        return 0;
+    }
+#if defined(_WIN32)
+    exists = (info.st_mode & _S_IFMT) == _S_IFREG;
+#else
+    exists = S_ISREG(info.st_mode);
+#endif
+    free(path);
+    return exists;
+}
+
+/* A module file outside the project root belongs to a
+   dependency package, and the loader reaches it through
+   that package's build.frey tree or single-module
+   deps.frey. Those manifest files are code generation
+   inputs too: without them a staged sandbox holds the
+   module files but no tree declaring them, and a
+   submodule import fails there while succeeding in the
+   real tree. Walk each external module file up to the
+   first ancestor holding a build.frey or deps.frey and
+   collect both when present. */
+static void collect_package_manifests(
+    FreyaDeclaredTarget *target, const char *root) {
+    size_t count = target->module_files.count;
+    size_t i;
+    /* The graph root may be "." or relative; manifest
+       paths must be absolute so the native manifest and
+       sandbox staging see the package directory itself,
+       not a spelling relative to the consumer root. */
+    char *abs_root;
+    if (root[0] == '/' || (root[0] != '\0' && root[1] == ':')) {
+        abs_root = normalize_lexical(root);
+    } else {
+        char cwd[4096];
+#if defined(_WIN32)
+        if (_getcwd(cwd, sizeof cwd) == NULL) {
+#else
+        if (getcwd(cwd, sizeof cwd) == NULL) {
+#endif
+            return;
+        }
+        if (strcmp(root, ".") == 0) {
+            abs_root = normalize_lexical(cwd);
+        } else {
+            char *joined = freya_declared_join_root(cwd, root);
+            abs_root = normalize_lexical(joined);
+            free(joined);
+        }
+    }
+    root = abs_root;
+    for (i = 0; i < count; i++) {
+        const char *file = target->module_files.items[i];
+        char *joined;
+        char *dir;
+        size_t root_length = strlen(root);
+        if (file[0] == '/' ||
+            (file[0] != '\0' && file[1] == ':')) {
+            joined = freya_declared_copy_string(file);
+        } else {
+            joined = freya_declared_join_root(root, file);
+        }
+        dir = normalize_lexical(joined);
+        free(joined);
+        if (strcmp(root, ".") != 0 &&
+            strncmp(dir, root, root_length) == 0 &&
+            dir[root_length] == '/') {
+            free(dir);
+            continue; /* inside the project: its build.frey
+                         is already a common input */
+        }
+        for (;;) {
+            char *slash = strrchr(dir, '/');
+            char *backslash = strrchr(dir, '\\');
+            int has_build;
+            int has_deps;
+            if (backslash != NULL &&
+                (slash == NULL || backslash > slash)) {
+                slash = backslash;
+            }
+            if (slash == NULL || slash == dir) {
+                break;
+            }
+            *slash = '\0';
+            has_build = file_exists_at(dir, "build.frey");
+            has_deps = file_exists_at(dir, "deps.frey");
+            if (has_build || has_deps) {
+                char *manifest;
+                if (has_build) {
+                    manifest = freya_declared_join_root(
+                        dir, "build.frey");
+                    collect_module_file(target, root, manifest);
+                    free(manifest);
+                }
+                if (has_deps) {
+                    manifest = freya_declared_join_root(
+                        dir, "deps.frey");
+                    collect_module_file(target, root, manifest);
+                    free(manifest);
+                }
+                break;
+            }
+        }
+        free(dir);
+    }
+    freya_declared_list_sort_unique(&target->module_files);
+    free(abs_root);
 }
 
 static int target_depends_transitively(
@@ -60,75 +243,141 @@ int freya_declared_graph_prepare(FreyaArena *arena,
                                  FreyaDiagList *diags) {
     size_t i;
     int ok = 1;
-    /* Declared dependencies must be locked and vendored:
+    /* Declared dependencies must be locked and installed:
        freya.lock covers every dependency deps.frey
-       declares and vendor/<name> holds its sources. A
-       lock written for other declarations is stale, not
-       a substitute, so coverage is checked by name. */
+       declares, every locked package with a hash is in the
+       FreyaPackages store hashing to that hash, and a
+       consumer path dependency (hash "-") exists in place.
+       A lock written for other declarations is stale, not
+       a substitute, so coverage is checked by name, and a
+       tampered store entry is a hash mismatch, not a
+       silently different build. */
     if (graph->package_dependencies.count > 0) {
         char *lock = freya_declared_join_root(graph->root, "freya.lock");
-        FILE *file = fopen(lock, "rb");
-        if (file == NULL) {
+        FreyaPackageLockEntry *entries = NULL;
+        size_t entry_count = 0;
+        int lock_status =
+            freya_package_lock_read(lock, &entries, &entry_count);
+        if (lock_status == 0) {
             freya_declared_diag(arena, diags, graph->build_file,
                 FREYA_DIAG_BUILD_CONFIG,
                  "deps.frey declares dependencies but "
                  "freya.lock is missing; run freya pkg "
-                 "install so the build reads vendored, "
-                 "locked sources");
+                 "install so the build reads locked, "
+                 "installed sources");
+            ok = 0;
+        } else if (lock_status < 0) {
+            freya_declared_diag(arena, diags, graph->build_file,
+                FREYA_DIAG_BUILD_CONFIG,
+                 "freya.lock is malformed; delete it and run "
+                 "freya pkg install again");
             ok = 0;
         } else {
-            FreyaBuildStringList locked = {0};
-            char line[4096];
-            while (fgets(line, sizeof line, file) != NULL) {
-                char *tab;
-                if (line[0] == '#' || line[0] == '\n' ||
-                    line[0] == '\0') {
-                    continue;
-                }
-                tab = strchr(line, '\t');
-                if (tab != NULL) *tab = '\0';
-                freya_declared_list_add_or_oom(&locked, line);
-            }
-            fclose(file);
+            size_t e;
             for (i = 0;
                  i < graph->package_dependencies.count; i++) {
                 const char *name =
                     graph->package_dependencies.items[i];
-                char *vendor = NULL;
-                size_t length = strlen("vendor/") +
-                                strlen(name) + 1;
-                vendor = (char *)malloc(length);
-                if (vendor == NULL) freya_declared_oom();
-                snprintf(vendor, length, "vendor/%s", name);
-                {
-                    char *full = freya_declared_join_root(
-                        graph->root, vendor);
-                    if (!freya_declared_list_contains(
-                            &locked, name)) {
+                if (freya_package_lock_find(entries, entry_count,
+                                            name) == NULL) {
+                    freya_declared_diag(
+                        arena, diags, graph->build_file,
+                            FREYA_DIAG_BUILD_CONFIG,
+                        "dependency '%s' is declared in "
+                        "deps.frey but not in freya.lock; "
+                        "run freya pkg install",
+                        name);
+                    ok = 0;
+                }
+            }
+            for (e = 0; e < entry_count; e++) {
+                const FreyaPackageLockEntry *entry = &entries[e];
+                struct stat info;
+                if (strcmp(entry->hash, "-") == 0) {
+                    char *full;
+                    if (strncmp(entry->source, "path:", 5) != 0) {
                         freya_declared_diag(
                             arena, diags, graph->build_file,
                                 FREYA_DIAG_BUILD_CONFIG,
-                            "dependency '%s' is declared in "
-                            "deps.frey but not in freya.lock; "
-                            "run freya pkg install",
-                            name);
+                            "dependency '%s' is locked without "
+                            "a hash but its source '%s' is not "
+                            "a path dependency; run freya pkg "
+                            "install",
+                            entry->name, entry->source);
                         ok = 0;
-                    } else if (!freya_declared_file_exists(
-                                   full)) {
+                        continue;
+                    }
+                    full = freya_declared_join_root(
+                        graph->root, entry->source + 5);
+                    if (stat(full, &info) != 0 ||
+#if defined(_WIN32)
+                        (info.st_mode & _S_IFDIR) == 0) {
+#else
+                        !S_ISDIR(info.st_mode)) {
+#endif
                         freya_declared_diag(
                             arena, diags, graph->build_file,
                                 FREYA_DIAG_BUILD_CONFIG,
-                            "dependency '%s' is locked but "
-                            "vendor/%s is missing; run freya "
-                            "pkg install",
-                            name, name);
+                            "path dependency '%s' at '%s' does "
+                            "not exist",
+                            entry->name, entry->source + 5);
                         ok = 0;
                     }
                     free(full);
+                } else {
+                    char store_entry[2600];
+                    char hex[65];
+                    if (!freya_package_store_entry(
+                            store_entry, sizeof store_entry,
+                            entry->name, entry->version)) {
+                        freya_declared_diag(
+                            arena, diags, graph->build_file,
+                                FREYA_DIAG_BUILD_CONFIG,
+                            "cannot determine the FreyaPackages "
+                            "store location for dependency "
+                            "'%s'; set FREYA_PACKAGES to the "
+                            "store directory",
+                            entry->name);
+                        ok = 0;
+                    } else if (stat(store_entry, &info) != 0 ||
+#if defined(_WIN32)
+                               (info.st_mode & _S_IFDIR) == 0) {
+#else
+                               !S_ISDIR(info.st_mode)) {
+#endif
+                        freya_declared_diag(
+                            arena, diags, graph->build_file,
+                                FREYA_DIAG_BUILD_CONFIG,
+                            "dependency '%s' %s is locked but "
+                            "not installed in the FreyaPackages "
+                            "store at '%s'; run freya pkg "
+                            "install",
+                            entry->name, entry->version,
+                            store_entry);
+                        ok = 0;
+                    } else if (!freya_package_tree_hash(
+                                   store_entry, hex) ||
+                               strncmp(entry->hash, "sha256:", 7) !=
+                                       0 ||
+                               strcmp(entry->hash + 7, hex) != 0) {
+                        freya_declared_diag(
+                            arena, diags, graph->build_file,
+                                FREYA_DIAG_BUILD_CONFIG,
+                            "hash mismatch for %s %s: "
+                            "freya.lock pins %s but the "
+                            "FreyaPackages store entry %s "
+                            "hashes to sha256:%s",
+                            entry->name, entry->version,
+                            entry->hash, store_entry,
+                            freya_package_tree_hash(store_entry,
+                                                    hex)
+                                ? hex
+                                : "<unreadable>");
+                        ok = 0;
+                    }
                 }
-                free(vendor);
             }
-            freya_declared_list_free(&locked);
+            freya_package_lock_free(entries, entry_count);
         }
         free(lock);
     }
@@ -329,6 +578,8 @@ int freya_declared_graph_prepare(FreyaArena *arena,
                                         target->entry);
                     }
                     freya_declared_list_sort_unique(&target->module_files);
+                    collect_package_manifests(target,
+                                              graph->root);
                 }
             }
             free(entry_path);

@@ -369,7 +369,8 @@ static int host_hermetic_env(void *userdata,
         "LC_ALL=C", "TZ=UTC", "SOURCE_DATE_EPOCH=0",
         "ZERO_AR_DATE=1", NULL};
     static const char *const allowlist[] = {
-        "PATH", "FREYA_STD", "SDKROOT", "DEVELOPER_DIR",
+        "PATH", "FREYA_STD", "FREYA_PACKAGES", "SDKROOT",
+        "DEVELOPER_DIR",
         "INCLUDE", "LIB", "LIBPATH", "SystemRoot",
         "windir", "ComSpec", "PATHEXT", NULL};
     FreyaNativeText text;

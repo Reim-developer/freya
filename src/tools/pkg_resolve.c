@@ -2,27 +2,36 @@
 #include "tools/pkg_internal.h"
 
 #include "freya/deps_file.h"
+#include "freya/package_store.h"
 
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 
 #if defined(_WIN32)
+#include <process.h>
 #include <windows.h>
 #else
 #include <dirent.h>
+#include <unistd.h>
 #endif
 
 /* Dependency resolution: deps.frey manifests are analyzed in
    the sandbox, versions resolve transitively to the highest
-   version satisfying every constraint, each package is
-   vendored into vendor/<name>/, and freya.lock records the
-   exact version and source of each; a git dependency with
-   a subdir vendors only that directory of the clone and
+   version satisfying every constraint, and each package is
+   installed read-only into the FreyaPackages store at
+   <store>/<name>@<version>/, outside the project tree, so
+   versions coexist and no vendor copy is created. The one
+   exception is a path dependency the consumer project
+   itself declares: it stays in place for local development.
+   freya.lock records the exact version, source, and tree
+   hash of each resolved package; a git dependency with a
+   subdir installs only that directory of the clone and
    locks it as git:<url>@<rev>#subdir=<dir>. Git
-   dependencies clone
-   with the system git; directory copying and removal are
-   the native walks in pkg_fs.c. */
+   dependencies clone with the system git into a staging
+   directory inside the store, removed after install;
+   directory copying and removal are the native walks in
+   pkg_fs.c. */
 
 typedef struct {
     char name[128];
@@ -33,6 +42,7 @@ typedef struct {
     char subdir[512];
     char version[64]; /* resolved */
     char source[2048];
+    char hash[80]; /* "sha256:<hex>", or "-" in place */
 } Dependency;
 
 
@@ -161,7 +171,170 @@ static int registry_resolve(const char *name, const char *constraint,
 typedef struct {
     Dependency resolved[128];
     size_t count;
+    /* The lockfile as it stood before this install: a
+       fetched package whose version and source match a
+       locked entry must hash to the locked hash. */
+    FreyaPackageLockEntry *locked;
+    size_t locked_count;
+    char store_root[2048];
+    size_t staging_counter;
 } Resolution;
+
+static long process_id(void) {
+#if defined(_WIN32)
+    return (long)_getpid();
+#else
+    return (long)getpid();
+#endif
+}
+
+/* Installs one fetched package tree into the store,
+   verifying its hash against the previous lockfile and
+   against any entry already installed. An existing entry
+   with the same hash is reused untouched; a different
+   hash under the same name and version is an error, never
+   an overwrite. The new entry is staged beside its final
+   name and renamed into place, then made read-only, so
+   the store never holds a partial package under a
+   version name. Writes "sha256:<hex>" into hash_out. */
+static int install_into_store(FILE *err, Resolution *resolution,
+                              const char *name,
+                              const char *version,
+                              const char *source,
+                              const char *source_dir,
+                              char *hash_out,
+                              size_t hash_capacity) {
+    char hex[65];
+    char entry[2600];
+    const FreyaPackageLockEntry *locked =
+        freya_package_lock_find(resolution->locked,
+                                resolution->locked_count, name);
+    if (!freya_package_tree_hash(source_dir, hex)) {
+        fprintf(err,
+                "freya pkg: error[E1105]: cannot hash package "
+                "%s at %s\n",
+                name, source_dir);
+        return 0;
+    }
+    snprintf(hash_out, hash_capacity, "sha256:%s", hex);
+    if (locked != NULL &&
+        strcmp(locked->version, version) == 0 &&
+        strcmp(locked->source, source) == 0 &&
+        strcmp(locked->hash, "-") != 0 &&
+        strcmp(locked->hash, hash_out) != 0) {
+        fprintf(err,
+                "freya pkg: error[E1105]: hash mismatch for "
+                "%s %s: freya.lock pins %s but the fetched "
+                "package hashes to %s; refusing to install a "
+                "package that does not match freya.lock\n",
+                name, version, locked->hash, hash_out);
+        return 0;
+    }
+    if (!freya_package_store_entry(entry, sizeof entry, name,
+                                   version)) {
+        fprintf(err,
+                "freya pkg: error[E1105]: cannot determine the "
+                "FreyaPackages store location for %s %s; set "
+                "FREYA_PACKAGES to the store directory\n",
+                name, version);
+        return 0;
+    }
+    if (freya_pkg_directory_exists(entry)) {
+        char existing_hex[65];
+        if (!freya_package_tree_hash(entry, existing_hex) ||
+            strcmp(existing_hex, hex) != 0) {
+            fprintf(err,
+                    "freya pkg: error[E1105]: hash mismatch "
+                    "for %s %s: the FreyaPackages store entry "
+                    "%s hashes to sha256:%s but the fetched "
+                    "package hashes to %s; refusing to "
+                    "overwrite the store entry\n",
+                    name, version, entry,
+                    freya_package_tree_hash(entry, existing_hex)
+                        ? existing_hex
+                        : "<unreadable>",
+                    hash_out);
+            return 0;
+        }
+        /* Already installed and verified: keep it, and
+           restore read-only in case it was loosened. */
+        return freya_pkg_make_readonly_tree(entry);
+    }
+    {
+        char staging[2800];
+        char staged_hex[65];
+        char extra[2900];
+        int ok = 1;
+        snprintf(staging, sizeof staging,
+                 "%s/.staging-%s@%s-%ld-%zu",
+                 resolution->store_root, name, version,
+                 process_id(), resolution->staging_counter++);
+        if (!freya_pkg_remove_tree(staging) ||
+            !freya_pkg_copy_tree(source_dir, staging)) {
+            fprintf(err,
+                    "freya pkg: error[E1105]: cannot install "
+                    "%s from %s into the FreyaPackages "
+                    "store\n",
+                    name, source_dir);
+            freya_pkg_remove_tree(staging);
+            return 0;
+        }
+        /* Clone metadata and a package's own lockfile are
+           not package content (the tree hash excludes
+           both); the store entry does not carry them. */
+        snprintf(extra, sizeof extra, "%s/.git", staging);
+        ok = freya_pkg_remove_tree(extra);
+        snprintf(extra, sizeof extra, "%s/freya.lock", staging);
+        ok = freya_pkg_remove_tree(extra) && ok;
+        if (!ok ||
+            !freya_package_tree_hash(staging, staged_hex) ||
+            strcmp(staged_hex, hex) != 0) {
+            fprintf(err,
+                    "freya pkg: error[E1105]: hash mismatch "
+                    "for %s %s: the staged store entry "
+                    "hashes to sha256:%s but the fetched "
+                    "package hashes to %s\n",
+                    name, version,
+                    freya_package_tree_hash(staging, staged_hex)
+                        ? staged_hex
+                        : "<unreadable>",
+                    hash_out);
+            freya_pkg_remove_tree(staging);
+            return 0;
+        }
+        /* Rename first, read-only second: renaming a
+           read-only directory fails on macOS, while the
+           entry under its version name is complete the
+           moment the rename lands either way. */
+        if (!freya_pkg_rename_path(staging, entry)) {
+            /* A concurrent install may have landed the same
+               entry first; reuse it when it verifies. */
+            char existing_hex[65];
+            freya_pkg_remove_tree(staging);
+            if (freya_pkg_directory_exists(entry) &&
+                freya_package_tree_hash(entry, existing_hex) &&
+                strcmp(existing_hex, hex) == 0) {
+                return 1;
+            }
+            fprintf(err,
+                    "freya pkg: error[E1105]: cannot install "
+                    "%s %s into the FreyaPackages store at "
+                    "%s\n",
+                    name, version, entry);
+            return 0;
+        }
+        if (!freya_pkg_make_readonly_tree(entry)) {
+            fprintf(err,
+                    "freya pkg: error[E1105]: cannot make "
+                    "the store entry for %s %s read-only "
+                    "at %s\n",
+                    name, version, entry);
+            freya_pkg_remove_tree(entry);
+            return 0;
+        }
+    }
+    return 1;
+}
 
 static Dependency *resolution_find(Resolution *resolution,
                                    const char *name) {
@@ -188,10 +361,11 @@ static int resolve_into(FILE *err, const char *root,
         Dependency *existing =
             resolution_find(resolution, dep->name);
         Dependency entry;
-        char source_dir[2048];
+        char source_dir[2800];
+        char clone_dir[2800] = "";
         FreyaDepsManifest child;
-        char child_manifest[2400];
-        char child_toml[2400];
+        char child_manifest[2900];
+        char child_toml[2900];
         int child_status;
         if (existing != NULL) {
             if (dep->constraint != NULL &&
@@ -233,19 +407,18 @@ static int resolve_into(FILE *err, const char *root,
                          sizeof entry.subdir, "%s",
                          dep->subdir);
             }
-            snprintf(source_dir, sizeof source_dir,
-                     "%s/.freya-git/%s", root, dep->name);
+            snprintf(clone_dir, sizeof clone_dir,
+                     "%s/.clone-%s-%ld-%zu",
+                     resolution->store_root, dep->name,
+                     process_id(),
+                     resolution->staging_counter++);
+            snprintf(source_dir, sizeof source_dir, "%s",
+                     clone_dir);
             if (!freya_pkg_remove_tree(source_dir)) {
                 fprintf(err,
                         "freya pkg: error[E1105]: cannot remove stale %s\n",
                         source_dir);
                 return 0;
-            }
-            {
-                char parent[2048];
-                snprintf(parent, sizeof parent,
-                         "%s/.freya-git", root);
-                freya_pkg_make_dir(parent);
             }
             {
                 char *clone_argv[] = {"git", "clone", "--quiet",
@@ -255,6 +428,7 @@ static int resolve_into(FILE *err, const char *root,
                     fprintf(err,
                             "freya pkg: error[E1105]: git clone failed for %s\n",
                             dep->name);
+                    freya_pkg_remove_tree(clone_dir);
                     return 0;
                 }
             }
@@ -269,6 +443,7 @@ static int resolve_into(FILE *err, const char *root,
                             "rev '%s' exists on the remote %s\n",
                             dep->rev, dep->name, dep->rev,
                             dep->git);
+                    freya_pkg_remove_tree(clone_dir);
                     return 0;
                 }
             }
@@ -276,7 +451,7 @@ static int resolve_into(FILE *err, const char *root,
                 /* Only the named subdirectory is the
                    package: it must exist in the clone and
                    no segment of it may be a link, or
-                   vendoring would copy a tree outside the
+                   installing would copy a tree outside the
                    repository the lockfile names. */
                 char package_dir[2048];
                 char probe[2048];
@@ -291,6 +466,7 @@ static int resolve_into(FILE *err, const char *root,
                             "dependency '%s' subdir '%s' "
                             "path is too long\n",
                             dep->name, dep->subdir);
+                    freya_pkg_remove_tree(clone_dir);
                     return 0;
                 }
                 memcpy(package_dir, source_dir,
@@ -324,6 +500,7 @@ static int resolve_into(FILE *err, const char *root,
                             "directory inside the "
                             "repository\n",
                             dep->name, dep->subdir);
+                    freya_pkg_remove_tree(clone_dir);
                     return 0;
                 }
                 if (!freya_pkg_directory_exists(
@@ -336,6 +513,7 @@ static int resolve_into(FILE *err, const char *root,
                             dep->git,
                             dep->rev != NULL ? dep->rev
                                               : "HEAD");
+                    freya_pkg_remove_tree(clone_dir);
                     return 0;
                 }
                 memcpy(source_dir, package_dir,
@@ -397,56 +575,86 @@ static int resolve_into(FILE *err, const char *root,
             freya_deps_manifest_free(&child);
             return 0;
         }
+        if (entry.version[0] == '\0' &&
+            dep->kind == FREYA_DEPENDENCY_GIT &&
+            dep->rev != NULL) {
+            /* A git package with no deps.frey version is
+               versioned by its tag when the tag is a dotted
+               version ("v1.2.3" or "1.2.3"). */
+            const char *rev = dep->rev;
+            const char *cursor;
+            int dotted = 1;
+            if (rev[0] == 'v') rev++;
+            for (cursor = rev; *cursor != '\0'; cursor++) {
+                if (!isdigit((unsigned char)*cursor) &&
+                    *cursor != '.') {
+                    dotted = 0;
+                }
+            }
+            if (dotted && rev[0] != '\0') {
+                snprintf(entry.version, sizeof entry.version,
+                         "%s", rev);
+            }
+        }
+        if (entry.version[0] == '\0') {
+            fprintf(err,
+                    "freya pkg: error[E1104]: dependency %s "
+                    "declares no version; its deps.frey must "
+                    "declare d.package(\"%s\", version: "
+                    "\"<version>\") so it can be locked and "
+                    "installed as %s@<version>\n",
+                    dep->name, dep->name, dep->name);
+            freya_deps_manifest_free(&child);
+            if (clone_dir[0] != '\0') {
+                freya_pkg_remove_tree(clone_dir);
+            }
+            return 0;
+        }
         if (resolution->count >= 128) {
             fprintf(err, "freya pkg: error[E1105]: too many dependencies\n");
             freya_deps_manifest_free(&child);
+            if (clone_dir[0] != '\0') {
+                freya_pkg_remove_tree(clone_dir);
+            }
+            return 0;
+        }
+        if (dep->kind == FREYA_DEPENDENCY_PATH && depth == 0) {
+            /* A path dependency the consumer project itself
+               declares stays in place for local development;
+               the lock records it with hash "-". */
+            snprintf(entry.hash, sizeof entry.hash, "-");
+        } else if (!install_into_store(
+                       err, resolution, dep->name, entry.version,
+                       entry.source, source_dir, entry.hash,
+                       sizeof entry.hash)) {
+            freya_deps_manifest_free(&child);
+            if (clone_dir[0] != '\0') {
+                freya_pkg_remove_tree(clone_dir);
+            }
             return 0;
         }
         resolution->resolved[resolution->count++] = entry;
         {
-            /* Vendor now so transitive path dependencies
-               resolve relative to the vendored copy. */
-            char vendor_dir[2400];
-            char target[2600];
-            int resolved;
-            snprintf(vendor_dir, sizeof vendor_dir,
-                     "%s/vendor", root);
-            freya_pkg_make_dir(vendor_dir);
-            snprintf(target, sizeof target, "%s/%s",
-                     vendor_dir, dep->name);
-            if (!freya_pkg_remove_tree(target)) {
-                fprintf(err,
-                        "freya pkg: error[E1105]: cannot remove stale "
-                        "vendor tree %s\n",
-                        target);
-                freya_deps_manifest_free(&child);
-                return 0;
-            }
-            freya_pkg_make_dir(target);
-            if (!freya_pkg_copy_tree(source_dir, target)) {
-                fprintf(err,
-                        "freya pkg: error[E1105]: cannot vendor %s from "
-                        "%s\n",
-                        dep->name, source_dir);
-                freya_deps_manifest_free(&child);
-                return 0;
-            }
-            {
-                char git_dir[2800];
-                snprintf(git_dir, sizeof git_dir, "%s/.git",
-                         target);
-                if (!freya_pkg_remove_tree(git_dir)) {
-                    fprintf(err,
-                            "freya pkg: error[E1105]: cannot remove %s "
-                            "from the vendored tree\n",
-                            git_dir);
-                    freya_deps_manifest_free(&child);
-                    return 0;
-                }
-            }
-            resolved = resolve_into(err, target, &child,
-                                    resolution, depth + 1);
+            /* Transitive dependencies resolve relative to
+               the fetched source tree: a transitive path
+               dependency names a sibling of the package in
+               its repository or registry directory, which
+               the store entry alone no longer knows. Each
+               transitive package is installed into the
+               store in its turn, and the loader finds it
+               through the declaring package's deps.frey and
+               the consumer lockfile. */
+            int resolved = resolve_into(err, source_dir, &child,
+                                        resolution, depth + 1);
             freya_deps_manifest_free(&child);
+            if (clone_dir[0] != '\0' &&
+                !freya_pkg_remove_tree(clone_dir) && resolved) {
+                fprintf(err,
+                        "freya pkg: error[E1105]: cannot remove "
+                        "clone staging %s\n",
+                        clone_dir);
+                return 0;
+            }
             if (!resolved) return 0;
         }
     }
@@ -473,23 +681,75 @@ int freya_pkg_install(FILE *out, FILE *err) {
         return 2;
     }
     memset(&resolution, 0, sizeof resolution);
-    if (!resolve_into(err, ".", &manifest, &resolution, 0)) {
+    if (!freya_package_store_root(resolution.store_root,
+                                  sizeof resolution.store_root)) {
+        fprintf(err,
+                "freya pkg: error[E1105]: cannot determine the "
+                "FreyaPackages store location; set "
+                "FREYA_PACKAGES to the store directory\n");
         freya_deps_manifest_free(&manifest);
         return 1;
     }
+    if (manifest.dependency_count > 0 &&
+        !freya_pkg_make_dirs(resolution.store_root)) {
+        fprintf(err,
+                "freya pkg: error[E1105]: cannot create the "
+                "FreyaPackages store at %s\n",
+                resolution.store_root);
+        freya_deps_manifest_free(&manifest);
+        return 1;
+    }
+    {
+        int lock_status = freya_package_lock_read(
+            "freya.lock", &resolution.locked,
+            &resolution.locked_count);
+        if (lock_status < 0) {
+            fprintf(err,
+                    "freya pkg: error[E1105]: freya.lock is "
+                    "malformed; delete it and run freya pkg "
+                    "install again\n");
+            freya_deps_manifest_free(&manifest);
+            return 1;
+        }
+    }
+    if (!resolve_into(err, ".", &manifest, &resolution, 0)) {
+        freya_package_lock_free(resolution.locked,
+                                resolution.locked_count);
+        freya_deps_manifest_free(&manifest);
+        return 1;
+    }
+    freya_package_lock_free(resolution.locked,
+                            resolution.locked_count);
     freya_deps_manifest_free(&manifest);
     used += (size_t)snprintf(
         lock + used, sizeof lock - used,
         "# Generated by freya pkg install. Do not edit.\n"
-        "# name\tversion\tsource\n");
+        "# name\tversion\tsource\thash\n");
     for (i = 0; i < resolution.count; i++) {
         const Dependency *dep = &resolution.resolved[i];
         used += (size_t)snprintf(lock + used,
                                  sizeof lock - used,
-                                 "%s\t%s\t%s\n", dep->name,
-                                 dep->version, dep->source);
-        fprintf(out, "vendored %s %s\n", dep->name,
-                dep->version);
+                                 "%s\t%s\t%s\t%s\n", dep->name,
+                                 dep->version, dep->source,
+                                 dep->hash);
+        if (strcmp(dep->hash, "-") == 0) {
+            fprintf(out, "path %s %s -> %s\n", dep->name,
+                    dep->version,
+                    strncmp(dep->source, "path:", 5) == 0
+                        ? dep->source + 5
+                        : dep->source);
+        } else {
+            char entry[2600];
+            if (freya_package_store_entry(entry, sizeof entry,
+                                          dep->name,
+                                          dep->version)) {
+                fprintf(out, "installed %s %s -> %s\n",
+                        dep->name, dep->version, entry);
+            } else {
+                fprintf(out, "installed %s %s\n", dep->name,
+                        dep->version);
+            }
+        }
     }
     if (!freya_pkg_write_file("freya.lock", lock)) {
         fprintf(err, "freya pkg: error[E1105]: cannot write freya.lock\n");

@@ -9,12 +9,40 @@
   alias (`build::Builder`), and `uses Builder from
   std::build` binds that one declaration directly. String
   imports are removed and are a plain error. Resolution is
-  explicit only, through the tree declared in `build.frey`
-  or the builtin `std` crate: nothing resolves relative to
-  the importing file, in `vendor/`, or by directory
+  explicit only, through the tree declared in `build.frey`,
+  a dependency declared in `deps.frey` and pinned in
+  `freya.lock`, or the builtin `std` crate: nothing
+  resolves relative to the importing file or by directory
   guessing, and `mod.frey` is a module only as an
-  explicitly declared crate root file. See the modules
+  explicitly declared crate root file or the root of a
+  dependency package with no `build.frey`. See the modules
   reference.
+
+- Packages install into the FreyaPackages store instead of
+  a per-project `vendor/` directory: `freya pkg install`
+  resolves `deps.frey` transitively and installs each
+  package read-only at `FreyaPackages/<name>@<version>/`
+  in the per-user store (`$FREYA_PACKAGES`, else the XDG
+  data directory on Linux, `Library/Application Support`
+  on macOS, LocalAppData on Windows), so versions coexist
+  and projects share one copy. `freya.lock` pins name,
+  version, source, and the SHA-256 tree hash of each
+  package; install and build verify the hash, and a
+  tampered store entry is a hash mismatch error, never an
+  overwrite. A `path` dependency the consumer project
+  itself declares stays in place for local development
+  (lock hash `-`); transitive path, git (including
+  `subdir:`), and registry dependencies install into the
+  store. The loader resolves a dependency crate only when
+  the importing package's `deps.frey` declares it and the
+  consumer lock pins it: the store is never scanned by
+  name, an undeclared import is an error even when the
+  store holds the package, and `build.frey` declares no
+  crate over an installed package. The `vendor` and
+  `update` spellings of `freya pkg install` are removed,
+  git clones stage inside the store and are removed after
+  install, and no `vendor/` or `.freya-git/` directory is
+  created in a project. See the packages guide.
 
 - A module may be split across several files, declared in
   one files list: `b.module("core::net", files:
@@ -103,16 +131,16 @@
   names a `subdir:` inside the repository
   (`d.git("hippo", "https://github.com/Reim-developer/freya.git", rev: "291879e92fdffbcf92b928ac5128e6ebd0a5deb1", subdir: "libs/hippo")`,
   rev-pinned until the `hippo/v0.1.0` tag is published),
-  only that directory is vendored, and `freya.lock`
-  records the pin as `git:<url>@<rev>#subdir=<dir>`. A
+  only that directory is installed into the FreyaPackages
+  store, and `freya.lock` records the pin as
+  `git:<url>@<rev>#subdir=<dir>` with the tree hash. A
   subdir that could escape the clone is an analysis
   error; `freya pkg add` records `--tag`, `--rev`, and
   `--subdir` for git dependencies, and a failed add now
   restores `deps.frey` instead of leaving a dependency
   that cannot install. `freya new` scaffolds a
   `.gitignore` for the generated directories
-  (`.freya-git/`, `.freya-daemon/`, `build/`). See the
-  Hippo guide.
+  (`.freya-daemon/`, `build/`). See the Hippo guide.
 
 - Visibility is explicit: every declaration, field, method,
   property, and constructor is declared `public` or `private`,
@@ -221,13 +249,13 @@
   `freya new <name>` scaffolds it in `./<name>`. The old
   command is diagnosed with the migration instead of
   scaffolding.
-- Package vendoring copies and removes directory trees
+- Package installation copies and removes directory trees
   natively instead of through a shell command, so a package
   path containing spaces, quotes, or shell syntax names a
   directory instead of executing; symlinks inside a package
-  tree are never followed, and a stale vendor tree that
-  cannot be removed is an error instead of being vendored
-  over.
+  tree are never followed, and a store entry that does not
+  hash to the fetched package is an error instead of being
+  installed over.
 - The HTTP client caps interim 1xx responses at 16 before
   the final response; a peer flooding `100 Continue` is
   `Err` ("too many interim responses") instead of holding
@@ -277,9 +305,9 @@
   migration instead of being read. `freya new [name]`
   scaffolds `deps.frey`, `freya pkg add`
   records declarations in it, and `freya.lock` is
-  generated tab-separated name, version, and source
+  generated tab-separated name, version, source, and hash
   lines that a build requires to cover every declared
-  dependency, vendored under `vendor/`.
+  dependency, installed in the FreyaPackages store.
 - FreyaLSP refuses services for a file outside every module
   tree, as rust-analyzer refuses detached files: inside a
   project the tree is the declared `build.frey` target
@@ -335,21 +363,12 @@
   there is no `lib.frey` convention, a file no declaration
   names is not part of any crate, and the nearest
   `build.frey` at or above the importing file
-  governs, so a vendored crate with its own `build.frey`
+  governs, so an installed package with its own `build.frey`
   resolves against its own tree. Unknown crates list the
   declared crates, undeclared submodules name the
   declaration to add, and duplicate paths, undeclared
   parents, reserved `std`, non-literal declarations, and
-  files escaping the project are errors. The directory
-  module form is `<name>/mod.frey`; `<name>/lib.frey` no
-  longer resolves. The string import form keeps its
-  relative, vendor, and std meaning; a string import
-  naming a declared crate is diagnosed with the crate
-  spelling to migrate to, and is ambiguous when a relative
-  module also matches. A string import resolving to a
-  declared tree node by any spelling, including a relative
-  path such as `../lib/core`, is likewise diagnosed with
-  the crate-qualified import to write.
+  files escaping the project are errors.
 
 ## 0.2.0
 

@@ -35,31 +35,49 @@ clone URL and, explicitly, the `tag:` or `rev:` to check
 out; naming neither tracks the default branch, and
 naming both is rejected. A package that lives in a
 subdirectory of a larger repository names it with
-`subdir:` -- Hippo, the web framework in `libs/hippo` of
-the Freya repository, is the example above. It versions
-independently of the repository with prefixed
-`hippo/v<version>` tags; until the first such tag is
-published, the example pins the exact revision carrying
-0.1.0 with `rev:`. Only the named subdirectory is
-vendored, the lockfile records it
+`subdir:` -- Hippo, in `libs/hippo` of the Freya
+repository, is the example above. Only the named
+subdirectory is installed, the lockfile records it
 (`git:<url>@<rev>#subdir=libs/hippo`), and a `subdir`
 that could escape the clone -- absolute, or carrying a
 `..`, `.`, or `.git` segment, a backslash, or an empty
 segment -- is an analysis error, as is a subdirectory
 that is a symbolic link inside the clone. A `registry`
 dependency names its version constraint; an unpinned
-dependency is written `"*"`, never implied.
+dependency is written `"*"`, never implied. Every
+package declares its own version with `d.package`; a
+dependency whose manifest declares no version cannot be
+locked or installed.
+
+## The FreyaPackages store
+
+Installed packages live outside every project tree, in
+the per-user FreyaPackages store, one read-only
+directory per package version:
+
+```text
+FreyaPackages/<name>@<version>/
+```
+
+The store root is `$FREYA_PACKAGES` when that variable
+is set and non-empty; otherwise it is the per-user data
+location for the platform: `$XDG_DATA_HOME/FreyaPackages`
+(or `$HOME/.local/share/FreyaPackages`) on Linux,
+`$HOME/Library/Application Support/FreyaPackages` on
+macOS, and `%LOCALAPPDATA%\FreyaPackages` on Windows.
+Several versions of one package coexist in the store,
+and several projects share one installed copy. No
+`vendor/` directory is created in a project, and nothing
+resolves by searching one.
 
 `freya new <name>` creates the standard project in
 `./<name>/`; bare `freya new` creates it in the current
 directory as package `app`: the `deps.frey` manifest, a
 `build.frey` declaring one `freya_binary` target named
 after the package, `src/main.frey`, and a `.gitignore`
-covering the generated directories below (`.freya-git/`,
-`.freya-daemon/`, and `build/`) when the directory does
-not already carry one; an existing `.gitignore` is left
-untouched, and `vendor/` is deliberately not ignored, for
-the reason below.
+covering the generated directories (`.freya-daemon/` and
+`build/`) when the directory does not already carry
+one; an existing `.gitignore` is left untouched.
 `freya pkg add <name> [--path <dir> | --git <url> [--tag <tag> | --rev <rev>] [--subdir <dir>] | <constraint>]`
 records the dependency in `deps.frey` and installs it.
 The add is atomic: when the install fails -- a tag or rev
@@ -67,53 +85,84 @@ that does not exist on the remote, an unreachable remote
 -- `deps.frey` is restored exactly as it was and no
 success is reported, so fixing the pin and retrying the
 same add works.
-`freya pkg install` (also `vendor` and `update`) resolves
-every dependency transitively, copies each package into
-`vendor/<name>/`, and writes `freya.lock`: generated
-data, one tab-separated name, version, and source line
-per package, with the exact resolved version and source
-of each. Commit both `deps.frey` and `freya.lock`;
-`vendor/` is reproducible from them and may be committed
-or regenerated, which is why the scaffolded `.gitignore`
-does not list it. A git dependency is cloned in full into
-`.freya-git/<name>/` in the project root before the named
-tag or rev is checked out and the package (or its
-`subdir:`) is vendored; the clone is a generated cache,
-never committed, safe to delete, and recreated by the
-next `freya pkg install`. It is not shallow in this
-version: a subdirectory package in a large repository
-clones the whole repository history into `.freya-git/`,
-even though only the subdirectory is vendored. Package paths are literal filesystem paths:
-spaces, quotes, and other characters the filesystem allows
-in a name are never interpreted by a shell, and vendoring
-never follows a symlink inside a package tree. A build requires the lock to cover every
-dependency `deps.frey` declares and `vendor/<name>` to
-hold its sources; a stale lock is an error naming the
-dependency, and `freya pkg install` is the fix.
 
-Import a vendored package by its crate name. Declare the
-crate and its modules in the module tree in `build.frey`:
+`freya pkg install` resolves every dependency
+transitively and installs each package into the store,
+printing one line per package:
 
 ```text
-b.crate("greeter", root: "vendor/greeter/src/greeter.frey")
-b.public_module("greeter::util", files: ["vendor/greeter/src/util.frey"])
+installed greeter 0.1.0 -> /home/user/.local/share/FreyaPackages/greeter@0.1.0
+path greeter 0.2.0 -> ../greeter
 ```
+
+The one exception is a `path` dependency the consumer
+project itself declares: it stays in place for local
+development, so editing it needs no reinstall, and the
+lock records it with hash `-`. A transitive `path`
+dependency is installed into the store like any other
+package. Install writes `freya.lock`: generated data,
+one tab-separated name, version, source, and hash line
+per package:
+
+```text
+# Generated by freya pkg install. Do not edit.
+# name	version	source	hash
+greeter	0.1.0	git:https://example.com/greeter.git@v0.1.0	sha256:<hex>
+```
+
+The hash is the SHA-256 of the package tree: every
+file's relative path, length, executable bit, and
+contents, and every symlink's target, in sorted order,
+excluding clone metadata (`.git`) and a top-level
+`freya.lock`. Commit both `deps.frey` and `freya.lock`.
+Install verifies a fetched package against the hash an
+existing lock pins for the same version and source, and
+against any entry already in the store: a different hash
+under the same name and version is a hash mismatch
+error, never an overwrite. A build verifies every
+locked store entry against its hash the same way, so a
+tampered store entry fails the build instead of silently
+changing it. A git dependency is cloned with the system
+git into a staging directory inside the store, the named
+tag or rev is checked out, the package (or its
+`subdir:`) is installed, and the staging clone is
+removed; no clone remains in the project. Package paths
+are literal filesystem paths: spaces, quotes, and other
+characters the filesystem allows in a name are never
+interpreted by a shell, and installing never follows a
+symlink inside a package tree.
+
+## Importing a dependency
+
+Import a dependency by its crate name. `deps.frey`
+declaring it and `freya.lock` pinning it are the whole
+declaration; `build.frey` declares no crate over the
+installed package:
 
 ```text
 import greeter from greeter as g
 import greeter::util from greeter as util
 ```
 
-Crate imports resolve through that declared tree, never
-relative to the importing file, so nested modules import
-the same crate by the same name and moving a module file
-is one `build.frey` edit. Every node names its file
-directly; there is no `lib.frey` convention, and a file no
-declaration names is not part of the crate. Nothing is
-searched beside the importing file or in `vendor/` by
-guessing: a vendored package is reachable only through
-the crate declaration over its vendored root, as above.
-See
+Resolution is explicit only. A crate the local module
+tree in `build.frey` does not declare resolves as a
+dependency only when the importing package's `deps.frey`
+declares it; the consumer project's `freya.lock` then
+names the exact version, and its sources are the
+in-place directory of a consumer `path` dependency or
+the store entry `FreyaPackages/<name>@<version>/`. The
+store is never scanned by name: an undeclared import is
+an unknown-crate error even when the store already holds
+the package, and a declared dependency with no lock
+entry or no store entry is an error naming
+`freya pkg install` as the fix. A package with its own
+`build.frey` resolves its modules through its declared
+tree, private modules included; a package without one
+is the single module `mod.frey` at its root and declares
+no submodules. Transitive dependencies resolve the same
+way through the declaring package's `deps.frey` and the
+consumer lockfile, which pins one version of each
+package for the whole program. See
 [Modules](../reference/modules.md#crates-and-the-module-tree).
 
 Version constraints are exact (`"1.2.0"`), caret (`"^1.2.0"`,
@@ -124,18 +173,16 @@ graph and reports a conflict when none does.
 
 Registry dependencies resolve against `$FREYA_REGISTRY`, a
 directory laid out as `<name>/<version>/` containing the
-package. The hosted registry protocol mirrors this layout
-over HTTPS: `GET /<name>/index.json` lists versions with
-their checksums, and `GET /<name>/<version>.tar.gz` serves
-the package archive whose SHA-256 the index names. A hosted
+package, and install into the store from there. The hosted
+registry protocol mirrors this layout over HTTPS:
+`GET /<name>/index.json` lists versions with their
+checksums, and `GET /<name>/<version>.tar.gz` serves the
+package archive whose SHA-256 the index names. A hosted
 registry is infrastructure the project operates separately;
-the client resolution, lockfile, and vendoring above are the
-same either way.
+the client resolution, lockfile, and store installation
+above are the same either way.
 
-A `freya.toml` manifest is no longer read. A directory
-carrying one is diagnosed with the migration: declare
-the package and its dependencies in `deps.frey` through
-`std/deps` and remove `freya.toml`.
+A `freya.toml` manifest is not read.
 
 ---
 

@@ -18,8 +18,8 @@ in `./<name>/`, or in the current directory without a
 name: `deps.frey` declaring the package, a
 `build.frey` declaring one `freya_binary` target, its
 `src/main.frey` entry module, and a `.gitignore` covering
-the generated directories (`.freya-git/`, `.freya-daemon/`,
-and `build/`) when none exists. Migrating an older
+the generated directories (`.freya-daemon/` and
+`build/`) when none exists. Migrating an older
 package is the same shape by hand: add `build.frey`
 declaring the targets the package already builds, with
 each entry module named explicitly, and declare the
@@ -163,10 +163,10 @@ transitive modules that entry imports, its declared
 when present. Importing another target's entry module or
 declared `srcs` without naming that target in `deps` is an
 analysis error. When `deps.frey` declares dependencies,
-`freya.lock` must cover every one of them and
-`vendor/<name>` must hold its sources: run
-`freya pkg install` first so the build reads vendored,
-locked sources.
+`freya.lock` must cover every one of them and the
+FreyaPackages store must hold each installed package at
+its locked hash: run `freya pkg install` first so the
+build reads locked, installed sources.
 
 ## Backends
 
@@ -513,7 +513,7 @@ graph across invocations and serves it only while every
 file analysis and preparation read - the build file,
 `deps.frey`, `freya.lock`, declared modules, entry
 modules and their transitive imports, declared sources
-and custom inputs, and vendored dependencies - still
+and custom inputs, and installed dependencies - still
 hashes to the fingerprint taken when the graph was
 prepared. Editing any of them re-analyzes on the next
 build, so a daemon build is never a stale build. Each

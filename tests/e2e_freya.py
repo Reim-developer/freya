@@ -89,6 +89,7 @@ def check(name, condition, detail=""):
     checks += 1
     if not condition:
         failures.append(f"{name}: {detail}")
+        print(f"FAIL {name}: {detail}", flush=True)
 
 
 def program(source, command="run"):
@@ -1663,6 +1664,10 @@ def native_build_env():
     toolchain environment.
     """
     env = dict(os.environ)
+    # Package installs go to an isolated FreyaPackages
+    # store, never the developer's per-user store.
+    env["FREYA_PACKAGES"] = tempfile.mkdtemp(
+        prefix="freya-packages-e2e-")
     if os.name != "nt":
         return env
     import json as json_module
@@ -1702,10 +1707,12 @@ def native_build_env():
     captured = subprocess.run(
         ["cmd", "/c", str(vcvars), arch, "&&", "set"],
         capture_output=True, text=True, timeout=120)
+    store = env["FREYA_PACKAGES"]
     for line in captured.stdout.splitlines():
         key, separator, value = line.partition("=")
         if separator and key:
             env[key] = value
+    env["FREYA_PACKAGES"] = store
     return env
 
 
@@ -1907,7 +1914,7 @@ with tempfile.TemporaryDirectory() as directory:
           and (scaffold / "build.frey").exists()
           and (scaffold / "src" / "main.frey").exists()
           and ".freya-git/"
-          in (scaffold / ".gitignore").read_text(
+          not in (scaffold / ".gitignore").read_text(
               encoding="utf-8")
           and "build/"
           in (scaffold / ".gitignore").read_text(
@@ -1953,9 +1960,11 @@ with tempfile.TemporaryDirectory() as directory:
           and "freya.toml is not read" in result.stderr,
           f"rc={result.returncode} err={result.stderr!r}")
     # deps.frey is the manifest: pkg add records a path
-    # dependency declaratively, install vendors and locks
-    # it, and the build imports the vendored package. A
-    # stale lock and a hostile deps file are refused.
+    # dependency declaratively, install locks it in place
+    # (no vendor copy, no store entry), and the build
+    # imports it by crate name with no crate declaration
+    # in build.frey. A stale lock and a hostile deps file
+    # are refused.
     greeter = work / "greeter"
     greeter.mkdir()
     (greeter / "deps.frey").write_text(
@@ -1976,21 +1985,20 @@ with tempfile.TemporaryDirectory() as directory:
           and 'd.path("greeter", "../greeter")'
           in (scaffold / "deps.frey").read_text(
               encoding="utf-8")
-          and "greeter\t0.2.0\tpath:../greeter"
+          and "greeter\t0.2.0\tpath:../greeter\t-"
           in (scaffold / "freya.lock").read_text(
               encoding="utf-8")
-          and (scaffold / "vendor" / "greeter"
-               / "mod.frey").exists(),
+          and "path greeter 0.2.0 -> ../greeter"
+          in result.stdout
+          and not (scaffold / "vendor").exists(),
           f"rc={result.returncode} out={result.stdout!r} "
           f"err={result.stderr!r}")
     (scaffold / "build.frey").write_text(
         "import std::build from std as build\n\n"
         "public function targets(b: build::Builder) "
         "-> build::Graph:\n"
-        '\tb.crate("greeter", root: "vendor/greeter/mod.frey")\n'
         '\tvar app: build::Target = b.freya_binary("app", '
-        'entry: "src/main.frey", '
-        'srcs: ["vendor/greeter/mod.frey"])\n'
+        'entry: "src/main.frey")\n'
         "\treturn b.graph([app])\nend\n",
         encoding="utf-8")
     (scaffold / "src" / "main.frey").write_text(
@@ -1999,13 +2007,13 @@ with tempfile.TemporaryDirectory() as directory:
         "\tprint(g::greet())\nend\n", encoding="utf-8")
     result = run_long(["build", "--backend", "native"],
                       cwd=scaffold, env=BUILD_ENV)
-    check("build imports vendored dependency",
+    check("build imports path dependency",
           result.returncode == 0,
           f"rc={result.returncode} err={result.stderr!r}")
     if demo.exists():
         ran = run_process([str(demo)], text=True,
                           encoding="utf-8", errors="replace")
-        check("vendored dependency runs",
+        check("path dependency runs",
               ran.returncode == 0 and ran.stdout == "hi\n",
               f"rc={ran.returncode} out={ran.stdout!r}")
     (scaffold / "freya.lock").write_text(
@@ -2053,36 +2061,38 @@ with tempfile.TemporaryDirectory() as directory:
           f"rc={result.returncode} err={result.stderr!r}")
 
     # A git dependency may name a subdirectory of the
-    # repository: only that directory is vendored and the
-    # lock records the pin. This is the Hippo shape
-    # (libs/hippo in the Freya repository, tagged
-    # hippo/v<version>), against a local upstream fixture
-    # so the check needs no network. Hostile, missing,
-    # and symlinked subdirectories are refused.
+    # repository: only that directory is installed, into
+    # the FreyaPackages store at <name>@<version>, read-only,
+    # and the lock records the pin and the tree hash. The
+    # fixture package is tests/fixtures/freya_package_repo,
+    # committed into a local upstream at two tagged versions
+    # so the check needs no network and proves two versions
+    # coexist in one store. No vendor directory is created
+    # in any consumer. Hostile, missing, and symlinked
+    # subdirectories are refused, a tampered store entry is
+    # a hash mismatch, and an undeclared import is an error
+    # even though the store holds the package.
+    store = Path(BUILD_ENV["FREYA_PACKAGES"])
+    fixture = (Path(__file__).resolve().parent / "fixtures" /
+               "freya_package_repo" / "packages" / "greeter")
     upstream = work / "upstream"
-    (upstream / "libs" / "hippo").mkdir(parents=True)
-    (upstream / "libs" / "hippo" / "deps.frey").write_text(
-        'import std::deps from std as deps\n\n'
-        "public function manifest(d: deps::Deps) -> "
-        "deps::Manifest:\n"
-        '\td.package("hippo", version: "0.1.0")\n'
-        "\treturn d.manifest([])\nend\n",
-        encoding="utf-8")
-    (upstream / "libs" / "hippo" / "mod.frey").write_text(
-        "public function greet() -> string:\n"
-        '\treturn "hello, hippo"\nend\n', encoding="utf-8")
+    (upstream / "packages" / "greeter").mkdir(parents=True)
+    for name in ("deps.frey", "mod.frey"):
+        (upstream / "packages" / "greeter" / name).write_text(
+            (fixture / name).read_text(encoding="utf-8"),
+            encoding="utf-8")
     (upstream / "outside.txt").write_text(
         "not part of the package\n", encoding="utf-8")
     if os.name != "nt":
-        (upstream / "libs" / "link").symlink_to(
-            upstream / "libs" / "hippo",
+        (upstream / "packages" / "link").symlink_to(
+            upstream / "packages" / "greeter",
             target_is_directory=True)
     for git_args in (["init", "-b", "main"],
                      ["config", "user.email", "e2e@example.com"],
                      ["config", "user.name", "Freya E2E"],
                      ["add", "-A"],
-                     ["commit", "-m", "hippo fixture"],
-                     ["tag", "hippo/v0.1.0"]):
+                     ["commit", "-m", "greeter 0.1.0"],
+                     ["tag", "greeter/v0.1.0"]):
         git_result = run_process(
             ["git", *git_args], cwd=upstream, text=True,
             encoding="utf-8", errors="replace")
@@ -2090,50 +2100,75 @@ with tempfile.TemporaryDirectory() as directory:
               git_result.returncode == 0,
               f"rc={git_result.returncode} "
               f"err={git_result.stderr!r}")
-    consumer = work / "hippo-consumer"
-    (consumer / "src").mkdir(parents=True)
-    (consumer / "deps.frey").write_text(
-        'import std::deps from std as deps\n\n'
-        "public function manifest(d: deps::Deps) -> "
-        "deps::Manifest:\n"
-        '\td.package("consumer", version: "0.1.0")\n'
-        "\treturn d.manifest([])\nend\n",
-        encoding="utf-8")
-    (consumer / "build.frey").write_text(
-        'import std::build from std as build\n\n'
-        "public function targets(b: build::Builder) -> "
-        "build::Graph:\n"
-        '\tb.crate("hippo", '
-        'root: "vendor/hippo/mod.frey")\n'
-        '\tvar app: build::Target = b.freya_binary('
-        '"consumer", entry: "src/main.frey")\n'
-        "\treturn b.graph([app])\nend\n",
-        encoding="utf-8")
-    (consumer / "src" / "main.frey").write_text(
-        "import hippo from hippo\n\n"
-        "private function main() -> void:\n"
-        "\tprint(hippo::greet())\nend\n", encoding="utf-8")
-    result = run_long(
-        ["pkg", "add", "hippo", "--git", upstream.as_posix(),
-         "--tag", "hippo/v0.1.0", "--subdir", "libs/hippo"],
-        cwd=consumer, env=BUILD_ENV)
-    check("pkg add git subdir vendors only the package",
+    for name in ("deps.frey", "mod.frey"):
+        path = upstream / "packages" / "greeter" / name
+        path.write_text(
+            path.read_text(encoding="utf-8").replace(
+                "0.1.0", "0.2.0"),
+            encoding="utf-8")
+    for git_args in (["add", "-A"],
+                     ["commit", "-m", "greeter 0.2.0"],
+                     ["tag", "greeter/v0.2.0"]):
+        git_result = run_process(
+            ["git", *git_args], cwd=upstream, text=True,
+            encoding="utf-8", errors="replace")
+        check(f"git subdir fixture v2 {' '.join(git_args[:2])}",
+              git_result.returncode == 0,
+              f"rc={git_result.returncode} "
+              f"err={git_result.stderr!r}")
+
+    def greeter_consumer(name, tag):
+        consumer = work / name
+        (consumer / "src").mkdir(parents=True)
+        (consumer / "deps.frey").write_text(
+            'import std::deps from std as deps\n\n'
+            "public function manifest(d: deps::Deps) -> "
+            "deps::Manifest:\n"
+            '\td.package("consumer", version: "0.1.0")\n'
+            "\treturn d.manifest([])\nend\n",
+            encoding="utf-8")
+        (consumer / "build.frey").write_text(
+            'import std::build from std as build\n\n'
+            "public function targets(b: build::Builder) -> "
+            "build::Graph:\n"
+            '\tvar app: build::Target = b.freya_binary('
+            '"consumer", entry: "src/main.frey")\n'
+            "\treturn b.graph([app])\nend\n",
+            encoding="utf-8")
+        (consumer / "src" / "main.frey").write_text(
+            "import greeter from greeter\n\n"
+            "private function main() -> void:\n"
+            "\tprint(greeter::greet())\nend\n",
+            encoding="utf-8")
+        return consumer, run_long(
+            ["pkg", "add", "greeter", "--git",
+             upstream.as_posix(), "--tag", tag,
+             "--subdir", "packages/greeter"],
+            cwd=consumer, env=BUILD_ENV)
+
+    consumer, result = greeter_consumer(
+        "greeter-consumer", "greeter/v0.1.0")
+    entry_v1 = store / "greeter@0.1.0"
+    check("pkg add git subdir installs only the package",
           result.returncode == 0
-          and 'subdir: "libs/hippo"'
+          and 'subdir: "packages/greeter"'
           in (consumer / "deps.frey").read_text(
               encoding="utf-8")
-          and "#subdir=libs/hippo"
+          and "#subdir=packages/greeter"
           in (consumer / "freya.lock").read_text(
               encoding="utf-8")
-          and "hippo\t0.1.0\tgit:"
+          and "greeter\t0.1.0\tgit:"
           in (consumer / "freya.lock").read_text(
               encoding="utf-8")
-          and (consumer / "vendor" / "hippo"
-               / "mod.frey").exists()
-          and not (consumer / "vendor" / "hippo"
-                   / "outside.txt").exists()
-          and not (consumer / "vendor" / "hippo"
-                   / "libs").exists(),
+          and "\tsha256:"
+          in (consumer / "freya.lock").read_text(
+              encoding="utf-8")
+          and f"installed greeter 0.1.0 -> {entry_v1.as_posix()}"
+          in result.stdout.replace("\\", "/")
+          and (entry_v1 / "mod.frey").exists()
+          and not (entry_v1 / "outside.txt").exists()
+          and not (entry_v1 / "packages").exists()
+          and not (consumer / "vendor").exists(),
           f"rc={result.returncode} out={result.stdout!r} "
           f"err={result.stderr!r}")
     result = run_long(["build", "--backend", "native"],
@@ -2148,28 +2183,88 @@ with tempfile.TemporaryDirectory() as directory:
                           encoding="utf-8", errors="replace")
         check("git subdir dependency runs",
               ran.returncode == 0
-              and ran.stdout == "hello, hippo\n",
+              and ran.stdout == "hello, greeter 0.1.0\n",
               f"rc={ran.returncode} out={ran.stdout!r}")
+    consumer2, result = greeter_consumer(
+        "greeter-consumer-v2", "greeter/v0.2.0")
+    entry_v2 = store / "greeter@0.2.0"
+    ran_v2 = run_long(["run", "src/main.frey"], cwd=consumer2,
+                      env=BUILD_ENV)
+    ran_v1 = run_long(["run", "src/main.frey"], cwd=consumer,
+                      env=BUILD_ENV)
+    check("two versions coexist in the store",
+          result.returncode == 0
+          and (entry_v1 / "mod.frey").exists()
+          and (entry_v2 / "mod.frey").exists()
+          and ran_v2.returncode == 0
+          and ran_v2.stdout == "hello, greeter 0.2.0\n"
+          and ran_v1.returncode == 0
+          and ran_v1.stdout == "hello, greeter 0.1.0\n"
+          and not (consumer2 / "vendor").exists(),
+          f"rc={result.returncode} v1={ran_v1.stdout!r} "
+          f"v2={ran_v2.stdout!r} err={result.stderr!r}")
+    undeclared = work / "greeter-undeclared"
+    (undeclared / "src").mkdir(parents=True)
+    (undeclared / "deps.frey").write_text(
+        'import std::deps from std as deps\n\n'
+        "public function manifest(d: deps::Deps) -> "
+        "deps::Manifest:\n"
+        '\td.package("undeclared", version: "0.1.0")\n'
+        "\treturn d.manifest([])\nend\n",
+        encoding="utf-8")
+    (undeclared / "build.frey").write_text(
+        (consumer / "build.frey").read_text(encoding="utf-8"),
+        encoding="utf-8")
+    (undeclared / "src" / "main.frey").write_text(
+        (consumer / "src" / "main.frey").read_text(
+            encoding="utf-8"),
+        encoding="utf-8")
+    result = run_long(["run", "src/main.frey"], cwd=undeclared,
+                      env=BUILD_ENV)
+    check("undeclared import refused though store holds it",
+          result.returncode != 0
+          and "unknown crate 'greeter'" in result.stderr,
+          f"rc={result.returncode} err={result.stderr!r}")
+    tampered = entry_v1 / "mod.frey"
+    original = (tampered.read_text(encoding="utf-8")
+                if tampered.exists() else "")
+    tampered.chmod(0o644)
+    tampered.write_text(original + "// tampered\n",
+                        encoding="utf-8")
+    result = run_long(["pkg", "install"], cwd=consumer,
+                      env=BUILD_ENV)
+    check("tampered store entry is a hash mismatch",
+          result.returncode != 0
+          and "hash mismatch for greeter 0.1.0"
+          in result.stderr,
+          f"rc={result.returncode} err={result.stderr!r}")
+    tampered.write_text(original, encoding="utf-8")
+    tampered.chmod(0o444)
+    result = run_long(["pkg", "install"], cwd=consumer,
+                      env=BUILD_ENV)
+    check("restored store entry installs clean",
+          result.returncode == 0,
+          f"rc={result.returncode} err={result.stderr!r}")
     for label, subdir, needle in (
             ("hostile", "../outside",
              "not a valid package subdirectory"),
             ("absolute", "/etc",
              "not a valid package subdirectory"),
-            ("missing", "libs/nope", "does not exist"),
-            ("symlinked", "libs/link", "symbolic link")):
+            ("missing", "packages/nope", "does not exist"),
+            ("symlinked", "packages/link", "symbolic link")):
         if label == "symlinked" and os.name == "nt":
             continue
-        refused = work / f"hippo-{label}"
+        refused = work / f"greeter-{label}"
         refused.mkdir()
         (refused / "deps.frey").write_text(
             'import std::deps from std as deps\n\n'
             "public function manifest(d: deps::Deps) -> "
             "deps::Manifest:\n"
             '\td.package("refused", version: "0.1.0")\n'
-            "\tvar hippo: deps::Dependency = d.git("
-            f'"hippo", {freya_string_literal(upstream.as_posix())}, '
+            "\tvar greeter: deps::Dependency = d.git("
+            f'"greeter", {freya_string_literal(upstream.as_posix())}, '
             f'subdir: {freya_string_literal(subdir)})\n'
-            "\treturn d.manifest([hippo])\nend\n",
+            "\treturn d.manifest([greeter])\nend\n",
             encoding="utf-8")
         (refused / "build.frey").write_text(
             (consumer / "build.frey").read_text(
@@ -2180,8 +2275,7 @@ with tempfile.TemporaryDirectory() as directory:
         check(f"git subdir {label} refused",
               result.returncode != 0
               and needle in result.stderr
-              and not (refused / "vendor" / "hippo"
-                       / "mod.frey").exists(),
+              and not (refused / "vendor").exists(),
               f"rc={result.returncode} "
               f"err={result.stderr!r}")
     result = run_long(["new", "fresh"], cwd=work,

@@ -135,7 +135,8 @@ typedef struct {
     FreyaBuildStringList common_inputs;
     /* Dependency names deps.frey declares, in declaration
        order; empty without a deps file. Preparation
-       requires freya.lock and vendor/ to cover each. */
+       requires freya.lock to cover each and the
+       FreyaPackages store to hold each installed one. */
     FreyaBuildStringList package_dependencies;
 } FreyaDeclaredGraph;
 
@@ -158,7 +159,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
    enforces strict dependencies (importing another
    target's entry or declared srcs without naming it in
    deps is an error), and checks deps.frey dependencies
-   are locked and vendored. Returns 0 on
+   are locked and installed. Returns 0 on
    success and 1 on a diagnostic. */
 int freya_declared_graph_prepare(FreyaArena *arena,
                                  FreyaDeclaredGraph *graph,
@@ -308,7 +309,7 @@ void freya_declared_graph_clone(const FreyaDeclaredGraph *source,
    deps.frey, freya.lock, and freya.toml (present or not),
    common inputs, declared module files, entry modules,
    declared sources and custom inputs, transitive module
-   files, and vendored dependency directories. Each input
+   files, and installed dependency directories. Each input
    contributes its path, kind, and SHA-256; the result is
    one SHA-256 hex string, malloc-owned. The daemon serves
    a cached graph only while its fingerprint is unchanged,

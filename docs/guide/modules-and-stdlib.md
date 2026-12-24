@@ -74,11 +74,14 @@ never a file: `import math from math`,
 path), `import core::net::http from core as http` (access
 through the alias), and `import std::strings from std as
 strings` for the builtin `std` crate. Resolution is explicit
-only, through the module tree declared in `build.frey` (or
-the builtin `std` crate): nothing resolves beside the
-importing file, in `vendor/`, or by directory guessing, and
-`mod.frey` is a module only as an explicitly declared crate
-root file. The loader merges a declared module file with its
+only, through the module tree declared in `build.frey`, a
+dependency declared in `deps.frey` and pinned in
+`freya.lock` (installed in the FreyaPackages store, or in
+place for a consumer path dependency), or the builtin
+`std` crate: nothing resolves beside the importing file
+or by directory guessing, and `mod.frey` is a module only
+as an explicitly declared crate root file or the root of
+a dependency package with no `build.frey`. The loader merges a declared module file with its
 typed companion. Import cycles are an error
 naming the cycle. Each module is loaded and checked once, however
 many modules import it. The exact rules are in

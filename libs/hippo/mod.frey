@@ -11,12 +11,10 @@
 //       rev: "291879e92fdffbcf92b928ac5128e6ebd0a5deb1",
 //       subdir: "libs/hippo")
 //
-// freya pkg install vendors only libs/hippo into
-// vendor/hippo and locks the exact revision and
-// subdirectory in freya.lock. Declare the crate over the
-// vendored package in build.frey
-// (b.crate("hippo", root: "vendor/hippo/mod.frey")) and
-// import it by crate name:
+// freya pkg install installs only libs/hippo into the
+// FreyaPackages store and locks the exact revision,
+// subdirectory, and tree hash in freya.lock. Import it
+// by crate name:
 //
 //   import hippo from hippo
 //

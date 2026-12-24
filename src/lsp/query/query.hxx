@@ -37,7 +37,7 @@ namespace freya::lsp {
    that typing in a body never invalidates importers.
 
    Durability separates inputs by how likely they are to
-   change: open buffers are Low, standard library and vendor
+   change: open buffers are Low, standard library and installed package
    files are High. A memo that read only High inputs skips
    revalidation entirely while no High input has changed,
    however many keystrokes land elsewhere.
@@ -51,7 +51,7 @@ using Revision = std::uint64_t;
 enum class Durability {
     /* Open buffers and workspace files: edited as you type. */
     Low,
-    /* Standard library and vendor files: change rarely. */
+    /* Standard library and installed package files: change rarely. */
     High,
 };
 

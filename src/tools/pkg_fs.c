@@ -103,7 +103,7 @@ int freya_pkg_directory_exists(const char *path) {
 }
 
 /* A symlink or reparse point at path itself, without
-   following it: a git subdir that is a link could vendor
+   following it: a git subdir that is a link could install
    a tree outside the clone, so the resolver refuses it
    rather than copying through it. */
 int freya_pkg_path_is_link(const char *path) {
@@ -238,9 +238,13 @@ static int removable_path(const char *path) {
         return 0;
     }
 #if defined(_WIN32)
-    /* A drive root, with or without its separator. */
+    /* A drive root, with or without its separator: "C:",
+       "C:/", or "C:\\" alone, never an absolute path
+       under a drive. */
     if (path[1] == ':' &&
-        (path[2] == '\0' || path[2] == '/' || path[2] == '\\')) {
+        (path[2] == '\0' ||
+         ((path[2] == '/' || path[2] == '\\') &&
+          path[3] == '\0'))) {
         return 0;
     }
 #endif
@@ -394,7 +398,7 @@ static int copy_entry(const char *from, const char *to,
     }
     if ((attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
         /* A directory reparse point (junction or symlink):
-           copying through it would vendor a tree outside the
+           copying through it would install a tree outside the
            package, so it is refused rather than followed. */
         return 0;
     }
@@ -484,7 +488,7 @@ static int copy_file_bytes(const char *from, const char *to,
     if (fclose(target) != 0) {
         ok = 0;
     }
-    /* The permission bits travel with the copy (a vendored
+    /* The permission bits travel with the copy (an installed
        executable stays executable); setuid and setgid do
        not. */
     if (ok && chmod(to, mode & 0777) != 0) {
@@ -650,8 +654,8 @@ int freya_pkg_copy_tree(const char *from, const char *to) {
     {
         struct stat existing;
         /* A destination symlink is refused, not written
-           through; the caller removes and recreates the
-           vendor directory it owns. */
+           through; the caller stages into a fresh
+           directory it owns. */
         if (lstat(to, &existing) == 0 &&
             S_ISLNK(existing.st_mode)) {
             return 0;
@@ -692,10 +696,145 @@ int freya_pkg_copy_tree(const char *from, const char *to) {
 /* Removes a file, symlink, or directory tree. A missing
    path is already removed. Returns 0 when anything could
    not be removed, so a stale tree is never silently
-   vendored over. */
+   installed over. Read-only store entries are made
+   writable again on the way down. */
 int freya_pkg_remove_tree(const char *path) {
     if (!removable_path(path)) {
         return 0;
     }
     return remove_entry(path, 0);
+}
+
+int freya_pkg_make_dirs(const char *path) {
+    char buffer[4096];
+    size_t length = strlen(path);
+    size_t i;
+    if (length == 0 || length >= sizeof buffer) {
+        return 0;
+    }
+    memcpy(buffer, path, length + 1);
+    for (i = 1; i <= length; i++) {
+        if (buffer[i] == '/' || buffer[i] == '\\' ||
+            buffer[i] == '\0') {
+            char saved = buffer[i];
+            buffer[i] = '\0';
+            if (buffer[0] != '\0' &&
+                strcmp(buffer, ".") != 0 &&
+                !(buffer[1] == ':' && buffer[2] == '\0') &&
+                !freya_pkg_make_dir(buffer)) {
+                return 0;
+            }
+            buffer[i] = saved;
+            if (saved == '\0') {
+                break;
+            }
+        }
+    }
+    return directory_exists(path);
+}
+
+#if defined(_WIN32)
+
+static int readonly_entry(const char *path, int depth) {
+    DWORD attributes = GetFileAttributesA(path);
+    if (attributes == INVALID_FILE_ATTRIBUTES ||
+        depth > FREYA_PKG_TREE_DEPTH_LIMIT) {
+        return 0;
+    }
+    if ((attributes & FILE_ATTRIBUTE_DIRECTORY) == 0 ||
+        (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+        return SetFileAttributesA(
+                   path, attributes | FILE_ATTRIBUTE_READONLY) != 0;
+    }
+    {
+        char *pattern = join_path(path, "*");
+        WIN32_FIND_DATAA found;
+        HANDLE handle;
+        int ok = 1;
+        if (pattern == NULL) {
+            return 0;
+        }
+        handle = FindFirstFileA(pattern, &found);
+        free(pattern);
+        if (handle != INVALID_HANDLE_VALUE) {
+            do {
+                char *child;
+                if (strcmp(found.cFileName, ".") == 0 ||
+                    strcmp(found.cFileName, "..") == 0) {
+                    continue;
+                }
+                child = join_path(path, found.cFileName);
+                if (child == NULL ||
+                    !readonly_entry(child, depth + 1)) {
+                    ok = 0;
+                }
+                free(child);
+            } while (FindNextFileA(handle, &found));
+            FindClose(handle);
+        }
+        return ok;
+    }
+}
+
+#else
+
+static int readonly_entry(const char *path, int depth) {
+    struct stat info;
+    if (depth > FREYA_PKG_TREE_DEPTH_LIMIT ||
+        lstat(path, &info) != 0) {
+        return 0;
+    }
+    if (S_ISLNK(info.st_mode)) {
+        return 1;
+    }
+    if (S_ISDIR(info.st_mode)) {
+        DIR *dir = opendir(path);
+        struct dirent *entry;
+        int ok = 1;
+        if (dir == NULL) {
+            return 0;
+        }
+        while ((entry = readdir(dir)) != NULL) {
+            char *child;
+            if (strcmp(entry->d_name, ".") == 0 ||
+                strcmp(entry->d_name, "..") == 0) {
+                continue;
+            }
+            child = join_path(path, entry->d_name);
+            if (child == NULL ||
+                !readonly_entry(child, depth + 1)) {
+                ok = 0;
+            }
+            free(child);
+        }
+        closedir(dir);
+        /* The directory goes read-only last, after its
+           children: 0555 keeps it listable and traversable
+           but not writable. */
+        if (chmod(path, 0555) != 0) {
+            ok = 0;
+        }
+        return ok;
+    }
+    if (!S_ISREG(info.st_mode)) {
+        return 0;
+    }
+    return chmod(path, (info.st_mode & 0111) != 0 ? 0555
+                                                  : 0444) == 0;
+}
+
+#endif
+
+int freya_pkg_make_readonly_tree(const char *path) {
+    if (!removable_path(path)) {
+        return 0;
+    }
+    return readonly_entry(path, 0);
+}
+
+int freya_pkg_rename_path(const char *from, const char *to) {
+    if (!removable_path(from) || !removable_path(to)) {
+        return 0;
+    }
+    return rename(from, to) == 0;
 }

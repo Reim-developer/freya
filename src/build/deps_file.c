@@ -122,7 +122,7 @@ static int valid_git_argument(const char *text) {
 
 /* A git subdir names the package directory inside the
    cloned repository. It is joined onto the clone path and
-   vendored, so it must be a plain relative path: segments
+   installed, so it must be a plain relative path: segments
    of letters, digits, '.', '-', and '_' separated by '/',
    with no absolute prefix, no empty, ".", "..", or ".git"
    segment, no backslash or drive spelling, and no

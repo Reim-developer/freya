@@ -1,0 +1,6 @@
+import std::deps from std as deps
+
+public function manifest(d: deps::Deps) -> deps::Manifest:
+	d.package("greeter", version: "0.1.0")
+	return d.manifest([])
+end

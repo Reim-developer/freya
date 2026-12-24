@@ -26,15 +26,19 @@
 #include "unity.h"
 #include "freya/tools.h"
 
-/* Regression: vendoring copied and removed directory trees
+/* Regression: installing copied and removed directory trees
    by interpolating paths into a shell command (cp -R /
    rm -rf, xcopy / rmdir), so a package path containing a
    quote, a command substitution, or other shell syntax was
    executed or broke the copy instead of naming a directory.
    Copying and removal are native filesystem walks now: a
-   path is a path, however hostile its spelling, symlinks
-   are never followed into a tree being copied or removed,
-   and a stale vendor tree is replaced whole. */
+   path is a path, however hostile its spelling, and
+   symlinks are never followed into a tree being copied or
+   removed. The hostile package here is a transitive path
+   dependency, so install copies it into the FreyaPackages
+   store; a stale vendor directory in the project is not
+   touched at all, and a store entry replaced by a symlink
+   to an outside tree is a hash mismatch, never emptied. */
 
 /* The dependency directory name: spaces, quotes, command
    substitution, backticks, a separator, and unicode on
@@ -142,7 +146,9 @@ static void remove_tree(const char *path) {
         return;
     }
     {
-        DIR *dir = opendir(path);
+        DIR *dir;
+        (void)chmod(path, 0700);
+        dir = opendir(path);
         struct dirent *entry;
         if (dir != NULL) {
             while ((entry = readdir(dir)) != NULL) {
@@ -166,6 +172,13 @@ static const char *APP_DEPS =
     "import std::deps from std as deps\n"
     "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
     "\td.package(\"app\", version: \"0.1.0\")\n"
+    "\tvar wrapper: deps::Dependency = d.path(\"wrapper\", \"../wrapper\")\n"
+    "\treturn d.manifest([wrapper])\n"
+    "end\n";
+static const char *WRAPPER_DEPS =
+    "import std::deps from std as deps\n"
+    "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
+    "\td.package(\"wrapper\", version: \"0.1.0\")\n"
     "\tvar greeter: deps::Dependency = d.path(\"greeter\", \"../" HOSTILE_DIR "\")\n"
     "\treturn d.manifest([greeter])\n"
     "end\n";
@@ -177,6 +190,13 @@ static const char *APP_DEPS =
     "import std::deps from std as deps\n"
     "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
     "\td.package(\"app\", version: \"0.1.0\")\n"
+    "\tvar wrapper: deps::Dependency = d.path(\"wrapper\", \"../wrapper\")\n"
+    "\treturn d.manifest([wrapper])\n"
+    "end\n";
+static const char *WRAPPER_DEPS =
+    "import std::deps from std as deps\n"
+    "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
+    "\td.package(\"wrapper\", version: \"0.1.0\")\n"
     "\tvar greeter: deps::Dependency = d.path(\"greeter\", \"../greeter "
     "dir\\\";touch pwned;echo \\\" '$(touch pwned2)' "
     "`touch pwned3` & dépôt-日本語\")\n"
@@ -254,8 +274,22 @@ void test_regression_088_pkg_hostile_paths(void) {
     TEST_ASSERT_EQUAL_INT(0, symlink("../outside", path));
 #endif
 
+    /* The wrapper package: its path dependency on the
+       hostile directory is transitive for the app, so the
+       hostile tree is copied into the store. */
+    TEST_ASSERT_TRUE(make_dir("wrapper"));
+    TEST_ASSERT_TRUE(write_text("wrapper/deps.frey", WRAPPER_DEPS));
+    TEST_ASSERT_TRUE(write_text(
+        "wrapper/mod.frey",
+        "public function wrap() -> int:\n\treturn 1\nend\n"));
+#if defined(_WIN32)
+    _putenv_s("FREYA_PACKAGES", "../store");
+#else
+    setenv("FREYA_PACKAGES", "../store", 1);
+#endif
+
     /* The project, with a stale vendor tree the install must
-       replace whole, hostile stale names included. */
+       not touch, hostile stale names included. */
     TEST_ASSERT_TRUE(make_dir("app"));
     TEST_ASSERT_TRUE(change_dir("app"));
     TEST_ASSERT_TRUE(write_text("deps.frey", APP_DEPS));
@@ -284,17 +318,22 @@ void test_regression_088_pkg_hostile_paths(void) {
     TEST_ASSERT_FALSE(path_exists("../pwned2"));
     TEST_ASSERT_FALSE(path_exists("../pwned3"));
 
-    /* The vendored tree is the dependency tree: nested and
-       hidden files, the empty directory, no stale file. */
-    TEST_ASSERT_TRUE(read_equals("vendor/greeter/src/greeter.frey",
+    /* The stale vendor tree is untouched: install creates
+       no vendor copy and removes none. */
+    TEST_ASSERT_TRUE(
+        read_equals("vendor/greeter/stale.txt", "stale\n"));
+
+    /* The store entry is the dependency tree: nested and
+       hidden files and the empty directory, read-only. */
+    TEST_ASSERT_TRUE(read_equals(
+        "../store/greeter@0.2.0/src/greeter.frey",
                                  "public function greet() -> "
                                  "string:\n\treturn \"hi\"\nend\n"));
     TEST_ASSERT_TRUE(read_equals(
-        "vendor/greeter/sub dir/$(touch pwned2).txt", "nested\n"));
+        "../store/greeter@0.2.0/sub dir/$(touch pwned2).txt", "nested\n"));
     TEST_ASSERT_TRUE(
-        read_equals("vendor/greeter/.hidden", "hidden\n"));
-    TEST_ASSERT_TRUE(path_exists("vendor/greeter/empty dir"));
-    TEST_ASSERT_FALSE(path_exists("vendor/greeter/stale.txt"));
+        read_equals("../store/greeter@0.2.0/.hidden", "hidden\n"));
+    TEST_ASSERT_TRUE(path_exists("../store/greeter@0.2.0/empty dir"));
     TEST_ASSERT_TRUE(path_exists("freya.lock"));
 #if !defined(_WIN32)
     {
@@ -303,39 +342,43 @@ void test_regression_088_pkg_hostile_paths(void) {
         ssize_t length;
         /* The executable bit travels with the copy. */
         TEST_ASSERT_EQUAL_INT(
-            0, stat("vendor/greeter/run.sh", &info));
+            0, stat("../store/greeter@0.2.0/run.sh", &info));
         TEST_ASSERT_TRUE((info.st_mode & 0111) != 0);
+        /* And read-only: no write bit survives install. */
+        TEST_ASSERT_TRUE((info.st_mode & 0222) == 0);
         /* Symlinks are copied as symlinks, never followed
            into the tree they name. */
         TEST_ASSERT_EQUAL_INT(
-            0, lstat("vendor/greeter/link.txt", &info));
+            0, lstat("../store/greeter@0.2.0/link.txt", &info));
         TEST_ASSERT_TRUE(S_ISLNK(info.st_mode));
-        length = readlink("vendor/greeter/link.txt", target,
+        length = readlink("../store/greeter@0.2.0/link.txt", target,
                           sizeof target - 1);
         TEST_ASSERT_TRUE(length > 0);
         target[length] = '\0';
         TEST_ASSERT_EQUAL_STRING("src/greeter.frey", target);
         TEST_ASSERT_EQUAL_INT(
-            0, lstat("vendor/greeter/dirlink", &info));
+            0, lstat("../store/greeter@0.2.0/dirlink", &info));
         TEST_ASSERT_TRUE(S_ISLNK(info.st_mode));
     }
 
-    /* A vendor entry that is a symlink to a directory
-       outside the project is unlinked, not emptied: the
-       outside tree survives the reinstall untouched. */
-    remove_tree("vendor/greeter");
+    /* A store entry replaced by a symlink to a directory
+       outside the store is refused as a hash mismatch, not
+       emptied or overwritten: the outside tree survives. */
+    remove_tree("../store/greeter@0.2.0");
     TEST_ASSERT_EQUAL_INT(
-        0, symlink("../../outside", "vendor/greeter"));
+        0, symlink("../outside", "../store/greeter@0.2.0"));
     status = freya_pkg_command(3, argv, out, err);
-    TEST_ASSERT_EQUAL_INT(0, status);
+    TEST_ASSERT_NOT_EQUAL_INT(0, status);
     TEST_ASSERT_TRUE(read_equals("../outside/keep.txt", "keep\n"));
-    TEST_ASSERT_TRUE(read_equals("vendor/greeter/src/greeter.frey",
-                                 "public function greet() -> "
-                                 "string:\n\treturn \"hi\"\nend\n"));
     TEST_ASSERT_FALSE(path_exists("pwned"));
 #endif
 
-    TEST_ASSERT_TRUE(change_dir(".."));
+    TEST_ASSERT_TRUE(change_dir("../.."));
+#if defined(_WIN32)
+    _putenv_s("FREYA_PACKAGES", "");
+#else
+    unsetenv("FREYA_PACKAGES");
+#endif
     remove_tree(root);
     fclose(out);
     fclose(err);

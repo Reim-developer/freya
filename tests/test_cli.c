@@ -1065,8 +1065,7 @@ static void test_declared_project_and_pkg(void) {
     {
         char *argv[] = {(char *)"freya", (char *)"pkg", NULL};
         expect_cli(argv, 2, NULL,
-                   "usage: freya pkg <add|install|vendor|"
-                   "update>");
+                   "usage: freya pkg <add|install>");
     }
     {
         char *argv[] = {(char *)"freya", (char *)"pkg",
@@ -1221,8 +1220,8 @@ static void test_declared_project_and_pkg(void) {
                    "the native backend builds directly");
     }
     /* pkg add a path dependency: recorded in deps.frey,
-       vendored, and locked; adding it again is refused;
-       hostile names and sources are refused. */
+       locked in place with no vendor copy; adding it again
+       is refused; hostile names and sources are refused. */
     TEST_ASSERT_EQUAL_INT(0, cli_chdir(".."));
     TEST_ASSERT_EQUAL_INT(0, cli_mkdir("test_cli_greeter_tmp"));
     write_fixture("test_cli_greeter_tmp/deps.frey",
@@ -1238,22 +1237,29 @@ static void test_declared_project_and_pkg(void) {
                   "\treturn \"hi\"\n"
                   "end\n");
     TEST_ASSERT_EQUAL_INT(0, cli_chdir(dir));
+#if defined(_WIN32)
+    _putenv_s("FREYA_PACKAGES", "../test_cli_store_tmp");
+#else
+    setenv("FREYA_PACKAGES", "../test_cli_store_tmp", 1);
+#endif
     {
         char *argv[] = {(char *)"freya", (char *)"pkg",
                         (char *)"add", (char *)"greeter",
                         (char *)"--path",
                         (char *)"../test_cli_greeter_tmp", NULL};
         result = run_cli(argv, NULL);
-        TEST_ASSERT_EQUAL_INT(0, result.status);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                      result.err);
         TEST_ASSERT_NOT_NULL(strstr(result.out, "added greeter"));
     }
     read_fixture("deps.frey", buffer, sizeof buffer);
     TEST_ASSERT_NOT_NULL(strstr(
         buffer, "d.path(\"greeter\", "
                 "\"../test_cli_greeter_tmp\")"));
-    TEST_ASSERT_TRUE(file_exists("vendor/greeter/mod.frey"));
+    TEST_ASSERT_FALSE(file_exists("vendor/greeter/mod.frey"));
     read_fixture("freya.lock", buffer, sizeof buffer);
-    TEST_ASSERT_NOT_NULL(strstr(buffer, "greeter\t0.2.0\tpath:"));
+    TEST_ASSERT_NOT_NULL(strstr(
+        buffer, "greeter\t0.2.0\tpath:../test_cli_greeter_tmp\t-"));
     {
         char *argv[] = {(char *)"freya", (char *)"pkg",
                         (char *)"add", (char *)"greeter",
@@ -1291,18 +1297,16 @@ static void test_declared_project_and_pkg(void) {
         expect_cli(argv, 2, NULL,
                    "unknown or repeated git option '--rev'");
     }
-    /* The vendored package imports and runs once its crate
-       is declared over the vendored root. */
+    /* The path package imports and runs by crate name:
+       deps.frey plus freya.lock declare it, build.frey
+       declares no crate over it. */
     write_fixture("build.frey",
                   "import std::build from std as build\n\n"
                   "public function targets(b: build::Builder) "
                   "-> build::Graph:\n"
-                  "\tb.crate(\"greeter\", "
-                  "root: \"vendor/greeter/mod.frey\")\n"
                   "\tvar app: build::Target = "
                   "b.freya_binary(\"app\", "
-                  "entry: \"src/main.frey\", "
-                  "srcs: [\"vendor/greeter/mod.frey\"])\n"
+                  "entry: \"src/main.frey\")\n"
                   "\treturn b.graph([app])\nend\n");
     write_fixture("src/main.frey",
                   "import greeter from greeter as g\n\n"
@@ -1316,8 +1320,8 @@ static void test_declared_project_and_pkg(void) {
         TEST_ASSERT_EQUAL_INT(0, result.status);
         TEST_ASSERT_EQUAL_STRING("hi\n", result.out);
     }
-    /* pkg install relocks; vendor and update are the same
-       install under their own names. */
+    /* pkg install relocks; the removed vendor and update
+       spellings are unknown subcommands. */
     {
         char *argv[] = {(char *)"freya", (char *)"pkg",
                         (char *)"install", NULL};
@@ -1326,16 +1330,24 @@ static void test_declared_project_and_pkg(void) {
     {
         char *argv[] = {(char *)"freya", (char *)"pkg",
                         (char *)"vendor", NULL};
-        expect_cli(argv, 0, NULL, NULL);
+        expect_cli(argv, 2, NULL,
+                   "unknown subcommand 'vendor'");
     }
     {
         char *argv[] = {(char *)"freya", (char *)"pkg",
                         (char *)"update", NULL};
-        expect_cli(argv, 0, NULL, NULL);
+        expect_cli(argv, 2, NULL,
+                   "unknown subcommand 'update'");
     }
     TEST_ASSERT_EQUAL_INT(0, cli_chdir(cwd));
     remove_tree(dir);
     remove_tree("test_cli_greeter_tmp");
+    remove_tree("test_cli_store_tmp");
+#if defined(_WIN32)
+    _putenv_s("FREYA_PACKAGES", "");
+#else
+    unsetenv("FREYA_PACKAGES");
+#endif
 }
 
 static void test_daemon_command(void) {

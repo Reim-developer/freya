@@ -137,7 +137,7 @@ and rename cover files nobody opened. Files enter the
 index as they are scanned, and rescanning unchanged files
 reuses cached analysis. Open documents always shadow the
 background entry for the same file. The scan skips `.git`,
-`vendor`, `node_modules`, and Bazel output directories,
+`node_modules` and Bazel output directories,
 and is bounded in file count and file size.
 
 ## Module trees
@@ -154,7 +154,7 @@ transitive imports are the tree; this needs the background
 index, so with `backgroundIndex` off, or while the scan is
 still running, linkage is unknown and services proceed
 rather than guess. The `build.frey` file itself, standard
-library modules, and vendor modules always receive
+library modules, and installed package modules always receive
 services.
 
 A detached file publishes one error diagnostic, code
@@ -208,7 +208,7 @@ changed-at revision, so importers recorded against that
 signature stay green and are not rechecked or republished.
 Only a public-surface change rechecks open importers.
 Inputs carry durability: open buffers are volatile,
-standard library and vendor files are durable, and a memo
+standard library and installed package files are durable, and a memo
 that read only durable inputs skips revalidation while no
 durable input has changed, however many keystrokes land
 elsewhere. Each snapshot is immutable -- tokens, symbols,

@@ -7,7 +7,7 @@ freya disasm [--ir] <file.frey>
 freya new [name]
 freya doctor
 freya daemon <stop|status> [--file <build.frey>]
-freya pkg <add|install|vendor|update>
+freya pkg <add|install>
 freya build [target] [--file <build.frey>]
                   [--backend cmake|bazel|native]
                   [--out-dir <dir>] [--profile debug|release]
