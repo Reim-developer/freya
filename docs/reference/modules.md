@@ -141,23 +141,41 @@ the same `targets` function that declares the targets:
 
 ```text
 b.crate("core", root: "lib/core.frey")
-b.public_module("core::net", file: "lib/core/net.frey")
-b.public_module("core::net::http", file: "lib/core/net/http.frey")
-b.module("core::helper", file: "lib/core/helper.frey")
+b.public_module("core::net",
+    files: ["lib/core/net/tcp.frey",
+            "lib/core/net/http.frey"])
+b.module("core::helper", files: ["lib/core/helper.frey"])
 b.crate("greeter", root: "vendor/greeter/src/greeter.frey")
 ```
 
-Every node names its file directly. There is no `lib.frey`
+Every node names its files directly. There is no `lib.frey`
 convention and no directory guessing: a file no declaration
 names is not part of any crate, however it is laid out on
 disk, and moving a module file is one `build.frey` edit,
 never an import rewrite. Every parent in the tree is
-declared explicitly, a tree path denotes one file, and a
-declared file stays inside the project: root-relative, with
-no absolute path and no `..` component. Declarations use
-string literals, because the loader reads the tree without
-executing the build file; build analysis executes the same
-calls in the sandbox and validates the same tree.
+declared explicitly, and a declared file stays inside the
+project: root-relative, with no absolute path and no `..`
+component. Declarations use string literals, because the
+loader reads the tree without executing the build file;
+build analysis executes the same calls in the sandbox and
+validates the same tree.
+
+A module declaration names its files as a list, and several
+files form one module: their declarations merge into one
+module, a declaration in one file calls declarations in the
+others directly, and a `private` declaration is visible
+across the files of its module and nowhere else. This is
+the partition mechanism for a large module: split it across
+named files in one declaration instead of inventing
+submodules for file organization. A name defined in two
+files of one module is an error naming both files, public
+and private alike, and one file belongs to one module:
+naming a file in two declarations, or twice in one files
+list, is an error. The same import written in two files of
+one module binds once. A crate root names one file, and
+root files - a crate root, or a `mod.frey` declared as one -
+stay thin: declarations and re-exports only, with logic in
+the named module files below them.
 
 `b.public_module` declares a module importable from outside
 its crate. `b.module` declares a private module, importable

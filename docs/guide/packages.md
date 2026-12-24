@@ -96,7 +96,7 @@ crate and its modules in the module tree in `build.frey`:
 
 ```text
 b.crate("greeter", root: "vendor/greeter/src/greeter.frey")
-b.public_module("greeter::util", file: "vendor/greeter/src/util.frey")
+b.public_module("greeter::util", files: ["vendor/greeter/src/util.frey"])
 ```
 
 ```text
