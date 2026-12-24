@@ -1029,13 +1029,12 @@ static const DepDecl *find_dependency(Loader *loader,
     return NULL;
 }
 
-static const LockEntry *find_lock_entry(Loader *loader,
-                                        const char *name) {
+static LockEntry *find_lock_entry(Loader *loader,
+                                  const char *name) {
     size_t i;
     for (i = 0; i < loader->lock_entries.count; i++) {
-        const LockEntry *entry =
-            (const LockEntry *)freya_vec_get(&loader->lock_entries,
-                                             i);
+        LockEntry *entry = (LockEntry *)freya_vec_get(
+            &loader->lock_entries, i);
         if (strcmp(entry->name, name) == 0) {
             return entry;
         }
@@ -1085,6 +1084,7 @@ void freya_loader_init_packages(Loader *loader,
                 freya_arena_strdup(loader->arena, entries[i].source);
             entry.hash =
                 freya_arena_strdup(loader->arena, entries[i].hash);
+            entry.verified = 0;
             FREYA_VEC_PUSH(loader->arena, &loader->lock_entries,
                            LockEntry, entry);
         }
@@ -1166,8 +1166,14 @@ static int load_from_graph(Loader *loader, CrateGraph *graph,
 
 /* Loads a declared dependency crate: a consumer path
    dependency in place, every other dependency from its
-   locked FreyaPackages store entry. A package with its
-   own build.frey resolves through its declared tree; a
+   locked FreyaPackages store entry. A store entry is
+   verified against the lock hash before any file in it
+   is read, so tampered store content is a hard error,
+   never code that loads or runs; the declared-graph
+   build verifies the same way in build_prepare.c, and
+   this is the same check on the direct load path (freya
+   run, check, and test). A package with its own
+   build.frey resolves through its declared tree; a
    package without one is the single module mod.frey at
    its root, and declares no submodules. */
 static int load_dependency_crate(Loader *loader,
@@ -1178,8 +1184,8 @@ static int load_dependency_crate(Loader *loader,
                                  const DepDecl *dep,
                                  const char *governing,
                                  size_t *target_out) {
-    char message[1400];
-    const LockEntry *lock = find_lock_entry(loader, crate_name);
+    char message[4096];
+    LockEntry *lock = find_lock_entry(loader, crate_name);
     const char *package_dir;
     const char *build_path;
     if (loader->lock_malformed) {
@@ -1238,6 +1244,54 @@ static int load_dependency_crate(Loader *loader,
             import_diag(loader, importer_path, import->span,
                         FREYA_DIAG_MODULE_NOT_FOUND, message);
             return 0;
+        }
+        if (!lock->verified) {
+            char hex[65];
+            char actual[80];
+            int hashed;
+            if (strcmp(lock->hash, "-") == 0) {
+                snprintf(message, sizeof message,
+                         "dependency '%s' %s is locked "
+                         "without a hash but resolves from "
+                         "the FreyaPackages store at '%s'; "
+                         "only a path dependency the consumer "
+                         "project itself declares stays in "
+                         "place unhashed, so run freya pkg "
+                         "install to write a lock that pins "
+                         "this package",
+                         crate_name, lock->version,
+                         package_dir);
+                import_diag(loader, importer_path,
+                            import->span,
+                            FREYA_DIAG_BUILD_PACKAGE,
+                            message);
+                return 0;
+            }
+            hashed = freya_package_tree_hash(package_dir, hex);
+            if (!hashed || strcmp(lock->hash + 7, hex) != 0) {
+                if (hashed) {
+                    snprintf(actual, sizeof actual,
+                             "sha256:%s", hex);
+                } else {
+                    snprintf(actual, sizeof actual,
+                             "<unreadable>");
+                }
+                snprintf(message, sizeof message,
+                         "hash mismatch for %s %s: "
+                         "freya.lock pins %s but the "
+                         "FreyaPackages store entry %s "
+                         "hashes to %s; refusing to load "
+                         "package code that does not match "
+                         "freya.lock",
+                         crate_name, lock->version, lock->hash,
+                         package_dir, actual);
+                import_diag(loader, importer_path,
+                            import->span,
+                            FREYA_DIAG_BUILD_PACKAGE,
+                            message);
+                return 0;
+            }
+            lock->verified = 1;
         }
     }
     build_path =
