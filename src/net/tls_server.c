@@ -66,7 +66,14 @@
  * the floor is TLS 1.2, and session resumption is off:
  * every connection handshakes in full. */
 
-#define FREYA_TLS_TABLE_SIZE 64
+/* Concurrent TLS streams share this table with listeners;
+   sized for a connection burst beside other cases, like
+   the TCP socket table. Each entry carries an mbedTLS
+   context, so the table stays smaller than the TCP one:
+   handshakes serialize on the server config lock anyway,
+   and established streams past this count report Err
+   instead of corrupting state. */
+#define FREYA_TLS_TABLE_SIZE 512
 #define FREYA_TLS_TIMEOUT_MS 30000
 /* The handshake deadline is absolute, not inactivity:
    handshakes serialize on the server config lock, so a

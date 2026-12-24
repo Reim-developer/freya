@@ -41,7 +41,16 @@
  * on that same handle remains the caller's synchronization,
  * exactly as with close(2) against a concurrent read(2). */
 
-#define FREYA_SOCKET_TABLE_SIZE 64
+/* Sized past the usual per-process descriptor limit, so the
+   table is never the binding constraint on concurrent
+   connections: a server accepting a burst (the async HTTP
+   pool opens dozens at once, and a second case beside it
+   doubles that) must not run out of handles while the OS
+   still has descriptors. At 64 entries it did, and the
+   accept error killed the server loop for every later
+   case. The table is a flat BSS array; lookup is O(1) and
+   the free-slot scan is bounded by the table size. */
+#define FREYA_SOCKET_TABLE_SIZE 4096
 #define FREYA_SOCKET_TIMEOUT_MS 30000
 
 static FreyaNetLock socket_table_lock = FREYA_NET_LOCK_INIT;

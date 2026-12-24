@@ -80,7 +80,11 @@ private function serve_echo(listener: tcp::TcpListener) -> void:
 					end)
 			end
 			Err(message):
-				return
+				// A transient accept failure (descriptor
+				// pressure under a connection burst) must
+				// not kill the shared server for every
+				// later case; pause and accept again.
+				time::sleep_ms(10)
 			end
 		end
 	end
@@ -116,7 +120,11 @@ private function serve_http(listener: tcp::TcpListener) -> void:
 					end)
 			end
 			Err(message):
-				return
+				// A transient accept failure (descriptor
+				// pressure under a connection burst) must
+				// not kill the shared server for every
+				// later case; pause and accept again.
+				time::sleep_ms(10)
 			end
 		end
 	end
@@ -133,7 +141,11 @@ private function serve_https(listener: tls::TlsListener) -> void:
 					end)
 			end
 			Err(message):
-				return
+				// A transient accept failure (descriptor
+				// pressure under a connection burst) must
+				// not kill the shared server for every
+				// later case; pause and accept again.
+				time::sleep_ms(10)
 			end
 		end
 	end
