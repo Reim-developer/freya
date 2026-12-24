@@ -24,11 +24,13 @@ class Freya < Formula
 
   def install
     bin.install "bin/freya"
+    bin.install "bin/freya-lsp"
     (share/"freya").install "share/freya/std"
     include.install "include/Freya.h"
   end
 
   test do
     assert_match version.to_s, shell_output("#{bin}/freya --version")
+    assert_match "freya-lsp", shell_output("#{bin}/freya-lsp --version")
   end
 end

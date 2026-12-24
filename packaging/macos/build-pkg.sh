@@ -19,6 +19,7 @@ stage="$(mktemp -d)"
 mkdir -p "$stage/usr/local/bin" "$stage/usr/local/share/freya" \
   "$stage/usr/local/include"
 cp "$root/bin/freya" "$stage/usr/local/bin/freya"
+cp "$root/bin/freya-lsp" "$stage/usr/local/bin/freya-lsp"
 cp -R "$root/share/freya/std" "$stage/usr/local/share/freya/std"
 cp "$root/include/Freya.h" "$stage/usr/local/include/Freya.h"
 cp "$repo_root/assets/freya.icns" \

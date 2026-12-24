@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- WiX installer: freya.exe (thin launcher),
+     freya-lsp.exe (the language server) and
      libfreya.dll bundled beside it, std library,
      and Freya.h.
 
@@ -102,6 +103,12 @@
         <Component Id="FreyaExe" Guid="*">
           <File Source="$(var.DistRoot)\bin\freya.exe" />
         </Component>
+        <!-- The language server beside the launcher, the
+             same layout the tarball ships under bin\, so
+             editors find freya-lsp on the same PATH. -->
+        <Component Id="FreyaLspExe" Guid="*">
+          <File Source="$(var.DistRoot)\bin\freya-lsp.exe" />
+        </Component>
         <!-- The shared CLI library: freya.exe is a thin
              launcher and loads this DLL from the install
              folder, so it is a required part of the
@@ -150,6 +157,7 @@
 
     <Feature Id="Main" Title="Freya" Level="1">
       <ComponentRef Id="FreyaExe" />
+      <ComponentRef Id="FreyaLspExe" />
       <ComponentRef Id="FreyaRuntimeDll" />
       <ComponentRef Id="FreyaHeader" />
       <ComponentRef Id="PathEnvironmentMachine" />
