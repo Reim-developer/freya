@@ -136,6 +136,7 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_HTTPS_GET_CA:
     case FREYA_STD_ASYNC_HTTPS_GET_CA:
     case FREYA_STD_STRING_COUNT:
+    case FREYA_STD_FS_GLOB_MATCH:
         return argc == 2;
     case FREYA_STD_READ_FILE:
     case FREYA_STD_READ_TEXT_FILE:

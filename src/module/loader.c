@@ -476,6 +476,7 @@ int freya_loader_load_module_files(
         qualifier_hint == NULL ? "" : freya_loader_unique_qualifier(loader, qualifier_hint);
     module.visiting = 1;
     module.is_stdlib = is_stdlib;
+    module.index_arena = loader->arena;
     freya_vec_init(&module.resolved, sizeof(ResolvedImport));
     FREYA_VEC_PUSH(loader->arena, &loader->modules, Module, module);
     index = loader->modules.count - 1;

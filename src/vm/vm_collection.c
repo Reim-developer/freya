@@ -79,8 +79,14 @@ static uint64_t hash_bytes(uint64_t hash, const char *data,
             hash ^= hash_load64(data + length - 8);
         }
     } else if (length >= 8) {
-        hash ^= hash_load64(data);
-        hash = hash_mix(hash ^ hash_load64(data + length - 8));
+        /* Mix between the overlapping loads: XORing both into
+           the same accumulator first cancels exactly at length
+           8, where head and tail are the same word, giving
+           every 8-byte string one hash and quadratic probing
+           in any map or set keyed by them (JSON objects with
+           generated keys hit this). */
+        hash = hash_mix(hash ^ hash_load64(data));
+        hash ^= hash_load64(data + length - 8);
     } else if (length >= 4) {
         hash ^= (hash_load32(data) << 32) |
                 hash_load32(data + length - 4);

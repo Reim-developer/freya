@@ -702,6 +702,99 @@ inline int64_t string_count(const std::string& text,
     }
 }
 
+
+// Glob matching for fs::glob, mirroring the VM matcher in
+// vm_std.c: bitset NFA simulation over Unicode scalar
+// values, "*" any run and "?" exactly one character, no
+// backtracking. Star runs collapse and decoding stops
+// once the pattern has more non-star characters than the
+// name has characters, so a hostile pattern costs
+// O(name length) per name after star collapsing.
+inline bool fs_glob_match(const std::string& pattern,
+                          const std::string& text) {
+    std::vector<char32_t> text_cps;
+    text_cps.reserve(text.size());
+    for (size_t at = 0; at < text.size();) {
+        char32_t cp = 0;
+        size_t step = utf8_decode(text, at, cp);
+        if (step == 0) {
+            cp = static_cast<unsigned char>(text[at]);
+            step = 1;
+        }
+        text_cps.push_back(cp);
+        at += step;
+    }
+    std::vector<char32_t> tokens;
+    size_t non_star = 0;
+    for (size_t at = 0; at < pattern.size();) {
+        char32_t cp = 0;
+        size_t step = utf8_decode(pattern, at, cp);
+        if (step == 0) {
+            cp = static_cast<unsigned char>(pattern[at]);
+            step = 1;
+        }
+        at += step;
+        if (cp == U'*') {
+            if (!tokens.empty() && tokens.back() == U'*') {
+                continue;
+            }
+        } else {
+            non_star++;
+            if (non_star > text_cps.size()) return false;
+        }
+        tokens.push_back(cp);
+    }
+    if (tokens.empty()) return text_cps.empty();
+    const size_t words = (tokens.size() + 64) / 64;
+    std::vector<uint64_t> star_mask(words, 0);
+    std::vector<uint64_t> question_mask(words, 0);
+    std::unordered_map<char32_t, std::vector<uint64_t>> literals;
+    for (size_t i = 0; i < tokens.size(); i++) {
+        uint64_t bit = uint64_t{1} << (i % 64);
+        if (tokens[i] == U'*') {
+            star_mask[i / 64] |= bit;
+        } else if (tokens[i] == U'?') {
+            question_mask[i / 64] |= bit;
+        } else {
+            auto& mask = literals[tokens[i]];
+            if (mask.empty()) mask.assign(words, 0);
+            mask[i / 64] |= bit;
+        }
+    }
+    auto closure = [&](std::vector<uint64_t>& state) {
+        for (size_t w = words; w-- > 0;) {
+            uint64_t stars = state[w] & star_mask[w];
+            state[w] |= stars << 1;
+            if (w + 1 < words) state[w + 1] |= stars >> 63;
+        }
+    };
+    std::vector<uint64_t> state(words, 0);
+    std::vector<uint64_t> next(words, 0);
+    state[0] = 1;
+    closure(state);
+    for (char32_t cp : text_cps) {
+        auto found = literals.find(cp);
+        const std::vector<uint64_t>* literal =
+            found == literals.end() ? nullptr : &found->second;
+        uint64_t carry = 0;
+        for (size_t w = 0; w < words; w++) {
+            uint64_t matching = state[w] &
+                (question_mask[w] |
+                 (literal == nullptr ? uint64_t{0} : (*literal)[w]));
+            next[w] = (matching << 1) | carry |
+                      (state[w] & star_mask[w]);
+            carry = matching >> 63;
+        }
+        closure(next);
+        state.swap(next);
+        bool any = false;
+        for (uint64_t word : state) any = any || word != 0;
+        if (!any) return false;
+    }
+    return (state[tokens.size() / 64] >>
+            (tokens.size() % 64)) & 1;
+}
+
 inline std::string string_repeat(const std::string& text,
                                  int64_t count, Span span) {
     if (count < 0) fail(span, "E1001", "string repeat count is negative");

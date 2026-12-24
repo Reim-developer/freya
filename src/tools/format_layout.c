@@ -94,65 +94,67 @@ static int is_binary_operator(FreyaTokenKind kind) {
     }
 }
 
-/* Whether tokens[at] is a '<' opening a type argument list rather
-   than a comparison: an identifier (or impl) directly followed by
-   < ... > where the closing > is followed by a token that can
-   follow a type or a generic call. Nested generics close with the
-   >> shift token, which counts for two. */
-int freya_format_is_generic_lt(const FreyaToken *tokens, size_t count,
-                         size_t at) {
-    int depth = 0;
+/* Whether each '<' opens a type argument list rather than
+   a comparison: an identifier (or impl) directly followed
+   by < ... > where the closing > is followed by a token
+   that can follow a type or a generic call. Nested
+   generics close with the >> shift token, which counts
+   for two. One stack pass matches every '<' with its
+   closing '>' or '>>': an assignment before the close
+   disqualifies every '<' still open, exactly as the
+   per-'<' scan that stopped at '=' did. */
+static int generic_after(FreyaTokenKind after) {
+    return after == FREYA_TOK_LPAREN || after == FREYA_TOK_COLON ||
+           after == FREYA_TOK_COMMA || after == FREYA_TOK_RPAREN ||
+           after == FREYA_TOK_RBRACKET || after == FREYA_TOK_ASSIGN ||
+           after == FREYA_TOK_EOF || after == FREYA_TOK_DOT ||
+           after == FREYA_TOK_COLONCOLON ||
+           after == FREYA_TOK_LBRACE || after == FREYA_TOK_ARROW ||
+           after == FREYA_TOK_IN || after == FREYA_TOK_FOR ||
+           after == FREYA_TOK_LBRACKET ||
+           after == FREYA_TOK_FAT_ARROW || after == FREYA_TOK_GT ||
+           after == FREYA_TOK_SHR || after == FREYA_TOK_QUESTION;
+}
+
+void freya_format_generic_lt_all(const FreyaToken *tokens,
+                                 size_t count,
+                                 unsigned char *out) {
+    size_t *stack;
+    size_t depth = 0;
     size_t i;
-    if (tokens[at].kind != FREYA_TOK_LT || at == 0) {
-        return 0;
+    memset(out, 0, count);
+    stack = (size_t *)malloc((count == 0 ? 1 : count) *
+                             sizeof *stack);
+    if (stack == NULL) {
+        return;
     }
-    if (tokens[at - 1].kind == FREYA_TOK_IMPL) {
-        return 1;
-    }
-    if (tokens[at - 1].kind != FREYA_TOK_IDENT) {
-        return 0;
-    }
-    for (i = at; i < count; i++) {
+    for (i = 0; i < count; i++) {
         FreyaTokenKind kind = tokens[i].kind;
         if (kind == FREYA_TOK_LT) {
-            depth++;
-        } else if (kind == FREYA_TOK_GT) {
-            depth--;
-        } else if (kind == FREYA_TOK_SHR) {
-            depth -= 2;
-            if (depth < 0) {
-                depth = 0; /* >> closes nested generics */
+            if (i > 0 && tokens[i - 1].kind == FREYA_TOK_IMPL) {
+                out[i] = 1;
+            }
+            stack[depth++] = i;
+        } else if (kind == FREYA_TOK_GT ||
+                   kind == FREYA_TOK_SHR) {
+            size_t closes = kind == FREYA_TOK_GT ? 1 : 2;
+            FreyaTokenKind after = i + 1 < count
+                                       ? tokens[i + 1].kind
+                                       : FREYA_TOK_EOF;
+            while (closes > 0 && depth > 0) {
+                size_t at = stack[--depth];
+                closes--;
+                if (at > 0 &&
+                    tokens[at - 1].kind == FREYA_TOK_IDENT &&
+                    generic_after(after)) {
+                    out[at] = 1;
+                }
             }
         } else if (kind == FREYA_TOK_ASSIGN) {
-            break;
-        }
-        if (depth == 0) {
-            FreyaTokenKind after =
-                i + 1 < count ? tokens[i + 1].kind : FREYA_TOK_EOF;
-            return after == FREYA_TOK_LPAREN ||
-                   after == FREYA_TOK_COLON ||
-                   after == FREYA_TOK_COMMA ||
-                   after == FREYA_TOK_RPAREN ||
-                   after == FREYA_TOK_RBRACKET ||
-                   after == FREYA_TOK_ASSIGN ||
-                   after == FREYA_TOK_EOF ||
-                   after == FREYA_TOK_DOT ||
-                   after == FREYA_TOK_COLONCOLON ||
-                   after == FREYA_TOK_LBRACE ||
-                   after == FREYA_TOK_ARROW ||
-                   after == FREYA_TOK_IN ||
-                   after == FREYA_TOK_FOR ||
-                   after == FREYA_TOK_LBRACKET ||
-                   after == FREYA_TOK_FAT_ARROW ||
-                   after == FREYA_TOK_GT ||
-                   after == FREYA_TOK_SHR ||
-                   after == FREYA_TOK_QUESTION;
-        }
-        if (depth < 0) {
-            break;
+            depth = 0;
         }
     }
-    return 0;
+    free(stack);
 }
 
 void freya_format_layout_free(FreyaFormatLayout *layout) {
@@ -161,6 +163,9 @@ void freya_format_layout_free(FreyaFormatLayout *layout) {
     free(layout->bracket_depth);
     free(layout->last_interp);
     free(layout->generic_lt);
+    free(layout->ternary_question);
+    free(layout->ternary_colon);
+    free(layout->match_open);
     free(layout->space_before);
     free(layout->break_depth);
     free(layout->prefix);
@@ -180,7 +185,6 @@ static int space_between(const FreyaToken *tokens, size_t count,
                          size_t at, const FreyaFormatLayout *layout) {
     FreyaTokenKind prev = tokens[at - 1].kind;
     FreyaTokenKind cur = tokens[at].kind;
-    size_t i;
     if (layout->concise) {
         /* Adjacency is semantic in concise files: f(x) is a
            call and f (x) is juxtaposition application, xs[0]
@@ -215,38 +219,13 @@ static int space_between(const FreyaToken *tokens, size_t count,
        type). A colon later in the statement at the same bracket
        depth marks the ternary form. */
     if (cur == FREYA_TOK_QUESTION) {
-        int brackets = 0;
         if (freya_format_token_adjacent(tokens, at)) {
             return 0;
         }
-        for (i = at + 1; i < count; i++) {
-            if (freya_format_is_open_bracket(tokens[i].kind)) {
-                brackets++;
-            } else if (freya_format_is_close_bracket(tokens[i].kind)) {
-                brackets--;
-            } else if (tokens[i].kind == FREYA_TOK_COLON &&
-                       brackets == 0) {
-                return 1;
-            }
-        }
-        return 0;
+        return layout->ternary_question[at] != 0;
     }
     if (cur == FREYA_TOK_COLON) {
-        int brackets = 0;
-        for (i = at; i-- > 0;) {
-            if (freya_format_is_close_bracket(tokens[i].kind)) {
-                brackets++;
-            } else if (freya_format_is_open_bracket(tokens[i].kind)) {
-                brackets--;
-            } else if (tokens[i].kind == FREYA_TOK_QUESTION &&
-                       brackets == 0) {
-                return 1;
-            } else if (tokens[i].kind == FREYA_TOK_COLON &&
-                       brackets == 0) {
-                break;
-            }
-        }
-        return 0;
+        return layout->ternary_colon[at] != 0;
     }
     if ((cur == FREYA_TOK_DOTDOT || cur == FREYA_TOK_DOTDOTEQ) &&
         (prev == FREYA_TOK_COMMA || prev == FREYA_TOK_LBRACE)) {
@@ -295,18 +274,12 @@ static int space_between(const FreyaToken *tokens, size_t count,
                 return 1;
             }
         }
-        int depth = 0;
-        size_t j = at;
-        while (j-- > 0) {
-            if (freya_format_is_close_bracket(tokens[j].kind)) {
-                depth++;
-            } else if (freya_format_is_open_bracket(tokens[j].kind)) {
-                depth--;
-                if (depth == 0) {
-                    return !(j > 0 &&
-                             tokens[j - 1].kind ==
-                                 FREYA_TOK_DOLLAR);
-                }
+        {
+            int open = layout->match_open[at - 1];
+            if (open >= 0) {
+                return !(open > 0 &&
+                         tokens[open - 1].kind ==
+                             FREYA_TOK_DOLLAR);
             }
         }
     }
@@ -340,21 +313,10 @@ static int space_between(const FreyaToken *tokens, size_t count,
        space after the capture list: [capture total] (x: int).
        The matching '[' follows the 'function' keyword. */
     if (cur == FREYA_TOK_LPAREN && prev == FREYA_TOK_RBRACKET) {
-        int depth = 0;
-        size_t j = at;
-        while (j-- > 0) {
-            if (freya_format_is_close_bracket(tokens[j].kind)) {
-                depth++;
-            } else if (freya_format_is_open_bracket(tokens[j].kind)) {
-                depth--;
-                if (depth == 0) {
-                    if (j > 0 &&
-                        tokens[j - 1].kind == FREYA_TOK_FUNCTION) {
-                        return 1;
-                    }
-                    break;
-                }
-            }
+        int open = layout->match_open[at - 1];
+        if (open > 0 &&
+            tokens[open - 1].kind == FREYA_TOK_FUNCTION) {
+            return 1;
         }
     }
     /* A call, index, or generic argument list hugs its callee:
@@ -460,6 +422,12 @@ int freya_format_layout_build(const char *source, const FreyaToken *tokens,
         (int *)malloc((count + 1) * sizeof *layout->last_interp);
     layout->generic_lt =
         (unsigned char *)malloc(count + 1);
+    layout->ternary_question =
+        (unsigned char *)malloc(count + 1);
+    layout->ternary_colon =
+        (unsigned char *)malloc(count + 1);
+    layout->match_open =
+        (int *)malloc((count + 1) * sizeof *layout->match_open);
     layout->space_before =
         (unsigned char *)malloc(count + 1);
     layout->break_depth =
@@ -468,14 +436,13 @@ int freya_format_layout_build(const char *source, const FreyaToken *tokens,
     if (layout->generic_depth == NULL || layout->interp_depth == NULL ||
         layout->bracket_depth == NULL || layout->last_interp == NULL ||
         layout->generic_lt == NULL || layout->space_before == NULL ||
+        layout->ternary_question == NULL ||
+        layout->ternary_colon == NULL || layout->match_open == NULL ||
         layout->break_depth == NULL || layout->prefix == NULL) {
         freya_format_layout_free(layout);
         return 0;
     }
-    for (i = 0; i < count; i++) {
-        layout->generic_lt[i] =
-            (unsigned char)freya_format_is_generic_lt(tokens, count, i);
-    }
+    freya_format_generic_lt_all(tokens, count, layout->generic_lt);
     layout->generic_lt[count] = 0;
     for (i = 0; i < count; i++) {
         layout->generic_depth[i] = generic;
@@ -513,6 +480,83 @@ int freya_format_layout_build(const char *source, const FreyaToken *tokens,
     layout->interp_depth[count] = interp;
     layout->bracket_depth[count] = bracket;
     layout->last_interp[count] = last_interp;
+    /* Ternary spacing facts and bracket matching, each in
+       one sweep. Asking per '?' scanned the statement tail
+       for a colon and per ':' scanned back for a '?', both
+       quadratic on a long conditional chain; asking per
+       repetition quantifier scanned back for its opener.
+       bracket_depth[i] is the depth before token i, so a
+       colon answers a '?' when the colon sits at the depth
+       just after the '?', and the nearest '?' or ':' to
+       the left at a colon's depth decides the colon. */
+    {
+        int min_depth = layout->bracket_depth[0];
+        int max_depth = layout->bracket_depth[0];
+        size_t range;
+        unsigned char *colon_at_depth;
+        int *last_at_depth;
+        size_t *open_stack;
+        size_t open_depth = 0;
+        for (i = 0; i <= count; i++) {
+            if (layout->bracket_depth[i] < min_depth) {
+                min_depth = layout->bracket_depth[i];
+            }
+            if (layout->bracket_depth[i] > max_depth) {
+                max_depth = layout->bracket_depth[i];
+            }
+        }
+        range = (size_t)(max_depth - min_depth) + 1;
+        colon_at_depth =
+            (unsigned char *)calloc(range, sizeof *colon_at_depth);
+        last_at_depth =
+            (int *)malloc(range * sizeof *last_at_depth);
+        open_stack = (size_t *)malloc(
+            (count == 0 ? 1 : count) * sizeof *open_stack);
+        if (colon_at_depth == NULL || last_at_depth == NULL ||
+            open_stack == NULL) {
+            free(colon_at_depth);
+            free(last_at_depth);
+            free(open_stack);
+            freya_format_layout_free(layout);
+            return 0;
+        }
+        for (i = 0; i < range; i++) {
+            last_at_depth[i] = -1;
+        }
+        layout->ternary_question[count] = 0;
+        layout->ternary_colon[count] = 0;
+        layout->match_open[count] = -1;
+        for (i = count; i-- > 0;) {
+            layout->ternary_question[i] = colon_at_depth
+                [layout->bracket_depth[i + 1] - min_depth];
+            if (tokens[i].kind == FREYA_TOK_COLON) {
+                colon_at_depth[layout->bracket_depth[i] -
+                               min_depth] = 1;
+            }
+        }
+        for (i = 0; i < count; i++) {
+            layout->ternary_colon[i] =
+                last_at_depth[layout->bracket_depth[i] -
+                              min_depth] == FREYA_TOK_QUESTION;
+            if (tokens[i].kind == FREYA_TOK_QUESTION ||
+                tokens[i].kind == FREYA_TOK_COLON) {
+                last_at_depth[layout->bracket_depth[i + 1] -
+                              min_depth] = tokens[i].kind;
+            }
+            layout->match_open[i] = -1;
+            if (freya_format_is_open_bracket(tokens[i].kind)) {
+                open_stack[open_depth++] = i;
+            } else if (freya_format_is_close_bracket(
+                           tokens[i].kind) &&
+                       open_depth > 0) {
+                layout->match_open[i] =
+                    (int)open_stack[--open_depth];
+            }
+        }
+        free(colon_at_depth);
+        free(last_at_depth);
+        free(open_stack);
+    }
     /* Break candidates and their effective depth. A dot that is
        the only chain link at its bracket depth and follows a bare
        name is deprioritized by two levels, so a long struct

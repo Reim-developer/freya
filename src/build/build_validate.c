@@ -490,210 +490,259 @@ int freya_declared_validate_modules(FreyaArena *arena,
                                     const FreyaDeclaredGraph *graph) {
     size_t i;
     int ok = 1;
-    for (i = 0; i < graph->modules.count; i++) {
+    size_t count = graph->modules.count;
+    /* Entry paths are extracted once and indexed: duplicate
+       paths, parent lookup, and file ownership were scans
+       over every earlier entry and file, quadratic in the
+       module tree size. Malformed entries still contribute
+       their path and files as previous occurrences, exactly
+       as the scans saw them; they are diagnosed and skipped
+       for their own checks. */
+    const char **entry_paths = (const char **)freya_arena_alloc(
+        arena, sizeof(const char *) * (count == 0 ? 1 : count));
+    const char **entry_files = (const char **)freya_arena_alloc(
+        arena, sizeof(const char *) * (count == 0 ? 1 : count));
+    FreyaNameIndex path_totals;
+    FreyaNameIndex path_seen;
+    FreyaNameIndex file_previous;
+    /* One record per file occurrence, chained newest-first
+       per module base through previous. */
+    typedef struct {
+        const char *module_path;
+        size_t previous;
+    } FileOccurrence;
+    FileOccurrence *occurrences = NULL;
+    size_t occurrence_count = 0;
+    size_t occurrence_capacity = 0;
+    freya_name_index_init(&path_totals, count);
+    freya_name_index_init(&path_seen, count);
+    freya_name_index_init(&file_previous, count);
+    for (i = 0; i < count; i++) {
         const char *entry = graph->modules.items[i];
         const char *tab1 = strchr(entry, '\t');
         const char *tab2 =
             tab1 == NULL ? NULL : strchr(tab1 + 1, '\t');
-        const char *path;
-        const char *module_files;
-        size_t j;
-        if (tab1 == NULL || tab2 == NULL ||
-            (strncmp(entry, "public\t", 7) != 0 &&
-             strncmp(entry, "mod\t", 4) != 0)) {
-            freya_declared_diag(arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
-                 "module tree entry '%s' is malformed; declare "
-                 "modules with b.crate, b.public_module, and "
-                 "b.module",
-                 entry);
-            ok = 0;
-            continue;
+        entry_paths[i] =
+            tab2 == NULL
+                ? NULL
+                : freya_arena_strndup(
+                      arena, tab1 + 1,
+                      (size_t)(tab2 - tab1 - 1));
+        entry_files[i] = tab2 == NULL ? "" : tab2 + 1;
+        if (entry_paths[i] != NULL) {
+            size_t seen_count = 0;
+            (void)freya_name_index_get(&path_totals,
+                                       entry_paths[i],
+                                       &seen_count);
+            freya_name_index_put(&path_totals, entry_paths[i],
+                                 seen_count + 1, NULL, NULL);
         }
-        path = freya_arena_strndup(arena, tab1 + 1,
-                                   (size_t)(tab2 - tab1 - 1));
-        module_files = tab2 + 1;
-        for (j = 0; j < i; j++) {
-            const char *other = graph->modules.items[j];
-            const char *other_tab = strchr(other, '\t');
-            const char *other_tab2 =
-                other_tab == NULL ? NULL
-                                  : strchr(other_tab + 1, '\t');
-            if (other_tab2 != NULL &&
-                (size_t)(other_tab2 - other_tab - 1) ==
-                    strlen(path) &&
-                strncmp(other_tab + 1, path, strlen(path)) == 0) {
-                freya_declared_diag(arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
-                     "module '%s' is declared twice in the "
-                     "tree",
-                     path);
+    }
+    for (i = 0; i < count; i++) {
+        const char *entry = graph->modules.items[i];
+        const char *tab1 = strchr(entry, '\t');
+        const char *tab2 =
+            tab1 == NULL ? NULL : strchr(tab1 + 1, '\t');
+        const char *path = entry_paths[i];
+        const char *module_files = entry_files[i];
+        int malformed =
+            tab1 == NULL || tab2 == NULL ||
+            (strncmp(entry, "public\t", 7) != 0 &&
+             strncmp(entry, "mod\t", 4) != 0);
+        if (malformed) {
+            freya_declared_diag(
+                arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
+                "module tree entry '%s' is malformed; declare "
+                "modules with b.crate, b.public_module, and "
+                "b.module",
+                entry);
+            ok = 0;
+        } else {
+            size_t duplicates = 0;
+            (void)freya_name_index_get(&path_seen, path,
+                                       &duplicates);
+            while (duplicates > 0) {
+                duplicates--;
+                freya_declared_diag(
+                    arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
+                    "module '%s' is declared twice in the "
+                    "tree",
+                    path);
                 ok = 0;
             }
-        }
-        {
-            const char *parent_end = NULL;
-            const char *cursor = path;
-            const char *found;
-            while ((found = strstr(cursor, "::")) != NULL) {
-                parent_end = found;
-                cursor = found + 2;
-            }
-            if (parent_end == NULL) {
-                if (!freya_declared_valid_name(path) ||
-                    strchr(path, '-') != NULL) {
-                    freya_declared_diag(arena, diags, file,
-                         FREYA_DIAG_BUILD_CONFIG, "crate name '%s' is invalid; a crate "
-                         "name is an identifier",
-                         path);
-                    ok = 0;
+            {
+                const char *parent_end = NULL;
+                const char *cursor = path;
+                const char *found;
+                while ((found = strstr(cursor, "::")) != NULL) {
+                    parent_end = found;
+                    cursor = found + 2;
                 }
-                if (strcmp(path, "std") == 0) {
-                    freya_declared_diag(arena, diags, file,
-                        FREYA_DIAG_BUILD_CONFIG,
-                         "crate name 'std' is reserved for the "
-                         "standard library");
-                    ok = 0;
-                }
-            } else {
-                const char *parent = freya_arena_strndup(
-                    arena, path, (size_t)(parent_end - path));
-                int parent_found = 0;
-                for (j = 0; j < graph->modules.count; j++) {
-                    const char *other = graph->modules.items[j];
-                    const char *other_tab = strchr(other, '\t');
-                    const char *other_tab2 =
-                        other_tab == NULL
-                            ? NULL
-                            : strchr(other_tab + 1, '\t');
-                    if (other_tab2 != NULL &&
-                        (size_t)(other_tab2 - other_tab - 1) ==
-                            strlen(parent) &&
-                        strncmp(other_tab + 1, parent,
-                                strlen(parent)) == 0) {
-                        parent_found = 1;
+                if (parent_end == NULL) {
+                    if (!freya_declared_valid_name(path) ||
+                        strchr(path, '-') != NULL) {
+                        freya_declared_diag(
+                            arena, diags, file,
+                            FREYA_DIAG_BUILD_CONFIG,
+                            "crate name '%s' is invalid; a crate "
+                            "name is an identifier",
+                            path);
+                        ok = 0;
+                    }
+                    if (strcmp(path, "std") == 0) {
+                        freya_declared_diag(
+                            arena, diags, file,
+                            FREYA_DIAG_BUILD_CONFIG,
+                            "crate name 'std' is reserved for the "
+                            "standard library");
+                        ok = 0;
+                    }
+                } else {
+                    const char *parent = freya_arena_strndup(
+                        arena, path,
+                        (size_t)(parent_end - path));
+                    if (!freya_name_index_get(&path_totals,
+                                              parent, NULL)) {
+                        freya_declared_diag(
+                            arena, diags, file,
+                            FREYA_DIAG_BUILD_CONFIG,
+                            "module '%s' declares no parent; "
+                            "declare '%s' in the tree first",
+                            path, parent);
+                        ok = 0;
                     }
                 }
-                if (!parent_found) {
-                    freya_declared_diag(arena, diags, file,
-                        FREYA_DIAG_BUILD_CONFIG,
-                         "module '%s' declares no parent; "
-                         "declare '%s' in the tree first",
-                         path, parent);
-                    ok = 0;
-                }
             }
-        }
-        {
-            /* Every tab-separated file of the module: each
-               stays inside the project, none is empty, and
-               no file is named twice in this entry or in
-               an earlier one. */
-            const char *cursor = module_files;
-            if (*cursor == '\0') {
+            if (*module_files == '\0') {
                 freya_declared_diag(
-                    arena, diags, file,
-                    FREYA_DIAG_BUILD_CONFIG,
+                    arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
                     "module '%s' declares no files; name at "
                     "least one file in its files list",
                     path);
                 ok = 0;
             }
+        }
+        if (path != NULL) {
+            size_t seen_count = 0;
+            (void)freya_name_index_get(&path_seen, path,
+                                       &seen_count);
+            freya_name_index_put(&path_seen, path,
+                                 seen_count + 1, NULL, NULL);
+        }
+        /* Every tab-separated file of the entry: for a
+           well-formed entry each stays inside the project,
+           none is empty, and no file is named twice in this
+           entry or an earlier one. Malformed entries only
+           record their files as previous occurrences. The
+           .frey extension may be written or omitted, so
+           ownership compares module bases, not spellings. */
+        {
+            const char *cursor = module_files;
             while (*cursor != '\0') {
                 const char *tab = strchr(cursor, '\t');
                 size_t length = tab == NULL
                                     ? strlen(cursor)
                                     : (size_t)(tab - cursor);
-                const char *module_file =
-                    freya_arena_strndup(arena, cursor, length);
-                char what[256];
-                char *normalized;
-                size_t other_index;
-                snprintf(what, sizeof what, "module '%s'",
-                         path);
-                normalized = freya_declared_validate_path(
-                    arena, diags, file, what, module_file);
-                if (normalized == NULL) {
-                    ok = 0;
+                size_t base_length = length;
+                const char *base;
+                size_t head = 0;
+                if (base_length > 5 &&
+                    strncmp(cursor + base_length - 5, ".frey",
+                            5) == 0) {
+                    base_length -= 5;
                 }
-                free(normalized);
-                for (other_index = 0; other_index <= i;
-                     other_index++) {
-                    const char *other =
-                        graph->modules.items[other_index];
-                    const char *other_tab = strchr(other, '\t');
-                    const char *other_tab2 =
-                        other_tab == NULL
-                            ? NULL
-                            : strchr(other_tab + 1, '\t');
-                    const char *other_cursor =
-                        other_tab2 == NULL ? "" : other_tab2 + 1;
-                    const char *other_path =
-                        other_tab2 == NULL
-                            ? ""
-                            : freya_arena_strndup(
-                                  arena, other_tab + 1,
-                                  (size_t)(other_tab2 -
-                                           other_tab - 1));
-                    while (*other_cursor != '\0') {
-                        const char *other_end =
-                            strchr(other_cursor, '\t');
-                        size_t other_length =
-                            other_end == NULL
-                                ? strlen(other_cursor)
-                                : (size_t)(other_end -
-                                           other_cursor);
-                        int same_entry =
-                            other_index == i &&
-                            other_cursor == cursor;
-                        /* The .frey extension may be written
-                           or omitted, so compare module
-                           bases, not spellings. */
-                        size_t base_length = length;
-                        size_t other_base_length = other_length;
-                        if (base_length > 5 &&
-                            strncmp(cursor + base_length - 5,
-                                    ".frey", 5) == 0) {
-                            base_length -= 5;
-                        }
-                        if (other_base_length > 5 &&
-                            strncmp(other_cursor +
-                                        other_base_length - 5,
-                                    ".frey", 5) == 0) {
-                            other_base_length -= 5;
-                        }
-                        if (!same_entry &&
-                            other_base_length == base_length &&
-                            strncmp(other_cursor, cursor,
-                                    base_length) == 0 &&
-                            (other_index < i ||
-                             other_cursor < cursor)) {
-                            freya_declared_diag(
-                                arena, diags, file,
-                                FREYA_DIAG_BUILD_CONFIG,
-                                "file '%s' is declared in "
-                                "both module '%s' and module "
-                                "'%s'; one file belongs to "
-                                "one module",
-                                module_file, other_path, path);
-                            ok = 0;
-                        }
-                        if (other_end == NULL) break;
-                        other_cursor = other_end + 1;
+                base = freya_arena_strndup(arena, cursor,
+                                           base_length);
+                if (!malformed) {
+                    const char *module_file =
+                        freya_arena_strndup(arena, cursor,
+                                            length);
+                    char what[256];
+                    char *normalized;
+                    size_t chain_count = 0;
+                    size_t at;
+                    size_t *chain;
+                    size_t c;
+                    snprintf(what, sizeof what, "module '%s'",
+                             path);
+                    normalized = freya_declared_validate_path(
+                        arena, diags, file, what, module_file);
+                    if (normalized == NULL) {
+                        ok = 0;
+                    }
+                    free(normalized);
+                    (void)freya_name_index_get(&file_previous,
+                                               base, &head);
+                    at = head;
+                    while (at != 0) {
+                        chain_count++;
+                        at = occurrences[at - 1].previous;
+                    }
+                    chain = (size_t *)freya_arena_alloc(
+                        arena,
+                        sizeof(size_t) *
+                            (chain_count == 0 ? 1
+                                              : chain_count));
+                    at = head;
+                    c = chain_count;
+                    while (at != 0) {
+                        chain[--c] = at - 1;
+                        at = occurrences[at - 1].previous;
+                    }
+                    for (c = 0; c < chain_count; c++) {
+                        freya_declared_diag(
+                            arena, diags, file,
+                            FREYA_DIAG_BUILD_CONFIG,
+                            "file '%s' is declared in both "
+                            "module '%s' and module '%s'; one "
+                            "file belongs to one module",
+                            module_file,
+                            occurrences[chain[c]].module_path,
+                            path);
+                        ok = 0;
                     }
                 }
+                if (occurrence_count == occurrence_capacity) {
+                    occurrence_capacity =
+                        occurrence_capacity == 0
+                            ? 16
+                            : occurrence_capacity * 2;
+                    occurrences = (FileOccurrence *)
+                        freya_xrealloc(
+                            occurrences,
+                            occurrence_capacity *
+                                sizeof *occurrences);
+                }
+                (void)freya_name_index_get(&file_previous, base,
+                                           &head);
+                occurrences[occurrence_count].module_path =
+                    path == NULL ? "" : path;
+                occurrences[occurrence_count].previous = head;
+                occurrence_count++;
+                freya_name_index_put(&file_previous, base,
+                                     occurrence_count, NULL,
+                                     NULL);
                 if (tab == NULL) break;
                 cursor = tab + 1;
                 if (*cursor == '\0') {
-                    freya_declared_diag(
-                        arena, diags, file,
-                        FREYA_DIAG_BUILD_CONFIG,
-                        "module '%s' declares an empty file "
-                        "name in its files list",
-                        path);
-                    ok = 0;
+                    if (!malformed) {
+                        freya_declared_diag(
+                            arena, diags, file,
+                            FREYA_DIAG_BUILD_CONFIG,
+                            "module '%s' declares an empty file "
+                            "name in its files list",
+                            path);
+                        ok = 0;
+                    }
+                    break;
                 }
             }
         }
     }
+    freya_name_index_free(&path_totals);
+    freya_name_index_free(&path_seen);
+    freya_name_index_free(&file_previous);
+    free(occurrences);
     return ok;
 }
 
@@ -706,45 +755,76 @@ int freya_declared_check_cycles(FreyaArena *arena, FreyaDiagList *diags,
     size_t *stack =
         (size_t *)malloc((count == 0 ? 1 : count) *
                          sizeof *stack);
+    size_t *cursor =
+        (size_t *)malloc((count == 0 ? 1 : count) *
+                         sizeof *cursor);
+    /* Dependency edges resolve through indexes built once:
+       a name index for declared deps and an output index
+       for the ordering edge a custom input implies. The
+       output index keeps the last owner, as the scan that
+       overwrote its result on every match did. Each stack
+       frame also carries its edge cursor, so returning
+       from a child resumes instead of rescanning the
+       target's edges from the start. Together these remove
+       the quadratic terms a long dependency chain or a
+       wide target otherwise paid. */
+    FreyaNameIndex by_name;
+    FreyaNameIndex output_owner;
     size_t i;
     int ok = 1;
-    if (state == NULL || stack == NULL) freya_declared_oom();
+    if (state == NULL || stack == NULL || cursor == NULL) {
+        freya_declared_oom();
+    }
+    freya_name_index_init(&by_name, count);
+    freya_name_index_init(&output_owner, count);
+    for (i = 0; i < count; i++) {
+        size_t j;
+        if (graph->targets[i].name != NULL) {
+            freya_name_index_put_first(
+                &by_name, graph->targets[i].name, i + 1, NULL);
+        }
+        for (j = 0; j < graph->targets[i].outputs.count; j++) {
+            const char *output =
+                graph->targets[i].outputs.items[j];
+            if (output != NULL) {
+                freya_name_index_put(&output_owner, output,
+                                     i + 1, NULL, NULL);
+            }
+        }
+    }
     for (i = 0; i < count && ok; i++) {
         size_t depth = 0;
         if (state[i] != 0) continue;
         /* Iterative DFS: stack holds the current path. */
-        stack[depth++] = i;
+        stack[depth] = i;
+        cursor[depth] = 0;
+        depth++;
         while (depth > 0 && ok) {
             size_t at = stack[depth - 1];
             const FreyaDeclaredTarget *target =
                 &graph->targets[at];
             size_t next = count;
-            size_t j;
             if (state[at] == 0) state[at] = 1;
-            for (j = 0;
-                 j < target->deps.count + target->inputs.count;
-                 j++) {
-                const FreyaDeclaredTarget *dep = NULL;
+            while (cursor[depth - 1] <
+                   target->deps.count +
+                       target->inputs.count) {
+                size_t j = cursor[depth - 1]++;
+                size_t dep_at = 0;
+                int found;
                 if (j < target->deps.count) {
-                    dep = freya_declared_graph_find(
-                        graph, target->deps.items[j]);
+                    found = freya_name_index_get(
+                        &by_name, target->deps.items[j],
+                        &dep_at);
                 } else {
-                    size_t m;
-                    const char *input =
-                        target->inputs.items[j -
-                                             target->deps.count];
-                    for (m = 0; m < graph->target_count; m++) {
-                        if (freya_declared_list_contains(
-                                &graph->targets[m].outputs,
-                                input)) {
-                            dep = &graph->targets[m];
-                        }
-                    }
+                    found = freya_name_index_get(
+                        &output_owner,
+                        target->inputs
+                            .items[j - target->deps.count],
+                        &dep_at);
                 }
-                size_t dep_index;
-                if (dep == NULL) continue;
-                dep_index = (size_t)(dep - graph->targets);
-                if (state[dep_index] == 1) {
+                if (!found) continue;
+                dep_at--;
+                if (state[dep_at] == 1) {
                     char path[1024];
                     size_t used = 0;
                     size_t k;
@@ -756,16 +836,18 @@ int freya_declared_check_cycles(FreyaArena *arena, FreyaDiagList *diags,
                             graph->targets[stack[k]].name);
                     }
                     snprintf(path + used, sizeof path - used,
-                             " -> %s", dep->name);
-                    freya_declared_diag(arena, diags, file,
+                             " -> %s",
+                             graph->targets[dep_at].name);
+                    freya_declared_diag(
+                        arena, diags, file,
                         FREYA_DIAG_BUILD_CONFIG,
-                         "build target dependency cycle: %s",
-                         path);
+                        "build target dependency cycle: %s",
+                        path);
                     ok = 0;
                     break;
                 }
-                if (state[dep_index] == 0) {
-                    next = dep_index;
+                if (state[dep_at] == 0) {
+                    next = dep_at;
                     break;
                 }
             }
@@ -774,12 +856,17 @@ int freya_declared_check_cycles(FreyaArena *arena, FreyaDiagList *diags,
                 state[at] = 2;
                 depth--;
             } else {
-                stack[depth++] = next;
+                stack[depth] = next;
+                cursor[depth] = 0;
+                depth++;
             }
         }
     }
+    freya_name_index_free(&by_name);
+    freya_name_index_free(&output_owner);
     free(state);
     free(stack);
+    free(cursor);
     return ok;
 }
 
@@ -809,59 +896,136 @@ int freya_declared_graph_retain(FreyaArena *arena,
                               sizeof *keep);
     size_t write = 0;
     size_t i;
-    int changed = 1;
+    /* The retained set is the closure of the selected
+       target over dependency names and custom-output
+       owners. A worklist over name and output indexes
+       reaches it directly; the fixpoint rescan it replaces
+       re-walked every target per pass and a long chain
+       declared in reverse order needed a pass per link.
+       Indexes chain every target of one name and every
+       owner of one output, because duplicates are all
+       retained, as the rescan retained them. */
+    FreyaNameIndex by_name;
+    FreyaNameIndex output_owners;
+    size_t *name_previous;
+    size_t *output_previous;
+    size_t output_count = 0;
+    size_t output_at = 0;
+    size_t *work;
+    size_t work_count = 0;
     if (keep == NULL) freya_declared_oom();
     for (i = 0; i < count; i++) {
-        if (strcmp(graph->targets[i].name, selected) == 0) {
-            keep[i] = 1;
+        output_count += graph->targets[i].outputs.count;
+    }
+    name_previous = (size_t *)freya_arena_alloc(
+        arena, sizeof(size_t) * (count == 0 ? 1 : count));
+    output_previous = (size_t *)freya_arena_alloc(
+        arena,
+        sizeof(size_t) * (output_count == 0 ? 1 : output_count));
+    work = (size_t *)freya_arena_alloc(
+        arena, sizeof(size_t) * (count == 0 ? 1 : count));
+    freya_name_index_init(&by_name, count);
+    freya_name_index_init(&output_owners, output_count);
+    for (i = 0; i < count; i++) {
+        size_t head = 0;
+        size_t j;
+        name_previous[i] = 0;
+        if (graph->targets[i].name != NULL) {
+            (void)freya_name_index_get(
+                &by_name, graph->targets[i].name, &head);
+            name_previous[i] = head;
+            freya_name_index_put(&by_name,
+                                 graph->targets[i].name, i + 1,
+                                 NULL, NULL);
+        }
+        for (j = 0; j < graph->targets[i].outputs.count; j++) {
+            const char *output =
+                graph->targets[i].outputs.items[j];
+            size_t output_head = 0;
+            output_previous[output_at] = 0;
+            if (output != NULL) {
+                (void)freya_name_index_get(&output_owners,
+                                           output,
+                                           &output_head);
+                output_previous[output_at] = output_head;
+                freya_name_index_put(&output_owners, output,
+                                     output_at + 1, NULL,
+                                     NULL);
+            }
+            output_at++;
         }
     }
-    if (write == 0 && count > 0) {
-        int found = 0;
-        for (i = 0; i < count; i++) found |= keep[i];
-        if (!found) {
-            freya_declared_diag(
-                arena, diags, graph->build_file, FREYA_DIAG_BUILD_CONFIG,
-                "build target '%s' is not declared in %s",
-                selected, graph->build_file);
-            free(keep);
-            return 1;
+    {
+        size_t head = 0;
+        (void)freya_name_index_get(&by_name, selected, &head);
+        while (head != 0) {
+            if (!keep[head - 1]) {
+                keep[head - 1] = 1;
+                work[work_count++] = head - 1;
+            }
+            head = name_previous[head - 1];
         }
     }
-    while (changed) {
-        changed = 0;
+    if (work_count == 0 && count > 0) {
+        freya_declared_diag(
+            arena, diags, graph->build_file,
+            FREYA_DIAG_BUILD_CONFIG,
+            "build target '%s' is not declared in %s", selected,
+            graph->build_file);
+        freya_name_index_free(&by_name);
+        freya_name_index_free(&output_owners);
+        free(keep);
+        return 1;
+    }
+    /* Output occurrence sequence numbers back to their
+       owning target, for the owner chains. */
+    {
+        size_t *output_target = (size_t *)freya_arena_alloc(
+            arena, sizeof(size_t) *
+                       (output_count == 0 ? 1 : output_count));
+        size_t at = 0;
         for (i = 0; i < count; i++) {
             size_t j;
-            if (!keep[i]) continue;
-            for (j = 0; j < graph->targets[i].deps.count;
+            for (j = 0; j < graph->targets[i].outputs.count;
                  j++) {
-                size_t m;
-                for (m = 0; m < count; m++) {
-                    if (!keep[m] &&
-                        strcmp(graph->targets[m].name,
-                               graph->targets[i]
-                                   .deps.items[j]) == 0) {
-                        keep[m] = 1;
-                        changed = 1;
+                output_target[at++] = i;
+            }
+        }
+        while (work_count > 0) {
+            size_t at_target = work[--work_count];
+            const FreyaDeclaredTarget *target =
+                &graph->targets[at_target];
+            size_t j;
+            for (j = 0; j < target->deps.count; j++) {
+                size_t head = 0;
+                (void)freya_name_index_get(
+                    &by_name, target->deps.items[j], &head);
+                while (head != 0) {
+                    if (!keep[head - 1]) {
+                        keep[head - 1] = 1;
+                        work[work_count++] = head - 1;
                     }
+                    head = name_previous[head - 1];
                 }
             }
-            for (j = 0; j < graph->targets[i].inputs.count;
-                 j++) {
-                size_t m;
-                for (m = 0; m < count; m++) {
-                    if (!keep[m] &&
-                        freya_declared_list_contains(
-                            &graph->targets[m].outputs,
-                            graph->targets[i]
-                                .inputs.items[j])) {
-                        keep[m] = 1;
-                        changed = 1;
+            for (j = 0; j < target->inputs.count; j++) {
+                size_t head = 0;
+                (void)freya_name_index_get(
+                    &output_owners, target->inputs.items[j],
+                    &head);
+                while (head != 0) {
+                    size_t owner = output_target[head - 1];
+                    if (!keep[owner]) {
+                        keep[owner] = 1;
+                        work[work_count++] = owner;
                     }
+                    head = output_previous[head - 1];
                 }
             }
         }
     }
+    freya_name_index_free(&by_name);
+    freya_name_index_free(&output_owners);
     for (i = 0; i < count; i++) {
         if (keep[i]) {
             graph->targets[write++] = graph->targets[i];

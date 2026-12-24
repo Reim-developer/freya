@@ -34,56 +34,47 @@ int freya_http_challenge_is_scheme(const char *challenge,
             challenge[length] == '\t');
 }
 
-/* Parses a chunked body frame in data[0..length). Returns
-   1 and the consumed length when the terminal chunk and
-   its trailers are complete, 0 when more bytes could
-   complete it, and -1 when it is malformed. */
+/* Incremental chunked-frame scan state, carried across
+   recvs. Reparsing the accumulated body from the start
+   after every recv made a drip-fed chunked response
+   quadratic in its length; the state resumes at the
+   incomplete unit instead. The body buffer only appends,
+   so offsets stay valid across its growth. */
+typedef struct {
+    size_t at;     /* start of the incomplete unit */
+    size_t resume; /* next unscanned byte in a size or
+                      trailer line, so a drip-fed long
+                      chunk extension or trailer is not
+                      rescanned after every recv */
+    size_t chunk_size; /* size line accumulator, then the
+                          data stage length */
+    int stage;         /* 0 size line, 1 data, 2 trailers */
+    int saw_digit;     /* size line has a hex digit */
+    int in_extension;  /* size line past the digits */
+} ChunkedScan;
+
+/* Parses a chunked body frame in data[0..length), resuming
+   from scan. Returns 1 and the consumed length when the
+   terminal chunk and its trailers are complete, 0 when
+   more bytes could complete it, and -1 when it is
+   malformed. */
 static int chunked_frame_length(const char *data, size_t length,
-                                size_t *consumed_out) {
-    size_t at = 0;
+                                size_t *consumed_out,
+                                ChunkedScan *scan) {
+    size_t at = scan->at;
     for (;;) {
-        size_t chunk_size = 0;
-        int saw_digit = 0;
-        while (at < length) {
-            char c = data[at];
-            int digit;
-            if (c >= '0' && c <= '9') {
-                digit = c - '0';
-            } else if (c >= 'a' && c <= 'f') {
-                digit = c - 'a' + 10;
-            } else if (c >= 'A' && c <= 'F') {
-                digit = c - 'A' + 10;
-            } else {
-                break;
-            }
-            chunk_size = chunk_size * 16 + (size_t)digit;
-            if (chunk_size > FREYA_HTTP_RESPONSE_LIMIT) {
-                return -1;
-            }
-            saw_digit = 1;
-            at++;
-        }
-        if (at >= length) {
-            return 0;
-        }
-        if (!saw_digit) {
-            return -1;
-        }
-        while (at < length && data[at] != '\n') {
-            at++;
-        }
-        if (at >= length) {
-            return 0;
-        }
-        at++;
-        if (chunk_size == 0) {
+        size_t chunk_size;
+        if (scan->stage == 2) {
             /* Trailer lines until an empty line. */
             for (;;) {
                 size_t line_start = at;
+                at = scan->resume;
                 while (at < length && data[at] != '\n') {
                     at++;
                 }
                 if (at >= length) {
+                    scan->at = line_start;
+                    scan->resume = at;
                     return 0;
                 }
                 at++;
@@ -91,7 +82,68 @@ static int chunked_frame_length(const char *data, size_t length,
                     *consumed_out = at;
                     return 1;
                 }
+                scan->at = at;
+                scan->resume = at;
             }
+        }
+        if (scan->stage == 1) {
+            chunk_size = scan->chunk_size;
+        } else {
+            at = scan->resume;
+            chunk_size = scan->chunk_size;
+            if (!scan->in_extension) {
+                while (at < length) {
+                    char c = data[at];
+                    int digit;
+                    if (c >= '0' && c <= '9') {
+                        digit = c - '0';
+                    } else if (c >= 'a' && c <= 'f') {
+                        digit = c - 'a' + 10;
+                    } else if (c >= 'A' && c <= 'F') {
+                        digit = c - 'A' + 10;
+                    } else {
+                        break;
+                    }
+                    chunk_size = chunk_size * 16 + (size_t)digit;
+                    if (chunk_size >
+                        FREYA_HTTP_RESPONSE_LIMIT) {
+                        return -1;
+                    }
+                    scan->saw_digit = 1;
+                    at++;
+                }
+                if (at >= length) {
+                    scan->resume = at;
+                    scan->chunk_size = chunk_size;
+                    return 0;
+                }
+                if (!scan->saw_digit) {
+                    return -1;
+                }
+                scan->in_extension = 1;
+            }
+            while (at < length && data[at] != '\n') {
+                at++;
+            }
+            if (at >= length) {
+                scan->resume = at;
+                scan->chunk_size = chunk_size;
+                return 0;
+            }
+            at++;
+            scan->saw_digit = 0;
+            scan->in_extension = 0;
+            if (chunk_size == 0) {
+                scan->stage = 2;
+                scan->at = at;
+                scan->resume = at;
+                scan->chunk_size = 0;
+                continue;
+            }
+            scan->stage = 1;
+            scan->at = at;
+            scan->resume = at;
+            scan->chunk_size = chunk_size;
         }
         if (length - at < chunk_size) {
             return 0;
@@ -102,11 +154,19 @@ static int chunked_frame_length(const char *data, size_t length,
             at += 2;
         } else if (at < length && data[at] == '\n') {
             at++;
-        } else if (at >= length) {
+        } else if (at >= length ||
+                   (data[at] == '\r' && at + 1 >= length)) {
+            /* The CRLF after the chunk data may itself be
+               split across recvs; a lone trailing CR is
+               incomplete, not malformed. */
             return 0;
         } else {
             return -1;
         }
+        scan->stage = 0;
+        scan->at = at;
+        scan->resume = at;
+        scan->chunk_size = 0;
     }
 }
 
@@ -143,6 +203,8 @@ void freya_http_read_framed_response(Conn *conn, const char *method,
         size_t body_capacity = 0;
         int close_framed = 0;
         int chunked = 0;
+        ChunkedScan chunked_scan;
+        memset(&chunked_scan, 0, sizeof chunked_scan);
         long long content_length = -1;
         if (!freya_http_conn_read_headers(conn, &block, &block_length)) {
             hop->result.error = freya_http_dup_error(
@@ -239,7 +301,7 @@ void freya_http_read_framed_response(Conn *conn, const char *method,
                 size_t consumed = 0;
                 int frame = chunked_frame_length(
                     body == NULL ? "" : body, body_length,
-                    &consumed);
+                    &consumed, &chunked_scan);
                 if (frame < 0) {
                     free(block);
                     free(body);

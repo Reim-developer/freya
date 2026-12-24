@@ -9,18 +9,8 @@
 
 const FreyaTraitDecl *freya_checker_find_trait(
     const FreyaChecker *checker, const char *name) {
-    size_t i;
-    if (name == NULL) {
-        return NULL;
-    }
-    for (i = 0; i < checker->program->traits.count; i++) {
-        const FreyaTraitDecl *decl = (const FreyaTraitDecl *)freya_vec_get(
-            &checker->program->traits, i);
-        if (decl->name != NULL && strcmp(decl->name, name) == 0) {
-            return decl;
-        }
-    }
-    return NULL;
+    return (const FreyaTraitDecl *)freya_checker_find_decl(
+        &checker->trait_index, &checker->program->traits, name);
 }
 
 int freya_checker_is_builtin_trait_name(const char *name) {

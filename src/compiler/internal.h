@@ -4,6 +4,8 @@
 #include "freya/compiler.h"
 #include "freya/ir.h"
 
+#include "core/name_index.h"
+
 /* Compiler internals shared by the translation units that split
    the AST-to-bytecode compiler by responsibility:
      compiler.c         emission, locals/scopes, functions, program
@@ -36,9 +38,44 @@ typedef struct {
     size_t defer_mark; /* defers registered before the loop body */
 } Loop;
 
+/* One local declaration's effect on the local index, undone
+   when the scope that declared it leaves. Hidden slots carry
+   a NULL name and no index entry; the entry keeps the undo
+   stack aligned with the locals array. */
+typedef struct {
+    const char *name;
+    size_t previous; /* local position plus one */
+    int had_previous;
+} LocalUndo;
+
+/* Lazily built field-name index for one large struct
+   declaration; small declarations keep the linear scan. */
+typedef struct {
+    const FreyaIrStructDecl *decl;
+    FreyaNameIndex index;
+} FieldIndexCache;
+
 typedef struct {
     FreyaArena *arena;
     FreyaIrProgram *program;
+    /* Declaration name indexes over the immutable IR program,
+       built once before compiling any function. First
+       declaration wins, as the linear scans resolved. */
+    FreyaNameIndex function_index;
+    FreyaNameIndex struct_index;
+    FreyaNameIndex enum_index;
+    /* Latest live local by name, with an undo stack so scope
+       exit restores the binding a declaration shadowed. */
+    FreyaNameIndex local_index;
+    LocalUndo *local_undo;
+    size_t local_undo_count;
+    size_t local_undo_capacity;
+    FieldIndexCache *field_caches;
+    size_t field_cache_count;
+    size_t field_cache_capacity;
+    size_t *field_cache_slots; /* cache position plus
+                                  one, keyed by decl */
+    size_t field_cache_slot_capacity;
     FreyaDiagList *diags;
     FreyaCompiledProgram *compiled;
     FreyaChunk *chunk;
@@ -116,8 +153,11 @@ int freya_compiler_find_struct_index(Compiler *compiler,
                                      const char *name);
 int freya_compiler_find_enum_index(Compiler *compiler,
                                    const char *name);
-size_t freya_compiler_field_index(const FreyaIrStructDecl *decl,
+size_t freya_compiler_field_index(Compiler *compiler,
+                                  const FreyaIrStructDecl *decl,
                                   const char *name);
+void freya_compiler_locals_truncate(Compiler *compiler,
+                                    size_t mark);
 void freya_compiler_emit_zero_value(Compiler *compiler,
                                     const FreyaIrType *type,
                                     FreyaSpan span, int depth);
