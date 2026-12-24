@@ -58,6 +58,19 @@
   re-exports, with logic in the named module files. See
   the modules reference.
 
+- `std::process` gains the explicit argv `Command` API:
+  `process::command(program)` with `arg`/`args`,
+  `stdin_data` piped input, captured or inherited
+  stdout/stderr, `env`/`env_remove`/`env_clear`,
+  `current_dir`, `timeout_ms` with kill on expiry, and
+  `spawn` returning a `Child` with `id`, `kill`, `wait`,
+  and `wait_timeout`. Nothing is a shell string unless
+  the caller asks for `run_shell`. `std::fs` gains
+  `read_bytes`/`write_bytes`, `remove_all`, `rename`,
+  `is_dir`, `mkdir_all`, `modified_ms`/`set_modified_ms`,
+  `temp_dir`, and `glob`. See the process and fs
+  references.
+
 - Remote execution workers for the native backend,
   explicit opt-in only: `b.set_remote_worker(
   "worker.example.com:4711", auth_env:

@@ -1,0 +1,201 @@
+#include "vm/internal.h"
+
+#include "core/utf8.h"
+#include "freya/cpp_support.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+/* std/process Command dispatch: Freya value conversion and the
+   capability gate at the VM edge; spawning, capture, timeout,
+   and kill live in the shared engine (src/process/command.c)
+   so generated C++ programs behave identically. Ownership:
+   freya_vm_process_call consumes the args it is given. */
+
+static FreyaValue process_err(FreyaVm *vm, size_t enum_index,
+                              const char *message) {
+    return freya_vm_result_value(
+        vm, enum_index, 0,
+        freya_value_string(message, strlen(message)));
+}
+
+/* NUL-terminated copy; embedded NUL bytes make it NULL, since
+   an argv or environment entry with one is never valid. */
+static char *string_copy(FreyaValue value) {
+    char *copy;
+    if (memchr(value.string->data, '\0', value.string->length) !=
+        NULL) {
+        return NULL;
+    }
+    copy = (char *)malloc(value.string->length + 1);
+    if (copy == NULL) return NULL;
+    memcpy(copy, value.string->data, value.string->length);
+    copy[value.string->length] = '\0';
+    return copy;
+}
+
+static int string_array_copy(FreyaValue value, char ***out,
+                             size_t *count_out) {
+    size_t i;
+    *count_out = value.array->length;
+    *out = (char **)calloc(*count_out == 0 ? 1 : *count_out,
+                           sizeof **out);
+    if (*out == NULL) return 0;
+    for (i = 0; i < *count_out; i++) {
+        (*out)[i] = string_copy(value.array->items[i]);
+        if ((*out)[i] == NULL) return 0;
+    }
+    return 1;
+}
+
+static void string_array_free(char **items, size_t count) {
+    size_t i;
+    if (items == NULL) return;
+    for (i = 0; i < count; i++) {
+        free(items[i]);
+    }
+    free(items);
+}
+
+static FreyaValue output_value(FreyaVm *vm, size_t enum_index,
+                               FreyaCommandOutput *output) {
+    FreyaValue tuple;
+    if (!freya_utf8_is_valid(output->stdout_data,
+                             output->stdout_length) ||
+        !freya_utf8_is_valid(output->stderr_data,
+                             output->stderr_length)) {
+        freya_command_output_free(output);
+        return process_err(
+            vm, enum_index,
+            "process::command captured output is not valid UTF-8");
+    }
+    tuple = freya_value_tuple(5);
+    tuple.tuple_fields[0] = freya_value_int(output->status);
+    tuple.tuple_fields[1] = freya_value_int(output->signal);
+    tuple.tuple_fields[2] = freya_value_string(output->stdout_data,
+                                               output->stdout_length);
+    tuple.tuple_fields[3] = freya_value_string(output->stderr_data,
+                                               output->stderr_length);
+    tuple.tuple_fields[4] = freya_value_bool(output->timed_out);
+    freya_command_output_free(output);
+    return freya_vm_result_value(vm, enum_index, 1, tuple);
+}
+
+FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
+                                 size_t argc, size_t enum_index,
+                                 FreyaValue *args, FreyaSpan span) {
+    FreyaValue result;
+    size_t i;
+    if (id == FREYA_STD_PROCESS_ID) {
+        int64_t pid = freya_command_id(args[0].int_value);
+        freya_value_release(args[0]);
+        return freya_value_int(pid);
+    }
+    if (!freya_vm_has_capability(vm, FREYA_CAP_FILE, span,
+                                 "process::command")) {
+        for (i = 0; i < argc; i++) {
+            freya_value_release(args[i]);
+        }
+        return freya_value_void();
+    }
+    if (id == FREYA_STD_PROCESS_WAIT) {
+        FreyaCommandOutput output;
+        int ok = freya_command_wait(args[0].int_value,
+                                    args[1].int_value, &output);
+        freya_value_release(args[0]);
+        freya_value_release(args[1]);
+        if (!ok) {
+            result = process_err(vm, enum_index,
+                                 output.error != NULL
+                                     ? output.error
+                                     : "process::command wait failed");
+            freya_command_output_free(&output);
+            return result;
+        }
+        return output_value(vm, enum_index, &output);
+    }
+    if (id == FREYA_STD_PROCESS_KILL) {
+        char *error = NULL;
+        int ok = freya_command_kill(args[0].int_value, &error);
+        freya_value_release(args[0]);
+        if (!ok) {
+            result = process_err(vm, enum_index,
+                                 error != NULL ? error
+                                               : "process::command kill failed");
+            free(error);
+            return result;
+        }
+        return freya_vm_result_value(vm, enum_index, 1,
+                                     freya_value_int(0));
+    }
+    /* Spawn and synchronous command share the spec shape; the
+       synchronous form adds timeout_ms and capture. */
+    {
+        FreyaCommandSpec spec;
+        char **argv = NULL;
+        char **env = NULL;
+        char **env_remove = NULL;
+        char *cwd = NULL;
+        int valid;
+        memset(&spec, 0, sizeof spec);
+        valid = string_array_copy(args[0], &argv, &spec.argc) &&
+                string_array_copy(args[3], &env, &spec.env_count) &&
+                string_array_copy(args[4], &env_remove,
+                                  &spec.env_remove_count);
+        cwd = string_copy(args[6]);
+        valid = valid && cwd != NULL;
+        if (!valid) {
+            result = process_err(
+                vm, enum_index,
+                "process::command argument contains a NUL byte");
+        } else {
+            spec.argv = (const char *const *)argv;
+            spec.stdin_data = args[1].string->data;
+            spec.stdin_length = args[1].string->length;
+            spec.stdin_piped = args[2].bool_value;
+            spec.env = (const char *const *)env;
+            spec.env_remove = (const char *const *)env_remove;
+            spec.env_clear = args[5].bool_value;
+            spec.cwd = cwd;
+            spec.capture = 1;
+            if (id == FREYA_STD_PROCESS_COMMAND) {
+                FreyaCommandOutput output;
+                int ok;
+                spec.timeout_ms = args[7].int_value;
+                spec.capture = args[8].bool_value;
+                ok = freya_command_run(&spec, &output);
+                if (!ok) {
+                    result = process_err(
+                        vm, enum_index,
+                        output.error != NULL
+                            ? output.error
+                            : "process::command failed");
+                    freya_command_output_free(&output);
+                } else {
+                    result = output_value(vm, enum_index, &output);
+                }
+            } else {
+                int64_t handle = 0;
+                char *error = NULL;
+                if (freya_command_spawn(&spec, &handle, &error)) {
+                    result = freya_vm_result_value(
+                        vm, enum_index, 1, freya_value_int(handle));
+                } else {
+                    result = process_err(
+                        vm, enum_index,
+                        error != NULL ? error
+                                      : "process::command spawn failed");
+                    free(error);
+                }
+            }
+        }
+        string_array_free(argv, spec.argc);
+        string_array_free(env, spec.env_count);
+        string_array_free(env_remove, spec.env_remove_count);
+        free(cwd);
+    }
+    for (i = 0; i < argc; i++) {
+        freya_value_release(args[i]);
+    }
+    return result;
+}

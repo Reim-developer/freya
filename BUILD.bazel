@@ -645,9 +645,10 @@ cc_library(
 )
 
 # Support library for generated C++ programs: the cryptography,
-# TCP, and HTTP/HTTPS engine behind std/crypto, std/tcp, and
-# std/https, shared with the VM so both surfaces behave
-# identically. Generated programs that reach those primitives
+# TCP, TLS, HTTP/HTTPS, and child-process engines behind
+# std/crypto, std/tcp, std/tls, std/https, and std/process,
+# shared with the VM so both surfaces behave identically.
+# Generated programs that reach those primitives
 # link this library; mbedTLS, nghttp2, zlib, and brotli come
 # with it as Bzlmod dependencies, never hand-rolled.
 cc_library(
@@ -671,12 +672,16 @@ cc_library(
         "src/net/net.c",
         "src/net/net_resolve.c",
         "src/net/tls_server.c",
+        "src/process/command.c",
+        "src/process/command_posix.c",
+        "src/process/command_windows.c",
     ],
     hdrs = [
         "include/freya/cpp_support.h",
         "src/net/http_internal.h",
         "src/net/http_ntlm_internal.h",
         "src/net/net_internal.h",
+        "src/process/command_internal.h",
     ],
     copts = COPTS,
     # nghttp2 is linked statically; without this its header
@@ -766,6 +771,7 @@ cc_library(
         "src/vm/vm_http.c",
         "src/vm/vm_net.c",
         "src/vm/vm_ops.c",
+        "src/vm/vm_process.c",
         "src/vm/vm_reflect.c",
         "src/vm/vm_std.c",
         "src/vm/vm_thread.c",
@@ -1676,9 +1682,13 @@ py_test(
     args = [
         "$(rootpath :freya)",
         "tests/freya/std_test.frey",
+        "tests/freya/env_process_test.frey",
+        "tests/freya/fs_test.frey",
     ],
     data = [
         ":freya",
+        "tests/freya/env_process_test.frey",
+        "tests/freya/fs_test.frey",
         "tests/freya/std_test.frey",
     ],
     main = "tests/std_native.py",
