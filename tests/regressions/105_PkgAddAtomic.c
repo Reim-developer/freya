@@ -134,7 +134,7 @@ static int git_available(void) {
 }
 
 /* A local upstream repository carrying libs/hippo, tagged
-   hippo/v0.1.0: the Hippo consumer shape with no network.
+   hippo/v0.1.0: the package consumer shape with no network.
    The paths are this test's own, with no spaces or shell
    syntax, so system() is safe here. */
 static void make_upstream(void) {

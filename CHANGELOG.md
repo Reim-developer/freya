@@ -58,6 +58,19 @@
   re-exports, with logic in the named module files. See
   the modules reference.
 
+- `std::process` gains the explicit argv `Command` API:
+  `process::command(program)` with `arg`/`args`,
+  `stdin_data` piped input, captured or inherited
+  stdout/stderr, `env`/`env_remove`/`env_clear`,
+  `current_dir`, `timeout_ms` with kill on expiry, and
+  `spawn` returning a `Child` with `id`, `kill`, `wait`,
+  and `wait_timeout`. Nothing is a shell string unless
+  the caller asks for `run_shell`. `std::fs` gains
+  `read_bytes`/`write_bytes`, `remove_all`, `rename`,
+  `is_dir`, `mkdir_all`, `modified_ms`/`set_modified_ms`,
+  `temp_dir`, and `glob`. See the process and fs
+  references.
+
 - Remote execution workers for the native backend,
   explicit opt-in only: `b.set_remote_worker(
   "worker.example.com:4711", auth_env:
@@ -96,7 +109,7 @@
   are bound to with `local_port()`, so `bind(0)` - ask
   the system for a free port - is usable end to end: a
   server no longer guesses a fixed port another process
-  may already hold. The Hippo and std socket tests bind
+  may already hold. The std socket tests bind
   port 0 this way; a guessed port in the ephemeral range
   could be a parallel test process's assigned port, and
   on macOS the wildcard bind could succeed over that
@@ -113,34 +126,38 @@
   hold the client past a 2-second no-output grace period
   after the build returns.
 
-- Hippo, the Freya web framework, ships as the
-  `libs/hippo` package: a router with `:param` and
-  trailing-`*` segments, handlers as
-  `Function(Request) -> Response`, middleware that wraps
-  routing (including the bundled header and CORS
-  middleware), request/response values with JSON helpers,
-  and an HTTP/1.1 server over `std::tcp` with bounded
-  headers and bodies, or over TLS with
-  `app.listen_tls(port, config)`: Hippo terminates TLS
-  itself through `std::tls`, with the certificate chain
-  and key named explicitly (`hippo::tls_config` /
-  `hippo::tls_config_from_files`), validated before
-  binding, and no plaintext fallback on a TLS port. It
-  is depended on explicitly, not through the standard
-  library: a git dependency now
-  names a `subdir:` inside the repository
-  (`d.git("hippo", "https://github.com/Reim-developer/freya.git", rev: "291879e92fdffbcf92b928ac5128e6ebd0a5deb1", subdir: "libs/hippo")`,
-  rev-pinned until the `hippo/v0.1.0` tag is published),
+- Hippo is the Freya testing framework, shipping as the
+  `libs/hippo` package: explicit suites with assertions
+  that report every failure, fixture setup and teardown,
+  process spawning through the new `std::process`
+  Command API for testing a binary end to end, temporary
+  directories, and a runner with filter, list, and shard
+  selection. It is split across module files
+  (`hippo::assert`, `hippo::suite`, `hippo::process`,
+  `hippo::fixture`) behind a thin re-export root, and is
+  depended on explicitly, not through the standard
+  library: a git dependency names a `subdir:` inside the
+  repository
+  (`d.git("hippo", "https://github.com/Reim-developer/freya.git", rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa", subdir: "libs/hippo")`),
   only that directory is installed into the FreyaPackages
   store, and `freya.lock` records the pin as
   `git:<url>@<rev>#subdir=<dir>` with the tree hash. A
   subdir that could escape the clone is an analysis
   error; `freya pkg add` records `--tag`, `--rev`, and
-  `--subdir` for git dependencies, and a failed add now
+  `--subdir` for git dependencies, and a failed add
   restores `deps.frey` instead of leaving a dependency
   that cannot install. `freya new` scaffolds a
   `.gitignore` for the generated directories
   (`.freya-daemon/`, `build/`). See the Hippo guide.
+
+- The end-to-end suite is Hippo shards under `tests/e2e/`
+  (examples, language, cli, build, build_system,
+  build_cache, build_daemon), each a separate CI target
+  pinning its check count, replacing `tests/e2e_freya.py`.
+  A thin Python launcher keeps only the host-side checks
+  no Freya API exposes: peak-RSS flatness, invalid-UTF-8
+  bytes, daemon output streaming, the hostile remote
+  worker, and Windows vcvars capture.
 
 - Visibility is explicit: every declaration, field, method,
   property, and constructor is declared `public` or `private`,

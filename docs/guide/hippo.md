@@ -1,19 +1,21 @@
-# Hippo, the web framework
+# Hippo, the testing framework
 
-Hippo is Freya's web framework: a router, handlers, and
-middleware over HTTP/1.1, in the `libs/hippo` package of
-the Freya repository. It is a package, not part of the
-standard library, so an application depends on it
-explicitly and the exact version it builds against is
-locked like any other dependency.
+Hippo is Freya's testing framework: explicit suites
+written in Freya, in the `libs/hippo` package of the
+Freya repository. It is the framework layer for tests
+that drive a program from outside - spawning the binary
+under test, staging files in temporary directories,
+comparing output byte for byte. Unit tests inside a
+module use the native `test "...":` blocks and
+`freya test` (see [Native testing](../advanced/testing.md));
+Hippo does not replace that runner and registers
+nothing by scanning, naming convention, or import side
+effect. A suite is a value listing its tests explicitly.
 
 ## Depending on Hippo
 
-Declare it in `deps.frey` as a git dependency naming the
-subdirectory it lives in and the exact revision. Hippo
-versions with prefixed `hippo/v<version>` tags; until the
-first such tag is published, pin the revision that carries
-0.1.0:
+Name the subdirectory it lives in and the exact
+revision in `deps.frey`:
 
 ```text
 import std::deps from std as deps
@@ -22,200 +24,157 @@ public function manifest(d: deps::Deps) -> deps::Manifest:
     d.package("app", version: "0.1.0")
     var hippo: deps::Dependency = d.git("hippo",
         "https://github.com/Reim-developer/freya.git",
-        rev: "291879e92fdffbcf92b928ac5128e6ebd0a5deb1",
+        rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
         subdir: "libs/hippo")
     return d.manifest([hippo])
 end
 ```
 
-`freya pkg install` clones the repository into a staging
-directory inside the FreyaPackages store, checks out the
-revision, installs only `libs/hippo` read-only at
-`FreyaPackages/hippo@0.1.0/`, and records the pin and the
-package tree hash in `freya.lock`:
+`freya pkg install` fetches that revision, installs
+only `libs/hippo` read-only into the FreyaPackages
+store at `FreyaPackages/hippo@0.1.0/`, and records the
+pin and the tree hash in `freya.lock`. No `vendor/`
+directory is created and no crate declaration in
+`build.frey` is needed: the declared dependency
+resolves through the store, and an undeclared
+`import hippo from hippo` is an error even when the
+store holds the package. For local development inside
+the Freya repository, a path dependency
+(`d.path("hippo", "../..")` from
+`libs/hippo/examples/suite`) resolves in place instead.
 
-```text
-hippo	0.1.0	git:https://github.com/Reim-developer/freya.git@291879e92fdffbcf92b928ac5128e6ebd0a5deb1#subdir=libs/hippo	sha256:<hex>
-```
+## Writing a suite
 
-The same declaration from the command line is
-`freya pkg add hippo --git https://github.com/Reim-developer/freya.git --rev 291879e92fdffbcf92b928ac5128e6ebd0a5deb1 --subdir libs/hippo`.
-No crate declaration in `build.frey` is needed: the
-`deps.frey` declaration and the lock pin are the whole
-declaration, and the application imports it by crate
-name, `import hippo from hippo`. See
-[Packages](packages.md#the-freyapackages-store) for the
-store location and the `FREYA_PACKAGES` override.
-Build and run the application with the native backend,
-which executes the graph and places the binary at
-`build/<target>`:
-
-```sh
-freya pkg install
-freya build --backend native
-./build/app
-```
-
-Plain `freya build` selects the default CMake backend and
-only renders the generated project into `build/`; it
-produces no binary until `--build` also runs CMake, which
-places the binary under `build/build/`. See
-[Build system](build-system.md).
-
-## An application
+A test is a function returning a `hippo::Outcome`. It
+builds one `hippo::Context`, records checks on it, and
+returns the outcome; every broken check is reported,
+not just the first.
 
 ```text
 import hippo from hippo
 
-private function main() -> void:
-    mutable var app: hippo::App = hippo::app()
-    app.middleware(hippo::header_middleware("X-Powered-By", "Hippo"))
-    app.middleware(hippo::cors_middleware("*"))
-    app.get("/", anonymous function (request: hippo::Request) -> hippo::Response =>
-        hippo::text("hello, hippo"))
-    app.get("/users/:id", anonymous function (request: hippo::Request) -> hippo::Response:
-        return hippo::json_text("{{\"id\":\"" +
-            request.param("id").unwrap_or("") + "\"}")
-    end)
-    app.post("/echo", anonymous function (request: hippo::Request) -> hippo::Response:
-        match request.json():
-            Ok(value):
-                return hippo::json_value(value, status: 201)
-            end
-            Err(message):
-                return hippo::text("not json: " + message, status: 400)
-            end
-        end
-    end)
-    app.listen(8080).expect("hippo listen on 8080")
+private function adds() -> hippo::Outcome:
+    mutable var ctx: hippo::Context = hippo::context()
+    ctx.eq_int("addition", 1 + 2, 3)
+    ctx.eq_string("concatenation", "hip" + "po", "hippo")
+    ctx.contains("substring", "hippopotamus", "popo")
+    ctx.eq_bytes("bytes", [104, 105], [104, 105])
+    return ctx.outcome()
+end
+
+private function main() -> int:
+    return hippo::run_main([
+        hippo::suite("example", [
+            hippo::test_case("adds", adds),
+        ]),
+    ])
 end
 ```
 
-The runnable form is
-[`libs/hippo/examples/hello`](../../libs/hippo/examples/hello),
-which depends on Hippo by path so it runs inside the
-repository; its `deps.frey` shows the git form above.
-From that directory, `freya pkg install`,
-`freya build --backend native`, and `./build/hello` serve
-it on port 8080.
-[`libs/hippo/examples/https`](../../libs/hippo/examples/https)
-is the same application over TLS, run the same way with
-`CERT_PATH=cert.pem KEY_PATH=key.pem ./build/https`.
+`Context` checks are `check(name, condition, detail)`,
+`check_message(name, message)` (the empty string
+passes), `eq_int`, `eq_string`, `eq_bool`, `contains`,
+`not_contains`, `starts_with`, and `eq_bytes`, which
+names the first differing offset. A failure prints as
+`FAIL <suite>::<test>: <check>: <detail>` with the
+observed values in the detail.
 
-## Routing
+Fixtures are explicit setup and teardown functions on
+the suite. Setup returns the empty string on success or
+the failure message; teardown always runs after setup
+was attempted, so a fixture releases what it took even
+when a test failed. `hippo::temp_dir(prefix)` creates a
+temporary directory the caller owns; `TempDir` writes,
+reads, and joins paths under it, and `cleanup()` removes
+the tree. `hippo::files_message(a, b)` compares two
+files byte for byte and names the first difference.
 
-`app.get`, `post`, `put`, `patch`, `delete`, and `head`
-register a handler for a pattern; `app.route(method,
-pattern, handler)` is the general form. A pattern is
-`/`-separated segments: a literal matches itself,
-`:name` captures one segment into `request.param("name")`,
-and a trailing `*` captures the remaining path as
-`request.param("*")`. The first matching route in
-registration order wins. A path with no route is 404; a
-path routed only under other methods is 405 with an
-`Allow` header. `HEAD` falls back to the `GET` route and
-the body is stripped on the wire.
+## Testing a binary
 
-## Requests and responses
-
-A handler is a `hippo::Handler`,
-`Function(hippo::Request) -> hippo::Response`. The
-request carries the upper-case `method`, the
-percent-decoded `path`, the raw `query`, `headers` as
-`"Name: value"` lines, the text `body`, and the captured
-`params`; `request.header(name)`,
-`request.query_param(name)`, and `request.json()` read
-them without reparsing by hand.
-
-Responses are values built by `hippo::text`,
-`hippo::html`, `hippo::json_text`, `hippo::json_value`,
-`hippo::empty`, and `hippo::redirect`, each taking an
-explicit `status:` when it is not the default.
-`response.with_header(name, value)` returns a copy with
-one header appended. `Content-Length` and `Connection`
-are written by the framework exactly once; declaring
-them in a response replaces, never duplicates.
-
-## Middleware
-
-A middleware is a `hippo::Middleware`,
-`Function(hippo::Request, hippo::Handler) -> hippo::Response`:
-it receives the request and the rest of the chain as
-`next`, and may answer itself, pass a changed request
-on, or change the response on the way back. Middleware
-registered first runs outermost, and it wraps routing
-itself, so its headers land on 404 and 405 responses
-too. `hippo::header_middleware(name, value)` stamps one
-header on every response; `hippo::cors_middleware(origin)`
-answers CORS preflights and stamps
-`Access-Control-Allow-Origin` on the rest. The origin is
-explicit: `"*"` only when any origin may read responses.
-
-## Serving and testing
-
-`app.listen(port)` serves on all interfaces until the
-process ends; bind and accept failures are `Err` values.
-Each connection runs on its own thread, answers one
-HTTP/1.1 request, and closes (`Connection: close`).
-Header blocks over `hippo::MAX_HEADER_BYTES` are answered
-431 and bodies over `hippo::MAX_BODY_BYTES` 413, before
-any handler runs; chunked request bodies are refused
-400.
-
-## Serving HTTPS
-
-`app.listen_tls(port, config)` serves the same
-application over TLS, terminating it in Hippo through
-[`std/tls`](../stdlib/tls.md) (mbedTLS) instead of
-requiring a proxy in front. The certificate is explicit:
-`config` is a `hippo::TlsConfig` holding the certificate
-chain and private key in PEM form, built from text the
-application holds with `hippo::tls_config(cert_pem,
-key_pem)`, or from files it names with
-`hippo::tls_config_from_files(cert_path, key_path)`,
-whose `Err` names the file that could not be read.
-Nothing is discovered from a default location or the
-environment, and there is no plaintext fallback: a peer
-that speaks plain HTTP to a TLS port fails its handshake,
-is closed without a response, and the server keeps
-serving.
+`hippo::process` spawns the program under test through
+the `std::process` Command API: explicit argv, piped
+stdin, captured stdout and stderr, environment control,
+working directory, and a timeout that kills.
 
 ```text
-var config: hippo::TlsConfig =
-    hippo::tls_config_from_files("cert.pem", "key.pem")
-        .expect("read the named TLS files")
-app.listen_tls(8443, config).expect("hippo listen_tls")
+import hippo from hippo
+
+private function version() -> hippo::Outcome:
+    mutable var ctx: hippo::Context = hippo::context()
+    mutable var spec: hippo::Spec = hippo::spec("freya", ["--version"])
+    spec.timeout_ms = 30000
+    match hippo::run(spec):
+        Ok(ran):
+            ctx.check_message("exit status",
+                hippo::expect_status(ran, 0))
+            ctx.check_message("version banner",
+                hippo::expect_stdout_contains(ran, "freya"))
+        end
+        Err(message):
+            ctx.check("spawn", false, message)
+        end
+    end
+    return ctx.outcome()
+end
 ```
 
-The chain is leaf first, then any intermediates, and the
-key is the matching unencrypted PEM private key. Both
-are validated before the socket binds - parse, the
-validity window of every certificate in the chain, and
-key pairing - so an expired certificate or a mismatched
-key is an `Err` at startup naming the reason, not a
-failure at the first client. The floor is TLS 1.2, ALPN
-offers only `http/1.1`, no client certificate is
-requested, and session resumption is off.
-`app.serve_tls(port, max_requests, config)` and
-`app.serve_tls_listener(listener, max_requests)` are the
-bounded and already-bound forms, mirroring `serve` and
-`serve_listener`; the bound counts every accepted
-connection, including one whose handshake then fails.
+A `Spec` is built with `hippo::spec(program, args)` and
+then adjusted field by field: `cwd`, `env` (a list of
+`"name=value"` pairs applied over the inherited
+environment), `clear_env`, `stdin`, and `timeout_ms`
+(0 is no deadline). The result is a `hippo::Ran` with
+`status`, `signal`, `stdout`, `stderr`, and `timed_out`.
+The `expect_*` helpers - `expect_status`,
+`expect_stdout`, `expect_stdout_contains`,
+`expect_stderr_contains` - return the empty string on
+success or the failure message, for `check_message`.
 
-`app.handle(request)` answers a request through the
-same middleware and routing without a socket, and
-`hippo::request(method, target, headers:, body:)`
-builds the request value, which is how the framework's
-own tests drive it
-([`libs/hippo/tests/hippo_test.frey`](../../libs/hippo/tests/hippo_test.frey)).
-`app.serve(port, max_requests)` and
-`app.serve_listener(listener, max_requests)` bound the
-number of connections for tests and socket activation.
-A bounded serve returns only after its connections are
-fully handled and closed; the unbounded `listen` and
-`listen_tls` forms serve until an accept failure;
-`hippo::parse_request` and `hippo::render_response` are
-the exact wire forms the server speaks.
+## Running
+
+`hippo::run_main(suites)` runs under the process
+arguments and returns the exit code; `main` returns it.
+`hippo::run_suites(suites, args)` takes the argument
+list explicitly, which is how Hippo's own tests drive
+the runner.
+
+```sh
+freya run src/main.frey
+freya run src/main.frey -- --list
+freya run src/main.frey -- --filter fixture
+freya run src/main.frey -- --shard 1/4
+```
+
+`--list` prints the selected tests as
+`<suite>::<test>` and runs nothing. `--filter <text>`
+selects tests whose `<suite>::<test>` name contains the
+text. `--shard <k>/<n>` selects every n-th test
+starting at k (1-based): sharding is selection, not
+scheduling, so n processes launched in parallel - CI
+targets or a shell loop - cover the suite exactly once,
+each comfortably inside its own time budget. Selected
+tests run sequentially in declaration order, so output
+is deterministic. The exit code is 0 when every
+selected check passed, 1 on any failure (including a
+setup failure), and 2 on a bad argument. The summary
+line is
+`hippo: <passed>/<checks> checks passed, <failed> failed, <tests> tests selected`.
+
+## Layout
+
+The root `mod.frey` is declarations and re-exports
+only. The implementation lives in named module files
+declared in `build.frey`: `hippo::assert`
+(`src/assert.frey`), `hippo::suite` (`src/suite.frey`
+and `src/runner.frey` form the one module),
+`hippo::process` (`src/process.frey`), and
+`hippo::fixture` (`src/fixture.frey`). Import the crate
+for the whole surface, or one module directly, for
+example `import hippo::assert from hippo as assert`.
+The runnable example is
+[`libs/hippo/examples/suite`](../../libs/hippo/examples/suite),
+and Hippo's own tests are
+`libs/hippo/tests/hippo_test.frey`, run with
+`freya test`.
 
 ---
 

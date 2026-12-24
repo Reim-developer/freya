@@ -125,10 +125,10 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-# Hippo, the web framework package in libs/hippo. It is
-# depended on by git subdir, never linked into the
-# compiler; the files travel as test data so the native
-# suite and example run against the shipped package.
+# Hippo, the testing framework package in libs/hippo. It
+# is depended on by git subdir, never linked into the
+# compiler; the files travel as test data so Hippo's own
+# tests and example suite run against the shipped package.
 filegroup(
     name = "hippo_files",
     srcs = glob([
@@ -645,9 +645,10 @@ cc_library(
 )
 
 # Support library for generated C++ programs: the cryptography,
-# TCP, and HTTP/HTTPS engine behind std/crypto, std/tcp, and
-# std/https, shared with the VM so both surfaces behave
-# identically. Generated programs that reach those primitives
+# TCP, TLS, HTTP/HTTPS, and child-process engines behind
+# std/crypto, std/tcp, std/tls, std/https, and std/process,
+# shared with the VM so both surfaces behave identically.
+# Generated programs that reach those primitives
 # link this library; mbedTLS, nghttp2, zlib, and brotli come
 # with it as Bzlmod dependencies, never hand-rolled.
 cc_library(
@@ -671,12 +672,16 @@ cc_library(
         "src/net/net.c",
         "src/net/net_resolve.c",
         "src/net/tls_server.c",
+        "src/process/command.c",
+        "src/process/command_posix.c",
+        "src/process/command_windows.c",
     ],
     hdrs = [
         "include/freya/cpp_support.h",
         "src/net/http_internal.h",
         "src/net/http_ntlm_internal.h",
         "src/net/net_internal.h",
+        "src/process/command_internal.h",
     ],
     copts = COPTS,
     # nghttp2 is linked statically; without this its header
@@ -766,6 +771,7 @@ cc_library(
         "src/vm/vm_http.c",
         "src/vm/vm_net.c",
         "src/vm/vm_ops.c",
+        "src/vm/vm_process.c",
         "src/vm/vm_reflect.c",
         "src/vm/vm_std.c",
         "src/vm/vm_thread.c",
@@ -1484,33 +1490,78 @@ py_test(
     main = "tests/diagnostics_golden.py",
 )
 
-# End-to-end tests driving the real binary over the examples.
-py_test(
-    name = "e2e_freya",
-    srcs = ["tests/e2e_freya.py"],
-    env = {"FREYA_VERSION": FREYA_VERSION},
-    args = [
-        "$(rootpath :freya)",
+# End-to-end tests driving the real binary, as Hippo
+# suites under tests/e2e/: one target per shard so the
+# native-build shards each stay comfortably inside the
+# large timeout under ASan+UBSan Clang (the combined
+# suite ran 880s of its 900s cap). The Python launcher
+# owns only the host-side checks (peak-RSS flatness,
+# invalid-UTF-8 bytes, daemon streaming, hostile remote
+# worker, Windows vcvars capture) and spawning the shard;
+# every shard pins its check count, and the launcher pins
+# the host counts, so a dropped check cannot pass
+# silently. Shards import Hippo through tests/e2e/deps.frey
+# (path dependency on libs/hippo, locked in
+# tests/e2e/freya.lock).
+[
+    py_test(
+        name = "e2e_" + shard,
+        srcs = ["tests/e2e/launcher.py"],
+        args = [
+            shard,
+            "$(rootpath :freya)",
+            "examples",
+        ],
+        data = [
+            ":example_files",
+            ":freya",
+            ":hippo_files",
+            "tests/e2e/freya.lock",
+        ] + glob([
+            "tests/e2e/*.frey",
+            "tests/freya/*_test.frey",
+        ]),
+        env = {"FREYA_VERSION": FREYA_VERSION},
+        env_inherit = [
+            "CC",
+            "CXX",
+            "PATH",
+            "ProgramFiles",
+            "ProgramFiles(x86)",
+            "SystemRoot",
+            "TEMP",
+            "TMP",
+        ],
+        legacy_create_init = 0,
+        main = "tests/e2e/launcher.py",
+        size = "large" if shard in (
+            "build_system",
+            "build_cache",
+            "build_daemon",
+        ) else "medium",
+    )
+    for shard in (
         "examples",
-    ],
-    data = [
-        ":example_files",
-        ":freya",
-        "tests/fixtures/freya_package_repo/packages/greeter/deps.frey",
-        "tests/fixtures/freya_package_repo/packages/greeter/mod.frey",
-        "tests/freya/std_test.frey",
-    ],
-    main = "tests/e2e_freya.py",
-    # The suite drives many real native builds (hermetic
-    # sandbox, remote cache store/restore/poison), each
-    # compiling the generated runtime; the default medium
-    # timeout (300s) times out on the slowest Tier 1
-    # runners (macOS) while every check passes.
-    size = "large",
+        "language",
+        "cli",
+        "build",
+        "build_system",
+        "build_cache",
+        "build_daemon",
+    )
+]
+
+# The docs workflow names //:e2e_freya explicitly; it runs
+# the examples shard there, while the full matrix runs
+# every shard through //....
+alias(
+    name = "e2e_freya",
+    actual = ":e2e_examples",
 )
 
-# Hippo's native Freya test suite plus its hello example
-# installed, built, served, and answered over a socket.
+# Hippo's own Freya tests plus its example suite
+# installed by path dependency and run through the
+# runner (full, list, filter, and shard selection).
 py_test(
     name = "hippo_native",
     srcs = ["tests/hippo_native.py"],
@@ -1676,9 +1727,13 @@ py_test(
     args = [
         "$(rootpath :freya)",
         "tests/freya/std_test.frey",
+        "tests/freya/env_process_test.frey",
+        "tests/freya/fs_test.frey",
     ],
     data = [
         ":freya",
+        "tests/freya/env_process_test.frey",
+        "tests/freya/fs_test.frey",
         "tests/freya/std_test.frey",
     ],
     main = "tests/std_native.py",

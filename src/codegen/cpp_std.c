@@ -340,6 +340,35 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
         return cpp_format(gen, "CallbackBridge_%d::make(%s, %s)",
                           index, operand, span);
     }
+    case FREYA_STD_FS_READ_BYTES:
+    case FREYA_STD_FS_WRITE_BYTES:
+    case FREYA_STD_FS_REMOVE_ALL:
+    case FREYA_STD_FS_RENAME:
+    case FREYA_STD_FS_MKDIR_ALL:
+    case FREYA_STD_FS_MODIFIED_MS:
+    case FREYA_STD_FS_SET_MODIFIED_MS: {
+        const char *fn =
+            expr->std_id == FREYA_STD_FS_READ_BYTES
+                ? "frt::fs_read_bytes"
+            : expr->std_id == FREYA_STD_FS_WRITE_BYTES
+                ? "frt::fs_write_bytes"
+            : expr->std_id == FREYA_STD_FS_REMOVE_ALL
+                ? "frt::fs_remove_all"
+            : expr->std_id == FREYA_STD_FS_RENAME
+                ? "frt::fs_rename"
+            : expr->std_id == FREYA_STD_FS_MKDIR_ALL
+                ? "frt::fs_mkdir_all"
+            : expr->std_id == FREYA_STD_FS_MODIFIED_MS
+                ? "frt::fs_modified_ms"
+                : "frt::fs_set_modified_ms";
+        args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
+        temp = cpp_temp(gen, "fs_outcome");
+        cpp_expr_stmtf(gen, "auto %s = %s(%s)", temp, fn, args);
+        return cpp_result_from_io(gen, expr->type, temp);
+    }
+    case FREYA_STD_FS_IS_DIR:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(gen, "frt::fs_is_dir(%s)", args);
     case FREYA_STD_FS_EXISTS:
         args = cpp_gen_args(gen, &expr->args, 0, 1);
         return cpp_format(gen, "frt::fs_exists(%s)", args);
@@ -358,6 +387,26 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
         temp = cpp_temp(gen, "dir_outcome");
         cpp_expr_stmtf(gen, "auto %s = frt::fs_read_dir(%s)", temp, args);
         return cpp_result_from_io(gen, expr->type, temp);
+    case FREYA_STD_PROCESS_COMMAND:
+    case FREYA_STD_PROCESS_SPAWN:
+    case FREYA_STD_PROCESS_WAIT:
+    case FREYA_STD_PROCESS_KILL: {
+        const char *fn =
+            expr->std_id == FREYA_STD_PROCESS_COMMAND
+                ? "frt::process_command"
+            : expr->std_id == FREYA_STD_PROCESS_SPAWN
+                ? "frt::process_spawn"
+            : expr->std_id == FREYA_STD_PROCESS_WAIT
+                ? "frt::process_wait"
+                : "frt::process_kill";
+        args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
+        temp = cpp_temp(gen, "process_outcome");
+        cpp_expr_stmtf(gen, "auto %s = %s(%s)", temp, fn, args);
+        return cpp_result_from_io(gen, expr->type, temp);
+    }
+    case FREYA_STD_PROCESS_ID:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(gen, "frt::process_id(%s)", args);
     case FREYA_STD_PROCESS_RUN:
         args = cpp_gen_args(gen, &expr->args, 0, 1);
         temp = cpp_temp(gen, "process_outcome");

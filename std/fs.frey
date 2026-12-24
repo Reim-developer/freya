@@ -71,3 +71,140 @@ end
 public async function write_async(path: string, content: string) -> Future<Result<int, string>>:
 	return await builtin::async_write_file(path, content)
 end
+
+// Whole file as byte values 0..255, exact bytes with no UTF-8
+// validation. Files over 64 MiB are Err.
+public function read_bytes(path: string) -> Result<int[], string>:
+	return builtin::fs_read_bytes(path)
+end
+
+// Creates or truncates and writes byte values 0..255; a value
+// outside that range is Err. Ok is bytes written.
+public function write_bytes(path: string, bytes: int[]) -> Result<int, string>:
+	return builtin::fs_write_bytes(path, bytes)
+end
+
+// Removes a file or a directory tree. A missing path is Ok.
+public function remove_all(path: string) -> Result<int, string>:
+	return builtin::fs_remove_all(path)
+end
+
+// Renames a file or directory. Replacing an existing file is
+// platform rename semantics.
+public function rename(from: string, to: string) -> Result<int, string>:
+	return builtin::fs_rename(from, to)
+end
+
+// Whether the path exists and is a directory.
+public function is_dir(path: string) -> bool:
+	return builtin::fs_is_dir(path)
+end
+
+// Creates a directory and every missing parent. An existing
+// directory is Ok.
+public function mkdir_all(path: string) -> Result<int, string>:
+	return builtin::fs_mkdir_all(path)
+end
+
+// Modification time in milliseconds since the Unix epoch.
+public function modified_ms(path: string) -> Result<int, string>:
+	return builtin::fs_modified_ms(path)
+end
+
+// Sets the modification time, in milliseconds since the Unix
+// epoch.
+public function set_modified_ms(path: string, milliseconds: int) -> Result<int, string>:
+	return builtin::fs_set_modified_ms(path, milliseconds)
+end
+
+// Creates a fresh directory under the system temporary
+// directory (TMPDIR, else TEMP, else TMP, else /tmp) named
+// "<prefix>-<random hex>" and returns its path. The prefix
+// is one path component: a separator in it is Err. The
+// caller owns the directory and removes it, typically with
+// remove_all. Creation retries on a name collision and
+// fails after sixteen attempts.
+@must_use
+public function temp_dir(prefix: string) -> Result<string, string>:
+	if prefix.contains("/") or prefix.contains("\\"):
+		return Err("temp_dir prefix must be one path component")
+	end
+	mutable var base: string = env("TMPDIR").unwrap_or("")
+	if base == "":
+		base = env("TEMP").unwrap_or("")
+	end
+	if base == "":
+		base = env("TMP").unwrap_or("")
+	end
+	if base == "":
+		base = "/tmp"
+	end
+	for attempt: int in 0..16:
+		var path: string = "{base}/{prefix}-{builtin::random_bytes(6)}"
+		match mkdir(path):
+			Ok(_):
+				return Ok(path)
+			end
+			Err(_):
+				if not exists(path):
+					return Err("{path}: cannot create temporary directory")
+				end
+			end
+		end
+	end
+	return Err("temp_dir: could not create a unique directory under {base}")
+end
+
+private function glob_match(pattern: char[], text: char[]) -> bool:
+	mutable var p: int = 0
+	mutable var t: int = 0
+	mutable var star: int = -1
+	mutable var retry: int = 0
+	while t < len(text):
+		if p < len(pattern) and (pattern[p] == '?' or pattern[p] == text[t]):
+			p += 1
+			t += 1
+		else:
+			if p < len(pattern) and pattern[p] == '*':
+				star = p
+				retry = t
+				p += 1
+			else:
+				if star >= 0:
+					p = star + 1
+					retry += 1
+					t = retry
+				else:
+					return false
+				end
+			end
+		end
+	end
+	while p < len(pattern) and pattern[p] == '*':
+		p += 1
+	end
+	return p == len(pattern)
+end
+
+// Entry names in dir matching pattern, where "*" matches
+// any run of characters and "?" exactly one. Names only:
+// the pattern never crosses a directory boundary, and the
+// result order is the directory order read_dir returns.
+@must_use
+public function glob(dir: string, pattern: string) -> Result<string[], string>:
+	match read_dir(dir):
+		Ok(names):
+			mutable var matched: string[] = []
+			var wanted: char[] = pattern.chars()
+			for name: string in names:
+				if glob_match(wanted, name.chars()):
+					matched.push(name)
+				end
+			end
+			return Ok(matched)
+		end
+		Err(message):
+			return Err(message)
+		end
+	end
+end

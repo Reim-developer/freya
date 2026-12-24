@@ -1445,7 +1445,7 @@ end
 
 # Examples through the codegen target: hello and the realistic
 # word_count program at -O2, a representative subset at -O0. The
-# full example corpus runs through the VM in e2e_freya.
+# full example corpus runs through the VM in the e2e examples shard.
 for name in ["hello.frey", "word_count.frey"]:
     differential("example-" + name, EXAMPLES / name, optimize=True)
 for name in ["core.frey", "collections.frey", "traits.frey",

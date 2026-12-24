@@ -1,0 +1,419 @@
+// Shared end-to-end harness, written in Freya on Hippo and
+// std/process Command: each shard is a Hippo suite whose
+// checks are recorded on a hippo::Context and reported by
+// the Hippo runner in finish. Each shard drives the shipped
+// binary from outside
+// (exit codes, stderr diagnostics, temp directories,
+// environment, stdin, daemon processes, cache corruption),
+// which native test blocks inside the language cannot do for
+// the binary that hosts them. The thin Python launcher owns
+// only what must stay host-side: peak-RSS flatness
+// (wait4/ru_maxrss), invalid-UTF-8 byte checks, daemon
+// output streaming, the fake hostile remote worker, the
+// Windows vcvars environment capture, and spawning the
+// shards.
+//
+// The launcher names the binary, the examples directory, and
+// a fresh work directory through the environment; every path
+// is absolute, because several checks run the binary from a
+// foreign working directory.
+
+import hippo from hippo
+import std::fs from std as fs
+import std::path from std as path
+import std::process from std as process
+import std::time from std as time
+
+public class Harness:
+	public binary: string
+	public examples: string
+	public work: string
+	private context: hippo::Context
+	private counter: int
+	public constructor(binary: string, examples: string, work: string):
+		self.binary = binary
+		self.examples = examples
+		self.work = work
+		self.context = hippo::context()
+		self.counter = 0
+	end
+	// Records one named check. The shard total is pinned in
+	// finish, so a moved or dropped check cannot pass
+	// silently.
+	public function check(mutable var self: Self, name: string, condition: bool,
+		detail: string) -> void:
+		mutable var context: hippo::Context = self.context
+		context.check(name, condition, detail)
+		self.context = context
+	end
+	// A fresh empty directory under the work root.
+	public function temp_dir(mutable var self: Self, label: string) -> string:
+		self.counter += 1
+		var dir: string = path::join(self.work, "{label}-{self.counter}")
+		var made: Result<int, string> = fs::mkdir_all(dir)
+		if made.is_err():
+			print("harness: cannot create {dir}")
+			exit(2)
+		end
+		return dir
+	end
+	// Writes a file, creating parents; a failure is a harness
+	// error, not a check failure.
+	public function write(self: Self, file: string, content: string) -> void:
+		var parent: string = path::dirname(file)
+		var made: Result<int, string> = fs::mkdir_all(parent)
+		var written: Result<int, string> = fs::write(file, content)
+		if made.is_err() or written.is_err():
+			print("harness: cannot write {file}")
+			exit(2)
+		end
+	end
+	public function read(self: Self, file: string) -> string:
+		return fs::read(file).unwrap_or("")
+	end
+	// Runs the binary with a 30 second hang bound: every
+	// subprocess here normally finishes in well under a
+	// second, so 30 seconds is an order of magnitude of
+	// headroom, not a budget a healthy run approaches. A
+	// timeout kills the child and the Output reports it, so
+	// no hang is masked. A spawn failure becomes a status
+	// -999 Output carrying the message on stderr.
+	public function run(self: Self, arguments: string[]) -> process::Output:
+		return self.run_full(arguments, [], "", false, "", 30000)
+	end
+	// The long bound for real native builds, which compile
+	// the generated runtime.
+	public function run_long(self: Self, arguments: string[], cwd: string) -> process::Output:
+		return self.run_full(arguments, [], "", false, cwd, 600000)
+	end
+	public function run_full(self: Self, arguments: string[], env_pairs: string[], stdin_text: string,
+		stdin_piped: bool, cwd: string, timeout_ms: int) -> process::Output:
+		return self.run_env(arguments, env_pairs, [], stdin_text, stdin_piped, cwd, timeout_ms)
+	end
+	// run_full with explicit environment removals, for checks
+	// that a missing variable fails open rather than leaking
+	// in from the launcher environment.
+	public function run_env(self: Self, arguments: string[], env_pairs: string[],
+		env_removals: string[], stdin_text: string, stdin_piped: bool, cwd: string,
+		timeout_ms: int) -> process::Output:
+		mutable var cmd: process::Command = process::command(self.binary)
+		cmd.args(arguments)
+		for pair: string in env_pairs:
+			var at: int = pair_index(pair)
+			cmd.env(pair[0..at], pair[at + 1..len(pair)])
+		end
+		for name: string in env_removals:
+			cmd.env_remove(name)
+		end
+		if stdin_piped:
+			cmd.stdin_data(stdin_text)
+		end
+		if cwd != "":
+			cmd.current_dir(cwd)
+		end
+		cmd.timeout_ms(timeout_ms)
+		match cmd.output():
+			Ok(out):
+				if out.timed_out:
+					return process::Output { status: 124, signal: out.signal, stdout: out.stdout,
+						stderr: out.stderr + "timed out after {timeout_ms} ms\n", timed_out: true }
+				end
+				return out
+			end
+			Err(message):
+				return process::Output { status: -999, signal: 0, stdout: "", stderr: message,
+					timed_out: false }
+			end
+		end
+	end
+	// Runs an arbitrary program (a built artifact) with the
+	// short bound.
+	public function run_program(self: Self, program: string, arguments: string[]) -> process::Output:
+		mutable var cmd: process::Command = process::command(program)
+		cmd.args(arguments)
+		cmd.timeout_ms(30000)
+		match cmd.output():
+			Ok(out):
+				return out
+			end
+			Err(message):
+				return process::Output { status: -999, signal: 0, stdout: "", stderr: message,
+					timed_out: false }
+			end
+		end
+	end
+	// Runs an arbitrary program in a working directory
+	// (git fixture setup) with the short bound.
+	public function run_program_in(self: Self, program: string, arguments: string[],
+		cwd: string) -> process::Output:
+		mutable var cmd: process::Command = process::command(program)
+		cmd.args(arguments)
+		cmd.current_dir(cwd)
+		cmd.timeout_ms(30000)
+		match cmd.output():
+			Ok(out):
+				return out
+			end
+			Err(message):
+				return process::Output { status: -999, signal: 0, stdout: "", stderr: message,
+					timed_out: false }
+			end
+		end
+	end
+	// Writes source to a fresh file and runs the binary on it
+	// with the given command ("run" or "check").
+	public function program(mutable var self: Self, source: string,
+		command: string) -> process::Output:
+		var dir: string = self.temp_dir("program")
+		var file: string = path::join(dir, "main.frey")
+		self.write(file, source)
+		return self.run([command, file])
+	end
+	// Writes a multi-file program (parallel name/source
+	// arrays) and runs the binary on its entry file.
+	public function module_program(mutable var self: Self, names: string[], sources: string[],
+		entry: string, command: string) -> process::Output:
+		var dir: string = self.temp_dir("modules")
+		mutable var declarations: string = ""
+		mutable var srcs: string = ""
+		mutable var i: int = 0
+		while i < len(names):
+			self.write(path::join(dir, names[i]), sources[i])
+			var stem: string = names[i][0..len(names[i]) - 5]
+			declarations = declarations +
+				"\tb.crate(\"{stem}\", root: \"{names[i]}\")\n"
+			if names[i] != entry:
+				if srcs != "":
+					srcs = srcs + ", "
+				end
+				srcs = srcs + "\"{names[i]}\""
+			end
+			i += 1
+		end
+		self.write(path::join(dir, "build.frey"),
+			"import std::build from std as build\n\npublic function targets(b: build::Builder) -> build::Graph:\n{declarations}\tvar app: build::Target = b.freya_binary(\"app\", entry: \"{entry}\", srcs: [{srcs}])\n\treturn b.graph([app])\nend\n")
+		return self.run([command, path::join(dir, entry)])
+	end
+	// JIT (default, hot functions compile) and --no-jit must
+	// agree on stdout, stderr, and exit code.
+	public function differential(mutable var self: Self, name: string, source: string) -> void:
+		var dir: string = self.temp_dir("differential")
+		var file: string = path::join(dir, "main.frey")
+		self.write(file, source)
+		var jit: process::Output = self.run(["run", file])
+		var vm: process::Output = self.run(["run", "--no-jit", file])
+		self.check("differential {name}", jit.status == vm.status and jit.stdout == vm.stdout and
+			jit.stderr == vm.stderr,
+			"jit=({jit.status},{jit.stdout},{jit.stderr}) vm=({vm.status},{vm.stdout},{vm.stderr})")
+	end
+
+	// Whether a path exists / is a directory.
+	public function exists(self: Self, file: string) -> bool:
+		return fs::exists(file)
+	end
+	public function is_dir(self: Self, file: string) -> bool:
+		return fs::is_dir(file)
+	end
+	// Removes a file or tree; a missing path is fine. A real
+	// failure is a harness error, because later checks would
+	// silently test stale state.
+	public function remove_all(self: Self, file: string) -> void:
+		var removed: Result<int, string> = fs::remove_all(file)
+		if removed.is_err():
+			print("harness: cannot remove {file}")
+			exit(2)
+		end
+	end
+	// Sorted entry names of a directory; empty when missing.
+	public function list_dir(self: Self, dir: string) -> string[]:
+		mutable var names: string[] = fs::read_dir(dir).unwrap_or([])
+		names.sort()
+		return names
+	end
+	// Copies a directory tree of text files (the shipped
+	// example project), creating parents.
+	public function copy_tree(self: Self, from_dir: string, to_dir: string) -> void:
+		var made: Result<int, string> = fs::mkdir_all(to_dir)
+		if made.is_err():
+			print("harness: cannot create {to_dir}")
+			exit(2)
+		end
+		for name: string in self.list_dir(from_dir):
+			var source: string = path::join(from_dir, name)
+			var target: string = path::join(to_dir, name)
+			if fs::is_dir(source):
+				self.copy_tree(source, target)
+			else:
+				var bytes: int[] = fs::read_bytes(source).unwrap_or([])
+				var written: Result<int, string> = fs::write_bytes(target, bytes)
+				if written.is_err():
+					print("harness: cannot copy {source}")
+					exit(2)
+				end
+			end
+		end
+	end
+	// The shipped binary name decides the platform artifact
+	// spelling: freya.exe on Windows, freya elsewhere.
+	public function is_windows(self: Self) -> bool:
+		return self.binary.ends_with(".exe") or env("OS").unwrap_or("") == "Windows_NT"
+	end
+	public function artifact(self: Self, dir: string, name: string) -> string:
+		return path::join(dir, self.is_windows() ? "{name}.exe" : name)
+	end
+	public function library(self: Self, dir: string, name: string) -> string:
+		return path::join(dir, self.is_windows() ? "{name}.lib" : "lib{name}.a")
+	end
+	// Runs two binary invocations concurrently (shared-cache
+	// writers) and collects both, each with the long bound.
+	public function run_pair(self: Self, first_args: string[], first_cwd: string,
+		second_args: string[], second_cwd: string) -> (process::Output, process::Output):
+		mutable var first_cmd: process::Command = process::command(self.binary)
+		first_cmd.args(first_args)
+		first_cmd.current_dir(first_cwd)
+		mutable var second_cmd: process::Command = process::command(self.binary)
+		second_cmd.args(second_args)
+		second_cmd.current_dir(second_cwd)
+		match first_cmd.spawn():
+			Ok(first_child):
+				match second_cmd.spawn():
+					Ok(second_child):
+						var first_out: process::Output = collect(first_child)
+						var second_out: process::Output = collect(second_child)
+						return (first_out, second_out)
+					end
+					Err(message):
+						var first_out: process::Output = collect(first_child)
+						return (first_out, spawn_failure(message))
+					end
+				end
+			end
+			Err(message):
+				return (spawn_failure(message), self.run_long(second_args, second_cwd))
+			end
+		end
+	end
+	// Reports the shard through the Hippo runner and
+	// returns its exit code. The expected total is pinned:
+	// a check that moves between shards changes both pins
+	// on purpose, never silently.
+	public function finish(self: Self, shard: string, expected: int) -> int:
+		var outcome: hippo::Outcome = self.context.outcome()
+		if outcome.checks != expected:
+			print("e2e {shard}: check count {outcome.checks} does not match the pinned total {expected}")
+			return 1
+		end
+		return hippo::run_suites([hippo::suite("e2e", [
+			hippo::test_case(shard,
+				anonymous function [capture outcome] () -> hippo::Outcome => outcome),
+		])], [])
+	end
+end
+
+private function pair_index(pair: string) -> int:
+	mutable var i: int = 0
+	while i < len(pair):
+		if pair.byte_at(i) == 61:
+			return i
+		end
+		i += 1
+	end
+	return len(pair)
+end
+
+// Builds the harness from the launcher environment.
+public function harness_new() -> Harness:
+	var binary: string = env("FREYA_E2E_BINARY").unwrap_or("")
+	var examples: string = env("FREYA_E2E_EXAMPLES").unwrap_or("")
+	var work: string = env("FREYA_E2E_WORK").unwrap_or("")
+	if binary == "" or examples == "" or work == "":
+		print("harness: FREYA_E2E_BINARY, FREYA_E2E_EXAMPLES, and FREYA_E2E_WORK must be set by the launcher")
+		exit(2)
+	end
+	return new Harness(binary, examples, work)
+end
+
+// Wall-clock seconds, for regeneration stamp checks.
+public function now_seconds() -> float:
+	return time::now()
+end
+
+public function sleep_ms(milliseconds: int) -> void:
+	time::sleep_ms(milliseconds)
+end
+
+// Quotes a string as a Freya string literal, for paths
+// interpolated into generated source: backslashes on Windows
+// would otherwise read as escape sequences.
+public function string_literal(value: string) -> string:
+	mutable var out: string = "\""
+	mutable var i: int = 0
+	while i < len(value):
+		var byte: int = value.byte_at(i)
+		if byte == 34:
+			out = out + "\\\""
+		else:
+			if byte == 92:
+				out = out + "\\\\"
+			else:
+				if byte == 10:
+					out = out + "\\n"
+				else:
+					if byte == 9:
+						out = out + "\\t"
+					else:
+						if byte == 13:
+							out = out + "\\r"
+						else:
+							out = out + value[i..i + 1]
+						end
+					end
+				end
+			end
+		end
+		i += 1
+	end
+	return out + "\""
+end
+
+private function spawn_failure(message: string) -> process::Output:
+	return process::Output { status: -999, signal: 0, stdout: "", stderr: message,
+		timed_out: false }
+end
+
+private function collect(child: process::Child) -> process::Output:
+	match child.wait_timeout(600000):
+		Ok(out):
+			if out.timed_out:
+				return process::Output { status: 124, signal: out.signal, stdout: out.stdout,
+					stderr: out.stderr + "timed out after 600000 ms\n", timed_out: true }
+			end
+			return out
+		end
+		Err(message):
+			return spawn_failure(message)
+		end
+	end
+end
+
+// Build-shard helpers shared by the build_system and
+// build_cache shards: run a built artifact, and write the
+// smallest native app project with extra build.frey lines.
+public function artifact_output(h: Harness, project: string, name: string) -> string:
+	var artifact: string = h.artifact(path::join(project, "build"), name)
+	if not h.exists(artifact):
+		return ""
+	end
+	var ran: process::Output = h.run_program(artifact, [])
+	return ran.status == 0 ? ran.stdout : ""
+end
+
+public function app_build_file(extra: string) -> string:
+	return "import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.set_backend(build::Backend::Native)\n{extra}\tvar app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\")\n\treturn b.graph([app])\nend\n"
+end
+
+public function write_app(h: Harness, project: string, value: int, extra: string) -> void:
+	h.write(path::join(project, "src/main.frey"),
+		"private function main() -> void:\n\tprint({value})\nend\n")
+	h.write(path::join(project, "build.frey"), app_build_file(extra))
+end

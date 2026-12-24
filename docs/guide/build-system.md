@@ -577,5 +577,5 @@ absent from the surface above.
 
 ---
 
-Previous: [Hippo, the web framework](hippo.md) |
+Previous: [Hippo, the testing framework](hippo.md) |
 Next: [Installing Freya](install.md)

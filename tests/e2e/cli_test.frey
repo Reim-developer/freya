@@ -1,0 +1,255 @@
+// CLI contract, native-test runner, stdlib argv/env/stdin,
+// and byte-exact IO through the real binary.
+import e2e from e2e as harness
+import std::fs from std as fs
+import std::path from std as path
+import std::process from std as process
+
+private function main() -> int:
+	mutable var h: harness::Harness = harness::harness_new()
+	h = stdlib_io(h)
+	h = native_testing(h)
+	h = cli_contract(h)
+	return h.finish("cli", 27)
+end
+
+private function stdlib_io(mutable var h: harness::Harness) -> harness::Harness:
+	// Stdlib through the real binary: argv, env, stdin, file
+	// round-trip, file error as Result, and exit code.
+	var dir: string = h.temp_dir("stdlib")
+	var data_path: string = path::join(dir, "data.txt")
+	var source: string =
+		"import std::fs from std as fs\nimport std::io from std as io\nprivate function main() -> void:\n\tprint(len(args()))\n\tprint(args()[0])\n\tmatch env(\"FREYA_E2E_ENV\"):\n\t\tSome(value):\n\t\t\tprint(value)\n\t\tend\n\t\tNone:\n\t\t\tprint(\"missing\")\n\t\tend\n\tend\n\tmatch io::read_line():\n\t\tSome(line):\n\t\t\tprint(line)\n\t\tend\n\t\tNone:\n\t\t\tprint(\"eof\")\n\t\tend\n\tend\n\tmatch fs::write(" +
+		harness::string_literal(data_path) +
+		", \"payload\\n\"):\n\t\tOk(n):\n\t\t\tprint(n)\n\t\tend\n\t\tErr(message):\n\t\t\tprint(message)\n\t\tend\n\tend\n\tmatch fs::read(" +
+		harness::string_literal(data_path) +
+		"):\n\t\tOk(content):\n\t\t\tprint(content)\n\t\tend\n\t\tErr(message):\n\t\t\tprint(message)\n\t\tend\n\tend\n\tmatch fs::read(\"/nonexistent/freya-e2e\"):\n\t\tOk(content):\n\t\t\tprint(content)\n\t\tend\n\t\tErr(message):\n\t\t\tprint(message)\n\t\tend\n\tend\nend\n"
+	var file: string = path::join(dir, "main.frey")
+	h.write(file, source)
+	var ran: process::Output =
+		h.run_full(["run", file, "alpha", "beta"], ["FREYA_E2E_ENV=present"], "stdin line\n", true,
+		"", 30000)
+	h.check("stdlib argv env stdin file", ran.status == 0 and ran.stdout
+		.starts_with("2\nalpha\npresent\nstdin line\n8\npayload\n\n/nonexistent/freya-e2e: "),
+		"rc={ran.status} out={ran.stdout} err={ran.stderr}")
+	var exited: process::Output =
+		h.program("private function main() -> void:\n\tprint(\"before\")\n\texit(5)\nend\n", "run")
+	h.check("std exit code", exited.status == 5 and exited.stdout == "before\n" and exited.stderr ==
+		"", "rc={exited.status} out={exited.stdout} err={exited.stderr}")
+	// Newline translation is explicit. The plain file pair
+	// moves exact bytes; the text pair normalizes to LF on
+	// read and writes CRLF on every platform, simulating
+	// Windows text semantics on Linux too. The on-disk bytes
+	// are compared through read_bytes, byte for byte.
+	var exact_path: string = path::join(dir, "exact.bin")
+	var text_path: string = path::join(dir, "text.txt")
+	var content: string = "a\\r\\nb\\nc\\rd"
+	var newline_source: string =
+		"import std::fs from std as fs\nprivate function main() -> void:\n\tprint(fs::write(" +
+		harness::string_literal(exact_path) + ", \"{content}\").unwrap_or(-1))\n\tprint(fs::read(" +
+		harness::string_literal(exact_path) +
+		").unwrap_or(\"?\") == \"{content}\")\n\tprint(fs::read_text(" +
+		harness::string_literal(exact_path) +
+		").unwrap_or(\"?\") == \"a\\nb\\nc\\nd\")\n\tprint(fs::write_text(" +
+		harness::string_literal(text_path) + ", \"{content}\").unwrap_or(-1))\n\tprint(fs::read(" +
+		harness::string_literal(text_path) +
+		").unwrap_or(\"?\") == \"a\\r\\nb\\r\\nc\\rd\")\n\tprint(fs::read_text(" +
+		harness::string_literal(text_path) + ").unwrap_or(\"?\") == \"a\\nb\\nc\\nd\")\nend\n"
+	h.write(file, newline_source)
+	var newline_run: process::Output = h.run(["run", file])
+	var exact_bytes: int[] = fs::read_bytes(exact_path).unwrap_or([])
+	var text_bytes: int[] = fs::read_bytes(text_path).unwrap_or([])
+	h.check("file newline modes", newline_run.status == 0 and newline_run.stdout ==
+		"8\ntrue\ntrue\n9\ntrue\ntrue\n" and
+		bytes_equal(exact_bytes, [97, 13, 10, 98, 10, 99, 13, 100]) and
+		bytes_equal(text_bytes, [97, 13, 10, 98, 13, 10, 99, 13, 100]),
+		"rc={newline_run.status} out={newline_run.stdout} err={newline_run.stderr}")
+	// print writes string bytes exactly and terminates with
+	// one LF, even when the string itself contains CRLF.
+	var printed: process::Output =
+		h.program("private function main() -> void:\n\tprint(\"a\\r\\nb\")\nend\n", "run")
+	h.check("print exact bytes, LF terminator", printed.status == 0 and printed.stdout ==
+		"a\r\nb\n", "rc={printed.status} out={printed.stdout} err={printed.stderr}")
+	// io::read_line accepts LF, CRLF, and CR terminators, a
+	// final line without one, and reports end of input as
+	// None.
+	var reader: string = path::join(dir, "reader.frey")
+	h.write(reader,
+		"import std::io from std as io\nprivate function main() -> void:\n\tprint(io::read_line().unwrap_or(\"<eof>\"))\n\tprint(io::read_line().unwrap_or(\"<eof>\"))\n\tprint(io::read_line().unwrap_or(\"<eof>\"))\n\tprint(io::read_line().unwrap_or(\"<eof>\"))\n\tprint(io::read_line().unwrap_or(\"<eof>\"))\nend\n")
+	var terminators: process::Output =
+		h.run_full(["run", reader], [], "one\r\ntwo\rthree\nfour", true, "", 30000)
+	h.check("read_line terminators", terminators.status == 0 and terminators.stdout ==
+		"one\ntwo\nthree\nfour\n<eof>\n",
+		"rc={terminators.status} out={terminators.stdout} err={terminators.stderr}")
+	var empty_lines: process::Output = h.run_full(["run", reader], [], "\r\n\r", true, "", 30000)
+	h.check("read_line empty lines", empty_lines.status == 0 and empty_lines.stdout ==
+		"\n\n<eof>\n<eof>\n<eof>\n",
+		"rc={empty_lines.status} out={empty_lines.stdout} err={empty_lines.stderr}")
+	// main returning int sets the exit status.
+	var main_int: process::Output = h.program("private function main() -> int:\n\treturn 7\nend\n", "run")
+	h.check("main int exit", main_int.status == 7, "rc={main_int.status}")
+	// The per-module Freya test suite run from a foreign
+	// working directory: std imports resolve through the
+	// executable, not the cwd.
+	var foreign: string = h.temp_dir("foreign")
+	var suite: string = path::join(path::dirname(h.examples), "tests/freya")
+	// Explicit files, not directory discovery: under Bazel
+	// the runfiles entries are symlinks discovery does not
+	// follow, and the point here is std resolution from a
+	// foreign cwd, not discovery (covered below).
+	var std_tests: process::Output = h.run_full(
+		["test", path::join(suite, "std_test.frey"),
+		path::join(suite, "env_process_test.frey"),
+		path::join(suite, "fs_test.frey")],
+		["FREYA_TEST_BINARY={h.binary}"], "", false, foreign, 120000)
+	h.check("std tests from foreign cwd", std_tests.status == 0 and std_tests.stdout
+		.ends_with("111 passed, 0 failed, 0 skipped\n") and not std_tests.stdout.contains("FAILED"),
+		"rc={std_tests.status} out={std_tests.stdout} err={std_tests.stderr}")
+	// A string is not an import path, and the diagnostic
+	// offers no migration spelling.
+	var escape: process::Output =
+		h
+		.program("import \"std/../examples/hello.frey\" as escape\nprivate function main() -> void:\n\tprint(1)\nend\n",
+		"run")
+	h.check("string import rejected plainly", escape.status == 1 and escape.stderr
+		.contains("a string is not an import path") and not escape.stderr
+		.contains("write 'import"), "rc={escape.status} err={escape.stderr}")
+	var missing: process::Output =
+		h
+		.program("import std::no_such_module from std as missing\nprivate function main() -> void:\n\tprint(1)\nend\n",
+		"run")
+	h.check("std import missing diagnosed", missing.status == 1 and missing.stderr
+		.contains("cannot find standard library module"),
+		"rc={missing.status} err={missing.stderr}")
+	return h
+end
+
+private function bytes_equal(left: int[], right: int[]) -> bool:
+	if len(left) != len(right):
+		return false
+	end
+	mutable var i: int = 0
+	while i < len(left):
+		if left[i] != right[i]:
+			return false
+		end
+		i += 1
+	end
+	return true
+end
+
+// Native testing: discovery, isolation, capture, filter,
+// list, skip, setup/teardown, exit codes, and entry-file-only
+// tests.
+private function native_testing(mutable var h: harness::Harness) -> harness::Harness:
+	var root: string = h.temp_dir("native-testing")
+	h.write(path::join(root, "math_test.frey"),
+		"private function double(n: int) -> int:\n\treturn n * 2\nend\nsetup:\n\tprint(\"setup\")\nend\ntest \"doubles\":\n\tprint(\"hidden on pass\")\n\tassert_eq(double(21), 42)\nend\ntest \"fails\":\n\tprint(\"shown on failure\")\n\tassert_eq(double(2), 5, \"math\")\nend\ntest \"later\" skip:\n\tassert_eq(1, 2)\nend\n")
+	h.write(path::join(root, "sub/other_test.frey"), "test \"other\":\n\tassert_true(true)\nend\n")
+	h.write(path::join(root, "plain.frey"), "test \"not discovered\":\n\tassert_eq(1, 2)\nend\n")
+	var discovered: process::Output = h.run(["test", root])
+	h.check("freya test discovery and isolation", discovered.status == 1 and discovered.stdout
+		.contains("::doubles ... ok") and discovered.stdout.contains("::fails ... FAILED") and
+		discovered.stdout.contains("::later ... skipped") and discovered.stdout
+		.contains("::other ... ok") and not discovered.stdout.contains("not discovered") and
+		not discovered.stdout.contains("hidden on pass") and discovered.stdout
+		.contains("shown on failure") and discovered.stdout
+		.contains("assert_eq failed: expected 5, got 4: math") and discovered.stdout
+		.contains("2 passed, 1 failed, 1 skipped"),
+		"rc={discovered.status} out={discovered.stdout} err={discovered.stderr}")
+	var listed: process::Output = h.run(["test", "--list", root])
+	h.check("freya test list", listed.status == 0 and listed.stdout.contains("::doubles\n") and
+		listed.stdout.contains("::later (skipped)"), "rc={listed.status} out={listed.stdout}")
+	var filtered: process::Output = h.run(["test", "--filter", "doubles", root])
+	h.check("freya test filter", filtered.status == 0 and filtered.stdout
+		.contains("1 passed, 0 failed, 0 skipped, 3 filtered out"),
+		"rc={filtered.status} out={filtered.stdout}")
+	var nomatch: process::Output = h.run(["test", "--filter=nomatch", root])
+	h.check("freya test filter matching nothing", nomatch.status == 1 and nomatch.stderr
+		.contains("no tests matched the filter"), "rc={nomatch.status} err={nomatch.stderr}")
+	var nocapture: process::Output = h.run(["test", "--nocapture", "--filter", "doubles", root])
+	h.check("freya test nocapture", nocapture.status == 0 and nocapture.stdout
+		.contains("setup\nhidden on pass\n"), "rc={nocapture.status} out={nocapture.stdout}")
+	var no_jit: process::Output = h.run(["test", "--no-jit", "--filter", "other", root])
+	h.check("freya test no-jit", no_jit.status == 0, "rc={no_jit.status} out={no_jit.stdout}")
+	// An explicit file is tested whatever its name; a compile
+	// error in one file does not stop the next file.
+	h.write(path::join(root, "broken_test.frey"),
+		"test \"broken\":\n\tvar x: int = \"nope\"\nend\n")
+	var explicit: process::Output =
+		h.run(["test", path::join(root, "plain.frey"), path::join(root, "broken_test.frey"),
+		path::join(root, "sub/other_test.frey")])
+	h.check("freya test explicit files and file errors", explicit.status == 1 and explicit.stdout
+		.contains("::not discovered ... FAILED") and explicit.stdout
+		.contains("expected int, found string") and explicit.stdout.contains("::other ... ok") and
+		explicit.stdout.contains("1 file error(s)"), "rc={explicit.status} out={explicit.stdout}")
+	var empty: string = h.temp_dir("empty-discovery")
+	var empty_run: process::Output = h.run(["test", empty])
+	h.check("freya test empty discovery", empty_run.status == 1 and empty_run.stderr
+		.contains("no tests found"), "rc={empty_run.status} err={empty_run.stderr}")
+	var missing_path: process::Output = h.run(["test", "/nonexistent/freya-test"])
+	h.check("freya test missing path", missing_path.status == 2, "rc={missing_path.status}")
+	var unknown: process::Output = h.run(["test", "--bogus"])
+	h.check("freya test unknown option", unknown.status == 2, "rc={unknown.status}")
+	var no_value: process::Output = h.run(["test", "--filter"])
+	h.check("freya test filter without value", no_value.status == 2, "rc={no_value.status}")
+	// Imported modules' tests are not run, main is not run,
+	// and a broken test does not affect freya run.
+	var entry_only: process::Output =
+		h.module_program(["lib.frey", "main_test.frey"],
+		["public function answer() -> int:\n\treturn 42\nend\ntest \"lib test\":\n\tassert_eq(1, 2)\nend\n",
+		"import lib from lib\nprivate function main() -> void:\n\tprint(\"main\")\nend\ntest \"uses lib\":\n\tassert_eq(lib::answer(), 42)\nend\n"],
+		"main_test.frey", "test")
+	h.check("freya test entry file only", entry_only.status == 0 and entry_only.stdout
+		.contains("::uses lib ... ok") and not entry_only.stdout.contains("lib test") and
+		not entry_only.stdout.contains("main\n"),
+		"rc={entry_only.status} out={entry_only.stdout} err={entry_only.stderr}")
+	var broken: process::Output =
+		h
+		.program("private function main() -> void:\n\tprint(\"main\")\nend\ntest \"broken\":\n\tvar x: int = \"nope\"\nend\n",
+		"run")
+	h.check("broken test does not affect run", broken.status == 0 and broken.stdout == "main\n",
+		"rc={broken.status} out={broken.stdout} err={broken.stderr}")
+	return h
+end
+
+private function cli_contract(mutable var h: harness::Harness) -> harness::Harness:
+	var version: process::Output = h.run(["--version"])
+	// The expected version comes from MODULE.bazel through
+	// the py_test environment (see FREYA_VERSION in
+	// BUILD.bazel), so this pin cannot drift from the shipped
+	// version. Run outside Bazel it falls back to checking
+	// the output shape only.
+	var expected: string = env("FREYA_VERSION").unwrap_or("")
+	mutable var version_ok: bool = false
+	if expected != "":
+		version_ok = version.stdout == "freya {expected}\n"
+	else:
+		version_ok = version_shape(version.stdout)
+	end
+	h.check("version", version.status == 0 and version_ok, version.stdout)
+	var missing: process::Output = h.run(["run", "/nonexistent/nope.frey"])
+	h.check("missing file", missing.status == 2 and missing.stderr.contains("cannot read"),
+		"rc={missing.status}")
+	var unknown: process::Output = h.run(["bogus", "x.frey"])
+	h.check("unknown command", unknown.status == 2, "rc={unknown.status}")
+	var no_args: process::Output = h.run([])
+	h.check("no arguments", no_args.status == 2, "rc={no_args.status}")
+	return h
+end
+
+private function version_shape(text: string) -> bool:
+	if not text.starts_with("freya ") or not text.ends_with("\n"):
+		return false
+	end
+	var parts: string[] = text[6..len(text) - 1].split(".")
+	if len(parts) != 3:
+		return false
+	end
+	for part: string in parts:
+		if part == "" or part.parse_int().is_err():
+			return false
+		end
+	end
+	return true
+end
