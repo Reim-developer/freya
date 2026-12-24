@@ -21,7 +21,20 @@ one-line change in the same commit that earns the coverage;
 lowering it needs the same justification as removing a test.
 A tracefile with no records for the implementation is a
 failure, never a pass: an empty report once shipped green
-because the instrumentation filter matched no target.
+because the instrumentation filter matched no target. A
+zero-byte tracefile fails by name for the same reason.
+
+Negative hit counts are a gcov artifact, not coverage:
+non-atomic counters lose increments under the multithreaded
+tests and gcov derives some line counts by subtraction, so
+a count can go below zero (the coverage config now builds
+with -fprofile-update=atomic to stop that at the source).
+The gate clamps a negative count to uncovered -- never to
+covered, which would inflate the percentage on inference --
+and reports every occurrence, so a toolchain regression is
+visible in the output instead of silently absorbed. lcov
+2.x rejects such a tracefile outright, which is why this
+script, not lcov --summary, is the summarizer of record.
 """
 
 import sys
@@ -75,12 +88,34 @@ def included(path: str) -> bool:
     )
 
 
+def canonical(path: str) -> str:
+    """One spelling per file, so the same source recorded
+    as src/x.c, ./src/x.c, and /abs/path/src/x.c merges
+    into one denominator entry instead of counting the
+    file two or three times."""
+    normalized = path.replace("\\", "/")
+    for prefix in INCLUDE_PREFIXES:
+        if normalized.startswith(prefix):
+            return normalized
+        marker = f"/{prefix}"
+        if marker in normalized:
+            return prefix + normalized.split(marker, 1)[1]
+    return normalized
+
+
 def parse(tracefile: Path):
-    """Return {path: [covered_lines, total_lines]}."""
+    """Return ({path: (covered, total)}, negative_records).
+
+    A negative record is (path, line, hits) with hits < 0;
+    the line stays in the denominator and out of the
+    numerator (clamped to uncovered, never covered).
+    """
     files = {}
+    negatives = []
     current = None
     covered = set()
     total = set()
+    record_negatives = []
     for line in tracefile.read_text(
         encoding="utf-8", errors="replace"
     ).splitlines():
@@ -88,6 +123,7 @@ def parse(tracefile: Path):
             current = line[3:].strip()
             covered = set()
             total = set()
+            record_negatives = []
         elif line.startswith("DA:") and current is not None:
             fields = line[3:].split(",")
             if len(fields) >= 2:
@@ -99,17 +135,27 @@ def parse(tracefile: Path):
                 total.add(number)
                 if hits > 0:
                     covered.add(number)
+                elif hits < 0:
+                    record_negatives.append((number, hits))
         elif line == "end_of_record" and current is not None:
             if included(current):
-                entry = files.setdefault(current, [set(), set()])
+                path = canonical(current)
+                entry = files.setdefault(path, [set(), set()])
                 entry[0] |= covered
                 entry[1] |= total
+                negatives.extend(
+                    (path, number, hits)
+                    for number, hits in record_negatives
+                )
             current = None
-    return {
-        path: (len(hit), len(all_lines))
-        for path, (hit, all_lines) in files.items()
-        if all_lines
-    }
+    return (
+        {
+            path: (len(hit), len(all_lines))
+            for path, (hit, all_lines) in files.items()
+            if all_lines
+        },
+        negatives,
+    )
 
 
 def main(argv):
@@ -120,7 +166,14 @@ def main(argv):
     if not tracefile.exists():
         print(f"coverage gate: no tracefile at {tracefile}")
         return 1
-    files = parse(tracefile)
+    if tracefile.stat().st_size == 0:
+        print(
+            f"coverage gate: tracefile at {tracefile} is "
+            "zero bytes; the coverage run produced no data, "
+            "which is a failure, not 100% coverage"
+        )
+        return 1
+    files, negatives = parse(tracefile)
     if not files:
         print(
             "coverage gate: no implementation records in "
@@ -156,6 +209,16 @@ def main(argv):
         f"{'TOTAL (src + include)':32s} "
         f"{covered_total:6d}/{lines_total:<6d} {percent:6.2f}%"
     )
+    if negatives:
+        examples = ", ".join(
+            f"{path}:{number} ({hits})"
+            for path, number, hits in sorted(set(negatives))[:5]
+        )
+        print(
+            f"coverage gate: {len(negatives)} negative hit "
+            "count(s) clamped to uncovered (gcov counter "
+            f"artifact, never counted as covered): {examples}"
+        )
     worst = sorted(
         files.items(),
         key=lambda item: item[1][0] / item[1][1],
