@@ -1708,10 +1708,10 @@ py_test(
 # one file merge, and the ratchet floor binds.
 py_test(
     name = "coverage_gate",
-    srcs = ["tests/coverage_gate.py"],
+    srcs = ["tests/coverage_gate_test.py"],
     args = ["."],
     data = ["tools/coverage_gate.py"],
-    main = "tests/coverage_gate.py",
+    main = "tests/coverage_gate_test.py",
 )
 
 # Static checks for the mascot icon assets and every
