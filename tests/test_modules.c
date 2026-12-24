@@ -790,12 +790,12 @@ static void write_crate_project(void) {
                "public function targets(b: build::Builder) -> "
                "build::Graph:\n"
                "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
-               "\tb.public_module(\"core::net\", file: "
-               "\"lib/core/net.frey\")\n"
-               "\tb.public_module(\"core::net::http\", file: "
-               "\"lib/core/net/http.frey\")\n"
-               "\tb.module(\"core::helper\", file: "
-               "\"lib/core/helper.frey\")\n"
+               "\tb.public_module(\"core::net\", files: ["
+               "\"lib/core/net.frey\"])\n"
+               "\tb.public_module(\"core::net::http\", files: ["
+               "\"lib/core/net/http.frey\"])\n"
+               "\tb.module(\"core::helper\", files: ["
+               "\"lib/core/helper.frey\"])\n"
                "\tvar app: build::Target = b.freya_binary("
                "\"app\", entry: \"src/deep/main.frey\")\n"
                "\treturn b.graph([app])\n"
@@ -1030,8 +1030,8 @@ static void test_build_tree_validation(void) {
     /* Every parent in the tree is declared explicitly. */
     write_build_tree(
         "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
-        "\tb.public_module(\"core::net::http\", file: "
-        "\"lib/core/net/http.frey\")\n");
+        "\tb.public_module(\"core::net::http\", files: ["
+        "\"lib/core/net/http.frey\"])\n");
     result = run_entry("src/deep/main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
@@ -1075,12 +1075,12 @@ static void test_nested_build_tree_and_crate_cycle(void) {
     }
     write_build_tree(
         "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
-        "\tb.public_module(\"core::net\", file: "
-        "\"lib/core/net.frey\")\n"
-        "\tb.public_module(\"core::net::http\", file: "
-        "\"lib/core/net/http.frey\")\n"
-        "\tb.module(\"core::helper\", file: "
-        "\"lib/core/helper.frey\")\n");
+        "\tb.public_module(\"core::net\", files: ["
+        "\"lib/core/net.frey\"])\n"
+        "\tb.public_module(\"core::net::http\", files: ["
+        "\"lib/core/net/http.frey\"])\n"
+        "\tb.module(\"core::helper\", files: ["
+        "\"lib/core/helper.frey\"])\n");
     write_file("deps.frey",
                "import std::deps from std as deps\n"
                "public function manifest(d: deps::Deps) -> "
@@ -1103,8 +1103,8 @@ static void test_nested_build_tree_and_crate_cycle(void) {
                "public function targets(b: build::Builder) -> "
                "build::Graph:\n"
                "\tb.crate(\"greeter\", root: \"src/greeter.frey\")\n"
-               "\tb.module(\"greeter::helper\", file: "
-               "\"src/helper.frey\")\n"
+               "\tb.module(\"greeter::helper\", files: ["
+               "\"src/helper.frey\"])\n"
                "\tvar lib: build::Target = b.freya_library("
                "\"greeter\", entry: \"src/greeter.frey\")\n"
                "\treturn b.graph([lib])\n"

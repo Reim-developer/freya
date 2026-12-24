@@ -40,6 +40,8 @@ static void stamp_program_files(FreyaProgram *program,
          offsetof(FreyaMacroDecl, file)},
         {offsetof(FreyaProgram, comptime_functions),
          offsetof(FreyaComptimeDecl, file)},
+        {offsetof(FreyaProgram, annotation_decls),
+         offsetof(FreyaAnnotationDecl, file)},
     };
     size_t i;
     size_t t;
@@ -47,6 +49,10 @@ static void stamp_program_files(FreyaProgram *program,
         stamp_vec_files(
             (FreyaVec *)((char *)program + TABLES[t].vec_offset),
             TABLES[t].file_offset, path);
+    }
+    for (i = 0; i < program->imports.count; i++) {
+        ((FreyaImport *)freya_vec_get(&program->imports, i))
+            ->file = path;
     }
     for (i = 0; i < program->traits.count; i++) {
         FreyaTraitDecl *decl =
@@ -83,14 +89,17 @@ static void merge_vec_at(Loader *loader, FreyaVec *into,
 }
 
 
-/* A name defined in both merged files is ambiguous: the
-   typed companion adds the native surface, it never
-   overrides the Freya implementation. */
-static void check_companion_duplicates(Loader *loader,
-                                       const FreyaProgram *primary,
-                                       const char *primary_path,
-                                       const FreyaProgram *companion,
-                                       const char *companion_path) {
+/* A name defined in two files merged into one module is
+   ambiguous: files of one module merge declarations, they
+   never override each other, and a typed companion adds
+   the native surface beside the Freya implementation. The
+   diagnostic names both files, the accumulated declaration
+   through its stamped defining file. */
+static void check_merge_duplicates(Loader *loader,
+                                   const FreyaProgram *accumulated,
+                                   const FreyaProgram *other,
+                                   const char *other_path,
+                                   int is_companion) {
     _Static_assert(offsetof(FreyaFunction, name) == 0, "name first");
     _Static_assert(offsetof(FreyaStructDecl, name) == 0, "name first");
     _Static_assert(offsetof(FreyaEnumDecl, name) == 0, "name first");
@@ -98,70 +107,175 @@ static void check_companion_duplicates(Loader *loader,
     _Static_assert(offsetof(FreyaAliasDecl, name) == 0, "name first");
     _Static_assert(offsetof(FreyaConstDecl, name) == 0, "name first");
     _Static_assert(offsetof(FreyaMacroDecl, name) == 0, "name first");
+    _Static_assert(offsetof(FreyaAnnotationDecl, name) == 0,
+                   "name first");
+    _Static_assert(offsetof(FreyaComptimeDecl, name) == 0,
+                   "name first");
+    /* Every declaration struct carries its span right after
+       the name; the duplicate diagnostic points at the
+       second definition through that common layout. */
+    _Static_assert(offsetof(FreyaFunction, span) ==
+                       sizeof(const char *),
+                   "span second");
+    _Static_assert(offsetof(FreyaStructDecl, span) ==
+                       sizeof(const char *),
+                   "span second");
+    _Static_assert(offsetof(FreyaEnumDecl, span) ==
+                       sizeof(const char *),
+                   "span second");
+    _Static_assert(offsetof(FreyaTraitDecl, span) ==
+                       sizeof(const char *),
+                   "span second");
+    _Static_assert(offsetof(FreyaAliasDecl, span) ==
+                       sizeof(const char *),
+                   "span second");
+    _Static_assert(offsetof(FreyaConstDecl, span) ==
+                       sizeof(const char *),
+                   "span second");
+    _Static_assert(offsetof(FreyaMacroDecl, span) ==
+                       sizeof(const char *),
+                   "span second");
+    _Static_assert(offsetof(FreyaAnnotationDecl, span) ==
+                       sizeof(const char *),
+                   "span second");
+    _Static_assert(offsetof(FreyaComptimeDecl, span) ==
+                       sizeof(const char *),
+                   "span second");
     static const struct {
         size_t offset;
         long builtin_offset;
+        size_t file_offset;
         const char *kind;
     } tables[] = {
-        {offsetof(FreyaProgram, functions), -1, "function"},
+        {offsetof(FreyaProgram, functions), -1,
+         offsetof(FreyaFunction, file), "function"},
         {offsetof(FreyaProgram, structs),
-         (long)offsetof(FreyaStructDecl, is_builtin), "struct"},
+         (long)offsetof(FreyaStructDecl, is_builtin),
+         offsetof(FreyaStructDecl, file), "struct"},
         {offsetof(FreyaProgram, enums),
-         (long)offsetof(FreyaEnumDecl, is_builtin), "enum"},
+         (long)offsetof(FreyaEnumDecl, is_builtin),
+         offsetof(FreyaEnumDecl, file), "enum"},
         {offsetof(FreyaProgram, traits),
-         (long)offsetof(FreyaTraitDecl, is_builtin), "trait"},
-        {offsetof(FreyaProgram, aliases), -1, "type alias"},
-        {offsetof(FreyaProgram, constants), -1, "constant"},
-        {offsetof(FreyaProgram, macros), -1, "macro"},
+         (long)offsetof(FreyaTraitDecl, is_builtin),
+         offsetof(FreyaTraitDecl, file), "trait"},
+        {offsetof(FreyaProgram, aliases), -1,
+         offsetof(FreyaAliasDecl, file), "type alias"},
+        {offsetof(FreyaProgram, constants), -1,
+         offsetof(FreyaConstDecl, file), "constant"},
+        {offsetof(FreyaProgram, macros), -1,
+         offsetof(FreyaMacroDecl, file), "macro"},
+        {offsetof(FreyaProgram, annotation_decls), -1,
+         offsetof(FreyaAnnotationDecl, file), "annotation"},
+        {offsetof(FreyaProgram, comptime_functions), -1,
+         offsetof(FreyaComptimeDecl, file), "comptime function"},
     };
     size_t t;
     for (t = 0; t < sizeof tables / sizeof tables[0]; t++) {
         const FreyaVec *left =
-            (const FreyaVec *)((const char *)primary +
+            (const FreyaVec *)((const char *)accumulated +
                                tables[t].offset);
         const FreyaVec *right =
-            (const FreyaVec *)((const char *)companion +
+            (const FreyaVec *)((const char *)other +
                                tables[t].offset);
         size_t i;
         size_t j;
         for (i = 0; i < left->count; i++) {
-            /* Every declaration struct starts with name, span
-               layout aside; read the name through the common
-               first field. Impls have no name and merge. */
-            const char *name =
-                *(const char *const *)freya_vec_get(left, i);
+            const void *decl = freya_vec_get(left, i);
+            const char *name = *(const char *const *)decl;
+            const char *origin =
+                *(const char *const *)((const char *)decl +
+                                       tables[t].file_offset);
             if (name == NULL ||
                 (tables[t].builtin_offset >= 0 &&
-                 *(const int *)((const char *)freya_vec_get(left, i) +
+                 *(const int *)((const char *)decl +
                                 tables[t].builtin_offset))) {
                 continue;
             }
             for (j = 0; j < right->count; j++) {
-                const char *other =
-                    *(const char *const *)freya_vec_get(right, j);
+                const void *candidate = freya_vec_get(right, j);
+                const char *other_name =
+                    *(const char *const *)candidate;
                 if (tables[t].builtin_offset >= 0 &&
-                    *(const int *)((const char *)freya_vec_get(
-                                       right, j) +
+                    *(const int *)((const char *)candidate +
                                    tables[t].builtin_offset)) {
                     continue;
                 }
-                if (other != NULL && strcmp(name, other) == 0) {
-                    loader->diags->current_file = companion_path;
-                    freya_diag_add(
-                        loader->arena, loader->diags,
-                        freya_span_make(0, 0, 1, 1),
-                            FREYA_DIAG_MODULE_AMBIGUOUS,
-                        "%s '%s' is defined in both '%s' and "
-                        "'%s'; a typed companion adds "
-                        "declarations, it does not override "
-                        "them",
-                        tables[t].kind, name, primary_path,
-                        companion_path);
+                if (other_name != NULL &&
+                    strcmp(name, other_name) == 0) {
+                    FreyaSpan span = *(const FreyaSpan *)(
+                        (const char *)candidate +
+                        sizeof(const char *));
+                    loader->diags->current_file = other_path;
+                    if (is_companion) {
+                        freya_diag_add(
+                            loader->arena, loader->diags,
+                            span,
+                            FREYA_DIAG_MODULE_DUPLICATE,
+                            "%s '%s' is defined in both '%s' and "
+                            "'%s'; a typed companion adds "
+                            "declarations, it does not override "
+                            "them",
+                            tables[t].kind, name,
+                            origin == NULL ? other_path : origin,
+                            other_path);
+                    } else {
+                        freya_diag_add(
+                            loader->arena, loader->diags,
+                            span,
+                            FREYA_DIAG_MODULE_DUPLICATE,
+                            "%s '%s' is defined in both '%s' and "
+                            "'%s'; the files of one module merge "
+                            "declarations, so a name is defined "
+                            "once across its files",
+                            tables[t].kind, name,
+                            origin == NULL ? other_path : origin,
+                            other_path);
+                    }
                     loader->diags->current_file = NULL;
                     loader->failed = 1;
                 }
             }
         }
+    }
+}
+
+/* Merges one parsed file into the module program being
+   built. builtin_offset drops the parser's synthetic
+   builtin declarations from every file after the first:
+   the first file already carries one copy, and a second
+   would read as a duplicate definition of Pair, Option,
+   and the builtin traits. Impls have no name and merge. */
+static void merge_program(Loader *loader, FreyaProgram *into,
+                          const FreyaProgram *from) {
+    static const struct {
+        size_t vec_offset;
+        long builtin_offset;
+    } TABLES[] = {
+        {offsetof(FreyaProgram, imports), -1},
+        {offsetof(FreyaProgram, uses), -1},
+        {offsetof(FreyaProgram, functions), -1},
+        {offsetof(FreyaProgram, structs),
+         (long)offsetof(FreyaStructDecl, is_builtin)},
+        {offsetof(FreyaProgram, enums),
+         (long)offsetof(FreyaEnumDecl, is_builtin)},
+        {offsetof(FreyaProgram, impls), -1},
+        {offsetof(FreyaProgram, traits),
+         (long)offsetof(FreyaTraitDecl, is_builtin)},
+        {offsetof(FreyaProgram, aliases), -1},
+        {offsetof(FreyaProgram, constants), -1},
+        {offsetof(FreyaProgram, macros), -1},
+        {offsetof(FreyaProgram, item_macros), -1},
+        {offsetof(FreyaProgram, comptime_functions), -1},
+        {offsetof(FreyaProgram, annotation_decls), -1},
+    };
+    size_t t;
+    for (t = 0; t < sizeof TABLES / sizeof TABLES[0]; t++) {
+        merge_vec_at(loader,
+                     (FreyaVec *)((char *)into +
+                                  TABLES[t].vec_offset),
+                     (const FreyaVec *)((const char *)from +
+                                        TABLES[t].vec_offset),
+                     TABLES[t].builtin_offset);
     }
 }
 
@@ -193,11 +307,74 @@ static void stamp_stdlib_functions(FreyaProgram *program) {
     }
 }
 
-int freya_loader_load_module(Loader *loader, const char *path,
-                       const char *companion_path,
-                       const char *qualifier_hint, FreyaSpan import_span,
-                       const char *importer_path, int is_stdlib,
-                       size_t *index_out) {
+static int module_has_path(const Module *module,
+                           const char *path) {
+    size_t i;
+    if (strcmp(module->path, path) == 0 ||
+        (module->companion_path != NULL &&
+         strcmp(module->companion_path, path) == 0)) {
+        return 1;
+    }
+    for (i = 0; i < module->extra_paths.count; i++) {
+        const char *extra =
+            *(const char *const *)freya_vec_get(
+                &module->extra_paths, i);
+        if (strcmp(extra, path) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Parses one further file of a module and merges it into
+   the accumulated program. Returns 0 when the file cannot
+   be read. */
+static int merge_module_file(Loader *loader, FreyaProgram *into,
+                             const char *path, int is_companion,
+                             FreyaSpan import_span,
+                             const char *importer_path) {
+    size_t length = 0;
+    char *source;
+    if (loader->entry_source != NULL &&
+        loader->entry_path != NULL &&
+        strcmp(path, loader->entry_path) == 0) {
+        length = loader->entry_source_length;
+        source = (char *)malloc(length + 1);
+        if (source != NULL) {
+            memcpy(source, loader->entry_source, length);
+            source[length] = '\0';
+        }
+    } else {
+        source = freya_loader_read_source(loader, path, &length);
+    }
+    FreyaLexResult lexed;
+    FreyaParseResult parsed;
+    if (source == NULL) {
+        loader->diags->current_file = importer_path;
+        freya_diag_add(loader->arena, loader->diags, import_span,
+                       FREYA_DIAG_MODULE_NOT_FOUND,
+                       "cannot read imported module '%s'", path);
+        loader->diags->current_file = NULL;
+        loader->failed = 1;
+        return 0;
+    }
+    loader->diags->current_file = path;
+    lexed = freya_lex(loader->arena, source, length, loader->diags);
+    parsed = freya_parse(loader->arena, &lexed, loader->diags);
+    loader->diags->current_file = NULL;
+    free(source);
+    stamp_program_files(&parsed.program, path);
+    check_merge_duplicates(loader, into, &parsed.program, path,
+                           is_companion);
+    merge_program(loader, into, &parsed.program);
+    return 1;
+}
+
+int freya_loader_load_module_files(
+    Loader *loader, const char *const *paths, size_t path_count,
+    const char *const *companions, size_t companion_count,
+    const char *qualifier_hint, FreyaSpan import_span,
+    const char *importer_path, int is_stdlib, size_t *index_out) {
     size_t i;
     size_t index;
     size_t length = 0;
@@ -205,53 +382,61 @@ int freya_loader_load_module(Loader *loader, const char *path,
     Module module;
     FreyaLexResult lexed;
     FreyaParseResult parsed;
+    const char *path = paths[0];
 
     for (i = 0; i < loader->modules.count; i++) {
         Module *existing = (Module *)freya_vec_get(&loader->modules, i);
-        if (strcmp(existing->path, path) == 0 ||
-            (existing->companion_path != NULL &&
-             strcmp(existing->companion_path, path) == 0) ||
-            (companion_path != NULL &&
-             strcmp(existing->path, companion_path) == 0)) {
-            if (existing->visiting) {
-                FreyaVec buffer;
-                size_t j;
-                freya_vec_init(&buffer, sizeof(char));
-                for (j = 0; j < loader->stack.count; j++) {
-                    size_t at = *(size_t *)freya_vec_get(&loader->stack, j);
-                    const Module *on_stack =
-                        (const Module *)freya_vec_get(&loader->modules, at);
-                    const char *text = on_stack->path;
-                    if (j > 0) {
-                        freya_vec_append(loader->arena, &buffer,
-                                         " -> ", 4);
-                    }
-                    freya_vec_append(loader->arena, &buffer, text,
-                                     strlen(text));
-                }
-                freya_vec_append(loader->arena, &buffer, " -> ", 4);
-                freya_vec_append(loader->arena, &buffer, path,
-                                 strlen(path));
-                FREYA_VEC_PUSH(loader->arena, &buffer, char, '\0');
-                loader->diags->current_file = importer_path;
-                freya_diag_add(loader->arena, loader->diags, import_span,
-                    FREYA_DIAG_MODULE_CYCLE,
-                               "import cycle: %s",
-                               (const char *)buffer.items);
-                loader->diags->current_file = NULL;
-                loader->failed = 1;
-                return 0;
-            }
-            if (is_stdlib && !existing->is_stdlib) {
-                existing->is_stdlib = 1;
-                stamp_stdlib_functions(&existing->program);
-            }
-            *index_out = i;
-            return 1;
+        size_t f;
+        int same = 0;
+        for (f = 0; f < path_count && !same; f++) {
+            same = module_has_path(existing, paths[f]);
         }
+        for (f = 0; f < companion_count && !same; f++) {
+            same = module_has_path(existing, companions[f]);
+        }
+        if (!same) {
+            continue;
+        }
+        if (existing->visiting) {
+            FreyaVec buffer;
+            size_t j;
+            freya_vec_init(&buffer, sizeof(char));
+            for (j = 0; j < loader->stack.count; j++) {
+                size_t at = *(size_t *)freya_vec_get(&loader->stack, j);
+                const Module *on_stack =
+                    (const Module *)freya_vec_get(&loader->modules, at);
+                const char *text = on_stack->path;
+                if (j > 0) {
+                    freya_vec_append(loader->arena, &buffer,
+                                     " -> ", 4);
+                }
+                freya_vec_append(loader->arena, &buffer, text,
+                                 strlen(text));
+            }
+            freya_vec_append(loader->arena, &buffer, " -> ", 4);
+            freya_vec_append(loader->arena, &buffer, path,
+                             strlen(path));
+            FREYA_VEC_PUSH(loader->arena, &buffer, char, '\0');
+            loader->diags->current_file = importer_path;
+            freya_diag_add(loader->arena, loader->diags, import_span,
+                FREYA_DIAG_MODULE_CYCLE,
+                           "import cycle: %s",
+                           (const char *)buffer.items);
+            loader->diags->current_file = NULL;
+            loader->failed = 1;
+            return 0;
+        }
+        if (is_stdlib && !existing->is_stdlib) {
+            existing->is_stdlib = 1;
+            stamp_stdlib_functions(&existing->program);
+        }
+        *index_out = i;
+        return 1;
     }
 
-    if (importer_path == NULL && loader->entry_source != NULL) {
+    if (importer_path == NULL && loader->entry_source != NULL &&
+        (loader->entry_path == NULL ||
+         strcmp(path, loader->entry_path) == 0)) {
         length = loader->entry_source_length;
         source = (char *)malloc(length + 1);
         if (source != NULL) {
@@ -276,7 +461,17 @@ int freya_loader_load_module(Loader *loader, const char *path,
 
     memset(&module, 0, sizeof module);
     module.path = path;
-    module.companion_path = companion_path;
+    module.companion_path =
+        companion_count > 0 ? companions[0] : NULL;
+    freya_vec_init(&module.extra_paths, sizeof(const char *));
+    for (i = 1; i < path_count; i++) {
+        FREYA_VEC_PUSH(loader->arena, &module.extra_paths,
+                       const char *, paths[i]);
+    }
+    for (i = 1; i < companion_count; i++) {
+        FREYA_VEC_PUSH(loader->arena, &module.extra_paths,
+                       const char *, companions[i]);
+    }
     module.qualifier =
         qualifier_hint == NULL ? "" : freya_loader_unique_qualifier(loader, qualifier_hint);
     module.visiting = 1;
@@ -293,70 +488,17 @@ int freya_loader_load_module(Loader *loader, const char *path,
     free(source);
     stamp_program_files(&parsed.program, path);
 
-    if (companion_path != NULL) {
-        size_t companion_length = 0;
-        char *companion_source = freya_loader_read_source(
-            loader, companion_path, &companion_length);
-        if (companion_source == NULL) {
-            loader->diags->current_file = importer_path;
-            freya_diag_add(loader->arena, loader->diags, import_span,
-                FREYA_DIAG_MODULE_NOT_FOUND,
-                           "cannot read imported module '%s'",
-                           companion_path);
-            loader->diags->current_file = NULL;
-            loader->failed = 1;
-        } else {
-            FreyaLexResult companion_lexed;
-            FreyaParseResult companion_parsed;
-            loader->diags->current_file = companion_path;
-            companion_lexed = freya_lex(loader->arena, companion_source,
-                                        companion_length,
-                                        loader->diags);
-            companion_parsed = freya_parse(loader->arena,
-                                           &companion_lexed,
-                                           loader->diags);
-            loader->diags->current_file = NULL;
-            free(companion_source);
-            stamp_program_files(&companion_parsed.program,
-                                companion_path);
-            check_companion_duplicates(loader, &parsed.program, path,
-                                       &companion_parsed.program,
-                                       companion_path);
-            {
-                static const struct {
-                    size_t vec_offset;
-                    long builtin_offset;
-                } TABLES[] = {
-                    {offsetof(FreyaProgram, imports), -1},
-                    {offsetof(FreyaProgram, uses), -1},
-                    {offsetof(FreyaProgram, functions), -1},
-                    {offsetof(FreyaProgram, structs),
-                     (long)offsetof(FreyaStructDecl, is_builtin)},
-                    {offsetof(FreyaProgram, enums),
-                     (long)offsetof(FreyaEnumDecl, is_builtin)},
-                    {offsetof(FreyaProgram, impls), -1},
-                    {offsetof(FreyaProgram, traits),
-                     (long)offsetof(FreyaTraitDecl, is_builtin)},
-                    {offsetof(FreyaProgram, aliases), -1},
-                    {offsetof(FreyaProgram, constants), -1},
-                    {offsetof(FreyaProgram, macros), -1},
-                    {offsetof(FreyaProgram, item_macros), -1},
-                    {offsetof(FreyaProgram, comptime_functions), -1},
-                };
-                size_t t;
-                for (t = 0; t < sizeof TABLES / sizeof TABLES[0];
-                     t++) {
-                    merge_vec_at(
-                        loader,
-                        (FreyaVec *)((char *)&parsed.program +
-                                     TABLES[t].vec_offset),
-                        (const FreyaVec *)(
-                            (const char *)&companion_parsed.program +
-                            TABLES[t].vec_offset),
-                        TABLES[t].builtin_offset);
-                }
-            }
-        }
+    /* The other files of the module, then every typed
+       companion, merge into the first file's program.
+       Private declarations are module-private across all
+       of them because there is one module program. */
+    for (i = 1; i < path_count; i++) {
+        merge_module_file(loader, &parsed.program, paths[i], 0,
+                          import_span, importer_path);
+    }
+    for (i = 0; i < companion_count; i++) {
+        merge_module_file(loader, &parsed.program, companions[i],
+                          1, import_span, importer_path);
     }
     if (is_stdlib) {
         stamp_stdlib_functions(&parsed.program);
@@ -370,12 +512,15 @@ int freya_loader_load_module(Loader *loader, const char *path,
     /* Resolve imports depth-first. The module vector may grow, so
        always refetch by index. Every import names a crate and a
        module in its declared tree (or the builtin std crate);
-       there is no relative or directory resolution. */
+       there is no relative or directory resolution. The same
+       import written in two files of one module binds once;
+       one alias naming two modules is ambiguous. */
     for (i = 0; i < parsed.program.imports.count; i++) {
         const FreyaImport *import =
             (const FreyaImport *)freya_vec_get(&parsed.program.imports, i);
         size_t target = 0;
         size_t j;
+        int duplicate = 0;
         ResolvedImport resolved;
         if (import->path[0] == '\0') {
             /* Malformed declaration: the parser already recorded
@@ -388,14 +533,25 @@ int freya_loader_load_module(Loader *loader, const char *path,
                 &parsed.program.imports, j);
             if (strcmp(other->alias, import->alias) == 0 &&
                 !(other->is_synthetic && import->is_synthetic)) {
-                loader->diags->current_file = path;
-                freya_diag_add(loader->arena, loader->diags, import->span,
-                    FREYA_DIAG_MODULE_AMBIGUOUS,
-                               "module '%s' is imported twice",
-                               import->alias);
-                loader->diags->current_file = NULL;
-                loader->failed = 1;
+                if (strcmp(other->path, import->path) == 0 &&
+                    other->file != NULL && import->file != NULL &&
+                    strcmp(other->file, import->file) != 0) {
+                    /* The same import in another file of this
+                       module: one binding for the module. */
+                    duplicate = 1;
+                } else {
+                    loader->diags->current_file = path;
+                    freya_diag_add(loader->arena, loader->diags, import->span,
+                        FREYA_DIAG_MODULE_AMBIGUOUS,
+                                   "module '%s' is imported twice",
+                                   import->alias);
+                    loader->diags->current_file = NULL;
+                    loader->failed = 1;
+                }
             }
+        }
+        if (duplicate) {
+            continue;
         }
         if (loader->policy != NULL &&
             !(importer_path == NULL &&
@@ -443,3 +599,15 @@ int freya_loader_load_module(Loader *loader, const char *path,
     return 1;
 }
 
+int freya_loader_load_module(Loader *loader, const char *path,
+                       const char *companion_path,
+                       const char *qualifier_hint, FreyaSpan import_span,
+                       const char *importer_path, int is_stdlib,
+                       size_t *index_out) {
+    const char *paths[1] = {path};
+    const char *companions[1] = {companion_path};
+    return freya_loader_load_module_files(
+        loader, paths, 1, companions,
+        companion_path == NULL ? 0 : 1, qualifier_hint,
+        import_span, importer_path, is_stdlib, index_out);
+}

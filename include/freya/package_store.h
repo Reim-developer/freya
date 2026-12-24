@@ -3,6 +3,10 @@
 
 #include <stddef.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* FreyaPackages: the per-user package store.
  *
  * Installed packages live outside every project tree at
@@ -82,5 +86,9 @@ const FreyaPackageLockEntry *freya_package_lock_find(
    consumer state, neither is package content. Returns 1
    on success, 0 when the tree cannot be read whole. */
 int freya_package_tree_hash(const char *dir, char out[65]);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

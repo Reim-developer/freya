@@ -501,7 +501,12 @@ Index::declaredModules(const std::string &forPath) const {
         arena, buildFile.c_str(), &graph, &diags);
     if (status == 0) {
         for (std::size_t i = 0; i < graph.modules.count; i++) {
-            /* "public\t<path>\t<file>" or "mod\t<path>\t<file>". */
+            /* "public\t<path>\t<file>..." or
+               "mod\t<path>\t<file>...": one pair per file
+               of the module, so every file of a multi-file
+               module is linked and names its module. The
+               first pair is the file an import resolves
+               to. */
             std::string entry = graph.modules.items[i];
             std::size_t first = entry.find('\t');
             std::size_t second =
@@ -513,9 +518,23 @@ Index::declaredModules(const std::string &forPath) const {
             }
             std::string path =
                 entry.substr(first + 1, second - first - 1);
-            std::string file = entry.substr(second + 1);
-            result.emplace_back(
-                path, normalizePath(joinPath(root, file)));
+            std::size_t at = second + 1;
+            while (at < entry.size()) {
+                std::size_t tab = entry.find('\t', at);
+                std::string file = entry.substr(
+                    at, tab == std::string::npos
+                            ? std::string::npos
+                            : tab - at);
+                if (!file.empty()) {
+                    result.emplace_back(
+                        path,
+                        normalizePath(joinPath(root, file)));
+                }
+                if (tab == std::string::npos) {
+                    break;
+                }
+                at = tab + 1;
+            }
         }
     }
     freya_declared_graph_free(&graph);

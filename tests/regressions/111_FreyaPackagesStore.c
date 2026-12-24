@@ -273,7 +273,7 @@ static int load_main(char *diagnostics, size_t capacity) {
     return 0;
 }
 
-void test_regression_110_freya_packages_store(void) {
+void test_regression_111_freya_packages_store(void) {
     char root[256];
     char buffer[8192];
     char diagnostics[8192];

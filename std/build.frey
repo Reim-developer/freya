@@ -7,10 +7,11 @@
 //   public function targets(b: build::Builder) -> build::Graph:
 //       b.set_backend(build::Backend::Native)
 //       b.crate("core", root: "lib/core.frey")
-//       b.public_module("core::net", file: "lib/core/net.frey")
-//       b.public_module("core::net::http",
-//           file: "lib/core/net/http.frey")
-//       b.module("core::helper", file: "lib/core/helper.frey")
+//       b.public_module("core::net",
+//           files: ["lib/core/net/tcp.frey",
+//                   "lib/core/net/http.frey"])
+//       b.module("core::helper",
+//           files: ["lib/core/helper.frey"])
 //       var core = b.freya_library("core", entry: "lib/core.frey")
 //       var app = b.freya_binary("app", entry: "src/main.frey",
 //           deps: [":core"])
@@ -85,11 +86,12 @@ public struct Graph:
 	public profile: string
 	public targets: Target[]
 	// The module tree, one entry per declared crate or
-	// module: "public\t<path>\t<file>" for a public node,
-	// "mod\t<path>\t<file>" for a private one. Paths are
-	// crate-qualified (core::net::http); files are
-	// root-relative. A file no entry names is not part of
-	// any crate, however it is laid out on disk.
+	// module: "public\t<path>\t<file>..." for a public
+	// node, "mod\t<path>\t<file>..." for a private one,
+	// with one tab-separated file per file of the module.
+	// Paths are crate-qualified (core::net::http); files
+	// are root-relative. A file no entry names is not
+	// part of any crate, however it is laid out on disk.
 	public modules: string[]
 	// Comprehensive project configuration, in settings
 	// order: backend, profile, toolchain, cxx, ar,
@@ -242,29 +244,42 @@ public class Builder:
 	// root file is explicit; there is no lib.frey
 	// convention. Imports name the crate and its declared
 	// modules (import core::net::http from core), never a
-	// path relative to the importing file.
+	// path relative to the importing file. The root file
+	// stays thin: declarations and re-exports, with logic
+	// in the named module files below it.
 	public function crate(self: Self, name: string, root: string) -> void:
-		self.declare_module(name, root, true)
+		self.declare_module(name, [root], true)
 	end
 	// Declares a public module in the tree. Every parent
 	// must already be declared, so the tree is explicit
 	// from the crate root down. A public module is
-	// importable from outside its crate.
-	public function public_module(self: Self, path: string, file: string) -> void:
-		self.declare_module(path, file, true)
+	// importable from outside its crate. The files list
+	// names every file of the module: several files form
+	// one module, their declarations merge, and private
+	// declarations are visible across its files and
+	// nowhere else.
+	public function public_module(self: Self, path: string, files: string[]) -> void:
+		self.declare_module(path, files, true)
 	end
 	// Declares a private module in the tree: importable
-	// only from modules inside the same crate.
-	public function module(self: Self, path: string, file: string) -> void:
-		self.declare_module(path, file, false)
+	// only from modules inside the same crate. Its files
+	// merge into one module, as with public_module.
+	public function module(self: Self, path: string, files: string[]) -> void:
+		self.declare_module(path, files, false)
 	end
-	private function declare_module(self: Self, path: string, file: string, is_public: bool) -> void:
+	private function declare_module(self: Self, path: string, files: string[],
+			is_public: bool) -> void:
 		assert(len(path) > 0, "module declaration names no path")
-		assert(len(file) > 0, "module '" + path + "' declares no file")
-		assert(self.module_entries.get(path).is_none(),
-			"module '" + path + "' is declared twice in the tree")
+		assert(len(files) > 0, "module '" + path + "' declares no files")
+		assert(self.module_entries.get(path).is_none(), "module '" + path +
+			"' is declared twice in the tree")
+		mutable var entry: string = (is_public ? "public" : "mod") + "\t" + path
+		for file: string in files:
+			assert(len(file) > 0, "module '" + path + "' declares an empty file name")
+			entry = entry + "\t" + file
+		end
 		var entries: Map<string, string> = self.module_entries
-		entries.insert(path, (is_public ? "public" : "mod") + "\t" + path + "\t" + file)
+		entries.insert(path, entry)
 	end
 	// Declares an executable from a Freya entry module with
 	// a main function. deps names other declared targets

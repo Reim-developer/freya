@@ -122,9 +122,10 @@ typedef struct {
     FreyaDeclaredTarget *targets;
     size_t target_count;
     /* The declared module tree: one entry per crate or
-       module, "public\t<path>\t<file>" or
-       "mod\t<path>\t<file>", paths crate-qualified and
-       files root-relative. Empty when the build file
+       module, "public\t<path>\t<file>..." or
+       "mod\t<path>\t<file>...", paths crate-qualified,
+       files root-relative, one tab-separated file per
+       file of the module. Empty when the build file
        declares no tree. */
     FreyaBuildStringList modules;
     size_t target_capacity;

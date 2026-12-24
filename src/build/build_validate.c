@@ -477,11 +477,13 @@ int freya_declared_validate_target(FreyaArena *arena,
    edges a custom input that is another custom output
    implies. Reports the cycle path. */
 /* Validates the declared module tree: entries parse as
-   visibility, crate-qualified path, and root-relative file;
+   visibility, crate-qualified path, and one or more
+   root-relative files (several files form one module);
    paths are unique, every parent is declared, the crate
-   segment is a valid name and not the reserved std, and
-   files stay inside the project. The loader applies the
-   same rules when an import resolves through the tree. */
+   segment is a valid name and not the reserved std, files
+   stay inside the project, and one file belongs to one
+   module. The loader applies the same rules when an
+   import resolves through the tree. */
 int freya_declared_validate_modules(FreyaArena *arena,
                                     FreyaDiagList *diags,
                                     const char *file,
@@ -494,7 +496,7 @@ int freya_declared_validate_modules(FreyaArena *arena,
         const char *tab2 =
             tab1 == NULL ? NULL : strchr(tab1 + 1, '\t');
         const char *path;
-        const char *module_file;
+        const char *module_files;
         size_t j;
         if (tab1 == NULL || tab2 == NULL ||
             (strncmp(entry, "public\t", 7) != 0 &&
@@ -509,7 +511,7 @@ int freya_declared_validate_modules(FreyaArena *arena,
         }
         path = freya_arena_strndup(arena, tab1 + 1,
                                    (size_t)(tab2 - tab1 - 1));
-        module_file = tab2 + 1;
+        module_files = tab2 + 1;
         for (j = 0; j < i; j++) {
             const char *other = graph->modules.items[j];
             const char *other_tab = strchr(other, '\t');
@@ -581,15 +583,115 @@ int freya_declared_validate_modules(FreyaArena *arena,
             }
         }
         {
-            char what[256];
-            char *normalized;
-            snprintf(what, sizeof what, "module '%s'", path);
-            normalized = freya_declared_validate_path(
-                arena, diags, file, what, module_file);
-            if (normalized == NULL) {
+            /* Every tab-separated file of the module: each
+               stays inside the project, none is empty, and
+               no file is named twice in this entry or in
+               an earlier one. */
+            const char *cursor = module_files;
+            if (*cursor == '\0') {
+                freya_declared_diag(
+                    arena, diags, file,
+                    FREYA_DIAG_BUILD_CONFIG,
+                    "module '%s' declares no files; name at "
+                    "least one file in its files list",
+                    path);
                 ok = 0;
             }
-            free(normalized);
+            while (*cursor != '\0') {
+                const char *tab = strchr(cursor, '\t');
+                size_t length = tab == NULL
+                                    ? strlen(cursor)
+                                    : (size_t)(tab - cursor);
+                const char *module_file =
+                    freya_arena_strndup(arena, cursor, length);
+                char what[256];
+                char *normalized;
+                size_t other_index;
+                snprintf(what, sizeof what, "module '%s'",
+                         path);
+                normalized = freya_declared_validate_path(
+                    arena, diags, file, what, module_file);
+                if (normalized == NULL) {
+                    ok = 0;
+                }
+                free(normalized);
+                for (other_index = 0; other_index <= i;
+                     other_index++) {
+                    const char *other =
+                        graph->modules.items[other_index];
+                    const char *other_tab = strchr(other, '\t');
+                    const char *other_tab2 =
+                        other_tab == NULL
+                            ? NULL
+                            : strchr(other_tab + 1, '\t');
+                    const char *other_cursor =
+                        other_tab2 == NULL ? "" : other_tab2 + 1;
+                    const char *other_path =
+                        other_tab2 == NULL
+                            ? ""
+                            : freya_arena_strndup(
+                                  arena, other_tab + 1,
+                                  (size_t)(other_tab2 -
+                                           other_tab - 1));
+                    while (*other_cursor != '\0') {
+                        const char *other_end =
+                            strchr(other_cursor, '\t');
+                        size_t other_length =
+                            other_end == NULL
+                                ? strlen(other_cursor)
+                                : (size_t)(other_end -
+                                           other_cursor);
+                        int same_entry =
+                            other_index == i &&
+                            other_cursor == cursor;
+                        /* The .frey extension may be written
+                           or omitted, so compare module
+                           bases, not spellings. */
+                        size_t base_length = length;
+                        size_t other_base_length = other_length;
+                        if (base_length > 5 &&
+                            strncmp(cursor + base_length - 5,
+                                    ".frey", 5) == 0) {
+                            base_length -= 5;
+                        }
+                        if (other_base_length > 5 &&
+                            strncmp(other_cursor +
+                                        other_base_length - 5,
+                                    ".frey", 5) == 0) {
+                            other_base_length -= 5;
+                        }
+                        if (!same_entry &&
+                            other_base_length == base_length &&
+                            strncmp(other_cursor, cursor,
+                                    base_length) == 0 &&
+                            (other_index < i ||
+                             other_cursor < cursor)) {
+                            freya_declared_diag(
+                                arena, diags, file,
+                                FREYA_DIAG_BUILD_CONFIG,
+                                "file '%s' is declared in "
+                                "both module '%s' and module "
+                                "'%s'; one file belongs to "
+                                "one module",
+                                module_file, other_path, path);
+                            ok = 0;
+                        }
+                        if (other_end == NULL) break;
+                        other_cursor = other_end + 1;
+                    }
+                }
+                if (tab == NULL) break;
+                cursor = tab + 1;
+                if (*cursor == '\0') {
+                    freya_declared_diag(
+                        arena, diags, file,
+                        FREYA_DIAG_BUILD_CONFIG,
+                        "module '%s' declares an empty file "
+                        "name in its files list",
+                        path);
+                    ok = 0;
+                }
+            }
         }
     }
     return ok;

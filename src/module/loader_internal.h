@@ -38,6 +38,13 @@ typedef struct {
        user names one module; the loader merges the Freya
        implementation and the typed native surface. */
     const char *companion_path;
+    /* Further files merged into this module: the other
+       files of a multi-file module and their typed
+       companions, as const char* paths. path and
+       companion_path name the first file; every file in
+       extra_paths is the same module, so its private
+       declarations are visible across all of them. */
+    FreyaVec extra_paths;
     const char *qualifier; /* internal name prefix, "" for the entry */
     FreyaProgram program;
     FreyaVec resolved; /* ResolvedImport, parallel to program.imports */
@@ -87,6 +94,10 @@ typedef struct {
        the declared tree above the entry name's directory. */
     const char *entry_source;
     size_t entry_source_length;
+    /* Normalized entry path: the in-memory entry source
+       belongs to this file, which may be any one file of a
+       multi-file entry module, not necessarily the first. */
+    const char *entry_path;
     /* Import restriction for sandboxed analysis, or NULL
        for the ordinary load. See FreyaLoadPolicy. */
     const FreyaLoadPolicy *policy;
@@ -101,12 +112,15 @@ typedef struct {
 } ModuleFiles;
 
 /* One node of the module tree declared in build.frey: its
-   crate-qualified path, the module file base (extension
+   crate-qualified path, the module file bases (extension
    stripped) relative to build.frey, and whether modules
-   outside the crate may import it. */
+   outside the crate may import it. Several files form one
+   module: their declarations merge and private names are
+   module-private across the files. A crate root declares
+   exactly one file. */
 typedef struct {
     const char *path;
-    const char *file_base;
+    FreyaVec file_bases; /* const char* */
     int is_pub;
     FreyaSpan span;
 } ModuleDecl;
@@ -190,6 +204,11 @@ const char *freya_loader_find_last_separator(const char *text);
 /* Crate graph resolution (loader_crate.c). */
 void freya_loader_init_packages(Loader *loader,
                                 const char *entry_path);
+int freya_loader_entry_module_files(
+    Loader *loader, const char *entry_path,
+    const char ***paths_out, size_t *path_count_out,
+    const char ***companions_out, size_t *companion_count_out,
+    const char **qualifier_out);
 int freya_loader_load_crate_import(Loader *loader,
                                    const char *importer_path,
                                    const FreyaImport *import,
@@ -202,6 +221,15 @@ int freya_loader_load_module(Loader *loader, const char *path,
                              FreyaSpan import_span,
                              const char *importer_path, int is_stdlib,
                              size_t *index_out);
+/* Loads one module from several files: paths are the module
+   files in declaration order, companions their typed
+   companions. Declarations merge into one module; a name
+   defined in two files is an error naming both. */
+int freya_loader_load_module_files(
+    Loader *loader, const char *const *paths, size_t path_count,
+    const char *const *companions, size_t companion_count,
+    const char *qualifier_hint, FreyaSpan import_span,
+    const char *importer_path, int is_stdlib, size_t *index_out);
 
 /* Declaration resolution and rewriting (loader_rewrite.c). */
 const char *freya_loader_qualified_name(Loader *loader,

@@ -92,9 +92,29 @@ static int load_program_common(FreyaArena *arena,
                    sizeof(FreyaAnnotationDecl));
     freya_comptime_register();
 
-    loaded = freya_loader_load_module(&loader, freya_loader_normalize_path(&loader, entry_path),
-                         NULL, NULL, freya_span_make(0, 0, 1, 1), NULL, 0,
-                         &entry_index);
+    loader.entry_path =
+        freya_loader_normalize_path(&loader, entry_path);
+    {
+        const char **paths = NULL;
+        const char **companions = NULL;
+        size_t path_count = 0;
+        size_t companion_count = 0;
+        const char *qualifier = NULL;
+        if (freya_loader_entry_module_files(
+                &loader, loader.entry_path, &paths, &path_count,
+                &companions, &companion_count, &qualifier)) {
+            loaded = freya_loader_load_module_files(
+                &loader, paths, path_count, companions,
+                companion_count, qualifier,
+                freya_span_make(0, 0, 1, 1), NULL, 0,
+                &entry_index);
+        } else {
+            loaded = freya_loader_load_module(
+                &loader, loader.entry_path, NULL, NULL,
+                freya_span_make(0, 0, 1, 1), NULL, 0,
+                &entry_index);
+        }
+    }
     if (loaded < 0) {
         return 2;
     }
