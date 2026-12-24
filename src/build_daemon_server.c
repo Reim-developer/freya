@@ -1089,9 +1089,9 @@ int freya_daemon_serve(const char *root, int idle_seconds,
     InitializeCriticalSection(&daemon.mutex);
     InitializeConditionVariable(&daemon.cond);
     SetConsoleCtrlHandler(handle_console, TRUE);
-    daemon.worker =
-        CreateThread(NULL, 8u * 1024u * 1024u, worker_main,
-                     &daemon, 0, NULL);
+    daemon.worker = CreateThread(
+        NULL, 8u * 1024u * 1024u, worker_main, &daemon,
+        STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
     if (daemon.worker == NULL) {
         fprintf(stderr, "freya daemon: error[E1105]: cannot start worker\n");
         freya_daemon_remove_state(&daemon.paths, daemon.token);
