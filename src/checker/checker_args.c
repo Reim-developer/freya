@@ -324,6 +324,8 @@ static const StdSignature STD_SIGNATURES[] = {
      {FREYA_TYPE_STRING, 0, 0}, 0, "crypto", "crypto::sha256"},
     {"crypto_hmac_sha256", FREYA_STD_CRYPTO_HMAC_SHA256, 2,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "crypto", "crypto::hmac_sha256"},
+    {"crypto_sha256_file", FREYA_STD_CRYPTO_SHA256_FILE, 1,
+     {FREYA_TYPE_STRING, 0, 0}, 0, "crypto", "crypto::sha256_file"},
     {"random_bytes", FREYA_STD_RANDOM_BYTES, 1, {FREYA_TYPE_INT, 0, 0}, 0, "crypto", "crypto::random_bytes"},
     {"tcp_connect", FREYA_STD_TCP_CONNECT, 2,
      {FREYA_TYPE_STRING, FREYA_TYPE_INT, 0}, 0, "tcp", "tcp::TcpStream::connect"},
@@ -438,6 +440,21 @@ static const StdSignature STD_SIGNATURES[] = {
     {"fs_set_modified_ms", FREYA_STD_FS_SET_MODIFIED_MS, 2,
      {FREYA_TYPE_STRING, FREYA_TYPE_INT, 0}, 0, "fs",
      "fs::set_modified_ms"},
+    {"env_os", FREYA_STD_ENV_OS, 0, {0, 0, 0}, 0, "env", "env::os"},
+    {"env_arch", FREYA_STD_ENV_ARCH, 0, {0, 0, 0}, 0, "env",
+     "env::arch"},
+    {"tcp_read_bytes", FREYA_STD_TCP_READ_BYTES, 2,
+     {FREYA_TYPE_INT, FREYA_TYPE_INT, 0}, 0, "tcp",
+     "stream::read_bytes"},
+    {"tcp_write_bytes", FREYA_STD_TCP_WRITE_BYTES, 2,
+     {FREYA_TYPE_INT, FREYA_TYPE_ARRAY, 0}, 0, "tcp",
+     "stream::write_bytes"},
+    {"tls_read_bytes", FREYA_STD_TLS_READ_BYTES, 2,
+     {FREYA_TYPE_INT, FREYA_TYPE_INT, 0}, 0, "tls",
+     "stream::read_bytes"},
+    {"tls_write_bytes", FREYA_STD_TLS_WRITE_BYTES, 2,
+     {FREYA_TYPE_INT, FREYA_TYPE_ARRAY, 0}, 0, "tls",
+     "stream::write_bytes"},
     {"fs_glob_match", FREYA_STD_FS_GLOB_MATCH, 2,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "fs",
      "fs::glob"},
@@ -661,7 +678,9 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             param = freya_checker_make_type(
                 checker, signature->params[i], expr->span);
             if (signature->id == FREYA_STD_STRING_FROM_BYTES ||
-                (signature->id == FREYA_STD_FS_WRITE_BYTES &&
+                ((signature->id == FREYA_STD_FS_WRITE_BYTES ||
+                  signature->id == FREYA_STD_TCP_WRITE_BYTES ||
+                  signature->id == FREYA_STD_TLS_WRITE_BYTES) &&
                  i == 1)) {
                 param->elem = freya_checker_make_type(
                     checker, FREYA_TYPE_INT, expr->span);
@@ -718,6 +737,8 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
     case FREYA_STD_TCP_LISTEN:
     case FREYA_STD_TCP_ACCEPT:
     case FREYA_STD_TCP_WRITE:
+    case FREYA_STD_TCP_WRITE_BYTES:
+    case FREYA_STD_TLS_WRITE_BYTES:
     case FREYA_STD_TLS_LISTEN:
     case FREYA_STD_TLS_ACCEPT:
     case FREYA_STD_TLS_WRITE:
@@ -748,12 +769,15 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                            checker, FREYA_TYPE_STRING, expr->span));
         return type;
     }
+    case FREYA_STD_ENV_OS:
+    case FREYA_STD_ENV_ARCH:
     case FREYA_STD_STRING_REVERSE:
     case FREYA_STD_CRYPTO_SHA256:
     case FREYA_STD_CRYPTO_HMAC_SHA256:
     case FREYA_STD_RANDOM_BYTES:
         return freya_checker_make_type(checker, FREYA_TYPE_STRING,
                                        expr->span);
+    case FREYA_STD_CRYPTO_SHA256_FILE:
     case FREYA_STD_TCP_READ:
     case FREYA_STD_TLS_READ:
     case FREYA_STD_HTTP_GET:
@@ -774,6 +798,8 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
     case FREYA_STD_PROCESS_ID:
         return freya_checker_make_type(checker, FREYA_TYPE_INT,
                                        expr->span);
+    case FREYA_STD_TCP_READ_BYTES:
+    case FREYA_STD_TLS_READ_BYTES:
     case FREYA_STD_FS_READ_BYTES: {
         FreyaType *type =
             freya_checker_make_type(checker, FREYA_TYPE_ENUM,

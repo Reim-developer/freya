@@ -11,6 +11,7 @@ import std::crypto from std as crypto
 | Function | Type | Semantics |
 | --- | --- | --- |
 | `sha256(text)` | `string` | SHA-256 digest of the text as lowercase hex. |
+| `sha256_file(path)` | `Result<string, string>` | SHA-256 digest of the file's exact bytes as lowercase hex, streamed so the file is never materialized. An unreadable file is `Err`. |
 | `hmac_sha256(key, text)` | `string` | HMAC-SHA-256 of the text under the key, as lowercase hex. |
 | `random_bytes(count)` | `string` | Cryptographic random bytes as lowercase hex, from the mbedTLS entropy source. Failure is a runtime error, never a seeded-generator fallback. |
 

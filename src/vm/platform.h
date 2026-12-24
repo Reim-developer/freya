@@ -31,13 +31,19 @@ typedef void *(*FreyaThreadFn)(void *argument);
 
 /* Returns 1 when the thread started. The stack size is explicit
    so deep Freya recursion in a worker has the same headroom as
-   the main thread. */
+   the main thread. On Windows the 8 MiB is a reservation, not
+   the initial commit: without STACK_SIZE_PARAM_IS_A_RESERVATION
+   CreateThread commits the full stack per thread, so a burst of
+   64 connection or async-pool threads committed 512 MiB and
+   thread creation thrashed or failed under memory pressure,
+   resetting the connections those threads were to serve. Pages
+   commit on demand as the stack grows into the reservation. */
 static inline int freya_thread_start(FreyaThread *thread,
                                      FreyaThreadFn fn, void *argument) {
 #if defined(_WIN32)
     *thread = CreateThread(NULL, 8u * 1024u * 1024u,
-                           (LPTHREAD_START_ROUTINE)fn, argument, 0,
-                           NULL);
+                           (LPTHREAD_START_ROUTINE)fn, argument,
+                           STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
     return *thread != NULL;
 #else
     pthread_attr_t attr;

@@ -1566,6 +1566,87 @@ static void *thread_main(void *argument) {
     return NULL;
 }
 
+/* String literals are the one heap object shared between thread
+   VMs: they live in the compiled program's constant pool, and
+   OP_CONST (and the JIT's inline retain) hands every thread the
+   same FreyaString. Non-atomic retain/release from two threads
+   on that shared count corrupts the heap -- a lost decrement
+   frees the literal under the other thread. Immortalizing the
+   pool at the first spawn makes every later retain/release a
+   no-op, in the interpreter and in JIT code alike; the literals
+   then live until process exit, bounded by the program's
+   literal bytes. Programs that never spawn keep ordinary counts
+   and free their constants with the compiled program. Later
+   spawns find the counts already immortal and write nothing, so
+   running workers never observe a write.
+
+   Immortalized literals are also entered in a process-wide
+   registry that holds them until exit. Without it the
+   allocation is unreachable once the compiled program is
+   freed -- a deliberate, bounded retention that leak
+   checkers (ASan/LSan in CI) correctly report as a leak,
+   failing every test that spawns a thread. The registry
+   makes the retention explicit and reachable, and its lock
+   serializes concurrent first spawns, which otherwise race
+   the refcount writes and the registry append. */
+#if defined(_WIN32)
+static SRWLOCK immortal_lock = SRWLOCK_INIT;
+#else
+static pthread_mutex_t immortal_lock = PTHREAD_MUTEX_INITIALIZER;
+#endif
+static FreyaString **immortal_strings;
+static size_t immortal_count;
+static size_t immortal_capacity;
+
+static void immortal_lock_acquire(void) {
+#if defined(_WIN32)
+    AcquireSRWLockExclusive(&immortal_lock);
+#else
+    pthread_mutex_lock(&immortal_lock);
+#endif
+}
+
+static void immortal_lock_release(void) {
+#if defined(_WIN32)
+    ReleaseSRWLockExclusive(&immortal_lock);
+#else
+    pthread_mutex_unlock(&immortal_lock);
+#endif
+}
+
+static void immortalize_program_constants(
+    const FreyaCompiledProgram *program) {
+    size_t i;
+    size_t j;
+    immortal_lock_acquire();
+    for (i = 0; i < program->function_count; i++) {
+        const FreyaChunk *chunk = &program->functions[i].chunk;
+        for (j = 0; j < chunk->constant_count; j++) {
+            FreyaValue constant = chunk->constants[j];
+            if (constant.kind == FREYA_TYPE_STRING &&
+                constant.string->refcount <
+                    FREYA_REFCOUNT_IMMORTAL) {
+                constant.string->refcount =
+                    FREYA_REFCOUNT_IMMORTAL;
+                if (immortal_count == immortal_capacity) {
+                    immortal_capacity =
+                        immortal_capacity == 0
+                            ? 256
+                            : immortal_capacity * 2;
+                    immortal_strings = (FreyaString **)
+                        freya_xrealloc(
+                            immortal_strings,
+                            immortal_capacity *
+                                sizeof *immortal_strings);
+                }
+                immortal_strings[immortal_count++] =
+                    constant.string;
+            }
+        }
+    }
+    immortal_lock_release();
+}
+
 FreyaValue freya_vm_thread_spawn(FreyaVm *vm, FreyaValue closure,
                                  FreyaSpan span) {
     JoinState *join;
@@ -1596,6 +1677,7 @@ FreyaValue freya_vm_thread_spawn(FreyaVm *vm, FreyaValue closure,
     job->program = vm->program;
     job->out = vm->out;
     job->options = vm->options;
+    immortalize_program_constants(vm->program);
     /* The worker gets a fresh instruction budget of the same
        size; memory cap applies per thread. */
     if (!freya_thread_start(&join->thread, thread_main, job)) {

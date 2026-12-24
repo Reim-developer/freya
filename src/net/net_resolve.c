@@ -39,7 +39,6 @@
  * on that same handle remains the caller's synchronization,
  * exactly as with close(2) against a concurrent read(2). */
 
-#define FREYA_SOCKET_TABLE_SIZE 64
 #define FREYA_SOCKET_TIMEOUT_MS 30000
 
 

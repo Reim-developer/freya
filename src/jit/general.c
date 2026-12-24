@@ -179,9 +179,17 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
     EMIT(gen, 0x83, 0xf8, FREYA_TYPE_PTR);
     {
         size_t ptr_done = emit_jcc(gen, 0x84);
+        size_t immortal_done;
         EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0x08);
         /* mov rax, [r12+8] */
+        /* Immortal refcounts (string literals after the first
+           thread_spawn) carry the top bit and are never
+           incremented: the constant pool is shared by every
+           thread VM, so its counts must not be touched. */
+        EMIT(gen, 0x48, 0x83, 0x38, 0x00); /* cmp qword [rax], 0 */
+        immortal_done = emit_jcc(gen, 0x88); /* js immortal */
         EMIT(gen, 0x48, 0xff, 0x00); /* inc qword [rax] */
+        patch_here(gen, immortal_done);
         patch_here(gen, ptr_done);
     }
     patch_here(gen, range_done);
@@ -1345,7 +1353,14 @@ FreyaJitCode *freya_jit_compile_general(
                  FREYA_TYPE_RANGE);
             range_done = emit_jcc(&gen, 0x84);
             EMIT(&gen, 0x49, 0x8b, 0x44, 0x24, 0xc8); /* mov rax, [r12-56] */
-            EMIT(&gen, 0x48, 0xff, 0x00);             /* inc qword [rax] */
+            /* An immortal element (a string literal after the
+               first thread_spawn) is never incremented. */
+            EMIT(&gen, 0x48, 0x83, 0x38, 0x00); /* cmp qword [rax], 0 */
+            {
+                size_t immortal_done = emit_jcc(&gen, 0x88); /* js */
+                EMIT(&gen, 0x48, 0xff, 0x00); /* inc qword [rax] */
+                patch_here(&gen, immortal_done);
+            }
             patch_here(&gen, range_done);
             patch_here(&gen, done);
             EMIT(&gen, 0x49, 0x83, 0xec, 0x20);       /* sub r12, 32 */

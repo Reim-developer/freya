@@ -1863,26 +1863,32 @@ py_test(
 # Differential tests for the C++ code generation target: corpus
 # programs and examples run through the VM and as native binaries
 # compiled from the generated C++20, comparing stdout, stderr,
-# and exit status. Requires a system C++ compiler. Cases are
-# sharded round-robin across three targets: pooled execution
-# still leaves the slowest runner (MSVC 2022) past the
-# large-test timeout with the whole compile load in one test,
-# while each shard carries a third of it.
+# exit status, and signal. Requires a system C++ compiler. The
+# cases are Hippo suites in Freya under tests/cpp_differential/,
+# split by domain across three targets (core, systems, network)
+# so each shard carries a third of the compile load: pooled
+# execution still leaves the slowest runner (MSVC 2022) past
+# the large-test timeout with the whole load in one test. The
+# Python launcher only spawns the shard; compiler discovery
+# (including the Windows MSVC route), the local servers, and
+# every check are Freya. Each shard pins its check count.
 [py_test(
     name = "cpp_differential_%d" % shard,
-    srcs = ["tests/cpp_differential.py"],
+    srcs = ["tests/cpp_differential/launcher.py"],
     args = [
+        "%d" % shard,
         "$(rootpath :freya)",
         "examples",
         "$(rootpath :freya_cpp_support_bundle_dist)",
-        "%d/3" % shard,
     ],
     data = [
         ":example_files",
         ":freya",
         ":freya_cpp_support_bundle_dist",
+        ":hippo_files",
         "include/Freya.h",
-    ],
+        "tests/cpp_differential/freya.lock",
+    ] + glob(["tests/cpp_differential/*.frey"]),
     env_inherit = [
         "CC",
         "CXX",
@@ -1893,7 +1899,8 @@ py_test(
         "TEMP",
         "TMP",
     ],
-    main = "tests/cpp_differential.py",
+    legacy_create_init = 0,
+    main = "tests/cpp_differential/launcher.py",
     size = "large",
 ) for shard in range(3)]
 
