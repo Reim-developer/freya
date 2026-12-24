@@ -275,6 +275,22 @@ typedef enum {
     FREYA_STD_FS_MKDIR_ALL,
     FREYA_STD_FS_MODIFIED_MS,
     FREYA_STD_FS_SET_MODIFIED_MS,
+    /* Platform identity (std/env) and binary stream IO
+       (std/tcp, std/tls): strings are UTF-8 text, so a
+       binary protocol needs the byte forms, and a program
+       that must branch on its platform needs the explicit
+       identity instead of probing environment variables
+       that only some platforms set. Appended for the same
+       bytecode-numbering reason. */
+    FREYA_STD_ENV_OS,
+    FREYA_STD_ENV_ARCH,
+    FREYA_STD_TCP_READ_BYTES,
+    FREYA_STD_TCP_WRITE_BYTES,
+    FREYA_STD_TLS_READ_BYTES,
+    FREYA_STD_TLS_WRITE_BYTES,
+    /* Streaming file digest: hashing a large file through
+       read_bytes would materialize every byte as an int. */
+    FREYA_STD_CRYPTO_SHA256_FILE,
     /* Native glob matcher behind fs::glob. Appended for the
        same bytecode-numbering reason. */
     FREYA_STD_FS_GLOB_MATCH,

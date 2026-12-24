@@ -121,6 +121,8 @@ int freya_tls_local_port(int64_t listener, int64_t* port_out,
                          const char** error_out);
 void freya_crypto_sha256_hex(const unsigned char* data,
                              size_t length, char out_hex[65]);
+int freya_crypto_sha256_file_hex(const char* path,
+                                 char out_hex[65]);
 int freya_crypto_hmac_sha256_hex(const unsigned char* key,
                                  size_t key_length,
                                  const unsigned char* data,
@@ -196,6 +198,19 @@ inline std::string crypto_sha256(const std::string& text) {
         reinterpret_cast<const unsigned char*>(text.data()),
         text.size(), hex);
     return std::string(hex, 64);
+}
+
+inline IoResult<std::string> crypto_sha256_file(
+    const std::string& path) {
+    IoResult<std::string> out;
+    char hex[65];
+    if (!freya_crypto_sha256_file_hex(path.c_str(), hex)) {
+        out.error = "filesystem operation failed";
+        return out;
+    }
+    out.ok = true;
+    out.value = std::string(hex, 64);
+    return out;
 }
 
 inline std::string crypto_hmac_sha256(const std::string& key,
@@ -301,6 +316,65 @@ inline IoResult<int64_t> tcp_write(int64_t handle,
         SafeRegion safe;
         done = freya_tcp_write(handle, text.data(), text.size(),
                                &out.value, &error) != 0;
+    }
+    if (done) {
+        out.ok = true;
+    } else {
+        out.error = error;
+    }
+    return out;
+}
+
+// Binary stream IO: strings are UTF-8 text, so the byte
+// forms move int64 values 0..255. Writing validates every
+// byte before sending, so an out-of-range value sends
+// nothing; the VM reports the same error text.
+inline IoResult<Array<int64_t>> tcp_read_bytes(int64_t handle,
+                                               int64_t want) {
+    IoResult<Array<int64_t>> out;
+    char* data = nullptr;
+    size_t length = 0;
+    const char* error = nullptr;
+    bool done;
+    {
+        SafeRegion safe;
+        done = freya_tcp_read(handle, want, &data, &length,
+                              &error) != 0;
+    }
+    if (!done) {
+        out.error = error;
+        return out;
+    }
+    Array<int64_t> bytes;
+    for (size_t i = 0; i < length; i++) {
+        bytes.items->push_back(
+            static_cast<unsigned char>(data[i]));
+    }
+    std::free(data);
+    out.ok = true;
+    out.value = std::move(bytes);
+    return out;
+}
+
+inline IoResult<int64_t> tcp_write_bytes(
+    int64_t handle, const Array<int64_t>& bytes) {
+    IoResult<int64_t> out;
+    std::string buffer;
+    buffer.reserve(bytes.items->size());
+    for (int64_t byte : *bytes.items) {
+        if (byte < 0 || byte > 255) {
+            out.error = "byte value out of range 0..255";
+            return out;
+        }
+        buffer.push_back(static_cast<char>(byte));
+    }
+    const char* error = nullptr;
+    bool done;
+    {
+        SafeRegion safe;
+        done = freya_tcp_write(handle, buffer.data(),
+                               buffer.size(), &out.value,
+                               &error) != 0;
     }
     if (done) {
         out.ok = true;
@@ -689,6 +763,61 @@ inline IoResult<int64_t> tls_write(int64_t handle,
         SafeRegion safe;
         done = freya_tls_write(handle, text.data(), text.size(),
                                &out.value, &error) != 0;
+    }
+    if (done) {
+        out.ok = true;
+    } else {
+        out.error = error;
+    }
+    return out;
+}
+
+inline IoResult<Array<int64_t>> tls_read_bytes(int64_t handle,
+                                               int64_t want) {
+    IoResult<Array<int64_t>> out;
+    char* data = nullptr;
+    size_t length = 0;
+    const char* error = nullptr;
+    bool done;
+    {
+        SafeRegion safe;
+        done = freya_tls_read(handle, want, &data, &length,
+                              &error) != 0;
+    }
+    if (!done) {
+        out.error = error;
+        return out;
+    }
+    Array<int64_t> bytes;
+    for (size_t i = 0; i < length; i++) {
+        bytes.items->push_back(
+            static_cast<unsigned char>(data[i]));
+    }
+    std::free(data);
+    out.ok = true;
+    out.value = std::move(bytes);
+    return out;
+}
+
+inline IoResult<int64_t> tls_write_bytes(
+    int64_t handle, const Array<int64_t>& bytes) {
+    IoResult<int64_t> out;
+    std::string buffer;
+    buffer.reserve(bytes.items->size());
+    for (int64_t byte : *bytes.items) {
+        if (byte < 0 || byte > 255) {
+            out.error = "byte value out of range 0..255";
+            return out;
+        }
+        buffer.push_back(static_cast<char>(byte));
+    }
+    const char* error = nullptr;
+    bool done;
+    {
+        SafeRegion safe;
+        done = freya_tls_write(handle, buffer.data(),
+                               buffer.size(), &out.value,
+                               &error) != 0;
     }
     if (done) {
         out.ok = true;

@@ -19,6 +19,37 @@
   VM, as generated C++ already did, so a Freya child
   answers a pipe-reading parent before blocking on stdin.
 
+- `std/env` names the platform explicitly: `env::os()`
+  returns the documented operating-system name
+  (`"windows"`, `"macos"`, `"linux"`, `"freebsd"`,
+  `"netbsd"`, `"openbsd"`, `"dragonfly"`, or `"unknown"`)
+  and `env::arch()` the documented architecture name
+  (`"x86_64"`, `"aarch64"`, `"x86"`, `"arm"`, `"riscv64"`,
+  or `"unknown"`), identically in the VM and in generated
+  C++. Branch on these instead of probing variables only
+  some platforms set. `std/tcp` and `std/tls` streams gain
+  the binary forms `read_bytes(max)` and
+  `write_bytes(bytes)` moving byte values 0..255, because
+  strings are UTF-8 text and a binary protocol payload is
+  not; writing validates every value before sending, so
+  an out-of-range value is an `Err` and sends nothing.
+  `std/crypto` gains `sha256_file(path)`, the streaming
+  SHA-256 digest of a file's exact bytes as lowercase hex,
+  so hashing a large file never materializes it as an
+  `int[]`; an unreadable file is an `Err`.
+
+- Socket close is graceful: `std/tcp` and `std/tls` stream
+  `close()` shuts down the write side and drains pending
+  input briefly before closing, so unread received data
+  cannot turn the close into a reset that discards a
+  response the peer has not read yet (intermittent
+  connection resets for Windows clients of a Freya
+  server). The process socket tables also size past
+  connection bursts (4096 TCP handles, 512 TLS), so a
+  server accepting dozens of concurrent connections no
+  longer runs out of handles, and Windows thread stacks
+  reserve instead of committing 8 MiB per thread.
+
 - Imports name a crate and a module in its declared tree,
   in exactly three forms: `import std::build from std`
   binds the full path (`std::build::Builder`, no short

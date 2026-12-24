@@ -1,8 +1,9 @@
 # std/env
 
-Environment mutation. Reading a variable is the `env`
-builtin; setting one is an explicit import, because it changes
-process state every later read observes.
+Environment and platform identity. Reading a variable is
+the `env` builtin; setting one and naming the platform are
+explicit imports, because they observe and change process
+state every later read sees.
 
 ```text
 import std::env from std as env
@@ -11,6 +12,8 @@ import std::env from std as env
 | Function | Type | Semantics |
 | --- | --- | --- |
 | `set(name, value)` | `void` | Sets an environment variable for this process. |
+| `os()` | `string` | The operating system by its documented name: `"windows"`, `"macos"`, `"linux"`, `"freebsd"`, `"netbsd"`, `"openbsd"`, or `"dragonfly"`; `"unknown"` on a platform with no documented name. Branch on this instead of probing variables only some platforms set. |
+| `arch()` | `string` | The CPU architecture by its documented name: `"x86_64"`, `"aarch64"`, `"x86"`, `"arm"`, or `"riscv64"`; `"unknown"` otherwise. |
 
 ```freya run
 import std::env from std as env
@@ -18,9 +21,13 @@ import std::env from std as env
 private function main() -> void:
     env::set("FREYA_EXAMPLE_MODE", "on")
     print(env("FREYA_EXAMPLE_MODE").unwrap_or("off"))
+    print(env::os() != "")
+    print(env::arch() != "")
 end
 // output:
 // on
+// true
+// true
 ```
 
 ---

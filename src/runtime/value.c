@@ -541,11 +541,15 @@ FreyaValue freya_value_heap(FreyaTypeKind kind, size_t length) {
 
 FreyaValue freya_value_retain_slow(FreyaValue value) {
     if (value.kind == FREYA_TYPE_STRING) {
-        value.string->refcount++;
+        if (value.string->refcount < FREYA_REFCOUNT_IMMORTAL) {
+            value.string->refcount++;
+        }
         return value;
     }
     if (freya_value_is_array_like(value.kind)) {
-        value.array->refcount++;
+        if (value.array->refcount < FREYA_REFCOUNT_IMMORTAL) {
+            value.array->refcount++;
+        }
         return value;
     }
     if (value.kind == FREYA_TYPE_ENUM) {

@@ -136,6 +136,12 @@ int freya_net_last_timed_out(void);
 
 void freya_net_close(FreyaSocket sock);
 
+/* Shutdown-write, briefly drain pending input, then close,
+   so unread received data cannot turn the close into a
+   reset that discards output the peer has not read yet.
+   Bounded in time and bytes; see net.c. */
+void freya_net_close_graceful(FreyaSocket sock);
+
 /* The local port sock is bound to, or 0 when getsockname
    fails or the socket is unbound. Shared by the TCP and TLS
    listener handle APIs. */

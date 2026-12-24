@@ -36,9 +36,18 @@
  *   the counts: acyclic objects still free deterministically at
  *   zero, unreachable cycles are reclaimed without user action, and
  *   no weak references are needed for correctness.
- * - Counting is single-threaded and non-atomic. Concurrent execution
- *   would require atomic counts or a tracing collector; neither is
- *   implied by this implementation.
+ * - Counting is single-threaded and non-atomic. Each OS thread
+ *   owns an isolated heap and values cross threads only as deep
+ *   copies, so no count is shared -- with one exception: string
+ *   literals live in the compiled program's constant pool, which
+ *   every thread VM of that program reads. At the first
+ *   thread_spawn the pool's strings are immortalized (their
+ *   refcount is set to FREYA_REFCOUNT_IMMORTAL and retain/release
+ *   become no-ops), so the shared count is never touched again;
+ *   the literals then live until process exit, bounded by the
+ *   program's literal bytes. Programs that never spawn a thread
+ *   keep ordinary counts and free their constants with the
+ *   compiled program.
  *
  * The parser/checker arena is separate: it holds the AST and types,
  * is bounded by source size, and is freed whole after the run. Only
@@ -46,6 +55,14 @@
 
 typedef struct FreyaString FreyaString;
 typedef struct FreyaArray FreyaArray;
+
+/* A refcount at or above this threshold is immortal: retain and
+   release are no-ops. The threshold is the top bit so the JIT's
+   inline retain can test it with a sign check. Only string
+   literals in a compiled program's constant pool are ever
+   immortalized, at the first thread_spawn (see above); a count
+   can never reach the threshold by incrementing. */
+#define FREYA_REFCOUNT_IMMORTAL (SIZE_MAX / 2 + 1)
 
 /* Tagged value: scalars are stored inline, strings and arrays are
    heap objects, and a struct value owns its field array. The union
@@ -263,11 +280,15 @@ static inline int freya_value_is_array_like(FreyaTypeKind kind) {
    heap retains are inline; they run per local load in the VM. */
 static inline FreyaValue freya_value_retain(FreyaValue value) {
     if (value.kind == FREYA_TYPE_STRING) {
-        value.string->refcount++;
+        if (value.string->refcount < FREYA_REFCOUNT_IMMORTAL) {
+            value.string->refcount++;
+        }
         return value;
     }
     if (freya_value_is_array_like(value.kind)) {
-        value.array->refcount++;
+        if (value.array->refcount < FREYA_REFCOUNT_IMMORTAL) {
+            value.array->refcount++;
+        }
         return value;
     }
     if (value.kind == FREYA_TYPE_STRUCT ||
@@ -282,10 +303,14 @@ static inline FreyaValue freya_value_retain(FreyaValue value) {
    no-op, so error paths can release unconditionally. */
 static inline void freya_value_release(FreyaValue value) {
     if (value.kind == FREYA_TYPE_STRING) {
-        if (--value.string->refcount != 0) {
+        if (value.string->refcount >= FREYA_REFCOUNT_IMMORTAL ||
+            --value.string->refcount != 0) {
             return;
         }
     } else if (freya_value_is_array_like(value.kind)) {
+        if (value.array->refcount >= FREYA_REFCOUNT_IMMORTAL) {
+            return;
+        }
         if (--value.array->refcount != 0) {
             freya_gc_on_array_decrement(value.array);
             return;

@@ -1,0 +1,32 @@
+// Shipped examples through the codegen target: hello and
+// the realistic word_count program at -O2, a representative
+// subset at -O0, split between the core and systems shards
+// by the surface each example exercises. The full example
+// corpus runs through the VM in the e2e examples shard.
+
+import cppdiff from cppdiff as harness
+
+public function core_cases() -> harness::Case[]:
+	mutable var cases: harness::Case[] = []
+	cases.push(harness::example_case("hello.frey", true))
+	cases.push(harness::example_case("word_count.frey", true))
+	cases.push(harness::example_case("core.frey", false))
+	cases.push(harness::example_case("collections.frey", false))
+	cases.push(harness::example_case("traits.frey", false))
+	cases.push(harness::example_case("classes.frey", false))
+	cases.push(harness::example_case("generators.frey", false))
+	cases.push(harness::example_case("concise.frey", false))
+	return cases
+end
+
+public function systems_cases() -> harness::Case[]:
+	mutable var cases: harness::Case[] = []
+	cases.push(harness::example_case("async.frey", false))
+	cases.push(harness::example_case("threads.frey", false))
+	cases.push(harness::example_case("select.frey", false))
+	cases.push(harness::example_case("json.frey", false))
+	cases.push(harness::example_case("reflection.frey", false))
+	cases.push(harness::example_case("annotations.frey", false))
+	cases.push(harness::example_case("ffi.frey", false))
+	return cases
+end

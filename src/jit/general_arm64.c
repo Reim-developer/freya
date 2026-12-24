@@ -143,10 +143,18 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
     freya_a64_cmp_imm(gen, 10, FREYA_TYPE_PTR);
     {
         size_t ptr_done = freya_a64_b_cond(gen, FREYA_A64_EQ);
+        size_t immortal_done;
         freya_a64_ldr(gen, 10, TOP, 8);
         freya_a64_ldr(gen, 11, 10, 0);
+        /* Immortal refcounts (string literals after the first
+           thread_spawn) carry the top bit and are never
+           incremented: the constant pool is shared by every
+           thread VM, so its counts must not be touched. */
+        freya_a64_cmp_reg(gen, 11, 31);
+        immortal_done = freya_a64_b_cond(gen, FREYA_A64_LT);
         freya_a64_add_imm(gen, 11, 11, 1, 17);
         freya_a64_str(gen, 11, 10, 0);
+        freya_a64_patch_here(gen, immortal_done);
         freya_a64_patch_here(gen, ptr_done);
     }
     freya_a64_patch_here(gen, range_done);
@@ -1221,8 +1229,16 @@ FreyaJitCode *freya_jit_compile_general(
             range_done = freya_a64_b_cond(&gen, FREYA_A64_EQ);
             freya_a64_ldur(&gen, 11, TOP, -56);
             freya_a64_ldr(&gen, 12, 11, 0);
-            freya_a64_add_imm(&gen, 12, 12, 1, 17);
-            freya_a64_str(&gen, 12, 11, 0);           /* retain */
+            /* An immortal element (a string literal after the
+               first thread_spawn) is never incremented. */
+            freya_a64_cmp_reg(&gen, 12, 31);
+            {
+                size_t immortal_done =
+                    freya_a64_b_cond(&gen, FREYA_A64_LT);
+                freya_a64_add_imm(&gen, 12, 12, 1, 17);
+                freya_a64_str(&gen, 12, 11, 0);       /* retain */
+                freya_a64_patch_here(&gen, immortal_done);
+            }
             freya_a64_patch_here(&gen, range_done);
             freya_a64_patch_here(&gen, done);
             freya_a64_sub_imm(&gen, TOP, TOP, 32, 17);

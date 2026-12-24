@@ -21,8 +21,8 @@ private function main() -> int:
 	h.check("std native tests exit cleanly",
 		len(argv) > 1 and ran.status == 0,
 		"rc={ran.status} out={ran.stdout} err={ran.stderr}")
-	h.check("std native summary is 114 passed, 0 failed, 0 skipped",
-		ran.stdout.ends_with("114 passed, 0 failed, 0 skipped\n"),
+	h.check("std native summary is 116 passed, 0 failed, 0 skipped",
+		ran.stdout.ends_with("116 passed, 0 failed, 0 skipped\n"),
 		"out={ran.stdout} err={ran.stderr}")
 	return h.finish("std_native", 2)
 end

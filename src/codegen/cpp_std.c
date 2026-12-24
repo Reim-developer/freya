@@ -61,6 +61,11 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
     case FREYA_STD_ENV_SET:
         args = cpp_gen_args(gen, &expr->args, 0, 2);
         return cpp_format(gen, "frt::std_env_set(%s)", args);
+    case FREYA_STD_ENV_OS:
+        return freya_arena_strdup(gen->arena, "frt::std_env_os()");
+    case FREYA_STD_ENV_ARCH:
+        return freya_arena_strdup(gen->arena,
+                                  "frt::std_env_arch()");
     case FREYA_STD_TIME_NOW:
         return freya_arena_strdup(gen->arena, "frt::time_now()");
     case FREYA_STD_SLEEP_MS:
@@ -434,6 +439,12 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
     case FREYA_STD_CRYPTO_SHA256:
         args = cpp_gen_args(gen, &expr->args, 0, 1);
         return cpp_format(gen, "frt::crypto_sha256(%s)", args);
+    case FREYA_STD_CRYPTO_SHA256_FILE:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        temp = cpp_temp(gen, "sha256_file_outcome");
+        cpp_expr_stmtf(gen, "auto %s = frt::crypto_sha256_file(%s)",
+                       temp, args);
+        return cpp_result_from_io(gen, expr->type, temp);
     case FREYA_STD_CRYPTO_HMAC_SHA256:
         args = cpp_gen_args(gen, &expr->args, 0, 2);
         return cpp_format(gen, "frt::crypto_hmac_sha256(%s, %s)",
@@ -443,10 +454,14 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
     case FREYA_STD_TCP_ACCEPT:
     case FREYA_STD_TCP_READ:
     case FREYA_STD_TCP_WRITE:
+    case FREYA_STD_TCP_READ_BYTES:
+    case FREYA_STD_TCP_WRITE_BYTES:
     case FREYA_STD_TLS_LISTEN:
     case FREYA_STD_TLS_ACCEPT:
     case FREYA_STD_TLS_READ:
     case FREYA_STD_TLS_WRITE:
+    case FREYA_STD_TLS_READ_BYTES:
+    case FREYA_STD_TLS_WRITE_BYTES:
     case FREYA_STD_TCP_LOCAL_PORT:
     case FREYA_STD_TLS_LOCAL_PORT: {
         const char *fn =
@@ -459,6 +474,10 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
             : expr->std_id == FREYA_STD_TCP_READ ? "frt::tcp_read"
             : expr->std_id == FREYA_STD_TCP_WRITE
                 ? "frt::tcp_write"
+            : expr->std_id == FREYA_STD_TCP_READ_BYTES
+                ? "frt::tcp_read_bytes"
+            : expr->std_id == FREYA_STD_TCP_WRITE_BYTES
+                ? "frt::tcp_write_bytes"
             : expr->std_id == FREYA_STD_TLS_LISTEN
                 ? "frt::tls_listen"
             : expr->std_id == FREYA_STD_TLS_ACCEPT
@@ -466,6 +485,10 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
             : expr->std_id == FREYA_STD_TLS_READ ? "frt::tls_read"
             : expr->std_id == FREYA_STD_TLS_WRITE
                 ? "frt::tls_write"
+            : expr->std_id == FREYA_STD_TLS_READ_BYTES
+                ? "frt::tls_read_bytes"
+            : expr->std_id == FREYA_STD_TLS_WRITE_BYTES
+                ? "frt::tls_write_bytes"
             : expr->std_id == FREYA_STD_TCP_LOCAL_PORT
                 ? "frt::tcp_local_port"
                 : "frt::tls_local_port";

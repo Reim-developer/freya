@@ -35,7 +35,9 @@ import std::tls from std as tls
 | `listener.accept()` | `Result<tls::TlsStream, string>` | The next connection; blocks until one arrives. The handshake is not done here. |
 | `stream.read(max)` | `Result<string, string>` | Up to `max` bytes; empty at end of stream. The first read or write completes the handshake. Inactivity over 30 seconds is an `Err`. |
 | `stream.write(text)` | `Result<int, string>` | Writes all of `text` or fails; `Ok` is the byte count. |
-| `stream.close()` | `void` | Sends `close_notify` when the handshake completed, then closes; closing twice is a no-op. |
+| `stream.read_bytes(max)` | `Result<int[], string>` | Up to `max` bytes as values 0..255; empty at end of stream. The byte form of `read`, for binary protocols. Like `read`, the first call completes the handshake. |
+| `stream.write_bytes(bytes)` | `Result<int, string>` | Sends byte values 0..255; `Ok` is the count sent. Every value is validated before sending, so an out-of-range value is `Err` and sends nothing. Like `write`, the first call completes the handshake. |
+| `stream.close()` | `void` | Sends `close_notify` when the handshake completed, then closes gracefully as `std/tcp` does; closing twice is a no-op. |
 | `listener.close()` | `void` | Closes the listener; closing twice is a no-op. Accepted streams keep serving. |
 
 The handshake completes on the stream's first read or

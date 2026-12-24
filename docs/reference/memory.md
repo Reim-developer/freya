@@ -102,8 +102,14 @@ Reference counting and cycle collection are per-thread and
 non-atomic. Each OS thread owns an isolated heap; values cross
 threads only as deep copies, so no count is ever shared. The
 exceptions are channels, whose synchronized queue is shared by
-design, and `ptr` values, which cross as raw addresses inside
-the unsafe boundary. Generators and futures suspend and resume
+design, `ptr` values, which cross as raw addresses inside
+the unsafe boundary, and string literals, which live in the
+compiled program's constant pool shared by every thread: at
+the first `thread_spawn` the literals become immortal, their
+counts are never touched again, and they live until process
+exit, bounded by the program's literal bytes. A program that
+never spawns a thread frees its literals with the compiled
+program as usual. Generators and futures suspend and resume
 cooperatively on their owning thread and share this model:
 a suspended future's locals are part of the heap graph, cycles
 through waiters are collected, and dropping a suspended

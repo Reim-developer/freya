@@ -1,0 +1,923 @@
+// Differential engine for the C++ code generation target,
+// written in Freya on Hippo: each corpus program runs twice,
+// through the VM (freya run --no-jit) and as a native binary
+// compiled from the C++20 source that freya build --target
+// cpp --single-file emits, and stdout, stderr, exit status,
+// and terminating signal must match exactly. A project
+// section additionally builds the default multi-file CMake
+// project form and checks incremental rebuilds. Programs
+// that reach std/crypto, std/tcp, std/tls, or std/https
+// link the bundled support archive that freya build writes
+// beside the generated file, exactly as the generated
+// header states; the compile command names only that
+// sibling archive and platform libraries, never a Freya
+// distribution path. The bundle path the launcher names is
+// used only to verify the written sibling archive is
+// byte-identical to it. Every other program must neither
+// mention the archive nor have one written beside it.
+// Local servers on 127.0.0.1 (servers.frey) serve the
+// networking corpus, so no external network is touched.
+//
+// Cases are independent (own directory under the shard
+// work root, shared local servers only) and run on two
+// workers, even and odd cases: each case is dominated by a
+// system-compiler invocation, so sequential execution left
+// every other core idle and pushed the MSVC runners past
+// the test timeout. The pool stays at two because the
+// three shards run beside each other (and beside the other
+// tests), so a larger pool only multiplies concurrent
+// compiler memory and contention.
+//
+// Every case records its full check count even when an
+// early step fails (the later checks record as failures
+// naming the step that never ran), so each shard pins its
+// total exactly and a dropped or moved check cannot pass
+// silently. Captured output is compared as text: process
+// capture requires valid UTF-8, and every corpus program
+// prints text, so a program printing invalid UTF-8 would
+// fail capture on both sides instead of comparing bytes.
+
+import hippo from hippo
+import cppdiff::compiler from cppdiff as compiler
+import cppdiff::servers from cppdiff as servers
+import std::crypto from std as crypto
+import std::env from std as env
+import std::fs from std as fs
+import std::path from std as path
+import std::process from std as process
+import std::time from std as time
+
+// One differential case. kind selects the runner:
+// 0 differential, 1 unsupported, 2 project, 3 bazel
+// render, 4 declared host functions, 5 cycle leak.
+public struct Case:
+	public kind: int
+	public name: string
+	public source: string
+	public example: bool
+	public args: string[]
+	public stdin_text: string
+	public env_pairs: string[]
+	public optimize: bool
+	public link_support: bool
+	public before_run: int
+	public file_names: string[]
+	public file_sources: string[]
+	public entry: string
+	public needle: string
+	public edit_name: string
+	public edit_source: string
+	public edit_unit: string
+end
+
+private function case_defaults(kind: int, name: string,
+	source: string) -> Case:
+	return Case { kind: kind, name: name, source: source, example: false,
+		args: [], stdin_text: "", env_pairs: [], optimize: false,
+		link_support: false, before_run: 0, file_names: [],
+		file_sources: [], entry: "", needle: "", edit_name: "",
+		edit_source: "", edit_unit: "" }
+end
+
+public function diff_case(name: string, source: string) -> Case:
+	return case_defaults(0, name, source)
+end
+
+public function example_case(file: string, optimize: bool) -> Case:
+	mutable var result: Case = case_defaults(0, "example-{file}", file)
+	result.example = true
+	result.optimize = optimize
+	return result
+end
+
+public function unsupported_case(name: string, source: string,
+	needle: string) -> Case:
+	mutable var result: Case = case_defaults(1, name, source)
+	result.needle = needle
+	return result
+end
+
+public function project_case(name: string, entry: string) -> Case:
+	mutable var result: Case = case_defaults(2, name, "")
+	result.entry = entry
+	return result
+end
+
+public function bazel_case() -> Case:
+	return case_defaults(3, "project-bazel", "")
+end
+
+public function host_case() -> Case:
+	return case_defaults(4, "host-registered", "")
+end
+
+public function leak_case() -> Case:
+	return case_defaults(5, "cycle-leak", "")
+end
+
+public class Harness:
+	public binary: string
+	public examples: string
+	public bundle: string
+	public work: string
+	public toolchain: compiler::Toolchain
+	private context: hippo::Context
+	public constructor(binary: string, examples: string, bundle: string,
+		work: string, toolchain: compiler::Toolchain):
+		self.binary = binary
+		self.examples = examples
+		self.bundle = bundle
+		self.work = work
+		self.toolchain = toolchain
+		self.context = hippo::context()
+	end
+	public function check(mutable var self: Self, name: string,
+		condition: bool, detail: string) -> void:
+		mutable var context: hippo::Context = self.context
+		context.check(name, condition, detail)
+		self.context = context
+	end
+	// The cycle-leak checks exist only where a leak
+	// sanitizer is in the documented compiler route: Linux
+	// with a POSIX compiler. The shard pin adds this to its
+	// base total, so the count is exact on every platform
+	// instead of silently smaller off Linux.
+	public function leak_expected(self: Self) -> int:
+		var leak: bool = env::os() == "linux" and self.toolchain.kind == "posix"
+		return leak ? 3 : 0
+	end
+	private function worker(self: Self, label: string) -> Harness:
+		return new Harness(self.binary, self.examples, self.bundle,
+			path::join(self.work, label), self.toolchain)
+	end
+	// Runs the shard's cases on two workers and reports
+	// through the Hippo runner. The expected total is
+	// pinned by the shard file.
+	public function run_jobs(mutable var self: Self, cases: Case[],
+		shard: string, expected: int) -> int:
+		var prefix_text: string = self.toolchain.prefix.join(" ")
+		print("differential shard {shard}, 2 workers, compiler " +
+			"{prefix_text} ({self.toolchain.kind})")
+		mutable var even_cases: Case[] = []
+		mutable var odd_cases: Case[] = []
+		mutable var i: int = 0
+		while i < len(cases):
+			if i % 2 == 0:
+				even_cases.push(cases[i])
+			else:
+				odd_cases.push(cases[i])
+			end
+			i += 1
+		end
+		var worker: Harness = self.worker("worker0")
+		var even_snapshot: Case[] = even_cases
+		var spawned: JoinHandle<hippo::Outcome> = thread_spawn(
+			anonymous function [capture worker, even_snapshot] () -> hippo::Outcome:
+				mutable var running: Harness = worker
+				return running.run_cases(even_snapshot)
+			end)
+		mutable var total: hippo::Outcome = self.run_cases(odd_cases)
+		match spawned.join():
+			Ok(outcome):
+				total.absorb(outcome)
+			end
+			Err(message):
+				mutable var context: hippo::Context = hippo::context()
+				context.check("worker thread", false, message)
+				total.absorb(context.outcome())
+			end
+		end
+		if total.checks != expected:
+			print("cpp_differential {shard}: check count {total.checks} " +
+				"does not match the pinned total {expected}")
+			for failure: string in total.failures:
+				print("FAIL {failure}")
+			end
+			return 1
+		end
+		return hippo::run_suites([hippo::suite("cpp_differential", [
+			hippo::test_case(shard,
+				anonymous function [capture total] () -> hippo::Outcome => total),
+		])], [])
+	end
+	public function run_cases(mutable var self: Self,
+		cases: Case[]) -> hippo::Outcome:
+		for one_case: Case in cases:
+			var started: float = time::now()
+			self.run_case(one_case)
+			var elapsed: float = time::now() - started
+			if elapsed > 20.0:
+				print("slow case {one_case.name}: {int(elapsed)}s")
+			end
+		end
+		return self.context.outcome()
+	end
+	private function run_case(mutable var self: Self, one_case: Case) -> void:
+		if one_case.kind == 0:
+			self.differential(one_case)
+		end
+		if one_case.kind == 1:
+			self.unsupported(one_case)
+		end
+		if one_case.kind == 2:
+			self.project_differential(one_case)
+		end
+		if one_case.kind == 3:
+			self.bazel_render(one_case)
+		end
+		if one_case.kind == 4:
+			self.host_registered(one_case)
+		end
+		if one_case.kind == 5:
+			self.cycle_leak(one_case)
+		end
+	end
+	// A fresh case directory under the worker root. The
+	// case name is unique within the shard, so workers
+	// never share a directory.
+	private function case_dir(self: Self, name: string) -> string:
+		var dir: string = path::join(self.work, name)
+		var removed: Result<int, string> = fs::remove_all(dir)
+		assert(removed.is_ok() or removed.is_err())
+		var made: Result<int, string> = fs::mkdir_all(dir)
+		if made.is_err():
+			print("harness: cannot create {dir}")
+			exit(2)
+		end
+		return dir
+	end
+	private function cleanup(self: Self, dir: string) -> void:
+		var removed: Result<int, string> = fs::remove_all(dir)
+		assert(removed.is_ok() or removed.is_err())
+	end
+	private function write_file(self: Self, file: string,
+		content: string) -> void:
+		var made: Result<int, string> = fs::mkdir_all(path::dirname(file))
+		var written: Result<int, string> = fs::write(file, content)
+		if made.is_err() or written.is_err():
+			print("harness: cannot write {file}")
+			exit(2)
+		end
+	end
+	// One child process with captured output, piped stdin,
+	// explicit environment pairs over the inherited
+	// environment, and a hard timeout that kills the child
+	// and reports status 124 instead of masking the hang:
+	// every match check refuses a timed-out side, so both
+	// sides hanging cannot compare equal. A spawn failure
+	// is status -999 carrying the message.
+	private function run_argv(self: Self, argv: string[],
+		stdin_text: string, env_pairs: string[], cwd: string,
+		timeout_ms: int) -> process::Output:
+		mutable var cmd: process::Command = process::command(argv[0])
+		mutable var rest: string[] = []
+		mutable var i: int = 1
+		while i < len(argv):
+			rest.push(argv[i])
+			i += 1
+		end
+		cmd.args(rest)
+		cmd.stdin_data(stdin_text)
+		for pair: string in env_pairs:
+			mutable var at: int = 0
+			while at < len(pair) and pair.byte_at(at) != 61:
+				at += 1
+			end
+			cmd.env(pair[0..at], pair[at + 1..])
+		end
+		if cwd != "":
+			cmd.current_dir(cwd)
+		end
+		cmd.timeout_ms(timeout_ms)
+		match cmd.output():
+			Ok(out):
+				if out.timed_out:
+					return process::Output { status: 124, signal: out.signal,
+						stdout: out.stdout,
+						stderr: out.stderr + "timed out after {timeout_ms} ms\n",
+						timed_out: true }
+				end
+				return out
+			end
+			Err(message):
+				return process::Output { status: -999, signal: 0, stdout: "",
+					stderr: message, timed_out: false }
+			end
+		end
+	end
+	private function compile_cpp(self: Self, source_path: string,
+		binary_path: string, optimize: bool, link_support: bool,
+		extra: string[]) -> process::Output:
+		var argv: string[] = compiler::compile_argv(self.toolchain,
+			source_path, binary_path, optimize, link_support, extra)
+		return self.run_argv(argv, "", [], "", 300000)
+	end
+	private function native_binary(self: Self, dir: string) -> string:
+		return path::join(dir,
+			self.toolchain.kind == "msvc" ? "program.exe" : "program")
+	end
+	private function differential(mutable var self: Self,
+		one_case: Case) -> void:
+		var dir: string = self.case_dir(one_case.name)
+		mutable var entry: string = "program.frey"
+		mutable var cwd: string = dir
+		if one_case.example:
+			// The entry path appears in runtime error
+			// messages; both runs use the same path string,
+			// from the inherited working directory.
+			entry = path::join(self.examples, one_case.source)
+			cwd = ""
+		else:
+			self.write_file(path::join(dir, "program.frey"), one_case.source)
+			mutable var i: int = 0
+			while i < len(one_case.file_names):
+				self.write_file(path::join(dir, one_case.file_names[i]),
+					one_case.file_sources[i])
+				i += 1
+			end
+		end
+		if one_case.before_run != 0:
+			servers::client_once(one_case.before_run, dir)
+		end
+		mutable var vm_argv: string[] = [self.binary, "run", "--no-jit", entry]
+		for arg: string in one_case.args:
+			vm_argv.push(arg)
+		end
+		var vm: process::Output = self.run_argv(vm_argv, one_case.stdin_text,
+			one_case.env_pairs, cwd, 30000)
+		var generated: string = path::join(dir, "program.cpp")
+		var build: process::Output = self.run_argv([self.binary, "build",
+			"--target", "cpp", entry, "--single-file", "-o", generated],
+			"", one_case.env_pairs, cwd, 30000)
+		self.check("{one_case.name} build", build.status == 0, build.stderr)
+		// The explicit link story: net programs name the
+		// sibling bundle, embed the net template, and have
+		// the archive written beside the generated file
+		// byte-identical to the bundle target; other
+		// programs do none of that. No distribution path may
+		// appear.
+		var generated_text: string = build.status == 0 ?
+			fs::read(generated).unwrap_or("") : ""
+		var sibling: string = compiler::sibling_bundle(generated)
+		if one_case.link_support:
+			self.check("{one_case.name} link-story",
+				build.status == 0 and
+				generated_text.contains("freya_cpp_support_bundle") and
+				generated_text.contains("runtime template: freya_cpp_net.hpp") and
+				not generated_text.contains("-L<freya>") and
+				not generated_text.contains("LIBPATH"),
+				"generated header does not name the sibling bundle")
+			self.check("{one_case.name} sibling-archive",
+				build.status == 0 and fs::exists(sibling) and
+				archive_matches(sibling, self.bundle),
+				"sibling archive missing or differs from the bundle target")
+		else:
+			self.check("{one_case.name} link-story",
+				build.status == 0 and
+				not generated_text.contains("freya_cpp_support_bundle") and
+				not generated_text.contains("freya_cpp_net.hpp") and
+				not fs::exists(sibling),
+				"non-net program mentions or receives the support bundle")
+		end
+		var binary_path: string = self.native_binary(dir)
+		mutable var compiled_ok: bool = false
+		if build.status == 0:
+			var compiled: process::Output = self.compile_cpp(generated,
+				binary_path, one_case.optimize, one_case.link_support, [])
+			compiled_ok = compiled.status == 0
+			self.check("{one_case.name} cxx", compiled_ok,
+				tail(compiled.stdout + compiled.stderr, 3000))
+		else:
+			self.check("{one_case.name} cxx", false,
+				"code generation failed; nothing to compile")
+		end
+		if compiled_ok:
+			if one_case.before_run != 0:
+				servers::client_once(one_case.before_run, dir)
+			end
+			mutable var native_argv: string[] = [binary_path]
+			for arg: string in one_case.args:
+				native_argv.push(arg)
+			end
+			var native: process::Output = self.run_argv(native_argv,
+				one_case.stdin_text, one_case.env_pairs, cwd, 30000)
+			self.check("{one_case.name} match",
+				not vm.timed_out and not native.timed_out and
+				vm.status != -999 and
+				native.stdout == vm.stdout and native.stderr == vm.stderr and
+				native.status == vm.status and native.signal == vm.signal,
+				"vm rc={vm.status} signal={vm.signal} out={vm.stdout} " +
+				"err={vm.stderr}; native rc={native.status} " +
+				"signal={native.signal} out={native.stdout} err={native.stderr}")
+		else:
+			self.check("{one_case.name} match", false,
+				"native binary was not built; vm rc={vm.status} " +
+				"out={vm.stdout} err={vm.stderr}")
+		end
+		self.cleanup(dir)
+	end
+	private function unsupported(mutable var self: Self,
+		one_case: Case) -> void:
+		var dir: string = self.case_dir(one_case.name)
+		self.write_file(path::join(dir, "program.frey"), one_case.source)
+		var build: process::Output = self.run_argv([self.binary, "build",
+			"--target", "cpp", "program.frey", "--single-file", "-o",
+			"program.cpp"], "", [], dir, 30000)
+		self.check(one_case.name,
+			build.status == 1 and build.stderr.contains(one_case.needle) and
+			not fs::exists(path::join(dir, "program.cpp")),
+			"rc={build.status} err={build.stderr}")
+		self.cleanup(dir)
+	end
+	// Declared host functions through the CLI, on the
+	// shipped example: the entry file imports a public host
+	// declaration, freya build --target cpp generates its
+	// wrapper and registration slot from the declaration
+	// alone, and the example host translation unit
+	// registering the declared name before main supplies the
+	// implementation. The VM has no registration, so the
+	// same program reports the not-registered runtime error
+	// there.
+	private function host_registered(mutable var self: Self,
+		one_case: Case) -> void:
+		var dir: string = self.case_dir(one_case.name)
+		var example: string = path::join(self.examples,
+			"host_functions/main.frey")
+		var vm: process::Output = self.run_argv(
+			[self.binary, "run", "--no-jit", example], "", [], "", 30000)
+		self.check("host-registered vm-unregistered",
+			vm.status == 1 and
+			vm.stderr.contains("host function is not registered"),
+			"rc={vm.status} err={vm.stderr}")
+		var generated: string = path::join(dir, "program.cpp")
+		var build: process::Output = self.run_argv([self.binary, "build",
+			"--target", "cpp", example, "--single-file", "-o", generated],
+			"", [], "", 30000)
+		self.check("host-registered build", build.status == 0, build.stderr)
+		var generated_text: string = build.status == 0 ?
+			fs::read(generated).unwrap_or("") : ""
+		self.check("host-registered slot",
+			build.status == 0 and
+			count_occurrences(generated_text,
+				"{{\"host_add\", nullptr, nullptr}") == 1 and
+			generated_text.contains("freya_cpp_register_host"),
+			"generated program has no single host_add slot")
+		var binary_path: string = self.native_binary(dir)
+		mutable var compiled_ok: bool = false
+		if build.status == 0:
+			var include_dir: string =
+				path::join(path::dirname(self.examples), "include")
+			var include_flag: string =
+				(self.toolchain.kind == "msvc" ? "/I" : "-I") + include_dir
+			var host_source: string = path::join(self.examples,
+				"host_functions/host.cpp")
+			var compiled: process::Output = self.compile_cpp(generated,
+				binary_path, false, false, [host_source, include_flag])
+			compiled_ok = compiled.status == 0
+			self.check("host-registered cxx", compiled_ok,
+				tail(compiled.stdout + compiled.stderr, 3000))
+		else:
+			self.check("host-registered cxx", false,
+				"code generation failed; nothing to compile")
+		end
+		if compiled_ok:
+			var native: process::Output =
+				self.run_argv([binary_path], "", [], "", 30000)
+			self.check("host-registered run",
+				not native.timed_out and
+				native.status == 0 and native.stdout == "42\n42\n" and
+				native.stderr == "",
+				"rc={native.status} out={native.stdout} err={native.stderr}")
+		else:
+			self.check("host-registered run", false,
+				"native binary was not built")
+		end
+		self.cleanup(dir)
+	end
+	// The Bazel backend renders the same graph; building it
+	// needs a Bazel workspace with network-fetched rules, so
+	// the differential pins the rendered files and leaves
+	// the build to workspaces that select that backend.
+	private function bazel_render(mutable var self: Self,
+		one_case: Case) -> void:
+		var dir: string = self.case_dir(one_case.name)
+		self.write_file(path::join(dir, "program.frey"),
+			"private function main() -> void:\n\tprint(1)\nend\n")
+		var project: string = path::join(dir, "project")
+		var build: process::Output = self.run_argv([self.binary, "build",
+			"--target", "cpp", "program.frey", "--backend", "bazel",
+			"--out-dir", project], "", [], dir, 60000)
+		self.check("project-bazel generate", build.status == 0, build.stderr)
+		var build_bazel: string = path::join(project, "BUILD.bazel")
+		self.check("project-bazel files",
+			fs::exists(build_bazel) and
+			fs::exists(path::join(project, "MODULE.bazel")) and
+			not fs::exists(path::join(project, "CMakeLists.txt")),
+			"bazel project files are wrong")
+		var text: string = fs::read(build_bazel).unwrap_or("")
+		self.check("project-bazel graph",
+			text.contains("freya_runtime") and text.contains("cc_binary") and
+			not text.contains("add_library"),
+			"BUILD.bazel does not render the graph")
+		var native: process::Output = self.run_argv([self.binary, "build",
+			"--target", "cpp", "program.frey", "--backend", "native",
+			"--generate-only", "--out-dir",
+			path::join(dir, "native-project")], "", [], dir, 60000)
+		self.check("project-native-generate-only",
+			native.status == 0 and
+			fs::exists(path::join(dir, "native-project/src/main.cpp")) and
+			not fs::exists(path::join(dir, "native-project/CMakeLists.txt")) and
+			not fs::exists(path::join(dir, "native-project/BUILD.bazel")),
+			"rc={native.status} err={native.stderr}")
+		self.cleanup(dir)
+	end
+	// Leak evidence on Linux: the cycle program under
+	// ASan/LSan must exit clean. Other platforms have no
+	// leak sanitizer in the documented compiler route, so
+	// the case records no checks there and says so instead
+	// of silently passing; the shard pin accounts for it.
+	private function cycle_leak(mutable var self: Self,
+		one_case: Case) -> void:
+		if self.leak_expected() == 0:
+			print("cycle-leak: skipped (Linux with a POSIX compiler only)")
+			return
+		end
+		var dir: string = self.case_dir(one_case.name)
+		self.write_file(path::join(dir, "program.frey"),
+			"\nprivate struct Node:\n\tpublic items: Node[]\n" +
+			"\tpublic value: int\nend\n\nprivate function main() -> void:\n" +
+			"\tmutable var i: int = 0\n\twhile i < 20000:\n" +
+			"\t\tmutable var a: Node[] = [Node {{ items: [], value: i }]\n" +
+			"\t\tmutable var b: Node[] = [Node {{ items: a, value: i + 1 }]\n" +
+			"\t\ta[0].items = b\n\t\ti = i + 1\n\tend\n\tprint(\"done\")\nend\n")
+		var generated: string = path::join(dir, "program.cpp")
+		var build: process::Output = self.run_argv([self.binary, "build",
+			"--target", "cpp", "program.frey", "--single-file", "-o",
+			"program.cpp"], "", [], dir, 30000)
+		self.check("cycle-leak build", build.status == 0, build.stderr)
+		var binary_path: string = path::join(dir, "program")
+		mutable var compiled_ok: bool = false
+		if build.status == 0:
+			var compiled: process::Output = self.compile_cpp(generated,
+				binary_path, true, false, ["-fsanitize=address,leak"])
+			compiled_ok = compiled.status == 0
+			self.check("cycle-leak cxx", compiled_ok,
+				tail(compiled.stdout + compiled.stderr, 3000))
+		else:
+			self.check("cycle-leak cxx", false,
+				"code generation failed; nothing to compile")
+		end
+		if compiled_ok:
+			var native: process::Output =
+				self.run_argv([binary_path], "", [], dir, 30000)
+			self.check("cycle-leak clean",
+				not native.timed_out and
+				native.status == 0 and native.stdout == "done\n" and
+				not native.stderr.contains("LeakSanitizer"),
+				"rc={native.status} err={tail(native.stderr, 1000)}")
+		else:
+			self.check("cycle-leak clean", false,
+				"native binary was not built")
+		end
+		self.cleanup(dir)
+	end
+	private function project_binary(self: Self, project: string) -> string:
+		for candidate: string in [path::join(project, "build/app"),
+			path::join(project, "build/app.exe"),
+			path::join(project, "build/Release/app.exe"),
+			path::join(project, "build/Debug/app.exe")]:
+			if fs::exists(candidate):
+				return candidate
+			end
+		end
+		return path::join(project, "build/app")
+	end
+	// Every file under dir, recursively, as full paths.
+	private function list_files(self: Self, dir: string) -> string[]:
+		mutable var files: string[] = []
+		for name: string in fs::read_dir(dir).unwrap_or([]):
+			var full: string = path::join(dir, name)
+			if fs::is_dir(full):
+				for nested: string in self.list_files(full):
+					files.push(nested)
+				end
+			else:
+				files.push(full)
+			end
+		end
+		return files
+	end
+	// The project form. CMake is required; when none is
+	// found every check records as a failure instead of
+	// losing coverage. The edit form edits one module after
+	// the first build, regenerates, and requires the
+	// rebuild to recompile only that module unit (plus the
+	// link), with output matching the VM on the edited
+	// sources.
+	private function project_differential(mutable var self: Self,
+		one_case: Case) -> void:
+		var name: string = one_case.name
+		mutable var remaining: string[] = ["generate", "layout",
+			"module-units", "support-archive"]
+		if one_case.link_support:
+			remaining.push("sibling-archive")
+		end
+		remaining.push("configure")
+		remaining.push("build")
+		remaining.push("match")
+		if one_case.edit_name != "":
+			remaining.push("regenerate")
+			remaining.push("incremental")
+			remaining.push("edited-match")
+		end
+		var cmake: string = compiler::which("cmake")
+		self.check("{name} cmake-present", cmake != "",
+			"cmake is required for the project differential")
+		if cmake == "":
+			for step: string in remaining:
+				self.check("{name} {step}", false, "cmake not found")
+			end
+			return
+		end
+		var dir: string = self.case_dir(name)
+		mutable var i: int = 0
+		while i < len(one_case.file_names):
+			self.write_file(path::join(dir, one_case.file_names[i]),
+				one_case.file_sources[i])
+			i += 1
+		end
+		mutable var vm_argv: string[] =
+			[self.binary, "run", "--no-jit", one_case.entry]
+		for arg: string in one_case.args:
+			vm_argv.push(arg)
+		end
+		var vm: process::Output =
+			self.run_argv(vm_argv, "", [], dir, 60000)
+		var project: string = path::join(dir, "project")
+		var generate: process::Output = self.run_argv([self.binary, "build",
+			"--target", "cpp", one_case.entry, "--out-dir", project,
+			"--name", "app"], "", [], dir, 60000)
+		self.check("{name} generate", generate.status == 0, generate.stderr)
+		if generate.status != 0:
+			self.fail_remaining(name, remaining, 1,
+				"project generation failed")
+			self.cleanup(dir)
+			return
+		end
+		self.check("{name} layout",
+			fs::exists(path::join(project, "CMakeLists.txt")) and
+			fs::exists(path::join(project, "src/freya_runtime.cpp")) and
+			fs::exists(path::join(project, "src/freya_runtime.hpp")) and
+			fs::exists(path::join(project, "src/freya_program.hpp")) and
+			fs::exists(path::join(project, "src/main.cpp")),
+			"generated project layout is incomplete")
+		mutable var module_units: string[] = []
+		for file: string in fs::read_dir(path::join(project, "src"))
+			.unwrap_or([]):
+			if file.starts_with("module_") and file.ends_with(".cpp"):
+				module_units.push(file)
+			end
+		end
+		var units_text: string = module_units.join(",")
+		self.check("{name} module-units", len(module_units) >= 2,
+			"expected per-module units, found {units_text}")
+		var bundle_name: string = compiler::is_windows() ?
+			"freya_cpp_support_bundle.lib" : "libfreya_cpp_support_bundle.a"
+		var project_bundle: string = path::join(project, bundle_name)
+		self.check("{name} support-archive",
+			fs::exists(project_bundle) == one_case.link_support,
+			"support archive presence does not match the program's primitives")
+		if one_case.link_support:
+			self.check("{name} sibling-archive",
+				archive_matches(project_bundle, self.bundle),
+				"project archive differs from the bundle target")
+		end
+		mutable var configure_argv: string[] = [cmake, "-S", project, "-B",
+			path::join(project, "build"), "-DCMAKE_BUILD_TYPE=Release"]
+		for arg: string in self.toolchain.cmake_args:
+			configure_argv.push(arg)
+		end
+		var configure: process::Output =
+			self.run_argv(configure_argv, "", [], "", 300000)
+		self.check("{name} configure", configure.status == 0,
+			tail(configure.stdout + configure.stderr, 2000))
+		if configure.status != 0:
+			self.fail_remaining(name, remaining,
+				one_case.link_support ? 6 : 5, "cmake configure failed")
+			self.cleanup(dir)
+			return
+		end
+		var build_argv: string[] = [cmake, "--build",
+			path::join(project, "build"), "--config", "Release", "-j", "2"]
+		var compiled: process::Output =
+			self.run_argv(build_argv, "", [], "", 600000)
+		self.check("{name} build", compiled.status == 0,
+			tail(compiled.stdout + compiled.stderr, 3000))
+		if compiled.status != 0:
+			self.fail_remaining(name, remaining,
+				one_case.link_support ? 7 : 6, "cmake build failed")
+			self.cleanup(dir)
+			return
+		end
+		mutable var native_argv: string[] = [self.project_binary(project)]
+		for arg: string in one_case.args:
+			native_argv.push(arg)
+		end
+		var native: process::Output =
+			self.run_argv(native_argv, "", [], dir, 30000)
+		self.check("{name} match",
+			not vm.timed_out and not native.timed_out and
+			vm.status != -999 and
+			native.stdout == vm.stdout and native.stderr == vm.stderr and
+			native.status == vm.status and native.signal == vm.signal,
+			"vm rc={vm.status} out={vm.stdout} err={vm.stderr}; " +
+			"native rc={native.status} out={native.stdout} err={native.stderr}")
+		if one_case.edit_name == "":
+			self.cleanup(dir)
+			return
+		end
+		// Simulate the same-second relink hazard
+		// deterministically: backdate the generated sources
+		// below the oldest object, so only the edited unit
+		// (rewritten and stamped at the next whole second by
+		// regeneration) can trigger work, then pin the
+		// executable late in the regeneration second. The
+		// headers keep their stamps: the precompiled header
+		// records them and Clang rejects a moved header
+		// mtime in either direction. The recompiled object
+		// then shares the executable's second, which a
+		// second-granularity build tool (the macOS make)
+		// compares as no newer: without a link dependency on
+		// the generated sources themselves it recompiles the
+		// unit, skips the relink, and the stale binary fails
+		// edited-match below.
+		mutable var oldest_object_ms: int = 0
+		for file: string in self.list_files(path::join(project, "build")):
+			if file.ends_with(".o") or file.ends_with(".obj"):
+				var stamp: int = fs::modified_ms(file).unwrap_or(0)
+				if stamp > 0 and (oldest_object_ms == 0 or
+					stamp < oldest_object_ms):
+					oldest_object_ms = stamp
+				end
+			end
+		end
+		if oldest_object_ms > 0:
+			var backdated: int = oldest_object_ms - 10000
+			mutable var sources: string[] =
+				[path::join(project, "CMakeLists.txt")]
+			for file: string in fs::read_dir(path::join(project, "src"))
+				.unwrap_or([]):
+				if file.ends_with(".cpp"):
+					sources.push(path::join(project, "src/" + file))
+				end
+			end
+			for source: string in sources:
+				var stamp: int = fs::modified_ms(source).unwrap_or(backdated)
+				var target: int = stamp < backdated ? stamp : backdated
+				var set: Result<int, string> =
+					fs::set_modified_ms(source, target)
+				assert(set.is_ok() or set.is_err())
+			end
+		end
+		self.write_file(path::join(dir, one_case.edit_name),
+			one_case.edit_source)
+		var edited_vm: process::Output =
+			self.run_argv(vm_argv, "", [], dir, 60000)
+		// Regenerate early in a second so the rebuild's
+		// compile normally finishes inside it, before the
+		// changed unit's stamp.
+		while time::now() - float(int(time::now())) > 0.3:
+			time::sleep_ms(10)
+		end
+		var regen: process::Output = self.run_argv([self.binary, "build",
+			"--target", "cpp", one_case.entry, "--out-dir", project,
+			"--name", "app"], "", [], dir, 60000)
+		self.check("{name} regenerate", regen.status == 0, regen.stderr)
+		mutable var edited_unit: string = ""
+		for file: string in fs::read_dir(path::join(project, "src"))
+			.unwrap_or([]):
+			if file.starts_with("module_") and
+				file.ends_with(one_case.edit_unit):
+				edited_unit = path::join(project, "src/" + file)
+			end
+		end
+		// The pin simulates second-granularity comparison;
+		// the Visual Studio generator ignores LINK_DEPENDS
+		// and compares at tick granularity, where the real
+		// (unpinned) object is newer than the executable.
+		if edited_unit != "" and not compiler::is_windows():
+			var pinned: int = fs::modified_ms(edited_unit).unwrap_or(0) - 10
+			var binary_path: string = self.project_binary(project)
+			var set_binary: Result<int, string> =
+				fs::set_modified_ms(binary_path, pinned)
+			assert(set_binary.is_ok() or set_binary.is_err())
+			for file: string in self.list_files(path::join(project,
+				"build")):
+				if file.ends_with(".a") or file.ends_with(".lib"):
+					var set_archive: Result<int, string> =
+						fs::set_modified_ms(file, pinned)
+					assert(set_archive.is_ok() or set_archive.is_err())
+				end
+			end
+		end
+		var rebuilt: process::Output =
+			self.run_argv(build_argv, "", [], "", 600000)
+		var log: string = rebuilt.stdout + rebuilt.stderr
+		self.check("{name} incremental",
+			rebuilt.status == 0 and log.contains(one_case.edit_unit) and
+			not log.contains("freya_runtime.cpp") and
+			not log.contains("freya_helpers.cpp"),
+			"one-module edit recompiled more than its unit:\n" +
+			tail(log, 2000))
+		var edited_native: process::Output =
+			self.run_argv(native_argv, "", [], dir, 30000)
+		self.check("{name} edited-match",
+			not edited_vm.timed_out and not edited_native.timed_out and
+			edited_vm.status != -999 and
+			edited_native.stdout == edited_vm.stdout and
+			edited_native.stderr == edited_vm.stderr and
+			edited_native.status == edited_vm.status and
+			edited_native.signal == edited_vm.signal,
+			"vm out={edited_vm.stdout} err={edited_vm.stderr}; " +
+			"native out={edited_native.stdout} " +
+			"err={edited_native.stderr}")
+		self.cleanup(dir)
+	end
+	// Records the steps from index onward as failures, so
+	// an early project failure keeps the shard's pinned
+	// check count exact.
+	private function fail_remaining(mutable var self: Self, name: string,
+		steps: string[], from_index: int, detail: string) -> void:
+		mutable var i: int = from_index
+		while i < len(steps):
+			self.check("{name} {steps[i]}", false, detail)
+			i += 1
+		end
+	end
+end
+
+// Byte-for-byte archive identity by streaming digest:
+// read_bytes would materialize an int per byte of a
+// multi-megabyte archive on every link case. The empty
+// digest check keeps a zero-byte archive from matching a
+// zero-byte bundle target.
+private function archive_matches(candidate: string,
+	bundle: string) -> bool:
+	var candidate_digest: string =
+		crypto::sha256_file(candidate).unwrap_or("")
+	var bundle_digest: string =
+		crypto::sha256_file(bundle).unwrap_or("missing")
+	return candidate_digest != "" and
+		candidate_digest == bundle_digest and
+		candidate_digest != crypto::sha256("")
+end
+
+private function tail(text: string, limit: int) -> string:
+	if len(text) <= limit:
+		return text
+	end
+	mutable var at: int = len(text) - limit
+	while at < len(text) and text.byte_at(at) >= 128 and
+		text.byte_at(at) < 192:
+		at += 1
+	end
+	return text[at..]
+end
+
+private function count_occurrences(text: string, needle: string) -> int:
+	mutable var count: int = 0
+	mutable var rest: string = text
+	while rest.contains(needle):
+		count += 1
+		mutable var at: int = 0
+		while at + len(needle) <= len(rest) and
+			rest[at..at + len(needle)] != needle:
+			at += 1
+		end
+		rest = rest[at + len(needle)..]
+	end
+	return count
+end
+
+// Builds the harness from the launcher environment and
+// discovers the system compiler. A system C++ compiler is
+// required; when none is found the shard fails loudly
+// instead of silently losing coverage.
+public function harness_new() -> Harness:
+	var binary: string = env("FREYA_CPPDIFF_BINARY").unwrap_or("")
+	var examples: string = env("FREYA_CPPDIFF_EXAMPLES").unwrap_or("")
+	var bundle: string = env("FREYA_CPPDIFF_BUNDLE").unwrap_or("")
+	var work: string = env("FREYA_CPPDIFF_WORK").unwrap_or("")
+	if binary == "" or examples == "" or bundle == "" or work == "":
+		print("harness: FREYA_CPPDIFF_BINARY, FREYA_CPPDIFF_EXAMPLES, " +
+			"FREYA_CPPDIFF_BUNDLE, and FREYA_CPPDIFF_WORK must be set " +
+			"by the launcher")
+		exit(2)
+	end
+	var toolchain: compiler::Toolchain = compiler::discover()
+	if toolchain.kind == "":
+		print("FAIL: no system C++ compiler found (set CXX)")
+		exit(1)
+	end
+	return new Harness(binary, examples, bundle, work, toolchain)
+end

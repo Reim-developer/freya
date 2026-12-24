@@ -1,0 +1,21 @@
+// Shard 0, core: the core-language corpus (scalars
+// through JSON), the core examples, the collector cycle
+// programs, the ASan/LSan leak case, and the Bazel render
+// check. 37 cases, 144 checks plus the 3 leak checks on
+// Linux with a POSIX compiler.
+
+import cppdiff from cppdiff as harness
+import core_cases from core_cases
+import examples_cases from examples_cases
+
+private function main() -> int:
+	mutable var h: harness::Harness = harness::harness_new()
+	mutable var cases: harness::Case[] = core_cases::cases()
+	for one_case: harness::Case in examples_cases::core_cases():
+		cases.push(one_case)
+	end
+	for one_case: harness::Case in core_cases::cycle_cases():
+		cases.push(one_case)
+	end
+	return h.run_jobs(cases, "core", 144 + h.leak_expected())
+end

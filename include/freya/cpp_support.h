@@ -342,6 +342,11 @@ int freya_crypto_hmac_sha256_hex(const unsigned char *key,
                                  size_t key_length,
                                  const unsigned char *data,
                                  size_t length, char out_hex[65]);
+/* SHA-256 of a file's exact bytes, streamed so the file is
+   never materialized. Returns 0 when the file cannot be
+   read to the end. */
+int freya_crypto_sha256_file_hex(const char *path,
+                                 char out_hex[65]);
 
 #ifdef __cplusplus
 }
