@@ -1,0 +1,328 @@
+// Local servers for the network differential cases, in
+// Freya on std/tcp and std/tls: a TCP echo server and an
+// HTTP/HTTPS server with deterministic responses (no
+// dates, no ports in anything the programs print), each
+// connection on its own thread so the async-http-many
+// burst is served concurrently. Everything binds port 0
+// and reports the assigned port; no external network is
+// touched. The listener clients for the tcp-listener and
+// tls-listener cases read the port the program publishes
+// in port.txt and speak one ping/pong (HTTPS for TLS,
+// because std has no raw TLS client).
+//
+// The certificates are test-only fixtures, the same CA
+// and localhost server cert tests/test_https.c uses; the
+// private key protects nothing.
+
+import std::fs from std as fs
+import std::https from std as https
+import std::path from std as path
+import std::tcp from std as tcp
+import std::time from std as time
+import std::tls from std as tls
+
+public const TEST_CA_PEM: string = "-----BEGIN CERTIFICATE-----\nMIIDETCCAfmgAwIBAgIURY5l6GW7xE8/Xn/HZB/X8J5xYAUwDQYJKoZIhvcNAQEL\nBQAwGDEWMBQGA1UEAwwNRnJleWEgVGVzdCBDQTAeFw0yNjEyMjAwNTUwMDBaFw0z\nNjEyMTcwNTUwMDBaMBgxFjAUBgNVBAMMDUZyZXlhIFRlc3QgQ0EwggEiMA0GCSqG\nSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCOKdP13iIJrR/7IqKy3tGG2+srmeHKK/kY\nWMMfyl5TbBhUOEu7Y+VQ95BYbsq5EhuP/+TRdv7F+0TfsYwQt9eTsizSHsmNlfOW\nLma51qgifSvUUPzgV6YxAK6k4JfZnsXdCZWYqCmWTKVASRygao9/2RmyOwVPDPrf\nCoAJPWPk2M2J1lOCWurNwNDbr8b8DYF/9cVpFXvKvreJAJQFfz7HNLsFr01ga20K\nNxUPN9HPtWGYT2iu/IP5pyLJ0CXj2g1TzqRBmcBH1pzVFi9ARnsCGBL7ypVo2/bH\ngsScsH+/NMl4OMUmzWfKrwThHuEk9iVXuXtb7H9nZSa3lo+soa0xAgMBAAGjUzBR\nMB0GA1UdDgQWBBSEkRlAytVbVQj//h8TjGHlz7683TAfBgNVHSMEGDAWgBSEkRlA\nytVbVQj//h8TjGHlz7683TAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUA\nA4IBAQB+emjrF1/w3fkOutRTvehVzLw4Sn+qq1HvKZzAvmZGTmeu6gR9oBwjjPhD\nga0+HY4+2SxCppguuKxdGFC5Vb2EI6TTBWYJZje6/Ee/dLMYj+FpbW8cu7cWbcR1\n/lmL92clKPYiLSJpkLgUDqzkm//XlVI2BZ2KGFdVeRhp7BIBJzMo5O2A9jTDv5Sn\nLfkYB47b6H2G5iF7mUmhpEXXy+av+MGwz3QAE0fUBruFJZFAg4c9gYDzJj4/nTVl\nz9vG1bjeexYVFhCXhOUmu7t05B6zf8Rl1uy7Ru26LK88DtT9J2QvD39/bPDjVnWo\nt9MNZlikoe/8xqYPGhosjqfILFY8\n-----END CERTIFICATE-----\n"
+public const TEST_OTHER_CA_PEM: string = "-----BEGIN CERTIFICATE-----\nMIIDBzCCAe+gAwIBAgIUQ0jC6I6L23tRqg7yA1n7oN18G+wwDQYJKoZIhvcNAQEL\nBQAwEzERMA8GA1UEAwwIT3RoZXIgQ0EwHhcNMjYxMjIwMDU1MDAxWhcNMzYxMjE3\nMDU1MDAxWjATMREwDwYDVQQDDAhPdGhlciBDQTCCASIwDQYJKoZIhvcNAQEBBQAD\nggEPADCCAQoCggEBALmJhGurDYZI4w2aZ5oVsbprk/AshwY+yb8mgWJWo4ifUPJY\nOq+iSA9RnME88cao4tlUvip2WgZ2QB+19YBmXQrvoFNH4RVsY15lx1fi6Xm6UChh\nd4BusNMXbBnx7tEUYRpVTjQCTGufzy9nw33b9Q1O1AdScJy80GbLilPcfxU7xhHa\ng2zqScHD8lu/oMqIpgcbTSlTF7wDkEJ7Q1roNxsWsFCoK5PVuoXUGjmIXgt7t2qT\nEgpUYUmKk2A1WAAHJlT9Gx5896bear45+NX6npb9mBwR8dLpzSkbJLDGW+haFqM1\nKbd32mUkeBrvD19/sFbUeard9GzyIzGps93RD9kCAwEAAaNTMFEwHQYDVR0OBBYE\nFLJSzP5fH6DbN/ebtjWQVWVtJzb8MB8GA1UdIwQYMBaAFLJSzP5fH6DbN/ebtjWQ\nVWVtJzb8MA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggEBAHA8majc\n4RF0jOsYAPuKtJkNWS2hMc8tdLibeI3k/8Q0MqM0BmO+Qpel0tvSqWiMAnhsVMHH\nhQM8yXe6r8n2Sf4Eue3M6i381IUCaFZ7s66j8jmdSsceUbL+9XV4exTKTuZgfZa5\nWeuUsHDWXYx3W1xf0nne6kVmRCBuqmAjAbhjGl2huZzgmkBBdKVHvzIRfIpSol39\nDEygrmyhQ92Dm5a2ejaMmzTrP+5HKnTb2GWMAcvrah6uj90mpN4o2sus3xbCsYcL\nDGG5b/OOjBsKZBVTtGoUgLk3i8kivltp3E0cwZsiP5+T8DRsR8ZmnqDk9+Jht8mP\n2GQU80nG1GeTdI0=\n-----END CERTIFICATE-----\n"
+private const TEST_SERVER_PEM: string = "-----BEGIN CERTIFICATE-----\nMIIDLTCCAhWgAwIBAgIUH7ZUG9rfvCbUcM+oZh4vtdBe8nswDQYJKoZIhvcNAQEL\nBQAwGDEWMBQGA1UEAwwNRnJleWEgVGVzdCBDQTAeFw0yNjEyMjAwNTUwMDFaFw0z\nNjEyMTcwNTUwMDFaMBQxEjAQBgNVBAMMCWxvY2FsaG9zdDCCASIwDQYJKoZIhvcN\nAQEBBQADggEPADCCAQoCggEBAPtZK0tkUIkCFtmbAGnqZQS98NsOFPvPReul/+m7\nVrBWoxwM4OXdFkexCCkD1SQJWk/opvLPbBiytuEAI9Jnp2fP0bn3S7KNKeYU5N0E\nDhewwq+Fuh4ULBQQbJKeATIIbVlAxMC3HRKgqMdED5EytJOd1r+o80D6OXH0gUsA\nyp3Fqtna11NL5/8rWX54bim3zfWsJ2RkRHrPihn6GE2muvTW9xXOJ5s4mKJSzAul\n2C14Vw6s0KcZ3gmEEG2UheCTYwi/QIivevdfAz7JlATruVeSsZ5pt8yz1npwexwA\nwlecdmKZbVHvfVLKe1bmRJC5E1t7u3gTO5T6/W93QchC2qMCAwEAAaNzMHEwGgYD\nVR0RBBMwEYIJbG9jYWxob3N0hwR/AAABMBMGA1UdJQQMMAoGCCsGAQUFBwMBMB0G\nA1UdDgQWBBS5iftCI6Oms61yZiJ0FSvpIqo88TAfBgNVHSMEGDAWgBSEkRlAytVb\nVQj//h8TjGHlz7683TANBgkqhkiG9w0BAQsFAAOCAQEAduKJsbYvrMY75t5ytaFS\nVKKlZunGp77U63C0KbEoSoVPrVYyW6jlpm1vCGZVLbHooBgBKyBrVIRnY5qj4vb3\nIypZCjudatbOaGEvTQPVBKE64c2bmTWNbuUSYyVsaC4BjiCr/rR/wsoobbchdl1L\n4QFbaQFbPoHtn5q6WX7KO+ESOCwov6JyZEwuZfDNUmwUBNn/aY8PPOtciVx14YLU\nj9uqUfKxkes0VT9+fV7tPfrMpKQ5V/Wr3azQBsxR+86Bbq+68V9r6LS3tbiTnZXv\nEW2qKp0NuQry5KUdymzAtQzZMHDK82ImRVtGJZgOXY0POsusYD9yCQITakoANiKa\nYQ==\n-----END CERTIFICATE-----\n"
+private const TEST_SERVER_KEY: string = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQD7WStLZFCJAhbZ\nmwBp6mUEvfDbDhT7z0Xrpf/pu1awVqMcDODl3RZHsQgpA9UkCVpP6Kbyz2wYsrbh\nACPSZ6dnz9G590uyjSnmFOTdBA4XsMKvhboeFCwUEGySngEyCG1ZQMTAtx0SoKjH\nRA+RMrSTnda/qPNA+jlx9IFLAMqdxarZ2tdTS+f/K1l+eG4pt831rCdkZER6z4oZ\n+hhNprr01vcVziebOJiiUswLpdgteFcOrNCnGd4JhBBtlIXgk2MIv0CIr3r3XwM+\nyZQE67lXkrGeabfMs9Z6cHscAMJXnHZimW1R731SyntW5kSQuRNbe7t4EzuU+v1v\nd0HIQtqjAgMBAAECggEAKAokY3YvfiPfD/spLbYxMXgwjjTIEvUJ5mgjRFCblqu2\ngBltGjEGA5Wn/yClK4Bx6pjdP4Dbb3PIvj8Pdc0dVeQ9PKqwXFkwe36Ilsy2kf+O\ng/eBlpkQDIIxSYnyFs5Q3Q78SNbiwrzlJhkpga/aJEnYk9+OIKO70vNoRVJy9H7f\nzwoZWGVuOa8lwYdVgXUEmW+7ZK1y1+6DDybl9PYNb+aiNRqcfrmVw6mEIjy8XnIB\nXQiQSo5KvSklNi4h9/8IArYoD9HiwEvg2LOXU/+UULPZIeZ3uYRdS3OlUH0MR7iY\n/BA//JoppZFkf1jWHUwVHXOTwSDvm4R5gvklPlgAwQKBgQD+tSwNjykYl46cTXzg\nA4BpY2gO2w2d6vP0tN+30Qzwgb/wvoCbAEeyq0yzAYid45lOwtOV/mfl6vhqkn6N\nlHekyn4qv4i6XM0L22Q1yxDxohtbOaGiKca+gyKJ/hYQPgO6xVpy1QsQRb61JISc\nQy3P2nsUsmgj1FKbZTmdrTp4ZwKBgQD8n6I5UyxCk9CKkDIdIwQLWkByRggx5+d5\n/RXvmFu+JCFeuK44nMDsT1E8QgA6mlcXnvoODV1KbOrteU/WA4BgoMabn1HYrdQM\nEeCPq6i/2u4rryOnyEtIns8yu2HZabW/npbDPtmt/Ucpotn4lOU+9FUrqLdu8DoD\nTdqSEhOWZQKBgBQ0rST6OWlhBIgzwXdH79TsdOHQ0Ni5PdcoziKX6+3cbSydADjL\noeRzoGcG9R6JYq0T2ZMplnZv2Hsj2fRDVeZ1xeKARUl7eSy6n82AqXxxvrfS75ac\nt85/Oqs1w+xP7x3O8Cjx66nDzqgyGG8JCUZW77KpoIdPHaqEMjjm+B97AoGBAKdW\nxwraAXOInpdqtQd/7mnmutH3ee41A6xW7XTso7jsDf7ErwNpMpJWaCVWQviOzCol\ncNZmG+n1BBmSRkQpxZw8Y9MqUfkKDHCCVxJUT0/nIeVl+mRl1RihufaNEWAHGhF4\nZ72loGQUZlM6QNDdMI3nI5PsCrY+Au+1XpdryfXRAoGALb3nHYGBFefMkklDi0gm\nTXCdgVG/+Zn+qCF4MLCzyUbtL9aLTrpbEKTAYnye83GCzrBl7RFDu6QJaZs3sJu1\nenakmGtDxMfi+HeD4A20MEYABf0WKDf84Utf7rbI+u/pz8sHPrZUHb7R43BaMrcv\nD/pFHUUQifCAueYIsrVz8vI=\n-----END PRIVATE KEY-----\n"
+
+// gzip of "zipped body", fixed bytes: the response body
+// is binary, which is exactly why the streams gained
+// write_bytes; a UTF-8 string cannot spell it.
+private function gzip_body() -> int[]:
+	return [31, 139, 8, 0, 0, 0, 0, 0, 2, 3, 171, 202, 44, 40, 72, 77,
+		81, 72, 202, 79, 169, 4, 0, 192, 19, 205, 119, 11, 0, 0, 0]
+end
+
+public struct Ports:
+	public tcp_echo: int
+	public http: int
+	public https: int
+end
+
+public function start_servers() -> Ports:
+	var echo_listener: tcp::TcpListener =
+		tcp::TcpListener::bind(0).expect("bind tcp echo server")
+	var echo_port: int = echo_listener.local_port().expect("tcp echo port")
+	var echo_thread: JoinHandle<int> = thread_spawn(
+		anonymous function [capture echo_listener] () -> int:
+			serve_echo(echo_listener)
+			return 0
+		end)
+	var http_listener: tcp::TcpListener =
+		tcp::TcpListener::bind(0).expect("bind http server")
+	var http_port: int = http_listener.local_port().expect("http port")
+	var http_thread: JoinHandle<int> = thread_spawn(
+		anonymous function [capture http_listener] () -> int:
+			serve_http(http_listener)
+			return 0
+		end)
+	var https_listener: tls::TlsListener =
+		tls::TlsListener::bind(0, TEST_SERVER_PEM, TEST_SERVER_KEY)
+			.expect("bind https server")
+	var https_port: int = https_listener.local_port().expect("https port")
+	var https_thread: JoinHandle<int> = thread_spawn(
+		anonymous function [capture https_listener] () -> int:
+			serve_https(https_listener)
+			return 0
+		end)
+	return Ports { tcp_echo: echo_port, http: http_port, https: https_port }
+end
+
+private function serve_echo(listener: tcp::TcpListener) -> void:
+	while true:
+		match listener.accept():
+			Ok(stream):
+				var conn: JoinHandle<int> = thread_spawn(
+					anonymous function [capture stream] () -> int:
+						echo_conn(stream)
+						return 0
+					end)
+			end
+			Err(message):
+				return
+			end
+		end
+	end
+end
+
+private function echo_conn(stream: tcp::TcpStream) -> void:
+	while true:
+		match stream.read(65536):
+			Ok(data):
+				if data == "":
+					break
+				end
+				if stream.write("echo:" + data).is_err():
+					break
+				end
+			end
+			Err(message):
+				break
+			end
+		end
+	end
+	stream.close()
+end
+
+private function serve_http(listener: tcp::TcpListener) -> void:
+	while true:
+		match listener.accept():
+			Ok(stream):
+				var conn: JoinHandle<int> = thread_spawn(
+					anonymous function [capture stream] () -> int:
+						http_conn(stream)
+						return 0
+					end)
+			end
+			Err(message):
+				return
+			end
+		end
+	end
+end
+
+private function serve_https(listener: tls::TlsListener) -> void:
+	while true:
+		match listener.accept():
+			Ok(stream):
+				var conn: JoinHandle<int> = thread_spawn(
+					anonymous function [capture stream] () -> int:
+						https_conn(stream)
+						return 0
+					end)
+			end
+			Err(message):
+				return
+			end
+		end
+	end
+end
+
+private function find_text(text: string, needle: string) -> int:
+	mutable var i: int = 0
+	while i + len(needle) <= len(text):
+		if text[i..i + len(needle)] == needle:
+			return i
+		end
+		i += 1
+	end
+	return -1
+end
+
+// One header value by case-insensitive name, "" when
+// absent. Header lines are "Name: value".
+private function header_value(request: string, name: string) -> string:
+	for line: string in request.split("\r\n"):
+		var colon: int = find_text(line, ":")
+		if colon > 0 and line[0..colon].trim().lower() == name:
+			return line[colon + 1..].trim()
+		end
+	end
+	return ""
+end
+
+private function request_complete(request: string) -> bool:
+	var header_end: int = find_text(request, "\r\n\r\n")
+	if header_end < 0:
+		return false
+	end
+	var length: int = header_value(request, "content-length")
+		.parse_int().unwrap_or(0)
+	return request.byte_len() >= header_end + 4 + length
+end
+
+// The response bytes for one request. /slow waits 300 ms
+// in the connection thread, so concurrent requests really
+// overlap; the cancellation cases abandon some of them,
+// which the write then reports as an error nobody reads.
+private function response_bytes(request: string) -> int[]:
+	var first_line: string = request.split("\r\n")[0]
+	var parts: string[] = first_line.split(" ")
+	var method: string = len(parts) > 0 ? parts[0] : ""
+	var request_path: string = len(parts) > 1 ? parts[1] : ""
+	mutable var status: string = "404 Not Found"
+	mutable var extra: string = ""
+	mutable var body: int[] = "not here".bytes()
+	if method == "POST":
+		var header_end: int = find_text(request, "\r\n\r\n")
+		mutable var posted: string = header_end >= 0 ? request[header_end + 4..] : ""
+		var length: int = header_value(request, "content-length")
+			.parse_int().unwrap_or(0)
+		if posted.byte_len() > length:
+			posted = posted[0..length]
+		end
+		mutable var marker: string = header_value(request, "x-marker")
+		if marker == "":
+			marker = "absent"
+		end
+		status = "201 Created"
+		body = "posted:{posted}:{marker}".bytes()
+	else:
+		if request_path == "/hello":
+			status = "200 OK"
+			extra = "X-Freya: yes\r\n"
+			body = "hello http".bytes()
+		end
+		if request_path == "/redirect":
+			status = "302 Found"
+			extra = "Location: /hello\r\n"
+			body = []
+		end
+		if request_path == "/gzip":
+			status = "200 OK"
+			extra = "Content-Encoding: gzip\r\n"
+			body = gzip_body()
+		end
+		if request_path == "/slow":
+			time::sleep_ms(300)
+			status = "200 OK"
+			body = "slow body".bytes()
+		end
+		if request_path == "/cookie":
+			status = "200 OK"
+			extra = "Set-Cookie: session=abc; Path=/\r\n"
+			body = "cookie set".bytes()
+		end
+	end
+	var head: string = "HTTP/1.1 {status}\r\n{extra}" +
+		"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n"
+	mutable var response: int[] = head.bytes()
+	for byte: int in body:
+		response.push(byte)
+	end
+	return response
+end
+
+private function http_conn(stream: tcp::TcpStream) -> void:
+	mutable var request: string = ""
+	while not request_complete(request):
+		var chunk: string = stream.read(65536).unwrap_or("")
+		if chunk == "":
+			break
+		end
+		request = request + chunk
+	end
+	if request != "":
+		var sent: Result<int, string> =
+			stream.write_bytes(response_bytes(request))
+		assert(sent.is_ok() or sent.is_err())
+	end
+	stream.close()
+end
+
+private function https_conn(stream: tls::TlsStream) -> void:
+	mutable var request: string = ""
+	while not request_complete(request):
+		var chunk: string = stream.read(65536).unwrap_or("")
+		if chunk == "":
+			break
+		end
+		request = request + chunk
+	end
+	if request != "":
+		var sent: Result<int, string> =
+			stream.write_bytes(response_bytes(request))
+		assert(sent.is_ok() or sent.is_err())
+	end
+	stream.close()
+end
+
+// The listener-case client, spawned before each run of the
+// program (VM and native): the program binds port 0 and
+// publishes the port in port.txt in its working directory,
+// and the client speaks one ping/pong to it. The stale
+// port file is removed synchronously first, so the client
+// can only read this run's port. A client that never gets
+// through leaves the program blocked in accept until the
+// run timeout fails the case loudly.
+public function client_once(kind: int, dir: string) -> void:
+	var port_file: string = path::join(dir, "port.txt")
+	var removed: Result<int, string> = fs::remove(port_file)
+	assert(removed.is_ok() or removed.is_err())
+	var client: JoinHandle<int> = thread_spawn(
+		anonymous function [capture kind, port_file] () -> int:
+			mutable var port: int = 0
+			mutable var attempts: int = 0
+			while port == 0 and attempts < 600:
+				port = fs::read(port_file).unwrap_or("").trim()
+					.parse_int().unwrap_or(0)
+				if port == 0:
+					time::sleep_ms(50)
+					attempts += 1
+				end
+			end
+			if port == 0:
+				return 1
+			end
+			if kind == 1:
+				mutable var tries: int = 0
+				while tries < 200:
+					match tcp::TcpStream::connect("127.0.0.1", port):
+						Ok(stream):
+							var sent: Result<int, string> = stream.write("ping")
+							var reply: string = stream.read(64).unwrap_or("")
+							stream.close()
+							return sent.is_ok() and reply == "pong" ? 0 : 1
+						end
+						Err(message):
+							time::sleep_ms(50)
+							tries += 1
+						end
+					end
+				end
+				return 1
+			end
+			mutable var tries: int = 0
+			while tries < 120:
+				var body: Result<string, string> = https::get_ca(
+					"https://localhost:{port}/ping", TEST_CA_PEM)
+				if body.unwrap_or("") == "pong":
+					return 0
+				end
+				time::sleep_ms(250)
+				tries += 1
+			end
+			return 1
+		end)
+end
