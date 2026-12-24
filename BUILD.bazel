@@ -1602,8 +1602,9 @@ alias(
 # runner (full, list, filter, and shard selection).
 py_test(
     name = "hippo_native",
-    srcs = ["tests/hippo_native.py"],
+    srcs = ["tests/e2e/launcher.py"],
     args = [
+        "hippo_native",
         "$(rootpath :freya)",
         "libs/hippo",
     ],
@@ -1611,7 +1612,8 @@ py_test(
         ":freya",
         ":hippo_files",
         ":std_files",
-    ],
+        "tests/e2e/freya.lock",
+    ] + glob(["tests/e2e/*.frey"]),
     env_inherit = [
         "CC",
         "CXX",
@@ -1622,7 +1624,8 @@ py_test(
         "TEMP",
         "TMP",
     ],
-    main = "tests/hippo_native.py",
+    legacy_create_init = 0,
+    main = "tests/e2e/launcher.py",
     size = "large",
 )
 
