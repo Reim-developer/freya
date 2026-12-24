@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "core/alloc.h"
+#include "core/name_index.h"
 #include "freya/comptime.h"
 #include "freya/lexer.h"
 #include "freya/parser.h"
@@ -31,6 +32,19 @@ typedef struct {
     size_t target; /* module index */
 } ResolvedImport;
 
+typedef enum {
+    DECL_NONE,
+    DECL_FUNCTION,
+    DECL_STRUCT,
+    DECL_ENUM,
+    DECL_ALIAS,
+    DECL_CONST,
+    DECL_TRAIT,
+    DECL_MACRO,
+    DECL_ANNOTATION,
+    DECL_KIND_COUNT
+} DeclKind;
+
 typedef struct {
     const char *path;      /* normalized display path */
     /* Typed companion merged into this module
@@ -48,6 +62,30 @@ typedef struct {
     const char *qualifier; /* internal name prefix, "" for the entry */
     FreyaProgram program;
     FreyaVec resolved; /* ResolvedImport, parallel to program.imports */
+    /* Name indexes over the declaration lists, the resolved
+       imports, and the use bindings, built lazily in the
+       loader arena on first lookup and extended when a list
+       grows by appending. A list that moves or shrinks --
+       glob expansion replacing the uses, the final merge
+       renaming declarations -- invalidates its index through
+       the recorded items pointer and count, and the next
+       lookup rebuilds it from the list as it then stands,
+       so resolution always sees exactly what the linear
+       scans saw. Values are positions plus one, first
+       declaration winning; the use index chains every
+       binding of one name through use_previous, newest
+       first, because resolution walks them in order. */
+    FreyaArena *index_arena;
+    FreyaNameIndex decl_indexes[DECL_KIND_COUNT];
+    size_t decl_indexed_counts[DECL_KIND_COUNT];
+    const void *decl_indexed_items[DECL_KIND_COUNT];
+    FreyaNameIndex import_index;
+    size_t import_indexed_count;
+    const void *import_indexed_items;
+    FreyaNameIndex use_index;
+    size_t *use_previous;
+    size_t use_indexed_count;
+    const void *use_indexed_items;
     int visiting;
     /* Loaded from the std crate: its functions may call the
        hidden std.* primitives behind the public wrappers. */
@@ -146,19 +184,20 @@ typedef struct {
     const FreyaVec *type_params;
     const FreyaVec *extra_type_params;
     FreyaVec locals; /* const char* */
+    /* Live count per local name, kept in step with locals
+       pushes and truncations: is-local was a linear scan
+       per name reference, quadratic in a function with
+       tens of thousands of locals. */
+    FreyaNameIndex local_counts;
+    /* Type-parameter name sets, rebuilt when the parameter
+       list they cache changes. */
+    FreyaNameIndex param_index;
+    const FreyaVec *param_indexed;
+    size_t param_indexed_count;
+    FreyaNameIndex extra_param_index;
+    const FreyaVec *extra_param_indexed;
+    size_t extra_param_indexed_count;
 } Rewrite;
-
-typedef enum {
-    DECL_NONE,
-    DECL_FUNCTION,
-    DECL_STRUCT,
-    DECL_ENUM,
-    DECL_ALIAS,
-    DECL_CONST,
-    DECL_TRAIT,
-    DECL_MACRO,
-    DECL_ANNOTATION
-} DeclKind;
 
 typedef struct {
     DeclKind kind;
@@ -268,6 +307,7 @@ ResolvedDecl freya_loader_resolve_decl(Loader *loader,
    alias::*) into one single-name use binding per public
    declaration of its target module. */
 void freya_loader_expand_glob_uses(Loader *loader);
+void freya_loader_invalidate_decl_indexes(Module *module);
 void freya_loader_rewrite_type(Rewrite *rewrite, FreyaType *type);
 void freya_loader_rewrite_trait_ref(Rewrite *rewrite,
                                     const char **name,

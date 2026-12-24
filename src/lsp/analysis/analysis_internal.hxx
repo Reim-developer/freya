@@ -1,9 +1,11 @@
 #ifndef FREYA_LSP_ANALYSIS_INTERNAL_HXX
 #define FREYA_LSP_ANALYSIS_INTERNAL_HXX
 
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "freya/ast.h"
@@ -39,6 +41,51 @@ struct Builder {
     ParsedAst &out;
     std::vector<FreyaToken> tokens;
     std::vector<std::string> tokenTexts;
+    /* Symbol indexes, extended lazily as symbols are
+       appended. Resolution used to scan every symbol in
+       the file per reference, quadratic in a generated
+       file with tens of thousands of declarations: a
+       parameter named x in every function made each use
+       walk all of them. Indexes store positions, not
+       pointers, because the symbol vector reallocates. */
+    std::unordered_map<std::string, std::size_t> topLevelByName;
+    std::unordered_map<std::string, std::vector<std::size_t>>
+        localsByScopeName;
+    std::unordered_map<std::string, std::size_t>
+        fieldByContainerName;
+    std::unordered_map<std::string, std::size_t> variantByName;
+    std::size_t indexedSymbols = 0;
+    std::vector<std::size_t> newlineOffsets;
+    bool newlineOffsetsBuilt = false;
+
+    void ensureSymbolIndexes() {
+        while (indexedSymbols < out.file_.symbols.size()) {
+            const Symbol &symbol =
+                out.file_.symbols[indexedSymbols];
+            if (symbol.scopeOffset == 0 &&
+                symbol.container.empty()) {
+                topLevelByName.emplace(symbol.name,
+                                       indexedSymbols);
+            }
+            if (symbol.kind == SymbolKind::Variable ||
+                symbol.kind == SymbolKind::Parameter) {
+                localsByScopeName[std::to_string(
+                                      symbol.scopeOffset) +
+                                  '\x1f' + symbol.name]
+                    .push_back(indexedSymbols);
+            }
+            if (symbol.kind == SymbolKind::Field) {
+                fieldByContainerName.emplace(
+                    symbol.container + '\x1f' + symbol.name,
+                    indexedSymbols);
+            }
+            if (symbol.kind == SymbolKind::EnumVariant) {
+                variantByName.emplace(symbol.name,
+                                      indexedSymbols);
+            }
+            indexedSymbols++;
+        }
+    }
 
     explicit Builder(ParsedAst &parsed) : out(parsed) {}
 
@@ -51,11 +98,19 @@ struct Builder {
        field is the next such token after the dot. */
     ByteRange findName(std::size_t offset, const std::string &name,
                        std::size_t window = 4096) const {
-        for (std::size_t i = 0; i < tokens.size(); i++) {
+        /* Tokens are in source order; starting the scan at
+           the first token at or after offset keeps this
+           logarithmic plus the bounded window instead of
+           rescanning the file prefix per declaration. */
+        auto first = std::lower_bound(
+            tokens.begin(), tokens.end(), offset,
+            [](const FreyaToken &token, std::size_t value) {
+                return token.span.offset < value;
+            });
+        for (std::size_t i =
+                 static_cast<std::size_t>(first - tokens.begin());
+             i < tokens.size(); i++) {
             const FreyaToken &token = tokens[i];
-            if (token.span.offset < offset) {
-                continue;
-            }
             if (token.span.offset > offset + window) {
                 break;
             }
@@ -124,14 +179,18 @@ struct Builder {
         return result;
     }
 
-    std::size_t statementEnd(std::size_t offset) const {
-        for (const FreyaToken &token : tokens) {
-            if (token.span.offset >= offset &&
-                token.kind == FREYA_TOK_NEWLINE) {
-                return token.span.offset;
+    std::size_t statementEnd(std::size_t offset) {
+        if (!newlineOffsetsBuilt) {
+            for (const FreyaToken &token : tokens) {
+                if (token.kind == FREYA_TOK_NEWLINE) {
+                    newlineOffsets.push_back(token.span.offset);
+                }
             }
+            newlineOffsetsBuilt = true;
         }
-        return text().size();
+        auto at = std::lower_bound(newlineOffsets.begin(),
+                                   newlineOffsets.end(), offset);
+        return at == newlineOffsets.end() ? text().size() : *at;
     }
 
     void addReference(std::string name, ByteRange range,

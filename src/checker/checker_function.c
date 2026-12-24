@@ -439,7 +439,7 @@ void freya_checker_check_function_body(FreyaChecker *checker,
     checker->current_file = function->file;
     checker->type_params = &function->type_params;
     checker->diags->current_file = function->file;
-    checker->symbols.count = 0;
+    freya_checker_symbols_truncate(checker, 0);
     checker->scope_depth = 0;
     checker->loop_depth = 0;
     for (j = 0; j < function->params.count; j++) {

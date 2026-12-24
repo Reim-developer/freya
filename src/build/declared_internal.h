@@ -8,6 +8,8 @@
 
 #include <stddef.h>
 
+#include "core/name_index.h"
+
 /* Shared declared-data helpers, split by responsibility:
      sandbox.c        sandboxed declaration analysis
      build_file.c     build.frey graph extraction

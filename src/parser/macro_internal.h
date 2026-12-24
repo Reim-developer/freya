@@ -1,6 +1,7 @@
 #ifndef FREYA_PARSER_MACRO_INTERNAL_H
 #define FREYA_PARSER_MACRO_INTERNAL_H
 
+#include "core/name_index.h"
 #include "freya/parser.h"
 #include "parser/internal.h"
 
@@ -100,6 +101,18 @@ struct Expand {
     FreyaDiagList *diags;
     int next_origin;
     int failed;
+    /* Macro name indexes over the registry and program
+       lists, refreshed as item macros append generated
+       declarations: invocation lookup was a linear scan
+       per invocation, quadratic in a file with tens of
+       thousands of macros and invocations. First
+       declaration wins, as the scan resolved. */
+    FreyaNameIndex registry_index;
+    size_t registry_indexed_count;
+    const void *registry_indexed_items;
+    FreyaNameIndex program_index;
+    size_t program_indexed_count;
+    const void *program_indexed_items;
 };
 
 /* Transcriber emission. Output tokens accumulate in a malloc

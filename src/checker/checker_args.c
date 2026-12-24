@@ -455,6 +455,9 @@ static const StdSignature STD_SIGNATURES[] = {
     {"tls_write_bytes", FREYA_STD_TLS_WRITE_BYTES, 2,
      {FREYA_TYPE_INT, FREYA_TYPE_ARRAY, 0}, 0, "tls",
      "stream::write_bytes"},
+    {"fs_glob_match", FREYA_STD_FS_GLOB_MATCH, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "fs",
+     "fs::glob"},
 };
 
 static FreyaType *std_enum_type(FreyaChecker *checker, const char *name,
@@ -823,6 +826,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         return std_enum_type(checker, "Result", FREYA_TYPE_INT,
                              FREYA_TYPE_STRING, expr->span);
     case FREYA_STD_FS_IS_DIR:
+    case FREYA_STD_FS_GLOB_MATCH:
         return freya_checker_make_type(checker, FREYA_TYPE_BOOL,
                                        expr->span);
     case FREYA_STD_ENV_SET:

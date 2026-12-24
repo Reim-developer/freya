@@ -96,6 +96,28 @@ static FreyaValue seed_builder(
     return builder;
 }
 
+/* One duplicate custom-output pair, by occurrence order
+   across the graph. */
+typedef struct {
+    size_t first;
+    size_t second;
+    const char *output;
+    const char *first_target;
+    const char *second_target;
+} OutputDup;
+
+static int output_dup_order(const void *left, const void *right) {
+    const OutputDup *a = (const OutputDup *)left;
+    const OutputDup *b = (const OutputDup *)right;
+    if (a->first != b->first) {
+        return a->first < b->first ? -1 : 1;
+    }
+    if (a->second != b->second) {
+        return a->second < b->second ? -1 : 1;
+    }
+    return 0;
+}
+
 int freya_analyze_build_file(FreyaArena *arena, const char *path,
                              FreyaDeclaredGraph *graph_out,
                              FreyaDiagList *diags) {
@@ -418,76 +440,174 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
     freya_compiled_program_free(compiled);
     if (!ok) return 1;
 
-    for (i = 0; i < graph_out->target_count; i++) {
-        size_t j;
-        if (!freya_declared_validate_target(arena, diags, path,
-                             &graph_out->targets[i],
-                             graph_out->profile)) {
-            ok = 0;
+    /* Target name totals and seen counts replace the
+       pairwise duplicate scan and the linear dependency
+       lookup, both quadratic in a generated graph's target
+       count. Diagnostics keep their order and multiplicity:
+       one duplicate diagnostic per later declaration of the
+       same name, at the earlier declaration. */
+    {
+        FreyaNameIndex totals;
+        FreyaNameIndex seen;
+        freya_name_index_init(&totals, graph_out->target_count);
+        freya_name_index_init(&seen, graph_out->target_count);
+        for (i = 0; i < graph_out->target_count; i++) {
+            const char *name = graph_out->targets[i].name;
+            size_t count = 0;
+            if (name == NULL) {
+                continue;
+            }
+            (void)freya_name_index_get(&totals, name, &count);
+            freya_name_index_put(&totals, name, count + 1, NULL,
+                                 NULL);
         }
-        for (j = i + 1; j < graph_out->target_count; j++) {
-            if (strcmp(graph_out->targets[i].name,
-                       graph_out->targets[j].name) == 0) {
-                freya_declared_diag(arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
-                     "duplicate build target '%s'",
-                     graph_out->targets[i].name);
+        for (i = 0; i < graph_out->target_count; i++) {
+            size_t j;
+            size_t total = 0;
+            size_t passed = 0;
+            if (!freya_declared_validate_target(
+                    arena, diags, path, &graph_out->targets[i],
+                    graph_out->profile)) {
                 ok = 0;
             }
-        }
-        for (j = 0; j < graph_out->targets[i].deps.count;
-             j++) {
-            const char *dep =
-                graph_out->targets[i].deps.items[j];
-            if (strcmp(dep, graph_out->targets[i].name) ==
-                0) {
-                freya_declared_diag(arena, diags, path, FREYA_DIAG_BUILD_GRAPH,
-                     "build target '%s' depends on itself",
-                     dep);
-                ok = 0;
-            } else if (freya_declared_graph_find(graph_out,
-                                                 dep) ==
-                       NULL) {
-                freya_declared_diag(arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
-                     "build target '%s' depends on unknown "
-                     "target '%s'; declare it in the same "
-                     "build file",
-                     graph_out->targets[i].name, dep);
+            (void)freya_name_index_get(
+                &totals, graph_out->targets[i].name, &total);
+            (void)freya_name_index_get(
+                &seen, graph_out->targets[i].name, &passed);
+            if (graph_out->targets[i].name != NULL) {
+                freya_name_index_put(
+                    &seen, graph_out->targets[i].name,
+                    passed + 1, NULL, NULL);
+            }
+            while (total > passed + 1) {
+                passed++;
+                freya_declared_diag(
+                    arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
+                    "duplicate build target '%s'",
+                    graph_out->targets[i].name);
                 ok = 0;
             }
-        }
-    }
-    /* A custom output may be declared once across the
-       graph: two actions writing one file is a race the
-       graph must not describe. */
-    for (i = 0; i < graph_out->target_count; i++) {
-        size_t j;
-        size_t k;
-        for (j = 0;
-             j < graph_out->targets[i].outputs.count; j++) {
-            size_t m;
-            for (m = i; m < graph_out->target_count; m++) {
-                size_t start = m == i ? j + 1 : 0;
-                for (k = start;
-                     k < graph_out->targets[m].outputs.count;
-                     k++) {
-                    if (strcmp(graph_out->targets[i]
-                                   .outputs.items[j],
-                               graph_out->targets[m]
-                                   .outputs.items[k]) == 0) {
-                        freya_declared_diag(arena, diags, path,
-                            FREYA_DIAG_BUILD_CONFIG,
-                             "custom output '%s' is "
-                             "declared by both '%s' and "
-                             "'%s'",
-                             graph_out->targets[i]
-                                 .outputs.items[j],
-                             graph_out->targets[i].name,
-                             graph_out->targets[m].name);
-                        ok = 0;
-                    }
+            for (j = 0; j < graph_out->targets[i].deps.count;
+                 j++) {
+                const char *dep =
+                    graph_out->targets[i].deps.items[j];
+                if (strcmp(dep, graph_out->targets[i].name) ==
+                    0) {
+                    freya_declared_diag(
+                        arena, diags, path, FREYA_DIAG_BUILD_GRAPH,
+                        "build target '%s' depends on itself",
+                        dep);
+                    ok = 0;
+                } else if (!freya_name_index_get(&totals, dep,
+                                                 NULL)) {
+                    freya_declared_diag(
+                        arena, diags, path,
+                        FREYA_DIAG_BUILD_CONFIG,
+                        "build target '%s' depends on unknown "
+                        "target '%s'; declare it in the same "
+                        "build file",
+                        graph_out->targets[i].name, dep);
+                    ok = 0;
                 }
             }
         }
+        freya_name_index_free(&totals);
+        freya_name_index_free(&seen);
+    }
+    /* A custom output may be declared once across the
+       graph: two actions writing one file is a race the
+       graph must not describe. Previous occurrences are
+       indexed by output name instead of rescanning every
+       output pair; duplicate events are then sorted by
+       first and second occurrence, the order the pairwise
+       scan diagnosed them in. */
+    {
+        FreyaNameIndex previous;
+        size_t *occurrence_previous;
+        size_t occurrence_count = 0;
+        size_t occurrence_at = 0;
+        OutputDup *events = NULL;
+        size_t event_count = 0;
+        size_t event_capacity = 0;
+        for (i = 0; i < graph_out->target_count; i++) {
+            occurrence_count +=
+                graph_out->targets[i].outputs.count;
+        }
+        occurrence_previous = (size_t *)freya_arena_alloc(
+            arena, sizeof(size_t) *
+                       (occurrence_count == 0
+                            ? 1
+                            : occurrence_count));
+        /* Parallel occurrence records, indexed by the same
+           sequence number occurrence_previous chains. */
+        {
+            const char **occurrence_targets =
+                (const char **)freya_arena_alloc(
+                    arena, sizeof(const char *) *
+                               (occurrence_count == 0
+                                    ? 1
+                                    : occurrence_count));
+            freya_name_index_init(&previous, occurrence_count);
+            for (i = 0; i < graph_out->target_count; i++) {
+                size_t j;
+                for (j = 0;
+                     j < graph_out->targets[i].outputs.count;
+                     j++) {
+                    const char *output =
+                        graph_out->targets[i].outputs.items[j];
+                    size_t head = 0;
+                    size_t at;
+                    occurrence_targets[occurrence_at] =
+                        graph_out->targets[i].name;
+                    (void)freya_name_index_get(&previous, output,
+                                               &head);
+                    occurrence_previous[occurrence_at] = head;
+                    at = head;
+                    while (at != 0) {
+                        if (event_count == event_capacity) {
+                            event_capacity =
+                                event_capacity == 0
+                                    ? 16
+                                    : event_capacity * 2;
+                            events = (OutputDup *)
+                                freya_xrealloc(
+                                    events,
+                                    event_capacity *
+                                        sizeof *events);
+                        }
+                        events[event_count].first = at - 1;
+                        events[event_count].second =
+                            occurrence_at;
+                        events[event_count].output = output;
+                        events[event_count].first_target =
+                            occurrence_targets[at - 1];
+                        events[event_count].second_target =
+                            graph_out->targets[i].name;
+                        event_count++;
+                        at = occurrence_previous[at - 1];
+                    }
+                    freya_name_index_put(&previous, output,
+                                         occurrence_at + 1,
+                                         NULL, NULL);
+                    occurrence_at++;
+                }
+            }
+            freya_name_index_free(&previous);
+        }
+        if (event_count > 1) {
+            qsort(events, event_count, sizeof *events,
+                  output_dup_order);
+        }
+        for (i = 0; i < event_count; i++) {
+            freya_declared_diag(
+                arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
+                "custom output '%s' is declared by both '%s' "
+                "and '%s'",
+                events[i].output, events[i].first_target,
+                events[i].second_target);
+            ok = 0;
+        }
+        free(events);
     }
     if (ok && !freya_declared_validate_modules(arena, diags, path,
                                                graph_out)) {
