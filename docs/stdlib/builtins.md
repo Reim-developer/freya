@@ -5,7 +5,7 @@ language builtins below: process entry and exit, environment
 reading, and the async and thread runtime. The list is closed.
 Everything else in the standard library is a module imported
 with a `std/` path, so a program's host surface is visible in
-its imports: files through `std/fs`, stdin through `std/io`,
+its imports: files through `std::fs`, stdin through `std::io`,
 JSON through `std/json`, and so on. A local variable named
 `std` or a module imported as `std` shadows the namespace.
 Only functions exist in the namespace; `std` alone is not a

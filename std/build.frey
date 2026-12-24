@@ -2,7 +2,7 @@
 // imports only this module and returns a Graph from its
 // targets function:
 //
-//   import "std/build" as build
+//   import std::build from std as build
 //
 //   public function targets(b: build::Builder) -> build::Graph:
 //       b.set_backend(build::Backend::Native)
@@ -26,7 +26,7 @@
 // concerned. The same graph renders for the CMake and
 // Bazel backends and executes on the native executor; the
 // backend is selected explicitly, CMake by default.
-// Import with: import "std/build" as build
+// Import with: import std::build from std as build
 
 // The build system that consumes the graph. CMake renders
 // CMakeLists.txt, Bazel renders BUILD.bazel, and Native
@@ -239,7 +239,7 @@ public class Builder:
 	// Declares a crate: the root of one module tree. The
 	// root file is explicit; there is no lib.frey
 	// convention. Imports name the crate and its declared
-	// modules (import core::net::http as http), never a
+	// modules (import core::net::http from core), never a
 	// path relative to the importing file.
 	public function crate(self: Self, name: string, root: string) -> void:
 		self.declare_module(name, root, true)

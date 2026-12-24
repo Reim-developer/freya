@@ -1,5 +1,5 @@
 // Collection algorithms and containers, written in Freya.
-// Import with: import "std/collections" as collections
+// Import with: import std::collections from std as collections
 
 // First index whose element is not less than target, in a sorted
 // array. Returns len(xs) when every element is less.

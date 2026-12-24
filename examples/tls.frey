@@ -11,7 +11,7 @@
 // freya build writes into the generated project:
 //   freya build --target cpp tls.frey --build
 //   ./tls-cpp/build/tls
-import "std/tls" as tls
+import std::tls from std as tls
 
 private function main() -> void:
 	// Empty certificate or key text is refused, never a

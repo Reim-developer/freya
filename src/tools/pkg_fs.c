@@ -131,18 +131,14 @@ int freya_pkg_require_build_file(FILE *err) {
     return 0;
 }
 
-/* deps.frey is the manifest; a freya.toml is the removed
-   format and is diagnosed with the migration instead of
-   being read. */
+/* deps.frey is the manifest; a freya.toml is not read. */
 int freya_pkg_require_deps_file(FILE *err) {
     if (freya_pkg_file_exists("deps.frey")) {
         return 1;
     }
     if (freya_pkg_file_exists("freya.toml")) {
-        fprintf(err, "freya pkg: error[E1105]: freya.toml is no longer "
-                     "read; declare the package and its "
-                     "dependencies in deps.frey through "
-                     "std/deps and remove freya.toml\n");
+        fprintf(err, "freya pkg: error[E1105]: freya.toml is not "
+                     "read\n");
         return 0;
     }
     fprintf(err, "freya pkg: error[E1104]: no deps.frey; scaffold the "

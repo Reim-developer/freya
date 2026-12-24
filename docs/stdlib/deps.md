@@ -1,7 +1,7 @@
 # std/deps
 
 The declarative package manifest a `deps.frey` file
-returns. Import with `import "std/deps" as deps`. It is
+returns. Import with `import std::deps from std as deps`. It is
 the only module a deps file may import; analysis runs in
 a sandbox with no file, environment, process, or network
 capability, exactly like `build.frey`. The guide is

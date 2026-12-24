@@ -5,7 +5,7 @@ a `build.frey` declaring its targets; both are standard
 requirements, and `freya pkg add`/`install` refuse a
 directory missing either one. The manifest is Freya
 code, analyzed in the same sandbox as `build.frey`: it
-imports only `std/deps`, and analysis runs with no file,
+imports only `std::deps`, and analysis runs with no file,
 environment, process, or network capability, so the
 manifest is a pure function of the `deps.frey` text.
 Every dependency names its source kind explicitly --
@@ -13,7 +13,7 @@ Every dependency names its source kind explicitly --
 fields that kind needs:
 
 ```text
-import "std/deps" as deps
+import std::deps from std as deps
 
 public function manifest(d: deps::Deps) -> deps::Manifest:
     d.package("app", version: "0.1.0")
@@ -100,8 +100,8 @@ b.public_module("greeter::util", file: "vendor/greeter/src/util.frey")
 ```
 
 ```text
-import greeter as g
-import greeter::util as util
+import greeter from greeter as g
+import greeter::util from greeter as util
 ```
 
 Crate imports resolve through that declared tree, never
@@ -109,13 +109,11 @@ relative to the importing file, so nested modules import
 the same crate by the same name and moving a module file
 is one `build.frey` edit. Every node names its file
 directly; there is no `lib.frey` convention, and a file no
-declaration names is not part of the crate. The older
-string form, `import "greeter" as g`, searches `vendor/`
-beside the importing file and each ancestor directory for
-`vendor/greeter/mod.frey`; once `greeter` is declared in
-the tree, that form is diagnosed with the crate spelling
-to migrate to, and it is ambiguous when a module also
-resolves beside the importing file. See
+declaration names is not part of the crate. Nothing is
+searched beside the importing file or in `vendor/` by
+guessing: a vendored package is reachable only through
+the crate declaration over its vendored root, as above.
+See
 [Modules](../reference/modules.md#crates-and-the-module-tree).
 
 Version constraints are exact (`"1.2.0"`), caret (`"^1.2.0"`,

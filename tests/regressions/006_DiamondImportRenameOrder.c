@@ -59,7 +59,7 @@ void test_regression_006_diamond_import_rename_order(void) {
     snprintf(path, sizeof path, "%s/left.frey", pattern);
     file = fopen(path, "w");
     TEST_ASSERT_NOT_NULL(file);
-    fputs("import \"math.frey\" as math\n"
+    fputs("import math from math\n"
           "public function left() -> int:\n"
           "\treturn math::add(1, 2)\n"
           "end\n",
@@ -69,13 +69,29 @@ void test_regression_006_diamond_import_rename_order(void) {
     snprintf(path, sizeof path, "%s/main.frey", pattern);
     file = fopen(path, "w");
     TEST_ASSERT_NOT_NULL(file);
-    fputs("import \"math.frey\" as math\n"
-          "import \"left.frey\" as left\n"
+    fputs("import math from math\n"
+          "import left from left\n"
           "private function main() -> void:\n"
           "\tprint(math::add(left::left(), 4))\n"
           "end\n",
           file);
     fclose(file);
+
+    snprintf(path, sizeof path, "%s/build.frey", pattern);
+    file = fopen(path, "w");
+    TEST_ASSERT_NOT_NULL(file);
+    fputs("import std::build from std as build\n\n"
+          "public function targets(b: build::Builder) -> "
+          "build::Graph:\n"
+          "\tb.crate(\"math\", root: \"math.frey\")\n"
+          "\tb.crate(\"left\", root: \"left.frey\")\n"
+          "\tvar app: build::Target = b.freya_binary(\"app\", "
+          "entry: \"main.frey\", "
+          "srcs: [\"math.frey\", \"left.frey\"])\n"
+          "\treturn b.graph([app])\nend\n",
+          file);
+    fclose(file);
+    snprintf(path, sizeof path, "%s/main.frey", pattern);
 
     arena = freya_arena_new();
     freya_diag_init(&diags);

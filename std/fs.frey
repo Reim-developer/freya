@@ -1,7 +1,7 @@
 // Filesystem access. File contents are text: read and write move
 // the exact string bytes with no newline translation on any
 // platform, and the text pair is the explicit translation.
-// Import with: import "std/fs" as fs
+// Import with: import std::fs from std as fs
 
 // Whole file, exact bytes. Failure is Err("path: os error"),
 // never a runtime error; invalid UTF-8 content is

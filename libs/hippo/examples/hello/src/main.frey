@@ -6,7 +6,7 @@
 //   ./build/hello
 // then: curl localhost:8080/ , curl localhost:8080/users/42 ,
 //       curl -X POST -d '{"hi":true}' localhost:8080/echo
-import hippo as hippo
+import hippo from hippo
 
 private function main() -> void:
 	mutable var app: hippo::App = hippo::app()

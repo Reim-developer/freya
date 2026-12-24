@@ -3,7 +3,7 @@
 // its vendored crate over and imports as `import hippo`.
 // Build the library check from this directory with:
 // freya build --backend native
-import "std/build" as build
+import std::build from std as build
 
 public function targets(b: build::Builder) -> build::Graph:
 	b.crate("hippo", root: "mod.frey")

@@ -297,7 +297,7 @@ int freya_analyze_deps_file(FreyaArena *arena, const char *path,
 
     memset(manifest_out, 0, sizeof *manifest_out);
     status = freya_declared_run_sandbox(
-        arena, path, "std/deps", "deps", "manifest",
+        arena, path, "std::deps", "deps", "manifest",
         "public function manifest(d: deps::Deps) -> "
         "deps::Manifest",
         ".Deps", seed_deps, diags, &result, &compiled);

@@ -163,7 +163,7 @@ static void remove_tree(const char *path) {
 
 #if defined(_WIN32)
 static const char *APP_DEPS =
-    "import \"std/deps\" as deps\n"
+    "import std::deps from std as deps\n"
     "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
     "\td.package(\"app\", version: \"0.1.0\")\n"
     "\tvar greeter: deps::Dependency = d.path(\"greeter\", \"../" HOSTILE_DIR "\")\n"
@@ -174,7 +174,7 @@ static const char *APP_DEPS =
    string literal must escape; the path the package manager
    receives is the unescaped name. */
 static const char *APP_DEPS =
-    "import \"std/deps\" as deps\n"
+    "import std::deps from std as deps\n"
     "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
     "\td.package(\"app\", version: \"0.1.0\")\n"
     "\tvar greeter: deps::Dependency = d.path(\"greeter\", \"../greeter "
@@ -185,14 +185,14 @@ static const char *APP_DEPS =
 #endif
 
 static const char *GREETER_DEPS =
-    "import \"std/deps\" as deps\n"
+    "import std::deps from std as deps\n"
     "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
     "\td.package(\"greeter\", version: \"0.2.0\")\n"
     "\treturn d.manifest([])\n"
     "end\n";
 
 static const char *BUILD_FILE =
-    "import \"std/build\" as build\n"
+    "import std::build from std as build\n"
     "public function targets(b: build::Builder) -> build::Graph:\n"
     "\tvar app: build::Target = b.freya_binary(\"app\", "
     "entry: \"src/main.frey\")\n"

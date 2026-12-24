@@ -5,7 +5,8 @@ named on the command line; it imports other modules with `import`.
 A `main` in an imported module is an ordinary function, never an
 entry point.
 
-This example is two files. First `containers.frey`:
+This example is three files. First `containers.frey`, the root
+of the `containers` crate:
 
 ```freya file group=reference-modules file=containers.frey
 public struct Box<T>:
@@ -21,10 +22,22 @@ public function wrap<T>(value: T) -> Box<T>:
 end
 ```
 
-Then `main.frey`, in the same directory:
+The crate is declared in `build.frey`, beside the targets:
+
+```freya file group=reference-modules file=build.frey
+import std::build from std as build
+
+public function targets(b: build::Builder) -> build::Graph:
+    b.crate("containers", root: "containers.frey")
+    var app: build::Target = b.freya_binary("app", entry: "main.frey")
+    return b.graph([app])
+end
+```
+
+Then `main.frey` imports the crate by name:
 
 ```freya run group=reference-modules file=main.frey
-import "containers" as containers
+import containers from containers
 
 private function main() -> void:
     var boxed: containers::Box<containers::Box<int>> =
@@ -38,28 +51,42 @@ end
 
 ## Import rules
 
-- An import names a module, not a file: `import "containers" as
-  containers`, `import "std/strings" as strings`,
-  `import "greeter" as greeter`. The `.frey` extension may be
-  written or omitted; `import "containers.frey"` and
-  `import "containers"` resolve to the same module. Absolute
-  paths are rejected, and a final component carrying some other
-  extension does not name a module.
-- Resolution is deterministic. A relative name resolves beside
-  the importing file: `<name>.frey` merged with its typed
-  companion `<name>.typed.frey` when both exist (the companion
-  declares the native surface of the same module; a name defined
-  in both files is an error), or the directory module
-  `<name>/mod.frey` with its own optional companion. A file
-  module and a directory module of the same name in the same
-  place are ambiguous and an error naming both. When nothing
-  exists beside the importer, `vendor/` beside the importer and
-  each ancestor directory is searched the same way, so a
-  vendored package imports by name; a file beside the importer
-  shadows a vendored package of the same name. `std/<name>`
-  paths resolve against the standard library locations instead;
-  see [Standard library overview](../stdlib/index.md#resolution).
-  A missing module is an error naming the forms searched.
+- An import names a crate and a module in its declared tree,
+  never a file or a path relative to the importing file.
+  There are three forms:
+
+  ```text
+  import std::build from std
+  import std::build from std as build
+  uses Builder from std::build
+  ```
+
+  The first binds the full path and no short name: access is
+  `std::build::Builder`, `std::build::Backend::Native`. The
+  second binds the alias: access is `build::Builder`. The
+  third binds that one declaration directly: access is
+  `Builder`. The module path may omit the crate prefix it
+  repeats after `from`, so `import build from std` and
+  `import net::http from core` name the same modules as
+  `import std::build from std` and
+  `import core::net::http from core`. A crate root imports
+  as `import core from core`, and its declarations are
+  reached as `core::answer`.
+- Resolution is explicit only. The module tree is declared
+  in the nearest `build.frey` at or above the importing
+  file (see [Crates and the module tree](#crates-and-the-module-tree));
+  `std` is the builtin crate and resolves against the
+  standard library locations instead; see
+  [Standard library overview](../stdlib/index.md#resolution).
+  Nothing resolves beside the importing file, in a `vendor/`
+  directory, or by directory guessing: `mod.frey` is a
+  module only when a declaration names it as a crate root
+  file. The declared file merges with its typed companion
+  `<name>.typed.frey` when both exist (the companion declares
+  the native surface of the same module; a name defined in
+  both files is an error). An unknown crate, a module no
+  declaration names, and a declared file that does not exist
+  are errors naming the declaration involved.
 - Every declaration states its visibility explicitly.
   `public function`, `public struct`, `public class`,
   `public enum`, `public type`, and `public const` export a
@@ -71,12 +98,18 @@ end
   exported as declarations; methods travel with the receiver
   type, so a `public struct` iterator can be used by importing
   modules.
-- Imported declarations are reached through the module alias:
-  `math::add(1, 2)`, `math::Box<int>`, `math::Box<int> { value: 1 }`,
-  `new math::Counter("main")`, `math::LIMIT`,
-  `var f: math::IntFn = math::double`. Unqualified
-  imported names do not leak into the importing module on their own.
-  Functions, constants, and type aliases cross modules the same way.
+- Imported declarations are reached through the bound name:
+  the full path (`std::build::Builder`), the alias
+  (`build::Builder`), or the single declaration a `uses`
+  binding names (`Builder`). The same qualification works in
+  every position: `math::add(1, 2)`, `math::Box<int>`,
+  `math::Box<int> { value: 1 }`, `new math::Counter("main")`,
+  `math::LIMIT`, `var f: math::IntFn = math::double`,
+  `math::Shape::Circle(2.0)` as a value and as a pattern, a
+  trait bound, and a macro invocation `math::name!(...)`.
+  Unqualified imported names do not leak into the importing
+  module on their own. Functions, constants, and type
+  aliases cross modules the same way.
 - An import alias must not collide with a declaration in the
   importing module, and one module must not import the same alias
   twice.
@@ -86,9 +119,9 @@ end
 - Import cycles are an error. The diagnostic names the cycle, for
   example `import cycle: a.frey -> b.frey -> a.frey` with full
   paths.
-- A missing imported file, and a parse or type error in an imported
-  module, are reported with that file's path and location. Any
-  error in any module prevents execution.
+- A parse or type error in an imported module is reported
+  with that file's path and location. Any error in any module
+  prevents execution.
 
 ## Crates and the module tree
 
@@ -96,9 +129,11 @@ A crate import names a crate and the modules under it, with
 no path relative to the importing file:
 
 ```text
-import core as core
-import core::net::http as http
-import std::strings as strings
+import core from core
+import core::net::http from core
+import core::net::http from core as http
+import std::strings from std as strings
+uses capitalize from std::strings
 ```
 
 The module tree is declared explicitly in `build.frey`, in
@@ -132,56 +167,32 @@ Resolution uses the nearest `build.frey` at or above the
 importing file, so a vendored crate carrying its own
 `build.frey` resolves its imports against its own tree.
 `std` is the one builtin crate and may not be redeclared:
-`import std::strings as strings` resolves against the
-standard library locations, and `import std as std` is an
+`import std::strings from std` resolves against the
+standard library locations, and `import std from std` is an
 error, because `std` is a crate of modules, not a module.
+A vendored package is declared the same way, with its root
+over the vendored file: `b.crate("greeter", root:
+"vendor/greeter/mod.frey")` makes `import greeter from
+greeter` reach exactly that file.
 
 An unknown crate is an error listing the declared crates
 and the declaration to add. A submodule no declaration
 names is an error naming the declaration to add, whether or
 not a file exists for it. A declared file that does not
-exist, or that exists as both a file module and a directory
-module (`<name>.frey` and `<name>/mod.frey`), is an error
-naming the declaration and the forms searched. When no
+exist is an error naming the declaration and the file
+searched; a `mod.frey` beside it is not guessed. When no
 `build.frey` exists at or above the importing file, the
 error says so and names the declaration to write. An import
 from inside a crate naming its own tree is not a cycle; a
 cycle across crates is diagnosed as a cycle.
 
-## Migrating relative imports
-
-The string form keeps its meaning: `import "containers" as
-containers` resolves beside the importing file, then in
-`vendor/`, and `import "std/strings" as strings` resolves
-against the standard library. A project migrates by
-declaring the tree in `build.frey` and rewriting each
-import whose first component names a declared crate to the
-crate spelling: `import "core/net/http" as http` becomes
-`import core::net::http as http`, and a vendored
-`import "greeter" as greeter` becomes
-`import greeter as greeter` once `greeter` is declared with
-its vendored root. Until an import is rewritten, the loader
-diagnoses it: when the string form also resolves relative
-to the importing file or in `vendor/`, the import is
-ambiguous and the error names the declared crate, the
-relative module, and the crate spelling; when nothing
-resolves relative to the importer, the error names the
-declared crate and the crate spelling to write. The same
-diagnostic applies to any string spelling that resolves to
-a declared tree node, including a relative path:
-`import "../lib/core" as core` in a project declaring
-`b.crate("core", root: "lib/core.frey")` is an error naming
-`import core as core`, and a relative path to a private
-module from outside its crate also names the
-`b.public_module` declaration that would export it. String
-imports resolving to no declared node are unchanged, so a
-project migrates one crate at a time.
-
 ## Use and re-export
 
-`private use math::add` binds one imported declaration under its
-own name in this module; `private use math::add as plus` binds it
-under a new name. Functions, structs, classes, enums, type
+`uses add from math` binds one declaration of a crate module
+directly under its own name, without binding the module.
+`private use math::add` does the same through an import alias
+already bound in this module, and `private use math::add as
+plus` binds it under a new name. Functions, structs, classes, enums, type
 aliases, constants, and macros can be bound. A `public` macro
 declaration of any form
 (`macro_rules!`, `template`, or `macro`) is invoked
@@ -213,7 +224,7 @@ and a name it binds colliding with a declaration, a module
 alias, or another use binding is the same error as for a
 written `use`.
 
-This example is three files. `lib.frey` defines the declarations:
+This example is four files. `lib.frey` defines the declarations:
 
 ```freya file group=reference-reexport file=lib.frey
 public const ANSWER: int = 42
@@ -223,10 +234,23 @@ public function add(a: int, b: int) -> int:
 end
 ```
 
+`build.frey` declares the `lib` and `mid` crates:
+
+```freya file group=reference-reexport file=build.frey
+import std::build from std as build
+
+public function targets(b: build::Builder) -> build::Graph:
+    b.crate("lib", root: "lib.frey")
+    b.crate("mid", root: "mid.frey")
+    var app: build::Target = b.freya_binary("app", entry: "main.frey")
+    return b.graph([app])
+end
+```
+
 `mid.frey` re-exports them:
 
 ```freya file group=reference-reexport file=mid.frey
-import "lib" as lib
+import lib from lib
 
 public use lib::add
 public use lib::ANSWER
@@ -235,7 +259,7 @@ public use lib::ANSWER
 `main.frey` reaches them through `mid`:
 
 ```freya run group=reference-reexport file=main.frey
-import "mid" as mid
+import mid from mid
 
 private use mid::add as sum
 

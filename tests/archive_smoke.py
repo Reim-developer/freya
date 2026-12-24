@@ -28,8 +28,8 @@ import tempfile
 from pathlib import Path
 
 STD_PROGRAM = (
-    'import "std/strings" as strings\n'
-    'import "std/random" as random\n'
+    'import std::strings from std as strings\n'
+    'import std::random from std as random\n'
     "\n"
     "private function main() -> void:\n"
     "\trandom::seed(7)\n"

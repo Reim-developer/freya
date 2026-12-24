@@ -41,7 +41,7 @@ static void test_env_and_args(void) {
 
 static void test_random_deterministic(void) {
     RunResult result = run_source(
-        "import \"std/random\" as random\n"
+        "import std::random from std as random\n"
         "private function main() -> void:\n"
         "\trandom::seed(42)\n"
         "\tprint(random::int(1, 100))\n"
@@ -58,7 +58,7 @@ static void test_random_deterministic(void) {
 
 static void test_time_and_sleep(void) {
     RunResult result = run_source(
-        "import \"std/time\" as time\n"
+        "import std::time from std as time\n"
         "private function main() -> void:\n"
         "\tvar start: float = time::now()\n"
         "\ttime::sleep_ms(1)\n"
@@ -71,7 +71,7 @@ static void test_time_and_sleep(void) {
 
 static void test_file_error_is_result(void) {
     RunResult result = run_source(
-        "import \"std/fs\" as fs\n"
+        "import std::fs from std as fs\n"
         "private function main() -> void:\n"
         "\tmatch fs::read(\"/nonexistent/freya-test-file\"):\n"
         "\t\tOk(content):\n"
@@ -127,7 +127,7 @@ static void test_text_file_functions_jit_and_vm_agree(void) {
        on the new std ids and their Result shapes. The paths do not
        exist, so every call is an Err on every platform. */
     const char *source =
-        "import \"std/fs\" as fs\n"
+        "import std::fs from std as fs\n"
         "private function probe() -> int:\n"
         "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..200:\n"

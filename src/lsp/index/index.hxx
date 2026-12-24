@@ -8,6 +8,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "lsp/analysis/analysis.hxx"
@@ -74,14 +75,20 @@ public:
     void setWorkspaceRoots(std::vector<std::string> roots);
     Linkage linkage(const std::string &path);
 
-    /* Resolves an import written in fromPath to a file on
-       disk, following the loader rules that matter here:
-       beside the importer, directory modules, vendor
-       ancestors, and std/ against FREYA_STD or a std
-       directory beside the workspace. Returns an empty
-       string when nothing exists. */
+    /* Resolves a crate-qualified import path written in
+       fromPath to a file on disk, following the loader:
+       std::<module> against FREYA_STD or a std directory
+       beside the workspace, every other crate only through
+       the module tree declared in the nearest build.frey.
+       Nothing resolves beside the importer or by directory
+       guessing. Returns an empty string when undeclared. */
     std::string resolveImport(const std::string &fromPath,
                               const std::string &importPath) const;
+    /* The declared crate-qualified path naming filePath in
+       the tree governing fromPath, or empty when no
+       declaration names it. */
+    std::string importPathForFile(const std::string &fromPath,
+                                  const std::string &filePath) const;
 
     /* Snapshot for a path, analyzing it on demand when the
        background scan has not reached it. This is how
@@ -110,6 +117,11 @@ private:
        forPath; known=false when no tree can be proved. */
     std::set<std::string> reachablePaths(
         const std::string &forPath, bool &known);
+    /* Declared module tree governing forPath: crate-qualified
+       path to absolute file, from the nearest build.frey.
+       Cached against the build file text. */
+    std::vector<std::pair<std::string, std::string>>
+    declaredModules(const std::string &forPath) const;
     Database database_;
     std::mutex linkageMutex_;
     std::vector<std::string> workspaceRoots_;
@@ -117,6 +129,10 @@ private:
     std::string reachableKey_;
     Revision reachableRevision_ = 0;
     bool reachableKnown_ = false;
+    mutable std::mutex declaredMutex_;
+    mutable std::string declaredKey_;
+    mutable std::vector<std::pair<std::string, std::string>>
+        declaredCache_;
     mutable std::mutex mutex_;
     std::vector<std::shared_ptr<const ParsedAst>> dynamic_;
     std::vector<std::shared_ptr<const ParsedAst>> background_;

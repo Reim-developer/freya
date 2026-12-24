@@ -327,7 +327,7 @@ static void test_std_hostile(void) {
     /* Deeply nested JSON is an Err value, not a crash. */
     {
         char *source = repeat_join(
-            "import \"std/json\" as json\n"
+            "import std::json from std as json\n"
             "private function main() -> void:\n"
             "\tprint(json::parse(\"",
             "[", 5000, "\").is_err())\nend\n");
@@ -336,7 +336,7 @@ static void test_std_hostile(void) {
     }
     /* JSON numbers past float range, trailing content. */
     expect_accepted(
-        "import \"std/json\" as json\n"
+        "import std::json from std as json\n"
         "private function main() -> void:\n"
         "\tprint(json::parse(\"1e9999\").is_err())\n"
         "\tprint(json::parse(\"[1] garbage\").is_err())\n"
@@ -344,12 +344,12 @@ static void test_std_hostile(void) {
         "end\n",
         "true\ntrue\ntrue\n");
     /* random::int with min > max is a runtime error. */
-    expect_rejected("import \"std/random\" as random\n"
+    expect_rejected("import std::random from std as random\n"
                     "private function main() -> void:\n"
                     "\tprint(random::int(10, 1))\nend\n");
     /* Importing a module that does not exist, and a path
        traversal spelling of a std module. */
-    expect_rejected("import \"std/does_not_exist\" as nope\n"
+    expect_rejected("import std::does_not_exist from std as nope\n"
                     "private function main() -> void:\n\tprint(1)\nend\n");
     expect_rejected("import \"std/../std/json\" as json\n"
                     "private function main() -> void:\n\tprint(1)\nend\n");
@@ -440,7 +440,7 @@ static void test_vm_error_diagnostics(void) {
    paths, and writes into absent directories. */
 static void test_net_and_fs_error_values(void) {
     expect_accepted(
-        "import \"std/tcp\" as tcp\n"
+        "import std::tcp from std as tcp\n"
         "private function main() -> void:\n"
         "\tprint(tcp::TcpStream::connect(\"127.0.0.1\", 1)"
         ".is_err())\n"
@@ -455,7 +455,7 @@ static void test_net_and_fs_error_values(void) {
         "end\n",
         "true\ntrue\ntrue\ntrue\ntrue\ntrue\n");
     expect_accepted(
-        "import \"std/fs\" as fs\n"
+        "import std::fs from std as fs\n"
         "private function main() -> void:\n"
         "\tprint(fs::read(\"test_hostile_absent.txt\")"
         ".is_err())\n"
@@ -474,7 +474,7 @@ static void test_net_and_fs_error_values(void) {
         "true\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\n");
     /* The error message names the path that failed. */
     expect_accepted(
-        "import \"std/fs\" as fs\n"
+        "import std::fs from std as fs\n"
         "private function main() -> void:\n"
         "\tmatch fs::read(\"test_hostile_absent.txt\"):\n"
         "\t\tOk(text):\n"
@@ -490,7 +490,7 @@ static void test_net_and_fs_error_values(void) {
     /* A write/read/remove round trip in the working
        directory, then the path is absent again. */
     expect_accepted(
-        "import \"std/fs\" as fs\n"
+        "import std::fs from std as fs\n"
         "private function main() -> void:\n"
         "\tprint(fs::write(\"test_hostile_roundtrip.txt\", "
         "\"freya\").unwrap_or(-1))\n"

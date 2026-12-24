@@ -519,7 +519,7 @@ static const FreyaDiagCodeInfo DIAG_CODES[] = {
      "check the spelling, or declare the name 'public' in the module"},
     {FREYA_DIAG_MODULE_INVALID_IMPORT, "E0904", "invalid import",
      "invalid import",
-     "write the import as the module reference describes"},
+     "an import names a crate and a module in its declared tree"},
     {FREYA_DIAG_MODULE_AMBIGUOUS, "E0905", "ambiguous or duplicate import",
      "ambiguous import",
      "qualify the import so it names exactly one module"},

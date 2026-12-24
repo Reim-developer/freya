@@ -28,7 +28,7 @@ typedef struct {
     FreyaType *yield_type; /* non-NULL inside a generator body */
     int in_async;  /* inside an async function or async lambda */
     int in_unsafe; /* inside an unsafe expression (FFI boundary) */
-    /* Inside a function defined in a std/<name> module: hidden
+    /* Inside a function defined in a std::<name> module: hidden
        std.* primitives are callable only there. Lambdas inherit
        the defining function's context. */
     int in_stdlib_module;

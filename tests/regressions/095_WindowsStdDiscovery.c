@@ -29,7 +29,7 @@
    std discovery only probed <exe-dir>/../share/freya/std
    (the distribution archive layout, exe in bin/), so every
    std import failed on an MSI install, including
-   build.frey's import "std/build", unless FREYA_STD was
+   build.frey's import std::build from std, unless FREYA_STD was
    set by hand. An empty FREYA_STD (exported by shells and
    CI matrices to mean "no override") must likewise be
    treated as unset, never as an empty root.
@@ -210,19 +210,19 @@ void test_regression_095_windows_std_discovery(void) {
        share layout is reached. Resolution is identical for
        every std/<name>, build included. */
     const char *uses_build =
-        "import \"std/msiprobe\" as probe\n"
+        "import std::msiprobe from std as probe\n"
         "\n"
         "private function main() -> void:\n"
         "\tprint(probe::marker095())\n"
         "end\n";
     const char *uses_deep =
-        "import \"std/deepprobe\" as deep\n"
+        "import std::deepprobe from std as deep\n"
         "\n"
         "private function main() -> void:\n"
         "\tprint(deep::marker095())\n"
         "end\n";
     const char *uses_missing =
-        "import \"std/nosuch095\" as missing\n"
+        "import std::nosuch095 from std as missing\n"
         "\n"
         "private function main() -> void:\n"
         "\tprint(0)\n"

@@ -119,7 +119,7 @@ void test_regression_078_build_file_sandbox(void) {
                "\treturn 42\n"
                "end\n");
     write_file("src/main.frey",
-               "import core as core\n"
+               "import core from core\n"
                "private function main() -> void:\n"
                "\tprint(core::answer())\n"
                "end\n");
@@ -129,7 +129,7 @@ void test_regression_078_build_file_sandbox(void) {
        and a custom action with declared argv, inputs,
        outputs, and environment. */
     result = analyze(
-        "import \"std/build\" as build\n"
+        "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::Native)\n"
@@ -172,8 +172,8 @@ void test_regression_078_build_file_sandbox(void) {
     /* Hostile analysis: file and environment access are
        denied, by import restriction and by capability. */
     expect_error(
-        "import \"std/build\" as build\n"
-        "import \"std/fs\" as fs\n"
+        "import std::build from std as build\n"
+        "import std::fs from std as fs\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tvar app: build::Target = b.freya_binary("
@@ -182,7 +182,7 @@ void test_regression_078_build_file_sandbox(void) {
         "end\n",
         "not allowed in a build file");
     expect_error(
-        "import \"std/build\" as build\n"
+        "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tvar home: string = env(\"HOME\").unwrap_or(\"\")\n"
@@ -192,7 +192,7 @@ void test_regression_078_build_file_sandbox(void) {
         "end\n",
         "capability");
     expect_error(
-        "import \"std/build\" as build\n"
+        "import std::build from std as build\n"
         "private host function steal() -> string\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
@@ -206,7 +206,7 @@ void test_regression_078_build_file_sandbox(void) {
        unknown dependency, unknown backend, and a custom
        action without outputs. */
     expect_error(
-        "import \"std/build\" as build\n"
+        "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tvar app: build::Target = b.freya_binary("
@@ -215,7 +215,7 @@ void test_regression_078_build_file_sandbox(void) {
         "end\n",
         "glob");
     expect_error(
-        "import \"std/build\" as build\n"
+        "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tvar app: build::Target = b.freya_binary("
@@ -224,7 +224,7 @@ void test_regression_078_build_file_sandbox(void) {
         "end\n",
         "escapes the project root");
     expect_error(
-        "import \"std/build\" as build\n"
+        "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tvar a: build::Target = b.freya_binary("
@@ -235,7 +235,7 @@ void test_regression_078_build_file_sandbox(void) {
         "end\n",
         "duplicate build target");
     expect_error(
-        "import \"std/build\" as build\n"
+        "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tvar a: build::Target = b.freya_library("
@@ -246,7 +246,7 @@ void test_regression_078_build_file_sandbox(void) {
         "end\n",
         "dependency cycle");
     expect_error(
-        "import \"std/build\" as build\n"
+        "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tvar a: build::Target = b.freya_binary("
@@ -256,7 +256,7 @@ void test_regression_078_build_file_sandbox(void) {
         "end\n",
         "unknown target");
     expect_error(
-        "import \"std/build\" as build\n"
+        "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tvar a: build::Target = b.freya_binary("
@@ -266,7 +266,7 @@ void test_regression_078_build_file_sandbox(void) {
         "end\n",
         "backend 'make' is not available");
     expect_error(
-        "import \"std/build\" as build\n"
+        "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tvar g: build::Target = b.custom_action("
@@ -278,7 +278,7 @@ void test_regression_078_build_file_sandbox(void) {
     /* Strict dependencies: importing the library entry
        without declaring the dependency fails prepare. */
     result = analyze(
-        "import \"std/build\" as build\n"
+        "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.crate(\"core\", root: \"lib/core.frey\")\n"

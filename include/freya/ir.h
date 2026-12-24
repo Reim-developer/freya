@@ -325,7 +325,7 @@ struct FreyaIrFunction {
        The body is not implicitly unsafe. */
     int is_unsafe;
     /* Stamped by the loader when the defining module was loaded
-       through a std/<name> import. Only such functions may call
+       through a std::<name> import. Only such functions may call
        the hidden std.* primitives. */
     int in_stdlib_module;
 };

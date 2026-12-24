@@ -78,7 +78,7 @@ void test_regression_087_build_daemon_graph_cache(void) {
                "\tprint(1)\n"
                "end\n");
     write_file("build.frey",
-               "import \"std/build\" as build\n"
+               "import std::build from std as build\n"
                "public function targets(b: build::Builder) -> "
                "build::Graph:\n"
                "\tb.set_backend(build::Backend::Native)\n"
@@ -134,7 +134,7 @@ void test_regression_087_build_daemon_graph_cache(void) {
     free(fingerprint);
     fingerprint = changed;
     write_file("build.frey",
-               "import \"std/build\" as build\n"
+               "import std::build from std as build\n"
                "public function targets(b: build::Builder) -> "
                "build::Graph:\n"
                "\tb.set_backend(build::Backend::Native)\n"

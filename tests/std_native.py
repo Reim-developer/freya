@@ -4,7 +4,7 @@
 Usage: std_native.py <freya-binary> <std_test.frey>
 
 The test program runs from a fresh temporary working directory,
-so its `import "std/..."` lines must resolve through the binary
+so its `import std::... from std` lines must resolve through the binary
 (its runfiles under Bazel, or the installed layout), never
 through the working directory.
 """

@@ -1,11 +1,35 @@
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#if defined(_WIN32)
+#include <direct.h>
+#else
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 #include <Freya.h>
 #include "unity.h"
 
 void setUp(void) {}
 void tearDown(void) {}
+
+static int make_dir(const char *path) {
+#if defined(_WIN32)
+    return _mkdir(path);
+#else
+    return mkdir(path, 0777);
+#endif
+}
+
+static int remove_dir(const char *path) {
+#if defined(_WIN32)
+    return _rmdir(path);
+#else
+    return rmdir(path);
+#endif
+}
 
 static int native_add(void *userdata, const FreyaEmbedValue *args,
                       size_t argc, FreyaEmbedValue *result_out,
@@ -131,7 +155,7 @@ static void test_capability_sandbox(void) {
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "t.frey",
-            "import \"std/fs\" as fs\n"
+            "import std::fs from std as fs\n"
             "private function read_it() -> Result<string, string>:\n"
             "\treturn fs::read(\"secret.txt\")\n"
             "end\n"
@@ -422,10 +446,18 @@ static int native_shift(void *userdata,
    with the bare struct name matches the module-qualified
    declared type. */
 static void test_imported_declared_host_function(void) {
-    const char *lib_path = "test_host_decl_lib.frey";
-    FILE *lib = fopen(lib_path, "wb");
+    const char *dir = "test_host_decl_tmp";
+    const char *lib_path = "test_host_decl_tmp/lib.frey";
+    const char *build_path = "test_host_decl_tmp/build.frey";
+    FILE *lib;
+    FILE *build;
     FreyaEmbedVm *vm;
     FreyaEmbedValue result;
+    remove(lib_path);
+    remove(build_path);
+    remove_dir(dir);
+    TEST_ASSERT_EQUAL_INT(0, make_dir(dir));
+    lib = fopen(lib_path, "wb");
     TEST_ASSERT_NOT_NULL(lib);
     fputs("public struct Point:\n"
           "\tpublic x: int\n"
@@ -439,6 +471,17 @@ static void test_imported_declared_host_function(void) {
           "end\n",
           lib);
     fclose(lib);
+    build = fopen(build_path, "wb");
+    TEST_ASSERT_NOT_NULL(build);
+    fputs("import std::build from std as build\n\n"
+          "public function targets(b: build::Builder) -> "
+          "build::Graph:\n"
+          "\tb.crate(\"lib\", root: \"lib.frey\")\n"
+          "\tvar app: build::Target = b.freya_binary(\"app\", "
+          "entry: \"main.frey\", srcs: [\"lib.frey\"])\n"
+          "\treturn b.graph([app])\nend\n",
+          build);
+    fclose(build);
     vm = freya_embed_create(NULL);
     TEST_ASSERT_NOT_NULL(vm);
     TEST_ASSERT_EQUAL_INT(
@@ -449,8 +492,8 @@ static void test_imported_declared_host_function(void) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_load_source(
-            vm, "test_host_decl_main.frey",
-            "import \"test_host_decl_lib\" as lib\n"
+            vm, "test_host_decl_tmp/main.frey",
+            "import lib from lib\n"
             "private function compute() -> int:\n"
             "\tvar p: lib::Point = lib::shifted()\n"
             "\tvar q: lib::Point = lib::host_shift(p)\n"
@@ -462,6 +505,8 @@ static void test_imported_declared_host_function(void) {
     TEST_ASSERT_EQUAL_INT64(63, result.int_value);
     freya_embed_destroy(vm);
     remove(lib_path);
+    remove(build_path);
+    remove_dir(dir);
 }
 
 static void test_declared_host_signature_mismatch(void) {
@@ -1025,7 +1070,7 @@ static void test_embed_generate_cpp_bundle_report(void) {
         FREYA_EMBED_OK,
         freya_embed_generate_cpp_ex(
             vm, "hash.frey",
-            "import \"std/crypto\" as crypto\n"
+            "import std::crypto from std as crypto\n"
             "private function main() -> void:\n"
             "\tprint(crypto::sha256(\"freya\"))\n"
             "end\n",

@@ -7,7 +7,7 @@ reproducible. It is not cryptographic; use
 [std/crypto](crypto.md) `random_bytes` for secrets.
 
 ```text
-import "std/random" as random
+import std::random from std as random
 ```
 
 | Function | Semantics |
@@ -20,7 +20,7 @@ import "std/random" as random
 | `boolean() -> bool` | A uniformly chosen boolean. |
 
 ```freya run
-import "std/random" as random
+import std::random from std as random
 
 private function main() -> void:
     random::seed(42)

@@ -21,7 +21,7 @@
    and persistent qsort comparators identically. */
 
 static const char *program_source =
-    "import \"std/ffi\" as ffi\n"
+    "import std::ffi from std as ffi\n"
     "private unsafe extern function c_qsort(base: ptr, count: u64, "
     "size: u64, compare: Function(ptr, ptr) -> int) -> void from "
     "\"c\" symbol \"qsort\"\n"
@@ -111,7 +111,7 @@ void test_regression_066_cpp_ffi_callbacks(void) {
        the assignment instead of the VM calling a released
        slot through a function variable. */
     result = run_source(
-        "import \"std/ffi\" as ffi\n"
+        "import std::ffi from std as ffi\n"
         "private function apply(f: Function(int) -> int, x: int) -> int:\n"
         "\treturn f(x)\n"
         "end\n"

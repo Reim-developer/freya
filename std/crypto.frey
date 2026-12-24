@@ -1,7 +1,7 @@
 // Cryptographic hashes and random bytes, computed by mbedTLS.
 // The seeded generator in std/random is not cryptographic and
 // never substitutes for random_bytes here.
-// Import with: import "std/crypto" as crypto
+// Import with: import std::crypto from std as crypto
 
 // SHA-256 digest of the text as lowercase hex.
 public function sha256(text: string) -> string:

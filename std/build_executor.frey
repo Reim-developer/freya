@@ -72,8 +72,8 @@
 
 enable: concise;
 
-import "std/build_executor_text" as text
-import "std/build_executor_model" as model
+import std::build_executor_text from std as text
+import std::build_executor_model from std as model
 
 private use text::*
 private use model::*

@@ -3,11 +3,9 @@
 /* Crate-qualified module resolution through the module tree
    declared in build.frey.
 
-   A crate import names a crate and modules under it, never a
-   path relative to the importing file:
-
-       import core::net::http as http
-       import greeter as greeter
+       import core::net::http from core
+       import hippo from hippo as hippo
+       uses status from core::net::http
 
    The tree is declared explicitly in build.frey, beside the
    targets that import it:
@@ -21,30 +19,23 @@
    Every node names its file directly; there is no lib.frey
    convention and no directory guessing. A file no
    declaration names is not part of any crate, however it is
-   laid out on disk. A public_module is importable from outside
-   its crate; a module is importable only from inside it.
-   The loader discovers the nearest build.frey at or above
-   the importing file, so a vendored crate carrying its own
-   build.frey resolves its imports against its own tree, and
-   moving a module file is one build.frey edit, never an
-   import rewrite. std is the one builtin crate: import
-   std::strings as strings resolves against the standard
-   library locations.
+   laid out on disk, and mod.frey is a module only when a
+   declaration names it as a crate root file. A public_module
+   is importable from outside its crate; a module is
+   importable only from inside it. The loader discovers the
+   nearest build.frey at or above the importing file, so a
+   vendored crate carrying its own build.frey resolves its
+   imports against its own tree, and moving a module file is
+   one build.frey edit, never an import rewrite. std is the
+   one builtin crate: import std::strings from std resolves
+   against the standard library locations.
 
    The loader reads the tree without executing the build
    file: declarations are the b.crate, b.public_module, and
    b.module calls in targets(), and their arguments must be
    string literals. Build analysis executes the same calls
    in the sandbox and validates the same tree, so the two
-   readings cannot disagree about a literal declaration.
-
-   A string import that resolves to a declared node does
-   not bypass the tree, whatever spelling reaches the file:
-   import "../lib/core" as core is diagnosed with the
-   crate-qualified import to write, exactly as a string
-   import naming the crate is. String imports resolving to
-   no declared node keep their relative and vendor meaning,
-   so a project migrates one crate at a time. */
+   readings cannot disagree about a literal declaration. */
 
 static void graph_diag(Loader *loader, const char *build_path,
                        FreyaSpan span, const char *message) {
@@ -440,21 +431,6 @@ static CrateGraph *find_crate_graph(Loader *loader,
     }
 }
 
-/* The declared crate root a legacy string import's first
-   component names, for the ambiguity and migration
-   diagnostics. NULL when no tree governs the importer or
-   the name is not a declared crate. */
-const ModuleDecl *freya_loader_declared_crate(
-    Loader *loader, const char *importer_path, const char *name,
-    const CrateGraph **graph_out) {
-    CrateGraph *graph = find_crate_graph(loader, importer_path);
-    *graph_out = graph;
-    if (graph == NULL || graph->failed) {
-        return NULL;
-    }
-    return find_module_decl(graph, name);
-}
-
 static char *segments_to_path(Loader *loader, const char *rest) {
     char *path = freya_arena_strdup(loader->arena, rest);
     size_t i;
@@ -492,132 +468,11 @@ static int importer_inside_crate(Loader *loader,
                                       decl->file_base);
         if (strncmp(importer, base, strlen(base)) == 0 &&
             (strcmp(importer + strlen(base), ".frey") == 0 ||
-             strcmp(importer + strlen(base), ".typed.frey") == 0 ||
-             strcmp(importer + strlen(base), "/mod.frey") == 0 ||
-             strcmp(importer + strlen(base),
-                    "/mod.typed.frey") == 0)) {
+             strcmp(importer + strlen(base), ".typed.frey") == 0)) {
             return 1;
         }
     }
     return 0;
-}
-
-/* Whether candidate names the declared node's module: the
-   base itself, or one of its file forms. */
-static int path_names_declared_file(Loader *loader,
-                                    const char *candidate,
-                                    const char *declared_base) {
-    static const char *const SUFFIXES[] = {
-        "", ".frey", ".typed.frey",
-        "/mod", "/mod.frey", "/mod.typed.frey",
-    };
-    const char *normalized;
-    size_t base_length;
-    size_t i;
-    if (candidate == NULL) {
-        return 0;
-    }
-    normalized = freya_loader_normalize_path(loader, candidate);
-    base_length = strlen(declared_base);
-    if (strncmp(normalized, declared_base, base_length) != 0) {
-        return 0;
-    }
-    for (i = 0; i < sizeof SUFFIXES / sizeof SUFFIXES[0]; i++) {
-        if (strcmp(normalized + base_length, SUFFIXES[i]) == 0) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-/* A string import resolving to a declared tree node is
-   diagnosed with the crate-qualified import to write,
-   whatever spelling reached the file: a relative path
-   ("../lib/core"), a dot component ("./../lib/core.frey"),
-   or a plain path from the project root ("lib/core"). The
-   first-component check in loader.c cannot see these,
-   because none of them names the crate. A private module
-   reached from outside its crate also names the
-   declaration that would export it. Returns 1 when a
-   diagnostic was emitted; a string import resolving to no
-   declared node is left to its relative or vendor meaning. */
-int freya_loader_diagnose_declared_string_import(
-    Loader *loader, const char *importer_path,
-    const FreyaImport *import, const char *relative_base,
-    const ModuleFiles *files) {
-    CrateGraph *graph = find_crate_graph(loader, importer_path);
-    const ModuleDecl *match = NULL;
-    const char *crate_name = NULL;
-    int inside_crate = 0;
-    char message[1024];
-    size_t i;
-    if (graph == NULL || graph->failed) {
-        return 0;
-    }
-    for (i = 0; i < graph->modules.count; i++) {
-        const ModuleDecl *decl =
-            (const ModuleDecl *)freya_vec_get(&graph->modules, i);
-        const char *declared_base = freya_loader_join_path(
-            loader, graph->dir, decl->file_base);
-        const char *separator;
-        const char *name;
-        int inside;
-        if (!path_names_declared_file(loader, relative_base,
-                                      declared_base) &&
-            !path_names_declared_file(loader, files->primary,
-                                      declared_base) &&
-            !path_names_declared_file(loader, files->companion,
-                                      declared_base)) {
-            continue;
-        }
-        separator = strstr(decl->path, "::");
-        name = separator == NULL
-                   ? decl->path
-                   : freya_arena_strndup(
-                         loader->arena, decl->path,
-                         (size_t)(separator - decl->path));
-        inside = importer_inside_crate(loader, graph, name,
-                                       importer_path);
-        if (match == NULL) {
-            match = decl;
-            crate_name = name;
-            inside_crate = inside;
-        }
-        if (decl->is_pub || inside) {
-            /* An accessible name for the file wins over a
-               private one declared for the same file. */
-            match = decl;
-            crate_name = name;
-            inside_crate = inside;
-            break;
-        }
-    }
-    if (match == NULL) {
-        return 0;
-    }
-    if (!match->is_pub && !inside_crate) {
-        snprintf(message, sizeof message,
-                 "import '%s' resolves to module '%s' declared "
-                 "in '%s' (file '%s'), but '%s' is private: "
-                 "build.frey declares it with b.module, so "
-                 "only modules inside crate '%s' may import "
-                 "it; write 'import %s as %s' from inside the "
-                 "crate, or declare it with b.public_module "
-                 "instead of b.module to export it",
-                 import->path, match->path, graph->build_path,
-                 match->file_base, match->path, crate_name,
-                 match->path, import->alias);
-    } else {
-        snprintf(message, sizeof message,
-                 "import '%s' resolves to module '%s' declared "
-                 "in '%s' (file '%s'); write 'import %s as "
-                 "%s' - crate imports do not resolve relative "
-                 "to the importing file",
-                 import->path, match->path, graph->build_path,
-                 match->file_base, match->path, import->alias);
-    }
-    import_diag(loader, importer_path, import->span, FREYA_DIAG_MODULE_INVALID_IMPORT, message);
-    return 1;
 }
 
 /* Loads one declared tree node. Returns 1 on success. */
@@ -637,20 +492,10 @@ static int load_declared_module(Loader *loader,
     if (found == 0) {
         snprintf(message, sizeof message,
                  "cannot find module '%s' declared in '%s' "
-                 "(searched %s.frey, %s.typed.frey, and "
-                 "%s/mod.frey); the tree declaration must name "
-                 "an existing file",
-                 decl->path, graph->build_path, base, base, base);
+                 "(searched %s.frey and %s.typed.frey); the "
+                 "tree declaration must name an existing file",
+                 decl->path, graph->build_path, base, base);
         import_diag(loader, importer_path, import->span, FREYA_DIAG_MODULE_NOT_FOUND, message);
-        return 0;
-    }
-    if (found < 0) {
-        snprintf(message, sizeof message,
-                 "module '%s' is ambiguous: both a file module "
-                 "(%s.frey) and a directory module "
-                 "(%s/mod.frey) exist; remove one",
-                 decl->path, base, base);
-        import_diag(loader, importer_path, import->span, FREYA_DIAG_MODULE_AMBIGUOUS, message);
         return 0;
     }
     if (inside_crate) {
@@ -711,8 +556,8 @@ int freya_loader_load_crate_import(Loader *loader,
         int found;
         if (rest == NULL) {
             import_diag(loader, importer_path, import->span,
-                        FREYA_DIAG_MODULE_NOT_FOUND, "std is a crate of modules, not a module; "
-                        "write 'import std::strings as strings'");
+                        FREYA_DIAG_MODULE_NOT_FOUND,
+                        "std is a crate of modules, not a module");
             return 0;
         }
         rest_path = segments_to_path(loader, rest);
@@ -729,24 +574,15 @@ int freya_loader_load_crate_import(Loader *loader,
                     loader->arena, loader->diags, import->span,
                     FREYA_DIAG_MODULE_NOT_FOUND,
                     "cannot find standard library module '%s' "
-                    "(searched %s for %s.frey, %s.typed.frey, "
-                    "and %s/mod.frey%s)",
+                    "(searched %s for %s.frey and "
+                    "%s.typed.frey%s)",
                     import->path, searched, rest_path,
-                    rest_path, rest_path,
+                    rest_path,
                     freya_loader_std_env_note());
                 loader->diags->current_file = NULL;
                 loader->failed = 1;
                 return 0;
             }
-        }
-        if (found < 0) {
-            snprintf(message, sizeof message,
-                     "import '%s' is ambiguous: both a file "
-                     "module (std/%s.frey) and a directory "
-                     "module (std/%s/mod.frey) exist; remove one",
-                     import->path, rest_path, rest_path);
-            import_diag(loader, importer_path, import->span, FREYA_DIAG_MODULE_AMBIGUOUS, message);
-            return 0;
         }
         return freya_loader_load_module(
             loader, files.primary, files.companion, import->alias,

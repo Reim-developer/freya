@@ -3,7 +3,7 @@
 // declarations of lib are never bound.
 // Run with: freya run examples/glob_import/main.frey
 
-import "mid" as mid
+import mid from mid
 
 private use mid::*
 

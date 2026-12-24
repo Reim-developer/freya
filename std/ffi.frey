@@ -2,7 +2,7 @@
 // except null and is_null is an unsafe function: each call site
 // must be written inside an unsafe expression, exactly like an
 // extern call. The unsafe boundary is named, never implied.
-// Import with: import "std/ffi" as ffi
+// Import with: import std::ffi from std as ffi
 
 // The null pointer. Needs no unsafe.
 @inline

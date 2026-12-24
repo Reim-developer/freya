@@ -2,7 +2,7 @@
 // tree: every crate and module node names its file
 // explicitly. There is no lib.frey convention, and a file
 // no declaration names is not part of any crate.
-import "std/build" as build
+import std::build from std as build
 
 public function targets(b: build::Builder) -> build::Graph:
 	b.set_backend(build::Backend::Native)

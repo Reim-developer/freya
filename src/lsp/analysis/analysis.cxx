@@ -315,19 +315,77 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
             vecAt<FreyaImport>(program.imports, i);
         Import entry;
         entry.path = textOf(import->path);
+        entry.crateName = textOf(import->crate_name);
         entry.alias = textOf(import->alias);
-        entry.range = builder.findName(import->span.offset, entry.alias);
+        entry.synthetic = import->is_synthetic != 0;
+        /* The written path is the token run after `import`
+           up to `from <crate>`; an `as` alias is the final
+           identifier. A qualified import binds the full path,
+           so its symbol range is that written path. */
+        std::size_t lineEnd =
+            builder.statementEnd(import->span.offset);
+        ByteRange pathRange{import->span.offset, entry.path.size()};
+        ByteRange aliasRange = pathRange;
+        bool sawImport = false;
+        bool sawFrom = false;
+        bool sawAs = false;
+        for (std::size_t t = 0; t < builder.tokens.size(); t++) {
+            const FreyaToken &token = builder.tokens[t];
+            if (token.span.offset < import->span.offset) {
+                continue;
+            }
+            if (token.span.offset >= lineEnd) {
+                break;
+            }
+            if (token.kind != FREYA_TOK_IDENT) {
+                continue;
+            }
+            const std::string &word = builder.tokenTexts[t];
+            if (!sawImport) {
+                sawImport = word == "import";
+                continue;
+            }
+            if (!sawFrom) {
+                if (word == "from") {
+                    sawFrom = true;
+                } else if (pathRange.offset ==
+                           import->span.offset) {
+                    pathRange = {token.span.offset,
+                                 token.span.length};
+                } else {
+                    pathRange.length = token.span.offset +
+                                       token.span.length -
+                                       pathRange.offset;
+                }
+                continue;
+            }
+            if (word == "as") {
+                sawAs = true;
+                continue;
+            }
+            if (sawAs) {
+                aliasRange = {token.span.offset,
+                              token.span.length};
+            }
+        }
+        entry.range = entry.alias == entry.path ? pathRange
+                                                : aliasRange;
         file.imports.push_back(entry);
+        if (entry.synthetic || entry.path.empty()) {
+            continue;
+        }
         Symbol symbol;
         symbol.name = entry.alias;
         symbol.kind = SymbolKind::Module;
         symbol.uri = builder.out.uri_;
         symbol.nameRange = entry.range;
         symbol.fullRange = {import->span.offset,
-                            entry.range.offset + entry.range.length -
-                                import->span.offset};
-        symbol.detail = "import \"" + entry.path + "\" as " +
-                        entry.alias;
+                            lineEnd - import->span.offset};
+        symbol.detail = "import " + entry.path + " from " +
+                        entry.crateName;
+        if (entry.alias != entry.path) {
+            symbol.detail += " as " + entry.alias;
+        }
         symbol.documentation = builder.docComment(import->span.offset);
         file.symbols.push_back(symbol);
     }
@@ -335,11 +393,22 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
         const FreyaUse *use = vecAt<FreyaUse>(program.uses, i);
         FileSymbols::Use entry;
         entry.moduleAlias = textOf(use->module_alias);
+        entry.fromPath = textOf(use->from_path);
         entry.name = textOf(use->name);
         entry.asName = textOf(use->as_name);
         entry.isPublic = use->is_pub != 0;
         entry.range = builder.findName(use->span.offset, entry.asName);
         file.uses.push_back(entry);
+        if (!entry.fromPath.empty()) {
+            /* uses <name> from <crate::module>: the bound
+               name references the declaration in the target
+               module, reached through the synthetic import.
+               The synthetic alias itself is never written. */
+            builder.addReference(entry.name, entry.range,
+                                 ReferenceRole::Qualified,
+                                 entry.moduleAlias, 0);
+            continue;
+        }
         builder.addReference(
             entry.moduleAlias,
             builder.findName(use->span.offset, entry.moduleAlias),

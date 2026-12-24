@@ -1,5 +1,5 @@
 // Math utilities, written in Freya.
-// Import with: import "std/math" as math
+// Import with: import std::math from std as math
 
 @inline
 public function clamp<T: Ord>(value: T, low: T, high: T) -> T:

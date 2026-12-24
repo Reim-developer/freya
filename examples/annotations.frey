@@ -4,9 +4,9 @@
 // runtime-retention custom annotation is visible through
 // std/reflect. Run with: freya run examples/annotations.frey
 
-import "std/json" as json
+import std::json from std as json
 
-import "std/reflect" as reflect
+import std::reflect from std as reflect
 
 public annotation Route(target = [type, method], retention = runtime, repeatable = true):
 	path: string

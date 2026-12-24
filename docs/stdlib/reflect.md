@@ -2,10 +2,10 @@
 
 Controlled reflection over the declared types of the program,
 written in Freya over the native type registry,
-imported as the one module `std/reflect`.
+imported as the one module `std::reflect`.
 
 ```text
-import "std/reflect" as reflect
+import std::reflect from std as reflect
 ```
 
 ## The registry
@@ -116,9 +116,9 @@ whose concrete form JSON alone does not name. Every mismatch is
 an `Err` naming the expected form.
 
 ```freya run
-import "std/json" as json
+import std::json from std as json
 
-import "std/reflect" as reflect
+import std::reflect from std as reflect
 
 private struct Config:
     public host: string

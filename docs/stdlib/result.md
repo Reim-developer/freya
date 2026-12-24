@@ -5,7 +5,7 @@ The core methods (`is_ok`, `unwrap_or`, `expect`, `map`,
 `and_then`) are in [Core methods](core-methods.md#option-and-result).
 
 ```text
-import "std/result" as result
+import std::result from std as result
 ```
 
 | Function | Semantics |
@@ -18,7 +18,7 @@ import "std/result" as result
 | `collect<T, E>(values: Result<T, E>[]) -> Result<T[], E>` | Collects results into one `Result` of an array, stopping at the first `Err`. |
 
 ```freya run
-import "std/result" as result
+import std::result from std as result
 
 private function main() -> void:
     var bad: Result<int, string> = Err("bad")

@@ -389,9 +389,7 @@ static int resolve_into(FILE *err, const char *root,
                    freya_pkg_file_exists(child_toml)) {
             fprintf(err,
                     "freya pkg: error[E1104]: dependency %s declares "
-                    "freya.toml, which is no longer read; "
-                    "it must declare deps.frey through "
-                    "std/deps\n",
+                    "freya.toml, which is not read\n",
                     dep->name);
             freya_deps_manifest_free(&child);
             return 0;

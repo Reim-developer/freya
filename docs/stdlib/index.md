@@ -8,14 +8,14 @@ language builtins: `args`, `env`, `exit`,
 builtin types and iterator adapters are specified in
 [Core methods](core-methods.md).
 
-Everything else is a module imported with a `std/` path, so a
+Everything else is a module of the builtin `std` crate, so a
 program's host surface is visible in its imports. Modules ship
 as source in the `std/` directory; algorithms and high-level
 API are written in Freya, and native hot paths sit behind the
-module's typed surface. Import one with a `std/` path:
+module's typed surface. Import one by crate and module:
 
 ```freya run
-import "std/collections" as collections
+import std::collections from std as collections
 
 private function main() -> void:
     mutable var heap: collections::Heap<int> = collections::heap_new<int>()
@@ -32,8 +32,9 @@ everywhere in Freya: `heap.push<int>(3)`, not `heap.push(3)`.
 
 ## Resolution
 
-`import "std/<name>"` names a standard library module; the
-extension is never written. The loader searches, in order:
+`import std::<name> from std` names a standard library
+module; no file extension is written. The loader searches,
+in order:
 
 1. `$FREYA_STD`, when `FREYA_STD` is set to a non-empty
    value. An empty `FREYA_STD` is treated as unset, so
@@ -53,15 +54,14 @@ The first location holding the module wins whole. A module is
 `<name>.frey` merged with its typed companion
 `<name>.typed.frey` when both exist: the Freya implementation
 and the typed declaration of its native hot paths are one
-module, so `std/json` exposes the Freya helpers and the native
-`parse` and `stringify` together, and `std/https`, which is
-only a typed surface over the native client, imports the same
-way. A name defined in both files is an error. The part after
-`std/` must stay inside the std directory: empty, `.`, and `..`
-components are an error, and a missing module is an error
-naming every root searched and the `FREYA_STD` state, never
-a silent fallback to a relative file. Ordinary imports stay
-relative to the importing file; see
+module, so `std::json` exposes the Freya helpers and the
+native `parse` and `stringify` together, and `std::https`,
+which is only a typed surface over the native client,
+imports the same way. A name defined in both files is an
+error. A missing module is an error naming every root
+searched and the `FREYA_STD` state, never a silent fallback
+to a file beside the importer. Other crates resolve only
+through the tree declared in `build.frey`; see
 [Modules](../reference/modules.md#import-rules).
 
 ## Modules

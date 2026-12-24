@@ -39,8 +39,8 @@ static char *generate(const char *source) {
 
 void test_regression_054_cpp_codegen_net_support(void) {
     char *net = generate(
-        "import \"std/crypto\" as crypto\n"
-        "import \"std/https\" as https\n"
+        "import std::crypto from std as crypto\n"
+        "import std::https from std as https\n"
         "private function main() -> void:\n"
         "\tprint(crypto::sha256(\"freya\"))\n"
         "\tprint(https::get(\"https://example.com\").is_ok())\n"

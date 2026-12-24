@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Imports name a crate and a module in its declared tree,
+  in exactly three forms: `import std::build from std`
+  binds the full path (`std::build::Builder`, no short
+  name), `import std::build from std as build` binds the
+  alias (`build::Builder`), and `uses Builder from
+  std::build` binds that one declaration directly. String
+  imports are removed and are a plain error. Resolution is
+  explicit only, through the tree declared in `build.frey`
+  or the builtin `std` crate: nothing resolves relative to
+  the importing file, in `vendor/`, or by directory
+  guessing, and `mod.frey` is a module only as an
+  explicitly declared crate root file. See the modules
+  reference.
+
 - Remote execution workers for the native backend,
   explicit opt-in only: `b.set_remote_worker(
   "worker.example.com:4711", auth_env:
@@ -22,8 +36,8 @@
   shared token on shared networks. See the build
   system guide.
 
-- `std/tls` is the TLS server mirror of `std/tcp` and of
-  the `std/https` client, over the same mbedTLS engine in
+- `std::tls` is the TLS server mirror of `std::tcp` and of
+  the `std::https` client, over the same mbedTLS engine in
   the VM and in generated C++: `tls::TlsListener::bind`
   takes an explicit certificate chain and private key in
   PEM form (no implicit discovery, no plaintext fallback),
@@ -63,10 +77,10 @@
   `Function(Request) -> Response`, middleware that wraps
   routing (including the bundled header and CORS
   middleware), request/response values with JSON helpers,
-  and an HTTP/1.1 server over `std/tcp` with bounded
+  and an HTTP/1.1 server over `std::tcp` with bounded
   headers and bodies, or over TLS with
   `app.listen_tls(port, config)`: Hippo terminates TLS
-  itself through `std/tls`, with the certificate chain
+  itself through `std::tls`, with the certificate chain
   and key named explicitly (`hippo::tls_config` /
   `hippo::tls_config_from_files`), validated before
   binding, and no plaintext fallback on a TLS port. It
@@ -112,7 +126,7 @@
   layout: the executable directory and its ancestors are
   each probed for `std/` and `share/freya/std/`, so the
   Windows MSI install (executable in the install folder,
-  `share/freya/std` beside it) finds `std/build` and every
+  `share/freya/std` beside it) finds `std::build` and every
   other std module with no `FREYA_STD` override, as the
   archive `bin/` layout already did. An empty `FREYA_STD`
   is treated as unset, and a missing std module diagnostic

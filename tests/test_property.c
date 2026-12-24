@@ -634,7 +634,7 @@ static void test_random_int_uniform_chi_square(void) {
        Chi-square with 9 degrees of freedom exceeds 27.877
        with probability 0.001 under uniformity. */
     RunResult result = run_source(
-        "import \"std/random\" as random\n"
+        "import std::random from std as random\n"
         "private function main() -> void:\n"
         "\trandom::seed(20261223)\n"
         "\tmutable var counts: int[] = "
@@ -669,7 +669,7 @@ static void test_random_boolean_fair(void) {
        250; a fair generator lands outside with probability
        below 1e-6 over seed choice. */
     RunResult result = run_source(
-        "import \"std/random\" as random\n"
+        "import std::random from std as random\n"
         "private function main() -> void:\n"
         "\trandom::seed(987654321)\n"
         "\tmutable var heads: int = 0\n"
@@ -697,7 +697,7 @@ static void test_random_shuffle_is_permutation(void) {
        degrees of freedom exceeds 88.4 with probability
        0.001 under uniformity. */
     RunResult result = run_source(
-        "import \"std/random\" as random\n"
+        "import std::random from std as random\n"
         "private function main() -> void:\n"
         "\trandom::seed(424242)\n"
         "\tmutable var positions: int[] = []\n"
@@ -907,7 +907,7 @@ static void test_generated_json_round_trip(void) {
         }
         escape_for_freya(json, escaped, sizeof escaped);
         snprintf(source, sizeof source,
-                 "import \"std/json\" as json\n"
+                 "import std::json from std as json\n"
                  "private function main() -> void:\n"
                  "\tmatch json::parse(\"%s\"):\n"
                  "\t\tOk(value):\n"
@@ -941,7 +941,7 @@ static void test_generated_json_round_trip(void) {
             prefix[cut] = '\0';
             escape_for_freya(prefix, escaped, sizeof escaped);
             snprintf(source, sizeof source,
-                     "import \"std/json\" as json\n"
+                     "import std::json from std as json\n"
                      "private function main() -> void:\n"
                      "\tprint(json::parse(\"%s\").is_err())\n"
                      "end\n",

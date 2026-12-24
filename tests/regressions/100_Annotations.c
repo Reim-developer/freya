@@ -152,8 +152,8 @@ void test_regression_100_annotations(void) {
        reflection with defaults materialized, source retention
        absent. */
     expect_output(
-        "import \"std/reflect\" as reflect\n"
-        "import \"std/json\" as json\n"
+        "import std::reflect from std as reflect\n"
+        "import std::json from std as json\n"
         "public annotation Route(target = [type, method, field], "
         "retention = runtime, repeatable = true):\n"
         "\tpath: string\n"
@@ -406,7 +406,7 @@ void test_regression_100_annotations(void) {
                  "E2001");
     /* Misplaced annotation before an import. */
     expect_error("@inline\n"
-                 "import \"std/math\" as math\n"
+                 "import std::math from std as math\n"
                  "private function main() -> void:\n"
                  "\tprint(1)\n"
                  "end\n",

@@ -819,8 +819,8 @@ static void test_heap_adapters_core_methods(void) {
 
 static void test_heap_builtins_std_json(void) {
     expect_heap_differential(
-        "import \"std/json\" as json\n"
-        "import \"std/random\" as random\n"
+        "import std::json from std as json\n"
+        "import std::random from std as random\n"
         "private function render(n: int) -> string:\n"
         "\tvar text: string = \"{n}\"\n"
         "\tmatch json::parse(\"[1, 2]\"):\n"

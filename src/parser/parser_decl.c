@@ -935,91 +935,205 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
     }
 }
 
-/* One segment of a crate-qualified import path. async is a
+/* One segment of a crate-qualified module path. async is a
    contextual keyword, so a crate or module may carry that
-   name exactly as an alias may. */
-static const FreyaToken *parse_import_segment(Parser *parser) {
-    return check(parser, FREYA_TOK_ASYNC)
-               ? advance(parser)
-               : freya_parser_expect(parser, FREYA_TOK_IDENT,
-                                     "a crate or module name");
+   name exactly as an alias may. Returns the segment text, or
+   NULL when the expectation failed and the diagnostic is
+   already recorded. */
+static const char *parse_path_segment(Parser *parser,
+                                      const char *what) {
+    const FreyaToken *segment =
+        check(parser, FREYA_TOK_ASYNC)
+            ? advance(parser)
+            : freya_parser_expect(parser, FREYA_TOK_IDENT, what);
+    return segment->kind == FREYA_TOK_IDENT ||
+                   segment->kind == FREYA_TOK_ASYNC
+               ? segment->text
+               : NULL;
 }
 
-void freya_parser_parse_import(Parser *parser, FreyaProgram *program) {
-    FreyaSpan span = advance(parser)->span; /* import */
-    const char *path;
-    const FreyaToken *alias;
-    FreyaImport import;
-    memset(&import, 0, sizeof import);
-    if (check(parser, FREYA_TOK_STRING)) {
-        path = advance(parser)->text;
-    } else {
-        /* Crate-qualified form: import core::net::http as http.
-           The first segment names a crate declared in the
-           module tree declared in build.frey; the rest name modules
-           under that crate's root. No segment is a relative
-           path, so resolution never depends on where the
-           importing file sits. Segments are stored joined by
-           "::" in import.path. */
-        const FreyaToken *segment = parse_import_segment(parser);
-        /* A failed expectation returns the offending token,
-           whose text is NULL for punctuation and invalid
-           bytes; the diagnostic is already recorded, so the
-           segment contributes an empty name, never a crash. */
-        char *joined = freya_arena_strdup(
-            parser->arena,
-            segment->kind == FREYA_TOK_IDENT ||
-                    segment->kind == FREYA_TOK_ASYNC
-                ? segment->text
-                : "");
-        import.is_crate_path = 1;
-        if (joined[0] == '\0') {
-            /* Malformed first segment: path stays empty and
-               the loader skips resolution. */
-            path = joined;
-        } else {
-        while (match(parser, FREYA_TOK_COLONCOLON)) {
-            size_t have = strlen(joined);
-            size_t add;
-            char *grown;
-            segment = parse_import_segment(parser);
-            add = segment->kind == FREYA_TOK_IDENT ||
-                          segment->kind == FREYA_TOK_ASYNC
-                      ? strlen(segment->text)
-                      : 0;
-            grown = (char *)freya_arena_alloc(parser->arena,
-                                              have + add + 3);
-            memcpy(grown, joined, have);
-            memcpy(grown + have, "::", 2);
-            memcpy(grown + have + 2,
-                   add > 0 ? segment->text : "", add + 1);
-            joined = grown;
-            if (add == 0) {
-                joined[0] = '\0';
-                break;
-            }
-        }
-        path = joined;
-        }
+/* A crate-qualified module path: segment (:: segment)*, stored
+   joined by "::". NULL when a segment was malformed. */
+static const char *parse_module_path(Parser *parser) {
+    const char *path = parse_path_segment(parser,
+                                          "a crate or module name");
+    if (path == NULL) {
+        return NULL;
     }
-    freya_parser_expect(parser, FREYA_TOK_AS, "'as' after the import path");
-    /* async is a contextual keyword: it may name a module alias
-       (import "std/async" as async), so the module keeps its
-       natural name beside async function declarations. */
-    alias = check(parser, FREYA_TOK_ASYNC)
-                ? advance(parser)
-                : freya_parser_expect(parser, FREYA_TOK_IDENT,
-                                      "a module alias");
-    import.path = path;
-    import.alias = alias->text;
-    import.span = span;
-    FREYA_VEC_PUSH(parser->arena, &program->imports, FreyaImport, import);
+    while (match(parser, FREYA_TOK_COLONCOLON)) {
+        const char *segment =
+            parse_path_segment(parser, "a module name after '::'");
+        if (segment == NULL) {
+            return NULL;
+        }
+        path = freya_parser_join_qualified(parser, path, segment);
+    }
+    return path;
+}
+
+/* The contextual 'from' of an import or uses declaration. */
+static int parse_from(Parser *parser, const char *what) {
+    char message[96];
+    if (check(parser, FREYA_TOK_IDENT) &&
+        strcmp(peek(parser)->text, "from") == 0) {
+        advance(parser);
+        return 1;
+    }
+    snprintf(message, sizeof message,
+             "expected 'from' in the %s declaration", what);
+    freya_parser_error_at(parser, peek(parser)->span,
+                          FREYA_DIAG_PARSE_EXPECTED, message);
+    return 0;
+}
+
+static void parse_declaration_newline(Parser *parser,
+                                      const char *what) {
     if (check(parser, FREYA_TOK_NEWLINE)) {
         skip_newlines(parser);
     } else if (!check(parser, FREYA_TOK_EOF)) {
-        freya_parser_expect(parser, FREYA_TOK_NEWLINE,
-               "a newline after the import declaration");
+        char message[96];
+        snprintf(message, sizeof message,
+                 "a newline after the %s declaration", what);
+        freya_parser_expect(parser, FREYA_TOK_NEWLINE, message);
     }
+}
+
+/* The three import forms:
+       import std::build from std
+           binds the full path; access is std::build::Builder
+       import std::build from std as build
+           binds the alias; access is build::Builder
+       uses Builder from std::build
+           binds that one declaration; access is Builder
+   The module path may omit the crate prefix it repeats after
+   'from' (import build from std, import net::http from core);
+   the stored path always carries the full crate qualification.
+   Resolution goes through the module tree declared in
+   build.frey, or the builtin std crate, never relative to the
+   importing file. */
+void freya_parser_parse_import(Parser *parser, FreyaProgram *program) {
+    FreyaSpan span = advance(parser)->span; /* import */
+    FreyaImport import;
+    const char *path;
+    const char *crate_name;
+    int wrote_as = 0;
+    memset(&import, 0, sizeof import);
+    import.span = span;
+    if (check(parser, FREYA_TOK_STRING)) {
+        /* A string names no module. Plain error, then consume
+           the rest of the declaration so recovery does not
+           cascade into the following items. */
+        freya_parser_error_at(parser, peek(parser)->span,
+                              FREYA_DIAG_MODULE_INVALID_IMPORT,
+                              "a string is not an import path");
+        advance(parser); /* the string */
+        if (match(parser, FREYA_TOK_AS)) {
+            (void)parse_path_segment(parser, "a module alias");
+        }
+        parse_declaration_newline(parser, "import");
+        return;
+    }
+    path = parse_module_path(parser);
+    if (!parse_from(parser, "import")) {
+        parse_declaration_newline(parser, "import");
+        return;
+    }
+    crate_name = parse_path_segment(parser, "a crate name after 'from'");
+    import.alias = NULL;
+    if (match(parser, FREYA_TOK_AS)) {
+        wrote_as = 1;
+        /* async may name the alias (as async), so the module
+           keeps its natural name beside async function
+           declarations. */
+        import.alias = parse_path_segment(parser, "a module alias");
+    }
+    parse_declaration_newline(parser, "import");
+    if (path == NULL || crate_name == NULL ||
+        (wrote_as && import.alias == NULL)) {
+        /* Malformed: the diagnostic is recorded; an empty path
+           tells the loader to skip resolution. */
+        import.path = "";
+        import.crate_name = "";
+        import.alias = "";
+        FREYA_VEC_PUSH(parser->arena, &program->imports, FreyaImport,
+                       import);
+        return;
+    }
+    import.crate_name = crate_name;
+    if (strcmp(path, crate_name) == 0 ||
+        (strncmp(path, crate_name, strlen(crate_name)) == 0 &&
+         strncmp(path + strlen(crate_name), "::", 2) == 0)) {
+        import.path = path;
+    } else {
+        import.path =
+            freya_parser_join_qualified(parser, crate_name, path);
+    }
+    if (import.alias == NULL) {
+        import.alias = import.path;
+    }
+    FREYA_VEC_PUSH(parser->arena, &program->imports, FreyaImport, import);
+}
+
+int freya_parser_at_uses(const Parser *parser) {
+    return check(parser, FREYA_TOK_IDENT) &&
+           strcmp(peek(parser)->text, "uses") == 0 &&
+           (peek_at(parser, 1)->kind == FREYA_TOK_IDENT ||
+            peek_at(parser, 1)->kind == FREYA_TOK_ASYNC) &&
+           peek_at(parser, 2)->kind == FREYA_TOK_IDENT &&
+           strcmp(peek_at(parser, 2)->text, "from") == 0;
+}
+
+void freya_parser_parse_uses(Parser *parser, FreyaProgram *program) {
+    FreyaSpan span = advance(parser)->span; /* uses */
+    const char *name =
+        parse_path_segment(parser, "a declaration name after 'uses'");
+    const char *path;
+    const char *separator;
+    FreyaUse use;
+    size_t i;
+    int have_import = 0;
+    parse_from(parser, "uses");
+    path = parse_module_path(parser);
+    parse_declaration_newline(parser, "uses");
+    if (name == NULL || path == NULL) {
+        return;
+    }
+    /* The target module loads through a synthetic import whose
+       alias no source identifier can spell, so binding one
+       declaration never binds the module name beside it. One
+       synthetic import per module however many names it binds. */
+    memset(&use, 0, sizeof use);
+    use.module_alias = freya_parser_join_qualified(parser, "$uses", path);
+    use.name = name;
+    use.as_name = name;
+    use.span = span;
+    use.from_path = path;
+    for (i = 0; i < program->imports.count; i++) {
+        const FreyaImport *existing = (const FreyaImport *)
+            freya_vec_get(&program->imports, i);
+        if (existing->is_synthetic &&
+            strcmp(existing->alias, use.module_alias) == 0) {
+            have_import = 1;
+            break;
+        }
+    }
+    if (!have_import) {
+        FreyaImport import;
+        memset(&import, 0, sizeof import);
+        import.path = path;
+        separator = strstr(path, "::");
+        import.crate_name =
+            separator == NULL
+                ? path
+                : freya_arena_strndup(parser->arena, path,
+                                      (size_t)(separator - path));
+        import.alias = use.module_alias;
+        import.span = span;
+        import.is_synthetic = 1;
+        FREYA_VEC_PUSH(parser->arena, &program->imports, FreyaImport,
+                       import);
+    }
+    FREYA_VEC_PUSH(parser->arena, &program->uses, FreyaUse, use);
 }
 
 

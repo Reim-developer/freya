@@ -33,8 +33,8 @@ void test_regression_036_proxy_env_opt_in(void) {
     TEST_ASSERT_TRUE(
         regression_server_start(&proxy, 1, proxy_responses));
     snprintf(source, sizeof source,
-             "import \"std/env\" as env\n"
-             "import \"std/https\" as https\n"
+             "import std::env from std as env\n"
+             "import std::https from std as https\n"
              "private function main() -> void:\n"
              "\tenv::set(\"HTTP_PROXY\", "
              "\"http://127.0.0.1:%d\")\n"

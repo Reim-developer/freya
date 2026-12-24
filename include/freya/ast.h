@@ -148,7 +148,7 @@ typedef enum {
    standard library modules. User programs see the closed list
    of language builtins (exit, args, env, block_on, spawn,
    thread_spawn) under std.*; every other primitive is
-   reachable only through its public std/<module> wrapper. The
+   reachable only through its public std::<module> wrapper. The
    checker resolves the name to one of these; NONE means not a
    std call. */
 typedef enum {
@@ -819,7 +819,7 @@ struct FreyaFunction {
        The body is not implicitly unsafe. */
     int is_unsafe;
     /* Stamped by the loader when the defining module was loaded
-       through a std/<name> import. Only such functions may call
+       through a std::<name> import. Only such functions may call
        the hidden std.* primitives. */
     int in_stdlib_module;
     FreyaVec annotations; /* FreyaAnnotation */
@@ -898,15 +898,22 @@ typedef struct {
 } FreyaTraitDecl;
 
 typedef struct {
-    const char *path;  /* import path as written */
+    /* Full crate-qualified module path, segments joined by
+       "::" (std::build, core::net::http, hippo). Resolution
+       goes through the module tree declared in build.frey, or
+       the builtin std crate, never relative to the importing
+       file. Empty when the declaration was malformed and the
+       parser already recorded the diagnostic. */
+    const char *path;
+    const char *crate_name;
+    /* The name qualified access binds: the written alias in
+       "import std::build from std as build", or the full path
+       itself in "import std::build from std", which binds no
+       short name. A uses declaration synthesizes an import
+       whose alias no source identifier can spell. */
     const char *alias;
     FreyaSpan span;
-    /* Crate-qualified import (import core::net::http as http):
-       path holds the segments joined by "::" and resolution
-       goes through the module tree declared in build.frey, never
-       relative to the importing file. The string form keeps
-       its relative, vendor, and std resolution. */
-    int is_crate_path;
+    int is_synthetic; /* implicit import behind a uses binding */
 } FreyaImport;
 
 typedef struct {
@@ -940,6 +947,11 @@ typedef struct {
        until the loader expands the binding into one use per
        public declaration of the target module. */
     int is_glob;
+    /* The crate-qualified module path of a uses binding
+       (uses build from std::build), or NULL for a use binding
+       through an import alias. The target module loads through
+       a synthetic import; this path is what diagnostics name. */
+    const char *from_path;
 } FreyaUse;
 
 /* Macros come in three explicit forms, all invoked name!(...)

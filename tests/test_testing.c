@@ -184,7 +184,7 @@ static void test_setup_and_teardown(void) {
     char output[1024];
     char diagnostics[1024];
     size_t count = run_tests(
-        "import \"std/random\" as random\n"
+        "import std::random from std as random\n"
         "setup:\n"
         "\tprint(\"setup\")\n"
         "\trandom::seed(7)\n"

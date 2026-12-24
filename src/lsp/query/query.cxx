@@ -46,6 +46,7 @@ std::uint64_t Database::signatureOf(const ParsedAst &snapshot) {
         }
         print.add("import");
         print.add(import.path);
+        print.add(import.crateName);
         print.add(import.alias);
     }
     for (const FileSymbols::Use &use : file.uses) {
@@ -54,6 +55,7 @@ std::uint64_t Database::signatureOf(const ParsedAst &snapshot) {
         }
         print.add("use");
         print.add(use.moduleAlias);
+        print.add(use.fromPath);
         print.add(use.name);
         print.add(use.asName);
     }

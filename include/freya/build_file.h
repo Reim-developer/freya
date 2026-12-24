@@ -14,7 +14,7 @@ extern "C" {
 /* The declared graph a build.frey file returns, and its
    sandboxed analysis.
  *
- * A build file imports only std/build and declares targets
+ * A build file imports only std::build and declares targets
  * through the builder it is handed; analysis runs that
  * declaration in the embedding sandbox (capability mask
  * granting nothing, an instruction budget, and a memory

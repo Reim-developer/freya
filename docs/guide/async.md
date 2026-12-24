@@ -9,7 +9,7 @@ to its `T`. Outside one, `block_on` drives a future to
 completion and returns its value.
 
 ```freya run
-import "std/async" as async
+import std::async from std as async
 
 private async function fetch(x: int) -> Future<int>:
     await async::sleep(1)
@@ -107,7 +107,7 @@ registered by the task run when cancellation is delivered.
 `future.is_done()` report completion without suspending.
 
 ```freya run
-import "std/async" as async
+import std::async from std as async
 
 private async function slow() -> Future<int>:
     await async::sleep(10000)

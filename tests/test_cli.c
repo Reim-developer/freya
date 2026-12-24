@@ -909,7 +909,7 @@ static void test_build_cpp_forms(void) {
        archive beside the generated file; naming the
        archive itself as -o is refused. */
     write_fixture("test_cli_build_tmp/hash.frey",
-                  "import \"std/crypto\" as crypto\n"
+                  "import std::crypto from std as crypto\n"
                   "private function main() -> void:\n"
                   "\tprint(crypto::sha256(\"freya\"))\n"
                   "end\n");
@@ -1226,7 +1226,7 @@ static void test_declared_project_and_pkg(void) {
     TEST_ASSERT_EQUAL_INT(0, cli_chdir(".."));
     TEST_ASSERT_EQUAL_INT(0, cli_mkdir("test_cli_greeter_tmp"));
     write_fixture("test_cli_greeter_tmp/deps.frey",
-                  "import \"std/deps\" as deps\n\n"
+                  "import std::deps from std as deps\n\n"
                   "public function manifest(d: deps::Deps) "
                   "-> deps::Manifest:\n"
                   "\td.package(\"greeter\", version: "
@@ -1291,9 +1291,21 @@ static void test_declared_project_and_pkg(void) {
         expect_cli(argv, 2, NULL,
                    "unknown or repeated git option '--rev'");
     }
-    /* The vendored package imports and runs. */
+    /* The vendored package imports and runs once its crate
+       is declared over the vendored root. */
+    write_fixture("build.frey",
+                  "import std::build from std as build\n\n"
+                  "public function targets(b: build::Builder) "
+                  "-> build::Graph:\n"
+                  "\tb.crate(\"greeter\", "
+                  "root: \"vendor/greeter/mod.frey\")\n"
+                  "\tvar app: build::Target = "
+                  "b.freya_binary(\"app\", "
+                  "entry: \"src/main.frey\", "
+                  "srcs: [\"vendor/greeter/mod.frey\"])\n"
+                  "\treturn b.graph([app])\nend\n");
     write_fixture("src/main.frey",
-                  "import \"greeter\" as g\n\n"
+                  "import greeter from greeter as g\n\n"
                   "private function main() -> void:\n"
                   "\tprint(g::greet())\n"
                   "end\n");
@@ -1332,7 +1344,7 @@ static void test_daemon_command(void) {
     remove_tree(dir);
     TEST_ASSERT_EQUAL_INT(0, cli_mkdir(dir));
     write_fixture("test_cli_daemon_tmp/build.frey",
-                  "import \"std/build\" as build\n\n"
+                  "import std::build from std as build\n\n"
                   "public function targets(b: "
                   "build::Builder) -> build::Graph:\n"
                   "\tvar app: build::Target = "

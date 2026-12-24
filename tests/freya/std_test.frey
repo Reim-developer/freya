@@ -3,26 +3,26 @@
 // Imports resolve through the std directory next to the build
 // tree, from any working directory. Each former harness check is
 // one test block, so a failure is isolated and located.
-import "std/collections" as collections
-import "std/strings" as strings
-import "std/math" as math
-import "std/option" as option
-import "std/result" as result
-import "std/iter" as iter
-import "std/json" as json
-import "std/reflect" as reflect
-import "std/path" as path
-import "std/random" as random
-import "std/time" as time
-import "std/https" as https
-import "std/fs" as fs
-import "std/async" as async
-import "std/ffi" as ffi
-import "std/env" as env
-import "std/process" as process
-import "std/crypto" as crypto
-import "std/tcp" as tcp
-import "std/tls" as tls
+import std::collections from std as collections
+import std::strings from std as strings
+import std::math from std as math
+import std::option from std as option
+import std::result from std as result
+import std::iter from std as iter
+import std::json from std as json
+import std::reflect from std as reflect
+import std::path from std as path
+import std::random from std as random
+import std::time from std as time
+import std::https from std as https
+import std::fs from std as fs
+import std::async from std as async
+import std::ffi from std as ffi
+import std::env from std as env
+import std::process from std as process
+import std::crypto from std as crypto
+import std::tcp from std as tcp
+import std::tls from std as tls
 
 setup:
 	random::seed(42)

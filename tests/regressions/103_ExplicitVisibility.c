@@ -46,8 +46,9 @@ static void expect_output_is(const char *source,
     TEST_ASSERT_EQUAL_STRING(expected, result.output);
 }
 
-/* Load an entry program that imports "lib" from a directory
-   holding the given lib.frey, and render its diagnostics. */
+/* Load an entry program that imports the declared lib crate
+   from a directory holding the given lib.frey, and render
+   its diagnostics. */
 static int check_with_lib(const char *dir, const char *lib_source,
                           const char *entry_source,
                           char *diagnostics, size_t capacity) {
@@ -62,6 +63,19 @@ static int check_with_lib(const char *dir, const char *lib_source,
     file = fopen(path, "wb");
     TEST_ASSERT_NOT_NULL(file);
     fputs(lib_source, file);
+    fclose(file);
+
+    snprintf(path, sizeof path, "%s/build.frey", dir);
+    file = fopen(path, "wb");
+    TEST_ASSERT_NOT_NULL(file);
+    fputs("import std::build from std as build\n\n"
+          "public function targets(b: build::Builder) -> "
+          "build::Graph:\n"
+          "\tb.crate(\"lib\", root: \"lib.frey\")\n"
+          "\tvar app: build::Target = b.freya_binary(\"app\", "
+          "entry: \"main.frey\", srcs: [\"lib.frey\"])\n"
+          "\treturn b.graph([app])\nend\n",
+          file);
     fclose(file);
 
     arena = freya_arena_new();
@@ -189,7 +203,7 @@ void test_regression_103_explicit_visibility(void) {
         "end\n",
         "an impl method must declare");
     expect_error_contains(
-        "import \"std/math\" as math\n"
+        "import std::math from std as math\n"
         "use math::gcd\n"
         "private function main() -> void:\n"
         "\tprint(gcd(4, 6))\n"
@@ -329,7 +343,7 @@ void test_regression_103_explicit_visibility(void) {
     TEST_ASSERT_EQUAL_INT(
         0, check_with_lib(
                dir, lib,
-               "import \"lib\" as lib\n"
+               "import lib from lib\n"
                "private function main() -> void:\n"
                "\tvar p: lib::Point = lib::make_point(40, 2)\n"
                "\tprint(p.total() + lib::Box::make(0).get() + "
@@ -339,7 +353,7 @@ void test_regression_103_explicit_visibility(void) {
     TEST_ASSERT_EQUAL_INT(
         1, check_with_lib(
                dir, lib,
-               "import \"lib\" as lib\n"
+               "import lib from lib\n"
                "private function main() -> void:\n"
                "\tvar p: lib::Point = lib::make_point(40, 2)\n"
                "\tprint(p.y)\n"
@@ -350,7 +364,7 @@ void test_regression_103_explicit_visibility(void) {
     TEST_ASSERT_EQUAL_INT(
         1, check_with_lib(
                dir, lib,
-               "import \"lib\" as lib\n"
+               "import lib from lib\n"
                "private function main() -> void:\n"
                "\tvar p: lib::Point = lib::make_point(40, 2)\n"
                "\tprint(p.secret())\n"
@@ -361,7 +375,7 @@ void test_regression_103_explicit_visibility(void) {
     TEST_ASSERT_EQUAL_INT(
         1, check_with_lib(
                dir, lib,
-               "import \"lib\" as lib\n"
+               "import lib from lib\n"
                "private function main() -> void:\n"
                "\tprint(new lib::Box(1).get())\n"
                "end\n",
@@ -371,7 +385,7 @@ void test_regression_103_explicit_visibility(void) {
     TEST_ASSERT_EQUAL_INT(
         1, check_with_lib(
                dir, lib,
-               "import \"lib\" as lib\n"
+               "import lib from lib\n"
                "private function main() -> void:\n"
                "\tprint(lib::helper())\n"
                "end\n",

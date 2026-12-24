@@ -8,6 +8,19 @@
    build nodes through these helpers and cannot drift in how
    a name, call, lambda, or type node is initialized. */
 
+const char *freya_parser_join_qualified(Parser *parser,
+                                        const char *left,
+                                        const char *right) {
+    size_t have = strlen(left);
+    size_t add = strlen(right);
+    char *joined = (char *)freya_arena_alloc(parser->arena,
+                                             have + add + 3);
+    memcpy(joined, left, have);
+    memcpy(joined + have, "::", 2);
+    memcpy(joined + have + 2, right, add + 1);
+    return joined;
+}
+
 FreyaExpr *freya_parser_new_expr(Parser *parser, FreyaExprKind kind,
                                  FreyaSpan span) {
     FreyaExpr *expr =

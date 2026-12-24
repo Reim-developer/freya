@@ -1812,7 +1812,7 @@ static void test_https_get_ca_verified(void) {
     RunResult result;
     start_server(&running, 1, 1, CHUNKED_RESPONSE);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
+             "import std::https from std as https\n"
              "private function main() -> void:\n"
              "\tvar ca: string = \"%s\"\n"
              "\tprint(https::get_ca("
@@ -1835,7 +1835,7 @@ static void test_https_wrong_ca_rejected(void) {
     RunResult result;
     start_server(&running, 1, 1, CHUNKED_RESPONSE);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
+             "import std::https from std as https\n"
              "private function main() -> void:\n"
              "\tvar ca: string = \"%s\"\n"
              "\tmatch https::get_ca("
@@ -1865,7 +1865,7 @@ static void test_https_system_roots_reject_test_ca(void) {
     RunResult result;
     start_server(&running, 1, 2, CHUNKED_RESPONSE);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
+             "import std::https from std as https\n"
              "private function main() -> void:\n"
              "\tprint(https::get("
              "\"https://localhost:%d/\").is_err())\n"
@@ -1887,7 +1887,7 @@ static void test_async_https_get_ca(void) {
     RunResult result;
     start_server(&running, 1, 1, CHUNKED_RESPONSE);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
+             "import std::https from std as https\n"
              "private async function fetch(ca: string) -> Future<string>:\n"
              "\tvar result: Result<string, string> = await "
              "https::get_ca_async("
@@ -1912,7 +1912,7 @@ static void test_http_chunked_and_content_length(void) {
     RunResult result;
     start_server(&running, 0, 2, CHUNKED_RESPONSE);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
+             "import std::https from std as https\n"
              "private function main() -> void:\n"
              "\tprint(https::get_any_scheme("
              "\"http://127.0.0.1:%d/a\").unwrap_or(\"ERR\"))\n"
@@ -1930,7 +1930,7 @@ static void test_http_chunked_and_content_length(void) {
 
 static void test_url_rejections(void) {
     RunResult result = run_source(
-        "import \"std/https\" as https\n"
+        "import std::https from std as https\n"
         "private function main() -> void:\n"
         "\tprint(https::get(\"http://localhost/\").is_err())\n"
         "\tprint(https::get_any_scheme(\"ftp://localhost/\").is_err())\n"
@@ -1974,7 +1974,7 @@ static RunResult run_redirect(const char *method, const char *path,
     responses[1] = OK_FINAL;
     start_scripted(&running, 2, responses);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
+             "import std::https from std as https\n"
              "private function main() -> void:\n"
              "\tmatch https::request(\"%s\", "
              "\"http://127.0.0.1:%d%s\", %s, \"%s\", %d, false, "
@@ -2018,7 +2018,7 @@ static void test_redirect_chain_relative_and_absolute(void) {
     responses[1] = second;
     responses[2] = OK_FINAL;
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
+             "import std::https from std as https\n"
              "private function main() -> void:\n"
              "\tprint(https::request(\"GET\", "
              "\"http://127.0.0.1:%d/a/b/start\", [], \"\", 10, "
@@ -2124,7 +2124,7 @@ static void test_redirect_cross_host_strips_credentials(void) {
              "Content-Length: 0\r\n\r\n",
              running.server.port);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
+             "import std::https from std as https\n"
              "private function main() -> void:\n"
              "\tprint(https::request(\"GET\", "
              "\"http://127.0.0.1:%d/start\", "
@@ -2160,7 +2160,7 @@ static void test_redirect_loop_too_many_and_zero(void) {
             "Content-Length: 0\r\n\r\n";
         start_scripted(&running, 1, responses);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
+                 "import std::https from std as https\n"
                  "private function main() -> void:\n"
                  "\tmatch https::request(\"GET\", "
                  "\"http://127.0.0.1:%d/loop\", [], \"\", 10, "
@@ -2192,7 +2192,7 @@ static void test_redirect_loop_too_many_and_zero(void) {
             "Content-Length: 0\r\n\r\n";
         start_scripted(&running, 2, responses);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
+                 "import std::https from std as https\n"
                  "private function main() -> void:\n"
                  "\tmatch https::request(\"GET\", "
                  "\"http://127.0.0.1:%d/a\", [], \"\", 1, false, "
@@ -2222,7 +2222,7 @@ static void test_redirect_loop_too_many_and_zero(void) {
             "Content-Length: 4\r\n\r\nbody";
         start_scripted(&running, 1, responses);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
+                 "import std::https from std as https\n"
                  "private function main() -> void:\n"
                  "\tprint(https::request(\"GET\", "
                  "\"http://127.0.0.1:%d/a\", [], \"\", 0, false, "
@@ -2247,7 +2247,7 @@ static void test_redirect_loop_too_many_and_zero(void) {
             "Content-Length: 0\r\n\r\n";
         start_scripted(&running, 1, responses);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
+                 "import std::https from std as https\n"
                  "private function main() -> void:\n"
                  "\tmatch https::request(\"GET\", "
                  "\"http://127.0.0.1:%d/a\", [], \"\", 10, "
@@ -2296,7 +2296,7 @@ static void test_redirect_downgrade_policy(void) {
                  plain.server.port);
         start_server(&tls, 1, 1, tls_response);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
+                 "import std::https from std as https\n"
                  "private function main() -> void:\n"
                  "\tvar ca: string = \"%s\"\n"
                  "\tmatch https::request(\"GET\", "
@@ -2335,7 +2335,7 @@ static void test_proxy_plain_and_auth(void) {
     start_scripted(&proxy, 1, responses);
     /* The origin host is never resolved: the proxy answers. */
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
+             "import std::https from std as https\n"
              "private function main() -> void:\n"
              "\tprint(https::request(\"GET\", "
              "\"http://example.invalid:8080/path?q=1\", [], \"\", "
@@ -2373,7 +2373,7 @@ static void test_proxy_auth_failure_407(void) {
             "Content-Length: 0\r\n\r\n";
         start_scripted(&proxy, 1, responses);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
+                 "import std::https from std as https\n"
                  "private function main() -> void:\n"
                  "\tmatch https::request(\"GET\", "
                  "\"http://example.invalid/\", [], \"\", 10, false, "
@@ -2404,7 +2404,7 @@ static void test_proxy_auth_failure_407(void) {
             "Content-Length: 0\r\n\r\n";
         start_scripted(&proxy, 1, responses);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
+                 "import std::https from std as https\n"
                  "private function main() -> void:\n"
                  "\tmatch https::request(\"GET\", "
                  "\"https://example.invalid/\", [], \"\", 10, "
@@ -2436,7 +2436,7 @@ static void test_proxy_connect_tls_tunnel(void) {
     start_server(&origin, 1, 1, CHUNKED_RESPONSE);
     start_relay(&proxy, origin.server.port);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
+             "import std::https from std as https\n"
              "private function main() -> void:\n"
              "\tvar ca: string = \"%s\"\n"
              "\tprint(https::request(\"GET\", "
@@ -2501,8 +2501,8 @@ static void test_proxy_env_opt_in_and_no_proxy(void) {
         start_scripted(&origin, via_proxy ? 0 : 1, origin_responses);
         start_scripted(&proxy, via_proxy ? 1 : 0, proxy_responses);
         snprintf(source, sizeof source,
-                 "import \"std/env\" as env\n"
-                 "import \"std/https\" as https\n"
+                 "import std::env from std as env\n"
+                 "import std::https from std as https\n"
                  "private function main() -> void:\n"
                  "\tenv::set(\"HTTP_PROXY\", "
                  "\"http://127.0.0.1:%d\")\n"
@@ -2551,7 +2551,7 @@ static void test_async_http_request_redirect(void) {
     responses[1] = OK_FINAL;
     start_scripted(&running, 2, responses);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
+             "import std::https from std as https\n"
              "private async function fetch() -> Future<string>:\n"
              "\tvar result: Result<string, string> = await "
              "https::request_async(\"GET\", "
@@ -2574,7 +2574,7 @@ static void test_async_http_request_redirect(void) {
 
 static void test_http_request_validation(void) {
     RunResult result = run_source(
-        "import \"std/https\" as https\n"
+        "import std::https from std as https\n"
         "private function main() -> void:\n"
         "\tprint(https::request(\"BAD METHOD\", "
         "\"http://127.0.0.1/\", [], \"\", 10, false, \"\", \"\", "
@@ -2633,7 +2633,7 @@ static void test_content_length_last_header(void) {
         "Content-Length: 5\r\n\r\nhello";
     start_scripted(&running, 1, responses);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
+             "import std::https from std as https\n"
              "private function main() -> void:\n"
              "\tprint(https::get_any_scheme(\"http://127.0.0.1:%d/\")"
              ".unwrap_or(\"ERR\"))\n"
@@ -2658,8 +2658,8 @@ static void test_explicit_proxy_precedence(void) {
         "Connection: close\r\n\r\nvia proxy";
     start_scripted(&proxy, 1, responses);
     snprintf(source, sizeof source,
-             "import \"std/env\" as env\n"
-             "import \"std/https\" as https\n"
+             "import std::env from std as env\n"
+             "import std::https from std as https\n"
              "private function main() -> void:\n"
              "\tenv::set(\"NO_PROXY\", \"*\")\n"
              "\tenv::set(\"no_proxy\", \"*\")\n"
@@ -2682,8 +2682,8 @@ static void test_env_proxy_userinfo_rejected(void) {
     /* Credentials in an environment proxy value are never
        picked up silently. */
     RunResult result = run_source(
-        "import \"std/env\" as env\n"
-        "import \"std/https\" as https\n"
+        "import std::env from std as env\n"
+        "import std::https from std as https\n"
         "private function main() -> void:\n"
         "\tenv::set(\"HTTP_PROXY\", "
         "\"http://user:pass@127.0.0.1:8080\")\n"
@@ -2726,7 +2726,7 @@ static void test_http_request_full_native(void) {
     responses[1] = responses[0];
     start_scripted(&running, 2, responses);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
+             "import std::https from std as https\n"
              "private async function fetch() -> Future<string>:\n"
              "\tmatch await https::request_full_async(\"GET\", "
              "\"http://127.0.0.1:%d/x\", [], \"\", 10, false, \"\", "
@@ -2798,7 +2798,7 @@ static void test_socks5h_remote_dns_auth(void) {
     start_scripted(&origin, 1, origin_responses);
     start_socks(&proxy, origin.server.port, -1, 0, 0);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
+             "import std::https from std as https\n"
              "private function main() -> void:\n"
              "\tprint(https::request(\"GET\", "
              "\"http://example.invalid/path\", [], \"\", 10, false, "
@@ -2841,7 +2841,7 @@ static void test_socks5_local_dns_tls(void) {
     start_server(&origin, 1, 1, CHUNKED_RESPONSE);
     start_socks(&proxy, origin.server.port, -1, 0, 0);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
+             "import std::https from std as https\n"
              "private function main() -> void:\n"
              "\tvar ca: string = \"%s\"\n"
              "\tprint(https::request(\"GET\", "
@@ -2894,7 +2894,7 @@ static void test_socks5_auth_failures(void) {
         start_socks(&proxy, 1, cases[i].method_reply,
                     cases[i].auth_status, cases[i].reply_code);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
+                 "import std::https from std as https\n"
                  "private function main() -> void:\n"
                  "\tmatch https::request(\"GET\", "
                  "\"http://example.invalid/\", [], \"\", 10, false, "
@@ -2932,7 +2932,7 @@ static void test_https_proxy_absolute_and_connect(void) {
                      "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n"
                      "Connection: close\r\n\r\nvia proxy");
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
+                 "import std::https from std as https\n"
                  "private function main() -> void:\n"
                  "\tvar ca: string = \"%s\"\n"
                  "\tprint(https::request(\"GET\", "
@@ -2961,7 +2961,7 @@ static void test_https_proxy_absolute_and_connect(void) {
         start_server(&origin, 1, 1, CHUNKED_RESPONSE);
         start_tls_proxy(&proxy, origin.server.port);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
+                 "import std::https from std as https\n"
                  "private function main() -> void:\n"
                  "\tvar ca: string = \"%s\"\n"
                  "\tprint(https::request(\"GET\", "
@@ -3027,7 +3027,7 @@ static void test_proxy_digest_auth(void) {
             "Connection: close\r\n\r\nvia proxy";
         start_scripted(&proxy, 2, responses);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
+                 "import std::https from std as https\n"
                  "private function main() -> void:\n"
                  "\tprint(https::request(\"GET\", "
                  "\"http://example.invalid/path\", [], \"\", 10, "
@@ -3078,7 +3078,7 @@ static void test_proxy_digest_auth(void) {
             "Content-Length: 0\r\n\r\n";
         start_scripted(&proxy, 2, responses);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
+                 "import std::https from std as https\n"
                  "private function main() -> void:\n"
                  "\tmatch https::request(\"GET\", "
                  "\"https://example.invalid/\", [], \"\", 10, "
@@ -3138,8 +3138,8 @@ static void test_no_proxy_ipv6_and_all_proxy(void) {
         start_scripted(&proxy, cases[i].via_proxy ? 1 : 0,
                        proxy_responses);
         snprintf(source, sizeof source,
-                 "import \"std/env\" as env\n"
-                 "import \"std/https\" as https\n"
+                 "import std::env from std as env\n"
+                 "import std::https from std as https\n"
                  "private function main() -> void:\n"
                  "\tenv::set(\"HTTP_PROXY\", "
                  "\"http://127.0.0.1:%d\")\n"
@@ -3200,8 +3200,8 @@ static void test_no_proxy_ipv6_and_all_proxy(void) {
         start_scripted(&origin, 1, origin_responses);
         start_socks(&proxy, origin.server.port, -1, 0, 0);
         snprintf(source, sizeof source,
-                 "import \"std/env\" as env\n"
-                 "import \"std/https\" as https\n"
+                 "import std::env from std as env\n"
+                 "import std::https from std as https\n"
                  "private function main() -> void:\n"
                  "\tenv::set(\"HTTP_PROXY\", \"\")\n"
                  "\tenv::set(\"http_proxy\", \"\")\n"
@@ -3248,7 +3248,7 @@ static void test_http_timeouts(void) {
                                 configure_scripted, &config);
     }
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
+             "import std::https from std as https\n"
              "private function main() -> void:\n"
              "\tmatch https::request(\"GET\", "
              "\"http://127.0.0.1:%d/\", [], \"\", 0, false, \"\", "
@@ -3281,7 +3281,7 @@ static void test_http_timeouts(void) {
                                 configure_scripted, &config);
     }
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
+             "import std::https from std as https\n"
              "private function main() -> void:\n"
              "\tmatch https::request(\"GET\", "
              "\"http://127.0.0.1:%d/\", [], \"\", 0, false, \"\", "
@@ -3377,7 +3377,7 @@ static RunResult run_encoded(const char *coding,
                                 configure_scripted, &config);
     }
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
+             "import std::https from std as https\n"
              "private function main() -> void:\n"
              "\tmatch https::request(\"GET\", "
              "\"http://127.0.0.1:%d/\", [], \"\", 0, false, \"\", "
@@ -3458,7 +3458,7 @@ static void test_http_cookie_jar(void) {
         "Content-Length: 2\r\nConnection: close\r\n\r\nok";
     start_scripted(&running, 2, responses);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
+             "import std::https from std as https\n"
              "private function main() -> void:\n"
              "\tmatch https::request_full(\"GET\", "
              "\"http://127.0.0.1:%d/start\", [], \"\", 10, false, "
@@ -3506,7 +3506,7 @@ static void test_http_cookie_jar(void) {
         start_scripted(&running, 1, one);
         snprintf(
             source, sizeof source,
-            "import \"std/https\" as https\n"
+            "import std::https from std as https\n"
             "private function main() -> void:\n"
             "\tprint(https::request(\"GET\", "
             "\"http://127.0.0.1:%d/app/page\", [], \"\", 0, "
@@ -3554,7 +3554,7 @@ static RunResult run_mtls(const char *client_pem,
                     "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n"
                     "Connection: close\r\n\r\nmtls", 0, 1);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
+             "import std::https from std as https\n"
              "private function main() -> void:\n"
              "\tvar ca: string = \"%s\"\n"
              "\tvar cert: string = \"%s\"\n"
@@ -3609,7 +3609,7 @@ static void test_http2_h2c_and_alpn(void) {
     /* h2c prior knowledge with the version required. */
     start_server_ex(&running, 0, 1, "", 1, 0);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
+             "import std::https from std as https\n"
              "private function main() -> void:\n"
              "\tmatch https::request_full(\"POST\", "
              "\"http://127.0.0.1:%d/submit?x=1\", "
@@ -3656,7 +3656,7 @@ static void test_http2_h2c_and_alpn(void) {
         char *ca = escaped(TEST_CA_PEM);
         start_server(&running, 1, 1, CHUNKED_RESPONSE);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
+                 "import std::https from std as https\n"
                  "private function main() -> void:\n"
                  "\tvar ca: string = \"%s\"\n"
                  "\tprint(https::request(\"GET\", "
@@ -3677,7 +3677,7 @@ static void test_http2_h2c_and_alpn(void) {
         char *ca = escaped(TEST_CA_PEM);
         start_server_ex(&running, 1, 1, "", 1, 0);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
+                 "import std::https from std as https\n"
                  "private function main() -> void:\n"
                  "\tvar ca: string = \"%s\"\n"
                  "\tmatch https::request_full(\"GET\", "

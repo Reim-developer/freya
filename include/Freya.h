@@ -458,8 +458,10 @@ int freya_cpp_register_host(const char *name,
 FREYA_API const char *freya_embed_version(void);
 
 /* Loads and compiles source. name is the display path used in
-   diagnostics and as the base for relative imports. Loading
-   again replaces the program; native registrations persist. */
+   diagnostics; imports resolve through the module tree
+   declared in the nearest build.frey at or above it, or the
+   builtin std crate. Loading again replaces the program;
+   native registrations persist. */
 FREYA_API FreyaEmbedStatus freya_embed_load_source(FreyaEmbedVm *vm,
                                          const char *name,
                                          const char *source);

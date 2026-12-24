@@ -3,7 +3,7 @@
 // listener cannot be read from. Values copy like other class
 // values, so a copy names the same socket; closing twice is a
 // no-op.
-// Import with: import "std/tcp" as tcp
+// Import with: import std::tcp from std as tcp
 
 public class TcpStream:
 	private handle: int

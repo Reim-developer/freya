@@ -232,8 +232,17 @@ with tempfile.TemporaryDirectory() as directory:
     (work / "lib.frey").write_text(
         "public host function host_add(x: int, y: int) -> int\n",
         encoding="utf-8")
+    (work / "build.frey").write_text(
+        "import std::build from std as build\n\n"
+        "public function targets(b: build::Builder) "
+        "-> build::Graph:\n"
+        '\tb.crate("lib", root: "lib.frey")\n'
+        '\tvar app: build::Target = b.freya_binary("app", '
+        'entry: "main.frey", srcs: ["lib.frey"])\n'
+        "\treturn b.graph([app])\nend\n",
+        encoding="utf-8")
     (work / "main.frey").write_text(
-        "import \"lib\" as lib\n"
+        "import lib from lib\n"
         "\n"
         "private function main() -> void:\n"
         "\tprint(lib::host_add(20, 22))\n"
@@ -271,9 +280,20 @@ with tempfile.TemporaryDirectory() as directory:
     (work / "other.frey").write_text(
         "public host function host_add(x: int, y: int) -> int\n",
         encoding="utf-8")
+    (work / "build.frey").write_text(
+        "import std::build from std as build\n\n"
+        "public function targets(b: build::Builder) "
+        "-> build::Graph:\n"
+        '\tb.crate("lib", root: "lib.frey")\n'
+        '\tb.crate("other", root: "other.frey")\n'
+        '\tvar app: build::Target = b.freya_binary("app", '
+        'entry: "dup.frey", '
+        'srcs: ["lib.frey", "other.frey"])\n'
+        "\treturn b.graph([app])\nend\n",
+        encoding="utf-8")
     (work / "dup.frey").write_text(
-        "import \"lib\" as lib\n"
-        "import \"other\" as other\n"
+        "import lib from lib\n"
+        "import other from other\n"
         "\n"
         "private function main() -> void:\n"
         "\tprint(lib::host_add(1, 2) + other::host_add(3, 4))\n"
@@ -430,13 +450,29 @@ def module_program(files, entry="main.frey", command="run"):
         path = Path(directory) / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(source, encoding="utf-8")
+    # Imports resolve only through a declared tree: each
+    # module file is the root of a crate named for its stem.
+    declarations = "".join(
+        f'\tb.crate("{Path(name).stem}", root: "{name}")\n'
+        for name in files if name.endswith(".frey"))
+    srcs = ", ".join(f'"{name}"' for name in files
+                     if name.endswith(".frey") and name != entry)
+    (Path(directory) / "build.frey").write_text(
+        "import std::build from std as build\n\n"
+        "public function targets(b: build::Builder) "
+        "-> build::Graph:\n"
+        + declarations
+        + f'\tvar app: build::Target = b.freya_binary("app", '
+          f'entry: "{entry}", srcs: [{srcs}])\n'
+        "\treturn b.graph([app])\nend\n",
+        encoding="utf-8")
     return run([command, str(Path(directory) / entry)])
 
 
 # Private declarations are not reachable through a module qualifier.
 result = module_program({
     "math.frey": "private function secret() -> int:\n\treturn 99\nend\n",
-    "main.frey": "import \"math.frey\" as math\n"
+    "main.frey": "import math from math\n"
                  "private function main() -> void:\n"
                  "\tprint(math::secret())\nend\n",
 })
@@ -456,7 +492,7 @@ result = module_program({
                    "\t\tvar value: int = self.current\n"
                    "\t\tself.current += 1\n"
                    "\t\treturn Some(value)\n\tend\nend\n",
-    "main.frey": "import \"shapes.frey\" as shapes\n"
+    "main.frey": "import shapes from shapes\n"
                  "private function main() -> void:\n"
                  "\tvar shape: shapes::Shape = shapes::Shape::Circle(3.0)\n"
                  "\tprint(match shape { shapes::Shape::Circle(r) => r, "
@@ -477,7 +513,7 @@ result = module_program({
                  "\tpublic function label(self: Self) -> string:\n"
                  "\t\treturn \"[\" + self.show() + \"]\"\n"
                  "\tend\nend\n",
-    "main.frey": "import \"show.frey\" as show\n"
+    "main.frey": "import show from show\n"
                  "private struct Vec:\n\tpublic x: int\nend\n"
                  "impl show::Show for Vec:\n"
                  "\tpublic function show(self: Vec) -> string:\n"
@@ -667,8 +703,8 @@ for label, source, needle in [
 # field denial and serialization exclusion, and hostile unknown
 # names and shape mismatches as Err/None values.
 REFLECT_SOURCE = (
-    'import "std/json" as json\n'
-    'import "std/reflect" as reflect\n'
+    'import std::json from std as json\n'
+    'import std::reflect from std as reflect\n'
     'private trait Bump:\n'
     '\tpublic function bump(mutable var self: Self, by: int) -> int\n'
     'end\n'
@@ -805,10 +841,10 @@ check("reflection registry dyn private hostile",
 
 # Import cycles name the cycle path.
 result = module_program({
-    "a.frey": "import \"b.frey\" as b\n"
+    "a.frey": "import b from b\n"
               "public function a() -> int:\n\treturn b::b()\nend\n"
               "private function main() -> void:\n\tprint(a())\nend\n",
-    "b.frey": "import \"a.frey\" as a\n"
+    "b.frey": "import a from a\n"
               "public function b() -> int:\n\treturn a::a()\nend\n",
 }, entry="a.frey")
 check("import cycle diagnosed", result.returncode == 1
@@ -821,7 +857,7 @@ check("import cycle diagnosed", result.returncode == 1
 result = module_program({
     "bad.frey": "public function f() -> int:\n"
                 "\tvar x: int = \"nope\"\n\treturn x\nend\n",
-    "main.frey": "import \"bad.frey\" as bad\n"
+    "main.frey": "import bad from bad\n"
                  "private function main() -> void:\n"
                  "\tprint(\"before\")\n\tprint(bad::f())\nend\n",
 })
@@ -939,7 +975,7 @@ result = module_program({
                 "public type IntFn = Function(int) -> int\n"
                 "public function double(n: int) -> int:\n"
                 "\treturn n * 2\nend\n",
-    "main.frey": "import \"lib.frey\" as lib\n"
+    "main.frey": "import lib from lib\n"
                  "private function main() -> void:\n"
                  "\tvar f: lib::IntFn = lib::double\n"
                  "\tprint(f(1) + lib::LIMIT)\nend\n",
@@ -983,8 +1019,8 @@ check("example build-system", result.returncode == 0
 with tempfile.TemporaryDirectory() as directory:
     data_path = str(Path(directory) / "data.txt")
     source = (
-        "import \"std/fs\" as fs\n"
-        "import \"std/io\" as io\n"
+        "import std::fs from std as fs\n"
+        "import std::io from std as io\n"
         "private function main() -> void:\n"
         "\tprint(len(args()))\n"
         "\tprint(args()[0])\n"
@@ -1063,7 +1099,7 @@ with tempfile.TemporaryDirectory() as directory:
     text_path = str(Path(directory) / "text.txt")
     content = "a\\r\\nb\\nc\\rd"
     source = (
-        "import \"std/fs\" as fs\n"
+        "import std::fs from std as fs\n"
         "private function main() -> void:\n"
         f"\tprint(fs::write({freya_string_literal(exact_path)}, \"{content}\").unwrap_or(-1))\n"
         f"\tprint(fs::read({freya_string_literal(exact_path)}).unwrap_or(\"?\") == \"{content}\")\n"
@@ -1104,7 +1140,7 @@ check("print exact bytes, LF terminator",
 with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
                                  delete=False) as handle:
     handle.write(
-        "import \"std/io\" as io\n"
+        "import std::io from std as io\n"
         "private function main() -> void:\n"
         "\tprint(io::read_line().unwrap_or(\"<eof>\"))\n"
         "\tprint(io::read_line().unwrap_or(\"<eof>\"))\n"
@@ -1218,11 +1254,12 @@ with tempfile.TemporaryDirectory() as directory:
 result = program(
     "import \"std/../examples/hello.frey\" as escape\n"
     "private function main() -> void:\n\tprint(1)\nend\n")
-check("std import escape rejected", result.returncode == 1
-      and "must stay inside the std directory" in result.stderr,
+check("string import rejected plainly", result.returncode == 1
+      and "a string is not an import path" in result.stderr
+      and "write 'import" not in result.stderr,
       f"rc={result.returncode} err={result.stderr!r}")
 result = program(
-    "import \"std/no_such_module.frey\" as missing\n"
+    "import std::no_such_module from std as missing\n"
     "private function main() -> void:\n\tprint(1)\nend\n")
 check("std import missing diagnosed", result.returncode == 1
       and "cannot find standard library module" in result.stderr,
@@ -1334,7 +1371,7 @@ check("freya test filter without value", result.returncode == 2,
 result = module_program({
     "lib.frey": "public function answer() -> int:\n\treturn 42\nend\n"
                 "test \"lib test\":\n\tassert_eq(1, 2)\nend\n",
-    "main_test.frey": "import \"lib.frey\" as lib\n"
+    "main_test.frey": "import lib from lib\n"
                       "private function main() -> void:\n"
                       "\tprint(\"main\")\nend\n"
                       "test \"uses lib\":\n"
@@ -1391,7 +1428,7 @@ with tempfile.NamedTemporaryFile("wb", suffix=".bin", delete=False) as handle:
     handle.write(b"hello \xff\xfe")
     bad_data = handle.name
 result = program(
-    "import \"std/fs\" as fs\n"
+    "import std::fs from std as fs\n"
     "private function main() -> void:\n"
     f"\tprint(fs::read({freya_string_literal(bad_data)}).is_err())\n"
     "end\n")
@@ -1503,8 +1540,8 @@ with tempfile.TemporaryDirectory() as directory:
     # recompiled object shares the previous executable's
     # second.
     (work / "main.frey").write_text(
-        'import "mathx" as mathx\n'
-        'import "textx" as textx\n'
+        'import mathx from mathx\n'
+        'import textx from textx\n'
         "\n"
         "private function main() -> void:\n"
         "\tprint(textx::label(mathx::square(9)))\n"
@@ -1519,6 +1556,17 @@ with tempfile.TemporaryDirectory() as directory:
         "public function label(value: int) -> string:\n"
         '\treturn "value={value}"\n'
         "end\n",
+        encoding="utf-8")
+    (work / "build.frey").write_text(
+        "import std::build from std as build\n\n"
+        "public function targets(b: build::Builder) "
+        "-> build::Graph:\n"
+        '\tb.crate("mathx", root: "mathx.frey")\n'
+        '\tb.crate("textx", root: "textx.frey")\n'
+        '\tvar app: build::Target = b.freya_binary("app", '
+        'entry: "main.frey", '
+        'srcs: ["mathx.frey", "textx.frey"])\n'
+        "\treturn b.graph([app])\nend\n",
         encoding="utf-8")
     result = run(["build", "--target", "cpp", "main.frey",
                   "--out-dir", "multi-cpp", "--name", "app"],
@@ -1673,12 +1721,12 @@ with tempfile.TemporaryDirectory() as directory:
         "public function answer() -> int:\n\treturn 42\nend\n",
         encoding="utf-8")
     (project / "src" / "main.frey").write_text(
-        'import core as core\n'
+        'import core from core\n'
         "private function main() -> void:\n"
         "\tprint(core::answer())\nend\n",
         encoding="utf-8")
     (project / "build.frey").write_text(
-        'import "std/build" as build\n'
+        'import std::build from std as build\n'
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::Native)\n"
@@ -1763,7 +1811,7 @@ with tempfile.TemporaryDirectory() as directory:
     # selected on the command line.
     hostile_cases = [
         ("env read",
-         'import "std/build" as build\n'
+         'import std::build from std as build\n'
          "public function targets(b: build::Builder) -> "
          "build::Graph:\n"
          '\tvar home: string = env("HOME").unwrap_or("")\n'
@@ -1772,8 +1820,8 @@ with tempfile.TemporaryDirectory() as directory:
          "\treturn b.graph([app])\nend\n",
          "capability"),
         ("fs import",
-         'import "std/build" as build\n'
-         'import "std/fs" as fs\n'
+         'import std::build from std as build\n'
+         'import std::fs from std as fs\n'
          "public function targets(b: build::Builder) -> "
          "build::Graph:\n"
          '\tvar app: build::Target = b.freya_binary("app", '
@@ -1781,7 +1829,7 @@ with tempfile.TemporaryDirectory() as directory:
          "\treturn b.graph([app])\nend\n",
          "not allowed in a build file"),
         ("glob entry",
-         'import "std/build" as build\n'
+         'import std::build from std as build\n'
          "public function targets(b: build::Builder) -> "
          "build::Graph:\n"
          '\tvar app: build::Target = b.freya_binary("app", '
@@ -1789,7 +1837,7 @@ with tempfile.TemporaryDirectory() as directory:
          "\treturn b.graph([app])\nend\n",
          "glob"),
         ("escaping entry",
-         'import "std/build" as build\n'
+         'import std::build from std as build\n'
          "public function targets(b: build::Builder) -> "
          "build::Graph:\n"
          '\tvar app: build::Target = b.freya_binary("app", '
@@ -1797,7 +1845,7 @@ with tempfile.TemporaryDirectory() as directory:
          "\treturn b.graph([app])\nend\n",
          "escapes the project root"),
         ("duplicate target",
-         'import "std/build" as build\n'
+         'import std::build from std as build\n'
          "public function targets(b: build::Builder) -> "
          "build::Graph:\n"
          '\tvar a: build::Target = b.freya_binary("app", '
@@ -1807,7 +1855,7 @@ with tempfile.TemporaryDirectory() as directory:
          "\treturn b.graph([a, c])\nend\n",
          "duplicate build target"),
         ("dependency cycle",
-         'import "std/build" as build\n'
+         'import std::build from std as build\n'
          "public function targets(b: build::Builder) -> "
          "build::Graph:\n"
          '\tvar a: build::Target = b.freya_library("a", '
@@ -1912,7 +1960,7 @@ with tempfile.TemporaryDirectory() as directory:
     greeter = work / "greeter"
     greeter.mkdir()
     (greeter / "deps.frey").write_text(
-        'import "std/deps" as deps\n\n'
+        'import std::deps from std as deps\n\n'
         "public function manifest(d: deps::Deps) -> "
         "deps::Manifest:\n"
         '\td.package("greeter", version: "0.2.0")\n'
@@ -1936,8 +1984,18 @@ with tempfile.TemporaryDirectory() as directory:
                / "mod.frey").exists(),
           f"rc={result.returncode} out={result.stdout!r} "
           f"err={result.stderr!r}")
+    (scaffold / "build.frey").write_text(
+        "import std::build from std as build\n\n"
+        "public function targets(b: build::Builder) "
+        "-> build::Graph:\n"
+        '\tb.crate("greeter", root: "vendor/greeter/mod.frey")\n'
+        '\tvar app: build::Target = b.freya_binary("app", '
+        'entry: "src/main.frey", '
+        'srcs: ["vendor/greeter/mod.frey"])\n'
+        "\treturn b.graph([app])\nend\n",
+        encoding="utf-8")
     (scaffold / "src" / "main.frey").write_text(
-        'import "greeter" as g\n\n'
+        'import greeter from greeter as g\n\n'
         "private function main() -> void:\n"
         "\tprint(g::greet())\nend\n", encoding="utf-8")
     result = run_long(["build", "--backend", "native"],
@@ -1970,15 +2028,15 @@ with tempfile.TemporaryDirectory() as directory:
     hostile = work / "hostile-deps"
     hostile.mkdir()
     (hostile / "deps.frey").write_text(
-        'import "std/deps" as deps\n'
-        'import "std/fs" as fs\n'
+        'import std::deps from std as deps\n'
+        'import std::fs from std as fs\n'
         "public function manifest(d: deps::Deps) -> "
         "deps::Manifest:\n"
         '\td.package("hostile", version: "0.1.0")\n'
         "\treturn d.manifest([])\nend\n",
         encoding="utf-8")
     (hostile / "build.frey").write_text(
-        'import "std/build" as build\n'
+        'import std::build from std as build\n'
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         '\tvar app: build::Target = b.freya_binary('
@@ -2005,7 +2063,7 @@ with tempfile.TemporaryDirectory() as directory:
     upstream = work / "upstream"
     (upstream / "libs" / "hippo").mkdir(parents=True)
     (upstream / "libs" / "hippo" / "deps.frey").write_text(
-        'import "std/deps" as deps\n\n'
+        'import std::deps from std as deps\n\n'
         "public function manifest(d: deps::Deps) -> "
         "deps::Manifest:\n"
         '\td.package("hippo", version: "0.1.0")\n'
@@ -2036,14 +2094,14 @@ with tempfile.TemporaryDirectory() as directory:
     consumer = work / "hippo-consumer"
     (consumer / "src").mkdir(parents=True)
     (consumer / "deps.frey").write_text(
-        'import "std/deps" as deps\n\n'
+        'import std::deps from std as deps\n\n'
         "public function manifest(d: deps::Deps) -> "
         "deps::Manifest:\n"
         '\td.package("consumer", version: "0.1.0")\n'
         "\treturn d.manifest([])\nend\n",
         encoding="utf-8")
     (consumer / "build.frey").write_text(
-        'import "std/build" as build\n\n'
+        'import std::build from std as build\n\n'
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         '\tb.crate("hippo", '
@@ -2053,7 +2111,7 @@ with tempfile.TemporaryDirectory() as directory:
         "\treturn b.graph([app])\nend\n",
         encoding="utf-8")
     (consumer / "src" / "main.frey").write_text(
-        "import hippo as hippo\n\n"
+        "import hippo from hippo\n\n"
         "private function main() -> void:\n"
         "\tprint(hippo::greet())\nend\n", encoding="utf-8")
     result = run_long(
@@ -2105,7 +2163,7 @@ with tempfile.TemporaryDirectory() as directory:
         refused = work / f"hippo-{label}"
         refused.mkdir()
         (refused / "deps.frey").write_text(
-            'import "std/deps" as deps\n\n'
+            'import std::deps from std as deps\n\n'
             "public function manifest(d: deps::Deps) -> "
             "deps::Manifest:\n"
             '\td.package("refused", version: "0.1.0")\n'
@@ -2178,7 +2236,7 @@ with tempfile.TemporaryDirectory() as directory:
         "private function main() -> void:\n\tprint(7)\nend\n",
         encoding="utf-8")
     (config_project / "build.frey").write_text(
-        'import "std/build" as build\n'
+        'import std::build from std as build\n'
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::Native)\n"
@@ -2209,7 +2267,7 @@ with tempfile.TemporaryDirectory() as directory:
             "private function main() -> void:\n\tprint(11)\nend\n",
             encoding="utf-8")
         (checkout / "build.frey").write_text(
-            'import "std/build" as build\n'
+            'import std::build from std as build\n'
             "public function targets(b: build::Builder) -> "
             "build::Graph:\n"
             "\tb.set_backend(build::Backend::Native)\n"
@@ -2327,7 +2385,7 @@ with tempfile.TemporaryDirectory() as directory:
             f"\tprint({value})\nend\n",
             encoding="utf-8")
         (project / "build.frey").write_text(
-            'import "std/build" as build\n'
+            'import std::build from std as build\n'
             "public function targets(b: build::Builder) -> "
             "build::Graph:\n"
             "\tb.set_backend(build::Backend::Native)\n"
@@ -2383,7 +2441,7 @@ with tempfile.TemporaryDirectory() as directory:
           f"rc={result.returncode} out={result.stdout!r} "
           f"err={result.stderr!r}")
     (daemon_proj / "build.frey").write_text(
-        'import "std/build" as build\n'
+        'import std::build from std as build\n'
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::Native)\n"
@@ -2408,7 +2466,7 @@ with tempfile.TemporaryDirectory() as directory:
     # Stale state: garbage state file, no daemon. The next
     # daemon build replaces it and succeeds.
     (daemon_proj / "build.frey").write_text(
-        'import "std/build" as build\n'
+        'import std::build from std as build\n'
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::Native)\n"
@@ -2519,7 +2577,7 @@ with tempfile.TemporaryDirectory() as directory:
     stream_python = freya_string_literal(
         sys.executable if os.name == "nt" else "python3")
     (stream_proj / "build.frey").write_text(
-        'import "std/build" as build\n'
+        'import std::build from std as build\n'
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::Native)\n"
@@ -2636,7 +2694,7 @@ with tempfile.TemporaryDirectory() as directory:
           result.returncode == 0,
           f"rc={result.returncode} err={result.stderr!r}")
     (config_project / "build.frey").write_text(
-        'import "std/build" as build\n'
+        'import std::build from std as build\n'
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::JavaScript)\n"
@@ -2680,7 +2738,7 @@ with tempfile.TemporaryDirectory() as directory:
     python_literal = freya_string_literal(
         sys.executable if os.name == "nt" else "python3")
     hermetic_build = (
-        'import "std/build" as build\n'
+        'import std::build from std as build\n'
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::Native)\n"
@@ -2788,7 +2846,7 @@ with tempfile.TemporaryDirectory() as directory:
         "private function main() -> void:\n\tprint(7)\nend\n",
         encoding="utf-8")
     (remote_project / "build.frey").write_text(
-        'import "std/build" as build\n'
+        'import std::build from std as build\n'
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::Native)\n"
@@ -2925,7 +2983,7 @@ with tempfile.TemporaryDirectory() as directory:
 
     def worker_build_file(address):
         return (
-            'import "std/build" as build\n'
+            'import std::build from std as build\n'
             "public function targets(b: build::Builder) -> "
             "build::Graph:\n"
             "\tb.set_backend(build::Backend::Native)\n"
@@ -2982,7 +3040,7 @@ with tempfile.TemporaryDirectory() as directory:
             "private function main() -> void:\n"
             "\tprint(9)\nend\n", encoding="utf-8")
         (worker_binary / "build.frey").write_text(
-            'import "std/build" as build\n'
+            'import std::build from std as build\n'
             "public function targets(b: build::Builder) -> "
             "build::Graph:\n"
             "\tb.set_backend(build::Backend::Native)\n"

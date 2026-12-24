@@ -14,8 +14,8 @@
 #include <sys/types.h>
 #endif
 
-/* Import path resolution: relative and vendored modules,
-   typed companions, and the standard library search. */
+/* Module file resolution: declared files, typed companions,
+   and the standard library search. */
 
 char *freya_loader_read_file(const char *path, size_t *length) {
     FILE *file = fopen(path, "rb");
@@ -229,23 +229,9 @@ const char *freya_loader_normalize_path(Loader *loader, const char *path) {
     return buffer;
 }
 
-const char *freya_loader_resolve_import_path(Loader *loader,
-                                       const char *importer_path,
-                                       const char *import_path) {
-    const char *slash = freya_loader_find_last_separator(importer_path);
-    if (slash == NULL) {
-        return freya_loader_normalize_path(loader, import_path);
-    }
-    return freya_loader_normalize_path(
-        loader,
-        freya_loader_arena_join(loader, importer_path,
-                   (size_t)(slash - importer_path), '/', import_path,
-                   strlen(import_path)));
-}
-
-
 /* Standard library modules written in Freya live in a std/
-   directory and are imported as "std/<name>". The search
+   directory and are imported from the builtin std crate
+   (import std::strings from std). The search
    order is documented at freya_loader_resolve_std_path
    below: $FREYA_STD, the Bazel runfiles tree, the executable
    directory and its ancestors (std/ and share/freya/std/ at
@@ -307,61 +293,42 @@ const char *freya_loader_join_path(Loader *loader, const char *base,
 }
 
 
-/* Module resolution. An import names a module, not a file:
-   import "std/strings" as strings. The extension may be
-   written ("std/strings.frey", "std/strings.typed.frey") or
-   omitted; every form resolves to the same module. A module
-   is the merge of the files that exist beside each other:
+/* Module resolution. An import names a crate module, and the
+   declaration names its file: import std::strings from std
+   reads strings.frey in a std root, and a declared crate
+   node reads exactly the file build.frey names for it, so
+   mod.frey is a module only as an explicitly declared crate
+   root. The one companion form is the typed surface beside
+   the implementation:
 
      <base>.frey         Freya implementation
      <base>.typed.frey   typed surface for native hot paths
-     <base>/mod.frey     directory (package) module, with an
-     <base>/mod.typed.frey optional typed companion
 
-   File and directory forms in the same location are
-   ambiguous and an error naming both. A name defined in
-   both merged files is an error naming both files; the
-   typed companion adds declarations, never overrides. */
+   A name defined in both merged files is an error naming
+   both files; the typed companion adds declarations, never
+   overrides. */
 static const char *with_suffix(Loader *loader, const char *base,
                                const char *suffix) {
     return freya_loader_arena_join(loader, base, strlen(base), '\0', suffix,
                       strlen(suffix));
 }
 
-/* Probes one base path. Returns 1 when a module exists there,
-   0 when nothing does, and -1 when file and directory forms
-   both exist (ambiguous). */
+/* Probes one declared base path. Returns 1 when the module
+   file exists there, 0 when it does not. */
 int freya_loader_probe_module(Loader *loader, const char *base,
                         ModuleFiles *files) {
     const char *plain = with_suffix(loader, base, ".frey");
     const char *typed = with_suffix(loader, base, ".typed.frey");
-    const char *mod_base = with_suffix(loader, base, "/mod");
-    const char *mod = with_suffix(loader, mod_base, ".frey");
-    const char *mod_typed =
-        with_suffix(loader, mod_base, ".typed.frey");
     int have_plain = freya_loader_source_exists(loader, plain);
     int have_typed = freya_loader_source_exists(loader, typed);
-    int have_mod = freya_loader_source_exists(loader, mod);
-    int have_mod_typed =
-        freya_loader_source_exists(loader, mod_typed);
     files->primary = NULL;
     files->companion = NULL;
-    if ((have_plain || have_typed) && (have_mod || have_mod_typed)) {
-        return -1;
+    if (!have_plain && !have_typed) {
+        return 0;
     }
-    if (have_plain || have_typed) {
-        files->primary = have_plain ? plain : typed;
-        files->companion =
-            have_plain && have_typed ? typed : NULL;
-        return 1;
-    }
-    if (have_mod || have_mod_typed) {
-        files->primary = have_mod ? mod : mod_typed;
-        files->companion =
-            have_mod && have_mod_typed ? mod_typed : NULL;
-        return 1;
-    }
-    return 0;
+    files->primary = have_plain ? plain : typed;
+    files->companion = have_plain && have_typed ? typed : NULL;
+    return 1;
 }
 
 /* Strips a written .frey or .typed.frey extension, returning
@@ -437,34 +404,6 @@ static const char *executable_dir(Loader *loader) {
                                (size_t)(slash - buffer));
 }
 
-int freya_loader_is_std_import(const char *path) {
-    return strncmp(path, "std/", 4) == 0;
-}
-
-/* The part after "std/" must stay inside the std directory: no
-   empty, ".", or ".." components. */
-int freya_loader_std_rest_is_safe(const char *rest) {
-    const char *cursor = rest;
-    if (*cursor == '\0') {
-        return 0;
-    }
-    while (*cursor != '\0') {
-        const char *slash = find_separator(cursor);
-        size_t length =
-            slash == NULL ? strlen(cursor) : (size_t)(slash - cursor);
-        if (length == 0 ||
-            (length == 1 && cursor[0] == '.') ||
-            (length == 2 && cursor[0] == '.' && cursor[1] == '.')) {
-            return 0;
-        }
-        if (slash == NULL) {
-            break;
-        }
-        cursor = slash + 1;
-    }
-    return 1;
-}
-
 /* Windows Bazel runfiles are manifest-only: declared data files
    are not materialized under the runfiles tree, and the manifest
    beside it maps each logical path to its real location. Look
@@ -519,30 +458,14 @@ static int resolve_std_from_manifest(Loader *loader,
     const char *typed =
         manifest_lookup(loader, manifest_path,
                         with_suffix(loader, rest, ".typed.frey"));
-    const char *mod = manifest_lookup(
-        loader, manifest_path, with_suffix(loader, rest, "/mod.frey"));
-    const char *mod_typed = manifest_lookup(
-        loader, manifest_path,
-        with_suffix(loader, rest, "/mod.typed.frey"));
     files->primary = NULL;
     files->companion = NULL;
-    if ((plain != NULL || typed != NULL) &&
-        (mod != NULL || mod_typed != NULL)) {
-        return -1;
+    if (plain == NULL && typed == NULL) {
+        return 0;
     }
-    if (plain != NULL || typed != NULL) {
-        files->primary = plain != NULL ? plain : typed;
-        files->companion =
-            plain != NULL && typed != NULL ? typed : NULL;
-        return 1;
-    }
-    if (mod != NULL || mod_typed != NULL) {
-        files->primary = mod != NULL ? mod : mod_typed;
-        files->companion =
-            mod != NULL && mod_typed != NULL ? mod_typed : NULL;
-        return 1;
-    }
-    return 0;
+    files->primary = plain != NULL ? plain : typed;
+    files->companion = plain != NULL && typed != NULL ? typed : NULL;
+    return 1;
 }
 
 const char *freya_loader_std_env_note(void) {
@@ -620,13 +543,13 @@ static const char *parent_dir(Loader *loader, const char *dir) {
                                (size_t)(slash - dir));
 }
 
-/* Resolves a std module base (the part after "std/", extension
-   already stripped) against the std roots in order. The first
-   root holding any form of the module wins whole: the Freya
-   file and its typed companion always come from one root,
-   never merged across roots. Returns freya_loader_probe_module's
-   codes; *searched_out (when non-NULL) receives the probed
-   roots in order, for the not-found diagnostic.
+/* Resolves a std module name (the part after the std crate
+   segment) against the std roots in order. The first root
+   holding the module wins whole: the Freya file and its
+   typed companion always come from one root, never merged
+   across roots. Returns 1 when found; *searched_out (when
+   non-NULL) receives the probed roots in order, for the
+   not-found diagnostic.
 
    Root order:
    1. $FREYA_STD, when set and non-empty. An empty value is

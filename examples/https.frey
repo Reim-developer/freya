@@ -12,7 +12,7 @@
 // freya build writes into the generated project:
 //   freya build --target cpp https.frey --build
 //   ./https-cpp/build/https
-import "std/https" as https
+import std::https from std as https
 
 private async function fetch(url: string) -> Future<string>:
 	var result: Result<string, string> = await https::get_follow_async(url)

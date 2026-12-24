@@ -108,14 +108,14 @@ void test_regression_079_declared_graph_backends(void) {
                "\treturn 42\n"
                "end\n");
     write_file("src/main.frey",
-               "import core as core\n"
+               "import core from core\n"
                "private function main() -> void:\n"
                "\tprint(core::answer())\n"
                "end\n");
     write_file("input.txt", "hello\n");
 
     graph = analyze_graph(
-        "import \"std/build\" as build\n"
+        "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
@@ -189,7 +189,7 @@ void test_regression_079_declared_graph_backends(void) {
     /* Without the environment, Bazel renders the genrule
        with declared inputs and outputs. */
     graph = analyze_graph(
-        "import \"std/build\" as build\n"
+        "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tvar gen: build::Target = b.custom_action("
@@ -220,7 +220,7 @@ void test_regression_079_declared_graph_backends(void) {
        is a diagnostic. */
     freya_declared_graph_free(&graph);
     graph = analyze_graph(
-        "import \"std/build\" as build\n"
+        "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.crate(\"core\", root: \"lib/core.frey\")\n"

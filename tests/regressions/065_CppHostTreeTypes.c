@@ -116,7 +116,7 @@ static FreyaEmbedVm *make_vm(FILE *output) {
 }
 
 static const char *program_source =
-    "import \"std/ffi\" as ffi\n"
+    "import std::ffi from std as ffi\n"
     "private enum Shape:\n"
     "\tCircle(int)\n"
     "\tUnit\n"

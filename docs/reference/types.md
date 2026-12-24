@@ -156,7 +156,7 @@ byte bounds-checked, `s.chars()` is the `char[]` of codepoints, and
 `Result<string, string>`.
 
 ```freya run
-import "std/strings" as strings
+import std::strings from std as strings
 
 private function main() -> void:
     var greeting: string = "hello"

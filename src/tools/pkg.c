@@ -11,7 +11,7 @@
  *
  * Manifest deps.frey, analyzed in the sandbox like
  * build.frey (see include/freya/deps_file.h):
- *   import "std/deps" as deps
+ *   import std::deps from std as deps
  *   public function manifest(d: deps::Deps) -> deps::Manifest:
  *       d.package("app", version: "0.1.0")
  *       var greeter: deps::Dependency = d.path("greeter", "../greeter")
@@ -104,7 +104,7 @@ static int scaffold_project(FILE *out, FILE *err,
         return 1;
     }
     snprintf(text, sizeof text,
-             "import \"std/deps\" as deps\n\n"
+             "import std::deps from std as deps\n\n"
              "public function manifest(d: deps::Deps) -> "
              "deps::Manifest:\n"
              "\td.package(\"%s\", version: \"0.1.0\")\n"
@@ -115,7 +115,7 @@ static int scaffold_project(FILE *out, FILE *err,
         return 1;
     }
     snprintf(text, sizeof text,
-             "import \"std/build\" as build\n\n"
+             "import std::build from std as build\n\n"
              "public function targets(b: build::Builder) -> "
              "build::Graph:\n"
              "\tvar app: build::Target = b.freya_binary(\"%s\", "

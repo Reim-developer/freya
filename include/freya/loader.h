@@ -9,15 +9,14 @@ extern "C" {
 #endif
 
 /* Loads an entry .frey file and its transitive imports into one
-   merged program. A crate-qualified import (import core::net
-   as net) resolves through the module tree declared in the
-   nearest build.frey; a string import names a module relative
-   to the importing file, in vendor/, or under "std/<name>",
-   which resolves through the standard library directory
-   ($FREYA_STD, the executable directory layouts, then ./std; see
-   docs/stdlib/index.md). A string import resolving to a
-   declared tree node is diagnosed with the crate-qualified
-   import to write. Declarations are private by
+   merged program. An import names a crate and a module in its
+   declared tree (import core::net::http from core, import
+   std::strings from std, uses capitalize from std::strings):
+   the tree is declared in the nearest build.frey, std is the
+   builtin crate resolved through the standard library
+   directory ($FREYA_STD, the executable directory layouts,
+   then ./std; see docs/stdlib/index.md), and nothing resolves
+   relative to the importing file. Declarations are private by
    default; only public declarations are visible through a module
    qualifier. Each file is loaded once, however many import paths
    reach it. Import cycles are an error.
@@ -28,8 +27,9 @@ int freya_load_program(FreyaArena *arena, const char *entry_path,
 
 /* The same load with the entry module's source supplied in memory
    under a display name (the REPL session). Imports resolve from
-   disk exactly as for a file entry, relative to the name's
-   directory. Returns 0 or 1; there is no unreadable entry file. */
+   disk exactly as for a file entry, through the declared tree
+   above the name's directory. Returns 0 or 1; there is no
+   unreadable entry file. */
 int freya_load_program_source(FreyaArena *arena, const char *name,
                               const char *source, size_t length,
                               FreyaProgram *program_out,
@@ -64,8 +64,8 @@ int freya_load_program_source_overlay(
 
 /* Import restriction for sandboxed analysis (build.frey,
    deps.frey): the entry module may import only
-   allowed_std_module (a module base such as "std/build"
-   or "std/deps"), and every other module
+   allowed_std_module (a crate-qualified path such as
+   "std::build" or "std::deps"), and every other module
    may import nothing. The check runs at import resolution,
    before the imported file is read, so a denied import
    never touches the filesystem beyond the entry file and

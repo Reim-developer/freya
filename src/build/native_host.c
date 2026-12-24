@@ -544,7 +544,7 @@ int freya_build_native(FreyaArena *arena,
     size_t i;
     int status;
     static const char *const entry_source =
-        "import \"std/build_executor\" as executor\n"
+        "import std::build_executor from std as executor\n"
         "public function run_build(manifest: string) -> int:\n"
         "\treturn executor::execute(manifest)\n"
         "end\n";

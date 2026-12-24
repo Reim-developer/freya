@@ -16,7 +16,7 @@ first such tag is published, pin the revision that carries
 0.1.0:
 
 ```text
-import "std/deps" as deps
+import std::deps from std as deps
 
 public function manifest(d: deps::Deps) -> deps::Manifest:
     d.package("app", version: "0.1.0")
@@ -41,7 +41,7 @@ The same declaration from the command line is
 `freya pkg add hippo --git https://github.com/Reim-developer/freya.git --rev 291879e92fdffbcf92b928ac5128e6ebd0a5deb1 --subdir libs/hippo`.
 Declare the crate over the vendored package in
 `build.frey` (`b.crate("hippo", root: "vendor/hippo/mod.frey")`)
-and import it by crate name, `import hippo as hippo`.
+and import it by crate name, `import hippo from hippo`.
 Build and run the application with the native backend,
 which executes the graph and places the binary at
 `build/<target>`:
@@ -61,7 +61,7 @@ places the binary under `build/build/`. See
 ## An application
 
 ```text
-import hippo as hippo
+import hippo from hippo
 
 private function main() -> void:
     mutable var app: hippo::App = hippo::app()

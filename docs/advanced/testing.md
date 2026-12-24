@@ -129,7 +129,7 @@ test, so setup can seed the random generator or prepare files the
 test observes:
 
 ```freya test
-import "std/random" as random
+import std::random from std as random
 
 setup:
 	random::seed(42)

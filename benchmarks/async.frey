@@ -1,7 +1,7 @@
 // Async workload: spawn many tasks that yield and exchange
 // values over a channel, driven by one block_on. Prints the
 // summed result as a checksum.
-import "std/async" as async
+import std::async from std as async
 
 private async function worker(channel: Channel<int>, value: int) -> Future<void>:
 	await async::yield_now()

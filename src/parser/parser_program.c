@@ -240,6 +240,9 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                     "an import declares no visibility; write "
                     "'private use' to bind a name locally or "
                     "'public use' to re-export it";
+            } else if (freya_parser_at_uses(&parser)) {
+                no_visibility =
+                    "a uses binding declares no visibility";
             } else if (freya_parser_at_test_block(&parser,
                                                    &test_kind)) {
                 no_visibility =
@@ -346,6 +349,8 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             freya_parser_parse_const(&parser, &result.program, is_pub);
         } else if (check(&parser, FREYA_TOK_IMPORT)) {
             freya_parser_parse_import(&parser, &result.program);
+        } else if (freya_parser_at_uses(&parser)) {
+            freya_parser_parse_uses(&parser, &result.program);
         } else if (freya_parser_at_test_block(&parser, &test_kind)) {
             freya_parser_parse_test_block(&parser, &result.program, test_kind);
         } else if (check(&parser, FREYA_TOK_USE)) {
@@ -397,7 +402,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                     arena, diags, peek(&parser)->span,
                         FREYA_DIAG_PARSE_EXPECTED,
                     "expected a declaration", NULL,
-                    "expected an import, use, function, host function, struct, class, enum, trait, type, const, test, setup, teardown, macro, template, or "
+                    "expected an import, uses, use, function, host function, struct, class, enum, trait, type, const, test, setup, teardown, macro, template, or "
                     "impl declaration, found %s",
                     freya_token_kind_name(peek(&parser)->kind));
             }

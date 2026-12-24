@@ -102,7 +102,7 @@ required, explicit options and typed constant parameters.
 Parameters without a default are required at every use site.
 
 ```freya run
-import "std/reflect" as reflect
+import std::reflect from std as reflect
 
 public annotation Route(target = [type, method], retention = runtime, repeatable = true):
     path: string

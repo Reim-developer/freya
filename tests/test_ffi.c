@@ -36,7 +36,7 @@ static void test_c_library_calls(void) {
 
 static void test_pointer_primitives(void) {
     expect_output(
-        "import \"std/ffi\" as ffi\n"
+        "import std::ffi from std as ffi\n"
         "private function main() -> void:\n"
         "\tvar p: ptr = unsafe ffi::alloc(16)\n"
         "\tprint(ffi::is_null(p))\n"
@@ -62,7 +62,7 @@ static void test_unsafe_boundary_required(void) {
         "end\n",
         "unsafe");
     expect_error(
-        "import \"std/ffi\" as ffi\n"
+        "import std::ffi from std as ffi\n"
         "private function main() -> void:\n"
         "\tvar p: ptr = ffi::alloc(8)\n"
         "\tprint(ffi::is_null(p))\n"
@@ -72,20 +72,20 @@ static void test_unsafe_boundary_required(void) {
 
 static void test_hostile_inputs_are_errors(void) {
     expect_error(
-        "import \"std/ffi\" as ffi\n"
+        "import std::ffi from std as ffi\n"
         "private function main() -> void:\n"
         "\tprint(unsafe ffi::read_int(ffi::null()))\n"
         "end\n",
         "null");
     expect_error(
-        "import \"std/ffi\" as ffi\n"
+        "import std::ffi from std as ffi\n"
         "private function main() -> void:\n"
         "\tvar p: ptr = unsafe ffi::alloc(-8)\n"
         "\tprint(ffi::is_null(p))\n"
         "end\n",
         "ffi::alloc");
     expect_error(
-        "import \"std/ffi\" as ffi\n"
+        "import std::ffi from std as ffi\n"
         "private function main() -> void:\n"
         "\tvar p: ptr = unsafe ffi::alloc(1099511627776)\n"
         "\tprint(ffi::is_null(p))\n"
@@ -131,7 +131,7 @@ static void test_signature_rejections(void) {
 static void test_qsort_callback(void) {
     /* C calls back into Freya during the extern call. */
     expect_output(
-        "import \"std/ffi\" as ffi\n"
+        "import std::ffi from std as ffi\n"
         "private unsafe extern function c_qsort(base: ptr, count: u64, "
         "size: u64, compare: Function(ptr, ptr) -> int) -> void from "
         "\"c\" symbol \"qsort\"\n"
@@ -167,7 +167,7 @@ static void test_callback_error_propagates(void) {
        a thread so the allocation can still be freed after the
        join reports the failure as a value. */
     expect_output(
-        "import \"std/ffi\" as ffi\n"
+        "import std::ffi from std as ffi\n"
         "private unsafe extern function c_qsort(base: ptr, count: u64, "
         "size: u64, compare: Function(ptr, ptr) -> int) -> void from "
         "\"c\" symbol \"qsort\"\n"
@@ -200,7 +200,7 @@ static void test_variadic_extern(void) {
        exported variadic function. It has no float format, so
        the tail stays integer and string. */
     expect_output(
-        "import \"std/ffi\" as ffi\n"
+        "import std::ffi from std as ffi\n"
         "private unsafe extern function wsprintf(buf: ptr, "
         "fmt: string, ...) -> i32 from \"user32.dll\" symbol "
         "\"wsprintfA\"\n"
@@ -215,7 +215,7 @@ static void test_variadic_extern(void) {
         "11\n52\n");
 #else
     expect_output(
-        "import \"std/ffi\" as ffi\n"
+        "import std::ffi from std as ffi\n"
         "private unsafe extern function sprintf(buf: ptr, "
         "fmt: string, ...) -> i32 from \"c\" symbol \"sprintf\"\n"
         "private function main() -> void:\n"
@@ -229,7 +229,7 @@ static void test_variadic_extern(void) {
         "16\n52\n");
 #endif
     expect_error(
-        "import \"std/ffi\" as ffi\n"
+        "import std::ffi from std as ffi\n"
         "private unsafe extern function sprintf(buf: ptr, "
         "fmt: string, ...) -> i32 from \"c\" symbol \"sprintf\"\n"
         "private function main() -> void:\n"
@@ -312,7 +312,7 @@ static void test_repr_c_struct_by_value(void) {
 
 static void test_persistent_callback_handle(void) {
     expect_output(
-        "import \"std/ffi\" as ffi\n"
+        "import std::ffi from std as ffi\n"
         "private unsafe extern function c_qsort(base: ptr, count: u64, "
         "size: u64, compare: Function(ptr, ptr) -> int) -> void from "
         "\"c\" symbol \"qsort\"\n"
@@ -349,7 +349,7 @@ static void test_persistent_callback_handle(void) {
         "end\n",
         "false\nfalse\n1\n2\n3\ntrue\nfalse\ntrue\n");
     expect_error(
-        "import \"std/ffi\" as ffi\n"
+        "import std::ffi from std as ffi\n"
         "private function main() -> void:\n"
         "\tvar cb: Callback<Function() -> void> = ffi::callback<Function() -> void>("
         "anonymous function () -> void:\n"

@@ -132,7 +132,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
     graph_out->profile = FREYA_BUILD_PROFILE_RELEASE;
 
     status = freya_declared_run_sandbox(
-        arena, path, "std/build", "build", "targets",
+        arena, path, "std::build", "build", "targets",
         "public function targets(b: build::Builder) -> "
         "build::Graph",
         ".Builder", seed_builder, diags, &result, &compiled);
@@ -502,9 +502,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
 
     /* Common inputs, the project name, and the declared
        package dependencies. deps.frey is analyzed in its
-       sandbox when present; a freya.toml is the removed
-       manifest format and is diagnosed with the migration
-       instead of being read. */
+       sandbox when present; a freya.toml is not read. */
     {
         const char *base = slash == NULL ? path : slash + 1;
         char *deps_path =
@@ -517,9 +515,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
         if (freya_declared_file_exists(toml_path)) {
             freya_declared_diag(
                 arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
-                "freya.toml is no longer read; declare the "
-                "package and its dependencies in deps.frey "
-                "through std/deps and remove freya.toml");
+                "freya.toml is not read");
             ok = 0;
         }
         if (freya_declared_file_exists(deps_path)) {

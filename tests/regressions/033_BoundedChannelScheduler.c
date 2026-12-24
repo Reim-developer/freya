@@ -21,7 +21,7 @@ static double run_senders(int count, RunResult *result) {
     char source[2048];
     clock_t start;
     snprintf(source, sizeof source,
-             "import \"std/async\" as async\n"
+             "import std::async from std as async\n"
              "private async function worker(channel: Channel<int>, "
              "value: int) -> Future<void>:\n"
              "\tawait async::yield_now()\n"

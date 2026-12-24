@@ -58,7 +58,7 @@ static int analyze(const char *source, FreyaDeclaredGraph *graph) {
 static const char *graph_with_config(const char *config) {
     static char source[2048];
     snprintf(source, sizeof source,
-             "import \"std/build\" as build\n"
+             "import std::build from std as build\n"
              "public function targets(b: build::Builder) -> "
              "build::Graph:\n"
              "\tb.set_backend(build::Backend::Native)\n"

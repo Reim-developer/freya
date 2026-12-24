@@ -268,7 +268,8 @@ static int at_item_starter(Parser *parser) {
                                  DECLARATION_WORDS)) {
             return 1;
         }
-        return freya_parser_at_macro_invocation(parser);
+        return freya_parser_at_uses(parser) ||
+               freya_parser_at_macro_invocation(parser);
     }
     default:
         return 0;

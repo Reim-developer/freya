@@ -77,7 +77,7 @@ static FreyaCppProject generate_project(const char *source,
 
 void test_regression_074_build_graph_project(void) {
     const char *source =
-        "import \"std/crypto\" as crypto\n"
+        "import std::crypto from std as crypto\n"
         "private function main() -> void:\n"
         "\tprint(crypto::sha256(\"abc\"))\n"
         "end\n";

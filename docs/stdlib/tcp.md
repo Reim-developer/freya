@@ -12,7 +12,7 @@ concurrently with an operation on that same value is the
 caller's synchronization.
 
 ```text
-import "std/tcp" as tcp
+import std::tcp from std as tcp
 ```
 
 | Function | Type | Semantics |
@@ -27,7 +27,7 @@ import "std/tcp" as tcp
 | `listener.close()` | `void` | Closes the listener; closing twice is a no-op. |
 
 ```freya check
-import "std/tcp" as tcp
+import std::tcp from std as tcp
 
 private function fetch() -> Result<string, string>:
     var stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", 8080)?

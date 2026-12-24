@@ -78,7 +78,7 @@ differs by platform. A variadic C function ends its parameter list
 with `...`:
 
 ```freya check
-import "std/ffi" as ffi
+import std::ffi from std as ffi
 
 private unsafe extern function sprintf(buf: ptr, fmt: string, ...) -> i32 from "c" symbol "sprintf"
 
@@ -112,7 +112,7 @@ closure as a C function pointer, so C code can call back during
 the extern call:
 
 ```freya run
-import "std/ffi" as ffi
+import std::ffi from std as ffi
 
 private unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
@@ -158,7 +158,7 @@ For a callback C keeps beyond one call - an `atexit` handler,
 a comparator stored by a library - create an explicit handle:
 
 ```freya run
-import "std/ffi" as ffi
+import std::ffi from std as ffi
 
 private unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 

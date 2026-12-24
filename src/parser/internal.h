@@ -269,6 +269,15 @@ void freya_parser_parse_import(Parser *parser,
                                FreyaProgram *program);
 void freya_parser_parse_use(Parser *parser, FreyaProgram *program,
                             int is_pub);
+/* A uses binding ahead of the cursor: uses name from
+   crate::module. uses and from are contextual, so both stay
+   ordinary identifiers everywhere else. */
+int freya_parser_at_uses(const Parser *parser);
+void freya_parser_parse_uses(Parser *parser, FreyaProgram *program);
+/* Joins two qualified-name parts with "::" in the arena. */
+const char *freya_parser_join_qualified(Parser *parser,
+                                        const char *left,
+                                        const char *right);
 void freya_parser_parse_test_block(Parser *parser,
                                    FreyaProgram *program, int kind);
 int freya_parser_at_test_block(const Parser *parser, int *kind);

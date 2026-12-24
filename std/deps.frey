@@ -2,7 +2,7 @@
 // file imports only this module and returns a Manifest from
 // its manifest function:
 //
-//   import "std/deps" as deps
+//   import std::deps from std as deps
 //
 //   public function manifest(d: deps::Deps) -> deps::Manifest:
 //       d.package("app", version: "0.1.0")
@@ -25,7 +25,7 @@
 // needs; there is no implicit source and no field a kind
 // does not use. Resolution, vendoring, and the lockfile
 // are the package manager's phase, after analysis.
-// Import with: import "std/deps" as deps
+// Import with: import std::deps from std as deps
 
 // One declared dependency. The fields are the manifest
 // data the host validates; declare dependencies through
