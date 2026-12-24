@@ -174,7 +174,7 @@
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/vscode": "^1.85.0",
-    "@vscode/vsce": "^3.0.0",
+    "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "typescript": "^5.6.0"
   },
@@ -186,6 +186,11 @@
   "license": "Apache-2.0",
   "main": "./out/extension.js",
   "name": "freya",
+  "overrides": {
+    "@vscode/vsce": {
+      "minimatch": "^11.0.8"
+    }
+  },
   "publisher": "scheherazade",
   "repository": {
     "directory": "editors/vscode",
