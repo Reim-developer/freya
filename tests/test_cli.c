@@ -1237,13 +1237,19 @@ static void test_declared_project_and_pkg(void) {
                   "\treturn \"hi\"\n"
                   "end\n");
     TEST_ASSERT_EQUAL_INT(0, cli_chdir(dir));
+#if defined(_WIN32)
+    _putenv_s("FREYA_PACKAGES", "../test_cli_store_tmp");
+#else
+    setenv("FREYA_PACKAGES", "../test_cli_store_tmp", 1);
+#endif
     {
         char *argv[] = {(char *)"freya", (char *)"pkg",
                         (char *)"add", (char *)"greeter",
                         (char *)"--path",
                         (char *)"../test_cli_greeter_tmp", NULL};
         result = run_cli(argv, NULL);
-        TEST_ASSERT_EQUAL_INT(0, result.status);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                      result.err);
         TEST_ASSERT_NOT_NULL(strstr(result.out, "added greeter"));
     }
     read_fixture("deps.frey", buffer, sizeof buffer);
@@ -1336,6 +1342,12 @@ static void test_declared_project_and_pkg(void) {
     TEST_ASSERT_EQUAL_INT(0, cli_chdir(cwd));
     remove_tree(dir);
     remove_tree("test_cli_greeter_tmp");
+    remove_tree("test_cli_store_tmp");
+#if defined(_WIN32)
+    _putenv_s("FREYA_PACKAGES", "");
+#else
+    unsetenv("FREYA_PACKAGES");
+#endif
 }
 
 static void test_daemon_command(void) {

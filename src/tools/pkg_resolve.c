@@ -302,8 +302,16 @@ static int install_into_store(FILE *err, Resolution *resolution,
             freya_pkg_remove_tree(staging);
             return 0;
         }
-        if (!freya_pkg_make_readonly_tree(staging) ||
-            !freya_pkg_rename_path(staging, entry)) {
+        if (!freya_pkg_make_readonly_tree(staging)) {
+            fprintf(err,
+                    "freya pkg: error[E1105]: cannot make "
+                    "the staged store entry for %s %s "
+                    "read-only at %s\n",
+                    name, version, staging);
+            freya_pkg_remove_tree(staging);
+            return 0;
+        }
+        if (!freya_pkg_rename_path(staging, entry)) {
             /* A concurrent install may have landed the same
                entry first; reuse it when it verifies. */
             char existing_hex[65];

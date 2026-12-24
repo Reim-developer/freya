@@ -316,8 +316,18 @@ void test_regression_111_freya_packages_store(void) {
        vendor directory, and the loader resolves the
        declared crate from the store. */
     write_app_deps("0.1.0");
-    TEST_ASSERT_EQUAL_INT(
-        0, freya_pkg_command(3, install_argv, out, err));
+    {
+        int status = freya_pkg_command(3, install_argv, out,
+                                       err);
+        if (status != 0) {
+            size_t length;
+            fflush(err);
+            rewind(err);
+            length = fread(buffer, 1, sizeof buffer - 1, err);
+            buffer[length] = '\0';
+            TEST_ASSERT_EQUAL_INT_MESSAGE(0, status, buffer);
+        }
+    }
     TEST_ASSERT_TRUE(stream_contains(
         out, "installed greeter 0.1.0 -> "
              "../store/greeter@0.1.0"));

@@ -89,6 +89,7 @@ def check(name, condition, detail=""):
     checks += 1
     if not condition:
         failures.append(f"{name}: {detail}")
+        print(f"FAIL {name}: {detail}", flush=True)
 
 
 def program(source, command="run"):
@@ -2225,7 +2226,8 @@ with tempfile.TemporaryDirectory() as directory:
           and "unknown crate 'greeter'" in result.stderr,
           f"rc={result.returncode} err={result.stderr!r}")
     tampered = entry_v1 / "mod.frey"
-    original = tampered.read_text(encoding="utf-8")
+    original = (tampered.read_text(encoding="utf-8")
+                if tampered.exists() else "")
     tampered.chmod(0o644)
     tampered.write_text(original + "// tampered\n",
                         encoding="utf-8")
