@@ -600,7 +600,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
         freya_compiler_emit_u16(compiler,
                  expr->text == NULL
                      ? expr->variant_index
-                     : decl != NULL ? freya_compiler_field_index(decl, expr->text) : 0,
+                     : decl != NULL ? freya_compiler_field_index(compiler, decl, expr->text) : 0,
                  expr->span);
         break;
     }
@@ -676,7 +676,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
             FreyaIrFieldInit *init =
                 (FreyaIrFieldInit *)freya_vec_get(&expr->fields, i);
             freya_compiler_emit_u16(compiler,
-                     decl != NULL ? freya_compiler_field_index(decl, init->name) : 0,
+                     decl != NULL ? freya_compiler_field_index(compiler, decl, init->name) : 0,
                      expr->span);
         }
         if (expr->is_constructor_literal && decl != NULL) {
@@ -1080,7 +1080,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
                 const FreyaIrStructDecl *decl =
                     (const FreyaIrStructDecl *)freya_vec_get(
                         &compiler->program->structs, (size_t)struct_index);
-                field = freya_compiler_field_index(decl, expr->text);
+                field = freya_compiler_field_index(compiler, decl, expr->text);
             }
             freya_compiler_emit_op(compiler, FREYA_OPCODE_FIELD_LOAD, expr->span);
             freya_compiler_emit_u16(compiler, field, expr->span);
@@ -1152,7 +1152,8 @@ size_t freya_compiler_collect_path(Compiler *compiler, FreyaIrStmt *stmt,
                     compiler, target->left->type->struct_name);
                 if (index >= 0) {
                     step.field = freya_compiler_field_index(
-                        compiler->compiled->structs[index], target->text);
+                        compiler, compiler->compiled->structs[index],
+                        target->text);
                 }
             }
         }

@@ -107,6 +107,30 @@ size_t freya_compiler_declare_local(Compiler *compiler, const char *name) {
             compiler->locals, compiler->local_capacity * sizeof *compiler->locals);
     }
     local = &compiler->locals[compiler->local_count++];
+    if (compiler->local_index.capacity != 0) {
+        LocalUndo *undo;
+        if (compiler->local_undo_count ==
+            compiler->local_undo_capacity) {
+            compiler->local_undo_capacity =
+                compiler->local_undo_capacity == 0
+                    ? 32
+                    : compiler->local_undo_capacity * 2;
+            compiler->local_undo = (LocalUndo *)freya_xrealloc(
+                compiler->local_undo,
+                compiler->local_undo_capacity *
+                    sizeof *compiler->local_undo);
+        }
+        undo = &compiler->local_undo[compiler->local_undo_count++];
+        undo->name = name;
+        undo->previous = 0;
+        undo->had_previous = 0;
+        if (name != NULL) {
+            freya_name_index_put(&compiler->local_index, name,
+                                 compiler->local_count,
+                                 &undo->previous,
+                                 &undo->had_previous);
+        }
+    }
     local->name = name;
     local->slot = compiler->next_slot++;
     local->depth = compiler->scope_depth;
@@ -164,6 +188,21 @@ void freya_compiler_close_debug_local(Compiler *compiler, const Local *local,
 int freya_compiler_resolve_local(Compiler *compiler, const char *name,
                          size_t *slot_out) {
     size_t i = compiler->local_count;
+    size_t at;
+    if (compiler->local_index.capacity != 0 &&
+        freya_name_index_get(&compiler->local_index, name, &at)) {
+        Local *local = &compiler->locals[at - 1];
+        if (local->active && local->name != NULL &&
+            strcmp(local->name, name) == 0) {
+            *slot_out = local->slot;
+            return 1;
+        }
+        /* The index and the locals array disagree only if a
+           path deactivated a local without truncating; fall
+           through to the scan, which is the definition. */
+    } else if (compiler->local_index.capacity != 0) {
+        return 0;
+    }
     while (i > 0) {
         Local *local = &compiler->locals[--i];
         if (local->active && local->name != NULL &&
@@ -173,6 +212,25 @@ int freya_compiler_resolve_local(Compiler *compiler, const char *name,
         }
     }
     return 0;
+}
+
+void freya_compiler_locals_truncate(Compiler *compiler,
+                                    size_t mark) {
+    while (compiler->local_undo_count > mark) {
+        LocalUndo *undo =
+            &compiler->local_undo[--compiler->local_undo_count];
+        if (undo->name != NULL) {
+            if (undo->had_previous) {
+                freya_name_index_put(&compiler->local_index,
+                                     undo->name, undo->previous,
+                                     NULL, NULL);
+            } else {
+                freya_name_index_remove(&compiler->local_index,
+                                        undo->name);
+            }
+        }
+    }
+    compiler->local_count = mark;
 }
 
 /* Emits releases for active locals declared at or after mark,
@@ -204,7 +262,7 @@ void freya_compiler_scope_leave(Compiler *compiler, size_t mark, FreyaSpan span)
         freya_compiler_close_debug_local(compiler, &compiler->locals[i], end_ip);
         compiler->locals[i].active = 0;
     }
-    compiler->local_count = mark;
+    freya_compiler_locals_truncate(compiler, mark);
     compiler->scope_depth--;
     /* Slots are reused by later scopes: released locals hold void. */
     compiler->next_slot = mark == 0
@@ -212,56 +270,198 @@ void freya_compiler_scope_leave(Compiler *compiler, size_t mark, FreyaSpan span)
                               : compiler->locals[mark - 1].slot + 1;
 }
 
-int freya_compiler_find_function_index(Compiler *compiler, const char *name) {
+static int find_decl_index(FreyaNameIndex *index,
+                           const FreyaVec *decls,
+                           const char *name) {
     size_t i;
-    if (name == NULL) return -1;
-    for (i = 0; i < compiler->program->functions.count; i++) {
-        const FreyaIrFunction *function = (const FreyaIrFunction *)freya_vec_get(
-            &compiler->program->functions, i);
-        if (strcmp(function->name, name) == 0) {
-            return (int)i;
-        }
-    }
-    return -1;
-}
-
-int freya_compiler_find_struct_index(Compiler *compiler, const char *name) {
-    size_t i;
-    for (i = 0; i < compiler->program->structs.count; i++) {
-        const FreyaIrStructDecl *decl = (const FreyaIrStructDecl *)freya_vec_get(
-            &compiler->program->structs, i);
-        if (strcmp(decl->name, name) == 0) {
-            return (int)i;
-        }
-    }
-    return -1;
-}
-
-int freya_compiler_find_enum_index(Compiler *compiler, const char *name) {
-    size_t i;
+    size_t at;
     if (name == NULL) {
         return -1;
     }
-    for (i = 0; i < compiler->program->enums.count; i++) {
-        const FreyaIrEnumDecl *decl = (const FreyaIrEnumDecl *)freya_vec_get(
-            &compiler->program->enums, i);
-        if (strcmp(decl->name, name) == 0) {
+    if (index->capacity != 0) {
+        return freya_name_index_get(index, name, &at) ? (int)at
+                                                      : -1;
+    }
+    for (i = 0; i < decls->count; i++) {
+        const char *decl_name =
+            *(const char *const *)freya_vec_get(decls, i);
+        if (decl_name != NULL && strcmp(decl_name, name) == 0) {
             return (int)i;
         }
     }
     return -1;
 }
 
-size_t freya_compiler_field_index(const FreyaIrStructDecl *decl, const char *name) {
+int freya_compiler_find_function_index(Compiler *compiler, const char *name) {
+    return find_decl_index(&compiler->function_index,
+                           &compiler->program->functions, name);
+}
+
+int freya_compiler_find_struct_index(Compiler *compiler, const char *name) {
+    return find_decl_index(&compiler->struct_index,
+                           &compiler->program->structs, name);
+}
+
+int freya_compiler_find_enum_index(Compiler *compiler, const char *name) {
+    return find_decl_index(&compiler->enum_index,
+                           &compiler->program->enums, name);
+}
+
+/* Field caches are keyed by declaration pointer, not by
+   name: two instantiations of one generic struct share a
+   name, and a name key made alternating field lookups on
+   them rebuild the index every time. Open addressing over
+   the cache array; slots hold a cache position plus one. */
+static size_t field_cache_slot(Compiler *compiler,
+                               const FreyaIrStructDecl *decl) {
+    size_t mask = compiler->field_cache_slot_capacity - 1;
+    size_t at = (size_t)(((uintptr_t)decl >> 4) *
+                         UINT64_C(0x9E3779B97F4A7C15)) &
+                mask;
+    while (compiler->field_cache_slots[at] != 0 &&
+           compiler->field_caches
+                   [compiler->field_cache_slots[at] - 1]
+                       .decl != decl) {
+        at = (at + 1) & mask;
+    }
+    return at;
+}
+
+static void field_cache_grow(Compiler *compiler) {
+    size_t capacity = compiler->field_cache_slot_capacity == 0
+                          ? 16
+                          : compiler->field_cache_slot_capacity * 2;
+    size_t *slots = (size_t *)freya_xmalloc(capacity *
+                                            sizeof *slots);
     size_t i;
-    for (i = 0; i < decl->fields.count; i++) {
-        const FreyaIrStructField *field =
-            (const FreyaIrStructField *)freya_vec_get(&decl->fields, i);
-        if (strcmp(field->name, name) == 0) {
-            return i;
+    memset(slots, 0, capacity * sizeof *slots);
+    free(compiler->field_cache_slots);
+    compiler->field_cache_slots = slots;
+    compiler->field_cache_slot_capacity = capacity;
+    for (i = 0; i < compiler->field_cache_count; i++) {
+        size_t at = field_cache_slot(
+            compiler, compiler->field_caches[i].decl);
+        compiler->field_cache_slots[at] = i + 1;
+    }
+}
+
+size_t freya_compiler_field_index(Compiler *compiler,
+                                  const FreyaIrStructDecl *decl,
+                                  const char *name) {
+    size_t i;
+    size_t at;
+    FieldIndexCache *cache;
+    if (decl->fields.count <= 32 ||
+        compiler->field_cache_slots == NULL) {
+        for (i = 0; i < decl->fields.count; i++) {
+            const FreyaIrStructField *field =
+                (const FreyaIrStructField *)freya_vec_get(
+                    &decl->fields, i);
+            if (strcmp(field->name, name) == 0) {
+                return i;
+            }
+        }
+        return decl->fields.count;
+    }
+    at = field_cache_slot(compiler, decl);
+    if (compiler->field_cache_slots[at] != 0) {
+        cache = &compiler->field_caches
+                     [compiler->field_cache_slots[at] - 1];
+    } else {
+        if ((compiler->field_cache_count + 1) * 10 >
+            compiler->field_cache_slot_capacity * 7) {
+            field_cache_grow(compiler);
+            at = field_cache_slot(compiler, decl);
+        }
+        if (compiler->field_cache_count ==
+            compiler->field_cache_capacity) {
+            compiler->field_cache_capacity =
+                compiler->field_cache_capacity == 0
+                    ? 8
+                    : compiler->field_cache_capacity * 2;
+            compiler->field_caches =
+                (FieldIndexCache *)freya_xrealloc(
+                    compiler->field_caches,
+                    compiler->field_cache_capacity *
+                        sizeof *compiler->field_caches);
+        }
+        cache = &compiler->field_caches
+                     [compiler->field_cache_count];
+        cache->decl = decl;
+        freya_name_index_init(&cache->index, decl->fields.count);
+        for (i = 0; i < decl->fields.count; i++) {
+            const FreyaIrStructField *field =
+                (const FreyaIrStructField *)freya_vec_get(
+                    &decl->fields, i);
+            if (field->name != NULL) {
+                freya_name_index_put_first(&cache->index,
+                                           field->name, i, NULL);
+            }
+        }
+        compiler->field_cache_slots[at] =
+            compiler->field_cache_count + 1;
+        compiler->field_cache_count++;
+    }
+    return freya_name_index_get(&cache->index, name, &at)
+               ? at
+               : decl->fields.count;
+}
+
+/* Builds the declaration and local indexes over the IR
+   program. The program does not change while functions
+   compile, so first-declaration-wins indexes resolve exactly
+   as the linear scans did. */
+static void build_compiler_indexes(Compiler *compiler) {
+    size_t i;
+    freya_name_index_init(&compiler->function_index,
+                          compiler->program->functions.count);
+    freya_name_index_init(&compiler->struct_index,
+                          compiler->program->structs.count);
+    freya_name_index_init(&compiler->enum_index,
+                          compiler->program->enums.count);
+    freya_name_index_init(&compiler->local_index, 64);
+    field_cache_grow(compiler);
+    for (i = 0; i < compiler->program->functions.count; i++) {
+        const FreyaIrFunction *function =
+            (const FreyaIrFunction *)freya_vec_get(
+                &compiler->program->functions, i);
+        if (function->name != NULL) {
+            freya_name_index_put_first(&compiler->function_index,
+                                       function->name, i, NULL);
         }
     }
-    return decl->fields.count;
+    for (i = 0; i < compiler->program->structs.count; i++) {
+        const FreyaIrStructDecl *decl =
+            (const FreyaIrStructDecl *)freya_vec_get(
+                &compiler->program->structs, i);
+        if (decl->name != NULL) {
+            freya_name_index_put_first(&compiler->struct_index,
+                                       decl->name, i, NULL);
+        }
+    }
+    for (i = 0; i < compiler->program->enums.count; i++) {
+        const FreyaIrEnumDecl *decl =
+            (const FreyaIrEnumDecl *)freya_vec_get(
+                &compiler->program->enums, i);
+        if (decl->name != NULL) {
+            freya_name_index_put_first(&compiler->enum_index,
+                                       decl->name, i, NULL);
+        }
+    }
+}
+
+static void free_compiler_indexes(Compiler *compiler) {
+    size_t i;
+    freya_name_index_free(&compiler->function_index);
+    freya_name_index_free(&compiler->struct_index);
+    freya_name_index_free(&compiler->enum_index);
+    freya_name_index_free(&compiler->local_index);
+    free(compiler->field_cache_slots);
+    for (i = 0; i < compiler->field_cache_count; i++) {
+        freya_name_index_free(&compiler->field_caches[i].index);
+    }
+    free(compiler->field_caches);
+    free(compiler->local_undo);
 }
 
 
@@ -418,7 +618,7 @@ static void compile_function(Compiler *compiler,
                                                  : param->type->kind;
     }
     compiler->chunk = &out->chunk;
-    compiler->local_count = 0;
+    freya_compiler_locals_truncate(compiler, 0);
     compiler->next_slot = 0;
     compiler->max_locals = 0;
     compiler->debug_locals = NULL;
@@ -552,6 +752,7 @@ FreyaCompiledProgram *freya_compile_with_options(
     compiler.program = program;
     compiler.diags = diags;
     compiler.compiled = compiled;
+    build_compiler_indexes(&compiler);
     for (i = 0; i < compiled->function_count; i++) {
         const FreyaIrFunction *function =
             (const FreyaIrFunction *)freya_vec_get(&program->functions, i);
@@ -573,13 +774,48 @@ FreyaCompiledProgram *freya_compile_with_options(
         NULL, (compiled->test_count == 0 ? 1 : compiled->test_count) *
                   sizeof *compiled->tests);
     {
+        /* The setup and teardown of each file, indexed once:
+           scanning every function for every test is quadratic
+           in a program with many tests. Overwriting keeps the
+           last block of each kind, as the scan resolved.
+           Functions without a file share one slot per kind,
+           kept apart from any named file. */
+        FreyaNameIndex setup_by_file;
+        FreyaNameIndex teardown_by_file;
         size_t test_index = 0;
+        int setup_without_file = -1;
+        int teardown_without_file = -1;
+        freya_name_index_init(&setup_by_file, 16);
+        freya_name_index_init(&teardown_by_file, 16);
+        for (i = 0; i < program->functions.count; i++) {
+            const FreyaIrFunction *function =
+                (const FreyaIrFunction *)freya_vec_get(
+                    &program->functions, i);
+            if (function->is_setup) {
+                if (function->file == NULL) {
+                    setup_without_file = (int)i;
+                } else {
+                    freya_name_index_put(&setup_by_file,
+                                         function->file, i, NULL,
+                                         NULL);
+                }
+            }
+            if (function->is_teardown) {
+                if (function->file == NULL) {
+                    teardown_without_file = (int)i;
+                } else {
+                    freya_name_index_put(&teardown_by_file,
+                                         function->file, i, NULL,
+                                         NULL);
+                }
+            }
+        }
         for (i = 0; i < program->functions.count; i++) {
             const FreyaIrFunction *function =
                 (const FreyaIrFunction *)freya_vec_get(
                     &program->functions, i);
             FreyaCompiledTest *test;
-            size_t j;
+            size_t at;
             if (!function->is_test) {
                 continue;
             }
@@ -587,29 +823,26 @@ FreyaCompiledProgram *freya_compile_with_options(
             test->name = function->test_name;
             test->file = function->file;
             test->function_index = i;
-            test->setup_index = -1;
-            test->teardown_index = -1;
+            test->setup_index =
+                function->file == NULL
+                    ? setup_without_file
+                    : freya_name_index_get(&setup_by_file,
+                                           function->file, &at)
+                          ? (int)at
+                          : -1;
+            test->teardown_index =
+                function->file == NULL
+                    ? teardown_without_file
+                    : freya_name_index_get(&teardown_by_file,
+                                           function->file, &at)
+                          ? (int)at
+                          : -1;
             test->skip = function->test_skip;
-            for (j = 0; j < program->functions.count; j++) {
-                const FreyaIrFunction *other =
-                    (const FreyaIrFunction *)freya_vec_get(
-                        &program->functions, j);
-                int same_file =
-                    (function->file == NULL && other->file == NULL) ||
-                    (function->file != NULL && other->file != NULL &&
-                     strcmp(function->file, other->file) == 0);
-                if (!same_file) {
-                    continue;
-                }
-                if (other->is_setup) {
-                    test->setup_index = (int)j;
-                }
-                if (other->is_teardown) {
-                    test->teardown_index = (int)j;
-                }
-            }
         }
+        freya_name_index_free(&setup_by_file);
+        freya_name_index_free(&teardown_by_file);
     }
+    free_compiler_indexes(&compiler);
     free(compiler.locals);
     free(compiler.loops);
     if (compiler.failed) {

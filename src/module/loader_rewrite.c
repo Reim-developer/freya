@@ -14,17 +14,40 @@ const char *freya_loader_qualified_name(Loader *loader, const Module *module,
 }
 
 static int rewrite_is_local(Rewrite *rewrite, const char *name) {
-    size_t i;
-    for (i = 0; i < rewrite->locals.count; i++) {
-        if (strcmp(*(const char **)freya_vec_get(&rewrite->locals, i),
-                   name) == 0) return 1;
-    }
-    return 0;
+    size_t count = 0;
+    return name != NULL &&
+           freya_name_index_get(&rewrite->local_counts, name,
+                                &count) &&
+           count > 0;
 }
+
 static void rewrite_push_local(Rewrite *rewrite, const char *name) {
     if (name != NULL) {
+        size_t count = 0;
         FREYA_VEC_PUSH(rewrite->loader->arena, &rewrite->locals,
                        const char *, name);
+        (void)freya_name_index_get(&rewrite->local_counts, name,
+                                   &count);
+        freya_name_index_put(&rewrite->local_counts, name,
+                             count + 1, NULL, NULL);
+    }
+}
+
+/* Scope exit for the locals stack: pop back to mark,
+   decrementing each popped name's live count so a shadowed
+   outer binding of the same name stays local. */
+static void rewrite_locals_truncate(Rewrite *rewrite, size_t mark) {
+    while (rewrite->locals.count > mark) {
+        const char *name = *(const char **)freya_vec_get(
+            &rewrite->locals, rewrite->locals.count - 1);
+        size_t count = 0;
+        rewrite->locals.count--;
+        if (freya_name_index_get(&rewrite->local_counts, name,
+                                 &count) &&
+            count > 0) {
+            freya_name_index_put(&rewrite->local_counts, name,
+                                 count - 1, NULL, NULL);
+        }
     }
 }
 
@@ -90,13 +113,27 @@ static const OwnDeclTable *own_decl_table(DeclKind kind) {
     return &TABLES[kind];
 }
 
-static const void *find_own_decl(const Module *module, DeclKind kind,
-                                 const char *name) {
+/* Brings one declaration-kind index up to date with its
+   list: extended over appended declarations, rebuilt when
+   the list moved or shrank. Synthetic builtins never enter
+   the index, matching the scan. */
+static void decl_index_refresh(Module *module, DeclKind kind) {
     const OwnDeclTable *table = own_decl_table(kind);
     const FreyaVec *vec = (const FreyaVec *)(
         (const char *)&module->program + table->vec_offset);
+    FreyaNameIndex *index = &module->decl_indexes[kind];
+    size_t start;
     size_t i;
-    for (i = 0; i < vec->count; i++) {
+    if (index->capacity == 0 ||
+        module->decl_indexed_items[kind] != vec->items ||
+        vec->count < module->decl_indexed_counts[kind]) {
+        freya_name_index_init_arena(index, vec->count,
+                                    module->index_arena);
+        start = 0;
+    } else {
+        start = module->decl_indexed_counts[kind];
+    }
+    for (i = start; i < vec->count; i++) {
         const void *decl = freya_vec_get(vec, i);
         const char *decl_name = *(const char *const *)decl;
         if (table->builtin_offset >= 0 &&
@@ -104,11 +141,48 @@ static const void *find_own_decl(const Module *module, DeclKind kind,
                            table->builtin_offset)) {
             continue;
         }
-        if (decl_name != NULL && strcmp(decl_name, name) == 0) {
-            return decl;
+        if (decl_name != NULL) {
+            freya_name_index_put_first(index, decl_name, i + 1,
+                                       NULL);
         }
     }
-    return NULL;
+    module->decl_indexed_counts[kind] = vec->count;
+    module->decl_indexed_items[kind] = vec->items;
+}
+
+/* The final merge renames declarations to their qualified
+   names in place; indexes keyed by the written names must
+   not answer lookups after that. Dropping them makes the
+   next lookup rebuild from the renamed lists, which is
+   what a scan at that point would see. */
+void freya_loader_invalidate_decl_indexes(Module *module) {
+    DeclKind kind;
+    for (kind = DECL_FUNCTION; kind < DECL_KIND_COUNT;
+         kind = (DeclKind)(kind + 1)) {
+        freya_name_index_free(&module->decl_indexes[kind]);
+        module->decl_indexed_counts[kind] = 0;
+        module->decl_indexed_items[kind] = NULL;
+    }
+}
+
+static const void *find_own_decl(const Module *module, DeclKind kind,
+                                 const char *name) {
+    const OwnDeclTable *table = own_decl_table(kind);
+    const FreyaVec *vec = (const FreyaVec *)(
+        (const char *)&module->program + table->vec_offset);
+    size_t at;
+    if (name == NULL) {
+        return NULL;
+    }
+    /* The cache is mutable state behind a const interface;
+       modules live in the loader's arena and are never
+       truly const. */
+    decl_index_refresh((Module *)module, kind);
+    if (!freya_name_index_get(&module->decl_indexes[kind], name,
+                              &at)) {
+        return NULL;
+    }
+    return freya_vec_get(vec, at - 1);
 }
 
 int freya_loader_has_any_own_decl(const Module *module,
@@ -168,16 +242,39 @@ const FreyaMacroDecl *freya_loader_find_own_macro(
 
 const Module *freya_loader_find_import_in(Loader *loader, const Module *module,
                                     const char *alias) {
+    Module *mutable_module = (Module *)module;
+    FreyaNameIndex *index = &mutable_module->import_index;
+    size_t start;
     size_t i;
-    for (i = 0; i < module->resolved.count; i++) {
+    size_t at;
+    if (alias == NULL) {
+        return NULL;
+    }
+    if (index->capacity == 0 ||
+        mutable_module->import_indexed_items !=
+            module->resolved.items ||
+        module->resolved.count <
+            mutable_module->import_indexed_count) {
+        freya_name_index_init_arena(index, module->resolved.count,
+                                    module->index_arena);
+        start = 0;
+    } else {
+        start = mutable_module->import_indexed_count;
+    }
+    for (i = start; i < module->resolved.count; i++) {
         const ResolvedImport *resolved =
             (const ResolvedImport *)freya_vec_get(&module->resolved, i);
-        if (strcmp(resolved->alias, alias) == 0) {
-            return (const Module *)freya_vec_get(&loader->modules,
-                                                 resolved->target);
+        if (resolved->alias != NULL) {
+            freya_name_index_put_first(index, resolved->alias,
+                                       resolved->target + 1, NULL);
         }
     }
-    return NULL;
+    mutable_module->import_indexed_count = module->resolved.count;
+    mutable_module->import_indexed_items = module->resolved.items;
+    if (!freya_name_index_get(index, alias, &at)) {
+        return NULL;
+    }
+    return (const Module *)freya_vec_get(&loader->modules, at - 1);
 }
 
 /* Declaration resolution through use/public use chains. Internal
@@ -222,21 +319,97 @@ ResolvedDecl freya_loader_resolve_decl(Loader *loader, const Module *module,
             return result;
         }
     }
-    for (i = 0; i < module->program.uses.count; i++) {
-        const FreyaUse *use =
-            (const FreyaUse *)freya_vec_get(&module->program.uses, i);
-        const Module *target;
-        if (strcmp(use->as_name, name) != 0) {
-            continue;
+    /* Use bindings of this name, in declaration order: the
+       index chains them newest-first through use_previous,
+       so collect the chain and walk it oldest-first,
+       applying the same filters the scan did. The chain
+       length is the number of bindings of one name, which
+       validation already limits in any program that gets
+       past it; collecting into the arena keeps even a
+       hostile duplicate count linear. */
+    {
+        Module *mutable_module = (Module *)module;
+        const FreyaVec *uses = &module->program.uses;
+        size_t at = 0;
+        size_t chain_count = 0;
+        size_t *chain;
+        size_t c;
+        if (mutable_module->use_index.capacity == 0 ||
+            mutable_module->use_indexed_items != uses->items ||
+            uses->count < mutable_module->use_indexed_count) {
+            freya_name_index_init_arena(
+                &mutable_module->use_index, uses->count,
+                module->index_arena);
+            mutable_module->use_previous =
+                (size_t *)freya_arena_alloc(
+                    module->index_arena,
+                    sizeof(size_t) *
+                        (uses->count == 0 ? 1 : uses->count));
+            mutable_module->use_indexed_count = 0;
         }
-        if (external && !use->is_pub) {
-            continue;
+        if (uses->count > mutable_module->use_indexed_count &&
+            mutable_module->use_indexed_count > 0) {
+            /* Appending past the chain array: rebuild whole,
+               the array is sized to the list it indexes. */
+            freya_name_index_init_arena(
+                &mutable_module->use_index, uses->count,
+                module->index_arena);
+            mutable_module->use_previous =
+                (size_t *)freya_arena_alloc(
+                    module->index_arena,
+                    sizeof(size_t) * uses->count);
+            mutable_module->use_indexed_count = 0;
         }
-        target = freya_loader_find_import_in(loader, module, use->module_alias);
-        if (target == NULL) {
-            continue;
+        for (i = mutable_module->use_indexed_count;
+             i < uses->count; i++) {
+            const FreyaUse *use =
+                (const FreyaUse *)freya_vec_get(uses, i);
+            size_t head = 0;
+            mutable_module->use_previous[i] = 0;
+            if (use->as_name != NULL) {
+                (void)freya_name_index_get(
+                    &mutable_module->use_index, use->as_name,
+                    &head);
+                mutable_module->use_previous[i] = head;
+                freya_name_index_put(&mutable_module->use_index,
+                                     use->as_name, i + 1, NULL,
+                                     NULL);
+            }
         }
-        return freya_loader_resolve_decl(loader, target, use->name, 1, depth + 1);
+        mutable_module->use_indexed_count = uses->count;
+        mutable_module->use_indexed_items = uses->items;
+        (void)freya_name_index_get(&mutable_module->use_index,
+                                   name, &at);
+        while (at != 0) {
+            chain_count++;
+            at = mutable_module->use_previous[at - 1];
+        }
+        chain = (size_t *)freya_arena_alloc(
+            module->index_arena,
+            sizeof(size_t) * (chain_count == 0 ? 1 : chain_count));
+        (void)freya_name_index_get(&mutable_module->use_index,
+                                   name, &at);
+        c = chain_count;
+        while (at != 0) {
+            chain[--c] = at - 1;
+            at = mutable_module->use_previous[at - 1];
+        }
+        for (c = 0; c < chain_count; c++) {
+            const FreyaUse *use =
+                (const FreyaUse *)freya_vec_get(uses, chain[c]);
+            const Module *target;
+            if (external && !use->is_pub) {
+                continue;
+            }
+            target = freya_loader_find_import_in(
+                loader, module, use->module_alias);
+            if (target == NULL) {
+                continue;
+            }
+            return freya_loader_resolve_decl(loader, target,
+                                             use->name, 1,
+                                             depth + 1);
+        }
     }
     return result;
 }
@@ -255,30 +428,30 @@ ResolvedDecl freya_loader_resolve_decl(Loader *loader, const Module *module,
    are rejected during loading, so the recursion
    terminates; the depth guard is defensive. */
 
-static int glob_name_pushed(const FreyaVec *uses, size_t from,
-                            const char *name) {
-    size_t i;
-    for (i = from; i < uses->count; i++) {
-        const FreyaUse *use =
-            (const FreyaUse *)freya_vec_get(uses, i);
-        if (strcmp(use->as_name, name) == 0) {
-            return 1;
-        }
-    }
-    return 0;
+/* Names one glob expansion has already bound. Dedup was a
+   scan of the bindings pushed so far, quadratic in the
+   target module's export count. */
+typedef struct {
+    FreyaNameIndex names;
+} GlobPushed;
+
+static int glob_name_pushed(GlobPushed *pushed, const char *name) {
+    return freya_name_index_get(&pushed->names, name, NULL);
 }
 
 static void expand_module_glob_uses(Loader *loader, Module *module,
                                     int depth);
 
 static void push_glob_binding(Loader *loader, FreyaVec *uses,
-                              const FreyaUse *glob, size_t from,
+                              const FreyaUse *glob,
+                              GlobPushed *pushed,
                               const char *name) {
     FreyaUse binding;
     if (name == NULL || name[0] == '\0' || name[0] == '$' ||
-        glob_name_pushed(uses, from, name)) {
+        glob_name_pushed(pushed, name)) {
         return;
     }
+    freya_name_index_put_first(&pushed->names, name, 1, NULL);
     memset(&binding, 0, sizeof binding);
     binding.module_alias = glob->module_alias;
     binding.name = name;
@@ -309,7 +482,7 @@ static void expand_module_glob_uses(Loader *loader, Module *module,
         const FreyaUse *use =
             (const FreyaUse *)freya_vec_get(&module->program.uses, i);
         const Module *target;
-        size_t from;
+        GlobPushed pushed;
         DeclKind kind;
         size_t j;
         if (!use->is_glob) {
@@ -330,7 +503,8 @@ static void expand_module_glob_uses(Loader *loader, Module *module,
         }
         expand_module_glob_uses(
             loader, (Module *)target, depth + 1);
-        from = expanded.count;
+        freya_name_index_init_arena(&pushed.names, 64,
+                                    loader->arena);
         for (kind = DECL_FUNCTION; kind <= DECL_ANNOTATION;
              kind = (DeclKind)(kind + 1)) {
             const OwnDeclTable *table = own_decl_table(kind);
@@ -347,7 +521,7 @@ static void expand_module_glob_uses(Loader *loader, Module *module,
                                     table->is_pub_offset)) {
                     continue;
                 }
-                push_glob_binding(loader, &expanded, use, from,
+                push_glob_binding(loader, &expanded, use, &pushed,
                                   *(const char *const *)decl);
             }
         }
@@ -355,7 +529,7 @@ static void expand_module_glob_uses(Loader *loader, Module *module,
             const FreyaUse *reexport = (const FreyaUse *)freya_vec_get(
                 &target->program.uses, j);
             if (reexport->is_pub) {
-                push_glob_binding(loader, &expanded, use, from,
+                push_glob_binding(loader, &expanded, use, &pushed,
                                   reexport->as_name);
             }
         }
@@ -371,24 +545,53 @@ void freya_loader_expand_glob_uses(Loader *loader) {
     }
 }
 
-static int is_param_name_in(const FreyaVec *params, const char *name) {
+static int is_param_name_in(Rewrite *rewrite,
+                            const FreyaVec *params,
+                            FreyaNameIndex *index,
+                            const FreyaVec **indexed,
+                            size_t *indexed_count,
+                            const char *name) {
     size_t i;
     if (params == NULL || name == NULL) {
         return 0;
     }
-    for (i = 0; i < params->count; i++) {
-        const FreyaTypeParam *param =
-            (const FreyaTypeParam *)freya_vec_get(params, i);
-        if (strcmp(param->name, name) == 0) {
-            return 1;
+    if (params->count <= 32) {
+        for (i = 0; i < params->count; i++) {
+            const FreyaTypeParam *param =
+                (const FreyaTypeParam *)freya_vec_get(params, i);
+            if (strcmp(param->name, name) == 0) {
+                return 1;
+            }
         }
+        return 0;
     }
-    return 0;
+    if (*indexed != params || *indexed_count != params->count) {
+        freya_name_index_init_arena(index, params->count,
+                                    rewrite->loader->arena);
+        for (i = 0; i < params->count; i++) {
+            const FreyaTypeParam *param =
+                (const FreyaTypeParam *)freya_vec_get(params, i);
+            if (param->name != NULL) {
+                freya_name_index_put_first(index, param->name, 1,
+                                           NULL);
+            }
+        }
+        *indexed = params;
+        *indexed_count = params->count;
+    }
+    return freya_name_index_get(index, name, NULL);
 }
 
 static int is_param_name(Rewrite *rewrite, const char *name) {
-    return is_param_name_in(rewrite->type_params, name) ||
-           is_param_name_in(rewrite->extra_type_params, name);
+    return is_param_name_in(rewrite, rewrite->type_params,
+                            &rewrite->param_index,
+                            &rewrite->param_indexed,
+                            &rewrite->param_indexed_count, name) ||
+           is_param_name_in(rewrite, rewrite->extra_type_params,
+                            &rewrite->extra_param_index,
+                            &rewrite->extra_param_indexed,
+                            &rewrite->extra_param_indexed_count,
+                            name);
 }
 
 void freya_loader_rewrite_trait_ref(Rewrite *rewrite, const char **name,
@@ -637,7 +840,7 @@ static void rewrite_block(Rewrite *rewrite, FreyaVec *body) {
     for (i = 0; i < body->count; i++) {
         rewrite_stmt(rewrite, *(FreyaStmt **)freya_vec_get(body, i));
     }
-    rewrite->locals.count = mark;
+    rewrite_locals_truncate(rewrite, mark);
 }
 void freya_loader_rewrite_function_body(Rewrite *rewrite, FreyaFunction *function) {
     size_t mark = rewrite->locals.count;
@@ -650,7 +853,7 @@ void freya_loader_rewrite_function_body(Rewrite *rewrite, FreyaFunction *functio
         rewrite_push_local(rewrite, param->name);
     }
     rewrite_block(rewrite, &function->body);
-    rewrite->locals.count = mark;
+    rewrite_locals_truncate(rewrite, mark);
 }
 
 /* alias::member and std::build::member: a module function
@@ -756,7 +959,7 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
         rewrite_push_pattern_bindings(rewrite, arm->pattern);
         freya_loader_rewrite_expr(rewrite, arm->guard);
         freya_loader_rewrite_expr(rewrite, arm->value);
-        rewrite->locals.count = mark;
+        rewrite_locals_truncate(rewrite, mark);
     }
     if (expr->kind == FREYA_EXPR_METHOD_CALL && expr->left != NULL &&
         expr->left->kind == FREYA_EXPR_NAME &&
@@ -998,7 +1201,7 @@ static void rewrite_stmt(Rewrite *rewrite, FreyaStmt *stmt) {
         rewrite_push_pattern_bindings(rewrite, arm->pattern);
         freya_loader_rewrite_expr(rewrite, arm->guard);
         rewrite_block(rewrite, &arm->body);
-        rewrite->locals.count = mark;
+        rewrite_locals_truncate(rewrite, mark);
     }
     for (i = 0; i < stmt->select_arms.count; i++) {
         FreyaSelectArm *arm =
@@ -1008,7 +1211,7 @@ static void rewrite_stmt(Rewrite *rewrite, FreyaStmt *stmt) {
         freya_loader_rewrite_expr(rewrite, arm->value);
         rewrite_push_local(rewrite, arm->binding);
         rewrite_block(rewrite, &arm->body);
-        rewrite->locals.count = mark;
+        rewrite_locals_truncate(rewrite, mark);
     }
     for (i = 0; i < stmt->branches.count; i++) {
         FreyaBranch *branch = (FreyaBranch *)freya_vec_get(&stmt->branches, i);
@@ -1019,7 +1222,7 @@ static void rewrite_stmt(Rewrite *rewrite, FreyaStmt *stmt) {
         size_t mark = rewrite->locals.count;
         rewrite_push_local(rewrite, stmt->name);
         rewrite_block(rewrite, &stmt->body);
-        rewrite->locals.count = mark;
+        rewrite_locals_truncate(rewrite, mark);
     } else if (stmt->body.count > 0) {
         rewrite_block(rewrite, &stmt->body);
     }

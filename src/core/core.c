@@ -706,7 +706,16 @@ static void diag_add_v(FreyaArena *arena, FreyaDiagList *list,
     vsnprintf(buffer, (size_t)needed + 1, format, args);
     memset(&diag, 0, sizeof diag);
     diag.span = span;
-    diag.file = list->current_file;
+    /* Copy the file name into the diagnostic arena like
+       the message: current_file is borrowed and can name
+       a string in a shorter-lived arena than the list
+       (build preparation replays entry diagnostics into
+       the caller's list, then frees the entry arena
+       before the caller prints). */
+    diag.file = list->current_file != NULL
+                    ? freya_arena_strdup(arena,
+                                         list->current_file)
+                    : NULL;
     diag.message = buffer;
     diag.code = info->code;
     diag.code_name = info->name;
@@ -827,31 +836,126 @@ static size_t diag_visual_width(const char *line, size_t start,
     return width;
 }
 
+/* Diagnostic output accumulates in a buffer flushed in
+   large writes. stderr is unbuffered, so printing a
+   hostile program's tens of thousands of diagnostics with
+   a stdio call per byte and per caret turned each byte
+   into a write syscall; the bytes produced are unchanged. */
+typedef struct {
+    FILE *out;
+    char *buffer;
+    size_t length;
+    size_t capacity;
+} DiagOut;
+
+static void diag_out_flush(DiagOut *diag_out) {
+    if (diag_out->length > 0) {
+        (void)fwrite(diag_out->buffer, 1, diag_out->length,
+                     diag_out->out);
+        diag_out->length = 0;
+    }
+}
+
+static void diag_out_append(DiagOut *diag_out, const char *text,
+                            size_t length) {
+    if (diag_out->length + length > diag_out->capacity) {
+        size_t capacity = diag_out->capacity == 0
+                              ? 8192
+                              : diag_out->capacity;
+        while (capacity < diag_out->length + length) {
+            capacity *= 2;
+        }
+        diag_out->buffer = (char *)freya_xrealloc(
+            diag_out->buffer, capacity);
+        diag_out->capacity = capacity;
+    }
+    memcpy(diag_out->buffer + diag_out->length, text, length);
+    diag_out->length += length;
+    if (diag_out->length >= 65536) {
+        diag_out_flush(diag_out);
+    }
+}
+
+static void diag_out_text(DiagOut *diag_out, const char *text) {
+    diag_out_append(diag_out, text, strlen(text));
+}
+
+static void diag_out_repeat(DiagOut *diag_out, char c,
+                            size_t count) {
+    char chunk[64];
+    memset(chunk, c, sizeof chunk);
+    while (count > 0) {
+        size_t part = count < sizeof chunk ? count : sizeof chunk;
+        diag_out_append(diag_out, chunk, part);
+        count -= part;
+    }
+}
+
+static void diag_out_format(DiagOut *diag_out, const char *format,
+                            ...) {
+    va_list args;
+    va_list measure;
+    int needed;
+    va_start(args, format);
+    va_copy(measure, args);
+    needed = vsnprintf(NULL, 0, format, measure);
+    va_end(measure);
+    if (needed >= 0) {
+        size_t length = (size_t)needed;
+        if (diag_out->length + length + 1 > diag_out->capacity) {
+            size_t capacity = diag_out->capacity == 0
+                                  ? 8192
+                                  : diag_out->capacity;
+            while (capacity < diag_out->length + length + 1) {
+                capacity *= 2;
+            }
+            diag_out->buffer = (char *)freya_xrealloc(
+                diag_out->buffer, capacity);
+            diag_out->capacity = capacity;
+        }
+        (void)vsnprintf(diag_out->buffer + diag_out->length,
+                        length + 1, format, args);
+        diag_out->length += length;
+        if (diag_out->length >= 65536) {
+            diag_out_flush(diag_out);
+        }
+    }
+    va_end(args);
+}
+
 /* Prints one source line with tabs expanded the same way
    diag_visual_width measures them, so carets align. Control
    bytes other than tab render as '?' rather than reaching
-   the terminal raw. */
-static void diag_print_line(FILE *out, const char *line, size_t start,
-                            size_t end) {
+   the terminal raw. Ordinary bytes append as one run. */
+static void diag_print_line(DiagOut *out, const char *line,
+                            size_t start, size_t end) {
     size_t width = 0;
-    size_t i;
-    for (i = start; i < end; i++) {
+    size_t i = start;
+    while (i < end) {
         unsigned char c = (unsigned char)line[i];
         if (c == '\t') {
             size_t spaces = 4 - (width % 4);
-            size_t j;
-            for (j = 0; j < spaces; j++) {
-                fputc(' ', out);
-            }
+            diag_out_repeat(out, ' ', spaces);
             width += spaces;
+            i++;
         } else if (c < 0x20 || c == 0x7F) {
-            fputc('?', out);
+            diag_out_append(out, "?", 1);
             width++;
+            i++;
         } else {
-            fputc(c, out);
-            if ((c & 0xC0) != 0x80) {
-                width++;
+            size_t run = i;
+            while (run < end) {
+                unsigned char rc = (unsigned char)line[run];
+                if (rc == '\t' || rc < 0x20 || rc == 0x7F) {
+                    break;
+                }
+                if ((rc & 0xC0) != 0x80) {
+                    width++;
+                }
+                run++;
             }
+            diag_out_append(out, line + i, run - i);
+            i = run;
         }
     }
 }
@@ -865,16 +969,51 @@ void freya_diag_print_from(const FreyaDiagList *list,
                            const char *file_name, FILE *out,
                            size_t from) {
     size_t i;
+    /* Diagnostics usually arrive in source order, so the
+       line lookup resumes from the previous diagnostic's
+       line instead of rescanning the source from the start
+       for every diagnostic -- quadratic on a file with a
+       diagnostic per line, and on one long line carrying
+       thousands of diagnostics. A diagnostic behind the
+       cursor or in another source rescans from the start,
+       exactly as before. */
+    const char *cursor_file = NULL;
+    const FreyaDiagSource *cursor_source = NULL;
+    size_t cursor_line = 1;
+    size_t cursor_line_start = 0;
+    size_t cursor_line_end = 0;
+    int cursor_valid = 0;
+    int cursor_line_end_known = 0;
+    DiagOut diag_out;
+    diag_out.out = out;
+    diag_out.buffer = NULL;
+    diag_out.length = 0;
+    diag_out.capacity = 0;
     for (i = from; i < list->items.count; i++) {
         const FreyaDiag *diag =
             (const FreyaDiag *)freya_vec_get(&list->items, i);
         const char *file =
             diag->file != NULL ? diag->file : file_name;
-        const FreyaDiagSource *source =
-            diag_source_for(list, diag->file);
+        const FreyaDiagSource *source;
+        if (cursor_valid &&
+            ((cursor_file == NULL && diag->file == NULL) ||
+             (cursor_file != NULL && diag->file != NULL &&
+              strcmp(cursor_file, diag->file) == 0))) {
+            source = cursor_source;
+        } else {
+            source = diag_source_for(list, diag->file);
+            cursor_file = diag->file;
+            cursor_source = source;
+            cursor_valid = 1;
+            cursor_line = 1;
+            cursor_line_start = 0;
+            cursor_line_end = 0;
+            cursor_line_end_known = 0;
+        }
         size_t gutter = 1;
         size_t line_no = diag->span.line;
-        fprintf(out, "%s:%zu:%zu: %s[%s]: %s\n", file,
+        diag_out_format(&diag_out, "%s:%zu:%zu: %s[%s]: %s\n",
+                        file,
                 diag->span.line, diag->span.column,
                 diag->is_warning ? "warning" : "error",
                 diag->code_name == NULL ? "E0000" : diag->code_name,
@@ -892,14 +1031,25 @@ void freya_diag_print_from(const FreyaDiagList *list,
             size_t at = 0;
             size_t current = 1;
             size_t line_start = 0;
-            size_t line_end;
+            size_t line_end = 0;
+            int line_end_known = 0;
+            if (source == cursor_source &&
+                diag->span.line >= cursor_line) {
+                current = cursor_line;
+                line_start = cursor_line_start;
+                at = line_start;
+                if (diag->span.line == cursor_line &&
+                    cursor_line_end_known) {
+                    line_end = cursor_line_end;
+                    line_end_known = 1;
+                }
+            }
             size_t span_start;
             size_t span_end;
             size_t window_start;
             size_t window_end;
             size_t caret_col;
             size_t caret_count;
-            size_t j;
             while (current < diag->span.line && at < source->length) {
                 char c = source->text[at];
                 if (c == '\r' || c == '\n') {
@@ -914,13 +1064,19 @@ void freya_diag_print_from(const FreyaDiagList *list,
                     at++;
                 }
             }
-            if (current == diag->span.line) {
+            if (!line_end_known) {
                 line_end = line_start;
                 while (line_end < source->length &&
                        source->text[line_end] != '\r' &&
                        source->text[line_end] != '\n') {
                     line_end++;
                 }
+                cursor_line = current;
+                cursor_line_start = line_start;
+                cursor_line_end = line_end;
+                cursor_line_end_known = 1;
+            }
+            if (current == diag->span.line) {
                 if (diag->span.offset >= line_start &&
                     diag->span.offset <= line_end) {
                     span_start = diag->span.offset;
@@ -946,56 +1102,71 @@ void freya_diag_print_from(const FreyaDiagList *list,
                                        : line_start;
                     window_end = window_start + 160;
                     if (window_end > line_end) {
-                        window_start = line_start;
-                window_end = line_end;
+                        /* Shift the window to the line's last
+                           160 bytes; the span is inside it,
+                           since the unshifted window already
+                           ran past the line end. Dumping the
+                           whole line here defeated the window
+                           for spans near the end. */
+                        window_end = line_end;
+                        window_start = line_end - 160;
                     }
                 }
-                fprintf(out, "%*s |\n", (int)gutter, "");
-                fprintf(out, "%zu | ", diag->span.line);
+                diag_out_format(&diag_out, "%*s |\n",
+                                (int)gutter, "");
+                diag_out_format(&diag_out, "%zu | ",
+                                diag->span.line);
                 if (window_start > line_start) {
-                    fputs("...", out);
+                    diag_out_text(&diag_out, "...");
                 }
-                diag_print_line(out, source->text, window_start,
-                                window_end);
+                diag_print_line(&diag_out, source->text,
+                                window_start, window_end);
                 if (window_end < line_end) {
-                    fputs("...", out);
+                    diag_out_text(&diag_out, "...");
                 }
-                fputc('\n', out);
+                diag_out_append(&diag_out, "\n", 1);
                 caret_col =
                     (window_start > line_start ? 3 : 0) +
                     diag_visual_width(source->text, window_start,
                                       span_start);
+                /* Carets stop at the window edge: a span
+                   covering a hostile line would otherwise
+                   print one caret per byte of the line and
+                   rescan it for the width. On a line that
+                   fits the window this changes nothing. */
                 caret_count = diag_visual_width(
-                    source->text, span_start, span_end);
+                    source->text, span_start,
+                    span_end < window_end ? span_end
+                                          : window_end);
                 if (caret_count == 0) {
                     caret_count = 1;
                 }
-                fprintf(out, "%*s | ", (int)gutter, "");
-                for (j = 0; j < caret_col; j++) {
-                    fputc(' ', out);
-                }
-                for (j = 0; j < caret_count; j++) {
-                    fputc('^', out);
-                }
+                diag_out_format(&diag_out, "%*s | ",
+                                (int)gutter, "");
+                diag_out_repeat(&diag_out, ' ', caret_col);
+                diag_out_repeat(&diag_out, '^', caret_count);
                 if (diag->label != NULL) {
-                    fprintf(out, " %s", diag->label);
+                    diag_out_format(&diag_out, " %s",
+                                    diag->label);
                 }
-                fputc('\n', out);
+                diag_out_append(&diag_out, "\n", 1);
             }
         }
         if (diag->expected != NULL) {
-            fprintf(out, "%*s = expected: %s\n", (int)gutter, "",
-                    diag->expected);
+            diag_out_format(&diag_out, "%*s = expected: %s\n",
+                            (int)gutter, "", diag->expected);
         }
         if (diag->found != NULL) {
-            fprintf(out, "%*s = found: %s\n", (int)gutter, "",
-                    diag->found);
+            diag_out_format(&diag_out, "%*s = found: %s\n",
+                            (int)gutter, "", diag->found);
         }
         if (diag->help != NULL) {
-            fprintf(out, "%*s = help: %s\n", (int)gutter, "",
-                    diag->help);
+            diag_out_format(&diag_out, "%*s = help: %s\n",
+                            (int)gutter, "", diag->help);
         }
     }
+    diag_out_flush(&diag_out);
+    free(diag_out.buffer);
 }
 
 int freya_source_is_clean(const char *source, size_t length,

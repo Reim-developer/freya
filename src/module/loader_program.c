@@ -178,12 +178,15 @@ static int load_program_common(FreyaArena *arena,
        public use chain), and the bound name must not collide. */
     for (i = 0; i < loader.modules.count; i++) {
         Module *module = (Module *)freya_vec_get(&loader.modules, i);
+        FreyaNameIndex use_seen;
+        freya_name_index_init_arena(&use_seen,
+                                    module->program.uses.count,
+                                    arena);
         for (j = 0; j < module->program.uses.count; j++) {
             const FreyaUse *use = (const FreyaUse *)freya_vec_get(
                 &module->program.uses, j);
             const Module *target =
                 freya_loader_find_import_in(&loader, module, use->module_alias);
-            size_t k;
             diags->current_file = module->path;
             if (target == NULL) {
                 freya_diag_add(arena, diags, use->span,
@@ -240,10 +243,16 @@ static int load_program_common(FreyaArena *arena,
                                use->as_name);
                 loader.failed = 1;
             }
-            for (k = 0; k < j; k++) {
-                const FreyaUse *earlier = (const FreyaUse *)freya_vec_get(
-                    &module->program.uses, k);
-                if (strcmp(earlier->as_name, use->as_name) == 0) {
+            {
+                size_t earlier_count = 0;
+                (void)freya_name_index_get(&use_seen,
+                                           use->as_name,
+                                           &earlier_count);
+                freya_name_index_put(&use_seen, use->as_name,
+                                     earlier_count + 1, NULL,
+                                     NULL);
+                while (earlier_count > 0) {
+                    earlier_count--;
                     freya_diag_add(arena, diags, use->span,
                         FREYA_DIAG_MODULE_AMBIGUOUS,
                                    "use name '%s' is bound twice",
@@ -265,10 +274,13 @@ static int load_program_common(FreyaArena *arena,
        use binding. */
     for (i = 0; i < loader.modules.count; i++) {
         Module *module = (Module *)freya_vec_get(&loader.modules, i);
+        FreyaNameIndex macro_seen;
+        freya_name_index_init_arena(&macro_seen,
+                                    module->program.macros.count,
+                                    arena);
         for (j = 0; j < module->program.macros.count; j++) {
             FreyaMacroDecl *decl = (FreyaMacroDecl *)freya_vec_get(
                 &module->program.macros, j);
-            size_t k;
             if (freya_loader_has_any_own_decl(
                     module, decl->name, NAME_COLLISIONS,
                     sizeof NAME_COLLISIONS /
@@ -278,11 +290,15 @@ static int load_program_common(FreyaArena *arena,
                             "macro name collides with another "
                             "declaration in this module");
             }
-            for (k = 0; k < j; k++) {
-                const FreyaMacroDecl *earlier =
-                    (const FreyaMacroDecl *)freya_vec_get(
-                        &module->program.macros, k);
-                if (strcmp(earlier->name, decl->name) == 0) {
+            {
+                size_t earlier_count = 0;
+                (void)freya_name_index_get(&macro_seen, decl->name,
+                                           &earlier_count);
+                freya_name_index_put(&macro_seen, decl->name,
+                                     earlier_count + 1, NULL,
+                                     NULL);
+                while (earlier_count > 0) {
+                    earlier_count--;
                     freya_loader_diag(&loader, module->path, decl->span,
                         FREYA_DIAG_MODULE_NOT_FOUND,
                                 "macro is declared twice in this "
@@ -336,7 +352,17 @@ static int load_program_common(FreyaArena *arena,
         rewrite.module = module;
         rewrite.type_params = NULL;
         rewrite.extra_type_params = NULL;
+        rewrite.param_indexed = NULL;
+        rewrite.param_indexed_count = 0;
+        rewrite.extra_param_indexed = NULL;
+        rewrite.extra_param_indexed_count = 0;
         freya_vec_init(&rewrite.locals, sizeof(const char *));
+        freya_name_index_init_arena(&rewrite.local_counts, 64,
+                                    arena);
+        freya_name_index_init_arena(&rewrite.param_index, 16,
+                                    arena);
+        freya_name_index_init_arena(&rewrite.extra_param_index,
+                                    16, arena);
         for (j = 0; j < module->program.aliases.count; j++) {
             FreyaAliasDecl *decl = (FreyaAliasDecl *)freya_vec_get(
                 &module->program.aliases, j);
@@ -479,6 +505,10 @@ static int load_program_common(FreyaArena *arena,
                                FreyaTraitDecl, *decl);
             }
         }
+    }
+    for (i = 0; i < loader.modules.count; i++) {
+        freya_loader_invalidate_decl_indexes(
+            (Module *)freya_vec_get(&loader.modules, i));
     }
     for (i = 0; i < loader.modules.count; i++) {
         Module *module = (Module *)freya_vec_get(&loader.modules, i);

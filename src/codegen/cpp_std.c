@@ -87,6 +87,9 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
     case FREYA_STD_STRING_COUNT:
         args = cpp_gen_args(gen, &expr->args, 0, 2);
         return cpp_format(gen, "frt::string_count(%s)", args);
+    case FREYA_STD_FS_GLOB_MATCH:
+        args = cpp_gen_args(gen, &expr->args, 0, 2);
+        return cpp_format(gen, "frt::fs_glob_match(%s)", args);
     case FREYA_STD_JSON_PARSE:
         args = cpp_gen_args(gen, &expr->args, 0, 1);
         temp = cpp_temp(gen, "parsed_json");

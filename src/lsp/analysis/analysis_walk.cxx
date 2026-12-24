@@ -52,11 +52,17 @@ std::string inferType(Builder &builder, const FreyaExpr *expr,
 const Symbol *findLocal(Builder &builder, const std::string &name,
                         std::size_t scope, std::size_t before) {
     const Symbol *best = nullptr;
-    for (const Symbol &symbol : builder.out.file_.symbols) {
-        if (symbol.name == name && symbol.scopeOffset == scope &&
-            (symbol.kind == SymbolKind::Variable ||
-             symbol.kind == SymbolKind::Parameter) &&
-            (symbol.visibleFrom == 0 ? symbol.nameRange.offset : symbol.visibleFrom) <= before) {
+    builder.ensureSymbolIndexes();
+    auto found = builder.localsByScopeName.find(
+        std::to_string(scope) + '\x1f' + name);
+    if (found == builder.localsByScopeName.end()) {
+        return nullptr;
+    }
+    for (std::size_t index : found->second) {
+        const Symbol &symbol = builder.out.file_.symbols[index];
+        if ((symbol.visibleFrom == 0 ? symbol.nameRange.offset
+                                     : symbol.visibleFrom) <=
+            before) {
             if (best == nullptr ||
                 symbol.nameRange.offset > best->nameRange.offset) {
                 best = &symbol;
@@ -67,13 +73,12 @@ const Symbol *findLocal(Builder &builder, const std::string &name,
 }
 
 const Symbol *findTopLevel(Builder &builder, const std::string &name) {
-    for (const Symbol &symbol : builder.out.file_.symbols) {
-        if (symbol.name == name && symbol.scopeOffset == 0 &&
-            symbol.container.empty()) {
-            return &symbol;
-        }
+    builder.ensureSymbolIndexes();
+    auto found = builder.topLevelByName.find(name);
+    if (found == builder.topLevelByName.end()) {
+        return nullptr;
     }
-    return nullptr;
+    return &builder.out.file_.symbols[found->second];
 }
 
 std::string inferType(Builder &builder, const FreyaExpr *expr,
@@ -187,12 +192,12 @@ std::string inferType(Builder &builder, const FreyaExpr *expr,
     case FREYA_EXPR_FIELD: {
         std::string receiver = inferType(builder, expr->left, scope);
         std::string base = baseTypeNameOfRendered(receiver);
-        for (const Symbol &symbol : builder.out.file_.symbols) {
-            if (symbol.kind == SymbolKind::Field &&
-                symbol.container == base &&
-                symbol.name == textOf(expr->text)) {
-                return symbol.typeName;
-            }
+        builder.ensureSymbolIndexes();
+        auto found = builder.fieldByContainerName.find(
+            base + '\x1f' + textOf(expr->text));
+        if (found != builder.fieldByContainerName.end()) {
+            return builder.out.file_.symbols[found->second]
+                .typeName;
         }
         return "";
     }
@@ -585,13 +590,10 @@ void walkPattern(Builder &builder, const FreyaPattern *pattern,
            declared in this file. */
         if (pattern->kind == FREYA_PATTERN_BINDING ||
             findTopLevel(builder, textOf(pattern->name)) == nullptr) {
-            bool variant = false;
-            for (const Symbol &symbol : builder.out.file_.symbols) {
-                if (symbol.kind == SymbolKind::EnumVariant &&
-                    symbol.name == textOf(pattern->name)) {
-                    variant = true;
-                }
-            }
+            builder.ensureSymbolIndexes();
+            bool variant =
+                builder.variantByName.count(
+                    textOf(pattern->name)) != 0;
             if (!variant) {
                 addLocal(builder, textOf(pattern->name),
                          rangeOf(pattern->span,

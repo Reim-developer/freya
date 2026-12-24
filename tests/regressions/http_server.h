@@ -36,6 +36,10 @@ typedef struct {
     int port;
     int connections;
     const char *const *responses;
+    /* When positive, the response is sent in pieces of at
+       most this many bytes with a pause between pieces, so
+       framing split across recvs is exercised for real. */
+    int send_chunk;
     char captured[16384];
     size_t captured_length;
     /* Written by the server thread; the bounded join polls
@@ -218,7 +222,34 @@ static void *regression_server_main(void *argument)
         regression_capture(server, request, used);
         regression_capture(server, "\n=====\n", 7);
         response = server->responses[i];
-        regression_send_all(client, response, strlen(response));
+        if (server->send_chunk > 0) {
+            size_t length = strlen(response);
+            size_t at = 0;
+            while (at < length) {
+                size_t piece = length - at;
+                if (piece > (size_t)server->send_chunk) {
+                    piece = (size_t)server->send_chunk;
+                }
+                if (!regression_send_all(client, response + at,
+                                         piece)) {
+                    break;
+                }
+                at += piece;
+#if defined(_WIN32)
+                Sleep(1);
+#else
+                {
+                    struct timeval delay;
+                    delay.tv_sec = 0;
+                    delay.tv_usec = 1000;
+                    select(0, NULL, NULL, NULL, &delay);
+                }
+#endif
+            }
+        } else {
+            regression_send_all(client, response,
+                                strlen(response));
+        }
         regression_close(client);
     }
     regression_close(server->listener);
@@ -232,9 +263,9 @@ static void *regression_server_main(void *argument)
 
 /* Starts the server on 127.0.0.1 with an ephemeral port.
    Returns 1 on success. responses must outlive the join. */
-static int regression_server_start(RegressionServer *server,
-                                   int connections,
-                                   const char *const *responses) {
+static inline int regression_server_start_chunked(
+    RegressionServer *server, int connections,
+    const char *const *responses, int send_chunk) {
     struct sockaddr_in address;
     socklen_t address_length = sizeof address;
 #if defined(_WIN32)
@@ -244,6 +275,7 @@ static int regression_server_start(RegressionServer *server,
     memset(server, 0, sizeof *server);
     server->connections = connections;
     server->responses = responses;
+    server->send_chunk = send_chunk;
     server->listener = socket(AF_INET, SOCK_STREAM, 0);
     if (server->listener == REGRESSION_INVALID_SOCKET) {
         return 0;
@@ -270,6 +302,13 @@ static int regression_server_start(RegressionServer *server,
     return pthread_create(&server->thread, NULL,
                           regression_server_main, server) == 0;
 #endif
+}
+
+static inline int regression_server_start(RegressionServer *server,
+                                   int connections,
+                                   const char *const *responses) {
+    return regression_server_start_chunked(server, connections,
+                                           responses, 0);
 }
 
 static void regression_server_join(RegressionServer *server) {

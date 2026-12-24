@@ -340,7 +340,7 @@ void freya_compiler_compile_match(Compiler *compiler, FreyaIrExpr *scrutinee,
             for (j = arm_mark; j < compiler->local_count; j++) {
                 compiler->locals[j].active = 0;
             }
-            compiler->local_count = arm_mark;
+            freya_compiler_locals_truncate(compiler, arm_mark);
             compiler->scope_depth--;
             compiler->next_slot =
                 arm_mark == 0 ? 0 : compiler->locals[arm_mark - 1].slot + 1;

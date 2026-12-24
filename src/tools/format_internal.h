@@ -38,6 +38,11 @@ typedef struct {
     int *bracket_depth; /* absolute, including outer brackets */
     int *last_interp;   /* nearest interp token kind before index */
     unsigned char *generic_lt;
+    unsigned char *ternary_question; /* spaced '?' with a
+                                        colon at its depth */
+    unsigned char *ternary_colon;    /* ':' answering a '?' */
+    int *match_open; /* matching opener index for a closer,
+                        else -1 */
     unsigned char *space_before;
     int *break_depth; /* effective depth if a break may precede, else -1 */
     size_t *prefix; /* prefix[i]: width of tokens[0..i) with spaces */
@@ -117,8 +122,12 @@ void freya_format_buffer_append_char(FreyaFormatBuffer *buffer, char c);
 void freya_format_buffer_append_tabs(FreyaFormatBuffer *buffer, int depth);
 int freya_format_is_open_bracket(FreyaTokenKind kind);
 int freya_format_is_close_bracket(FreyaTokenKind kind);
-int freya_format_is_generic_lt(const FreyaToken *tokens, size_t count,
-                         size_t at);
+/* Generic-'<' verdict for every token, in one stack pass:
+   asking per '<' rescanned the statement tail each time,
+   quadratic on a comparison chain. out has count bytes. */
+void freya_format_generic_lt_all(const FreyaToken *tokens,
+                                 size_t count,
+                                 unsigned char *out);
 int freya_format_token_adjacent(const FreyaToken *tokens, size_t at);
 void freya_format_layout_free(FreyaFormatLayout *layout);
 int freya_format_layout_build(const char *source, const FreyaToken *tokens,

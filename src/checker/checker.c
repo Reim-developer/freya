@@ -1,6 +1,9 @@
 #include "checker/internal.h"
 #include "freya/c_layout.h"
 
+#include <limits.h>
+#include <stdlib.h>
+
 FreyaType *freya_checker_make_type(FreyaChecker *checker, FreyaTypeKind kind,
                             FreyaSpan span) {
     FreyaType *type =
@@ -16,22 +19,62 @@ FreyaType *freya_checker_error_type(FreyaChecker *checker, FreyaSpan span) {
     return freya_checker_make_type(checker, FREYA_TYPE_ERROR, span);
 }
 
-static size_t edit_distance(const char *a, const char *b) {
-    size_t la = strlen(a);
+/* Edit distance from a to b when it is below limit, or a
+   value at least limit when it is not. Callers only ever ask
+   whether a candidate beats the best distance so far (at most
+   3), so the full quadratic DP table is wasted work: with
+   tens of thousands of long-named declarations and a file
+   full of unknown names, the unbounded table made suggestion
+   search the dominant cost of checking by orders of
+   magnitude. The bounded form prunes on length difference,
+   strips the common prefix and suffix (exact for Levenshtein
+   distance), and runs the DP only inside the diagonal band
+   a below-limit alignment can occupy. Names past 127 bytes
+   never suggest, as before. */
+static size_t edit_distance_below(const char *a, size_t la,
+                                  const char *b, size_t limit) {
     size_t lb = strlen(b);
     size_t previous[128];
     size_t current[128];
     size_t i;
     size_t j;
-    if (la > 127 || lb > 127) {
-        return 1000;
+    if (limit == 0 || la > 127 || lb > 127) {
+        return limit == 0 ? 1 : limit;
+    }
+    if ((la > lb ? la - lb : lb - la) >= limit) {
+        return limit;
+    }
+    while (la > 0 && lb > 0 && a[0] == b[0]) {
+        a++;
+        b++;
+        la--;
+        lb--;
+    }
+    while (la > 0 && lb > 0 && a[la - 1] == b[lb - 1]) {
+        la--;
+        lb--;
+    }
+    if (la == 0) {
+        return lb;
+    }
+    if (lb == 0) {
+        return la;
     }
     for (j = 0; j <= lb; j++) {
-        previous[j] = j;
+        previous[j] = j < limit ? j : limit;
     }
     for (i = 1; i <= la; i++) {
-        current[0] = i;
-        for (j = 1; j <= lb; j++) {
+        size_t row_min = limit;
+        size_t j_first = i + 1 > limit ? i + 1 - limit : 1;
+        size_t j_last = i + limit - 1 < lb ? i + limit - 1 : lb;
+        current[0] = i < limit ? i : limit;
+        if (current[0] < row_min) {
+            row_min = current[0];
+        }
+        for (j = 1; j < j_first; j++) {
+            current[j] = limit;
+        }
+        for (j = j_first; j <= j_last; j++) {
             size_t cost = a[i - 1] == b[j - 1] ? 0 : 1;
             size_t best = previous[j] + 1;
             if (current[j - 1] + 1 < best) {
@@ -40,47 +83,341 @@ static size_t edit_distance(const char *a, const char *b) {
             if (previous[j - 1] + cost < best) {
                 best = previous[j - 1] + cost;
             }
+            if (best > limit) {
+                best = limit;
+            }
             current[j] = best;
+            if (best < row_min) {
+                row_min = best;
+            }
+        }
+        for (j = j_last + 1; j <= lb; j++) {
+            current[j] = limit;
+        }
+        if (row_min >= limit) {
+            return limit;
         }
         memcpy(previous, current, (lb + 1) * sizeof *previous);
     }
     return previous[lb];
 }
 
+/* Scans one declaration list for a closer suggestion. Every
+   list scanned here (symbols, functions, structs, enums,
+   traits, aliases) carries the name as its first field. */
+static void suggest_over(const FreyaVec *decls, const char *name,
+                         size_t name_length, const char **best,
+                         size_t *best_distance) {
+    size_t i;
+    for (i = 0; i < decls->count && *best_distance > 0; i++) {
+        const char *candidate =
+            *(const char *const *)freya_vec_get(decls, i);
+        size_t distance;
+        if (candidate == NULL) {
+            continue;
+        }
+        distance = edit_distance_below(name, name_length, candidate,
+                                       *best_distance);
+        if (distance < *best_distance) {
+            *best_distance = distance;
+            *best = candidate;
+        }
+    }
+}
+
+
+/* Suggestion trie over one candidate list, in scan order.
+   The search is a Levenshtein automaton walk: each trie
+   depth carries the DP row between the candidate prefix
+   and the query, capped at 3 and computed only inside
+   the diagonal band a distance below 3 can occupy.
+   A subtree is pruned when its row minimum cannot beat
+   the best distance found, or can only tie it with a
+   later candidate than the one already chosen, so the
+   result is exactly the scan's: smallest distance, then
+   earliest candidate. */
+static int suggest_trie_new_node(FreyaSuggestTrie *trie,
+                                 unsigned char ch) {
+    FreyaSuggestNode *node;
+    if (trie->count == trie->capacity) {
+        trie->capacity =
+            trie->capacity == 0 ? 256 : trie->capacity * 2;
+        trie->nodes = (FreyaSuggestNode *)freya_xrealloc(
+            trie->nodes, trie->capacity * sizeof *trie->nodes);
+    }
+    node = &trie->nodes[trie->count];
+    node->child = -1;
+    node->sibling = -1;
+    node->seq = -1;
+    node->min_seq = INT_MAX;
+    node->live_count = 0;
+    node->ch = ch;
+    return (int)trie->count++;
+}
+
+static void suggest_trie_insert(FreyaSuggestTrie *trie,
+                                const char *name, size_t seq) {
+    size_t length;
+    size_t i;
+    int at;
+    if (name == NULL) {
+        return;
+    }
+    if (seq >= trie->name_capacity) {
+        size_t capacity = trie->name_capacity == 0
+                              ? 256
+                              : trie->name_capacity;
+        while (capacity <= seq) {
+            capacity *= 2;
+        }
+        trie->names = (const char **)freya_xrealloc(
+            trie->names, capacity * sizeof *trie->names);
+        trie->name_capacity = capacity;
+    }
+    trie->names[seq] = name;
+    if (seq >= trie->name_count) {
+        trie->name_count = seq + 1;
+    }
+    length = strlen(name);
+    if (length > 127) {
+        return; /* never suggested, as in the scan */
+    }
+    if (trie->count == 0) {
+        suggest_trie_new_node(trie, 0);
+    }
+    at = 0;
+    if ((int)seq < trie->nodes[at].min_seq) {
+        trie->nodes[at].min_seq = (int)seq;
+    }
+    for (i = 0; i < length; i++) {
+        unsigned char ch = (unsigned char)name[i];
+        int child = trie->nodes[at].child;
+        int previous = -1;
+        while (child >= 0 && trie->nodes[child].ch != ch) {
+            previous = child;
+            child = trie->nodes[child].sibling;
+        }
+        if (child < 0) {
+            child = suggest_trie_new_node(trie, ch);
+            if (previous < 0) {
+                trie->nodes[at].child = child;
+            } else {
+                trie->nodes[previous].sibling = child;
+            }
+        }
+        at = child;
+        if ((int)seq < trie->nodes[at].min_seq) {
+            trie->nodes[at].min_seq = (int)seq;
+        }
+    }
+    if (trie->nodes[at].seq < 0 ||
+        (int)seq < trie->nodes[at].seq) {
+        trie->nodes[at].seq = (int)seq;
+    }
+    trie->nodes[at].live_count++;
+}
+
+/* One scoped declaration of name left: its terminal stops
+   suggesting when the last live declaration goes. */
+static void suggest_trie_remove(FreyaSuggestTrie *trie,
+                                const char *name) {
+    size_t length;
+    size_t i;
+    int at;
+    if (name == NULL || trie->count == 0) {
+        return;
+    }
+    length = strlen(name);
+    if (length > 127) {
+        return;
+    }
+    at = 0;
+    for (i = 0; i < length; i++) {
+        unsigned char ch = (unsigned char)name[i];
+        int child = trie->nodes[at].child;
+        while (child >= 0 && trie->nodes[child].ch != ch) {
+            child = trie->nodes[child].sibling;
+        }
+        if (child < 0) {
+            return;
+        }
+        at = child;
+    }
+    if (trie->nodes[at].live_count > 0) {
+        trie->nodes[at].live_count--;
+    }
+}
+
+static void suggest_trie_free(FreyaSuggestTrie *trie) {
+    free(trie->nodes);
+    free(trie->names);
+    memset(trie, 0, sizeof *trie);
+}
+
+typedef struct {
+    FreyaChecker *checker;
+    const FreyaSuggestTrie *trie;
+    const char *query;
+    size_t query_length;
+    const char **best;
+    size_t *best_distance;
+    size_t best_seq;
+    int best_from_trie;
+} SuggestSearch;
+
+static void suggest_trie_visit(SuggestSearch *search, int at,
+                               size_t depth) {
+    const FreyaSuggestNode *node = &search->trie->nodes[at];
+    size_t stride = search->query_length + 1;
+    unsigned char *row =
+        search->checker->suggest_rows + depth * stride;
+    size_t j_first = depth > 2 ? depth - 2 : 0;
+    size_t j_last = depth + 2 < search->query_length
+                        ? depth + 2
+                        : search->query_length;
+    size_t row_min = 3;
+    size_t j;
+    int child;
+    for (j = j_first; j <= j_last; j++) {
+        if (row[j] < row_min) {
+            row_min = row[j];
+        }
+    }
+    if (row_min > *search->best_distance ||
+        (row_min == *search->best_distance &&
+         (!search->best_from_trie ||
+          node->min_seq >= (int)search->best_seq))) {
+        return;
+    }
+    if (node->seq >= 0 && node->live_count > 0 &&
+        depth + 2 >= search->query_length &&
+        search->query_length + 2 >= depth) {
+        size_t distance = row[search->query_length];
+        if (distance < *search->best_distance ||
+            (distance == *search->best_distance &&
+             search->best_from_trie &&
+             (size_t)node->seq < search->best_seq)) {
+            *search->best_distance = distance;
+            *search->best = search->trie->names[node->seq];
+            search->best_seq = (size_t)node->seq;
+            search->best_from_trie = 1;
+            if (distance == 0) {
+                return;
+            }
+        }
+    }
+    for (child = node->child; child >= 0;
+         child = search->trie->nodes[child].sibling) {
+        unsigned char ch = search->trie->nodes[child].ch;
+        unsigned char *next_row = row + stride;
+        size_t child_depth = depth + 1;
+        size_t c_first = child_depth > 2 ? child_depth - 2 : 0;
+        size_t c_last = child_depth + 2 < search->query_length
+                            ? child_depth + 2
+                            : search->query_length;
+        for (j = c_first; j <= c_last; j++) {
+            size_t best = 3;
+            size_t value;
+            /* Delete the candidate character. */
+            value = (j >= j_first && j <= j_last ? row[j] : 3) + 1;
+            if (value < best) {
+                best = value;
+            }
+            if (j > 0) {
+                /* Insert a query character. */
+                value = (j - 1 >= c_first ? next_row[j - 1] : 3) + 1;
+                if (value < best) {
+                    best = value;
+                }
+                /* Match or substitute. */
+                value = (j - 1 >= j_first && j - 1 <= j_last
+                             ? row[j - 1]
+                             : 3) +
+                        (ch != (unsigned char)search->query[j - 1]
+                             ? 1
+                             : 0);
+                if (value < best) {
+                    best = value;
+                }
+            }
+            next_row[j] =
+                (unsigned char)(best > 3 ? 3 : best);
+        }
+        suggest_trie_visit(search, child, child_depth);
+        if (*search->best_distance == 0) {
+            return;
+        }
+    }
+}
+
+static void suggest_over_trie(FreyaChecker *checker,
+                              const FreyaSuggestTrie *trie,
+                              const char *name,
+                              size_t name_length,
+                              const char **best,
+                              size_t *best_distance) {
+    SuggestSearch search;
+    size_t needed;
+    size_t j;
+    if (trie->count == 0 || *best_distance == 0) {
+        return;
+    }
+    needed = 129 * (name_length + 1);
+    if (checker->suggest_rows_capacity < needed) {
+        checker->suggest_rows = (unsigned char *)freya_xrealloc(
+            checker->suggest_rows, needed);
+        checker->suggest_rows_capacity = needed;
+    }
+    for (j = 0; j <= name_length && j <= 2; j++) {
+        checker->suggest_rows[j] = (unsigned char)j;
+    }
+    search.checker = checker;
+    search.trie = trie;
+    search.query = name;
+    search.query_length = name_length;
+    search.best = best;
+    search.best_distance = best_distance;
+    search.best_seq = 0;
+    search.best_from_trie = 0;
+    suggest_trie_visit(&search, 0, 0);
+}
+
 const char *freya_checker_suggest_name(FreyaChecker *checker,
                                        const char *name) {
     const char *best = NULL;
+    size_t name_length = strlen(name);
     /* A suggestion must be closer than the name is long, so a
        one-letter typo never "suggests" an unrelated letter. */
-    size_t best_distance = strlen(name) < 3 ? strlen(name) : 3;
-    size_t i;
-    for (i = 0; i < checker->symbols.count; i++) {
-        const FreyaCheckerSymbol *symbol =
-            (const FreyaCheckerSymbol *)freya_vec_get(
-                &checker->symbols, i);
-        size_t distance;
-        if (symbol->name == NULL) {
-            continue;
-        }
-        distance = edit_distance(name, symbol->name);
-        if (distance < best_distance) {
-            best_distance = distance;
-            best = symbol->name;
-        }
+    size_t best_distance = name_length < 3 ? name_length : 3;
+    if (name_length > 127) {
+        return NULL; /* no candidate is ever within reach */
     }
-    for (i = 0; i < checker->program->functions.count; i++) {
-        const FreyaFunction *function =
-            (const FreyaFunction *)freya_vec_get(
-                &checker->program->functions, i);
-        size_t distance;
-        if (function->name == NULL) {
-            continue;
+    if (checker->symbols.count > 256 &&
+        checker->symbol_trie.count > 0) {
+        suggest_over_trie(checker, &checker->symbol_trie, name,
+                          name_length, &best, &best_distance);
+    } else {
+        suggest_over(&checker->symbols, name, name_length, &best,
+                     &best_distance);
+    }
+    if (checker->program->functions.count > 256) {
+        if (!checker->function_trie.built) {
+            size_t i;
+            for (i = 0; i < checker->program->functions.count;
+                 i++) {
+                const FreyaFunction *function =
+                    (const FreyaFunction *)freya_vec_get(
+                        &checker->program->functions, i);
+                suggest_trie_insert(&checker->function_trie,
+                                    function->name, i);
+            }
+            checker->function_trie.built = 1;
         }
-        distance = edit_distance(name, function->name);
-        if (distance < best_distance) {
-            best_distance = distance;
-            best = function->name;
-        }
+        suggest_over_trie(checker, &checker->function_trie, name,
+                          name_length, &best, &best_distance);
+    } else {
+        suggest_over(&checker->program->functions, name,
+                     name_length, &best, &best_distance);
     }
     return best;
 }
@@ -88,19 +425,25 @@ const char *freya_checker_suggest_name(FreyaChecker *checker,
 const char *freya_checker_suggest_candidate(
     const char *name, const char *const *candidates, size_t count) {
     const char *best = NULL;
+    size_t name_length;
     size_t best_distance;
     size_t i;
     if (name == NULL) {
         return NULL;
     }
-    best_distance = strlen(name) < 3 ? strlen(name) : 3;
-    for (i = 0; i < count; i++) {
+    name_length = strlen(name);
+    if (name_length > 127) {
+        return NULL;
+    }
+    best_distance = name_length < 3 ? name_length : 3;
+    for (i = 0; i < count && best_distance > 0; i++) {
         size_t distance;
         if (candidates[i] == NULL ||
             strcmp(candidates[i], name) == 0) {
             continue;
         }
-        distance = edit_distance(name, candidates[i]);
+        distance = edit_distance_below(name, name_length,
+                                       candidates[i], best_distance);
         if (distance < best_distance) {
             best_distance = distance;
             best = candidates[i];
@@ -119,55 +462,55 @@ const char *freya_checker_suggest_type(FreyaChecker *checker,
     };
     const char *best = freya_checker_suggest_candidate(
         name, BUILTINS, sizeof BUILTINS / sizeof BUILTINS[0]);
-    size_t best_distance =
-        best != NULL ? edit_distance(name, best)
-                     : (strlen(name) < 3 ? strlen(name) : 3);
-    size_t i;
-    const FreyaVec *decls[4];
-    decls[0] = &checker->program->structs;
-    decls[1] = &checker->program->enums;
-    decls[2] = &checker->program->traits;
-    decls[3] = &checker->program->aliases;
-    for (i = 0; i < checker->program->structs.count; i++) {
-        const char *candidate =
-            ((const FreyaStructDecl *)freya_vec_get(decls[0], i))
-                ->name;
-        size_t distance =
-            candidate != NULL ? edit_distance(name, candidate) : 1000;
-        if (distance < best_distance) {
-            best_distance = distance;
-            best = candidate;
-        }
+    size_t name_length = strlen(name);
+    size_t threshold = name_length < 3 ? name_length : 3;
+    /* A builtin suggestion is already known to beat the
+       threshold, so the bounded distance is exact. */
+    size_t best_distance;
+    size_t total;
+    if (name_length > 127) {
+        return NULL;
     }
-    for (i = 0; i < checker->program->enums.count; i++) {
-        const char *candidate =
-            ((const FreyaEnumDecl *)freya_vec_get(decls[1], i))->name;
-        size_t distance =
-            candidate != NULL ? edit_distance(name, candidate) : 1000;
-        if (distance < best_distance) {
-            best_distance = distance;
-            best = candidate;
+    best_distance =
+        best != NULL
+            ? edit_distance_below(name, name_length, best, threshold)
+            : threshold;
+    total = checker->program->structs.count +
+            checker->program->enums.count +
+            checker->program->traits.count +
+            checker->program->aliases.count;
+    if (total > 256) {
+        if (!checker->type_trie.built) {
+            const FreyaVec *lists[4];
+            size_t seq = 0;
+            size_t list;
+            lists[0] = &checker->program->structs;
+            lists[1] = &checker->program->enums;
+            lists[2] = &checker->program->traits;
+            lists[3] = &checker->program->aliases;
+            for (list = 0; list < 4; list++) {
+                size_t i;
+                for (i = 0; i < lists[list]->count; i++) {
+                    const char *candidate =
+                        *(const char *const *)freya_vec_get(
+                            lists[list], i);
+                    suggest_trie_insert(&checker->type_trie,
+                                        candidate, seq++);
+                }
+            }
+            checker->type_trie.built = 1;
         }
-    }
-    for (i = 0; i < checker->program->traits.count; i++) {
-        const char *candidate =
-            ((const FreyaTraitDecl *)freya_vec_get(decls[2], i))->name;
-        size_t distance =
-            candidate != NULL ? edit_distance(name, candidate) : 1000;
-        if (distance < best_distance) {
-            best_distance = distance;
-            best = candidate;
-        }
-    }
-    for (i = 0; i < checker->program->aliases.count; i++) {
-        const char *candidate =
-            ((const FreyaAliasDecl *)freya_vec_get(decls[3], i))->name;
-        size_t distance =
-            candidate != NULL ? edit_distance(name, candidate) : 1000;
-        if (distance < best_distance) {
-            best_distance = distance;
-            best = candidate;
-        }
+        suggest_over_trie(checker, &checker->type_trie, name,
+                          name_length, &best, &best_distance);
+    } else {
+        suggest_over(&checker->program->structs, name,
+                     name_length, &best, &best_distance);
+        suggest_over(&checker->program->enums, name, name_length,
+                     &best, &best_distance);
+        suggest_over(&checker->program->traits, name, name_length,
+                     &best, &best_distance);
+        suggest_over(&checker->program->aliases, name,
+                     name_length, &best, &best_distance);
     }
     return best;
 }
@@ -288,59 +631,105 @@ static void diag_unknown_type(FreyaChecker *checker, FreyaSpan span,
     }
 }
 
-const FreyaFunction *freya_checker_find_function(const FreyaChecker *checker,
-                                          const char *name) {
+/* Declaration name indexes: built once per check over lists
+   that do not grow while checking. Every declaration struct
+   indexed here carries its name as the first field. */
+static void build_decl_index(FreyaNameIndex *index,
+                             const FreyaVec *decls) {
+    size_t i;
+    freya_name_index_init(index, decls->count);
+    for (i = 0; i < decls->count; i++) {
+        const char *name =
+            *(const char *const *)freya_vec_get(decls, i);
+        if (name != NULL) {
+            freya_name_index_put_first(index, name, i, NULL);
+        }
+    }
+}
+
+void freya_checker_build_indexes(FreyaChecker *checker) {
+    build_decl_index(&checker->function_index,
+                     &checker->program->functions);
+    build_decl_index(&checker->struct_index,
+                     &checker->program->structs);
+    build_decl_index(&checker->enum_index, &checker->program->enums);
+    build_decl_index(&checker->trait_index,
+                     &checker->program->traits);
+    build_decl_index(&checker->alias_index,
+                     &checker->program->aliases);
+    build_decl_index(&checker->const_index,
+                     &checker->program->constants);
+    freya_name_index_init(&checker->symbol_index, 64);
+    freya_vec_init(&checker->symbol_undo,
+                   sizeof(FreyaCheckerSymbolUndo));
+    memset(&checker->function_trie, 0,
+           sizeof checker->function_trie);
+    memset(&checker->type_trie, 0, sizeof checker->type_trie);
+    memset(&checker->symbol_trie, 0,
+           sizeof checker->symbol_trie);
+    checker->suggest_rows = NULL;
+    checker->suggest_rows_capacity = 0;
+}
+
+void freya_checker_free_indexes(FreyaChecker *checker) {
+    freya_name_index_free(&checker->function_index);
+    freya_name_index_free(&checker->struct_index);
+    freya_name_index_free(&checker->enum_index);
+    freya_name_index_free(&checker->trait_index);
+    freya_name_index_free(&checker->alias_index);
+    freya_name_index_free(&checker->const_index);
+    freya_name_index_free(&checker->symbol_index);
+    suggest_trie_free(&checker->function_trie);
+    suggest_trie_free(&checker->type_trie);
+    suggest_trie_free(&checker->symbol_trie);
+    free(checker->suggest_rows);
+    checker->suggest_rows = NULL;
+    checker->suggest_rows_capacity = 0;
+}
+
+/* First declaration of name in decls, through its index when
+   built and by scan otherwise (a checker that never built
+   indexes, as in a unit test driving one helper directly). */
+const void *freya_checker_find_decl(const FreyaNameIndex *index,
+                             const FreyaVec *decls,
+                             const char *name) {
+    size_t at;
     size_t i;
     if (name == NULL) {
         return NULL;
     }
-    for (i = 0; i < checker->program->functions.count; i++) {
-        const FreyaFunction *function =
-            (const FreyaFunction *)freya_vec_get(
-                &checker->program->functions, i);
-        if (function->name == name ||
-            (function->name != NULL && name != NULL &&
-             strcmp(function->name, name) == 0)) {
-            return function;
+    if (index->capacity != 0) {
+        return freya_name_index_get(index, name, &at)
+                   ? freya_vec_get(decls, at)
+                   : NULL;
+    }
+    for (i = 0; i < decls->count; i++) {
+        const void *decl = freya_vec_get(decls, i);
+        const char *decl_name = *(const char *const *)decl;
+        if (decl_name == name ||
+            (decl_name != NULL && strcmp(decl_name, name) == 0)) {
+            return decl;
         }
     }
     return NULL;
+}
+
+const FreyaFunction *freya_checker_find_function(const FreyaChecker *checker,
+                                          const char *name) {
+    return (const FreyaFunction *)freya_checker_find_decl(
+        &checker->function_index, &checker->program->functions, name);
 }
 
 const FreyaStructDecl *freya_checker_find_struct(const FreyaChecker *checker,
                                           const char *name) {
-    size_t i;
-    if (name == NULL) {
-        return NULL;
-    }
-    for (i = 0; i < checker->program->structs.count; i++) {
-        const FreyaStructDecl *decl = (const FreyaStructDecl *)freya_vec_get(
-            &checker->program->structs, i);
-        if (decl->name == name ||
-            (decl->name != NULL && name != NULL &&
-             strcmp(decl->name, name) == 0)) {
-            return decl;
-        }
-    }
-    return NULL;
+    return (const FreyaStructDecl *)freya_checker_find_decl(
+        &checker->struct_index, &checker->program->structs, name);
 }
 
 const FreyaEnumDecl *freya_checker_find_enum(const FreyaChecker *checker,
                                       const char *name) {
-    size_t i;
-    if (name == NULL) {
-        return NULL;
-    }
-    for (i = 0; i < checker->program->enums.count; i++) {
-        const FreyaEnumDecl *decl = (const FreyaEnumDecl *)freya_vec_get(
-            &checker->program->enums, i);
-        if (decl->name == name ||
-            (decl->name != NULL && name != NULL &&
-             strcmp(decl->name, name) == 0)) {
-            return decl;
-        }
-    }
-    return NULL;
+    return (const FreyaEnumDecl *)freya_checker_find_decl(
+        &checker->enum_index, &checker->program->enums, name);
 }
 
 int freya_checker_member_accessible(const FreyaChecker *checker,
@@ -434,15 +823,8 @@ int freya_checker_is_builtin_name(const char *name) {
 
 const FreyaConstDecl *freya_checker_find_const(const FreyaChecker *checker,
                                                const char *name) {
-    size_t i;
-    for (i = 0; i < checker->program->constants.count; i++) {
-        const FreyaConstDecl *decl = (const FreyaConstDecl *)freya_vec_get(
-            &checker->program->constants, i);
-        if (decl->name == name ||
-            (decl->name != NULL && name != NULL &&
-             strcmp(decl->name, name) == 0)) return decl;
-    }
-    return NULL;
+    return (const FreyaConstDecl *)freya_checker_find_decl(
+        &checker->const_index, &checker->program->constants, name);
 }
 
 FreyaType *freya_checker_clone_type(FreyaChecker *checker, const FreyaType *type) {
@@ -667,12 +1049,12 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
     }
     if (type->kind == FREYA_TYPE_STRUCT && type->struct_name != NULL &&
         type->type_args.count == 0) {
-        size_t a;
-        for (a = 0; a < checker->program->aliases.count; a++) {
-            const FreyaAliasDecl *alias = (const FreyaAliasDecl *)freya_vec_get(
-                &checker->program->aliases, a);
-            if (alias->name != NULL &&
-                strcmp(alias->name, type->struct_name) == 0) {
+        const FreyaAliasDecl *alias =
+            (const FreyaAliasDecl *)freya_checker_find_decl(
+                &checker->alias_index, &checker->program->aliases,
+                type->struct_name);
+        if (alias != NULL) {
+            {
                 size_t s;
                 FreyaType *expanded;
                 for (s = 0; s < checker->alias_stack.count; s++) {
@@ -914,7 +1296,18 @@ void freya_checker_expect_extern_arg(FreyaChecker *checker,
 }
 
 const FreyaCheckerSymbol *freya_checker_find_symbol(const FreyaChecker *checker, const char *name) {
+    size_t at;
     size_t i = checker->symbols.count;
+    if (checker->symbol_index.capacity != 0) {
+        /* The index holds the latest live declaration of the
+           name, which is the binding the reverse scan found:
+           shadowing declarations replace it and scope exit
+           restores the one they replaced. */
+        return freya_name_index_get(&checker->symbol_index, name, &at)
+                   ? (const FreyaCheckerSymbol *)freya_vec_get(
+                         &checker->symbols, at - 1)
+                   : NULL;
+    }
     while (i > 0) {
         const FreyaCheckerSymbol *symbol;
         i--;
@@ -924,6 +1317,34 @@ const FreyaCheckerSymbol *freya_checker_find_symbol(const FreyaChecker *checker,
         }
     }
     return NULL;
+}
+
+void freya_checker_symbols_truncate(FreyaChecker *checker, size_t mark) {
+    while (checker->symbol_undo.count > mark) {
+        const FreyaCheckerSymbolUndo *undo =
+            (const FreyaCheckerSymbolUndo *)freya_vec_get(
+                &checker->symbol_undo, checker->symbol_undo.count - 1);
+        if (undo->had_previous) {
+            freya_name_index_put(&checker->symbol_index, undo->name,
+                                 undo->previous, NULL, NULL);
+        } else {
+            freya_name_index_remove(&checker->symbol_index,
+                                    undo->name);
+        }
+        checker->symbol_undo.count--;
+    }
+    if (mark < checker->symbols.count &&
+        checker->symbol_trie.count > 0) {
+        size_t i;
+        for (i = mark; i < checker->symbols.count; i++) {
+            const FreyaCheckerSymbol *symbol =
+                (const FreyaCheckerSymbol *)freya_vec_get(
+                    &checker->symbols, i);
+            suggest_trie_remove(&checker->symbol_trie,
+                                symbol->name);
+        }
+    }
+    checker->symbols.count = mark;
 }
 
 /* A source anonymous function captures only what its
@@ -1009,19 +1430,20 @@ const FreyaCheckerSymbol *freya_checker_lookup_symbol(FreyaChecker *checker,
 void freya_checker_declare_symbol_flag(FreyaChecker *checker, const char *name,
                            FreyaType *type, int mutable, FreyaSpan span,
                            int *captured_flag) {
-    size_t i;
     FreyaCheckerSymbol symbol;
-    for (i = 0; i < checker->symbols.count; i++) {
-        const FreyaCheckerSymbol *existing =
-            (const FreyaCheckerSymbol *)freya_vec_get(&checker->symbols, i);
-        if (existing->depth == checker->scope_depth &&
-            strcmp(existing->name, name) == 0) {
-            freya_checker_diag(checker, span,
-                FREYA_DIAG_NAME_DUPLICATE,
-                "'%s' is already declared in this scope",
-                 name);
-            return;
-        }
+    const FreyaCheckerSymbol *existing =
+        freya_checker_find_symbol(checker, name);
+    /* The latest live declaration of the name is at this
+       scope depth exactly when this scope already declared
+       it: a deeper declaration would still be the current
+       scope, and a shallower one is the binding this
+       declaration shadows. */
+    if (existing != NULL && existing->depth == checker->scope_depth) {
+        freya_checker_diag(checker, span,
+            FREYA_DIAG_NAME_DUPLICATE,
+            "'%s' is already declared in this scope",
+             name);
+        return;
     }
     symbol.name = name;
     symbol.type = type;
@@ -1030,6 +1452,17 @@ void freya_checker_declare_symbol_flag(FreyaChecker *checker, const char *name,
     symbol.lambda_depth = checker->lambdas.count;
     symbol.captured_flag = captured_flag;
     FREYA_VEC_PUSH(checker->arena, &checker->symbols, FreyaCheckerSymbol, symbol);
+    if (checker->symbol_index.capacity != 0) {
+        FreyaCheckerSymbolUndo undo;
+        undo.name = name;
+        freya_name_index_put(&checker->symbol_index, name,
+                             checker->symbols.count, &undo.previous,
+                             &undo.had_previous);
+        FREYA_VEC_PUSH(checker->arena, &checker->symbol_undo,
+                       FreyaCheckerSymbolUndo, undo);
+        suggest_trie_insert(&checker->symbol_trie, name,
+                            checker->symbols.count - 1);
+    }
 }
 
 void freya_checker_declare_symbol(FreyaChecker *checker, const char *name,
@@ -1044,7 +1477,7 @@ size_t freya_checker_scope_enter(FreyaChecker *checker) {
 }
 
 void freya_checker_scope_leave(FreyaChecker *checker, size_t mark) {
-    checker->symbols.count = mark;
+    freya_checker_symbols_truncate(checker, mark);
     checker->scope_depth--;
 }
 

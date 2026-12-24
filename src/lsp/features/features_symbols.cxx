@@ -379,7 +379,7 @@ JsonBuilder::Value Features::completion(
             }
         }
         if (const Symbol *local = resolver.localNamed(
-                *snapshot, qualifier, scope, offset)) {
+                snapshot, qualifier, scope, offset)) {
             receiverType = local->typeName;
         }
         std::string base = baseOf(receiverType);

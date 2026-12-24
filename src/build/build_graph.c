@@ -170,102 +170,140 @@ int freya_build_graph_validate(const FreyaBuildGraph *graph,
     size_t j;
     size_t buildable = 0;
     size_t imported = 0;
+    /* Name indexes over the targets: duplicate detection
+       and dependency existence were a pairwise scan and a
+       linear search per dependency, quadratic in the target
+       count of a generated graph. Totals answer existence;
+       the seen count, advanced as the loop passes each
+       target, tells whether a later duplicate remains, so
+       the first error reported is the one the pairwise
+       scan reported. */
+    FreyaNameIndex totals;
+    FreyaNameIndex seen;
+    int result = 1;
+    memset(&totals, 0, sizeof totals);
+    memset(&seen, 0, sizeof seen);
     if (error_out != NULL) *error_out = NULL;
     if (graph->project_name == NULL ||
         graph->project_name[0] == '\0') {
-        return validate_fail(error_out,
-                             "build graph has no project name");
+        result = validate_fail(error_out,
+                               "build graph has no project name");
+        goto done;
+    }
+    freya_name_index_init(&totals, graph->target_count);
+    freya_name_index_init(&seen, graph->target_count);
+    for (i = 0; i < graph->target_count; i++) {
+        const char *name = graph->targets[i].name;
+        size_t count = 0;
+        if (name == NULL) {
+            continue;
+        }
+        (void)freya_name_index_get(&totals, name, &count);
+        freya_name_index_put(&totals, name, count + 1, NULL,
+                             NULL);
     }
     for (i = 0; i < graph->target_count; i++) {
         const FreyaBuildTarget *target = &graph->targets[i];
+        size_t total = 0;
+        size_t passed = 0;
         if (target->name == NULL || target->name[0] == '\0') {
-            return validate_fail(error_out,
-                                 "build target %zu has no name",
-                                 i);
+            result = validate_fail(error_out,
+                                   "build target %zu has no name",
+                                   i);
+            goto done;
         }
-        for (j = i + 1; j < graph->target_count; j++) {
-            if (strcmp(target->name,
-                       graph->targets[j].name) == 0) {
-                return validate_fail(
-                    error_out, "duplicate build target '%s'",
-                    target->name);
-            }
+        (void)freya_name_index_get(&totals, target->name, &total);
+        (void)freya_name_index_get(&seen, target->name, &passed);
+        freya_name_index_put(&seen, target->name, passed + 1,
+                             NULL, NULL);
+        if (total - passed > 1) {
+            result = validate_fail(
+                error_out, "duplicate build target '%s'",
+                target->name);
+            goto done;
         }
         for (j = 0; j < target->dependencies.count; j++) {
             const char *dependency =
                 target->dependencies.items[j];
             if (strcmp(dependency, target->name) == 0) {
-                return validate_fail(
+                result = validate_fail(
                     error_out,
                     "build target '%s' depends on itself",
                     target->name);
+                goto done;
             }
-            if (freya_build_graph_find(graph, dependency) ==
-                NULL) {
-                return validate_fail(
+            if (!freya_name_index_get(&totals, dependency,
+                                      NULL)) {
+                result = validate_fail(
                     error_out,
                     "build target '%s' depends on unknown "
                     "target '%s'",
                     target->name, dependency);
+                goto done;
             }
         }
-        for (j = 0; j < target->order_dependencies.count;
-             j++) {
+        for (j = 0; j < target->order_dependencies.count; j++) {
             const char *dependency =
                 target->order_dependencies.items[j];
-            if (freya_build_graph_find(graph, dependency) ==
-                NULL) {
-                return validate_fail(
+            if (!freya_name_index_get(&totals, dependency,
+                                      NULL)) {
+                result = validate_fail(
                     error_out,
                     "build target '%s' is ordered after "
                     "unknown target '%s'",
                     target->name, dependency);
+                goto done;
             }
         }
-        if (target->kind !=
-            FREYA_BUILD_TARGET_IMPORTED_ARCHIVE) {
+        if (target->kind != FREYA_BUILD_TARGET_IMPORTED_ARCHIVE) {
             buildable++;
         }
-        if (target->kind ==
-            FREYA_BUILD_TARGET_IMPORTED_ARCHIVE) {
+        if (target->kind == FREYA_BUILD_TARGET_IMPORTED_ARCHIVE) {
             imported++;
             if (target->imported_location == NULL ||
                 target->imported_location_windows == NULL) {
-                return validate_fail(
+                result = validate_fail(
                     error_out,
                     "imported archive '%s' needs both "
                     "platform locations",
                     target->name);
+                goto done;
             }
         } else if (target->kind ==
                    FREYA_BUILD_TARGET_CUSTOM_ACTION) {
             if (target->argv.count == 0 ||
                 target->outputs.count == 0) {
-                return validate_fail(
+                result = validate_fail(
                     error_out,
                     "custom action '%s' needs declared "
                     "argv and outputs",
                     target->name);
+                goto done;
             }
         } else if (target->sources.count == 0) {
-            return validate_fail(error_out,
-                                 "build target '%s' has no "
-                                 "sources",
-                                 target->name);
+            result = validate_fail(error_out,
+                                   "build target '%s' has no "
+                                   "sources",
+                                   target->name);
+            goto done;
         }
     }
     if (buildable == 0) {
-        return validate_fail(
-            error_out,
-            "build graph has no buildable target");
+        result = validate_fail(
+            error_out, "build graph has no buildable target");
+        goto done;
     }
     if ((imported != 0) != (graph->uses_support_bundle != 0)) {
-        return validate_fail(
+        result = validate_fail(
             error_out,
             "support-bundle flag disagrees with the "
             "imported-archive targets in the graph");
+        goto done;
     }
-    return 1;
+done:
+    freya_name_index_free(&totals);
+    freya_name_index_free(&seen);
+    return result;
 }
 
 char *freya_build_graph_render(const FreyaBuildGraph *graph,

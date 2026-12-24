@@ -275,10 +275,13 @@ typedef enum {
     FREYA_STD_FS_MKDIR_ALL,
     FREYA_STD_FS_MODIFIED_MS,
     FREYA_STD_FS_SET_MODIFIED_MS,
+    /* Native glob matcher behind fs::glob. Appended for the
+       same bytecode-numbering reason. */
+    FREYA_STD_FS_GLOB_MATCH,
     /* Interactive child pipes (std/process spawn_piped):
        write stdin, read one captured stream with an explicit
-       timeout, close stdin. Appended for the same
-       bytecode-numbering reason. */
+       timeout, close stdin. Appended after the glob matcher
+       for the same bytecode-numbering reason. */
     FREYA_STD_PROCESS_SPAWN_PIPED,
     FREYA_STD_PROCESS_WRITE_STDIN,
     FREYA_STD_PROCESS_READ_PIPE,

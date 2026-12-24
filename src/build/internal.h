@@ -6,6 +6,8 @@
 #include <stdarg.h>
 #include <stddef.h>
 
+#include "core/name_index.h"
+
 /* Build graph implementation, split by responsibility:
      build_graph.c   graph construction and validation
      render_cmake.c  CMake backend renderer

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -30,8 +31,20 @@ struct Range {
 };
 
 /* One open document: text, client version, and a line index
-   rebuilt on every change. Line terminators may be LF, CRLF,
-   or CR, mixed, as the language reference allows. */
+   updated incrementally on every change. Line terminators
+   may be LF, CRLF, or CR, mixed, as the language reference
+   allows.
+
+   UTF-16 conversion on a long line uses checkpoints: every
+   256 bytes or so of a line longer than that, the byte
+   offset within the line and its UTF-16 column. Without
+   them, converting each semantic token on one generated
+   line rescanned the line prefix per token, quadratic in
+   the line length. Checkpoints build lazily on first
+   UTF-16 conversion after a change, under a mutex, so
+   concurrent const conversions are safe; mutation racing
+   a conversion remains the caller's error, as it is for
+   the text itself. */
 class Document {
 public:
     Document(std::string uri, std::string text, std::int64_t version);
@@ -60,12 +73,28 @@ public:
     std::string_view lineText(std::size_t line) const;
 
 private:
+    struct Checkpoint {
+        std::size_t line;
+        std::size_t within; /* byte offset within the line */
+        std::size_t utf16;  /* UTF-16 column at within */
+    };
     void rebuildLineIndex();
+    void ensureCheckpoints() const;
+    /* The checkpoint at or before (line, within), or
+       nullptr when the line has none that early. Caller
+       must have ensured checkpoints. */
+    const Checkpoint *checkpointAt(std::size_t line,
+                                   std::size_t within) const;
+    const Checkpoint *checkpointForColumn(std::size_t line,
+                                          std::size_t column) const;
     std::string uri_;
     std::string text_;
     std::int64_t version_ = 0;
     std::vector<std::size_t> lineStarts_;
     std::vector<std::size_t> lineEnds_; /* excluding terminator */
+    mutable std::mutex checkpointMutex_;
+    mutable std::vector<Checkpoint> checkpoints_;
+    mutable bool checkpointsDirty_ = true;
 };
 
 /* The document store: clangd's file tracking, scaled down.

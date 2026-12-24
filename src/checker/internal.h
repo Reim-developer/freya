@@ -7,6 +7,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "core/name_index.h"
+
 typedef struct {
     const char *name;
     FreyaType *type;
@@ -15,6 +17,46 @@ typedef struct {
     size_t lambda_depth;
     int *captured_flag;
 } FreyaCheckerSymbol;
+
+/* One scoped-symbol declaration's effect on the symbol index,
+   undone when the scope that declared it leaves: the binding
+   the name had before, if any. */
+typedef struct {
+    const char *name;
+    size_t previous; /* symbol position plus one */
+    int had_previous;
+} FreyaCheckerSymbolUndo;
+
+/* Did-you-mean candidate trie. Suggestion search walked
+   every declaration with a bounded edit-distance DP per
+   unknown name, quadratic in a generated program with
+   tens of thousands of declarations and unknowns. The
+   trie shares candidate prefixes and the search carries
+   one banded DP row per depth, pruning subtrees whose
+   row minimum cannot beat the best distance so far.
+   seq is the candidate's position in scan order (the
+   tie-break), live_count its live declarations of that
+   exact name (scoped symbols enter and leave), and
+   min_seq the smallest seq in the subtree, never raised
+   on removal, which only weakens pruning. */
+typedef struct {
+    int child;
+    int sibling;
+    int seq;
+    int min_seq;
+    int live_count;
+    unsigned char ch;
+} FreyaSuggestNode;
+
+typedef struct {
+    FreyaSuggestNode *nodes;
+    size_t count;
+    size_t capacity;
+    const char **names; /* by seq */
+    size_t name_count;
+    size_t name_capacity;
+    int built;
+} FreyaSuggestTrie;
 
 typedef struct {
     FreyaArena *arena;
@@ -49,7 +91,42 @@ typedef struct {
        and private inherent methods are accessible only from
        the module that declares them. */
     const char *current_file;
+    /* Name indexes over the program declaration lists, built
+       once when checking starts (the lists do not grow while
+       checking): name to first declaration position. A linear
+       scan per lookup made resolution quadratic in the
+       declaration count. The symbol index maps a name to its
+       latest scoped symbol position plus one and is maintained
+       through declarations and scope exits by the undo stack,
+       one entry per live symbol. */
+    FreyaNameIndex function_index;
+    FreyaNameIndex struct_index;
+    FreyaNameIndex enum_index;
+    FreyaNameIndex trait_index;
+    FreyaNameIndex alias_index;
+    FreyaNameIndex const_index;
+    FreyaNameIndex symbol_index;
+    FreyaVec symbol_undo; /* FreyaCheckerSymbolUndo */
+    FreyaSuggestTrie function_trie;
+    FreyaSuggestTrie type_trie;
+    FreyaSuggestTrie symbol_trie;
+    unsigned char *suggest_rows;
+    size_t suggest_rows_capacity;
 } FreyaChecker;
+
+/* Builds and releases the declaration and symbol indexes.
+   Called by the check entry point around the whole check. */
+void freya_checker_build_indexes(FreyaChecker *checker);
+void freya_checker_free_indexes(FreyaChecker *checker);
+/* Truncates the scoped symbols to mark, restoring the symbol
+   index bindings the truncated declarations replaced. Every
+   symbols.count assignment goes through here. */
+void freya_checker_symbols_truncate(FreyaChecker *checker, size_t mark);
+/* First declaration of name in a name-first declaration list,
+   through its index when built, by scan otherwise. */
+const void *freya_checker_find_decl(const FreyaNameIndex *index,
+                                    const FreyaVec *decls,
+                                    const char *name);
 
 FreyaType *freya_checker_make_type(FreyaChecker *checker, FreyaTypeKind kind,
                                    FreyaSpan span);
