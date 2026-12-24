@@ -103,7 +103,7 @@ private function stdlib_io(mutable var h: harness::Harness) -> harness::Harness:
 		path::join(suite, "fs_test.frey")],
 		["FREYA_TEST_BINARY={h.binary}"], "", false, foreign, 120000)
 	h.check("std tests from foreign cwd", std_tests.status == 0 and std_tests.stdout
-		.ends_with("111 passed, 0 failed, 0 skipped\n") and not std_tests.stdout.contains("FAILED"),
+		.ends_with("113 passed, 0 failed, 0 skipped\n") and not std_tests.stdout.contains("FAILED"),
 		"rc={std_tests.status} out={std_tests.stdout} err={std_tests.stderr}")
 	// A string is not an import path, and the diagnostic
 	// offers no migration spelling.
