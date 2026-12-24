@@ -54,12 +54,16 @@ typedef struct {
     int is_stdlib;
 } Module;
 
-/* One freya.lock line, copied into the arena. */
+/* One freya.lock line, copied into the arena. verified is
+   set once the FreyaPackages store entry has hashed to
+   the pinned hash in this load, so a package imported
+   through several modules is hashed once, not per import. */
 typedef struct {
     const char *name;
     const char *version;
     const char *source;
     const char *hash;
+    int verified;
 } LockEntry;
 
 /* One dependency declaration read literally from a

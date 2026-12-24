@@ -58,10 +58,13 @@
   on macOS, LocalAppData on Windows), so versions coexist
   and projects share one copy. `freya.lock` pins name,
   version, source, and the SHA-256 tree hash of each
-  package; install and build verify the hash, and a
-  tampered store entry is a hash mismatch error, never an
-  overwrite. A `path` dependency the consumer project
-  itself declares stays in place for local development
+  package; install, build, and loading verify the hash
+  (the loader checks a store entry against its lock hash
+  before reading any file in it, so `freya run` cannot
+  execute tampered package code), and a tampered store
+  entry is a hash mismatch error, never an overwrite. A
+  `path` dependency the consumer project itself declares
+  stays in place for local development
   (lock hash `-`); transitive path, git (including
   `subdir:`), and registry dependencies install into the
   store. The loader resolves a dependency crate only when

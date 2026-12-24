@@ -1,0 +1,75 @@
+// Static checks for the release and nightly asset wiring.
+//
+// The distribution workflow builds one installer set per
+// platform and the nightly workflow publishes every artifact
+// file into a single rolling prerelease, so asset basenames
+// must be unique per platform and every installer build must
+// use the same tooling contract as its smoke script. These
+// checks pin that wiring: the Windows MSI is built with the
+// pinned WixToolset.UI extension its authoring requires and
+// smoke-tested through the both-scope smoke script (the
+// package defaults to a per-user install, so a hard-coded
+// Program Files path is wrong), and the macOS package is
+// renamed per architecture instead of colliding on one
+// version-only name. The subject path is the repository
+// root.
+import e2e from e2e as harness
+import std::fs from std as fs
+import std::path from std as path
+
+private function main() -> int:
+	mutable var h: harness::Harness = harness::harness_new()
+	var release_file: string =
+		path::join(h.subject, ".github/workflows/release.yml")
+	var nightly_file: string =
+		path::join(h.subject, ".github/workflows/nightly.yml")
+	var release_exists: bool =
+		h.exists(release_file) and not h.is_dir(release_file)
+	var nightly_exists: bool =
+		h.exists(nightly_file) and not h.is_dir(nightly_file)
+	h.check(".github/workflows/release.yml exists", release_exists,
+		release_file)
+	h.check(".github/workflows/nightly.yml exists", nightly_exists,
+		nightly_file)
+	var release: string = release_exists ?
+		fs::read(release_file).unwrap_or("") : ""
+	var nightly: string = nightly_exists ?
+		fs::read(nightly_file).unwrap_or("") : ""
+	var release_needles: string[] = [
+		"WixToolset.UI.wixext/5.0.2",
+		"-ext WixToolset.UI.wixext",
+		"smoke-msi.ps1",
+		"mv \"freya-$version.pkg\" \"freya-${{{{ matrix.slug }}.pkg\"",
+		"-nightly.$(date -u +%Y%m%d)",
+	]
+	var release_messages: string[] = [
+		"release workflow installs the pinned UI extension",
+		"release workflow builds the MSI with the UI extension",
+		"release workflow smoke-tests the MSI through the both-scope smoke script",
+		"macOS package renamed per architecture so nightly asset names cannot collide",
+		"nightly version stamp carries the build date",
+	]
+	mutable var i: int = 0
+	while i < len(release_needles):
+		h.check(release_messages[i],
+			release_exists and release.contains(release_needles[i]),
+			"missing: {release_needles[i]}")
+		i += 1
+	end
+	h.check("release workflow does not assume a per-machine Program Files install",
+		release_exists and not release.contains("ProgramFiles"),
+		"ProgramFiles appears in release.yml")
+	var nightly_needles: string[] = ["--prerelease", "channel: nightly"]
+	var nightly_messages: string[] = [
+		"nightly publishes as a prerelease",
+		"nightly builds through the release workflow",
+	]
+	i = 0
+	while i < len(nightly_needles):
+		h.check(nightly_messages[i],
+			nightly_exists and nightly.contains(nightly_needles[i]),
+			"missing: {nightly_needles[i]}")
+		i += 1
+	end
+	return h.finish("release_assets", 10)
+end

@@ -21,7 +21,7 @@ static void expect_output(const char *source, const char *output) {
     TEST_ASSERT_EQUAL_STRING(output, result.output);
 }
 
-void test_regression_112_thread_shared_string_constants(void) {
+void test_regression_113_thread_shared_string_constants(void) {
     expect_output(
         "public struct Case:\n"
         "\tpublic kind: int\n"
