@@ -155,10 +155,16 @@ int freya_http_conn_read_headers(Conn *conn, char **block_out,
     char *buffer = NULL;
     size_t length = 0;
     size_t capacity = 0;
+    /* Resume offset for the CRLFCRLF search: rescanning the
+       whole block after every recv made a drip-fed header
+       block quadratic in its length. Only the last three
+       bytes can start a terminator the previous scan had
+       not seen whole. */
+    size_t scan_from = 0;
     for (;;) {
         size_t i;
         int got;
-        for (i = 0; length >= 4 && i + 3 < length; i++) {
+        for (i = scan_from; length >= 4 && i + 3 < length; i++) {
             if (memcmp(buffer + i, "\r\n\r\n", 4) == 0) {
                 size_t header_length = i + 4;
                 if (length > header_length) {
@@ -179,6 +185,7 @@ int freya_http_conn_read_headers(Conn *conn, char **block_out,
                 return 1;
             }
         }
+        scan_from = length > 3 ? length - 3 : 0;
         if (length > FREYA_HTTP_HEADER_LIMIT ||
             !freya_http_response_reserve(&buffer, &capacity, length, 4096)) {
             free(buffer);
