@@ -1477,17 +1477,37 @@ cc_test(
 
 # Golden snapshot corpus for structured diagnostics: one
 # failing program per diagnostic class, exact stderr frozen.
+# A Hippo suite under tests/e2e/, spawned by the launcher
+# with the corpus directory as its subject, like the
+# migrated suites below.
 py_test(
     name = "diagnostics_golden",
-    srcs = ["tests/diagnostics_golden.py"],
+    srcs = ["tests/e2e/launcher.py"],
     args = [
+        "diagnostics_golden",
         "$(rootpath :freya)",
         "tests/diagnostics",
     ],
     data = [
         ":freya",
-    ] + glob(["tests/diagnostics/*"]),
-    main = "tests/diagnostics_golden.py",
+        ":hippo_files",
+        "tests/e2e/freya.lock",
+    ] + glob([
+        "tests/diagnostics/*",
+        "tests/e2e/*.frey",
+    ]),
+    env_inherit = [
+        "CC",
+        "CXX",
+        "PATH",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "SystemRoot",
+        "TEMP",
+        "TMP",
+    ],
+    legacy_create_init = 0,
+    main = "tests/e2e/launcher.py",
 )
 
 # End-to-end tests driving the real binary, as Hippo
