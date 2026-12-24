@@ -1725,13 +1725,31 @@ py_test(
 # prerelease.
 py_test(
     name = "release_assets",
-    srcs = ["tests/release_assets.py"],
-    args = ["."],
+    srcs = ["tests/e2e/launcher.py"],
+    args = [
+        "release_assets",
+        "$(rootpath :freya)",
+        ".",
+    ],
     data = [
         ".github/workflows/nightly.yml",
         ".github/workflows/release.yml",
+        ":freya",
+        ":hippo_files",
+        "tests/e2e/freya.lock",
+    ] + glob(["tests/e2e/*.frey"]),
+    env_inherit = [
+        "CC",
+        "CXX",
+        "PATH",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "SystemRoot",
+        "TEMP",
+        "TMP",
     ],
-    main = "tests/release_assets.py",
+    legacy_create_init = 0,
+    main = "tests/e2e/launcher.py",
 )
 
 # Benchmark programs must run and print their checksums. Speed
