@@ -182,13 +182,13 @@ char *freya_declared_graph_fingerprint(
             cursor++;
             while (*cursor != '\0') {
                 const char *tab = strchr(cursor, '\t');
-                size_t length = tab == NULL
-                                    ? strlen(cursor)
-                                    : (size_t)(tab - cursor);
-                char *file = (char *)malloc(length + 1);
+                size_t file_length = tab == NULL
+                                         ? strlen(cursor)
+                                         : (size_t)(tab - cursor);
+                char *file = (char *)malloc(file_length + 1);
                 if (file == NULL) freya_declared_oom();
-                memcpy(file, cursor, length);
-                file[length] = '\0';
+                memcpy(file, cursor, file_length);
+                file[file_length] = '\0';
                 add_fingerprint_path(&paths, graph->root, file);
                 free(file);
                 if (tab == NULL) break;
