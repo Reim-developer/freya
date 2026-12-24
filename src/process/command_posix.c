@@ -251,6 +251,7 @@ int freya_cmd_posix_wait(Child *child, int64_t timeout_ms) {
             if (child->stdin_sent >= child->stdin_length) {
                 close(child->stdin_fd);
                 child->stdin_fd = -1;
+                child->stdin_closed = 1;
             } else {
                 stdin_index = count;
                 fds[count].fd = child->stdin_fd;
@@ -279,6 +280,7 @@ int freya_cmd_posix_wait(Child *child, int64_t timeout_ms) {
             if (child->stdin_fd >= 0) {
                 close(child->stdin_fd);
                 child->stdin_fd = -1;
+                child->stdin_closed = 1;
             }
             return !child->out.overflow && !child->err.overflow;
         }
@@ -332,6 +334,7 @@ int freya_cmd_posix_wait(Child *child, int64_t timeout_ms) {
                        (got < 0 && errno != EAGAIN && errno != EINTR)) {
                 close(child->stdout_fd);
                 child->stdout_fd = -1;
+                child->out_eof = 1;
             }
         }
         if (stderr_index >= 0 && fds[stderr_index].revents != 0) {
@@ -345,11 +348,178 @@ int freya_cmd_posix_wait(Child *child, int64_t timeout_ms) {
                        (got < 0 && errno != EAGAIN && errno != EINTR)) {
                 close(child->stderr_fd);
                 child->stderr_fd = -1;
+                child->err_eof = 1;
             }
         }
     }
     posix_reap(child, 1);
     return !child->out.overflow && !child->err.overflow;
+}
+
+/* ---- Interactive pipes ---- */
+
+/* Stream 0 is stdout, stream 1 is stderr; the three
+   accessors keep that dispatch in one place. */
+static Capture *pipe_capture(Child *child, int stream) {
+    return stream == 0 ? &child->out : &child->err;
+}
+
+static int *pipe_fd(Child *child, int stream) {
+    return stream == 0 ? &child->stdout_fd : &child->stderr_fd;
+}
+
+static int *pipe_eof(Child *child, int stream) {
+    return stream == 0 ? &child->out_eof : &child->err_eof;
+}
+
+/* One poll step over both captured streams, appending what
+   arrives to the captures so reading one stream can never
+   deadlock on the other filling its pipe. Returns 0 with a
+   malloc'd error on overflow or a poll failure. */
+static int pipe_pump(Child *child, int64_t timeout_ms,
+                     char **error_out) {
+    struct pollfd fds[2];
+    int count = 0;
+    int index[2] = {-1, -1};
+    int stream;
+    int ready;
+    for (stream = 0; stream < 2; stream++) {
+        int fd = *pipe_fd(child, stream);
+        if (fd >= 0) {
+            index[stream] = count;
+            fds[count].fd = fd;
+            fds[count].events = POLLIN;
+            fds[count].revents = 0;
+            count++;
+        }
+    }
+    if (count == 0) {
+        return 1;
+    }
+    ready = poll(fds, (nfds_t)count,
+                 timeout_ms > 60000 ? 60000 : (int)timeout_ms);
+    if (ready < 0) {
+        if (errno == EINTR) return 1;
+        *error_out = freya_cmd_os_error_text("process::command read pipe");
+        return 0;
+    }
+    for (stream = 0; stream < 2; stream++) {
+        char buffer[65536];
+        ssize_t got;
+        if (index[stream] < 0 || fds[index[stream]].revents == 0) {
+            continue;
+        }
+        got = read(*pipe_fd(child, stream), buffer, sizeof buffer);
+        if (got > 0) {
+            if (!freya_cmd_capture_append(pipe_capture(child, stream),
+                                          buffer, (size_t)got)) {
+                freya_cmd_posix_kill(child);
+                *error_out = freya_cmd_duplicate_text(
+                    "process::command captured output exceeds the "
+                    "64 MiB limit");
+                return 0;
+            }
+        } else if (got == 0 ||
+                   (got < 0 && errno != EAGAIN && errno != EINTR)) {
+            close(*pipe_fd(child, stream));
+            *pipe_fd(child, stream) = -1;
+            *pipe_eof(child, stream) = 1;
+        }
+    }
+    return 1;
+}
+
+int freya_cmd_posix_read_pipe(Child *child, int stream,
+                              int64_t max_bytes,
+                              int64_t timeout_ms,
+                              FreyaPipeRead *read_out) {
+    int64_t deadline = freya_cmd_monotonic_ms() + timeout_ms;
+    for (;;) {
+        Capture *capture = pipe_capture(child, stream);
+        int64_t remaining;
+        if (capture->length > 0) {
+            read_out->data = freya_cmd_capture_take(
+                capture, (size_t)max_bytes, &read_out->length);
+            if (read_out->data == NULL) {
+                read_out->error =
+                    freya_cmd_duplicate_text("out of memory");
+                return 0;
+            }
+            return 1;
+        }
+        if (*pipe_eof(child, stream) || *pipe_fd(child, stream) < 0) {
+            *pipe_eof(child, stream) = 1;
+            read_out->eof = 1;
+            return 1;
+        }
+        remaining = deadline - freya_cmd_monotonic_ms();
+        if (remaining <= 0) {
+            read_out->timed_out = 1;
+            return 1;
+        }
+        if (!pipe_pump(child, remaining, &read_out->error)) {
+            return 0;
+        }
+    }
+}
+
+int freya_cmd_posix_write_stdin(Child *child, const char *data,
+                                size_t length, int64_t timeout_ms,
+                                int64_t *written_out,
+                                char **error_out) {
+    int64_t deadline = freya_cmd_monotonic_ms() + timeout_ms;
+    size_t sent = 0;
+    if (child->stdin_fd < 0) {
+        *error_out =
+            freya_cmd_duplicate_text("process::command stdin is closed");
+        return 0;
+    }
+    while (sent < length) {
+        int64_t remaining = deadline - freya_cmd_monotonic_ms();
+        struct pollfd fd;
+        int ready;
+        ssize_t wrote;
+        if (remaining <= 0) {
+            break;
+        }
+        fd.fd = child->stdin_fd;
+        fd.events = POLLOUT;
+        fd.revents = 0;
+        ready = poll(&fd, 1, remaining > 60000 ? 60000
+                                               : (int)remaining);
+        if (ready < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (ready == 0 || fd.revents == 0) {
+            continue;
+        }
+        wrote = write(child->stdin_fd, data + sent, length - sent);
+        if (wrote > 0) {
+            sent += (size_t)wrote;
+            continue;
+        }
+        if (wrote < 0 && (errno == EAGAIN || errno == EINTR)) {
+            continue;
+        }
+        /* Broken pipe: a partial write reports its bytes, an
+           empty one is the error itself. */
+        if (sent == 0) {
+            *error_out = freya_cmd_os_error_text(
+                "process::command write stdin");
+            return 0;
+        }
+        break;
+    }
+    *written_out = (int64_t)sent;
+    return 1;
+}
+
+void freya_cmd_posix_close_stdin(Child *child) {
+    if (child->stdin_fd >= 0) {
+        close(child->stdin_fd);
+        child->stdin_fd = -1;
+    }
 }
 
 #else

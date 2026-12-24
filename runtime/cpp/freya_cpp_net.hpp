@@ -142,6 +142,7 @@ struct FreyaCommandSpec {
     const char* cwd;
     int64_t timeout_ms;
     int capture;
+    int interactive;
 };
 
 struct FreyaCommandOutput {
@@ -151,6 +152,15 @@ struct FreyaCommandOutput {
     size_t stdout_length;
     char* stderr_data;
     size_t stderr_length;
+    int timed_out;
+    int interactive;
+    char* error;
+};
+
+struct FreyaPipeRead {
+    char* data;
+    size_t length;
+    int eof;
     int timed_out;
     char* error;
 };
@@ -164,6 +174,15 @@ int64_t freya_command_id(int64_t handle);
 int freya_command_run(const FreyaCommandSpec* spec,
                       FreyaCommandOutput* output);
 void freya_command_output_free(FreyaCommandOutput* output);
+int freya_command_write_stdin(int64_t handle, const char* data,
+                              size_t length, int64_t timeout_ms,
+                              int64_t* written_out,
+                              char** error_out);
+int freya_command_read_pipe(int64_t handle, int stream,
+                            int64_t max_bytes, int64_t timeout_ms,
+                            FreyaPipeRead* read_out);
+int freya_command_close_stdin(int64_t handle, char** error_out);
+void freya_command_pipe_read_free(FreyaPipeRead* read_out);
 
 } // extern "C"
 
@@ -411,8 +430,10 @@ inline IoResult<ProcessOutput> process_output_from(
     int64_t status = output.status;
     int64_t signal = output.signal;
     bool timed_out = output.timed_out != 0;
+    bool interactive = output.interactive != 0;
     freya_command_output_free(&output);
-    if (!utf8_valid(stdout_text) || !utf8_valid(stderr_text)) {
+    if (!interactive &&
+        (!utf8_valid(stdout_text) || !utf8_valid(stderr_text))) {
         out.error =
             "process::command captured output is not valid UTF-8";
         return out;
@@ -456,6 +477,7 @@ inline bool process_spec_from(
     spec.cwd = cwd.c_str();
     spec.timeout_ms = 0;
     spec.capture = 1;
+    spec.interactive = 0;
     return true;
 }
 
@@ -513,6 +535,110 @@ inline IoResult<int64_t> process_spawn(
     } else {
         out.error = error != nullptr ? error
                                      : "process::command spawn failed";
+        std::free(error);
+    }
+    return out;
+}
+
+inline IoResult<int64_t> process_spawn_piped(
+    const Array<std::string>& argv, const std::string& stdin_data,
+    bool stdin_piped, const Array<std::string>& env,
+    const Array<std::string>& env_remove, bool env_clear,
+    const std::string& cwd) {
+    IoResult<int64_t> out;
+    std::vector<const char*> argv_ptrs;
+    std::vector<const char*> env_ptrs;
+    std::vector<const char*> remove_ptrs;
+    FreyaCommandSpec spec{};
+    if (!process_spec_from(argv, stdin_data, stdin_piped, env,
+                           env_remove, env_clear, cwd, argv_ptrs,
+                           env_ptrs, remove_ptrs, spec)) {
+        out.error = "process::command argument contains a NUL byte";
+        return out;
+    }
+    spec.interactive = 1;
+    char* error = nullptr;
+    bool done;
+    {
+        SafeRegion safe;
+        done = freya_command_spawn(&spec, &out.value, &error) != 0;
+    }
+    if (done) {
+        out.ok = true;
+    } else {
+        out.error = error != nullptr ? error
+                                     : "process::command spawn failed";
+        std::free(error);
+    }
+    return out;
+}
+
+inline IoResult<int64_t> process_write_stdin(int64_t handle,
+                                             const std::string& text,
+                                             int64_t timeout_ms) {
+    IoResult<int64_t> out;
+    char* error = nullptr;
+    bool done;
+    {
+        SafeRegion safe;
+        done = freya_command_write_stdin(handle, text.data(),
+                                         text.size(), timeout_ms,
+                                         &out.value, &error) != 0;
+    }
+    if (done) {
+        out.ok = true;
+    } else {
+        out.error = error != nullptr
+                        ? error
+                        : "process::command write stdin failed";
+        std::free(error);
+    }
+    return out;
+}
+
+using ProcessPipeRead = std::tuple<std::string, bool, bool>;
+
+inline IoResult<ProcessPipeRead> process_read_pipe(
+    int64_t handle, int64_t stream, int64_t max_bytes,
+    int64_t timeout_ms) {
+    IoResult<ProcessPipeRead> out;
+    FreyaPipeRead pipe_read{};
+    bool done;
+    {
+        SafeRegion safe;
+        done = freya_command_read_pipe(handle, (int)stream, max_bytes,
+                                       timeout_ms, &pipe_read) != 0;
+    }
+    if (!done) {
+        out.error = pipe_read.error != nullptr
+                        ? pipe_read.error
+                        : "process::command read pipe failed";
+        freya_command_pipe_read_free(&pipe_read);
+        return out;
+    }
+    out.ok = true;
+    out.value = std::tuple{
+        std::string(pipe_read.data, pipe_read.length),
+        pipe_read.eof != 0, pipe_read.timed_out != 0};
+    freya_command_pipe_read_free(&pipe_read);
+    return out;
+}
+
+inline IoResult<int64_t> process_close_stdin(int64_t handle) {
+    IoResult<int64_t> out;
+    char* error = nullptr;
+    bool done;
+    {
+        SafeRegion safe;
+        done = freya_command_close_stdin(handle, &error) != 0;
+    }
+    if (done) {
+        out.ok = true;
+        out.value = 0;
+    } else {
+        out.error = error != nullptr
+                        ? error
+                        : "process::command close stdin failed";
         std::free(error);
     }
     return out;

@@ -20,7 +20,25 @@
    timed_out. status is the exit code, or -1 when signal
    names the terminating signal (POSIX) or the wait timed
    out. Spawn and wait return 0 with a malloc'd message in
-   the error field on failure. */
+   the error field on failure.
+
+   interactive (spawn_piped) keeps all three pipes open
+   instead: stdin_data is ignored, the caller feeds stdin
+   with freya_command_write_stdin, drains stdout and stderr
+   incrementally with freya_command_read_pipe, and closes
+   stdin with freya_command_close_stdin; wait then closes
+   stdin if still open and collects whatever output remains
+   unread. Pipe reads and writes take an explicit positive
+   timeout and never block past it: a read reports timed_out
+   with no data, a write reports the bytes it managed. Read
+   data is raw bytes and may split a multi-byte UTF-8
+   sequence; the wait output of an interactive child is raw
+   for the same reason (interactive in the output), while a
+   captured child's output is validated UTF-8 by callers.
+   Unread buffered output is bounded at 64 MiB per stream.
+   Pipe operations on one child are not concurrent: a second
+   one while another runs, or any after wait begins, is an
+   error, never a crash. */
 typedef struct {
     const char *const *argv;
     size_t argc;
@@ -35,6 +53,7 @@ typedef struct {
     const char *cwd;
     int64_t timeout_ms;
     int capture;
+    int interactive;
 } FreyaCommandSpec;
 
 typedef struct {
@@ -45,14 +64,40 @@ typedef struct {
     char *stderr_data;
     size_t stderr_length;
     int timed_out;
+    int interactive;
     char *error;
 } FreyaCommandOutput;
+
+/* One incremental pipe read: data is malloc'd (release with
+   freya_command_pipe_read_free), eof means the stream is
+   closed and drained, timed_out means the deadline passed
+   with no data. Exactly one of data, eof, and timed_out
+   describes a successful read. */
+typedef struct {
+    char *data;
+    size_t length;
+    int eof;
+    int timed_out;
+    char *error;
+} FreyaPipeRead;
 
 int freya_command_spawn(const FreyaCommandSpec *spec,
                         int64_t *handle_out, char **error_out);
 int freya_command_wait(int64_t handle, int64_t timeout_ms,
                        FreyaCommandOutput *output);
 int freya_command_kill(int64_t handle, char **error_out);
+/* Interactive pipes; stream is 0 for stdout, 1 for stderr.
+   Both take a positive timeout_ms. Write reports the bytes
+   written, which is short of length only on timeout. */
+int freya_command_write_stdin(int64_t handle, const char *data,
+                              size_t length, int64_t timeout_ms,
+                              int64_t *written_out,
+                              char **error_out);
+int freya_command_read_pipe(int64_t handle, int stream,
+                            int64_t max_bytes, int64_t timeout_ms,
+                            FreyaPipeRead *read_out);
+int freya_command_close_stdin(int64_t handle, char **error_out);
+void freya_command_pipe_read_free(FreyaPipeRead *read_out);
 int64_t freya_command_id(int64_t handle);
 int freya_command_run(const FreyaCommandSpec *spec,
                       FreyaCommandOutput *output);

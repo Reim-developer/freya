@@ -397,6 +397,10 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
         return cpp_result_from_io(gen, expr->type, temp);
     case FREYA_STD_PROCESS_COMMAND:
     case FREYA_STD_PROCESS_SPAWN:
+    case FREYA_STD_PROCESS_SPAWN_PIPED:
+    case FREYA_STD_PROCESS_WRITE_STDIN:
+    case FREYA_STD_PROCESS_READ_PIPE:
+    case FREYA_STD_PROCESS_CLOSE_STDIN:
     case FREYA_STD_PROCESS_WAIT:
     case FREYA_STD_PROCESS_KILL: {
         const char *fn =
@@ -404,6 +408,14 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
                 ? "frt::process_command"
             : expr->std_id == FREYA_STD_PROCESS_SPAWN
                 ? "frt::process_spawn"
+            : expr->std_id == FREYA_STD_PROCESS_SPAWN_PIPED
+                ? "frt::process_spawn_piped"
+            : expr->std_id == FREYA_STD_PROCESS_WRITE_STDIN
+                ? "frt::process_write_stdin"
+            : expr->std_id == FREYA_STD_PROCESS_READ_PIPE
+                ? "frt::process_read_pipe"
+            : expr->std_id == FREYA_STD_PROCESS_CLOSE_STDIN
+                ? "frt::process_close_stdin"
             : expr->std_id == FREYA_STD_PROCESS_WAIT
                 ? "frt::process_wait"
                 : "frt::process_kill";

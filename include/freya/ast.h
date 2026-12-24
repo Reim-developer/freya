@@ -293,7 +293,15 @@ typedef enum {
     FREYA_STD_CRYPTO_SHA256_FILE,
     /* Native glob matcher behind fs::glob. Appended for the
        same bytecode-numbering reason. */
-    FREYA_STD_FS_GLOB_MATCH
+    FREYA_STD_FS_GLOB_MATCH,
+    /* Interactive child pipes (std/process spawn_piped):
+       write stdin, read one captured stream with an explicit
+       timeout, close stdin. Appended after the glob matcher
+       for the same bytecode-numbering reason. */
+    FREYA_STD_PROCESS_SPAWN_PIPED,
+    FREYA_STD_PROCESS_WRITE_STDIN,
+    FREYA_STD_PROCESS_READ_PIPE,
+    FREYA_STD_PROCESS_CLOSE_STDIN
 } FreyaStdFn;
 
 /* Core method ids: the checker resolves a method call to one of

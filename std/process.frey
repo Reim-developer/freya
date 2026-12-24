@@ -12,7 +12,11 @@
 // output captures stdout and stderr; status inherits them.
 // Captured output must be valid UTF-8 and at most 64 MiB per
 // stream. A timeout kills the child and reports timed_out in
-// the Output instead of failing.
+// the Output instead of failing. spawn_piped keeps all three
+// pipes open for interactive protocols (a language server, a
+// REPL): write_stdin, read_stdout and read_stderr with an
+// explicit positive timeout, close_stdin, then wait collects
+// whatever output remains unread.
 
 // Runs a shell command and waits for it; Ok is the system
 // status. The command is one shell string, with everything
@@ -34,6 +38,22 @@ public struct Output:
 	public stdout: string
 	public stderr: string
 	public timed_out: bool
+end
+
+// One incremental pipe read from read_stdout or read_stderr.
+// Exactly one outcome holds: data is non-empty, eof is true
+// (the stream is closed and drained), or timed_out is true
+// (the deadline passed with no data). Data is raw bytes and
+// may split a multi-byte UTF-8 sequence; frame by length or
+// accumulate before decoding.
+public struct PipeRead:
+	public data: string
+	public eof: bool
+	public timed_out: bool
+end
+
+private function pipe_read_from(raw: (string, bool, bool)) -> PipeRead:
+	return PipeRead { data: raw.0, eof: raw.1, timed_out: raw.2 }
 end
 
 private function output_from(raw: (int, int, string, string, bool)) -> Output:
@@ -168,6 +188,28 @@ public class Command:
 			end
 		end
 	end
+	// Spawns the child with stdin, stdout, and stderr all
+	// piped and open, for interactive protocols: feed it
+	// with write_stdin, drain it with read_stdout and
+	// read_stderr, close_stdin when done writing, and wait
+	// or wait_timeout to collect the exit and any output
+	// left unread. stdin_data is an Err here, because the
+	// caller owns stdin; timeout_ms does not apply, bound
+	// each pipe operation and the wait instead.
+	public function spawn_piped(self: Self) -> Result<Child, string>:
+		if self.stdin_piped:
+			return Err("process::command spawn_piped owns stdin; write with write_stdin instead of stdin_data")
+		end
+		match builtin::process_spawn_piped(self.argv(), "", false, self.env_pairs, self
+			.env_removals, self.env_cleared, self.working_dir):
+			Ok(handle):
+				return Ok(new Child(handle))
+			end
+			Err(message):
+				return Err(message)
+			end
+		end
+	end
 end
 
 // A running child from Command::spawn. Values copy like other
@@ -181,12 +223,62 @@ public class Child:
 	public function id(self: Self) -> int:
 		return builtin::process_id(self.handle)
 	end
+	// Writes text to a spawn_piped child's stdin, waiting at
+	// most timeout_ms (which must be positive: a pipe write
+	// never blocks without a bound the caller named). Ok is
+	// the bytes written, short of len(text) only when the
+	// timeout expired; write the remainder again to finish.
+	// Writing after close_stdin, or to a child that has
+	// exited, is Err.
+	public function write_stdin(self: Self, text: string, timeout_ms: int) -> Result<int, string>:
+		return builtin::process_write_stdin(self.handle, text, timeout_ms)
+	end
+	// Reads up to max_bytes from a spawn_piped child's
+	// stdout, waiting at most timeout_ms (positive, as
+	// write_stdin). The PipeRead says which outcome held:
+	// data, eof, or timed_out. Reading stderr is drained
+	// into its buffer meanwhile, so a child filling stderr
+	// cannot deadlock a stdout read; unread buffered output
+	// is bounded at 64 MiB per stream.
+	public function read_stdout(self: Self, max_bytes: int,
+		timeout_ms: int) -> Result<PipeRead, string>:
+		match builtin::process_read_pipe(self.handle, 0, max_bytes, timeout_ms):
+			Ok(raw):
+				return Ok(pipe_read_from(raw))
+			end
+			Err(message):
+				return Err(message)
+			end
+		end
+	end
+	// Reads up to max_bytes from a spawn_piped child's
+	// stderr; the read_stdout contract, streams swapped.
+	public function read_stderr(self: Self, max_bytes: int,
+		timeout_ms: int) -> Result<PipeRead, string>:
+		match builtin::process_read_pipe(self.handle, 1, max_bytes, timeout_ms):
+			Ok(raw):
+				return Ok(pipe_read_from(raw))
+			end
+			Err(message):
+				return Err(message)
+			end
+		end
+	end
+	// Closes a spawn_piped child's stdin, so a child reading
+	// to end of file can finish. Closing twice is Ok; the
+	// streams stay readable and wait still collects the
+	// exit.
+	public function close_stdin(self: Self) -> Result<int, string>:
+		return builtin::process_close_stdin(self.handle)
+	end
 	// Kills the child. The exit is still collected with wait.
 	public function kill(self: Self) -> Result<int, string>:
 		return builtin::process_kill(self.handle)
 	end
 	// Waits without a deadline and collects the captured
-	// output.
+	// output. For a spawn_piped child this closes stdin
+	// first and the Output carries the output left unread,
+	// as raw bytes.
 	public function wait(self: Self) -> Result<Output, string>:
 		return self.wait_timeout(0)
 	end

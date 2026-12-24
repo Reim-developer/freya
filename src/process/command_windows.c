@@ -104,28 +104,71 @@ static char *resolve_program(const char *program, const EnvList *env) {
     return NULL;
 }
 
-typedef struct {
+struct FreyaReaderArgs {
     HANDLE pipe;
     Capture *capture;
     Child *child;
-} ReaderArgs;
+    int stream;
+};
+
+typedef struct FreyaReaderArgs ReaderArgs;
 
 static DWORD WINAPI reader_main(void *parameter) {
     ReaderArgs *args = (ReaderArgs *)parameter;
     char buffer[65536];
     for (;;) {
         DWORD got = 0;
+        int appended;
         if (!ReadFile(args->pipe, buffer, (DWORD)sizeof buffer, &got,
                       NULL) ||
             got == 0) {
             break;
         }
-        if (!freya_cmd_capture_append(args->capture, buffer, got)) {
+        freya_cmd_buffer_lock(args->child);
+        appended =
+            freya_cmd_capture_append(args->capture, buffer, got);
+        freya_cmd_buffer_unlock(args->child);
+        if (!appended) {
             TerminateProcess(args->child->process, 125);
             break;
         }
     }
+    freya_cmd_buffer_lock(args->child);
+    if (args->stream == 0) {
+        args->child->out_eof = 1;
+    } else {
+        args->child->err_eof = 1;
+    }
+    freya_cmd_buffer_unlock(args->child);
     return 0;
+}
+
+/* Starts both capture readers, storing their arguments in
+   the child: an interactive child's readers run from spawn,
+   a captured child's from wait, and either way they outlive
+   the starting call. Returns 0 when a thread cannot start. */
+static int start_readers(Child *child) {
+    int stream;
+    for (stream = 0; stream < 2; stream++) {
+        ReaderArgs *args =
+            (ReaderArgs *)calloc(1, sizeof *args);
+        HANDLE *thread =
+            stream == 0 ? &child->out_thread : &child->err_thread;
+        if (args == NULL) return 0;
+        args->pipe =
+            stream == 0 ? child->stdout_read : child->stderr_read;
+        args->capture = stream == 0 ? &child->out : &child->err;
+        args->child = child;
+        args->stream = stream;
+        if (stream == 0) {
+            child->out_args = args;
+        } else {
+            child->err_args = args;
+        }
+        *thread = CreateThread(NULL, 0, reader_main, args, 0, NULL);
+        if (*thread == NULL) return 0;
+    }
+    return 1;
 }
 
 typedef struct {
@@ -255,6 +298,15 @@ int freya_cmd_windows_spawn(const FreyaCommandSpec *spec,
     child->process = process.hProcess;
     child->pid = (int64_t)process.dwProcessId;
     CloseHandle(process.hThread);
+    if (spec->interactive && !start_readers(child)) {
+        /* No readers, no interactive child: kill it rather
+           than hand back pipes nobody drains. Reset joins
+           whichever reader did start. */
+        TerminateProcess(child->process, 125);
+        *error_out = freya_cmd_duplicate_text(
+            "process::command cannot start pipe readers");
+        goto done;
+    }
     ok = 1;
     goto done;
 oom:
@@ -284,31 +336,23 @@ void freya_cmd_windows_kill(Child *child) {
    deadline, so no stream can deadlock the others or defeat
    the timeout. */
 int freya_cmd_windows_wait(Child *child, int64_t timeout_ms) {
-    ReaderArgs out_args;
-    ReaderArgs err_args;
     WriterArgs in_args;
     int64_t deadline =
         timeout_ms > 0 ? freya_cmd_monotonic_ms() + timeout_ms : 0;
-    out_args.pipe = child->stdout_read;
-    out_args.capture = &child->out;
-    out_args.child = child;
-    err_args.pipe = child->stderr_read;
-    err_args.capture = &child->err;
-    err_args.child = child;
     in_args.pipe = child->stdin_write;
     in_args.data = child->stdin_data;
     in_args.length = child->stdin_length;
-    if (child->capture) {
-        child->out_thread =
-            CreateThread(NULL, 0, reader_main, &out_args, 0, NULL);
-        child->err_thread =
-            CreateThread(NULL, 0, reader_main, &err_args, 0, NULL);
-        if (child->out_thread == NULL || child->err_thread == NULL) {
-            child->out.overflow = 1;
-            freya_cmd_windows_kill(child);
-        }
+    if (child->capture && child->out_thread == NULL &&
+        !start_readers(child)) {
+        child->out.overflow = 1;
+        freya_cmd_windows_kill(child);
     }
-    if (child->stdin_write != NULL) {
+    if (child->interactive) {
+        /* Wait closes stdin: a child reading to EOF must not
+           deadlock against a caller that stopped writing. */
+        freya_cmd_windows_close_stdin(child);
+        child->stdin_closed = 1;
+    } else if (child->stdin_write != NULL) {
         child->in_thread =
             CreateThread(NULL, 0, writer_main, &in_args, 0, NULL);
         if (child->in_thread == NULL) {
@@ -357,6 +401,131 @@ int freya_cmd_windows_wait(Child *child, int64_t timeout_ms) {
         child->err_thread = NULL;
     }
     return !child->out.overflow && !child->err.overflow;
+}
+
+/* ---- Interactive pipes ---- */
+
+int freya_cmd_windows_read_pipe(Child *child, int stream,
+                                int64_t max_bytes,
+                                int64_t timeout_ms,
+                                FreyaPipeRead *read_out) {
+    int64_t deadline = freya_cmd_monotonic_ms() + timeout_ms;
+    for (;;) {
+        Capture *capture = stream == 0 ? &child->out : &child->err;
+        int eof;
+        freya_cmd_buffer_lock(child);
+        if (capture->overflow) {
+            freya_cmd_buffer_unlock(child);
+            read_out->error = freya_cmd_duplicate_text(
+                "process::command captured output exceeds the "
+                "64 MiB limit");
+            return 0;
+        }
+        if (capture->length > 0) {
+            read_out->data = freya_cmd_capture_take(
+                capture, (size_t)max_bytes, &read_out->length);
+            freya_cmd_buffer_unlock(child);
+            if (read_out->data == NULL) {
+                read_out->error =
+                    freya_cmd_duplicate_text("out of memory");
+                return 0;
+            }
+            return 1;
+        }
+        eof = stream == 0 ? child->out_eof : child->err_eof;
+        freya_cmd_buffer_unlock(child);
+        if (eof) {
+            read_out->eof = 1;
+            return 1;
+        }
+        if (freya_cmd_monotonic_ms() >= deadline) {
+            read_out->timed_out = 1;
+            return 1;
+        }
+        /* The reader threads append as data arrives; poll
+           the buffer at a granularity far below any caller
+           deadline worth naming. */
+        Sleep(2);
+    }
+}
+
+typedef struct {
+    HANDLE pipe;
+    const char *data;
+    size_t length;
+    size_t written;
+    DWORD error;
+} PipeWriterArgs;
+
+/* One bounded stdin write on its own thread: a synchronous
+   WriteFile on the calling thread blocks while the pipe
+   buffer is full, so the timeout could never fire. The
+   caller cancels this thread at the deadline and reports
+   the bytes that landed. Unlike writer_main it does not
+   close the pipe: the child stays interactive. */
+static DWORD WINAPI pipe_writer_main(void *parameter) {
+    PipeWriterArgs *args = (PipeWriterArgs *)parameter;
+    while (args->written < args->length) {
+        DWORD wrote = 0;
+        size_t remaining = args->length - args->written;
+        DWORD chunk = remaining > 65536 ? 65536 : (DWORD)remaining;
+        if (!WriteFile(args->pipe, args->data + args->written,
+                       chunk, &wrote, NULL) ||
+            wrote == 0) {
+            args->error = GetLastError();
+            break;
+        }
+        args->written += wrote;
+    }
+    return 0;
+}
+
+int freya_cmd_windows_write_stdin(Child *child, const char *data,
+                                  size_t length,
+                                  int64_t timeout_ms,
+                                  int64_t *written_out,
+                                  char **error_out) {
+    PipeWriterArgs args;
+    HANDLE thread;
+    DWORD waited;
+    if (child->stdin_write == NULL) {
+        *error_out =
+            freya_cmd_duplicate_text("process::command stdin is closed");
+        return 0;
+    }
+    args.pipe = child->stdin_write;
+    args.data = data;
+    args.length = length;
+    args.written = 0;
+    args.error = 0;
+    thread = CreateThread(NULL, 0, pipe_writer_main, &args, 0, NULL);
+    if (thread == NULL) {
+        *error_out =
+            freya_cmd_os_error_text("process::command write stdin");
+        return 0;
+    }
+    waited = WaitForSingleObject(
+        thread, timeout_ms > 0x7fffffff ? 0x7fffffff
+                                        : (DWORD)timeout_ms);
+    if (waited != WAIT_OBJECT_0) {
+        CancelSynchronousIo(thread);
+        WaitForSingleObject(thread, INFINITE);
+    }
+    CloseHandle(thread);
+    *written_out = (int64_t)args.written;
+    if (args.error != 0 && args.written == 0) {
+        *error_out = freya_cmd_os_error_code_text(
+            "process::command write stdin", args.error);
+        return 0;
+    }
+    return 1;
+}
+
+void freya_cmd_windows_close_stdin(Child *child) {
+    if (child->stdin_write != NULL) {
+        CloseHandle(child->stdin_write);
+        child->stdin_write = NULL;
+    }
 }
 
 #else

@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- `std/process` gains interactive pipes for protocols like
+  a language server or a REPL: `Command::spawn_piped`
+  keeps stdin, stdout, and stderr open, and the child
+  takes `write_stdin(text, timeout_ms)`,
+  `read_stdout(max_bytes, timeout_ms)`,
+  `read_stderr(max_bytes, timeout_ms)`, and
+  `close_stdin()`. Pipe timeouts are explicit and must be
+  positive, so a pipe operation never blocks without a
+  bound the caller named; a read reports data, `eof`, or
+  `timed_out` in a `PipeRead`, and `wait` closes stdin and
+  collects the output left unread. The LSP harness is now
+  a Hippo suite in Freya driving both servers through
+  these pipes, replacing the Python harness at the same
+  pinned 216 checks. `print` now flushes per line in the
+  VM, as generated C++ already did, so a Freya child
+  answers a pipe-reading parent before blocking on stdin.
+
 - `std/env` names the platform explicitly: `env::os()`
   returns the documented operating-system name
   (`"windows"`, `"macos"`, `"linux"`, `"freebsd"`,

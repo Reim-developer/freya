@@ -1,0 +1,1058 @@
+// Real LSP client harness: drives FreyaLSP over stdio,
+// the same suite against `freya lsp` and the standalone
+// `freya-lsp` binary, plus hostile framing against the
+// standalone. Covers the semantic core (hover, definition,
+// references, rename that must not touch comments, strings,
+// or shadowed bindings), the background index, semantic
+// tokens, inlay hints, code actions, incremental sync with
+// UTF-16 positions, and hostile protocol input.
+//
+// The launcher names both binaries and a fresh work
+// directory through the environment. The check total is
+// pinned in main: a moved or dropped check cannot pass
+// silently. Each check mirrors one assertion of the Python
+// harness this suite replaces (101 per server run, 14
+// hostile), so the pin is the migration's receipt.
+
+import hippo from hippo
+import lsp from lsp as client
+import std::fs from std as fs
+import std::json from std as json
+import std::path from std as path
+import std::time from std as time
+
+private function lib_text() -> string:
+	return "// Adds two numbers.\n" + "public function add(left: int, right: int) -> int:\n" +
+		"\treturn left + right\nend\n\n" +
+		"public struct Point:\n\tpublic x: int\n\tpublic y: int\nend\n\n" + "impl Point:\n" +
+		"\tpublic function norm2(self: Point) -> int:\n" +
+		"\t\treturn self.x * self.x + self.y * self.y\n\tend\nend\n\n" +
+		"public enum Shape:\n\tCircle(float)\n\tSquare(float)\nend\n\n" +
+		"public const ANSWER: int = 42\n"
+end
+
+private function main_text() -> string:
+	return "import lib from lib\n\n" + "// greet is mentioned in a comment and a string below.\n" +
+		"private function greet(name: string) -> string:\n" + "\treturn \"hi \" + name\nend\n\n" +
+		"private function shadow(value: int) -> int:\n" +
+		"\tvar value: int = value + 1\n\treturn value\nend\n\n" +
+		"private function main() -> void:\n" + "\tvar total: int = lib::add(20, 22)\n" +
+		"\tvar point: lib::Point = lib::Point {{ x: 3, y: 4 }\n" +
+		"\tvar shape: lib::Shape = lib::Shape::Circle(1.5)\n" + "\tprint(greet(\"greet\"))\n" +
+		"\tprint(total + point.norm2() + lib::ANSWER)\n" + "\tprint(shadow(total))\nend\n"
+end
+
+private function other_text() -> string:
+	return "import lib from lib\n\n" + "private function helper() -> int:\n" +
+		"\treturn lib::add(1, 2)\nend\n\n" +
+		"private function main() -> void:\n\tprint(helper())\nend\n"
+end
+
+private function orphan_text() -> string:
+	return "public function stranded() -> int:\n\treturn 7\nend\n"
+end
+
+// One suite run: the Hippo context checks land on, the
+// client, and the fixture paths phases share. Class values
+// copy, so every wrapper copies the client or context out,
+// mutates it, and assigns it back.
+private class Suite:
+	private context: hippo::Context
+	private conn: client::Client
+	public root: string
+	public lib_uri: string
+	public main_uri: string
+	public other_uri: string
+	public other_path: string
+	public caps: JsonValue
+	public lib_now: string
+	public constructor(conn: client::Client, root: string):
+		self.context = hippo::context()
+		self.conn = conn
+		self.root = root
+		self.lib_uri = client::uri_of(path::join(root, "lib.frey"))
+		self.main_uri = client::uri_of(path::join(root, "main.frey"))
+		self.other_path = path::join(root, "other.frey")
+		self.other_uri = client::uri_of(self.other_path)
+		self.caps = JsonValue::Null
+		self.lib_now = lib_text()
+	end
+	public function check(mutable var self: Self, name: string, condition: bool,
+		detail: string) -> void:
+		mutable var shown: string = detail
+		if not condition:
+			mutable var conn: client::Client = self.conn
+			var why: string = conn.failure()
+			self.conn = conn
+			if why != "":
+				shown = shown + " [" + why + "]"
+			end
+		end
+		mutable var context: hippo::Context = self.context
+		context.check(name, condition, len(shown) > 2000 ? shown[0..2000] : shown)
+		self.context = context
+	end
+	public function outcome(self: Self) -> hippo::Outcome:
+		return self.context.outcome()
+	end
+	// The whole response, for error-code checks.
+	public function request_full(mutable var self: Self, method: string,
+		params: JsonValue) -> JsonValue:
+		mutable var conn: client::Client = self.conn
+		var response: JsonValue = conn.request(method, params)
+		self.conn = conn
+		return response
+	end
+	public function request_id(mutable var self: Self, method: string, params: JsonValue,
+		id: JsonValue) -> JsonValue:
+		mutable var conn: client::Client = self.conn
+		var response: JsonValue = conn.request_id(method, params, id)
+		self.conn = conn
+		return response
+	end
+	// The result field; Null when the request failed, which
+	// the caller's check then reports.
+	public function request(mutable var self: Self, method: string, params: JsonValue) -> JsonValue:
+		return client::jget(self.request_full(method, params), "result")
+	end
+	public function notify(mutable var self: Self, method: string, params: JsonValue) -> void:
+		mutable var conn: client::Client = self.conn
+		conn.notify(method, params)
+		self.conn = conn
+	end
+	public function send_raw(mutable var self: Self, body: string) -> void:
+		mutable var conn: client::Client = self.conn
+		conn.send_raw(body)
+		self.conn = conn
+	end
+	public function send_bytes(mutable var self: Self, frame: string) -> void:
+		mutable var conn: client::Client = self.conn
+		conn.send_bytes(frame)
+		self.conn = conn
+	end
+	public function recv(mutable var self: Self) -> JsonValue:
+		mutable var conn: client::Client = self.conn
+		var message: JsonValue = conn.recv()
+		self.conn = conn
+		return message
+	end
+	public function diagnostics(mutable var self: Self, uri: string) -> JsonValue:
+		mutable var conn: client::Client = self.conn
+		var found: JsonValue = conn.diagnostics(uri)
+		self.conn = conn
+		return found
+	end
+	public function open(mutable var self: Self, uri: string, text: string) -> JsonValue:
+		mutable var conn: client::Client = self.conn
+		var found: JsonValue = conn.open(uri, text)
+		self.conn = conn
+		return found
+	end
+	public function wait_notification(mutable var self: Self, method: string,
+		uri: string) -> JsonValue:
+		mutable var conn: client::Client = self.conn
+		mutable var note: JsonValue = conn.wait_notification(method, uri)
+		self.conn = conn
+		return note
+	end
+	public function queued(mutable var self: Self) -> JsonValue[]:
+		mutable var conn: client::Client = self.conn
+		var notes: JsonValue[] = conn.queued()
+		self.conn = conn
+		return notes
+	end
+	public function wait_status(mutable var self: Self, timeout_ms: int) -> int:
+		mutable var conn: client::Client = self.conn
+		var status: int = conn.wait_status(timeout_ms)
+		self.conn = conn
+		return status
+	end
+	// The common check: diagnostics for a document are an
+	// empty array, not a dead server's Null. The wait runs
+	// inside the method, never in a check argument: class
+	// values copy, so a diagnostics call in argument position
+	// mutates a copy the receiver copy then overwrites,
+	// discarding any second publish already buffered from
+	// the same read chunk.
+	public function check_no_diagnostics(mutable var self: Self, name: string, uri: string) -> void:
+		var diagnostics: JsonValue = self.diagnostics(uri)
+		self.check(name, client::jis_array(diagnostics) and client::jlen(diagnostics) == 0,
+			json::stringify(diagnostics))
+	end
+	// Same check for diagnostics already in hand from a
+	// notification the caller waited for itself.
+	public function check_empty_diagnostics(mutable var self: Self, name: string,
+		diagnostics: JsonValue) -> void:
+		self.check(name, client::jis_array(diagnostics) and client::jlen(diagnostics) == 0,
+			json::stringify(diagnostics))
+	end
+	public function check_open_no_diagnostics(mutable var self: Self, name: string, uri: string,
+		text: string) -> void:
+		var diagnostics: JsonValue = self.open(uri, text)
+		self.check(name, client::jis_array(diagnostics) and client::jlen(diagnostics) == 0,
+			json::stringify(diagnostics))
+	end
+end
+
+private function td(uri: string) -> JsonValue:
+	return client::obj(["uri"], [JsonValue::String(uri)])
+end
+
+private function td_pos(uri: string, position: JsonValue) -> JsonValue:
+	return client::obj(["textDocument", "position"], [td(uri), position])
+end
+
+private function error_code(response: JsonValue) -> float:
+	return client::jnum(client::jget(client::jget(response, "error"), "code"))
+end
+
+private function empty_params() -> JsonValue:
+	return client::obj([], [])
+end
+
+private function main() -> int:
+	var freya: string = env("FREYA_LSP_FREYA").unwrap_or("")
+	var freya_lsp: string = env("FREYA_LSP_BINARY").unwrap_or("")
+	var work: string = env("FREYA_LSP_WORK").unwrap_or("")
+	if freya == "" or freya_lsp == "" or work == "":
+		print("lsp harness: FREYA_LSP_FREYA, FREYA_LSP_BINARY, and FREYA_LSP_WORK must be set by the launcher")
+		return 2
+	end
+	var via_cli: hippo::Outcome = run_suite(freya, ["lsp"], path::join(work, "cli"))
+	var via_binary: hippo::Outcome = run_suite(freya_lsp, ["--stdio"], path::join(work, "binary"))
+	var hostile: hippo::Outcome = run_hostile(freya_lsp, path::join(work, "hostile"))
+	var total: int = via_cli.checks + via_binary.checks + hostile.checks
+	if total != 216:
+		print("lsp harness: check count {total} does not match the pinned total 216")
+		return 1
+	end
+	return hippo::run_suites([hippo::suite("lsp",
+		[hippo::test_case("freya lsp", anonymous function [capture via_cli] () -> hippo::Outcome =>
+		via_cli),
+		hippo::test_case("freya-lsp --stdio",
+		anonymous function [capture via_binary] () -> hippo::Outcome => via_binary),
+		hippo::test_case("hostile framing",
+		anonymous function [capture hostile] () -> hippo::Outcome => hostile),])], [])
+end
+
+private function run_suite(program: string, arguments: string[], root: string) -> hippo::Outcome:
+	var made: Result<int, string> = fs::mkdir_all(root)
+	if made.is_err():
+		mutable var failed: hippo::Context = hippo::context()
+		failed.check("fixture root", false, root)
+		return failed.outcome()
+	end
+	client::write_file(path::join(root, "lib.frey"), lib_text())
+	client::write_file(path::join(root, "main.frey"), main_text())
+	client::write_file(path::join(root, "other.frey"), other_text())
+	client::write_file(path::join(root, "build.frey"), "import std::build from std as build\n\n" +
+		"public function targets(b: build::Builder) -> build::Graph:\n" +
+		"\tb.crate(\"lib\", root: \"lib.frey\")\n" +
+		"\tb.crate(\"orphan\", root: \"orphan.frey\")\n" +
+		"\tvar app: build::Target = b.freya_binary(\"app\", entry: \"main.frey\", srcs: [\"lib.frey\"])\n" +
+		"\tvar other: build::Target = b.freya_binary(\"other\", entry: \"other.frey\", srcs: [\"lib.frey\"])\n" +
+		// Every standalone document the suite opens is a
+		// declared entry; orphan.frey alone stays outside
+		// the tree until main imports it.
+		"\tvar broken: build::Target = b.freya_binary(\"broken\", entry: \"broken.frey\")\n" +
+		"\tvar annot: build::Target = b.freya_binary(\"annot\", entry: \"annot.frey\")\n" +
+		"\tvar captures: build::Target = b.freya_binary(\"captures\", entry: \"captures.frey\")\n" +
+		"\tvar ugly: build::Target = b.freya_binary(\"ugly\", entry: \"ugly.frey\")\n" +
+		"\treturn b.graph([app, other, broken, annot, captures, ugly])\nend\n")
+	match client::spawn_client(program, arguments, root):
+		Some(conn):
+			mutable var s: Suite = new Suite(conn, root)
+			s = phase_protocol(s)
+			s = phase_semantic(s)
+			s = phase_rename(s)
+			s = phase_diagnostics(s)
+			s = phase_annotations(s)
+			s = phase_captures(s)
+			s = phase_firewall(s)
+			s = phase_orphan(s)
+			s = phase_project(s)
+			s = phase_multifile(s)
+			return s.outcome()
+		end
+		None:
+			mutable var failed: hippo::Context = hippo::context()
+			failed.check("spawn server", false, program)
+			return failed.outcome()
+		end
+	end
+end
+
+// Hostile and out-of-order protocol first, then initialize
+// and the error surface around it.
+private function phase_protocol(mutable var s: Suite) -> Suite:
+	var early: JsonValue =
+		s.request_id("textDocument/hover", empty_params(), JsonValue::Number(900.0))
+	s.check("request before initialize is -32002", error_code(early) == -32002.0,
+		json::stringify(early))
+	s.send_raw("this is not json")
+	var parse_error: JsonValue = s.recv()
+	s.check("non-JSON body is -32700", error_code(parse_error) == -32700.0,
+		json::stringify(parse_error))
+	s.check("parse error id is null", client::jhas(parse_error, "id") and
+		client::jnull(client::jget(parse_error, "id")), json::stringify(parse_error))
+	s.send_raw("[{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"x\"}]")
+	var batch: JsonValue = s.recv()
+	s.check("batch body is -32600", error_code(batch) == -32600.0, json::stringify(batch))
+	var init_params: JsonValue =
+		client::obj(["rootUri", "capabilities"],
+		[JsonValue::String(client::uri_of(s.root)),
+		client::obj(["general", "textDocument"],
+		[client::obj(["positionEncodings"], [JsonValue::Array([JsonValue::String("utf-16")])]),
+		client::obj(["documentSymbol"],
+		[client::obj(["hierarchicalDocumentSymbolSupport"], [JsonValue::Bool(true)])])])])
+	var initialized: JsonValue =
+		client::jget(s.request_id("initialize", init_params, JsonValue::String("init-1")), "result")
+	s.check("serverInfo names freya-lsp",
+		client::jstr(client::jget(client::jget(initialized, "serverInfo"), "name")) == "freya-lsp",
+		json::stringify(initialized))
+	s.caps = client::jget(initialized, "capabilities")
+	s.check("incremental sync advertised",
+		client::jnum(client::jget(client::jget(s.caps, "textDocumentSync"), "change")) == 2.0,
+		json::stringify(s.caps))
+	s.check("rename prepare advertised",
+		client::jbool(client::jget(client::jget(s.caps, "renameProvider"), "prepareProvider")),
+		json::stringify(s.caps))
+	s.check("semantic tokens full advertised",
+		client::jbool(client::jget(client::jget(s.caps, "semanticTokensProvider"), "full")),
+		json::stringify(s.caps))
+	s.check("inlay hints advertised", client::jbool(client::jget(s.caps, "inlayHintProvider")),
+		json::stringify(s.caps))
+	s.notify("initialized", empty_params())
+	var unknown: JsonValue = s.request_full("textDocument/frobnicate", empty_params())
+	s.check("unknown method is -32601", error_code(unknown) == -32601.0, json::stringify(unknown))
+	var bad_params: JsonValue =
+		s.request_full("textDocument/hover", client::obj(["nope"], [JsonValue::Number(1.0)]))
+	s.check("bad params is -32602", error_code(bad_params) == -32602.0, json::stringify(bad_params))
+	// Cancellation of a pipelined request.
+	s.notify("$/cancelRequest", client::obj(["id"], [JsonValue::Number(4242.0)]))
+	var cancelled: JsonValue =
+		s.request_id("workspace/symbol", client::obj(["query"], [JsonValue::String("add")]),
+		JsonValue::Number(4242.0))
+	s.check("cancelled request is -32800", error_code(cancelled) == -32800.0,
+		json::stringify(cancelled))
+	s.check_open_no_diagnostics("open main diagnostics", s.main_uri, main_text())
+	s.check_open_no_diagnostics("open lib diagnostics", s.lib_uri, lib_text())
+	return s
+end
+
+private function hover_value(mutable var s: Suite, uri: string, text: string, needle: string,
+	occurrence: int, offset: int) -> (Suite, string):
+	var result: JsonValue =
+		s.request("textDocument/hover",
+		td_pos(uri, client::at_json(text, needle, occurrence, offset)))
+	return (s, client::jstr(client::jget(client::jget(result, "contents"), "value")))
+end
+
+private function definition_uri(mutable var s: Suite, needle: string, offset: int) -> (Suite,
+	JsonValue):
+	var result: JsonValue =
+		s.request("textDocument/definition",
+		td_pos(s.main_uri, client::at_json(main_text(), needle, 0, offset)))
+	return (s, result)
+end
+
+// Hover and definition inside one file and across imports,
+// references through the background index, symbols,
+// completion, signature help, semantic tokens, inlay hints.
+private function phase_semantic(mutable var s: Suite) -> Suite:
+	mutable var hovered: (Suite, string) = hover_value(s, s.main_uri, main_text(), "greet(", 0, 1)
+	s = hovered.0
+	s.check("hover greet signature", hovered.1
+		.contains("private function greet(name: string) -> string"), hovered.1)
+	hovered = hover_value(s, s.main_uri, main_text(), "lib::add", 0, 6)
+	s = hovered.0
+	s.check("hover add signature", hovered.1
+		.contains("public function add(left: int, right: int) -> int"), hovered.1)
+	s.check("hover add doc comment", hovered.1.contains("Adds two numbers."), hovered.1)
+	mutable var defined: (Suite, JsonValue) = definition_uri(s, "lib::add", 6)
+	s = defined.0
+	s.check("definition add uri", client::jstr(client::jget(client::jat(defined.1, 0), "uri")) ==
+		s.lib_uri, json::stringify(defined.1))
+	var start: JsonValue = client::jget(client::jget(client::jat(defined.1, 0), "range"), "start")
+	var wanted: (int, int) = client::pos_of(lib_text(), "add(", 0, 0)
+	s.check("definition add range start", client::jnum(client::jget(start, "line")) ==
+		float(wanted.0) and client::jnum(client::jget(start, "character")) == float(wanted.1),
+		json::stringify(defined.1))
+	defined = definition_uri(s, "point.norm2", 8)
+	s = defined.0
+	s.check("definition norm2 uri", client::jstr(client::jget(client::jat(defined.1, 0), "uri")) ==
+		s.lib_uri, json::stringify(defined.1))
+	defined = definition_uri(s, "Shape::Circle", 8)
+	s = defined.0
+	s.check("definition Circle uri", client::jstr(client::jget(client::jat(defined.1, 0), "uri")) ==
+		s.lib_uri, json::stringify(defined.1))
+	// References include the unopened other.frey through the
+	// background index; poll until the scan lands.
+	mutable var references: JsonValue = JsonValue::Null
+	var deadline: float = time::now() + 15.0
+	while time::now() < deadline:
+		references =
+			s.request("textDocument/references",
+			client::obj(["textDocument", "position", "context"],
+			[td(s.lib_uri), client::at_json(lib_text(), "add(", 0, 1),
+			client::obj(["includeDeclaration"], [JsonValue::Bool(true)])]))
+		if client::jlen(references) >= 3:
+			break
+		end
+		time::sleep_ms(100)
+	end
+	s.check("references span lib main other",
+		client::sorted_join(client::fields_of(references, "uri")) ==
+		client::sorted_join([s.lib_uri, s.main_uri, s.other_uri]), json::stringify(references))
+	mutable var symbols: JsonValue =
+		s.request("workspace/symbol", client::obj(["query"], [JsonValue::String("helper")]))
+	s.check("workspace symbol sees unopened helper",
+		client::contains_str(client::fields_of(symbols, "name"), "helper"),
+		json::stringify(symbols))
+	var doc_symbols: JsonValue =
+		s.request("textDocument/documentSymbol", client::obj(["textDocument"], [td(s.lib_uri)]))
+	s.check("document symbols hierarchical names", client::fields_of(doc_symbols, "name")
+		.join(",") == "add,Point,Shape,ANSWER", json::stringify(doc_symbols))
+	var point: JsonValue = client::jat(doc_symbols, 1)
+	s.check("Point children names", client::fields_of(client::jget(point, "children"), "name")
+		.join(",") == "x,y,norm2", json::stringify(doc_symbols))
+	s = completion_checks(s)
+	var signature: JsonValue =
+		s.request("textDocument/signatureHelp",
+		td_pos(s.main_uri, client::at_json(main_text(), "lib::add(20, ", 0, 13)))
+	s.check("signature help label",
+		client::jstr(client::jget(client::jat(client::jget(signature, "signatures"), 0), "label"))
+		.contains("add"), json::stringify(signature))
+	s.check("signature help active parameter",
+		client::jnum(client::jget(signature, "activeParameter")) == 1.0, json::stringify(signature))
+	// Semantic tokens decode to sane classes.
+	mutable var legend: string[] = []
+	for kind: JsonValue in client::jarr(client::jget(client::jget(client::jget(s.caps,
+		"semanticTokensProvider"), "legend"), "tokenTypes")):
+		legend.push(client::jstr(kind))
+	end
+	var tokens: JsonValue =
+		s.request("textDocument/semanticTokens/full",
+		client::obj(["textDocument"], [td(s.main_uri)]))
+	var data: JsonValue = client::jget(tokens, "data")
+	s.check("semantic tokens quintuples", client::jis_array(data) and client::jlen(data) % 5 ==
+		0 and client::jlen(data) > 0, json::stringify(tokens))
+	mutable var kinds: string[] = []
+	mutable var i: int = 0
+	while i + 3 < client::jlen(data):
+		var kind_index: int = int(client::jnum(client::jat(data, i + 3)))
+		if kind_index >= 0 and kind_index < len(legend):
+			if not client::contains_str(kinds, legend[kind_index]):
+				kinds.push(legend[kind_index])
+			end
+		end
+		i += 5
+	end
+	s.check("semantic token classes", client::contains_str(kinds, "keyword") and
+		client::contains_str(kinds, "function") and client::contains_str(kinds, "comment") and
+		client::contains_str(kinds, "string"), kinds.join(","))
+	var hints: JsonValue =
+		s.request("textDocument/inlayHint",
+		client::obj(["textDocument", "range"],
+		[td(s.main_uri),
+		client::obj(["start", "end"],
+		[client::position_json(0, 0), client::position_json(30, 0)])]))
+	var hint_labels: string[] = client::fields_of(hints, "label")
+	s.check("inlay parameter names", client::contains_str(hint_labels, "left:") and
+		client::contains_str(hint_labels, "right:"), hint_labels.join(","))
+	return s
+end
+
+private function completion_labels(mutable var s: Suite, uri: string, text: string, needle: string,
+	offset: int) -> (Suite, string[]):
+	var result: JsonValue =
+		s.request("textDocument/completion", td_pos(uri, client::at_json(text, needle, 0, offset)))
+	return (s, client::fields_of(client::jget(result, "items"), "label"))
+end
+
+private function completion_checks(mutable var s: Suite) -> Suite:
+	mutable var done: (Suite, string[]) = completion_labels(s, s.main_uri, main_text(), "lib::", 5)
+	s = done.0
+	s.check("completion qualified", client::contains_str(done.1, "add") and
+		client::contains_str(done.1, "Point"), done.1.join(","))
+	done = completion_labels(s, s.main_uri, main_text(), "point.", 6)
+	s = done.0
+	s.check("completion member", client::contains_str(done.1, "norm2") and
+		client::contains_str(done.1, "x"), done.1.join(","))
+	done = completion_labels(s, s.main_uri, main_text(), "print(", 6)
+	s = done.0
+	s.check("completion general", client::contains_str(done.1, "greet") and
+		client::contains_str(done.1, "function"), done.1.join(","))
+	return s
+end
+
+private function rename_params(uri: string, position: JsonValue, new_name: string) -> JsonValue:
+	return client::obj(["textDocument", "position", "newName"],
+		[td(uri), position, JsonValue::String(new_name)])
+end
+
+// Every edit in a rename result, across documentChanges.
+private function rename_edits(result: JsonValue) -> JsonValue[]:
+	mutable var edits: JsonValue[] = []
+	for change: JsonValue in client::jarr(client::jget(result, "documentChanges")):
+		for edit: JsonValue in client::jarr(client::jget(change, "edits")):
+			edits.push(edit)
+		end
+	end
+	return edits
+end
+
+// Rename is semantic: comments, strings, and shadowed
+// bindings are not edited; cross-file rename edits every
+// file.
+private function phase_rename(mutable var s: Suite) -> Suite:
+	var greet_pos: JsonValue = client::at_json(main_text(), "greet(", 0, 1)
+	var prepared: JsonValue = s.request("textDocument/prepareRename", td_pos(s.main_uri, greet_pos))
+	s.check("prepareRename placeholder", client::jstr(client::jget(prepared, "placeholder")) ==
+		"greet", json::stringify(prepared))
+	mutable var renamed: JsonValue =
+		s.request("textDocument/rename", rename_params(s.main_uri, greet_pos, "salut"))
+	for change: JsonValue in client::jarr(client::jget(renamed, "documentChanges")):
+		s.check("rename greet edits only main",
+			client::jstr(client::jget(client::jget(change, "textDocument"), "uri")) == s.main_uri,
+			json::stringify(renamed))
+	end
+	var edits: JsonValue[] = rename_edits(renamed)
+	s.check("rename greet edit count", len(edits) == 2, json::stringify(renamed))
+	var lines: string[] = main_text().split("\n")
+	for edit: JsonValue in edits:
+		var start: JsonValue = client::jget(client::jget(edit, "range"), "start")
+		var line_no: int = int(client::jnum(client::jget(start, "line")))
+		var character: int = int(client::jnum(client::jget(start, "character")))
+		var line: string = line_no >= 0 and line_no < len(lines) ? lines[line_no] : ""
+		s.check("rename greet spares comment", not line.contains("comment"), line)
+		mutable var quote_at: int = -1
+		mutable var i: int = 0
+		while i < len(line):
+			if line.byte_at(i) == 34 and quote_at < 0:
+				quote_at = i
+			end
+			i += 1
+		end
+		s.check("rename greet spares string", not line.contains("\"greet\"") or
+			(quote_at >= 0 and character < quote_at), line)
+	end
+	// Renaming a shadowed local touches only its binding and
+	// its uses, not the parameter it shadows.
+	renamed =
+		s.request("textDocument/rename",
+		rename_params(s.main_uri, client::at_json(main_text(), "return value", 0, 8), "result"))
+	s.check("rename shadowed local edit count", len(rename_edits(renamed)) == 2,
+		json::stringify(renamed))
+	// Cross-file rename edits every file.
+	renamed =
+		s.request("textDocument/rename",
+		rename_params(s.main_uri, client::at_json(main_text(), "lib::add", 0, 6), "sum"))
+	mutable var changed: string[] = []
+	for change: JsonValue in client::jarr(client::jget(renamed, "documentChanges")):
+		changed.push(client::jstr(client::jget(client::jget(change, "textDocument"), "uri")))
+	end
+	s.check("rename add edits every file", client::sorted_join(changed) ==
+		client::sorted_join([s.lib_uri, s.main_uri, s.other_uri]), json::stringify(renamed))
+	mutable var bad: JsonValue =
+		s.request_full("textDocument/rename", rename_params(s.main_uri, greet_pos, "not valid"))
+	s.check("rename invalid name is -32602", error_code(bad) == -32602.0, json::stringify(bad))
+	bad =
+		s.request_full("textDocument/prepareRename",
+		td_pos(s.main_uri, client::at_json(main_text(), "private function greet", 0, 1)))
+	s.check("prepareRename on keyword errors", client::jhas(bad, "error"), json::stringify(bad))
+	return s
+end
+
+private function did_change(mutable var s: Suite, uri: string, version: int,
+	changes: JsonValue) -> Suite:
+	s.notify("textDocument/didChange",
+		client::obj(["textDocument", "contentChanges"],
+		[client::obj(["uri", "version"],
+		[JsonValue::String(uri), JsonValue::Number(float(version))]), changes]))
+	return s
+end
+
+private function range_json(start_line: int, start_char: int, end_line: int,
+	end_char: int) -> JsonValue:
+	return client::obj(["start", "end"],
+		[client::position_json(start_line, start_char), client::position_json(end_line, end_char)])
+end
+
+// Diagnostics, did-you-mean code action, incremental fix,
+// and a change outside the document rejected whole.
+private function phase_diagnostics(mutable var s: Suite) -> Suite:
+	var broken_uri: string = client::uri_of(path::join(s.root, "broken.frey"))
+	var broken: string = "private function main() -> void:\n" +
+		"\tvar total: int = 1\n\tprint(totla)\nend\n"
+	mutable var diagnostics: JsonValue = s.open(broken_uri, broken)
+	s.check("broken diagnostic names totla", client::jlen(diagnostics) > 0 and
+		client::jstr(client::jget(client::jat(diagnostics, 0), "message")).contains("totla"),
+		json::stringify(diagnostics))
+	s.check("broken diagnostic source",
+		client::jstr(client::jget(client::jat(diagnostics, 0), "source")) == "freya",
+		json::stringify(diagnostics))
+	var actions: JsonValue =
+		s.request("textDocument/codeAction",
+		client::obj(["textDocument", "range", "context"],
+		[td(broken_uri), client::jget(client::jat(diagnostics, 0), "range"),
+		client::obj(["diagnostics"], [diagnostics])]))
+	s.check("code action suggests total", any_title_contains(actions, "total"),
+		json::stringify(actions))
+	// Incremental change: positions are UTF-16 units.
+	s =
+		did_change(s, broken_uri, 2,
+		JsonValue::Array([client::obj(["range", "text"],
+		[range_json(2, 7, 2, 12), JsonValue::String("total")])]))
+	s.check_no_diagnostics("incremental fix clears diagnostics", broken_uri)
+	// A change outside the document is rejected whole; the
+	// document keeps its last good text.
+	s =
+		did_change(s, broken_uri, 3,
+		JsonValue::Array([client::obj(["range", "text"],
+		[range_json(99, 0, 99, 1), JsonValue::String("x")])]))
+	var hover: JsonValue =
+		s.request("textDocument/hover", td_pos(broken_uri, client::position_json(2, 8)))
+	s.check("rejected change keeps last good text",
+		client::jstr(client::jget(client::jget(hover, "contents"), "value")).contains("total"),
+		json::stringify(hover))
+	return s
+end
+
+private function any_title_contains(actions: JsonValue, needle: string) -> bool:
+	for title: string in client::fields_of(actions, "title"):
+		if title.contains(needle):
+			return true
+		end
+	end
+	return false
+end
+
+private function annot_text() -> string:
+	return "public annotation Route(target = function, " +
+		"retention = runtime, repeatable = false):\n" + "\tpath: string\nend\n\n" +
+		"@deprecated::warning(since = \"0.2.0\", " + "reason = \"use fresh\")\n" +
+		"private function stale() -> int:\n\treturn 1\nend\n\n" +
+		"@must_use\nprivate function fresh() -> int:\n" + "\treturn 2\nend\n\n" +
+		"@annotations[Route(path = \"/health\")]\n" +
+		"private function health() -> int:\n\treturn 200\nend\n\n" +
+		"private function main() -> void:\n" +
+		"\tprint(stale())\n\tfresh()\n\tprint(health())\nend\n"
+end
+
+// Annotations: warning severity, hover on the annotated
+// declaration and on builtin/custom names, completion
+// after '@' and inside @annotations[...].
+private function phase_annotations(mutable var s: Suite) -> Suite:
+	var annot_uri: string = client::uri_of(path::join(s.root, "annot.frey"))
+	var annot: string = annot_text()
+	mutable var diagnostics: JsonValue = s.open(annot_uri, annot)
+	mutable var severities: string[] = []
+	mutable var codes: string[] = []
+	for diagnostic: JsonValue in client::jarr(diagnostics):
+		severities.push("{int(client::jnum(client::jget(diagnostic, "severity")))}")
+		codes.push(client::jstr(client::jget(diagnostic, "code")))
+	end
+	s.check("annotation severities are warnings", client::sorted_join(severities) == "2\n2",
+		json::stringify(diagnostics))
+	s.check("annotation codes", client::sorted_join(codes) == "W2002\nW2003",
+		json::stringify(diagnostics))
+	mutable var hovered: (Suite, string) =
+		hover_value(s, annot_uri, annot, "private function stale", 0, 18)
+	s = hovered.0
+	s.check("hover stale shows deprecation", hovered.1.contains("@deprecated::warning"), hovered.1)
+	hovered = hover_value(s, annot_uri, annot, "@must_use", 0, 2)
+	s = hovered.0
+	s.check("hover must_use is builtin annotation", hovered.1.contains("Builtin annotation"),
+		hovered.1)
+	hovered = hover_value(s, annot_uri, annot, "Route(path", 0, 2)
+	s = hovered.0
+	s.check("hover Route shows declaration", hovered.1.contains("public annotation Route"), hovered
+		.1)
+	mutable var done: (Suite, string[]) = completion_labels(s, annot_uri, annot, "@must_use", 1)
+	s = done.0
+	s.check("completion after @ offers must_use and Route",
+		client::contains_str(done.1, "must_use") and client::contains_str(done.1, "Route"), done.1
+		.join(","))
+	s.check("completion after @ offers deprecated and inline",
+		client::contains_str(done.1, "deprecated") and client::contains_str(done.1, "inline"), done
+		.1.join(","))
+	done = completion_labels(s, annot_uri, annot, "@annotations[", 13)
+	s = done.0
+	s.check("completion in annotations offers Route and noinline",
+		client::contains_str(done.1, "Route") and client::contains_str(done.1, "noinline"), done.1
+		.join(","))
+	return s
+end
+
+private function captures_text() -> string:
+	return "private function main() -> void:\n" +
+		"\tvar total: int = 40\n\tmutable var count: int = 1\n" +
+		"\tvar auto: Function(int) -> int = anonymous function " +
+		"[auto capture] (x: int) -> int => x + total + count\n" +
+		"\tvar declared: Function(int) -> int = anonymous " +
+		"function [capture total] (x: int) -> int => x + total\n" +
+		"\tprint(auto(1) + declared(0))\nend\n"
+end
+
+// Capture lists: [auto capture] shows an inlay hint naming
+// what it captured, and a declared capture name is a
+// reference rename must rewrite with its binding. Then
+// formatting.
+private function phase_captures(mutable var s: Suite) -> Suite:
+	var captures_uri: string = client::uri_of(path::join(s.root, "captures.frey"))
+	var captures: string = captures_text()
+	s.check_open_no_diagnostics("open captures diagnostics", captures_uri, captures)
+	var hints: JsonValue =
+		s.request("textDocument/inlayHint",
+		client::obj(["textDocument", "range"],
+		[td(captures_uri),
+		client::obj(["start", "end"],
+		[client::position_json(0, 0), client::position_json(10, 0)])]))
+	s.check("auto capture inlay hint",
+		client::contains_str(client::fields_of(hints, "label"),
+		" captures total, count (shared cell)"), json::stringify(hints))
+	mutable var renamed: JsonValue =
+		s.request("textDocument/rename",
+		rename_params(captures_uri, client::at_json(captures, "[capture total]", 0, 10), "sum"))
+	// Declaration, the auto-capture body use, the declared
+	// capture name, and the declared body use.
+	s.check("rename captured total edit count", len(rename_edits(renamed)) == 4,
+		json::stringify(renamed))
+	var ugly_uri: string = client::uri_of(path::join(s.root, "ugly.frey"))
+	s.open(ugly_uri, "private function main() -> void:\nprint(1)\nend\n")
+	var edits: JsonValue =
+		s.request("textDocument/formatting",
+		client::obj(["textDocument", "options"],
+		[td(ugly_uri),
+		client::obj(["tabSize", "insertSpaces"],
+		[JsonValue::Number(4.0), JsonValue::Bool(false)])]))
+	s.check("formatting indents body", client::jlen(edits) > 0 and
+		client::jstr(client::jget(client::jat(edits, 0), "newText")).contains("\tprint(1)"),
+		json::stringify(edits))
+	return s
+end
+
+// One ranged edit to lib.frey, tracked in s.lib_now.
+private function change_lib(mutable var s: Suite, version: int, needle: string,
+	replacement: string) -> Suite:
+	var found: (int, int) = client::pos_of(s.lib_now, needle, 0, 0)
+	s =
+		did_change(s, s.lib_uri, version,
+		JsonValue::Array([client::obj(["range", "text"],
+		[range_json(found.0, found.1, found.0, found.1 + len(needle)),
+		JsonValue::String(replacement)])]))
+	s.lib_now = s.lib_now.replace(needle, replacement)
+	return s
+end
+
+private function queued_diagnostics(mutable var s: Suite, uri: string) -> (Suite, int):
+	mutable var count: int = 0
+	for note: JsonValue in s.queued():
+		if client::jstr(client::jget(note, "method")) == "textDocument/publishDiagnostics" and
+			client::jstr(client::jget(client::jget(note, "params"), "uri")) == uri:
+			count += 1
+		end
+	end
+	return (s, count)
+end
+
+private function frame(message: JsonValue) -> string:
+	var body: string = json::stringify(message)
+	return "Content-Length: {len(body)}\r\n\r\n" + body
+end
+
+private function did_change_message(uri: string, version: int, text: string) -> JsonValue:
+	return client::obj(["jsonrpc", "method", "params"],
+		[JsonValue::String("2.0"), JsonValue::String("textDocument/didChange"),
+		client::obj(["textDocument", "contentChanges"],
+		[client::obj(["uri", "version"],
+		[JsonValue::String(uri), JsonValue::Number(float(version))]),
+		JsonValue::Array([client::obj(["text"], [JsonValue::String(text)])])])])
+end
+
+// Signature firewall: a body edit in lib.frey republishes
+// nothing for its importer, a signature edit rechecks it.
+// Identical text republishes from the memoized snapshot,
+// pipelined writes coalesce to the latest version, and a
+// watched file changed on disk is re-indexed.
+private function phase_firewall(mutable var s: Suite) -> Suite:
+	s = change_lib(s, 2, "return left + right", "return right + left")
+	s.check_no_diagnostics("body edit lib diagnostics", s.lib_uri)
+	s.request("workspace/symbol", client::obj(["query"], [JsonValue::String("greet")]))
+	var leaked: (Suite, int) = queued_diagnostics(s, s.main_uri)
+	s = leaked.0
+	s.check("body edit republishes nothing for importer", leaked.1 == 0, "{leaked.1} queued")
+	s = change_lib(s, 3, "public function add(", "public function add2(")
+	s.check_no_diagnostics("signature edit lib diagnostics", s.lib_uri)
+	var importer: JsonValue = s.diagnostics(s.main_uri)
+	s.check("signature edit rechecks importer", client::jlen(importer) > 0 and
+		client::jnum(client::jget(client::jat(importer, 0), "severity")) == 1.0,
+		json::stringify(importer))
+	s = change_lib(s, 4, "public function add2(", "public function add(")
+	s.check_no_diagnostics("restored lib diagnostics", s.lib_uri)
+	s.check_no_diagnostics("restored main diagnostics", s.main_uri)
+	s =
+		did_change(s, s.lib_uri, 5,
+		JsonValue::Array([client::obj(["text"], [JsonValue::String(s.lib_now)])]))
+	mutable var note: JsonValue = s.wait_notification("textDocument/publishDiagnostics", s.lib_uri)
+	s.check("identical text republishes new version",
+		client::jnum(client::jget(client::jget(note, "params"), "version")) == 5.0,
+		json::stringify(note))
+	s.check_empty_diagnostics("identical text diagnostics",
+		client::jget(client::jget(note, "params"), "diagnostics"))
+	// Pipelined writes coalesce: two changes in one flush
+	// produce one publish, for the latest version only.
+	var broken_uri: string = client::uri_of(path::join(s.root, "broken.frey"))
+	var broken: string = "private function main() -> void:\n" +
+		"\tvar total: int = 1\n\tprint(totla)\nend\n"
+	var fixed: string = broken.replace("totla", "total")
+	s.send_bytes(frame(did_change_message(broken_uri, 4, broken)) +
+		frame(did_change_message(broken_uri, 5, fixed)))
+	note = s.wait_notification("textDocument/publishDiagnostics", broken_uri)
+	s.check("pipelined changes publish latest version",
+		client::jnum(client::jget(client::jget(note, "params"), "version")) == 5.0,
+		json::stringify(note))
+	s.check_empty_diagnostics("pipelined changes diagnostics",
+		client::jget(client::jget(note, "params"), "diagnostics"))
+	s.request("workspace/symbol", client::obj(["query"], [JsonValue::String("greet")]))
+	var extra: (Suite, int) = queued_diagnostics(s, broken_uri)
+	s = extra.0
+	s.check("pipelined changes publish once", extra.1 == 0, "{extra.1} queued")
+	// A watched file changed on disk is re-indexed; an event
+	// for unchanged content changes nothing.
+	client::write_file(s.other_path, other_text().replace("helper", "assistant"))
+	s = watched_other(s)
+	mutable var symbols: JsonValue =
+		s.request("workspace/symbol", client::obj(["query"], [JsonValue::String("assistant")]))
+	s.check("watched file re-indexed",
+		client::contains_str(client::fields_of(symbols, "name"), "assistant"),
+		json::stringify(symbols))
+	s = watched_other(s)
+	symbols =
+		s.request("workspace/symbol", client::obj(["query"], [JsonValue::String("assistant")]))
+	s.check("watched unchanged file still indexed",
+		client::contains_str(client::fields_of(symbols, "name"), "assistant"),
+		json::stringify(symbols))
+	return s
+end
+
+private function watched_other(mutable var s: Suite) -> Suite:
+	s.notify("workspace/didChangeWatchedFiles",
+		client::obj(["changes"],
+		[JsonValue::Array([client::obj(["uri", "type"],
+		[JsonValue::String(s.other_uri), JsonValue::Number(2.0)])])]))
+	return s
+end
+
+private function did_close(mutable var s: Suite, uri: string) -> Suite:
+	s.notify("textDocument/didClose", client::obj(["textDocument"], [td(uri)]))
+	return s
+end
+
+// A file outside every module tree is refused services
+// with one diagnostic, until an import links it in;
+// removing the import detaches it again.
+private function phase_orphan(mutable var s: Suite) -> Suite:
+	var orphan_path: string = path::join(s.root, "orphan.frey")
+	var orphan_uri: string = client::uri_of(orphan_path)
+	var orphan: string = orphan_text()
+	client::write_file(orphan_path, orphan)
+	mutable var diagnostics: JsonValue = s.open(orphan_uri, orphan)
+	s.check("orphan one diagnostic", client::jlen(diagnostics) == 1, json::stringify(diagnostics))
+	s.check("orphan diagnostic code",
+		client::jstr(client::jget(client::jat(diagnostics, 0), "code")) == "E1901",
+		json::stringify(diagnostics))
+	s.check("orphan diagnostic names module tree",
+		client::jstr(client::jget(client::jat(diagnostics, 0), "message")).contains("module tree"),
+		json::stringify(diagnostics))
+	var hover: JsonValue =
+		s.request_full("textDocument/hover",
+		td_pos(orphan_uri, client::at_json(orphan, "stranded", 0, 1)))
+	s.check("orphan hover is null", client::jhas(hover, "result") and
+		client::jnull(client::jget(hover, "result")), json::stringify(hover))
+	mutable var symbols: JsonValue =
+		s.request("textDocument/documentSymbol", client::obj(["textDocument"], [td(orphan_uri)]))
+	s.check("orphan document symbols empty", client::jis_array(symbols) and client::jlen(symbols) ==
+		0, json::stringify(symbols))
+	var tokens: JsonValue =
+		s.request("textDocument/semanticTokens/full",
+		client::obj(["textDocument"], [td(orphan_uri)]))
+	s.check("orphan semantic tokens empty", client::jis_array(client::jget(tokens, "data")) and
+		client::jlen(client::jget(tokens, "data")) == 0, json::stringify(tokens))
+	mutable var renamed: JsonValue =
+		s.request_full("textDocument/rename",
+		rename_params(orphan_uri, client::at_json(orphan, "stranded", 0, 1), "rescued"))
+	s.check("orphan rename errors", client::jhas(renamed, "error"), json::stringify(renamed))
+	var found: JsonValue =
+		s.request("workspace/symbol", client::obj(["query"], [JsonValue::String("stranded")]))
+	s.check("orphan workspace symbol empty", client::jis_array(found) and client::jlen(found) == 0,
+		json::stringify(found))
+	// Importing it from main links it.
+	s =
+		did_change(s, s.main_uri, 2,
+		JsonValue::Array([client::obj(["text"],
+		[JsonValue::String("import orphan from orphan\n" + main_text())])]))
+	s.check_no_diagnostics("import orphan main diagnostics", s.main_uri)
+	s.check_no_diagnostics("import orphan clears orphan diagnostics", orphan_uri)
+	mutable var hovered: (Suite, string) = hover_value(s, orphan_uri, orphan, "stranded", 0, 1)
+	s = hovered.0
+	s.check("linked orphan hover answers", hovered.1.contains("stranded"), hovered.1)
+	s =
+		did_change(s, s.main_uri, 3,
+		JsonValue::Array([client::obj(["text"], [JsonValue::String(main_text())])]))
+	s.check_no_diagnostics("unimport orphan main diagnostics", s.main_uri)
+	diagnostics = s.diagnostics(orphan_uri)
+	s.check("detached orphan one diagnostic", client::jlen(diagnostics) == 1,
+		json::stringify(diagnostics))
+	s.check("detached orphan diagnostic code",
+		client::jstr(client::jget(client::jat(diagnostics, 0), "code")) == "E1901",
+		json::stringify(diagnostics))
+	s = did_close(s, orphan_uri)
+	s.check_no_diagnostics("didClose orphan clears diagnostics", orphan_uri)
+	return s
+end
+
+// With a build.frey, the declared target entries define
+// the tree: a project file no entry imports is detached
+// even though it sits beside linked files.
+private function phase_project(mutable var s: Suite) -> Suite:
+	var project: string = path::join(s.root, "project")
+	client::write_file(path::join(project, "build.frey"),
+		"import std::build from std as build\n\n" +
+		"public function targets(b: build::Builder) -> build::Graph:\n" +
+		"\tb.crate(\"lib\", root: \"src/lib.frey\")\n" +
+		"\tvar app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\", srcs: [\"src/lib.frey\"])\n" +
+		"\treturn b.graph([app])\nend\n")
+	var entry: string = "import lib from lib\n\n" + "private function main() -> void:\n" +
+		"\tprint(lib::answer())\nend\n"
+	var project_lib: string = "public function answer() -> int:\n" + "\treturn 42\nend\n"
+	client::write_file(path::join(project, "src/main.frey"), entry)
+	client::write_file(path::join(project, "src/lib.frey"), project_lib)
+	client::write_file(path::join(project, "src/orphan.frey"), orphan_text())
+	var orphan_uri: string = client::uri_of(path::join(project, "src/orphan.frey"))
+	mutable var diagnostics: JsonValue = s.open(orphan_uri, orphan_text())
+	s.check("project orphan one diagnostic", client::jlen(diagnostics) == 1,
+		json::stringify(diagnostics))
+	s.check("project orphan diagnostic code",
+		client::jstr(client::jget(client::jat(diagnostics, 0), "code")) == "E1901",
+		json::stringify(diagnostics))
+	var lib_uri: string = client::uri_of(path::join(project, "src/lib.frey"))
+	s.check_open_no_diagnostics("project lib diagnostics", lib_uri, project_lib)
+	mutable var hovered: (Suite, string) = hover_value(s, lib_uri, project_lib, "answer", 0, 1)
+	s = hovered.0
+	s.check("project lib hover answers", hovered.1.contains("answer"), hovered.1)
+	s = did_close(s, orphan_uri)
+	s.check_no_diagnostics("didClose project orphan diagnostics", orphan_uri)
+	s = did_close(s, lib_uri)
+	s.check_no_diagnostics("didClose project lib diagnostics", lib_uri)
+	return s
+end
+
+// A multi-file module: every file in the files list is
+// linked, and the second file checks against the private
+// declaration in the first. Then didClose and shutdown.
+private function phase_multifile(mutable var s: Suite) -> Suite:
+	var multifile: string = path::join(s.root, "multifile")
+	client::write_file(path::join(multifile, "build.frey"),
+		"import std::build from std as build\n\n" +
+		"public function targets(b: build::Builder) -> build::Graph:\n" +
+		"\tb.crate(\"lib\", root: \"src/lib.frey\")\n" +
+		"\tb.public_module(\"lib::net\", files: [\"src/net_a.frey\", \"src/net_b.frey\"])\n" +
+		"\tvar app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\")\n" +
+		"\treturn b.graph([app])\nend\n")
+	var net_a: string = "private function base() -> int:\n" + "\treturn 200\nend\n"
+	var net_b: string = "public function status() -> int:\n" + "\treturn base() + 1\nend\n"
+	client::write_file(path::join(multifile, "src/lib.frey"), "public const ANSWER: int = 42\n")
+	client::write_file(path::join(multifile, "src/net_a.frey"), net_a)
+	client::write_file(path::join(multifile, "src/net_b.frey"), net_b)
+	client::write_file(path::join(multifile, "src/main.frey"),
+		"import lib::net from lib as net\n\n" + "private function main() -> void:\n" +
+		"\tprint(net::status())\nend\n")
+	var net_b_uri: string = client::uri_of(path::join(multifile, "src/net_b.frey"))
+	s.check_open_no_diagnostics("multifile net_b diagnostics", net_b_uri, net_b)
+	mutable var hovered: (Suite, string) = hover_value(s, net_b_uri, net_b, "status", 0, 1)
+	s = hovered.0
+	s.check("multifile hover answers", hovered.1.contains("status"), hovered.1)
+	s = did_close(s, net_b_uri)
+	s.check_no_diagnostics("didClose net_b diagnostics", net_b_uri)
+	// didClose clears diagnostics.
+	var broken_uri: string = client::uri_of(path::join(s.root, "broken.frey"))
+	s = did_close(s, broken_uri)
+	s.check_no_diagnostics("didClose broken diagnostics", broken_uri)
+	// Shutdown rejects further requests; exit code is 0.
+	s.request_full("shutdown", empty_params())
+	var late: JsonValue =
+		s.request_full("workspace/symbol", client::obj(["query"], [JsonValue::String("add")]))
+	s.check("request after shutdown is -32600", error_code(late) == -32600.0, json::stringify(late))
+	s.notify("exit", empty_params())
+	s.check("exit after shutdown is status 0", s.wait_status(10000) == 0, "wait_status")
+	return s
+end
+
+private function repeat(text: string, count: int) -> string:
+	mutable var out: string = ""
+	mutable var i: int = 0
+	while i < count:
+		out = out + text
+		i += 1
+	end
+	return out
+end
+
+// Exit without shutdown and malformed framing end the
+// session with status 1.
+private function run_hostile(program: string, root: string) -> hippo::Outcome:
+	mutable var context: hippo::Context = hippo::context()
+	var made: Result<int, string> = fs::mkdir_all(root)
+	if made.is_err():
+		context.check("hostile root", false, root)
+		return context.outcome()
+	end
+	context.check("exit without shutdown is status 1",
+		hostile_status(program, root,
+		frame(client::obj(["jsonrpc", "method"],
+		[JsonValue::String("2.0"), JsonValue::String("exit")])), false) == 1, program)
+	mutable var many_headers: string = ""
+	mutable var i: int = 0
+	while i < 40:
+		many_headers = many_headers + "X-H{i}: v\r\n"
+		i += 1
+	end
+	var payloads: string[] =
+		["Content-Length: nope\r\n\r\n{{}", "Content-Length: 999999999\r\n\r\n",
+		"Content-Length: 2\r\nContent-Length: 2\r\n\r\n{{}", "garbage\r\n\r\n",
+		// Negative, signed, and overflowing lengths.
+		"Content-Length: -1\r\n\r\n{{}", "Content-Length: +2\r\n\r\n{{}",
+		"Content-Length: 99999999999999999999999\r\n\r\n",
+		// Missing length, header without a colon, a header
+		// line past the bound, more headers than the bound.
+		"Content-Type: application/vscode-jsonrpc\r\n\r\n{{}", "Content-Length 2\r\n\r\n{{}",
+		"X-Pad: " + repeat("a", 9000) + "\r\n\r\n{{}", many_headers + "\r\n{{}",
+		// Truncated body and truncated headers.
+		"Content-Length: 100\r\n\r\n{{}", "Content-Length: 2\r\n",]
+	mutable var index: int = 0
+	for payload: string in payloads:
+		index += 1
+		context.check("malformed framing {index} is status 1",
+			hostile_status(program, root, payload, true) == 1, payload[0..min(len(payload), 60)])
+	end
+	return context.outcome()
+end
+
+private function hostile_status(program: string, root: string, payload: string,
+	close_stdin: bool) -> int:
+	match client::spawn_client(program, ["--stdio"], root):
+		Some(conn):
+			mutable var live: client::Client = conn
+			live.send_bytes(payload)
+			if close_stdin:
+				live.close_stdin()
+			end
+			return live.wait_status(10000)
+		end
+		None:
+			return -999
+		end
+	end
+end

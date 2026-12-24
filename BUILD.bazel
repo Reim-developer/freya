@@ -1809,10 +1809,13 @@ py_test(
     main = "benchmarks/run.py",
 )
 
-# Real LSP client harness over stdio.
+# Real LSP client harness over stdio: a Hippo suite under
+# tests/lsp/ driving both servers through std/process
+# spawn_piped, spawned by the thin launcher in a fresh work
+# directory. The suite pins its check count.
 py_test(
     name = "lsp_harness",
-    srcs = ["tests/lsp_harness.py"],
+    srcs = ["tests/lsp/launcher.py"],
     args = [
         "$(rootpath :freya)",
         "$(rootpath :freya-lsp)",
@@ -1820,8 +1823,24 @@ py_test(
     data = [
         ":freya",
         ":freya-lsp",
+        ":hippo_files",
+        "tests/lsp/freya.lock",
+    ] + glob(["tests/lsp/*.frey"]),
+    env_inherit = [
+        "PATH",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "SystemRoot",
+        "TEMP",
+        "TMP",
     ],
-    main = "tests/lsp_harness.py",
+    legacy_create_init = 0,
+    main = "tests/lsp/launcher.py",
+    # Two full server suites plus hostile framing; slow
+    # ARM runners under parallel test load publish
+    # diagnostics minutes late, and the suite's explicit
+    # per-message bound is 240s.
+    size = "large",
 )
 
 # The standard library's native test program, run from a foreign
