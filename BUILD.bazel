@@ -1867,9 +1867,18 @@ py_test(
 # loader correct for every layout except the installer's.
 py_test(
     name = "archive_smoke",
-    srcs = ["tests/archive_smoke.py"],
-    args = ["$(rootpath :dist)"],
-    data = [":dist"],
+    srcs = ["tests/e2e/launcher.py"],
+    args = [
+        "archive_smoke",
+        "$(rootpath :freya)",
+        "$(rootpath :dist)",
+    ],
+    data = [
+        ":dist",
+        ":freya",
+        ":hippo_files",
+        "tests/e2e/freya.lock",
+    ] + glob(["tests/e2e/*.frey"]),
     env_inherit = [
         "CC",
         "CXX",
@@ -1880,6 +1889,7 @@ py_test(
         "TEMP",
         "TMP",
     ],
-    main = "tests/archive_smoke.py",
+    legacy_create_init = 0,
+    main = "tests/e2e/launcher.py",
     size = "large",
 )
