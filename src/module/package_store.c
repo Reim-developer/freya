@@ -6,9 +6,11 @@
 #include <string.h>
 
 /* Store location, entry naming, and lockfile parsing.
-   The tree hash lives in src/build/package_hash.c because
-   it needs the cryptography support library; resolution
-   itself (this file, the loader) stays free of it. */
+   The tree hash lives in package_hash.c beside this file:
+   the loader verifies a store entry against the lock hash
+   before reading it, so the hash is part of loading, and
+   freya_loader carries the cryptography support dependency
+   its SHA-256 needs. */
 
 static int copy_path(char *out, size_t capacity,
                      const char *first, const char *second,

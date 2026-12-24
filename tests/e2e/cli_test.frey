@@ -92,7 +92,7 @@ private function stdlib_io(mutable var h: harness::Harness) -> harness::Harness:
 	// working directory: std imports resolve through the
 	// executable, not the cwd.
 	var foreign: string = h.temp_dir("foreign")
-	var suite: string = path::join(path::dirname(h.examples), "tests/freya")
+	var suite: string = path::join(path::dirname(h.subject), "tests/freya")
 	// Explicit files, not directory discovery: under Bazel
 	// the runfiles entries are symlinks discovery does not
 	// follow, and the point here is std resolution from a

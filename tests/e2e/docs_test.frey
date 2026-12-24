@@ -440,7 +440,7 @@ end
 
 private function main() -> int:
 	var h: harness::Harness = harness::harness_new()
-	mutable var root: string = h.examples
+	mutable var root: string = h.subject
 	while len(root) > 1 and (root.ends_with("/") or root.ends_with("\\")):
 		root = root[0..len(root) - 1]
 	end

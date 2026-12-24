@@ -24,6 +24,11 @@ extern "C" {
  * A dependency is reachable only when the importing
  * package's deps.frey declares it and the consumer
  * project's freya.lock pins its version, source, and hash.
+ * Loading a store entry verifies its tree hash against
+ * the lock before any file in it is read (the loader and
+ * the declared-graph build both check), so a tampered
+ * store entry is a hash-mismatch error, never code that
+ * loads or runs.
  * The store is never scanned by name: an undeclared import
  * is an error even when the store already holds the
  * package. Path dependencies declared by the consumer

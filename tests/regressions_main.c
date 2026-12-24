@@ -114,6 +114,7 @@ void test_regression_107_remote_worker_config(void);
 void test_regression_109_import_forms(void);
 void test_regression_110_multi_file_modules(void);
 void test_regression_111_freya_packages_store(void);
+void test_regression_112_package_hash_verify_on_load(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -228,5 +229,6 @@ int main(void) {
     RUN_TEST(test_regression_109_import_forms);
     RUN_TEST(test_regression_110_multi_file_modules);
     RUN_TEST(test_regression_111_freya_packages_store);
+    RUN_TEST(test_regression_112_package_hash_verify_on_load);
     return UNITY_END();
 }
