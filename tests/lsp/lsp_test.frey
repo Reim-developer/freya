@@ -11,7 +11,7 @@
 // directory through the environment. The check total is
 // pinned in main: a moved or dropped check cannot pass
 // silently. Each check mirrors one assertion of the Python
-// harness this suite replaces (101 per server run, 14
+// harness this suite replaces (103 per server run, 14
 // hostile), so the pin is the migration's receipt.
 
 import hippo from hippo
@@ -32,13 +32,14 @@ private function lib_text() -> string:
 end
 
 private function main_text() -> string:
-	return "import lib from lib\n\n" + "// greet is mentioned in a comment and a string below.\n" +
+	return "import lib from lib\n" + "import std::strings from std\n\n" +
+		"// greet is mentioned in a comment and a string below.\n" +
 		"private function greet(name: string) -> string:\n" + "\treturn \"hi \" + name\nend\n\n" +
 		"private function shadow(value: int) -> int:\n" +
 		"\tvar value: int = value + 1\n\treturn value\nend\n\n" +
 		"private function main() -> void:\n" + "\tvar total: int = lib::add(20, 22)\n" +
 		"\tvar point: lib::Point = lib::Point {{ x: 3, y: 4 }\n" +
-		"\tvar shape: lib::Shape = lib::Shape::Circle(1.5)\n" + "\tprint(greet(\"greet\"))\n" +
+		"\tvar shape: lib::Shape = lib::Shape::Circle(1.5)\n" + "\tprint(std::strings::capitalize(greet(\"greet\")))\n" +
 		"\tprint(total + point.norm2() + lib::ANSWER)\n" + "\tprint(shadow(total))\nend\n"
 end
 
@@ -222,8 +223,8 @@ private function main() -> int:
 	var via_binary: hippo::Outcome = run_suite(freya_lsp, ["--stdio"], path::join(work, "binary"))
 	var hostile: hippo::Outcome = run_hostile(freya_lsp, path::join(work, "hostile"))
 	var total: int = via_cli.checks + via_binary.checks + hostile.checks
-	if total != 216:
-		print("lsp harness: check count {total} does not match the pinned total 216")
+	if total != 220:
+		print("lsp harness: check count {total} does not match the pinned total 220")
 		return 1
 	end
 	return hippo::run_suites([hippo::suite("lsp",
@@ -475,6 +476,14 @@ private function completion_checks(mutable var s: Suite) -> Suite:
 	s = done.0
 	s.check("completion qualified", client::contains_str(done.1, "add") and
 		client::contains_str(done.1, "Point"), done.1.join(","))
+	done = completion_labels(s, s.main_uri, main_text(), "std::strings::", 14)
+	s = done.0
+	s.check("completion full-path qualified", client::contains_str(done.1, "capitalize") and
+		client::contains_str(done.1, "reverse"), done.1.join(","))
+	done = completion_labels(s, s.main_uri, main_text(), "std::strings::", 5)
+	s = done.0
+	s.check("completion path prefix segment", client::contains_str(done.1, "strings") and
+		not client::contains_str(done.1, "capitalize"), done.1.join(","))
 	done = completion_labels(s, s.main_uri, main_text(), "point.", 6)
 	s = done.0
 	s.check("completion member", client::contains_str(done.1, "norm2") and

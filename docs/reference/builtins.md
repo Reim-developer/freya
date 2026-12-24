@@ -106,8 +106,8 @@ end
 These six builtins are plain names, like `print`: no import
 and no qualifier. They are the complete list; every other
 native operation is reached through an imported standard
-library module with `alias::name(...)` access (see
-[Modules](modules.md)).
+library module by its bound module name, `alias::name(...)` or
+`std::strings::name(...)` (see [Modules](modules.md)).
 
 | Builtin | Type | Semantics |
 | --- | --- | --- |

@@ -17,6 +17,7 @@ mkdir -p "$deb_root/usr/bin" "$deb_root/usr/share/freya" \
   "$deb_root/usr/include" "$deb_root/DEBIAN" \
   "$deb_root/usr/share/icons/hicolor/256x256/apps"
 cp "$root/bin/freya" "$deb_root/usr/bin/freya"
+cp "$root/bin/freya-lsp" "$deb_root/usr/bin/freya-lsp"
 cp "$icon" "$deb_root/usr/share/icons/hicolor/256x256/apps/freya.png"
 cp -R "$root/share/freya/std" "$deb_root/usr/share/freya/std"
 cp "$root/include/Freya.h" "$deb_root/usr/include/Freya.h"
@@ -48,6 +49,7 @@ if command -v rpmbuild >/dev/null 2>&1; then
     "$rpm_root/root/usr/share/freya" "$rpm_root/root/usr/include" \
     "$rpm_root/root/usr/share/icons/hicolor/256x256/apps"
   cp "$root/bin/freya" "$rpm_root/root/usr/bin/freya"
+  cp "$root/bin/freya-lsp" "$rpm_root/root/usr/bin/freya-lsp"
   cp "$icon" \
     "$rpm_root/root/usr/share/icons/hicolor/256x256/apps/freya.png"
   cp -R "$root/share/freya/std" "$rpm_root/root/usr/share/freya/std"
@@ -66,6 +68,7 @@ threads, and an FFI.
 cp -R $rpm_root/root/* %{buildroot}/
 %files
 /usr/bin/freya
+/usr/bin/freya-lsp
 /usr/share/freya/std
 /usr/include/Freya.h
 /usr/share/icons/hicolor/256x256/apps/freya.png

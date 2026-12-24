@@ -5,8 +5,8 @@
 
 .DESCRIPTION
   With -DistRoot, builds the MSI from that distribution root
-  (bin\freya.exe, bin\libfreya.dll, include\Freya.h,
-  share\freya\std) with WiX
+  (bin\freya.exe, bin\freya-lsp.exe, bin\libfreya.dll,
+  include\Freya.h, share\freya\std) with WiX
   5.0.2 and the pinned WixToolset.UI.wixext 5.0.2 extension.
   With -MsiPath, smoke-tests an already built MSI instead.
 
@@ -220,6 +220,12 @@ function Invoke-InstalledFreya {
     Assert-True (Test-Path $exe) "installed executable exists: $exe"
     $dll = Join-Path $Directory 'libfreya.dll'
     Assert-True (Test-Path $dll) "bundled libfreya.dll exists: $dll"
+    $lsp = Join-Path $Directory 'freya-lsp.exe'
+    Assert-True (Test-Path $lsp) "installed freya-lsp.exe exists: $lsp"
+    $lspOut = Invoke-FreyaTimed -Exe $lsp `
+        -Arguments @('--version') -Label 'freya-lsp --version'
+    Assert-True ("$lspOut" -match 'freya-lsp') `
+        "freya-lsp --version names the server (output: $lspOut)"
     $versionOut = Invoke-FreyaTimed -Exe $exe `
         -Arguments @('--version') -Label 'freya --version'
     if ($script:Version) {
@@ -400,7 +406,8 @@ function Invoke-SmokeCase {
 
 function Build-Msi {
     param([string]$DistRoot, [string]$OutPath)
-    foreach ($required in @('bin\freya.exe', 'bin\libfreya.dll',
+    foreach ($required in @('bin\freya.exe', 'bin\freya-lsp.exe',
+                            'bin\libfreya.dll',
                             'include\Freya.h',
                             'share\freya\std')) {
         $path = Join-Path $DistRoot $required

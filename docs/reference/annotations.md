@@ -148,8 +148,10 @@ end
   accepted for a `float` parameter.
 
 A `public` annotation may be used from another module as
-`@alias::Name(...)`, or brought into scope with `private use`. A
-private annotation used from another module is an error.
+`@alias::Name(...)` or `@crate::module::Name(...)`, or bound into
+scope with `uses Name from crate::module` or
+`private use alias::Name`. A private annotation used from
+another module is an error.
 Redeclaring a builtin or reserved name as a custom annotation
 is an error.
 
