@@ -1566,6 +1566,37 @@ static void *thread_main(void *argument) {
     return NULL;
 }
 
+/* String literals are the one heap object shared between thread
+   VMs: they live in the compiled program's constant pool, and
+   OP_CONST (and the JIT's inline retain) hands every thread the
+   same FreyaString. Non-atomic retain/release from two threads
+   on that shared count corrupts the heap -- a lost decrement
+   frees the literal under the other thread. Immortalizing the
+   pool at the first spawn makes every later retain/release a
+   no-op, in the interpreter and in JIT code alike; the literals
+   then live until process exit, bounded by the program's
+   literal bytes. Programs that never spawn keep ordinary counts
+   and free their constants with the compiled program. Later
+   spawns find the counts already immortal and write nothing, so
+   running workers never observe a write. */
+static void immortalize_program_constants(
+    const FreyaCompiledProgram *program) {
+    size_t i;
+    size_t j;
+    for (i = 0; i < program->function_count; i++) {
+        const FreyaChunk *chunk = &program->functions[i].chunk;
+        for (j = 0; j < chunk->constant_count; j++) {
+            FreyaValue constant = chunk->constants[j];
+            if (constant.kind == FREYA_TYPE_STRING &&
+                constant.string->refcount <
+                    FREYA_REFCOUNT_IMMORTAL) {
+                constant.string->refcount =
+                    FREYA_REFCOUNT_IMMORTAL;
+            }
+        }
+    }
+}
+
 FreyaValue freya_vm_thread_spawn(FreyaVm *vm, FreyaValue closure,
                                  FreyaSpan span) {
     JoinState *join;
@@ -1596,6 +1627,7 @@ FreyaValue freya_vm_thread_spawn(FreyaVm *vm, FreyaValue closure,
     job->program = vm->program;
     job->out = vm->out;
     job->options = vm->options;
+    immortalize_program_constants(vm->program);
     /* The worker gets a fresh instruction budget of the same
        size; memory cap applies per thread. */
     if (!freya_thread_start(&join->thread, thread_main, job)) {
