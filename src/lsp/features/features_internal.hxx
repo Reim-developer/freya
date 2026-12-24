@@ -5,6 +5,7 @@
 #include <cctype>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -152,6 +153,69 @@ struct FeatureResolver {
     explicit FeatureResolver(Features &owner)
         : features(owner), index(owner.index_) {}
 
+    /* Per-snapshot symbol indexes, built once per resolver.
+       Semantic tokens and inlay hints resolve every
+       reference in the file; scanning every symbol per
+       reference made those requests quadratic in the
+       declaration count. The cached snapshot is held so
+       its address cannot be reused by another snapshot
+       while the resolver lives. */
+    struct SnapshotIndex {
+        std::shared_ptr<const ParsedAst> snapshot;
+        std::unordered_map<std::string, std::vector<std::size_t>>
+            topLevel;
+        std::unordered_map<std::string, std::vector<std::size_t>>
+            locals;
+        std::unordered_map<std::string, std::vector<std::size_t>>
+            members;
+        std::unordered_map<std::string, std::vector<std::size_t>>
+            membersAnyContainer;
+        std::unordered_map<std::string, std::size_t> modules;
+    };
+    std::unordered_map<const ParsedAst *,
+                       std::unique_ptr<SnapshotIndex>>
+        snapshotIndexes;
+
+    SnapshotIndex &indexFor(
+        const std::shared_ptr<const ParsedAst> &snapshot) {
+        auto found = snapshotIndexes.find(snapshot.get());
+        if (found != snapshotIndexes.end()) {
+            return *found->second;
+        }
+        auto built = std::make_unique<SnapshotIndex>();
+        built->snapshot = snapshot;
+        const auto &symbols = snapshot->file().symbols;
+        for (std::size_t i = 0; i < symbols.size(); i++) {
+            const Symbol &symbol = symbols[i];
+            if (symbol.scopeOffset == 0 &&
+                symbol.container.empty() &&
+                symbol.kind != SymbolKind::Module) {
+                built->topLevel[symbol.name].push_back(i);
+            }
+            if (symbol.kind == SymbolKind::Variable ||
+                symbol.kind == SymbolKind::Parameter ||
+                symbol.kind == SymbolKind::TypeParameter) {
+                built->locals[std::to_string(symbol.scopeOffset) +
+                              '\x1f' + symbol.name]
+                    .push_back(i);
+            }
+            if (symbol.scopeOffset == 0 &&
+                !symbol.container.empty()) {
+                built->members[symbol.container + '\x1f' +
+                               symbol.name]
+                    .push_back(i);
+                built->membersAnyContainer[symbol.name]
+                    .push_back(i);
+            }
+            if (symbol.kind == SymbolKind::Module) {
+                built->modules.emplace(symbol.name, i);
+            }
+        }
+        SnapshotIndex &result = *built;
+        snapshotIndexes.emplace(snapshot.get(), std::move(built));
+        return result;
+    }
+
     const Symbol *declAt(const ParsedAst &snapshot,
                          std::size_t offset) const {
         const Symbol *best = nullptr;
@@ -213,11 +277,11 @@ struct FeatureResolver {
         if (snapshot == nullptr || depth > 8) {
             return result;
         }
-        for (const Symbol &symbol : snapshot->file().symbols) {
-            if (symbol.name == name && symbol.scopeOffset == 0 &&
-                symbol.container.empty() &&
-                symbol.kind != SymbolKind::Module) {
-                result.push_back(symbol);
+        SnapshotIndex &built = indexFor(snapshot);
+        auto found = built.topLevel.find(name);
+        if (found != built.topLevel.end()) {
+            for (std::size_t at : found->second) {
+                result.push_back(snapshot->file().symbols[at]);
             }
         }
         if (!result.empty()) {
@@ -240,35 +304,39 @@ struct FeatureResolver {
                                      bool anyContainer) {
         std::vector<Symbol> result;
         for (const auto &file : index.allFiles()) {
-            for (const Symbol &symbol : file->file().symbols) {
-                if (symbol.name != name ||
-                    symbol.scopeOffset != 0) {
-                    continue;
-                }
-                if (anyContainer
-                        ? !symbol.container.empty()
-                        : symbol.container == container) {
-                    result.push_back(symbol);
-                }
+            SnapshotIndex &built = indexFor(file);
+            const auto &table = anyContainer
+                                    ? built.membersAnyContainer
+                                    : built.members;
+            auto found = table.find(anyContainer
+                                        ? name
+                                        : container + '\x1f' + name);
+            if (found == table.end()) {
+                continue;
+            }
+            for (std::size_t at : found->second) {
+                result.push_back(file->file().symbols[at]);
             }
         }
         return result;
     }
 
-    const Symbol *localNamed(const ParsedAst &snapshot,
-                             const std::string &name,
-                             std::size_t scope,
-                             std::size_t before) const {
+    const Symbol *localNamed(
+        const std::shared_ptr<const ParsedAst> &snapshot,
+        const std::string &name, std::size_t scope,
+        std::size_t before) {
         const Symbol *best = nullptr;
-        for (const Symbol &symbol : snapshot.file().symbols) {
-            if (symbol.name != name ||
-                symbol.scopeOffset != scope ||
-                (symbol.visibleFrom == 0 ? symbol.nameRange.offset : symbol.visibleFrom) > before) {
-                continue;
-            }
-            if (symbol.kind != SymbolKind::Variable &&
-                symbol.kind != SymbolKind::Parameter &&
-                symbol.kind != SymbolKind::TypeParameter) {
+        SnapshotIndex &built = indexFor(snapshot);
+        auto found = built.locals.find(std::to_string(scope) +
+                                       '\x1f' + name);
+        if (found == built.locals.end()) {
+            return nullptr;
+        }
+        for (std::size_t at : found->second) {
+            const Symbol &symbol = snapshot->file().symbols[at];
+            if ((symbol.visibleFrom == 0
+                     ? symbol.nameRange.offset
+                     : symbol.visibleFrom) > before) {
                 continue;
             }
             if (best == nullptr ||
@@ -279,18 +347,11 @@ struct FeatureResolver {
         return best;
     }
 
-    std::string receiverType(const ParsedAst &snapshot,
-                             const Reference &ref) {
+    std::string receiverType(
+        const std::shared_ptr<const ParsedAst> &snapshot,
+        const Reference &ref) {
         if (ref.qualifier.empty()) {
             return "";
-        }
-        if (ref.qualifier == "self") {
-            for (const Symbol &symbol : snapshot.file().symbols) {
-                if (symbol.name == "self" &&
-                    symbol.scopeOffset == ref.scopeOffset) {
-                    return baseOf(symbol.typeName);
-                }
-            }
         }
         const Symbol *local = localNamed(snapshot, ref.qualifier,
                                          ref.scopeOffset,
@@ -323,7 +384,7 @@ struct FeatureResolver {
         }
         if (ref.role == ReferenceRole::Field ||
             ref.role == ReferenceRole::Method) {
-            std::string receiver = receiverType(*snapshot, ref);
+            std::string receiver = receiverType(snapshot, ref);
             if (!receiver.empty()) {
                 result = membersNamed(receiver, ref.name, false);
                 if (!result.empty()) {
@@ -351,10 +412,12 @@ struct FeatureResolver {
         }
         if (ref.role == ReferenceRole::Qualified) {
             /* The qualifier itself: a module alias or a type. */
-            for (const Symbol &symbol : snapshot->file().symbols) {
-                if (symbol.name == ref.name &&
-                    symbol.kind == SymbolKind::Module) {
-                    result.push_back(symbol);
+            {
+                SnapshotIndex &built = indexFor(snapshot);
+                auto found = built.modules.find(ref.name);
+                if (found != built.modules.end()) {
+                    result.push_back(
+                        snapshot->file().symbols[found->second]);
                     return result;
                 }
             }
@@ -373,7 +436,7 @@ struct FeatureResolver {
         }
         /* Plain name: local, then top level, then use. */
         if (const Symbol *local =
-                localNamed(*snapshot, ref.name, ref.scopeOffset,
+                localNamed(snapshot, ref.name, ref.scopeOffset,
                            ref.range.offset)) {
             result.push_back(*local);
             return result;
@@ -382,10 +445,12 @@ struct FeatureResolver {
         if (!result.empty()) {
             return result;
         }
-        for (const Symbol &symbol : snapshot->file().symbols) {
-            if (symbol.name == ref.name &&
-                symbol.kind == SymbolKind::Module) {
-                result.push_back(symbol);
+        {
+            SnapshotIndex &built = indexFor(snapshot);
+            auto found = built.modules.find(ref.name);
+            if (found != built.modules.end()) {
+                result.push_back(
+                    snapshot->file().symbols[found->second]);
                 return result;
             }
         }
