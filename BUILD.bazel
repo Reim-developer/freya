@@ -430,7 +430,12 @@ CPP_RUNTIME_TEMPLATES = [
     "runtime/cpp/freya_cpp_function.hpp",
     "runtime/cpp/freya_cpp_iter_json.hpp",
     "runtime/cpp/freya_cpp_std_ffi.hpp",
-    "runtime/cpp/freya_cpp_async.hpp",
+    "runtime/cpp/freya_cpp_task.hpp",
+    "runtime/cpp/freya_cpp_generator.hpp",
+    "runtime/cpp/freya_cpp_channel.hpp",
+    "runtime/cpp/freya_cpp_select.hpp",
+    "runtime/cpp/freya_cpp_thread.hpp",
+    "runtime/cpp/freya_cpp_program.hpp",
     "runtime/cpp/freya_cpp_reactor.hpp",
     "runtime/cpp/freya_cpp_host.hpp",
     "runtime/cpp/freya_cpp_net.hpp",
@@ -1207,7 +1212,12 @@ pkg_files(
 
 pkg_files(
     name = "dist_cpp_runtime",
-    srcs = ["runtime/freya_cpp_runtime.hpp"] + CPP_RUNTIME_TEMPLATES,
+    # The async umbrella header ships beside the templates it
+    # includes; it is not itself an embedded template.
+    srcs = [
+        "runtime/freya_cpp_runtime.hpp",
+        "runtime/cpp/freya_cpp_async.hpp",
+    ] + CPP_RUNTIME_TEMPLATES,
     prefix = "share/freya/cpp",
     strip_prefix = "runtime",
 )
