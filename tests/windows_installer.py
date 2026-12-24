@@ -185,6 +185,20 @@ def main():
     check("libfreya.dll" in text,
           "MSI bundles libfreya.dll beside freya.exe")
 
+    lsp_component = components.get("FreyaLspExe")
+    check(lsp_component is not None,
+          "freya-lsp.exe component present")
+    if lsp_component is not None:
+        lsp_file = lsp_component.find("w:File", NS)
+        check(lsp_file is not None and
+              lsp_file.get("Source", "").endswith(
+                  r"bin\freya-lsp.exe"),
+              "freya-lsp.exe component installs bin/freya-lsp.exe")
+    feature_refs = {ref.get("Id")
+                    for ref in find_all(root, ".//w:ComponentRef")}
+    check("FreyaLspExe" in feature_refs,
+          "main feature references the freya-lsp.exe component")
+
     smoke = SMOKE.read_text(encoding="utf-8")
     for needle, message in (
             ("WixToolset.UI.wixext/5.0.2",
@@ -209,7 +223,9 @@ def main():
             ("'new', 'app'", "smoke scaffolds a project"),
             ("'build'", "smoke builds the scaffolded project"),
             ("libfreya.dll",
-             "smoke asserts the bundled DLL")):
+             "smoke asserts the bundled DLL"),
+            ("freya-lsp.exe",
+             "smoke asserts the installed language server")):
         check(needle in smoke, message)
 
     if failures:

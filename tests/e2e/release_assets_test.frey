@@ -11,8 +11,12 @@
 // package defaults to a per-user install, so a hard-coded
 // Program Files path is wrong), and the macOS package is
 // renamed per architecture instead of colliding on one
-// version-only name. The subject path is the repository
-// root.
+// version-only name. Every installer shape also installs
+// freya-lsp beside freya, as the tarball does: the deb and
+// rpm payloads and the rpm %files list, the macOS pkg
+// payload, and the Homebrew formula are pinned here (the
+// MSI component is pinned by tests/windows_installer.py).
+// The subject path is the repository root.
 import e2e from e2e as harness
 import std::fs from std as fs
 import std::path from std as path
@@ -71,5 +75,34 @@ private function main() -> int:
 			"missing: {nightly_needles[i]}")
 		i += 1
 	end
-	return h.finish("release_assets", 10)
+	var linux_packages: string = fs::read(path::join(h.subject,
+		"packaging/linux/build-packages.sh")).unwrap_or("")
+	var macos_package: string = fs::read(path::join(h.subject,
+		"packaging/macos/build-pkg.sh")).unwrap_or("")
+	var homebrew: string = fs::read(path::join(h.subject,
+		"packaging/homebrew/freya.rb")).unwrap_or("")
+	var packaging_texts: string[] = [linux_packages, linux_packages,
+		linux_packages, macos_package, homebrew]
+	var packaging_needles: string[] = [
+		"cp \"$root/bin/freya-lsp\" \"$deb_root/usr/bin/freya-lsp\"",
+		"cp \"$root/bin/freya-lsp\" \"$rpm_root/root/usr/bin/freya-lsp\"",
+		"\n/usr/bin/freya-lsp\n",
+		"cp \"$root/bin/freya-lsp\" \"$stage/usr/local/bin/freya-lsp\"",
+		"bin.install \"bin/freya-lsp\"",
+	]
+	var packaging_messages: string[] = [
+		"deb installs freya-lsp in usr/bin beside freya",
+		"rpm payload carries freya-lsp in usr/bin beside freya",
+		"rpm %files lists usr/bin/freya-lsp",
+		"macOS pkg installs freya-lsp in usr/local/bin beside freya",
+		"Homebrew formula installs freya-lsp beside freya",
+	]
+	i = 0
+	while i < len(packaging_needles):
+		h.check(packaging_messages[i],
+			packaging_texts[i].contains(packaging_needles[i]),
+			"missing: {packaging_needles[i]}")
+		i += 1
+	end
+	return h.finish("release_assets", 15)
 end

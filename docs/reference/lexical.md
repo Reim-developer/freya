@@ -40,7 +40,8 @@ end
 ## Identifiers and keywords
 
 An identifier is a name for a variable, parameter, field, function,
-type, or module alias. The words `test`, `setup`, `teardown`, and
+type, or module (an `as` alias, or one segment of a bound full
+module path). The words `test`, `setup`, `teardown`, and
 `skip` are recognized only in test-block position and remain
 ordinary identifiers elsewhere, so `function test(n: int) -> int:`
 and `var skip: int = 1` keep working. The words `generator` and
