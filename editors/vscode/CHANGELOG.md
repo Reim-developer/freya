@@ -18,7 +18,26 @@ notes.
 - `freya.channel`, `freya.server.stablePath`, and
   `freya.server.nightlyPath` settings, plus the
   **Freya: Select Language Server Channel** command. An
-  explicit `freya.server.path` still overrides the channel.
+  explicit `freya.server.path` is still checked first.
+- Server discovery verifies every candidate before
+  launching it, instead of spawning a bare `freya-lsp` or
+  `freya-lsp-nightly` name and failing with a spawn error
+  when it is not on the `PATH`. Discovery checks the
+  explicit path, the channel path, the nightly install
+  under `~/.freya/nightly/bin`, common install locations,
+  a sibling `freya` binary launched as `freya lsp`, and
+  finally `freya` on the `PATH`. A configured path that
+  does not exist falls through to the next step, and a
+  total failure names every location searched. This
+  matters with stable Freya `0.1.1`, which predates
+  FreyaLSP and contains no `freya-lsp` binary.
+- An unset `freya.channel` now defaults from the
+  extension build: nightly (odd-minor) builds prefer the
+  nightly server, stable (even-minor) builds prefer the
+  stable server. An explicit setting always wins.
+  `freya.server.stablePath` now defaults to empty, meaning
+  discovery; the historical value `freya-lsp` still means
+  a `PATH` search.
 
 ## 0.2.0
 
