@@ -194,9 +194,9 @@ static long process_id(void) {
    with the same hash is reused untouched; a different
    hash under the same name and version is an error, never
    an overwrite. The new entry is staged beside its final
-   name, made read-only, and renamed into place, so the
-   store never holds a partial package under a version
-   name. Writes "sha256:<hex>" into hash_out. */
+   name and renamed into place, then made read-only, so
+   the store never holds a partial package under a
+   version name. Writes "sha256:<hex>" into hash_out. */
 static int install_into_store(FILE *err, Resolution *resolution,
                               const char *name,
                               const char *version,
@@ -302,15 +302,10 @@ static int install_into_store(FILE *err, Resolution *resolution,
             freya_pkg_remove_tree(staging);
             return 0;
         }
-        if (!freya_pkg_make_readonly_tree(staging)) {
-            fprintf(err,
-                    "freya pkg: error[E1105]: cannot make "
-                    "the staged store entry for %s %s "
-                    "read-only at %s\n",
-                    name, version, staging);
-            freya_pkg_remove_tree(staging);
-            return 0;
-        }
+        /* Rename first, read-only second: renaming a
+           read-only directory fails on macOS, while the
+           entry under its version name is complete the
+           moment the rename lands either way. */
         if (!freya_pkg_rename_path(staging, entry)) {
             /* A concurrent install may have landed the same
                entry first; reuse it when it verifies. */
@@ -326,6 +321,15 @@ static int install_into_store(FILE *err, Resolution *resolution,
                     "%s %s into the FreyaPackages store at "
                     "%s\n",
                     name, version, entry);
+            return 0;
+        }
+        if (!freya_pkg_make_readonly_tree(entry)) {
+            fprintf(err,
+                    "freya pkg: error[E1105]: cannot make "
+                    "the store entry for %s %s read-only "
+                    "at %s\n",
+                    name, version, entry);
+            freya_pkg_remove_tree(entry);
             return 0;
         }
     }

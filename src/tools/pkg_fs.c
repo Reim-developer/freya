@@ -238,9 +238,13 @@ static int removable_path(const char *path) {
         return 0;
     }
 #if defined(_WIN32)
-    /* A drive root, with or without its separator. */
+    /* A drive root, with or without its separator: "C:",
+       "C:/", or "C:\\" alone, never an absolute path
+       under a drive. */
     if (path[1] == ':' &&
-        (path[2] == '\0' || path[2] == '/' || path[2] == '\\')) {
+        (path[2] == '\0' ||
+         ((path[2] == '/' || path[2] == '\\') &&
+          path[3] == '\0'))) {
         return 0;
     }
 #endif
