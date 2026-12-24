@@ -197,3 +197,44 @@ public function glob(dir: string, pattern: string) -> Result<string[], string>:
 		end
 	end
 end
+
+// Every non-directory entry under dir, recursively, as
+// paths joined onto dir with "/". Entries are visited in
+// sorted name order, depth-first, so the result order is
+// deterministic; directories themselves are not listed.
+// max_depth is the explicit bound on descent: 0 lists
+// only entries directly in dir, 1 also lists entries one
+// directory below, and so on; a negative bound is Err.
+// Symlinked directories are followed, so max_depth is
+// also what bounds a symlink cycle. An unreadable
+// directory at any visited level is Err, never silently
+// skipped; dir itself must be a directory.
+@must_use
+public function walk_files(dir: string, max_depth: int) -> Result<string[], string>:
+	if max_depth < 0:
+		return Err("walk_files max_depth must not be negative")
+	end
+	return walk_files_depth(dir, max_depth)
+end
+
+private function walk_files_depth(dir: string,
+	depth: int) -> Result<string[], string>:
+	mutable var names: string[] = read_dir(dir)?
+	names.sort()
+	mutable var files: string[] = []
+	for name: string in names:
+		var path: string = (dir.ends_with("/") or dir.ends_with("\\")) ?
+			"{dir}{name}" : "{dir}/{name}"
+		if is_dir(path):
+			if depth > 0:
+				var nested: string[] = walk_files_depth(path, depth - 1)?
+				for file: string in nested:
+					files.push(file)
+				end
+			end
+		else:
+			files.push(path)
+		end
+	end
+	return Ok(files)
+end

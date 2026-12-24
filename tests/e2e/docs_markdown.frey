@@ -1,0 +1,380 @@
+// Markdown extraction for the documentation suite
+// (docs_test.frey): fenced Freya examples with their
+// declared checking mode, internal link targets, heading
+// anchors, and the ASCII-prose rule. Pure text in, values
+// out; the suite owns the filesystem and the binary.
+//
+// Every fenced Freya block must declare how it is checked
+// in its info string:
+//
+//     ```freya run                 complete program; stdout must
+//     // output:                   match the "// output:"
+//     // hello                     section at the end of the
+//     ```                          block, one "// " line per
+//                                  output line
+//
+//     ```freya check               declarations or a program
+//     ```                          that must type-check (the
+//                                  suite adds an empty main
+//                                  when the block declares
+//                                  none)
+//
+//     ```freya compile-error       must fail checking; the
+//     // error: expected int       required diagnostic
+//     ```                          substring is given by a
+//                                  "// error:" line
+//
+//     ```freya runtime-error       must fail at runtime,
+//                                  likewise
+//     ```freya test                native tests that must
+//                                  pass; "// output-contains:"
+//                                  lines, when present, must
+//                                  appear in stdout
+//
+// Multi-file examples use a group: companion blocks are
+// marked "freya file group=<name> file=<path>" and the
+// single entry block carries the same group plus its own
+// file name.
+
+import std::strings from std as strings
+
+public struct Example:
+	public where: string
+	public mode: string
+	public group: string
+	public file: string
+	public source: string
+	public has_output: bool
+	public output: string[]
+	public error: string
+	public contains: string[]
+	// Declaration problems found while parsing and
+	// validating this block; empty is a well-formed
+	// declaration.
+	public issues: string[]
+end
+
+public struct Link:
+	public line: int
+	public target: string
+end
+
+public struct Page:
+	public examples: Example[]
+	public links: Link[]
+	// One entry per forbidden character per line, spelled
+	// "path:line: non-ASCII <name> in repo prose".
+	public prose_issues: string[]
+	// Structural problems with no example to attach to
+	// (unclosed fence, missing mode), same spelling.
+	public parse_issues: string[]
+end
+
+private const MODES: string =
+	"check, compile-error, file, run, runtime-error, test"
+
+// Parses one Markdown page. rel is the repo-relative path
+// used in issue spellings.
+public function parse_page(rel: string, text: string) -> Page:
+	var lines: string[] = strings::lines(text)
+	mutable var page: Page = Page { examples: [], links: [], prose_issues: [],
+		parse_issues: [] }
+	mutable var prose: string[] = []
+	mutable var number: int = 0
+	for line: string in lines:
+		number += 1
+		for issue: string in prose_issues(rel, number, line):
+			prose.push(issue)
+		end
+	end
+	page.prose_issues = prose
+	mutable var examples: Example[] = []
+	mutable var links: Link[] = []
+	mutable var parse_issues: string[] = []
+	mutable var index: int = 0
+	while index < len(lines):
+		var line: string = lines[index]
+		if line.starts_with("```"):
+			var info: string[] = strings::words(line[3..])
+			var start: int = index + 1
+			mutable var body: string[] = []
+			index += 1
+			while index < len(lines) and not lines[index].starts_with("```"):
+				body.push(lines[index])
+				index += 1
+			end
+			if index >= len(lines):
+				parse_issues.push("{rel}:{start}: unclosed fence")
+			end
+			if len(info) > 0 and info[0] == "freya":
+				var where: string = "{rel}:{start}"
+				if len(info) < 2 or not is_mode(info[1]):
+					parse_issues.push("{where}: freya block must declare a mode: {MODES}")
+				else:
+					examples.push(make_example(where, info, body))
+				end
+			end
+		else:
+			for target: string in link_targets(line):
+				links.push(Link { line: index + 1, target: target })
+			end
+		end
+		index += 1
+	end
+	page.examples = examples
+	page.links = links
+	page.parse_issues = parse_issues
+	return page
+end
+
+// Heading anchors of one page, GitHub slug spelling:
+// lowercased, punctuation dropped, spaces become hyphens,
+// and repeated headings gain -1, -2, ... suffixes.
+// Headings inside fenced blocks do not count.
+public function anchors(text: string) -> string[]:
+	mutable var result: string[] = []
+	mutable var bases: string[] = []
+	mutable var counts: int[] = []
+	mutable var in_fence: bool = false
+	for line: string in strings::lines(text):
+		if line.starts_with("```"):
+			in_fence = not in_fence
+		elif not in_fence:
+			var heading: string = heading_text(line)
+			if heading != "":
+				var base: string = slug(heading)
+				mutable var seen: int = 0
+				mutable var at: int = 0
+				while at < len(bases):
+					if bases[at] == base:
+						seen = counts[at]
+						counts[at] = seen + 1
+						at = len(bases)
+					else:
+						at += 1
+					end
+				end
+				if seen == 0 and not bases.contains(base):
+					bases.push(base)
+					counts.push(1)
+				end
+				result.push(seen == 0 ? base : "{base}-{seen}")
+			end
+		end
+	end
+	return result
+end
+
+private function is_mode(mode: string) -> bool:
+	var modes: string[] = ["run", "check", "compile-error", "runtime-error",
+		"test", "file"]
+	return modes.contains(mode)
+end
+
+// Repo prose uses ASCII quotes and hyphens. One issue per
+// forbidden character present on the line.
+private function prose_issues(rel: string, number: int, line: string) -> string[]:
+	var chars: string[] = ["\u{2018}", "\u{2019}", "\u{201c}", "\u{201d}",
+		"\u{2013}", "\u{2014}", "\u{2026}"]
+	var names: string[] = ["left single quote", "right single quote",
+		"left double quote", "right double quote", "en dash", "em dash",
+		"ellipsis character"]
+	mutable var issues: string[] = []
+	for i: int in 0..len(chars):
+		if line.contains(chars[i]):
+			var name: string = names[i]
+			issues.push("{rel}:{number}: non-ASCII {name} in repo prose")
+		end
+	end
+	return issues
+end
+
+// Link targets on one non-fence line: the "(target)" of
+// every "](target)" whose target holds no whitespace.
+private function link_targets(line: string) -> string[]:
+	mutable var targets: string[] = []
+	mutable var i: int = 0
+	while i + 1 < len(line):
+		if line[i..i + 2] == "](":
+			mutable var j: int = i + 2
+			while j < len(line) and line[j..j + 1] != ")" and
+				line[j..j + 1] != " " and line[j..j + 1] != "\t":
+				j += 1
+			end
+			if j < len(line) and line[j..j + 1] == ")" and j > i + 2:
+				targets.push(line[i + 2..j])
+				i = j + 1
+				continue
+			end
+		end
+		i += 1
+	end
+	return targets
+end
+
+// The heading text of an ATX heading line ("## Title" is
+// "Title"), or "" when the line is not a heading. One to
+// six "#" followed by whitespace; seven is not a heading.
+private function heading_text(line: string) -> string:
+	mutable var hashes: int = 0
+	while hashes < len(line) and line[hashes..hashes + 1] == "#":
+		hashes += 1
+	end
+	if hashes < 1 or hashes > 6 or hashes >= len(line):
+		return ""
+	end
+	var next: string = line[hashes..hashes + 1]
+	if next != " " and next != "\t":
+		return ""
+	end
+	return line[hashes..]
+end
+
+private function slug(heading: string) -> string:
+	mutable var result: string = ""
+	for c: char in heading.trim().chars():
+		if c >= 'a' and c <= 'z' or c >= '0' and c <= '9' or c == '_' or c == '-':
+			result += "{c}"
+		elif c >= 'A' and c <= 'Z':
+			result += "{c}".lower()
+		elif c == ' ':
+			result += "-"
+		end
+	end
+	return result
+end
+
+// Builds one example from its info string and body: the
+// "// output:", "// error:", and "// output-contains:"
+// directives are lifted out of the source, then the
+// declaration is validated against its mode.
+private function make_example(where: string, info: string[],
+	body: string[]) -> Example:
+	var mode: string = info[1]
+	mutable var group: string = ""
+	mutable var file: string = ""
+	mutable var issues: string[] = []
+	for at_token: int in 2..len(info):
+		var token: string = info[at_token]
+		var at: int = index_of(token, "=")
+		if at < 0:
+			issues.push("unknown option '{token}'")
+		elif token[0..at] == "group":
+			group = token[at + 1..]
+		elif token[0..at] == "file":
+			file = token[at + 1..]
+		end
+		// Other key=value options are not read; group and
+		// file are the only options the checker defines,
+		// and a misspelled one still fails validation
+		// below for want of the real option.
+	end
+	mutable var source_lines: string[] = []
+	mutable var output: string[] = []
+	mutable var has_output: bool = false
+	mutable var in_output: bool = false
+	mutable var error: string = ""
+	mutable var contains: string[] = []
+	for line: string in body:
+		if line == "// output:":
+			if has_output:
+				issues.push("duplicate // output: section")
+			end
+			output = []
+			has_output = true
+			in_output = true
+		elif line == "// output: (none)":
+			output = []
+			has_output = true
+			in_output = false
+		elif in_output:
+			if line.starts_with("// "):
+				output.push(line[3..])
+			elif line == "//":
+				output.push("")
+			else:
+				issues.push("// output: section must end the block")
+				in_output = false
+				source_lines.push(line)
+			end
+		elif line.starts_with("// error: "):
+			error = line[10..]
+		elif line.starts_with("// output-contains: "):
+			contains.push(line[20..])
+		else:
+			source_lines.push(line)
+		end
+	end
+	var source: string = source_lines.join("\n") + "\n"
+	for issue: string in validate(mode, group, file, source, has_output, error,
+		contains):
+		issues.push(issue)
+	end
+	return Example { where: where, mode: mode, group: group, file: file,
+		source: source, has_output: has_output, output: output, error: error,
+		contains: contains, issues: issues }
+end
+
+private function validate(mode: string, group: string, file: string,
+	source: string, has_output: bool, error: string,
+	contains: string[]) -> string[]:
+	mutable var issues: string[] = []
+	if mode == "run" and not has_output:
+		issues.push("run example needs a // output: section")
+	end
+	if (mode == "check" or mode == "compile-error" or mode == "file") and
+		has_output:
+		issues.push("{mode} example must not declare output")
+	end
+	if (mode == "compile-error" or mode == "runtime-error") and error == "":
+		issues.push("{mode} example needs a // error: line")
+	end
+	if mode != "compile-error" and mode != "runtime-error" and error != "":
+		issues.push("// error: only belongs in error examples")
+	end
+	if mode != "test" and len(contains) > 0:
+		issues.push("// output-contains: only belongs in tests")
+	end
+	if mode == "file" and (group == "" or file == ""):
+		issues.push("file example needs group= and file=")
+	end
+	if group != "" and file == "":
+		issues.push("grouped example needs file=")
+	end
+	if file != "" and group == "":
+		issues.push("file= needs group=")
+	end
+	if mode == "run" and not source.contains("private function main(") and
+		not has_main_assignment(source):
+		issues.push("run example must declare function main")
+	end
+	return issues
+end
+
+// The concise-mode entry spelling: a line "main = ...".
+private function has_main_assignment(source: string) -> bool:
+	for line: string in strings::lines(source):
+		if line.starts_with("main"):
+			mutable var i: int = 4
+			while i < len(line) and (line[i..i + 1] == " " or
+				line[i..i + 1] == "\t"):
+				i += 1
+			end
+			if i < len(line) and line[i..i + 1] == "=":
+				return true
+			end
+		end
+	end
+	return false
+end
+
+private function index_of(text: string, needle: string) -> int:
+	mutable var i: int = 0
+	while i + len(needle) <= len(text):
+		if text[i..i + len(needle)] == needle:
+			return i
+		end
+		i += 1
+	end
+	return -1
+end
