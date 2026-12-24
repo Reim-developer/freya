@@ -99,7 +99,13 @@ the percentage cannot be inflated by covering tests with
 tests. The floor in the script ratchets toward the 80-85%
 band: it starts at the measured baseline, moves up in the
 commit that earns the coverage, and a tracefile with no
-implementation records fails instead of passing empty.
+implementation records fails instead of passing empty. The
+coverage config builds with atomic gcov counters
+(-fprofile-update=atomic) because the multithreaded tests
+otherwise lose counter increments and gcov derives
+negative line counts, which lcov 2.x rejects; the gate
+clamps any negative count to uncovered and reports it, so
+summarize with the gate, not lcov --summary.
 
 Every bug fix carries a regression test in `tests/regressions/`,
 named `NNN_Description.c` with the next free number, that fails
