@@ -29,6 +29,7 @@ import std::fs from std as fs
 | `set_modified_ms(path, milliseconds)` | `Result<int, string>` | Sets the modification time. |
 | `temp_dir(prefix)` | `Result<string, string>` | Creates a fresh directory under the system temporary directory named `<prefix>-<random hex>`; the caller removes it, typically with `remove_all`. |
 | `glob(dir, pattern)` | `Result<string[], string>` | Entry names in `dir` matching `pattern`, where `*` matches any run of characters and `?` exactly one. Names only; the pattern never crosses a directory boundary. |
+| `walk_files(dir, max_depth)` | `Result<string[], string>` | Every non-directory entry under `dir`, recursively, as paths joined onto `dir` with `/`, visited in sorted name order depth-first. `max_depth` bounds the descent explicitly: 0 lists only entries directly in `dir`, 1 also one directory below; negative is `Err`. Symlinked directories are followed, so the bound also limits a symlink cycle. An unreadable directory is `Err`, never silently skipped. |
 | `read_async(path)` | `Future<Result<string, string>>` | Reads the whole file off the event loop; same result contract as `read`. |
 | `write_async(path, content)` | `Future<Result<int, string>>` | Writes off the event loop; same result contract as `write`. |
 

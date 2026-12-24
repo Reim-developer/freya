@@ -329,6 +329,11 @@ public class Harness:
 	public function finish(self: Self, shard: string, expected: int) -> int:
 		var outcome: hippo::Outcome = self.context.outcome()
 		if outcome.checks != expected:
+			// Report the failures themselves first: a count
+			// mismatch must not hide which checks broke.
+			for failure: string in outcome.failures:
+				print("FAIL e2e::{shard}: {failure}")
+			end
 			print("e2e {shard}: check count {outcome.checks} does not match the pinned total {expected}")
 			return 1
 		end

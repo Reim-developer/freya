@@ -37,8 +37,9 @@ from pathlib import Path
 
 SHARDS = ("examples", "language", "cli", "build",
           "build_system", "build_cache", "build_daemon",
-          "diagnostics_golden", "std_native", "fuzz_replay",
-          "release_assets", "archive_smoke", "hippo_native")
+          "docs", "diagnostics_golden", "std_native",
+          "fuzz_replay", "release_assets", "archive_smoke",
+          "hippo_native")
 TIMEOUT_SECONDS = 30
 
 failures = []
