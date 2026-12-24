@@ -298,8 +298,24 @@ JsonBuilder::Value Features::completion(
         Context::General;
     if (before >= 2 && text.compare(before - 2, 2, "::") == 0) {
         context = Context::Qualified;
-        ByteRange qualifierRange;
-        qualifier = wordAt(text, before - 2, qualifierRange);
+        /* The qualifier is the whole ident(::ident)* run: a
+           full-path import binds "std::strings", not just its
+           last segment, so completion after std::strings::
+           must look up that full bound name. */
+        std::size_t end = before - 2;
+        std::size_t start = end;
+        while (start > 0 && identChar(text[start - 1])) {
+            start--;
+        }
+        while (start >= 3 &&
+               text.compare(start - 2, 2, "::") == 0 &&
+               identChar(text[start - 3])) {
+            start -= 2;
+            while (start > 0 && identChar(text[start - 1])) {
+                start--;
+            }
+        }
+        qualifier = text.substr(start, end - start);
     } else if (before >= 1 && text[before - 1] == '.') {
         context = Context::Member;
         ByteRange receiverRange;
@@ -348,22 +364,62 @@ JsonBuilder::Value Features::completion(
             }
         }
     } else if (context == Context::Qualified) {
+        /* The bound module name is the full qualifier: an
+           `as` alias ("strings") or a full path
+           ("std::strings"). A qualifier that is only a proper
+           prefix of a bound full path ("std" for
+           "std::strings") completes to the next path segment.
+           Both can apply at once (a crate root bound beside a
+           submodule path), so offer both, deduplicated. */
+        std::set<std::string> seen;
+        bool offered = false;
         if (auto target = resolver.importTarget(*snapshot, qualifier)) {
+            offered = true;
             for (const Symbol &symbol : target->file().symbols) {
                 if (symbol.scopeOffset == 0 &&
-                    symbol.container.empty() && symbol.isPublic) {
+                    symbol.container.empty() && symbol.isPublic &&
+                    seen.insert(symbol.name).second) {
                     addItem(symbol.name, completionKind(symbol.kind),
                             symbol.detail, symbol.documentation);
                 }
             }
-        } else {
-            for (const auto &file : index_.allFiles()) {
-                for (const Symbol &symbol : file->file().symbols) {
-                    if (symbol.container == qualifier &&
-                        symbol.scopeOffset == 0) {
-                        addItem(symbol.name,
-                                completionKind(symbol.kind),
-                                symbol.detail, symbol.documentation);
+        }
+        if (!qualifier.empty()) {
+            std::string qualifierPrefix = qualifier + "::";
+            for (const Import &import : snapshot->file().imports) {
+                if (import.synthetic ||
+                    !import.alias.starts_with(qualifierPrefix)) {
+                    continue;
+                }
+                std::string rest = import.alias.substr(qualifierPrefix.size());
+                std::string segment =
+                    rest.substr(0, rest.find("::"));
+                if (!segment.empty() &&
+                    seen.insert(segment).second) {
+                    offered = true;
+                    addItem(segment, completionKind(SymbolKind::Module),
+                            import.alias, "");
+                }
+            }
+        }
+        if (!offered) {
+            /* Container fallback: Type::Variant, where the
+               type may itself be qualified (lib::Shape::), so
+               only the last segment names the container. */
+            std::size_t split = qualifier.rfind("::");
+            std::string container = split == std::string::npos
+                                        ? qualifier
+                                        : qualifier.substr(split + 2);
+            if (!container.empty()) {
+                for (const auto &file : index_.allFiles()) {
+                    for (const Symbol &symbol : file->file().symbols) {
+                        if (symbol.container == container &&
+                            symbol.scopeOffset == 0 &&
+                            seen.insert(symbol.name).second) {
+                            addItem(symbol.name,
+                                    completionKind(symbol.kind),
+                                    symbol.detail, symbol.documentation);
+                        }
                     }
                 }
             }

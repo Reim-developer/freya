@@ -28,6 +28,7 @@ import std::process from std as process
 private function main() -> int:
 	mutable var h: harness::Harness = harness::harness_new()
 	var exe_name: string = h.is_windows() ? "freya.exe" : "freya"
+	var lsp_name: string = h.is_windows() ? "freya-lsp.exe" : "freya-lsp"
 	var first: (harness::Harness, int, string, string) =
 		extract_archive(h, "archive-extract")
 	h = first.0
@@ -36,6 +37,7 @@ private function main() -> int:
 		path::join(root, "bin/{exe_name}")
 	mutable var shape: bool = first.1 == 0 and root != "" and
 		h.exists(archive_exe) and
+		h.exists(path::join(root, "bin/{lsp_name}")) and
 		h.is_dir(path::join(root, "share/freya/std"))
 	if h.exists(archive_exe):
 		shape = shape and make_executable(h, archive_exe)

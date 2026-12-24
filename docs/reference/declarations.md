@@ -101,9 +101,10 @@ is a public contract; a `private` trait method or
 trait-implementation method is an error.
 
 `private` names the smallest enclosing scope. A private
-top-level declaration or `private use` binding is visible only
-in its module; `public` exports it to importing modules, and
-`public use` re-exports it (see [Modules](modules.md)). A
+top-level declaration, `private use` binding, or `uses` binding
+is visible only in its module; `public` exports a declaration
+to importing modules, and `public use` re-exports it (see
+[Modules](modules.md)). A
 private struct field or inherent impl method is accessible
 only from the module that declares it, so a struct with a
 private field is constructed inside that module, behind a
