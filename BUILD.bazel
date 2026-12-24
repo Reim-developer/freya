@@ -1755,20 +1755,35 @@ py_test(
 # binary's runfiles, never the cwd.
 py_test(
     name = "std_native",
-    srcs = ["tests/std_native.py"],
+    srcs = ["tests/e2e/launcher.py"],
     args = [
+        "std_native",
         "$(rootpath :freya)",
+        ".",
         "tests/freya/std_test.frey",
         "tests/freya/env_process_test.frey",
         "tests/freya/fs_test.frey",
     ],
     data = [
         ":freya",
+        ":hippo_files",
+        "tests/e2e/freya.lock",
         "tests/freya/env_process_test.frey",
         "tests/freya/fs_test.frey",
         "tests/freya/std_test.frey",
+    ] + glob(["tests/e2e/*.frey"]),
+    env_inherit = [
+        "CC",
+        "CXX",
+        "PATH",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "SystemRoot",
+        "TEMP",
+        "TMP",
     ],
-    main = "tests/std_native.py",
+    legacy_create_init = 0,
+    main = "tests/e2e/launcher.py",
 )
 
 # Differential tests for the C++ code generation target: corpus
