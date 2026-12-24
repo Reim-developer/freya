@@ -1,0 +1,7 @@
+import std::deps from std as deps
+
+public function manifest(d: deps::Deps) -> deps::Manifest:
+	d.package("freya-lsp-harness", version: "0.1.0")
+	var hippo: deps::Dependency = d.path("hippo", "../../libs/hippo")
+	return d.manifest([hippo])
+end

@@ -1,0 +1,496 @@
+// A real LSP client over stdio, written in Freya on
+// std/process spawn_piped: Content-Length framing, request
+// ids matched against responses, notifications queued until
+// waited for. Every wait is bounded, and a dead or silent
+// server yields JsonValue::Null instead of hanging or
+// crashing, so the suite records the failed check and keeps
+// reporting. The JSON accessors below are total for the
+// same reason: a missing field reads as Null, "", 0, or []
+// and the check that expected a value fails by name.
+
+import std::fs from std as fs
+import std::json from std as json
+import std::path from std as path
+import std::process from std as process
+import std::time from std as time
+
+// ---- JSON accessors ----
+
+public function obj(keys: string[], values: JsonValue[]) -> JsonValue:
+	return json::from_pairs(keys, values)
+end
+
+public function jget(value: JsonValue, field: string) -> JsonValue:
+	return json::get(value, field).unwrap_or(JsonValue::Null)
+end
+
+public function jstr(value: JsonValue) -> string:
+	return json::as_string(value).unwrap_or("")
+end
+
+public function jnum(value: JsonValue) -> float:
+	return json::as_number(value).unwrap_or(0.0)
+end
+
+public function jbool(value: JsonValue) -> bool:
+	return json::as_bool(value).unwrap_or(false)
+end
+
+public function jarr(value: JsonValue) -> JsonValue[]:
+	return json::as_array(value).unwrap_or([])
+end
+
+public function jat(value: JsonValue, index: int) -> JsonValue:
+	var items: JsonValue[] = jarr(value)
+	if index < 0 or index >= len(items):
+		return JsonValue::Null
+	end
+	return items[index]
+end
+
+public function jlen(value: JsonValue) -> int:
+	return len(jarr(value))
+end
+
+public function jnull(value: JsonValue) -> bool:
+	return json::is_null(value)
+end
+
+// Whether the value is an array at all: an empty result
+// and a dead server both read as length zero through jlen,
+// and only this tells them apart.
+public function jis_array(value: JsonValue) -> bool:
+	return json::as_array(value).is_some()
+end
+
+// Whether an object carries a field, present-but-null
+// included: a hover result of null is an answer, a missing
+// result is a failed request.
+public function jhas(value: JsonValue, field: string) -> bool:
+	return json::get(value, field).is_some()
+end
+
+// The named string field of every object in an array, in
+// order: completion labels, symbol names, hint labels.
+public function fields_of(items: JsonValue, field: string) -> string[]:
+	mutable var out: string[] = []
+	for item: JsonValue in jarr(items):
+		out.push(jstr(jget(item, field)))
+	end
+	return out
+end
+
+public function contains_str(items: string[], needle: string) -> bool:
+	for item: string in items:
+		if item == needle:
+			return true
+		end
+	end
+	return false
+end
+
+// Sorted copy joined for one comparison, so a check pins
+// the whole set and its failure detail shows both sides.
+public function sorted_join(items: string[]) -> string:
+	mutable var copy: string[] = items
+	copy.sort()
+	return copy.join("\n")
+end
+
+// ---- Positions and URIs ----
+
+private function find_from(text: string, needle: string, start: int) -> int:
+	mutable var at: int = start
+	while at + len(needle) <= len(text):
+		if text[at..at + len(needle)] == needle:
+			return at
+		end
+		at += 1
+	end
+	return -1
+end
+
+// UTF-16 code units in a byte range, the LSP position
+// measure: a code point above U+FFFF counts twice.
+private function utf16_units(text: string, start: int, stop: int) -> int:
+	mutable var units: int = 0
+	mutable var at: int = start
+	while at < stop:
+		var lead: int = text.byte_at(at)
+		if lead < 128:
+			at += 1
+			units += 1
+		else:
+			if lead >= 240:
+				at += 4
+				units += 2
+			else:
+				if lead >= 224:
+					at += 3
+				else:
+					at += 2
+				end
+				units += 1
+			end
+		end
+	end
+	return units
+end
+
+// The (line, character) of the occurrence-th needle in
+// text, character in UTF-16 units, shifted by offset.
+public function pos_of(text: string, needle: string, occurrence: int, offset: int) -> (int, int):
+	mutable var at: int = -1
+	mutable var seen: int = 0
+	while seen <= occurrence:
+		at = find_from(text, needle, at + 1)
+		if at < 0:
+			return (0, offset)
+		end
+		seen += 1
+	end
+	mutable var line: int = 0
+	mutable var line_start: int = 0
+	mutable var i: int = 0
+	while i < at:
+		if text.byte_at(i) == 10:
+			line += 1
+			line_start = i + 1
+		end
+		i += 1
+	end
+	return (line, utf16_units(text, line_start, at) + offset)
+end
+
+public function position_json(line: int, character: int) -> JsonValue:
+	return obj(["line", "character"],
+		[JsonValue::Number(float(line)), JsonValue::Number(float(character))])
+end
+
+public function at_json(text: string, needle: string, occurrence: int, offset: int) -> JsonValue:
+	var found: (int, int) = pos_of(text, needle, occurrence, offset)
+	return position_json(found.0, found.1)
+end
+
+// A file URI for an absolute path, Windows separators and
+// drive letters included; the characters a URI cannot carry
+// raw in a test path are percent-encoded.
+public function uri_of(file: string) -> string:
+	var slashed: string = file.replace("\\", "/")
+	var encoded: string = slashed.replace(" ", "%20").replace("#", "%23").replace("?", "%3F")
+	if encoded.starts_with("/"):
+		return "file://" + encoded
+	end
+	return "file:///" + encoded
+end
+
+// Writes a fixture file, creating parents. False is a
+// harness failure the suite checks by name.
+public function write_file(file: string, content: string) -> bool:
+	var made: Result<int, string> = fs::mkdir_all(path::dirname(file))
+	var written: Result<int, string> = fs::write(file, content)
+	return made.is_ok() and written.is_ok()
+end
+
+// ---- The client ----
+
+public class Client:
+	private child: process::Child
+	private buffer: string
+	private notifications: JsonValue[]
+	private next_id: int
+	private dead: bool
+	private failure_reason: string
+	private failure_detail: string
+	private last_seen: string
+	public constructor(child: process::Child):
+		self.child = child
+		self.buffer = ""
+		self.notifications = []
+		self.next_id = 1
+		self.dead = false
+		self.failure_reason = ""
+		self.failure_detail = ""
+		self.last_seen = ""
+	end
+	// Writes every byte or marks the client dead; a short
+	// write is retried on the remainder inside the same
+	// overall bound.
+	private function write_all(mutable var self: Self, text: string) -> void:
+		mutable var sent: int = 0
+		while sent < len(text) and not self.dead:
+			match self.child.write_stdin(text[sent..], 60000):
+				Ok(written):
+					if written <= 0:
+						self.dead = true
+						self.failure_reason = "stdin write made no progress"
+					end
+					sent += written
+				end
+				Err(message):
+					self.dead = true
+					self.failure_reason = "stdin write failed: " + message
+				end
+			end
+		end
+	end
+	// One framed message from a raw body: the hostile
+	// protocol cases send bodies that are not JSON at all.
+	public function send_raw(mutable var self: Self, body: string) -> void:
+		self.write_all("Content-Length: {len(body)}\r\n\r\n" + body)
+	end
+	// Bytes exactly as given, framing included or broken:
+	// the malformed-framing cases.
+	public function send_bytes(mutable var self: Self, frame: string) -> void:
+		self.write_all(frame)
+	end
+	public function send(mutable var self: Self, message: JsonValue) -> void:
+		self.send_raw(json::stringify(message))
+	end
+	// The next message, or Null when the server closed the
+	// stream, broke framing, or stayed silent past the
+	// bound. Partial frames stay buffered across reads.
+	public function recv(mutable var self: Self) -> JsonValue:
+		var deadline: float = time::now() + 240.0
+		while not self.dead:
+			var header_end: int = find_from(self.buffer, "\r\n\r\n", 0)
+			if header_end >= 0:
+				var length: int = content_length(self.buffer[0..header_end])
+				if length < 0:
+					self.dead = true
+					self.failure_reason = "bad response framing"
+					return JsonValue::Null
+				end
+				var body_start: int = header_end + 4
+				if len(self.buffer) >= body_start + length:
+					var body: string = self.buffer[body_start..body_start + length]
+					self.buffer = self.buffer[body_start + length..]
+					match json::parse(body):
+						Ok(message):
+							self.last_seen = self.last_seen + " | " + describe(message)
+							if len(self.last_seen) > 600:
+								self.last_seen = self.last_seen[len(self.last_seen) - 600..]
+							end
+							return message
+						end
+						Err(_message):
+							self.dead = true
+							self.failure_reason = "unparseable response"
+							return JsonValue::Null
+						end
+					end
+				end
+			end
+			var remaining_ms: int = int((deadline - time::now()) * 1000.0)
+			if remaining_ms <= 0:
+				self.dead = true
+				self.failure_reason = "no response within 240s"
+				return JsonValue::Null
+			end
+			match self.child.read_stdout(65536, remaining_ms):
+				Ok(chunk):
+					if chunk.eof or chunk.timed_out:
+						self.dead = true
+						self.failure_reason = chunk
+							.eof ? "server closed stdout" : "no response within 240s"
+						return JsonValue::Null
+					end
+					self.buffer = self.buffer + chunk.data
+				end
+				Err(message):
+					self.dead = true
+					self.failure_reason = "read failed: " + message
+					return JsonValue::Null
+				end
+			end
+		end
+		return JsonValue::Null
+	end
+	// Sends a request and returns its response, queueing
+	// any notifications that arrive first.
+	public function request_id(mutable var self: Self, method: string, params: JsonValue,
+		id: JsonValue) -> JsonValue:
+		self.send(obj(["jsonrpc", "id", "method", "params"],
+			[JsonValue::String("2.0"), id, JsonValue::String(method), params]))
+		while not self.dead:
+			var message: JsonValue = self.recv()
+			if jnull(message):
+				return message
+			end
+			if json::stringify(jget(message, "id")) == json::stringify(id):
+				return message
+			end
+			mutable var queued: JsonValue[] = self.notifications
+			queued.push(message)
+			self.notifications = queued
+		end
+		return JsonValue::Null
+	end
+	public function request(mutable var self: Self, method: string, params: JsonValue) -> JsonValue:
+		var id: int = self.next_id
+		self.next_id += 1
+		return self.request_id(method, params, JsonValue::Number(float(id)))
+	end
+	public function notify(mutable var self: Self, method: string, params: JsonValue) -> void:
+		self.send(obj(["jsonrpc", "method", "params"],
+			[JsonValue::String("2.0"), JsonValue::String(method), params]))
+	end
+	// The next notification of a method, optionally for one
+	// document URI ("" matches any), from the queue or the
+	// wire. Null past the bound.
+	public function wait_notification(mutable var self: Self, method: string,
+		uri: string) -> JsonValue:
+		var deadline: float = time::now() + 240.0
+		while not self.dead:
+			mutable var i: int = 0
+			while i < len(self.notifications):
+				var queued: JsonValue = self.notifications[i]
+				if notification_matches(queued, method, uri):
+					mutable var kept: JsonValue[] = []
+					mutable var j: int = 0
+					while j < len(self.notifications):
+						if j != i:
+							kept.push(self.notifications[j])
+						end
+						j += 1
+					end
+					self.notifications = kept
+					return queued
+				end
+				i += 1
+			end
+			if time::now() >= deadline:
+				self.failure_reason = "timed out waiting for " + method + " " + uri
+				return JsonValue::Null
+			end
+			var message: JsonValue = self.recv()
+			if jnull(message):
+				return message
+			end
+			if notification_matches(message, method, uri):
+				self.failure_reason = ""
+				self.failure_detail = ""
+				return message
+			end
+			mutable var queued_all: JsonValue[] = self.notifications
+			queued_all.push(message)
+			self.notifications = queued_all
+		end
+		return JsonValue::Null
+	end
+	// Queued notifications, for the checks that a publish
+	// did not happen.
+	public function queued(mutable var self: Self) -> JsonValue[]:
+		return self.notifications
+	end
+	public function diagnostics(mutable var self: Self, uri: string) -> JsonValue:
+		var note: JsonValue = self.wait_notification("textDocument/publishDiagnostics", uri)
+		return jget(jget(note, "params"), "diagnostics")
+	end
+	public function open(mutable var self: Self, uri: string, text: string) -> JsonValue:
+		self.notify("textDocument/didOpen",
+			obj(["textDocument"],
+			[obj(["uri", "languageId", "version", "text"],
+			[JsonValue::String(uri), JsonValue::String("freya"), JsonValue::Number(1.0),
+			JsonValue::String(text)])]))
+		return self.diagnostics(uri)
+	end
+	public function close_stdin(mutable var self: Self) -> void:
+		var closed: Result<int, string> = self.child.close_stdin()
+		if closed.is_err():
+			self.dead = true
+		end
+	end
+	// Waits for exit inside the bound; -999 when the wait
+	// itself failed or timed out, after killing the child
+	// so a hung server cannot hang the suite.
+	public function wait_status(mutable var self: Self, timeout_ms: int) -> int:
+		match self.child.wait_timeout(timeout_ms):
+			Ok(out):
+				if out.timed_out:
+					return -999
+				end
+				return out.status
+			end
+			Err(_message):
+				return -999
+			end
+		end
+	end
+	// Whatever the server wrote to stderr, for failure
+	// detail. Bounded and best-effort.
+	// Why the client died, with the server's stderr, for
+	// failure detail; "" while it is alive. Computed once:
+	// the stderr read is bounded but not free.
+	public function failure(mutable var self: Self) -> string:
+		if self.failure_reason == "":
+			return ""
+		end
+		if self.failure_detail == "":
+			mutable var queued: string = ""
+			for note: JsonValue in self.notifications:
+				queued = queued + " | " + describe(note)
+			end
+			self.failure_detail = self.failure_reason + "; queued:" + queued + "; buffer " +
+				"{len(self.buffer)} chars; last seen:" + self.last_seen + "; server stderr: " + self
+				.stderr_tail()
+		end
+		return self.failure_detail
+	end
+	public function stderr_tail(mutable var self: Self) -> string:
+		match self.child.read_stderr(65536, 100):
+			Ok(chunk):
+				return chunk.data
+			end
+			Err(_message):
+				return ""
+			end
+		end
+	end
+end
+
+// One line naming a message for failure detail: its method
+// and document URI, or its response id.
+private function describe(message: JsonValue) -> string:
+	var method: string = jstr(jget(message, "method"))
+	if method != "":
+		var uri: string = jstr(jget(jget(message, "params"), "uri"))
+		return uri == "" ? method : method + " " + uri
+	end
+	return "response id=" + json::stringify(jget(message, "id"))
+end
+
+private function notification_matches(message: JsonValue, method: string, uri: string) -> bool:
+	if jstr(jget(message, "method")) != method:
+		return false
+	end
+	if uri == "":
+		return true
+	end
+	return jstr(jget(jget(message, "params"), "uri")) == uri
+end
+
+private function content_length(header: string) -> int:
+	for line: string in header.split("\r\n"):
+		if line.starts_with("Content-Length:"):
+			return line[15..].trim().parse_int().unwrap_or(-1)
+		end
+	end
+	return -1
+end
+
+// Spawns a server with piped stdio in cwd. None when the
+// spawn itself failed; the suite checks that by name.
+public function spawn_client(program: string, arguments: string[], cwd: string) -> Option<Client>:
+	mutable var cmd: process::Command = process::command(program)
+	cmd.args(arguments)
+	cmd.current_dir(cwd)
+	match cmd.spawn_piped():
+		Ok(child):
+			return Some(new Client(child))
+		end
+		Err(_message):
+			return None
+		end
+	end
+end
