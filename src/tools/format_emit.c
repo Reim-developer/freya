@@ -321,6 +321,12 @@ static int tentative_generic_depth(const FreyaToken *tokens,
                                    size_t count) {
     int depth = 0;
     size_t i;
+    unsigned char *generic_lt =
+        (unsigned char *)malloc(count == 0 ? 1 : count);
+    if (generic_lt == NULL) {
+        return 0;
+    }
+    freya_format_generic_lt_all(tokens, count, generic_lt);
     for (i = 0; i < count; i++) {
         if (tokens[i].kind == FREYA_TOK_LT && i > 0) {
             int generic = 0;
@@ -336,7 +342,7 @@ static int tentative_generic_depth(const FreyaToken *tokens,
                 generic = 1;
             } else if (freya_format_ident_starts_upper(&tokens[i - 1])) {
                 generic = 1;
-            } else if (freya_format_is_generic_lt(tokens, count, i)) {
+            } else if (generic_lt[i]) {
                 generic = 1;
             }
             if (generic) {
@@ -351,6 +357,7 @@ static int tentative_generic_depth(const FreyaToken *tokens,
             }
         }
     }
+    free(generic_lt);
     return depth;
 }
 
@@ -537,8 +544,15 @@ int freya_format_statement_continues(const FreyaFormatStatement *stmt, int rel_b
                comparison continues it. */
             int depth = 0;
             size_t i;
+            unsigned char *generic_lt =
+                (unsigned char *)malloc(count == 0 ? 1 : count);
+            if (generic_lt == NULL) {
+                return 1;
+            }
+            freya_format_generic_lt_all(tokens, count,
+                                        generic_lt);
             for (i = 0; i + 1 < count; i++) {
-                if (freya_format_is_generic_lt(tokens, count, i)) {
+                if (generic_lt[i]) {
                     depth++;
                 } else if (tokens[i].kind == FREYA_TOK_GT &&
                            depth > 0) {
@@ -551,6 +565,7 @@ int freya_format_statement_continues(const FreyaFormatStatement *stmt, int rel_b
                     }
                 }
             }
+            free(generic_lt);
             return depth == 0;
         }
         return 1;
