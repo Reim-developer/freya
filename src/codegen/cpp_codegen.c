@@ -16,7 +16,9 @@ static const char *const runtime_templates[] = {
     "freya_cpp_collections.hpp", "freya_cpp_simd.hpp",
     "freya_cpp_function.hpp",
     "freya_cpp_iter_json.hpp",  "freya_cpp_std_ffi.hpp",
-    "freya_cpp_async.hpp",
+    "freya_cpp_task.hpp",       "freya_cpp_generator.hpp",
+    "freya_cpp_channel.hpp",    "freya_cpp_select.hpp",
+    "freya_cpp_thread.hpp",     "freya_cpp_program.hpp",
 };
 
 void cpp_emit_runtime_template(Codegen *gen, const char *name) {
