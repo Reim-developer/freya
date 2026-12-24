@@ -58,7 +58,7 @@ steps; with the Bazel backend, `--build` runs
 `bazel build` in the generated workspace and
 `--configure` is an error, as Bazel has no configure
 step. `--kind library` generates a static library rooted
-at the entry module's pub functions, with no main unit
+at the entry module's public functions, with no main unit
 and no `main` requirement. Exit status is 0 on success,
 1 on a parse, type, or
 code generation diagnostic, and 2 on a command-line or file
@@ -70,7 +70,7 @@ translation unit in the project, so a program whose entry
 imports a module that imports another module builds from the
 entry file alone. Binary generation requires a reachable
 `main` function; library generation roots reachability at
-the entry module's pub functions. Regenerating after editing one module rewrites
+the entry module's public functions. Regenerating after editing one module rewrites
 only the files whose content changed, so the build system
 recompiles that module's unit and relinks; a no-op
 regeneration leaves every timestamp untouched. A changed
@@ -133,7 +133,8 @@ single-file form, unchanged.
 ## The support archive
 
 A program that reaches the `std/crypto` hash functions,
-`std/tcp` sockets, or `std/https` requests additionally
+`std/tcp` sockets, `std/tls` server sockets, or
+`std/https` requests additionally
 links the bundled support archive. In the project form the
 graph carries it as an imported target and `freya build`
 writes the archive into the project root -
@@ -260,8 +261,8 @@ corpus and the differential test suite:
   `std/ffi` pointer operations;
 - host functions declared in source or registered through
   the embedding API, in the generated form described below;
-- `std/crypto` hashes and random bytes, `std/tcp` sockets, and
-  `std/https` requests, synchronous and asynchronous, including
+- `std/crypto` hashes and random bytes, `std/tcp` sockets,
+  `std/tls` server sockets, and `std/https` requests, synchronous and asynchronous, including
   sessions, cookie jars, proxies, and mTLS, through the bundled
   support archive described above.
 
@@ -290,16 +291,16 @@ deterministic and identical.
 A program declares its host boundary in source:
 
 ```freya check
-host function host_add(x: int, y: int) -> int
+private host function host_add(x: int, y: int) -> int
 
-function main() -> void:
+private function main() -> void:
     print(host_add(20, 22))
 end
 ```
 
 `freya build --target cpp` generates a wrapper and a
 registration slot for every declared host function reachable
-from `main`, including a `pub` declaration imported from
+from `main`, including a `public` declaration imported from
 another module; the slot name is the declared name. A
 program that instead registers natives through the embedding
 API generates through `freya_embed_generate_cpp`: register
@@ -378,7 +379,7 @@ sharing rules of [Memory and sharing](../reference/memory.md):
 
 - Scalars, strings, structs, enums, and tuples are values.
 - Arrays, maps, sets, trait objects, closure environments,
-  iterator and future state, channels, and captured `var`
+  iterator and future state, channels, and captured `mutable var`
   bindings are shared; copying one aliases the same value,
   exactly as in the VM.
 - Array mutating methods copy on write when the array is
@@ -437,7 +438,7 @@ reference, as in the VM.
 
 ## Errors and exit status
 
-Runtime errors print the same `file:line:column: error[E0000]:`
+Runtime errors print the same `file:line:column: error[E1007]:`
 header as the VM and exit with status 1. `main` returning an
 `int` sets the exit status, `exit` unwinds through deferred
 cleanups, and the 256 nested-call recursion limit applies with

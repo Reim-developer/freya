@@ -18,6 +18,7 @@
 - [Errors and testing](guide/errors-and-testing.md)
 - [Modules and the standard library](guide/modules-and-stdlib.md)
 - [Packages](guide/packages.md)
+- [Hippo, the testing framework](guide/hippo.md)
 - [Build system](guide/build-system.md)
 - [Installing Freya](guide/install.md)
 
@@ -28,6 +29,7 @@
 - [Expressions](reference/expressions.md)
 - [Statements](reference/statements.md)
 - [Declarations](reference/declarations.md)
+- [Annotations](reference/annotations.md)
 - [Generics](reference/generics.md)
 - [Traits](reference/traits.md)
 - [Classes](reference/classes.md)
@@ -61,6 +63,7 @@
 - [std/process](stdlib/process.md)
 - [std/crypto](stdlib/crypto.md)
 - [std/tcp](stdlib/tcp.md)
+- [std/tls](stdlib/tls.md)
 - [std/testing](stdlib/testing.md)
 - [std/build](stdlib/build.md)
 - [std/deps](stdlib/deps.md)

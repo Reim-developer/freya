@@ -16,7 +16,7 @@ static void test_env_and_args(void) {
     setenv("FREYA_TEST_ENV", "yes", 1);
 #endif
     result = run_source(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmatch env(\"FREYA_TEST_ENV\"):\n"
         "\t\tSome(value):\n"
         "\t\t\tprint(value)\n"
@@ -41,8 +41,8 @@ static void test_env_and_args(void) {
 
 static void test_random_deterministic(void) {
     RunResult result = run_source(
-        "import \"std/random\" as random\n"
-        "function main() -> void:\n"
+        "import std::random from std as random\n"
+        "private function main() -> void:\n"
         "\trandom::seed(42)\n"
         "\tprint(random::int(1, 100))\n"
         "\tprint(random::int(1, 100))\n"
@@ -58,9 +58,9 @@ static void test_random_deterministic(void) {
 
 static void test_time_and_sleep(void) {
     RunResult result = run_source(
-        "import \"std/time\" as time\n"
-        "function main() -> void:\n"
-        "\tlet start: float = time::now()\n"
+        "import std::time from std as time\n"
+        "private function main() -> void:\n"
+        "\tvar start: float = time::now()\n"
         "\ttime::sleep_ms(1)\n"
         "\tprint(time::now() >= start)\n"
         "\tprint(start > 1000000000.0)\n"
@@ -71,8 +71,8 @@ static void test_time_and_sleep(void) {
 
 static void test_file_error_is_result(void) {
     RunResult result = run_source(
-        "import \"std/fs\" as fs\n"
-        "function main() -> void:\n"
+        "import std::fs from std as fs\n"
+        "private function main() -> void:\n"
         "\tmatch fs::read(\"/nonexistent/freya-test-file\"):\n"
         "\t\tOk(content):\n"
         "\t\t\tprint(content)\n"
@@ -89,13 +89,13 @@ static void test_file_error_is_result(void) {
 
 static void test_exit_code_and_divergence(void) {
     RunResult result = run_source(
-        "function pick(flag: bool) -> int:\n"
+        "private function pick(flag: bool) -> int:\n"
         "\tif flag:\n"
         "\t\texit(3)\n"
         "\tend\n"
         "\treturn 1\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(pick(true))\n"
         "\tprint(\"unreachable\")\n"
         "end\n");
@@ -106,7 +106,7 @@ static void test_exit_code_and_divergence(void) {
 
 static void test_unknown_std_function(void) {
     RunResult result = run_source(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(std.nope())\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -115,7 +115,7 @@ static void test_unknown_std_function(void) {
 
 static void test_std_wrong_arguments(void) {
     RunResult result = run_source(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(env(1))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -127,9 +127,9 @@ static void test_text_file_functions_jit_and_vm_agree(void) {
        on the new std ids and their Result shapes. The paths do not
        exist, so every call is an Err on every platform. */
     const char *source =
-        "import \"std/fs\" as fs\n"
-        "function probe() -> int:\n"
-        "\tvar total: int = 0\n"
+        "import std::fs from std as fs\n"
+        "private function probe() -> int:\n"
+        "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..200:\n"
         "\t\tif fs::read_text(\"/nonexistent/freya-text\").is_err():\n"
         "\t\t\ttotal += 1\n"
@@ -140,7 +140,7 @@ static void test_text_file_functions_jit_and_vm_agree(void) {
         "\tend\n"
         "\treturn total\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(probe())\n"
         "end\n";
     RunResult jit = run_source_options(source, 1, 1);

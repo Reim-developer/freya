@@ -1,10 +1,10 @@
-struct Box<T>:
-	value: T
+private struct Box<T>:
+	public value: T
 end
-function identity<T>(value: T) -> T:
+private function identity<T>(value: T) -> T:
 	return value
 end
-function main() -> void:
-	let b: Box<Box<int>> = Box<Box<int>> { value: Box<int> { value: 1 } }
+private function main() -> void:
+	var b: Box<Box<int>> = Box<Box<int>> { value: Box<int> { value: 1 } }
 	print(identity<int>(b.value.value))
 end

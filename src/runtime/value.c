@@ -47,7 +47,7 @@ static void charge_bytes(size_t bytes) {
         if (memory_cap_handler != NULL) {
             memory_cap_handler(memory_cap_userdata);
         }
-        fputs("freya: memory cap exceeded\n", stderr);
+        fputs("freya: error[E1008]: memory cap exceeded\n", stderr);
         exit(2);
     }
 }
@@ -62,7 +62,7 @@ static void *runtime_xmalloc(size_t size) {
     charge_bytes(size == 0 ? 1 : size);
     ptr = malloc(size == 0 ? 1 : size);
     if (ptr == NULL) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         exit(2);
     }
     live_objects++;
@@ -77,7 +77,7 @@ void freya_runtime_reset_accounting(void) {
 static void *runtime_xrealloc(void *ptr, size_t size) {
     void *grown = realloc(ptr, size == 0 ? 1 : size);
     if (grown == NULL) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         exit(2);
     }
     /* A grow is an allocation event for diagnostics, but the live
@@ -92,7 +92,7 @@ static size_t grown_capacity(size_t current, size_t needed) {
     size_t capacity = current < 8 ? 8 : current;
     while (capacity < needed) {
         if (capacity > SIZE_MAX / 2) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             exit(2);
         }
         capacity *= 2;

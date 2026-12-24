@@ -9,10 +9,10 @@ exist for exact-width work; see
 [Types](../reference/types.md#numeric-types).
 
 ```freya run
-function main() -> void:
-    let answer: int = 6 * 7
-    let ratio: float = 1.0 / 4.0
-    let ready: bool = answer > 40 and not false
+private function main() -> void:
+    var answer: int = 6 * 7
+    var ratio: float = 1.0 / 4.0
+    var ready: bool = answer > 40 and not false
     print(answer)
     print(ratio)
     print(ready)
@@ -39,7 +39,7 @@ and `>>` work on the 64-bit pattern of an `int`.
 Conversions are explicit builtin calls and are range-checked:
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     print(int(2.9))
     print(float(3) / 2.0)
     print(int('a'))
@@ -60,8 +60,8 @@ copies a substring. Byte access is explicit through `byte_len()`,
 `bytes()`, and `byte_at(i)`.
 
 ```freya run
-function main() -> void:
-    let greeting: string = "hello"
+private function main() -> void:
+    var greeting: string = "hello"
     print(len(greeting))
     print(greeting[1])
     print(greeting[1..4])
@@ -96,8 +96,8 @@ back to it, so aliases do not observe the mutation. That rule keeps
 mutation visible at the assignment site.
 
 ```freya run
-function main() -> void:
-    var words: string[] = ["pear", "apple", "fig"]
+private function main() -> void:
+    mutable var words: string[] = ["pear", "apple", "fig"]
     print(words.sort().join(", "))
     words.push("kiwi")
     print(len(words))
@@ -125,7 +125,7 @@ must be `bool`; there is no truthiness. The conditional expression
 evaluates only the chosen branch.
 
 ```freya run
-function classify(n: int) -> string:
+private function classify(n: int) -> string:
     if n < 0:
         return "negative"
     elif n == 0:
@@ -135,11 +135,11 @@ function classify(n: int) -> string:
     end
 end
 
-function main() -> void:
+private function main() -> void:
     print(classify(-1))
     print(classify(0))
     print(classify(7))
-    var countdown: int = 3
+    mutable var countdown: int = 3
     while countdown > 0:
         print(countdown)
         countdown -= 1
@@ -160,7 +160,7 @@ variable is immutable and its type is annotated. `break` and
 `continue` work as usual.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     for word: string in ["one", "two"]:
         print(word)
     end
@@ -193,16 +193,83 @@ A `const` names a literal value and a `type` declaration names
 another type. Both are declarations, usable anywhere in the module:
 
 ```freya run
-const LIMIT: int = 100
-type Scores = int[]
+private const LIMIT: int = 100
+private type Scores = int[]
 
-function main() -> void:
-    let scores: Scores = [10, 20, 30]
+private function main() -> void:
+    var scores: Scores = [10, 20, 30]
     print(min(LIMIT, scores.sum()))
 end
 // output:
 // 60
 ```
+
+A type alias is written `type Name = Type` and names any type:
+a scalar, an array, a tuple, a `Map` or `Set`, a struct or
+class, or a function type such as `Function(int) -> int`. It is
+transparent, not a new type: a value of the alias type is a
+value of the target type and the other way round, with no
+conversion, and aliases may chain through other aliases. An
+alias to a struct or class is constructed with `new Alias(...)`,
+which constructs the aliased type. Like other declarations, an
+alias is usable before its declaration in the module, and a
+`public type` alias is reached from another module through its
+module alias, as in `lib::Meters`, or brought into scope with
+`private use`.
+
+```freya run
+private type Scores = int[]
+private type IntFn = Function(int) -> int
+private type Transform = IntFn
+
+private struct Point:
+    public x: int
+    public y: int
+end
+
+private type Location = Point
+
+private function apply(f: Transform, value: int) -> int:
+    return f(value)
+end
+
+private function main() -> void:
+    var raw: int[] = [10, 20, 30]
+    var scores: Scores = raw
+    print(scores.sum())
+    var total: int = 40
+    var add_total: IntFn =
+        anonymous function [capture total] (x: int) -> int => x + total
+    print(apply(add_total, 2))
+    var here: Location = new Location(3, 4)
+    var point: Point = here
+    print(point.x + point.y)
+end
+// output:
+// 60
+// 42
+// 7
+```
+
+An alias takes no type parameters of its own: write the concrete
+type it names, as in `type IntScores = int[]`, not a generic
+alias over an element type. An alias also cannot name itself,
+directly or through other aliases or a container:
+
+```freya compile-error
+private type A = B
+private type B = A
+
+private function main() -> void:
+    var x: A = 1
+    print(x)
+end
+// error: type alias 'A' is recursive
+```
+
+The runnable program `examples/type_aliases.frey` tours these
+rules. The formal statement is in
+[Types](../reference/types.md#type-aliases).
 
 Comments start with `#` and run to the end of the line. Statements
 end at a newline; an expression may continue on the next line after

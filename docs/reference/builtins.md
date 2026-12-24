@@ -11,7 +11,7 @@ arguments are not accepted for builtins; pass positionally.
 | `len(value)` | `int` | Codepoint count of a string, element count of an array, map, or set, or element count of a range (zero for an empty range, saturating at the maximum `int`). |
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     print(3.0)
     print(true)
     print(len("freya"))
@@ -46,7 +46,7 @@ float values. `sqrt` of a negative value is a runtime error, and
 arithmetic. Integer power remains the `**` operator.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     print(abs(-7))
     print(min(3, 9))
     print(max(3.5, 9.5))
@@ -95,7 +95,7 @@ arrays as `[1, 2]`, structs as `Point { x: 1, y: 2 }`, enums as
 `Some(1)`, maps as `{"a": 1}`. Long values are truncated.
 
 ```freya runtime-error
-function main() -> void:
+private function main() -> void:
     assert_eq(42, 43)
 end
 // error: assert_eq failed: expected 43, got 42
@@ -103,7 +103,7 @@ end
 
 ## Process and concurrency
 
-These seven builtins are plain names, like `print`: no import
+These six builtins are plain names, like `print`: no import
 and no qualifier. They are the complete list; every other
 native operation is reached through an imported standard
 library module with `alias::name(...)` access (see
@@ -116,11 +116,10 @@ library module with `alias::name(...)` access (see
 | `exit(code)` | diverges | Ends the process with `code` after flushing output. |
 | `block_on(future)` | `T` | Runs a `Future<T>` or `Task<T>` to completion on the current thread. |
 | `spawn(future)` | `Task<T>` | Schedules a `Future<T>` on the current thread's scheduler. |
-| `channel<T>(capacity)` | `Channel<T>` | A bounded channel; capacity 0 is a rendezvous channel. |
-| `thread_spawn(fn)` | `JoinHandle<T>` | Runs `fn() -> T` on a new thread with deep-copied captures. |
+| `thread_spawn(closure)` | `JoinHandle<T>` | Runs a `Function() -> T` closure on a new thread with deep-copied captures. A literal closure capturing a `mutable var` is an error; capture a snapshot or use a channel. |
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     print(env("FREYA_BUILTINS_EXAMPLE_UNSET").is_none())
     print(len(args()))
 end

@@ -5,14 +5,14 @@
    method calls through the vtable.
 
    A dyn value is a shared heap object (like an array): copying a
-   dyn value aliases the same concrete value, so a var self method
+   dyn value aliases the same concrete value, so a mutable var self method
    call through one alias is visible through every alias. This is
    the one place class/struct copy semantics do not apply, and it
    is what makes cycles through a dyn value collectable by the
    ordinary cycle collector.
 
    Object safety: a trait is dyn-able when every method in its
-   supertrait closure takes self or var self and mentions Self
+   supertrait closure takes self or mutable var self and mentions Self
    nowhere else -- not in another parameter and not in the return
    type. That excludes Add/Eq/Ord/Neg and friends, whose signatures
    are about a second value of the same unknown concrete type.
@@ -100,7 +100,7 @@ static void check_object_safety(FreyaChecker *checker,
     size_t i;
     if (strcmp(trait->name, "Hash") == 0) {
         freya_checker_diag(
-            checker, span,
+            checker, span, FREYA_DIAG_TYPE_BOUND,
             "dyn Hash is not allowed: Hash is a marker bound whose "
             "method is not callable, so a trait object could not "
             "dispatch anything");
@@ -118,7 +118,7 @@ static void check_object_safety(FreyaChecker *checker,
                 (const FreyaParam *)freya_vec_get(&method->params, j);
             if (type_mentions_self(param->type)) {
                 freya_checker_diag(
-                    checker, span,
+                    checker, span, FREYA_DIAG_TYPE_BOUND,
                     "dyn %s is not allowed: method '%s' of trait "
                     "'%s' takes Self as parameter '%s', but the "
                     "concrete type behind a trait object is unknown "
@@ -130,7 +130,7 @@ static void check_object_safety(FreyaChecker *checker,
         }
         if (type_mentions_self(method->return_type)) {
             freya_checker_diag(
-                checker, span,
+                checker, span, FREYA_DIAG_TYPE_BOUND,
                 "dyn %s is not allowed: method '%s' of trait '%s' "
                 "returns Self, but the concrete type behind a trait "
                 "object is unknown at the call site; object-safe "
@@ -145,14 +145,15 @@ void freya_checker_validate_dyn_type(FreyaChecker *checker,
     const FreyaTraitDecl *trait;
     size_t i;
     if (type->module_alias != NULL) {
-        freya_checker_diag(checker, type->span, "unknown module '%s'",
+        freya_checker_diag(checker, type->span,
+            FREYA_DIAG_MODULE_NOT_FOUND, "unknown module '%s'",
                            type->module_alias);
         return;
     }
     trait = freya_checker_find_trait(checker, type->struct_name);
     if (trait == NULL) {
         freya_checker_diag(
-            checker, type->span,
+            checker, type->span, FREYA_DIAG_NAME_UNKNOWN_TYPE,
             "unknown trait '%s' in dyn type; dyn requires a trait, "
             "as in dyn Show",
             type->struct_name == NULL ? "?" : type->struct_name);
@@ -160,7 +161,7 @@ void freya_checker_validate_dyn_type(FreyaChecker *checker,
     }
     if (type->type_args.count != trait->type_params.count) {
         freya_checker_diag(
-            checker, type->span,
+            checker, type->span, FREYA_DIAG_TYPE_BOUND,
             "dyn %s requires %zu type argument(s), found %zu",
             trait->name, trait->type_params.count,
             type->type_args.count);
@@ -299,7 +300,7 @@ FreyaType *freya_checker_maybe_coerce_dyn(FreyaChecker *checker,
         }
         if (!allowed) {
             freya_checker_diag(
-                checker, expr->span,
+                checker, expr->span, FREYA_DIAG_TYPE_BOUND,
                 "cannot coerce %s to %s: %s is not a supertrait of "
                 "%s, and a trait object cannot change its trait",
                 actual_name, expected_name, expected->struct_name,
@@ -334,7 +335,7 @@ FreyaType *freya_checker_maybe_coerce_dyn(FreyaChecker *checker,
         actual->kind == FREYA_TYPE_ENUM) {
         if (!freya_checker_type_satisfies(checker, actual, &bound)) {
             freya_checker_diag(
-                checker, expr->span,
+                checker, expr->span, FREYA_DIAG_TYPE_BOUND,
                 "type %s does not implement trait %s, so it cannot "
                 "coerce to %s; add an impl of %s for %s",
                 actual_name, expected->struct_name, expected_name,
@@ -355,7 +356,7 @@ FreyaType *freya_checker_maybe_coerce_dyn(FreyaChecker *checker,
                     entry->method->name, &match) ||
                 match.impl == NULL) {
                 freya_checker_diag(
-                    checker, expr->span,
+                    checker, expr->span, FREYA_DIAG_TYPE_BOUND,
                     "type %s does not implement trait %s, so it "
                     "cannot coerce to %s",
                     actual_name, entry->trait->name, expected_name);
@@ -388,7 +389,7 @@ FreyaType *freya_checker_maybe_coerce_dyn(FreyaChecker *checker,
     if (actual->kind == FREYA_TYPE_PARAM) {
         if (!freya_checker_type_satisfies(checker, actual, &bound)) {
             freya_checker_diag(
-                checker, expr->span,
+                checker, expr->span, FREYA_DIAG_TYPE_BOUND,
                 "type parameter %s is not bounded by %s, so it "
                 "cannot coerce to %s; add a %s bound",
                 actual_name, expected->struct_name, expected_name,
@@ -433,7 +434,7 @@ FreyaType *freya_checker_maybe_coerce_dyn(FreyaChecker *checker,
             char elem_name[160];
             char want_name[160];
             freya_checker_diag(
-                checker, expr->span,
+                checker, expr->span, FREYA_DIAG_TYPE_BOUND,
                 "cannot coerce %s to %s: it iterates %s, not %s",
                 actual_name, expected_name,
                 freya_type_name(elem, elem_name, sizeof elem_name),
@@ -443,7 +444,7 @@ FreyaType *freya_checker_maybe_coerce_dyn(FreyaChecker *checker,
     }
 
     freya_checker_diag(
-        checker, expr->span,
+        checker, expr->span, FREYA_DIAG_TYPE_BOUND,
         "cannot coerce %s to %s: only a struct or enum value "
         "implementing %s, a type parameter bounded by %s, or a "
         "dyn value of a subtrait coerces to a trait object",
@@ -479,7 +480,7 @@ int freya_checker_check_dyn_method_call(FreyaChecker *checker,
         }
         if (expr->type_args.count > 0) {
             freya_checker_diag(
-                checker, expr->span,
+                checker, expr->span, FREYA_DIAG_TYPE_ARGUMENT_COUNT,
                 "trait method '%s' takes no explicit type arguments",
                 expr->text);
             for (j = 0; j < expr->type_args.count; j++) {
@@ -494,23 +495,24 @@ int freya_checker_check_dyn_method_call(FreyaChecker *checker,
             const FreyaParam *self_param =
                 (const FreyaParam *)freya_vec_get(
                     &entry->method->params, 0);
-            expr->inclusive = self_param->is_var;
-            if (self_param->is_var) {
+            expr->inclusive = self_param->is_mutable;
+            if (self_param->is_mutable) {
                 if (expr->left->kind != FREYA_EXPR_NAME) {
                     freya_checker_diag(
-                        checker, expr->span,
-                        "method '%s' takes var self and must be "
+                        checker, expr->span, FREYA_DIAG_MUTABILITY_RECEIVER,
+                        "method '%s' takes mutable var self and must be "
                         "called on a mutable variable",
                         expr->text);
                 } else {
                     const FreyaCheckerSymbol *symbol =
                         freya_checker_lookup_symbol(checker,
-                                                    expr->left->text);
+                                                    expr->left->text,
+                                                    expr->left->span);
                     if (symbol != NULL && !symbol->mutable) {
-                        freya_checker_diag(
-                            checker, expr->span,
-                            "method '%s' takes var self but '%s' is "
-                            "immutable; declare it with var",
+                        freya_checker_diag_immutable(
+                            checker, expr->span, expr->left->text,
+                            "method '%s' takes mutable var self but "
+                            "'%s' is immutable",
                             expr->text, expr->left->text);
                     }
                 }

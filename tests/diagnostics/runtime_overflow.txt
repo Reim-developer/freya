@@ -1,0 +1,6 @@
+exit: 1
+runtime_overflow.frey:3:19: error[E1001]: integer overflow
+  |
+3 |     print(biggest + 1)
+  |                   ^ arithmetic error
+  = help: check the operands before the operation, or use a wrapping or checked operation

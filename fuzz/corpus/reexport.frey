@@ -1,7 +1,7 @@
-import "lib" as lib
+import lib from lib
 
-pub use lib::add
+public use lib::add
 
-function main() -> void:
+private function main() -> void:
 	print(add(1, 2))
 end

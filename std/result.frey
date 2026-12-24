@@ -1,7 +1,7 @@
 // Result combinators beyond the core methods, written in Freya.
-// Import with: import "std/result" as result
+// Import with: import std::result from std as result
 
-pub function map_err<T, E, F>(value: Result<T, E>, f: fn(E) -> F) -> Result<T, F>:
+public function map_err<T, E, F>(value: Result<T, E>, f: Function(E) -> F) -> Result<T, F>:
 	match value:
 		Ok(inner):
 			return Ok(inner)
@@ -12,7 +12,7 @@ pub function map_err<T, E, F>(value: Result<T, E>, f: fn(E) -> F) -> Result<T, F
 	end
 end
 
-pub function or_else<T, E>(value: Result<T, E>, fallback: fn(E) -> Result<T, E>) -> Result<T, E>:
+public function or_else<T, E>(value: Result<T, E>, fallback: Function(E) -> Result<T, E>) -> Result<T, E>:
 	match value:
 		Ok(inner):
 			return Ok(inner)
@@ -23,7 +23,7 @@ pub function or_else<T, E>(value: Result<T, E>, fallback: fn(E) -> Result<T, E>)
 	end
 end
 
-pub function unwrap_or_else<T, E>(value: Result<T, E>, fallback: fn(E) -> T) -> T:
+public function unwrap_or_else<T, E>(value: Result<T, E>, fallback: Function(E) -> T) -> T:
 	match value:
 		Ok(inner):
 			return inner
@@ -34,7 +34,7 @@ pub function unwrap_or_else<T, E>(value: Result<T, E>, fallback: fn(E) -> T) -> 
 	end
 end
 
-pub function is_ok_and<T, E>(value: Result<T, E>, check: fn(T) -> bool) -> bool:
+public function is_ok_and<T, E>(value: Result<T, E>, check: Function(T) -> bool) -> bool:
 	match value:
 		Ok(inner):
 			return check(inner)
@@ -46,7 +46,7 @@ pub function is_ok_and<T, E>(value: Result<T, E>, check: fn(T) -> bool) -> bool:
 end
 
 // Result<Option<T>, E> becomes Option<Result<T, E>>.
-pub function transpose<T, E>(value: Result<Option<T>, E>) -> Option<Result<T, E>>:
+public function transpose<T, E>(value: Result<Option<T>, E>) -> Option<Result<T, E>>:
 	match value:
 		Ok(Some(inner)):
 			return Some(Ok(inner))
@@ -62,8 +62,8 @@ end
 
 // Collects results into one Result of an array, stopping at the
 // first Err.
-pub function collect<T, E>(values: Result<T, E>[]) -> Result<T[], E>:
-	var collected: T[] = []
+public function collect<T, E>(values: Result<T, E>[]) -> Result<T[], E>:
+	mutable var collected: T[] = []
 	for value: Result<T, E> in values:
 		match value:
 			Ok(inner):

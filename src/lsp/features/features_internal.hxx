@@ -41,12 +41,15 @@ inline bool containsCursor(ByteRange range, std::size_t offset) {
 
 inline const std::vector<std::string> &keywords() {
     static const std::vector<std::string> words = {
-        "and", "as", "async", "await", "break", "class",
+        "and", "annotation", "annotations", "as", "async",
+        "await", "break", "class",
         "const", "continue", "defer", "elif", "else", "end",
-        "enum", "extern", "false", "fn", "for", "function",
+        "enum", "extern", "false", "for", "function",
         "generator", "host", "if", "impl", "import", "in",
-        "let", "macro", "match", "not", "or", "property",
-        "pub", "return", "self", "static", "struct", "trait",
+        "constructor", "macro", "match", "mutable", "new", "not",
+        "or", "private", "property", "public", "return", "self",
+        "static", "struct",
+        "trait",
         "true", "type", "unsafe", "use", "using", "var",
         "while", "yield",
     };
@@ -87,9 +90,21 @@ inline const std::vector<Builtin> &builtins() {
         {"exit", "function exit(code: int) -> void"},
         {"block_on", "function block_on(future: Future<T>) -> T"},
         {"spawn", "function spawn(future: Future<T>) -> Task<T>"},
-        {"channel", "function channel<T>(capacity: int) -> Channel<T>"},
+        {"Channel", "new Channel<T>(capacity: int) -> Channel<T>; Channel<T>::unbounded() -> Channel<T>"},
         {"thread_spawn",
-         "function thread_spawn(fn) -> JoinHandle<T>"},
+         "function thread_spawn(work: Function() -> T) -> JoinHandle<T>"},
+    };
+    return items;
+}
+
+inline const std::vector<Builtin> &builtinAnnotations() {
+    static const std::vector<Builtin> items = {
+        {"deprecated",
+         "@deprecated::warning(since, reason, replacement)"},
+        {"must_use", "@must_use(reason)"},
+        {"inline", "@inline"},
+        {"noinline", "@noinline"},
+        {"annotations", "@annotations[...]"},
     };
     return items;
 }
@@ -99,7 +114,7 @@ inline const std::vector<std::string> &builtinTypes() {
         "bool", "char", "f32", "float", "i32", "int", "ptr",
         "range", "string", "u32", "u64", "void", "Option",
         "Result", "Map", "Set", "Iterator", "Future", "Task",
-        "Channel", "JoinHandle", "Callback", "Pair",
+        "Channel", "JoinHandle", "Callback", "Pair", "Function",
     };
     return types;
 }
@@ -189,7 +204,7 @@ struct FeatureResolver {
         return index.loadPath(path);
     }
 
-    /* Top-level declaration in one file, following pub use
+    /* Top-level declaration in one file, following public use
        re-exports. Depth-bounded against use cycles. */
     std::vector<Symbol> topLevelIn(
         const std::shared_ptr<const ParsedAst> &snapshot,

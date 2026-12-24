@@ -9,7 +9,7 @@
    calls, match), so the checker, IR, VM, JIT, and C++ codegen
    never know the mode exists and semantics cannot drift.
    Inference is local only: lambda parameters from the expected
-   type, let bindings from the initializer, equation parameters
+   type, var bindings from the initializer, equation parameters
    from patterns or their first constraining use, and return
    types from the body. Anything ambiguous is a diagnostic
    asking for an annotation, never a guess. */
@@ -48,7 +48,7 @@ static FreyaExpr *apply_one(Parser *parser, FreyaExpr *callee,
 
 /* Juxtaposition application with the concise prelude:
    map f xs is xs.map(f), map f is a partial application,
-   Point 3 4 is Point::new(3, 4), Some x is Some(x), and any
+   Point 3 4 is new Point(3, 4), Some x is Some(x), and any
    other callee is an ordinary call the checker may curry. */
 FreyaExpr *freya_parser_concise_apply(Parser *parser,
                                      FreyaExpr *callee,
@@ -137,6 +137,7 @@ FreyaExpr *freya_parser_concise_apply(Parser *parser,
         expr->resolved_name = callee->text;
         expr->text = "new";
         expr->qualified_call = 1;
+        expr->is_new_expr = 1; /* concise juxtaposition form */
         for (i = 0; i < args->count; i++) {
             FREYA_VEC_PUSH(parser->arena, &expr->args, FreyaExpr *,
                            *(FreyaExpr **)freya_vec_get(args, i));
@@ -400,6 +401,7 @@ FreyaExpr *freya_parser_concise_lambda(Parser *parser,
     }
     if (params.count == 0) {
         freya_parser_error_at(parser, peek(parser)->span,
+            FREYA_DIAG_PARSE_EXPECTED,
                               "a concise lambda needs at least "
                               "one parameter before '->'");
     }
@@ -462,7 +464,8 @@ FreyaExpr *freya_parser_concise_section(Parser *parser) {
         advance(parser);
         skip_newlines(parser);
         if (match(parser, FREYA_TOK_RPAREN)) {
-            /* Operator section: (+) is fn(x, y) => x + y. */
+            /* Operator section: (+) is a two-parameter anonymous
+               function returning x + y. */
             body = freya_parser_make_binary_expr(parser, op,
                                freya_parser_make_name_expr(parser, "$x", span),
                                freya_parser_make_name_expr(parser, "$y", span), span);
@@ -514,8 +517,6 @@ FreyaExpr *freya_parser_concise_section(Parser *parser) {
     return NULL;
 }
 
-/* let x = e in body, desugared to a match so the binding type
-   comes from the initializer with no new AST. */
 /* do ... end: a statement block as an expression, desugared
    to an immediately invoked zero-parameter lambda. A return
    inside yields the block value. */
@@ -541,19 +542,24 @@ FreyaExpr *freya_parser_concise_do(Parser *parser, FreyaSpan span) {
     }
 }
 
-FreyaExpr *freya_parser_concise_let(Parser *parser, FreyaSpan span) {
+/* var x = e in body, desugared to a match so the binding type
+   comes from the initializer with no new AST. A mutable var
+   binding desugars to an immediately invoked lambda whose body
+   declares the mutable binding and returns the body value, so
+   assignment and capture see an ordinary mutable local. */
+FreyaExpr *freya_parser_concise_var(Parser *parser, int is_mutable,
+                                    FreyaSpan span) {
     const FreyaToken *name =
         freya_parser_expect(parser, FREYA_TOK_IDENT,
-                            "a binding name after 'let'");
+                            "a binding name after 'var'");
+    FreyaType *annotation = NULL;
     FreyaExpr *value;
     FreyaExpr *body;
-    FreyaExpr *match_expr;
-    FreyaMatchArm arm;
     if (match(parser, FREYA_TOK_COLON)) {
-        freya_parser_parse_type(parser);
+        annotation = freya_parser_parse_type(parser);
     }
     freya_parser_expect(parser, FREYA_TOK_ASSIGN,
-                        "'=' before the let initializer");
+                        "'=' before the var initializer");
     skip_newlines(parser);
     parser->no_in++;
     parser->depth++;
@@ -561,14 +567,34 @@ FreyaExpr *freya_parser_concise_let(Parser *parser, FreyaSpan span) {
     parser->depth--;
     parser->no_in--;
     if (match(parser, FREYA_TOK_COMMA)) {
-        FreyaExpr *rest = freya_parser_concise_let(parser, span);
-        body = rest;
+        /* var a = 1, b = 2 in body: the next binding may carry
+           its own mutability prefix. */
+        int next_mutable = 0;
+        if (check(parser, FREYA_TOK_MUTABLE)) {
+            advance(parser);
+            next_mutable = 1;
+            if (!match(parser, FREYA_TOK_VAR)) {
+                freya_parser_error_ex(
+                    parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
+                    "expected 'var' after 'mutable'",
+                    "write 'mutable var name = value in body'",
+                    "expected 'var' after 'mutable', found a "
+                    "binding name");
+            }
+        } else if (check(parser, FREYA_TOK_VAR)) {
+            advance(parser);
+        } else if (check(parser, FREYA_TOK_LET)) {
+            freya_parser_error_let(parser, peek(parser)->span);
+            advance(parser);
+        }
+        body = freya_parser_concise_var(parser, next_mutable, span);
     } else {
         if (!(check(parser, FREYA_TOK_IDENT) &&
               strcmp(peek(parser)->text, "in") == 0) &&
             !check(parser, FREYA_TOK_IN)) {
             freya_parser_error_at(parser, peek(parser)->span,
-                                  "expected 'in' after the let "
+                FREYA_DIAG_PARSE_EXPECTED,
+                                  "expected 'in' after the var "
                                   "initializer");
         } else {
             advance(parser);
@@ -578,19 +604,50 @@ FreyaExpr *freya_parser_concise_let(Parser *parser, FreyaSpan span) {
         body = freya_parser_parse_expr(parser);
         parser->depth--;
     }
-    match_expr =
-        freya_parser_new_expr(parser, FREYA_EXPR_MATCH, span);
-    match_expr->left = value;
-    memset(&arm, 0, sizeof arm);
-    arm.pattern = freya_parser_new_pattern(
-        parser, FREYA_PATTERN_BINDING, name->span);
-    arm.pattern->name = name->text;
-    arm.span = name->span;
-    arm.value = body;
-    freya_vec_init(&arm.body, sizeof(FreyaStmt *));
-    FREYA_VEC_PUSH(parser->arena, &match_expr->arms, FreyaMatchArm,
-                   arm);
-    return match_expr;
+    if (is_mutable || annotation != NULL) {
+        FreyaFunction *function =
+            freya_parser_new_function(parser, "<lambda>", span);
+        FreyaStmt *decl = freya_parser_new_stmt(
+            parser, FREYA_STMT_VAR, span);
+        FreyaStmt *result = freya_parser_new_stmt(
+            parser, FREYA_STMT_RETURN, span);
+        FreyaVec args;
+        function->is_lambda = 1;
+        function->return_inferred = 1;
+        function->return_type =
+            freya_parser_new_type(parser, FREYA_TYPE_ERROR, span);
+        decl->name = name->text;
+        decl->name_span = name->span;
+        decl->declared = annotation;
+        decl->is_mutable = is_mutable;
+        decl->expr = value;
+        result->expr = body;
+        FREYA_VEC_PUSH(parser->arena, &function->body, FreyaStmt *,
+                       decl);
+        FREYA_VEC_PUSH(parser->arena, &function->body, FreyaStmt *,
+                       result);
+        freya_vec_init(&args, sizeof(FreyaExpr *));
+        return freya_parser_make_call_expr(
+            parser,
+            freya_parser_make_lambda_expr(parser, function, span),
+            &args, span);
+    }
+    {
+        FreyaExpr *match_expr =
+            freya_parser_new_expr(parser, FREYA_EXPR_MATCH, span);
+        FreyaMatchArm arm;
+        match_expr->left = value;
+        memset(&arm, 0, sizeof arm);
+        arm.pattern = freya_parser_new_pattern(
+            parser, FREYA_PATTERN_BINDING, name->span);
+        arm.pattern->name = name->text;
+        arm.span = name->span;
+        arm.value = body;
+        freya_vec_init(&arm.body, sizeof(FreyaStmt *));
+        FREYA_VEC_PUSH(parser->arena, &match_expr->arms,
+                       FreyaMatchArm, arm);
+        return match_expr;
+    }
 }
 
 /* [element | x <- xs, guard] desugars to
@@ -628,6 +685,7 @@ FreyaExpr *freya_parser_concise_comprehension(Parser *parser,
             peek_at(parser, 1)->kind == FREYA_TOK_LEFT_ARROW) {
             freya_parser_error_at(
                 parser, peek(parser)->span,
+                    FREYA_DIAG_PARSE_INVALID_DECLARATION,
                 "a concise comprehension takes one generator; "
                 "nest comprehensions for more");
             advance(parser);

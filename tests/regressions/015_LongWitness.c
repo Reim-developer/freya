@@ -12,15 +12,15 @@ void test_regression_015_long_witness(void) {
     int i;
     RunResult result;
     used += (size_t)snprintf(source + used, sizeof source - used,
-                             "struct Big:\n");
+                             "private struct Big:\n");
     for (i = 0; i < 80; i++) {
         used += (size_t)snprintf(
             source + used, sizeof source - used,
-            "\tfield_number_%03d_with_a_long_name: int\n", i);
+            "\tpublic field_number_%03d_with_a_long_name: int\n", i);
     }
     used += (size_t)snprintf(source + used, sizeof source - used,
-                             "end\nfunction main() -> void:\n"
-                             "\tlet b: Big = Big { ");
+                             "end\nprivate function main() -> void:\n"
+                             "\tvar b: Big = Big { ");
     for (i = 0; i < 80; i++) {
         used += (size_t)snprintf(
             source + used, sizeof source - used,

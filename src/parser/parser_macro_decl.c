@@ -18,7 +18,6 @@
    structural, never textual, and a macro may be invoked before
    its declaration in the same module. */
 
-
 static int is_open_delimiter(FreyaTokenKind kind) {
     return kind == FREYA_TOK_LPAREN || kind == FREYA_TOK_LBRACKET ||
            kind == FREYA_TOK_LBRACE;
@@ -57,6 +56,7 @@ const FreyaToken *freya_parser_collect_delimited(Parser *parser,
             if (depth == 0) {
                 if (kind != close) {
                     freya_parser_error_at(parser, peek(parser)->span,
+                        FREYA_DIAG_PARSE_UNEXPECTED,
                              "mismatched delimiter in macro tokens");
                 }
                 break;
@@ -66,7 +66,8 @@ const FreyaToken *freya_parser_collect_delimited(Parser *parser,
         advance(parser);
     }
     if (check(parser, FREYA_TOK_EOF)) {
-        freya_parser_error_at(parser, span, "unterminated macro token group");
+        freya_parser_error_at(parser, span,
+            FREYA_DIAG_LEX_UNTERMINATED, "unterminated macro token group");
     } else {
         advance(parser); /* close */
     }
@@ -81,49 +82,55 @@ const FreyaToken *freya_parser_collect_delimited(Parser *parser,
     return copy;
 }
 
-/* name!(...) or alias::name!(...) ahead of the cursor. The
-   removed alias.name!(...) form is also recognized so the
-   parser can name the new form in a diagnostic. */
+/* name!(...), alias::name!(...), or the full path
+   std::macros::name!(...) ahead of the cursor. The removed
+   alias.name!(...) form is also recognized so the parser can
+   name the new form in a diagnostic. */
 int freya_parser_at_macro_invocation(const Parser *parser) {
+    size_t ahead = 1;
     if (!check(parser, FREYA_TOK_IDENT)) {
         return 0;
     }
-    if (peek_at(parser, 1)->kind == FREYA_TOK_BANG &&
-        is_open_delimiter(peek_at(parser, 2)->kind)) {
-        return 1;
+    while ((peek_at(parser, ahead)->kind == FREYA_TOK_COLONCOLON ||
+            peek_at(parser, ahead)->kind == FREYA_TOK_DOT) &&
+           peek_at(parser, ahead + 1)->kind == FREYA_TOK_IDENT) {
+        ahead += 2;
     }
-    return (peek_at(parser, 1)->kind == FREYA_TOK_COLONCOLON ||
-            peek_at(parser, 1)->kind == FREYA_TOK_DOT) &&
-           peek_at(parser, 2)->kind == FREYA_TOK_IDENT &&
-           peek_at(parser, 3)->kind == FREYA_TOK_BANG &&
-           is_open_delimiter(peek_at(parser, 4)->kind);
+    return peek_at(parser, ahead)->kind == FREYA_TOK_BANG &&
+           is_open_delimiter(peek_at(parser, ahead + 1)->kind);
 }
 
-/* Consumes the qualifier separator of a macro invocation when
-   one is present, diagnosing the removed dot form. Returns 1
-   when the invocation was qualified. */
+/* Consumes the qualifier chain of a macro invocation when one
+   is present, diagnosing the removed dot form. The qualifier
+   is every segment before the macro name. Returns 1 when the
+   invocation was qualified. */
 static int parse_macro_qualifier(Parser *parser,
                                  const FreyaToken *first,
                                  const char **alias_out,
                                  const char **name_out) {
-    if (match(parser, FREYA_TOK_COLONCOLON)) {
-        *alias_out = first->text;
-        *name_out = freya_parser_expect(parser, FREYA_TOK_IDENT,
-                            "a macro name after '::'")
-                         ->text;
-        return 1;
+    const char *qualifier = NULL;
+    const char *name = first->text;
+    while ((check(parser, FREYA_TOK_COLONCOLON) ||
+            check(parser, FREYA_TOK_DOT)) &&
+           peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
+        int dotted = check(parser, FREYA_TOK_DOT);
+        const FreyaToken *member;
+        advance(parser); /* :: or . */
+        member = advance(parser);
+        if (dotted) {
+            freya_parser_error_module_dot(parser, first->span, name,
+                                          member->text);
+        }
+        qualifier = qualifier == NULL
+                        ? name
+                        : freya_parser_join_qualified(parser,
+                                                      qualifier,
+                                                      name);
+        name = member->text;
     }
-    if (match(parser, FREYA_TOK_DOT)) {
-        *alias_out = first->text;
-        *name_out = freya_parser_expect(parser, FREYA_TOK_IDENT,
-                            "a macro name after '.'")
-                         ->text;
-        freya_parser_error_module_dot(parser, first->span,
-                                      *alias_out, *name_out);
-        return 1;
-    }
-    *name_out = first->text;
-    return 0;
+    *alias_out = qualifier;
+    *name_out = name;
+    return qualifier != NULL;
 }
 
 FreyaExpr *freya_parser_parse_macro_call_expr(Parser *parser) {
@@ -184,6 +191,7 @@ void freya_parser_parse_macro_decl(Parser *parser, FreyaProgram *program,
         rule.span = peek(parser)->span;
         if (!is_open_delimiter(peek(parser)->kind)) {
             freya_parser_error_at(parser, peek(parser)->span,
+                FREYA_DIAG_PARSE_EXPECTED,
                      "expected a macro rule matcher in (), [], or {}");
             break;
         }
@@ -195,6 +203,7 @@ void freya_parser_parse_macro_decl(Parser *parser, FreyaProgram *program,
         skip_newlines(parser);
         if (!is_open_delimiter(peek(parser)->kind)) {
             freya_parser_error_at(parser, peek(parser)->span,
+                FREYA_DIAG_PARSE_EXPECTED,
                      "expected a macro transcriber in (), [], or {}");
             break;
         }
@@ -211,6 +220,7 @@ void freya_parser_parse_macro_decl(Parser *parser, FreyaProgram *program,
     }
     if (decl.rules.count == 0 && !parser->failed) {
         freya_parser_error_at(parser, decl.span,
+            FREYA_DIAG_PARSE_INVALID_DECLARATION,
                  "macro_rules declaration has no rules");
     }
     freya_parser_expect(parser, FREYA_TOK_END, "'end' to close macro_rules");
@@ -238,8 +248,9 @@ void freya_parser_parse_macro_decl(Parser *parser, FreyaProgram *program,
  * template parameters and the compile-time evaluator
  * (src/comptime/macro_eval.c) runs AST macro bodies. */
 
-/* Whether the fn token at pos opens a lambda body (fn(...) ->
-   T: ... end) rather than a function type (fn(...) -> T). */
+/* Whether the fn token at pos opens a removed-spelling
+   lambda body (fn(...) -> T: ... end) rather than a
+   function type. */
 static int fn_opens_lambda(const Parser *parser, size_t pos) {
     size_t i = pos + 1;
     int depth = 0;
@@ -339,6 +350,20 @@ static int token_opens_block(const Parser *parser, size_t pos) {
             parser->tokens[pos + 1].kind == FREYA_TOK_COLON) {
             return 1;
         }
+        /* A select header and each case/default arm open a
+           block closed by its own end. */
+        if ((strcmp(token->text, "select") == 0 ||
+             strcmp(token->text, "default") == 0) &&
+            pos + 1 < parser->count &&
+            parser->tokens[pos + 1].kind == FREYA_TOK_COLON) {
+            return 1;
+        }
+        if (strcmp(token->text, "case") == 0 &&
+            (pos == 0 ||
+             parser->tokens[pos - 1].kind == FREYA_TOK_NEWLINE ||
+             parser->tokens[pos - 1].kind == FREYA_TOK_COLON)) {
+            return 1;
+        }
         if ((strcmp(token->text, "test") == 0 ||
              strcmp(token->text, "setup") == 0 ||
              strcmp(token->text, "teardown") == 0) &&
@@ -378,7 +403,7 @@ static const FreyaToken *collect_body_tokens(Parser *parser,
         advance(parser);
     }
     if (check(parser, FREYA_TOK_EOF)) {
-        freya_parser_error_at(parser, span, what);
+        freya_parser_error_at(parser, span, FREYA_DIAG_PARSE_UNEXPECTED, what);
         *count_out = 0;
         return NULL;
     }
@@ -425,6 +450,7 @@ static void parse_macro_params(Parser *parser, FreyaMacroDecl *decl,
                 if (kind->text == NULL ||
                     strcmp(kind->text, "ast") != 0) {
                     freya_parser_error_at(parser, kind->span,
+                        FREYA_DIAG_PARSE_INVALID_DECLARATION,
                              "AST macro parameters have type ast; "
                              "typed values belong in a template");
                 }
@@ -466,6 +492,7 @@ static void parse_macro_params(Parser *parser, FreyaMacroDecl *decl,
                     &decl->params, i);
             if (param->is_variadic) {
                 freya_parser_error_at(parser, param->span,
+                    FREYA_DIAG_PARSE_INVALID_DECLARATION,
                          "only the last parameter may be variadic "
                          "(...)");
             }
@@ -497,6 +524,7 @@ void freya_parser_parse_template_decl(Parser *parser,
                 "'ast' as the macro return type");
             if (ret->text == NULL || strcmp(ret->text, "ast") != 0) {
                 freya_parser_error_at(parser, ret->span,
+                    FREYA_DIAG_PARSE_INVALID_DECLARATION,
                          "an AST macro returns ast");
             }
         } else {
@@ -504,6 +532,7 @@ void freya_parser_parse_template_decl(Parser *parser,
         }
     } else if (is_ast_macro) {
         freya_parser_error_at(parser, name->span,
+            FREYA_DIAG_PARSE_INVALID_DECLARATION,
                  "an AST macro declares -> ast");
     }
     freya_parser_expect(parser, FREYA_TOK_COLON,
@@ -531,6 +560,7 @@ void freya_parser_parse_comptime_decl(Parser *parser,
     advance(parser); /* comptime */
     if (!check(parser, FREYA_TOK_FUNCTION)) {
         freya_parser_error_at(parser, peek(parser)->span,
+            FREYA_DIAG_PARSE_EXPECTED,
                  "'function' after 'comptime'");
         return;
     }
@@ -541,6 +571,7 @@ void freya_parser_parse_comptime_decl(Parser *parser,
         decl.name = peek_at(parser, 1)->text;
     } else {
         freya_parser_error_at(parser, peek(parser)->span,
+            FREYA_DIAG_PARSE_UNEXPECTED,
                  "a comptime function name");
         decl.name = "";
     }
@@ -558,7 +589,7 @@ void freya_parser_parse_comptime_decl(Parser *parser,
         advance(parser);
     }
     if (depth != 0) {
-        freya_parser_error_at(parser, decl.span,
+        freya_parser_error_at(parser, decl.span, FREYA_DIAG_LEX_UNTERMINATED,
                  "unterminated comptime function; expected 'end'");
     }
     copy = (FreyaToken *)freya_arena_alloc(

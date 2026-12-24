@@ -104,26 +104,27 @@ void test_regression_079_declared_graph_backends(void) {
     make_dir("src");
     make_dir("lib");
     write_file("lib/core.frey",
-               "pub function answer() -> int:\n"
+               "public function answer() -> int:\n"
                "\treturn 42\n"
                "end\n");
     write_file("src/main.frey",
-               "import \"../lib/core\" as core\n"
-               "function main() -> void:\n"
+               "import core from core\n"
+               "private function main() -> void:\n"
                "\tprint(core::answer())\n"
                "end\n");
     write_file("input.txt", "hello\n");
 
     graph = analyze_graph(
-        "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "import std::build from std as build\n"
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
-        "\tlet core: build::Target = b.freya_library("
+        "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
+        "\tvar core: build::Target = b.freya_library("
         "\"core\", entry: \"lib/core.frey\")\n"
-        "\tlet app: build::Target = b.freya_binary("
+        "\tvar app: build::Target = b.freya_binary("
         "\"app\", entry: \"src/main.frey\", deps: [\":core\"])"
         ".with_profile(build::Profile::Debug)\n"
-        "\tlet gen: build::Target = b.custom_action("
+        "\tvar gen: build::Target = b.custom_action("
         "\"gen\", argv: [\"tool\", \"@input0@\", "
         "\"@output0@\"], inputs: [\"input.txt\"], "
         "outputs: [\"generated/out.txt\"], "
@@ -188,10 +189,10 @@ void test_regression_079_declared_graph_backends(void) {
     /* Without the environment, Bazel renders the genrule
        with declared inputs and outputs. */
     graph = analyze_graph(
-        "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "import std::build from std as build\n"
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
-        "\tlet gen: build::Target = b.custom_action("
+        "\tvar gen: build::Target = b.custom_action("
         "\"gen\", argv: [\"tool\", \"@input0@\", "
         "\"@output0@\"], inputs: [\"input.txt\"], "
         "outputs: [\"generated/out.txt\"])\n"
@@ -219,14 +220,15 @@ void test_regression_079_declared_graph_backends(void) {
        is a diagnostic. */
     freya_declared_graph_free(&graph);
     graph = analyze_graph(
-        "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "import std::build from std as build\n"
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
-        "\tlet core: build::Target = b.freya_library("
+        "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
+        "\tvar core: build::Target = b.freya_library("
         "\"core\", entry: \"lib/core.frey\")\n"
-        "\tlet app: build::Target = b.freya_binary("
+        "\tvar app: build::Target = b.freya_binary("
         "\"app\", entry: \"src/main.frey\", deps: [\":core\"])\n"
-        "\tlet other: build::Target = b.freya_library("
+        "\tvar other: build::Target = b.freya_library("
         "\"other\", entry: \"lib/core.frey\")\n"
         "\treturn b.graph([core, app, other])\n"
         "end\n");

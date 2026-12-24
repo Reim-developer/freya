@@ -2,15 +2,19 @@
 // file imports only this module and returns a Manifest from
 // its manifest function:
 //
-//   import "std/deps" as deps
+//   import std::deps from std as deps
 //
-//   pub function manifest(d: deps::Deps) -> deps::Manifest:
+//   public function manifest(d: deps::Deps) -> deps::Manifest:
 //       d.package("app", version: "0.1.0")
-//       let greeter = d.path("greeter", "../greeter")
-//       let helper = d.git("helper",
+//       var greeter: deps::Dependency = d.path("greeter", "../greeter")
+//       var helper: deps::Dependency = d.git("helper",
 //           "https://example.com/helper.git", tag: "v1.0.0")
-//       let json = d.registry("json", "^1.2.0")
-//       return d.manifest([greeter, helper, json])
+//       var hippo: deps::Dependency = d.git("hippo",
+//           "https://github.com/Reim-developer/freya.git",
+//           rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
+//           subdir: "libs/hippo")
+//       var json: deps::Dependency = d.registry("json", "^1.2.0")
+//       return d.manifest([greeter, helper, hippo, json])
 //   end
 //
 // The manifest is data, not a program: analysis runs in a
@@ -19,33 +23,36 @@
 // names its source kind explicitly -- path, git, or
 // registry -- and declares only the fields that kind
 // needs; there is no implicit source and no field a kind
-// does not use. Resolution, vendoring, and the lockfile
-// are the package manager's phase, after analysis.
-// Import with: import "std/deps" as deps
+// does not use. Resolution, store installation, and
+// the lockfile are the package manager's phase, after analysis.
+// Import with: import std::deps from std as deps
 
 // One declared dependency. The fields are the manifest
 // data the host validates; declare dependencies through
 // Deps methods, not literals, so kind and fields stay
 // consistent. Exactly the fields of the declared kind are
-// set: path for "path", git plus rev for "git" (rev is
-// the tag or revision to check out, "" for the default
-// branch), constraint for "registry".
-pub struct Dependency:
-	name: string
-	kind: string
-	constraint: string
-	path: string
-	git: string
-	rev: string
+// set: path for "path", git plus rev and subdir for
+// "git" (rev is the tag or revision to check out, ""
+// for the default branch; subdir is the package
+// directory inside the repository, "" for its root),
+// constraint for "registry".
+public struct Dependency:
+	public name: string
+	public kind: string
+	public constraint: string
+	public path: string
+	public git: string
+	public rev: string
+	public subdir: string
 end
 
 // The declarative manifest a deps file returns: the
 // package identity plus every dependency it declares, in
 // declaration order.
-pub struct Manifest:
-	name: string
-	version: string
-	dependencies: Dependency[]
+public struct Manifest:
+	public name: string
+	public version: string
+	public dependencies: Dependency[]
 end
 
 // The declarator the host hands to manifest(). It records
@@ -53,27 +60,27 @@ end
 // duplicate declaration fails during analysis. The fields
 // are host-seeded state, not a construction surface: a
 // deps file receives a Deps, it does not make one.
-pub class Deps:
+public class Deps:
 	// Package name and version, in that order; empty
 	// until package() declares them. The array is shared
 	// state the methods write through, like the build
 	// builder's settings.
-	identity: string[]
-	declared: Map<string, int>
-	init():
+	private identity: string[]
+	private declared: Map<string, int>
+	private constructor():
 		self.identity = ["", ""]
 		self.declared = Map<string, int> {}
 	end
 	// Declares the package identity, exactly once. The
 	// version is explicit: a package without one cannot
 	// be depended on or locked.
-	pub function package(self: Self, name: string, version: string) -> void:
+	public function package(self: Self, name: string, version: string) -> void:
 		assert(len(name) > 0, "package declares no name")
 		assert(len(version) > 0,
 			"package '" + name + "' declares no version")
 		assert(len(self.identity[0]) == 0,
 			"package identity is declared twice")
-		var identity: string[] = self.identity
+		mutable var identity: string[] = self.identity
 		identity[0] = name
 		identity[1] = version
 	end
@@ -81,18 +88,25 @@ pub class Deps:
 	// path, relative to this package's root. The path is
 	// the whole source declaration: no version constraint
 	// applies to a directory the developer controls.
-	pub function path(self: Self, name: string, path: string) -> Dependency:
+	public function path(self: Self, name: string, path: string) -> Dependency:
 		assert(len(path) > 0,
 			"dependency '" + name + "' declares no path")
 		return self.declare(Dependency {
 			name: name, kind: "path", constraint: "",
-			path: path, git: "", rev: "" })
+			path: path, git: "", rev: "", subdir: "" })
 	end
 	// Declares a dependency cloned from a git URL,
 	// checked out at tag or rev when one is named. Naming
 	// both is ambiguous and rejected; naming neither
-	// tracks the default branch explicitly.
-	pub function git(self: Self, name: string, url: string, tag: string = "", rev: string = "") -> Dependency:
+	// tracks the default branch explicitly. subdir names
+	// the package directory inside the repository, for a
+	// package that lives in a subdirectory of a larger
+	// repository (Hippo is libs/hippo in the Freya
+	// repository); it is a
+	// relative path with no absolute prefix, "..", ".",
+	// or ".git" segment, and only that directory is
+	// installed and locked. "" is the repository root.
+	public function git(self: Self, name: string, url: string, tag: string = "", rev: string = "", subdir: string = "") -> Dependency:
 		assert(len(url) > 0,
 			"dependency '" + name + "' declares no git url")
 		assert(len(tag) == 0 or len(rev) == 0,
@@ -100,29 +114,30 @@ pub class Deps:
 		return self.declare(Dependency {
 			name: name, kind: "git", constraint: "",
 			path: "", git: url,
-			rev: len(tag) > 0 ? tag : rev })
+			rev: len(tag) > 0 ? tag : rev,
+			subdir: subdir })
 	end
 	// Declares a registry dependency with an explicit
 	// version constraint: exact, caret, tilde, minimum,
 	// or "*" for any version. The constraint is required;
 	// an unpinned registry dependency is written "*",
 	// never implied.
-	pub function registry(self: Self, name: string, constraint: string) -> Dependency:
+	public function registry(self: Self, name: string, constraint: string) -> Dependency:
 		assert(len(constraint) > 0,
 			"dependency '" + name + "' declares no version constraint; write \"*\" for any version")
 		return self.declare(Dependency {
 			name: name, kind: "registry",
 			constraint: constraint, path: "", git: "",
-			rev: "" })
+			rev: "", subdir: "" })
 	end
 	// Assembles the manifest from the declared identity
 	// and the dependencies to include, in declaration
 	// order. Every dependency in the list must have been
 	// declared through this declarator.
-	pub function manifest(self: Self, dependencies: Dependency[]) -> Manifest:
+	public function manifest(self: Self, dependencies: Dependency[]) -> Manifest:
 		assert(len(self.identity[0]) > 0,
 			"deps file declares no package; call d.package(name, version: ...) first")
-		var seen: Map<string, int> = Map<string, int> {}
+		mutable var seen: Map<string, int> = Map<string, int> {}
 		for dependency: Dependency in dependencies:
 			assert(self.declared.get(dependency.name).is_some(),
 				"dependency '" + dependency.name + "' was not declared through the declarator")
@@ -135,12 +150,12 @@ pub class Deps:
 			version: self.identity[1],
 			dependencies: dependencies }
 	end
-	function declare(self: Self, dependency: Dependency) -> Dependency:
+	private function declare(self: Self, dependency: Dependency) -> Dependency:
 		assert(len(dependency.name) > 0,
 			"dependency declares no name")
 		assert(self.declared.get(dependency.name).is_none(),
 			"duplicate dependency '" + dependency.name + "'")
-		let declared: Map<string, int> = self.declared
+		var declared: Map<string, int> = self.declared
 		declared.insert(dependency.name, 1)
 		return dependency
 	end

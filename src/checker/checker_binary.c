@@ -1,0 +1,278 @@
+#include "checker/internal.h"
+
+/* Binary operator checking: the builtin scalar, string, and
+   range result rules, plus operator-trait dispatch for struct,
+   enum, and abstract receivers. The expression dispatch in
+   checker_expr.c calls freya_checker_check_binary; the result
+   rules alone are freya_checker_binary_result_type, shared with
+   compile-time evaluation. */
+
+static int scalar_equality_type(FreyaChecker *checker, const FreyaType *type) {
+    size_t i;
+    if (freya_kind_is_numeric(type->kind) ||
+        type->kind == FREYA_TYPE_BOOL || type->kind == FREYA_TYPE_STRING ||
+        type->kind == FREYA_TYPE_CHAR ||
+        type->kind == FREYA_TYPE_RANGE) {
+        return 1;
+    }
+    if (type->kind == FREYA_TYPE_TUPLE) {
+        for (i = 0; i < type->params.count; i++) {
+            if (!scalar_equality_type(
+                    checker,
+                    *(FreyaType *const *)freya_vec_get(&type->params, i))) {
+                return 0;
+            }
+        }
+        return 1;
+    }
+    if (type->kind == FREYA_TYPE_ENUM) {
+        const FreyaEnumDecl *decl = freya_checker_find_enum(checker, type->struct_name);
+        if (decl == NULL) {
+            return 0;
+        }
+        for (i = 0; i < decl->variants.count; i++) {
+            const FreyaEnumVariant *variant =
+                (const FreyaEnumVariant *)freya_vec_get(&decl->variants, i);
+            if (variant->payload != NULL) {
+                FreyaType *payload = variant->payload;
+                if (decl->type_params.count > 0 &&
+                    type->type_args.count == decl->type_params.count) {
+                    payload = freya_checker_substitute_type(checker, payload,
+                                              &decl->type_params,
+                                              &type->type_args);
+                }
+                if (!scalar_equality_type(checker, payload)) {
+                    return 0;
+                }
+            }
+        }
+        return 1;
+    }
+    return 0;
+}
+
+/* Result type of a binary operator on already-checked operands, or
+   an error type with a diagnostic. Shared by binary expressions and
+   compound assignment. */
+FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
+                                     FreyaType *left, FreyaType *right,
+                                     FreyaSpan span) {
+    char left_name[160];
+    char right_name[160];
+    if (left->kind == FREYA_TYPE_ERROR || right->kind == FREYA_TYPE_ERROR) {
+        return freya_checker_error_type(checker, span);
+    }
+    switch (op) {
+    case FREYA_OP_AND:
+    case FREYA_OP_OR:
+        if (left->kind != FREYA_TYPE_BOOL ||
+            right->kind != FREYA_TYPE_BOOL) {
+            freya_checker_diag(checker, span, FREYA_DIAG_TYPE_OPERATOR,
+                 "logical operators require bool operands, found %s and %s",
+                 freya_type_name(left, left_name, sizeof left_name),
+                 freya_type_name(right, right_name, sizeof right_name));
+        }
+        return freya_checker_make_type(checker, FREYA_TYPE_BOOL, span);
+    case FREYA_OP_EQ:
+    case FREYA_OP_NE:
+        if (freya_type_equal(left, right) &&
+            (left->kind == FREYA_TYPE_MAP ||
+             left->kind == FREYA_TYPE_SET) &&
+            left->type_args.count > 0 &&
+            (left->kind == FREYA_TYPE_SET ||
+             (left->type_args.count == 2 &&
+              scalar_equality_type(
+                  checker,
+                  *(FreyaType **)freya_vec_get(&left->type_args,
+                                               1))))) {
+            return freya_checker_make_type(checker, FREYA_TYPE_BOOL,
+                                           span);
+        }
+        if (!freya_type_equal(left, right) ||
+            !scalar_equality_type(checker, left)) {
+            freya_checker_diag(checker, span, FREYA_DIAG_TYPE_OPERATOR,
+                 "equality requires two values of the same scalar, "
+                 "range, or scalar-payload enum type, found %s and %s",
+                 freya_type_name(left, left_name, sizeof left_name),
+                 freya_type_name(right, right_name, sizeof right_name));
+        }
+        return freya_checker_make_type(checker, FREYA_TYPE_BOOL, span);
+    case FREYA_OP_LT:
+    case FREYA_OP_LE:
+    case FREYA_OP_GT:
+    case FREYA_OP_GE:
+        if (!freya_type_equal(left, right) ||
+            (!freya_kind_is_numeric(left->kind) &&
+             left->kind != FREYA_TYPE_STRING &&
+             left->kind != FREYA_TYPE_CHAR)) {
+            freya_checker_diag(checker, span, FREYA_DIAG_TYPE_OPERATOR,
+                 "comparison requires two numeric operands of the "
+                 "same type or two strings, found %s and %s",
+                 freya_type_name(left, left_name, sizeof left_name),
+                 freya_type_name(right, right_name, sizeof right_name));
+        }
+        return freya_checker_make_type(checker, FREYA_TYPE_BOOL, span);
+    case FREYA_OP_IN:
+    case FREYA_OP_NOT_IN:
+        if (right->kind == FREYA_TYPE_ARRAY) {
+            if (!freya_type_equal(left, right->elem) ||
+                !scalar_equality_type(checker, left)) {
+                freya_checker_diag(checker, span, FREYA_DIAG_TYPE_OPERATOR,
+                     "membership in an array requires an element of the "
+                     "array element type with scalar equality, found %s "
+                     "in %s",
+                     freya_type_name(left, left_name, sizeof left_name),
+                     freya_type_name(right, right_name, sizeof right_name));
+            }
+        } else if (right->kind == FREYA_TYPE_STRING) {
+            if (left->kind != FREYA_TYPE_STRING &&
+                left->kind != FREYA_TYPE_CHAR) {
+                freya_checker_diag(checker, span, FREYA_DIAG_TYPE_OPERATOR,
+                     "membership in a string requires a string "
+                     "substring or a char, found %s",
+                     freya_type_name(left, left_name, sizeof left_name));
+            }
+        } else if (right->kind == FREYA_TYPE_MAP ||
+                   right->kind == FREYA_TYPE_SET) {
+            FreyaType *key = right->type_args.count > 0
+                                 ? *(FreyaType **)freya_vec_get(
+                                       &right->type_args, 0)
+                                 : NULL;
+            if (key == NULL || !freya_type_equal(left, key)) {
+                freya_checker_diag(
+                    checker, span, FREYA_DIAG_TYPE_OPERATOR,
+                    "membership in a %s requires a %s, found %s",
+                    right->kind == FREYA_TYPE_MAP ? "map" : "set",
+                    right->kind == FREYA_TYPE_MAP ? "key" : "element",
+                    freya_type_name(left, left_name,
+                                    sizeof left_name));
+            }
+        } else if (right->kind == FREYA_TYPE_RANGE) {
+            if (left->kind != FREYA_TYPE_INT) {
+                freya_checker_diag(checker, span, FREYA_DIAG_TYPE_OPERATOR,
+                     "membership in a range requires an int, found %s",
+                     freya_type_name(left, left_name, sizeof left_name));
+            }
+        } else {
+            freya_checker_diag(checker, span, FREYA_DIAG_TYPE_OPERATOR,
+                 "membership requires an array, string, range, map, "
+                 "or set on the right, found %s",
+                 freya_type_name(right, right_name, sizeof right_name));
+        }
+        return freya_checker_make_type(checker, FREYA_TYPE_BOOL, span);
+    case FREYA_OP_BIT_AND:
+    case FREYA_OP_BIT_OR:
+    case FREYA_OP_BIT_XOR:
+        if (!freya_kind_is_integer(left->kind) ||
+            !freya_type_equal(left, right)) {
+            freya_checker_diag(checker, span, FREYA_DIAG_TYPE_OPERATOR,
+                 "bitwise operators require two integer operands of "
+                 "the same type, found %s and %s",
+                 freya_type_name(left, left_name, sizeof left_name),
+                 freya_type_name(right, right_name, sizeof right_name));
+            return freya_checker_error_type(checker, span);
+        }
+        return left;
+    case FREYA_OP_SHL:
+    case FREYA_OP_SHR:
+        /* The shift count is an int or the shifted type itself. */
+        if (!freya_kind_is_integer(left->kind) ||
+            (right->kind != FREYA_TYPE_INT &&
+             !freya_type_equal(left, right))) {
+            freya_checker_diag(checker, span, FREYA_DIAG_TYPE_OPERATOR,
+                 "shift requires an integer value and an int or "
+                 "same-type count, found %s and %s",
+                 freya_type_name(left, left_name, sizeof left_name),
+                 freya_type_name(right, right_name, sizeof right_name));
+            return freya_checker_error_type(checker, span);
+        }
+        return left;
+    case FREYA_OP_ADD:
+        if ((left->kind == FREYA_TYPE_STRING ||
+             left->kind == FREYA_TYPE_CHAR) &&
+            (right->kind == FREYA_TYPE_STRING ||
+             right->kind == FREYA_TYPE_CHAR) &&
+            (left->kind == FREYA_TYPE_STRING ||
+             right->kind == FREYA_TYPE_STRING)) {
+            return freya_checker_make_type(checker, FREYA_TYPE_STRING, span);
+        }
+        /* fall through */
+    case FREYA_OP_SUB:
+    case FREYA_OP_DIV:
+    case FREYA_OP_POW:
+    case FREYA_OP_FLOOR_DIV:
+        if (!freya_type_equal(left, right) ||
+            !freya_kind_is_numeric(left->kind)) {
+            freya_checker_diag(checker, span, FREYA_DIAG_TYPE_OPERATOR,
+                 "arithmetic requires two numeric operands of the "
+                 "same type (no implicit conversion), found %s and %s",
+                 freya_type_name(left, left_name, sizeof left_name),
+                 freya_type_name(right, right_name, sizeof right_name));
+            return freya_checker_error_type(checker, span);
+        }
+        return left;
+    case FREYA_OP_MUL:
+        if ((left->kind == FREYA_TYPE_STRING &&
+             right->kind == FREYA_TYPE_INT) ||
+            (left->kind == FREYA_TYPE_INT &&
+             right->kind == FREYA_TYPE_STRING)) {
+            return freya_checker_make_type(checker, FREYA_TYPE_STRING, span);
+        }
+        if (!freya_type_equal(left, right) ||
+            !freya_kind_is_numeric(left->kind)) {
+            freya_checker_diag(checker, span, FREYA_DIAG_TYPE_OPERATOR,
+                 "multiplication requires two numeric operands of "
+                 "the same type, or a string and an int repeat "
+                 "count, found %s and %s",
+                 freya_type_name(left, left_name, sizeof left_name),
+                 freya_type_name(right, right_name, sizeof right_name));
+            return freya_checker_error_type(checker, span);
+        }
+        return left;
+    case FREYA_OP_MOD:
+        if (!freya_kind_is_integer(left->kind) ||
+            !freya_type_equal(left, right)) {
+            freya_checker_diag(checker, span, FREYA_DIAG_TYPE_OPERATOR,
+                 "%% requires two integer operands of the same "
+                 "type, found %s and %s",
+                 freya_type_name(left, left_name, sizeof left_name),
+                 freya_type_name(right, right_name, sizeof right_name));
+            return freya_checker_error_type(checker, span);
+        }
+        return left;
+    default:
+        return freya_checker_error_type(checker, span);
+    }
+}
+
+FreyaType *freya_checker_check_binary(FreyaChecker *checker, FreyaExpr *expr) {
+    FreyaType *left = freya_checker_check_expr(checker, expr->left, NULL);
+    FreyaType *right = freya_checker_check_expr(checker, expr->right, NULL);
+    const char *trait_name = NULL;
+    const char *method_name = NULL;
+    FreyaTraitMethodMatch tmatch;
+    /* Operator overloading through the builtin traits. Builtin
+       scalar/string/range semantics keep precedence because trait
+       dispatch only applies to struct, enum, and abstract
+       receivers; an Eq impl on a scalar-payload enum therefore
+       wins over builtin enum equality. */
+    if ((left->kind == FREYA_TYPE_STRUCT ||
+         left->kind == FREYA_TYPE_ENUM ||
+         left->kind == FREYA_TYPE_PARAM) &&
+        freya_type_equal(left, right) &&
+        freya_checker_operator_trait(expr->op, &trait_name,
+                                     &method_name) &&
+        freya_checker_find_trait_method_in(checker, left, trait_name,
+                                           method_name, &tmatch)) {
+        freya_checker_annotate_trait_dispatch(checker, expr, &tmatch,
+                                              left, method_name);
+        if (expr->op == FREYA_OP_EQ || expr->op == FREYA_OP_NE ||
+            expr->op == FREYA_OP_LT || expr->op == FREYA_OP_LE ||
+            expr->op == FREYA_OP_GT || expr->op == FREYA_OP_GE) {
+            return freya_checker_make_type(checker, FREYA_TYPE_BOOL,
+                                           expr->span);
+        }
+        return left;
+    }
+    return freya_checker_binary_result_type(checker, expr->op, left, right, expr->span);
+}

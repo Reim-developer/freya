@@ -2,12 +2,18 @@
 // imports only this module and returns a Graph from its
 // targets function:
 //
-//   import "std/build" as build
+//   import std::build from std as build
 //
-//   pub function targets(b: build::Builder) -> build::Graph:
+//   public function targets(b: build::Builder) -> build::Graph:
 //       b.set_backend(build::Backend::Native)
-//       let core = b.freya_library("core", entry: "lib/core.frey")
-//       let app = b.freya_binary("app", entry: "src/main.frey",
+//       b.crate("core", root: "lib/core.frey")
+//       b.public_module("core::net",
+//           files: ["lib/core/net/tcp.frey",
+//                   "lib/core/net/http.frey"])
+//       b.module("core::helper",
+//           files: ["lib/core/helper.frey"])
+//       var core = b.freya_library("core", entry: "lib/core.frey")
+//       var app = b.freya_binary("app", entry: "src/main.frey",
 //           deps: [":core"])
 //       return b.graph([core, app])
 //   end
@@ -21,12 +27,12 @@
 // concerned. The same graph renders for the CMake and
 // Bazel backends and executes on the native executor; the
 // backend is selected explicitly, CMake by default.
-// Import with: import "std/build" as build
+// Import with: import std::build from std as build
 
 // The build system that consumes the graph. CMake renders
 // CMakeLists.txt, Bazel renders BUILD.bazel, and Native
 // executes the action graph with the Freya executor.
-pub enum Backend:
+public enum Backend:
 	CMake
 	Bazel
 	Native
@@ -40,7 +46,7 @@ end
 
 // Optimization profile. Debug is -O0 with debug info (or
 // the MSVC spelling); Release is -O2 with NDEBUG.
-pub enum Profile:
+public enum Profile:
 	Debug
 	Release
 end
@@ -49,42 +55,55 @@ end
 // host validates; construct targets through Builder
 // methods, not literals, so kind and entry stay consistent.
 // profile is "" when the target inherits the graph profile.
-pub struct Target:
-	name: string
-	kind: string
-	entry: string
-	deps: string[]
-	srcs: string[]
-	argv: string[]
-	env: string[]
-	inputs: string[]
-	outputs: string[]
-	profile: string
+public struct Target:
+	public name: string
+	public kind: string
+	public entry: string
+	public deps: string[]
+	public srcs: string[]
+	public argv: string[]
+	public env: string[]
+	public inputs: string[]
+	public outputs: string[]
+	public profile: string
 end
 
 impl Target:
 	// The same target with an explicit profile, overriding
 	// the graph profile for this target only.
-	pub function with_profile(self: Target, profile: Profile) -> Target:
-		var copy: Target = self
+	public function with_profile(self: Target, profile: Profile) -> Target:
+		mutable var copy: Target = self
 		copy.profile = profile_name(profile)
 		return copy
 	end
 end
 
 // The declarative graph a build file returns: the selected
-// backend and profile plus every target to build.
-pub struct Graph:
-	backend: string
-	profile: string
-	targets: Target[]
+// backend and profile, every target to build, and the
+// declared module tree.
+public struct Graph:
+	public backend: string
+	public profile: string
+	public targets: Target[]
+	// The module tree, one entry per declared crate or
+	// module: "public\t<path>\t<file>..." for a public
+	// node, "mod\t<path>\t<file>..." for a private one,
+	// with one tab-separated file per file of the module.
+	// Paths are crate-qualified (core::net::http); files
+	// are root-relative. A file no entry names is not
+	// part of any crate, however it is laid out on disk.
+	public modules: string[]
 	// Comprehensive project configuration, in settings
 	// order: backend, profile, toolchain, cxx, ar,
 	// target triple, sysroot, jobs, shared cache
-	// directory, hermetic mode, daemon mode. Empty
-	// strings select the documented defaults; the CLI
-	// overrides any of it for one invocation.
-	config: string[]
+	// directory, hermetic mode, daemon mode, async
+	// runtime, remote cache URL, remote cache auth
+	// environment variable name, remote worker address,
+	// remote worker auth environment variable name.
+	// Empty strings select
+	// the documented defaults; the CLI overrides any of
+	// it for one invocation.
+	public config: string[]
 end
 
 // The builder the host hands to targets(). It records
@@ -93,66 +112,121 @@ end
 // selection. The fields are host-seeded state, not a
 // construction surface: a build file receives a Builder,
 // it does not make one.
-pub class Builder:
-	declared: Map<string, int>
-	settings: string[]
-	init():
+public class Builder:
+	private declared: Map<string, int>
+	private settings: string[]
+	// Declared tree entries by module path, in declaration
+	// order: a map is a shared mutable reference, so
+	// declaring a module records it through the immutable
+	// builder handle a build file receives.
+	private module_entries: Map<string, string>
+	private constructor():
 		self.declared = Map<string, int> {}
-		self.settings = ["cmake", "release", "", "", "", "", "", "4", "", "hermetic", "no-daemon", "reactor"]
+		self.module_entries = Map<string, string> {}
+		self.settings = ["cmake", "release", "", "", "", "", "", "4", "", "hermetic", "no-daemon", "reactor", "", "", "", ""]
 	end
 	// Selects the backend explicitly. The default is CMake.
-	pub function set_backend(self: Self, backend: Backend) -> void:
-		var settings: string[] = self.settings
+	public function set_backend(self: Self, backend: Backend) -> void:
+		mutable var settings: string[] = self.settings
 		settings[0] = backend_name(backend)
 	end
 	// Selects the graph profile. The default is Release.
-	pub function set_profile(self: Self, profile: Profile) -> void:
-		var settings: string[] = self.settings
+	public function set_profile(self: Self, profile: Profile) -> void:
+		mutable var settings: string[] = self.settings
 		settings[1] = profile_name(profile)
 	end
 	// Toolchain configuration for the native backend:
 	// kind is "gnu" or "msvc"; cxx and ar name the
 	// compiler and archiver programs explicitly.
-	pub function set_toolchain(self: Self, kind: string, cxx: string = "", ar: string = "") -> void:
-		var settings: string[] = self.settings
+	public function set_toolchain(self: Self, kind: string, cxx: string = "", ar: string = "") -> void:
+		mutable var settings: string[] = self.settings
 		settings[2] = kind
 		settings[3] = cxx
 		settings[4] = ar
 	end
-	pub function set_target_triple(self: Self, triple: string) -> void:
-		var settings: string[] = self.settings
+	public function set_target_triple(self: Self, triple: string) -> void:
+		mutable var settings: string[] = self.settings
 		settings[5] = triple
 	end
-	pub function set_sysroot(self: Self, sysroot: string) -> void:
-		var settings: string[] = self.settings
+	public function set_sysroot(self: Self, sysroot: string) -> void:
+		mutable var settings: string[] = self.settings
 		settings[6] = sysroot
 	end
 	// Parallel action jobs for the native executor.
-	pub function set_jobs(self: Self, jobs: int) -> void:
+	public function set_jobs(self: Self, jobs: int) -> void:
 		assert(jobs >= 1, "build jobs must be at least 1")
-		var settings: string[] = self.settings
+		mutable var settings: string[] = self.settings
 		settings[7] = "{jobs}"
 	end
 	// Shared action cache directory, relative to the
 	// project root or absolute; empty keeps the cache
-	// under the output directory.
-	pub function set_cache_dir(self: Self, dir: string) -> void:
-		var settings: string[] = self.settings
+	// under the output directory. The native executor
+	// stores content-addressed action outputs there, so
+	// projects and checkouts naming the same directory
+	// restore each other's actions. --cache-dir overrides
+	// it for one invocation.
+	public function set_cache_dir(self: Self, dir: string) -> void:
+		mutable var settings: string[] = self.settings
 		settings[8] = dir
 	end
-	// Hermetic execution: declared inputs and environment
-	// only, explicit argv, no shell. This is the native
-	// executor's only mode; declaring it makes the
-	// requirement explicit in the project.
-	pub function set_hermetic(self: Self, hermetic: bool) -> void:
-		var settings: string[] = self.settings
+	// Hermetic execution, the native executor's default:
+	// every action runs in a staging sandbox holding
+	// only its declared inputs, with a scrubbed
+	// deterministic environment, explicit argv, and no
+	// shell, and only its declared outputs leave the
+	// sandbox. An action that reads an undeclared
+	// project file fails instead of silently depending
+	// on it. Declaring false opts out explicitly:
+	// actions then run in the project root with the
+	// inherited environment.
+	public function set_hermetic(self: Self, hermetic: bool) -> void:
+		mutable var settings: string[] = self.settings
 		settings[9] = hermetic ? "hermetic" : "non-hermetic"
 	end
-	// Daemon mode is declared configuration; a build that
-	// requests it is diagnosed until the daemon ships,
-	// never silently run without one.
-	pub function set_daemon(self: Self, daemon: bool) -> void:
-		var settings: string[] = self.settings
+	// Remote action cache, explicit opt-in: the base URL
+	// of an HTTP content-addressed cache the native
+	// executor fetches verified action outputs from and
+	// stores them to, keyed by action hash. auth_env
+	// names the environment variable holding the bearer
+	// token to send; the token value is never declared
+	// here. A remote failure is a diagnostic and a local
+	// build, never a silent wrong hit. This is a cache,
+	// not remote execution: actions restore from a
+	// verified entry or execute, locally or on a
+	// declared remote worker.
+	public function set_remote_cache(self: Self, url: string, auth_env: string = "") -> void:
+		assert(len(url) > 0, "remote cache declares no URL")
+		mutable var settings: string[] = self.settings
+		settings[12] = url
+		settings[13] = auth_env
+	end
+	// Remote execution worker, explicit opt-in: the
+	// host:port address of a worker started with
+	// "freya build-worker --listen <address>". Hermetic
+	// actions dispatch to it with their declared inputs
+	// by content hash and only their declared outputs
+	// return; auth_env names the environment variable
+	// holding the shared token to present, and the
+	// token value is never declared here. There is no
+	// discovery: no other address is ever contacted. A
+	// worker failure is a diagnostic naming the worker
+	// and a local execution, never a silent wrong
+	// result. --remote-worker overrides the address for
+	// one invocation and --no-remote-worker disables
+	// the declaration for one invocation.
+	public function set_remote_worker(self: Self, address: string, auth_env: string = "") -> void:
+		assert(len(address) > 0, "remote worker declares no address")
+		mutable var settings: string[] = self.settings
+		settings[14] = address
+		settings[15] = auth_env
+	end
+	// Daemon mode: builds route through a persistent
+	// per-project build daemon that caches the analyzed
+	// and prepared graph across invocations. --daemon and
+	// --no-daemon override the declaration for one
+	// invocation; freya daemon stop ends the daemon.
+	public function set_daemon(self: Self, daemon: bool) -> void:
+		mutable var settings: string[] = self.settings
 		settings[10] = daemon ? "daemon" : "no-daemon"
 	end
 	// Async runtime support for generated and native
@@ -160,26 +234,67 @@ pub class Builder:
 	// scheduler, the default) or "thread-pool" (bounded
 	// blocking pool). The selection is explicit project
 	// configuration, recorded in the graph.
-	pub function set_async_runtime(self: Self, runtime: string) -> void:
+	public function set_async_runtime(self: Self, runtime: string) -> void:
 		assert(runtime == "reactor" or runtime == "thread-pool",
 			"async runtime must be reactor or thread-pool")
-		var settings: string[] = self.settings
+		mutable var settings: string[] = self.settings
 		settings[11] = runtime
+	end
+	// Declares a crate: the root of one module tree. The
+	// root file is explicit; there is no lib.frey
+	// convention. Imports name the crate and its declared
+	// modules (import core::net::http from core), never a
+	// path relative to the importing file. The root file
+	// stays thin: declarations and re-exports, with logic
+	// in the named module files below it.
+	public function crate(self: Self, name: string, root: string) -> void:
+		self.declare_module(name, [root], true)
+	end
+	// Declares a public module in the tree. Every parent
+	// must already be declared, so the tree is explicit
+	// from the crate root down. A public module is
+	// importable from outside its crate. The files list
+	// names every file of the module: several files form
+	// one module, their declarations merge, and private
+	// declarations are visible across its files and
+	// nowhere else.
+	public function public_module(self: Self, path: string, files: string[]) -> void:
+		self.declare_module(path, files, true)
+	end
+	// Declares a private module in the tree: importable
+	// only from modules inside the same crate. Its files
+	// merge into one module, as with public_module.
+	public function module(self: Self, path: string, files: string[]) -> void:
+		self.declare_module(path, files, false)
+	end
+	private function declare_module(self: Self, path: string, files: string[],
+			is_public: bool) -> void:
+		assert(len(path) > 0, "module declaration names no path")
+		assert(len(files) > 0, "module '" + path + "' declares no files")
+		assert(self.module_entries.get(path).is_none(), "module '" + path +
+			"' is declared twice in the tree")
+		mutable var entry: string = (is_public ? "public" : "mod") + "\t" + path
+		for file: string in files:
+			assert(len(file) > 0, "module '" + path + "' declares an empty file name")
+			entry = entry + "\t" + file
+		end
+		var entries: Map<string, string> = self.module_entries
+		entries.insert(path, entry)
 	end
 	// Declares an executable from a Freya entry module with
 	// a main function. deps names other declared targets
 	// (":core", "core", or "//lib:core"); srcs declares
 	// extra input files the code generation action reads.
-	pub function freya_binary(self: Self, name: string, entry: string, deps: string[] = [], srcs: string[] = []) -> Target:
+	public function freya_binary(self: Self, name: string, entry: string, deps: string[] = [], srcs: string[] = []) -> Target:
 		return self.declare(Target {
 			name: name, kind: "binary", entry: entry,
 			deps: deps, srcs: srcs, argv: [], env: [],
 			inputs: [], outputs: [], profile: "" })
 	end
 	// Declares a static library from a Freya entry module.
-	// The library roots are the entry module's pub
+	// The library roots are the entry module's public
 	// functions; no main is required or generated.
-	pub function freya_library(self: Self, name: string, entry: string, deps: string[] = [], srcs: string[] = []) -> Target:
+	public function freya_library(self: Self, name: string, entry: string, deps: string[] = [], srcs: string[] = []) -> Target:
 		return self.declare(Target {
 			name: name, kind: "library", entry: entry,
 			deps: deps, srcs: srcs, argv: [], env: [],
@@ -192,7 +307,7 @@ pub class Builder:
 	// @input0@, @output0@ and further numbered forms,
 	// substituted by the backend. An input that is another
 	// custom target's output orders the actions.
-	pub function custom_action(self: Self, name: string, argv: string[], inputs: string[] = [], outputs: string[] = [], env: string[] = [], deps: string[] = []) -> Target:
+	public function custom_action(self: Self, name: string, argv: string[], inputs: string[] = [], outputs: string[] = [], env: string[] = [], deps: string[] = []) -> Target:
 		assert(len(argv) > 0, "custom action '" + name + "' declares no argv")
 		assert(len(outputs) > 0, "custom action '" + name + "' declares no outputs")
 		return self.declare(Target {
@@ -203,9 +318,9 @@ pub class Builder:
 	// Assembles the graph from the declared targets to
 	// build, in declaration order. Every target in the
 	// list must have been declared through this builder.
-	pub function graph(self: Self, targets: Target[]) -> Graph:
+	public function graph(self: Self, targets: Target[]) -> Graph:
 		assert(len(targets) > 0, "build graph declares no targets")
-		var seen: Map<string, int> = Map<string, int> {}
+		mutable var seen: Map<string, int> = Map<string, int> {}
 		for target: Target in targets:
 			assert(self.declared.get(target.name).is_some(),
 				"target '" + target.name + "' was not declared through the builder")
@@ -217,19 +332,20 @@ pub class Builder:
 			backend: self.settings[0],
 			profile: self.settings[1],
 			targets: targets,
+			modules: self.module_entries.values(),
 			config: self.settings }
 	end
-	function declare(self: Self, target: Target) -> Target:
+	private function declare(self: Self, target: Target) -> Target:
 		assert(len(target.name) > 0, "build target declares no name")
 		assert(self.declared.get(target.name).is_none(),
 			"duplicate build target '" + target.name + "'")
-		let declared: Map<string, int> = self.declared
+		var declared: Map<string, int> = self.declared
 		declared.insert(target.name, 1)
 		return target
 	end
 end
 
-function backend_name(backend: Backend) -> string:
+private function backend_name(backend: Backend) -> string:
 	return match backend {
 		CMake => "cmake",
 		Bazel => "bazel",
@@ -238,7 +354,7 @@ function backend_name(backend: Backend) -> string:
 	}
 end
 
-function profile_name(profile: Profile) -> string:
+private function profile_name(profile: Profile) -> string:
 	return match profile {
 		Debug => "debug",
 		Release => "release"

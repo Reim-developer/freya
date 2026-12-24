@@ -107,8 +107,8 @@ static FreyaIrType *parse_mangled_type(Lower *lower,
         }
         if (**cursor != ')') return NULL;
         (*cursor)++;
-    } else if (strncmp(*cursor, "fn(", 3) == 0) {
-        *cursor += 3;
+    } else if (strncmp(*cursor, "Function(", 9) == 0) {
+        *cursor += 9;
         type = freya_ir_type_new(lower->arena, FREYA_TYPE_FUNCTION,
                                  span);
         if (**cursor != ')') {
@@ -470,6 +470,7 @@ static FreyaIrExpr *lower_expr(Lower *lower, const FreyaExpr *expr) {
     out->is_constructor_literal = expr->is_constructor_literal;
     out->reflect_type = lower_type(lower, expr->reflect_type);
     out->qualified_call = expr->qualified_call;
+    out->is_new_expr = expr->is_new_expr;
     return out;
 }
 
@@ -481,6 +482,7 @@ static FreyaIrStmt *lower_stmt(Lower *lower, const FreyaStmt *stmt) {
     }
     out = freya_ir_stmt_new(lower->arena, stmt->kind, stmt->span);
     out->name = stmt->name;
+    out->is_mutable = stmt->is_mutable;
     out->declared = lower_type(lower, stmt->declared);
     out->expr = lower_expr(lower, stmt->expr);
     out->target = lower_expr(lower, stmt->target);
@@ -514,6 +516,31 @@ static FreyaIrStmt *lower_stmt(Lower *lower, const FreyaStmt *stmt) {
                   (const FreyaMatchArm *)freya_vec_get(&stmt->arms, i),
                   &arm);
         FREYA_VEC_PUSH(lower->arena, &out->arms, FreyaIrMatchArm, arm);
+    }
+    for (i = 0; i < stmt->select_arms.count; i++) {
+        const FreyaSelectArm *arm = (const FreyaSelectArm *)
+            freya_vec_get(&stmt->select_arms, i);
+        FreyaIrSelectArm out_arm;
+        size_t j;
+        memset(&out_arm, 0, sizeof out_arm);
+        out_arm.kind = arm->kind;
+        out_arm.span = arm->span;
+        out_arm.binding = arm->binding;
+        out_arm.binding_span = arm->binding_span;
+        out_arm.binding_type = lower_type(lower, arm->binding_type);
+        out_arm.binding_is_captured = arm->binding_is_captured;
+        out_arm.channel = lower_expr(lower, arm->channel);
+        out_arm.value = lower_expr(lower, arm->value);
+        freya_vec_init(&out_arm.body, sizeof(FreyaIrStmt *));
+        for (j = 0; j < arm->body.count; j++) {
+            FreyaIrStmt *inner = lower_stmt(
+                lower,
+                *(FreyaStmt *const *)freya_vec_get(&arm->body, j));
+            FREYA_VEC_PUSH(lower->arena, &out_arm.body,
+                           FreyaIrStmt *, inner);
+        }
+        FREYA_VEC_PUSH(lower->arena, &out->select_arms,
+                       FreyaIrSelectArm, out_arm);
     }
     lower_type_vec(lower, &stmt->type_args, &out->type_args);
     out->op = stmt->op;
@@ -555,7 +582,7 @@ static void lower_function(Lower *lower, const FreyaFunction *from,
         out.name = param->name;
         out.span = param->span;
         out.type = lower_type(lower, param->type);
-        out.is_var = param->is_var;
+        out.is_mutable = param->is_mutable;
         out.is_captured = param->is_captured;
         out.default_value = lower_expr(lower, param->default_value);
         out.is_variadic = param->is_variadic;
@@ -569,6 +596,8 @@ static void lower_function(Lower *lower, const FreyaFunction *from,
             lower, *(FreyaStmt *const *)freya_vec_get(&from->body, i));
         FREYA_VEC_PUSH(lower->arena, &to->body, FreyaIrStmt *, stmt);
     }
+    to->inline_hint =
+        freya_annotation_inline_hint(&from->annotations);
     to->is_method = from->is_method;
     to->is_lambda = from->is_lambda;
     to->is_generator = from->is_generator;

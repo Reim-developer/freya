@@ -115,12 +115,12 @@ void test_regression_078_build_file_sandbox(void) {
     make_dir("src");
     make_dir("lib");
     write_file("lib/core.frey",
-               "pub function answer() -> int:\n"
+               "public function answer() -> int:\n"
                "\treturn 42\n"
                "end\n");
     write_file("src/main.frey",
-               "import \"../lib/core\" as core\n"
-               "function main() -> void:\n"
+               "import core from core\n"
+               "private function main() -> void:\n"
                "\tprint(core::answer())\n"
                "end\n");
 
@@ -129,17 +129,18 @@ void test_regression_078_build_file_sandbox(void) {
        and a custom action with declared argv, inputs,
        outputs, and environment. */
     result = analyze(
-        "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "import std::build from std as build\n"
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::Native)\n"
-        "\tlet core: build::Target = b.freya_library("
+        "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
+        "\tvar core: build::Target = b.freya_library("
         "\"core\", entry: \"lib/core.frey\")\n"
-        "\tlet app: build::Target = b.freya_binary("
+        "\tvar app: build::Target = b.freya_binary("
         "\"app\", entry: \"src/main.frey\", "
         "deps: [\"//lib:core\"])"
         ".with_profile(build::Profile::Debug)\n"
-        "\tlet gen: build::Target = b.custom_action("
+        "\tvar gen: build::Target = b.custom_action("
         "\"gen\", argv: [\"tool\", \"@input0@\", "
         "\"@output0@\"], inputs: [\"lib/core.frey\"], "
         "outputs: [\"generated/out.txt\"], "
@@ -171,31 +172,31 @@ void test_regression_078_build_file_sandbox(void) {
     /* Hostile analysis: file and environment access are
        denied, by import restriction and by capability. */
     expect_error(
-        "import \"std/build\" as build\n"
-        "import \"std/fs\" as fs\n"
-        "pub function targets(b: build::Builder) -> "
+        "import std::build from std as build\n"
+        "import std::fs from std as fs\n"
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
-        "\tlet app: build::Target = b.freya_binary("
+        "\tvar app: build::Target = b.freya_binary("
         "\"app\", entry: \"src/main.frey\")\n"
         "\treturn b.graph([app])\n"
         "end\n",
         "not allowed in a build file");
     expect_error(
-        "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "import std::build from std as build\n"
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
-        "\tlet home: string = env(\"HOME\").unwrap_or(\"\")\n"
-        "\tlet app: build::Target = b.freya_binary(home, "
+        "\tvar home: string = env(\"HOME\").unwrap_or(\"\")\n"
+        "\tvar app: build::Target = b.freya_binary(home, "
         "entry: \"src/main.frey\")\n"
         "\treturn b.graph([app])\n"
         "end\n",
         "capability");
     expect_error(
-        "import \"std/build\" as build\n"
-        "host function steal() -> string\n"
-        "pub function targets(b: build::Builder) -> "
+        "import std::build from std as build\n"
+        "private host function steal() -> string\n"
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
-        "\tlet app: build::Target = b.freya_binary("
+        "\tvar app: build::Target = b.freya_binary("
         "\"app\", entry: \"src/main.frey\")\n"
         "\treturn b.graph([app])\n"
         "end\n",
@@ -205,70 +206,70 @@ void test_regression_078_build_file_sandbox(void) {
        unknown dependency, unknown backend, and a custom
        action without outputs. */
     expect_error(
-        "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "import std::build from std as build\n"
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
-        "\tlet app: build::Target = b.freya_binary("
+        "\tvar app: build::Target = b.freya_binary("
         "\"app\", entry: \"src/*.frey\")\n"
         "\treturn b.graph([app])\n"
         "end\n",
         "glob");
     expect_error(
-        "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "import std::build from std as build\n"
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
-        "\tlet app: build::Target = b.freya_binary("
+        "\tvar app: build::Target = b.freya_binary("
         "\"app\", entry: \"../outside.frey\")\n"
         "\treturn b.graph([app])\n"
         "end\n",
         "escapes the project root");
     expect_error(
-        "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "import std::build from std as build\n"
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
-        "\tlet a: build::Target = b.freya_binary("
+        "\tvar a: build::Target = b.freya_binary("
         "\"app\", entry: \"src/main.frey\")\n"
-        "\tlet c: build::Target = b.freya_library("
+        "\tvar c: build::Target = b.freya_library("
         "\"app\", entry: \"lib/core.frey\")\n"
         "\treturn b.graph([a, c])\n"
         "end\n",
         "duplicate build target");
     expect_error(
-        "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "import std::build from std as build\n"
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
-        "\tlet a: build::Target = b.freya_library("
+        "\tvar a: build::Target = b.freya_library("
         "\"a\", entry: \"lib/core.frey\", deps: [\":c\"])\n"
-        "\tlet c: build::Target = b.freya_library("
+        "\tvar c: build::Target = b.freya_library("
         "\"c\", entry: \"lib/core.frey\", deps: [\":a\"])\n"
         "\treturn b.graph([a, c])\n"
         "end\n",
         "dependency cycle");
     expect_error(
-        "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "import std::build from std as build\n"
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
-        "\tlet a: build::Target = b.freya_binary("
+        "\tvar a: build::Target = b.freya_binary("
         "\"app\", entry: \"src/main.frey\", "
         "deps: [\":missing\"])\n"
         "\treturn b.graph([a])\n"
         "end\n",
         "unknown target");
     expect_error(
-        "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "import std::build from std as build\n"
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
-        "\tlet a: build::Target = b.freya_binary("
+        "\tvar a: build::Target = b.freya_binary("
         "\"app\", entry: \"src/main.frey\")\n"
         "\treturn build::Graph { backend: \"make\", "
-        "profile: \"release\", targets: [a], config: [] }\n"
+        "profile: \"release\", targets: [a], modules: [], config: [] }\n"
         "end\n",
         "backend 'make' is not available");
     expect_error(
-        "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "import std::build from std as build\n"
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
-        "\tlet g: build::Target = b.custom_action("
+        "\tvar g: build::Target = b.custom_action("
         "\"gen\", argv: [\"tool\"])\n"
         "\treturn b.graph([g])\n"
         "end\n",
@@ -277,12 +278,13 @@ void test_regression_078_build_file_sandbox(void) {
     /* Strict dependencies: importing the library entry
        without declaring the dependency fails prepare. */
     result = analyze(
-        "import \"std/build\" as build\n"
-        "pub function targets(b: build::Builder) -> "
+        "import std::build from std as build\n"
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
-        "\tlet core: build::Target = b.freya_library("
+        "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
+        "\tvar core: build::Target = b.freya_library("
         "\"core\", entry: \"lib/core.frey\")\n"
-        "\tlet app: build::Target = b.freya_binary("
+        "\tvar app: build::Target = b.freya_binary("
         "\"app\", entry: \"src/main.frey\")\n"
         "\treturn b.graph([core, app])\n"
         "end\n");

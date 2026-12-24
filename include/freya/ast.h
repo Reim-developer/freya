@@ -147,8 +147,8 @@ typedef enum {
 /* Native primitives, called as builtin::name(...) only from
    standard library modules. User programs see the closed list
    of language builtins (exit, args, env, block_on, spawn,
-   channel, thread_spawn) under std.*; every other primitive is
-   reachable only through its public std/<module> wrapper. The
+   thread_spawn) under std.*; every other primitive is
+   reachable only through its public std::<module> wrapper. The
    checker resolves the name to one of these; NONE means not a
    std call. */
 typedef enum {
@@ -177,7 +177,7 @@ typedef enum {
     FREYA_STD_REFLECT_TO_JSON,
     FREYA_STD_REFLECT_FROM_JSON,
     /* Async runtime, threads, channels, and the FFI pointer
-       primitives. Generic ones (spawn, block_on, channel,
+       primitives. Generic ones (spawn, block_on,
        thread_spawn, async_recv) take their element type from the
        argument or an explicit type argument; see checker_args.c. */
     FREYA_STD_ASYNC_SLEEP,
@@ -233,7 +233,48 @@ typedef enum {
     /* Full-result request: Ok((status, headers, body)).
        Appended for the same bytecode-numbering reason. */
     FREYA_STD_HTTP_REQUEST_FULL,
-    FREYA_STD_ASYNC_HTTP_REQUEST_FULL
+    FREYA_STD_ASYNC_HTTP_REQUEST_FULL,
+    /* Channel<T>::unbounded(): distinct from a written
+       capacity so no user capacity value can spell unbounded.
+       Appended for the same bytecode-numbering reason. */
+    FREYA_STD_CHANNEL_UNBOUNDED,
+    /* Select statement primitives, synthesized by the compiler
+       from the statement form; never written as builtin calls.
+       Appended for the same bytecode-numbering reason. */
+    FREYA_STD_SELECT,
+    FREYA_STD_SELECT_ASYNC,
+    /* TLS server (std/tls, tls_server.c). Appended after the
+       original ids so existing bytecode keeps its std id
+       numbering. */
+    FREYA_STD_TLS_LISTEN,
+    FREYA_STD_TLS_ACCEPT,
+    FREYA_STD_TLS_READ,
+    FREYA_STD_TLS_WRITE,
+    FREYA_STD_TLS_CLOSE,
+    /* Listener local port (std/tcp, std/tls): the port a
+       listener bound with port 0 was assigned. Appended for
+       the same bytecode-numbering reason. */
+    FREYA_STD_TCP_LOCAL_PORT,
+    FREYA_STD_TLS_LOCAL_PORT,
+    /* Child-process Command (std/process). Appended for the
+       same bytecode-numbering reason. */
+    FREYA_STD_PROCESS_COMMAND,
+    FREYA_STD_PROCESS_SPAWN,
+    FREYA_STD_PROCESS_WAIT,
+    FREYA_STD_PROCESS_KILL,
+    FREYA_STD_PROCESS_ID,
+    /* Filesystem completion for harness-grade programs:
+       byte IO, recursive remove, rename, directory test,
+       mkdir -p, and modification times. Appended for the
+       same bytecode-numbering reason. */
+    FREYA_STD_FS_READ_BYTES,
+    FREYA_STD_FS_WRITE_BYTES,
+    FREYA_STD_FS_REMOVE_ALL,
+    FREYA_STD_FS_RENAME,
+    FREYA_STD_FS_IS_DIR,
+    FREYA_STD_FS_MKDIR_ALL,
+    FREYA_STD_FS_MODIFIED_MS,
+    FREYA_STD_FS_SET_MODIFIED_MS
 } FreyaStdFn;
 
 /* Core method ids: the checker resolves a method call to one of
@@ -341,6 +382,26 @@ typedef struct {
     int is_mutable;
 } FreyaCapture;
 
+/* How an anonymous function declares the outer bindings it
+   captures. IMPLICIT is the default for lambdas the parser or
+   checker synthesizes (concise lambdas, operator sections,
+   defer and using cleanups): they capture what they use.
+   EXPLICIT is a source anonymous function: every captured
+   binding must be named in its [capture ...] list (an absent
+   list captures nothing). AUTO is [auto capture]: the explicit
+   opt-in to capture every free variable the body uses. */
+typedef enum {
+    FREYA_CAPTURE_IMPLICIT = 0,
+    FREYA_CAPTURE_EXPLICIT,
+    FREYA_CAPTURE_AUTO
+} FreyaCaptureMode;
+
+/* One name in a source [capture ...] list. */
+typedef struct {
+    const char *name;
+    FreyaSpan span;
+} FreyaCaptureDecl;
+
 typedef enum {
     FREYA_PATTERN_WILDCARD,
     FREYA_PATTERN_BINDING, /* binds the matched value */
@@ -440,8 +501,10 @@ typedef struct {
 typedef struct {
     const char *name;
     FreyaSpan span;
-    FreyaType *type; /* NULL for a discard */
+    FreyaType *type; /* NULL for a discard, or until the checker
+                        fills an omitted annotation */
     int is_captured;
+    int annotation_missing; /* explicit mode: no ': type' written */
 } FreyaBinding;
 
 struct FreyaExpr {
@@ -497,6 +560,13 @@ struct FreyaExpr {
                            the loader uses it to tell a module
                            function call from a bare module
                            function or constant reference */
+    const FreyaFunction *callee_function; /* checker: resolved
+        function or method for a call, for annotation use-site
+        diagnostics (deprecated, must_use); NULL otherwise */
+    int is_new_expr; /* parser: new Type(...) constructor syntax
+                        (text is "new", resolved_name the type);
+                        a Type::new(...) node without it is the
+                        removed spelling and is diagnosed */
 };
 
 typedef enum {
@@ -510,7 +580,6 @@ typedef enum {
 } FreyaIterableKind;
 
 typedef enum {
-    FREYA_STMT_LET,
     FREYA_STMT_VAR,
     FREYA_STMT_ASSIGN,
     FREYA_STMT_EXPR,
@@ -524,6 +593,7 @@ typedef enum {
     FREYA_STMT_YIELD,
     FREYA_STMT_DEFER, /* expr: synthesized cleanup lambda */
     FREYA_STMT_USING, /* name/declared/expr + body; target: close lambda */
+    FREYA_STMT_SELECT, /* select_arms */
     FREYA_STMT_MACRO_CALL /* name + macro_tokens; expanded to
                              zero or more statements */
 } FreyaStmtKind;
@@ -533,42 +603,158 @@ typedef struct {
     FreyaVec body;        /* FreyaStmt* */
 } FreyaBranch;
 
+/* One select case. RECV and SEND carry a channel expression;
+   SEND also carries the value expression, AFTER carries the
+   millisecond duration expression in value, and DEFAULT
+   carries neither. Binding is the optional result name (NULL
+   discards): Option<T> for RECV, bool for SEND. */
+typedef enum {
+    FREYA_SELECT_RECV,
+    FREYA_SELECT_SEND,
+    FREYA_SELECT_AFTER,
+    FREYA_SELECT_DEFAULT
+} FreyaSelectKind;
+
+typedef struct {
+    FreyaSelectKind kind;
+    FreyaSpan span;
+    const char *binding;
+    FreyaSpan binding_span;
+    FreyaType *binding_type; /* filled by the checker */
+    int binding_is_captured;
+    FreyaExpr *channel;
+    FreyaExpr *value;
+    FreyaVec body; /* FreyaStmt* */
+} FreyaSelectArm;
+
 struct FreyaStmt {
     FreyaStmtKind kind;
     FreyaSpan span;
-    const char *name;     /* let/var/for variable name */
-    FreyaType *declared;  /* let/var/for annotation */
+    const char *name;     /* var/for/using variable name */
+    FreyaSpan name_span;  /* span of name, for diagnostics */
+    FreyaType *declared;  /* var/for/using annotation; NULL until
+                             the checker fills an omitted one */
+    int is_mutable;       /* mutable var / mutable var for target;
+                             plain var is immutable */
+    int annotation_missing; /* explicit mode: no ': type' written */
     FreyaExpr *expr;      /* initializer, condition, value, return value */
     FreyaExpr *target;    /* assignment target */
     FreyaExpr *range_end; /* for loop upper bound */
     FreyaVec branches;    /* FreyaBranch for if */
     FreyaVec body;        /* FreyaStmt* for while/for */
     FreyaVec arms;        /* FreyaMatchArm for match */
+    FreyaVec select_arms; /* FreyaSelectArm for select */
     FreyaVec type_args;   /* iterator method type arguments */
     FreyaOp op;           /* compound assignment operator */
     int is_compound;
     int iterable_kind;    /* FreyaIterableKind, filled by checker */
-    int is_captured;      /* var captured by a lambda: cell storage */
+    int is_captured;      /* mutable var captured by a lambda:
+                             cell storage */
     const char *resolved_name; /* iterator next function, or trait
                                   operator function for compound assign */
     const char *trait_name; /* checker: trait dispatch pending or done */
-    FreyaVec bindings; /* FreyaBinding for destructuring let/var */
+    FreyaVec bindings; /* FreyaBinding for destructuring var */
     size_t dyn_slot;   /* vtable slot of next for a dyn iterator */
     const char *macro_module_alias; /* MACRO_CALL qualifier */
     const void *macro_tokens;       /* FreyaToken array */
     size_t macro_token_count;
 };
 
+/* Annotations: compile-time metadata written @name or
+   @name(args) before a declaration, or grouped in one
+   @annotations[ ... ] block. Arguments are constants only
+   (string, int, float, bool, or a bare name for an enum-like
+   value) and may be named; an annotation never runs code.
+   Builtins (deprecated, must_use, inline, noinline) are
+   enforced by the checker, the JIT, and the C++ codegen.
+   Custom annotations are declared with an annotation
+   declaration carrying explicit targets, retention (source:
+   compiler and LSP only; runtime: also in the reflection
+   registry), and repeatability. */
+typedef enum {
+    FREYA_ANNOTATION_CONST_STRING,
+    FREYA_ANNOTATION_CONST_INT,
+    FREYA_ANNOTATION_CONST_FLOAT,
+    FREYA_ANNOTATION_CONST_BOOL,
+    FREYA_ANNOTATION_CONST_NAME /* bare identifier value */
+} FreyaAnnotationConstKind;
+
+typedef struct {
+    const char *name; /* named argument name, or NULL positional */
+    FreyaSpan span;
+    FreyaAnnotationConstKind kind;
+    const char *text; /* string bytes or name text */
+    size_t text_length;
+    int64_t int_value;
+    double float_value;
+    int bool_value;
+} FreyaAnnotationArg;
+
+typedef struct {
+    const char *name; /* as written, segments joined by "::" */
+    const char *resolved_name; /* loader: internal qualified name
+                                  for a custom annotation, else
+                                  NULL (builtin or unknown) */
+    FreyaSpan span;
+    FreyaVec args; /* FreyaAnnotationArg */
+} FreyaAnnotation;
+
+/* Declaration kinds an annotation may target. */
+enum {
+    FREYA_ANNOTATION_TARGET_FUNCTION = 1 << 0,
+    FREYA_ANNOTATION_TARGET_METHOD = 1 << 1,
+    FREYA_ANNOTATION_TARGET_TYPE = 1 << 2, /* struct/class/enum/trait/alias */
+    FREYA_ANNOTATION_TARGET_FIELD = 1 << 3,
+    FREYA_ANNOTATION_TARGET_PARAMETER = 1 << 4,
+    FREYA_ANNOTATION_TARGET_VARIANT = 1 << 5,
+    FREYA_ANNOTATION_TARGET_CONSTANT = 1 << 6
+};
+
+typedef struct {
+    const char *name;
+    FreyaSpan span;
+    const char *type_name; /* string, int, float, bool, or name */
+    int has_default;
+    FreyaAnnotationArg default_value;
+} FreyaAnnotationParam;
+
+typedef struct {
+    const char *name;
+    FreyaSpan span;
+    int is_pub;
+    const char *file; /* defining module path, for diagnostics */
+    int targets;      /* FREYA_ANNOTATION_TARGET_* bitmask */
+    int retention_runtime; /* 0 source, 1 runtime */
+    int repeatable;
+    FreyaVec params; /* FreyaAnnotationParam */
+} FreyaAnnotationDecl;
+
+/* First annotation in the list whose written or resolved name
+   equals name, or NULL. */
+const FreyaAnnotation *freya_annotation_find(const FreyaVec *annotations,
+                                             const char *name);
+/* Named argument of an annotation, or NULL. */
+const FreyaAnnotationArg *freya_annotation_arg(
+    const FreyaAnnotation *annotation, const char *name);
+/* String argument value (named, else positional index), or NULL. */
+/* 1 for @inline, -1 for @noinline, 0 for neither. */
+int freya_annotation_inline_hint(const FreyaVec *annotations);
+const char *freya_annotation_string_arg(
+    const FreyaAnnotation *annotation, const char *name,
+    size_t positional);
+
 typedef struct {
     const char *name;
     FreyaSpan span;
     FreyaType *type; /* element type when is_variadic; local is type[] */
-    int is_var;
+    int is_mutable; /* mutable var parameter (mutable var self) */
+    int annotation_missing; /* explicit mode: no ': type' written */
     int is_captured;
     FreyaExpr *default_value; /* literal default, or NULL */
     int is_variadic; /* last parameter, collects trailing arguments */
     int is_inferred; /* concise parameter: type may be NULL until
                         the parser or checker infers it */
+    FreyaVec annotations; /* FreyaAnnotation */
 } FreyaParam;
 
 /* One trait bound on a type parameter: T: Show, T: Iterator<int>.
@@ -594,10 +780,15 @@ struct FreyaFunction {
     FreyaVec type_params; /* FreyaTypeParam */
     FreyaVec params; /* FreyaParam */
     FreyaVec captures; /* FreyaCapture for lambdas */
+    FreyaCaptureMode capture_mode; /* anonymous functions */
+    FreyaVec declared_captures; /* FreyaCaptureDecl, source list */
+    FreyaSpan capture_list_span; /* the [capture ...] list, if any */
     FreyaType *return_type;
     int return_inferred; /* concise definition: return_type is
                             a placeholder until the checker
                             infers it from the body */
+    int return_annotation_missing; /* explicit mode: no
+                                      '-> type' written */
     int body_checked; /* checker: body already checked */
     FreyaVec body; /* FreyaStmt* */
     int is_method; /* lowered impl method: self writes back */
@@ -647,9 +838,10 @@ struct FreyaFunction {
        The body is not implicitly unsafe. */
     int is_unsafe;
     /* Stamped by the loader when the defining module was loaded
-       through a std/<name> import. Only such functions may call
+       through a std::<name> import. Only such functions may call
        the hidden std.* primitives. */
     int in_stdlib_module;
+    FreyaVec annotations; /* FreyaAnnotation */
 };
 
 typedef struct {
@@ -657,7 +849,8 @@ typedef struct {
     FreyaSpan span;
     FreyaType *type;
     int is_pub; /* struct fields are public; class fields are
-                   private unless declared pub */
+                   private unless declared public */
+    FreyaVec annotations; /* FreyaAnnotation */
 } FreyaStructField;
 
 typedef struct FreyaStructDecl {
@@ -673,12 +866,14 @@ typedef struct FreyaStructDecl {
     int is_class; /* declared with class: struct plus member
                      visibility, constructor, static methods,
                      and properties; values are struct values */
+    FreyaVec annotations; /* FreyaAnnotation */
 } FreyaStructDecl;
 
 typedef struct {
     const char *name;
     FreyaSpan span;
     FreyaType *payload; /* NULL for a unit variant */
+    FreyaVec annotations; /* FreyaAnnotation */
 } FreyaEnumVariant;
 
 typedef struct FreyaEnumDecl {
@@ -689,6 +884,7 @@ typedef struct FreyaEnumDecl {
     const char *file;
     FreyaVec type_params; /* FreyaTypeParam */
     FreyaVec variants;    /* FreyaEnumVariant */
+    FreyaVec annotations; /* FreyaAnnotation */
 } FreyaEnumDecl;
 
 typedef struct {
@@ -717,12 +913,31 @@ typedef struct {
        receiver. */
     FreyaVec supertraits; /* FreyaBound */
     FreyaVec methods;     /* FreyaFunction; has_body = default method */
+    FreyaVec annotations; /* FreyaAnnotation */
 } FreyaTraitDecl;
 
 typedef struct {
-    const char *path;  /* import path as written */
+    /* Full crate-qualified module path, segments joined by
+       "::" (std::build, core::net::http, hippo). Resolution
+       goes through the module tree declared in build.frey, or
+       the builtin std crate, never relative to the importing
+       file. Empty when the declaration was malformed and the
+       parser already recorded the diagnostic. */
+    const char *path;
+    const char *crate_name;
+    /* The name qualified access binds: the written alias in
+       "import std::build from std as build", or the full path
+       itself in "import std::build from std", which binds no
+       short name. A uses declaration synthesizes an import
+       whose alias no source identifier can spell. */
     const char *alias;
     FreyaSpan span;
+    int is_synthetic; /* implicit import behind a uses binding */
+    /* The file that wrote the import, stamped by the loader.
+       The same import in two files of one multi-file module
+       binds once; written twice in one file it is an error.
+       NULL until the loader stamps it. */
+    const char *file;
 } FreyaImport;
 
 typedef struct {
@@ -731,15 +946,19 @@ typedef struct {
     int is_pub;
     const char *file;
     FreyaType *type;
+    FreyaVec annotations; /* FreyaAnnotation */
 } FreyaAliasDecl;
 
 typedef struct {
     const char *name;
     FreyaSpan span;
+    FreyaSpan name_span;
     int is_pub;
     const char *file;
-    FreyaType *type;
+    FreyaType *type; /* NULL until checker fills an omitted one */
+    int annotation_missing;
     FreyaExpr *value;
+    FreyaVec annotations; /* FreyaAnnotation */
 } FreyaConstDecl;
 
 typedef struct {
@@ -747,7 +966,16 @@ typedef struct {
     const char *name;    /* declaration name in the target module */
     const char *as_name; /* name bound in this module */
     FreyaSpan span;
-    int is_pub; /* pub use re-exports; plain use binds locally only */
+    int is_pub; /* public use re-exports; private use binds locally */
+    /* Spread import (use alias::*): name and as_name are "*"
+       until the loader expands the binding into one use per
+       public declaration of the target module. */
+    int is_glob;
+    /* The crate-qualified module path of a uses binding
+       (uses build from std::build), or NULL for a use binding
+       through an import alias. The target module loads through
+       a synthetic import; this path is what diagnostics name. */
+    const char *from_path;
 } FreyaUse;
 
 /* Macros come in three explicit forms, all invoked name!(...)
@@ -846,6 +1074,7 @@ typedef struct {
     FreyaVec macros;    /* FreyaMacroDecl */
     FreyaVec item_macros; /* FreyaItemMacro, expanded in place */
     FreyaVec comptime_functions; /* FreyaComptimeDecl */
+    FreyaVec annotation_decls; /* FreyaAnnotationDecl */
 } FreyaProgram;
 
 #ifdef __cplusplus

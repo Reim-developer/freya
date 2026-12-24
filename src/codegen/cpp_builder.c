@@ -1,5 +1,7 @@
 #include "codegen/internal.h"
 
+#include "core/alloc.h"
+
 #include <ctype.h>
 
 static char *cpp_vformat(Codegen *gen, const char *format,
@@ -12,11 +14,7 @@ static char *cpp_vformat(Codegen *gen, const char *format,
 
 void cpp_buf_init(CppBuf *buf) {
     /* data is never NULL: callers pass it to %s formatting. */
-    buf->data = (char *)malloc(1);
-    if (buf->data == NULL) {
-        fputs("freya: out of memory\n", stderr);
-        exit(2);
-    }
+    buf->data = (char *)freya_xmalloc(1);
     buf->data[0] = '\0';
     buf->length = 0;
     buf->capacity = 1;
@@ -33,11 +31,7 @@ static void buf_reserve(CppBuf *buf, size_t extra) {
     if (buf->length + extra + 1 > buf->capacity) {
         size_t capacity = buf->capacity == 0 ? 4096 : buf->capacity;
         while (capacity < buf->length + extra + 1) capacity *= 2;
-        buf->data = (char *)realloc(buf->data, capacity);
-        if (buf->data == NULL) {
-            fputs("freya: out of memory\n", stderr);
-            exit(2);
-        }
+        buf->data = (char *)freya_xrealloc(buf->data, capacity);
         buf->capacity = capacity;
     }
 }
@@ -90,11 +84,7 @@ void cpp_emit(Codegen *gen, const char *format, ...) {
         return;
     }
     {
-        char *heap = (char *)malloc((size_t)needed + 1);
-        if (heap == NULL) {
-            fputs("freya: out of memory\n", stderr);
-            exit(2);
-        }
+        char *heap = (char *)freya_xmalloc((size_t)needed + 1);
         va_start(args, format);
         vsnprintf(heap, (size_t)needed + 1, format, args);
         va_end(args);
@@ -121,11 +111,7 @@ static void cpp_vline(Codegen *gen, const char *format,
         vsnprintf(stack, sizeof stack, format, args);
         cpp_buf_putn(cpp_out(gen), stack, (size_t)needed);
     } else if (needed >= 0) {
-        char *heap = (char *)malloc((size_t)needed + 1);
-        if (heap == NULL) {
-            fputs("freya: out of memory\n", stderr);
-            exit(2);
-        }
+        char *heap = (char *)freya_xmalloc((size_t)needed + 1);
         vsnprintf(heap, (size_t)needed + 1, format, args);
         cpp_buf_putn(cpp_out(gen), heap, (size_t)needed);
         free(heap);
@@ -310,12 +296,8 @@ static char *cpp_vformat(Codegen *gen, const char *format,
         return freya_arena_strndup(gen->arena, stack, (size_t)needed);
     }
     {
-        char *heap = (char *)malloc((size_t)needed + 1);
+        char *heap = (char *)freya_xmalloc((size_t)needed + 1);
         char *copy;
-        if (heap == NULL) {
-            fputs("freya: out of memory\n", stderr);
-            exit(2);
-        }
         vsnprintf(heap, (size_t)needed + 1, format, args);
         copy = freya_arena_strndup(gen->arena, heap, (size_t)needed);
         free(heap);
@@ -332,15 +314,15 @@ char *cpp_format(Codegen *gen, const char *format, ...) {
     return result;
 }
 
-void cpp_error(Codegen *gen, FreyaSpan span, const char *format,
-               ...) {
+void cpp_error(Codegen *gen, FreyaSpan span, FreyaDiagCode code,
+               const char *format, ...) {
     char stack[1024];
     va_list args;
     va_start(args, format);
     vsnprintf(stack, sizeof stack, format, args);
     va_end(args);
     gen->diags->current_file = gen->current_file;
-    freya_diag_add(gen->arena, gen->diags, span, "%s", stack);
+    freya_diag_add(gen->arena, gen->diags, span, code, "%s", stack);
     gen->failed = 1;
 }
 
@@ -377,9 +359,9 @@ char *cpp_span(Codegen *gen, FreyaSpan span) {
                            ? gen->current_file
                            : gen->entry_path;
     if (file == NULL) file = "";
-    return cpp_format(gen, "frt::Span{%s, %zu, %zu}",
+    return cpp_format(gen, "frt::Span{%s, %zu, %zu, %zu}",
                       cpp_escape_string(gen, file, strlen(file)),
-                      span.line, span.column);
+                      span.line, span.column, span.length);
 }
 
 char *cpp_temp(Codegen *gen, const char *prefix) {

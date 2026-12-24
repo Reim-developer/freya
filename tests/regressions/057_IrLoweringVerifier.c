@@ -34,18 +34,18 @@ static char *print_ir(const FreyaIrProgram *ir) {
 
 void test_regression_057_ir_lowering_verifier(void) {
     const char *source =
-        "import \"std/math\" as math\n"
-        "struct Point:\n"
-        "\tx: int\n"
-        "\ty: int\n"
+        "import std::math from std as math\n"
+        "private struct Point:\n"
+        "\tpublic x: int\n"
+        "\tpublic y: int\n"
         "end\n"
-        "enum Shape:\n"
+        "private enum Shape:\n"
         "\tCircle(float)\n"
         "\tUnit\n"
         "end\n"
-        "function main() -> void:\n"
-        "\tlet p: Point = Point { x: math::gcd(48, 36), y: 2 }\n"
-        "\tlet s: Shape = Shape::Circle(1.5)\n"
+        "private function main() -> void:\n"
+        "\tvar p: Point = Point { x: math::gcd(48, 36), y: 2 }\n"
+        "\tvar s: Shape = Shape::Circle(1.5)\n"
         "\tprint(p.x)\n"
         "end\n";
     FreyaArena *arena = freya_arena_new();

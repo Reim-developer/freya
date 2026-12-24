@@ -11,7 +11,7 @@ Installers:
 
 - Linux: `freya_<version>_<arch>.deb` with
   `sudo dpkg -i`, or the `.rpm` with `sudo rpm -i`.
-- macOS: `freya-<version>.pkg`, or the tarball. If Gatekeeper
+- macOS: `freya-macos-<arch>.pkg`, or the tarball. If Gatekeeper
   asks, right-click the binary and choose Open once.
 - Windows: `freya-windows-<arch>.msi`, or the tarball. If
   SmartScreen asks, choose More info, then Run anyway.
@@ -28,6 +28,11 @@ sha256sum -c freya-<platform>.tar.gz.sha256
 The archive layout is `bin/freya`, `share/freya/std/`,
 `include/Freya.h`, and `lib/`. The binary finds its standard
 library beside itself, so the archive works unpacked anywhere.
+No environment variable is needed: `FREYA_STD` exists only to
+override the search with a different standard library tree,
+and an empty `FREYA_STD` is treated as unset. See
+[Standard library resolution](../stdlib/index.md#resolution)
+for the exact search order.
 
 ## Windows installer
 
@@ -35,6 +40,12 @@ On Windows `freya.exe` is a thin launcher and the CLI
 lives in `libfreya.dll`, bundled beside the executable
 by both the MSI and the tarball, the way Python ships
 `python.exe` with its DLL. Keep the two files together.
+The MSI places both files in the install folder itself,
+with the standard library under `share\freya\std` beside
+them; the tarball places them under `bin\` with
+`share\freya\std` at the archive root. Either way the
+executable finds the library relative to its own location,
+from any working directory.
 
 The MSI is a dual-scope installer. The wizard walks through
 the license, the installation scope, the destination folder,

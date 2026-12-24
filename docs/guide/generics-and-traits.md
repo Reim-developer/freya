@@ -8,20 +8,20 @@ call, construction, and annotation sites; there is no inference to
 guess what was meant.
 
 ```freya run
-struct Box<T>:
-    value: T
+private struct Box<T>:
+    public value: T
 end
 
-function identity<T>(value: T) -> T:
+private function identity<T>(value: T) -> T:
     return value
 end
 
-function wrap<T>(value: T) -> Box<T>:
+private function wrap<T>(value: T) -> Box<T>:
     return Box<T> { value: value }
 end
 
-function main() -> void:
-    let boxed: Box<Box<int>> = wrap<Box<int>>(Box<int> { value: 42 })
+private function main() -> void:
+    var boxed: Box<Box<int>> = wrap<Box<int>>(Box<int> { value: 42 })
     print(identity<int>(boxed.value.value))
     print(identity<string>("freya"))
 end
@@ -42,7 +42,7 @@ field access, and `print` on a bare `T` are type errors unless a
 trait bound grants the operation.
 
 ```freya compile-error
-function show<T>(value: T) -> void:
+private function show<T>(value: T) -> void:
     print(value)
 end
 // error: print
@@ -63,29 +63,29 @@ values coerce to `dyn Trait` like struct values; see
 [Classes](../reference/classes.md).
 
 ```freya run
-trait Show:
-    function show(self: Self) -> string
-    function label(self: Self) -> string:
+private trait Show:
+    public function show(self: Self) -> string
+    public function label(self: Self) -> string:
         return "[" + self.show() + "]"
     end
 end
 
-struct Vec:
-    x: int
-    y: int
+private struct Vec:
+    public x: int
+    public y: int
 end
 
 impl Show for Vec:
-    function show(self: Vec) -> string:
+    public function show(self: Vec) -> string:
         return "vec"
     end
 end
 
-function describe<T: Show>(value: T) -> string:
+private function describe<T: Show>(value: T) -> string:
     return value.label()
 end
 
-function main() -> void:
+private function main() -> void:
     print(describe<Vec>(Vec { x: 1, y: 2 }))
 end
 // output:
@@ -111,30 +111,30 @@ keys and set elements. Primitive types already implement the
 builtin traits, so generic code works over `int` and `string` too.
 
 ```freya run
-struct Vec:
-    x: int
-    y: int
+private struct Vec:
+    public x: int
+    public y: int
 end
 
 impl Add for Vec:
-    function add(self: Vec, other: Vec) -> Vec:
+    public function add(self: Vec, other: Vec) -> Vec:
         return Vec { x: self.x + other.x, y: self.y + other.y }
     end
 end
 
 impl Eq for Vec:
-    function eq(self: Vec, other: Vec) -> bool:
+    public function eq(self: Vec, other: Vec) -> bool:
         return self.x == other.x and self.y == other.y
     end
 end
 
-function total<T: Add>(a: T, b: T) -> T:
+private function total<T: Add>(a: T, b: T) -> T:
     return a + b
 end
 
-function main() -> void:
-    let a: Vec = Vec { x: 1, y: 2 }
-    let b: Vec = Vec { x: 3, y: 4 }
+private function main() -> void:
+    var a: Vec = Vec { x: 1, y: 2 }
+    var b: Vec = Vec { x: 3, y: 4 }
     print(total<Vec>(a, b).x)
     print(total<int>(2, 3))
     print(a == Vec { x: 1, y: 2 })
@@ -156,18 +156,18 @@ Methods may declare their own type parameters, written after the
 method name at the call site. Impl parameters come first:
 
 ```freya run
-struct Repeat:
-    value: int
+private struct Repeat:
+    public value: int
 end
 
 impl Repeat:
-    function peek<T>(self: Repeat, fallback: T) -> T:
+    public function peek<T>(self: Repeat, fallback: T) -> T:
         return fallback
     end
 end
 
-function main() -> void:
-    let repeat: Repeat = Repeat { value: 1 }
+private function main() -> void:
+    var repeat: Repeat = Repeat { value: 1 }
     print(repeat.peek<string>("fallback"))
     print(repeat.value)
 end

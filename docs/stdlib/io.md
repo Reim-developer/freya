@@ -5,7 +5,7 @@ is an explicit import, so a program that never reads stdin
 says so in its imports.
 
 ```text
-import "std/io" as io
+import std::io from std as io
 ```
 
 | Function | Type | Semantics |
@@ -13,9 +13,9 @@ import "std/io" as io
 | `read_line()` | `Option<string>` | One stdin line without its terminator. LF, CRLF, and CR each terminate a line. `None` at end of input; a final line without a terminator is `Some`, and an empty line is `Some("")`. Invalid UTF-8 input is a runtime error. |
 
 ```freya check
-import "std/io" as io
+import std::io from std as io
 
-function main() -> void:
+private function main() -> void:
     match io::read_line():
         Some(line):
             print(line)

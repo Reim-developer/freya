@@ -10,9 +10,10 @@ static void walk_block(Codegen *gen, FreyaVec *body);
 void cpp_mark_function(Codegen *gen, int index);
 
 /* Primitives whose generated code calls the support engine
-   in the bundled archive: crypto hashes, TCP sockets, and
-   HTTP/HTTPS requests. Reaching one embeds the net runtime
-   template, reports the archive need, and adds the explicit
+   in the bundled archive: crypto hashes, TCP and TLS
+   server sockets, HTTP/HTTPS requests, and child
+   processes. Reaching one embeds the net runtime template,
+   reports the archive need, and adds the explicit
    sibling-archive compile command to the generated header;
    crypto.random_bytes stays in the embedded runtime and
    needs no archive. */
@@ -26,6 +27,13 @@ static int std_needs_net_support(FreyaStdFn id) {
     case FREYA_STD_TCP_READ:
     case FREYA_STD_TCP_WRITE:
     case FREYA_STD_TCP_CLOSE:
+    case FREYA_STD_TLS_LISTEN:
+    case FREYA_STD_TLS_ACCEPT:
+    case FREYA_STD_TLS_READ:
+    case FREYA_STD_TLS_WRITE:
+    case FREYA_STD_TLS_CLOSE:
+    case FREYA_STD_TCP_LOCAL_PORT:
+    case FREYA_STD_TLS_LOCAL_PORT:
     case FREYA_STD_HTTP_GET:
     case FREYA_STD_HTTPS_GET:
     case FREYA_STD_HTTPS_GET_CA:
@@ -35,6 +43,11 @@ static int std_needs_net_support(FreyaStdFn id) {
     case FREYA_STD_ASYNC_HTTP_REQUEST:
     case FREYA_STD_HTTP_REQUEST_FULL:
     case FREYA_STD_ASYNC_HTTP_REQUEST_FULL:
+    case FREYA_STD_PROCESS_COMMAND:
+    case FREYA_STD_PROCESS_SPAWN:
+    case FREYA_STD_PROCESS_WAIT:
+    case FREYA_STD_PROCESS_KILL:
+    case FREYA_STD_PROCESS_ID:
         return 1;
     default:
         return 0;
@@ -134,7 +147,7 @@ static void walk_expr(Codegen *gen, FreyaIrExpr *expr) {
     }
     switch (expr->kind) {
     case FREYA_EXPR_MACRO_CALL:
-        cpp_error(gen, expr->span,
+        cpp_error(gen, expr->span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                   "C++ code generation does not support the "
                   "unexpanded macro call '%s'",
                   expr->text != NULL ? expr->text : "?");
@@ -268,6 +281,14 @@ static void walk_stmt(Codegen *gen, FreyaIrStmt *stmt) {
             (FreyaIrMatchArm *)freya_vec_get(&stmt->arms, i);
         walk_pattern(gen, arm->pattern);
         walk_expr(gen, arm->guard);
+        walk_expr(gen, arm->value);
+        walk_block(gen, &arm->body);
+    }
+    for (i = 0; i < stmt->select_arms.count; i++) {
+        FreyaIrSelectArm *arm = (FreyaIrSelectArm *)freya_vec_get(
+            &stmt->select_arms, i);
+        walk_type(gen, arm->binding_type);
+        walk_expr(gen, arm->channel);
         walk_expr(gen, arm->value);
         walk_block(gen, &arm->body);
     }

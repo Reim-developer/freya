@@ -1,6 +1,6 @@
 # Threads and channels
 
-`thread_spawn(closure)` runs a `fn() -> T` closure on a real
+`thread_spawn(closure)` runs a `Function() -> T` closure on a real
 OS thread and returns a `JoinHandle<T>`. `handle.join()` waits
 and returns `Result<T, string>`: `Ok` with the closure result,
 or `Err` with the thread's runtime error message. Joining twice
@@ -9,10 +9,10 @@ detaches the thread. A thread calling `exit(code)` joins as
 `Err("thread exited with code N")`; it cannot exit the process.
 
 ```freya run
-function main() -> void:
-    let ch: Channel<int> = channel<int>(0)
-    let handle: JoinHandle<int> = thread_spawn(fn() -> int:
-        var total: int = 0
+private function main() -> void:
+    var ch: Channel<int> = Channel<int>::unbounded()
+    var handle: JoinHandle<int> = thread_spawn(anonymous function [capture ch] () -> int:
+        mutable var total: int = 0
         for i: int in 0..5:
             match ch.recv():
                 Some(v):
@@ -54,6 +54,18 @@ array cannot touch the sender's copy. Data races on Freya
 values are therefore impossible by construction; there is no
 shared mutable state to lock.
 
+A `mutable var` capture is a shared cell, and a shared cell
+cannot cross to the worker heap: deep-copying it would
+silently detach the sharing. A literal closure passed
+directly to `thread_spawn` that captures a `mutable var` is
+therefore a compile error. Capture a snapshot instead --
+`var count_snapshot: int = count`, then
+`[capture count_snapshot]` -- or send updates over a channel.
+A closure value stored in a variable first and then spawned
+is deep-copied with its environment, cell included, so the
+worker's copy is detached from the original; that copy is
+the documented semantics for indirect closures.
+
 Three things cross by reference, deliberately:
 
 - A `Channel<T>` value is a handle to a synchronized queue;
@@ -78,20 +90,36 @@ work must move.
 
 ## Channels
 
-`channel<T>(capacity)` creates a channel; capacity 0 is
-unbounded, a positive capacity bounds the queue and `send`
-blocks while it is full (backpressure). `send` returns `false`
-when the channel is closed. `recv` blocks and returns
-`Option<T>`: `None` once the channel is closed and drained.
-`try_recv` never blocks. `close` wakes every waiter; queued
-messages still drain before `recv` reports `None`.
-`is_closed` reports the flag. In async code,
-`await async::recv(channel)` waits without blocking the
-event loop.
+Capacity is explicit at construction, with Go semantics.
+`new Channel<T>(capacity)` requires the capacity: 0 is a
+rendezvous channel, where `send` completes only when a
+receiver takes the value, and a positive capacity bounds the
+queue, with `send` blocking while it is full (backpressure).
+An unbounded queue is written `Channel<T>::unbounded()`, or
+`Channel::unbounded()` where the element type comes from the
+binding annotation. There is no default capacity and no
+magic number for unbounded. A negative capacity is a runtime
+error. `send` returns `false` when the channel is closed,
+including a rendezvous or bounded send still waiting when
+`close` happens. `recv` blocks and returns `Option<T>`:
+`None` once the channel is closed and drained. `try_recv`
+never blocks. `close` wakes every waiter; queued messages
+still drain before `recv` reports `None`. `is_closed`
+reports the flag. In async code, `await async::recv(channel)`
+and `await async::send(channel, value)` wait without blocking
+the event loop, including on a rendezvous channel.
+
+A `using` binding scopes the close, not the workers:
+`using jobs: Channel<int> = new Channel<int>(0):` closes the
+channel when the block exits, on every exit path, and
+receivers drain what is queued before reporting `None`.
+Joining worker threads spawned inside the block is still the
+program's explicit `join()`; structured concurrency with an
+automatic join is a separate facility, not part of `using`.
 
 ```freya run
-function main() -> void:
-    let ch: Channel<int> = channel<int>(2)
+private function main() -> void:
+    var ch: Channel<int> = new Channel<int>(2)
     print(ch.try_recv().is_some())
     print(ch.send(7))
     print(ch.recv().unwrap_or(-1))
@@ -106,6 +134,67 @@ end
 // false
 // false
 ```
+
+## Select
+
+`select` waits on several channel operations at once and runs
+exactly one arm: the first communication case that can
+proceed, an `after(milliseconds)` timeout, or `default` when
+no communication case is ready. A receive case binds
+`Option<T>`, a send case binds the `bool` result, and either
+binding may be omitted or written `_ =` to discard it. Case
+operands are evaluated once, in source order, before waiting.
+When several communication cases are ready, the choice
+rotates between executions instead of following source order,
+so a busy first case cannot starve the rest.
+
+```freya run
+private function main() -> void:
+    var jobs: Channel<int> = new Channel<int>(1)
+    var results: Channel<int> = new Channel<int>(1)
+    print(jobs.send(20))
+    select:
+        case value = jobs.recv():
+            print(value.unwrap_or(-1))
+        end
+        case ok = results.send(1):
+            print(ok)
+        end
+        default:
+            print("idle")
+        end
+    end
+    select:
+        case value = jobs.recv():
+            print(value.unwrap_or(-1))
+        end
+        case after(10):
+            print("timeout")
+        end
+    end
+end
+// output:
+// true
+// 20
+// timeout
+```
+
+A receive case on a closed and drained channel leaves the
+wait set: it never delivers `None` and cannot spin. Queued
+messages on a closed channel still deliver `Some`. When
+every case is a closed and drained receive and no send,
+`after`, or `default` case remains, select fails with a
+runtime error instead of waiting forever. A send case on a
+closed channel is ready immediately and binds `false`; a
+send still waiting when its channel closes also binds
+`false`. Ready communication cases win over an expired
+`after`, and an expired `after` wins over `default`, so
+`after(0)` is a non-blocking timeout that beats `default`;
+a `default` next to a positive `after` fires first. Inside
+an async function select suspends the task without blocking
+the event loop; elsewhere it blocks the current thread like
+`recv`. `break` and `continue` in an arm apply to the
+enclosing loop.
 
 Printing from several threads interleaves at line granularity
 of each `print` call's output as the operating system schedules

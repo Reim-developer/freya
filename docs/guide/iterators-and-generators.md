@@ -3,29 +3,29 @@
 ## The iterator protocol
 
 A type is iterable when it implements the builtin trait
-`Iterator<T>`: a `next` method taking `var self` and returning
+`Iterator<T>`: a `next` method taking `mutable var self` and returning
 `Option<T>`, where `None` ends iteration. An inherent `next` method
 alone does not make a type iterable; the trait impl is the explicit
 opt-in.
 
 ```freya run
-struct Countdown:
-    current: int
+private struct Countdown:
+    public current: int
 end
 
 impl Iterator<int> for Countdown:
-    function next(var self: Countdown) -> Option<int>:
+    public function next(mutable var self: Countdown) -> Option<int>:
         if self.current <= 0:
             return None
         end
-        let value: int = self.current
+        var value: int = self.current
         self.current -= 1
         return Some(value)
     end
 end
 
-function main() -> void:
-    var countdown: Countdown = Countdown { current: 3 }
+private function main() -> void:
+    mutable var countdown: Countdown = Countdown { current: 3 }
     for n: int in countdown:
         print(n)
     end
@@ -38,10 +38,10 @@ end
 // 0
 ```
 
-A named iterator variable advances in place through `var self`
+A named iterator variable advances in place through `mutable var self`
 write-back, so after the loop it holds its final state. Generic
 code can bound a parameter by the protocol:
-`function drain<I: Iterator<int>>(var it: I) -> int:`.
+`function drain<I: Iterator<int>>(mutable var it: I) -> int:`.
 
 ## Lazy adapters
 
@@ -53,13 +53,13 @@ terminal operation (`collect`, `count`, `sum`, `any`, `all`,
 `find`, `for_each`, `fold`) or a `for` loop pulls elements.
 
 ```freya run
-function main() -> void:
-    let values: int[] = [1, 2, 3, 4, 5, 6]
+private function main() -> void:
+    var values: int[] = [1, 2, 3, 4, 5, 6]
     print(values
-        .map(fn(x: int) -> int => x * x)
-        .filter(fn(x: int) -> bool => x % 2 == 0)
+        .map(anonymous function (x: int) -> int => x * x)
+        .filter(anonymous function (x: int) -> bool => x % 2 == 0)
         .sum())
-    print((0..100).take(4).fold(0, fn(acc: int, x: int) -> int => acc + x))
+    print((0..100).take(4).fold(0, anonymous function (acc: int, x: int) -> int => acc + x))
     for pair: Pair<int, string> in ["a", "b"].enumerate():
         print(pair.first)
         print(pair.second)
@@ -86,29 +86,30 @@ ever pulled.
 ## Generators
 
 A generator is declared explicitly with `generator function` (or a
-`generator fn` block lambda) and suspends at `yield` statements.
+`generator anonymous function [capture name] (...) -> Iterator<T>:`
+block) and suspends at `yield` statements.
 Calling one runs no body code; it returns a lazy `Iterator<T>` that
 composes with `for` and every adapter.
 
 ```freya run
-generator function fibonacci() -> Iterator<int>:
-    var a: int = 0
-    var b: int = 1
+private generator function fibonacci() -> Iterator<int>:
+    mutable var a: int = 0
+    mutable var b: int = 1
     while true:
         yield a
-        let next: int = a + b
+        var next: int = a + b
         a = b
         b = next
     end
 end
 
-generator function squares(limit: int) -> Iterator<int>:
+private generator function squares(limit: int) -> Iterator<int>:
     for i: int in 0..limit:
         yield i * i
     end
 end
 
-function main() -> void:
+private function main() -> void:
     print(fibonacci().take(7).sum())
     for x: int in squares(4):
         print(x)

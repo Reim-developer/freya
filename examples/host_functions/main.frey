@@ -9,10 +9,10 @@
 // Running under the VM instead reports the runtime error
 // "host function is not registered", because the CLI
 // registers no host callbacks.
-import "lib" as lib
+import lib from lib
 
-function main() -> void:
+private function main() -> void:
 	print(lib::via_lib(41))
-	let add: fn(int, int) -> int = lib::host_add
+	var add: Function(int, int) -> int = lib::host_add
 	print(add(20, 22))
 end

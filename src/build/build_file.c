@@ -75,15 +75,17 @@ static FreyaValue seed_builder(
         const FreyaIrStructField *field =
             (const FreyaIrStructField *)freya_vec_get(
                 &builder_decl->fields, f);
-        if (strcmp(field->name, "declared") == 0) {
+        if (strcmp(field->name, "declared") == 0 ||
+            strcmp(field->name, "module_entries") == 0) {
             builder.struct_fields[f] = freya_vm_map_new();
         } else if (strcmp(field->name, "settings") == 0) {
-            static const char *const defaults[12] = {
+            static const char *const defaults[16] = {
                 "cmake", "release", "", "", "", "", "",
-                "4", "", "hermetic", "no-daemon", "reactor"};
-            FreyaValue settings = freya_value_array(12);
+                "4", "", "hermetic", "no-daemon", "reactor",
+                "", "", "", ""};
+            FreyaValue settings = freya_value_array(16);
             size_t k;
-            for (k = 0; k < 12; k++) {
+            for (k = 0; k < 16; k++) {
                 settings.array->items[k] =
                     freya_value_string(defaults[k],
                                        strlen(defaults[k]));
@@ -128,8 +130,8 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
     graph_out->profile = FREYA_BUILD_PROFILE_RELEASE;
 
     status = freya_declared_run_sandbox(
-        arena, path, "std/build", "build", "targets",
-        "pub function targets(b: build::Builder) -> "
+        arena, path, "std::build", "build", "targets",
+        "public function targets(b: build::Builder) -> "
         "build::Graph",
         ".Builder", seed_builder, diags, &result, &compiled);
     if (status != 0) return status;
@@ -144,11 +146,19 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
         if (result.kind != FREYA_TYPE_STRUCT ||
             !freya_declared_name_has_suffix(result.struct_decl->name,
                              ".Graph")) {
-            freya_declared_diag(arena, diags, path,
+            freya_declared_diag(arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
                  "targets must return a build::Graph");
             freya_value_release(result);
             freya_compiled_program_free(compiled);
             return 1;
+        }
+        if (!extract_string_list(
+                freya_declared_struct_field(&result, "modules"),
+                &graph_out->modules)) {
+            freya_declared_diag(arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
+                 "build graph modules field is not a string "
+                 "list");
+            ok = 0;
         }
         backend_value = freya_declared_struct_field(&result, "backend");
         profile_value = freya_declared_struct_field(&result, "profile");
@@ -157,7 +167,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
         profile_text = freya_declared_value_string(profile_value);
         if (backend_text == NULL ||
             !parse_backend(backend_text, &graph_out->backend)) {
-            freya_declared_diag(arena, diags, path,
+            freya_declared_diag(arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
                  "build graph backend '%s' is not available "
                  "in this version; select "
                  "build::Backend::CMake, "
@@ -168,7 +178,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
         }
         if (profile_text == NULL ||
             !parse_profile(profile_text, &graph_out->profile)) {
-            freya_declared_diag(arena, diags, path,
+            freya_declared_diag(arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
                  "build graph profile '%s' is unknown; "
                  "select build::Profile::Debug or "
                  "build::Profile::Release",
@@ -180,7 +190,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                 freya_declared_struct_field(&result, "config");
             if (config_value != NULL &&
                 config_value->kind == FREYA_TYPE_ARRAY &&
-                config_value->array->length >= 12) {
+                config_value->array->length >= 14) {
                 char **slots[6] = {
                     &graph_out->toolchain, &graph_out->cxx,
                     &graph_out->ar, &graph_out->target_triple,
@@ -203,7 +213,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                     if (graph_out->jobs < 1 ||
                         graph_out->jobs > 1024) {
                         freya_declared_diag(
-                            arena, diags, path,
+                            arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
                             "build config jobs '%s' is out of "
                             "range 1..1024",
                             jobs == NULL ? "" : jobs);
@@ -231,7 +241,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                         strcmp(graph_out->async_runtime,
                                "thread-pool") != 0) {
                         freya_declared_diag(
-                            arena, diags, path,
+                            arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
                             "build config async runtime '%s' "
                             "is unknown; select reactor or "
                             "thread-pool",
@@ -239,21 +249,74 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                         ok = 0;
                     }
                 }
-                if (graph_out->daemon) {
-                    freya_declared_diag(
-                        arena, diags, path,
-                        "build config requests daemon mode, "
-                        "which is not available in this "
-                        "version; set_daemon(false) or remove "
-                        "the declaration");
-                    ok = 0;
+                {
+                    const char *remote_url =
+                        freya_declared_value_string(
+                            &config_value->array->items[12]);
+                    const char *remote_auth =
+                        freya_declared_value_string(
+                            &config_value->array->items[13]);
+                    char remote_error[256];
+                    if (remote_url != NULL &&
+                        remote_url[0] != '\0') {
+                        graph_out->remote_cache_url =
+                            freya_declared_copy_string(
+                                remote_url);
+                    }
+                    if (remote_auth != NULL &&
+                        remote_auth[0] != '\0') {
+                        graph_out->remote_cache_auth_env =
+                            freya_declared_copy_string(
+                                remote_auth);
+                    }
+                    if (!freya_remote_cache_validate(
+                            graph_out->remote_cache_url,
+                            graph_out->remote_cache_auth_env,
+                            remote_error,
+                            sizeof remote_error)) {
+                        freya_declared_diag(arena, diags,
+                                           path, FREYA_DIAG_BUILD_CONFIG, "%s",
+                                           remote_error);
+                        ok = 0;
+                    }
+                }
+                if (config_value->array->length >= 16) {
+                    const char *worker_address =
+                        freya_declared_value_string(
+                            &config_value->array->items[14]);
+                    const char *worker_auth =
+                        freya_declared_value_string(
+                            &config_value->array->items[15]);
+                    char worker_error[256];
+                    if (worker_address != NULL &&
+                        worker_address[0] != '\0') {
+                        graph_out->remote_worker_address =
+                            freya_declared_copy_string(
+                                worker_address);
+                    }
+                    if (worker_auth != NULL &&
+                        worker_auth[0] != '\0') {
+                        graph_out->remote_worker_auth_env =
+                            freya_declared_copy_string(
+                                worker_auth);
+                    }
+                    if (!freya_remote_worker_validate(
+                            graph_out->remote_worker_address,
+                            graph_out->remote_worker_auth_env,
+                            worker_error,
+                            sizeof worker_error)) {
+                        freya_declared_diag(arena, diags,
+                                           path, FREYA_DIAG_BUILD_CONFIG, "%s",
+                                           worker_error);
+                        ok = 0;
+                    }
                 }
             }
         }
         if (targets_value == NULL ||
             targets_value->kind != FREYA_TYPE_ARRAY ||
             targets_value->array->length == 0) {
-            freya_declared_diag(arena, diags, path,
+            freya_declared_diag(arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
                  "build graph declares no targets");
             ok = 0;
         } else {
@@ -267,6 +330,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                     !freya_declared_name_has_suffix(item->struct_decl->name,
                                      ".Target")) {
                     freya_declared_diag(arena, diags, path,
+                        FREYA_DIAG_BUILD_CONFIG,
                          "build graph target %zu is not a "
                          "build::Target",
                          i);
@@ -292,6 +356,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                     target->kind = FREYA_DECLARED_CUSTOM;
                 } else {
                     freya_declared_diag(arena, diags, path,
+                        FREYA_DIAG_BUILD_CONFIG,
                          "target '%s' kind '%s' is unknown; "
                          "declare it with freya_binary, "
                          "freya_library, or custom_action",
@@ -326,6 +391,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                         freya_declared_struct_field(item, "outputs"),
                         &target->outputs)) {
                     freya_declared_diag(arena, diags, path,
+                        FREYA_DIAG_BUILD_CONFIG,
                          "target '%s' has a field that is "
                          "not a string list",
                          target->name);
@@ -338,6 +404,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                     if (!parse_profile(profile,
                                        &target->profile)) {
                         freya_declared_diag(arena, diags, path,
+                            FREYA_DIAG_BUILD_CONFIG,
                              "target '%s' profile '%s' is "
                              "unknown",
                              target->name, profile);
@@ -361,7 +428,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
         for (j = i + 1; j < graph_out->target_count; j++) {
             if (strcmp(graph_out->targets[i].name,
                        graph_out->targets[j].name) == 0) {
-                freya_declared_diag(arena, diags, path,
+                freya_declared_diag(arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
                      "duplicate build target '%s'",
                      graph_out->targets[i].name);
                 ok = 0;
@@ -373,14 +440,14 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                 graph_out->targets[i].deps.items[j];
             if (strcmp(dep, graph_out->targets[i].name) ==
                 0) {
-                freya_declared_diag(arena, diags, path,
+                freya_declared_diag(arena, diags, path, FREYA_DIAG_BUILD_GRAPH,
                      "build target '%s' depends on itself",
                      dep);
                 ok = 0;
             } else if (freya_declared_graph_find(graph_out,
                                                  dep) ==
                        NULL) {
-                freya_declared_diag(arena, diags, path,
+                freya_declared_diag(arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
                      "build target '%s' depends on unknown "
                      "target '%s'; declare it in the same "
                      "build file",
@@ -408,6 +475,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                                graph_out->targets[m]
                                    .outputs.items[k]) == 0) {
                         freya_declared_diag(arena, diags, path,
+                            FREYA_DIAG_BUILD_CONFIG,
                              "custom output '%s' is "
                              "declared by both '%s' and "
                              "'%s'",
@@ -421,6 +489,10 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
             }
         }
     }
+    if (ok && !freya_declared_validate_modules(arena, diags, path,
+                                               graph_out)) {
+        ok = 0;
+    }
     if (ok && !freya_declared_check_cycles(arena, diags, path, graph_out)) {
         ok = 0;
     }
@@ -428,9 +500,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
 
     /* Common inputs, the project name, and the declared
        package dependencies. deps.frey is analyzed in its
-       sandbox when present; a freya.toml is the removed
-       manifest format and is diagnosed with the migration
-       instead of being read. */
+       sandbox when present; a freya.toml is not read. */
     {
         const char *base = slash == NULL ? path : slash + 1;
         char *deps_path =
@@ -442,10 +512,8 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
         freya_declared_list_add_or_oom(&graph_out->common_inputs, base);
         if (freya_declared_file_exists(toml_path)) {
             freya_declared_diag(
-                arena, diags, path,
-                "freya.toml is no longer read; declare the "
-                "package and its dependencies in deps.frey "
-                "through std/deps and remove freya.toml");
+                arena, diags, path, FREYA_DIAG_BUILD_CONFIG,
+                "freya.toml is not read");
             ok = 0;
         }
         if (freya_declared_file_exists(deps_path)) {

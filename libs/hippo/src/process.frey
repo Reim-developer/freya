@@ -1,0 +1,105 @@
+// Spawning the program under test through std::process
+// Command: explicit argv, piped stdin, captured stdout
+// and stderr, environment control, and a timeout that
+// kills. The expect_* helpers return the empty string on
+// success or the failure message, for Context.check_message.
+
+import std::process from std as process
+
+public struct Ran:
+	public status: int
+	public signal: int
+	public stdout: string
+	public stderr: string
+	public timed_out: bool
+end
+
+// One explicit child specification. Empty cwd inherits
+// the working directory; env pairs are "name=value"
+// strings applied over the inherited environment unless
+// clear_env is set; timeout_ms 0 is no deadline.
+public struct Spec:
+	public program: string
+	public args: string[]
+	public cwd: string
+	public env: string[]
+	public clear_env: bool
+	public stdin: string
+	public timeout_ms: int
+end
+
+public function spec(program: string, args: string[]) -> Spec:
+	return Spec { program: program, args: args, cwd: "", env: [], clear_env: false, stdin: "",
+		timeout_ms: 0 }
+end
+
+public function run(spec: Spec) -> Result<Ran, string>:
+	mutable var cmd: process::Command = process::command(spec.program)
+	cmd.args(spec.args)
+	if spec.cwd != "":
+		cmd.current_dir(spec.cwd)
+	end
+	if spec.clear_env:
+		cmd.env_clear()
+	end
+	for pair: string in spec.env:
+		var at: int = pair_index(pair)
+		if at > 0:
+			cmd.env(pair[0..at], pair[at + 1..])
+		end
+	end
+	if spec.stdin != "":
+		cmd.stdin_data(spec.stdin)
+	end
+	cmd.timeout_ms(spec.timeout_ms)
+	match cmd.output():
+		Ok(out):
+			return Ok(Ran { status: out.status, signal: out.signal, stdout: out.stdout,
+				stderr: out.stderr, timed_out: out.timed_out })
+		end
+		Err(message):
+			return Err(message)
+		end
+	end
+end
+
+private function pair_index(pair: string) -> int:
+	var chars: char[] = pair.chars()
+	for i: int in 0..len(chars):
+		if chars[i] == '=':
+			return i
+		end
+	end
+	return -1
+end
+
+public function expect_status(ran: Ran, expected: int) -> string:
+	if ran.timed_out:
+		return "timed out, expected exit {expected}; stdout \"{ran.stdout}\" stderr \"{ran.stderr}\""
+	end
+	if ran.status != expected:
+		return "expected exit {expected}, got {ran.status} (signal {ran.signal}); stdout \"{ran.stdout}\" stderr \"{ran.stderr}\""
+	end
+	return ""
+end
+
+public function expect_stdout(ran: Ran, expected: string) -> string:
+	if ran.stdout != expected:
+		return "expected stdout \"{expected}\", got \"{ran.stdout}\" (exit {ran.status}, stderr \"{ran.stderr}\")"
+	end
+	return ""
+end
+
+public function expect_stdout_contains(ran: Ran, needle: string) -> string:
+	if not ran.stdout.contains(needle):
+		return "expected stdout to contain \"{needle}\", got \"{ran.stdout}\""
+	end
+	return ""
+end
+
+public function expect_stderr_contains(ran: Ran, needle: string) -> string:
+	if not ran.stderr.contains(needle):
+		return "expected stderr to contain \"{needle}\", got \"{ran.stderr}\""
+	end
+	return ""
+end

@@ -1,0 +1,85 @@
+// Hippo's own tests, run with the freya test runner:
+//   freya test libs/hippo/tests/hippo_test.frey
+// The process test spawns the freya binary named by
+// FREYA_TEST_BINARY when set, and passes without spawning
+// otherwise.
+import hippo from hippo
+
+private function passing() -> hippo::Outcome:
+	mutable var ctx: hippo::Context = hippo::context()
+	ctx.eq_int("one", 1, 1)
+	ctx.contains("text", "hippo", "ipp")
+	return ctx.outcome()
+end
+
+private function failing() -> hippo::Outcome:
+	mutable var ctx: hippo::Context = hippo::context()
+	ctx.eq_int("two", 2, 3)
+	ctx.check("truth", false, "detail here")
+	return ctx.outcome()
+end
+
+test "context records every failure":
+	var outcome: hippo::Outcome = failing()
+	assert_eq(outcome.checks, 2)
+	assert_eq(len(outcome.failures), 2)
+	assert_true(outcome.failures[0].contains("expected 3, got 2"))
+	assert_true(outcome.failures[1].contains("detail here"))
+	assert_true(passing().passed())
+end
+
+test "bytes message names the first difference":
+	assert_eq(hippo::bytes_message([1, 2], [1, 2]), "")
+	assert_true(hippo::bytes_message([1, 9], [1, 2]).contains("offset 1"))
+	assert_true(hippo::bytes_message([1], [1, 2]).contains("lengths differ"))
+end
+
+test "runner filters lists shards and reports":
+	var suites: hippo::Suite[] =
+		[hippo::suite("demo",
+		[hippo::test_case("passing", passing), hippo::test_case("failing", failing),]),]
+	assert_eq(hippo::run_suites(suites, ["--list"]), 0)
+	assert_eq(hippo::run_suites(suites, ["--filter", "passing"]), 0)
+	assert_eq(hippo::run_suites(suites, ["--filter=failing"]), 1)
+	assert_eq(hippo::run_suites(suites, ["--shard", "1/2"]), 0)
+	assert_eq(hippo::run_suites(suites, ["--shard=2/2"]), 1)
+	assert_eq(hippo::run_suites(suites, ["--shard", "3/2"]), 2)
+	assert_eq(hippo::run_suites(suites, ["--bogus"]), 2)
+end
+
+test "fixture setup and teardown run":
+	mutable var ctx: hippo::Context = hippo::context()
+	match hippo::temp_dir("hippo-test"):
+		Ok(dir):
+			assert_true(dir.write("a.txt", "a").is_ok())
+			assert_true(dir.write_bytes("b.bin", [0, 255]).is_ok())
+			assert_eq(dir.read("a.txt").unwrap_or("?"), "a")
+			ctx.check_message("files differ",
+				hippo::files_message(dir.join("a.txt"), dir.join("b.bin")))
+			assert_eq(len(ctx.outcome().failures), 1)
+			assert_true(dir.cleanup().is_ok())
+			assert_false(dir.exists("a.txt"))
+		end
+		Err(message):
+			assert_eq(message, "")
+		end
+	end
+end
+
+test "process runs the freya binary":
+	var binary: string = env("FREYA_TEST_BINARY").unwrap_or("")
+	if binary == "":
+		return
+	end
+	mutable var spec: hippo::Spec = hippo::spec(binary, ["--version"])
+	spec.timeout_ms = 30000
+	match hippo::run(spec):
+		Ok(ran):
+			assert_eq(hippo::expect_status(ran, 0), "")
+			assert_eq(hippo::expect_stdout_contains(ran, "freya"), "")
+		end
+		Err(message):
+			assert_eq(message, "")
+		end
+	end
+end

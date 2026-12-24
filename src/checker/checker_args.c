@@ -48,7 +48,7 @@ void freya_checker_reject_named_args(FreyaChecker *checker,
             *(const char **)freya_vec_get(&expr->arg_names, i);
         if (name != NULL) {
             freya_checker_diag(
-                checker, expr->span,
+                checker, expr->span, FREYA_DIAG_ARG_NAMED,
                 "named argument '%s' is not supported for %s; pass "
                 "arguments positionally",
                 name, what);
@@ -93,7 +93,7 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
             seen_named = 1;
             if (variadic && strcmp(name, last->name) == 0) {
                 freya_checker_diag(
-                    checker, arg->span,
+                    checker, arg->span, FREYA_DIAG_ARG_NAMED,
                     "variadic parameter '%s' of %s '%s' cannot be "
                     "passed by name; pass its elements positionally",
                     name, callee_kind, callee_name);
@@ -108,7 +108,7 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
                 }
                 if (slots[j] != NULL) {
                     freya_checker_diag(
-                        checker, arg->span,
+                        checker, arg->span, FREYA_DIAG_NAME_DUPLICATE,
                         "argument '%s' of %s '%s' is passed twice",
                         name, callee_kind, callee_name);
                     freya_checker_check_expr(checker, arg, NULL);
@@ -120,7 +120,7 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
             }
             if (!placed) {
                 freya_checker_diag(
-                    checker, arg->span,
+                    checker, arg->span, FREYA_DIAG_ARG_NAMED,
                     "unknown argument name '%s' for %s '%s'", name,
                     callee_kind, callee_name);
                 freya_checker_check_expr(checker, arg, NULL);
@@ -129,7 +129,7 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
         }
         if (seen_named) {
             freya_checker_diag(
-                checker, arg->span,
+                checker, arg->span, FREYA_DIAG_ARG_NAMED,
                 "positional argument follows a named argument in "
                 "call to %s '%s'; named arguments must come last",
                 callee_kind, callee_name);
@@ -139,7 +139,7 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
                 const FreyaParam *param = (const FreyaParam *)freya_vec_get(
                     params, offset + positional);
                 freya_checker_diag(
-                    checker, arg->span,
+                    checker, arg->span, FREYA_DIAG_NAME_DUPLICATE,
                     "argument '%s' of %s '%s' is passed twice",
                     param->name, callee_kind, callee_name);
                 freya_checker_check_expr(checker, arg, NULL);
@@ -153,7 +153,7 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
         } else {
             if (!too_many_reported) {
                 freya_checker_diag(
-                    checker, expr->span,
+                    checker, expr->span, FREYA_DIAG_ARG_COUNT,
                     "%s '%s' expects %zu argument(s), found %zu",
                     callee_kind, callee_name, fixed, expr->args.count);
                 too_many_reported = 1;
@@ -175,7 +175,7 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
                 slots[i] = clone;
             } else {
                 freya_checker_diag(
-                    checker, expr->span,
+                    checker, expr->span, FREYA_DIAG_ARG_COUNT,
                     "missing argument for parameter '%s' of %s '%s'",
                     param->name, callee_kind, callee_name);
                 continue;
@@ -216,7 +216,7 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
    library modules, resolved by the loader into a call with
    module_alias "builtin". Only the language builtins in
    the table with no public replacement are callable from user
-   programs; the rest are hidden behind std/<module> wrappers and
+   programs; the rest are hidden behind std::<module> wrappers and
    callable only from standard library modules. Signatures are
    fixed; file errors are Result values, never runtime errors.
    exit diverges: its type is the expected type when one is
@@ -237,11 +237,12 @@ typedef struct {
     size_t argc;
     FreyaTypeKind params[FREYA_STD_MAX_PARAMS];
     unsigned any_mask; /* bit i: parameter i accepts any type */
-    /* Public replacement for a hidden primitive: the std/<module>
+    /* Public replacement for a hidden primitive: the std::<module>
        to import and the call to write, with the conventional
        alias. Both NULL for the closed list of language builtins
        that stay plain builtins (exit, args, env, block_on,
-       spawn, channel, thread_spawn). */
+       spawn, thread_spawn) and for the channel primitive behind
+       new Channel<T>(capacity) / Channel<T>::unbounded(). */
     const char *public_module;
     const char *public_call;
 } StdSignature;
@@ -286,6 +287,7 @@ static const StdSignature STD_SIGNATURES[] = {
     {"spawn", FREYA_STD_SPAWN, 1, {0, 0, 0}, 1, NULL, NULL},
     {"block_on", FREYA_STD_BLOCK_ON, 1, {0, 0, 0}, 1, NULL, NULL},
     {"channel", FREYA_STD_CHANNEL, 1, {FREYA_TYPE_INT, 0, 0}, 0, NULL, NULL},
+    {"channel_unbounded", FREYA_STD_CHANNEL_UNBOUNDED, 0, {0, 0, 0}, 0, NULL, NULL},
     {"thread_spawn", FREYA_STD_THREAD_SPAWN, 1, {0, 0, 0}, 1, NULL, NULL},
     {"async_recv", FREYA_STD_ASYNC_RECV, 1, {0, 0, 0}, 1, "async", "async::recv<T>"},
     {"async_read_file", FREYA_STD_ASYNC_READ_FILE, 1,
@@ -332,6 +334,21 @@ static const StdSignature STD_SIGNATURES[] = {
     {"tcp_write", FREYA_STD_TCP_WRITE, 2,
      {FREYA_TYPE_INT, FREYA_TYPE_STRING, 0}, 0, "tcp", "stream::write"},
     {"tcp_close", FREYA_STD_TCP_CLOSE, 1, {FREYA_TYPE_INT, 0, 0}, 0, "tcp", "stream::close"},
+    {"tls_listen", FREYA_STD_TLS_LISTEN, 3,
+     {FREYA_TYPE_INT, FREYA_TYPE_STRING, FREYA_TYPE_STRING}, 0, "tls",
+     "tls::TlsListener::bind"},
+    {"tls_accept", FREYA_STD_TLS_ACCEPT, 1, {FREYA_TYPE_INT, 0, 0}, 0, "tls",
+     "listener::accept"},
+    {"tls_read", FREYA_STD_TLS_READ, 2,
+     {FREYA_TYPE_INT, FREYA_TYPE_INT, 0}, 0, "tls", "stream::read"},
+    {"tls_write", FREYA_STD_TLS_WRITE, 2,
+     {FREYA_TYPE_INT, FREYA_TYPE_STRING, 0}, 0, "tls", "stream::write"},
+    {"tls_close", FREYA_STD_TLS_CLOSE, 1, {FREYA_TYPE_INT, 0, 0}, 0, "tls",
+     "stream::close"},
+    {"tcp_local_port", FREYA_STD_TCP_LOCAL_PORT, 1,
+     {FREYA_TYPE_INT, 0, 0}, 0, "tcp", "listener::local_port"},
+    {"tls_local_port", FREYA_STD_TLS_LOCAL_PORT, 1,
+     {FREYA_TYPE_INT, 0, 0}, 0, "tls", "listener::local_port"},
     {"http_get", FREYA_STD_HTTP_GET, 1, {FREYA_TYPE_STRING, 0, 0}, 0, "https", "https::get_any_scheme"},
     {"string_reverse", FREYA_STD_STRING_REVERSE, 1,
      {FREYA_TYPE_STRING, 0, 0}, 0, "strings", "strings::reverse"},
@@ -381,6 +398,46 @@ static const StdSignature STD_SIGNATURES[] = {
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
       FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL},
      0, "https", "https::request_full_async"},
+    /* Child-process Command: argv, stdin data and its piped
+       flag, env overrides, env removals, env_clear, cwd, then
+       timeout_ms and capture for the synchronous form. The
+       typed surface is std/process. */
+    {"process_command", FREYA_STD_PROCESS_COMMAND, 9,
+     {FREYA_TYPE_ARRAY, FREYA_TYPE_STRING, FREYA_TYPE_BOOL,
+      FREYA_TYPE_ARRAY, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL,
+      FREYA_TYPE_STRING, FREYA_TYPE_INT, FREYA_TYPE_BOOL},
+     0, "process", "process::command"},
+    {"process_spawn", FREYA_STD_PROCESS_SPAWN, 7,
+     {FREYA_TYPE_ARRAY, FREYA_TYPE_STRING, FREYA_TYPE_BOOL,
+      FREYA_TYPE_ARRAY, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL,
+      FREYA_TYPE_STRING},
+     0, "process", "process::command"},
+    {"process_wait", FREYA_STD_PROCESS_WAIT, 2,
+     {FREYA_TYPE_INT, FREYA_TYPE_INT, 0}, 0, "process",
+     "process::Child::wait"},
+    {"process_kill", FREYA_STD_PROCESS_KILL, 1,
+     {FREYA_TYPE_INT, 0, 0}, 0, "process", "process::Child::kill"},
+    {"process_id", FREYA_STD_PROCESS_ID, 1,
+     {FREYA_TYPE_INT, 0, 0}, 0, "process", "process::Child::id"},
+    {"fs_read_bytes", FREYA_STD_FS_READ_BYTES, 1,
+     {FREYA_TYPE_STRING, 0, 0}, 0, "fs", "fs::read_bytes"},
+    {"fs_write_bytes", FREYA_STD_FS_WRITE_BYTES, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_ARRAY, 0}, 0, "fs",
+     "fs::write_bytes"},
+    {"fs_remove_all", FREYA_STD_FS_REMOVE_ALL, 1,
+     {FREYA_TYPE_STRING, 0, 0}, 0, "fs", "fs::remove_all"},
+    {"fs_rename", FREYA_STD_FS_RENAME, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "fs",
+     "fs::rename"},
+    {"fs_is_dir", FREYA_STD_FS_IS_DIR, 1,
+     {FREYA_TYPE_STRING, 0, 0}, 0, "fs", "fs::is_dir"},
+    {"fs_mkdir_all", FREYA_STD_FS_MKDIR_ALL, 1,
+     {FREYA_TYPE_STRING, 0, 0}, 0, "fs", "fs::mkdir_all"},
+    {"fs_modified_ms", FREYA_STD_FS_MODIFIED_MS, 1,
+     {FREYA_TYPE_STRING, 0, 0}, 0, "fs", "fs::modified_ms"},
+    {"fs_set_modified_ms", FREYA_STD_FS_SET_MODIFIED_MS, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_INT, 0}, 0, "fs",
+     "fs::set_modified_ms"},
 };
 
 static FreyaType *std_enum_type(FreyaChecker *checker, const char *name,
@@ -438,6 +495,33 @@ static FreyaType *std_http_full_type(FreyaChecker *checker,
     return type;
 }
 
+/* Result<(int, int, string, string, bool), string>: one
+   finished child as typed values (status, signal, stdout,
+   stderr, timed_out). */
+static FreyaType *std_process_output_type(FreyaChecker *checker,
+                                          FreyaSpan span) {
+    FreyaType *type =
+        freya_checker_make_type(checker, FREYA_TYPE_ENUM, span);
+    FreyaType *tuple =
+        freya_checker_make_type(checker, FREYA_TYPE_TUPLE, span);
+    FreyaTypeKind fields[5] = {FREYA_TYPE_INT, FREYA_TYPE_INT,
+                               FREYA_TYPE_STRING, FREYA_TYPE_STRING,
+                               FREYA_TYPE_BOOL};
+    size_t i;
+    type->struct_name = "Result";
+    for (i = 0; i < 5; i++) {
+        FREYA_VEC_PUSH(checker->arena, &tuple->params, FreyaType *,
+                       freya_checker_make_type(checker, fields[i],
+                                               span));
+    }
+    FREYA_VEC_PUSH(checker->arena, &type->type_args, FreyaType *,
+                   tuple);
+    FREYA_VEC_PUSH(checker->arena, &type->type_args, FreyaType *,
+                   freya_checker_make_type(checker,
+                                           FREYA_TYPE_STRING, span));
+    return type;
+}
+
 FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                                         FreyaExpr *expr,
                                         FreyaType *expected) {
@@ -455,8 +539,10 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
     if (expr->type_args.count > 0 &&
         !(signature != NULL &&
           (signature->id == FREYA_STD_REFLECT_FROM_JSON ||
-           signature->id == FREYA_STD_CHANNEL))) {
+           signature->id == FREYA_STD_CHANNEL ||
+           signature->id == FREYA_STD_CHANNEL_UNBOUNDED))) {
         freya_checker_diag(checker, expr->span,
+                           FREYA_DIAG_TYPE_ARGUMENT_COUNT,
                            "builtin function '%s' is not generic", name);
     }
     if (signature == NULL) {
@@ -488,13 +574,15 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             if (near != NULL && near->public_module != NULL) {
                 char help[256];
                 snprintf(help, sizeof help,
-                         "import \"std/%s\" as %s and call %s(...)",
+                         "import std::%s from std as %s and call %s(...)",
                          near->public_module, near->public_module,
                          near->public_call);
                 freya_checker_diag_ex(
-                    checker, expr->span, "no such builtin function", help,
+                    checker, expr->span,
+                        FREYA_DIAG_NAME_UNKNOWN_FUNCTION,
+                        "no such builtin function", help,
                     "unknown builtin function 'builtin::%s'; did you "
-                    "mean '%s' from \"std/%s\"?",
+                    "mean '%s' from 'std::%s'?",
                     name, near->public_call, near->public_module);
                 reported = 1;
             }
@@ -504,12 +592,15 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             snprintf(help, sizeof help, "did you mean 'builtin::%s'?",
                      suggestion);
             freya_checker_diag_ex(
-                checker, expr->span, "no such builtin function", help,
+                checker, expr->span,
+                    FREYA_DIAG_NAME_UNKNOWN_FUNCTION,
+                    "no such builtin function", help,
                 "unknown builtin function 'builtin::%s'; did you "
                 "mean 'builtin::%s'?",
                 name, suggestion);
         } else if (!reported) {
             freya_checker_diag_ex(checker, expr->span,
+                FREYA_DIAG_NAME_UNKNOWN_FUNCTION,
                                   "no such builtin function", NULL,
                                   "unknown builtin function 'builtin::%s'",
                                   name);
@@ -524,22 +615,36 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                                        expr->span);
     }
     expr->std_id = signature->id;
+    if ((signature->id == FREYA_STD_CHANNEL ||
+         signature->id == FREYA_STD_CHANNEL_UNBOUNDED) &&
+        expr->text == NULL) {
+        freya_checker_diag_ex(
+            checker, expr->span, FREYA_DIAG_PARSE_REMOVED_SPELLING,
+            "removed channel construction",
+            "write 'new Channel<T>(capacity)' (capacity 0 is a "
+            "rendezvous channel) or 'Channel<T>::unbounded()'",
+            "the 'channel<T>(capacity)' construction was "
+            "removed; capacity is explicit in "
+            "'new Channel<T>(capacity)' and unbounded is "
+            "'Channel<T>::unbounded()'");
+    }
     if (signature->public_module != NULL &&
         !checker->in_stdlib_module) {
         char help[256];
         snprintf(help, sizeof help,
-                 "import \"std/%s\" as %s and call %s(...)",
+                 "import std::%s from std as %s and call %s(...)",
                  signature->public_module, signature->public_module,
                  signature->public_call);
         freya_checker_diag_ex(
-            checker, expr->span, "not a public function", help,
+            checker, expr->span,
+                FREYA_DIAG_NAME_UNKNOWN_FUNCTION, "not a public function", help,
             "'builtin::%s' is not part of the public surface; "
             "use '%s' "
-            "from \"std/%s\"",
+            "from 'std::%s'",
             name, signature->public_call, signature->public_module);
     }
     if (expr->args.count != signature->argc) {
-        freya_checker_diag(checker, expr->span,
+        freya_checker_diag(checker, expr->span, FREYA_DIAG_ARG_COUNT,
                            "builtin::%s expects %zu argument(s), found %zu",
                            name, signature->argc, expr->args.count);
     }
@@ -552,9 +657,17 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             (signature->any_mask & (1u << i)) == 0) {
             param = freya_checker_make_type(
                 checker, signature->params[i], expr->span);
-            if (signature->id == FREYA_STD_STRING_FROM_BYTES) {
+            if (signature->id == FREYA_STD_STRING_FROM_BYTES ||
+                (signature->id == FREYA_STD_FS_WRITE_BYTES &&
+                 i == 1)) {
                 param->elem = freya_checker_make_type(
                     checker, FREYA_TYPE_INT, expr->span);
+            }
+            if ((signature->id == FREYA_STD_PROCESS_COMMAND ||
+                 signature->id == FREYA_STD_PROCESS_SPAWN) &&
+                (i == 0 || i == 3 || i == 4)) {
+                param->elem = freya_checker_make_type(
+                    checker, FREYA_TYPE_STRING, expr->span);
             }
             if ((signature->id == FREYA_STD_HTTP_REQUEST ||
                  signature->id == FREYA_STD_ASYNC_HTTP_REQUEST ||
@@ -602,6 +715,11 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
     case FREYA_STD_TCP_LISTEN:
     case FREYA_STD_TCP_ACCEPT:
     case FREYA_STD_TCP_WRITE:
+    case FREYA_STD_TLS_LISTEN:
+    case FREYA_STD_TLS_ACCEPT:
+    case FREYA_STD_TLS_WRITE:
+    case FREYA_STD_TCP_LOCAL_PORT:
+    case FREYA_STD_TLS_LOCAL_PORT:
         return std_enum_type(checker, "Result", FREYA_TYPE_INT,
                              FREYA_TYPE_STRING, expr->span);
     case FREYA_STD_STRING_COUNT:
@@ -634,6 +752,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         return freya_checker_make_type(checker, FREYA_TYPE_STRING,
                                        expr->span);
     case FREYA_STD_TCP_READ:
+    case FREYA_STD_TLS_READ:
     case FREYA_STD_HTTP_GET:
     case FREYA_STD_HTTPS_GET:
     case FREYA_STD_HTTPS_GET_CA:
@@ -642,8 +761,47 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                              FREYA_TYPE_STRING, expr->span);
     case FREYA_STD_HTTP_REQUEST_FULL:
         return std_http_full_type(checker, expr->span);
+    case FREYA_STD_PROCESS_COMMAND:
+    case FREYA_STD_PROCESS_WAIT:
+        return std_process_output_type(checker, expr->span);
+    case FREYA_STD_PROCESS_SPAWN:
+    case FREYA_STD_PROCESS_KILL:
+        return std_enum_type(checker, "Result", FREYA_TYPE_INT,
+                             FREYA_TYPE_STRING, expr->span);
+    case FREYA_STD_PROCESS_ID:
+        return freya_checker_make_type(checker, FREYA_TYPE_INT,
+                                       expr->span);
+    case FREYA_STD_FS_READ_BYTES: {
+        FreyaType *type =
+            freya_checker_make_type(checker, FREYA_TYPE_ENUM,
+                                    expr->span);
+        FreyaType *array =
+            freya_checker_make_type(checker, FREYA_TYPE_ARRAY,
+                                    expr->span);
+        type->struct_name = "Result";
+        array->elem = freya_checker_make_type(
+            checker, FREYA_TYPE_INT, expr->span);
+        FREYA_VEC_PUSH(checker->arena, &type->type_args, FreyaType *,
+                       array);
+        FREYA_VEC_PUSH(checker->arena, &type->type_args, FreyaType *,
+                       freya_checker_make_type(
+                           checker, FREYA_TYPE_STRING, expr->span));
+        return type;
+    }
+    case FREYA_STD_FS_WRITE_BYTES:
+    case FREYA_STD_FS_REMOVE_ALL:
+    case FREYA_STD_FS_RENAME:
+    case FREYA_STD_FS_MKDIR_ALL:
+    case FREYA_STD_FS_MODIFIED_MS:
+    case FREYA_STD_FS_SET_MODIFIED_MS:
+        return std_enum_type(checker, "Result", FREYA_TYPE_INT,
+                             FREYA_TYPE_STRING, expr->span);
+    case FREYA_STD_FS_IS_DIR:
+        return freya_checker_make_type(checker, FREYA_TYPE_BOOL,
+                                       expr->span);
     case FREYA_STD_ENV_SET:
     case FREYA_STD_TCP_CLOSE:
+    case FREYA_STD_TLS_CLOSE:
         return freya_checker_make_type(checker, FREYA_TYPE_VOID,
                                        expr->span);
     case FREYA_STD_READ_LINE:
@@ -715,7 +873,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         type->struct_name = "Result";
         if (expr->type_args.count != 1) {
             freya_checker_diag(
-                checker, expr->span,
+                checker, expr->span, FREYA_DIAG_ARG_COUNT,
                 "reflect::from_json expects exactly one type "
                 "argument, as in reflect::from_json<Point>(value)");
             target = freya_checker_make_type(checker, FREYA_TYPE_ERROR,
@@ -761,7 +919,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             if (arg != NULL && arg->kind != FREYA_TYPE_ERROR) {
                 char name_buffer[160];
                 freya_checker_diag(
-                    checker, expr->span,
+                    checker, expr->span, FREYA_DIAG_CONCURRENCY_ASYNC,
                     "spawn expects a Future<T>, found %s",
                     freya_type_name(arg, name_buffer,
                                     sizeof name_buffer));
@@ -777,7 +935,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         FreyaType *arg = arg_types[0];
         if (checker->in_async) {
             freya_checker_diag(
-                checker, expr->span,
+                checker, expr->span, FREYA_DIAG_CONCURRENCY_ASYNC,
                 "block_on inside an async function would "
                 "deadlock the event loop; await the future instead");
         }
@@ -787,7 +945,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             if (arg != NULL && arg->kind != FREYA_TYPE_ERROR) {
                 char name_buffer[160];
                 freya_checker_diag(
-                    checker, expr->span,
+                    checker, expr->span, FREYA_DIAG_CONCURRENCY_ASYNC,
                     "block_on expects a Future<T> or Task<T>, "
                     "found %s",
                     freya_type_name(arg, name_buffer,
@@ -797,15 +955,17 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         }
         return arg->elem;
     }
-    case FREYA_STD_CHANNEL: {
+    case FREYA_STD_CHANNEL:
+    case FREYA_STD_CHANNEL_UNBOUNDED: {
         FreyaType *type = freya_checker_make_type(
             checker, FREYA_TYPE_CHANNEL, expr->span);
         if (expr->type_args.count != 1) {
             freya_checker_diag(
                 checker, expr->span,
-                "channel expects exactly one type argument, "
-                "as in channel<int>(16); capacity 0 is "
-                "unbounded");
+                FREYA_DIAG_TYPE_ARGUMENT_COUNT,
+                "channel construction expects exactly one "
+                "element type argument, as in "
+                "new Channel<int>(16)");
             type->elem =
                 freya_checker_error_type(checker, expr->span);
         } else {
@@ -819,7 +979,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                     freya_checker_nontransferable_kind(type->elem);
                 if (blocked != NULL) {
                     freya_checker_diag(
-                        checker, expr->span,
+                        checker, expr->span, FREYA_DIAG_CONCURRENCY_SEND,
                         "a channel cannot carry %s values between "
                         "threads; they name suspended execution "
                         "in one heap",
@@ -837,8 +997,8 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             if (arg != NULL && arg->kind != FREYA_TYPE_ERROR) {
                 char name_buffer[160];
                 freya_checker_diag(
-                    checker, expr->span,
-                    "thread_spawn expects fn() -> T, found %s; "
+                    checker, expr->span, FREYA_DIAG_CAPTURE_INVALID,
+                    "thread_spawn expects Function() -> T, found %s; "
                     "capture channels and values in the closure",
                     freya_type_name(arg, name_buffer,
                                     sizeof name_buffer));
@@ -850,11 +1010,54 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                 freya_checker_nontransferable_kind(arg->return_type);
             if (blocked != NULL) {
                 freya_checker_diag(
-                    checker, expr->span,
+                    checker, expr->span, FREYA_DIAG_CONCURRENCY_SEND,
                     "a thread cannot return a %s value; it names "
                     "suspended execution in the worker heap - "
                     "return data or send it over a channel",
                     blocked);
+            }
+        }
+        if (expr->args.count == 1) {
+            /* A literal closure capturing a mutable var holds
+               a shared cell, and a shared cell cannot cross
+               to the worker heap: deep-copying it would
+               silently detach the sharing. Indirect closures
+               are deep-copied as documented; the literal is
+               diagnosed where the capture is visible. */
+            FreyaExpr *closure =
+                *(FreyaExpr **)freya_vec_get(&expr->args, 0);
+            if (closure->kind == FREYA_EXPR_LAMBDA) {
+                size_t capture_index;
+                for (capture_index = 0;
+                     capture_index < closure->captures.count;
+                     capture_index++) {
+                    FreyaCapture *capture =
+                        (FreyaCapture *)freya_vec_get(
+                            &closure->captures, capture_index);
+                    if (capture->is_mutable) {
+                        char type_buffer[160];
+                        char help[384];
+                        snprintf(
+                            help, sizeof help,
+                            "capture a snapshot instead: 'var "
+                            "%s_snapshot: %s = %s' before the "
+                            "spawn, then '[capture "
+                            "%s_snapshot]', or send updates "
+                            "over a channel",
+                            capture->name,
+                            freya_type_name(capture->type,
+                                            type_buffer,
+                                            sizeof type_buffer),
+                            capture->name, capture->name);
+                        freya_checker_diag_ex(
+                            checker, closure->span, FREYA_DIAG_CAPTURE_INVALID,
+                            "mutable capture across threads", help,
+                            "thread_spawn capture of mutable "
+                            "'%s' shares one cell, which cannot "
+                            "cross to the worker heap",
+                            capture->name);
+                    }
+                }
             }
         }
         type = freya_checker_make_type(checker, FREYA_TYPE_JOIN_HANDLE,
@@ -870,7 +1073,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             if (arg != NULL && arg->kind != FREYA_TYPE_ERROR) {
                 char name_buffer[160];
                 freya_checker_diag(
-                    checker, expr->span,
+                    checker, expr->span, FREYA_DIAG_CONCURRENCY_ASYNC,
                     "async::recv expects a Channel<T>, found %s",
                     freya_type_name(arg, name_buffer,
                                     sizeof name_buffer));
@@ -901,7 +1104,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             if (arg != NULL && arg->kind != FREYA_TYPE_ERROR) {
                 char name_buffer[160];
                 freya_checker_diag(
-                    checker, expr->span,
+                    checker, expr->span, FREYA_DIAG_CONCURRENCY_ASYNC,
                     "async::send expects a Channel<T>, found %s",
                     freya_type_name(arg, name_buffer,
                                     sizeof name_buffer));
@@ -913,7 +1116,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             char held[160];
             char found[160];
             freya_checker_diag(
-                checker, expr->span,
+                checker, expr->span, FREYA_DIAG_CONCURRENCY_ASYNC,
                 "async::send value type mismatch: channel "
                 "holds %s, found %s",
                 freya_type_name(arg->elem, held, sizeof held),
@@ -957,7 +1160,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         if (signature->id != FREYA_STD_FFI_NULL &&
             !checker->in_unsafe) {
             freya_checker_diag(
-                checker, expr->span,
+                checker, expr->span, FREYA_DIAG_FFI_UNSAFE_REQUIRED,
                 "%s is an FFI pointer operation and must be "
                 "inside an unsafe expression",
                 signature->public_call);
@@ -968,7 +1171,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
     case FREYA_STD_FFI_READ_BYTE:
         if (!checker->in_unsafe) {
             freya_checker_diag(
-                checker, expr->span,
+                checker, expr->span, FREYA_DIAG_FFI_UNSAFE_REQUIRED,
                 "%s dereferences a raw pointer and must be "
                 "inside an unsafe expression",
                 signature->public_call);
@@ -978,7 +1181,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
     case FREYA_STD_FFI_READ_FLOAT:
         if (!checker->in_unsafe) {
             freya_checker_diag(
-                checker, expr->span,
+                checker, expr->span, FREYA_DIAG_FFI_UNSAFE_REQUIRED,
                 "%s dereferences a raw pointer and must be "
                 "inside an unsafe expression",
                 signature->public_call);
@@ -992,7 +1195,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         FreyaType *type;
         if (!checker->in_unsafe) {
             freya_checker_diag(
-                checker, expr->span,
+                checker, expr->span, FREYA_DIAG_FFI_UNSAFE_REQUIRED,
                 "ffi::callback creates a persistent C callback "
                 "and must be inside an unsafe expression");
         }
@@ -1003,7 +1206,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
              !freya_checker_extern_type_ok(arg_types[0], 0))) {
             char name_buffer[160];
             freya_checker_diag(
-                checker, expr->span,
+                checker, expr->span, FREYA_DIAG_FFI_SIGNATURE,
                 "ffi::callback expects a closure whose "
                 "parameters and result have C ABI mappings, "
                 "found %s",
@@ -1024,7 +1227,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
     case FREYA_STD_FFI_WRITE_BYTE:
         if (!checker->in_unsafe) {
             freya_checker_diag(
-                checker, expr->span,
+                checker, expr->span, FREYA_DIAG_FFI_UNSAFE_REQUIRED,
                 "%s is an FFI pointer operation and must be "
                 "inside an unsafe expression",
                 signature->public_call);
@@ -1048,7 +1251,7 @@ int freya_checker_is_plain_builtin(const char *name) {
     }
     static const char *const PLAIN_BUILTINS[] = {
         "exit", "args", "env", "block_on",
-        "spawn", "channel", "thread_spawn",
+        "spawn", "thread_spawn",
     };
     size_t i;
     for (i = 0; i < sizeof PLAIN_BUILTINS / sizeof PLAIN_BUILTINS[0];
@@ -1071,7 +1274,8 @@ void freya_checker_diag_removed_std(FreyaChecker *checker,
     if (freya_checker_is_plain_builtin(name)) {
         snprintf(help, sizeof help, "write '%s(...)'", name);
         freya_checker_diag_ex(
-            checker, span, "module access uses '::'", help,
+            checker, span,
+                FREYA_DIAG_PARSE_MODULE_ACCESS, "module access uses '::'", help,
             "'std.%s' is not valid: '%s' is a plain builtin, "
             "called with no qualifier",
             name, name);
@@ -1082,12 +1286,14 @@ void freya_checker_diag_removed_std(FreyaChecker *checker,
         if (strcmp(STD_SIGNATURES[i].name, name) == 0 &&
             STD_SIGNATURES[i].public_module != NULL) {
             snprintf(help, sizeof help,
-                     "import \"std/%s\" as %s and call %s(...)",
+                     "import std::%s from std as %s and call %s(...)",
                      STD_SIGNATURES[i].public_module,
                      STD_SIGNATURES[i].public_module,
                      STD_SIGNATURES[i].public_call);
             freya_checker_diag_ex(
-                checker, span, "module access uses '::'", help,
+                checker, span,
+                    FREYA_DIAG_PARSE_MODULE_ACCESS,
+                    "module access uses '::'", help,
                 "'std.%s' is not valid: module access uses '::' "
                 "through an imported alias",
                 name);
@@ -1095,7 +1301,8 @@ void freya_checker_diag_removed_std(FreyaChecker *checker,
         }
     }
     freya_checker_diag_ex(
-        checker, span, "module access uses '::'",
+        checker, span,
+            FREYA_DIAG_PARSE_MODULE_ACCESS, "module access uses '::'",
         "import a std module and call 'alias::name(...)'",
         "'std.%s' is not valid: module access uses '::' through "
         "an imported alias",

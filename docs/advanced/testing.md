@@ -5,7 +5,7 @@ Freya has native tests: `test` blocks in `.frey` files, run with
 for a test file.
 
 ```freya test
-function double(n: int) -> int:
+private function double(n: int) -> int:
 	return n * 2
 end
 
@@ -77,7 +77,7 @@ as a file error, and the remaining files still run.
 
 `test`, `setup`, `teardown`, and `skip` are recognized only in
 these positions; they remain ordinary identifiers everywhere else,
-so `function test(n: int) -> int:` and `let skip: int = 1` keep
+so `function test(n: int) -> int:` and `var skip: int = 1` keep
 working.
 
 A test body is a void block: bare `return` ends the test early,
@@ -129,7 +129,7 @@ test, so setup can seed the random generator or prepare files the
 test observes:
 
 ```freya test
-import "std/random" as random
+import std::random from std as random
 
 setup:
 	random::seed(42)

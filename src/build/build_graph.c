@@ -154,7 +154,10 @@ static int validate_fail(char **error_out, const char *format,
         char buffer[512];
         va_list args;
         va_start(args, format);
-        vsnprintf(buffer, sizeof buffer, format, args);
+        size_t prefix = (size_t)snprintf(buffer, sizeof buffer,
+                                         "error[E1106]: ");
+        vsnprintf(buffer + prefix, sizeof buffer - prefix, format,
+                  args);
         va_end(args);
         *error_out = copy_string(buffer);
     }

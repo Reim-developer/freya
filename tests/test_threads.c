@@ -20,9 +20,9 @@ static void expect_error(const char *source, const char *needle) {
 
 static void test_spawn_join_value(void) {
     expect_output(
-        "function main() -> void:\n"
-        "\tlet handle: JoinHandle<int> = thread_spawn("
-        "fn() -> int:\n"
+        "private function main() -> void:\n"
+        "\tvar handle: JoinHandle<int> = thread_spawn("
+        "anonymous function () -> int:\n"
         "\t\treturn 40 + 2\n"
         "\tend)\n"
         "\tmatch handle.join():\n"
@@ -39,10 +39,10 @@ static void test_spawn_join_value(void) {
 
 static void test_thread_error_is_value(void) {
     expect_output(
-        "function main() -> void:\n"
-        "\tlet handle: JoinHandle<int> = thread_spawn("
-        "fn() -> int:\n"
-        "\t\tlet xs: int[] = [1]\n"
+        "private function main() -> void:\n"
+        "\tvar handle: JoinHandle<int> = thread_spawn("
+        "anonymous function () -> int:\n"
+        "\t\tvar xs: int[] = [1]\n"
         "\t\treturn xs[7]\n"
         "\tend)\n"
         "\tmatch handle.join():\n"
@@ -67,11 +67,11 @@ static void test_thread_error_is_value(void) {
 
 static void test_channel_across_threads(void) {
     expect_output(
-        "function main() -> void:\n"
-        "\tlet ch: Channel<int> = channel<int>(0)\n"
-        "\tlet handle: JoinHandle<int> = thread_spawn("
-        "fn() -> int:\n"
-        "\t\tvar total: int = 0\n"
+        "private function main() -> void:\n"
+        "\tvar ch: Channel<int> = Channel<int>::unbounded()\n"
+        "\tvar handle: JoinHandle<int> = thread_spawn("
+        "anonymous function [capture ch] () -> int:\n"
+        "\t\tmutable var total: int = 0\n"
         "\t\tfor i: int in 0..5:\n"
         "\t\t\tmatch ch.recv():\n"
         "\t\t\t\tSome(v):\n"
@@ -103,12 +103,12 @@ static void test_bounded_channel_backpressure(void) {
     /* Capacity 2 with a slow consumer: every send eventually
        lands, in order, and close drains to None. */
     expect_output(
-        "function main() -> void:\n"
-        "\tlet ch: Channel<int> = channel<int>(2)\n"
-        "\tlet handle: JoinHandle<int> = thread_spawn("
-        "fn() -> int:\n"
-        "\t\tvar total: int = 0\n"
-        "\t\tvar open: bool = true\n"
+        "private function main() -> void:\n"
+        "\tvar ch: Channel<int> = new Channel<int>(2)\n"
+        "\tvar handle: JoinHandle<int> = thread_spawn("
+        "anonymous function [capture ch] () -> int:\n"
+        "\t\tmutable var total: int = 0\n"
+        "\t\tmutable var open: bool = true\n"
         "\t\twhile open:\n"
         "\t\t\tmatch ch.recv():\n"
         "\t\t\t\tSome(v):\n"
@@ -141,19 +141,19 @@ static void test_bounded_channel_backpressure(void) {
 
 static void test_many_producers(void) {
     expect_output(
-        "function main() -> void:\n"
-        "\tlet ch: Channel<int> = channel<int>(16)\n"
-        "\tvar handles: JoinHandle<void>[] = []\n"
+        "private function main() -> void:\n"
+        "\tvar ch: Channel<int> = new Channel<int>(16)\n"
+        "\tmutable var handles: JoinHandle<void>[] = []\n"
         "\tfor p: int in 0..8:\n"
-        "\t\tlet base: int = p * 1000\n"
-        "\t\thandles.push(thread_spawn(fn() -> void:\n"
+        "\t\tvar base: int = p * 1000\n"
+        "\t\thandles.push(thread_spawn(anonymous function [capture ch, base] () -> void:\n"
         "\t\t\tfor i: int in 0..250:\n"
         "\t\t\t\tch.send(base + i)\n"
         "\t\t\tend\n"
         "\t\tend))\n"
         "\tend\n"
-        "\tvar total: int = 0\n"
-        "\tvar count: int = 0\n"
+        "\tmutable var total: int = 0\n"
+        "\tmutable var count: int = 0\n"
         "\tfor i: int in 0..2000:\n"
         "\t\tmatch ch.recv():\n"
         "\t\t\tSome(v):\n"
@@ -178,14 +178,14 @@ static void test_deep_copy_isolation(void) {
     /* Values cross threads as deep copies: mutating the
        received array cannot touch the sender's. */
     expect_output(
-        "function main() -> void:\n"
-        "\tlet ch: Channel<int[]> = channel<int[]>(0)\n"
-        "\tlet mine: int[] = [1, 2, 3]\n"
-        "\tlet handle: JoinHandle<int> = thread_spawn("
-        "fn() -> int:\n"
+        "private function main() -> void:\n"
+        "\tvar ch: Channel<int[]> = Channel<int[]>::unbounded()\n"
+        "\tvar mine: int[] = [1, 2, 3]\n"
+        "\tvar handle: JoinHandle<int> = thread_spawn("
+        "anonymous function [capture ch] () -> int:\n"
         "\t\tmatch ch.recv():\n"
         "\t\t\tSome(received):\n"
-        "\t\t\t\tvar xs: int[] = received\n"
+        "\t\t\t\tmutable var xs: int[] = received\n"
         "\t\t\t\txs[0] = 99\n"
         "\t\t\t\treturn xs[0]\n"
         "\t\t\tend\n"
@@ -210,12 +210,12 @@ static void test_deep_copy_isolation(void) {
 
 static void test_future_cannot_cross(void) {
     expect_error(
-        "async function f() -> Future<int>:\n"
+        "private async function f() -> Future<int>:\n"
         "\treturn 1\n"
         "end\n"
-        "function main() -> void:\n"
-        "\tlet ch: Channel<Future<int>> = "
-        "channel<Future<int>>(0)\n"
+        "private function main() -> void:\n"
+        "\tvar ch: Channel<Future<int>> = "
+        "Channel<Future<int>>::unbounded()\n"
         "\tprint(ch.send(f()))\n"
         "end\n",
         "cannot");
@@ -223,8 +223,8 @@ static void test_future_cannot_cross(void) {
 
 static void test_try_recv_and_close(void) {
     expect_output(
-        "function main() -> void:\n"
-        "\tlet ch: Channel<int> = channel<int>(0)\n"
+        "private function main() -> void:\n"
+        "\tvar ch: Channel<int> = Channel<int>::unbounded()\n"
         "\tprint(ch.try_recv().is_some())\n"
         "\tch.send(7)\n"
         "\tprint(ch.try_recv().is_some())\n"
@@ -239,13 +239,13 @@ static void test_join_handle_crosses_by_reference(void) {
        receiving thread; the native state is shared, the
        result still deep-copies back. */
     expect_output(
-        "function main() -> void:\n"
-        "\tlet worker: JoinHandle<int> = thread_spawn(fn() -> int:\n"
+        "private function main() -> void:\n"
+        "\tvar worker: JoinHandle<int> = thread_spawn(anonymous function () -> int:\n"
         "\t\treturn 42\n"
         "\tend)\n"
-        "\tlet channel: Channel<JoinHandle<int>> = channel<JoinHandle<int>>(1)\n"
+        "\tvar channel: Channel<JoinHandle<int>> = new Channel<JoinHandle<int>>(1)\n"
         "\tprint(channel.send(worker))\n"
-        "\tlet joiner: JoinHandle<int> = thread_spawn(fn() -> int:\n"
+        "\tvar joiner: JoinHandle<int> = thread_spawn(anonymous function [capture channel] () -> int:\n"
         "\t\tmatch channel.recv():\n"
         "\t\t\tSome(handle):\n"
         "\t\t\t\tmatch handle.join():\n"
@@ -276,10 +276,10 @@ static void test_join_handle_crosses_by_reference(void) {
 
 static void test_flat_scalar_array_crossing(void) {
     expect_output(
-        "function main() -> void:\n"
-        "\tlet channel: Channel<float[]> = channel<float[]>(1)\n"
-        "\tvar xs: float[] = []\n"
-        "\tvar i: int = 0\n"
+        "private function main() -> void:\n"
+        "\tvar channel: Channel<float[]> = new Channel<float[]>(1)\n"
+        "\tmutable var xs: float[] = []\n"
+        "\tmutable var i: int = 0\n"
         "\twhile i < 1000:\n"
         "\t\txs.push(1.5)\n"
         "\t\ti += 1\n"
@@ -300,23 +300,370 @@ static void test_flat_scalar_array_crossing(void) {
 
 static void test_nontransferable_rejected_statically(void) {
     expect_error(
-        "async function f() -> Future<int>:\n"
+        "private async function f() -> Future<int>:\n"
         "\treturn 1\n"
         "end\n"
-        "function main() -> void:\n"
-        "\tlet ch: Channel<Future<int>> = channel<Future<int>>(0)\n"
+        "private function main() -> void:\n"
+        "\tvar ch: Channel<Future<int>> = Channel<Future<int>>::unbounded()\n"
         "\tprint(ch.send(f()))\n"
         "end\n",
         "cannot carry Future values");
     expect_error(
-        "import \"std/async\" as async\n"
-        "function main() -> void:\n"
-        "\tlet handle: JoinHandle<Future<int>> = thread_spawn(fn() -> Future<int>:\n"
+        "import std::async from std as async\n"
+        "private function main() -> void:\n"
+        "\tvar handle: JoinHandle<Future<int>> = thread_spawn(anonymous function () -> Future<int>:\n"
         "\t\treturn async::sleep(1)\n"
         "\tend)\n"
         "\tprint(handle.is_done())\n"
         "end\n",
         "cannot return a Future");
+}
+
+
+static void test_rendezvous_channel_blocks_sender(void) {
+    /* Capacity 0 is rendezvous: the send does not complete
+       until a receiver takes the value. The done channel is
+       empty after a sleep, then the handoff completes both. */
+    expect_output(
+        "import std::time from std as time\n"
+        "private function main() -> void:\n"
+        "\tvar ch: Channel<int> = new Channel<int>(0)\n"
+        "\tvar done: Channel<int> = Channel<int>::unbounded()\n"
+        "\tvar handle: JoinHandle<int> = thread_spawn(anonymous function [capture ch, done] () -> int:\n"
+        "\t\tvar ok: bool = ch.send(9)\n"
+        "\t\tdone.send(1)\n"
+        "\t\tif ok:\n"
+        "\t\t\treturn 1\n"
+        "\t\tend\n"
+        "\t\treturn 0\n"
+        "\tend)\n"
+        "\ttime::sleep_ms(100)\n"
+        "\tprint(done.try_recv().is_some())\n"
+        "\tprint(ch.recv().unwrap_or(0))\n"
+        "\tprint(done.recv().unwrap_or(0))\n"
+        "\tmatch handle.join():\n"
+        "\t\tOk(v):\n"
+        "\t\t\tprint(v)\n"
+        "\t\tend\n"
+        "\t\tErr(e):\n"
+        "\t\t\tprint(e)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n",
+        "false\n9\n1\n1\n");
+}
+
+static void test_rendezvous_close_fails_pending_sender(void) {
+    expect_output(
+        "import std::time from std as time\n"
+        "private function main() -> void:\n"
+        "\tvar ch: Channel<int> = new Channel<int>(0)\n"
+        "\tvar handle: JoinHandle<int> = thread_spawn(anonymous function [capture ch] () -> int:\n"
+        "\t\tif ch.send(5):\n"
+        "\t\t\treturn 1\n"
+        "\t\tend\n"
+        "\t\treturn 0\n"
+        "\tend)\n"
+        "\ttime::sleep_ms(100)\n"
+        "\tch.close()\n"
+        "\tmatch handle.join():\n"
+        "\t\tOk(v):\n"
+        "\t\t\tprint(v)\n"
+        "\t\tend\n"
+        "\t\tErr(e):\n"
+        "\t\t\tprint(e)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\tprint(ch.recv().is_some())\n"
+        "end\n",
+        "0\nfalse\n");
+}
+
+static void test_unbounded_and_explicit_capacity(void) {
+    expect_output(
+        "private function main() -> void:\n"
+        "\tvar un: Channel<int> = Channel::unbounded()\n"
+        "\tfor i: int in 0..100:\n"
+        "\t\tun.send(i)\n"
+        "\tend\n"
+        "\tmutable var total: int = 0\n"
+        "\tfor i: int in 0..100:\n"
+        "\t\ttotal += un.recv().unwrap_or(0)\n"
+        "\tend\n"
+        "\tprint(total)\n"
+        "\tusing jobs: Channel<int> = new Channel<int>(1):\n"
+        "\t\tjobs.send(3)\n"
+        "\t\tprint(jobs.recv().unwrap_or(0))\n"
+        "\tend\n"
+        "end\n",
+        "4950\n3\n");
+    expect_error(
+        "private function main() -> void:\n"
+        "\tvar ch: Channel<int> = channel<int>(0)\n"
+        "\tprint(1)\n"
+        "end\n",
+        "removed channel construction");
+    expect_error(
+        "private function main() -> void:\n"
+        "\tvar ch: Channel<int> = new Channel<int>()\n"
+        "\tprint(1)\n"
+        "end\n",
+        "channel capacity is explicit");
+    expect_error(
+        "private function main() -> void:\n"
+        "\tvar ch: Channel<int> = new Channel<int>(-1)\n"
+        "\tprint(1)\n"
+        "end\n",
+        "channel capacity is negative");
+}
+
+static void test_select_recv_send_default_timeout(void) {
+	expect_output(
+		"private function main() -> void:\n"
+		"\tvar a: Channel<int> = new Channel<int>(1)\n"
+		"\tvar b: Channel<int> = new Channel<int>(1)\n"
+		"\ta.send(10)\n"
+		"\tselect:\n"
+		"\t\tcase value = a.recv():\n"
+		"\t\t\tprint(value.unwrap_or(-1))\n"
+		"\t\tend\n"
+		"\t\tcase value = b.recv():\n"
+		"\t\t\tprint(value.unwrap_or(-2))\n"
+		"\t\tend\n"
+		"\t\tdefault:\n"
+		"\t\t\tprint(\"default\")\n"
+		"\t\tend\n"
+		"\tend\n"
+		"\tselect:\n"
+		"\t\tcase value = b.recv():\n"
+		"\t\t\tprint(value.unwrap_or(-2))\n"
+		"\t\tend\n"
+		"\t\tdefault:\n"
+		"\t\t\tprint(\"default\")\n"
+		"\t\tend\n"
+		"\tend\n"
+		"\tselect:\n"
+		"\t\tcase ok = b.send(7):\n"
+		"\t\t\tprint(ok)\n"
+		"\t\tend\n"
+		"\t\tdefault:\n"
+		"\t\t\tprint(\"full\")\n"
+		"\t\tend\n"
+		"\tend\n"
+		"\tprint(b.recv().unwrap_or(-1))\n"
+		"\tselect:\n"
+		"\t\tcase value = b.recv():\n"
+		"\t\t\tprint(value.unwrap_or(-2))\n"
+		"\t\tend\n"
+		"\t\tcase after(20):\n"
+		"\t\t\tprint(\"timeout\")\n"
+		"\t\tend\n"
+		"\tend\n"
+		"\tselect:\n"
+		"\t\tcase after(0):\n"
+		"\t\t\tprint(\"after-zero\")\n"
+		"\t\tend\n"
+		"\t\tdefault:\n"
+		"\t\t\tprint(\"default\")\n"
+		"\t\tend\n"
+		"\tend\n"
+		"\tmutable var total: int = 0\n"
+		"\tfor i: int in 0..4:\n"
+		"\t\ta.send(i)\n"
+		"\t\tselect:\n"
+		"\t\t\tcase value = a.recv():\n"
+		"\t\t\t\tif value.unwrap_or(-1) == 2:\n"
+		"\t\t\t\t\tcontinue\n"
+		"\t\t\t\tend\n"
+		"\t\t\t\ttotal += value.unwrap_or(0)\n"
+		"\t\t\tend\n"
+		"\t\t\tdefault:\n"
+		"\t\t\t\ttotal += 100\n"
+		"\t\t\tend\n"
+		"\t\tend\n"
+		"\t\ttotal += 1\n"
+		"\tend\n"
+		"\tprint(total)\n"
+		"end\n",
+		"10\ndefault\ntrue\n7\ntimeout\nafter-zero\n7\n");
+}
+
+static void test_select_closed_drained_excluded(void) {
+	/* A closed channel with a queued value still delivers
+	   Some; once drained the receive case leaves the wait
+	   set, so default and after fire instead of a None spin.
+	   A send case on the closed channel binds false. */
+	expect_output(
+		"private function main() -> void:\n"
+		"\tvar ch: Channel<int> = new Channel<int>(2)\n"
+		"\tch.send(5)\n"
+		"\tch.close()\n"
+		"\tselect:\n"
+		"\t\tcase value = ch.recv():\n"
+		"\t\t\tprint(value.unwrap_or(-1))\n"
+		"\t\tend\n"
+		"\t\tdefault:\n"
+		"\t\t\tprint(\"default\")\n"
+		"\t\tend\n"
+		"\tend\n"
+		"\tselect:\n"
+		"\t\tcase value = ch.recv():\n"
+		"\t\t\tprint(value.unwrap_or(-1))\n"
+		"\t\tend\n"
+		"\t\tdefault:\n"
+		"\t\t\tprint(\"drained-default\")\n"
+		"\t\tend\n"
+		"\tend\n"
+		"\tselect:\n"
+		"\t\tcase value = ch.recv():\n"
+		"\t\t\tprint(value.unwrap_or(-1))\n"
+		"\t\tend\n"
+		"\t\tcase after(20):\n"
+		"\t\t\tprint(\"drained-timeout\")\n"
+		"\t\tend\n"
+		"\tend\n"
+		"\tselect:\n"
+		"\t\tcase ok = ch.send(1):\n"
+		"\t\t\tprint(ok)\n"
+		"\t\tend\n"
+		"\t\tdefault:\n"
+		"\t\t\tprint(\"default\")\n"
+		"\t\tend\n"
+		"\tend\n"
+		"end\n",
+		"5\ndrained-default\ndrained-timeout\nfalse\n");
+	expect_error(
+		"private function main() -> void:\n"
+		"\tvar ch: Channel<int> = Channel<int>::unbounded()\n"
+		"\tch.close()\n"
+		"\tselect:\n"
+		"\t\tcase value = ch.recv():\n"
+		"\t\t\tprint(value.unwrap_or(-1))\n"
+		"\t\tend\n"
+		"\tend\n"
+		"end\n",
+		"select has no live cases");
+}
+
+static void test_select_rendezvous_pair(void) {
+	/* Two selects rendezvous across threads; one select
+	   holding both a send and a receive case on the same
+	   rendezvous channel does not hand off to itself. */
+	expect_output(
+		"import std::time from std as time\n"
+		"private function main() -> void:\n"
+		"\tvar ch: Channel<int> = new Channel<int>(0)\n"
+		"\tvar handle: JoinHandle<int> = thread_spawn(anonymous function [capture ch] () -> int:\n"
+		"\t\tmutable var got: int = -1\n"
+		"\t\tselect:\n"
+		"\t\t\tcase value = ch.recv():\n"
+		"\t\t\t\tgot = value.unwrap_or(-1)\n"
+		"\t\t\tend\n"
+		"\t\t\tcase after(2000):\n"
+		"\t\t\t\tgot = -2\n"
+		"\t\t\tend\n"
+		"\t\tend\n"
+		"\t\treturn got\n"
+		"\tend)\n"
+		"\ttime::sleep_ms(50)\n"
+		"\tselect:\n"
+		"\t\tcase ok = ch.send(44):\n"
+		"\t\t\tprint(ok)\n"
+		"\t\tend\n"
+		"\t\tcase after(2000):\n"
+		"\t\t\tprint(\"timeout\")\n"
+		"\t\tend\n"
+		"\tend\n"
+		"\tmatch handle.join():\n"
+		"\t\tOk(v):\n"
+		"\t\t\tprint(v)\n"
+		"\t\tend\n"
+		"\t\tErr(e):\n"
+		"\t\t\tprint(e)\n"
+		"\t\tend\n"
+		"\tend\n"
+		"\tselect:\n"
+		"\t\tcase _ = ch.recv():\n"
+		"\t\t\tprint(\"self\")\n"
+		"\t\tend\n"
+		"\t\tcase ok = ch.send(1):\n"
+		"\t\t\tprint(ok)\n"
+		"\t\tend\n"
+		"\t\tdefault:\n"
+		"\t\t\tprint(\"self-default\")\n"
+		"\t\tend\n"
+		"\tend\n"
+		"end\n",
+		"true\n44\nself-default\n");
+}
+
+static void test_select_diagnostics(void) {
+	expect_error(
+		"private function main() -> void:\n"
+		"\tselect:\n"
+		"\t\tdefault:\n"
+		"\t\t\tprint(1)\n"
+		"\t\tend\n"
+		"\t\tdefault:\n"
+		"\t\t\tprint(2)\n"
+		"\t\tend\n"
+		"\tend\n"
+		"end\n",
+		"at most one default");
+	expect_error(
+		"private function main() -> void:\n"
+		"\tselect:\n"
+		"\tend\n"
+		"end\n",
+		"needs at least one case");
+	expect_error(
+		"private function main() -> void:\n"
+		"\tvar x: int = 1\n"
+		"\tselect:\n"
+		"\t\tcase value = x.recv():\n"
+		"\t\t\tprint(1)\n"
+		"\t\tend\n"
+		"\tend\n"
+		"end\n",
+		"needs a Channel<T>");
+	expect_error(
+		"private function main() -> void:\n"
+		"\tvar ch: Channel<int> = Channel<int>::unbounded()\n"
+		"\tselect:\n"
+		"\t\tcase ok = ch.send(\"s\"):\n"
+		"\t\t\tprint(ok)\n"
+		"\t\tend\n"
+		"\tend\n"
+		"end\n",
+		"select send type mismatch");
+	expect_error(
+		"private function main() -> void:\n"
+		"\tselect:\n"
+		"\t\tcase after(\"x\"):\n"
+		"\t\t\tprint(1)\n"
+		"\t\tend\n"
+		"\tend\n"
+		"end\n",
+		"after duration must be int");
+	expect_error(
+		"private function main() -> void:\n"
+		"\tselect:\n"
+		"\t\tcase after(-1):\n"
+		"\t\t\tprint(1)\n"
+		"\t\tend\n"
+		"\tend\n"
+		"end\n",
+		"select after duration is negative");
+	expect_error(
+		"private function main() -> void:\n"
+		"\tvar ch: Channel<int> = Channel<int>::unbounded()\n"
+		"\tselect:\n"
+		"\t\tcase value = ch.peek():\n"
+		"\t\t\tprint(1)\n"
+		"\t\tend\n"
+		"\tend\n"
+		"end\n",
+		"a select case waits on");
 }
 
 int main(void) {
@@ -332,5 +679,12 @@ int main(void) {
     RUN_TEST(test_join_handle_crosses_by_reference);
     RUN_TEST(test_flat_scalar_array_crossing);
     RUN_TEST(test_nontransferable_rejected_statically);
+    RUN_TEST(test_rendezvous_channel_blocks_sender);
+    RUN_TEST(test_rendezvous_close_fails_pending_sender);
+    RUN_TEST(test_unbounded_and_explicit_capacity);
+    RUN_TEST(test_select_recv_send_default_timeout);
+    RUN_TEST(test_select_closed_drained_excluded);
+    RUN_TEST(test_select_rendezvous_pair);
+    RUN_TEST(test_select_diagnostics);
     return UNITY_END();
 }

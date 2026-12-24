@@ -9,21 +9,21 @@ to its `T`. Outside one, `block_on` drives a future to
 completion and returns its value.
 
 ```freya run
-import "std/async" as async
+import std::async from std as async
 
-async function fetch(x: int) -> Future<int>:
+private async function fetch(x: int) -> Future<int>:
     await async::sleep(1)
     return x * 2
 end
 
-async function both() -> Future<int>:
-    let a: int = await fetch(21)
-    let task: Task<int> = spawn(fetch(100))
-    let b: int = await task
+private async function both() -> Future<int>:
+    var a: int = await fetch(21)
+    var task: Task<int> = spawn(fetch(100))
+    var b: int = await task
     return a + b
 end
 
-function main() -> void:
+private function main() -> void:
     print(block_on(both()))
 end
 // output:
@@ -66,8 +66,19 @@ and HTTP work runs on a bounded worker pool, so the loop
 never blocks on it and no thread is spawned per request. A
 request cancelled while queued never starts; cancelling a
 running one completes its future and discards the result.
-Waiting costs no polling in either backend. Async lambdas use the same form:
-`async fn(x: int) -> Future<int>: ... end`.
+Waiting costs no polling in either backend. An async
+anonymous function uses the same capture rules as any other:
+`async anonymous function [capture total] (x: int) -> Future<int> => x + total`,
+or the block form ending with `end`. The expression body may
+`await`; its value is the future's result.
+
+A `select` statement inside an async function suspends the
+task until a case is ready, its `after` timeout expires, or
+its `default` arm runs, without blocking the event loop;
+other tasks keep running. Cancelling the task removes a
+select send that has not landed. In synchronous code the
+same statement blocks the current thread. See
+[Threads and channels](threads-and-channels.md#select).
 
 Methods can be async in impl blocks, class bodies (including
 `static async function`), and trait declarations:
@@ -96,20 +107,20 @@ registered by the task run when cancellation is delivered.
 `future.is_done()` report completion without suspending.
 
 ```freya run
-import "std/async" as async
+import std::async from std as async
 
-async function slow() -> Future<int>:
+private async function slow() -> Future<int>:
     await async::sleep(10000)
     return 1
 end
 
-async function run() -> Future<void>:
-    let task: Task<int> = spawn(slow())
+private async function run() -> Future<void>:
+    var task: Task<int> = spawn(slow())
     print(task.cancel())
     print(task.cancel())
 end
 
-function main() -> void:
+private function main() -> void:
     block_on(run())
 end
 // output:

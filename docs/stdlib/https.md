@@ -10,7 +10,7 @@ only when the caller asks with a budget, and a proxy is used
 only when the caller names one or opts into the environment.
 
 ```text
-import "std/https" as https
+import std::https from std as https
 ```
 
 ## Functions
@@ -124,8 +124,11 @@ proxy, so the credential cannot leak to an intermediary.
   Transport failures, policy rejections, and malformed
   responses are `Err`.
 - Chunked transfer encoding is decoded and `Content-Length` is
-  honored. Interim 1xx responses are skipped. `HEAD`, 204, and
-  304 responses have an empty body. The response is capped at
+  honored. Interim 1xx responses are skipped, at most 16
+  before the final response; a peer sending more is `Err`
+  ("too many interim responses"), so an endless
+  `100 Continue` flood cannot hold a request open. `HEAD`,
+  204, and 304 responses have an empty body. The response is capped at
   64 MiB. Timeouts are explicit arguments:
   `connect_timeout_ms` bounds establishing each connection,
   `read_timeout_ms` bounds inactivity while sending and
@@ -171,10 +174,10 @@ the full `HttpResponse` and update the session cookie jar
 from every response, so a login flow is:
 
 ```text
-var session: https::Session = https::session()
-let login: https::HttpResponse =
+mutable var session: https::Session = https::session()
+var login: https::HttpResponse =
     session.post_json(url, credentials).unwrap()
-let page: https::HttpResponse =
+var page: https::HttpResponse =
     session.get(account_url).unwrap()
 ```
 
@@ -333,15 +336,15 @@ and the environment is not consulted.
 ## Examples
 
 ```freya run
-import "std/https" as https
+import std::https from std as https
 
-async function fetch(url: string) -> Future<string>:
-    let result: Result<string, string> =
+private async function fetch(url: string) -> Future<string>:
+    var result: Result<string, string> =
         await https::get_follow_async(url)
     return result.unwrap_or("fetch failed")
 end
 
-function main() -> void:
+private function main() -> void:
     print(https::DEFAULT_MAX_REDIRECTS)
     print(https::get("http://example.com/").is_err())
     print(https::get_any_scheme("ftp://example.com/").is_err())

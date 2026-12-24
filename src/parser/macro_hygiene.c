@@ -153,8 +153,7 @@ static void collect_stmt(Hygiene *hygiene, FreyaStmt *stmt) {
     if (stmt == NULL) {
         return;
     }
-    if ((stmt->kind == FREYA_STMT_LET ||
-         stmt->kind == FREYA_STMT_VAR ||
+    if ((stmt->kind == FREYA_STMT_VAR ||
          stmt->kind == FREYA_STMT_FOR) &&
         stmt->span.macro_origin == hygiene->origin) {
         hygiene_collect(hygiene, stmt->name);
@@ -181,6 +180,16 @@ static void collect_stmt(Hygiene *hygiene, FreyaStmt *stmt) {
             (FreyaMatchArm *)freya_vec_get(&stmt->arms, i);
         collect_pattern(hygiene, arm->pattern);
         collect_expr(hygiene, arm->guard);
+        collect_expr(hygiene, arm->value);
+        collect_stmts(hygiene, &arm->body);
+    }
+    for (i = 0; i < stmt->select_arms.count; i++) {
+        FreyaSelectArm *arm = (FreyaSelectArm *)freya_vec_get(
+            &stmt->select_arms, i);
+        if (arm->binding_span.macro_origin == hygiene->origin) {
+            hygiene_collect(hygiene, arm->binding);
+        }
+        collect_expr(hygiene, arm->channel);
         collect_expr(hygiene, arm->value);
         collect_stmts(hygiene, &arm->body);
     }
@@ -317,6 +326,22 @@ static void rename_expr(Hygiene *hygiene, FreyaExpr *expr) {
     }
     if (expr->lambda != NULL) {
         size_t pushed = 0;
+        /* A capture-list name is a use of the outer binding,
+           so it renames with that binding before parameter
+           shadows apply. */
+        for (i = 0; i < expr->lambda->declared_captures.count;
+             i++) {
+            FreyaCaptureDecl *decl =
+                (FreyaCaptureDecl *)freya_vec_get(
+                    &expr->lambda->declared_captures, i);
+            if (decl->span.macro_origin == hygiene->origin) {
+                const char *renamed =
+                    hygiene_renamed(hygiene, decl->name);
+                if (renamed != NULL) {
+                    decl->name = renamed;
+                }
+            }
+        }
         for (i = 0; i < expr->lambda->params.count; i++) {
             FreyaParam *param = (FreyaParam *)freya_vec_get(
                 &expr->lambda->params, i);
@@ -349,8 +374,7 @@ static void rename_stmt(Hygiene *hygiene, FreyaStmt *stmt) {
     rename_expr(hygiene, stmt->expr);
     rename_expr(hygiene, stmt->target);
     rename_expr(hygiene, stmt->range_end);
-    if ((stmt->kind == FREYA_STMT_LET ||
-         stmt->kind == FREYA_STMT_VAR ||
+    if ((stmt->kind == FREYA_STMT_VAR ||
          stmt->kind == FREYA_STMT_FOR) &&
         stmt->span.macro_origin == hygiene->origin &&
         stmt->name != NULL) {
@@ -397,6 +421,26 @@ static void rename_stmt(Hygiene *hygiene, FreyaStmt *stmt) {
         rename_stmts(hygiene, &arm->body);
         hygiene->shadow_count -= pushed;
     }
+    for (i = 0; i < stmt->select_arms.count; i++) {
+        FreyaSelectArm *arm = (FreyaSelectArm *)freya_vec_get(
+            &stmt->select_arms, i);
+        int pushed = 0;
+        rename_expr(hygiene, arm->channel);
+        rename_expr(hygiene, arm->value);
+        if (arm->binding != NULL &&
+            arm->binding_span.macro_origin == hygiene->origin) {
+            const char *renamed =
+                hygiene_renamed(hygiene, arm->binding);
+            if (renamed != NULL) {
+                arm->binding = renamed;
+            }
+        } else if (arm->binding != NULL) {
+            hygiene_shadow_push(hygiene, arm->binding);
+            pushed = 1;
+        }
+        rename_stmts(hygiene, &arm->body);
+        hygiene->shadow_count -= pushed;
+    }
 }
 
 static void rename_stmts(Hygiene *hygiene, FreyaVec *body) {
@@ -406,10 +450,9 @@ static void rename_stmts(Hygiene *hygiene, FreyaVec *body) {
         FreyaStmt *stmt = *(FreyaStmt **)freya_vec_get(body, i);
         size_t j;
         rename_stmt(hygiene, stmt);
-        /* A call-site let/var shadows the rename for the rest
+        /* A call-site var shadows the rename for the rest
            of this block. */
-        if ((stmt->kind == FREYA_STMT_LET ||
-             stmt->kind == FREYA_STMT_VAR) &&
+        if (stmt->kind == FREYA_STMT_VAR &&
             stmt->span.macro_origin != hygiene->origin &&
             stmt->name != NULL) {
             hygiene_shadow_push(hygiene, stmt->name);

@@ -1,0 +1,66 @@
+// Fixture helpers: temporary directories a test owns and
+// removes, and file comparisons that name the first
+// differing byte. Setup and teardown stay explicit
+// functions on the suite; these are the pieces they are
+// built from.
+
+import std::fs from std as fs
+import hippo::assert from hippo as assert
+
+public class TempDir:
+	public path: string
+	public constructor(path: string):
+		self.path = path
+	end
+	public function write(self: Self, name: string, content: string) -> Result<int, string>:
+		return fs::write("{self.path}/{name}", content)
+	end
+	public function write_bytes(self: Self, name: string, bytes: int[]) -> Result<int, string>:
+		return fs::write_bytes("{self.path}/{name}", bytes)
+	end
+	public function read(self: Self, name: string) -> Result<string, string>:
+		return fs::read("{self.path}/{name}")
+	end
+	public function exists(self: Self, name: string) -> bool:
+		return fs::exists("{self.path}/{name}")
+	end
+	public function join(self: Self, name: string) -> string:
+		return "{self.path}/{name}"
+	end
+	// Removes the tree. A missing tree is Ok, so teardown
+	// may call it unconditionally.
+	public function cleanup(self: Self) -> Result<int, string>:
+		return fs::remove_all(self.path)
+	end
+end
+
+public function temp_dir(prefix: string) -> Result<TempDir, string>:
+	match fs::temp_dir(prefix):
+		Ok(path):
+			return Ok(new TempDir(path))
+		end
+		Err(message):
+			return Err(message)
+		end
+	end
+end
+
+// The empty string when both files hold identical bytes,
+// else the first difference or the read failure.
+public function files_message(actual_path: string, expected_path: string) -> string:
+	match fs::read_bytes(actual_path):
+		Ok(actual):
+			match fs::read_bytes(expected_path):
+				Ok(expected):
+					return assert::bytes_message(actual, expected)
+				end
+				Err(message):
+					return message
+				end
+			end
+		end
+		Err(message):
+			return message
+		end
+	end
+end

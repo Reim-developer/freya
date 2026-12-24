@@ -390,6 +390,21 @@ void walkExpr(Builder &builder, const FreyaExpr *expr,
     }
     case FREYA_EXPR_LAMBDA:
         if (expr->lambda != nullptr) {
+            for (std::size_t i = 0;
+                 i < expr->lambda->declared_captures.count; i++) {
+                const FreyaCaptureDecl *decl =
+                    vecAt<FreyaCaptureDecl>(
+                        expr->lambda->declared_captures, i);
+                builder.addReference(
+                    textOf(decl->name),
+                    rangeOf(decl->span,
+                            std::strlen(textOf(decl->name).c_str())),
+                    ReferenceRole::Name, "", scope);
+            }
+            std::size_t symbolsBefore =
+                builder.out.file_.symbols.size();
+            std::size_t referencesBefore =
+                builder.out.file_.references.size();
             for (std::size_t i = 0; i < expr->lambda->params.count;
                  i++) {
                 const FreyaParam *param =
@@ -412,6 +427,91 @@ void walkExpr(Builder &builder, const FreyaExpr *expr,
                 walkStmt(builder,
                          vecPtrAt<FreyaStmt>(expr->lambda->body, i),
                          scope, "");
+            }
+            if (expr->lambda->capture_mode == FREYA_CAPTURE_AUTO) {
+                /* Name what [auto capture] captured: free
+                   variables of the body that resolve to a
+                   binding declared before this anonymous
+                   function, in first-use order. Globals,
+                   functions, and constants are not captures. */
+                std::vector<std::string> captured;
+                for (std::size_t i = referencesBefore;
+                     i < builder.out.file_.references.size(); i++) {
+                    const Reference &ref =
+                        builder.out.file_.references[i];
+                    if (ref.role != ReferenceRole::Name &&
+                        ref.role != ReferenceRole::Call) {
+                        continue;
+                    }
+                    bool shadowed = false;
+                    for (std::size_t j = symbolsBefore;
+                         j < builder.out.file_.symbols.size();
+                         j++) {
+                        const Symbol &inner =
+                            builder.out.file_.symbols[j];
+                        if (inner.name == ref.name &&
+                            (inner.kind == SymbolKind::Variable ||
+                             inner.kind ==
+                                 SymbolKind::Parameter) &&
+                            inner.nameRange.offset <
+                                ref.range.offset) {
+                            shadowed = true;
+                        }
+                    }
+                    if (shadowed) {
+                        continue;
+                    }
+                    const Symbol *outer = nullptr;
+                    for (std::size_t j = 0; j < symbolsBefore;
+                         j++) {
+                        const Symbol &candidate =
+                            builder.out.file_.symbols[j];
+                        if (candidate.name == ref.name &&
+                            candidate.scopeOffset == scope &&
+                            (candidate.kind ==
+                                 SymbolKind::Variable ||
+                             candidate.kind ==
+                                 SymbolKind::Parameter) &&
+                            (candidate.visibleFrom == 0
+                                 ? candidate.nameRange.offset
+                                 : candidate.visibleFrom) <=
+                                expr->span.offset) {
+                            outer = &candidate;
+                        }
+                    }
+                    if (outer == nullptr) {
+                        continue;
+                    }
+                    std::string entry = ref.name;
+                    if (outer->isMutable) {
+                        entry += " (shared cell)";
+                    }
+                    bool seen = false;
+                    for (const std::string &existing : captured) {
+                        if (existing == entry) {
+                            seen = true;
+                        }
+                    }
+                    if (!seen) {
+                        captured.push_back(entry);
+                    }
+                }
+                FileSymbols::CaptureHint hint;
+                hint.offset = expr->lambda->capture_list_span.offset +
+                              expr->lambda->capture_list_span.length;
+                hint.label = "captures ";
+                if (captured.empty()) {
+                    hint.label += "nothing";
+                } else {
+                    for (std::size_t i = 0; i < captured.size();
+                         i++) {
+                        if (i > 0) {
+                            hint.label += ", ";
+                        }
+                        hint.label += captured[i];
+                    }
+                }
+                builder.out.file_.captureHints.push_back(hint);
             }
         }
         break;
@@ -465,7 +565,7 @@ void addLocal(Builder &builder, const std::string &name,
     symbol.container = container;
     symbol.scopeOffset = scope;
     symbol.visibleFrom = visibleFrom;
-    symbol.detail = std::string(isMutable ? "var " : "let ") + name +
+    symbol.detail = std::string(isMutable ? "mutable var " : "var ") + name +
                     (typeName.empty() ? "" : ": " + typeName);
     builder.out.file_.symbols.push_back(std::move(symbol));
 }
@@ -581,7 +681,6 @@ void walkStmt(Builder &builder, const FreyaStmt *stmt,
         return;
     }
     switch (stmt->kind) {
-    case FREYA_STMT_LET:
     case FREYA_STMT_VAR: {
         walkExpr(builder, stmt->expr, scope);
         walkType(builder, stmt->declared, scope);
@@ -595,7 +694,7 @@ void walkStmt(Builder &builder, const FreyaStmt *stmt,
             addLocal(builder, stmt->name,
                      builder.findName(stmt->span.offset, stmt->name),
                      typeName, inferred,
-                     stmt->kind == FREYA_STMT_VAR, scope, container,
+                     stmt->is_mutable, scope, container,
                      builder.statementEnd(stmt->span.offset));
         }
         for (std::size_t i = 0; i < stmt->bindings.count; i++) {
@@ -606,7 +705,7 @@ void walkStmt(Builder &builder, const FreyaStmt *stmt,
                          rangeOf(binding->span,
                                  std::strlen(binding->name)),
                          renderType(binding->type), false,
-                         stmt->kind == FREYA_STMT_VAR, scope,
+                         stmt->is_mutable, scope,
                          container);
             }
         }
@@ -680,6 +779,22 @@ void walkStmt(Builder &builder, const FreyaStmt *stmt,
             const FreyaMatchArm *arm = vecAt<FreyaMatchArm>(stmt->arms, i);
             walkPattern(builder, arm->pattern, scope, container, "");
             walkExpr(builder, arm->guard, scope);
+            walkBlock(builder, arm->body, scope, container);
+        }
+        break;
+    case FREYA_STMT_SELECT:
+        for (std::size_t i = 0; i < stmt->select_arms.count; i++) {
+            const FreyaSelectArm *arm =
+                vecAt<FreyaSelectArm>(stmt->select_arms, i);
+            walkExpr(builder, arm->channel, scope);
+            walkExpr(builder, arm->value, scope);
+            if (arm->binding != nullptr) {
+                addLocal(builder, arm->binding,
+                         rangeOf(arm->binding_span,
+                                 std::strlen(arm->binding)),
+                         renderType(arm->binding_type), false,
+                         false, scope, container);
+            }
             walkBlock(builder, arm->body, scope, container);
         }
         break;

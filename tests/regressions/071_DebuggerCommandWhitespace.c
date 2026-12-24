@@ -22,9 +22,9 @@ static void run_debugger(const char *commands, char *buffer,
     FILE *err = tmpfile();
     size_t got;
     TEST_ASSERT_NOT_NULL(fixture);
-    fputs("function main() -> void:\n"
-          "\tvar total: int = 40\n"
-          "\tvar answer: int = total + 2\n"
+    fputs("private function main() -> void:\n"
+          "\tmutable var total: int = 40\n"
+          "\tmutable var answer: int = total + 2\n"
           "\tprint(answer)\n"
           "end\n",
           fixture);

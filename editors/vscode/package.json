@@ -14,6 +14,10 @@
       {
         "command": "freya.restartServer",
         "title": "Freya: Restart Language Server"
+      },
+      {
+        "command": "freya.selectChannel",
+        "title": "Freya: Select Language Server Channel"
       }
     ],
     "configuration": {
@@ -22,6 +26,19 @@
           "default": true,
           "description": "Scan the workspace in the background so workspace symbols, references, and rename cover unopened files.",
           "type": "boolean"
+        },
+        "freya.channel": {
+          "default": "stable",
+          "description": "FreyaLSP release channel to launch when freya.server.path is empty. Stable launches freya.server.stablePath; nightly launches freya.server.nightlyPath, the nightly install under ~/.freya/nightly/bin, or freya-lsp-nightly.",
+          "enum": [
+            "stable",
+            "nightly"
+          ],
+          "enumDescriptions": [
+            "Released FreyaLSP binary.",
+            "Nightly FreyaLSP binary (prerelease)."
+          ],
+          "type": "string"
         },
         "freya.inlayHints.parameterNames": {
           "default": true,
@@ -43,9 +60,19 @@
           },
           "type": "array"
         },
+        "freya.server.nightlyPath": {
+          "default": "",
+          "description": "Path to the nightly FreyaLSP server binary. Empty uses $FREYA_HOME/nightly/bin/freya-lsp, then ~/.freya/nightly/bin/freya-lsp, then freya-lsp-nightly on the PATH.",
+          "type": "string"
+        },
         "freya.server.path": {
+          "default": "",
+          "description": "Explicit FreyaLSP server binary. When set, it overrides freya.channel. Leave empty to launch the selected channel. Use \"freya\" with freya.server.args set to [\"lsp\"] when only the freya binary is installed.",
+          "type": "string"
+        },
+        "freya.server.stablePath": {
           "default": "freya-lsp",
-          "description": "Path to the FreyaLSP server binary. Use \"freya\" with freya.server.args set to [\"lsp\"] when only the freya binary is installed.",
+          "description": "Path to the stable FreyaLSP server binary, launched when freya.channel is stable and freya.server.path is empty.",
           "type": "string"
         },
         "freya.trace.server": {
@@ -78,6 +105,10 @@
         "extensions": [
           ".frey"
         ],
+        "icon": {
+          "dark": "./images/freya-file.png",
+          "light": "./images/freya-file.png"
+        },
         "id": "freya"
       }
     ],
@@ -145,12 +176,14 @@
     "@types/node": "^22.0.0",
     "@types/vscode": "^1.85.0",
     "@vscode/vsce": "^3.0.0",
+    "esbuild": "^0.28.2",
     "typescript": "^5.6.0"
   },
   "displayName": "Freya",
   "engines": {
     "vscode": "^1.85.0"
   },
+  "icon": "images/icon.png",
   "license": "Apache-2.0",
   "main": "./out/extension.js",
   "name": "freya",
@@ -161,10 +194,15 @@
     "url": "https://github.com/Reim-developer/freya.git"
   },
   "scripts": {
+    "bundle": "esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --outfile=out/extension.js",
     "compile": "tsc -p ./",
-    "package": "vsce package",
-    "vscode:prepublish": "npm run compile",
+    "package": "node scripts/package-channel.mjs stable",
+    "package:nightly": "node scripts/package-channel.mjs nightly",
+    "package:stable": "node scripts/package-channel.mjs stable",
+    "test": "npm run compile && node --test \"test/*.test.mjs\"",
+    "version:channel": "node scripts/channel-version.mjs",
+    "vscode:prepublish": "npm run bundle",
     "watch": "tsc -watch -p ./"
   },
-  "version": "0.1.0"
+  "version": "0.2.0"
 }

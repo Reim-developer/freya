@@ -160,6 +160,8 @@ int completionKind(SymbolKind kind) {
     case SymbolKind::Function:
     case SymbolKind::Macro:
         return 3;
+    case SymbolKind::Annotation:
+        return 7;
     case SymbolKind::Method:
         return 2;
     case SymbolKind::Struct:
@@ -305,7 +307,47 @@ JsonBuilder::Value Features::completion(
     }
 
     FeatureResolver resolver(*this);
-    if (context == Context::Qualified) {
+    bool annotationContext = false;
+    if (before >= 1 && text[before - 1] == '@') {
+        annotationContext = true;
+    } else {
+        /* Inside @annotations[ ... ] on the same line, before
+           any closing bracket or declaration keyword line. */
+        std::size_t lineStart = text.rfind('\n', before);
+        lineStart = lineStart == std::string::npos ? 0 : lineStart + 1;
+        std::string line = text.substr(lineStart, before - lineStart);
+        std::size_t open = line.find("@annotations[");
+        if (open != std::string::npos &&
+            line.find(']', open) == std::string::npos) {
+            annotationContext = true;
+        }
+    }
+    if (annotationContext) {
+        std::set<std::string> seen;
+        for (const Builtin &item : builtinAnnotations()) {
+            if (seen.insert(item.name).second) {
+                addItem(item.name, 7, item.detail,
+                        "Builtin annotation.");
+            }
+        }
+        for (const Symbol &symbol : snapshot->file().symbols) {
+            if (symbol.kind == SymbolKind::Annotation &&
+                seen.insert(symbol.name).second) {
+                addItem(symbol.name, 7, symbol.detail,
+                        symbol.documentation);
+            }
+        }
+        for (const auto &file : index_.allFiles()) {
+            for (const Symbol &symbol : file->file().symbols) {
+                if (symbol.kind == SymbolKind::Annotation &&
+                    symbol.isPublic &&
+                    seen.insert(symbol.name).second) {
+                    addItem(symbol.name, 7, symbol.detail,
+                            symbol.documentation);
+                }
+            }
+        }
+    } else if (context == Context::Qualified) {
         if (auto target = resolver.importTarget(*snapshot, qualifier)) {
             for (const Symbol &symbol : target->file().symbols) {
                 if (symbol.scopeOffset == 0 &&

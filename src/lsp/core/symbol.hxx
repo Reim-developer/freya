@@ -28,6 +28,7 @@ enum class SymbolKind {
     Constant,
     Alias,
     Macro,
+    Annotation,
     Module,
     Parameter,
     Variable,
@@ -78,7 +79,7 @@ struct Symbol {
        resolved by nearest preceding declaration. */
     std::size_t scopeOffset = 0;
     /* Offset from which a local binding is visible: after
-       its initializer, so `let value = value + 1` reads the
+       its initializer, so `var value: int = value + 1` reads the
        outer value on the right. Zero means the name itself. */
     std::size_t visibleFrom = 0;
 };
@@ -117,10 +118,17 @@ struct Reference {
 };
 
 struct Import {
-    std::string path;  /* as written: "std/strings", "containers" */
+    /* Full crate-qualified module path: "std::strings",
+       "core::net::http", "hippo". */
+    std::string path;
+    std::string crateName;
+    /* Bound name: the written alias, the full path itself
+       for a qualified import, or an unspellable synthetic
+       name behind a uses binding. */
     std::string alias;
-    ByteRange range;   /* the alias occurrence */
+    ByteRange range; /* alias, or written path when qualified */
     bool isPublic = false;
+    bool synthetic = false;
 };
 
 /* Everything one file contributes to the index. */
@@ -133,12 +141,23 @@ struct FileSymbols {
     /* Re-exports: use alias::name as other. */
     struct Use {
         std::string moduleAlias;
+        /* Crate-qualified target of a uses binding; empty
+           for a use through an import alias. */
+        std::string fromPath;
         std::string name;
         std::string asName;
         bool isPublic = false;
         ByteRange range;
     };
     std::vector<Use> uses;
+    /* Inlay hints naming what an [auto capture] anonymous
+       function actually captures, at the end of its capture
+       list. */
+    struct CaptureHint {
+        std::size_t offset = 0;
+        std::string label;
+    };
+    std::vector<CaptureHint> captureHints;
 };
 
 int lspSymbolKind(SymbolKind kind);

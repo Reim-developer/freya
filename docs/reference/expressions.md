@@ -27,6 +27,8 @@ postfix     = primary { "(" [ args ] ")" | "[" expr "]"
               | "?" } ;
 primary     = int-literal | float-literal | string-literal
             | char-literal | "true" | "false" | ident
+            | "new" ident [ "::" ident ] [ type-args ]
+              "(" [ args ] ")"
             | ident [ type-args ] "{" field-inits "}"
             | ident "." ident [ type-args ]
             | ident "." ident [ type-args ] "{" field-inits "}"
@@ -42,18 +44,19 @@ primary     = int-literal | float-literal | string-literal
             | "Set" type-args "{" [ expr { "," expr } ] "}"
             | "match" expr "{" match-arm { "," match-arm } "}"
             | "[" [ expr { "," expr } ] "]"
-            | lambda
+            | anonymous-function
             | ident "!" macro-delimited
             | ident "." ident "!" macro-delimited
             | "(" expr ")"
             | "(" expr "," [ expr { "," expr } [ "," ] ] ")" ;
 match-arm   = pattern [ "if" expr ] "=>" expr ;
-lambda      = "fn" "(" [ params ] ")" "->" type
-              ( "=>" expr | ":" block "end" )
-            | "generator" "fn" "(" [ params ] ")" "->" type
-              ":" block "end"
-            | "async" "fn" "(" [ params ] ")" "->" type
-              ":" block "end" ;
+anonymous-function
+            = [ "async" | "generator" ] "anonymous" "function"
+              [ capture-list ] "(" [ params ] ")" "->" type
+              ( "=>" expr | ":" block "end" ) ;
+capture-list
+            = "[" "capture" [ ident { "," ident } [ "," ] ] "]"
+            | "[" "auto" "capture" "]" ;
 macro-delimited = "(" tokens ")" | "[" tokens "]"
             | "{" tokens "}" ;
 field-inits = ident ":" expr { "," ident ":" expr } ;
@@ -63,9 +66,16 @@ arg         = [ ident ":" ] expr ;
 
 A call or struct literal may carry explicit type arguments between
 the name and the opening parenthesis or brace, as in
-`identity<int>(42)` and `Box<int> { value: 1 }`. The `::` form is a
-static call or an enum variant: `Counter::new("main")`,
-`Box<int>::new(7)`, `shapes::Shape::Circle(1.5)`. Map and set
+`identity<int>(42)` and `Box<int> { value: 1 }`. A constructor expression is `new Type(args)`, with explicit type
+arguments for a generic type (`new Box<int>(7)`) and a module
+qualifier for an imported type (`new math::Counter("main")`).
+For a class with a constructor it calls the constructor; for a
+struct, or a class without one, positional arguments fill fields in
+declaration order and named arguments fill fields by name. The
+`::` form is a static call or an enum variant:
+`Counter::starting_at(3)`, `shapes::Shape::Circle(1.5)`. The
+removed `Counter::new(...)` spelling is diagnosed with a
+suggestion to write `new Counter(...)`. Map and set
 literals carry their type arguments before the brace:
 `Map<string, int> { "a": 1 }`, `Set<int> { 1, 2 }`, and the empty
 forms `Map<string, int> {}` and `Set<int> {}`. The angle brackets are
@@ -107,7 +117,7 @@ conditional colon is consumed first: `if cond ? a : b:` needs both
 colons.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     print(2 + 3 * 4)
     print(2 ** 3 ** 2)
     print(true or false and false)
@@ -158,12 +168,12 @@ end
   Ranges support equality and membership and are iterable.
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     print(6 & 3)
     print(1 << 10)
     print(-16 >> 2)
     print("ab" * 3)
-    let span: range = 2..=5
+    var span: range = 2..=5
     print(len(span))
     print(5 in span)
     print(span == 2..=5)
@@ -192,8 +202,8 @@ clamped: `0 <= start <= end <= len` must hold or the slice is a
 runtime error. String slice bounds count codepoints.
 
 ```freya run
-function main() -> void:
-    let xs: int[] = [1, 2, 3, 4]
+private function main() -> void:
+    var xs: int[] = [1, 2, 3, 4]
     print(xs[1..3][0])
     print(xs[2..].sum())
     print("hello"[1..4])
@@ -242,19 +252,21 @@ Postfix `expr?` unwraps `Option<T>` to `T` or `Result<T, E>` to
 `T`. On `None` or `Err(error)` the enclosing function returns
 immediately with `None` or `Err(error)`; the error value is carried
 through unchanged and there is no implicit error conversion. The
-enclosing function or lambda must return `Option<U>` for an
+enclosing function or anonymous function must return
+`Option<U>` for an
 `Option` operand, or `Result<U, E>` with the same error type `E`
 for a `Result` operand. Any other combination, and `?` on a
 non-`Option`/`Result` value, is a type error. `?` may appear
 anywhere an expression may, including mid-expression. The early
 return releases locals and operand temporaries and performs
-`var self` write-back exactly like an explicit `return`. `?` cannot
+`mutable var self` write-back exactly like an explicit `return`. `?` cannot
 appear in a generator.
 
 ## Await, unsafe, and macro invocation
 
 `await expr` is a unary operator, valid only inside an async
-function or lambda; its operand is a `Future<T>` or `Task<T>`
+function or anonymous function; its operand is a
+`Future<T>` or `Task<T>`
 and its type is `T`. `unsafe expr` marks the FFI boundary: an
 extern call, an unsafe function call, or an `ffi` pointer
 operation is a type error outside it, and the expression itself has the operand's type.

@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/freya-text-512.png" alt="Freya: a pink hippopotamus" width="220">
+</p>
+
 # The Freya Programming Language
 
 Freya is a statically typed programming language implemented in
@@ -8,11 +12,11 @@ baseline JIT, and can also be translated to C++20 source with
 the `.frey` extension.
 
 ```freya run
-function greet(name: string) -> void:
+private function greet(name: string) -> void:
     print("hello, " + name)
 end
 
-function main() -> void:
+private function main() -> void:
     greet("freya")
 end
 // output:

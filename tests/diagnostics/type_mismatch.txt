@@ -1,0 +1,8 @@
+exit: 1
+type_mismatch.frey:2:22: error[E0401]: initializer type mismatch: expected int, found string
+  |
+2 |     var count: int = "three"
+  |                      ^^^^^^^ type mismatch
+  = expected: int
+  = found: string
+  = help: change the value to the expected type, or change the annotation to match the value

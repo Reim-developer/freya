@@ -109,7 +109,7 @@ FREYA_VERSION = module_version()
 # AST; reserve the same 8 MiB main-thread stack Linux gives by
 # default instead of the 1 MiB Windows default.
 STACK_LINKOPTS = select({
-    "@platforms//os:windows": ["/STACK:8388608", "ws2_32.lib"],
+    "@platforms//os:windows": ["/STACK:8388608", "ws2_32.lib", "advapi32.lib"],
     "//conditions:default": [],
 })
 
@@ -123,6 +123,18 @@ filegroup(
         "std/*.frey",
     ]),
     visibility = ["//visibility:public"],
+)
+
+# Hippo, the testing framework package in libs/hippo. It
+# is depended on by git subdir, never linked into the
+# compiler; the files travel as test data so Hippo's own
+# tests and example suite run against the shipped package.
+filegroup(
+    name = "hippo_files",
+    srcs = glob([
+        "libs/hippo/**/*.frey",
+        "libs/hippo/**/*.md",
+    ]),
 )
 
 filegroup(
@@ -296,6 +308,7 @@ cc_library(
         "src/parser/macro_hygiene.c",
         "src/parser/macro_template.c",
         "src/parser/parser.c",
+        "src/parser/parser_annotation.c",
         "src/parser/parser_concise.c",
         "src/parser/parser_concise_class.c",
         "src/parser/parser_concise_decl.c",
@@ -326,10 +339,16 @@ cc_library(
     name = "freya_checker",
     srcs = [
         "src/checker/checker.c",
+        "src/checker/checker_annotations.c",
         "src/checker/checker_args.c",
+        "src/checker/checker_binary.c",
         "src/checker/checker_call.c",
+        "src/checker/checker_construct.c",
         "src/checker/checker_core.c",
+        "src/checker/checker_core_method.c",
         "src/checker/checker_expr.c",
+        "src/checker/checker_function.c",
+        "src/checker/checker_lambda.c",
         "src/checker/checker_method.c",
         "src/checker/checker_patterns.c",
         "src/checker/checker_program.c",
@@ -454,17 +473,31 @@ cc_library(
     name = "freya_build_file",
     srcs = [
         "src/build/build_file.c",
+        "src/build/build_path.c",
         "src/build/deps_file.c",
         "src/build/sandbox.c",
         "src/build/build_prepare.c",
         "src/build/build_validate.c",
+        "src/build/declared_clone.c",
         "src/build/declared_project.c",
+        "src/build/native_batch.c",
         "src/build/native_host.c",
+        "src/build/native_manifest.c",
+        "src/build/native_sandbox.c",
+        "src/build/remote_cache.c",
+        "src/build/remote_exec.c",
+        "src/build/remote_protocol.c",
+        "src/build/remote_worker.c",
+        "src/build/remote_worker_action.c",
+        "src/build/package_hash.c",
     ],
     hdrs = [
         "include/freya/build_file.h",
         "include/freya/deps_file.h",
+        "include/freya/package_store.h",
         "src/build/declared_internal.h",
+        "src/build/native_internal.h",
+        "src/build/remote_internal.h",
     ],
     copts = COPTS,
     defines = DEFINES,
@@ -528,9 +561,12 @@ cc_library(
         "src/codegen/cpp_types.c",
         "src/compiler/compiler.c",
         "src/compiler/compiler_expr.c",
+        "src/compiler/compiler_pattern.c",
         "src/compiler/compiler_reflect.c",
         "src/compiler/compiler_stmt.c",
         "src/compiler/monomorphize.c",
+        "src/compiler/monomorphize_clone.c",
+        "src/compiler/monomorphize_rewrite.c",
     ],
     hdrs = [
         "include/freya/compiler.h",
@@ -539,6 +575,7 @@ cc_library(
         "src/codegen/internal.h",
         "src/compiler/internal.h",
         "src/compiler/monomorphize.h",
+        "src/compiler/monomorphize_internal.h",
         ":runtime_embed",
         ":support_bundle_embed",
     ],
@@ -561,8 +598,16 @@ cc_library(
 # the parser never depends on the checker, compiler, or VM.
 cc_library(
     name = "freya_comptime",
-    srcs = ["src/comptime/macro_eval.c"],
-    hdrs = ["include/freya/comptime.h"],
+    srcs = [
+        "src/comptime/macro_ast.c",
+        "src/comptime/macro_eval.c",
+        "src/comptime/macro_quote.c",
+        "src/comptime/macro_transform.c",
+    ],
+    hdrs = [
+        "include/freya/comptime.h",
+        "src/comptime/macro_internal.h",
+    ],
     copts = COPTS,
     defines = DEFINES,
     includes = ["include"],
@@ -578,12 +623,15 @@ cc_library(
     name = "freya_loader",
     srcs = [
         "src/module/loader.c",
+        "src/module/loader_crate.c",
+        "src/module/package_store.c",
         "src/module/loader_path.c",
         "src/module/loader_program.c",
         "src/module/loader_rewrite.c",
     ],
     hdrs = [
         "include/freya/loader.h",
+        "include/freya/package_store.h",
         "src/module/loader_internal.h",
     ],
     copts = COPTS,
@@ -597,9 +645,10 @@ cc_library(
 )
 
 # Support library for generated C++ programs: the cryptography,
-# TCP, and HTTP/HTTPS engine behind std/crypto, std/tcp, and
-# std/https, shared with the VM so both surfaces behave
-# identically. Generated programs that reach those primitives
+# TCP, TLS, HTTP/HTTPS, and child-process engines behind
+# std/crypto, std/tcp, std/tls, std/https, and std/process,
+# shared with the VM so both surfaces behave identically.
+# Generated programs that reach those primitives
 # link this library; mbedTLS, nghttp2, zlib, and brotli come
 # with it as Bzlmod dependencies, never hand-rolled.
 cc_library(
@@ -608,17 +657,31 @@ cc_library(
         "src/net/crypto.c",
         "src/net/http.c",
         "src/net/http2.c",
+        "src/net/http_conn.c",
         "src/net/http_cookie.c",
+        "src/net/http_digest.c",
         "src/net/http_encoding.c",
+        "src/net/http_framed.c",
+        "src/net/http_ntlm.c",
+        "src/net/http_ntlm_codec.c",
         "src/net/http_proxy.c",
+        "src/net/http_response.c",
+        "src/net/http_socks.c",
         "src/net/http_tls.c",
         "src/net/http_url.c",
         "src/net/net.c",
+        "src/net/net_resolve.c",
+        "src/net/tls_server.c",
+        "src/process/command.c",
+        "src/process/command_posix.c",
+        "src/process/command_windows.c",
     ],
     hdrs = [
         "include/freya/cpp_support.h",
         "src/net/http_internal.h",
+        "src/net/http_ntlm_internal.h",
         "src/net/net_internal.h",
+        "src/process/command_internal.h",
     ],
     copts = COPTS,
     # nghttp2 is linked statically; without this its header
@@ -708,6 +771,7 @@ cc_library(
         "src/vm/vm_http.c",
         "src/vm/vm_net.c",
         "src/vm/vm_ops.c",
+        "src/vm/vm_process.c",
         "src/vm/vm_reflect.c",
         "src/vm/vm_std.c",
         "src/vm/vm_thread.c",
@@ -801,11 +865,21 @@ cc_library(
         "src/tools/debug.c",
         "src/tools/doctor.c",
         "src/tools/format.c",
+        "src/tools/format_emit.c",
+        "src/tools/format_layout.c",
         "src/tools/lint_doc_bench.c",
         "src/tools/pkg.c",
+        "src/tools/pkg_fs.c",
+        "src/tools/pkg_resolve.c",
         "src/tools/repl.c",
+        "src/tools/repl_session.c",
     ],
-    hdrs = ["include/freya/tools.h"],
+    hdrs = [
+        "include/freya/tools.h",
+        "src/tools/format_internal.h",
+        "src/tools/pkg_internal.h",
+        "src/tools/repl_internal.h",
+    ],
     copts = COPTS,
     defines = DEFINES,
     includes = ["include"],
@@ -992,6 +1066,13 @@ cc_library(
     name = "freya_cli",
     srcs = [
         "src/build_cli.c",
+        "src/build_cli_declared.c",
+        "src/build_cli_files.c",
+        "src/build_cli_internal.h",
+        "src/build_daemon.c",
+        "src/build_daemon_common.c",
+        "src/build_daemon_internal.h",
+        "src/build_daemon_server.c",
         "src/cli.c",
         "src/cli_internal.h",
     ],
@@ -1026,6 +1107,13 @@ cc_binary(
         "@platforms//os:windows": ["src/main.c"],
         "//conditions:default": [
             "src/build_cli.c",
+            "src/build_cli_declared.c",
+            "src/build_cli_files.c",
+            "src/build_cli_internal.h",
+            "src/build_daemon.c",
+            "src/build_daemon_common.c",
+            "src/build_daemon_internal.h",
+            "src/build_daemon_server.c",
             "src/cli.c",
             "src/cli_internal.h",
         ],
@@ -1148,42 +1236,95 @@ pkg_tar(
     visibility = ["//visibility:public"],
 )
 
-# Fuzz target. With --config=fuzz (Clang) it links libFuzzer; in
-# every other configuration it is a standalone corpus driver with
-# the same entry point, so `bazel build //...` succeeds on every
-# supported compiler and the corpus can be replayed without
-# libFuzzer: bazel-bin/fuzz_frontend fuzz/corpus/*.frey
+# Fuzz targets, one per untrusted-input surface. With
+# --config=fuzz (Clang) each links libFuzzer; in every other
+# configuration each is a standalone corpus driver with the
+# same entry point, so `bazel build //...` succeeds on every
+# supported compiler and the corpora replay without
+# libFuzzer (//:fuzz_replay, and by hand:
+# bazel-bin/fuzz_frontend fuzz/corpus/*.frey). The surfaces:
+#   frontend  lexer, parser, checker, compiler
+#   vm        loader plus sandboxed execution (budget, memory
+#             cap, no capabilities)
+#   sandbox   build.frey and deps.frey declarative analysis
+#   http      response framing, URL, and proxy parsing
+#   lsp       Content-Length framing and JSON-RPC params
 config_setting(
     name = "fuzz_build",
     define_values = {"freya_fuzz": "1"},
 )
 
-cc_binary(
-    name = "fuzz_frontend",
-    srcs = ["fuzz/fuzz_frontend.c"] + select({
-        ":fuzz_build": [],
-        "//conditions:default": ["fuzz/fuzz_main.c"],
-    }),
-    copts = COPTS + select({
-        ":fuzz_build": [
-            "-fsanitize=fuzzer,address,undefined",
-            "-fno-sanitize-recover=all",
-            "-g",
-        ],
-        "//conditions:default": [],
-    }),
-    data = glob(["fuzz/corpus/*.frey"]),
-    defines = DEFINES,
-    linkopts = select({
-        ":fuzz_build": ["-fsanitize=fuzzer,address,undefined"],
-        "//conditions:default": [],
-    }),
-    deps = [
-        ":freya_checker",
-        ":freya_compiler",
-        ":freya_lexer",
-        ":freya_parser",
+FUZZ_TARGETS = [
+    # name, source, corpus glob, extra deps, C++ or not
+    ("fuzz_frontend", "fuzz/fuzz_frontend.c",
+     "fuzz/corpus/*.frey", [], False),
+    ("fuzz_vm", "fuzz/fuzz_vm.c",
+     "fuzz/corpus-vm/*.frey", [], False),
+    ("fuzz_sandbox", "fuzz/fuzz_sandbox.c",
+     "fuzz/corpus-sandbox/*.frey", [], False),
+    ("fuzz_http", "fuzz/fuzz_http.c",
+     "fuzz/corpus-http/*", [], False),
+    ("fuzz_lsp", "fuzz/fuzz_lsp.cxx",
+     "fuzz/corpus-lsp/*.lsp", [":freya_lsp_impl"], True),
+]
+
+[
+    cc_binary(
+        name = fuzz_name,
+        srcs = [fuzz_source] + select({
+            ":fuzz_build": [],
+            "//conditions:default": [
+                "fuzz/fuzz_main.cxx" if fuzz_cxx else "fuzz/fuzz_main.c",
+            ],
+        }),
+        copts = (CXXOPTS if fuzz_cxx else COPTS) + select({
+            ":fuzz_build": [
+                "-fsanitize=fuzzer,address,undefined",
+                "-fno-sanitize-recover=all",
+                "-g",
+            ],
+            "//conditions:default": [],
+        }),
+        data = glob([fuzz_corpus]) + [":std_files"],
+        defines = DEFINES,
+        linkopts = STACK_LINKOPTS + select({
+            ":fuzz_build": ["-fsanitize=fuzzer,address,undefined"],
+            "//conditions:default": [],
+        }),
+        deps = FREYA_LIBRARIES + fuzz_deps,
+    )
+    for fuzz_name, fuzz_source, fuzz_corpus, fuzz_deps, fuzz_cxx in FUZZ_TARGETS
+]
+
+# Every fuzz corpus replayed through its standalone harness
+# in the ordinary suite, so the ASan/UBSan configurations
+# cover every surface deterministically. The scheduled
+# libFuzzer workflow is the exploratory half.
+py_test(
+    name = "fuzz_replay",
+    srcs = ["tests/fuzz_replay.py"],
+    args = [
+        "$(rootpath :fuzz_frontend):fuzz/corpus",
+        "$(rootpath :fuzz_vm):fuzz/corpus-vm",
+        "$(rootpath :fuzz_sandbox):fuzz/corpus-sandbox",
+        "$(rootpath :fuzz_http):fuzz/corpus-http",
+        "$(rootpath :fuzz_lsp):fuzz/corpus-lsp",
     ],
+    data = [
+        ":fuzz_frontend",
+        ":fuzz_http",
+        ":fuzz_lsp",
+        ":fuzz_sandbox",
+        ":fuzz_vm",
+        ":std_files",
+    ] + glob([
+        "fuzz/corpus/*",
+        "fuzz/corpus-http/*",
+        "fuzz/corpus-lsp/*",
+        "fuzz/corpus-sandbox/*",
+        "fuzz/corpus-vm/*",
+    ]),
+    main = "tests/fuzz_replay.py",
 )
 
 # Unit tests (Unity). Each test links every library, as the test
@@ -1213,6 +1354,7 @@ UNITY_TESTS = [
     "test_operators",
     "test_parser",
     "test_patterns",
+    "test_property",
     "test_propagation",
     "test_stdlib",
     "test_testing",
@@ -1286,6 +1428,37 @@ cc_test(
     deps = FREYA_LIBRARIES + ["@unity", "@libtomcrypt", "@mbedtls"],
 )
 
+# In-process LSP session over the Server class: the harness
+# below drives the shipped binaries, this drives the same
+# layers as a unit test so coverage and sanitizers see them.
+cc_test(
+    name = "test_lsp",
+    srcs = ["tests/test_lsp.cxx"],
+    copts = CXXOPTS,
+    data = [":std_files"],
+    defines = DEFINES,
+    linkopts = STACK_LINKOPTS,
+    linkstatic = True,
+    deps = FREYA_LIBRARIES + [":freya_lsp_impl"],
+)
+
+# In-process CLI session over freya_cli_main: the same entry
+# point the Windows launcher loads from libfreya.dll. The
+# end-to-end suite drives the shipped binary as a subprocess,
+# which coverage and the sanitizers cannot see; this drives
+# the CLI, build, daemon, and pkg command layers directly so
+# they are exercised by a unit test.
+cc_test(
+    name = "test_cli",
+    srcs = ["tests/test_cli.c"],
+    copts = COPTS,
+    data = [":std_files"],
+    defines = DEFINES,
+    linkopts = STACK_LINKOPTS,
+    linkstatic = True,
+    deps = FREYA_LIBRARIES + [":freya_cli", "@unity"],
+)
+
 # Forced-JIT differential over the example corpus.
 cc_test(
     name = "test_jit_examples",
@@ -1302,21 +1475,117 @@ cc_test(
     deps = FREYA_LIBRARIES,
 )
 
-# End-to-end tests driving the real binary over the examples.
+# Golden snapshot corpus for structured diagnostics: one
+# failing program per diagnostic class, exact stderr frozen.
 py_test(
-    name = "e2e_freya",
-    srcs = ["tests/e2e_freya.py"],
-    env = {"FREYA_VERSION": FREYA_VERSION},
+    name = "diagnostics_golden",
+    srcs = ["tests/diagnostics_golden.py"],
     args = [
         "$(rootpath :freya)",
-        "examples",
+        "tests/diagnostics",
     ],
     data = [
-        ":example_files",
         ":freya",
-        "tests/freya/std_test.frey",
+    ] + glob(["tests/diagnostics/*"]),
+    main = "tests/diagnostics_golden.py",
+)
+
+# End-to-end tests driving the real binary, as Hippo
+# suites under tests/e2e/: one target per shard so the
+# native-build shards each stay comfortably inside the
+# large timeout under ASan+UBSan Clang (the combined
+# suite ran 880s of its 900s cap). The Python launcher
+# owns only the host-side checks (peak-RSS flatness,
+# invalid-UTF-8 bytes, daemon streaming, hostile remote
+# worker, Windows vcvars capture) and spawning the shard;
+# every shard pins its check count, and the launcher pins
+# the host counts, so a dropped check cannot pass
+# silently. Shards import Hippo through tests/e2e/deps.frey
+# (path dependency on libs/hippo, locked in
+# tests/e2e/freya.lock).
+[
+    py_test(
+        name = "e2e_" + shard,
+        srcs = ["tests/e2e/launcher.py"],
+        args = [
+            shard,
+            "$(rootpath :freya)",
+            "examples",
+        ],
+        data = [
+            ":example_files",
+            ":freya",
+            ":hippo_files",
+            "tests/e2e/freya.lock",
+        ] + glob([
+            "tests/e2e/*.frey",
+            "tests/freya/*_test.frey",
+        ]),
+        env = {"FREYA_VERSION": FREYA_VERSION},
+        env_inherit = [
+            "CC",
+            "CXX",
+            "PATH",
+            "ProgramFiles",
+            "ProgramFiles(x86)",
+            "SystemRoot",
+            "TEMP",
+            "TMP",
+        ],
+        legacy_create_init = 0,
+        main = "tests/e2e/launcher.py",
+        size = "large" if shard in (
+            "build_system",
+            "build_cache",
+            "build_daemon",
+        ) else "medium",
+    )
+    for shard in (
+        "examples",
+        "language",
+        "cli",
+        "build",
+        "build_system",
+        "build_cache",
+        "build_daemon",
+    )
+]
+
+# The docs workflow names //:e2e_freya explicitly; it runs
+# the examples shard there, while the full matrix runs
+# every shard through //....
+alias(
+    name = "e2e_freya",
+    actual = ":e2e_examples",
+)
+
+# Hippo's own Freya tests plus its example suite
+# installed by path dependency and run through the
+# runner (full, list, filter, and shard selection).
+py_test(
+    name = "hippo_native",
+    srcs = ["tests/hippo_native.py"],
+    args = [
+        "$(rootpath :freya)",
+        "libs/hippo",
     ],
-    main = "tests/e2e_freya.py",
+    data = [
+        ":freya",
+        ":hippo_files",
+        ":std_files",
+    ],
+    env_inherit = [
+        "CC",
+        "CXX",
+        "PATH",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "SystemRoot",
+        "TEMP",
+        "TMP",
+    ],
+    main = "tests/hippo_native.py",
+    size = "large",
 )
 
 # Every Freya example in README.md, CONTRIBUTING.md, and docs/ is
@@ -1332,6 +1601,7 @@ py_test(
     data = [
         ":example_files",
         ":freya",
+        ":hippo_files",
         "CONTRIBUTING.md",
         "LICENSE",
         "NOTICE",
@@ -1354,6 +1624,64 @@ py_test(
         "packaging/windows/smoke-msi.ps1",
     ],
     main = "tests/windows_installer.py",
+)
+
+# Static checks for the mascot icon assets and every
+# surface referencing them: derived PNG/ICO/ICNS sizes,
+# installer bitmaps and presentation, extension and file
+# icons, documentation logo and favicon.
+py_test(
+    name = "icon_assets",
+    srcs = ["tests/icon_assets.py"],
+    args = ["."],
+    data = [
+        "README.md",
+        "assets/derive.py",
+        "assets/freya-128.png",
+        "assets/freya-16.png",
+        "assets/freya-256.png",
+        "assets/freya-32.png",
+        "assets/freya-48.png",
+        "assets/freya-512.png",
+        "assets/freya-64.png",
+        "assets/freya-source.png",
+        "assets/freya-text-1024.png",
+        "assets/freya-text-256.png",
+        "assets/freya-text-512.png",
+        "assets/freya.icns",
+        "assets/freya.ico",
+        "docs/README.md",
+        "docs/images/freya.png",
+        "editors/vscode/images/freya-file.png",
+        "editors/vscode/images/icon.png",
+        "editors/vscode/package.json",
+        "packaging/linux/build-packages.sh",
+        "packaging/macos/build-pkg.sh",
+        "packaging/macos/resources/background.png",
+        "packaging/macos/resources/welcome.html",
+        "packaging/windows/banner.bmp",
+        "packaging/windows/dialog.bmp",
+        "packaging/windows/freya.wxs",
+        "theme/favicon.png",
+        "theme/favicon.svg",
+    ],
+    main = "tests/icon_assets.py",
+)
+
+# Static checks for the release and nightly asset wiring:
+# the MSI builds with its pinned UI extension and is
+# smoke-tested in both install scopes, and installer asset
+# basenames are unique per platform for the rolling nightly
+# prerelease.
+py_test(
+    name = "release_assets",
+    srcs = ["tests/release_assets.py"],
+    args = ["."],
+    data = [
+        ".github/workflows/nightly.yml",
+        ".github/workflows/release.yml",
+    ],
+    main = "tests/release_assets.py",
 )
 
 # Benchmark programs must run and print their checksums. Speed
@@ -1399,9 +1727,13 @@ py_test(
     args = [
         "$(rootpath :freya)",
         "tests/freya/std_test.frey",
+        "tests/freya/env_process_test.frey",
+        "tests/freya/fs_test.frey",
     ],
     data = [
         ":freya",
+        "tests/freya/env_process_test.frey",
+        "tests/freya/fs_test.frey",
         "tests/freya/std_test.frey",
     ],
     main = "tests/std_native.py",
@@ -1443,3 +1775,28 @@ py_test(
     main = "tests/cpp_differential.py",
     size = "large",
 ) for shard in range(3)]
+
+# Installed-artifact smoke: the distribution archive
+# extracted and run in both shipped layouts (archive
+# bin/ + share/freya/std, MSI root + share/freya/std) with
+# FREYA_STD unset and empty. Std discovery must come from
+# the installed layout; this is the test that catches a
+# loader correct for every layout except the installer's.
+py_test(
+    name = "archive_smoke",
+    srcs = ["tests/archive_smoke.py"],
+    args = ["$(rootpath :dist)"],
+    data = [":dist"],
+    env_inherit = [
+        "CC",
+        "CXX",
+        "PATH",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "SystemRoot",
+        "TEMP",
+        "TMP",
+    ],
+    main = "tests/archive_smoke.py",
+    size = "large",
+)

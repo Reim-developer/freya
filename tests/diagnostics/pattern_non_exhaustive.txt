@@ -1,0 +1,6 @@
+exit: 1
+pattern_non_exhaustive.frey:7:5: error[E1701]: match is not exhaustive: pattern `Square(_)` is not covered
+  |
+7 |     match s:
+  |     ^^^^^ non-exhaustive match
+  = help: add an arm for the witness pattern, or a wildcard arm

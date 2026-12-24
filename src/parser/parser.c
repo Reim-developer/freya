@@ -22,11 +22,136 @@ int freya_parser_report_error(Parser *parser) {
     return 1;
 }
 
-void freya_parser_error_at(Parser *parser, FreyaSpan span, const char *message) {
+void freya_parser_error_at(Parser *parser, FreyaSpan span,
+                           FreyaDiagCode code, const char *message) {
     if (freya_parser_report_error(parser)) {
-        freya_diag_add_ex(parser->arena, parser->diags, span, message,
-                          NULL, "%s", message);
+        /* An expected-token diagnostic labels its caret with
+           the expectation itself; every other code takes the
+           code table's label and help. */
+        const char *label =
+            code == FREYA_DIAG_PARSE_EXPECTED ? message : NULL;
+        freya_diag_add_ex(parser->arena, parser->diags, span, code,
+                          label, NULL, "%s", message);
     }
+}
+
+void freya_parser_error_ex(Parser *parser, FreyaSpan span,
+                           FreyaDiagCode code, const char *label,
+                           const char *help, const char *message) {
+    if (freya_parser_report_error(parser)) {
+        freya_diag_add_ex(parser->arena, parser->diags, span, code,
+                          label, help, "%s", message);
+    }
+}
+
+/* A diagnostic for a declaration that still parses exactly
+   as written (a removed spelling, a missing or misplaced
+   visibility): report it without suppressing the rest of the
+   declaration, so every such site is named and no recovery
+   synchronization skips the following member. */
+void freya_parser_error_ex_recoverable(Parser *parser,
+                                       FreyaSpan span,
+                                       FreyaDiagCode code,
+                                       const char *label,
+                                       const char *help,
+                                       const char *message) {
+    parser->failed = 1;
+    if (parser->suppress ||
+        parser->error_count >= FREYA_PARSER_MAX_ERRORS) {
+        return;
+    }
+    parser->error_count++;
+    freya_diag_add_ex(parser->arena, parser->diags, span, code,
+                      label, help, "%s", message);
+}
+
+void freya_parser_error_let(Parser *parser, FreyaSpan span) {
+    freya_parser_error_ex(
+        parser, span, FREYA_DIAG_PARSE_REMOVED_SPELLING,
+        "'let' is not a binding keyword",
+        "write 'var name: type = value' for an immutable binding, "
+        "or 'mutable var name: type = value' for a mutable one",
+        "the 'let' keyword was removed; bindings are declared "
+        "with 'var'");
+}
+
+int freya_parser_parse_visibility(Parser *parser, int *is_pub) {
+    int written = 0;
+    *is_pub = 0;
+    while (check(parser, FREYA_TOK_PUBLIC) ||
+           check(parser, FREYA_TOK_PRIVATE) ||
+           check(parser, FREYA_TOK_PUB)) {
+        const FreyaToken *token = advance(parser);
+        if (token->kind == FREYA_TOK_PUB) {
+            freya_parser_error_ex_recoverable(
+                parser, token->span,
+                FREYA_DIAG_PARSE_REMOVED_SPELLING,
+                "'pub' is not a visibility keyword",
+                "write 'public' for a public declaration, or "
+                "'private' for a private one",
+                "the 'pub' visibility spelling was removed; "
+                "visibility is declared 'public' or 'private'");
+        }
+        if (written) {
+            freya_parser_error_ex_recoverable(
+                parser, token->span, FREYA_DIAG_PARSE_VISIBILITY,
+                "visibility is declared once",
+                "write exactly one of 'public' or 'private'",
+                "visibility is declared more than once; write "
+                "exactly one of 'public' or 'private'");
+        } else {
+            *is_pub = token->kind != FREYA_TOK_PRIVATE;
+        }
+        written = 1;
+    }
+    return written;
+}
+
+void freya_parser_require_visibility(Parser *parser, int written,
+                                     FreyaSpan span,
+                                     const char *what,
+                                     const char *help) {
+    char message[192];
+    if (written) {
+        return;
+    }
+    snprintf(message, sizeof message,
+             "%s %s must declare 'public' or 'private'; "
+             "visibility has no default",
+             strchr("aeio", what[0]) != NULL ? "an" : "a", what);
+    freya_parser_error_ex_recoverable(
+        parser, span, FREYA_DIAG_PARSE_VISIBILITY,
+        "explicit visibility required", help, message);
+}
+
+/* A parameter mutability prefix: 'mutable var' is mutable, no
+   prefix is immutable, and a bare 'var' is the removed spelling
+   of a mutable parameter. Returns the mutability. */
+int freya_parser_parse_mutable_param(Parser *parser) {
+    if (check(parser, FREYA_TOK_MUTABLE)) {
+        advance(parser);
+        if (!match(parser, FREYA_TOK_VAR)) {
+            freya_parser_error_ex(
+                parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
+                "expected 'var' after 'mutable'",
+                "write 'mutable var name: type'",
+                "expected 'var' after 'mutable', found a parameter "
+                "name");
+        }
+        return 1;
+    }
+    if (check(parser, FREYA_TOK_VAR)) {
+        FreyaSpan span = advance(parser)->span;
+        freya_parser_error_ex(
+            parser, span, FREYA_DIAG_PARSE_REMOVED_SPELLING,
+            "'var' alone does not make a parameter mutable",
+            "write 'mutable var name: type' for a mutable parameter, "
+            "or 'name: type' for an immutable one",
+            "a bare 'var' parameter was removed; parameters are "
+            "immutable unless declared 'mutable var'");
+        return 1;
+    }
+    return 0;
 }
 
 void freya_parser_error_module_dot(Parser *parser, FreyaSpan span,
@@ -40,6 +165,7 @@ void freya_parser_error_module_dot(Parser *parser, FreyaSpan span,
     parser->error_count++;
     snprintf(help, sizeof help, "write '%s::%s'", alias, name);
     freya_diag_add_ex(parser->arena, parser->diags, span,
+                      FREYA_DIAG_PARSE_MODULE_ACCESS,
                       "module access uses '::'", help,
                       "module access uses '::', not '.': "
                       "'%s.%s' is not valid",
@@ -54,10 +180,12 @@ const FreyaToken *freya_parser_expect(Parser *parser, FreyaTokenKind kind,
     if (freya_parser_report_error(parser)) {
         char label[160];
         snprintf(label, sizeof label, "expected %s", what);
-        freya_diag_add_ex(parser->arena, parser->diags,
-                          peek(parser)->span, label, NULL,
-                          "expected %s, found %s", what,
-                          freya_token_kind_name(peek(parser)->kind));
+        freya_diag_add_expected(
+            parser->arena, parser->diags, peek(parser)->span,
+            FREYA_DIAG_PARSE_EXPECTED, what,
+            freya_token_kind_name(peek(parser)->kind), label, NULL,
+            "expected %s, found %s", what,
+            freya_token_kind_name(peek(parser)->kind));
     }
     return peek(parser);
 }
@@ -68,6 +196,7 @@ static void parser_note_error_cap(Parser *parser) {
         parser->cap_reported = 1;
         freya_diag_add_ex(
             parser->arena, parser->diags, peek(parser)->span,
+            FREYA_DIAG_PARSE_TOO_MANY_ERRORS,
             "further syntax errors are suppressed", NULL,
             "too many syntax errors; further errors are "
             "suppressed");
@@ -114,6 +243,8 @@ void freya_parser_synchronize_line(Parser *parser) {
 static int at_item_starter(Parser *parser) {
     switch (peek(parser)->kind) {
     case FREYA_TOK_PUB:
+    case FREYA_TOK_PUBLIC:
+    case FREYA_TOK_PRIVATE:
     case FREYA_TOK_FUNCTION:
     case FREYA_TOK_STRUCT:
     case FREYA_TOK_ENUM:
@@ -137,7 +268,8 @@ static int at_item_starter(Parser *parser) {
                                  DECLARATION_WORDS)) {
             return 1;
         }
-        return freya_parser_at_macro_invocation(parser);
+        return freya_parser_at_uses(parser) ||
+               freya_parser_at_macro_invocation(parser);
     }
     default:
         return 0;
@@ -187,7 +319,7 @@ void freya_parser_expect_statement_end(Parser *parser) {
     }
     if (freya_parser_report_error(parser)) {
         freya_diag_add_ex(parser->arena, parser->diags,
-                          peek(parser)->span,
+                          peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
                           "expected a newline after the statement",
                           NULL,
                           "expected a newline after the statement, "
@@ -224,11 +356,10 @@ static FreyaStmt *parse_if(Parser *parser) {
     return stmt;
 }
 
-
 static void check_assign_target(Parser *parser, FreyaExpr *expr) {
     if (expr->kind != FREYA_EXPR_NAME && expr->kind != FREYA_EXPR_FIELD &&
         expr->kind != FREYA_EXPR_INDEX) {
-        freya_parser_error_at(parser, expr->span,
+        freya_parser_error_at(parser, expr->span, FREYA_DIAG_PARSE_UNEXPECTED,
                  "the left side of an assignment must be a "
                  "variable, field, or element");
     }
@@ -267,23 +398,202 @@ static FreyaExpr *make_cleanup_lambda(Parser *parser,
     return freya_parser_make_lambda_expr(parser, function, span);
 }
 
+
+/* Select statement. The keywords are contextual: 'select'
+   followed by ':' opens the statement, and 'case', 'default',
+   and 'after' are recognized only inside it, so existing
+   identifiers keep their meaning everywhere else. Each arm
+   closes with 'end', like a match arm:
+
+       select:
+           case value = jobs.recv():
+               ...
+           end
+           case ok = results.send(item):
+               ...
+           end
+           case after(50):
+               ...
+           end
+           default:
+               ...
+           end
+       end
+*/
+static int at_contextual(const Parser *parser, const char *word) {
+    const FreyaToken *token = peek(parser);
+    return token->kind == FREYA_TOK_IDENT && token->text != NULL &&
+           strcmp(token->text, word) == 0;
+}
+
+static FreyaStmt *parse_select(Parser *parser) {
+    FreyaSpan span = advance(parser)->span; /* select */
+    FreyaStmt *stmt =
+        freya_parser_new_stmt(parser, FREYA_STMT_SELECT, span);
+    freya_parser_expect(parser, FREYA_TOK_COLON, "':' after 'select'");
+    skip_newlines(parser);
+    while (!check(parser, FREYA_TOK_END) &&
+           !check(parser, FREYA_TOK_EOF)) {
+        FreyaSelectArm arm;
+        memset(&arm, 0, sizeof arm);
+        freya_vec_init(&arm.body, sizeof(FreyaStmt *));
+        arm.span = peek(parser)->span;
+        if (at_contextual(parser, "default") &&
+            peek_at(parser, 1)->kind == FREYA_TOK_COLON) {
+            advance(parser);
+            advance(parser);
+            arm.kind = FREYA_SELECT_DEFAULT;
+        } else {
+            FreyaExpr *head;
+            if (!at_contextual(parser, "case")) {
+                freya_parser_error_ex(
+                    parser, peek(parser)->span,
+                    FREYA_DIAG_PARSE_EXPECTED,
+                    "expected a select case",
+                    "write 'case value = channel.recv():', "
+                    "'case ok = channel.send(value):', "
+                    "'case after(milliseconds):', or 'default:'",
+                    "a select arm starts with 'case' or 'default'");
+                freya_parser_synchronize_line(parser);
+                skip_newlines(parser);
+                continue;
+            }
+            advance(parser); /* case */
+            if (check(parser, FREYA_TOK_IDENT) &&
+                peek_at(parser, 1)->kind == FREYA_TOK_ASSIGN) {
+                const FreyaToken *binding = advance(parser);
+                advance(parser); /* = */
+                arm.binding_span = binding->span;
+                if (binding->text != NULL &&
+                    strcmp(binding->text, "_") != 0) {
+                    arm.binding = binding->text;
+                }
+            }
+            if (at_contextual(parser, "after") &&
+                peek_at(parser, 1)->kind == FREYA_TOK_LPAREN) {
+                advance(parser);
+                advance(parser);
+                arm.kind = FREYA_SELECT_AFTER;
+                skip_newlines(parser);
+                arm.value = freya_parser_parse_expr(parser);
+                skip_newlines(parser);
+                freya_parser_expect(parser, FREYA_TOK_RPAREN,
+                                    "')' after the after duration");
+                if (arm.binding != NULL) {
+                    freya_parser_error_ex(
+                        parser, arm.binding_span,
+                        FREYA_DIAG_PARSE_UNEXPECTED,
+                        "after binds no value",
+                        "write 'case after(milliseconds):' with "
+                        "no binding",
+                        "an after case has no result to bind");
+                    arm.binding = NULL;
+                }
+            } else {
+                head = freya_parser_parse_expr(parser);
+                if (head->kind != FREYA_EXPR_METHOD_CALL ||
+                    head->text == NULL ||
+                    (strcmp(head->text, "recv") != 0 &&
+                     strcmp(head->text, "send") != 0)) {
+                    freya_parser_error_ex(
+                        parser, head->span,
+                        FREYA_DIAG_PARSE_UNEXPECTED,
+                        "not a channel operation",
+                        "write 'case value = channel.recv():' or "
+                        "'case ok = channel.send(value):'",
+                        "a select case waits on channel.recv(), "
+                        "channel.send(value), or after(milliseconds)");
+                    arm.kind = FREYA_SELECT_RECV;
+                    arm.channel = head;
+                } else if (strcmp(head->text, "recv") == 0) {
+                    arm.kind = FREYA_SELECT_RECV;
+                    arm.channel = head->left;
+                    if (head->args.count != 0) {
+                        freya_parser_error_at(
+                            parser, head->span,
+                            FREYA_DIAG_ARG_COUNT,
+                            "channel.recv() in a select case "
+                            "takes no arguments");
+                    }
+                } else {
+                    arm.kind = FREYA_SELECT_SEND;
+                    arm.channel = head->left;
+                    if (head->args.count != 1) {
+                        freya_parser_error_at(
+                            parser, head->span,
+                            FREYA_DIAG_ARG_COUNT,
+                            "channel.send(value) in a select case "
+                            "takes exactly one value");
+                    } else {
+                        arm.value = *(FreyaExpr **)freya_vec_get(
+                            &head->args, 0);
+                        if (head->arg_names.count > 0 &&
+                            *(const char *const *)freya_vec_get(
+                                &head->arg_names, 0) != NULL) {
+                            freya_parser_error_at(
+                                parser, head->span,
+                                FREYA_DIAG_ARG_NAMED,
+                                "channel.send(value) in a select "
+                                "case takes no named argument");
+                        }
+                    }
+                }
+            }
+            freya_parser_expect(parser, FREYA_TOK_COLON,
+                                "':' after the select case");
+        }
+        freya_parser_parse_block(parser, &arm.body);
+        freya_parser_expect(parser, FREYA_TOK_END,
+                            "'end' to close the select arm");
+        FREYA_VEC_PUSH(parser->arena, &stmt->select_arms,
+                       FreyaSelectArm, arm);
+        if (parser->suppress) {
+            freya_parser_synchronize_line(parser);
+        }
+        skip_newlines(parser);
+    }
+    freya_parser_expect(parser, FREYA_TOK_END,
+                        "'end' to close the select");
+    freya_parser_expect_statement_end(parser);
+    return stmt;
+}
+
 FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
     const FreyaToken *token = peek(parser);
     FreyaStmt *stmt;
     if (freya_parser_at_macro_invocation(parser)) {
         return freya_parser_parse_macro_call_stmt(parser);
     }
+    if (token->kind == FREYA_TOK_IDENT && token->text != NULL &&
+        strcmp(token->text, "select") == 0 &&
+        peek_at(parser, 1)->kind == FREYA_TOK_COLON) {
+        return parse_select(parser);
+    }
     switch (token->kind) {
     case FREYA_TOK_LET:
-    case FREYA_TOK_VAR: {
+    case FREYA_TOK_VAR:
+    case FREYA_TOK_MUTABLE: {
         const FreyaToken *name;
+        int is_mutable = 0;
         advance(parser);
-        stmt = freya_parser_new_stmt(parser,
-                        token->kind == FREYA_TOK_LET ? FREYA_STMT_LET
-                                                     : FREYA_STMT_VAR,
-                        token->span);
+        if (token->kind == FREYA_TOK_LET) {
+            freya_parser_error_let(parser, token->span);
+        } else if (token->kind == FREYA_TOK_MUTABLE) {
+            is_mutable = 1;
+            if (!match(parser, FREYA_TOK_VAR)) {
+                freya_parser_error_ex(
+                    parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
+                    "expected 'var' after 'mutable'",
+                    "write 'mutable var name: type = value'",
+                    "expected 'var' after 'mutable', found a "
+                    "binding name");
+            }
+        }
+        stmt = freya_parser_new_stmt(parser, FREYA_STMT_VAR,
+                                     token->span);
+        stmt->is_mutable = is_mutable;
         if (match(parser, FREYA_TOK_LPAREN)) {
-            /* Destructuring: let (a: int, _: string) = tuple */
+            /* Destructuring: var (a: int, _: string) = tuple */
             skip_newlines(parser);
             for (;;) {
                 const FreyaToken *binding_name =
@@ -295,10 +605,11 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
                 if (binding_name->text != NULL &&
                     strcmp(binding_name->text, "_") != 0) {
                     binding.name = binding_name->text;
-                    if (parser->concise &&
-                        (check(parser, FREYA_TOK_COMMA) ||
-                         check(parser, FREYA_TOK_RPAREN))) {
+                    if (check(parser, FREYA_TOK_COMMA) ||
+                        check(parser, FREYA_TOK_RPAREN)) {
                         binding.type = NULL; /* inferred */
+                        binding.annotation_missing =
+                            !parser->concise;
                     } else {
                         freya_parser_expect(parser, FREYA_TOK_COLON,
                                "':' after the binding name");
@@ -323,8 +634,10 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         }
         name = freya_parser_expect(parser, FREYA_TOK_IDENT, "a variable name");
         stmt->name = name->text;
-        if (parser->concise && check(parser, FREYA_TOK_ASSIGN)) {
+        stmt->name_span = name->span;
+        if (check(parser, FREYA_TOK_ASSIGN)) {
             stmt->declared = NULL; /* inferred from initializer */
+            stmt->annotation_missing = !parser->concise;
         } else {
             freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the variable name");
             stmt->declared = freya_parser_parse_type(parser);
@@ -350,11 +663,40 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         const FreyaToken *name;
         advance(parser);
         stmt = freya_parser_new_stmt(parser, FREYA_STMT_FOR, token->span);
+        if (check(parser, FREYA_TOK_MUTABLE)) {
+            advance(parser);
+            stmt->is_mutable = 1;
+            if (!match(parser, FREYA_TOK_VAR)) {
+                freya_parser_error_ex(
+                    parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
+                    "expected 'var' after 'mutable'",
+                    "write 'for mutable var name: type in iterable:'",
+                    "expected 'var' after 'mutable', found a loop "
+                    "variable name");
+            }
+        } else if (check(parser, FREYA_TOK_VAR)) {
+            freya_parser_error_ex(
+                parser, peek(parser)->span, FREYA_DIAG_PARSE_UNEXPECTED,
+                "'var' alone does not make a loop variable mutable",
+                "write 'for mutable var name: type in iterable:' "
+                "for a mutable loop variable, or 'for name: type "
+                "in iterable:' for an immutable one",
+                "a bare 'var' loop variable is not valid; loop "
+                "variables are immutable unless declared "
+                "'mutable var'");
+            advance(parser);
+            stmt->is_mutable = 1;
+        } else if (check(parser, FREYA_TOK_LET)) {
+            freya_parser_error_let(parser, peek(parser)->span);
+            advance(parser);
+        }
         name = freya_parser_expect(parser, FREYA_TOK_IDENT, "a loop variable name");
         stmt->name = name->text;
-        if (parser->concise && check(parser, FREYA_TOK_IN)) {
+        stmt->name_span = name->span;
+        if (check(parser, FREYA_TOK_IN)) {
             advance(parser); /* in */
             stmt->declared = NULL; /* inferred from the iterable */
+            stmt->annotation_missing = !parser->concise;
         } else {
             freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the loop variable");
             stmt->declared = freya_parser_parse_type(parser);
@@ -401,9 +743,16 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         name = freya_parser_expect(parser, FREYA_TOK_IDENT,
                                    "a resource name after 'using'");
         stmt->name = name->text;
-        freya_parser_expect(parser, FREYA_TOK_COLON,
-                            "':' after the resource name");
-        stmt->declared = freya_parser_parse_type(parser);
+        stmt->name_span = name->span;
+        stmt->is_mutable = 1; /* close takes mutable var self */
+        if (check(parser, FREYA_TOK_ASSIGN)) {
+            stmt->declared = NULL;
+            stmt->annotation_missing = !parser->concise;
+        } else {
+            freya_parser_expect(parser, FREYA_TOK_COLON,
+                                "':' after the resource name");
+            stmt->declared = freya_parser_parse_type(parser);
+        }
         freya_parser_expect(parser, FREYA_TOK_ASSIGN,
                             "'=' before the resource initializer");
         skip_newlines(parser);
@@ -527,6 +876,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
                 expr->kind != FREYA_EXPR_FIELD &&
                 expr->kind != FREYA_EXPR_INDEX) {
                 freya_parser_error_at(parser, expr->span,
+                    FREYA_DIAG_PARSE_UNEXPECTED,
                          "the left side of an assignment must be a "
                          "variable, field, or element");
             }
@@ -544,7 +894,48 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
     }
 }
 
+/* Skips tokens to the 'end' closing the block whose body was
+   refused for depth, counting nested block openers so inner
+   'end' tokens do not stop the skip early. The closing 'end'
+   is left for the caller, exactly as a parsed block leaves
+   it. Only runs after a depth diagnostic, so an approximate
+   opener set is acceptable: worst case is extra recovery
+   diagnostics on input that already failed. */
+static void skip_block_body(Parser *parser) {
+    int nested = 0;
+    for (;;) {
+        FreyaTokenKind kind = peek(parser)->kind;
+        if (kind == FREYA_TOK_EOF) {
+            return;
+        }
+        if (kind == FREYA_TOK_END) {
+            if (nested == 0) {
+                return;
+            }
+            nested--;
+        } else if (kind == FREYA_TOK_IF || kind == FREYA_TOK_FOR ||
+                   kind == FREYA_TOK_WHILE ||
+                   kind == FREYA_TOK_MATCH ||
+                   kind == FREYA_TOK_FUNCTION ||
+                   kind == FREYA_TOK_STRUCT ||
+                   kind == FREYA_TOK_ENUM ||
+                   kind == FREYA_TOK_TRAIT ||
+                   kind == FREYA_TOK_IMPL) {
+            nested++;
+        }
+        advance(parser);
+    }
+}
+
 void freya_parser_parse_block(Parser *parser, FreyaVec *body) {
+    if (++parser->block_depth > FREYA_MAX_BLOCK_DEPTH) {
+        freya_parser_error_at(parser, peek(parser)->span,
+                              FREYA_DIAG_PARSE_TOO_DEEP,
+                              "block is nested too deeply");
+        skip_block_body(parser);
+        parser->block_depth--;
+        return;
+    }
     skip_newlines(parser);
     while (!check(parser, FREYA_TOK_END) && !check(parser, FREYA_TOK_ELIF) &&
            !check(parser, FREYA_TOK_ELSE) && !check(parser, FREYA_TOK_EOF)) {
@@ -561,5 +952,6 @@ void freya_parser_parse_block(Parser *parser, FreyaVec *body) {
         }
         skip_newlines(parser);
     }
+    parser->block_depth--;
 }
 

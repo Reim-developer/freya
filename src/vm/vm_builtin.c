@@ -362,7 +362,7 @@ static void assert_failure(FreyaVm *vm, FreyaSpan span,
     } else {
         snprintf(buffer, sizeof buffer, "%s", headline);
     }
-    freya_vm_runtime_error(vm, span, buffer);
+    freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_ASSERTION, buffer);
 }
 
 void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
@@ -421,7 +421,7 @@ void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
             !freya_utf8_is_scalar((uint32_t)codepoint) ||
             codepoint > 0x10FFFF) {
             freya_vm_runtime_error(
-                vm, span,
+                vm, span, FREYA_DIAG_RUNTIME_CONVERSION,
                 "char codepoint must be a Unicode scalar value");
             freya_vm_push(vm, freya_value_void());
         } else {
@@ -537,7 +537,8 @@ void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
                      : target == FREYA_TYPE_I32 ? "i32"
                      : target == FREYA_TYPE_U32 ? "u32"
                                                : "u64");
-            freya_vm_runtime_error(vm, span, message);
+            freya_vm_runtime_error(vm, span,
+                FREYA_DIAG_RUNTIME_CONVERSION, message);
             freya_vm_push(vm, freya_value_void());
         } else {
             freya_vm_push(vm, result);
@@ -552,9 +553,11 @@ void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
                 if (length >= sizeof message) length = sizeof message - 1;
                 memcpy(message, args[1].string->data, length);
                 message[length] = '\0';
-                freya_vm_runtime_error(vm, span, message);
+                freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_ASSERTION,
+                                       message);
             } else {
-                freya_vm_runtime_error(vm, span, "assertion failed");
+                freya_vm_runtime_error(vm, span,
+                    FREYA_DIAG_RUNTIME_ASSERTION, "assertion failed");
             }
         }
         for (i = 0; i < argc; i++) freya_value_release(args[i]);
@@ -612,7 +615,8 @@ void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
         } else if (args[0].int_value ==
                    (args[0].kind == FREYA_TYPE_I32 ? INT32_MIN
                                                    : INT64_MIN)) {
-            freya_vm_runtime_error(vm, span, "integer overflow");
+            freya_vm_runtime_error(vm, span,
+                FREYA_DIAG_RUNTIME_ARITHMETIC, "integer overflow");
             freya_vm_push(vm, freya_value_void());
         } else {
             freya_vm_push(vm, freya_value_sized_int(
@@ -652,7 +656,8 @@ void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
     }
     case FREYA_BUILTIN_SQRT:
         if (args[0].float_value < 0.0) {
-            freya_vm_runtime_error(vm, span, "sqrt of a negative float");
+            freya_vm_runtime_error(vm, span,
+                FREYA_DIAG_RUNTIME_ARITHMETIC, "sqrt of a negative float");
             freya_vm_push(vm, freya_value_void());
         } else if (args[0].kind == FREYA_TYPE_F32) {
             freya_vm_push(

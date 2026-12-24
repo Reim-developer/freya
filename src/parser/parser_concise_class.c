@@ -278,12 +278,14 @@ int freya_parser_concise_header(Parser *parser) {
     advance(parser); /* : */
     if (!check(parser, FREYA_TOK_IDENT)) {
         freya_parser_error_at(parser, peek(parser)->span,
+            FREYA_DIAG_PARSE_EXPECTED,
                               "expected a mode name after "
                               "'enable:'");
         return 1;
     }
     if (strcmp(peek(parser)->text, "concise") != 0) {
         freya_parser_error_at(parser, peek(parser)->span,
+            FREYA_DIAG_PARSE_INVALID_DECLARATION,
                               "unknown mode; the only mode is "
                               "'enable: concise;'");
         advance(parser);

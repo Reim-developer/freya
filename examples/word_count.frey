@@ -3,15 +3,15 @@
 // Run with: freya run examples/word_count.frey
 // Build native: freya build --target cpp examples/word_count.frey
 
-function main() -> void:
-	let text: string = "the quick brown fox jumps over the lazy dog the fox runs and the dog sleeps"
-	var counts: Map<string, int> = Map<string, int> {}
+private function main() -> void:
+	var text: string = "the quick brown fox jumps over the lazy dog the fox runs and the dog sleeps"
+	mutable var counts: Map<string, int> = Map<string, int> {}
 	for word: string in text.split(" "):
 		counts.insert(word, counts.get(word).unwrap_or(0) + 1)
 	end
-	var words: string[] = counts.keys()
-	words.sort(fn(a: string, b: string) -> int =>
-		counts.get(b).unwrap_or(0) - counts.get(a).unwrap_or(0))
+	mutable var words: string[] = counts.keys()
+	words.sort(anonymous function [capture counts] (a: string, b: string) -> int => counts.get(b)
+		.unwrap_or(0) - counts.get(a).unwrap_or(0))
 	for word: string in words:
 		print("{word}: {counts.get(word).unwrap_or(0)}")
 	end

@@ -6,13 +6,13 @@
    executes. */
 void test_regression_001_assign_to_temporary(void) {
     RunResult result = run_source(
-        "struct P:\n"
-        "\tx: int\n"
+        "private struct P:\n"
+        "\tpublic x: int\n"
         "end\n"
-        "function make() -> P:\n"
+        "private function make() -> P:\n"
         "\treturn P { x: 1 }\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(\"before\")\n"
         "\tmake().x = 2\n"
         "end\n");

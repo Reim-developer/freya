@@ -1,17 +1,17 @@
-// Standard library modules, imported from std/. Algorithms
+// Standard library modules, imported from the std crate. Algorithms
 // are Freya; native hot paths sit behind typed module surfaces.
 // Run with: freya run examples/stdlib_modules.frey
-import "std/collections" as collections
-import "std/strings" as strings
-import "std/math" as math
-import "std/iter" as iter
-import "std/path" as path
-import "std/crypto" as crypto
-import "std/env" as env
-import "std/time" as time
+import std::collections from std as collections
+import std::strings from std as strings
+import std::math from std as math
+import std::iter from std as iter
+import std::path from std as path
+import std::crypto from std as crypto
+import std::env from std as env
+import std::time from std as time
 
-function main() -> void:
-	var heap: collections::Heap<int> = collections::heap_new<int>()
+private function main() -> void:
+	mutable var heap: collections::Heap<int> = collections::heap_new<int>()
 	for n: int in [5, 1, 9, 3]:
 		heap.push<int>(n)
 	end

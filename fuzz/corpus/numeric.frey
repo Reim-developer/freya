@@ -7,9 +7,9 @@
 // 0.300000012
 // 42
 
-function main() -> void:
-	let answer: i32 = 40i32 + 2i32
-	let biggest: u64 = 18446744073709551615u64
+private function main() -> void:
+	var answer: i32 = 40i32 + 2i32
+	var biggest: u64 = 18446744073709551615u64
 	print(answer)
 	print(biggest)
 	print(biggest.wrapping_add(1u64))

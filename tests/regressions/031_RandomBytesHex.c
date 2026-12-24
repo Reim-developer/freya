@@ -9,10 +9,10 @@
    of 32 bytes must be full-length hex and must differ. */
 void test_regression_031_random_bytes_hex(void) {
     RunResult result = run_source(
-        "import \"std/crypto\" as crypto\n"
-        "function main() -> void:\n"
-        "\tlet a: string = crypto::random_bytes(32)\n"
-        "\tlet b: string = crypto::random_bytes(32)\n"
+        "import std::crypto from std as crypto\n"
+        "private function main() -> void:\n"
+        "\tvar a: string = crypto::random_bytes(32)\n"
+        "\tvar b: string = crypto::random_bytes(32)\n"
         "\tprint(len(a))\n"
         "\tprint(len(b))\n"
         "\tprint(a != b)\n"

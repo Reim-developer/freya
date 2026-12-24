@@ -1,0 +1,8 @@
+exit: 1
+type_missing_annotation.frey:2:9: error[E0408]: missing type annotation for variable 'count': expected an explicit type annotation, found an unannotated value of type int
+  |
+2 |     var count = 1
+  |         ^^^^^ missing type annotation
+  = expected: an explicit type annotation
+  = found: an unannotated value of type int
+  = help: write 'var count: int = value'; type annotations are required outside concise mode

@@ -1,0 +1,10 @@
+// The declared module tree: the containers crate is rooted
+// at containers.frey, so main.frey imports it by crate name,
+// never by a path relative to the importing file.
+import std::build from std as build
+
+public function targets(b: build::Builder) -> build::Graph:
+	b.crate("containers", root: "containers.frey")
+	var app: build::Target = b.freya_binary("app", entry: "main.frey", srcs: ["containers.frey"])
+	return b.graph([app])
+end

@@ -6,13 +6,13 @@
 // true
 // 3
 
-function main() -> void:
-	let scores: Map<string, int> = Map<string, int> { "b": 2, "a": 1 }
+private function main() -> void:
+	var scores: Map<string, int> = Map<string, int> { "b": 2, "a": 1 }
 	print(len(scores))
 	for entry: (string, int) in scores:
 		print(entry.0)
 	end
-	let seen: Set<int> = Set<int> { 1, 2, 3 }
+	var seen: Set<int> = Set<int> { 1, 2, 3 }
 	print(2 in seen)
 	print(scores.get("b").unwrap_or(0) + 1)
 end

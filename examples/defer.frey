@@ -2,17 +2,17 @@
 // last-registered first on every exit path.
 // Run with: freya run examples/defer.frey
 
-struct Connection:
-	name: string
+private struct Connection:
+	public name: string
 end
 
 impl Connection:
-	function close(var self: Connection) -> void:
+	public function close(mutable var self: Connection) -> void:
 		print("closed " + self.name)
 	end
 end
 
-function main() -> void:
+private function main() -> void:
 	defer print("main cleanup")
 	using conn: Connection = Connection { name: "db" }:
 		defer print("block cleanup")

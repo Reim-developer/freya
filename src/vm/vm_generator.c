@@ -141,14 +141,16 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
     }
     if (state->items[GEN_STATE].int_value == GEN_RUNNING) {
         freya_vm_runtime_error(
-            vm, span,
+            vm, span, FREYA_DIAG_RUNTIME_CONCURRENCY,
             "generator is already running; a generator cannot pull "
             "elements from itself");
         return 0;
     }
     if (vm->call_depth >= FREYA_MAX_CALL_DEPTH) {
         freya_vm_runtime_error(
-            vm, span, "recursion limit exceeded (256 nested calls)");
+            vm, span,
+                FREYA_DIAG_RUNTIME_RECURSION,
+                "recursion limit exceeded (256 nested calls)");
         return 0;
     }
     /* Hold the state across the pull: the body may drop the

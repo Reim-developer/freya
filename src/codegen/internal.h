@@ -171,7 +171,8 @@ void cpp_emit_runtime_template(Codegen *gen, const char *name);
 void cpp_push_buffer(Codegen *gen);
 char *cpp_pop_buffer(Codegen *gen);
 char *cpp_format(Codegen *gen, const char *format, ...);
-void cpp_error(Codegen *gen, FreyaSpan span, const char *format, ...);
+void cpp_error(Codegen *gen, FreyaSpan span, FreyaDiagCode code,
+               const char *format, ...);
 char *cpp_escape_string(Codegen *gen, const char *bytes,
                         size_t length);
 char *cpp_span(Codegen *gen, FreyaSpan span);
@@ -227,7 +228,7 @@ typedef struct {
     FreyaIrType **param_types;
     size_t param_count;
     FreyaIrType *return_type;
-    int var_self;
+    int mutable_self;
 } CppDynMethod;
 
 size_t cpp_dyn_methods(Codegen *gen, FreyaIrType *dyn_type,
@@ -352,7 +353,7 @@ typedef struct {
 } CppGenerated;
 
 /* library_mode roots reachability at the entry module's
-   pub functions and emits no main wrapper. */
+   public functions and emits no main wrapper. */
 int cpp_generate_all(FreyaArena *arena, FreyaProgram *program,
                      const char *entry_path, int library_mode,
                      FreyaDiagList *diags, CppGenerated *out);

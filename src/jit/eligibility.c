@@ -100,13 +100,22 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_FFI_NULL:
         return argc == 0;
     case FREYA_STD_REFLECT_CALL_DYN:
+    case FREYA_STD_TLS_LISTEN:
         return argc == 3;
     case FREYA_STD_HTTP_REQUEST:
     case FREYA_STD_ASYNC_HTTP_REQUEST:
     case FREYA_STD_HTTP_REQUEST_FULL:
     case FREYA_STD_ASYNC_HTTP_REQUEST_FULL:
         return argc == 11;
+    case FREYA_STD_PROCESS_COMMAND:
+        return argc == 9;
+    case FREYA_STD_PROCESS_SPAWN:
+        return argc == 7;
     case FREYA_STD_REFLECT_GET_FIELD:
+    case FREYA_STD_PROCESS_WAIT:
+    case FREYA_STD_FS_WRITE_BYTES:
+    case FREYA_STD_FS_RENAME:
+    case FREYA_STD_FS_SET_MODIFIED_MS:
         return argc == 2;
     case FREYA_STD_WRITE_FILE:
     case FREYA_STD_WRITE_TEXT_FILE:
@@ -122,6 +131,8 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_TCP_CONNECT:
     case FREYA_STD_TCP_READ:
     case FREYA_STD_TCP_WRITE:
+    case FREYA_STD_TLS_READ:
+    case FREYA_STD_TLS_WRITE:
     case FREYA_STD_HTTPS_GET_CA:
     case FREYA_STD_ASYNC_HTTPS_GET_CA:
     case FREYA_STD_STRING_COUNT:
@@ -143,6 +154,9 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_SPAWN:
     case FREYA_STD_BLOCK_ON:
     case FREYA_STD_CHANNEL:
+    case FREYA_STD_CHANNEL_UNBOUNDED:
+    case FREYA_STD_SELECT:
+    case FREYA_STD_SELECT_ASYNC:
     case FREYA_STD_THREAD_SPAWN:
     case FREYA_STD_ASYNC_RECV:
     case FREYA_STD_ASYNC_READ_FILE:
@@ -163,10 +177,21 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_TCP_LISTEN:
     case FREYA_STD_TCP_ACCEPT:
     case FREYA_STD_TCP_CLOSE:
+    case FREYA_STD_TLS_ACCEPT:
+    case FREYA_STD_TLS_CLOSE:
+    case FREYA_STD_TCP_LOCAL_PORT:
+    case FREYA_STD_TLS_LOCAL_PORT:
     case FREYA_STD_HTTP_GET:
     case FREYA_STD_HTTPS_GET:
     case FREYA_STD_ASYNC_HTTPS_GET:
     case FREYA_STD_STRING_REVERSE:
+    case FREYA_STD_PROCESS_KILL:
+    case FREYA_STD_PROCESS_ID:
+    case FREYA_STD_FS_READ_BYTES:
+    case FREYA_STD_FS_REMOVE_ALL:
+    case FREYA_STD_FS_IS_DIR:
+    case FREYA_STD_FS_MKDIR_ALL:
+    case FREYA_STD_FS_MODIFIED_MS:
         return argc == 1;
     case FREYA_STD_NONE:
         return 0;

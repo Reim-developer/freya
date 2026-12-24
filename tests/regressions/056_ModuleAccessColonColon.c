@@ -12,13 +12,13 @@
    legacy alias. */
 void test_regression_056_module_access_colon_colon(void) {
     RunResult result = run_source(
-        "import \"std/math\" as math\n"
-        "import \"std/collections\" as collections\n"
-        "use math::gcd as greatest\n"
-        "function main() -> void:\n"
+        "import std::math from std as math\n"
+        "import std::collections from std as collections\n"
+        "private use math::gcd as greatest\n"
+        "private function main() -> void:\n"
         "\tprint(math::gcd(48, 36))\n"
         "\tprint(greatest(48, 36))\n"
-        "\tvar heap: collections::Heap<int> =\n"
+        "\tmutable var heap: collections::Heap<int> =\n"
         "\t\tcollections::heap_new<int>()\n"
         "\theap.push<int>(7)\n"
         "\tprint(heap.pop<int>().unwrap_or(0))\n"
@@ -30,8 +30,8 @@ void test_regression_056_module_access_colon_colon(void) {
     TEST_ASSERT_EQUAL_STRING("12\n12\n7\ntrue\n0\n", result.output);
 
     result = run_source(
-        "import \"std/math\" as math\n"
-        "function main() -> void:\n"
+        "import std::math from std as math\n"
+        "private function main() -> void:\n"
         "\tprint(math.gcd(48, 36))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -43,7 +43,7 @@ void test_regression_056_module_access_colon_colon(void) {
         strstr(result.diagnostics, "help: write 'math::gcd'"));
 
     result = run_source(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tstd.exit(3)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -54,9 +54,9 @@ void test_regression_056_module_access_colon_colon(void) {
         strstr(result.diagnostics, "help: write 'exit(...)'"));
 
     result = run_source(
-        "import \"std/math\" as math\n"
-        "function main() -> void:\n"
-        "\tlet value: math.Box<int> = math::Box<int> { value: 1 }\n"
+        "import std::math from std as math\n"
+        "private function main() -> void:\n"
+        "\tvar value: math.Box<int> = math::Box<int> { value: 1 }\n"
         "\tprint(value.value)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

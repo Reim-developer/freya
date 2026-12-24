@@ -67,7 +67,7 @@ struct FreyaArena {
 #define FREYA_ARENA_BLOCK_SIZE 65536
 
 void freya_oom(void) {
-    fputs("freya: out of memory\n", stderr);
+    fputs("freya: error[E1008]: out of memory\n", stderr);
     exit(2);
 }
 
@@ -373,80 +373,410 @@ void freya_diag_add_source(FreyaArena *arena, FreyaDiagList *list,
     }
 }
 
-/* Stable error codes by class; see docs/reference/errors.md. */
-static const char *diag_code_for(const char *buffer) {
-    if (strstr(buffer, "unknown") != NULL ||
-        strstr(buffer, "no function") != NULL ||
-        strstr(buffer, "no such") != NULL ||
-        strstr(buffer, "has no field") != NULL ||
-        strstr(buffer, "has no variant") != NULL ||
-        strstr(buffer, "has no method") != NULL) {
-        return "E0001";
+/* The diagnostic code table. Call sites name a code; this
+   table alone decides the printed code, the default caret
+   label, and the default help line. Nothing here reads the
+   message text: classification lives at the call site, where
+   the error is known. docs/reference/errors.md mirrors this
+   table as the user-facing index. */
+typedef struct {
+    FreyaDiagCode code;
+    const char *name;
+    const char *title;
+    const char *label;
+    const char *help;
+} FreyaDiagCodeInfo;
+
+static const FreyaDiagCodeInfo DIAG_CODES[] = {
+    {FREYA_DIAG_INTERNAL, "E0000", "internal error",
+     "internal error",
+     "report this as a Freya bug with the smallest program that triggers it"},
+    {FREYA_DIAG_LEX_INVALID_CHARACTER, "E0101", "invalid character",
+     "invalid character",
+     "remove the character, or write it inside a string or comment"},
+    {FREYA_DIAG_LEX_UNTERMINATED, "E0102", "unterminated literal or comment",
+     "unterminated construct",
+     "close the construct before the end of the file"},
+    {FREYA_DIAG_LEX_INVALID_ESCAPE, "E0103", "invalid escape sequence",
+     "invalid escape",
+     "use a documented escape such as \\n, \\t, \\\", or \\u{...}"},
+    {FREYA_DIAG_LEX_INVALID_LITERAL, "E0104", "invalid literal",
+     "invalid literal",
+     "compare the literal with the lexical reference"},
+    {FREYA_DIAG_LEX_SOURCE_ENCODING, "E0105", "invalid source encoding",
+     "invalid source text",
+     "save the file as UTF-8 without NUL bytes"},
+    {FREYA_DIAG_LEX_LITERAL_RANGE, "E0106", "literal out of range",
+     "literal out of range",
+     "use a value inside the literal type's range, or a wider type"},
+    {FREYA_DIAG_PARSE_EXPECTED, "E0201", "expected a token or construct",
+     "expected a different token",
+     "compare with the grammar in the language reference"},
+    {FREYA_DIAG_PARSE_UNEXPECTED, "E0202", "unexpected token",
+     "unexpected token",
+     "compare with the grammar in the language reference"},
+    {FREYA_DIAG_PARSE_REMOVED_SPELLING, "E0203", "removed spelling",
+     "removed spelling",
+     "use the current spelling named in the message"},
+    {FREYA_DIAG_PARSE_TOO_DEEP, "E0204", "nesting too deep",
+     "nested too deeply",
+     "split the expression or type into named parts"},
+    {FREYA_DIAG_PARSE_INVALID_DECLARATION, "E0205", "invalid declaration",
+     "invalid declaration",
+     "compare with the declaration grammar in the language reference"},
+    {FREYA_DIAG_PARSE_TOO_MANY_ERRORS, "E0206", "too many syntax errors",
+     "further syntax errors are suppressed",
+     "fix the first reported errors, then run again"},
+    {FREYA_DIAG_PARSE_MODULE_ACCESS, "E0207", "module access spelling",
+     "module access uses '::'",
+     "write module access with '::' through an imported alias"},
+    {FREYA_DIAG_PARSE_FORMAT_SPEC, "E0208", "invalid format specification",
+     "invalid format specification",
+     "write the format spec as :width, :width.precision, or :.precision"},
+    {FREYA_DIAG_PARSE_VISIBILITY, "E0209", "explicit visibility required",
+     "visibility is explicit",
+     "declare the declaration 'public' or 'private'"},
+    {FREYA_DIAG_NAME_UNKNOWN_VARIABLE, "E0301", "unknown variable",
+     "not found in this scope",
+     "check the spelling, or declare the binding before using it"},
+    {FREYA_DIAG_NAME_UNKNOWN_FUNCTION, "E0302", "unknown function",
+     "not found in this scope",
+     "check the spelling, or declare or import the function before calling it"},
+    {FREYA_DIAG_NAME_UNKNOWN_TYPE, "E0303", "unknown type",
+     "unknown type",
+     "check the spelling, or declare or import the type before using it"},
+    {FREYA_DIAG_NAME_UNKNOWN_MEMBER, "E0304", "unknown member",
+     "no such member",
+     "check the spelling against the members the type declares"},
+    {FREYA_DIAG_NAME_DUPLICATE, "E0305", "duplicate declaration",
+     "declared more than once",
+     "rename or remove one of the declarations"},
+    {FREYA_DIAG_NAME_INVALID_USE, "E0306", "invalid use of a name",
+     "not usable this way",
+     "use the name in the form its declaration allows"},
+    {FREYA_DIAG_TYPE_MISMATCH, "E0401", "type mismatch",
+     "type mismatch",
+     "change the value to the expected type, or change the annotation to match the value"},
+    {FREYA_DIAG_TYPE_INVALID, "E0402", "invalid type",
+     "invalid type",
+     "use a type that is valid in this position"},
+    {FREYA_DIAG_TYPE_ARGUMENT_COUNT, "E0403", "wrong number of type arguments",
+     "wrong number of type arguments",
+     "match the type arguments the declaration declares"},
+    {FREYA_DIAG_TYPE_BOUND, "E0404", "trait bound not satisfied",
+     "bound not satisfied",
+     "use a type that satisfies the bound, or add the missing impl"},
+    {FREYA_DIAG_TYPE_OPERATOR, "E0405", "operator not defined for these operands",
+     "invalid operands",
+     "use operands the operator is defined for; Freya never converts implicitly"},
+    {FREYA_DIAG_TYPE_RECURSIVE, "E0406", "recursive type",
+     "recursive type",
+     "break the cycle with an indirection such as an array, map, or enum payload"},
+    {FREYA_DIAG_TYPE_CANNOT_INFER, "E0407", "cannot infer a type",
+     "cannot infer the type",
+     "add an explicit ': type' annotation"},
+    {FREYA_DIAG_TYPE_MISSING_ANNOTATION, "E0408", "missing type annotation",
+     "missing type annotation",
+     "add an explicit ': type' annotation; annotations are required outside concise mode"},
+    {FREYA_DIAG_TYPE_MISSING_RETURN, "E0409", "missing return",
+     "may finish without returning",
+     "return a value on every path, or declare the return type void"},
+    {FREYA_DIAG_TYPE_REQUIREMENT, "E0410", "type requirement not met",
+     "type does not meet the requirement",
+     "use a type that meets the requirement named in the message"},
+    {FREYA_DIAG_ARG_COUNT, "E0501", "wrong number of arguments",
+     "argument count mismatch",
+     "match the declared parameter list: count and order"},
+    {FREYA_DIAG_ARG_NAMED, "E0502", "invalid named argument",
+     "invalid named argument",
+     "match the declared parameter names, and put named arguments last"},
+    {FREYA_DIAG_ARG_NOT_CALLABLE, "E0503", "value is not callable",
+     "not callable",
+     "call a function, method, or closure value"},
+    {FREYA_DIAG_MUTABILITY_IMMUTABLE, "E0601", "assignment to an immutable binding",
+     "immutable binding",
+     "declare the binding with 'mutable var' to allow mutation"},
+    {FREYA_DIAG_MUTABILITY_RECEIVER, "E0602", "mutating method on an immutable receiver",
+     "receiver is not mutable",
+     "call the method on a 'mutable var' binding"},
+    {FREYA_DIAG_PRIVACY_PRIVATE, "E0701", "private member access",
+     "private member",
+     "declare the member 'public' or access it from inside the declaring module or class body"},
+    {FREYA_DIAG_CONSTRUCTOR_INVALID, "E0801", "invalid constructor use",
+     "constructor error",
+     "construct values with 'new Type(...)'"},
+    {FREYA_DIAG_CONSTRUCTOR_FIELDS, "E0802", "invalid constructor fields",
+     "invalid fields",
+     "match the fields the type declares: each field once, none missing"},
+    {FREYA_DIAG_MODULE_NOT_FOUND, "E0901", "module not found",
+     "module not found",
+     "check the import path and the module tree in build.frey"},
+    {FREYA_DIAG_MODULE_CYCLE, "E0902", "import cycle",
+     "import cycle",
+     "break the cycle by moving the shared declarations to a third module"},
+    {FREYA_DIAG_MODULE_NO_EXPORT, "E0903", "module has no such declaration",
+     "not exported by the module",
+     "check the spelling, or declare the name 'public' in the module"},
+    {FREYA_DIAG_MODULE_INVALID_IMPORT, "E0904", "invalid import",
+     "invalid import",
+     "an import names a crate and a module in its declared tree"},
+    {FREYA_DIAG_MODULE_AMBIGUOUS, "E0905", "ambiguous or duplicate import",
+     "ambiguous import",
+     "qualify the import so it names exactly one module"},
+    {FREYA_DIAG_MODULE_DUPLICATE, "E0906",
+     "duplicate declaration in one module",
+     "duplicate declaration",
+     "define the name once across the files of the module"},
+    {FREYA_DIAG_RUNTIME_ARITHMETIC, "E1001", "arithmetic error",
+     "arithmetic error",
+     "check the operands before the operation, or use a wrapping or checked operation"},
+    {FREYA_DIAG_RUNTIME_BOUNDS, "E1002", "index or slice out of bounds",
+     "out of bounds",
+     "check the index against the length before accessing"},
+    {FREYA_DIAG_RUNTIME_ASSERTION, "E1003", "assertion or expect failure",
+     "assertion failed",
+     "the asserted condition was false at this point"},
+    {FREYA_DIAG_RUNTIME_RECURSION, "E1004", "call depth exceeded",
+     "recursion limit exceeded",
+     "reduce the recursion depth or rewrite the recursion as a loop"},
+    {FREYA_DIAG_RUNTIME_CONVERSION, "E1005", "conversion out of range",
+     "conversion out of range",
+     "check the value against the target type's range before converting"},
+    {FREYA_DIAG_RUNTIME_HOST, "E1006", "host or FFI failure",
+     "host or FFI failure",
+     "check the value against the foreign or host function signature"},
+    {FREYA_DIAG_RUNTIME_FAILURE, "E1007", "runtime failure",
+     "runtime error",
+     "the operation could not be completed at runtime"},
+    {FREYA_DIAG_RUNTIME_RESOURCE, "E1008", "resource limit exceeded",
+     "resource limit exceeded",
+     "reduce the input size or raise the configured limit"},
+    {FREYA_DIAG_RUNTIME_CONCURRENCY, "E1009", "concurrency failure",
+     "concurrency error",
+     "check the channel, task, or thread state before the operation"},
+    {FREYA_DIAG_RUNTIME_INVALID, "E1010", "invalid runtime state",
+     "invalid runtime state",
+     "report this as a Freya bug with the smallest program that triggers it"},
+    {FREYA_DIAG_BUILD_CONFIG, "E1101", "invalid build configuration",
+     "invalid build configuration",
+     "compare build.frey and deps.frey with the build reference"},
+    {FREYA_DIAG_BUILD_MISSING, "E1102", "missing build input",
+     "missing build input",
+     "check that the named target, entry, and files exist"},
+    {FREYA_DIAG_BUILD_SANDBOX, "E1103", "sandbox capability denial",
+     "not permitted here",
+     "grant the capability in build.frey or remove the restricted operation"},
+    {FREYA_DIAG_BUILD_PACKAGE, "E1104", "package or dependency error",
+     "package error",
+     "check deps.frey and the dependency source"},
+    {FREYA_DIAG_BUILD_BACKEND, "E1105", "backend or toolchain failure",
+     "backend failure",
+     "check the toolchain named in the message and run again"},
+    {FREYA_DIAG_BUILD_GRAPH, "E1106", "invalid build graph",
+     "invalid build graph",
+     "compare the declared targets with the build reference"},
+    {FREYA_DIAG_MACRO_EXPANSION, "E1201", "macro expansion error",
+     "macro error",
+     "check the macro invocation against the macro definition"},
+    {FREYA_DIAG_MACRO_COMPTIME, "E1202", "compile-time evaluation failure",
+     "compile-time evaluation failed",
+     "make the compile-time computation terminate within its limits"},
+    {FREYA_DIAG_CODEGEN_UNSUPPORTED, "E1301", "unsupported by the backend",
+     "not supported by this backend",
+     "use the VM backend, or rewrite the construct the message names"},
+    {FREYA_DIAG_CODEGEN_INTERNAL, "E1302", "code generation internal error",
+     "internal error",
+     "report this as a Freya bug with the smallest program that triggers it"},
+    {FREYA_DIAG_IR_INVALID, "E1303", "invalid intermediate representation",
+     "invalid IR",
+     "report this as a Freya bug with the smallest program that triggers it"},
+    {FREYA_DIAG_CAPTURE_UNDECLARED, "E1401", "capture not declared",
+     "capture not declared",
+     "name every captured binding in the '[capture ...]' list, or write '[auto capture]'"},
+    {FREYA_DIAG_CAPTURE_INVALID, "E1402", "invalid capture list",
+     "invalid capture",
+     "name exactly the local bindings the body uses, each once"},
+    {FREYA_DIAG_FFI_UNSAFE_REQUIRED, "E1501", "unsafe expression required",
+     "unsafe required",
+     "write the operation inside an 'unsafe' expression at the FFI boundary"},
+    {FREYA_DIAG_FFI_SIGNATURE, "E1502", "invalid FFI signature",
+     "invalid FFI signature",
+     "use parameter and result types with a C ABI mapping"},
+    {FREYA_DIAG_FFI_HOST_DECLARATION, "E1503", "invalid host declaration",
+     "invalid host declaration",
+     "compare the declaration with the embedding reference"},
+    {FREYA_DIAG_CONCURRENCY_SEND, "E1601", "value cannot cross a thread boundary",
+     "cannot cross a thread boundary",
+     "send data, strings, closures, channels, or join handles instead"},
+    {FREYA_DIAG_CONCURRENCY_ASYNC, "E1602", "invalid async use",
+     "invalid async use",
+     "await futures inside async functions, or drive them with block_on"},
+    {FREYA_DIAG_CONCURRENCY_SELECT, "E1603", "invalid select statement",
+     "invalid select case",
+     "write cases as 'case value = channel.recv():', "
+     "'case ok = channel.send(value):', "
+     "'case after(milliseconds):', or one 'default:' arm"},
+    {FREYA_DIAG_PATTERN_NON_EXHAUSTIVE, "E1701", "non-exhaustive match",
+     "non-exhaustive match",
+     "add an arm for the witness pattern, or a wildcard arm"},
+    {FREYA_DIAG_PATTERN_INVALID, "E1702", "invalid pattern",
+     "invalid pattern",
+     "compare the pattern with the pattern grammar in the language reference"},
+    {FREYA_DIAG_PATTERN_UNREACHABLE, "E1703", "unreachable pattern",
+     "unreachable arm",
+     "remove the arm, or move it before the arm that covers it"},
+    {FREYA_DIAG_GENERIC_LIMIT, "E1801", "generic instantiation limit",
+     "instantiation limit exceeded",
+     "reduce the recursive generic expansion"},
+    {FREYA_DIAG_LSP_UNLINKED_FILE, "E1901", "file outside the module tree",
+     "file outside the module tree",
+     "import it from a target entry module, declare it as a target entry in build.frey, or give it a main function"},
+    {FREYA_DIAG_CLI_USAGE, "E1902", "command line usage error",
+     "usage error",
+     "run 'freya --help' for the command list"},
+    {FREYA_DIAG_ANNOTATION_INVALID, "E2001", "invalid annotation",
+     "invalid annotation",
+     "compare the annotation with the annotations reference"},
+    {FREYA_DIAG_WARNING_DEPRECATED, "W2002", "deprecated use",
+     "deprecated",
+     "migrate to the replacement named in the deprecation"},
+    {FREYA_DIAG_WARNING_MUST_USE, "W2003", "discarded result",
+     "result discarded",
+     "bind the result, or discard it explicitly"},
+};
+
+static const FreyaDiagCodeInfo *diag_code_info(FreyaDiagCode code) {
+    size_t i;
+    for (i = 0; i < sizeof DIAG_CODES / sizeof DIAG_CODES[0]; i++) {
+        if (DIAG_CODES[i].code == code) {
+            return &DIAG_CODES[i];
+        }
     }
-    if (strstr(buffer, "type mismatch") != NULL ||
-        strstr(buffer, "expected") != NULL) {
-        return "E0002";
+    return &DIAG_CODES[0]; /* FREYA_DIAG_INTERNAL */
+}
+
+const char *freya_diag_code_name(FreyaDiagCode code) {
+    return diag_code_info(code)->name;
+}
+
+const char *freya_diag_code_title(FreyaDiagCode code) {
+    return diag_code_info(code)->title;
+}
+
+const char *freya_diag_code_label(FreyaDiagCode code) {
+    return diag_code_info(code)->label;
+}
+
+const char *freya_diag_code_help(FreyaDiagCode code) {
+    return diag_code_info(code)->help;
+}
+
+size_t freya_diag_code_count(void) {
+    return sizeof DIAG_CODES / sizeof DIAG_CODES[0];
+}
+
+FreyaDiagCode freya_diag_code_at(size_t index) {
+    if (index >= freya_diag_code_count()) {
+        return FREYA_DIAG_INTERNAL;
     }
-    if (strstr(buffer, "argument") != NULL) {
-        return "E0003";
-    }
-    if (strstr(buffer, "capability") != NULL ||
-        strstr(buffer, "sandbox") != NULL) {
-        return "E0005";
-    }
-    if (strstr(buffer, "unexpected") != NULL) {
-        return "E0004";
-    }
-    return "E0000";
+    return DIAG_CODES[index].code;
 }
 
 static void diag_add_v(FreyaArena *arena, FreyaDiagList *list,
-                       FreyaSpan span, const char *label,
-                       const char *help, const char *format,
-                       va_list args) {
-    char buffer[512];
+                       FreyaSpan span, FreyaDiagCode code,
+                       const char *expected, const char *found,
+                       const char *label, const char *help,
+                       const char *format, va_list args) {
+    /* Exact-size formatting: a diagnostic naming every
+       searched std root under a long install path outgrows
+       any fixed buffer, and truncating it would drop the
+       tail that tells the user what to fix. */
+    va_list measure;
+    int needed;
+    char *buffer;
     FreyaDiag diag;
-    vsnprintf(buffer, sizeof buffer, format, args);
+    const FreyaDiagCodeInfo *info = diag_code_info(code);
+    va_copy(measure, args);
+    needed = vsnprintf(NULL, 0, format, measure);
+    va_end(measure);
+    if (needed < 0) {
+        needed = 0;
+    }
+    buffer = (char *)freya_arena_alloc(arena, (size_t)needed + 1);
+    vsnprintf(buffer, (size_t)needed + 1, format, args);
     memset(&diag, 0, sizeof diag);
     diag.span = span;
     diag.file = list->current_file;
-    diag.message = freya_arena_strdup(arena, buffer);
-    diag.code = diag_code_for(buffer);
-    diag.label = label != NULL ? freya_arena_strdup(arena, label)
+    diag.message = buffer;
+    diag.code = info->code;
+    diag.code_name = info->name;
+    diag.is_warning = info->name[0] == 'W';
+    diag.label = freya_arena_strdup(
+        arena, label != NULL ? label : info->label);
+    diag.help = freya_arena_strdup(
+        arena, help != NULL ? help : info->help);
+    diag.expected = expected != NULL
+                        ? freya_arena_strdup(arena, expected)
+                        : NULL;
+    diag.found = found != NULL ? freya_arena_strdup(arena, found)
                                : NULL;
-    if (help != NULL) {
-        diag.help = freya_arena_strdup(arena, help);
-    } else {
-        /* A "; did you mean 'x'?" tail becomes the help line,
-           so the suggestion renders in Rust position even
-           from call sites that only format a message. */
-        const char *tail = strstr(buffer, "; did you mean ");
-        if (tail != NULL) {
-            diag.help = freya_arena_strdup(arena, tail + 2);
-        }
-    }
     FREYA_VEC_PUSH(arena, &list->items, FreyaDiag, diag);
 }
 
 void freya_diag_add(FreyaArena *arena, FreyaDiagList *list, FreyaSpan span,
-                    const char *format, ...) {
+                    FreyaDiagCode code, const char *format, ...) {
     va_list args;
     va_start(args, format);
-    diag_add_v(arena, list, span, NULL, NULL, format, args);
+    diag_add_v(arena, list, span, code, NULL, NULL, NULL, NULL,
+               format, args);
     va_end(args);
 }
 
 void freya_diag_add_ex(FreyaArena *arena, FreyaDiagList *list,
-                       FreyaSpan span, const char *label,
-                       const char *help, const char *format, ...) {
+                       FreyaSpan span, FreyaDiagCode code,
+                       const char *label, const char *help,
+                       const char *format, ...) {
     va_list args;
     va_start(args, format);
-    diag_add_v(arena, list, span, label, help, format, args);
+    diag_add_v(arena, list, span, code, NULL, NULL, label, help,
+               format, args);
+    va_end(args);
+}
+
+void freya_diag_add_expected(FreyaArena *arena, FreyaDiagList *list,
+                             FreyaSpan span, FreyaDiagCode code,
+                             const char *expected, const char *found,
+                             const char *label, const char *help,
+                             const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    diag_add_v(arena, list, span, code, expected, found, label,
+               help, format, args);
     va_end(args);
 }
 
 int freya_diag_has_errors(const FreyaDiagList *list) {
-    return list->items.count > 0;
+    size_t i;
+    for (i = 0; i < list->items.count; i++) {
+        const FreyaDiag *diag =
+            (const FreyaDiag *)freya_vec_get(&list->items, i);
+        if (!diag->is_warning) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int freya_diag_has_warnings(const FreyaDiagList *list) {
+    size_t i;
+    for (i = 0; i < list->items.count; i++) {
+        const FreyaDiag *diag =
+            (const FreyaDiag *)freya_vec_get(&list->items, i);
+        if (diag->is_warning) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /* The registered source for file, or NULL. A diagnostic with
@@ -528,8 +858,14 @@ static void diag_print_line(FILE *out, const char *line, size_t start,
 
 void freya_diag_print(const FreyaDiagList *list, const char *file_name,
                       FILE *out) {
+    freya_diag_print_from(list, file_name, out, 0);
+}
+
+void freya_diag_print_from(const FreyaDiagList *list,
+                           const char *file_name, FILE *out,
+                           size_t from) {
     size_t i;
-    for (i = 0; i < list->items.count; i++) {
+    for (i = from; i < list->items.count; i++) {
         const FreyaDiag *diag =
             (const FreyaDiag *)freya_vec_get(&list->items, i);
         const char *file =
@@ -538,9 +874,10 @@ void freya_diag_print(const FreyaDiagList *list, const char *file_name,
             diag_source_for(list, diag->file);
         size_t gutter = 1;
         size_t line_no = diag->span.line;
-        fprintf(out, "%s:%zu:%zu: error[%s]: %s\n", file,
+        fprintf(out, "%s:%zu:%zu: %s[%s]: %s\n", file,
                 diag->span.line, diag->span.column,
-                diag->code == NULL ? "E0000" : diag->code,
+                diag->is_warning ? "warning" : "error",
+                diag->code_name == NULL ? "E0000" : diag->code_name,
                 diag->message);
         while (line_no >= 10) {
             gutter++;
@@ -645,6 +982,14 @@ void freya_diag_print(const FreyaDiagList *list, const char *file_name,
                 }
                 fputc('\n', out);
             }
+        }
+        if (diag->expected != NULL) {
+            fprintf(out, "%*s = expected: %s\n", (int)gutter, "",
+                    diag->expected);
+        }
+        if (diag->found != NULL) {
+            fprintf(out, "%*s = found: %s\n", (int)gutter, "",
+                    diag->found);
         }
         if (diag->help != NULL) {
             fprintf(out, "%*s = help: %s\n", (int)gutter, "",

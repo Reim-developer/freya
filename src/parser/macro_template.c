@@ -51,7 +51,7 @@ static void emit_type_tokens(Emit *emit, const FreyaType *type,
         emit_punct(emit, FREYA_TOK_RBRACKET, span, origin);
         break;
     case FREYA_TYPE_FUNCTION:
-        emit_punct(emit, FREYA_TOK_FN, span, origin);
+        emit_ident(emit, "Function", span, origin);
         emit_punct(emit, FREYA_TOK_LPAREN, span, origin);
         for (i = 0; i < type->params.count; i++) {
             if (i > 0) {
@@ -358,8 +358,8 @@ int freya_macro_expand_template(Expand *expand,
     {
         const FreyaToken *body = (const FreyaToken *)decl->body;
         for (i = 0; i + 1 < decl->body_count; i++) {
-            if ((body[i].kind == FREYA_TOK_LET ||
-                 body[i].kind == FREYA_TOK_VAR ||
+            if ((body[i].kind == FREYA_TOK_VAR ||
+                 body[i].kind == FREYA_TOK_MUTABLE ||
                  body[i].kind == FREYA_TOK_FOR) &&
                 body[i + 1].kind == FREYA_TOK_IDENT) {
                 size_t p;
@@ -405,7 +405,15 @@ int freya_macro_expand_template(Expand *expand,
            the body its own scope; return yields the value. */
         size_t typed_index = 0;
         emit_punct(emit, FREYA_TOK_LPAREN, span, origin);
-        emit_punct(emit, FREYA_TOK_FN, span, origin);
+        emit_ident(emit, "anonymous", span, origin);
+        emit_punct(emit, FREYA_TOK_FUNCTION, span, origin);
+        /* Fragment arguments may name call-site bindings, so
+           the synthesized anonymous function captures every
+           free variable its body uses. */
+        emit_punct(emit, FREYA_TOK_LBRACKET, span, origin);
+        emit_ident(emit, "auto", span, origin);
+        emit_ident(emit, "capture", span, origin);
+        emit_punct(emit, FREYA_TOK_RBRACKET, span, origin);
         emit_punct(emit, FREYA_TOK_LPAREN, span, origin);
         for (i = 0; i < decl->params.count; i++) {
             const FreyaMacroParam *param =
@@ -471,7 +479,7 @@ int freya_macro_expand_template(Expand *expand,
     }
     if (context == MACRO_CTX_STMT && has_typed) {
         /* Statement template with typed parameters: bind each
-           once with a hygienic let, then splice the body so
+           once with a hygienic var, then splice the body so
            return, break, and continue keep caller meaning. */
         for (i = 0; i < decl->params.count; i++) {
             const FreyaMacroParam *param =
@@ -482,7 +490,7 @@ int freya_macro_expand_template(Expand *expand,
             if (param->fragment_kind != NULL) {
                 continue;
             }
-            emit_punct(emit, FREYA_TOK_LET, span, origin);
+            emit_punct(emit, FREYA_TOK_VAR, span, origin);
             emit_ident(emit, param->name, span, origin);
             emit_punct(emit, FREYA_TOK_COLON, span, origin);
             emit_type_tokens(emit, param->type, span, origin);

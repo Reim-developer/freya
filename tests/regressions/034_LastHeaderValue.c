@@ -28,8 +28,8 @@ void test_regression_034_last_header_value(void) {
         "Content-Length: 5\r\n\r\nfinal";
     TEST_ASSERT_TRUE(regression_server_start(&server, 3, responses));
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
-             "function main() -> void:\n"
+             "import std::https from std as https\n"
+             "private function main() -> void:\n"
              "\tprint(https::get_any_scheme(\"http://127.0.0.1:%d/a\")"
              ".unwrap_or(\"ERR\"))\n"
              "\tprint(https::request(\"GET\", "

@@ -1,12 +1,12 @@
 # std/async
 
-Event-loop helpers. The runtime builtins `spawn`,
-`block_on`, and `channel` need no import; timers and
+Event-loop helpers. The runtime builtins `spawn` and
+`block_on` need no import; timers and
 channel waits are explicit imports. See
 [Async and await](../guide/async.md) for the model.
 
 ```text
-import "std/async" as async
+import std::async from std as async
 ```
 
 | Function | Type | Semantics |
@@ -14,21 +14,21 @@ import "std/async" as async
 | `sleep(ms)` | `Future<void>` | Timer future; completes after at least `ms` milliseconds on the event loop. A negative duration is a runtime error. |
 | `yield_now()` | `Future<void>` | Completes on the next poll, requeueing the caller behind other runnable tasks. |
 | `recv<T>(channel)` | `Future<Option<T>>` | Completes with the next message, or `None` when closed and drained, without blocking the loop. |
-| `send<T>(channel, value)` | `Future<bool>` | Completes with `true` once the value is queued, parking while a bounded channel is full; `false` when the channel is closed. |
+| `send<T>(channel, value)` | `Future<bool>` | Completes with `true` once the value is queued or taken, parking while a bounded channel is full or a rendezvous channel has no receiver; `false` when the channel is closed. |
 
 ```freya run
-import "std/async" as async
+import std::async from std as async
 
-async function run() -> Future<int>:
-    let channel: Channel<int> = channel<int>(0)
+private async function run() -> Future<int>:
+    var channel: Channel<int> = Channel<int>::unbounded()
     channel.send(41)
     await async::sleep(1)
     await async::yield_now()
-    let value: Option<int> = await async::recv<int>(channel)
+    var value: Option<int> = await async::recv<int>(channel)
     return value.unwrap_or(0) + 1
 end
 
-function main() -> void:
+private function main() -> void:
     print(block_on(run()))
 end
 // output:

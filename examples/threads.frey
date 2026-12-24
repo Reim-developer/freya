@@ -1,10 +1,10 @@
 // Threads and channels: isolated heaps, deep-copy messages.
 // Run with: freya run examples/threads.frey
 
-function main() -> void:
-	let ch: Channel<int> = channel<int>(0)
-	let handle: JoinHandle<int> = thread_spawn(fn() -> int:
-		var total: int = 0
+private function main() -> void:
+	var ch: Channel<int> = Channel<int>::unbounded()
+	var handle: JoinHandle<int> = thread_spawn(anonymous function [capture ch] () -> int:
+		mutable var total: int = 0
 		for i: int in 0..5:
 			match ch.recv():
 				Some(v):

@@ -125,6 +125,20 @@ void freya_vm_jit_compile_main_eagerly(FreyaVm *vm, size_t index) {
     jit_compile(vm, index);
 }
 
+static FreyaDiagCode jit_error_diag_code(int code) {
+    switch (code) {
+    case FREYA_JIT_ERROR_OVERFLOW:
+    case FREYA_JIT_ERROR_DIVISION_BY_ZERO:
+    case FREYA_JIT_ERROR_MODULO_BY_ZERO:
+    case FREYA_JIT_ERROR_SHIFT:
+        return FREYA_DIAG_RUNTIME_ARITHMETIC;
+    case FREYA_JIT_ERROR_RECURSION_LIMIT:
+        return FREYA_DIAG_RUNTIME_RECURSION;
+    default:
+        return FREYA_DIAG_RUNTIME_FAILURE;
+    }
+}
+
 static const char *jit_error_message(int code) {
     switch (code) {
     case FREYA_JIT_ERROR_OVERFLOW:
@@ -151,6 +165,7 @@ void freya_vm_translate_jit_error(FreyaVm *vm) {
         freya_vm_runtime_error_at(
             vm, function,
             function->chunk.spans[vm->jit_ctx.error_offset],
+            jit_error_diag_code(vm->jit_ctx.error_code),
             jit_error_message(vm->jit_ctx.error_code));
     }
 }

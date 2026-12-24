@@ -3,19 +3,19 @@
 // listener cannot be read from. Values copy like other class
 // values, so a copy names the same socket; closing twice is a
 // no-op.
-// Import with: import "std/tcp" as tcp
+// Import with: import std::tcp from std as tcp
 
-pub class TcpStream:
-	handle: int
+public class TcpStream:
+	private handle: int
 	// The handle is opaque: obtain streams from connect and
 	// accept, listeners from bind.
-	pub init(handle: int)
+	public constructor(handle: int)
 	// Connects to host:port. Failure is Err, never a runtime
 	// error.
-	pub static function connect(host: string, port: int) -> Result<TcpStream, string>:
+	public static function connect(host: string, port: int) -> Result<TcpStream, string>:
 		match builtin::tcp_connect(host, port):
 			Ok(handle):
-				return Ok(TcpStream::new(handle))
+				return Ok(new TcpStream(handle))
 			end
 			Err(message):
 				return Err(message)
@@ -23,29 +23,32 @@ pub class TcpStream:
 		end
 	end
 	// Up to max bytes; empty at end of stream.
-	pub function read(self: Self, max: int) -> Result<string, string>:
+	public function read(self: Self, max: int) -> Result<string, string>:
 		return builtin::tcp_read(self.handle, max)
 	end
 	// Bytes sent.
-	pub function write(self: Self, text: string) -> Result<int, string>:
+	public function write(self: Self, text: string) -> Result<int, string>:
 		return builtin::tcp_write(self.handle, text)
 	end
 	// Closes the socket; closing twice is a no-op.
-	pub function close(self: Self) -> void:
+	public function close(self: Self) -> void:
 		builtin::tcp_close(self.handle)
 	end
 end
 
-pub class TcpListener:
-	handle: int
+public class TcpListener:
+	private handle: int
 	// The handle is opaque: obtain streams from connect and
 	// accept, listeners from bind.
-	pub init(handle: int)
-	// Listens on port on all interfaces.
-	pub static function bind(port: int) -> Result<TcpListener, string>:
+	public constructor(handle: int)
+	// Listens on port on all interfaces. Port 0 asks the
+	// system for a free port; local_port reports the
+	// assigned port, so a server never has to guess a
+	// fixed port another process may already hold.
+	public static function bind(port: int) -> Result<TcpListener, string>:
 		match builtin::tcp_listen(port):
 			Ok(handle):
-				return Ok(TcpListener::new(handle))
+				return Ok(new TcpListener(handle))
 			end
 			Err(message):
 				return Err(message)
@@ -53,18 +56,23 @@ pub class TcpListener:
 		end
 	end
 	// The next connection; blocks until one arrives.
-	pub function accept(self: Self) -> Result<TcpStream, string>:
+	public function accept(self: Self) -> Result<TcpStream, string>:
 		match builtin::tcp_accept(self.handle):
 			Ok(handle):
-				return Ok(TcpStream::new(handle))
+				return Ok(new TcpStream(handle))
 			end
 			Err(message):
 				return Err(message)
 			end
 		end
 	end
+	// The port this listener is bound to: the assigned
+	// port when bind asked for port 0.
+	public function local_port(self: Self) -> Result<int, string>:
+		return builtin::tcp_local_port(self.handle)
+	end
 	// Closes the listener; closing twice is a no-op.
-	pub function close(self: Self) -> void:
+	public function close(self: Self) -> void:
 		builtin::tcp_close(self.handle)
 	end
 end

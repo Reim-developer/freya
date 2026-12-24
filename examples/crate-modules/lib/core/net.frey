@@ -1,0 +1,9 @@
+// The core::net module, declared in ../../build.frey and
+// split across this file and net/extra.frey: declarations
+// merge, and the private base below is visible in both
+// files and nowhere else.
+public const NET: int = 7
+
+private function base() -> int:
+	return 200
+end

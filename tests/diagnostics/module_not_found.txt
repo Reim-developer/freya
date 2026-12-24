@@ -1,0 +1,6 @@
+exit: 1
+module_not_found.frey:1:1: error[E0901]: cannot find crate 'nosuchmodule': no build.frey at or above 'module_not_found.frey' declares it and no deps.frey declares it as a dependency; declare the tree in build.frey with b.crate("nosuchmodule", root: "<root module file>") or declare the dependency in deps.frey
+  |
+1 | import nosuchmodule from nosuchmodule as nope
+  | ^^^^^^ module not found
+  = help: check the import path and the module tree in build.frey

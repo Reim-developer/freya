@@ -23,6 +23,18 @@
    platform and is far beyond hand-written nesting. */
 #define FREYA_MAX_EXPR_DEPTH 64
 
+/* Left-associative chains (a + a + ...) and postfix chains
+   (xs[0][0]..., p.x.x...) parse iteratively but build a
+   left-deep AST, and every later walk (checker, compiler,
+   codegen, formatter, LSP analysis) recurses down that spine:
+   a 5000-term chain segfaulted the checker. The chain bound
+   keeps the spine inside every walk's stack budget while
+   staying far beyond hand-written expressions. Block nesting
+   (if/for/while/match bodies) recurses in the parser itself
+   and in the same later walks, so it carries the same bound. */
+#define FREYA_MAX_EXPR_CHAIN 512
+#define FREYA_MAX_BLOCK_DEPTH 512
+
 typedef struct {
     FreyaArena *arena;
     const FreyaToken *tokens;
@@ -41,6 +53,7 @@ typedef struct {
     int cap_reported;
     size_t error_count;
     int depth;
+    int block_depth;
     int pending_gt; /* second '>' of a '>>' split in type arguments */
     int no_struct_literal; /* match scrutinee: { opens the arms */
     int no_range; /* slice bounds: .. separates the bounds */
@@ -49,7 +62,10 @@ typedef struct {
     int no_application; /* equation parameter list: juxtaposition
                            is pattern application, not a call */
     int no_pipe; /* comprehension element: | separates, not or */
-    int no_in; /* let initializer: in separates, not membership */
+    int no_in; /* var initializer: in separates, not membership */
+    FreyaVec pending_annotations; /* FreyaAnnotation parsed before
+                                     the next declaration, which
+                                     takes them (parser_annotation.c) */
 } Parser;
 
 static inline const FreyaToken *peek(const Parser *parser) {
@@ -94,7 +110,32 @@ static inline void skip_newlines(Parser *parser) {
 /* Diagnostics (parser.c) and node constructors
    (parser_node.c, shared with concise mode). */
 void freya_parser_error_at(Parser *parser, FreyaSpan span,
-                           const char *message);
+                           FreyaDiagCode code, const char *message);
+/* freya_parser_error_at with a caret label and help line. */
+void freya_parser_error_ex(Parser *parser, FreyaSpan span,
+                           FreyaDiagCode code, const char *label,
+                           const char *help, const char *message);
+/* Removed-syntax diagnostics with migration help: 'let' bindings
+   and bare 'var' parameters. Parsing continues with the new
+   meaning so one error does not cascade. */
+void freya_parser_error_let(Parser *parser, FreyaSpan span);
+/* One explicit visibility prefix: 'public' or 'private' (the
+   removed 'pub' spelling still parses as public here and is
+   diagnosed by the migration round). Returns 1 when a prefix
+   was written and stores the decision in *is_pub; a repeated
+   prefix is diagnosed and the first decision wins. */
+int freya_parser_parse_visibility(Parser *parser, int *is_pub);
+void freya_parser_error_ex_recoverable(Parser *parser,
+                                       FreyaSpan span,
+                                       FreyaDiagCode code,
+                                       const char *label,
+                                       const char *help,
+                                       const char *message);
+void freya_parser_require_visibility(Parser *parser, int written,
+                                     FreyaSpan span,
+                                     const char *what,
+                                     const char *help);
+int freya_parser_parse_mutable_param(Parser *parser);
 /* The removed alias.name module access: a caret diagnostic
    naming the alias::name form. Parsing continues with the
    qualified node so one error does not cascade. */
@@ -228,6 +269,15 @@ void freya_parser_parse_import(Parser *parser,
                                FreyaProgram *program);
 void freya_parser_parse_use(Parser *parser, FreyaProgram *program,
                             int is_pub);
+/* A uses binding ahead of the cursor: uses name from
+   crate::module. uses and from are contextual, so both stay
+   ordinary identifiers everywhere else. */
+int freya_parser_at_uses(const Parser *parser);
+void freya_parser_parse_uses(Parser *parser, FreyaProgram *program);
+/* Joins two qualified-name parts with "::" in the arena. */
+const char *freya_parser_join_qualified(Parser *parser,
+                                        const char *left,
+                                        const char *right);
 void freya_parser_parse_test_block(Parser *parser,
                                    FreyaProgram *program, int kind);
 int freya_parser_at_test_block(const Parser *parser, int *kind);
@@ -239,6 +289,20 @@ FreyaType *freya_parser_builtin_named_type(Parser *parser,
                                            const char *name);
 void freya_parser_add_builtin_traits(Parser *parser,
                                      FreyaProgram *program);
+
+/* Annotations (parser_annotation.c). parse_annotations consumes
+   leading @name / @annotations[...] forms into
+   pending_annotations; the following declaration takes them
+   with take_annotations, or the caller rejects them for a
+   declaration kind that cannot carry annotations. */
+int freya_parser_parse_annotations(Parser *parser);
+void freya_parser_take_annotations(Parser *parser, FreyaVec *out);
+int freya_parser_annotations_pending(const Parser *parser);
+void freya_parser_reject_pending_annotations(Parser *parser,
+                                             const char *what);
+void freya_parser_parse_annotation_decl(Parser *parser,
+                                        FreyaProgram *program,
+                                        int is_pub);
 
 /* Concise mode: pure syntax sugar that desugars to the
    ordinary AST, so no backend knows it exists.
@@ -275,7 +339,7 @@ FreyaExpr *freya_parser_concise_apply(Parser *parser,
 FreyaExpr *freya_parser_concise_compose(Parser *parser,
                                        FreyaExpr *left,
                                        FreyaExpr *right);
-FreyaExpr *freya_parser_concise_let(Parser *parser,
+FreyaExpr *freya_parser_concise_var(Parser *parser, int is_mutable,
                                    FreyaSpan span);
 FreyaExpr *freya_parser_concise_do(Parser *parser,
                                    FreyaSpan span);

@@ -4,6 +4,8 @@
 #include "unity.h"
 
 #include <errno.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -366,7 +368,60 @@ typedef struct {
     /* HTTP/2 mode: nghttp2 server, h2c prior knowledge on a
        plain socket or ALPN h2 inside TLS. */
     int use_h2;
+    /* Wait bounds in milliseconds; 0 selects the defaults
+       below. The bounds teeth test sets short values so a
+       missing or silent client is proven to release the
+       server thread instead of hanging the suite. */
+    int accept_timeout_ms;
+    int io_timeout_ms;
+    /* Written by the server thread, read after the join (or
+       by the bounded join while polling done). accepted
+       counts completed accepts; accept_timed_out records
+       that an expected connection never arrived, which the
+       join reports as a failure with the counts instead of
+       blocking forever. */
+    volatile int done;
+    volatile int accepted;
+    volatile int accept_timed_out;
 } TestServer;
+
+/* Every wait in this fixture is bounded. The suite normally
+   finishes in seconds (tens of seconds on Windows); a
+   client that never connects, connects and goes silent, or
+   trickles forever must fail one named test fast, never
+   consume the whole 300 second Bazel budget in silence.
+   The accept bound covers compiling and running the client
+   program plus name resolution before it connects; the I/O
+   bound covers one request, handshake, or relay session on
+   an established connection; the join bound is a backstop
+   above both; the watchdog bounds a client stuck inside
+   run_source, where no server wait is involved. */
+#define TEST_ACCEPT_TIMEOUT_MS 30000
+#define TEST_IO_TIMEOUT_MS 15000
+#define TEST_SESSION_TIMEOUT_MS 45000
+#define TEST_JOIN_TIMEOUT_MS 60000
+#define TEST_WATCHDOG_TIMEOUT_MS 120000
+
+static int64_t test_now_ms(void) {
+#if defined(_WIN32)
+    return (int64_t)GetTickCount64();
+#else
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+#endif
+}
+
+static int test_accept_timeout_ms(const TestServer *server) {
+    return server->accept_timeout_ms > 0
+               ? server->accept_timeout_ms
+               : TEST_ACCEPT_TIMEOUT_MS;
+}
+
+static int test_io_timeout_ms(const TestServer *server) {
+    return server->io_timeout_ms > 0 ? server->io_timeout_ms
+                                     : TEST_IO_TIMEOUT_MS;
+}
 
 static void test_sleep_ms(int ms) {
 #if defined(_WIN32)
@@ -399,13 +454,143 @@ static void test_close(TestSocket sock) {
 #endif
 }
 
+/* Bounds one blocking send or receive. Re-armed with the
+   time left before deadline-bound loops so a trickling
+   peer cannot extend the total wait. */
+static void test_set_timeouts(TestSocket sock, int timeout_ms) {
+    if (timeout_ms < 1) {
+        timeout_ms = 1;
+    }
+#if defined(_WIN32)
+    {
+        DWORD value = (DWORD)timeout_ms;
+        setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO,
+                   (const char *)&value, sizeof value);
+        setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO,
+                   (const char *)&value, sizeof value);
+    }
+#else
+    {
+        struct timeval value;
+        value.tv_sec = timeout_ms / 1000;
+        value.tv_usec = (timeout_ms % 1000) * 1000;
+        setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &value,
+                   sizeof value);
+        setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &value,
+                   sizeof value);
+    }
+#endif
+}
+
+/* Waits until sock is readable (want_write 0) or writable
+   (want_write 1), no later than deadline_ms on the
+   test_now_ms scale. Returns 1 ready, 0 on timeout. */
+static int test_wait_ready(TestSocket sock, int want_write,
+                           int64_t deadline_ms) {
+    for (;;) {
+        fd_set set;
+        struct timeval timeout;
+        int64_t left = deadline_ms - test_now_ms();
+        int ready;
+        if (left <= 0) {
+            return 0;
+        }
+        FD_ZERO(&set);
+        FD_SET(sock, &set);
+        timeout.tv_sec = (long)(left / 1000);
+        timeout.tv_usec = (long)(left % 1000) * 1000;
+#if defined(_WIN32)
+        ready = select(0, want_write ? NULL : &set,
+                       want_write ? &set : NULL, NULL, &timeout);
+#else
+        ready = select(sock + 1, want_write ? NULL : &set,
+                       want_write ? &set : NULL, NULL, &timeout);
+        if (ready < 0 && errno == EINTR) {
+            continue;
+        }
+#endif
+        return ready > 0;
+    }
+}
+
+static void test_set_blocking(TestSocket sock, int blocking) {
+#if defined(_WIN32)
+    u_long mode = blocking ? 0 : 1;
+    ioctlsocket(sock, FIONBIO, &mode);
+#else
+    int flags = fcntl(sock, F_GETFL, 0);
+    if (flags >= 0) {
+        fcntl(sock, F_SETFL,
+              blocking ? flags & ~O_NONBLOCK : flags | O_NONBLOCK);
+    }
+#endif
+}
+
+/* Connects with a deadline, then restores blocking mode
+   with the I/O timeouts armed. A loopback connect to a
+   listening socket completes at once; the deadline only
+   fires when the peer is not really there. */
+static int test_connect_timeout(TestSocket sock,
+                                const struct sockaddr *address,
+                                socklen_t length, int timeout_ms) {
+    int64_t deadline = test_now_ms() + timeout_ms;
+    test_set_blocking(sock, 0);
+    if (connect(sock, address, length) != 0) {
+        int in_progress;
+        int error = 0;
+        socklen_t error_length = sizeof error;
+#if defined(_WIN32)
+        in_progress = WSAGetLastError() == WSAEWOULDBLOCK;
+#else
+        in_progress = errno == EINPROGRESS;
+#endif
+        if (!in_progress || !test_wait_ready(sock, 1, deadline) ||
+            getsockopt(sock, SOL_SOCKET, SO_ERROR,
+#if defined(_WIN32)
+                       (char *)&error,
+#else
+                       &error,
+#endif
+                       &error_length) != 0 ||
+            error != 0) {
+            return 0;
+        }
+    }
+    test_set_blocking(sock, 1);
+    test_set_timeouts(sock, TEST_IO_TIMEOUT_MS);
+    return 1;
+}
+
+/* Accepts one connection, waiting no longer than
+   timeout_ms. Returns TEST_INVALID_SOCKET on timeout so
+   the server thread exits and the join can name the
+   missing connection instead of hanging in accept. */
+static TestSocket test_accept_timeout(TestSocket listener,
+                                      int timeout_ms,
+                                      int io_timeout_ms) {
+    TestSocket client;
+    if (!test_wait_ready(listener, 0,
+                         test_now_ms() + timeout_ms)) {
+        return TEST_INVALID_SOCKET;
+    }
+    client = accept(listener, NULL, NULL);
+    if (client != TEST_INVALID_SOCKET) {
+        test_set_timeouts(client, io_timeout_ms);
+    }
+    return client;
+}
+
 static int test_send_all(TestSocket sock, const char *data,
                          size_t length) {
     size_t sent = 0;
-    int stalls = 0;
+    int64_t deadline = test_now_ms() + TEST_IO_TIMEOUT_MS;
     while (sent < length) {
-        int chunk = (int)send(sock, data + sent, (int)(length - sent),
-                              0);
+        int chunk;
+        if (test_now_ms() >= deadline) {
+            return 0;
+        }
+        chunk = (int)send(sock, data + sent, (int)(length - sent),
+                          0);
         if (chunk < 0) {
             int would_block;
 #if defined(_WIN32)
@@ -413,18 +598,8 @@ static int test_send_all(TestSocket sock, const char *data,
 #else
             would_block = errno == EAGAIN || errno == EWOULDBLOCK;
 #endif
-            if (would_block && ++stalls <= 1000) {
-                fd_set writable;
-                struct timeval timeout;
-                FD_ZERO(&writable);
-                FD_SET(sock, &writable);
-                timeout.tv_sec = 1;
-                timeout.tv_usec = 0;
-#if defined(_WIN32)
-                select(0, NULL, &writable, NULL, &timeout);
-#else
-                select(sock + 1, NULL, &writable, NULL, &timeout);
-#endif
+            if (would_block &&
+                test_wait_ready(sock, 1, deadline)) {
                 continue;
             }
             return 0;
@@ -440,8 +615,15 @@ static int test_send_all(TestSocket sock, const char *data,
 static int test_recv_exact(TestSocket sock, unsigned char *data,
                            size_t length) {
     size_t got = 0;
+    int64_t deadline = test_now_ms() + TEST_IO_TIMEOUT_MS;
     while (got < length) {
-        int chunk =
+        int chunk;
+        int64_t left = deadline - test_now_ms();
+        if (left <= 0) {
+            return 0;
+        }
+        test_set_timeouts(sock, (int)left);
+        chunk =
             (int)recv(sock, (char *)data + got, (int)(length - got),
                       0);
         if (chunk <= 0) {
@@ -452,20 +634,54 @@ static int test_recv_exact(TestSocket sock, unsigned char *data,
     return 1;
 }
 
+/* TLS bio with a total session deadline: the socket
+   timeout bounds one send or receive, and the deadline
+   bounds the handshake and request together, so a peer
+   trickling one record at a time cannot hold the server
+   thread past the session bound. */
+typedef struct {
+    TestSocket sock;
+    int64_t deadline_ms;
+    /* Set when the relay or HTTP/2 path switches the socket
+       to nonblocking. On a blocking socket would-block
+       means the I/O timeout fired, so the bio fails the
+       operation instead of asking mbedTLS to spin-retry;
+       on a nonblocking socket it is genuine backpressure
+       and the caller waits in select. */
+    int nonblocking;
+} TlsBio;
+
+static int tls_bio_arm(TlsBio *bio) {
+    int64_t left = bio->deadline_ms - test_now_ms();
+    if (left <= 0) {
+        return 0;
+    }
+    test_set_timeouts(bio->sock,
+                      left > TEST_IO_TIMEOUT_MS
+                          ? TEST_IO_TIMEOUT_MS
+                          : (int)left);
+    return 1;
+}
+
 static int tls_send(void *context, const unsigned char *data,
                     size_t length) {
-    TestSocket sock = *(TestSocket *)context;
-    int sent = (int)send(sock, (const char *)data, (int)length, 0);
+    TlsBio *bio = (TlsBio *)context;
+    TestSocket sock = bio->sock;
+    int sent;
+    if (!tls_bio_arm(bio)) {
+        return MBEDTLS_ERR_NET_SEND_FAILED;
+    }
+    sent = (int)send(sock, (const char *)data, (int)length, 0);
     if (sent < 0) {
+        int would_block;
 #if defined(_WIN32)
-        if (WSAGetLastError() == WSAEWOULDBLOCK) {
-            return MBEDTLS_ERR_SSL_WANT_WRITE;
-        }
+        would_block = WSAGetLastError() == WSAEWOULDBLOCK;
 #else
-        if (errno == EAGAIN || errno == EWOULDBLOCK) {
+        would_block = errno == EAGAIN || errno == EWOULDBLOCK;
+#endif
+        if (would_block && bio->nonblocking) {
             return MBEDTLS_ERR_SSL_WANT_WRITE;
         }
-#endif
         return MBEDTLS_ERR_NET_SEND_FAILED;
     }
     return sent;
@@ -473,47 +689,41 @@ static int tls_send(void *context, const unsigned char *data,
 
 static int tls_recv(void *context, unsigned char *data,
                     size_t length) {
-    TestSocket sock = *(TestSocket *)context;
-    int got = (int)recv(sock, (char *)data, (int)length, 0);
+    TlsBio *bio = (TlsBio *)context;
+    TestSocket sock = bio->sock;
+    int got;
+    if (!tls_bio_arm(bio)) {
+        return MBEDTLS_ERR_NET_RECV_FAILED;
+    }
+    got = (int)recv(sock, (char *)data, (int)length, 0);
     if (got < 0) {
+        int would_block;
 #if defined(_WIN32)
-        if (WSAGetLastError() == WSAEWOULDBLOCK) {
-            return MBEDTLS_ERR_SSL_WANT_READ;
-        }
+        would_block = WSAGetLastError() == WSAEWOULDBLOCK;
 #else
-        if (errno == EAGAIN || errno == EWOULDBLOCK) {
+        would_block = errno == EAGAIN || errno == EWOULDBLOCK;
+#endif
+        if (would_block && bio->nonblocking) {
             return MBEDTLS_ERR_SSL_WANT_READ;
         }
-#endif
         return MBEDTLS_ERR_NET_RECV_FAILED;
     }
     return got;
 }
 
-static void test_set_nonblocking(TestSocket sock) {
-#if defined(_WIN32)
-    u_long mode = 1;
-    ioctlsocket(sock, FIONBIO, &mode);
-#else
-    int flags = fcntl(sock, F_GETFL, 0);
-    if (flags >= 0) {
-        fcntl(sock, F_SETFL, flags | O_NONBLOCK);
-    }
-#endif
-}
-
 static int test_ssl_write_all(mbedtls_ssl_context *ssl,
                               const char *data, size_t length) {
     size_t sent = 0;
-    int stalls = 0;
+    int64_t deadline = test_now_ms() + TEST_IO_TIMEOUT_MS;
     while (sent < length) {
         int code = mbedtls_ssl_write(
             ssl, (const unsigned char *)data + sent, length - sent);
         if (code == MBEDTLS_ERR_SSL_WANT_READ ||
             code == MBEDTLS_ERR_SSL_WANT_WRITE) {
-            if (++stalls > 1000) {
+            if (test_now_ms() >= deadline) {
                 return 0;
             }
+            test_sleep_ms(1);
             continue;
         }
         if (code <= 0) {
@@ -525,7 +735,8 @@ static int test_ssl_write_all(mbedtls_ssl_context *ssl,
 }
 
 static void serve_h2_session(TestServer *server, TestSocket client,
-                             mbedtls_ssl_context *ssl);
+                             mbedtls_ssl_context *ssl,
+                             TlsBio *bio);
 
 static void serve_one_tls(TestServer *server, TestSocket client) {
     mbedtls_entropy_context entropy;
@@ -535,8 +746,12 @@ static void serve_one_tls(TestServer *server, TestSocket client) {
     mbedtls_pk_context key;
     mbedtls_ssl_config config;
     mbedtls_ssl_context ssl;
+    TlsBio bio;
     char request[4096];
     size_t used = 0;
+    bio.sock = client;
+    bio.deadline_ms = test_now_ms() + TEST_SESSION_TIMEOUT_MS;
+    bio.nonblocking = 0;
     mbedtls_entropy_init(&entropy);
     mbedtls_ctr_drbg_init(&drbg);
     mbedtls_x509_crt_init(&cert);
@@ -591,15 +806,14 @@ static void serve_one_tls(TestServer *server, TestSocket client) {
         mbedtls_ssl_setup(&ssl, &config) != 0) {
         goto done;
     }
-    mbedtls_ssl_set_bio(&ssl, &client, tls_send, tls_recv, NULL);
+    mbedtls_ssl_set_bio(&ssl, &bio, tls_send, tls_recv, NULL);
     if (mbedtls_ssl_handshake(&ssl) != 0) {
         goto done; /* wrong-CA clients abort here; expected */
     }
     if (server->use_h2) {
-        serve_h2_session(server, client, &ssl);
+        serve_h2_session(server, client, &ssl, &bio);
         goto done;
     }
-    (void)server;
     while (used + 1 < sizeof request) {
         int got = mbedtls_ssl_read(
             &ssl, (unsigned char *)request + used,
@@ -632,24 +846,31 @@ static void serve_one_tls(TestServer *server, TestSocket client) {
         address.sin_addr.s_addr = htonl(0x7f000001u);
         address.sin_port =
             htons((unsigned short)server->relay_port);
-        if (connect(origin, (struct sockaddr *)&address,
-                    sizeof address) != 0 ||
+        if (!test_connect_timeout(
+                origin, (struct sockaddr *)&address,
+                sizeof address, TEST_IO_TIMEOUT_MS) ||
             !test_ssl_write_all(&ssl, established,
                                 sizeof established - 1)) {
             test_close(origin);
             goto done;
         }
-        test_set_nonblocking(client);
-        test_set_nonblocking(origin);
+        test_set_blocking(client, 0);
+        bio.nonblocking = 1;
+        test_set_blocking(origin, 0);
         for (;;) {
             fd_set readable;
             struct timeval timeout;
             int ready;
+            int64_t left = bio.deadline_ms - test_now_ms();
+            if (left <= 0) {
+                break;
+            }
             FD_ZERO(&readable);
             FD_SET(client, &readable);
             FD_SET(origin, &readable);
-            timeout.tv_sec = 10;
-            timeout.tv_usec = 0;
+            timeout.tv_sec = left > 10000 ? 10 : (long)(left / 1000);
+            timeout.tv_usec =
+                left > 10000 ? 0 : (long)(left % 1000) * 1000;
 #if defined(_WIN32)
             ready = select(0, &readable, NULL, NULL, &timeout);
 #else
@@ -692,19 +913,8 @@ static void serve_one_tls(TestServer *server, TestSocket client) {
         test_close(origin);
         goto done;
     }
-    {
-        size_t sent = 0;
-        size_t total = strlen(server->response);
-        while (sent < total) {
-            int code = mbedtls_ssl_write(
-                &ssl, (const unsigned char *)server->response + sent,
-                total - sent);
-            if (code <= 0) {
-                break;
-            }
-            sent += (size_t)code;
-        }
-    }
+    test_ssl_write_all(&ssl, server->response,
+                       strlen(server->response));
     mbedtls_ssl_close_notify(&ssl);
 done:
     mbedtls_ssl_free(&ssl);
@@ -716,15 +926,27 @@ done:
     mbedtls_entropy_free(&entropy);
 }
 
-/* Reads one request head plus its Content-Length body. */
+/* Reads one request head plus its Content-Length body.
+   One receive waits at most io_timeout_ms and the whole
+   request at most the session bound, so a silent or
+   trickling client releases the server thread. */
 static size_t read_request(TestSocket client, char *request,
-                           size_t capacity) {
+                           size_t capacity, int io_timeout_ms) {
     size_t used = 0;
     size_t body_wanted = 0;
     char *head_end = NULL;
+    int64_t deadline = test_now_ms() + TEST_SESSION_TIMEOUT_MS;
     while (used + 1 < capacity) {
-        int got = (int)recv(client, request + used,
-                            (int)(capacity - used - 1), 0);
+        int got;
+        int64_t left = deadline - test_now_ms();
+        if (left <= 0) {
+            break;
+        }
+        test_set_timeouts(client, left > io_timeout_ms
+                                      ? io_timeout_ms
+                                      : (int)left);
+        got = (int)recv(client, request + used,
+                        (int)(capacity - used - 1), 0);
         if (got <= 0) {
             break;
         }
@@ -755,7 +977,8 @@ static size_t read_request(TestSocket client, char *request,
 static void serve_one_plain(TestServer *server, TestSocket client,
                             int index) {
     char request[8192];
-    size_t used = read_request(client, request, sizeof request);
+    size_t used = read_request(client, request, sizeof request,
+                               test_io_timeout_ms(server));
     const char *response = server->response;
     capture_request(server, request, used);
     capture_request(server, "\n=====\n", 7);
@@ -793,24 +1016,34 @@ static TestSocket test_connect_origin(int port) {
     address.sin_family = AF_INET;
     address.sin_addr.s_addr = htonl(0x7f000001u);
     address.sin_port = htons((unsigned short)port);
-    if (connect(origin, (struct sockaddr *)&address,
-                sizeof address) != 0) {
+    if (!test_connect_timeout(origin,
+                              (struct sockaddr *)&address,
+                              sizeof address,
+                              TEST_IO_TIMEOUT_MS)) {
         test_close(origin);
         return TEST_INVALID_SOCKET;
     }
     return origin;
 }
 
+/* Relays until either side closes, ten idle seconds pass,
+   or the session bound expires, whichever comes first. */
 static void relay_sockets(TestSocket client, TestSocket origin) {
+    int64_t deadline = test_now_ms() + TEST_SESSION_TIMEOUT_MS;
     for (;;) {
         fd_set readable;
         struct timeval timeout;
         int ready;
+        int64_t left = deadline - test_now_ms();
+        if (left <= 0) {
+            break;
+        }
         FD_ZERO(&readable);
         FD_SET(client, &readable);
         FD_SET(origin, &readable);
-        timeout.tv_sec = 10;
-        timeout.tv_usec = 0;
+        timeout.tv_sec = left > 10000 ? 10 : (long)(left / 1000);
+        timeout.tv_usec =
+            left > 10000 ? 0 : (long)(left % 1000) * 1000;
 #if defined(_WIN32)
         ready = select(0, &readable, NULL, NULL, &timeout);
 #else
@@ -944,64 +1177,19 @@ static void serve_socks(TestServer *server, TestSocket client) {
 static void serve_connect_relay(TestServer *server,
                                 TestSocket client) {
     char request[8192];
-    size_t used = read_request(client, request, sizeof request);
+    size_t used = read_request(client, request, sizeof request,
+                               test_io_timeout_ms(server));
     TestSocket origin;
-    struct sockaddr_in address;
+    static const char established[] =
+        "HTTP/1.1 200 Connection Established\r\n\r\n";
     capture_request(server, request, used);
     capture_request(server, "\n=====\n", 7);
-    origin = socket(AF_INET, SOCK_STREAM, 0);
+    origin = test_connect_origin(server->relay_port);
     if (origin == TEST_INVALID_SOCKET) {
         return;
     }
-    memset(&address, 0, sizeof address);
-    address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(0x7f000001u);
-    address.sin_port = htons((unsigned short)server->relay_port);
-    if (connect(origin, (struct sockaddr *)&address,
-                sizeof address) != 0) {
-        test_close(origin);
-        return;
-    }
-    {
-        static const char established[] =
-            "HTTP/1.1 200 Connection Established\r\n\r\n";
-        test_send_all(client, established, sizeof established - 1);
-    }
-    for (;;) {
-        fd_set readable;
-        struct timeval timeout;
-        int ready;
-        FD_ZERO(&readable);
-        FD_SET(client, &readable);
-        FD_SET(origin, &readable);
-        timeout.tv_sec = 10;
-        timeout.tv_usec = 0;
-#if defined(_WIN32)
-        ready = select(0, &readable, NULL, NULL, &timeout);
-#else
-        ready = select((client > origin ? client : origin) + 1,
-                       &readable, NULL, NULL, &timeout);
-#endif
-        if (ready <= 0) {
-            break;
-        }
-        if (FD_ISSET(client, &readable)) {
-            char buffer[8192];
-            int got = (int)recv(client, buffer, sizeof buffer, 0);
-            if (got <= 0 ||
-                !test_send_all(origin, buffer, (size_t)got)) {
-                break;
-            }
-        }
-        if (FD_ISSET(origin, &readable)) {
-            char buffer[8192];
-            int got = (int)recv(origin, buffer, sizeof buffer, 0);
-            if (got <= 0 ||
-                !test_send_all(client, buffer, (size_t)got)) {
-                break;
-            }
-        }
-    }
+    test_send_all(client, established, sizeof established - 1);
+    relay_sockets(client, origin);
     test_close(origin);
 }
 
@@ -1149,11 +1337,13 @@ static int h2_test_on_frame(nghttp2_session *session,
 }
 
 static void serve_h2_session(TestServer *server, TestSocket client,
-                             mbedtls_ssl_context *ssl) {
+                             mbedtls_ssl_context *ssl,
+                             TlsBio *bio) {
     H2TestState state;
     nghttp2_session_callbacks *callbacks = NULL;
     nghttp2_session *session = NULL;
     int rounds = 0;
+    int64_t deadline = test_now_ms() + TEST_SESSION_TIMEOUT_MS;
     memset(&state, 0, sizeof state);
     state.server = server;
     state.client = client;
@@ -1177,13 +1367,17 @@ static void serve_h2_session(TestServer *server, TestSocket client,
         return;
     }
     nghttp2_session_callbacks_del(callbacks);
-    test_set_nonblocking(client);
+    test_set_blocking(client, 0);
+    if (bio != NULL) {
+        bio->nonblocking = 1;
+    }
     nghttp2_submit_settings(session, NGHTTP2_FLAG_NONE, NULL, 0);
-    while (rounds++ < 1000 &&
+    while (rounds++ < 1000 && test_now_ms() < deadline &&
            (nghttp2_session_want_read(session) ||
             nghttp2_session_want_write(session))) {
         fd_set readable;
         struct timeval timeout;
+        int64_t left;
         if (nghttp2_session_send(session) != 0) {
             break;
         }
@@ -1197,10 +1391,15 @@ static void serve_h2_session(TestServer *server, TestSocket client,
         if (state.responded) {
             continue; /* flush the response before waiting */
         }
+        left = deadline - test_now_ms();
+        if (left <= 0) {
+            break;
+        }
         FD_ZERO(&readable);
         FD_SET(client, &readable);
-        timeout.tv_sec = 10;
-        timeout.tv_usec = 0;
+        timeout.tv_sec = left > 10000 ? 10 : (long)(left / 1000);
+        timeout.tv_usec =
+            left > 10000 ? 0 : (long)(left % 1000) * 1000;
 #if defined(_WIN32)
         if (select(0, &readable, NULL, NULL, &timeout) <= 0) {
             break;
@@ -1219,7 +1418,8 @@ static void serve_h2_session(TestServer *server, TestSocket client,
     nghttp2_submit_goaway(session, NGHTTP2_FLAG_NONE, 0,
                           NGHTTP2_NO_ERROR, NULL, 0);
     nghttp2_session_send(session);
-    for (rounds = 0; rounds < 20; rounds++) {
+    for (rounds = 0; rounds < 20 && test_now_ms() < deadline;
+         rounds++) {
         fd_set readable;
         struct timeval timeout;
         FD_ZERO(&readable);
@@ -1253,16 +1453,20 @@ static void *server_main(void *argument)
     TestServer *server = (TestServer *)argument;
     int i;
     for (i = 0; i < server->connections; i++) {
-        TestSocket client = accept(server->listener, NULL, NULL);
+        TestSocket client = test_accept_timeout(
+            server->listener, test_accept_timeout_ms(server),
+            test_io_timeout_ms(server));
         if (client == TEST_INVALID_SOCKET) {
+            server->accept_timed_out = 1;
             break;
         }
+        server->accepted = i + 1;
         if (server->socks) {
             serve_socks(server, client);
         } else if (server->use_tls) {
             serve_one_tls(server, client);
         } else if (server->use_h2) {
-            serve_h2_session(server, client, NULL);
+            serve_h2_session(server, client, NULL, NULL);
         } else if (server->relay_port != 0) {
             serve_connect_relay(server, client);
         } else {
@@ -1271,6 +1475,7 @@ static void *server_main(void *argument)
         test_close(client);
     }
     test_close(server->listener);
+    server->done = 1;
 #if defined(_WIN32)
     return 0;
 #else
@@ -1468,12 +1673,112 @@ static int start_ipv6_origin(RunningServer *running,
 #endif
 }
 
-static void join_server(RunningServer *running) {
+/* The running test, for hang diagnostics. Written by the
+   main thread before each test and read by the watchdog
+   and the bounded join; the name is a string literal. */
+static const char *volatile test_current_name = "(startup)";
+static volatile int64_t test_current_started_ms = 0;
+
+/* Waits up to timeout_ms for the server thread to finish,
+   then joins it. Returns 1 when the thread finished. The
+   server waits are each bounded, so this is a backstop:
+   a thread still running at the bound is a fixture bug,
+   and the caller fails the process with the counts rather
+   than hanging until the Bazel timeout kills it unnamed. */
+static int wait_server(RunningServer *running, int timeout_ms) {
+    int64_t deadline = test_now_ms() + timeout_ms;
+    while (!running->server.done) {
+        if (test_now_ms() >= deadline) {
+            return 0;
+        }
+        test_sleep_ms(5);
+    }
 #if defined(_WIN32)
     WaitForSingleObject(running->thread, INFINITE);
     CloseHandle(running->thread);
 #else
     pthread_join(running->thread, NULL);
+#endif
+    return 1;
+}
+
+static void join_server(RunningServer *running) {
+    if (!wait_server(running, TEST_JOIN_TIMEOUT_MS)) {
+        fprintf(stderr,
+                "test_https: server thread did not finish "
+                "within %d ms in %s (port %d, accepted %d of "
+                "%d connections)\n",
+                TEST_JOIN_TIMEOUT_MS, test_current_name,
+                running->server.port, running->server.accepted,
+                running->server.connections);
+        fflush(stderr);
+        _Exit(1);
+    }
+    if (running->server.accept_timed_out) {
+        /* A missing connection is a hard fixture failure:
+           continuing would leave any sibling server thread
+           writing into reused stack. Fail the process with
+           the counts, in the named test, at the bound. */
+        fprintf(stderr,
+                "test_https: server on port %d accepted %d "
+                "of %d connections within %d ms in %s; the "
+                "client never connected\n",
+                running->server.port, running->server.accepted,
+                running->server.connections,
+                test_accept_timeout_ms(&running->server),
+                test_current_name);
+        fflush(stderr);
+        _Exit(1);
+    }
+}
+
+/* Watchdog for a client stuck inside run_source, where no
+   server wait bounds it (an async future that never
+   completes, a deadlock in the transport). Fails the
+   process naming the test instead of letting the Bazel
+   timeout kill the suite with no output. */
+#if defined(_WIN32)
+static DWORD WINAPI test_watchdog_main(LPVOID argument)
+#else
+static void *test_watchdog_main(void *argument)
+#endif
+{
+    static volatile int running = 1;
+    (void)argument;
+    while (running) {
+        int64_t started = test_current_started_ms;
+        test_sleep_ms(250);
+        if (started != 0 &&
+            test_now_ms() - started > TEST_WATCHDOG_TIMEOUT_MS) {
+            fprintf(stderr,
+                    "test_https: %s did not finish within "
+                    "%d ms; aborting the suite\n",
+                    test_current_name,
+                    TEST_WATCHDOG_TIMEOUT_MS);
+            fflush(stderr);
+            _Exit(124);
+        }
+    }
+#if defined(_WIN32)
+    return 0;
+#else
+    return NULL;
+#endif
+}
+
+static void start_watchdog(void) {
+#if defined(_WIN32)
+    HANDLE thread = CreateThread(NULL, 0, test_watchdog_main,
+                                 NULL, 0, NULL);
+    if (thread != NULL) {
+        CloseHandle(thread);
+    }
+#else
+    pthread_t thread;
+    if (pthread_create(&thread, NULL, test_watchdog_main,
+                       NULL) == 0) {
+        pthread_detach(thread);
+    }
 #endif
 }
 
@@ -1507,9 +1812,9 @@ static void test_https_get_ca_verified(void) {
     RunResult result;
     start_server(&running, 1, 1, CHUNKED_RESPONSE);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
-             "function main() -> void:\n"
-             "\tlet ca: string = \"%s\"\n"
+             "import std::https from std as https\n"
+             "private function main() -> void:\n"
+             "\tvar ca: string = \"%s\"\n"
              "\tprint(https::get_ca("
              "\"https://localhost:%d/hello?x=1\", ca)"
              ".unwrap_or(\"ERR\"))\n"
@@ -1530,9 +1835,9 @@ static void test_https_wrong_ca_rejected(void) {
     RunResult result;
     start_server(&running, 1, 1, CHUNKED_RESPONSE);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
-             "function main() -> void:\n"
-             "\tlet ca: string = \"%s\"\n"
+             "import std::https from std as https\n"
+             "private function main() -> void:\n"
+             "\tvar ca: string = \"%s\"\n"
              "\tmatch https::get_ca("
              "\"https://localhost:%d/\", ca):\n"
              "\t\tOk(body):\n"
@@ -1560,8 +1865,8 @@ static void test_https_system_roots_reject_test_ca(void) {
     RunResult result;
     start_server(&running, 1, 2, CHUNKED_RESPONSE);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
-             "function main() -> void:\n"
+             "import std::https from std as https\n"
+             "private function main() -> void:\n"
              "\tprint(https::get("
              "\"https://localhost:%d/\").is_err())\n"
              "\tprint(https::get_any_scheme("
@@ -1582,14 +1887,14 @@ static void test_async_https_get_ca(void) {
     RunResult result;
     start_server(&running, 1, 1, CHUNKED_RESPONSE);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
-             "async function fetch(ca: string) -> Future<string>:\n"
-             "\tlet result: Result<string, string> = await "
+             "import std::https from std as https\n"
+             "private async function fetch(ca: string) -> Future<string>:\n"
+             "\tvar result: Result<string, string> = await "
              "https::get_ca_async("
              "\"https://127.0.0.1:%d/async\", ca)\n"
              "\treturn result.unwrap_or(\"ERR\")\n"
              "end\n"
-             "function main() -> void:\n"
+             "private function main() -> void:\n"
              "\tprint(block_on(fetch(\"%s\")))\n"
              "end\n",
              running.server.port, ca);
@@ -1607,8 +1912,8 @@ static void test_http_chunked_and_content_length(void) {
     RunResult result;
     start_server(&running, 0, 2, CHUNKED_RESPONSE);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
-             "function main() -> void:\n"
+             "import std::https from std as https\n"
+             "private function main() -> void:\n"
              "\tprint(https::get_any_scheme("
              "\"http://127.0.0.1:%d/a\").unwrap_or(\"ERR\"))\n"
              "\tprint(https::get_any_scheme("
@@ -1625,8 +1930,8 @@ static void test_http_chunked_and_content_length(void) {
 
 static void test_url_rejections(void) {
     RunResult result = run_source(
-        "import \"std/https\" as https\n"
-        "function main() -> void:\n"
+        "import std::https from std as https\n"
+        "private function main() -> void:\n"
         "\tprint(https::get(\"http://localhost/\").is_err())\n"
         "\tprint(https::get_any_scheme(\"ftp://localhost/\").is_err())\n"
         "\tprint(https::get_any_scheme("
@@ -1669,8 +1974,8 @@ static RunResult run_redirect(const char *method, const char *path,
     responses[1] = OK_FINAL;
     start_scripted(&running, 2, responses);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
-             "function main() -> void:\n"
+             "import std::https from std as https\n"
+             "private function main() -> void:\n"
              "\tmatch https::request(\"%s\", "
              "\"http://127.0.0.1:%d%s\", %s, \"%s\", %d, false, "
              "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
@@ -1713,8 +2018,8 @@ static void test_redirect_chain_relative_and_absolute(void) {
     responses[1] = second;
     responses[2] = OK_FINAL;
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
-             "function main() -> void:\n"
+             "import std::https from std as https\n"
+             "private function main() -> void:\n"
              "\tprint(https::request(\"GET\", "
              "\"http://127.0.0.1:%d/a/b/start\", [], \"\", 10, "
              "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
@@ -1819,8 +2124,8 @@ static void test_redirect_cross_host_strips_credentials(void) {
              "Content-Length: 0\r\n\r\n",
              running.server.port);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
-             "function main() -> void:\n"
+             "import std::https from std as https\n"
+             "private function main() -> void:\n"
              "\tprint(https::request(\"GET\", "
              "\"http://127.0.0.1:%d/start\", "
              "[\"Authorization: Bearer secret\", "
@@ -1855,8 +2160,8 @@ static void test_redirect_loop_too_many_and_zero(void) {
             "Content-Length: 0\r\n\r\n";
         start_scripted(&running, 1, responses);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
-                 "function main() -> void:\n"
+                 "import std::https from std as https\n"
+                 "private function main() -> void:\n"
                  "\tmatch https::request(\"GET\", "
                  "\"http://127.0.0.1:%d/loop\", [], \"\", 10, "
                  "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
@@ -1887,8 +2192,8 @@ static void test_redirect_loop_too_many_and_zero(void) {
             "Content-Length: 0\r\n\r\n";
         start_scripted(&running, 2, responses);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
-                 "function main() -> void:\n"
+                 "import std::https from std as https\n"
+                 "private function main() -> void:\n"
                  "\tmatch https::request(\"GET\", "
                  "\"http://127.0.0.1:%d/a\", [], \"\", 1, false, "
                  "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
@@ -1917,8 +2222,8 @@ static void test_redirect_loop_too_many_and_zero(void) {
             "Content-Length: 4\r\n\r\nbody";
         start_scripted(&running, 1, responses);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
-                 "function main() -> void:\n"
+                 "import std::https from std as https\n"
+                 "private function main() -> void:\n"
                  "\tprint(https::request(\"GET\", "
                  "\"http://127.0.0.1:%d/a\", [], \"\", 0, false, "
                  "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
@@ -1942,8 +2247,8 @@ static void test_redirect_loop_too_many_and_zero(void) {
             "Content-Length: 0\r\n\r\n";
         start_scripted(&running, 1, responses);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
-                 "function main() -> void:\n"
+                 "import std::https from std as https\n"
+                 "private function main() -> void:\n"
                  "\tmatch https::request(\"GET\", "
                  "\"http://127.0.0.1:%d/a\", [], \"\", 10, "
                  "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
@@ -1991,9 +2296,9 @@ static void test_redirect_downgrade_policy(void) {
                  plain.server.port);
         start_server(&tls, 1, 1, tls_response);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
-                 "function main() -> void:\n"
-                 "\tlet ca: string = \"%s\"\n"
+                 "import std::https from std as https\n"
+                 "private function main() -> void:\n"
+                 "\tvar ca: string = \"%s\"\n"
                  "\tmatch https::request(\"GET\", "
                  "\"https://localhost:%d/start\", [], \"\", 10, %s, "
                  "ca, \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
@@ -2030,8 +2335,8 @@ static void test_proxy_plain_and_auth(void) {
     start_scripted(&proxy, 1, responses);
     /* The origin host is never resolved: the proxy answers. */
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
-             "function main() -> void:\n"
+             "import std::https from std as https\n"
+             "private function main() -> void:\n"
              "\tprint(https::request(\"GET\", "
              "\"http://example.invalid:8080/path?q=1\", [], \"\", "
              "10, false, \"\", \"http://127.0.0.1:%d\", \"alice\", "
@@ -2068,8 +2373,8 @@ static void test_proxy_auth_failure_407(void) {
             "Content-Length: 0\r\n\r\n";
         start_scripted(&proxy, 1, responses);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
-                 "function main() -> void:\n"
+                 "import std::https from std as https\n"
+                 "private function main() -> void:\n"
                  "\tmatch https::request(\"GET\", "
                  "\"http://example.invalid/\", [], \"\", 10, false, "
                  "\"\", \"http://127.0.0.1:%d\", \"alice\", "
@@ -2099,8 +2404,8 @@ static void test_proxy_auth_failure_407(void) {
             "Content-Length: 0\r\n\r\n";
         start_scripted(&proxy, 1, responses);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
-                 "function main() -> void:\n"
+                 "import std::https from std as https\n"
+                 "private function main() -> void:\n"
                  "\tmatch https::request(\"GET\", "
                  "\"https://example.invalid/\", [], \"\", 10, "
                  "false, \"\", \"http://127.0.0.1:%d\", \"\", \"\", "
@@ -2131,9 +2436,9 @@ static void test_proxy_connect_tls_tunnel(void) {
     start_server(&origin, 1, 1, CHUNKED_RESPONSE);
     start_relay(&proxy, origin.server.port);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
-             "function main() -> void:\n"
-             "\tlet ca: string = \"%s\"\n"
+             "import std::https from std as https\n"
+             "private function main() -> void:\n"
+             "\tvar ca: string = \"%s\"\n"
              "\tprint(https::request(\"GET\", "
              "\"https://localhost:%d/hello\", [], \"\", 10, false, "
              "ca, \"http://127.0.0.1:%d\", \"alice\", \"secret\", "
@@ -2196,9 +2501,9 @@ static void test_proxy_env_opt_in_and_no_proxy(void) {
         start_scripted(&origin, via_proxy ? 0 : 1, origin_responses);
         start_scripted(&proxy, via_proxy ? 1 : 0, proxy_responses);
         snprintf(source, sizeof source,
-                 "import \"std/env\" as env\n"
-                 "import \"std/https\" as https\n"
-                 "function main() -> void:\n"
+                 "import std::env from std as env\n"
+                 "import std::https from std as https\n"
+                 "private function main() -> void:\n"
                  "\tenv::set(\"HTTP_PROXY\", "
                  "\"http://127.0.0.1:%d\")\n"
                  "\tenv::set(\"http_proxy\", "
@@ -2246,15 +2551,15 @@ static void test_async_http_request_redirect(void) {
     responses[1] = OK_FINAL;
     start_scripted(&running, 2, responses);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
-             "async function fetch() -> Future<string>:\n"
-             "\tlet result: Result<string, string> = await "
+             "import std::https from std as https\n"
+             "private async function fetch() -> Future<string>:\n"
+             "\tvar result: Result<string, string> = await "
              "https::request_async(\"GET\", "
              "\"http://127.0.0.1:%d/start\", [], \"\", 10, false, "
              "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])\n"
              "\treturn result.unwrap_or(\"ERR\")\n"
              "end\n"
-             "function main() -> void:\n"
+             "private function main() -> void:\n"
              "\tprint(block_on(fetch()))\n"
              "\tprint(https::get(\"http://example.com/\")"
              ".is_err())\n"
@@ -2269,8 +2574,8 @@ static void test_async_http_request_redirect(void) {
 
 static void test_http_request_validation(void) {
     RunResult result = run_source(
-        "import \"std/https\" as https\n"
-        "function main() -> void:\n"
+        "import std::https from std as https\n"
+        "private function main() -> void:\n"
         "\tprint(https::request(\"BAD METHOD\", "
         "\"http://127.0.0.1/\", [], \"\", 10, false, \"\", \"\", "
         "\"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_err())\n"
@@ -2328,8 +2633,8 @@ static void test_content_length_last_header(void) {
         "Content-Length: 5\r\n\r\nhello";
     start_scripted(&running, 1, responses);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
-             "function main() -> void:\n"
+             "import std::https from std as https\n"
+             "private function main() -> void:\n"
              "\tprint(https::get_any_scheme(\"http://127.0.0.1:%d/\")"
              ".unwrap_or(\"ERR\"))\n"
              "end\n",
@@ -2353,9 +2658,9 @@ static void test_explicit_proxy_precedence(void) {
         "Connection: close\r\n\r\nvia proxy";
     start_scripted(&proxy, 1, responses);
     snprintf(source, sizeof source,
-             "import \"std/env\" as env\n"
-             "import \"std/https\" as https\n"
-             "function main() -> void:\n"
+             "import std::env from std as env\n"
+             "import std::https from std as https\n"
+             "private function main() -> void:\n"
              "\tenv::set(\"NO_PROXY\", \"*\")\n"
              "\tenv::set(\"no_proxy\", \"*\")\n"
              "\tprint(https::request(\"GET\", "
@@ -2377,9 +2682,9 @@ static void test_env_proxy_userinfo_rejected(void) {
     /* Credentials in an environment proxy value are never
        picked up silently. */
     RunResult result = run_source(
-        "import \"std/env\" as env\n"
-        "import \"std/https\" as https\n"
-        "function main() -> void:\n"
+        "import std::env from std as env\n"
+        "import std::https from std as https\n"
+        "private function main() -> void:\n"
         "\tenv::set(\"HTTP_PROXY\", "
         "\"http://user:pass@127.0.0.1:8080\")\n"
         "\tenv::set(\"http_proxy\", "
@@ -2421,17 +2726,17 @@ static void test_http_request_full_native(void) {
     responses[1] = responses[0];
     start_scripted(&running, 2, responses);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
-             "async function fetch() -> Future<string>:\n"
+             "import std::https from std as https\n"
+             "private async function fetch() -> Future<string>:\n"
              "\tmatch await https::request_full_async(\"GET\", "
              "\"http://127.0.0.1:%d/x\", [], \"\", 10, false, \"\", "
              "\"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
              "\t\tOk(parts):\n"
-             "\t\t\tlet status: int = parts.status\n"
-             "\t\t\tlet headers: string[] = parts.headers\n"
-             "\t\t\tlet body: string = parts.body\n"
-             "\t\t\tlet cookies: string[] = parts.cookies\n"
-             "\t\t\tlet version: string = parts.version\n"
+             "\t\t\tvar status: int = parts.status\n"
+             "\t\t\tvar headers: string[] = parts.headers\n"
+             "\t\t\tvar body: string = parts.body\n"
+             "\t\t\tvar cookies: string[] = parts.cookies\n"
+             "\t\t\tvar version: string = parts.version\n"
              "\t\t\treturn \"{status}:{body}\"\n"
              "\t\tend\n"
              "\t\tErr(message):\n"
@@ -2439,16 +2744,16 @@ static void test_http_request_full_native(void) {
              "\t\tend\n"
              "\tend\n"
              "end\n"
-             "function main() -> void:\n"
+             "private function main() -> void:\n"
              "\tmatch https::request_full(\"GET\", "
              "\"http://127.0.0.1:%d/x\", [], \"\", 10, false, \"\", "
              "\"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
              "\t\tOk(parts):\n"
-             "\t\t\tlet status: int = parts.status\n"
-             "\t\t\tlet headers: string[] = parts.headers\n"
-             "\t\t\tlet body: string = parts.body\n"
-             "\t\t\tlet cookies: string[] = parts.cookies\n"
-             "\t\t\tlet version: string = parts.version\n"
+             "\t\t\tvar status: int = parts.status\n"
+             "\t\t\tvar headers: string[] = parts.headers\n"
+             "\t\t\tvar body: string = parts.body\n"
+             "\t\t\tvar cookies: string[] = parts.cookies\n"
+             "\t\t\tvar version: string = parts.version\n"
              "\t\t\tprint(status)\n"
              "\t\t\tprint(len(headers))\n"
              "\t\t\tprint(headers[0])\n"
@@ -2493,8 +2798,8 @@ static void test_socks5h_remote_dns_auth(void) {
     start_scripted(&origin, 1, origin_responses);
     start_socks(&proxy, origin.server.port, -1, 0, 0);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
-             "function main() -> void:\n"
+             "import std::https from std as https\n"
+             "private function main() -> void:\n"
              "\tprint(https::request(\"GET\", "
              "\"http://example.invalid/path\", [], \"\", 10, false, "
              "\"\", \"socks5h://127.0.0.1:%d\", \"alice\", "
@@ -2536,9 +2841,9 @@ static void test_socks5_local_dns_tls(void) {
     start_server(&origin, 1, 1, CHUNKED_RESPONSE);
     start_socks(&proxy, origin.server.port, -1, 0, 0);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
-             "function main() -> void:\n"
-             "\tlet ca: string = \"%s\"\n"
+             "import std::https from std as https\n"
+             "private function main() -> void:\n"
+             "\tvar ca: string = \"%s\"\n"
              "\tprint(https::request(\"GET\", "
              "\"https://localhost:%d/hello\", [], \"\", 10, false, "
              "ca, \"socks5://127.0.0.1:%d\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
@@ -2589,8 +2894,8 @@ static void test_socks5_auth_failures(void) {
         start_socks(&proxy, 1, cases[i].method_reply,
                     cases[i].auth_status, cases[i].reply_code);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
-                 "function main() -> void:\n"
+                 "import std::https from std as https\n"
+                 "private function main() -> void:\n"
                  "\tmatch https::request(\"GET\", "
                  "\"http://example.invalid/\", [], \"\", 10, false, "
                  "\"\", \"socks5h://127.0.0.1:%d\", \"%s\", \"%s\", "
@@ -2627,9 +2932,9 @@ static void test_https_proxy_absolute_and_connect(void) {
                      "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n"
                      "Connection: close\r\n\r\nvia proxy");
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
-                 "function main() -> void:\n"
-                 "\tlet ca: string = \"%s\"\n"
+                 "import std::https from std as https\n"
+                 "private function main() -> void:\n"
+                 "\tvar ca: string = \"%s\"\n"
                  "\tprint(https::request(\"GET\", "
                  "\"http://example.invalid/path\", [], \"\", 10, "
                  "false, ca, \"https://localhost:%d\", \"alice\", "
@@ -2656,9 +2961,9 @@ static void test_https_proxy_absolute_and_connect(void) {
         start_server(&origin, 1, 1, CHUNKED_RESPONSE);
         start_tls_proxy(&proxy, origin.server.port);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
-                 "function main() -> void:\n"
-                 "\tlet ca: string = \"%s\"\n"
+                 "import std::https from std as https\n"
+                 "private function main() -> void:\n"
+                 "\tvar ca: string = \"%s\"\n"
                  "\tprint(https::request(\"GET\", "
                  "\"https://localhost:%d/hello\", [], \"\", 10, "
                  "false, ca, \"https://localhost:%d\", \"alice\", "
@@ -2722,8 +3027,8 @@ static void test_proxy_digest_auth(void) {
             "Connection: close\r\n\r\nvia proxy";
         start_scripted(&proxy, 2, responses);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
-                 "function main() -> void:\n"
+                 "import std::https from std as https\n"
+                 "private function main() -> void:\n"
                  "\tprint(https::request(\"GET\", "
                  "\"http://example.invalid/path\", [], \"\", 10, "
                  "false, \"\", \"http://127.0.0.1:%d\", \"alice\", "
@@ -2773,8 +3078,8 @@ static void test_proxy_digest_auth(void) {
             "Content-Length: 0\r\n\r\n";
         start_scripted(&proxy, 2, responses);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
-                 "function main() -> void:\n"
+                 "import std::https from std as https\n"
+                 "private function main() -> void:\n"
                  "\tmatch https::request(\"GET\", "
                  "\"https://example.invalid/\", [], \"\", 10, "
                  "false, \"\", \"http://127.0.0.1:%d\", \"alice\", "
@@ -2833,9 +3138,9 @@ static void test_no_proxy_ipv6_and_all_proxy(void) {
         start_scripted(&proxy, cases[i].via_proxy ? 1 : 0,
                        proxy_responses);
         snprintf(source, sizeof source,
-                 "import \"std/env\" as env\n"
-                 "import \"std/https\" as https\n"
-                 "function main() -> void:\n"
+                 "import std::env from std as env\n"
+                 "import std::https from std as https\n"
+                 "private function main() -> void:\n"
                  "\tenv::set(\"HTTP_PROXY\", "
                  "\"http://127.0.0.1:%d\")\n"
                  "\tenv::set(\"http_proxy\", "
@@ -2869,8 +3174,9 @@ static void test_no_proxy_ipv6_and_all_proxy(void) {
                 address.sin6_addr.s6_addr[15] = 1;
                 address.sin6_port =
                     htons((unsigned short)origin.server.port);
-                connect(wake, (struct sockaddr *)&address,
-                        sizeof address);
+                test_connect_timeout(
+                    wake, (struct sockaddr *)&address,
+                    sizeof address, TEST_IO_TIMEOUT_MS);
                 test_close(wake);
             }
         }
@@ -2894,9 +3200,9 @@ static void test_no_proxy_ipv6_and_all_proxy(void) {
         start_scripted(&origin, 1, origin_responses);
         start_socks(&proxy, origin.server.port, -1, 0, 0);
         snprintf(source, sizeof source,
-                 "import \"std/env\" as env\n"
-                 "import \"std/https\" as https\n"
-                 "function main() -> void:\n"
+                 "import std::env from std as env\n"
+                 "import std::https from std as https\n"
+                 "private function main() -> void:\n"
                  "\tenv::set(\"HTTP_PROXY\", \"\")\n"
                  "\tenv::set(\"http_proxy\", \"\")\n"
                  "\tenv::set(\"ALL_PROXY\", "
@@ -2942,8 +3248,8 @@ static void test_http_timeouts(void) {
                                 configure_scripted, &config);
     }
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
-             "function main() -> void:\n"
+             "import std::https from std as https\n"
+             "private function main() -> void:\n"
              "\tmatch https::request(\"GET\", "
              "\"http://127.0.0.1:%d/\", [], \"\", 0, false, \"\", "
              "\"\", \"\", \"\", false, 5000, 200, 0, \"auto\", \"\", "
@@ -2975,8 +3281,8 @@ static void test_http_timeouts(void) {
                                 configure_scripted, &config);
     }
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
-             "function main() -> void:\n"
+             "import std::https from std as https\n"
+             "private function main() -> void:\n"
              "\tmatch https::request(\"GET\", "
              "\"http://127.0.0.1:%d/\", [], \"\", 0, false, \"\", "
              "\"\", \"\", \"\", false, 5000, 5000, 300, \"auto\", "
@@ -3071,8 +3377,8 @@ static RunResult run_encoded(const char *coding,
                                 configure_scripted, &config);
     }
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
-             "function main() -> void:\n"
+             "import std::https from std as https\n"
+             "private function main() -> void:\n"
              "\tmatch https::request(\"GET\", "
              "\"http://127.0.0.1:%d/\", [], \"\", 0, false, \"\", "
              "\"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"%s\", "
@@ -3152,18 +3458,18 @@ static void test_http_cookie_jar(void) {
         "Content-Length: 2\r\nConnection: close\r\n\r\nok";
     start_scripted(&running, 2, responses);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
-             "function main() -> void:\n"
+             "import std::https from std as https\n"
+             "private function main() -> void:\n"
              "\tmatch https::request_full(\"GET\", "
              "\"http://127.0.0.1:%d/start\", [], \"\", 10, false, "
              "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", "
              "\"\", \"\", true, []):\n"
              "\t\tOk(parts):\n"
-             "\t\t\tlet status: int = parts.status\n"
-             "\t\t\tlet headers: string[] = parts.headers\n"
-             "\t\t\tlet body: string = parts.body\n"
-             "\t\t\tlet cookies: string[] = parts.cookies\n"
-             "\t\t\tlet version: string = parts.version\n"
+             "\t\t\tvar status: int = parts.status\n"
+             "\t\t\tvar headers: string[] = parts.headers\n"
+             "\t\t\tvar body: string = parts.body\n"
+             "\t\t\tvar cookies: string[] = parts.cookies\n"
+             "\t\t\tvar version: string = parts.version\n"
              "\t\t\tprint(body)\n"
              "\t\t\tfor entry: string in cookies:\n"
              "\t\t\t\tprint(entry)\n"
@@ -3200,8 +3506,8 @@ static void test_http_cookie_jar(void) {
         start_scripted(&running, 1, one);
         snprintf(
             source, sizeof source,
-            "import \"std/https\" as https\n"
-            "function main() -> void:\n"
+            "import std::https from std as https\n"
+            "private function main() -> void:\n"
             "\tprint(https::request(\"GET\", "
             "\"http://127.0.0.1:%d/app/page\", [], \"\", 0, "
             "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, "
@@ -3248,11 +3554,11 @@ static RunResult run_mtls(const char *client_pem,
                     "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n"
                     "Connection: close\r\n\r\nmtls", 0, 1);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
-             "function main() -> void:\n"
-             "\tlet ca: string = \"%s\"\n"
-             "\tlet cert: string = \"%s\"\n"
-             "\tlet key: string = \"%s\"\n"
+             "import std::https from std as https\n"
+             "private function main() -> void:\n"
+             "\tvar ca: string = \"%s\"\n"
+             "\tvar cert: string = \"%s\"\n"
+             "\tvar key: string = \"%s\"\n"
              "\tmatch https::request(\"GET\", "
              "\"https://localhost:%d/\", [], \"\", 0, false, ca, "
              "\"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", "
@@ -3303,19 +3609,19 @@ static void test_http2_h2c_and_alpn(void) {
     /* h2c prior knowledge with the version required. */
     start_server_ex(&running, 0, 1, "", 1, 0);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
-             "function main() -> void:\n"
+             "import std::https from std as https\n"
+             "private function main() -> void:\n"
              "\tmatch https::request_full(\"POST\", "
              "\"http://127.0.0.1:%d/submit?x=1\", "
              "[\"X-Test: yes\"], \"payload\", 0, false, \"\", "
              "\"\", \"\", \"\", false, 0, 0, 0, \"2\", \"\", "
              "\"\", \"\", true, []):\n"
              "\t\tOk(parts):\n"
-             "\t\t\tlet status: int = parts.status\n"
-             "\t\t\tlet headers: string[] = parts.headers\n"
-             "\t\t\tlet body: string = parts.body\n"
-             "\t\t\tlet cookies: string[] = parts.cookies\n"
-             "\t\t\tlet version: string = parts.version\n"
+             "\t\t\tvar status: int = parts.status\n"
+             "\t\t\tvar headers: string[] = parts.headers\n"
+             "\t\t\tvar body: string = parts.body\n"
+             "\t\t\tvar cookies: string[] = parts.cookies\n"
+             "\t\t\tvar version: string = parts.version\n"
              "\t\t\tprint(version)\n"
              "\t\t\tprint(body)\n"
              "\t\t\tfor entry: string in cookies:\n"
@@ -3350,9 +3656,9 @@ static void test_http2_h2c_and_alpn(void) {
         char *ca = escaped(TEST_CA_PEM);
         start_server(&running, 1, 1, CHUNKED_RESPONSE);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
-                 "function main() -> void:\n"
-                 "\tlet ca: string = \"%s\"\n"
+                 "import std::https from std as https\n"
+                 "private function main() -> void:\n"
+                 "\tvar ca: string = \"%s\"\n"
                  "\tprint(https::request(\"GET\", "
                  "\"https://localhost:%d/\", [], \"\", 0, false, "
                  "ca, \"\", \"\", \"\", false, 0, 0, 0, \"2\", "
@@ -3371,19 +3677,19 @@ static void test_http2_h2c_and_alpn(void) {
         char *ca = escaped(TEST_CA_PEM);
         start_server_ex(&running, 1, 1, "", 1, 0);
         snprintf(source, sizeof source,
-                 "import \"std/https\" as https\n"
-                 "function main() -> void:\n"
-                 "\tlet ca: string = \"%s\"\n"
+                 "import std::https from std as https\n"
+                 "private function main() -> void:\n"
+                 "\tvar ca: string = \"%s\"\n"
                  "\tmatch https::request_full(\"GET\", "
                  "\"https://localhost:%d/\", [], \"\", 0, false, "
                  "ca, \"\", \"\", \"\", false, 0, 0, 0, \"auto\", "
                  "\"\", \"\", \"\", false, []):\n"
                  "\t\tOk(parts):\n"
-                 "\t\t\tlet status: int = parts.status\n"
-                 "\t\t\tlet headers: string[] = parts.headers\n"
-                 "\t\t\tlet body: string = parts.body\n"
-                 "\t\t\tlet cookies: string[] = parts.cookies\n"
-                 "\t\t\tlet version: string = parts.version\n"
+                 "\t\t\tvar status: int = parts.status\n"
+                 "\t\t\tvar headers: string[] = parts.headers\n"
+                 "\t\t\tvar body: string = parts.body\n"
+                 "\t\t\tvar cookies: string[] = parts.cookies\n"
+                 "\t\t\tvar version: string = parts.version\n"
                  "\t\t\tprint(version)\n"
                  "\t\t\tprint(body)\n"
                  "\t\tend\n"
@@ -3405,39 +3711,112 @@ static void test_http2_h2c_and_alpn(void) {
     }
 }
 
+/* Harness teeth: a client that never connects and a client
+   that connects and goes silent must both release the
+   server thread at the configured bound. Before the bounds
+   existed, either case hung the suite in accept or recv
+   until the Bazel timeout killed it with no test named. */
+struct BoundsConfig {
+    int accept_timeout_ms;
+    int io_timeout_ms;
+};
+
+static void configure_bounds(TestServer *server, void *context) {
+    struct BoundsConfig *config = (struct BoundsConfig *)context;
+    server->accept_timeout_ms = config->accept_timeout_ms;
+    server->io_timeout_ms = config->io_timeout_ms;
+}
+
+static void test_server_wait_bounds(void) {
+    RunningServer running;
+    struct BoundsConfig config;
+    int64_t started;
+    /* Missing client: accept gives up at its bound. */
+    config.accept_timeout_ms = 300;
+    config.io_timeout_ms = 300;
+    started = test_now_ms();
+    start_server_configured(&running, 0, 1, OK_FINAL, 0, 0,
+                            configure_bounds, &config);
+    TEST_ASSERT_TRUE(wait_server(&running, 10000));
+    TEST_ASSERT_TRUE(test_now_ms() - started < 10000);
+    TEST_ASSERT_EQUAL_INT(0, running.server.accepted);
+    TEST_ASSERT_TRUE(running.server.accept_timed_out);
+    /* Silent client: the request read gives up at its
+       bound and the thread still finishes. */
+    config.accept_timeout_ms = 10000;
+    config.io_timeout_ms = 300;
+    started = test_now_ms();
+    start_server_configured(&running, 0, 1, OK_FINAL, 0, 0,
+                            configure_bounds, &config);
+    {
+        TestSocket client = socket(AF_INET, SOCK_STREAM, 0);
+        struct sockaddr_in address;
+        TEST_ASSERT_TRUE(client != TEST_INVALID_SOCKET);
+        memset(&address, 0, sizeof address);
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(0x7f000001u);
+        address.sin_port =
+            htons((unsigned short)running.server.port);
+        TEST_ASSERT_TRUE(test_connect_timeout(
+            client, (struct sockaddr *)&address,
+            sizeof address, 10000));
+        TEST_ASSERT_TRUE(wait_server(&running, 10000));
+        TEST_ASSERT_TRUE(test_now_ms() - started < 10000);
+        TEST_ASSERT_EQUAL_INT(1, running.server.accepted);
+        TEST_ASSERT_FALSE(running.server.accept_timed_out);
+        test_close(client);
+    }
+}
+
+
+#define RUN_HTTPS_TEST(test)                                        \
+    do {                                                            \
+        test_current_name = #test;                                  \
+        test_current_started_ms = test_now_ms();                    \
+        printf("[ RUN ] %s\n", #test);                             \
+        RUN_TEST(test);                                             \
+    } while (0)
+
 int main(void) {
+    /* Unbuffered output: a killed suite still shows every
+       test that finished and the one that was running,
+       instead of an empty log. */
+    setvbuf(stdout, NULL, _IONBF, 0);
+    setvbuf(stderr, NULL, _IONBF, 0);
+    start_watchdog();
     UNITY_BEGIN();
-    RUN_TEST(test_https_get_ca_verified);
-    RUN_TEST(test_https_wrong_ca_rejected);
-    RUN_TEST(test_https_system_roots_reject_test_ca);
-    RUN_TEST(test_async_https_get_ca);
-    RUN_TEST(test_http_chunked_and_content_length);
-    RUN_TEST(test_url_rejections);
-    RUN_TEST(test_redirect_chain_relative_and_absolute);
-    RUN_TEST(test_redirect_method_rewrite_matrix);
-    RUN_TEST(test_redirect_cross_host_strips_credentials);
-    RUN_TEST(test_redirect_loop_too_many_and_zero);
-    RUN_TEST(test_redirect_downgrade_policy);
-    RUN_TEST(test_proxy_plain_and_auth);
-    RUN_TEST(test_proxy_auth_failure_407);
-    RUN_TEST(test_proxy_connect_tls_tunnel);
-    RUN_TEST(test_proxy_env_opt_in_and_no_proxy);
-    RUN_TEST(test_async_http_request_redirect);
-    RUN_TEST(test_http_request_validation);
-    RUN_TEST(test_content_length_last_header);
-    RUN_TEST(test_explicit_proxy_precedence);
-    RUN_TEST(test_env_proxy_userinfo_rejected);
-    RUN_TEST(test_http_request_full_native);
-    RUN_TEST(test_socks5h_remote_dns_auth);
-    RUN_TEST(test_socks5_local_dns_tls);
-    RUN_TEST(test_socks5_auth_failures);
-    RUN_TEST(test_https_proxy_absolute_and_connect);
-    RUN_TEST(test_proxy_digest_auth);
-    RUN_TEST(test_no_proxy_ipv6_and_all_proxy);
-    RUN_TEST(test_http_timeouts);
-    RUN_TEST(test_http_content_encoding);
-    RUN_TEST(test_http_cookie_jar);
-    RUN_TEST(test_http_mtls);
-    RUN_TEST(test_http2_h2c_and_alpn);
+    RUN_HTTPS_TEST(test_https_get_ca_verified);
+    RUN_HTTPS_TEST(test_https_wrong_ca_rejected);
+    RUN_HTTPS_TEST(test_https_system_roots_reject_test_ca);
+    RUN_HTTPS_TEST(test_async_https_get_ca);
+    RUN_HTTPS_TEST(test_http_chunked_and_content_length);
+    RUN_HTTPS_TEST(test_url_rejections);
+    RUN_HTTPS_TEST(test_redirect_chain_relative_and_absolute);
+    RUN_HTTPS_TEST(test_redirect_method_rewrite_matrix);
+    RUN_HTTPS_TEST(test_redirect_cross_host_strips_credentials);
+    RUN_HTTPS_TEST(test_redirect_loop_too_many_and_zero);
+    RUN_HTTPS_TEST(test_redirect_downgrade_policy);
+    RUN_HTTPS_TEST(test_proxy_plain_and_auth);
+    RUN_HTTPS_TEST(test_proxy_auth_failure_407);
+    RUN_HTTPS_TEST(test_proxy_connect_tls_tunnel);
+    RUN_HTTPS_TEST(test_proxy_env_opt_in_and_no_proxy);
+    RUN_HTTPS_TEST(test_async_http_request_redirect);
+    RUN_HTTPS_TEST(test_http_request_validation);
+    RUN_HTTPS_TEST(test_content_length_last_header);
+    RUN_HTTPS_TEST(test_explicit_proxy_precedence);
+    RUN_HTTPS_TEST(test_env_proxy_userinfo_rejected);
+    RUN_HTTPS_TEST(test_http_request_full_native);
+    RUN_HTTPS_TEST(test_socks5h_remote_dns_auth);
+    RUN_HTTPS_TEST(test_socks5_local_dns_tls);
+    RUN_HTTPS_TEST(test_socks5_auth_failures);
+    RUN_HTTPS_TEST(test_https_proxy_absolute_and_connect);
+    RUN_HTTPS_TEST(test_proxy_digest_auth);
+    RUN_HTTPS_TEST(test_no_proxy_ipv6_and_all_proxy);
+    RUN_HTTPS_TEST(test_http_timeouts);
+    RUN_HTTPS_TEST(test_http_content_encoding);
+    RUN_HTTPS_TEST(test_http_cookie_jar);
+    RUN_HTTPS_TEST(test_http_mtls);
+    RUN_HTTPS_TEST(test_http2_h2c_and_alpn);
+    RUN_HTTPS_TEST(test_server_wait_bounds);
     return UNITY_END();
 }

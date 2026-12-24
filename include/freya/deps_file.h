@@ -8,7 +8,7 @@
 /* The declared manifest a deps.frey file returns, and its
    sandboxed analysis.
  *
- * A deps file imports only std/deps and declares the
+ * A deps file imports only std::deps and declares the
  * package identity and its dependencies through the
  * declarator it is handed; analysis runs that declaration
  * in the embedding sandbox (capability mask granting
@@ -23,8 +23,10 @@
  *
  * Resolution is a separate phase: the package manager
  * resolves the declared dependencies transitively,
- * vendors them under vendor/, and writes freya.lock with
- * the exact resolved version and source of each. The
+ * installs them into the FreyaPackages store (a consumer
+ * path dependency stays in place), and writes freya.lock
+ * with the exact resolved version, source, and tree hash
+ * of each. The
  * lockfile is generated data, never edited: a build that
  * reads declared dependencies requires the lock to cover
  * every one of them.
@@ -46,10 +48,14 @@ typedef struct {
     /* Path only: package directory, relative to the
        declaring package root. */
     char *path;
-    /* Git only: clone URL and the tag or revision to
-       check out (NULL tracks the default branch). */
+    /* Git only: clone URL, the tag or revision to check
+       out (NULL tracks the default branch), and the
+       package subdirectory inside the repository (NULL
+       is the repository root). The subdir is validated as
+       a relative path that cannot escape the clone. */
     char *git;
     char *rev;
+    char *subdir;
 } FreyaDependency;
 
 typedef struct {

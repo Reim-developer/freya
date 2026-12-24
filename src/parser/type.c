@@ -5,6 +5,12 @@
 
 int freya_type_equal(const FreyaType *a, const FreyaType *b) {
     size_t i;
+    if (a == NULL || b == NULL) {
+        /* A missing annotation is NULL until the checker
+           diagnoses it and substitutes a placeholder;
+           equality with a written type is false. */
+        return a == b;
+    }
     if (a->kind != b->kind) {
         return 0;
     }
@@ -74,6 +80,10 @@ int freya_type_equal(const FreyaType *a, const FreyaType *b) {
 }
 
 char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
+    if (type == NULL) {
+        snprintf(buffer, size, "unknown");
+        return buffer;
+    }
     switch (type->kind) {
     case FREYA_TYPE_VOID: snprintf(buffer, size, "void"); break;
     case FREYA_TYPE_INT: snprintf(buffer, size, "int"); break;
@@ -119,7 +129,7 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
     }
     case FREYA_TYPE_FUNCTION: {
         size_t used; size_t i; char inner[128];
-        snprintf(buffer, size, "fn(");
+        snprintf(buffer, size, "Function(");
         for (i = 0; i < type->params.count; i++) {
             freya_type_name(*(FreyaType *const *)freya_vec_get(&type->params,i), inner, sizeof inner);
             used = strlen(buffer);
@@ -251,7 +261,7 @@ char *freya_type_mangled_name(const FreyaType *type, char *buffer,
     }
     case FREYA_TYPE_FUNCTION: {
         char inner[256]; size_t j;
-        snprintf(buffer, size, "fn(");
+        snprintf(buffer, size, "Function(");
         for (j = 0; j < type->params.count; j++) {
             freya_type_mangled_name(*(FreyaType *const *)freya_vec_get(&type->params,j), inner, sizeof inner);
             used = strlen(buffer);

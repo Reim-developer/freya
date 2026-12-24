@@ -22,7 +22,7 @@ char *cpp_gen_closure(Codegen *gen, FreyaIrExpr *expr,
         CppLocal *local = cpp_lookup_local(gen, capture->name);
         if (i > 0) cpp_buf_puts(&captures, ", ");
         if (local == NULL) {
-            cpp_error(gen, expr->span,
+            cpp_error(gen, expr->span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                       "C++ code generation does not support the "
                       "unknown capture '%s'",
                       capture->name);
@@ -206,7 +206,7 @@ char *cpp_gen_function_ref(Codegen *gen, FreyaIrExpr *expr,
 
 /* Dyn coercion: the concrete value moves into a shared box; the
    vtable thunks copy it out, call the impl function, and write
-   back, so var self mutation lands in the shared value. */
+   back, so mutable var self mutation lands in the shared value. */
 char *cpp_gen_dyn_coerce(Codegen *gen, FreyaIrExpr *expr) {
     FreyaIrType *dyn_type = expr->type;
     int dyn_index = cpp_dyn_index(gen, dyn_type);
@@ -330,7 +330,7 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaIrExpr *expr) {
         cpp_block_begin(gen, "[](const dyn_%d&, frt::DeepCopy&, "
                       "frt::Span span) -> dyn_%d {",
                  dyn_index, dyn_index);
-        cpp_expr_stmt(gen, "frt::fail(span, \"a iterator value cannot be sent between threads; send data, strings, closures, or channels instead\")");
+        cpp_expr_stmt(gen, "frt::fail(span, \"E1601\", \"a iterator value cannot be sent between threads; send data, strings, closures, or channels instead\")");
         cpp_block_end_with(gen, "},");
         cpp_block_begin(gen, "[](void*, const void*, int) -> "
                       "frt::JsonOutcome {");

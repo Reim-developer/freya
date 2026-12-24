@@ -1,0 +1,79 @@
+// A small Hippo suite: explicit registration, a fixture
+// with setup and teardown, assertions that report every
+// failure, and the runner's filter/list/shard arguments.
+//
+//   freya pkg install
+//   freya run src/main.frey
+//   freya run src/main.frey -- --list
+//   freya run src/main.frey -- --filter fixture
+//   freya run src/main.frey -- --shard 1/2
+import hippo from hippo
+import std::env from std as env
+import std::fs from std as fs
+
+private function setup() -> string:
+	match hippo::temp_dir("hippo-example"):
+		Ok(dir):
+			env::set("HIPPO_EXAMPLE_DIR", dir.path)
+			match dir.write("greeting.txt", "hello, hippo\n"):
+				Ok(_):
+					return ""
+				end
+				Err(message):
+					return message
+				end
+			end
+		end
+		Err(message):
+			return message
+		end
+	end
+end
+
+private function teardown() -> void:
+	var dir: string = env("HIPPO_EXAMPLE_DIR").unwrap_or("")
+	if dir != "":
+		var removed: Result<int, string> = fs::remove_all(dir)
+		if removed.is_err():
+			print("teardown: could not remove {dir}")
+		end
+	end
+end
+
+private function arithmetic() -> hippo::Outcome:
+	mutable var ctx: hippo::Context = hippo::context()
+	ctx.eq_int("addition", 1 + 2, 3)
+	ctx.eq_string("concatenation", "hip" + "po", "hippo")
+	ctx.contains("substring", "hippopotamus", "popo")
+	ctx.eq_bytes("bytes", [104, 105], [104, 105])
+	return ctx.outcome()
+end
+
+private function fixture_files() -> hippo::Outcome:
+	mutable var ctx: hippo::Context = hippo::context()
+	var dir: string = env("HIPPO_EXAMPLE_DIR").unwrap_or("")
+	ctx.check("fixture directory set", dir != "", "setup did not run")
+	match fs::read("{dir}/greeting.txt"):
+		Ok(content):
+			ctx.eq_string("greeting file", content, "hello, hippo\n")
+		end
+		Err(message):
+			ctx.check("greeting readable", false, message)
+		end
+	end
+	match fs::glob(dir, "*.txt"):
+		Ok(names):
+			ctx.eq_int("glob finds the greeting", len(names), 1)
+		end
+		Err(message):
+			ctx.check("glob runs", false, message)
+		end
+	end
+	return ctx.outcome()
+end
+
+private function main() -> int:
+	return hippo::run_main([hippo::suite_with_fixture("example", setup, teardown,
+		[hippo::test_case("arithmetic", arithmetic),
+		hippo::test_case("fixture files", fixture_files),]),])
+end

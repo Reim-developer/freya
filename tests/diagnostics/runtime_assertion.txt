@@ -1,0 +1,6 @@
+exit: 1
+runtime_assertion.frey:2:5: error[E1003]: one is not two
+  |
+2 |     assert(1 == 2, "one is not two")
+  |     ^^^^^^ assertion failed
+  = help: the asserted condition was false at this point

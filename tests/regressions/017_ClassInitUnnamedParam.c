@@ -7,13 +7,13 @@
    error. Found by the libFuzzer front-end smoke run. */
 void test_regression_017_class_init_unnamed_param(void) {
     RunResult result = run_source(
-        "class Counter:\n"
-        "\tn: int\n"
-        "\tpub init(: int):\n"
+        "private class Counter:\n"
+        "\tprivate n: int\n"
+        "\tpublic constructor(: int):\n"
         "\t\tself.n = 1\n"
         "\tend\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(1)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

@@ -1,19 +1,20 @@
-// Structs: declaration, literals, field access, and an array
+// Structs: declaration, constructor expressions, literals,
+// field access, and an array
 // of struct values.
 // Run with: freya run examples/structs.frey
 
-struct Point:
-	x: int
-	y: int
+private struct Point:
+	public x: int
+	public y: int
 end
 
-function manhattan(p: Point) -> int:
+private function manhattan(p: Point) -> int:
 	return p.x + p.y
 end
 
-function main() -> void:
-	var points: Point[] = [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]
-	var total: int = 0
+private function main() -> void:
+	var points: Point[] = [new Point(1, 2), new Point(y: 4, x: 3)]
+	mutable var total: int = 0
 	for i: int in 0..len(points):
 		total = total + manhattan(points[i])
 	end

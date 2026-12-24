@@ -1,19 +1,19 @@
 // Default, named, and variadic arguments.
 // Run with: freya run examples/arguments.frey
 
-function greet(name: string = "world", punct: string = "!") -> string:
+private function greet(name: string = "world", punct: string = "!") -> string:
 	return "hello, " + name + punct
 end
 
-function sum(values: int...) -> int:
-	var total: int = 0
+private function sum(values: int...) -> int:
+	mutable var total: int = 0
 	for v: int in values:
 		total += v
 	end
 	return total
 end
 
-function main() -> void:
+private function main() -> void:
 	print(greet())
 	print(greet(punct: "?"))
 	print(sum(1, 2, 3, 4))

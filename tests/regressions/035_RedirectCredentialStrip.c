@@ -32,8 +32,8 @@ void test_regression_035_redirect_credential_strip(void) {
              "Content-Length: 0\r\n\r\n",
              server.port);
     snprintf(source, sizeof source,
-             "import \"std/https\" as https\n"
-             "function main() -> void:\n"
+             "import std::https from std as https\n"
+             "private function main() -> void:\n"
              "\tprint(https::request(\"GET\", "
              "\"http://127.0.0.1:%d/start\", "
              "[\"Authorization: Bearer secret\", "

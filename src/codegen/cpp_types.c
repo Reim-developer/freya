@@ -96,7 +96,7 @@ void cpp_type_list_add(Codegen *gen, CppTypeList *list,
         list->items = (FreyaIrType **)realloc(
             list->items, list->capacity * sizeof *list->items);
         if (list->items == NULL) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             exit(2);
         }
     }
@@ -123,7 +123,7 @@ int cpp_dyn_index(Codegen *gen, FreyaIrType *type) {
         gen->dyn_types = (FreyaIrType **)realloc(
             gen->dyn_types, gen->dyn_capacity * sizeof *gen->dyn_types);
         if (gen->dyn_types == NULL) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             exit(2);
         }
     }
@@ -191,6 +191,14 @@ void cpp_demand_display(Codegen *gen, FreyaIrType *type) {
 }
 
 void cpp_demand_deepcopy(Codegen *gen, FreyaIrType *type) {
+    /* Void has no value to copy: it appears as a function
+       return type (a spawned void worker) and as an enum
+       payload stored as std::monostate. Demanding a helper
+       for it generated `void copy_N(const void& ...)`,
+       which does not compile. Callers that copy a value
+       never hold a void; subtype walks reach it only
+       through signatures and payloads. */
+    if (type == NULL || type->kind == FREYA_TYPE_VOID) return;
     cpp_type_list_add(gen, &gen->deepcopy_types, type);
     demand_subtypes(gen, type, cpp_demand_deepcopy);
 }
@@ -518,7 +526,7 @@ char *cpp_type(Codegen *gen, FreyaIrType *type) {
     case FREYA_TYPE_STRUCT: {
         int index = cpp_find_struct_type(gen, type);
         if (index < 0) {
-            cpp_error(gen, type->span,
+            cpp_error(gen, type->span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                       "C++ code generation does not support the "
                       "unresolved struct type '%s'",
                       type->struct_name);
@@ -529,7 +537,7 @@ char *cpp_type(Codegen *gen, FreyaIrType *type) {
     case FREYA_TYPE_ENUM: {
         int index = cpp_find_enum_type(gen, type);
         if (index < 0) {
-            cpp_error(gen, type->span,
+            cpp_error(gen, type->span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                       "C++ code generation does not support the "
                       "unresolved enum type '%s'",
                       type->struct_name);
@@ -542,7 +550,7 @@ char *cpp_type(Codegen *gen, FreyaIrType *type) {
     default: {
         char name[256];
         freya_ir_type_name(type, name, sizeof name);
-        cpp_error(gen, type->span,
+        cpp_error(gen, type->span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                   "C++ code generation does not support values of "
                   "type '%s' here",
                   name);
@@ -694,7 +702,7 @@ static void dyn_flatten_trait(Codegen *gen, DynFlatten *flat,
         if (method->params.count > 0) {
             FreyaIrParam *self =
                 (FreyaIrParam *)freya_vec_get(&method->params, 0);
-            entry.var_self = self->is_var;
+            entry.mutable_self = self->is_mutable;
             entry.param_count = method->params.count - 1;
             entry.param_types = (FreyaIrType **)freya_arena_alloc(
                 gen->arena,
@@ -714,7 +722,7 @@ static void dyn_flatten_trait(Codegen *gen, DynFlatten *flat,
             flat->items = (CppDynMethod *)realloc(
                 flat->items, flat->capacity * sizeof *flat->items);
             if (flat->items == NULL) {
-                fputs("freya: out of memory\n", stderr);
+                fputs("freya: error[E1008]: out of memory\n", stderr);
                 exit(2);
             }
         }

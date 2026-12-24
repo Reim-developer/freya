@@ -163,7 +163,8 @@ static inline void freya_vm_push(FreyaVm *vm, FreyaValue value) {
 static inline FreyaValue freya_vm_pop(FreyaVm *vm) {
     return vm->stack[--vm->stack_count];
 }
-void freya_vm_runtime_error(FreyaVm *vm, FreyaSpan span, const char *message);
+void freya_vm_runtime_error(FreyaVm *vm, FreyaSpan span,
+                            FreyaDiagCode code, const char *message);
 uint16_t freya_vm_read_u16(const FreyaChunk *chunk, size_t *ip);
 int freya_vm_string_compare(const FreyaValue *left, const FreyaValue *right);
 /* Bounded substring search over byte strings that may contain
@@ -296,12 +297,17 @@ FreyaValue freya_vm_invoke_general(FreyaVm *vm, size_t index,
 void freya_vm_osr_back_edge(FreyaVm *vm, int32_t jump);
 void freya_vm_runtime_error_at(FreyaVm *vm,
                                const FreyaCompiledFunction *function,
-                               FreyaSpan span, const char *message);
+                               FreyaSpan span, FreyaDiagCode code,
+                               const char *message);
 void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                        size_t enum_index, FreyaSpan span);
 /* Controlled reflection primitives; see vm_reflect.c. Args are
    owned, result owned. enum_index is the Result enum index, except
    reflect_from_json where it is the descriptor index. */
+/* std/process Command dispatch (vm_process.c): consumes args. */
+FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
+                                 size_t argc, size_t enum_index,
+                                 FreyaValue *args, FreyaSpan span);
 FreyaValue freya_vm_reflect_call(FreyaVm *vm, FreyaStdFn id,
                                 FreyaValue *args, size_t argc,
                                 size_t enum_index, FreyaSpan span);
@@ -319,12 +325,12 @@ void freya_vm_make_iterator(FreyaVm *vm, uint8_t kind, uint16_t aux);
 void freya_vm_make_dyn(FreyaVm *vm, uint8_t mode, const FreyaChunk *chunk,
                        size_t entries_offset, uint16_t count);
 void freya_vm_call_dyn(FreyaVm *vm, uint16_t slot, uint16_t argc,
-                       uint8_t var_self, FreyaSpan span);
+                       uint8_t mutable_self, FreyaSpan span);
 /* Calls a dyn method by vtable slot on an owned dyn value with
    owned args; result owned. Used by reflection by-name calls. */
 FreyaValue freya_vm_dyn_call_value(FreyaVm *vm, FreyaValue dyn,
                                    size_t slot, FreyaValue *args,
-                                   size_t argc, int var_self,
+                                   size_t argc, int mutable_self,
                                    FreyaSpan span);
 void freya_vm_iter_next_op(FreyaVm *vm, uint16_t enum_index,
                            FreyaSpan span);
@@ -396,6 +402,7 @@ FreyaValue freya_vm_callback_method(FreyaVm *vm, int method,
 /* Threads and channels (vm_thread.c). */
 FreyaValue freya_vm_channel_new(FreyaVm *vm, int64_t capacity,
                                 FreyaSpan span);
+FreyaValue freya_vm_channel_unbounded(void);
 int freya_vm_channel_send(FreyaVm *vm, FreyaValue channel,
                           FreyaValue value, FreyaSpan span);
 FreyaValue freya_vm_channel_recv(FreyaVm *vm, FreyaValue channel,
@@ -403,15 +410,42 @@ FreyaValue freya_vm_channel_recv(FreyaVm *vm, FreyaValue channel,
                                  FreyaSpan span);
 int freya_vm_channel_try_recv_value(FreyaVm *vm, FreyaValue channel,
                                     FreyaValue *out, int *closed);
-/* Non-blocking send for async_send: 1 sent, 0 full (value not
-   consumed), -1 closed. Serializes like channel_send. */
+/* Non-blocking send: 1 sent, 0 would block, -1 closed.
+   Serializes like channel_send. */
 int freya_vm_channel_try_send(FreyaVm *vm, FreyaValue channel,
                               FreyaValue value, FreyaSpan span);
+/* Async/select send as a pending send: begin lands at once
+   (1), waits as a pending handle (0), or fails on a closed
+   channel (-1). Poll reports taken (1), waiting (0), or
+   closed first (-1); cancel unlinks a send that has not
+   landed so no receiver sees its value. */
+int freya_vm_channel_send_begin(FreyaVm *vm, FreyaValue channel,
+                                FreyaValue value, FreyaSpan span,
+                                void **pending_out);
+int freya_vm_channel_send_poll(void *pending);
+int freya_vm_channel_send_cancel(void *pending);
 /* Reactor signaling: channel and file readiness wake every
    event loop parked in block_on. One process-wide condition;
    spurious wakeups across VMs are harmless because each loop
    rechecks its own readiness before waiting again. */
 void freya_vm_reactor_signal(void);
+uint64_t freya_vm_reactor_generation(void);
+/* Parks until the reactor generation moves or wait_ms passes
+   (negative waits without a deadline). */
+void freya_vm_reactor_wait(uint64_t generation, int64_t wait_ms);
+/* Select statement runtime (vm_thread.c). Create takes
+   ownership of the descriptor argument values. */
+void *freya_vm_select_create(FreyaVm *vm, FreyaValue *args,
+                             size_t argc, FreyaSpan span);
+int freya_vm_select_try(FreyaVm *vm, void *select,
+                        FreyaValue *result_out,
+                        const char **error_out);
+int64_t freya_vm_select_deadline(void *select);
+void freya_vm_select_destroy(void *select);
+FreyaValue freya_vm_select_blocking(FreyaVm *vm, FreyaValue *args,
+                                    size_t argc, FreyaSpan span);
+void freya_vm_channel_async_recv_interest(FreyaValue channel,
+                                          int delta);
 /* Identity of the shared channel state behind a handle, for
    scheduler bookkeeping. Handles copied across threads wrap the
    same state, so identity is the state, not the handle array. */

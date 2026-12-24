@@ -5,7 +5,7 @@ treated as separators on input; `join` and `normalize` emit `/`.
 These functions never touch the filesystem.
 
 ```text
-import "std/path" as path
+import std::path from std as path
 ```
 
 | Function | Semantics |
@@ -19,9 +19,9 @@ import "std/path" as path
 | `normalize(path: string) -> string` | Lexical normalization: `.` components drop, `..` cancels a preceding normal component and is kept only when it would escape a relative path. The result uses `/`; an empty relative result is `"."`. |
 
 ```freya run
-import "std/path" as path
+import std::path from std as path
 
-function main() -> void:
+private function main() -> void:
     print(path::basename("a/b/c.txt"))
     print(path::dirname("a/b/c.txt"))
     print(path::dirname("b"))

@@ -1,0 +1,7 @@
+// Multi-file example: public use lib::* re-exports every
+// public declaration of lib through this module.
+// Run examples/glob_import/main.frey.
+
+import lib from lib
+
+public use lib::*

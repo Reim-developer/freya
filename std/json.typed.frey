@@ -6,12 +6,13 @@
 // this one. Parsing and stringifying run in yyjson; this
 // module is the user-facing typed declaration of that
 // native surface.
-// Import with: import "std/json" as json
+// Import with: import std::json from std as json
 
-pub function parse(text: string) -> Result<JsonValue, string>:
+@must_use
+public function parse(text: string) -> Result<JsonValue, string>:
 	return builtin::json_parse(text)
 end
 
-pub function stringify(value: JsonValue) -> string:
+public function stringify(value: JsonValue) -> string:
 	return builtin::json_stringify(value)
 end

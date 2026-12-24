@@ -91,6 +91,19 @@ JsonBuilder::Value Features::hover(
     std::string markdown;
     if (!occurrence.declarations.empty()) {
         markdown = hoverMarkdown(occurrence.declarations.front());
+    } else if ([&] {
+                   for (const Builtin &item :
+                        builtinAnnotations()) {
+                       if (occurrence.name == item.name) {
+                           markdown =
+                               "```freya\n" +
+                               std::string(item.detail) +
+                               "\n```\n\nBuiltin annotation.";
+                           return true;
+                       }
+                   }
+                   return false;
+               }()) {
     } else if (isBuiltinName(occurrence.name)) {
         for (const Builtin &builtin : builtins()) {
             if (occurrence.name == builtin.name) {
@@ -213,7 +226,7 @@ std::optional<std::string> Features::prepareRename(
         return std::string("no symbol at this position to rename");
     }
     const Symbol &decl = occurrence.declarations.front();
-    if (decl.detail.find("function new") != std::string::npos ||
+    if (decl.detail.find("constructor(") != std::string::npos ||
         decl.name == "self") {
         return std::string("this name is fixed by the language");
     }

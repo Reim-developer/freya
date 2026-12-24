@@ -11,8 +11,8 @@
    through a nested path, with a diagnostic naming insert. */
 void test_regression_053_map_index_assignment(void) {
     RunResult result = run_source(
-        "function main() -> void:\n"
-        "\tvar m: Map<string, int> = Map<string, int> { \"a\": 1 }\n"
+        "private function main() -> void:\n"
+        "\tmutable var m: Map<string, int> = Map<string, int> { \"a\": 1 }\n"
         "\tm[\"a\"] = 2\n"
         "\tprint(m[\"a\"])\n"
         "end\n");
@@ -22,11 +22,11 @@ void test_regression_053_map_index_assignment(void) {
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "insert"));
 
     result = run_source(
-        "struct Point:\n"
-        "\tx: int\n"
+        "private struct Point:\n"
+        "\tpublic x: int\n"
         "end\n"
-        "function main() -> void:\n"
-        "\tvar m: Map<string, Point> = "
+        "private function main() -> void:\n"
+        "\tmutable var m: Map<string, Point> = "
         "Map<string, Point> { \"a\": Point { x: 1 } }\n"
         "\tm[\"a\"].x = 2\n"
         "\tprint(m[\"a\"].x)\n"
@@ -37,9 +37,9 @@ void test_regression_053_map_index_assignment(void) {
 
     /* The documented write path still works. */
     result = run_source(
-        "function main() -> void:\n"
-        "\tvar m: Map<string, int> = Map<string, int> { \"a\": 1 }\n"
-        "\tlet previous: Option<int> = m.insert(\"a\", 2)\n"
+        "private function main() -> void:\n"
+        "\tmutable var m: Map<string, int> = Map<string, int> { \"a\": 1 }\n"
+        "\tvar previous: Option<int> = m.insert(\"a\", 2)\n"
         "\tprint(m[\"a\"])\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,

@@ -31,12 +31,15 @@ char *freya_format_source(FreyaArena *arena, const char *source,
    file is not formatted, naming each such file on out. */
 int freya_fmt_command(int argc, char **argv, FILE *out, FILE *err);
 
-/* freya pkg <init|add|install|vendor>: manifest deps.frey,
-   lockfile freya.lock, dependencies vendored into vendor/. */
+/* freya pkg <add|install>: manifest deps.frey, lockfile
+   freya.lock, dependencies installed into the
+   FreyaPackages store. The removed init subcommand is
+   diagnosed with the freya new migration. */
 int freya_pkg_command(int argc, char **argv, FILE *out, FILE *err);
 
-/* freya new <name>: scaffold the standard project
-   (deps.frey, build.frey, src/main.frey) in ./<name>. */
+/* freya new [name]: scaffold the standard project
+   (deps.frey, build.frey, src/main.frey) in the current
+   directory as package "app", or in ./<name>. */
 int freya_new_command(int argc, char **argv, FILE *out, FILE *err);
 
 /* freya doctor: probe the C++ build toolchains on this

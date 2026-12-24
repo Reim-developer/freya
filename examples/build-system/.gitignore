@@ -1,0 +1,4 @@
+/build/
+/build-cmake/
+/.freya-daemon/
+/.freya-shared-cache/

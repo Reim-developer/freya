@@ -1,0 +1,18 @@
+// Hippo's declared build graph: the hippo crate rooted
+// at the thin mod.frey re-export file, with the logic in
+// named module files. hippo::suite is split across
+// suite.frey and runner.frey, which form the one module.
+// A consumer imports it as `import hippo from hippo`
+// once deps.frey declares the dependency and
+// freya pkg install locks it.
+import std::build from std as build
+
+public function targets(b: build::Builder) -> build::Graph:
+	b.crate("hippo", root: "mod.frey")
+	b.public_module("hippo::assert", files: ["src/assert.frey"])
+	b.public_module("hippo::suite", files: ["src/suite.frey", "src/runner.frey"])
+	b.public_module("hippo::process", files: ["src/process.frey"])
+	b.public_module("hippo::fixture", files: ["src/fixture.frey"])
+	var hippo: build::Target = b.freya_library("hippo", entry: "mod.frey")
+	return b.graph([hippo])
+end

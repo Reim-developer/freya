@@ -7,7 +7,8 @@
 /* Compiler internals shared by the translation units that split
    the AST-to-bytecode compiler by responsibility:
      compiler.c         emission, locals/scopes, functions, program
-     compiler_expr.c    expressions, patterns, match, calls
+     compiler_expr.c    expressions and calls
+     compiler_pattern.c patterns and match arms
      compiler_stmt.c    statements and assignment paths
      compiler_reflect.c controlled-reflection registry snapshot
    Cross-unit functions carry a freya_compiler_ prefix so no
@@ -55,6 +56,7 @@ typedef struct {
     int scope_depth;
     Loop *loops;
     int current_is_method;
+    int current_is_async;
     size_t loop_count;
     size_t loop_capacity;
     size_t defer_depth; /* cleanups registered in this function */
@@ -81,6 +83,7 @@ typedef struct {
 
 /* Emission, locals, and lookup (compiler.c). */
 void freya_compiler_error(Compiler *compiler, FreyaSpan span,
+                          FreyaDiagCode code,
                           const char *message);
 void freya_compiler_emit_byte(Compiler *compiler, uint8_t byte,
                               FreyaSpan span);

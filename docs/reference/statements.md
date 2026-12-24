@@ -4,17 +4,15 @@
 
 ```text
 block      = { statement } ;
-statement  = let | var | assign | compound | incdec | expr-stmt
-           | if | while | for | match-stmt
+statement  = var | assign | compound | incdec | expr-stmt
+           | if | while | for | match-stmt | select
            | "break" | "continue" | return | yield
            | defer | using ;
 defer      = "defer" expr ;
 using      = "using" ident ":" type "=" expr ":" block "end" ;
 yield      = "yield" expr ;
-let        = "let" ident ":" type "=" expr
-           | "let" "(" bindings ")" "=" expr ;
-var        = "var" ident ":" type "=" expr
-           | "var" "(" bindings ")" "=" expr ;
+var        = [ "mutable" ] "var" ident ":" type "=" expr
+           | [ "mutable" ] "var" "(" bindings ")" "=" expr ;
 bindings   = binding { "," binding } [ "," ] ;
 binding    = ident ":" type | "_" ;
 assign     = target "=" expr ;
@@ -27,9 +25,18 @@ if         = "if" expr ":" block
              { "elif" expr ":" block }
              [ "else" ":" block ] "end" ;
 while      = "while" expr ":" block "end" ;
-for        = "for" ident ":" type "in" expr ":" block "end" ;
+for        = "for" [ "mutable" "var" ] ident ":" type "in" expr
+             ":" block "end" ;
 match-stmt = "match" expr ":"
              { pattern ":" block "end" } "end" ;
+select     = "select" ":" { select-case } "end" ;
+select-case = "case" [ select-binding "=" ] expr "." "recv" "(" ")" ":"
+                block "end"
+            | "case" [ binding "=" ] expr "." "send" "(" expr ")"
+                ":" block "end"
+            | "case" "after" "(" expr ")" ":" block "end"
+            | "default" ":" block "end" ;
+select-binding = ident | "_" ;
 return     = "return" [ expr ] ;
 ```
 
@@ -39,33 +46,42 @@ declarations, plus test blocks.
 
 ## Bindings
 
-`let` declares an immutable variable and `var` a mutable one. Loop
-variables, match bindings, and parameters are immutable unless
-declared `var`. A `var` parameter is a mutable local copy.
-Assignment requires the target to start from a `var` variable.
+`var` declares an immutable variable; `mutable var` declares a
+mutable one. There is no `let` keyword: writing `let` is diagnosed
+with a suggestion to write `var` or `mutable var`. Loop variables
+are immutable unless declared `for mutable var name: type in ...:`,
+match bindings are immutable, and parameters are immutable unless
+declared `mutable var`. A `mutable var` parameter is a mutable
+local copy. Assignment requires the target to start from a
+`mutable var` variable; assigning to an immutable `var` is
+diagnosed with a suggestion to declare it `mutable var`.
+Type annotations are required outside concise mode: omitting one
+is diagnosed at the binding name with the expected annotation and,
+when the initializer type is known, a concrete suggested type.
 Strings are immutable: there is no assignment through a string
 index.
 
 Destructuring binds every tuple element at once:
-`let (q: int, r: int) = divmod(17, 5)`. Binding types are required
+`var (q: int, r: int) = divmod(17, 5)`. Binding types are required
 and must match the element types; the binding count must equal the
-tuple arity. `_` discards an element and needs no type. `var`
+tuple arity. `_` discards an element and needs no type. Plain `var`
+destructuring makes every named binding immutable; `mutable var`
 destructuring makes every named binding mutable. Destructuring is
 not nested: a binding is a name, not a pattern. The initializer
 evaluates once, before any binding is declared, so bindings cannot
 refer to each other.
 
 ```freya run
-function divmod(a: int, b: int) -> (int, int):
+private function divmod(a: int, b: int) -> (int, int):
     return (a / b, a % b)
 end
 
-function main() -> void:
-    var (q: int, r: int) = divmod(17, 5)
+private function main() -> void:
+    mutable var (q: int, r: int) = divmod(17, 5)
     q += 1
     print(q)
     print(r)
-    let (_, only: int) = divmod(20, 6)
+    var (_, only: int) = divmod(20, 6)
     print(only)
 end
 // output:
@@ -84,17 +100,17 @@ stores through the same path. `++` and `--` are statements only, in
 prefix or postfix form, and step an `int` or `float` target by one;
 they are not expressions and produce no value, so there is no
 pre/post value distinction. Assignment through a struct field or
-tuple index requires a `var` root.
+tuple index requires a `mutable var` root.
 
 ```freya run
-function main() -> void:
-    var total: int = 10
+private function main() -> void:
+    mutable var total: int = 10
     total += 5
     total <<= 2
     total++
     ++total
     print(total)
-    var pair: (int, string) = (1, "a")
+    mutable var pair: (int, string) = (1, "a")
     pair.0 += 41
     print(pair.0)
 end
@@ -108,7 +124,7 @@ Mutating array methods (`push`, `pop`, `insert`, `remove`, `sort`,
 result back to it, so other aliases of the old array do not
 observe the mutation (copy-on-write: in-place growth only when
 the receiver is provably unaliased). Map and set mutation is in place and needs no
-`var` receiver. See [Memory and sharing](memory.md).
+`mutable var` receiver. See [Memory and sharing](memory.md).
 
 ## Conditionals and loops
 
@@ -134,8 +150,8 @@ iteration does not affect the snapshot. A named user iterator
 advances in place; a temporary iterator is owned by the loop.
 
 ```freya run
-function main() -> void:
-    var xs: int[] = [1, 2, 3]
+private function main() -> void:
+    mutable var xs: int[] = [1, 2, 3]
     for x: int in xs:
         if x == 1:
             xs[1] = 20
@@ -156,8 +172,8 @@ the same pattern rules as the match expression. A match statement
 returns on every path only when every arm returns.
 
 ```freya run
-function main() -> void:
-    let maybe: Option<int> = Some(41)
+private function main() -> void:
+    var maybe: Option<int> = Some(41)
     match maybe:
         Some(value):
             print(value + 1)
@@ -171,6 +187,64 @@ end
 // 42
 ```
 
+## Select statements
+
+`select` waits until one case can proceed, then runs that
+arm only. `select`, `case`, `default`, and `after` are
+contextual: they are recognized at the start of a select
+statement and inside it, and remain ordinary identifiers
+elsewhere. At least one case is required, at most one
+`default`, and at most 63 cases.
+
+A receive case `case value = channel.recv():` binds
+`Option<T>`; a send case `case ok = channel.send(item):`
+binds `bool`. The binding is immutable, scoped to its arm,
+and may be omitted or written `_ =`. Channel expressions,
+send values, and `after` durations (an `int` count of
+milliseconds; negative is a runtime error) are evaluated
+once, in source order, before waiting. Several `after`
+cases are allowed; the earliest deadline wins.
+
+Ready communication cases are chosen by a rotating start
+index, not source order. A receive case whose channel is
+closed and drained is excluded from the wait set and never
+delivers `None`; queued values on a closed channel still
+deliver `Some`. If every case is such a receive and no
+send, `after`, or `default` case remains, select is a
+runtime error: `select has no live cases: every receive
+channel is closed and drained`. A send case on a closed
+channel is ready and binds `false`, as does a send still
+waiting when its channel closes. An expired `after` loses
+to a ready communication case and wins over `default`;
+`default` runs only when no communication case is ready.
+Once a send case is chosen and waiting for a receiver on a
+rendezvous channel, `after` and `default` no longer
+interrupt it; closing the channel resolves it with `false`.
+
+Inside an async function select suspends the task; in other
+code it blocks the current thread. Cancellation of an async
+select removes a send that has not landed and unregisters
+its cases. `break` and `continue` in an arm apply to the
+enclosing loop, and a select returns on every path only
+when every arm returns.
+
+```freya run
+private function main() -> void:
+    var ch: Channel<int> = Channel<int>::unbounded()
+    ch.close()
+    select:
+        case value = ch.recv():
+            print(value.unwrap_or(-1))
+        end
+        default:
+            print("closed and drained")
+        end
+    end
+end
+// output:
+// closed and drained
+```
+
 ## Return and yield
 
 `return` with a value returns from a non-void function; bare
@@ -179,7 +253,8 @@ non-void function must return a value of the declared type on every
 path. A path ending in `exit(...)` counts as returning.
 
 `yield expr` is a statement, not an expression, and is valid only
-directly in a generator body: a nested ordinary lambda cannot yield
+directly in a generator body: a nested ordinary anonymous
+function cannot yield
 for its enclosing generator, and methods cannot be generators. See
 [Iterators and generators](../guide/iterators-and-generators.md#generators).
 
@@ -191,17 +266,17 @@ and calls `name.close()` when the block exits; a type without a
 `close` method is a compile error.
 
 ```freya run
-struct Connection:
-    name: string
+private struct Connection:
+    public name: string
 end
 
 impl Connection:
-    function close(var self: Connection) -> void:
+    public function close(mutable var self: Connection) -> void:
         print("closed " + self.name)
     end
 end
 
-function main() -> void:
+private function main() -> void:
     defer print("main cleanup")
     using conn: Connection = Connection { name: "db" }:
         defer print("block cleanup")
@@ -224,7 +299,9 @@ async task cancellation. A generator's cleanups run when the
 generator finishes or fails, or when a suspended generator is
 dropped, not when it yields; a suspended future's cleanups run
 when it is dropped or cancelled. The cleanup expression captures
-variables like a lambda, so it observes the value at exit time.
+variables implicitly, like a concise lambda, so it observes
+the value at exit time; `defer` and `using` cleanups take no
+capture list.
 If a cleanup itself fails or calls `exit`, the remaining
 cleanups still run; the first failure or exit propagates, and a
 cleanup failure or exit during unwinding never replaces the

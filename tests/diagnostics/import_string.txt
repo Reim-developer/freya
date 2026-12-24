@@ -1,0 +1,6 @@
+exit: 1
+import_string.frey:1:8: error[E0904]: a string is not an import path
+  |
+1 | import "std/strings" as strings
+  |        ^^^^^^^^^^^^^ invalid import
+  = help: an import names a crate and a module in its declared tree

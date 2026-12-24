@@ -3,7 +3,7 @@
 ## Declaring traits
 
 A trait declares method signatures whose first parameter is
-`self: Self` or `var self: Self`. A signature without a body is a
+`self: Self` or `mutable var self: Self`. A signature without a body is a
 required method; a method with a body is a default method that an
 impl may override. Default methods are checked once against `Self`
 bounded by the trait itself, so they may call other methods of the
@@ -14,29 +14,29 @@ of their own, and neither trait signatures nor trait impl methods
 take default or variadic parameters.
 
 ```freya run
-trait Show:
-    function show(self: Self) -> string
-    function label(self: Self) -> string:
+private trait Show:
+    public function show(self: Self) -> string
+    public function label(self: Self) -> string:
         return "[" + self.show() + "]"
     end
 end
 
-struct Vec:
-    x: int
-    y: int
+private struct Vec:
+    public x: int
+    public y: int
 end
 
 impl Show for Vec:
-    function show(self: Vec) -> string:
+    public function show(self: Vec) -> string:
         return "vec"
     end
 end
 
-function describe<T: Show>(value: T) -> string:
+private function describe<T: Show>(value: T) -> string:
     return value.label()
 end
 
-function main() -> void:
+private function main() -> void:
     print(describe<Vec>(Vec { x: 1, y: 2 }))
 end
 // output:
@@ -65,7 +65,7 @@ naming the type and the bound.
 
 Dispatch on a bounded `T` is static: a method call resolves at
 monomorphization to the concrete impl. A trait name alone is not a
-type (`let x: Show` is a type error); dynamic dispatch uses an
+type (`var x: Show` is a type error); dynamic dispatch uses an
 explicit trait object type, `dyn Show`, covered in
 [Trait objects](#trait-objects-dyn-trait).
 
@@ -85,38 +85,38 @@ could not choose; a diamond reaching the same trait with the same
 arguments is one provider, not a collision.
 
 ```freya run
-trait Show:
-    function show(self: Self) -> string
+private trait Show:
+    public function show(self: Self) -> string
 end
 
-trait Named: Show:
-    function name(self: Self) -> string
-    function describe(self: Self) -> string:
+private trait Named: Show:
+    public function name(self: Self) -> string
+    public function describe(self: Self) -> string:
         return self.name() + "=" + self.show()
     end
 end
 
-struct Tag:
-    text: string
+private struct Tag:
+    public text: string
 end
 
 impl Show for Tag:
-    function show(self: Tag) -> string:
+    public function show(self: Tag) -> string:
         return self.text
     end
 end
 
 impl Named for Tag:
-    function name(self: Tag) -> string:
+    public function name(self: Tag) -> string:
         return "tag"
     end
 end
 
-function render<T: Named>(value: T) -> string:
+private function render<T: Named>(value: T) -> string:
     return value.describe() + " " + value.show()
 end
 
-function main() -> void:
+private function main() -> void:
     print(render<Tag>(Tag { text: "x" }))
 end
 // output:
@@ -143,11 +143,11 @@ trait bound, so `dyn Iterator<int>` can instantiate
 `I: Iterator<int>`.
 
 Only trait methods are accessible through a `dyn` value; field
-access is an error. A `var self` method still requires a mutable
+access is an error. A `mutable var self` method still requires a mutable
 variable receiver.
 
 A `dyn` value is a shared heap object, like an array: copying it
-aliases the same concrete value, so a `var self` call through one
+aliases the same concrete value, so a `mutable var self` call through one
 alias is visible through every alias. This is the one place the
 struct copy semantics do not apply; it is also what makes cycles
 through a `dyn` value collectable by the ordinary cycle
@@ -164,32 +164,32 @@ is not callable. A marker trait with no methods is allowed; its
 vtable is empty.
 
 ```freya run
-trait Show:
-    function show(self: Self) -> string
+private trait Show:
+    public function show(self: Self) -> string
 end
 
-struct Tag:
-    text: string
+private struct Tag:
+    public text: string
 end
 
-struct Counter:
-    n: int
+private struct Counter:
+    public n: int
 end
 
 impl Show for Tag:
-    function show(self: Tag) -> string:
+    public function show(self: Tag) -> string:
         return self.text
     end
 end
 
 impl Show for Counter:
-    function show(self: Counter) -> string:
+    public function show(self: Counter) -> string:
         return "counter"
     end
 end
 
-function main() -> void:
-    let items: dyn Show[] = [Tag { text: "a" }, Counter { n: 2 }]
+private function main() -> void:
+    var items: dyn Show[] = [Tag { text: "a" }, Counter { n: 2 }]
     for item: dyn Show in items:
         print(item.show())
     end
@@ -205,7 +205,7 @@ The builtin traits are `Add`, `Sub`, `Mul`, `Div`, `Mod`
 (`add`/`sub`/`mul`/`div`/`mod(self, other) -> Self`), `Neg`
 (`neg(self) -> Self`), `Eq` (`eq(self, other) -> bool`), `Ord`
 (`cmp(self, other) -> int`, returning negative, zero, or positive),
-`Iterator<Item>` (`next(var self) -> Option<Item>`), and `Hash`, a
+`Iterator<Item>` (`next(mutable var self) -> Option<Item>`), and `Hash`, a
 marker bound for map keys and set elements whose `hash` method is
 not callable and which cannot be implemented. Their names are
 reserved and cannot be redeclared.
@@ -228,13 +228,13 @@ Primitive types implement the builtin traits as builtin impls:
 methods are callable directly: `5.add(2)`, `5.cmp(3)`.
 
 ```freya run
-struct Vec:
-    x: int
-    y: int
+private struct Vec:
+    public x: int
+    public y: int
 end
 
 impl Ord for Vec:
-    function cmp(self: Vec, other: Vec) -> int:
+    public function cmp(self: Vec, other: Vec) -> int:
         if self.x != other.x:
             return self.x < other.x ? -1 : 1
         end
@@ -242,9 +242,9 @@ impl Ord for Vec:
     end
 end
 
-function main() -> void:
-    let a: Vec = Vec { x: 1, y: 2 }
-    let b: Vec = Vec { x: 3, y: 4 }
+private function main() -> void:
+    var a: Vec = Vec { x: 1, y: 2 }
+    var b: Vec = Vec { x: 3, y: 4 }
     print(a < b)
     print(a.cmp(b))
     print(5.add(2))

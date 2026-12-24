@@ -6,7 +6,7 @@ platform, and the `text` pair is the explicit translation.
 Failure is an `Err` value, never a runtime error.
 
 ```text
-import "std/fs" as fs
+import std::fs from std as fs
 ```
 
 | Function | Type | Semantics |
@@ -19,6 +19,16 @@ import "std/fs" as fs
 | `remove(path)` | `Result<int, string>` | Removes a file or empty directory. |
 | `mkdir(path)` | `Result<int, string>` | Creates one directory; the parent must already exist. |
 | `read_dir(path)` | `Result<string[], string>` | Entry names, excluding dot entries. |
+| `read_bytes(path)` | `Result<int[], string>` | Whole file as byte values 0..255, exact bytes with no UTF-8 validation. Files over 64 MiB are `Err`. |
+| `write_bytes(path, bytes)` | `Result<int, string>` | Creates or truncates and writes byte values 0..255; a value outside that range is `Err`. |
+| `remove_all(path)` | `Result<int, string>` | Removes a file or a directory tree. A missing path is `Ok`. |
+| `rename(from, to)` | `Result<int, string>` | Renames a file or directory, with platform rename semantics for an existing target. |
+| `is_dir(path)` | `bool` | Whether the path exists and is a directory. |
+| `mkdir_all(path)` | `Result<int, string>` | Creates a directory and every missing parent. An existing directory is `Ok`. |
+| `modified_ms(path)` | `Result<int, string>` | Modification time in milliseconds since the Unix epoch. |
+| `set_modified_ms(path, milliseconds)` | `Result<int, string>` | Sets the modification time. |
+| `temp_dir(prefix)` | `Result<string, string>` | Creates a fresh directory under the system temporary directory named `<prefix>-<random hex>`; the caller removes it, typically with `remove_all`. |
+| `glob(dir, pattern)` | `Result<string[], string>` | Entry names in `dir` matching `pattern`, where `*` matches any run of characters and `?` exactly one. Names only; the pattern never crosses a directory boundary. |
 | `read_async(path)` | `Future<Result<string, string>>` | Reads the whole file off the event loop; same result contract as `read`. |
 | `write_async(path, content)` | `Future<Result<int, string>>` | Writes off the event loop; same result contract as `write`. |
 
@@ -29,16 +39,16 @@ with `read` keeps its CR bytes and a string written with
 line endings as CRLF on disk and reads them back as LF.
 
 ```freya check
-import "std/fs" as fs
+import std::fs from std as fs
 
-function load(path: string) -> Result<string, string>:
-    let text: string = fs::read(path)?
-    let written: int = fs::write(path + ".copy", text)?
+private function load(path: string) -> Result<string, string>:
+    var text: string = fs::read(path)?
+    var written: int = fs::write(path + ".copy", text)?
     print(written)
     return Ok(text)
 end
 
-function main() -> void:
+private function main() -> void:
     print(load("notes.txt").is_ok())
     print(fs::exists("notes.txt"))
 end

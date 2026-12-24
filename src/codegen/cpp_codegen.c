@@ -32,7 +32,7 @@ void cpp_emit_runtime_template(Codegen *gen, const char *name) {
         }
         return;
     }
-    cpp_error(gen, freya_span_make(0, 0, 1, 1),
+    cpp_error(gen, freya_span_make(0, 0, 1, 1), FREYA_DIAG_CODEGEN_UNSUPPORTED,
               "C++ code generation is missing the runtime "
               "template '%s'",
               name);
@@ -55,8 +55,11 @@ static void gen_function_body(Codegen *gen, int index) {
        rebuilds. */
     gen->temp_counter = 0;
     gen->local_counter = 0;
-    cpp_line(gen, "%s fn_%d(", cpp_type(gen, function->return_type),
-             index);
+    cpp_line(gen, "%s%s fn_%d(",
+             function->inline_hint > 0 ? "inline "
+             : function->inline_hint < 0 ? "FRT_NOINLINE "
+                                          : "",
+             cpp_type(gen, function->return_type), index);
     /* Parameters and captures, named. */
     {
         CppBuf params;
@@ -269,10 +272,10 @@ int cpp_generate_all(FreyaArena *arena, FreyaProgram *ast,
         }
     }
     if (library_mode) {
-        /* Library roots are the entry module's pub
+        /* Library roots are the entry module's public
            functions. A main in the entry module is an
            ordinary function here, reachable only when a
-           pub function calls it; no wrapper is emitted. */
+           public function calls it; no wrapper is emitted. */
         size_t roots = 0;
         for (i = 0; i < program->functions.count; i++) {
             FreyaIrFunction *function =
@@ -286,8 +289,9 @@ int cpp_generate_all(FreyaArena *arena, FreyaProgram *ast,
         }
         if (roots == 0) {
             cpp_error(&gen, freya_span_make(0, 0, 1, 1),
+                FREYA_DIAG_CODEGEN_UNSUPPORTED,
                       "C++ library generation requires at "
-                      "least one pub function in the entry "
+                      "least one public function in the entry "
                       "module");
             codegen_cleanup(&gen);
             return 0;
@@ -296,6 +300,7 @@ int cpp_generate_all(FreyaArena *arena, FreyaProgram *ast,
     } else {
         if (main_index < 0) {
             cpp_error(&gen, freya_span_make(0, 0, 1, 1),
+                FREYA_DIAG_CODEGEN_UNSUPPORTED,
                       "C++ code generation requires a main "
                       "function");
             codegen_cleanup(&gen);
@@ -340,7 +345,7 @@ int cpp_generate_all(FreyaArena *arena, FreyaProgram *ast,
              entry_path);
     if (gen.uses_net_support) {
         cpp_comment(&gen, "This program uses std/crypto, std/tcp, "
-                       "or std/https.");
+                       "std/https, or std/process Command.");
         cpp_comment(&gen, "The support archive "
                        "libfreya_cpp_support_bundle.a");
         cpp_comment(&gen, "belongs beside this file: freya build "
@@ -568,13 +573,22 @@ int cpp_generate_all(FreyaArena *arena, FreyaProgram *ast,
     cpp_line(&gen, "std::fprintf(stderr, \"%%s:%%d:%%d: "
                    "error[%%s]: %%s\\n\", error.span.file, "
                    "error.span.line, error.span.column, "
-                   "frt::error_code_for(error.message), "
+                   "error.code, "
                    "error.message.c_str());");
     cpp_block_reopen(&gen, "} else {");
     cpp_line(&gen, "std::fprintf(stderr, \"error[%%s]: %%s\\n\", "
-                   "frt::error_code_for(error.message), "
+                   "error.code, "
                    "error.message.c_str());");
     cpp_block_end(&gen);
+    cpp_block_begin(&gen, "if (error.has_span) {");
+    cpp_expr_stmt(&gen, "frt::print_error_source(error.span, error.label)");
+    cpp_block_end(&gen);
+    cpp_line(&gen,
+             "{ int gutter = 1; for (int n = error.span.line; "
+             "n >= 10; n /= 10) gutter++; "
+             "std::fprintf(stderr, \"%%*s = help: %%s\\n\", "
+             "gutter, \"\", "
+             "error.help); }");
     cpp_assign(&gen, "exit_code", "1");
     cpp_assign(&gen, "main_failed", "true");
     cpp_block_end(&gen);
@@ -627,7 +641,7 @@ int freya_generate_cpp_output(FreyaArena *arena,
     out->source = (char *)malloc(
         strlen(generated.single_source) + 1);
     if (out->source == NULL) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         exit(2);
     }
     strcpy(out->source, generated.single_source);

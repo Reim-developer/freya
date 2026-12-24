@@ -102,6 +102,7 @@ static void visit_definition(Codegen *gen, int is_enum, int index) {
         cpp_error(gen,
                   is_enum ? cpp_enum_at(gen, index)->span
                           : cpp_struct_at(gen, index)->span,
+                              FREYA_DIAG_CODEGEN_UNSUPPORTED,
                   "C++ code generation does not support the "
                   "infinitely recursive type '%s'",
                   is_enum ? cpp_enum_at(gen, index)->name
@@ -278,13 +279,13 @@ char *cpp_param_type(Codegen *gen, FreyaIrFunction *function,
     }
     /* An immutable string parameter arrives by const
        reference: strings are values with no mutating method
-       and no impl receiver, a non-var parameter cannot be
+       and no impl receiver, a non-mutable parameter cannot be
        assigned, and a captured parameter (excluded here)
        would need its own cell. Async and generator frames
        keep the copy, because a reference would dangle across
        suspension. Extern wrappers keep their C shape. */
     if (!function->is_async && !function->is_generator &&
-        !function->is_extern && !param->is_var &&
+        !function->is_extern && !param->is_mutable &&
         !param->is_captured && param->type != NULL &&
         param->type->kind == FREYA_TYPE_STRING) {
         return freya_arena_strdup(gen->arena,
@@ -340,7 +341,10 @@ void cpp_emit_function_prototypes(Codegen *gen) {
         if (!gen->function_reachable[i]) continue;
         function = cpp_function_at(gen, (int)i);
         if (function->is_extern) continue;
-        cpp_line(gen, "%s fn_%zu(%s); // %s",
+        cpp_line(gen, "%s%s fn_%zu(%s); // %s",
+                 function->inline_hint > 0 ? "inline "
+                 : function->inline_hint < 0 ? "FRT_NOINLINE "
+                                              : "",
                  cpp_type(gen, function->return_type), i,
                  function_param_types(gen, function), function->name);
     }

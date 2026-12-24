@@ -18,6 +18,7 @@
 /* Module loader internals shared by the translation units
    that split loading by responsibility:
      loader_path.c    import path and std resolution
+     loader_crate.c   crate tree resolution from build.frey
      loader.c         reading, parsing, and merging modules
      loader_rewrite.c declaration resolution and name rewriting
      loader_program.c validation, expansion, and final merge
@@ -37,26 +38,66 @@ typedef struct {
        user names one module; the loader merges the Freya
        implementation and the typed native surface. */
     const char *companion_path;
+    /* Further files merged into this module: the other
+       files of a multi-file module and their typed
+       companions, as const char* paths. path and
+       companion_path name the first file; every file in
+       extra_paths is the same module, so its private
+       declarations are visible across all of them. */
+    FreyaVec extra_paths;
     const char *qualifier; /* internal name prefix, "" for the entry */
     FreyaProgram program;
     FreyaVec resolved; /* ResolvedImport, parallel to program.imports */
     int visiting;
-    /* Loaded through a std/<name> import: its functions may call
-       the hidden std.* primitives behind the public wrappers. */
+    /* Loaded from the std crate: its functions may call the
+       hidden std.* primitives behind the public wrappers. */
     int is_stdlib;
 } Module;
+
+/* One freya.lock line, copied into the arena. */
+typedef struct {
+    const char *name;
+    const char *version;
+    const char *source;
+    const char *hash;
+} LockEntry;
+
+/* One dependency declaration read literally from a
+   deps.frey manifest: the declaring directory, the crate
+   name, its kind ("path", "git", or "registry"), and the
+   path for a path dependency. */
+typedef struct {
+    const char *dir;
+    const char *name;
+    const char *kind;
+    const char *path;
+} DepDecl;
 
 typedef struct {
     FreyaArena *arena;
     FreyaDiagList *diags;
     FreyaVec modules; /* Module */
     FreyaVec stack;   /* size_t module indices on the import path */
+    FreyaVec graphs;  /* CrateGraph*, parsed build.frey trees */
     int failed;
+    /* Consumer project directory: the nearest ancestor of
+       the entry holding deps.frey or freya.lock, or NULL.
+       Its lockfile pins every dependency version the load
+       may resolve into the FreyaPackages store. */
+    const char *project_dir;
+    FreyaVec lock_entries; /* LockEntry */
+    int lock_malformed;
+    FreyaVec dep_dirs;  /* const char*, deps.frey dirs read */
+    FreyaVec dep_decls; /* DepDecl */
     /* Entry source supplied in memory (the REPL), or NULL to read
-       the entry file. Imports still resolve from disk, relative
-       to the entry name's directory. */
+       the entry file. Imports still resolve from disk through
+       the declared tree above the entry name's directory. */
     const char *entry_source;
     size_t entry_source_length;
+    /* Normalized entry path: the in-memory entry source
+       belongs to this file, which may be any one file of a
+       multi-file entry module, not necessarily the first. */
+    const char *entry_path;
     /* Import restriction for sandboxed analysis, or NULL
        for the ordinary load. See FreyaLoadPolicy. */
     const FreyaLoadPolicy *policy;
@@ -69,6 +110,31 @@ typedef struct {
     const char *primary;   /* .frey file, or the typed file alone */
     const char *companion; /* .typed.frey beside primary, or NULL */
 } ModuleFiles;
+
+/* One node of the module tree declared in build.frey: its
+   crate-qualified path, the module file bases (extension
+   stripped) relative to build.frey, and whether modules
+   outside the crate may import it. Several files form one
+   module: their declarations merge and private names are
+   module-private across the files. A crate root declares
+   exactly one file. */
+typedef struct {
+    const char *path;
+    FreyaVec file_bases; /* const char* */
+    int is_pub;
+    FreyaSpan span;
+} ModuleDecl;
+
+/* A parsed build.frey module tree: the declarations
+   governing every module under its directory until a nearer
+   build.frey. failed marks a tree whose diagnostics were
+   already emitted. */
+typedef struct {
+    const char *build_path;
+    const char *dir;
+    FreyaVec modules; /* ModuleDecl */
+    int failed;
+} CrateGraph;
 
 typedef struct {
     Loader *loader;
@@ -86,7 +152,8 @@ typedef enum {
     DECL_ALIAS,
     DECL_CONST,
     DECL_TRAIT,
-    DECL_MACRO
+    DECL_MACRO,
+    DECL_ANNOTATION
 } DeclKind;
 
 typedef struct {
@@ -98,7 +165,8 @@ typedef struct {
 
 /* Diagnostics and path resolution (loader_path.c). */
 void freya_loader_diag(Loader *loader, const char *file,
-                       FreyaSpan span, const char *message);
+                       FreyaSpan span, FreyaDiagCode code,
+                       const char *message);
 void freya_loader_diag_module_dot(Loader *loader, const char *file,
                                   FreyaSpan span, const char *alias,
                                   const char *name);
@@ -108,29 +176,43 @@ char *freya_loader_read_file(const char *path, size_t *length);
 char *freya_loader_read_source(Loader *loader, const char *path,
                                size_t *length);
 int freya_loader_source_exists(Loader *loader, const char *path);
+/* Whether path opens for reading on disk (no overlay). */
+int freya_loader_file_exists(const char *path);
 char *freya_loader_arena_join(Loader *loader, const char *first,
                                     size_t first_length, char separator,
                                     const char *second,
                                     size_t second_length);
 const char *freya_loader_normalize_path(Loader *loader,
                                         const char *path);
-const char *freya_loader_resolve_import_path(Loader *loader,
-                                             const char *importer,
-                                             const char *path);
 const char *freya_loader_join_path(Loader *loader, const char *base,
                                    const char *path);
 int freya_loader_probe_module(Loader *loader, const char *base,
                               ModuleFiles *files);
 const char *freya_loader_import_base(Loader *loader,
                                      const char *path);
-int freya_loader_is_std_import(const char *path);
-int freya_loader_std_rest_is_safe(const char *rest);
 int freya_loader_resolve_std_path(Loader *loader, const char *rest,
-                                  ModuleFiles *files);
+                                  ModuleFiles *files,
+                                  const char **searched_out);
+/* Diagnostic suffix naming the FREYA_STD state ("", or that
+   it is unset / empty-and-treated-as-unset). */
+const char *freya_loader_std_env_note(void);
 int freya_loader_is_absolute_import(const char *path);
 const char *freya_loader_unique_qualifier(Loader *loader,
                                           const char *hint);
 const char *freya_loader_find_last_separator(const char *text);
+
+/* Crate graph resolution (loader_crate.c). */
+void freya_loader_init_packages(Loader *loader,
+                                const char *entry_path);
+int freya_loader_entry_module_files(
+    Loader *loader, const char *entry_path,
+    const char ***paths_out, size_t *path_count_out,
+    const char ***companions_out, size_t *companion_count_out,
+    const char **qualifier_out);
+int freya_loader_load_crate_import(Loader *loader,
+                                   const char *importer_path,
+                                   const FreyaImport *import,
+                                   size_t *target_out);
 
 /* Module loading (loader.c). */
 int freya_loader_load_module(Loader *loader, const char *path,
@@ -139,6 +221,15 @@ int freya_loader_load_module(Loader *loader, const char *path,
                              FreyaSpan import_span,
                              const char *importer_path, int is_stdlib,
                              size_t *index_out);
+/* Loads one module from several files: paths are the module
+   files in declaration order, companions their typed
+   companions. Declarations merge into one module; a name
+   defined in two files is an error naming both. */
+int freya_loader_load_module_files(
+    Loader *loader, const char *const *paths, size_t path_count,
+    const char *const *companions, size_t companion_count,
+    const char *qualifier_hint, FreyaSpan import_span,
+    const char *importer_path, int is_stdlib, size_t *index_out);
 
 /* Declaration resolution and rewriting (loader_rewrite.c). */
 const char *freya_loader_qualified_name(Loader *loader,
@@ -169,6 +260,10 @@ ResolvedDecl freya_loader_resolve_decl(Loader *loader,
                                        const Module *module,
                                        const char *name, int external,
                                        int depth);
+/* Expands every spread import (private use alias::* / public use
+   alias::*) into one single-name use binding per public
+   declaration of its target module. */
+void freya_loader_expand_glob_uses(Loader *loader);
 void freya_loader_rewrite_type(Rewrite *rewrite, FreyaType *type);
 void freya_loader_rewrite_trait_ref(Rewrite *rewrite,
                                     const char **name,
@@ -177,5 +272,10 @@ void freya_loader_rewrite_bounds(Rewrite *rewrite, FreyaVec *params);
 void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr);
 void freya_loader_rewrite_function_body(Rewrite *rewrite,
                                         FreyaFunction *function);
+/* Resolves custom annotation names on every declaration of a
+   module to internal qualified names; builtins and unknown
+   names are left for the checker to judge. */
+void freya_loader_rewrite_program_annotations(Loader *loader,
+                                              Module *module);
 
 #endif

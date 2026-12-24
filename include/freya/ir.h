@@ -198,6 +198,8 @@ struct FreyaIrExpr {
                            the loader uses it to tell a module
                            function call from a bare module
                            function or constant reference */
+    int is_new_expr; /* new Type(...) before checker desugaring;
+                        never set on a lowered constructor call */
 };
 
 typedef struct {
@@ -205,26 +207,41 @@ typedef struct {
     FreyaVec body;        /* FreyaIrStmt* */
 } FreyaIrBranch;
 
+typedef struct {
+    FreyaSelectKind kind;
+    FreyaSpan span;
+    const char *binding;
+    FreyaSpan binding_span;
+    FreyaIrType *binding_type;
+    int binding_is_captured;
+    FreyaIrExpr *channel;
+    FreyaIrExpr *value;
+    FreyaVec body; /* FreyaIrStmt* */
+} FreyaIrSelectArm;
+
 struct FreyaIrStmt {
     FreyaStmtKind kind;
     FreyaSpan span;
-    const char *name;     /* let/var/for variable name */
-    FreyaIrType *declared;  /* let/var/for annotation */
+    const char *name;     /* var/for/using variable name */
+    FreyaIrType *declared;  /* var/for/using annotation */
+    int is_mutable;       /* mutable var binding */
     FreyaIrExpr *expr;      /* initializer, condition, value, return value */
     FreyaIrExpr *target;    /* assignment target */
     FreyaIrExpr *range_end; /* for loop upper bound */
     FreyaVec branches;    /* FreyaIrBranch for if */
     FreyaVec body;        /* FreyaIrStmt* for while/for */
     FreyaVec arms;        /* FreyaIrMatchArm for match */
+    FreyaVec select_arms; /* FreyaIrSelectArm for select */
     FreyaVec type_args;   /* iterator method type arguments */
     FreyaOp op;           /* compound assignment operator */
     int is_compound;
     int iterable_kind;    /* FreyaIterableKind, filled by checker */
-    int is_captured;      /* var captured by a lambda: cell storage */
+    int is_captured;      /* mutable var captured by a lambda:
+                             cell storage */
     const char *resolved_name; /* iterator next function, or trait
                                   operator function for compound assign */
     const char *trait_name; /* checker: trait dispatch pending or done */
-    FreyaVec bindings; /* FreyaIrBinding for destructuring let/var */
+    FreyaVec bindings; /* FreyaIrBinding for destructuring var */
     size_t dyn_slot;   /* vtable slot of next for a dyn iterator */
 };
 
@@ -232,7 +249,7 @@ typedef struct {
     const char *name;
     FreyaSpan span;
     FreyaIrType *type; /* element type when is_variadic; local is type[] */
-    int is_var;
+    int is_mutable;
     int is_captured;
     FreyaIrExpr *default_value; /* literal default, or NULL */
     int is_variadic; /* last parameter, collects trailing arguments */
@@ -263,6 +280,7 @@ struct FreyaIrFunction {
     FreyaVec captures; /* FreyaIrCapture for lambdas */
     FreyaIrType *return_type;
     FreyaVec body; /* FreyaIrStmt* */
+    int inline_hint; /* @inline 1, @noinline -1, neither 0 */
     int is_method; /* lowered impl method: self writes back */
     int is_lambda;
     int is_generator; /* generator function/lambda: yield, Iterator<T> */
@@ -307,7 +325,7 @@ struct FreyaIrFunction {
        The body is not implicitly unsafe. */
     int is_unsafe;
     /* Stamped by the loader when the defining module was loaded
-       through a std/<name> import. Only such functions may call
+       through a std::<name> import. Only such functions may call
        the hidden std.* primitives. */
     int in_stdlib_module;
 };
@@ -317,7 +335,7 @@ typedef struct {
     FreyaSpan span;
     FreyaIrType *type;
     int is_pub; /* struct fields are public; class fields are
-                   private unless declared pub */
+                   private unless declared public */
 } FreyaIrStructField;
 
 typedef struct FreyaIrStructDecl {

@@ -57,8 +57,8 @@ void test_regression_051_dns_resolution_timeout(void) {
     /* Connect budget expires during resolution. */
     started = now_ms();
     result = run_source(
-        "import \"std/https\" as https\n"
-        "function main() -> void:\n"
+        "import std::https from std as https\n"
+        "private function main() -> void:\n"
         "\tmatch https::request(\"GET\", "
         "\"http://slow.example/\", [], "
         "connect_timeout_ms: 300, read_timeout_ms: 300):\n"
@@ -81,8 +81,8 @@ void test_regression_051_dns_resolution_timeout(void) {
     /* Total deadline expires first during resolution. */
     started = now_ms();
     result = run_source(
-        "import \"std/https\" as https\n"
-        "function main() -> void:\n"
+        "import std::https from std as https\n"
+        "private function main() -> void:\n"
         "\tmatch https::request(\"GET\", "
         "\"http://slow.example/\", [], "
         "connect_timeout_ms: 30000, total_timeout_ms: 300):\n"

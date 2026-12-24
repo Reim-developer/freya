@@ -4,31 +4,31 @@
 // class fields are listed in metadata but never read or
 // serialized. Run with: freya run examples/reflection.frey
 
-import "std/json" as json
+import std::json from std as json
 
-import "std/reflect" as reflect
+import std::reflect from std as reflect
 
-trait Named:
-	function name(self: Self) -> string
+private trait Named:
+	public function name(self: Self) -> string
 end
 
-trait Tagged: Named:
-	function tag(self: Self) -> string:
+private trait Tagged: Named:
+	public function tag(self: Self) -> string:
 		return "tag=" + self.name()
 	end
 end
 
-class Item:
-	pub id: int
-	secret: string
-	pub init(id: int, secret: string)
-	pub function label(self: Self) -> string:
+private class Item:
+	public id: int
+	private secret: string
+	public constructor(id: int, secret: string)
+	public function label(self: Self) -> string:
 		return self.secret
 	end
 end
 
 impl Named for Item:
-	function name(self: Item) -> string:
+	public function name(self: Item) -> string:
 		return "item"
 	end
 end
@@ -36,29 +36,30 @@ end
 impl Tagged for Item:
 end
 
-struct Config:
-	host: string
-	port: int
-	tags: string[]
+private struct Config:
+	public host: string
+	public port: int
+	public tags: string[]
 end
 
-function main() -> void:
+private function main() -> void:
 	match reflect::type_info("Item"):
 		Some(info):
 			print(info.kind)
 			print(len(info.fields))
-			print(reflect::field(info, "secret").map(fn(f: reflect::FieldInfo) -> bool => f.is_pub)
+			print(reflect::field(info, "secret")
+				.map(anonymous function (f: reflect::FieldInfo) -> bool => f.is_public)
 				.unwrap_or(true))
 			print(reflect::method(info, "tag")
-				.map(fn(m: reflect::MethodInfo) -> string => m.declaring_trait.unwrap_or("?"))
-				.unwrap_or("?"))
+				.map(anonymous function (m: reflect::MethodInfo) -> string => m.declaring_trait
+				.unwrap_or("?")).unwrap_or("?"))
 		end
 		None:
 			print("missing")
 		end
 	end
 	print(reflect::type_info("Nope").is_none())
-	let item: Item = Item::new(1, "s3cret")
+	var item: Item = new Item(1, "s3cret")
 	print(reflect::type_name<Item>(item))
 	match reflect::get_field<Item>(item, "secret"):
 		Ok(value):
@@ -68,7 +69,7 @@ function main() -> void:
 			print(message)
 		end
 	end
-	var shown: dyn Tagged = item
+	mutable var shown: dyn Tagged = item
 	match reflect::call_dyn<dyn Tagged>(shown, "tag", []):
 		Ok(value):
 			print(json::stringify(value))
@@ -77,7 +78,7 @@ function main() -> void:
 			print(message)
 		end
 	end
-	let config: Config = Config { host: "localhost", port: 8080, tags: ["a", "b"] }
+	var config: Config = Config { host: "localhost", port: 8080, tags: ["a", "b"] }
 	match reflect::to_json<Config>(config):
 		Ok(value):
 			print(json::stringify(value))

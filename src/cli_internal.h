@@ -19,11 +19,18 @@ int freya_cli_load_program(const char *path,
                            FreyaProgram *program_out);
 
 /* The same load with an explicit main requirement: a
-   library entry declares pub functions and no main. */
+   library entry declares public functions and no main. */
 int freya_cli_load_program_with_main(const char *path,
                                      int require_main,
                                      FreyaArena **arena_out,
                                      FreyaProgram *program_out);
+
+/* The same load, also handing back the diagnostic list so
+   runtime diagnostics render with the registered sources. */
+int freya_cli_load_program_diags(const char *path,
+                                 FreyaArena **arena_out,
+                                 FreyaProgram *program_out,
+                                 FreyaDiagList *diags_out);
 
 int freya_build_command(int argc, char **argv);
 

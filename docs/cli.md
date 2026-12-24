@@ -4,12 +4,17 @@
 freya run [--no-jit] <file.frey> [args...]
 freya check <file.frey>
 freya disasm [--ir] <file.frey>
-freya new <name>
+freya new [name]
 freya doctor
+freya daemon <stop|status> [--file <build.frey>]
+freya pkg <add|install>
 freya build [target] [--file <build.frey>]
                   [--backend cmake|bazel|native]
                   [--out-dir <dir>] [--profile debug|release]
                   [--configure] [--build] [--explain] [-j <jobs>]
+                  [--cache-dir <dir>]
+                  [--daemon|--no-daemon]
+                  [--daemon-idle-seconds <seconds>]
 freya build --target cpp <file.frey>
                   [--backend cmake|bazel|native]
                   [--out-dir <dir>] [--profile debug|release]
@@ -34,7 +39,8 @@ exits 0. Any other command line shape is a usage error: the usage
 text goes to stderr and the exit status is 2.
 
 The entry file extension is not enforced; any readable file is
-accepted. Imports name modules, not files (`import "std/strings"`);
+accepted. Imports name a crate and a module in its declared tree
+(`import std::strings from std`);
 see [Modules](reference/modules.md#import-rules). `run`, `check`, and
 `disasm` all operate on the whole multi-file program. Diagnostics
 have the form `file:line:column: error: message`. Source files may
@@ -56,9 +62,13 @@ freya build --backend native
 Creates `./demo/` with the standard project shape:
 `deps.frey` declaring the package, a `build.frey`
 declaring one `freya_binary` target named `demo`, and
-`src/main.frey`. It refuses a
-name that already exists. `freya pkg init [name]` creates
-the same shape in the current directory.
+`src/main.frey`. It refuses a name that already exists.
+Without a name, `freya new` creates the same shape in
+the current directory, as package `app` with a target
+named `app`; it refuses a directory where `deps.frey`,
+`build.frey`, or `src/main.frey` already exists. The
+removed `freya pkg init` is diagnosed with this
+migration instead of scaffolding.
 
 ## freya doctor
 
@@ -143,7 +153,7 @@ in `./build.frey`, which is a standard requirement for a
 project (`--file <path>` names another build file; the
 project root is its directory). With no `build.frey`
 present the command fails naming the missing file;
-`freya pkg init` creates the standard project shape. A positional
+`freya new` creates the standard project shape. A positional
 target builds that target and its transitive
 dependencies; without one, every declared target builds.
 Analysis runs in the sandbox with no file, environment,
@@ -164,7 +174,21 @@ actions (default 4), `--explain` prints what would run
 and why without executing, and `--toolchain gnu|msvc`,
 `--cxx <program>`, `--ar <program>`, `--target-triple
 <triple>`, and `--sysroot <path>` select the toolchain
-explicitly. See [Build system](guide/build-system.md).
+explicitly. `--cache-dir <dir>` overrides the shared
+action cache directory `set_cache_dir` declares in
+`build.frey` for one invocation (native backend only).
+`--daemon` routes the build through the per-project
+build daemon and `--no-daemon` bypasses it, overriding
+`set_daemon` in `build.frey` for one invocation;
+`--daemon-idle-seconds <seconds>` sets the idle timeout
+of a daemon that invocation starts. A daemon build
+streams its stdout and stderr to the client as the build
+produces them, each stream to the matching client stream
+and in order, with the exit status following at
+completion; forwarding is chunked with backpressure, so
+output is neither buffered whole in the daemon nor
+truncated at a size limit. See
+[Build system](guide/build-system.md).
 
 With `--target cpp <file.frey>`, the command generates
 one entry module's C++20 project: an intermediate target
@@ -175,7 +199,7 @@ selected backend, CMake by default. The default project
 directory is `<stem>-cpp` beside the entry file;
 `--out-dir` selects it, `--name` the target and project
 name, `--kind binary|library` the target kind (binary by
-default; a library roots at the entry module's pub
+default; a library roots at the entry module's public
 functions and needs no `main`), and `--profile
 debug|release` the graph profile (release by default).
 Generation never runs a build system implicitly:
@@ -214,6 +238,25 @@ code generation, or build action failure, and 2 on a
 command-line or file error, including an unsupported
 `--target`, `--backend`, `--profile`, `--kind`, or
 `--toolchain` value.
+
+## freya daemon
+
+```sh
+freya daemon status
+freya daemon stop
+freya daemon stop --file path/to/build.frey
+```
+
+Reports or ends the per-project build daemon that
+`set_daemon(true)` in `build.frey` (or `--daemon`)
+routes builds through; daemon builds stream stdout and
+stderr live to the client as described under
+`freya build` above. `status` exits 0 when a daemon is
+running for the project and 1 when none is; `stop` waits
+for a running build to finish, then ends the daemon and
+exits 0, including when none was running. The daemon
+also exits after its idle period (600 seconds by
+default). See [Build system](guide/build-system.md).
 
 ## freya test
 
@@ -298,7 +341,7 @@ no file) or a file error (a file that cannot be read or written).
 
 ```text
 $ freya repl
->>> let x: int = 40
+>>> var x: int = 40
 >>> x + 2
 42
 >>> function double(n: int) -> int:
@@ -320,8 +363,11 @@ redeclaration is an error and a generic declaration can be
 instantiated by a later input, and then executed exactly once
 against the persistent session bindings. Side effects therefore
 happen once: writing a file appends once, and `io::read_line()`
-consumes one line from the session input. Closures capture
-session variables by reference, as in an ordinary program. An
+consumes one line from the session input. An anonymous
+function captures a session variable by naming it in its
+capture list, as in an ordinary program; a captured
+`mutable var` session binding shares its cell, so the
+closure observes later assignments. An
 input that fails to check is reported and not committed. An
 input that fails while running is reported, its bindings do not
 commit, and assignments it made to session bindings are rolled
@@ -417,7 +463,7 @@ archive (`bazel-bin/dist.tar.gz`) containing `bin/freya` and
 static libraries under `lib/`, the public headers under
 `include/freya/`, and the Freya standard library under
 `share/freya/std/`, which is one of the locations
-`import "std/<name>"` searches; see
+`import std::<name> from std` searches; see
 [Standard library overview](stdlib/index.md#resolution).
 
 ---

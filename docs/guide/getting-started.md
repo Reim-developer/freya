@@ -37,11 +37,11 @@ substitute `bazel-bin/freya` when running from a build tree, or
 Save this program as `hello.frey`:
 
 ```freya run
-function greet(name: string) -> void:
+private function greet(name: string) -> void:
     print("hello, " + name)
 end
 
-function main() -> void:
+private function main() -> void:
     greet("freya")
 end
 // output:
@@ -74,12 +74,12 @@ so declaration order does not matter.
 ## A first tour
 
 The next program uses variables, a loop, and string interpolation.
-`let` declares an immutable binding and `var` a mutable one:
+`var` declares an immutable binding and `mutable var` a mutable one:
 
 ```freya run
-function main() -> void:
-    let limit: int = 5
-    var total: int = 0
+private function main() -> void:
+    var limit: int = 5
+    mutable var total: int = 0
     for i: int in 1..=limit:
         total += i
     end
@@ -99,9 +99,9 @@ Because checking happens first, this program prints nothing at all.
 The diagnostic names the file, line, and column:
 
 ```freya compile-error
-function main() -> void:
+private function main() -> void:
     print("before")
-    let count: int = "three"
+    var count: int = "three"
     print(count)
 end
 // error: expected int, found string
@@ -110,7 +110,7 @@ end
 Runtime errors are reported the same way and exit with status 1:
 
 ```freya runtime-error
-function main() -> void:
+private function main() -> void:
     print(1 / 0)
 end
 // error: division by zero
@@ -128,7 +128,7 @@ standard files: `deps.frey` (package name, version, and
 dependencies, declared through `std/deps`) and
 `build.frey` (the declared targets).
 `freya new <name>` creates both plus `src/main.frey`
-in a new directory (`freya pkg init` does the same in
+in a new directory (bare `freya new` does the same in
 the current directory), and
 `freya build` in that directory builds every declared
 target. See [Build system](build-system.md) and

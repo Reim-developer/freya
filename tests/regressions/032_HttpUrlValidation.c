@@ -8,8 +8,8 @@
    and rejected as Err values before any connection. */
 void test_regression_032_http_url_validation(void) {
     RunResult result = run_source(
-        "import \"std/https\" as https\n"
-        "function main() -> void:\n"
+        "import std::https from std as https\n"
+        "private function main() -> void:\n"
         "\tprint(https::get_any_scheme(\"http://localhost:0/\").is_err())\n"
         "\tprint(https::get_any_scheme(\"http://localhost:65536/\").is_err())\n"
         "\tprint(https::get_any_scheme(\"http:///path\").is_err())\n"

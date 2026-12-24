@@ -44,10 +44,10 @@ static FreyaCppOutput generate_output(const char *source) {
 void test_regression_069_cpp_codegen_self_contained_support(
     void) {
     FreyaCppOutput net = generate_output(
-        "import \"std/crypto\" as crypto\n"
-        "import \"std/https\" as https\n"
-        "import \"std/tcp\" as tcp\n"
-        "function main() -> void:\n"
+        "import std::crypto from std as crypto\n"
+        "import std::https from std as https\n"
+        "import std::tcp from std as tcp\n"
+        "private function main() -> void:\n"
         "\tprint(crypto::sha256(\"abc\"))\n"
         "\tprint(crypto::hmac_sha256(\"key\", \"abc\"))\n"
         "\tprint(https::get(\"http://127.0.0.1/\").is_err())\n"
@@ -55,7 +55,7 @@ void test_regression_069_cpp_codegen_self_contained_support(
         ".is_err())\n"
         "end\n");
     FreyaCppOutput plain = generate_output(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(\"hello\")\n"
         "end\n");
     size_t length = freya_cpp_support_bundle_length();

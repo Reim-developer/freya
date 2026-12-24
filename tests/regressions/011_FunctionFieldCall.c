@@ -6,13 +6,13 @@
    spelling distinct from a function returning an array. */
 void test_regression_011_function_field_call(void) {
     RunResult result = run_source(
-        "struct Holder:\n"
-        "\tcallback: fn(int) -> int\n"
+        "private struct Holder:\n"
+        "\tpublic callback: Function(int) -> int\n"
         "end\n"
-        "function main() -> void:\n"
-        "\tlet fns: (fn(int) -> int)[] = "
-        "[fn(x: int) -> int => x + 1]\n"
-        "\tlet holder: Holder = Holder { callback: fns[0] }\n"
+        "private function main() -> void:\n"
+        "\tvar fns: (Function(int) -> int)[] = "
+        "[anonymous function (x: int) -> int => x + 1]\n"
+        "\tvar holder: Holder = Holder { callback: fns[0] }\n"
         "\tprint(holder.callback(41))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status, result.diagnostics);

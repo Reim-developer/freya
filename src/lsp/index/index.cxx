@@ -13,6 +13,9 @@
 #include <unistd.h>
 #elif defined(__APPLE__)
 #include <mach-o/dyld.h>
+#elif defined(__FreeBSD__)
+#include <sys/sysctl.h>
+#include <sys/types.h>
 #elif defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -23,6 +26,8 @@
 #include <windows.h>
 #endif
 
+#include "freya/build_file.h"
+#include "freya/package_store.h"
 #include "lsp/core/uri.hxx"
 
 namespace freya::lsp {
@@ -45,7 +50,7 @@ bool readFile(const std::string &path, std::string &text,
 }
 
 bool skippedDirectory(const std::string &name) {
-    return name == ".git" || name == ".cache" || name == "vendor" ||
+    return name == ".git" || name == ".cache" ||
            name == "node_modules" || name == "target" ||
            name.starts_with("bazel-") || name == ".bazel" ||
            name.starts_with("freya-regression-");
@@ -72,6 +77,15 @@ std::string executableDir() {
     if (length > 0 && length < MAX_PATH) {
         return parentPath(buffer);
     }
+#elif defined(__FreeBSD__)
+    char buffer[4096];
+    std::size_t size = sizeof buffer;
+    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1};
+    if (sysctl(mib, 4, buffer, &size, nullptr, 0) == 0 &&
+        size > 0 && size <= sizeof buffer) {
+        buffer[sizeof buffer - 1] = '\0';
+        return parentPath(buffer);
+    }
 #endif
     return "";
 }
@@ -79,6 +93,118 @@ std::string executableDir() {
 bool exists(const std::string &path) {
     std::error_code error;
     return std::filesystem::is_regular_file(path, error);
+}
+
+std::string projectRootFor(const std::string &path) {
+    if (path.empty()) {
+        return "";
+    }
+    std::string dir = parentPath(path);
+    for (int depth = 0; depth < 64 && !dir.empty(); depth++) {
+        if (exists(joinPath(dir, "build.frey"))) {
+            return dir;
+        }
+        std::string parent = parentPath(dir);
+        if (parent == dir) {
+            break;
+        }
+        dir = parent;
+    }
+    return "";
+}
+
+
+/* Literal string arguments of one call in a declaration
+   file, starting just after its opening parenthesis:
+   the first two string literals before the closing
+   parenthesis at the same nesting. Declaration files
+   (build.frey trees, deps.frey manifests) are read
+   literally by the loader, and the index mirrors that
+   reading for navigation; analysis validates the same
+   declarations in the sandbox. */
+bool literalCallArgs(const std::string &text, std::size_t at,
+                     std::string &first, std::string &second) {
+    int depth = 1;
+    int found = 0;
+    while (at < text.size() && depth > 0) {
+        char c = text[at];
+        if (c == '"') {
+            std::string value;
+            at++;
+            while (at < text.size() && text[at] != '"') {
+                if (text[at] == '\\' && at + 1 < text.size()) {
+                    at++;
+                }
+                value += text[at++];
+            }
+            if (at >= text.size()) {
+                return false;
+            }
+            at++;
+            if (found == 0) {
+                first = value;
+            } else if (found == 1) {
+                second = value;
+            }
+            found++;
+            continue;
+        }
+        if (c == '(') depth++;
+        if (c == ')') depth--;
+        at++;
+    }
+    return found >= 2;
+}
+
+/* Finds a literal declaration call `.<method>("a", "b")`
+   whose first argument equals name, returning the second
+   argument and the method that matched. */
+bool findLiteralDecl(const std::string &text,
+                     const std::vector<std::string> &methods,
+                     const std::string &name,
+                     std::string &methodOut,
+                     std::string &valueOut) {
+    for (const std::string &method : methods) {
+        std::string needle = "." + method + "(";
+        std::size_t at = 0;
+        while ((at = text.find(needle, at)) !=
+               std::string::npos) {
+            std::string first;
+            std::string second;
+            if (literalCallArgs(text, at + needle.size(), first,
+                                second) &&
+                first == name) {
+                methodOut = method;
+                valueOut = second;
+                return true;
+            }
+            at += needle.size();
+        }
+    }
+    return false;
+}
+
+/* Nearest ancestor directory of path holding fileName,
+   stopping after the first directory holding build.frey
+   (a package or project root declares its own manifest;
+   declarations do not inherit past it). Empty when none. */
+std::string governingDirFor(const std::string &path,
+                            const std::string &fileName) {
+    std::string dir = parentPath(path);
+    for (int depth = 0; depth < 64 && !dir.empty(); depth++) {
+        if (exists(joinPath(dir, fileName))) {
+            return dir;
+        }
+        if (exists(joinPath(dir, "build.frey"))) {
+            return "";
+        }
+        std::string parent = parentPath(dir);
+        if (parent == dir) {
+            break;
+        }
+        dir = parent;
+    }
+    return "";
 }
 
 } // namespace
@@ -162,8 +288,18 @@ Durability Index::durabilityFor(const std::string &path) const {
             return Durability::High;
         }
     }
-    if (normalized.find("/vendor/") != std::string::npos ||
-        normalized.find("/std/") != std::string::npos) {
+    {
+        char store[2048];
+        if (freya_package_store_root(store, sizeof store)) {
+            std::string base = normalizePath(store);
+            if (normalized == base ||
+                normalized.starts_with(base + "/")) {
+                /* Installed store entries are read-only. */
+                return Durability::High;
+            }
+        }
+    }
+    if (normalized.find("/std/") != std::string::npos) {
         return Durability::High;
     }
     return Durability::Low;
@@ -340,15 +476,89 @@ std::shared_ptr<const ParsedAst> Index::findByPath(
     return nullptr;
 }
 
+std::vector<std::pair<std::string, std::string>>
+Index::declaredModules(const std::string &forPath) const {
+    std::string root = projectRootFor(forPath);
+    if (root.empty()) {
+        return {};
+    }
+    std::string buildFile = joinPath(root, "build.frey");
+    std::string text;
+    if (!readFile(buildFile, text, kMaxBackgroundFileBytes)) {
+        return {};
+    }
+    std::string key = buildFile + "\n" + text;
+    std::lock_guard<std::mutex> lock(declaredMutex_);
+    if (key == declaredKey_) {
+        return declaredCache_;
+    }
+    std::vector<std::pair<std::string, std::string>> result;
+    FreyaArena *arena = freya_arena_new();
+    FreyaDiagList diags;
+    freya_diag_init(&diags);
+    FreyaDeclaredGraph graph;
+    int status = freya_analyze_build_file(
+        arena, buildFile.c_str(), &graph, &diags);
+    if (status == 0) {
+        for (std::size_t i = 0; i < graph.modules.count; i++) {
+            /* "public\t<path>\t<file>..." or
+               "mod\t<path>\t<file>...": one pair per file
+               of the module, so every file of a multi-file
+               module is linked and names its module. The
+               first pair is the file an import resolves
+               to. */
+            std::string entry = graph.modules.items[i];
+            std::size_t first = entry.find('\t');
+            std::size_t second =
+                first == std::string::npos
+                    ? std::string::npos
+                    : entry.find('\t', first + 1);
+            if (second == std::string::npos) {
+                continue;
+            }
+            std::string path =
+                entry.substr(first + 1, second - first - 1);
+            std::size_t at = second + 1;
+            while (at < entry.size()) {
+                std::size_t tab = entry.find('\t', at);
+                std::string file = entry.substr(
+                    at, tab == std::string::npos
+                            ? std::string::npos
+                            : tab - at);
+                if (!file.empty()) {
+                    result.emplace_back(
+                        path,
+                        normalizePath(joinPath(root, file)));
+                }
+                if (tab == std::string::npos) {
+                    break;
+                }
+                at = tab + 1;
+            }
+        }
+    }
+    freya_declared_graph_free(&graph);
+    freya_arena_free(arena);
+    declaredKey_ = key;
+    declaredCache_ = result;
+    return result;
+}
+
 std::string Index::resolveImport(const std::string &fromPath,
                                  const std::string &importPath)
     const {
-    std::string name = importPath;
-    if (name.ends_with(".frey")) {
-        name = name.substr(0, name.size() - 5);
-    }
-    if (name.starts_with("std/")) {
-        std::string leaf = name.substr(4);
+    if (importPath.starts_with("std::")) {
+        std::string leaf = importPath.substr(5);
+        std::size_t at = 0;
+        while ((at = leaf.find("::", at)) != std::string::npos) {
+            leaf.replace(at, 2, "/");
+            at++;
+        }
+        if (leaf.empty() || leaf.starts_with("/") ||
+            leaf.ends_with("/") ||
+            leaf.find("..") != std::string::npos) {
+            return "";
+        }
         std::vector<std::string> roots = stdRoots_;
         if (const char *env = std::getenv("FREYA_STD");
             env != nullptr && *env != '\0') {
@@ -357,9 +567,24 @@ std::string Index::resolveImport(const std::string &fromPath,
         roots.push_back("std");
         std::string exeDir = executableDir();
         if (!exeDir.empty()) {
-            roots.push_back(joinPath(exeDir, "../share/freya/std"));
-            roots.push_back(joinPath(exeDir, "std"));
-            roots.push_back(joinPath(exeDir, "../std"));
+            /* The executable directory and its ancestors,
+               each probed for std/ then share/freya/std/:
+               the MSI layout (exe in the install folder,
+               share/freya/std beside it), the archive layout
+               (bin/ below share/), and a source checkout.
+               Mirrors the loader std search. */
+            std::string ancestor = exeDir;
+            for (int level = 0; level < 4 && !ancestor.empty();
+                 level++) {
+                roots.push_back(joinPath(ancestor, "std"));
+                roots.push_back(
+                    joinPath(ancestor, "share/freya/std"));
+                std::string parent = parentPath(ancestor);
+                if (parent == ancestor) {
+                    break;
+                }
+                ancestor = parent;
+            }
             /* Bazel runfiles layout: <bin>.runfiles/_main/std
                beside the binary's runfiles tree. */
             roots.push_back(joinPath(exeDir, "freya.runfiles/_main/std"));
@@ -391,25 +616,101 @@ std::string Index::resolveImport(const std::string &fromPath,
         }
         return "";
     }
-    if (fromPath.empty()) {
+    if (importPath.empty() || importPath == "std") {
         return "";
     }
-    std::string dir = parentPath(fromPath);
-    for (int depth = 0; depth < 32; depth++) {
-        std::string base = depth == 0 ? dir : joinPath(dir, "vendor");
-        std::string file = joinPath(base, name + ".frey");
-        if (exists(file)) {
-            return file;
+    for (const auto &declared : declaredModules(fromPath)) {
+        if (declared.first == importPath) {
+            return declared.second;
         }
-        std::string module = joinPath(base, name + "/lib.frey");
-        if (exists(module)) {
-            return module;
+    }
+    /* Declared dependency: the governing deps.frey names
+       the crate, the consumer freya.lock pins its version,
+       and the sources are the in-place path directory or
+       the FreyaPackages store entry. The store is never
+       scanned by name, mirroring the loader. */
+    {
+        std::size_t split = importPath.find("::");
+        std::string crate = importPath.substr(0, split);
+        std::string governing =
+            governingDirFor(fromPath, "deps.frey");
+        std::string depsText;
+        std::string kind;
+        std::string value;
+        if (governing.empty() ||
+            !readFile(joinPath(governing, "deps.frey"), depsText,
+                      kMaxBackgroundFileBytes) ||
+            !findLiteralDecl(depsText,
+                             {"path", "git", "registry"}, crate,
+                             kind, value)) {
+            return "";
         }
-        std::string parent = parentPath(dir);
-        if (parent == dir) {
-            break;
+        std::string lockDir =
+            governingDirFor(fromPath, "freya.lock");
+        if (lockDir.empty() &&
+            exists(joinPath(governing, "freya.lock"))) {
+            lockDir = governing;
         }
-        dir = parent;
+        if (lockDir.empty()) {
+            return "";
+        }
+        FreyaPackageLockEntry *entries = nullptr;
+        std::size_t count = 0;
+        std::string lockPath = joinPath(lockDir, "freya.lock");
+        if (freya_package_lock_read(lockPath.c_str(), &entries,
+                                    &count) != 1) {
+            return "";
+        }
+        const FreyaPackageLockEntry *locked =
+            freya_package_lock_find(entries, count, crate.c_str());
+        std::string packageDir;
+        if (locked != nullptr) {
+            if (kind == "path" && governing == lockDir) {
+                packageDir =
+                    normalizePath(joinPath(governing, value));
+            } else {
+                char entry[2600];
+                if (freya_package_store_entry(
+                        entry, sizeof entry, locked->name,
+                        locked->version)) {
+                    packageDir = normalizePath(entry);
+                }
+            }
+        }
+        freya_package_lock_free(entries, count);
+        if (packageDir.empty()) {
+            return "";
+        }
+        std::string buildFile = joinPath(packageDir, "build.frey");
+        std::string buildText;
+        if (readFile(buildFile, buildText,
+                     kMaxBackgroundFileBytes)) {
+            std::string method;
+            std::string file;
+            if (findLiteralDecl(
+                    buildText,
+                    {"crate", "public_module", "module"},
+                    importPath, method, file)) {
+                return normalizePath(joinPath(packageDir, file));
+            }
+            return "";
+        }
+        if (importPath == crate &&
+            exists(joinPath(packageDir, "mod.frey"))) {
+            return joinPath(packageDir, "mod.frey");
+        }
+        return "";
+    }
+}
+
+std::string Index::importPathForFile(
+    const std::string &fromPath,
+    const std::string &filePath) const {
+    std::string target = normalizePath(filePath);
+    for (const auto &declared : declaredModules(fromPath)) {
+        if (declared.second == target) {
+            return declared.first;
+        }
     }
     return "";
 }

@@ -1,0 +1,4 @@
+private function main() -> void:
+    var count: int = "three"
+    print(count)
+end

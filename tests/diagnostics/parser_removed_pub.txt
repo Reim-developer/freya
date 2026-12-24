@@ -1,0 +1,6 @@
+exit: 1
+parser_removed_pub.frey:1:1: error[E0203]: the 'pub' visibility spelling was removed; visibility is declared 'public' or 'private'
+  |
+1 | pub function main() -> void:
+  | ^^^ 'pub' is not a visibility keyword
+  = help: write 'public' for a public declaration, or 'private' for a private one

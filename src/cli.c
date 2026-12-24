@@ -15,6 +15,8 @@
 #include "freya/vm.h"
 #include "freya/loader.h"
 #include "freya/tools.h"
+#include "build_daemon_internal.h"
+#include "freya/build_file.h"
 #include "cli_internal.h"
 #include "testing/runner.h"
 
@@ -36,6 +38,16 @@ void freya_cli_print_usage(FILE *out) {
           "[--profile debug|release]\n"
           "                  [--configure] [--build] "
           "[--explain] [-j <jobs>]\n"
+          "                  [--hermetic|--no-hermetic]\n"
+          "                  [--remote-cache <url>]\n"
+          "                  [--remote-cache-auth-env "
+          "<name>]\n"
+          "                  [--remote-worker <host:port>]\n"
+          "                  [--remote-worker-auth-env "
+          "<name>]\n"
+          "                  [--no-remote-worker]\n"
+          "                  [--cache-dir <dir>] "
+          "[--daemon|--no-daemon]\n"
           "       freya build --target cpp <file.frey> "
           "[--backend cmake|bazel|native]\n"
           "                  [--out-dir <dir>] "
@@ -52,9 +64,13 @@ void freya_cli_print_usage(FILE *out) {
           "       freya fmt [--check] <file.frey> [file.frey ...]\n"
           "       freya repl\n"
           "       freya debug <file.frey>\n"
-          "       freya new <name>\n"
+          "       freya new [name]\n"
           "       freya doctor\n"
-          "       freya pkg <init|add|install|vendor>\n"
+          "       freya daemon <stop|status> "
+          "[--file <build.frey>]\n"
+          "       freya build-worker --listen <host:port>\n"
+          "                  [--auth-env <name>]\n"
+          "       freya pkg <add|install>\n"
           "       freya lsp\n"
           "       freya lint <file.frey> [...]\n"
           "       freya doc <file.frey>\n"
@@ -86,17 +102,17 @@ static const Command COMMANDS[] = {
 
 /* Loads the entry module and its imports, then type-checks.
    Returns 0 and fills program/arena on success. */
-int freya_cli_load_program_with_main(const char *path,
-                                     int require_main,
-                                     FreyaArena **arena_out,
-                                     FreyaProgram *program_out) {
+static int load_program_impl(const char *path, int require_main,
+                             FreyaArena **arena_out,
+                             FreyaProgram *program_out,
+                             FreyaDiagList *diags_out) {
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
     int status;
     freya_diag_init(&diags);
     status = freya_load_program(arena, path, program_out, &diags);
     if (status == 2) {
-        fprintf(stderr, "freya: cannot read '%s'\n", path);
+        fprintf(stderr, "freya: error[E1102]: cannot read '%s'\n", path);
         freya_arena_free(arena);
         return 2;
     }
@@ -112,8 +128,32 @@ int freya_cli_load_program_with_main(const char *path,
         freya_arena_free(arena);
         return 1;
     }
+    if (freya_diag_has_warnings(&diags)) {
+        /* Warnings (deprecated, must_use) are reported once,
+           here, and never block the build. */
+        freya_diag_print(&diags, path, stderr);
+    }
     *arena_out = arena;
+    if (diags_out != NULL) {
+        *diags_out = diags;
+    }
     return 0;
+}
+
+int freya_cli_load_program_with_main(const char *path,
+                                     int require_main,
+                                     FreyaArena **arena_out,
+                                     FreyaProgram *program_out) {
+    return load_program_impl(path, require_main, arena_out,
+                             program_out, NULL);
+}
+
+int freya_cli_load_program_diags(const char *path,
+                                 FreyaArena **arena_out,
+                                 FreyaProgram *program_out,
+                                 FreyaDiagList *diags_out) {
+    return load_program_impl(path, 1, arena_out, program_out,
+                             diags_out);
 }
 
 int freya_cli_load_program(const char *path,
@@ -127,16 +167,19 @@ static int run_command(const char *path) {
     FreyaArena *arena = NULL;
     FreyaProgram program;
     FreyaDiagList diags;
-    int status = freya_cli_load_program(path, &arena, &program);
+    size_t printed_diags;
+    int status =
+        freya_cli_load_program_diags(path, &arena, &program, &diags);
     if (status != 0) {
         return status;
     }
-    freya_diag_init(&diags);
     {
+        printed_diags = diags.items.count;
         FreyaCompiledProgram *compiled =
             freya_compile(arena, &program, &diags);
         if (compiled == NULL) {
-            freya_diag_print(&diags, path, stderr);
+            freya_diag_print_from(&diags, path, stderr,
+                                  printed_diags);
             freya_arena_free(arena);
             return 1;
         }
@@ -156,7 +199,8 @@ static int run_command(const char *path) {
         freya_compiled_program_free(compiled);
     }
     if (freya_diag_has_errors(&diags)) {
-        freya_diag_print(&diags, path, stderr);
+        freya_diag_print_from(&diags, path, stderr,
+                              printed_diags);
         status = 1;
     }
     freya_arena_free(arena);
@@ -228,7 +272,7 @@ static int test_command(int argc, char **argv) {
     paths = (const char **)malloc(
         (size_t)(argc > 2 ? argc - 2 : 1) * sizeof *paths);
     if (paths == NULL) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         return 2;
     }
     for (i = 2; i < argc; i++) {
@@ -243,7 +287,7 @@ static int test_command(int argc, char **argv) {
             options.nocapture = 1;
         } else if (!only_paths && strcmp(arg, "--filter") == 0) {
             if (i + 1 >= argc) {
-                fputs("freya test: --filter expects a value\n",
+                fputs("freya test: error[E1902]: --filter expects a value\n",
                       stderr);
                 freya_cli_print_usage(stderr);
                 free(paths);
@@ -254,7 +298,7 @@ static int test_command(int argc, char **argv) {
                    strncmp(arg, "--filter=", 9) == 0) {
             options.filter = arg + 9;
         } else if (!only_paths && arg[0] == '-' && arg[1] != '\0') {
-            fprintf(stderr, "freya test: unknown option '%s'\n", arg);
+            fprintf(stderr, "freya test: error[E1902]: unknown option '%s'\n", arg);
             freya_cli_print_usage(stderr);
             free(paths);
             return 2;
@@ -308,6 +352,13 @@ FREYA_CLI_EXPORT int freya_cli_main(int argc, char **argv) {
     }
     if (argc >= 2 && strcmp(argv[1], "build") == 0) {
         return freya_build_command(argc, argv);
+    }
+    if (argc >= 2 && strcmp(argv[1], "daemon") == 0) {
+        return freya_daemon_command(argc, argv);
+    }
+    if (argc >= 2 &&
+        strcmp(argv[1], "build-worker") == 0) {
+        return freya_build_worker_command(argc, argv);
     }
     if (argc >= 2 && strcmp(argv[1], "test") == 0) {
         return test_command(argc, argv);
@@ -387,7 +438,7 @@ FREYA_CLI_EXPORT int freya_cli_main(int argc, char **argv) {
             return COMMANDS[i].run(argv[2]);
         }
     }
-    fprintf(stderr, "freya: unknown command '%s'\n", argv[1]);
+    fprintf(stderr, "freya: error[E1902]: unknown command '%s'\n", argv[1]);
     freya_cli_print_usage(stderr);
     return 2;
 }

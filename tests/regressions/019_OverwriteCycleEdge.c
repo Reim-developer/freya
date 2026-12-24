@@ -13,13 +13,13 @@
    a map cleared from inside the cycle. */
 void test_regression_019_overwrite_cycle_edge(void) {
     const char *source =
-        "struct Node:\n"
-        "\titems: Node[]\n"
-        "\ttable: Map<string, Node[]>\n"
-        "\tvalue: int\n"
+        "private struct Node:\n"
+        "\tpublic items: Node[]\n"
+        "\tpublic table: Map<string, Node[]>\n"
+        "\tpublic value: int\n"
         "end\n"
-        "function main() -> void:\n"
-        "\tvar nodes: Node[] = [Node { items: [], "
+        "private function main() -> void:\n"
+        "\tmutable var nodes: Node[] = [Node { items: [], "
         "table: Map<string, Node[]> {}, value: 7 }]\n"
         "\tnodes[0].items = nodes\n"
         "\tprint(nodes[0].items[0].value)\n"

@@ -115,8 +115,8 @@ scalar slots and no heap references.
 The general path compiles every other function, including
 generator bodies, whatever its signature and body: strings and interpolation, arrays, structs,
 tuples, enums including `Option`, `Result`, and `?` propagation,
-maps and sets, closures and captured `var` cells, method calls
-with `var self` writeback, iterator adapters, core methods,
+maps and sets, closures and captured `mutable var` cells, method calls
+with `mutable var self` writeback, iterator adapters, core methods,
 builtins, std calls including JSON, sized numeric types (`i32`,
 `u32`, `u64`, `f32`), `char`, ranges as values, slicing,
 membership, exponent, and floor division. Default, named, and
@@ -173,7 +173,7 @@ Calls cross the boundary in both directions: native code calls
 scalar, general, VM, closure, method, and generator callees, and
 VM code, adapters, and core methods call native functions, under
 one shared limit of 256 nested calls. Mutating-receiver and
-`var self` writeback copy the updated value back into the
+`mutable var self` writeback copy the updated value back into the
 caller's slot exactly as on the VM.
 
 ## Ownership and garbage collection

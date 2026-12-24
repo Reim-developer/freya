@@ -2,18 +2,329 @@
 
 ## Unreleased
 
+- Imports name a crate and a module in its declared tree,
+  in exactly three forms: `import std::build from std`
+  binds the full path (`std::build::Builder`, no short
+  name), `import std::build from std as build` binds the
+  alias (`build::Builder`), and `uses Builder from
+  std::build` binds that one declaration directly. String
+  imports are removed and are a plain error. Resolution is
+  explicit only, through the tree declared in `build.frey`,
+  a dependency declared in `deps.frey` and pinned in
+  `freya.lock`, or the builtin `std` crate: nothing
+  resolves relative to the importing file or by directory
+  guessing, and `mod.frey` is a module only as an
+  explicitly declared crate root file or the root of a
+  dependency package with no `build.frey`. See the modules
+  reference.
+
+- Packages install into the FreyaPackages store instead of
+  a per-project `vendor/` directory: `freya pkg install`
+  resolves `deps.frey` transitively and installs each
+  package read-only at `FreyaPackages/<name>@<version>/`
+  in the per-user store (`$FREYA_PACKAGES`, else the XDG
+  data directory on Linux, `Library/Application Support`
+  on macOS, LocalAppData on Windows), so versions coexist
+  and projects share one copy. `freya.lock` pins name,
+  version, source, and the SHA-256 tree hash of each
+  package; install and build verify the hash, and a
+  tampered store entry is a hash mismatch error, never an
+  overwrite. A `path` dependency the consumer project
+  itself declares stays in place for local development
+  (lock hash `-`); transitive path, git (including
+  `subdir:`), and registry dependencies install into the
+  store. The loader resolves a dependency crate only when
+  the importing package's `deps.frey` declares it and the
+  consumer lock pins it: the store is never scanned by
+  name, an undeclared import is an error even when the
+  store holds the package, and `build.frey` declares no
+  crate over an installed package. The `vendor` and
+  `update` spellings of `freya pkg install` are removed,
+  git clones stage inside the store and are removed after
+  install, and no `vendor/` or `.freya-git/` directory is
+  created in a project. See the packages guide.
+
+- A module may be split across several files, declared in
+  one files list: `b.module("core::net", files:
+  ["lib/core/net/tcp.frey", "lib/core/net/http.frey"])`.
+  The files form one module: declarations merge, a
+  declaration in one file calls the others directly, and
+  `private` is module-private across the files and visible
+  nowhere else. A name defined in two files of one module
+  is an error naming both files, and one file belongs to
+  one module. `b.public_module` and `b.module` take
+  `files:`; the single-file `file:` spelling is removed.
+  Crate roots stay one thin file of declarations and
+  re-exports, with logic in the named module files. See
+  the modules reference.
+
+- `std::process` gains the explicit argv `Command` API:
+  `process::command(program)` with `arg`/`args`,
+  `stdin_data` piped input, captured or inherited
+  stdout/stderr, `env`/`env_remove`/`env_clear`,
+  `current_dir`, `timeout_ms` with kill on expiry, and
+  `spawn` returning a `Child` with `id`, `kill`, `wait`,
+  and `wait_timeout`. Nothing is a shell string unless
+  the caller asks for `run_shell`. `std::fs` gains
+  `read_bytes`/`write_bytes`, `remove_all`, `rename`,
+  `is_dir`, `mkdir_all`, `modified_ms`/`set_modified_ms`,
+  `temp_dir`, and `glob`. See the process and fs
+  references.
+
+- Remote execution workers for the native backend,
+  explicit opt-in only: `b.set_remote_worker(
+  "worker.example.com:4711", auth_env:
+  "FREYA_WORKER_TOKEN")` in `build.frey`, or
+  `--remote-worker` for one invocation
+  (`--no-remote-worker` disables a declaration), and
+  `freya build-worker --listen <host:port>
+  [--auth-env <name>]` where the work should run.
+  Hermetic actions dispatch with their declared inputs
+  by content hash, run in a staging sandbox on the
+  worker, and return only their declared outputs,
+  verified by hash before any byte is trusted; the
+  program hash is checked across the wire. Any worker
+  failure is a diagnostic naming the worker and a
+  local execution, never a silent wrong result. There
+  is no discovery and no transport encryption in this
+  version: loopback or a trusted network, with the
+  shared token on shared networks. See the build
+  system guide.
+
+- `std::tls` is the TLS server mirror of `std::tcp` and of
+  the `std::https` client, over the same mbedTLS engine in
+  the VM and in generated C++: `tls::TlsListener::bind`
+  takes an explicit certificate chain and private key in
+  PEM form (no implicit discovery, no plaintext fallback),
+  validates parse, validity window, and key pairing
+  before binding, and floors at TLS 1.2 with ALPN
+  `http/1.1`, no client certificate, and no session
+  resumption. The handshake completes on a stream's first
+  read or write, so a hostile peer - plain HTTP to a TLS
+  port - fails that connection with a diagnostic naming
+  the handshake and never stalls the accept loop. See
+  `docs/stdlib/tls.md`.
+
+- `TcpListener` and `TlsListener` report the port they
+  are bound to with `local_port()`, so `bind(0)` - ask
+  the system for a free port - is usable end to end: a
+  server no longer guesses a fixed port another process
+  may already hold. The std socket tests bind
+  port 0 this way; a guessed port in the ephemeral range
+  could be a parallel test process's assigned port, and
+  on macOS the wildcard bind could succeed over that
+  process's loopback listener and send clients to it.
+
+- Daemon builds stream output live: stdout and stderr
+  reach the client as the build produces them, each to
+  the matching client stream and in order, instead of
+  arriving whole at completion. Forwarding is chunked
+  with backpressure, so the daemon does not buffer build
+  output in memory and no size limit truncates it; the
+  exit status follows when the build finishes. A process
+  a build leaves running with the streams open does not
+  hold the client past a 2-second no-output grace period
+  after the build returns.
+
+- Hippo is the Freya testing framework, shipping as the
+  `libs/hippo` package: explicit suites with assertions
+  that report every failure, fixture setup and teardown,
+  process spawning through the new `std::process`
+  Command API for testing a binary end to end, temporary
+  directories, and a runner with filter, list, and shard
+  selection. It is split across module files
+  (`hippo::assert`, `hippo::suite`, `hippo::process`,
+  `hippo::fixture`) behind a thin re-export root, and is
+  depended on explicitly, not through the standard
+  library: a git dependency names a `subdir:` inside the
+  repository
+  (`d.git("hippo", "https://github.com/Reim-developer/freya.git", rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa", subdir: "libs/hippo")`),
+  only that directory is installed into the FreyaPackages
+  store, and `freya.lock` records the pin as
+  `git:<url>@<rev>#subdir=<dir>` with the tree hash. A
+  subdir that could escape the clone is an analysis
+  error; `freya pkg add` records `--tag`, `--rev`, and
+  `--subdir` for git dependencies, and a failed add
+  restores `deps.frey` instead of leaving a dependency
+  that cannot install. `freya new` scaffolds a
+  `.gitignore` for the generated directories
+  (`.freya-daemon/`, `build/`). See the Hippo guide.
+
+- The end-to-end suite is Hippo shards under `tests/e2e/`
+  (examples, language, cli, build, build_system,
+  build_cache, build_daemon), each a separate CI target
+  pinning its check count, replacing `tests/e2e_freya.py`.
+  A thin Python launcher keeps only the host-side checks
+  no Freya API exposes: peak-RSS flatness, invalid-UTF-8
+  bytes, daemon output streaming, the hostile remote
+  worker, and Windows vcvars capture.
+
+- Visibility is explicit: every declaration, field, method,
+  property, and constructor is declared `public` or `private`,
+  with no default. The removed `pub` spelling and the class
+  `init(...)` constructor spelling are diagnosed with the
+  migration; a constructor is declared
+  `public constructor(...)` or `private constructor(...)` and
+  called with `new Type(...)`. Private struct fields and
+  inherent impl methods are scoped to their declaring module,
+  private class members to the class body, and trait methods
+  are always public. `b.pub_module` is now `b.public_module`,
+  and reflection metadata reports `is_public`.
+
+- The Freya mascot is now the project icon everywhere:
+  a goofy pink hippopotamus with buck teeth, replacing
+  the generic letterform. The hippo with the word
+  "Freya" marks the VS Code extension, the documentation,
+  and the README; the text-free hippo is the MSI product
+  icon and installer artwork, the macOS package artwork
+  and shipped `.icns`, the Linux hicolor icon, the
+  `.frey` file icon, and the documentation favicon.
+  `assets/derive.py` regenerates every size from the
+  supplied source artwork.
+- Standard library discovery now matches every shipped
+  layout: the executable directory and its ancestors are
+  each probed for `std/` and `share/freya/std/`, so the
+  Windows MSI install (executable in the install folder,
+  `share/freya/std` beside it) finds `std::build` and every
+  other std module with no `FREYA_STD` override, as the
+  archive `bin/` layout already did. An empty `FREYA_STD`
+  is treated as unset, and a missing std module diagnostic
+  names every root searched and the `FREYA_STD` state.
+
+- Diagnostics are structured at every call site: lexer,
+  parser, checker, module, build, macro, runtime, code
+  generation, and language-server errors name a stable code
+  from the grouped index in the error reference (`E01xx`
+  lexer through `E20xx` annotations), with a caret span, label,
+  help line, and structured expected/found values where the
+  mismatch has them. The old flat codes and the
+  message-text classification behind them are removed;
+  generated C++ programs and the language server report the
+  same codes as the virtual machine.
+
+- Hermetic execution is enforced on the native backend,
+  not only declared: each action runs in a staging
+  sandbox holding exactly its declared inputs, with a
+  scrubbed deterministic environment, strict
+  declared-dependency verification of argv, environment,
+  and compile depfiles, and Landlock confinement on
+  Linux where the kernel offers it. `set_hermetic(false)`
+  or `--no-hermetic` opts out explicitly. The remote
+  cache is explicit opt-in (`set_remote_cache` or
+  `--remote-cache`): an HTTP content-addressed cache
+  keyed by action hash, with bearer auth from a named
+  environment variable, total hash verification before
+  any restore, and fail-open diagnostics on any remote
+  failure. It is a cache, not remote execution.
+- Channels and select: capacity is explicit and required.
+  `new Channel<T>(capacity)` makes capacity 0 a rendezvous
+  channel (send completes when a receiver takes the value)
+  and a positive capacity a bounded queue; unbounded is
+  `Channel<T>::unbounded()`, or `Channel::unbounded()` with
+  the element type from the annotation. The removed
+  `channel<T>(capacity)` spelling is diagnosed with the
+  migration, and a negative capacity is a runtime error.
+  The new `select` statement waits on receive and send
+  cases with optional bindings, `after(milliseconds)`
+  timeouts, and a `default` arm; a closed and drained
+  receive case leaves the wait set instead of delivering
+  `None`, a send on a closed channel binds `false`, and
+  inside an async function select suspends the task. A
+  `using` channel binding closes on block exit; joining
+  workers remains explicit.
+- Anonymous functions and explicit captures: the literal is
+  `anonymous function [capture total] (x: int) -> int => x + total`
+  (block form with `:` and `end`; `async` and `generator`
+  prefixes included), and the function type is
+  `Function(T) -> U` only. The capture list names every
+  outer binding the body uses; `[auto capture]` opts in to
+  every free variable the body uses, with an LSP inlay hint
+  naming them. A
+  captured `var` is copied by value and a captured
+  `mutable var` shares one cell. Undeclared, unused,
+  duplicate, and global captures are E1401/E1402 diagnostics with
+  the exact list to write, `self` is captured explicitly, and
+  a literal closure capturing a `mutable var` passed directly
+  to `thread_spawn` is diagnosed instead of silently
+  detaching the shared cell. The removed `fn(...)` literal
+  spelling is diagnosed with the migration. Concise lambdas
+  remain exempt from capture lists.
+- The function type is spelled `Function(A) -> B` everywhere:
+  source in both explicit and concise files, diagnostics,
+  reflect type names, LSP hover, and embedding registration
+  signatures such as `"Function(int) -> int"`. The removed
+  `fn(A) -> B` spelling is diagnosed with the migration, and
+  `Function` is reserved in type position, so a bare or
+  generic `Function` and a user type named `Function` are
+  errors. An array of functions is
+  `(Function(int) -> int)[]`; `Function(int) -> int[]` returns
+  an array.
+- `freya pkg init` is removed; its scaffolding merges
+  into `freya new`, whose name is now optional: bare
+  `freya new` scaffolds the standard project in the
+  current directory as package `app`, and
+  `freya new <name>` scaffolds it in `./<name>`. The old
+  command is diagnosed with the migration instead of
+  scaffolding.
+- Package installation copies and removes directory trees
+  natively instead of through a shell command, so a package
+  path containing spaces, quotes, or shell syntax names a
+  directory instead of executing; symlinks inside a package
+  tree are never followed, and a store entry that does not
+  hash to the fetched package is an error instead of being
+  installed over.
+- The HTTP client caps interim 1xx responses at 16 before
+  the final response; a peer flooding `100 Continue` is
+  `Err` ("too many interim responses") instead of holding
+  the request open.
+- Explicit constructors and mutability: values are constructed
+  with `new Point(10, 20)` (named arguments and generic type
+  arguments included) instead of `Point::new(...)`, `let` is
+  removed, `var` declares an immutable binding, and
+  `mutable var` declares a mutable one, including parameters,
+  `mutable var self`, loop variables, and concise-mode
+  bindings. The removed spellings and assignment to an
+  immutable binding are diagnosed with migration help.
+  Diagnostics are Rust-style across lexer, parser, checker,
+  module, build, LSP, and runtime errors: stable error codes
+  by class, caret spans with labels, expected/found wording,
+  and `= help:` suggestions, including concrete suggested
+  types for missing annotations.
+- `set_daemon(true)` in `build.frey` routes builds through
+  a persistent per-project build daemon (loopback TCP,
+  random token in `.freya-daemon/state`) that caches the
+  analyzed and prepared graph across invocations, serving
+  it only while every input still hashes to the recorded
+  fingerprint. `--daemon` and `--no-daemon` override the
+  declaration for one invocation,
+  `--daemon-idle-seconds` sets the idle shutdown, and
+  `freya daemon status|stop` reports and ends the daemon.
+  A daemon from another `freya` binary is replaced, stale
+  state is recovered, and removing the declaration shuts
+  the daemon down after that build runs locally.
+- The native action cache is content-addressed and truly
+  shared: action keys normalize the project root, output
+  and cache directories, and the `freya` executable, and
+  include the compiler and archiver hashes, so a
+  `set_cache_dir` directory (or `--cache-dir`) restores
+  actions across projects, checkouts, and output
+  directories. Blobs and entries publish by atomic
+  rename, so concurrent writers never expose a partial
+  entry, and a corrupted entry or blob is a cache miss
+  that reruns and heals.
+
 - Packages declare themselves in `deps.frey`, analyzed in
   the same capability-free sandbox as `build.frey`:
   `std/deps` declares the package identity and its path,
   git, and registry dependencies, each naming its source
   kind explicitly. `freya.toml` and its TOML parser are
   removed; a leftover `freya.toml` is diagnosed with the
-  migration instead of being read. `freya new` and
-  `freya pkg init` scaffold `deps.frey`, `freya pkg add`
+  migration instead of being read. `freya new [name]`
+  scaffolds `deps.frey`, `freya pkg add`
   records declarations in it, and `freya.lock` is
-  generated tab-separated name, version, and source
+  generated tab-separated name, version, source, and hash
   lines that a build requires to cover every declared
-  dependency, vendored under `vendor/`.
+  dependency, installed in the FreyaPackages store.
 - FreyaLSP refuses services for a file outside every module
   tree, as rust-analyzer refuses detached files: inside a
   project the tree is the declared `build.frey` target
@@ -56,10 +367,30 @@
   Code extension in `editors/vscode/` provides syntax
   highlighting, snippets, and the FreyaLSP client.
 
+- Crate-qualified imports resolve through an explicit
+  module tree instead of a path relative to the importing
+  file: `import core::net::http as http` names the `core`
+  crate and its `net::http` submodule, and
+  `import std::strings as strings` names the builtin `std`
+  crate. The tree is declared in `build.frey` beside the
+  targets: `b.crate` names a crate root file,
+  `b.public_module` a module importable from outside its
+  crate, and `b.module` a private module, each naming its
+  files as a list. Every node names its files directly;
+  there is no `lib.frey` convention, a file no declaration
+  names is not part of any crate, and the nearest
+  `build.frey` at or above the importing file
+  governs, so an installed package with its own `build.frey`
+  resolves against its own tree. Unknown crates list the
+  declared crates, undeclared submodules name the
+  declaration to add, and duplicate paths, undeclared
+  parents, reserved `std`, non-literal declarations, and
+  files escaping the project are errors.
+
 ## 0.2.0
 
 - `build.frey` is now a standard requirement for a Freya
-  project: `freya pkg init` creates `freya.toml`,
+  project: `freya new [name]` creates `deps.frey`,
   `build.frey`, and `src/main.frey` together, `freya build`
   with no build file fails naming the missing file, and
   `freya pkg add`/`install` refuse a package directory
@@ -83,7 +414,7 @@
   no shell. `freya build --target cpp --backend native`
   builds one entry through the same executor, and
   `--kind library` generates a static library rooted at
-  the entry module's pub functions.
+  the entry module's public functions.
 
 - TCP streams and listeners may be created, used, and closed
   concurrently from several threads: accepting on one thread
@@ -98,7 +429,7 @@
   safe host boundary the way `unsafe extern` names the unsafe
   one. `freya build --target cpp` generates the wrapper and
   registration slot from the declaration alone, including a
-  `pub` declaration imported from another module, and a host
+  `public` declaration imported from another module, and a host
   translation unit registers the callback by the declared
   name with `freya_cpp_register_host` before `main`. Under
   `freya run`, and in an embedding that registered no such

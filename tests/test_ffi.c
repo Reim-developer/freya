@@ -20,13 +20,13 @@ static void expect_error(const char *source, const char *needle) {
 
 static void test_c_library_calls(void) {
     expect_output(
-        "unsafe extern function labs(x: int) -> int from \"c\" "
+        "private unsafe extern function labs(x: int) -> int from \"c\" "
         "symbol \"labs\"\n"
-        "unsafe extern function c_strlen(s: string) -> u64 from "
+        "private unsafe extern function c_strlen(s: string) -> u64 from "
         "\"c\" symbol \"strlen\"\n"
-        "unsafe extern function c_sqrt(x: float) -> float from "
+        "private unsafe extern function c_sqrt(x: float) -> float from "
         "\"c\" symbol \"sqrt\"\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(unsafe labs(-42))\n"
         "\tprint(unsafe c_strlen(\"hello\"))\n"
         "\tprint(unsafe c_sqrt(16.0))\n"
@@ -36,14 +36,14 @@ static void test_c_library_calls(void) {
 
 static void test_pointer_primitives(void) {
     expect_output(
-        "import \"std/ffi\" as ffi\n"
-        "function main() -> void:\n"
-        "\tlet p: ptr = unsafe ffi::alloc(16)\n"
+        "import std::ffi from std as ffi\n"
+        "private function main() -> void:\n"
+        "\tvar p: ptr = unsafe ffi::alloc(16)\n"
         "\tprint(ffi::is_null(p))\n"
         "\tprint(ffi::is_null(ffi::null()))\n"
         "\tunsafe ffi::write_int(p, 1234)\n"
         "\tprint(unsafe ffi::read_int(p))\n"
-        "\tlet q: ptr = unsafe ffi::ptr_add(p, 8)\n"
+        "\tvar q: ptr = unsafe ffi::ptr_add(p, 8)\n"
         "\tunsafe ffi::write_float(q, 2.5)\n"
         "\tprint(unsafe ffi::read_float(q))\n"
         "\tunsafe ffi::write_byte(p, 65)\n"
@@ -55,16 +55,16 @@ static void test_pointer_primitives(void) {
 
 static void test_unsafe_boundary_required(void) {
     expect_error(
-        "unsafe extern function labs(x: int) -> int from \"c\" "
+        "private unsafe extern function labs(x: int) -> int from \"c\" "
         "symbol \"labs\"\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(labs(-1))\n"
         "end\n",
         "unsafe");
     expect_error(
-        "import \"std/ffi\" as ffi\n"
-        "function main() -> void:\n"
-        "\tlet p: ptr = ffi::alloc(8)\n"
+        "import std::ffi from std as ffi\n"
+        "private function main() -> void:\n"
+        "\tvar p: ptr = ffi::alloc(8)\n"
         "\tprint(ffi::is_null(p))\n"
         "end\n",
         "unsafe");
@@ -72,36 +72,36 @@ static void test_unsafe_boundary_required(void) {
 
 static void test_hostile_inputs_are_errors(void) {
     expect_error(
-        "import \"std/ffi\" as ffi\n"
-        "function main() -> void:\n"
+        "import std::ffi from std as ffi\n"
+        "private function main() -> void:\n"
         "\tprint(unsafe ffi::read_int(ffi::null()))\n"
         "end\n",
         "null");
     expect_error(
-        "import \"std/ffi\" as ffi\n"
-        "function main() -> void:\n"
-        "\tlet p: ptr = unsafe ffi::alloc(-8)\n"
+        "import std::ffi from std as ffi\n"
+        "private function main() -> void:\n"
+        "\tvar p: ptr = unsafe ffi::alloc(-8)\n"
         "\tprint(ffi::is_null(p))\n"
         "end\n",
         "ffi::alloc");
     expect_error(
-        "import \"std/ffi\" as ffi\n"
-        "function main() -> void:\n"
-        "\tlet p: ptr = unsafe ffi::alloc(1099511627776)\n"
+        "import std::ffi from std as ffi\n"
+        "private function main() -> void:\n"
+        "\tvar p: ptr = unsafe ffi::alloc(1099511627776)\n"
         "\tprint(ffi::is_null(p))\n"
         "end\n",
         "ffi::alloc");
     expect_error(
-        "unsafe extern function nope(x: int) -> int from \"c\" "
+        "private unsafe extern function nope(x: int) -> int from \"c\" "
         "symbol \"freya_no_such_symbol_xyz\"\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(unsafe nope(1))\n"
         "end\n",
         "symbol");
     expect_error(
-        "unsafe extern function nope(x: int) -> int from "
+        "private unsafe extern function nope(x: int) -> int from "
         "\"libfreya_no_such_library_xyz\" symbol \"nope\"\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(unsafe nope(1))\n"
         "end\n",
         "library");
@@ -109,20 +109,20 @@ static void test_hostile_inputs_are_errors(void) {
 
 static void test_signature_rejections(void) {
     expect_error(
-        "struct Point:\n"
-        "\tx: int\n"
+        "private struct Point:\n"
+        "\tpublic x: int\n"
         "end\n"
-        "unsafe extern function f(p: Point) -> int from \"c\" "
+        "private unsafe extern function f(p: Point) -> int from \"c\" "
         "symbol \"f\"\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(1)\n"
         "end\n",
         "extern");
     expect_error(
-        "unsafe extern function f(a: float, b: float, c: float, "
+        "private unsafe extern function f(a: float, b: float, c: float, "
         "d: float, e: float, g: float, h: float, i: float, "
         "j: float) -> float from \"c\" symbol \"f\"\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(1)\n"
         "end\n",
         "float");
@@ -131,20 +131,20 @@ static void test_signature_rejections(void) {
 static void test_qsort_callback(void) {
     /* C calls back into Freya during the extern call. */
     expect_output(
-        "import \"std/ffi\" as ffi\n"
-        "unsafe extern function c_qsort(base: ptr, count: u64, "
-        "size: u64, compare: fn(ptr, ptr) -> int) -> void from "
+        "import std::ffi from std as ffi\n"
+        "private unsafe extern function c_qsort(base: ptr, count: u64, "
+        "size: u64, compare: Function(ptr, ptr) -> int) -> void from "
         "\"c\" symbol \"qsort\"\n"
-        "function main() -> void:\n"
-        "\tlet p: ptr = unsafe ffi::alloc(40)\n"
-        "\tvar values: int[] = [5, 2, 9, 1, 7]\n"
+        "private function main() -> void:\n"
+        "\tvar p: ptr = unsafe ffi::alloc(40)\n"
+        "\tmutable var values: int[] = [5, 2, 9, 1, 7]\n"
         "\tfor i: int in 0..5:\n"
         "\t\tunsafe ffi::write_int("
         "unsafe ffi::ptr_add(p, i * 8), values[i])\n"
         "\tend\n"
-        "\tunsafe c_qsort(p, u64(5), u64(8), fn(a: ptr, b: ptr) -> int:\n"
-        "\t\tlet x: int = unsafe ffi::read_int(a)\n"
-        "\t\tlet y: int = unsafe ffi::read_int(b)\n"
+        "\tunsafe c_qsort(p, u64(5), u64(8), anonymous function (a: ptr, b: ptr) -> int:\n"
+        "\t\tvar x: int = unsafe ffi::read_int(a)\n"
+        "\t\tvar y: int = unsafe ffi::read_int(b)\n"
         "\t\tif x < y:\n"
         "\t\t\treturn -1\n"
         "\t\tend\n"
@@ -167,17 +167,17 @@ static void test_callback_error_propagates(void) {
        a thread so the allocation can still be freed after the
        join reports the failure as a value. */
     expect_output(
-        "import \"std/ffi\" as ffi\n"
-        "unsafe extern function c_qsort(base: ptr, count: u64, "
-        "size: u64, compare: fn(ptr, ptr) -> int) -> void from "
+        "import std::ffi from std as ffi\n"
+        "private unsafe extern function c_qsort(base: ptr, count: u64, "
+        "size: u64, compare: Function(ptr, ptr) -> int) -> void from "
         "\"c\" symbol \"qsort\"\n"
-        "function main() -> void:\n"
-        "\tlet p: ptr = unsafe ffi::alloc(16)\n"
-        "\tlet handle: JoinHandle<void> = thread_spawn("
-        "fn() -> void:\n"
+        "private function main() -> void:\n"
+        "\tvar p: ptr = unsafe ffi::alloc(16)\n"
+        "\tvar handle: JoinHandle<void> = thread_spawn("
+        "anonymous function [capture p] () -> void:\n"
         "\t\tunsafe c_qsort(p, u64(2), u64(8), "
-        "fn(a: ptr, b: ptr) -> int:\n"
-        "\t\t\tlet xs: int[] = [1]\n"
+        "anonymous function (a: ptr, b: ptr) -> int:\n"
+        "\t\t\tvar xs: int[] = [1]\n"
         "\t\t\treturn xs[9]\n"
         "\t\tend)\n"
         "\tend)\n"
@@ -200,13 +200,13 @@ static void test_variadic_extern(void) {
        exported variadic function. It has no float format, so
        the tail stays integer and string. */
     expect_output(
-        "import \"std/ffi\" as ffi\n"
-        "unsafe extern function wsprintf(buf: ptr, "
+        "import std::ffi from std as ffi\n"
+        "private unsafe extern function wsprintf(buf: ptr, "
         "fmt: string, ...) -> i32 from \"user32.dll\" symbol "
         "\"wsprintfA\"\n"
-        "function main() -> void:\n"
-        "\tlet buf: ptr = unsafe ffi::alloc(128)\n"
-        "\tlet written: i32 = unsafe wsprintf(buf, "
+        "private function main() -> void:\n"
+        "\tvar buf: ptr = unsafe ffi::alloc(128)\n"
+        "\tvar written: i32 = unsafe wsprintf(buf, "
         "\"%d %s %lld\", i32(42), \"freya\", 99)\n"
         "\tprint(written)\n"
         "\tprint(unsafe ffi::read_byte(buf))\n"
@@ -215,12 +215,12 @@ static void test_variadic_extern(void) {
         "11\n52\n");
 #else
     expect_output(
-        "import \"std/ffi\" as ffi\n"
-        "unsafe extern function sprintf(buf: ptr, "
+        "import std::ffi from std as ffi\n"
+        "private unsafe extern function sprintf(buf: ptr, "
         "fmt: string, ...) -> i32 from \"c\" symbol \"sprintf\"\n"
-        "function main() -> void:\n"
-        "\tlet buf: ptr = unsafe ffi::alloc(128)\n"
-        "\tlet written: i32 = unsafe sprintf(buf, "
+        "private function main() -> void:\n"
+        "\tvar buf: ptr = unsafe ffi::alloc(128)\n"
+        "\tvar written: i32 = unsafe sprintf(buf, "
         "\"%d %s %.2f %lld\", i32(42), \"freya\", 1.5, 99)\n"
         "\tprint(written)\n"
         "\tprint(unsafe ffi::read_byte(buf))\n"
@@ -229,11 +229,11 @@ static void test_variadic_extern(void) {
         "16\n52\n");
 #endif
     expect_error(
-        "import \"std/ffi\" as ffi\n"
-        "unsafe extern function sprintf(buf: ptr, "
+        "import std::ffi from std as ffi\n"
+        "private unsafe extern function sprintf(buf: ptr, "
         "fmt: string, ...) -> i32 from \"c\" symbol \"sprintf\"\n"
-        "function main() -> void:\n"
-        "\tlet buf: ptr = unsafe ffi::alloc(8)\n"
+        "private function main() -> void:\n"
+        "\tvar buf: ptr = unsafe ffi::alloc(8)\n"
         "\tprint(unsafe sprintf(buf, \"%d\", [1, 2]))\n"
         "end\n",
         "no C ABI mapping");
@@ -241,14 +241,14 @@ static void test_variadic_extern(void) {
 
 static void test_repr_c_struct_by_value(void) {
     expect_output(
-        "repr(c) struct DivResult:\n"
-        "\tquot: i32\n"
-        "\trem: i32\n"
+        "private repr(c) struct DivResult:\n"
+        "\tpublic quot: i32\n"
+        "\tpublic rem: i32\n"
         "end\n"
-        "unsafe extern function c_div(numer: i32, denom: i32) "
+        "private unsafe extern function c_div(numer: i32, denom: i32) "
         "-> DivResult from \"c\" symbol \"div\"\n"
-        "function main() -> void:\n"
-        "\tlet d: DivResult = unsafe c_div(i32(17), i32(5))\n"
+        "private function main() -> void:\n"
+        "\tvar d: DivResult = unsafe c_div(i32(17), i32(5))\n"
         "\tprint(d.quot)\n"
         "\tprint(d.rem)\n"
         "end\n",
@@ -256,55 +256,55 @@ static void test_repr_c_struct_by_value(void) {
 #if !defined(_WIN32)
     /* ldiv_t is two longs: 16 bytes on POSIX, 8 on Windows. */
     expect_output(
-        "repr(c) struct LDivResult:\n"
-        "\tquot: int\n"
-        "\trem: int\n"
+        "private repr(c) struct LDivResult:\n"
+        "\tpublic quot: int\n"
+        "\tpublic rem: int\n"
         "end\n"
-        "unsafe extern function c_ldiv(numer: int, denom: int) "
+        "private unsafe extern function c_ldiv(numer: int, denom: int) "
         "-> LDivResult from \"c\" symbol \"ldiv\"\n"
-        "function main() -> void:\n"
-        "\tlet l: LDivResult = unsafe c_ldiv(100, 7)\n"
+        "private function main() -> void:\n"
+        "\tvar l: LDivResult = unsafe c_ldiv(100, 7)\n"
         "\tprint(l.quot)\n"
         "\tprint(l.rem)\n"
         "end\n",
         "14\n2\n");
     /* A double complex is a struct of two doubles by value. */
     expect_output(
-        "repr(c) struct Complex:\n"
-        "\tre: float\n"
-        "\tim: float\n"
+        "private repr(c) struct Complex:\n"
+        "\tpublic re: float\n"
+        "\tpublic im: float\n"
         "end\n"
-        "unsafe extern function c_carg(z: Complex) -> float "
+        "private unsafe extern function c_carg(z: Complex) -> float "
 #if defined(__APPLE__)
         "from \"libm.dylib\" symbol \"carg\"\n"
 #else
         "from \"libm.so.6\" symbol \"carg\"\n"
 #endif
-        "function main() -> void:\n"
-        "\tlet z: Complex = Complex { re: 1.0, im: 0.0 }\n"
+        "private function main() -> void:\n"
+        "\tvar z: Complex = Complex { re: 1.0, im: 0.0 }\n"
         "\tprint(unsafe c_carg(z))\n"
         "end\n",
         "0\n");
 #endif
     expect_error(
-        "repr(c) struct Big:\n"
-        "\ta: int\n"
-        "\tb: int\n"
-        "\tc: int\n"
+        "private repr(c) struct Big:\n"
+        "\tpublic a: int\n"
+        "\tpublic b: int\n"
+        "\tpublic c: int\n"
         "end\n"
-        "unsafe extern function f(x: Big) -> int from \"c\" "
+        "private unsafe extern function f(x: Big) -> int from \"c\" "
         "symbol \"f\"\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(1)\n"
         "end\n",
         "no C ABI mapping");
     expect_error(
-        "repr(c) struct Named:\n"
-        "\tname: string\n"
+        "private repr(c) struct Named:\n"
+        "\tpublic name: string\n"
         "end\n"
-        "unsafe extern function f(x: Named) -> int from \"c\" "
+        "private unsafe extern function f(x: Named) -> int from \"c\" "
         "symbol \"f\"\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(1)\n"
         "end\n",
         "no C ABI mapping");
@@ -312,15 +312,15 @@ static void test_repr_c_struct_by_value(void) {
 
 static void test_persistent_callback_handle(void) {
     expect_output(
-        "import \"std/ffi\" as ffi\n"
-        "unsafe extern function c_qsort(base: ptr, count: u64, "
-        "size: u64, compare: fn(ptr, ptr) -> int) -> void from "
+        "import std::ffi from std as ffi\n"
+        "private unsafe extern function c_qsort(base: ptr, count: u64, "
+        "size: u64, compare: Function(ptr, ptr) -> int) -> void from "
         "\"c\" symbol \"qsort\"\n"
-        "function main() -> void:\n"
-        "\tlet cmp: Callback<fn(ptr, ptr) -> int> = unsafe "
-        "ffi::callback<fn(ptr, ptr) -> int>(fn(a: ptr, b: ptr) -> int:\n"
-        "\t\tlet x: int = unsafe ffi::read_int(a)\n"
-        "\t\tlet y: int = unsafe ffi::read_int(b)\n"
+        "private function main() -> void:\n"
+        "\tvar cmp: Callback<Function(ptr, ptr) -> int> = unsafe "
+        "ffi::callback<Function(ptr, ptr) -> int>(anonymous function (a: ptr, b: ptr) -> int:\n"
+        "\t\tvar x: int = unsafe ffi::read_int(a)\n"
+        "\t\tvar y: int = unsafe ffi::read_int(b)\n"
         "\t\tif x < y:\n"
         "\t\t\treturn -1\n"
         "\t\tend\n"
@@ -331,8 +331,8 @@ static void test_persistent_callback_handle(void) {
         "\tend)\n"
         "\tprint(cmp.is_released())\n"
         "\tprint(ffi::is_null(unsafe cmp.ptr()))\n"
-        "\tlet p: ptr = unsafe ffi::alloc(24)\n"
-        "\tvar values: int[] = [3, 1, 2]\n"
+        "\tvar p: ptr = unsafe ffi::alloc(24)\n"
+        "\tmutable var values: int[] = [3, 1, 2]\n"
         "\tfor i: int in 0..3:\n"
         "\t\tunsafe ffi::write_int("
         "unsafe ffi::ptr_add(p, i * 8), values[i])\n"
@@ -349,10 +349,10 @@ static void test_persistent_callback_handle(void) {
         "end\n",
         "false\nfalse\n1\n2\n3\ntrue\nfalse\ntrue\n");
     expect_error(
-        "import \"std/ffi\" as ffi\n"
-        "function main() -> void:\n"
-        "\tlet cb: Callback<fn() -> void> = ffi::callback<fn() -> void>("
-        "fn() -> void:\n"
+        "import std::ffi from std as ffi\n"
+        "private function main() -> void:\n"
+        "\tvar cb: Callback<Function() -> void> = ffi::callback<Function() -> void>("
+        "anonymous function () -> void:\n"
         "\t\tprint(1)\n"
         "\tend)\n"
         "\tprint(cb.is_released())\n"

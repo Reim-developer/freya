@@ -1,0 +1,65 @@
+// Annotations: enforced builtins and custom declarations.
+// @must_use warns when a result is discarded, @inline and
+// @noinline hint the JIT and the C++ code generator, and a
+// runtime-retention custom annotation is visible through
+// std/reflect. Run with: freya run examples/annotations.frey
+
+import std::json from std as json
+
+import std::reflect from std as reflect
+
+public annotation Route(target = [type, method], retention = runtime, repeatable = true):
+	path: string
+	priority: int = 0
+end
+
+public annotation Internal(target = type, retention = source, repeatable = false):
+end
+
+@must_use(reason = "the greeting is the point")
+@inline
+private function greet(name: string) -> string:
+	return "hello, " + name
+end
+
+@noinline
+private function health() -> int:
+	return 200
+end
+
+@annotations[Route(path = "/api"), Internal]
+private class Server:
+	public port: int
+	public constructor(port: int):
+		self.port = port
+	end
+	@Route(path = "/health", priority = 1)
+	@Route(path = "/ready")
+	public function status(self: Self) -> int:
+		return health()
+	end
+end
+
+private function main() -> void:
+	print(greet("freya"))
+	var server: Server = new Server(8080)
+	print(server.status())
+	match reflect::type_info("Server"):
+		Some(info):
+			print(len(info.annotations))
+			print(info.annotations[0].name)
+			print(json::stringify(info.annotations[0].arguments.get("path")
+				.unwrap_or(JsonValue::Null)))
+			print(json::stringify(info.annotations[0].arguments.get("priority")
+				.unwrap_or(JsonValue::Null)))
+			for m: reflect::MethodInfo in info.methods:
+				if m.name == "status":
+					print(len(m.annotations))
+				end
+			end
+		end
+		None:
+			print("missing")
+		end
+	end
+end

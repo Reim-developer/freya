@@ -1,13 +1,13 @@
 // Recursion: the Fibonacci numbers by naive recursion.
 // Run with: freya run examples/fib.frey
 
-function fib(n: int) -> int:
+private function fib(n: int) -> int:
 	if n < 2:
 		return n
 	end
 	return fib(n - 1) + fib(n - 2)
 end
 
-function main() -> void:
+private function main() -> void:
 	print(fib(20))
 end

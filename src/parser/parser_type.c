@@ -19,6 +19,79 @@ static FreyaType *parse_array_suffix(Parser *parser,
     return type;
 }
 
+/* The function type Function(A, B) -> C, after the name. The
+   return type is a full type, so Function(int) -> int[] returns
+   an array and an array of functions is parenthesized:
+   (Function(int) -> int)[]. */
+static FreyaType *parse_function_type(Parser *parser,
+                                      FreyaSpan span) {
+    FreyaType *type =
+        freya_parser_new_type(parser, FREYA_TYPE_FUNCTION, span);
+    freya_parser_expect(parser, FREYA_TOK_LPAREN,
+                        "'(' after Function in a function type");
+    skip_newlines(parser);
+    if (!check(parser, FREYA_TOK_RPAREN)) {
+        for (;;) {
+            FreyaType *param;
+            parser->depth++;
+            param = freya_parser_parse_type(parser);
+            parser->depth--;
+            FREYA_VEC_PUSH(parser->arena, &type->params, FreyaType *,
+                           param);
+            skip_newlines(parser);
+            if (!match(parser, FREYA_TOK_COMMA)) break;
+            skip_newlines(parser);
+        }
+    }
+    skip_newlines(parser);
+    freya_parser_expect(parser, FREYA_TOK_RPAREN,
+                        "')' after function parameter types");
+    freya_parser_expect(parser, FREYA_TOK_ARROW,
+                        "'->' before the function return type");
+    parser->depth++;
+    type->return_type = freya_parser_parse_type(parser);
+    parser->depth--;
+    return parse_array_suffix(parser, type);
+}
+
+/* 'Function' is reserved in type position: it names the
+   function type and nothing else, so a bare or generic use is
+   diagnosed instead of resolving to a user type. Generic
+   arguments are consumed so recovery does not cascade. */
+static FreyaType *error_reserved_function(Parser *parser,
+                                          FreyaSpan span) {
+    freya_parser_error_ex(
+        parser, span, FREYA_DIAG_PARSE_INVALID_DECLARATION,
+        "reserved type name 'Function'",
+        "write the function type with its parameter and return "
+        "types, as in 'Function(int) -> int', and name a user "
+        "type something else",
+        "'Function' is reserved for the function type "
+        "Function(A) -> B and cannot name another type");
+    while ((check(parser, FREYA_TOK_COLONCOLON) ||
+            check(parser, FREYA_TOK_DOT)) &&
+           peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
+        advance(parser); /* :: or . */
+        advance(parser); /* qualified name */
+    }
+    if (match(parser, FREYA_TOK_LT)) {
+        skip_newlines(parser);
+        for (;;) {
+            parser->depth++;
+            (void)freya_parser_parse_type(parser);
+            parser->depth--;
+            skip_newlines(parser);
+            if (!match(parser, FREYA_TOK_COMMA)) break;
+            skip_newlines(parser);
+        }
+        skip_newlines(parser);
+        freya_parser_expect_gt(parser);
+    }
+    return parse_array_suffix(
+        parser,
+        freya_parser_new_type(parser, FREYA_TYPE_ERROR, span));
+}
+
 FreyaType *freya_parser_parse_type(Parser *parser) {
     const FreyaToken *name;
     if (freya_parser_at_macro_invocation(parser)) {
@@ -28,21 +101,26 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
         const FreyaToken *first = advance(parser);
         FreyaType *type = freya_parser_new_type(parser, FREYA_TYPE_MACRO,
                                    first->span);
-        if (match(parser, FREYA_TOK_COLONCOLON) ||
-            check(parser, FREYA_TOK_DOT)) {
-            int dotted = match(parser, FREYA_TOK_DOT);
-            type->macro_module_alias = first->text;
-            type->macro_name =
-                freya_parser_expect(parser, FREYA_TOK_IDENT,
-                       "a macro name after '::'")
-                    ->text;
+        type->macro_name = first->text;
+        while ((check(parser, FREYA_TOK_COLONCOLON) ||
+                check(parser, FREYA_TOK_DOT)) &&
+               peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
+            int dotted = check(parser, FREYA_TOK_DOT);
+            const FreyaToken *member;
+            advance(parser); /* :: or . */
+            member = advance(parser);
             if (dotted) {
                 freya_parser_error_module_dot(
-                    parser, first->span, type->macro_module_alias,
-                    type->macro_name);
+                    parser, first->span, type->macro_name,
+                    member->text);
             }
-        } else {
-            type->macro_name = first->text;
+            type->macro_module_alias =
+                type->macro_module_alias == NULL
+                    ? type->macro_name
+                    : freya_parser_join_qualified(
+                          parser, type->macro_module_alias,
+                          type->macro_name);
+            type->macro_name = member->text;
         }
         freya_parser_expect(parser, FREYA_TOK_BANG, "'!' in a macro invocation");
         type->macro_tokens = freya_parser_collect_delimited(
@@ -81,30 +159,25 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
         return parse_array_suffix(parser, type);
     }
     if (check(parser, FREYA_TOK_FN)) {
+        /* The removed fn(A) -> B type spelling. Parsing
+           continues with the old meaning so the one migration
+           diagnostic does not cascade. */
         FreyaSpan span = advance(parser)->span;
-        FreyaType *type = freya_parser_new_type(parser, FREYA_TYPE_FUNCTION, span);
-        freya_parser_expect(parser, FREYA_TOK_LPAREN, "'(' after fn in a function type");
-        skip_newlines(parser);
-        if (!check(parser, FREYA_TOK_RPAREN)) {
-            for (;;) {
-                FreyaType *param;
-                parser->depth++;
-                param = freya_parser_parse_type(parser);
-                parser->depth--;
-                FREYA_VEC_PUSH(parser->arena, &type->params, FreyaType *,
-                               param);
-                skip_newlines(parser);
-                if (!match(parser, FREYA_TOK_COMMA)) break;
-                skip_newlines(parser);
-            }
+        freya_parser_error_ex(
+            parser, span, FREYA_DIAG_PARSE_REMOVED_SPELLING,
+            "removed 'fn' type spelling",
+            "write 'Function(int) -> int' for the function type",
+            "the 'fn' function type spelling was removed; the "
+            "type is spelled 'Function(A) -> B'");
+        return parse_function_type(parser, span);
+    }
+    if (check(parser, FREYA_TOK_IDENT) &&
+        strcmp(peek(parser)->text, "Function") == 0) {
+        FreyaSpan span = advance(parser)->span;
+        if (check(parser, FREYA_TOK_LPAREN)) {
+            return parse_function_type(parser, span);
         }
-        skip_newlines(parser);
-        freya_parser_expect(parser, FREYA_TOK_RPAREN, "')' after function parameter types");
-        freya_parser_expect(parser, FREYA_TOK_ARROW, "'->' before the function return type");
-        parser->depth++;
-        type->return_type = freya_parser_parse_type(parser);
-        parser->depth--;
-        return parse_array_suffix(parser, type);
+        return error_reserved_function(parser, span);
     }
     if (check(parser, FREYA_TOK_IDENT) &&
         strcmp(peek(parser)->text, "dyn") == 0 &&
@@ -116,18 +189,30 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
         const FreyaToken *trait = advance(parser);
         FreyaType *type = freya_parser_new_type(parser, FREYA_TYPE_DYN, span);
         type->struct_name = trait->text;
-        if ((check(parser, FREYA_TOK_COLONCOLON) ||
-             check(parser, FREYA_TOK_DOT)) &&
-            peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
+        while ((check(parser, FREYA_TOK_COLONCOLON) ||
+                check(parser, FREYA_TOK_DOT)) &&
+               peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
             int dotted = check(parser, FREYA_TOK_DOT);
+            const FreyaToken *member;
             advance(parser); /* :: or . */
-            type->module_alias = trait->text;
-            type->struct_name = advance(parser)->text;
-            if (dotted) {
+            member = advance(parser);
+            if (dotted &&
+                strcmp(member->text, "Function") != 0) {
                 freya_parser_error_module_dot(parser, span,
-                                              type->module_alias,
-                                              type->struct_name);
+                                              type->struct_name,
+                                              member->text);
             }
+            type->module_alias =
+                type->module_alias == NULL
+                    ? type->struct_name
+                    : freya_parser_join_qualified(
+                          parser, type->module_alias,
+                          type->struct_name);
+            type->struct_name = member->text;
+            trait = member;
+        }
+        if (strcmp(type->struct_name, "Function") == 0) {
+            return error_reserved_function(parser, trait->span);
         }
         if (match(parser, FREYA_TOK_LT)) {
             skip_newlines(parser);
@@ -153,23 +238,46 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
     FreyaType *type = NULL;
     FreyaTypeKind elem_kind;
     if (parser->depth > FREYA_MAX_EXPR_DEPTH) {
-        freya_parser_error_at(parser, name->span, "type is nested too deeply");
+        freya_parser_error_at(parser, name->span,
+            FREYA_DIAG_PARSE_TOO_DEEP, "type is nested too deeply");
         return freya_parser_new_type(parser, FREYA_TYPE_ERROR, name->span);
     }
     if (check(parser, FREYA_TOK_COLONCOLON) ||
         check(parser, FREYA_TOK_DOT)) {
-        const FreyaToken *member;
-        int dotted = check(parser, FREYA_TOK_DOT);
-        advance(parser);
-        member = freya_parser_expect(parser, FREYA_TOK_IDENT,
-                        "a type name after the module qualifier");
-        type = freya_parser_new_type(parser, FREYA_TYPE_STRUCT, name->span);
-        type->module_alias = name->text;
-        type->struct_name = member->text;
-        if (dotted) {
-            freya_parser_error_module_dot(parser, name->span,
-                                          name->text, member->text);
+        /* A qualified type: alias::Type or the full path
+           std::build::Builder. The qualifier is every segment
+           before the type name. */
+        const char *qualifier = name->text;
+        const FreyaToken *member = name;
+        while (check(parser, FREYA_TOK_COLONCOLON) ||
+               check(parser, FREYA_TOK_DOT)) {
+            int dotted = check(parser, FREYA_TOK_DOT);
+            advance(parser);
+            member = freya_parser_expect(
+                parser, FREYA_TOK_IDENT,
+                "a type name after the module qualifier");
+            if (member->text == NULL) {
+                break;
+            }
+            if (dotted) {
+                freya_parser_error_module_dot(parser, name->span,
+                                              qualifier,
+                                              member->text);
+            }
+            if (strcmp(member->text, "Function") == 0 &&
+                !check(parser, FREYA_TOK_COLONCOLON) &&
+                !check(parser, FREYA_TOK_DOT)) {
+                return error_reserved_function(parser, member->span);
+            }
+            if (check(parser, FREYA_TOK_COLONCOLON) ||
+                check(parser, FREYA_TOK_DOT)) {
+                qualifier = freya_parser_join_qualified(
+                    parser, qualifier, member->text);
+            }
         }
+        type = freya_parser_new_type(parser, FREYA_TYPE_STRUCT, name->span);
+        type->module_alias = qualifier;
+        type->struct_name = member->text;
     } else if (!check(parser, FREYA_TOK_LT)) {
         FreyaTypeKind builtin;
         if (freya_parser_builtin_type_kind(name->text, &builtin)) {
@@ -305,9 +413,9 @@ int freya_parser_try_parse_type_args(Parser *parser, FreyaVec *out) {
     return 1;
 }
 
-/* Parses a trait reference: Name, module::Name, or
-   Name<type, ...>. Used for type parameter bounds and trait
-   impl headers. */
+/* Parses a trait reference: Name, alias::Name, the full path
+   std::iter::Iterator, or Name<type, ...>. Used for type
+   parameter bounds and trait impl headers. */
 void freya_parser_parse_trait_ref(Parser *parser, FreyaBound *bound) {
     const FreyaToken *name =
         freya_parser_expect(parser, FREYA_TOK_IDENT, "a trait name");
@@ -315,19 +423,25 @@ void freya_parser_parse_trait_ref(Parser *parser, FreyaBound *bound) {
     bound->span = name->span;
     bound->trait_name = name->text;
     freya_vec_init(&bound->type_args, sizeof(FreyaType *));
-    if ((check(parser, FREYA_TOK_COLONCOLON) ||
-         check(parser, FREYA_TOK_DOT)) &&
-        peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
+    while ((check(parser, FREYA_TOK_COLONCOLON) ||
+            check(parser, FREYA_TOK_DOT)) &&
+           peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
         const FreyaToken *member;
         int dotted = check(parser, FREYA_TOK_DOT);
         advance(parser); /* :: or . */
         member = advance(parser);
-        bound->module_alias = name->text;
-        bound->trait_name = member->text;
         if (dotted) {
             freya_parser_error_module_dot(parser, name->span,
-                                          name->text, member->text);
+                                          bound->trait_name,
+                                          member->text);
         }
+        bound->module_alias =
+            bound->module_alias == NULL
+                ? bound->trait_name
+                : freya_parser_join_qualified(
+                      parser, bound->module_alias,
+                      bound->trait_name);
+        bound->trait_name = member->text;
     }
     if (match(parser, FREYA_TOK_LT)) {
         skip_newlines(parser);

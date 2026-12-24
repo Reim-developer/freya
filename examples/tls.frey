@@ -1,0 +1,25 @@
+// A TLS server through std/tls: the certificate chain and
+// private key are explicit PEM text, validated before the
+// socket binds, and there is no implicit discovery or
+// plaintext fallback. This example only checks that
+// validation so it runs without certificate files; a real
+// server reads its PEM files with std/fs, binds, accepts,
+// and speaks to the stream - the handshake completes on
+// the first read or write. Hippo's examples/https is that
+// server with routing on top.
+// Generated C++ for this program links the support archive
+// freya build writes into the generated project:
+//   freya build --target cpp tls.frey --build
+//   ./tls-cpp/build/tls
+import std::tls from std as tls
+
+private function main() -> void:
+	// Empty certificate or key text is refused, never a
+	// search for a certificate on disk.
+	print(tls::TlsListener::bind(8443, "", "").is_err())
+	// Text that is not a PEM certificate chain is refused
+	// before any socket binds.
+	print(tls::TlsListener::bind(8443, "not a certificate", "not a key").is_err())
+	// An out-of-range port is refused the same way.
+	print(tls::TlsListener::bind(70000, "", "").is_err())
+end

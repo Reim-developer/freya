@@ -123,7 +123,7 @@ char *freya_ir_type_name(const FreyaIrType *type, char *buffer, size_t size) {
     }
     case FREYA_TYPE_FUNCTION: {
         size_t used; size_t i; char inner[128];
-        snprintf(buffer, size, "fn(");
+        snprintf(buffer, size, "Function(");
         for (i = 0; i < type->params.count; i++) {
             freya_ir_type_name(*(FreyaIrType *const *)freya_vec_get(&type->params,i), inner, sizeof inner);
             used = strlen(buffer);
@@ -257,7 +257,7 @@ char *freya_ir_type_mangled_name(const FreyaIrType *type, char *buffer,
     }
     case FREYA_TYPE_FUNCTION: {
         char inner[256]; size_t j;
-        snprintf(buffer, size, "fn(");
+        snprintf(buffer, size, "Function(");
         for (j = 0; j < type->params.count; j++) {
             freya_ir_type_mangled_name(*(FreyaIrType *const *)freya_vec_get(&type->params,j), inner, sizeof inner);
             used = strlen(buffer);

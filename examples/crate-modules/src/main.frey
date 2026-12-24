@@ -1,0 +1,19 @@
+// Crate-qualified imports resolve through the module tree
+// declared in ../build.frey, not relative to this file. An
+// import with no alias binds the full path, so the http
+// module is reached as core::net::http::status; uses binds
+// one declaration directly.
+// Run from the repository root:
+//   freya run examples/crate-modules/src/main.frey
+// Or build the declared graph from this directory's parent:
+//   freya build
+import core from core
+import core::net::http from core
+import core::net from core as net
+uses capitalize from std::strings
+
+private function main() -> void:
+	print(core::ANSWER + core::net::http::status())
+	print(net::net_status())
+	print(capitalize("freya"))
+end

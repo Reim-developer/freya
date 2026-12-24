@@ -28,8 +28,8 @@ void freya_declared_list_sort_unique(FreyaBuildStringList *list);
 FreyaDeclaredTarget *freya_declared_graph_add_target(
     FreyaDeclaredGraph *graph);
 void freya_declared_diag(FreyaArena *arena, FreyaDiagList *diags,
-                         const char *file, const char *format,
-                         ...);
+                         const char *file, FreyaDiagCode code,
+                         const char *format, ...);
 char *freya_declared_validate_path(FreyaArena *arena,
                                    FreyaDiagList *diags,
                                    const char *file,
@@ -40,6 +40,9 @@ int freya_declared_validate_target(
     FreyaArena *arena, FreyaDiagList *diags, const char *file,
     FreyaDeclaredTarget *target,
     FreyaBuildProfile graph_profile);
+int freya_declared_validate_modules(
+    FreyaArena *arena, FreyaDiagList *diags, const char *file,
+    const FreyaDeclaredGraph *graph);
 int freya_declared_check_cycles(FreyaArena *arena,
                                 FreyaDiagList *diags,
                                 const char *file,

@@ -19,11 +19,11 @@ static void expect_error(const char *source, const char *needle) {
 
 static void test_sized_literals_and_arithmetic(void) {
     expect_output(
-        "function main() -> void:\n"
-        "\tlet a: i32 = 40i32\n"
-        "\tlet b: u32 = 4294967295u32\n"
-        "\tlet c: u64 = 18446744073709551615u64\n"
-        "\tlet d: f32 = 1.5f32\n"
+        "private function main() -> void:\n"
+        "\tvar a: i32 = 40i32\n"
+        "\tvar b: u32 = 4294967295u32\n"
+        "\tvar c: u64 = 18446744073709551615u64\n"
+        "\tvar d: f32 = 1.5f32\n"
         "\tprint(a + 2i32)\n"
         "\tprint(b - 1u32)\n"
         "\tprint(c / 3u64)\n"
@@ -45,70 +45,70 @@ static void test_sized_literals_and_arithmetic(void) {
 }
 
 static void test_no_implicit_conversion(void) {
-    expect_error("function main() -> void:\n"
-                 "\tlet a: i32 = 1\nend\n",
+    expect_error("private function main() -> void:\n"
+                 "\tvar a: i32 = 1\nend\n",
                  "expected i32, found int");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tprint(1i32 + 1)\nend\n",
                  "same type");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tprint(1f32 + 1.0)\nend\n",
                  "same type");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tprint(-1u32)\nend\n",
                  "unsigned values have no negation");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tprint(1i64)\nend\n",
                  "invalid numeric literal suffix");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tprint(2147483648i32)\nend\n",
                  "integer literal is too large for its type");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tprint(18446744073709551616u64)\nend\n",
                  "integer literal is too large for its type");
 }
 
 static void test_checked_overflow_per_type(void) {
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tprint(2147483647i32 + 1i32)\nend\n",
                  "integer overflow");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tprint(4294967295u32 + 1u32)\nend\n",
                  "integer overflow");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tprint(18446744073709551615u64 + 1u64)\nend\n",
                  "integer overflow");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tprint(0u32 - 1u32)\nend\n",
                  "integer overflow");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tprint(65536u32 * 65536u32)\nend\n",
                  "integer overflow");
-    expect_error("function main() -> void:\n"
-                 "\tlet a: i32 = -2147483648i32\n"
+    expect_error("private function main() -> void:\n"
+                 "\tvar a: i32 = -2147483648i32\n"
                  "\tprint(a / -1i32)\nend\n",
                  "integer overflow");
-    expect_error("function main() -> void:\n"
-                 "\tlet a: i32 = -2147483648i32\n"
+    expect_error("private function main() -> void:\n"
+                 "\tvar a: i32 = -2147483648i32\n"
                  "\tprint(-a)\nend\n",
                  "integer overflow");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tprint(2i32 ** 31i32)\nend\n",
                  "integer overflow");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tprint(1i32 << 32)\nend\n",
                  "shift count out of range");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tprint(1u64 / 0u64)\nend\n",
                  "division by zero");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tprint(abs(-2147483648i32))\nend\n",
                  "integer overflow");
 }
 
 static void test_wrapping_and_conversions(void) {
     expect_output(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(2147483647i32.wrapping_add(1i32))\n"
         "\tprint(0u64.wrapping_sub(1u64))\n"
         "\tprint(65536u32.wrapping_mul(65536u32))\n"
@@ -122,23 +122,23 @@ static void test_wrapping_and_conversions(void) {
         "end\n",
         "-2147483648\n18446744073709551615\n0\n42\n42\n42\n0.5\n"
         "1.5\n-2\n0\n");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tprint(i32(3000000000))\nend\n",
                  "out of i32 range");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tprint(u32(-1))\nend\n",
                  "out of u32 range");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tprint(int(18446744073709551615u64))\nend\n",
                  "out of int range");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tprint(i32(1.0 / 0.0))\nend\n",
                  "division by zero");
 }
 
 static void test_parse_and_core(void) {
     expect_output(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(\"42\".parse_i32().unwrap_or(0i32))\n"
         "\tprint(\"-1\".parse_u32().is_err())\n"
         "\tprint(\"18446744073709551615\".parse_u64().unwrap_or(0u64))\n"
@@ -148,11 +148,11 @@ static void test_parse_and_core(void) {
         "\tprint(max(3u64, 2u64))\n"
         "\tprint(abs(-5i32))\n"
         "\tprint(sqrt(4f32))\n"
-        "\tvar values: u32[] = [3u32, 1u32, 2u32]\n"
+        "\tmutable var values: u32[] = [3u32, 1u32, 2u32]\n"
         "\tvalues.sort()\n"
         "\tprint(values[0])\n"
         "\tprint(values.sum())\n"
-        "\tlet empty: i32[] = []\n"
+        "\tvar empty: i32[] = []\n"
         "\tprint(empty.sum())\n"
         "end\n",
         "42\ntrue\n18446744073709551615\ntrue\n1.5\n2\n3\n5\n2\n1\n"
@@ -161,10 +161,10 @@ static void test_parse_and_core(void) {
 
 static void test_patterns_and_generics(void) {
     expect_output(
-        "function identity<T>(value: T) -> T:\n"
+        "private function identity<T>(value: T) -> T:\n"
         "\treturn value\n"
         "end\n"
-        "function classify(value: i32) -> string:\n"
+        "private function classify(value: i32) -> string:\n"
         "\tmatch value:\n"
         "\t\t0i32:\n"
         "\t\t\treturn \"zero\"\n"
@@ -177,12 +177,12 @@ static void test_patterns_and_generics(void) {
         "\t\tend\n"
         "\tend\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(identity<i32>(42i32))\n"
         "\tprint(identity<u64>(7u64))\n"
         "\tprint(classify(5i32))\n"
         "\tprint(classify(-3i32))\n"
-        "\tlet x: u64 = 9u64\n"
+        "\tvar x: u64 = 9u64\n"
         "\tmatch x:\n"
         "\t\t9u64:\n"
         "\t\t\tprint(\"nine\")\n"
@@ -197,8 +197,8 @@ static void test_patterns_and_generics(void) {
 
 static void test_interpolation_and_increment(void) {
     expect_output(
-        "function main() -> void:\n"
-        "\tvar n: u32 = 41u32\n"
+        "private function main() -> void:\n"
+        "\tmutable var n: u32 = 41u32\n"
         "\tn++\n"
         "\tprint(\"n={n} f={1.5f32} big={18446744073709551615u64}\")\n"
         "end\n",

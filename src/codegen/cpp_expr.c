@@ -35,7 +35,7 @@ char *cpp_gen_expr(Codegen *gen, FreyaIrExpr *expr) {
         if (constant != NULL) {
             return cpp_gen_expr(gen, constant->value);
         }
-        cpp_error(gen, expr->span,
+        cpp_error(gen, expr->span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                   "C++ code generation does not support the "
                   "unknown name '%s'",
                   expr->text);
@@ -63,7 +63,7 @@ char *cpp_gen_expr(Codegen *gen, FreyaIrExpr *expr) {
             return cpp_format(gen, "%s.index_or_fail(%s, %s)",
                               receiver, index, span);
         default:
-            cpp_error(gen, expr->span,
+            cpp_error(gen, expr->span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                       "C++ code generation does not support "
                       "indexing this value");
             return freya_arena_strdup(gen->arena, "0");
@@ -341,13 +341,13 @@ char *cpp_gen_expr(Codegen *gen, FreyaIrExpr *expr) {
         return temp;
     }
     case FREYA_EXPR_MACRO_CALL:
-        cpp_error(gen, expr->span,
+        cpp_error(gen, expr->span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                   "C++ code generation does not support the "
                   "unexpanded macro '%s'",
                   expr->text);
         return freya_arena_strdup(gen->arena, "0");
     default:
-        cpp_error(gen, expr->span,
+        cpp_error(gen, expr->span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                   "C++ code generation does not support this "
                   "expression");
         return freya_arena_strdup(gen->arena, "0");

@@ -1,0 +1,4 @@
+private function main() -> void:
+    let x: int = 1
+    print(x)
+end

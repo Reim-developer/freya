@@ -199,16 +199,39 @@ std::set<std::string> Index::reachablePaths(
     std::vector<std::string> frontier;
     auto addRoot = [&](const std::string &path) {
         std::string normalized = normalizePath(path);
-        if (reachable.insert(normalized).second) {
-            frontier.push_back(normalized);
+        std::vector<std::string> files = {normalized};
+        /* Every file of a multi-file module is part of the
+           tree when any one of them is: an import resolves
+           to the first file, and its sibling files are the
+           same module. */
+        std::string modulePath;
+        for (const auto &declared :
+             declaredModules(normalized)) {
+            if (declared.second == normalized) {
+                modulePath = declared.first;
+                break;
+            }
         }
-        /* A typed companion is part of its module. */
-        if (pathHasSuffix(normalized, ".frey") &&
-            !pathHasSuffix(normalized, ".typed.frey")) {
-            std::string companion =
-                normalized.substr(0, normalized.size() - 5) +
-                ".typed.frey";
-            reachable.insert(companion);
+        if (!modulePath.empty()) {
+            for (const auto &declared :
+                 declaredModules(normalized)) {
+                if (declared.first == modulePath) {
+                    files.push_back(declared.second);
+                }
+            }
+        }
+        for (const std::string &file : files) {
+            if (reachable.insert(file).second) {
+                frontier.push_back(file);
+            }
+            /* A typed companion is part of its module. */
+            if (pathHasSuffix(file, ".frey") &&
+                !pathHasSuffix(file, ".typed.frey")) {
+                std::string companion =
+                    file.substr(0, file.size() - 5) +
+                    ".typed.frey";
+                reachable.insert(companion);
+            }
         }
     };
     for (const std::string &root : roots) {
@@ -217,7 +240,18 @@ std::set<std::string> Index::reachablePaths(
     while (!frontier.empty()) {
         std::string current = frontier.back();
         frontier.pop_back();
-        auto snapshot = loadPath(current);
+        /* The database input is the latest text of an open
+           buffer; the dynamic snapshot lags it until the
+           edit that changed it finishes publishing, and
+           linkage must already see the new imports. */
+        std::shared_ptr<const ParsedAst> snapshot;
+        std::string uri = pathToUri(current);
+        if (database_.hasInput(uri)) {
+            snapshot = database_.syntax(uri);
+        }
+        if (snapshot == nullptr) {
+            snapshot = loadPath(current);
+        }
         if (snapshot == nullptr) {
             if (auto found = findByPath(current)) {
                 snapshot = found;
@@ -253,7 +287,7 @@ Linkage Index::linkage(const std::string &path) {
     if (baseName(normalized) == "build.frey" ||
         durabilityFor(normalized) == Durability::High) {
         /* The build file defines the tree; standard library
-           and vendor modules belong to theirs. */
+           and installed package modules belong to theirs. */
         return Linkage::Linked;
     }
     /* Without a declared project, a file declaring main is

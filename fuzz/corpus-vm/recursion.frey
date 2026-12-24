@@ -1,0 +1,6 @@
+private function f(n: int) -> int:
+	return f(n + 1)
+end
+private function main() -> void:
+	print(f(0))
+end

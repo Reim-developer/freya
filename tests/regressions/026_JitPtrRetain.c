@@ -8,9 +8,9 @@
    scalar copy in native code, exactly as on the VM. */
 void test_regression_026_jit_ptr_retain(void) {
     const char *source =
-        "import \"std/ffi\" as ffi\n"
-        "function main() -> void:\n"
-        "\tlet p: ptr = unsafe ffi::alloc(40)\n"
+        "import std::ffi from std as ffi\n"
+        "private function main() -> void:\n"
+        "\tvar p: ptr = unsafe ffi::alloc(40)\n"
         "\tfor i: int in 0..5:\n"
         "\t\tunsafe ffi::write_int("
         "unsafe ffi::ptr_add(p, i * 8), 100 + i)\n"

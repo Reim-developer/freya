@@ -8,8 +8,8 @@
    cancel must reach their own handlers. */
 void test_regression_024_core_method_routing(void) {
     RunResult result = run_source(
-        "function main() -> void:\n"
-        "\tlet ch: Channel<int> = channel<int>(0)\n"
+        "private function main() -> void:\n"
+        "\tvar ch: Channel<int> = Channel<int>::unbounded()\n"
         "\tprint(ch.send(7))\n"
         "\tmatch ch.recv():\n"
         "\t\tSome(v):\n"

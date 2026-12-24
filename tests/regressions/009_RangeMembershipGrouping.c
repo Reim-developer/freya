@@ -5,9 +5,9 @@
    3 in 1..4 grouped as (3 in 1)..4 and r == 2..5 as (r == 2)..5. */
 void test_regression_009_range_membership_grouping(void) {
     RunResult result = run_source(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(3 in 1..4)\n"
-        "\tlet r: range = 2..5\n"
+        "\tvar r: range = 2..5\n"
         "\tprint(r == 2..5)\n"
         "\tprint(2..5 == r)\n"
         "end\n");

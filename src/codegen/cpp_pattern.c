@@ -170,30 +170,40 @@ char *cpp_pattern_test(Codegen *gen, FreyaIrPattern *pattern,
     case FREYA_PATTERN_AT:
         return cpp_pattern_test(gen, pattern->sub, path, type);
     default:
-        cpp_error(gen, pattern->span,
+        cpp_error(gen, pattern->span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                   "C++ code generation does not support this "
                   "pattern");
         return freya_arena_strdup(gen->arena, "false");
     }
 }
 
+/* Declares one pattern binding. A void payload (the Ok of
+   JoinHandle<void>.join()) is stored as std::monostate in
+   the enum and has no value to bind: the binding holds
+   the unit value instead of declaring a void variable. */
+static void pattern_bind_decl(Codegen *gen, FreyaIrPattern *pattern,
+                              const char *path) {
+    char *cpp_name = cpp_declare_local(gen, pattern->name,
+                                       pattern->type, 0);
+    if (pattern->type != NULL &&
+        pattern->type->kind == FREYA_TYPE_VOID) {
+        cpp_decl(gen, "frt::Unit", cpp_name, "frt::Unit{}");
+    } else {
+        cpp_decl(gen, cpp_type(gen, pattern->type), cpp_name, path);
+    }
+    cpp_emit_frame_slot(gen, cpp_name, pattern->type);
+}
+
 void cpp_pattern_bind(Codegen *gen, FreyaIrPattern *pattern,
                       const char *path, FreyaIrType *type) {
     size_t i;
     switch (pattern->kind) {
-    case FREYA_PATTERN_BINDING: {
-        char *cpp_name = cpp_declare_local(gen, pattern->name,
-                                           pattern->type, 0);
-        cpp_decl(gen, cpp_type(gen, pattern->type), cpp_name, path);
-        cpp_emit_frame_slot(gen, cpp_name, pattern->type);
+    case FREYA_PATTERN_BINDING:
+        pattern_bind_decl(gen, pattern, path);
         break;
-    }
     case FREYA_PATTERN_NAME:
         if (pattern->qualifier == NULL) {
-            char *cpp_name = cpp_declare_local(gen, pattern->name,
-                                               pattern->type, 0);
-            cpp_decl(gen, cpp_type(gen, pattern->type), cpp_name, path);
-            cpp_emit_frame_slot(gen, cpp_name, pattern->type);
+            pattern_bind_decl(gen, pattern, path);
         }
         break;
     case FREYA_PATTERN_VARIANT:
@@ -253,14 +263,10 @@ void cpp_pattern_bind(Codegen *gen, FreyaIrPattern *pattern,
                 elem_type);
         }
         break;
-    case FREYA_PATTERN_AT: {
-        char *cpp_name = cpp_declare_local(gen, pattern->name,
-                                           pattern->type, 0);
-        cpp_decl(gen, cpp_type(gen, pattern->type), cpp_name, path);
-        cpp_emit_frame_slot(gen, cpp_name, pattern->type);
+    case FREYA_PATTERN_AT:
+        pattern_bind_decl(gen, pattern, path);
         cpp_pattern_bind(gen, pattern->sub, path, type);
         break;
-    }
     default:
         break;
     }

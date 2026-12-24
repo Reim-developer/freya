@@ -244,7 +244,7 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                 break;
             }
             case FREYA_OPCODE_CALL_DYN:
-                fprintf(out, " slot=%u argc=%u var_self=%u",
+                fprintf(out, " slot=%u argc=%u mutable_self=%u",
                         peek_u16(chunk, offset),
                         peek_u16(chunk, offset + 2),
                         chunk->code[offset + 4]);

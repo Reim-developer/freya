@@ -4,38 +4,38 @@
 // vtable at runtime.
 // Run with: freya run examples/traits.frey
 
-trait Show:
-	function show(self: Self) -> string
-	function label(self: Self) -> string:
+private trait Show:
+	public function show(self: Self) -> string
+	public function label(self: Self) -> string:
 		return "[" + self.show() + "]"
 	end
 end
 
-struct Vec:
-	x: int
-	y: int
+private struct Vec:
+	public x: int
+	public y: int
 end
 
 impl Show for Vec:
-	function show(self: Vec) -> string:
+	public function show(self: Vec) -> string:
 		return "vec"
 	end
 end
 
 impl Add for Vec:
-	function add(self: Vec, other: Vec) -> Vec:
+	public function add(self: Vec, other: Vec) -> Vec:
 		return Vec { x: self.x + other.x, y: self.y + other.y }
 	end
 end
 
 impl Eq for Vec:
-	function eq(self: Vec, other: Vec) -> bool:
+	public function eq(self: Vec, other: Vec) -> bool:
 		return self.x == other.x and self.y == other.y
 	end
 end
 
 impl Ord for Vec:
-	function cmp(self: Vec, other: Vec) -> int:
+	public function cmp(self: Vec, other: Vec) -> int:
 		if self.x != other.x:
 			return self.x < other.x ? -1 : 1
 		end
@@ -43,50 +43,50 @@ impl Ord for Vec:
 	end
 end
 
-struct Countdown:
-	current: int
+private struct Countdown:
+	public current: int
 end
 
 impl Iterator<int> for Countdown:
-	function next(var self: Countdown) -> Option<int>:
+	public function next(mutable var self: Countdown) -> Option<int>:
 		if self.current <= 0:
 			return None
 		end
-		let value: int = self.current
+		var value: int = self.current
 		self.current -= 1
 		return Some(value)
 	end
 end
 
-function describe<T: Show>(value: T) -> string:
+private function describe<T: Show>(value: T) -> string:
 	return value.label()
 end
 
-function total<T: Add>(a: T, b: T) -> T:
+private function total<T: Add>(a: T, b: T) -> T:
 	return a + b
 end
 
-trait Named: Show:
-	function name(self: Self) -> string
+private trait Named: Show:
+	public function name(self: Self) -> string
 end
 
 impl Named for Vec:
-	function name(self: Vec) -> string:
+	public function name(self: Vec) -> string:
 		return "vec"
 	end
 end
 
-function drain<I: Iterator<int>>(var it: I) -> int:
-	var sum: int = 0
+private function drain<I: Iterator<int>>(mutable var it: I) -> int:
+	mutable var sum: int = 0
 	for n: int in it:
 		sum += n
 	end
 	return sum
 end
 
-function main() -> void:
-	var a: Vec = Vec { x: 1, y: 2 }
-	let b: Vec = Vec { x: 3, y: 4 }
+private function main() -> void:
+	mutable var a: Vec = Vec { x: 1, y: 2 }
+	var b: Vec = Vec { x: 3, y: 4 }
 	print(describe<Vec>(a))
 	print(total<Vec>(a, b).x)
 	print(total<int>(2, 3))
@@ -94,14 +94,14 @@ function main() -> void:
 	print(a < b)
 	a += b
 	print(a.x)
-	var countdown: Countdown = Countdown { current: 3 }
+	mutable var countdown: Countdown = Countdown { current: 3 }
 	print(drain<Countdown>(countdown))
-	let shapes: dyn Show[] = [Vec { x: 0, y: 0 }]
+	var shapes: dyn Show[] = [Vec { x: 0, y: 0 }]
 	print(shapes[0].label())
-	let named: dyn Named = Vec { x: 1, y: 1 }
+	var named: dyn Named = Vec { x: 1, y: 1 }
 	print(named.name())
-	let shown: dyn Show = named
+	var shown: dyn Show = named
 	print(shown.show())
-	var dyn_it: dyn Iterator<int> = Countdown { current: 2 }
+	mutable var dyn_it: dyn Iterator<int> = Countdown { current: 2 }
 	print(drain<dyn Iterator<int>>(dyn_it))
 end

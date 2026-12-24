@@ -19,6 +19,18 @@
 
 #pragma once
 
+// @inline / @noinline hints from Freya source. @inline is
+// the portable inline specifier (a hint every C++ compiler
+// understands, with no always_inline recursion trap);
+// @noinline is the platform attribute that forbids inlining.
+#if defined(_MSC_VER)
+#define FRT_NOINLINE __declspec(noinline)
+#elif defined(__GNUC__) || defined(__clang__)
+#define FRT_NOINLINE __attribute__((noinline))
+#else
+#define FRT_NOINLINE
+#endif
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -83,19 +95,88 @@ struct Span {
     const char* file = "";
     int line = 0;
     int column = 0;
+    int length = 0;
 };
 
-// A Freya runtime error. Carries the source span of the failing
-// operation; the generated main wrapper prints it and exits 1.
+// A Freya runtime error. Carries the structured diagnostic
+// code chosen at the failing call site, its caret label and
+// help line, and the source span of the failing operation;
+// the generated main wrapper prints it and exits 1. Codes
+// match the VM diagnostic table in docs/reference/errors.md.
 struct Error : std::exception {
     std::string message;
+    const char* code = "E1007";
+    const char* label = "runtime error";
+    const char* help =
+        "the operation could not be completed at runtime";
     Span span;
     bool has_span = false;
-    Error(std::string text, Span at)
-        : message(std::move(text)), span(at), has_span(true) {}
-    explicit Error(std::string text) : message(std::move(text)) {}
+    Error(const char* diag_code, std::string text, Span at)
+        : message(std::move(text)), code(diag_code), span(at),
+          has_span(true) {
+        label = diag_label_for_code(code);
+        help = diag_help_for_code(code);
+    }
+    Error(const char* diag_code, std::string text)
+        : message(std::move(text)), code(diag_code) {
+        label = diag_label_for_code(code);
+        help = diag_help_for_code(code);
+    }
     const char* what() const noexcept override {
         return message.c_str();
+    }
+
+  private:
+    static const char* diag_label_for_code(const char* code) {
+        std::string name(code);
+        if (name == "E1001") return "arithmetic error";
+        if (name == "E1002") return "out of bounds";
+        if (name == "E1003") return "assertion failed";
+        if (name == "E1004") return "recursion limit exceeded";
+        if (name == "E1005") return "conversion out of range";
+        if (name == "E1006") return "host or FFI failure";
+        if (name == "E1008") return "resource limit exceeded";
+        if (name == "E1009") return "concurrency error";
+        if (name == "E1010") return "invalid runtime state";
+        if (name == "E1103") return "not permitted here";
+        if (name == "E1601")
+            return "cannot cross a thread boundary";
+        return "runtime error";
+    }
+    static const char* diag_help_for_code(const char* code) {
+        std::string name(code);
+        if (name == "E1001")
+            return "check the operands before the operation, "
+                   "or use a wrapping or checked operation";
+        if (name == "E1002")
+            return "check the index against the length before "
+                   "accessing";
+        if (name == "E1003")
+            return "the asserted condition was false at this "
+                   "point";
+        if (name == "E1004")
+            return "reduce the recursion depth or rewrite the "
+                   "recursion as a loop";
+        if (name == "E1005")
+            return "check the value against the target type's "
+                   "range before converting";
+        if (name == "E1006")
+            return "check the value against the foreign or "
+                   "host function signature";
+        if (name == "E1008")
+            return "reduce the input size or raise the "
+                   "configured limit";
+        if (name == "E1009")
+            return "check the channel, task, or thread state "
+                   "before the operation";
+        if (name == "E1103")
+            return "grant the capability in build.frey or "
+                   "remove the restricted operation";
+        if (name == "E1601")
+            return "send data, strings, closures, channels, "
+                   "or join handles instead";
+        return "the operation could not be completed at "
+               "runtime";
     }
 };
 
@@ -104,12 +185,14 @@ struct Exit {
     int code;
 };
 
-[[noreturn]] inline void fail(Span span, const std::string& message) {
-    throw Error(message, span);
+[[noreturn]] inline void fail(Span span, const char* code,
+                              const std::string& message) {
+    throw Error(code, message, span);
 }
 
-[[noreturn]] inline void fail(Span span, const char* message) {
-    throw Error(std::string(message), span);
+[[noreturn]] inline void fail(Span span, const char* code,
+                              const char* message) {
+    throw Error(code, std::string(message), span);
 }
 
 // The VM bounds nested calls at 256; generated functions carry the
@@ -125,7 +208,7 @@ struct Array;
 
 inline void check_call_depth(Span span) {
     if (call_depth() >= 256) {
-        fail(span, "recursion limit exceeded (256 nested calls)");
+        fail(span, "E1004", "recursion limit exceeded (256 nested calls)");
     }
 }
 
@@ -141,7 +224,7 @@ struct DepthGuard {
         cycle_safepoint();
         if (++call_depth() > 256) {
             --call_depth();
-            fail(span, "recursion limit exceeded (256 nested calls)");
+            fail(span, "E1004", "recursion limit exceeded (256 nested calls)");
         }
     }
     ~DepthGuard() noexcept(false) {
@@ -404,7 +487,7 @@ inline char32_t string_index(const std::string& text, int64_t index,
                              Span span) {
     int64_t length = string_len(text);
     if (index < 0 || index >= length) {
-        fail(span, "string index " + std::to_string(index) +
+        fail(span, "E1002", "string index " + std::to_string(index) +
                        " is out of bounds for length " +
                        std::to_string(length));
     }
@@ -417,7 +500,7 @@ inline std::string string_slice(const std::string& text, int64_t lo,
                                 int64_t hi, Span span) {
     int64_t length = string_len(text);
     if (lo < 0 || hi < lo || hi > length) {
-        fail(span, "slice bounds " + std::to_string(lo) + ".." +
+        fail(span, "E1002", "slice bounds " + std::to_string(lo) + ".." +
                        std::to_string(hi) +
                        " are out of range for length " +
                        std::to_string(length));
@@ -425,6 +508,22 @@ inline std::string string_slice(const std::string& text, int64_t lo,
     size_t begin = string_offset(text, lo);
     size_t end = string_offset(text, hi);
     return text.substr(begin, end - begin);
+}
+
+// Byte-wise prefix and suffix tests, matching the VM:
+// a multi-byte codepoint is never split by a well-formed
+// needle, and an ill-formed one simply does not match.
+inline bool string_starts_with(const std::string& text,
+                               const std::string& prefix) {
+    return prefix.size() <= text.size() &&
+           text.compare(0, prefix.size(), prefix) == 0;
+}
+
+inline bool string_ends_with(const std::string& text,
+                             const std::string& suffix) {
+    return suffix.size() <= text.size() &&
+           text.compare(text.size() - suffix.size(),
+                        suffix.size(), suffix) == 0;
 }
 
 inline bool is_space(char32_t cp) {
@@ -605,11 +704,11 @@ inline int64_t string_count(const std::string& text,
 
 inline std::string string_repeat(const std::string& text,
                                  int64_t count, Span span) {
-    if (count < 0) fail(span, "string repeat count is negative");
+    if (count < 0) fail(span, "E1001", "string repeat count is negative");
     if (!text.empty() &&
         static_cast<uint64_t>(count) >
             (64ull * 1024 * 1024) / text.size()) {
-        fail(span, "string repeat result is too large");
+        fail(span, "E1008", "string repeat result is too large");
     }
     std::string out;
     out.reserve(text.size() * static_cast<size_t>(count));
@@ -753,10 +852,10 @@ T checked_add(T a, T b, Span span) {
     constexpr T min = std::numeric_limits<T>::min();
     if constexpr (std::is_signed_v<T>) {
         if ((b > 0 && a > max - b) || (b < 0 && a < min - b)) {
-            fail(span, "integer overflow");
+            fail(span, "E1001", "integer overflow");
         }
     } else {
-        if (a > max - b) fail(span, "integer overflow");
+        if (a > max - b) fail(span, "E1001", "integer overflow");
     }
     return static_cast<T>(a + b);
 }
@@ -766,10 +865,10 @@ T checked_sub(T a, T b, Span span) {
     constexpr T min = std::numeric_limits<T>::min();
     if constexpr (std::is_signed_v<T>) {
         if ((b < 0 && a > max + b) || (b > 0 && a < min + b)) {
-            fail(span, "integer overflow");
+            fail(span, "E1001", "integer overflow");
         }
     } else {
-        if (a < b) fail(span, "integer overflow");
+        if (a < b) fail(span, "E1001", "integer overflow");
     }
     return static_cast<T>(a - b);
 }
@@ -783,7 +882,7 @@ T checked_mul(T a, T b, Span span) {
                        std::numeric_limits<T>::min()) ||
             wide > static_cast<int64_t>(
                        std::numeric_limits<T>::max())) {
-            fail(span, "integer overflow");
+            fail(span, "E1001", "integer overflow");
         }
         return static_cast<T>(wide);
     } else if constexpr (std::is_signed_v<T>) {
@@ -795,11 +894,11 @@ T checked_mul(T a, T b, Span span) {
         } else {
             overflow = b > 0 ? a < min / b : a != 0 && b < max / a;
         }
-        if (overflow) fail(span, "integer overflow");
+        if (overflow) fail(span, "E1001", "integer overflow");
         return static_cast<T>(a * b);
     } else {
         if (a > std::numeric_limits<T>::max() / b) {
-            fail(span, "integer overflow");
+            fail(span, "E1001", "integer overflow");
         }
         return static_cast<T>(a * b);
     }
@@ -807,10 +906,10 @@ T checked_mul(T a, T b, Span span) {
 
 template <typename T>
 T checked_div(T a, T b, Span span) {
-    if (b == 0) fail(span, "division by zero");
+    if (b == 0) fail(span, "E1001", "division by zero");
     if constexpr (std::is_signed_v<T>) {
         if (a == std::numeric_limits<T>::min() && b == T(-1)) {
-            fail(span, "integer overflow");
+            fail(span, "E1001", "integer overflow");
         }
     }
     return static_cast<T>(a / b);
@@ -818,7 +917,7 @@ T checked_div(T a, T b, Span span) {
 
 template <typename T>
 T checked_mod(T a, T b, Span span) {
-    if (b == 0) fail(span, "modulo by zero");
+    if (b == 0) fail(span, "E1001", "modulo by zero");
     if constexpr (std::is_signed_v<T>) {
         if (a == std::numeric_limits<T>::min() && b == T(-1)) {
             return T(0);
@@ -844,7 +943,7 @@ T checked_pow(T base, T exponent, Span span) {
     if constexpr (std::is_signed_v<T>) {
         if (exponent < 0) {
             fail(span,
-                 "negative exponent for integer power; use float "
+                 "E1001", "negative exponent for integer power; use float "
                  "power for fractional results");
         }
     }
@@ -863,7 +962,7 @@ template <typename T>
 T checked_neg(T value, Span span) {
     if constexpr (std::is_signed_v<T>) {
         if (value == std::numeric_limits<T>::min()) {
-            fail(span, "integer overflow");
+            fail(span, "E1001", "integer overflow");
         }
     }
     return static_cast<T>(-value);
@@ -873,7 +972,7 @@ template <typename T>
 T checked_shift_left(T value, T count, Span span) {
     constexpr int width = static_cast<int>(sizeof(T) * 8);
     if (count < 0 || count >= width) {
-        fail(span, "shift count out of range");
+        fail(span, "E1001", "shift count out of range");
     }
     using Unsigned = std::make_unsigned_t<T>;
     Unsigned bits = static_cast<Unsigned>(
@@ -885,7 +984,7 @@ template <typename T>
 T checked_shift_right(T value, T count, Span span) {
     constexpr int width = static_cast<int>(sizeof(T) * 8);
     if (count < 0 || count >= width) {
-        fail(span, "shift count out of range");
+        fail(span, "E1001", "shift count out of range");
     }
     if constexpr (std::is_signed_v<T>) {
         return static_cast<T>(value >> count);
@@ -895,11 +994,11 @@ T checked_shift_right(T value, T count, Span span) {
 }
 
 inline double checked_float_div(double a, double b, Span span) {
-    if (b == 0.0) fail(span, "division by zero");
+    if (b == 0.0) fail(span, "E1001", "division by zero");
     return a / b;
 }
 inline float checked_float_div(float a, float b, Span span) {
-    if (b == 0.0f) fail(span, "division by zero");
+    if (b == 0.0f) fail(span, "E1001", "division by zero");
     return a / b;
 }
 inline double checked_float_floor_div(double a, double b, Span span) {
@@ -915,7 +1014,7 @@ Target convert_number(Source value, Span span) {
     if constexpr (std::is_same_v<Target, char32_t>) {
         int64_t cp = static_cast<int64_t>(value);
         if (cp < 0 || !is_scalar(static_cast<char32_t>(cp))) {
-            fail(span, "char codepoint must be a Unicode scalar value");
+            fail(span, "E1005", "char codepoint must be a Unicode scalar value");
         }
         return static_cast<char32_t>(cp);
     } else if constexpr (std::is_same_v<Source, char32_t>) {
@@ -943,7 +1042,7 @@ Target convert_number(Source value, Span span) {
                 number < 0.0) {
                 return Target(0);
             }
-            fail(span, std::string("value is out of ") +
+            fail(span, "E1005", std::string("value is out of ") +
                            (std::is_same_v<Target, int64_t>  ? "int"
                             : std::is_same_v<Target, int32_t> ? "i32"
                             : std::is_same_v<Target, uint32_t>
@@ -977,7 +1076,7 @@ Target convert_number(Source value, Span span) {
             out_of_range = false;
         }
         if (out_of_range) {
-            fail(span, std::string("value is out of ") +
+            fail(span, "E1005", std::string("value is out of ") +
                            (std::is_same_v<Target, int64_t>  ? "int"
                             : std::is_same_v<Target, int32_t> ? "i32"
                             : std::is_same_v<Target, uint32_t>
@@ -995,7 +1094,7 @@ T builtin_abs(T value, Span span) {
         return std::fabs(value);
     } else if constexpr (std::is_signed_v<T>) {
         if (value == std::numeric_limits<T>::min()) {
-            fail(span, "integer overflow");
+            fail(span, "E1001", "integer overflow");
         }
         return value < 0 ? static_cast<T>(-value) : value;
     } else {
@@ -1013,11 +1112,11 @@ T builtin_max(T a, T b) {
 }
 
 inline double builtin_sqrt(double value, Span span) {
-    if (value < 0.0) fail(span, "sqrt of a negative float");
+    if (value < 0.0) fail(span, "E1001", "sqrt of a negative float");
     return std::sqrt(value);
 }
 inline float builtin_sqrt(float value, Span span) {
-    if (value < 0.0f) fail(span, "sqrt of a negative float");
+    if (value < 0.0f) fail(span, "E1001", "sqrt of a negative float");
     return std::sqrt(value);
 }
 

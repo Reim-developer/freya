@@ -33,40 +33,47 @@ def write_project(root: Path) -> None:
     (root / "src").mkdir(parents=True)
     (root / "lib").mkdir()
     (root / "lib" / "core.frey").write_text(
-        "pub function base() -> int:\n\treturn 1\nend\n",
+        "public function base() -> int:\n\treturn 1\nend\n",
         encoding="utf-8")
     for index in range(4):
         previous = "core::base()" if index == 0 else \
             f"m{index - 1}::value()"
-        import_line = 'import "../lib/core" as core\n' \
-            if index == 0 else f'import "m{index - 1}" as m{index - 1}\n'
+        import_line = 'import core from core\n' \
+            if index == 0 else f'import m{index - 1} from m{index - 1}\n'
         (root / "src" / f"m{index}.frey").write_text(
             import_line
-            + "pub function value() -> int:\n"
+            + "public function value() -> int:\n"
             + f"\treturn {previous} + {index + 1}\nend\n",
             encoding="utf-8")
     (root / "src" / "main.frey").write_text(
-        'import "m3" as m3\n'
-        "function main() -> void:\n"
+        'import m3 from m3\n'
+        "private function main() -> void:\n"
         "\tprint(m3::value())\nend\n",
         encoding="utf-8")
     (root / "build.frey").write_text(
-        'import "std/build" as build\n'
-        "pub function targets(b: build::Builder) -> "
+        'import std::build from std as build\n'
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::Native)\n"
-        '\tlet core: build::Target = b.freya_library("core", '
+        '\tb.crate("core", root: "lib/core.frey")\n'
+        '\tb.crate("m0", root: "src/m0.frey")\n'
+        '\tb.crate("m1", root: "src/m1.frey")\n'
+        '\tb.crate("m2", root: "src/m2.frey")\n'
+        '\tb.crate("m3", root: "src/m3.frey")\n'
+        '\tvar core: build::Target = b.freya_library("core", '
         'entry: "lib/core.frey")\n'
-        '\tlet app: build::Target = b.freya_binary("app", '
-        'entry: "src/main.frey", deps: [":core"])\n'
+        '\tvar app: build::Target = b.freya_binary("app", '
+        'entry: "src/main.frey", deps: [":core"], '
+        'srcs: ["src/m0.frey", "src/m1.frey", "src/m2.frey", '
+        '"src/m3.frey"])\n'
         "\treturn b.graph([core, app])\nend\n",
         encoding="utf-8")
 
 
 def edit_module(root: Path, value: int) -> None:
     (root / "src" / "m1.frey").write_text(
-        'import "m0" as m0\n'
-        "pub function value() -> int:\n"
+        'import m0 from m0\n'
+        "public function value() -> int:\n"
         f"\treturn m0::value() + {value}\nend\n",
         encoding="utf-8")
 

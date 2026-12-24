@@ -10,11 +10,11 @@
    variants (found by libFuzzer as an out-of-memory). Member
    recovery must always make progress. */
 void test_regression_046_parser_member_recovery_progress(void) {
-    RunResult result = run_source("enum Shape:else\n");
+    RunResult result = run_source("private enum Shape:else\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "expected a variant name"));
-    result = run_source("struct Box:elif\n");
+    result = run_source("private struct Box:elif\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "expected a field name"));

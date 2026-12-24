@@ -5,7 +5,7 @@ The seeded generator in [std/random](random.md) is not
 cryptographic and never substitutes for `random_bytes` here.
 
 ```text
-import "std/crypto" as crypto
+import std::crypto from std as crypto
 ```
 
 | Function | Type | Semantics |
@@ -15,9 +15,9 @@ import "std/crypto" as crypto
 | `random_bytes(count)` | `string` | Cryptographic random bytes as lowercase hex, from the mbedTLS entropy source. Failure is a runtime error, never a seeded-generator fallback. |
 
 ```freya run
-import "std/crypto" as crypto
+import std::crypto from std as crypto
 
-function main() -> void:
+private function main() -> void:
     print(len(crypto::sha256("freya")))
     print(len(crypto::hmac_sha256("key", "freya")))
     print(len(crypto::random_bytes(16)))

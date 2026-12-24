@@ -1,0 +1,4 @@
+import nosuchmodule from nosuchmodule as nope
+private function main() -> void:
+    print(1)
+end

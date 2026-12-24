@@ -34,6 +34,17 @@ static const Module *find_import(Rewrite *rewrite,
                                        rewrite->module, alias);
 }
 
+/* "left::right" in the arena: the import binding key a
+   qualified chain prefixes. */
+static const char *join_qualified(Rewrite *rewrite, const char *left,
+                                  const char *right) {
+    const char *tail = freya_loader_arena_join(
+        rewrite->loader, "::", 2, '\0', right, strlen(right));
+    return freya_loader_arena_join(rewrite->loader, left,
+                                   strlen(left), '\0', tail,
+                                   strlen(tail));
+}
+
 /* Own-declaration lookup by kind. Every declaration struct
    starts with its name; structs, enums, and traits also
    carry is_builtin, and synthetic builtins never resolve as
@@ -65,6 +76,8 @@ static const OwnDeclTable *own_decl_table(DeclKind kind) {
          offsetof(FreyaTraitDecl, is_pub)},
         {offsetof(FreyaProgram, macros), -1,
          offsetof(FreyaMacroDecl, is_pub)},
+        {offsetof(FreyaProgram, annotation_decls), -1,
+         offsetof(FreyaAnnotationDecl, is_pub)},
     };
     _Static_assert(offsetof(FreyaFunction, name) == 0, "name first");
     _Static_assert(offsetof(FreyaStructDecl, name) == 0,
@@ -167,10 +180,10 @@ const Module *freya_loader_find_import_in(Loader *loader, const Module *module,
     return NULL;
 }
 
-/* Declaration resolution through use/pub use chains. Internal
+/* Declaration resolution through use/public use chains. Internal
    resolution (external = 0) sees the module's own declarations and
-   every use binding. External resolution sees own pub declarations
-   and pub use re-exports only. The result names the defining
+   every use binding. External resolution sees own public declarations
+   and public use re-exports only. The result names the defining
    module and the declaration's name there; is_pub is 0 when the
    declaration exists but is not visible externally. Import cycles
    are rejected during loading, so chains terminate; the depth
@@ -189,7 +202,7 @@ ResolvedDecl freya_loader_resolve_decl(Loader *loader, const Module *module,
     }
     {
         DeclKind kind;
-        for (kind = DECL_FUNCTION; kind <= DECL_MACRO;
+        for (kind = DECL_FUNCTION; kind <= DECL_ANNOTATION;
              kind = (DeclKind)(kind + 1)) {
             const void *decl = find_own_decl(module, kind, name);
             if (decl != NULL) {
@@ -226,6 +239,136 @@ ResolvedDecl freya_loader_resolve_decl(Loader *loader, const Module *module,
         return freya_loader_resolve_decl(loader, target, use->name, 1, depth + 1);
     }
     return result;
+}
+
+/* Spread import expansion: use alias::* (and public use
+   alias::*) becomes one ordinary use binding per public
+   declaration of the target module, including names the
+   target re-exports with public use, so every later rule -
+   collisions, privacy, re-export chains, rewriting - is
+   the existing single-name machinery with no second
+   resolution path. Private declarations are not bound.
+   Expansion runs after every module is loaded and before
+   use validation; a target's own spread imports expand
+   first, so its re-exported names are already single
+   bindings when they are enumerated here. Import cycles
+   are rejected during loading, so the recursion
+   terminates; the depth guard is defensive. */
+
+static int glob_name_pushed(const FreyaVec *uses, size_t from,
+                            const char *name) {
+    size_t i;
+    for (i = from; i < uses->count; i++) {
+        const FreyaUse *use =
+            (const FreyaUse *)freya_vec_get(uses, i);
+        if (strcmp(use->as_name, name) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void expand_module_glob_uses(Loader *loader, Module *module,
+                                    int depth);
+
+static void push_glob_binding(Loader *loader, FreyaVec *uses,
+                              const FreyaUse *glob, size_t from,
+                              const char *name) {
+    FreyaUse binding;
+    if (name == NULL || name[0] == '\0' || name[0] == '$' ||
+        glob_name_pushed(uses, from, name)) {
+        return;
+    }
+    memset(&binding, 0, sizeof binding);
+    binding.module_alias = glob->module_alias;
+    binding.name = name;
+    binding.as_name = name;
+    binding.span = glob->span;
+    binding.is_pub = glob->is_pub;
+    FREYA_VEC_PUSH(loader->arena, uses, FreyaUse, binding);
+}
+
+static void expand_module_glob_uses(Loader *loader, Module *module,
+                                    int depth) {
+    FreyaVec expanded;
+    size_t i;
+    int has_glob = 0;
+    for (i = 0; i < module->program.uses.count; i++) {
+        const FreyaUse *use =
+            (const FreyaUse *)freya_vec_get(&module->program.uses, i);
+        if (use->is_glob) {
+            has_glob = 1;
+            break;
+        }
+    }
+    if (!has_glob || depth > 64) {
+        return;
+    }
+    freya_vec_init(&expanded, sizeof(FreyaUse));
+    for (i = 0; i < module->program.uses.count; i++) {
+        const FreyaUse *use =
+            (const FreyaUse *)freya_vec_get(&module->program.uses, i);
+        const Module *target;
+        size_t from;
+        DeclKind kind;
+        size_t j;
+        if (!use->is_glob) {
+            FREYA_VEC_PUSH(loader->arena, &expanded, FreyaUse, *use);
+            continue;
+        }
+        target = freya_loader_find_import_in(loader, module,
+                                             use->module_alias);
+        if (target == NULL) {
+            loader->diags->current_file = module->path;
+            freya_diag_add(loader->arena, loader->diags, use->span,
+                           FREYA_DIAG_MODULE_NOT_FOUND,
+                           "use refers to unknown module alias '%s'",
+                           use->module_alias);
+            loader->diags->current_file = NULL;
+            loader->failed = 1;
+            continue;
+        }
+        expand_module_glob_uses(
+            loader, (Module *)target, depth + 1);
+        from = expanded.count;
+        for (kind = DECL_FUNCTION; kind <= DECL_ANNOTATION;
+             kind = (DeclKind)(kind + 1)) {
+            const OwnDeclTable *table = own_decl_table(kind);
+            const FreyaVec *vec = (const FreyaVec *)(
+                (const char *)&target->program + table->vec_offset);
+            for (j = 0; j < vec->count; j++) {
+                const void *decl = freya_vec_get(vec, j);
+                if (table->builtin_offset >= 0 &&
+                    *(const int *)((const char *)decl +
+                                   table->builtin_offset)) {
+                    continue;
+                }
+                if (!*(const int *)((const char *)decl +
+                                    table->is_pub_offset)) {
+                    continue;
+                }
+                push_glob_binding(loader, &expanded, use, from,
+                                  *(const char *const *)decl);
+            }
+        }
+        for (j = 0; j < target->program.uses.count; j++) {
+            const FreyaUse *reexport = (const FreyaUse *)freya_vec_get(
+                &target->program.uses, j);
+            if (reexport->is_pub) {
+                push_glob_binding(loader, &expanded, use, from,
+                                  reexport->as_name);
+            }
+        }
+    }
+    module->program.uses = expanded;
+}
+
+void freya_loader_expand_glob_uses(Loader *loader) {
+    size_t i;
+    for (i = 0; i < loader->modules.count; i++) {
+        expand_module_glob_uses(
+            loader, (Module *)freya_vec_get(&loader->modules, i), 0);
+    }
 }
 
 static int is_param_name_in(const FreyaVec *params, const char *name) {
@@ -284,6 +427,7 @@ void freya_loader_rewrite_type(Rewrite *rewrite, FreyaType *type) {
         ResolvedDecl resolved = { DECL_NONE, NULL, NULL, 0 };
         if (target == NULL) {
             freya_loader_diag(rewrite->loader, rewrite->module->path, type->span,
+                FREYA_DIAG_MODULE_NOT_FOUND,
                         "unknown module");
             return;
         }
@@ -293,7 +437,9 @@ void freya_loader_rewrite_type(Rewrite *rewrite, FreyaType *type) {
             resolved.kind != DECL_ENUM && resolved.kind != DECL_ALIAS) {
             rewrite->loader->diags->current_file = rewrite->module->path;
             freya_diag_add(rewrite->loader->arena, rewrite->loader->diags,
-                           type->span, "module '%s' has no type '%s'",
+                           type->span,
+                               FREYA_DIAG_MODULE_NO_EXPORT,
+                               "module '%s' has no type '%s'",
                            type->module_alias, type->struct_name);
             rewrite->loader->diags->current_file = NULL;
             rewrite->loader->failed = 1;
@@ -302,7 +448,7 @@ void freya_loader_rewrite_type(Rewrite *rewrite, FreyaType *type) {
         if (!resolved.is_pub) {
             rewrite->loader->diags->current_file = rewrite->module->path;
             freya_diag_add(rewrite->loader->arena, rewrite->loader->diags,
-                           type->span,
+                           type->span, FREYA_DIAG_PRIVACY_PRIVATE,
                            "type '%s' is private in module '%s'",
                            type->struct_name, type->module_alias);
             rewrite->loader->diags->current_file = NULL;
@@ -485,7 +631,6 @@ static void rewrite_push_pattern_bindings(Rewrite *rewrite,
 }
 
 static void rewrite_stmt(Rewrite *rewrite, FreyaStmt *stmt);
-void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr);
 static void rewrite_block(Rewrite *rewrite, FreyaVec *body) {
     size_t mark = rewrite->locals.count;
     size_t i;
@@ -506,6 +651,73 @@ void freya_loader_rewrite_function_body(Rewrite *rewrite, FreyaFunction *functio
     }
     rewrite_block(rewrite, &function->body);
     rewrite->locals.count = mark;
+}
+
+/* alias::member and std::build::member: a module function
+   call, a bare function reference, or a constant. The parser
+   could not tell these from Enum::Variant; the target module
+   is the longest import binding the written qualifier
+   prefixes. */
+static void rewrite_module_member(Rewrite *rewrite, FreyaExpr *expr,
+                                  const Module *target) {
+    ResolvedDecl resolved = freya_loader_resolve_decl(
+        rewrite->loader, target, expr->text, 1, 0);
+    if (resolved.kind == DECL_FUNCTION && resolved.is_pub &&
+        (expr->qualified_call || expr->concise_application)) {
+        FreyaExpr *name_expr = (FreyaExpr *)freya_arena_alloc(
+            rewrite->loader->arena, sizeof *name_expr);
+        memset(name_expr, 0, sizeof *name_expr);
+        name_expr->kind = FREYA_EXPR_NAME;
+        name_expr->span = expr->span;
+        name_expr->text = freya_loader_qualified_name(
+            rewrite->loader, resolved.module, resolved.name);
+        freya_vec_init(&name_expr->args, sizeof(FreyaExpr *));
+        freya_vec_init(&name_expr->fields,
+                       sizeof(FreyaFieldInit));
+        freya_vec_init(&name_expr->type_args,
+                       sizeof(FreyaType *));
+        freya_vec_init(&name_expr->arms,
+                       sizeof(FreyaMatchArm));
+        freya_vec_init(&name_expr->captures,
+                       sizeof(FreyaCapture));
+        freya_vec_init(&name_expr->arg_names,
+                       sizeof(const char *));
+        freya_vec_init(&name_expr->interp_parts,
+                       sizeof(FreyaInterpPart));
+        freya_vec_init(&name_expr->dyn_vtable,
+                       sizeof(FreyaDynVtableEntry));
+        name_expr->core_method = -1;
+        name_expr->variant_index = (size_t)-1;
+        expr->kind = FREYA_EXPR_CALL;
+        expr->left = name_expr;
+        expr->module_alias = NULL;
+        expr->resolved_name = NULL;
+    } else if (resolved.kind == DECL_FUNCTION &&
+               resolved.is_pub) {
+        expr->kind = FREYA_EXPR_FUNCTION_REF;
+        expr->text = freya_loader_qualified_name(rewrite->loader,
+                                    resolved.module,
+                                    resolved.name);
+        expr->module_alias = NULL;
+        expr->resolved_name = NULL;
+    } else if (resolved.kind == DECL_CONST &&
+               resolved.is_pub && !expr->qualified_call) {
+        expr->kind = FREYA_EXPR_NAME;
+        expr->text = freya_loader_qualified_name(rewrite->loader,
+                                    resolved.module,
+                                    resolved.name);
+        expr->module_alias = NULL;
+        expr->resolved_name = NULL;
+    } else {
+        freya_loader_diag(rewrite->loader, rewrite->module->path,
+                    expr->span, FREYA_DIAG_PRIVACY_PRIVATE,
+                    (resolved.kind == DECL_FUNCTION ||
+                     resolved.kind == DECL_CONST)
+                        ? "module member is private"
+                        : "module member is unknown");
+        return;
+
+    }
 }
 
 void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
@@ -578,6 +790,7 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
             }
             if (resolved.kind != DECL_FUNCTION || !resolved.is_pub) {
                 freya_loader_diag(rewrite->loader, rewrite->module->path, expr->span,
+                    FREYA_DIAG_PRIVACY_PRIVATE,
                             resolved.kind == DECL_FUNCTION ? "module function is private" : "module function is unknown");
                 return;
             }
@@ -596,7 +809,22 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
         }
     }
     if (expr->kind == FREYA_EXPR_ENUM_VARIANT) {
-        if (expr->module_alias != NULL) {
+        if (expr->module_alias != NULL &&
+            find_import(rewrite,
+                        join_qualified(rewrite, expr->module_alias,
+                                       expr->resolved_name)) !=
+                NULL) {
+            /* std::build::member: the qualifier and the type
+               segment together name the imported module, so
+               the last segment is its member. This longest
+               binding wins over alias::Enum::Variant. */
+            rewrite_module_member(
+                rewrite, expr,
+                find_import(rewrite,
+                            join_qualified(rewrite,
+                                           expr->module_alias,
+                                           expr->resolved_name)));
+        } else if (expr->module_alias != NULL) {
             const Module *target = find_import(rewrite, expr->module_alias);
             ResolvedDecl resolved = { DECL_NONE, NULL, NULL, 0 };
             if (target != NULL) {
@@ -607,6 +835,7 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
                  resolved.kind != DECL_STRUCT) ||
                 !resolved.is_pub) {
                 freya_loader_diag(rewrite->loader, rewrite->module->path, expr->span,
+                    FREYA_DIAG_PRIVACY_PRIVATE,
                             (resolved.kind == DECL_ENUM ||
                              resolved.kind == DECL_STRUCT)
                                 ? "module type is private"
@@ -649,65 +878,9 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
             expr->resolved_name = NULL;
         } else if (find_import(rewrite, expr->resolved_name) !=
                    NULL) {
-            /* alias::member: a module function call, a bare
-               function reference, or a constant. The parser
-               could not tell these from Enum::Variant. */
-            const Module *target =
-                find_import(rewrite, expr->resolved_name);
-            ResolvedDecl resolved = freya_loader_resolve_decl(
-                rewrite->loader, target, expr->text, 1, 0);
-            if (resolved.kind == DECL_FUNCTION && resolved.is_pub &&
-                (expr->qualified_call || expr->concise_application)) {
-                FreyaExpr *name_expr = (FreyaExpr *)freya_arena_alloc(
-                    rewrite->loader->arena, sizeof *name_expr);
-                memset(name_expr, 0, sizeof *name_expr);
-                name_expr->kind = FREYA_EXPR_NAME;
-                name_expr->span = expr->span;
-                name_expr->text = freya_loader_qualified_name(
-                    rewrite->loader, resolved.module, resolved.name);
-                freya_vec_init(&name_expr->args, sizeof(FreyaExpr *));
-                freya_vec_init(&name_expr->fields,
-                               sizeof(FreyaFieldInit));
-                freya_vec_init(&name_expr->type_args,
-                               sizeof(FreyaType *));
-                freya_vec_init(&name_expr->arms,
-                               sizeof(FreyaMatchArm));
-                freya_vec_init(&name_expr->captures,
-                               sizeof(FreyaCapture));
-                freya_vec_init(&name_expr->arg_names,
-                               sizeof(const char *));
-                freya_vec_init(&name_expr->interp_parts,
-                               sizeof(FreyaInterpPart));
-                freya_vec_init(&name_expr->dyn_vtable,
-                               sizeof(FreyaDynVtableEntry));
-                name_expr->core_method = -1;
-                name_expr->variant_index = (size_t)-1;
-                expr->kind = FREYA_EXPR_CALL;
-                expr->left = name_expr;
-                expr->resolved_name = NULL;
-            } else if (resolved.kind == DECL_FUNCTION &&
-                       resolved.is_pub) {
-                expr->kind = FREYA_EXPR_FUNCTION_REF;
-                expr->text = freya_loader_qualified_name(rewrite->loader,
-                                            resolved.module,
-                                            resolved.name);
-                expr->resolved_name = NULL;
-            } else if (resolved.kind == DECL_CONST &&
-                       resolved.is_pub && !expr->qualified_call) {
-                expr->kind = FREYA_EXPR_NAME;
-                expr->text = freya_loader_qualified_name(rewrite->loader,
-                                            resolved.module,
-                                            resolved.name);
-                expr->resolved_name = NULL;
-            } else {
-                freya_loader_diag(rewrite->loader, rewrite->module->path,
-                            expr->span,
-                            (resolved.kind == DECL_FUNCTION ||
-                             resolved.kind == DECL_CONST)
-                                ? "module member is private"
-                                : "module member is unknown");
-                return;
-            }
+            rewrite_module_member(
+                rewrite, expr,
+                find_import(rewrite, expr->resolved_name));
         } else {
             ResolvedDecl resolved = freya_loader_resolve_decl(
                 rewrite->loader, rewrite->module, expr->resolved_name,
@@ -733,6 +906,7 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
             }
             if (resolved.kind != DECL_FUNCTION || !resolved.is_pub) {
                 freya_loader_diag(rewrite->loader, rewrite->module->path, expr->span,
+                    FREYA_DIAG_PRIVACY_PRIVATE,
                             resolved.kind == DECL_FUNCTION ? "module function is private" : "module function is unknown");
                 return;
             }
@@ -760,6 +934,7 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
             }
             if (resolved.kind != DECL_STRUCT || !resolved.is_pub) {
                 freya_loader_diag(rewrite->loader, rewrite->module->path, expr->span,
+                    FREYA_DIAG_PRIVACY_PRIVATE,
                             resolved.kind == DECL_STRUCT ? "module struct is private" : "module struct is unknown");
                 return;
             }
@@ -794,7 +969,7 @@ static void rewrite_stmt(Rewrite *rewrite, FreyaStmt *stmt) {
     for (i = 0; i < stmt->type_args.count; i++) {
         freya_loader_rewrite_type(rewrite, *(FreyaType **)freya_vec_get(&stmt->type_args, i));
     }
-    if (stmt->kind == FREYA_STMT_LET || stmt->kind == FREYA_STMT_VAR) {
+    if (stmt->kind == FREYA_STMT_VAR) {
         if (stmt->bindings.count > 0) {
             freya_loader_rewrite_expr(rewrite, stmt->expr);
             for (i = 0; i < stmt->bindings.count; i++) {
@@ -803,7 +978,7 @@ static void rewrite_stmt(Rewrite *rewrite, FreyaStmt *stmt) {
                 freya_loader_rewrite_type(rewrite, binding->type);
                 rewrite_push_local(rewrite, binding->name);
             }
-        } else if (stmt->kind == FREYA_STMT_VAR && stmt->expr != NULL &&
+        } else if (stmt->is_mutable && stmt->expr != NULL &&
             stmt->expr->kind == FREYA_EXPR_LAMBDA) {
             rewrite_push_local(rewrite, stmt->name);
             freya_loader_rewrite_expr(rewrite, stmt->expr);
@@ -822,6 +997,16 @@ static void rewrite_stmt(Rewrite *rewrite, FreyaStmt *stmt) {
         rewrite_pattern(rewrite, arm->pattern);
         rewrite_push_pattern_bindings(rewrite, arm->pattern);
         freya_loader_rewrite_expr(rewrite, arm->guard);
+        rewrite_block(rewrite, &arm->body);
+        rewrite->locals.count = mark;
+    }
+    for (i = 0; i < stmt->select_arms.count; i++) {
+        FreyaSelectArm *arm =
+            (FreyaSelectArm *)freya_vec_get(&stmt->select_arms, i);
+        size_t mark = rewrite->locals.count;
+        freya_loader_rewrite_expr(rewrite, arm->channel);
+        freya_loader_rewrite_expr(rewrite, arm->value);
+        rewrite_push_local(rewrite, arm->binding);
         rewrite_block(rewrite, &arm->body);
         rewrite->locals.count = mark;
     }
@@ -845,3 +1030,157 @@ typedef struct {
     Module *module;
 } MacroResolveContext;
 
+
+/* Custom annotation name resolution. @Name resolves in the
+   module (own declaration or use binding); @alias::Name and
+   @std::notes::Name resolve through an import binding and
+   must be public. Builtin
+   names (deprecated, must_use, inline, noinline, and the
+   reserved pure/thread_safe/stable/experimental) and unknown
+   names keep resolved_name NULL: the checker owns those
+   diagnostics, with the written name intact. */
+static void rewrite_annotations(Loader *loader, Module *module,
+                                FreyaVec *annotations) {
+    size_t i;
+    if (annotations == NULL) {
+        return;
+    }
+    for (i = 0; i < annotations->count; i++) {
+        FreyaAnnotation *annotation =
+            (FreyaAnnotation *)freya_vec_get(annotations, i);
+        const char *separator;
+        ResolvedDecl resolved;
+        if (annotation->name == NULL) {
+            continue;
+        }
+        /* The qualifier is every segment before the annotation
+           name: @alias::Name and @std::notes::Name alike. */
+        separator = NULL;
+        {
+            const char *scan = annotation->name;
+            const char *found;
+            while ((found = strstr(scan, "::")) != NULL) {
+                separator = found;
+                scan = found + 2;
+            }
+        }
+        if (separator != NULL) {
+            char alias[256];
+            size_t alias_length =
+                (size_t)(separator - annotation->name);
+            const Module *target;
+            if (alias_length >= sizeof alias) {
+                continue;
+            }
+            memcpy(alias, annotation->name, alias_length);
+            alias[alias_length] = '\0';
+            target = freya_loader_find_import_in(loader, module,
+                                                 alias);
+            if (target == NULL) {
+                continue; /* deprecated::warning and friends */
+            }
+            resolved = freya_loader_resolve_decl(
+                loader, target, separator + 2, 1, 0);
+            if (resolved.kind == DECL_ANNOTATION) {
+                if (!resolved.is_pub) {
+                    loader->diags->current_file = module->path;
+                    freya_diag_add(
+                        loader->arena, loader->diags,
+                        annotation->span, FREYA_DIAG_PRIVACY_PRIVATE,
+                        "annotation '%s' is private in module "
+                        "'%s'",
+                        separator + 2, alias);
+                    loader->diags->current_file = NULL;
+                    loader->failed = 1;
+                    continue;
+                }
+                annotation->resolved_name =
+                    freya_loader_qualified_name(
+                        loader, resolved.module, resolved.name);
+            }
+        } else {
+            resolved = freya_loader_resolve_decl(
+                loader, module, annotation->name, 0, 0);
+            if (resolved.kind == DECL_ANNOTATION) {
+                annotation->resolved_name =
+                    freya_loader_qualified_name(
+                        loader, resolved.module, resolved.name);
+            }
+        }
+    }
+}
+
+static void rewrite_function_annotations(Loader *loader,
+                                         Module *module,
+                                         FreyaFunction *function) {
+    size_t i;
+    rewrite_annotations(loader, module, &function->annotations);
+    for (i = 0; i < function->params.count; i++) {
+        FreyaParam *param =
+            (FreyaParam *)freya_vec_get(&function->params, i);
+        rewrite_annotations(loader, module, &param->annotations);
+    }
+}
+
+void freya_loader_rewrite_program_annotations(Loader *loader,
+                                              Module *module) {
+    FreyaProgram *program = &module->program;
+    size_t i;
+    size_t j;
+    for (i = 0; i < program->functions.count; i++) {
+        rewrite_function_annotations(
+            loader, module,
+            (FreyaFunction *)freya_vec_get(&program->functions, i));
+    }
+    for (i = 0; i < program->impls.count; i++) {
+        FreyaImplDecl *impl =
+            (FreyaImplDecl *)freya_vec_get(&program->impls, i);
+        for (j = 0; j < impl->methods.count; j++) {
+            rewrite_function_annotations(
+                loader, module,
+                (FreyaFunction *)freya_vec_get(&impl->methods, j));
+        }
+    }
+    for (i = 0; i < program->traits.count; i++) {
+        FreyaTraitDecl *decl =
+            (FreyaTraitDecl *)freya_vec_get(&program->traits, i);
+        rewrite_annotations(loader, module, &decl->annotations);
+        for (j = 0; j < decl->methods.count; j++) {
+            rewrite_function_annotations(
+                loader, module,
+                (FreyaFunction *)freya_vec_get(&decl->methods, j));
+        }
+    }
+    for (i = 0; i < program->structs.count; i++) {
+        FreyaStructDecl *decl =
+            (FreyaStructDecl *)freya_vec_get(&program->structs, i);
+        rewrite_annotations(loader, module, &decl->annotations);
+        for (j = 0; j < decl->fields.count; j++) {
+            FreyaStructField *field = (FreyaStructField *)
+                freya_vec_get(&decl->fields, j);
+            rewrite_annotations(loader, module,
+                                &field->annotations);
+        }
+    }
+    for (i = 0; i < program->enums.count; i++) {
+        FreyaEnumDecl *decl =
+            (FreyaEnumDecl *)freya_vec_get(&program->enums, i);
+        rewrite_annotations(loader, module, &decl->annotations);
+        for (j = 0; j < decl->variants.count; j++) {
+            FreyaEnumVariant *variant = (FreyaEnumVariant *)
+                freya_vec_get(&decl->variants, j);
+            rewrite_annotations(loader, module,
+                                &variant->annotations);
+        }
+    }
+    for (i = 0; i < program->aliases.count; i++) {
+        FreyaAliasDecl *decl =
+            (FreyaAliasDecl *)freya_vec_get(&program->aliases, i);
+        rewrite_annotations(loader, module, &decl->annotations);
+    }
+    for (i = 0; i < program->constants.count; i++) {
+        FreyaConstDecl *decl =
+            (FreyaConstDecl *)freya_vec_get(&program->constants, i);
+        rewrite_annotations(loader, module, &decl->annotations);
+    }
+}

@@ -22,6 +22,8 @@ typedef enum {
     FREYA_TOK_MATCH,
     FREYA_TOK_IMPL,
     FREYA_TOK_PUB,
+    FREYA_TOK_PUBLIC,
+    FREYA_TOK_PRIVATE,
     FREYA_TOK_IMPORT,
     FREYA_TOK_AS,
     FREYA_TOK_LET,
@@ -53,6 +55,8 @@ typedef enum {
     FREYA_TOK_UNSAFE,
     FREYA_TOK_DEFER,
     FREYA_TOK_USING,
+    FREYA_TOK_NEW,
+    FREYA_TOK_MUTABLE,
     /* Symbols */
     FREYA_TOK_COLON,
     FREYA_TOK_COMMA,

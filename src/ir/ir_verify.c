@@ -16,7 +16,7 @@ typedef struct {
 
 static void verify_fail(Verify *verify, FreyaSpan span,
                         const char *message) {
-    freya_diag_add(verify->arena, verify->diags, span,
+    freya_diag_add(verify->arena, verify->diags, span, FREYA_DIAG_IR_INVALID,
                    "internal error: invalid IR: %s", message);
     verify->valid = 0;
 }
@@ -236,7 +236,7 @@ static void verify_expr(Verify *verify, const FreyaIrExpr *expr) {
                     "core method id on a non-method-call");
     }
     if (expr->std_id < FREYA_STD_NONE ||
-        expr->std_id > FREYA_STD_ASYNC_HTTP_REQUEST_FULL) {
+        expr->std_id > FREYA_STD_FS_SET_MODIFIED_MS) {
         verify_fail(verify, expr->span,
                     "std primitive id is out of range");
     }
@@ -301,6 +301,12 @@ static void verify_expr(Verify *verify, const FreyaIrExpr *expr) {
         verify_fail(verify, expr->span,
                     "unresolved module qualifier on an expression");
     }
+    if (expr->is_new_expr &&
+        expr->kind != FREYA_EXPR_STRUCT_LITERAL) {
+        verify_fail(verify, expr->span,
+                    "constructor expression reached the IR "
+                    "without desugaring");
+    }
     if (expr->kind == FREYA_EXPR_ENUM_VARIANT &&
         expr->variant_index == (size_t)-1) {
         verify_fail(verify, expr->span,
@@ -342,14 +348,21 @@ static void verify_stmt(Verify *verify, const FreyaIrStmt *stmt) {
     if (stmt == NULL) {
         return;
     }
-    if (stmt->kind < FREYA_STMT_LET ||
-        stmt->kind > FREYA_STMT_USING) {
+    if (stmt->kind < FREYA_STMT_VAR ||
+        stmt->kind > FREYA_STMT_SELECT) {
         verify_fail(verify, stmt->span,
                     "statement kind is out of range");
     }
     if (stmt->kind == FREYA_STMT_MACRO_CALL) {
         verify_fail(verify, stmt->span,
                     "macro call reached the IR");
+    }
+    if ((stmt->kind == FREYA_STMT_VAR ||
+         stmt->kind == FREYA_STMT_FOR ||
+         stmt->kind == FREYA_STMT_USING) &&
+        stmt->bindings.count == 0 && stmt->declared == NULL) {
+        verify_fail(verify, stmt->span,
+                    "binding has no declared type");
     }
     if (stmt->is_compound &&
         (stmt->op < FREYA_OP_NEG || stmt->op > FREYA_OP_POS)) {
@@ -397,6 +410,30 @@ static void verify_stmt(Verify *verify, const FreyaIrStmt *stmt) {
         verify_arm(verify,
                    (const FreyaIrMatchArm *)freya_vec_get(&stmt->arms,
                                                           i));
+    }
+    for (i = 0; i < stmt->select_arms.count; i++) {
+        const FreyaIrSelectArm *arm =
+            (const FreyaIrSelectArm *)freya_vec_get(
+                &stmt->select_arms, i);
+        size_t j;
+        if (arm->kind < FREYA_SELECT_RECV ||
+            arm->kind > FREYA_SELECT_DEFAULT) {
+            verify_fail(verify, arm->span,
+                        "select case kind is out of range");
+        }
+        if (arm->binding != NULL && arm->binding_type == NULL) {
+            verify_fail(verify, arm->binding_span,
+                        "select binding has no type");
+        }
+        verify_type(verify, arm->binding_type);
+        verify_expr(verify, arm->channel);
+        verify_expr(verify, arm->value);
+        for (j = 0; j < arm->body.count; j++) {
+            verify_stmt(
+                verify,
+                *(FreyaIrStmt *const *)freya_vec_get(&arm->body,
+                                                     j));
+        }
     }
     verify_type_vec(verify, &stmt->type_args);
 }

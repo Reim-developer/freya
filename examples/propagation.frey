@@ -2,15 +2,15 @@
 // from the enclosing function unchanged.
 // Run with: freya run examples/propagation.frey
 
-function parse_positive(text: string) -> Result<int, string>:
-	let value: int = text.parse_int()?
+private function parse_positive(text: string) -> Result<int, string>:
+	var value: int = text.parse_int()?
 	if value <= 0:
 		return Err("not positive")
 	end
 	return Ok(value)
 end
 
-function main() -> void:
+private function main() -> void:
 	print(parse_positive("42").unwrap_or(-1))
 	print(parse_positive("x").unwrap_or(-1))
 	print(parse_positive("-3").is_err())

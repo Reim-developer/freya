@@ -13,9 +13,10 @@
    freya/value.h. */
 
 void freya_compiler_error(Compiler *compiler, FreyaSpan span,
-                          const char *message) {
+                          FreyaDiagCode code, const char *message) {
     if (!compiler->failed) {
-        freya_diag_add(compiler->arena, compiler->diags, span, "%s", message);
+        freya_diag_add(compiler->arena, compiler->diags, span, code,
+                       "%s", message);
     }
     compiler->failed = 1;
 }
@@ -39,7 +40,8 @@ void freya_compiler_emit_op(Compiler *compiler, FreyaOpcode opcode, FreyaSpan sp
 
 void freya_compiler_emit_u16(Compiler *compiler, size_t value, FreyaSpan span) {
     if (value > 0xFFFFu) {
-        freya_compiler_error(compiler, span, "program is too large to compile");
+        freya_compiler_error(compiler, span,
+            FREYA_DIAG_CODEGEN_INTERNAL, "program is too large to compile");
         value = 0xFFFFu;
     }
     freya_compiler_emit_byte(compiler, (uint8_t)(value & 0xFFu), span);
@@ -82,7 +84,8 @@ static size_t add_constant(Compiler *compiler, FreyaValue value,
             chunk->constant_capacity * sizeof *chunk->constants);
     }
     if (chunk->constant_count > 0xFFFFu) {
-        freya_compiler_error(compiler, span, "too many constants in one function");
+        freya_compiler_error(compiler, span,
+            FREYA_DIAG_CODEGEN_INTERNAL, "too many constants in one function");
     }
     chunk->constants[chunk->constant_count] = value;
     return chunk->constant_count++;
@@ -386,7 +389,6 @@ void freya_compiler_emit_zero_value(Compiler *compiler, const FreyaIrType *type,
     }
 }
 
-
 static void compile_function(Compiler *compiler,
                              const FreyaIrFunction *function,
                              FreyaCompiledFunction *out) {
@@ -401,6 +403,7 @@ static void compile_function(Compiler *compiler,
                 function->return_type->kind == FREYA_TYPE_FUTURE
             ? function->return_type->elem->kind
             : function->return_type->kind;
+    out->inline_hint = function->inline_hint;
     out->is_generator = function->is_generator;
     out->is_async = function->is_async;
     out->is_extern = function->is_extern;
@@ -425,6 +428,7 @@ static void compile_function(Compiler *compiler,
     compiler->loop_count = 0;
     compiler->defer_depth = 0;
     compiler->current_is_method = function->is_method;
+    compiler->current_is_async = function->is_async;
     for (i = 0; i < function->params.count; i++) {
         const FreyaIrParam *param =
             (const FreyaIrParam *)freya_vec_get(&function->params, i);
@@ -438,7 +442,7 @@ static void compile_function(Compiler *compiler,
     for (i = 0; i < function->params.count; i++) {
         const FreyaIrParam *param =
             (const FreyaIrParam *)freya_vec_get(&function->params, i);
-        if (param->is_var && param->is_captured) {
+        if (param->is_mutable && param->is_captured) {
             freya_compiler_emit_load_local(compiler, i, function->span);
             freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_CELL, function->span);
             /* Raw store: slot does not hold a cell yet. */

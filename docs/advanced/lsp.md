@@ -15,12 +15,12 @@ freya lsp
 
 | Feature | Behavior |
 | --- | --- |
-| Diagnostics | The real loader and checker run on every open and change, including test blocks. A module file needs no `main`. Diagnostics in imported files are reported against those files, not the importer. A file outside every module tree gets one `unlinked-file` diagnostic and no services (see Module trees). |
-| Hover | Signature, doc comment, and inferred-type notes for declarations, locals, builtins, and imported symbols. |
-| Definition | Across imports, `pub use` re-exports, methods, fields, enum variants, and into standard library modules. |
+| Diagnostics | The real loader and checker run on every open and change, including test blocks. Warnings (`W2001`, `W2002`) publish at severity 2. A module file needs no `main`. Diagnostics in imported files are reported against those files, not the importer. A file outside every module tree gets one `E1901` diagnostic and no services (see Module trees). |
+| Hover | Signature, doc comment, and inferred-type notes for declarations, locals, builtins, and imported symbols. An annotated declaration shows its annotations; builtin and custom annotation names hover with their declaration. |
+| Definition | Across imports, `public use` re-exports, methods, fields, enum variants, and into standard library modules. |
 | References and highlight | Semantic: occurrences resolve through scope, imports, and containers. Comments, strings, and shadowed bindings are never matches. |
 | Rename | Workspace-wide `WorkspaceEdit` with per-document versions, with `prepareRename`. Invalid names and language-fixed names are rejected with an error. |
-| Completion | Keywords, builtins, locals in scope, declarations, module members after `alias::`, and fields, methods, and core methods after `.`. |
+| Completion | Keywords, builtins, locals in scope, declarations, module members after `alias::`, fields, methods, and core methods after `.`, and builtin and custom annotations after `@` and inside `@annotations[...]`. |
 | Signature help | Active parameter tracking inside a call. |
 | Document and workspace symbols | Hierarchical outline per file; workspace search over the background index. |
 | Semantic tokens | Full and range requests, classified from the token stream and symbol resolution. |
@@ -41,7 +41,7 @@ Neovim (0.11 or later):
 vim.lsp.config("freya", {
   cmd = { "freya-lsp", "--stdio" },
   filetypes = { "freya" },
-  root_markers = { "freya.toml", "build.frey", ".git" },
+  root_markers = { "deps.frey", "build.frey", ".git" },
 })
 vim.lsp.enable("freya")
 vim.filetype.add({ extension = { frey = "freya" } })
@@ -58,7 +58,7 @@ args = ["--stdio"]
 name = "freya"
 scope = "source.freya"
 file-types = ["frey"]
-roots = ["freya.toml", "build.frey"]
+roots = ["deps.frey", "build.frey"]
 language-servers = ["freya-lsp"]
 ```
 
@@ -70,11 +70,38 @@ Emacs with Eglot:
 ```
 
 VS Code uses the extension in `editors/vscode/`: syntax
-highlighting, snippets, and FreyaLSP as its client. Build
-it with `npm install && npm run package` in that directory
-and install the resulting `.vsix`, or set
-`freya.server.path` to `freya` with `freya.server.args` set
-to `["lsp"]` when only the `freya` binary is installed.
+highlighting, snippets, and FreyaLSP as its client. The
+extension ships on stable and nightly channels. Stable
+versions use an even minor number (`0.2.0`); nightly
+prereleases use the following odd minor with a monotonic
+build counter as the patch number (`0.3.1`, `0.3.2`),
+because the Marketplace rejects prerelease version
+suffixes. The minor number never rolls over into `1.0.0`:
+after `0.98.x` comes `0.100.0`, and `1.0.0` is an explicit
+stability decision. Extension nightlies are published
+when the extension or the LSP protocol surface changes,
+not on every Freya merge, and each is attached to an
+immutable `vscode-nightly-v<version>` GitHub prerelease.
+Extension `0.2.x` and `0.3.x` require FreyaLSP from
+Freya `0.2.0` or a Freya nightly build dated 2026-12-22
+or later. Install the stable extension from the
+Marketplace, switch to the pre-release version there to
+follow nightly builds, or install a `.vsix` asset from a
+GitHub prerelease or a stable `vscode-v<version>` release.
+Build from source with `npm ci && npm run package:stable`
+or `npm run package:nightly` in that directory.
+
+The server binary follows the same channels through the
+`freya.channel` setting (`stable` by default, or
+`nightly`), also available as the **Freya: Select Language
+Server Channel** command. Stable launches
+`freya.server.stablePath` (default `freya-lsp`). Nightly
+launches `freya.server.nightlyPath` when set, otherwise
+the nightly install under `$FREYA_HOME/nightly/bin/` or
+`~/.freya/nightly/bin/`, otherwise `freya-lsp-nightly` on
+the `PATH`. An explicit `freya.server.path` overrides the
+channel; set it to `freya` with `freya.server.args` set to
+`["lsp"]` when only the `freya` binary is installed.
 The same command works in Zed through a custom language
 server entry in `settings.json`:
 
@@ -110,7 +137,7 @@ and rename cover files nobody opened. Files enter the
 index as they are scanned, and rescanning unchanged files
 reuses cached analysis. Open documents always shadow the
 background entry for the same file. The scan skips `.git`,
-`vendor`, `node_modules`, and Bazel output directories,
+`node_modules` and Bazel output directories,
 and is bounded in file count and file size.
 
 ## Module trees
@@ -127,11 +154,11 @@ transitive imports are the tree; this needs the background
 index, so with `backgroundIndex` off, or while the scan is
 still running, linkage is unknown and services proceed
 rather than guess. The `build.frey` file itself, standard
-library modules, and vendor modules always receive
+library modules, and installed package modules always receive
 services.
 
 A detached file publishes one error diagnostic, code
-`unlinked-file`, naming the remedy, and every service
+`E1901`, naming the remedy, and every service
 request for it is refused: hover, definition, and
 signature help return null; references, symbols, semantic
 tokens, inlay hints, formatting, and code actions return
@@ -181,7 +208,7 @@ changed-at revision, so importers recorded against that
 signature stay green and are not rechecked or republished.
 Only a public-surface change rechecks open importers.
 Inputs carry durability: open buffers are volatile,
-standard library and vendor files are durable, and a memo
+standard library and installed package files are durable, and a memo
 that read only durable inputs skips revalidation while no
 durable input has changed, however many keystrokes land
 elsewhere. Each snapshot is immutable -- tokens, symbols,
@@ -228,6 +255,12 @@ FreeBSD tier-2 builds, runs the full server.
   or inferred local type completes from member names in the
   file, and definition may offer every declaration with that
   member name.
+- An `[auto capture]` anonymous function shows an inlay
+  hint naming the bindings it captures, with `(shared cell)`
+  after each `mutable var` capture, under the `typeHints`
+  option. Capture-list names are references: hover,
+  definition, references, and rename treat them as uses of
+  the captured binding.
 - Type inference for inlay hints is deliberately shallow:
   literals, known calls, struct literals, and simple
   operators. When it is unsure, it shows nothing.

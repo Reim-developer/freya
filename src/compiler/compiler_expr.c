@@ -6,7 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Expressions, patterns, match arms, and calls. */
+/* Expression and call compilation. Patterns and match arms
+   live in compiler_pattern.c. */
 
 void freya_compiler_emit_load_local(Compiler *compiler, size_t slot,
                             FreyaSpan span) {
@@ -18,350 +19,6 @@ void freya_compiler_emit_store_local(Compiler *compiler, size_t slot,
                              FreyaSpan span) {
     freya_compiler_emit_op(compiler, FREYA_OPCODE_STORE_LOCAL, span);
     freya_compiler_emit_u16(compiler, slot, span);
-}
-
-/* Compiles match arms. The scrutinee is evaluated once into a
-   hidden local; each arm tests the tag, binds the payload, and
-   runs its body or value expression. Exhaustiveness is proven by
-   the checker, so the fallthrough is unreachable; a void is still
-   pushed for a match expression to keep the stack balanced. */
-/* One extraction step from the scrutinee to a nested pattern
-   value: an enum payload load, or a field load (struct fields and
-   tuple elements share the field layout). */
-typedef struct {
-    int is_payload;
-    size_t field;
-} PatternStep;
-
-#define FREYA_MAX_PATTERN_DEPTH 256
-
-static void emit_pattern_load(Compiler *compiler, size_t scrutinee_slot,
-                              const PatternStep *steps, size_t step_count,
-                              FreyaSpan span) {
-    size_t i;
-    freya_compiler_emit_load_local(compiler, scrutinee_slot, span);
-    for (i = 0; i < step_count; i++) {
-        if (steps[i].is_payload) {
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_ENUM_PAYLOAD, span);
-        } else {
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_FIELD_LOAD, span);
-            freya_compiler_emit_u16(compiler, steps[i].field, span);
-        }
-    }
-}
-
-typedef struct {
-    size_t *offsets;
-    size_t count;
-    size_t capacity;
-} JumpList;
-
-static void jump_list_push(JumpList *list, size_t offset) {
-    if (list->count == list->capacity) {
-        list->capacity = list->capacity == 0 ? 8 : list->capacity * 2;
-        list->offsets = (size_t *)freya_xrealloc(list->offsets,
-                                           list->capacity *
-                                               sizeof *list->offsets);
-    }
-    list->offsets[list->count++] = offset;
-}
-
-static void jump_list_patch_all(Compiler *compiler, JumpList *list) {
-    size_t i;
-    for (i = 0; i < list->count; i++) {
-        freya_compiler_patch_jump(compiler, list->offsets[i]);
-    }
-    free(list->offsets);
-    list->offsets = NULL;
-    list->count = 0;
-    list->capacity = 0;
-}
-
-/* Emits the pure tests for one pattern: no binding stores, so a
-   failed test leaks nothing. Every failed test jumps to the next
-   arm through the fail list. */
-static void compile_pattern_test(Compiler *compiler,
-                                 const FreyaIrPattern *pattern,
-                                 size_t scrutinee_slot,
-                                 PatternStep *steps, size_t step_count,
-                                 JumpList *fail_jumps, FreyaSpan span) {
-    size_t i;
-    if (step_count >= FREYA_MAX_PATTERN_DEPTH) {
-        freya_compiler_error(compiler, span, "pattern is nested too deeply");
-        return;
-    }
-    switch (pattern->kind) {
-    case FREYA_PATTERN_WILDCARD:
-    case FREYA_PATTERN_BINDING:
-    case FREYA_PATTERN_NAME:
-    case FREYA_PATTERN_MACRO: /* expanded before checking */
-        break;
-    case FREYA_PATTERN_AT:
-        compile_pattern_test(compiler, pattern->sub, scrutinee_slot,
-                             steps, step_count, fail_jumps, span);
-        break;
-    case FREYA_PATTERN_VARIANT:
-        emit_pattern_load(compiler, scrutinee_slot, steps, step_count,
-                          span);
-        freya_compiler_emit_op(compiler, FREYA_OPCODE_ENUM_TAG, span);
-        freya_compiler_emit_constant(compiler,
-                      freya_value_int((int64_t)pattern->variant_index),
-                      span);
-        freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INT, span);
-        jump_list_push(fail_jumps,
-                       freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP_IF_FALSE,
-                                 span));
-        if (pattern->sub != NULL) {
-            steps[step_count].is_payload = 1;
-            steps[step_count].field = 0;
-            compile_pattern_test(compiler, pattern->sub, scrutinee_slot,
-                                 steps, step_count + 1, fail_jumps, span);
-        }
-        break;
-    case FREYA_PATTERN_LITERAL:
-        emit_pattern_load(compiler, scrutinee_slot, steps, step_count,
-                          span);
-        switch (pattern->literal_kind) {
-        case FREYA_TYPE_FLOAT:
-        case FREYA_TYPE_F32:
-            freya_compiler_emit_constant(compiler,
-                          pattern->literal_kind == FREYA_TYPE_F32
-                              ? freya_value_f32(
-                                    (float)pattern->float_value)
-                              : freya_value_float(pattern->float_value),
-                          span);
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_FLOAT, span);
-            break;
-        case FREYA_TYPE_U64:
-            freya_compiler_emit_constant(compiler,
-                          freya_value_u64(pattern->uint_value), span);
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INT, span);
-            break;
-        case FREYA_TYPE_CHAR:
-            freya_compiler_emit_constant(compiler,
-                          freya_value_char((uint32_t)pattern->int_value),
-                          span);
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INT, span);
-            break;
-        case FREYA_TYPE_I32:
-        case FREYA_TYPE_U32:
-            freya_compiler_emit_constant(compiler,
-                          freya_value_sized_int(pattern->literal_kind,
-                                                pattern->int_value),
-                          span);
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INT, span);
-            break;
-        case FREYA_TYPE_BOOL:
-            freya_compiler_emit_constant(compiler, freya_value_bool(pattern->bool_value),
-                          span);
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_BOOL, span);
-            break;
-        case FREYA_TYPE_STRING:
-            freya_compiler_emit_constant(
-                compiler,
-                freya_value_string(pattern->text, pattern->text_length),
-                span);
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_STRING, span);
-            break;
-        default:
-            freya_compiler_emit_constant(compiler, freya_value_int(pattern->int_value),
-                          span);
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INT, span);
-            break;
-        }
-        jump_list_push(fail_jumps,
-                       freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP_IF_FALSE,
-                                 span));
-        break;
-    case FREYA_PATTERN_RANGE:
-        if (pattern->has_lo) {
-            emit_pattern_load(compiler, scrutinee_slot, steps,
-                              step_count, span);
-            freya_compiler_emit_constant(compiler,
-                          freya_value_sized_int(pattern->literal_kind,
-                                                pattern->lo),
-                          span);
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_GE_INT, span);
-            jump_list_push(fail_jumps,
-                           freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP_IF_FALSE,
-                                     span));
-        }
-        if (pattern->has_hi) {
-            emit_pattern_load(compiler, scrutinee_slot, steps,
-                              step_count, span);
-            freya_compiler_emit_constant(compiler,
-                          freya_value_sized_int(pattern->literal_kind,
-                                                pattern->hi),
-                          span);
-            freya_compiler_emit_op(compiler,
-                    pattern->inclusive ? FREYA_OPCODE_LE_INT
-                                       : FREYA_OPCODE_LT_INT,
-                    span);
-            jump_list_push(fail_jumps,
-                           freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP_IF_FALSE,
-                                     span));
-        }
-        break;
-    case FREYA_PATTERN_STRUCT:
-        for (i = 0; i < pattern->fields.count; i++) {
-            const FreyaIrPatternField *field =
-                (const FreyaIrPatternField *)freya_vec_get(&pattern->fields,
-                                                         i);
-            steps[step_count].is_payload = 0;
-            steps[step_count].field = field->field_index;
-            compile_pattern_test(compiler, field->pattern, scrutinee_slot,
-                                 steps, step_count + 1, fail_jumps, span);
-        }
-        break;
-    case FREYA_PATTERN_TUPLE:
-        for (i = 0; i < pattern->elems.count; i++) {
-            steps[step_count].is_payload = 0;
-            steps[step_count].field = i;
-            compile_pattern_test(
-                compiler,
-                *(FreyaIrPattern *const *)freya_vec_get(&pattern->elems, i),
-                scrutinee_slot, steps, step_count + 1, fail_jumps, span);
-        }
-        break;
-    }
-}
-
-/* Stores every binding of a pattern whose tests have passed. */
-static void compile_pattern_bindings(Compiler *compiler,
-                                     const FreyaIrPattern *pattern,
-                                     size_t scrutinee_slot,
-                                     PatternStep *steps, size_t step_count,
-                                     FreyaSpan span) {
-    size_t i;
-    if (step_count >= FREYA_MAX_PATTERN_DEPTH) {
-        freya_compiler_error(compiler, span, "pattern is nested too deeply");
-        return;
-    }
-    switch (pattern->kind) {
-    case FREYA_PATTERN_BINDING:
-    case FREYA_PATTERN_NAME: {
-        size_t slot = freya_compiler_declare_local(compiler, pattern->name);
-        emit_pattern_load(compiler, scrutinee_slot, steps, step_count,
-                          span);
-        freya_compiler_emit_store_local(compiler, slot, span);
-        break;
-    }
-    case FREYA_PATTERN_AT: {
-        size_t slot = freya_compiler_declare_local(compiler, pattern->name);
-        emit_pattern_load(compiler, scrutinee_slot, steps, step_count,
-                          span);
-        freya_compiler_emit_store_local(compiler, slot, span);
-        compile_pattern_bindings(compiler, pattern->sub, scrutinee_slot,
-                                 steps, step_count, span);
-        break;
-    }
-    case FREYA_PATTERN_VARIANT:
-        if (pattern->sub != NULL) {
-            steps[step_count].is_payload = 1;
-            steps[step_count].field = 0;
-            compile_pattern_bindings(compiler, pattern->sub,
-                                     scrutinee_slot, steps,
-                                     step_count + 1, span);
-        }
-        break;
-    case FREYA_PATTERN_STRUCT:
-        for (i = 0; i < pattern->fields.count; i++) {
-            const FreyaIrPatternField *field =
-                (const FreyaIrPatternField *)freya_vec_get(&pattern->fields,
-                                                         i);
-            steps[step_count].is_payload = 0;
-            steps[step_count].field = field->field_index;
-            compile_pattern_bindings(compiler, field->pattern,
-                                     scrutinee_slot, steps,
-                                     step_count + 1, span);
-        }
-        break;
-    case FREYA_PATTERN_TUPLE:
-        for (i = 0; i < pattern->elems.count; i++) {
-            steps[step_count].is_payload = 0;
-            steps[step_count].field = i;
-            compile_pattern_bindings(
-                compiler,
-                *(FreyaIrPattern *const *)freya_vec_get(&pattern->elems, i),
-                scrutinee_slot, steps, step_count + 1, span);
-        }
-        break;
-    default:
-        break;
-    }
-}
-
-void freya_compiler_compile_match(Compiler *compiler, FreyaIrExpr *scrutinee,
-                          FreyaVec *arms, int is_expr, FreyaSpan span) {
-    size_t mark = compiler->local_count;
-    size_t scrutinee_slot;
-    JumpList end_jumps = {NULL, 0, 0};
-    size_t i;
-    freya_compiler_scope_enter(compiler);
-    freya_compiler_compile_expr(compiler, scrutinee);
-    scrutinee_slot = freya_compiler_declare_local(compiler, NULL);
-    freya_compiler_emit_store_local(compiler, scrutinee_slot, span);
-    for (i = 0; i < arms->count; i++) {
-        FreyaIrMatchArm *arm = (FreyaIrMatchArm *)freya_vec_get(arms, i);
-        JumpList fail_jumps = {NULL, 0, 0};
-        PatternStep steps[FREYA_MAX_PATTERN_DEPTH];
-        size_t arm_mark;
-        size_t guard_fail = (size_t)-1;
-        compile_pattern_test(compiler, arm->pattern, scrutinee_slot,
-                             steps, 0, &fail_jumps, span);
-        arm_mark = compiler->local_count;
-        freya_compiler_scope_enter(compiler);
-        compile_pattern_bindings(compiler, arm->pattern, scrutinee_slot,
-                                 steps, 0, span);
-        if (arm->guard != NULL) {
-            freya_compiler_compile_expr(compiler, arm->guard);
-            guard_fail =
-                freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP_IF_FALSE, span);
-        }
-        if (is_expr) {
-            freya_compiler_compile_expr(compiler, arm->value);
-        } else {
-            freya_compiler_compile_block(compiler, &arm->body);
-        }
-        /* Arm bindings and arm-body locals leave scope here, not
-           through freya_compiler_scope_leave; their debugger ranges end at the
-           arm's last instruction, before the releases. */
-        {
-            size_t arm_end_ip = compiler->chunk->count;
-            size_t j;
-            for (j = arm_mark; j < compiler->local_count; j++) {
-                freya_compiler_close_debug_local(compiler, &compiler->locals[j],
-                                  arm_end_ip);
-            }
-        }
-        freya_compiler_emit_releases_from(compiler, arm_mark, span);
-        if (is_expr || i + 1 < arms->count) {
-            jump_list_push(&end_jumps,
-                           freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP, span));
-        }
-        if (guard_fail != (size_t)-1) {
-            /* Guard failure releases the arm bindings, then falls
-               through to the next arm. */
-            freya_compiler_patch_jump(compiler, guard_fail);
-            freya_compiler_emit_releases_from(compiler, arm_mark, span);
-        }
-        {
-            size_t j;
-            for (j = arm_mark; j < compiler->local_count; j++) {
-                compiler->locals[j].active = 0;
-            }
-            compiler->local_count = arm_mark;
-            compiler->scope_depth--;
-            compiler->next_slot =
-                arm_mark == 0 ? 0 : compiler->locals[arm_mark - 1].slot + 1;
-        }
-        jump_list_patch_all(compiler, &fail_jumps);
-    }
-    if (is_expr) {
-        freya_compiler_emit_op(compiler, FREYA_OPCODE_VOID, span);
-    }
-    jump_list_patch_all(compiler, &end_jumps);
-    freya_compiler_scope_leave(compiler, mark, span);
 }
 
 FreyaOpcode freya_compiler_binary_opcode(FreyaOp op, const FreyaIrType *left_type,
@@ -470,7 +127,6 @@ FreyaOpcode freya_compiler_binary_opcode(FreyaOp op, const FreyaIrType *left_typ
     }
 }
 
-
 static int is_iter_core_method(int method) {
     return method >= FREYA_CORE_ITER_MAP && method <= FREYA_CORE_ITER_FOLD;
 }
@@ -518,7 +174,8 @@ void freya_compiler_compile_iterable(Compiler *compiler, FreyaIrExpr *expr,
         int index = freya_compiler_find_function_index(compiler, owner->resolved_name);
         kind = FREYA_ITER_SOURCE_USER;
         aux = index >= 0 ? (size_t)index : 0;
-        if (index < 0) freya_compiler_error(compiler, expr->span, "unknown iterator next method");
+        if (index < 0) freya_compiler_error(compiler, expr->span,
+            FREYA_DIAG_CODEGEN_INTERNAL, "unknown iterator next method");
     }
     freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_ITERATOR, expr->span);
     freya_compiler_emit_byte(compiler, (uint8_t)kind, expr->span);
@@ -701,7 +358,8 @@ static void compile_call(Compiler *compiler, FreyaIrExpr *expr) {
     {
         int index = freya_compiler_find_function_index(compiler, name);
         if (index < 0) {
-            freya_compiler_error(compiler, expr->span, "unknown function");
+            freya_compiler_error(compiler, expr->span,
+                FREYA_DIAG_CODEGEN_INTERNAL, "unknown function");
             index = 0;
         }
         freya_compiler_emit_op(compiler, FREYA_OPCODE_CALL, expr->span);
@@ -720,7 +378,8 @@ void freya_compiler_emit_trait_call(Compiler *compiler, const char *resolved_nam
                             size_t argc, FreyaSpan span) {
     int index = freya_compiler_find_function_index(compiler, resolved_name);
     if (index < 0) {
-        freya_compiler_error(compiler, span, "unknown trait method");
+        freya_compiler_error(compiler, span,
+            FREYA_DIAG_CODEGEN_INTERNAL, "unknown trait method");
         index = 0;
     }
     freya_compiler_emit_op(compiler, FREYA_OPCODE_CALL_METHOD, span);
@@ -786,7 +445,8 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
                 }
             }
             if (decl == NULL) {
-                freya_compiler_error(compiler, expr->span, "unknown variable");
+                freya_compiler_error(compiler, expr->span,
+                    FREYA_DIAG_CODEGEN_INTERNAL, "unknown variable");
                 freya_compiler_emit_op(compiler, FREYA_OPCODE_VOID, expr->span);
             } else {
                 freya_compiler_compile_expr(compiler, decl->value);
@@ -802,7 +462,8 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
                 (FreyaIrCapture *)freya_vec_get(&expr->captures, k);
             size_t slot;
             if (!freya_compiler_resolve_local(compiler, capture->name, &slot)) {
-                freya_compiler_error(compiler, expr->span, "unknown capture");
+                freya_compiler_error(compiler, expr->span,
+                    FREYA_DIAG_CODEGEN_INTERNAL, "unknown capture");
                 slot = 0;
             }
             freya_compiler_emit_op(compiler,
@@ -812,7 +473,8 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
             freya_compiler_emit_u16(compiler, slot, expr->span);
         }
         if (index < 0) {
-            freya_compiler_error(compiler, expr->span, "unknown lambda");
+            freya_compiler_error(compiler, expr->span,
+                FREYA_DIAG_CODEGEN_INTERNAL, "unknown lambda");
             index = 0;
         }
         freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_CLOSURE, expr->span);
@@ -825,7 +487,8 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
             compiler, expr->resolved_name != NULL ? expr->resolved_name
                                                   : expr->text);
         if (index < 0) {
-            freya_compiler_error(compiler, expr->span, "unknown function");
+            freya_compiler_error(compiler, expr->span,
+                FREYA_DIAG_CODEGEN_INTERNAL, "unknown function");
             index = 0;
         }
         freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_CLOSURE, expr->span);
@@ -1204,7 +867,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
             freya_compiler_emit_op(compiler, FREYA_OPCODE_VOID, expr->span);
         }
         if (index < 0) {
-            freya_compiler_error(compiler, expr->span,
+            freya_compiler_error(compiler, expr->span, FREYA_DIAG_GENERIC_LIMIT,
                           "unknown Option/Result instantiation for ?");
             index = 0;
         }
@@ -1287,6 +950,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
                     value = found >= 0 ? (size_t)found : 0;
                     if (found < 0) {
                         freya_compiler_error(compiler, expr->span,
+                            FREYA_DIAG_GENERIC_LIMIT,
                                       "unknown Option instantiation");
                     }
                 }
@@ -1295,6 +959,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
                 value = found >= 0 ? (size_t)found : 0;
                 if (found < 0) {
                     freya_compiler_error(compiler, expr->span,
+                        FREYA_DIAG_CODEGEN_INTERNAL,
                                   "unknown trait method for dyn "
                                   "vtable");
                 }
@@ -1445,7 +1110,8 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
             }
         }
         if (index < 0) {
-            freya_compiler_error(compiler, expr->span, "unknown method");
+            freya_compiler_error(compiler, expr->span,
+                FREYA_DIAG_CODEGEN_INTERNAL, "unknown method");
             index = 0;
         }
         freya_compiler_emit_op(compiler, FREYA_OPCODE_CALL_METHOD, expr->span);
@@ -1471,6 +1137,7 @@ size_t freya_compiler_collect_path(Compiler *compiler, FreyaIrStmt *stmt,
         PathStep step;
         if (step_count == 64) {
             freya_compiler_error(compiler, stmt->span,
+                FREYA_DIAG_CODEGEN_INTERNAL,
                           "assignment path is too deep to compile");
             break;
         }
@@ -1498,7 +1165,8 @@ size_t freya_compiler_collect_path(Compiler *compiler, FreyaIrStmt *stmt,
         steps[step_count - 1 - i] = swap;
     }
     if (!freya_compiler_resolve_local(compiler, target->text, root_slot_out)) {
-        freya_compiler_error(compiler, target->span, "unknown variable");
+        freya_compiler_error(compiler, target->span,
+            FREYA_DIAG_CODEGEN_INTERNAL, "unknown variable");
         *root_slot_out = 0;
     }
     return step_count;

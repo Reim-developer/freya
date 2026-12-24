@@ -1,0 +1,13 @@
+exit: 1
+lexer_invalid_character.frey:2:13: error[E0101]: unexpected character '`'
+  |
+2 |     print(1 ` 2)
+  |             ^ invalid character
+  = help: remove the character, or write it inside a string or comment
+lexer_invalid_character.frey:2:15: error[E0201]: expected ')' after arguments, found integer
+  |
+2 |     print(1 ` 2)
+  |               ^ expected ')' after arguments
+  = expected: ')' after arguments
+  = found: integer
+  = help: compare with the grammar in the language reference

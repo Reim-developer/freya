@@ -56,6 +56,7 @@ int semanticTypeFor(SymbolKind kind) {
     case SymbolKind::Macro: return 11;
     case SymbolKind::Method: return 12;
     case SymbolKind::Constant: return 8;
+    case SymbolKind::Annotation: return 19; /* macro */
     }
     return 8;
 }
@@ -158,7 +159,7 @@ JsonBuilder::Value Features::semanticTokens(
                 continue;
             }
             if (token.text == "static" || token.text == "property" ||
-                token.text == "init" || token.text == "self" ||
+                token.text == "constructor" || token.text == "self" ||
                 token.text == "set" || token.text == "test" ||
                 token.text == "setup" || token.text == "teardown") {
                 type = 13;
@@ -281,6 +282,10 @@ JsonBuilder::Value Features::inlayHints(
         json.push(result, hint);
     };
     if (options_.inlayTypeHints) {
+        for (const FileSymbols::CaptureHint &hint :
+             snapshot->file().captureHints) {
+            addHint(hint.offset, " " + hint.label, 1, false, false);
+        }
         for (const Symbol &symbol : snapshot->file().symbols) {
             if (symbol.kind == SymbolKind::Variable &&
                 symbol.typeIsInferred && !symbol.typeName.empty()) {
@@ -368,6 +373,101 @@ JsonBuilder::Value Features::codeActions(
             diagnostic.range.offset > end) {
             continue;
         }
+        /* Removed-syntax and mutability quickfixes. */
+        if (diagnostic.message.find(
+                "'pub' visibility spelling was removed") !=
+            std::string::npos) {
+            addAction("Change 'pub' to 'public'", "quickfix",
+                      diagnostic.range, "public");
+            continue;
+        }
+        if (diagnostic.message.find(
+                "'init' constructor spelling was removed") !=
+            std::string::npos) {
+            addAction("Change 'init' to 'constructor'",
+                      "quickfix", diagnostic.range,
+                      "constructor");
+            continue;
+        }
+        if (diagnostic.message.find(
+                "must declare 'public' or 'private'") !=
+            std::string::npos) {
+            addAction("Declare 'public'", "quickfix",
+                      {diagnostic.range.offset, 0}, "public ");
+            addAction("Declare 'private'", "quickfix",
+                      {diagnostic.range.offset, 0}, "private ");
+            continue;
+        }
+        if (diagnostic.message.find("'let' keyword was removed") !=
+            std::string::npos) {
+            addAction("Change 'let' to 'var'", "quickfix",
+                      diagnostic.range, "var");
+            continue;
+        }
+        if (diagnostic.message.find(
+                "constructor spelling was removed") !=
+            std::string::npos) {
+            /* Point::new(args) -> new Point(args): replace the
+               Type::new span the diagnostic points at. */
+            std::string text = snapshot->text().substr(
+                diagnostic.range.offset, diagnostic.range.length);
+            std::size_t colon = text.rfind("::new");
+            if (colon != std::string::npos) {
+                addAction("Change to 'new " + text.substr(0, colon) +
+                              "(...)'",
+                          "quickfix", diagnostic.range,
+                          "new " + text.substr(0, colon));
+            }
+            continue;
+        }
+        if (diagnostic.message.find("because it is immutable") !=
+                std::string::npos ||
+            diagnostic.message.find("but it is immutable") !=
+                std::string::npos) {
+            /* Insert 'mutable ' before the declaration when the
+               binding declaration is in this file. */
+            ByteRange word;
+            std::string name = wordAt(
+                snapshot->text(), diagnostic.range.offset, word);
+            if (!name.empty()) {
+                std::string needle = "var " + name;
+                std::size_t at = snapshot->text().find(needle);
+                if (at != std::string::npos &&
+                    (at == 0 ||
+                     snapshot->text().compare(
+                         at >= 8 ? at - 8 : 0, 8, "mutable ") != 0)) {
+                    addAction("Declare '" + name +
+                                  "' as 'mutable var'",
+                              "quickfix", {at, 0}, "mutable ");
+                }
+            }
+            continue;
+        }
+        if (diagnostic.message.find("missing type annotation") !=
+                std::string::npos &&
+            diagnostic.help.find("write '") != std::string::npos) {
+            std::size_t colon = diagnostic.help.find(": ");
+            std::size_t quote = diagnostic.help.find('\'', colon);
+            if (colon != std::string::npos &&
+                quote != std::string::npos) {
+                std::string type = diagnostic.help.substr(
+                    colon + 2, quote - colon - 2);
+                /* Strip any example suffix after the type. */
+                std::size_t space = type.find(' ');
+                if (space != std::string::npos) {
+                    type = type.substr(0, space);
+                }
+                if (!type.empty() && type != "type") {
+                    addAction("Add type annotation ': " + type + "'",
+                              "quickfix",
+                              {diagnostic.range.offset +
+                                   diagnostic.range.length,
+                               0},
+                              ": " + type);
+                }
+            }
+            continue;
+        }
         /* did-you-mean quickfix from the checker's help. */
         const std::string marker = "did you mean '";
         std::size_t at = diagnostic.help.find(marker);
@@ -424,32 +524,45 @@ JsonBuilder::Value Features::codeActions(
                 if (symbol.name == name && symbol.isPublic &&
                     symbol.scopeOffset == 0 &&
                     symbol.container.empty()) {
-                    std::string stem = baseName(file->path());
-                    stripSuffix(stem, ".frey");
+                    /* Only a module the declared tree names
+                       can be imported; an undeclared file
+                       beside the importer is not guessed. */
+                    std::string importPath =
+                        index_.importPathForFile(snapshot->path(),
+                                                 file->path());
+                    if (importPath.empty()) {
+                        continue;
+                    }
+                    std::size_t cut = importPath.rfind("::");
+                    std::string stem =
+                        cut == std::string::npos
+                            ? importPath
+                            : importPath.substr(cut + 2);
+                    std::string crate =
+                        cut == std::string::npos
+                            ? importPath
+                            : importPath.substr(
+                                  0, importPath.find("::"));
                     if (!isValidIdentifier(stem)) {
                         continue;
                     }
                     bool alreadyImported = false;
                     for (const Import &import :
                          snapshot->file().imports) {
-                        if (import.alias == stem) {
+                        if (import.alias == stem ||
+                            import.alias == importPath) {
                             alreadyImported = true;
                         }
                     }
                     if (alreadyImported) {
                         continue;
                     }
-                    std::string importPath = stem;
-                    std::string dir = parentPath(snapshot->path());
-                    if (parentPath(file->path()) != dir) {
-                        continue; /* only same-directory modules */
-                    }
-                    addAction("Import '" + name + "' from \"" +
-                                  importPath + "\" as " + stem +
+                    addAction("Import '" + name + "' from " +
+                                  importPath + " as " + stem +
                                   " and qualify the use",
                               "quickfix", {0, 0},
-                              "import \"" + importPath + "\" as " +
-                                  stem + "\n");
+                              "import " + importPath + " from " +
+                                  crate + " as " + stem + "\n");
                     addAction("Qualify as " + stem + "::" + name,
                               "quickfix", word, stem + "::" + name);
                     goto nextDiagnostic;

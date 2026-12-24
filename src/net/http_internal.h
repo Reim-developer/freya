@@ -12,14 +12,24 @@
  *                    redirect resolution, request headers.
  *   http_proxy.c  proxy selection (explicit proxy_url,
  *                    environment opt-in, NO_PROXY matching)
- *                    and proxy authentication: Basic, Digest,
- *                    NTLMv2, and the SOCKS5 handshake.
+ *                    and Basic proxy authentication.
+ *   http_digest.c Digest proxy authentication.
+ *   http_ntlm.c   NTLMv2 proxy authentication;
+ *   http_ntlm_codec.c
+ *                  its wire codec.
+ *   http_socks.c  the SOCKS5 handshake.
  *   http_tls.c    TLS over mbedTLS with mandatory
  *                    certificate verification.
- *   http.c        response parsing, connection opening
- *                    (direct, plain proxy, CONNECT and
- *                    SOCKS tunnels), redirect policy, and
- *                    std dispatch.
+ *   http_response.c response parsing.
+ *   http_conn.c   connection opening (direct, plain
+ *                    proxy, CONNECT and SOCKS tunnels),
+ *                    request construction, whole-response
+ *                    reads.
+ *   http_framed.c framed response reads and the plain
+ *                    proxy NTLM legs.
+ *   http.c        one hop with proxy authentication
+ *                    negotiation, redirect policy, and
+ *                    request execution.
  *
  * Policy is explicit, never ambient: redirects are followed
  * only up to the caller's budget, a proxy is used only when
@@ -33,6 +43,11 @@
 #define FREYA_HTTP_HEADER_LIMIT 65536u
 #define FREYA_HTTP_MAX_HEADERS 128u
 #define FREYA_HTTP_MAX_REDIRECTS 100
+/* Interim 1xx responses skipped before the final response.
+   A few 100 Continue / 103 Early Hints are ordinary; a peer
+   flooding them forever must not hold the request open, so
+   both response readers stop at this cap. */
+#define FREYA_HTTP_MAX_INTERIM_RESPONSES 16
 
 /* Growable byte buffer for request construction. Invariant:
    data is NULL or NUL-terminated at length, and failed is
@@ -397,5 +412,78 @@ void freya_http2_fetch(Conn *conn, FreyaHttpTls *origin_tls,
 int freya_http_socks5_connect(Conn *conn, const FreyaUrl *target,
                               const ProxyChoice *choice,
                               char **error_out);
+
+/* Base64 for proxy credentials (http_proxy.c), shared by
+   Basic and NTLM. An encoding, not cryptography. */
+char *freya_http_proxy_base64_encode(const char *data,
+                                     size_t length);
+
+/* Connection layer (http_conn.c) and framed reads
+   (http_framed.c), shared with the hop logic in http.c. */
+int freya_http_conn_read_headers(Conn *conn, char **block_out,
+                                 size_t *length_out);
+int freya_http_challenge_is_scheme(const char *challenge,
+                                   const char *scheme);
+void freya_http_read_framed_response(Conn *conn,
+                                     const char *method,
+                                     HopResult *hop,
+                                     int *closed_out);
+int freya_http_open_connection(const FreyaHttpRequest *request,
+                               const HttpTiming *timing,
+                               const FreyaUrl *target,
+                               const ProxyChoice *proxy,
+                               const char *auth_value, Conn *conn,
+                               char **challenge_out,
+                               char **error_out);
+char *freya_http_build_request(const FreyaHttpRequest *request,
+                               const char *method,
+                               const FreyaUrl *url,
+                               const HeaderList *headers,
+                               const char *body,
+                               size_t body_length,
+                               const ProxyChoice *proxy,
+                               const char *auth_value,
+                               int keep_alive,
+                               size_t *length_out);
+void freya_http_fetch_over(Conn *conn, FreyaHttpTls *origin_tls,
+                           const char *method,
+                           const char *request,
+                           size_t request_length, HopResult *hop);
+void freya_http_fetch_framed(Conn *conn,
+                             const FreyaHttpRequest *request,
+                             const FreyaUrl *url,
+                             const char *method,
+                             const HeaderList *headers,
+                             const char *body,
+                             size_t body_length,
+                             const ProxyChoice *proxy,
+                             const char *auth_value,
+                             int keep_alive, HopResult *hop,
+                             int *closed_out);
+void freya_http_plain_proxy_ntlm(Conn *conn,
+                                 const FreyaHttpRequest *request,
+                                 const FreyaUrl *url,
+                                 const char *method,
+                                 const HeaderList *headers,
+                                 const char *body,
+                                 size_t body_length,
+                                 const ProxyChoice *proxy,
+                                 int closed, HopResult *hop);
+
+/* Header lookup in a raw header block (http_response.c),
+   shared with the framed reader. */
+int freya_http_find_header(const char *headers, const char *end,
+                           const char *name,
+                           const char **value_out,
+                           size_t *length_out);
+int freya_http_value_contains_token(const char *value,
+                                    size_t length,
+                                    const char *token);
+/* Strict IP literal parsing (http_proxy.c), shared with
+   the SOCKS5 handshake. */
+int freya_http_parse_ipv4(const char *text, size_t length,
+                          unsigned char octets[4]);
+int freya_http_parse_ipv6(const char *text, size_t length,
+                          unsigned char bytes[16]);
 
 #endif

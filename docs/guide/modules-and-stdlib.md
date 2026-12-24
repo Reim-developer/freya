@@ -4,34 +4,55 @@
 
 A program is a sequence of modules. The entry module is the file
 named on the command line; it imports other modules with `import`.
-Declarations are private by default and `pub` exports them.
-Imported declarations are reached through the module alias, so
-unqualified names never leak. The alias may be `async`, a
-contextual keyword, so `import "std/async" as async` keeps the
-module's natural name beside `async function` declarations.
+Every declaration states its visibility explicitly:
+`public` exports it to importing modules and `private`
+keeps it inside its module.
+An import names a crate and a module in its declared tree.
+`import std::build from std` binds the full path, so access
+is `std::build::Builder` and no short name is created;
+`import std::build from std as build` binds the alias, so
+access is `build::Builder`; and `uses Builder from
+std::build` binds that one declaration directly. Unqualified
+names never leak on their own. The alias may be `async`, a
+contextual keyword, so `import std::async from std as async`
+keeps the module's natural name beside `async function`
+declarations.
 
-This example is two files. First `math.frey`:
+This example is three files. First `math.frey`, the root of
+the `math` crate:
 
 ```freya file group=guide-modules file=math.frey
-pub const ANSWER: int = 42
+public const ANSWER: int = 42
 
-pub function add(a: int, b: int) -> int:
+public function add(a: int, b: int) -> int:
     return a + b
 end
 
-function hidden() -> int:
+private function hidden() -> int:
     return 0
 end
 ```
 
-Then `main.frey`, in the same directory:
+The crate is declared in `build.frey`:
+
+```freya file group=guide-modules file=build.frey
+import std::build from std as build
+
+public function targets(b: build::Builder) -> build::Graph:
+    b.crate("math", root: "math.frey")
+    var app: build::Target = b.freya_binary("app", entry: "main.frey")
+    return b.graph([app])
+end
+```
+
+Then `main.frey` imports it by crate name:
 
 ```freya run group=guide-modules file=main.frey
-import "math" as math
+import math from math
 
-use math::add as sum
+private use math::add as sum
 
-function main() -> void:
+private function main() -> void:
     print(math::add(1, 2))
     print(sum(3, 4))
     print(math::ANSWER)
@@ -42,14 +63,26 @@ end
 // 42
 ```
 
-`use math::add as sum` binds one imported declaration under a local
-name. `pub use` also re-exports it, so importers reach it through
-this module; re-exporting a private declaration is an error, because
-visibility never widens. An import names a module, not a file:
-`import "math" as math` and `import "std/strings" as strings`,
-with no extension to write and no typed companion to know about;
-the loader merges a module's Freya implementation with the typed
-declaration of its native surface. Import cycles are an error
+`private use math::add as sum` binds one imported declaration
+under a local name, and `uses add from math` binds it directly
+without binding the module. `public use` also re-exports a
+declaration, so importers reach it through this module;
+re-exporting a private declaration is an error, because
+visibility never widens. An import names a crate and a module,
+never a file: `import math from math`,
+`import core::net::http from core` (access through the full
+path), `import core::net::http from core as http` (access
+through the alias), and `import std::strings from std as
+strings` for the builtin `std` crate. Resolution is explicit
+only, through the module tree declared in `build.frey`, a
+dependency declared in `deps.frey` and pinned in
+`freya.lock` (installed in the FreyaPackages store, or in
+place for a consumer path dependency), or the builtin
+`std` crate: nothing resolves beside the importing file
+or by directory guessing, and `mod.frey` is a module only
+as an explicitly declared crate root file or the root of
+a dependency package with no `build.frey`. The loader merges a declared module file with its
+typed companion. Import cycles are an error
 naming the cycle. Each module is loaded and checked once, however
 many modules import it. The exact rules are in
 [Modules](../reference/modules.md).
@@ -63,9 +96,9 @@ language builtins: `args`, `env`, `exit`,
 program's host surface is visible in its imports.
 
 ```freya run
-import "std/random" as random
+import std::random from std as random
 
-function main() -> void:
+private function main() -> void:
     random::seed(42)
     print(random::int(1, 100))
     print(len(args()))
@@ -92,20 +125,20 @@ builtin list is specified in
 
 ## Standard library modules
 
-Modules ship as source in the `std/` directory, imported with
-a `std/` path. Algorithms and high-level API are written in
+Modules ship as source in the `std/` directory, imported
+from the builtin `std` crate. Algorithms and high-level API are written in
 Freya; native hot paths sit behind each module's typed
 surface:
 
 ```freya run
-import "std/collections" as collections
-import "std/strings" as strings
-import "std/math" as math
-import "std/iter" as iter
-import "std/path" as path
+import std::collections from std as collections
+import std::strings from std as strings
+import std::math from std as math
+import std::iter from std as iter
+import std::path from std as path
 
-function main() -> void:
-    var heap: collections::Heap<int> = collections::heap_new<int>()
+private function main() -> void:
+    mutable var heap: collections::Heap<int> = collections::heap_new<int>()
     for n: int in [5, 1, 9, 3]:
         heap.push<int>(n)
     end
@@ -134,15 +167,15 @@ arguments, as everywhere in Freya.
 
 ## JSON
 
-JSON goes through `std/json` over the builtin `JsonValue`
+JSON goes through `std::json` over the builtin `JsonValue`
 enum. Parsing returns a `Result`; stringifying is compact and
 preserves object insertion order.
 
 ```freya run
-import "std/json" as json
+import std::json from std as json
 
-function main() -> void:
-    let text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
+private function main() -> void:
+    var text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
     match json::parse(text):
         Ok(value):
             print(json::stringify(value))
@@ -160,7 +193,7 @@ end
 
 Numbers are `float`, nesting is capped at 128 in both directions,
 and a non-finite number is an explicit error, never a fabricated
-`null`. See [std/json](../stdlib/json.md).
+`null`. See [std::json](../stdlib/json.md).
 
 ---
 
