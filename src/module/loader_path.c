@@ -1,6 +1,12 @@
 #include "module/loader_internal.h"
 
 #include <sys/stat.h>
+
+/* MSVC sys/stat.h has no S_ISREG; its _S_IFMT/_S_IFREG
+   pair is the same test. */
+#if !defined(S_ISREG) && defined(_S_IFMT)
+#define S_ISREG(mode) (((mode) & _S_IFMT) == _S_IFREG)
+#endif
 #if !defined(_WIN32)
 #include <dirent.h>
 #endif
@@ -23,9 +29,20 @@
    and the standard library search. */
 
 char *freya_loader_read_file(const char *path, size_t *length) {
-    FILE *file = fopen(path, "rb");
+    struct stat info;
+    FILE *file;
     long size;
     char *buffer;
+    /* Only a regular file is readable source. A directory
+       fopen succeeds on POSIX and ftell then reports a
+       size near LONG_MAX, so sizing a buffer from it asks
+       the allocator for exabytes - an abort under ASan,
+       not a clean cannot-read. Reject non-regular paths
+       before opening. */
+    if (stat(path, &info) != 0 || !S_ISREG(info.st_mode)) {
+        return NULL;
+    }
+    file = fopen(path, "rb");
     if (file == NULL) {
         return NULL;
     }
