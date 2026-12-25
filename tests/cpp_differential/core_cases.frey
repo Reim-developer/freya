@@ -55,6 +55,41 @@ public function cases() -> harness::Case[]:
 		"\tprint(\"x{{1 + 2}y{{3.14159:.2}z\")\n" +
 		"\tprint(\"{{42:6}|\")\n" +
 		"end\n"))
+	// Store-back append: s += chunk grows in place in the
+	// generated C++ (audit P1); alias, self-append, capture,
+	// and a mutating right side keep snapshot values.
+	cases.push(harness::diff_case("string-append-storeback",
+		"\n" +
+		"private function main() -> void:\n" +
+		"\tmutable var s: string = \"a\"\n" +
+		"\tvar alias: string = s\n" +
+		"\ts += \"b\"\n" +
+		"\tprint(alias)\n" +
+		"\tprint(s)\n" +
+		"\ts += s\n" +
+		"\tprint(s)\n" +
+		"\tmutable var cell: string = \"c\"\n" +
+		"\tvar read_cell: Function() -> string = anonymous function [capture cell] () -> string => cell\n" +
+		"\tcell += \"d\"\n" +
+		"\tprint(read_cell())\n" +
+		"\tmutable var m: string = \"a\"\n" +
+		"\tvar poke: Function() -> string = anonymous function [capture m] () -> string:\n" +
+		"\t\tm += \"X\"\n" +
+		"\t\treturn \"b\"\n" +
+		"\tend\n" +
+		"\tm += poke()\n" +
+		"\tprint(m)\n" +
+		"\tmutable var big: string = \"\"\n" +
+		"\tmutable var i: int = 0\n" +
+		"\twhile i < 20000:\n" +
+		"\t\tbig += \"0123456789\"\n" +
+		"\t\ti = i + 1\n" +
+		"\tend\n" +
+		"\tprint(big.byte_len())\n" +
+		"\tmutable var arr: string[] = [\"p\"]\n" +
+		"\tarr[0] += \"q\"\n" +
+		"\tprint(arr[0])\n" +
+		"end\n"))
 	cases.push(harness::diff_case("arrays",
 		"\n" +
 		"private function main() -> void:\n" +

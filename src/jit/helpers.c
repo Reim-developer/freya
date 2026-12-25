@@ -548,3 +548,29 @@ void freya_jit_concat(FreyaValue *sp) {
        left temporary in place; a shared left is copied. */
     sp[-2] = freya_value_string_append(sp[-2], sp[-1]);
 }
+
+void freya_jit_concat_storeback(FreyaValue *sp, FreyaValue *target) {
+    /* Mirror of the VM CONCAT store-back peek (vm.c): when the
+       left string's only owners are the store target local (or
+       its captured mutable-var cell slot) and the operand
+       temporary (refcount 2), no alias can observe an in-place
+       append, so release the local's reference first and let
+       the append grow geometrically. Any alias -- a second
+       variable, a capture, or the right operand itself in
+       s += s -- makes the refcount 3 or more and the concat
+       copies, exactly as the VM does. The store that follows
+       writes the result into the voided slot; no Freya code
+       runs between here and that store. */
+    FreyaValue *held = target->kind == FREYA_TYPE_CELL
+                           ? &target->array->items[0]
+                           : target;
+    FreyaValue left = sp[-2];
+    if (left.kind == FREYA_TYPE_STRING &&
+        left.string->refcount == 2 &&
+        held->kind == FREYA_TYPE_STRING &&
+        held->string == left.string) {
+        *held = freya_value_void();
+        freya_value_release(left);
+    }
+    sp[-2] = freya_value_string_append(sp[-2], sp[-1]);
+}

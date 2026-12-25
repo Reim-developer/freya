@@ -840,6 +840,19 @@ inline std::string concat(char32_t a, const std::string& b) {
     out.append(b);
     return out;
 }
+// Store-back append for s += chunk: grow
+// the target string in place (geometric capacity) instead of
+// copying it through concat on every append. The right side
+// is already materialized in a temporary by the caller, so
+// self-append and an aliasing right side keep snapshot
+// semantics; strings are values here, so no other variable
+// can observe the mutation.
+inline void append_in_place(std::string& a, const std::string& b) {
+    a.append(b);
+}
+inline void append_in_place(std::string& a, char32_t b) {
+    utf8_encode(a, b);
+}
 
 // ----------------------------------------------------------------
 // Scalar formatting and printing. Floats print with %.15g (float)

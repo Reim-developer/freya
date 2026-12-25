@@ -137,6 +137,7 @@ void test_regression_130_std_error_context(void);
 void test_regression_131_std_discovery_diagnostics(void);
 void test_regression_132_diagnostic_labels(void);
 void test_regression_133_cannot_read_reason(void);
+void test_regression_134_string_append_storeback(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -274,5 +275,6 @@ int main(void) {
     RUN_TEST(test_regression_131_std_discovery_diagnostics);
     RUN_TEST(test_regression_132_diagnostic_labels);
     RUN_TEST(test_regression_133_cannot_read_reason);
+    RUN_TEST(test_regression_134_string_append_storeback);
     return UNITY_END();
 }

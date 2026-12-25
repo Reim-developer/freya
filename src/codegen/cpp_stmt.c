@@ -221,6 +221,28 @@ static void gen_assign(Codegen *gen, FreyaIrStmt *stmt) {
         cpp_decl(gen, "auto", rhs_temp, rhs);
         cpp_emit_frame_slot(gen, rhs_temp, stmt->expr->type);
         path = assign_lvalue(gen, stmt, steps, count, index_temps);
+        if (stmt->op == FREYA_OP_ADD &&
+            stmt->resolved_name == NULL &&
+            stmt->trait_name == NULL &&
+            stmt->target->type != NULL &&
+            stmt->target->type->kind == FREYA_TYPE_STRING &&
+            stmt->expr->type != NULL &&
+            (stmt->expr->type->kind == FREYA_TYPE_STRING ||
+             stmt->expr->type->kind == FREYA_TYPE_CHAR)) {
+            /* s += chunk: grow the target in place. (Plain
+               s = s + chunk is not rewritten: it loads s
+               before the right side runs, so a right side
+               that mutates s through a capture must not be
+               appended onto the mutated value.) The right
+               side is already in rhs_temp, so self-append and
+               a right side that mutated the target through a
+               capture keep the snapshot the copy path gave;
+               path is re-evaluated only as an lvalue (index
+               expressions already ran into temporaries). */
+            cpp_expr_stmtf(gen, "frt::append_in_place(%s, %s)",
+                           path, rhs_temp);
+            return;
+        }
         combined = cpp_gen_binary(gen, stmt->op, stmt->target->type,
                                   stmt->expr->type, path, rhs_temp,
                                   stmt->span, stmt->resolved_name);

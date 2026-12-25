@@ -450,6 +450,14 @@ static void emit_sp_call_none(Gen *gen, uintptr_t helper) {
     emit_call(gen, helper);
 }
 
+/* Helper(sp, &local[slot]), mirroring the x86-64 emitter. */
+static void emit_sp_call_slot(Gen *gen, uintptr_t helper,
+                              uint16_t slot) {
+    freya_a64_mov_reg(gen, 0, TOP);
+    freya_a64_add_imm(gen, 1, SLOTS, (uint64_t)slot * 32, 17);
+    emit_call(gen, helper);
+}
+
 static void emit_sp_call_ptr_imm(Gen *gen, uintptr_t helper,
                                  uintptr_t pointer, uint32_t operand) {
     freya_a64_mov_reg(gen, 0, TOP);
@@ -1136,7 +1144,18 @@ FreyaJitCode *freya_jit_compile_general(
             emit_sp_call_none(&gen, (uintptr_t)&freya_jit_make_cell);
             break;
         case FREYA_OPCODE_CONCAT:
-            emit_sp_call_none(&gen, (uintptr_t)&freya_jit_concat);
+            /* Store-back concat, mirroring general.c: the
+               helper applies the VM refcount-2 same-slot
+               check so s += chunk grows in place. */
+            if (ip + 2 < chunk->count &&
+                chunk->code[ip] == FREYA_OPCODE_STORE_LOCAL) {
+                emit_sp_call_slot(
+                    &gen, (uintptr_t)&freya_jit_concat_storeback,
+                    freya_jit_read_u16(chunk, ip + 1));
+            } else {
+                emit_sp_call_none(&gen,
+                                  (uintptr_t)&freya_jit_concat);
+            }
             emit_top_adjust(&gen, 1);
             break;
         case FREYA_OPCODE_ITER_NEXT:

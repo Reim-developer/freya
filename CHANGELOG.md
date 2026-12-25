@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- String append is linear on every backend: `s += chunk`
+  under the JIT and in generated C++ used to copy the whole
+  string per append (quadratic, where the VM already grew
+  in place). The JIT applies the VM store-back
+  copy-on-write check, so an aliased string still copies
+  and only a uniquely owned accumulator grows
+  geometrically; generated C++ appends in place for
+  compound assignment. Values are unchanged, including
+  self-append and a right side that mutates the target
+  through a capture.
+
 - `std/process` gains interactive pipes for protocols like
   a language server or a REPL: `Command::spawn_piped`
   keeps stdin, stdout, and stderr open, and the child
