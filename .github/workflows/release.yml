@@ -173,18 +173,6 @@ jobs:
           if [ -f "$root/bin/freya.exe" ]; then bin="$root/bin/freya.exe"; fi
           "$bin" --version
           "$bin" run examples/hello.frey
-      - name: Checksums
-        shell: bash
-        run: |
-          for f in freya-${{ matrix.slug }}.tar.gz freya_*.deb freya-*.rpm freya-*.pkg freya-${{ matrix.slug }}.msi; do
-            if [ -f "$f" ]; then
-              if command -v sha256sum >/dev/null 2>&1; then
-                sha256sum "$f" > "$f.sha256"
-              else
-                shasum -a 256 "$f" > "$f.sha256"
-              fi
-            fi
-          done
       - uses: actions/upload-artifact@v7
         with:
           name: freya-${{ matrix.slug }}-installers
@@ -193,5 +181,4 @@ jobs:
             freya-*.rpm
             freya-*.pkg
             freya-${{ matrix.slug }}.msi
-            *.sha256
           if-no-files-found: ignore

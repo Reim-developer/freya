@@ -7,6 +7,6 @@ node_modules/.bin/**
 scripts/**
 test/**
 *.vsix
-*.vsix.sha256
+CHECKSUM.txt
 node_modules/**
 out/channel.js
