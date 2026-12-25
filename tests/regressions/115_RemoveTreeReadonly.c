@@ -58,7 +58,6 @@ void test_regression_115_remove_tree_readonly(void) {
     const char *root = "regression-115-tree";
     char nested[256];
     char leaf[512];
-    char sibling[512];
 
     freya_remove_tree(root);
     TEST_ASSERT_EQUAL_INT(0, make_dir(root));
@@ -84,13 +83,17 @@ void test_regression_115_remove_tree_readonly(void) {
 #if !defined(_WIN32)
     /* A symlink to a directory is removed, never followed:
        the target tree survives. */
-    TEST_ASSERT_EQUAL_INT(0, make_dir(root));
-    snprintf(sibling, sizeof sibling, "%s/keep.txt", root);
-    write_file(sibling);
-    TEST_ASSERT_EQUAL_INT(0, symlink(root, "regression-115-link"));
-    TEST_ASSERT_TRUE(freya_remove_tree("regression-115-link"));
-    TEST_ASSERT_TRUE(exists(sibling));
-    TEST_ASSERT_TRUE(freya_remove_tree(root));
-    TEST_ASSERT_FALSE(exists(root));
+    {
+        char sibling[512];
+        TEST_ASSERT_EQUAL_INT(0, make_dir(root));
+        snprintf(sibling, sizeof sibling, "%s/keep.txt", root);
+        write_file(sibling);
+        TEST_ASSERT_EQUAL_INT(0,
+                              symlink(root, "regression-115-link"));
+        TEST_ASSERT_TRUE(freya_remove_tree("regression-115-link"));
+        TEST_ASSERT_TRUE(exists(sibling));
+        TEST_ASSERT_TRUE(freya_remove_tree(root));
+        TEST_ASSERT_FALSE(exists(root));
+    }
 #endif
 }
