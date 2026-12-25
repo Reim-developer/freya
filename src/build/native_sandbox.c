@@ -7,6 +7,7 @@
 #include "build/declared_internal.h"
 #include "build/native_internal.h"
 #include "build/remote_internal.h"
+#include "core/fs_tree.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -171,57 +172,7 @@ static int copy_file(const char *source,
 }
 
 int freya_build_remove_tree(const char *path) {
-    struct stat info;
-    int is_directory;
-    if (stat(path, &info) != 0) return 1;
-#if defined(_WIN32)
-    is_directory = (info.st_mode & _S_IFMT) == _S_IFDIR;
-#else
-    is_directory = S_ISDIR(info.st_mode);
-#endif
-    if (!is_directory) return remove(path) == 0;
-#if defined(_WIN32)
-    {
-        char *pattern = join2(path, "*");
-        WIN32_FIND_DATAA found;
-        HANDLE handle = FindFirstFileA(pattern, &found);
-        int ok = 1;
-        free(pattern);
-        if (handle != INVALID_HANDLE_VALUE) {
-            do {
-                char *child;
-                if (strcmp(found.cFileName, ".") == 0 ||
-                    strcmp(found.cFileName, "..") == 0) {
-                    continue;
-                }
-                child = join2(path, found.cFileName);
-                if (!freya_build_remove_tree(child)) ok = 0;
-                free(child);
-            } while (FindNextFileA(handle, &found));
-            FindClose(handle);
-        }
-        return _rmdir(path) == 0 && ok;
-    }
-#else
-    {
-        DIR *dir = opendir(path);
-        struct dirent *entry;
-        int ok = 1;
-        if (dir == NULL) return 0;
-        while ((entry = readdir(dir)) != NULL) {
-            char *child;
-            if (strcmp(entry->d_name, ".") == 0 ||
-                strcmp(entry->d_name, "..") == 0) {
-                continue;
-            }
-            child = join2(path, entry->d_name);
-            if (!freya_build_remove_tree(child)) ok = 0;
-            free(child);
-        }
-        closedir(dir);
-        return rmdir(path) == 0 && ok;
-    }
-#endif
+    return freya_remove_tree(path);
 }
 
 static int has_frey_suffix(const char *path) {
