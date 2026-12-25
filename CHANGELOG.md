@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `freya bench` now does what its documentation claimed:
+  the file is loaded, checked, and compiled once before
+  timing, and each timed run executes the compiled program
+  on a fresh VM. Process startup and front-end cost are
+  excluded; JIT compilation inside a run is included,
+  because each run starts with empty JIT state. A run that
+  fails still ends the bench with that run's status.
+
 - The bytecode VM no longer calls into the finalizer queue
   after every instruction: it checks the pending count
   inline and drains only when a generator-drop cleanup is

@@ -244,7 +244,11 @@ static const Command COMMANDS[] = {
      "Run main repeatedly in this process (5 runs by\n"
      "default; --runs takes 1..100000, as '--runs N' or\n"
      "'--runs=N') and report the mean wall time per\n"
-     "run. The program's own stdout is unchanged; the\n"
+     "run. The file is loaded, checked, and compiled once\n"
+     "before timing; each run executes on a fresh VM, so\n"
+     "JIT compilation inside the run is timed and process\n"
+     "startup and front-end cost are not. The program's\n"
+     "own stdout is unchanged; the\n"
      "bench summary goes to stderr so it cannot pollute\n"
      "the measured program's output.",
      cmd_bench},
@@ -454,46 +458,76 @@ int freya_cli_load_program(const char *path,
                                             program_out);
 }
 
-static int run_command(const char *path) {
+/* Executes one already-compiled program on a fresh VM:
+   fresh stack, frames, RNG seed, and JIT state (eager main
+   and hot functions compile again inside the run), sharing
+   only the compiled program and its constant pool with any
+   previous execution. Runtime diagnostics from this run
+   print from printed_diags onward. */
+static int execute_compiled(const char *path, FreyaArena *arena,
+                            FreyaCompiledProgram *compiled,
+                            FreyaDiagList *diags,
+                            size_t printed_diags) {
+    FreyaVmOptions options;
+    int status;
+    memset(&options, 0, sizeof options);
+    options.jit_enabled = jit_enabled;
+    options.jit_threshold = FREYA_JIT_DEFAULT_THRESHOLD;
+    options.program_args = program_args;
+    options.program_arg_count = program_arg_count;
+    options.jit = jit_enabled ? freya_jit_interface() : NULL;
+    status = freya_vm_run_with_options(arena, compiled, diags,
+                                       stdout, options, NULL);
+    if (freya_diag_has_errors(diags)) {
+        freya_diag_print_from(diags, path, stderr, printed_diags);
+        status = 1;
+    }
+    return status;
+}
+
+/* Loads, checks, and compiles once. On success the caller
+   owns arena and *compiled_out and diags holds the
+   front-end diagnostics already printed (warnings);
+   *printed_diags_out is where runtime diagnostics start. */
+static int load_and_compile(const char *path, FreyaArena **arena_out,
+                            FreyaCompiledProgram **compiled_out,
+                            FreyaDiagList *diags,
+                            size_t *printed_diags_out) {
     FreyaArena *arena = NULL;
     FreyaProgram program;
-    FreyaDiagList diags;
+    FreyaCompiledProgram *compiled;
     size_t printed_diags;
     int status =
-        freya_cli_load_program_diags(path, &arena, &program, &diags);
+        freya_cli_load_program_diags(path, &arena, &program, diags);
     if (status != 0) {
         return status;
     }
-    {
-        printed_diags = diags.items.count;
-        FreyaCompiledProgram *compiled =
-            freya_compile(arena, &program, &diags);
-        if (compiled == NULL) {
-            freya_diag_print_from(&diags, path, stderr,
-                                  printed_diags);
-            freya_arena_free(arena);
-            return 1;
-        }
-        {
-            FreyaVmOptions options;
+    printed_diags = diags->items.count;
+    compiled = freya_compile(arena, &program, diags);
+    if (compiled == NULL) {
+        freya_diag_print_from(diags, path, stderr, printed_diags);
+        freya_arena_free(arena);
+        return 1;
+    }
+    *arena_out = arena;
+    *compiled_out = compiled;
+    *printed_diags_out = printed_diags;
+    return 0;
+}
 
-            memset(&options, 0, sizeof options);
-            options.jit_enabled = jit_enabled;
-            options.jit_threshold = FREYA_JIT_DEFAULT_THRESHOLD;
-            options.program_args = program_args;
-            options.program_arg_count = program_arg_count;
-            options.jit =
-                jit_enabled ? freya_jit_interface() : NULL;
-            status = freya_vm_run_with_options(arena, compiled, &diags,
-                                               stdout, options, NULL);
-        }
-        freya_compiled_program_free(compiled);
+static int run_command(const char *path) {
+    FreyaArena *arena = NULL;
+    FreyaCompiledProgram *compiled = NULL;
+    FreyaDiagList diags;
+    size_t printed_diags = 0;
+    int status = load_and_compile(path, &arena, &compiled, &diags,
+                                  &printed_diags);
+    if (status != 0) {
+        return status;
     }
-    if (freya_diag_has_errors(&diags)) {
-        freya_diag_print_from(&diags, path, stderr,
+    status = execute_compiled(path, arena, compiled, &diags,
                               printed_diags);
-        status = 1;
-    }
+    freya_compiled_program_free(compiled);
     freya_arena_free(arena);
     return status;
 }
@@ -805,14 +839,45 @@ static int cmd_bench(int argc, char **argv) {
     jit_enabled = 1;
     program_args = NULL;
     program_arg_count = 0;
-    timespec_get(&start, TIME_UTC);
-    for (r = 0; r < runs; r++) {
-        int status = run_command(path);
+    {
+        /* The front end runs once, before the clock: load,
+           check, macro/comptime expansion, and bytecode
+           compilation are excluded from the measurement, as
+           the documentation claims. Each timed run executes
+           the same compiled program on a fresh VM, so JIT
+           compilation of eager main and hot functions is
+           inside the timing, exactly as in one freya run
+           process minus startup and the front end. */
+        FreyaArena *arena = NULL;
+        FreyaCompiledProgram *compiled = NULL;
+        FreyaDiagList diags;
+        FreyaDiagMark mark;
+        size_t printed_diags = 0;
+        int status = load_and_compile(path, &arena, &compiled,
+                                      &diags, &printed_diags);
         if (status != 0) {
             return status;
         }
+        mark = freya_diag_mark(&diags);
+        timespec_get(&start, TIME_UTC);
+        for (r = 0; r < runs; r++) {
+            status = execute_compiled(path, arena, compiled,
+                                      &diags, printed_diags);
+            if (status != 0) {
+                freya_compiled_program_free(compiled);
+                freya_arena_free(arena);
+                return status;
+            }
+            /* Runtime warnings from a successful run are not
+               reported (a fresh freya run would print only
+               front-end warnings); roll them back so 100000
+               runs cannot grow the list without bound. */
+            freya_diag_rollback(arena, &diags, mark);
+        }
+        timespec_get(&finish, TIME_UTC);
+        freya_compiled_program_free(compiled);
+        freya_arena_free(arena);
     }
-    timespec_get(&finish, TIME_UTC);
     elapsed = (double)(finish.tv_sec - start.tv_sec) +
               (double)(finish.tv_nsec - start.tv_nsec) / 1e9;
     /* The summary is a diagnostic about the runs, not

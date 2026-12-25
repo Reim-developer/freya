@@ -71,9 +71,18 @@ about startup would ship it.
   honestly.
 
 For in-process repetition of a single program's `main`, the
-`freya bench` command exists; it excludes process startup and
-front-end cost, so it answers a different question than this
-suite.
+`freya bench` command exists. It loads, checks, and compiles
+the file once, before the clock starts, then executes the
+compiled program once per run on a fresh VM. Process startup
+and front-end cost (loading, checking, macro and comptime
+expansion, bytecode compilation) are excluded; everything a
+run itself does is included, JIT compilation of eager `main`
+and hot functions included, because each run starts with
+empty JIT state. It therefore answers a different question
+than this suite: steady execution of one program, not the
+whole-process cost of running it. Side effects outside the
+VM (files, network, environment) persist across runs exactly
+as written; VM state does not.
 
 ---
 

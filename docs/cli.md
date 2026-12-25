@@ -506,9 +506,12 @@ and reports the mean wall time per run as
 `bench: N runs, X ms per run`. The program's own stdout is
 unchanged, once per run; the summary goes to stderr so it
 cannot pollute the measured program's output or a pipe
-reading it. Process startup and front-end cost are excluded,
-so this answers a different question than timing the
-`freya run` process; see [Benchmarks](advanced/benchmarks.md).
+reading it. The file is loaded, checked, and compiled once
+before timing starts, so process startup and front-end cost
+are excluded; each run executes the compiled program on a
+fresh VM, so JIT compilation inside the run is timed. This
+answers a different question than timing the `freya run`
+process; see [Benchmarks](advanced/benchmarks.md).
 Exactly one file is accepted. A run that fails ends the
 bench with that run's exit status and no summary; a bad
 `--runs` value, an unknown option, or a missing or extra
