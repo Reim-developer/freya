@@ -4,6 +4,7 @@
 
 #include "vm/internal.h"
 
+#include "core/fs_tree.h"
 #include "core/utf8.h"
 #include "vm/net.h"
 #include "vm/platform.h"
@@ -442,60 +443,7 @@ static FreyaValue hex_value(const unsigned char *bytes,
 /* Recursive remove: a missing path is success, matching
    Rust fs::remove_dir_all callers that clean up first. */
 static int fs_remove_all_path(const char *path) {
-    struct stat info;
-    if (stat(path, &info) != 0) {
-        return 1;
-    }
-    if (!S_ISDIR(info.st_mode)) {
-        return remove(path) == 0;
-    }
-#if defined(_WIN32)
-    {
-        char pattern[4096];
-        WIN32_FIND_DATAA found;
-        HANDLE handle;
-        snprintf(pattern, sizeof pattern, "%s/*", path);
-        handle = FindFirstFileA(pattern, &found);
-        if (handle != INVALID_HANDLE_VALUE) {
-            do {
-                char child[4096];
-                if (strcmp(found.cFileName, ".") == 0 ||
-                    strcmp(found.cFileName, "..") == 0) {
-                    continue;
-                }
-                snprintf(child, sizeof child, "%s/%s", path,
-                         found.cFileName);
-                if (!fs_remove_all_path(child)) {
-                    FindClose(handle);
-                    return 0;
-                }
-            } while (FindNextFileA(handle, &found));
-            FindClose(handle);
-        }
-        return _rmdir(path) == 0;
-    }
-#else
-    {
-        DIR *dir = opendir(path);
-        struct dirent *entry;
-        if (dir == NULL) return 0;
-        while ((entry = readdir(dir)) != NULL) {
-            char child[4096];
-            if (strcmp(entry->d_name, ".") == 0 ||
-                strcmp(entry->d_name, "..") == 0) {
-                continue;
-            }
-            snprintf(child, sizeof child, "%s/%s", path,
-                     entry->d_name);
-            if (!fs_remove_all_path(child)) {
-                closedir(dir);
-                return 0;
-            }
-        }
-        closedir(dir);
-        return rmdir(path) == 0;
-    }
-#endif
+    return freya_remove_tree(path);
 }
 
 static int fs_mkdir_all_path(const char *path) {
