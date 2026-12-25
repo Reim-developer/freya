@@ -9,8 +9,11 @@
  * committed package.json is never modified (--no-update-
  * package-json, --no-git-tag-version). Nightly packages carry
  * the Marketplace pre-release flag. The output is
- * freya-vscode-<channel>-<version>.vsix plus a .sha256 file,
- * in the extension directory or $FREYA_VSIX_OUT_DIR.
+ * freya-vscode-<channel>-<version>.vsix plus a CHECKSUM.txt
+ * holding its "<sha256>  <name>" line, in the extension
+ * directory or $FREYA_VSIX_OUT_DIR. One checksum file per
+ * release, the same convention as the Freya release
+ * artifacts (packaging/checksums.sh).
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -68,7 +71,8 @@ const digest = createHash("sha256")
     .update(readFileSync(outFile))
     .digest("hex");
 writeFileSync(
-    `${outFile}.sha256`, `${digest}  ${basename(outFile)}\n`);
+    join(outDir, "CHECKSUM.txt"),
+    `${digest}  ${basename(outFile)}\n`);
 console.log(`channel: ${channel}`);
 console.log(`version: ${version}`);
 console.log(`package: ${outFile}`);
