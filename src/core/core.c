@@ -1,6 +1,7 @@
 #include "freya/core.h"
 
 #include "core/alloc.h"
+#include "core/util.h"
 
 #include <errno.h>
 #include <stdarg.h>
@@ -25,7 +26,6 @@ static const char *const escape_names[256] = {
 
 size_t freya_escape_byte(unsigned char byte, int ascii_only,
                          char out[5]) {
-    static const char hex[] = "0123456789abcdef";
     const char *named = escape_names[byte];
     if (named != NULL) {
         out[0] = named[0];
@@ -39,8 +39,8 @@ size_t freya_escape_byte(unsigned char byte, int ascii_only,
     }
     out[0] = '\\';
     out[1] = 'x';
-    out[2] = hex[byte >> 4];
-    out[3] = hex[byte & 0xF];
+    out[2] = freya_hex_digit(byte >> 4);
+    out[3] = freya_hex_digit(byte);
     return 4;
 }
 
@@ -74,8 +74,13 @@ struct FreyaArena {
 
 #define FREYA_ARENA_BLOCK_SIZE 65536
 
+void freya_oom_report(void) {
+    fprintf(stderr, "freya: error[%s]: out of memory\n",
+            freya_diag_code_name(FREYA_DIAG_RUNTIME_RESOURCE));
+}
+
 void freya_oom(void) {
-    fputs("freya: error[E1008]: out of memory\n", stderr);
+    freya_oom_report();
     exit(2);
 }
 

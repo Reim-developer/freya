@@ -8,6 +8,8 @@
 #endif
 
 #include <errno.h>
+#include "core/alloc.h"
+#include "core/util.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -68,8 +70,7 @@ const char *freya_daemon_version(void) {
 static char *copy_string(const char *text) {
     char *copy = (char *)malloc(strlen(text) + 1);
     if (copy == NULL) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
-        exit(2);
+        freya_oom();
     }
     strcpy(copy, text);
     return copy;
@@ -78,8 +79,7 @@ static char *copy_string(const char *text) {
 static char *copy_range(const char *text, size_t length) {
     char *copy = (char *)malloc(length + 1);
     if (copy == NULL) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
-        exit(2);
+        freya_oom();
     }
     memcpy(copy, text, length);
     copy[length] = '\0';
@@ -183,31 +183,18 @@ static void write_escaped(FILE *file, const char *value) {
     }
 }
 
+/* The shared percent codec (core/util.h), with this
+   file's fatal allocation policy. The strtol decode this
+   replaces also accepted "%+1" and "% 1" as byte 0x01;
+   a state value the encoder wrote never contains those,
+   and a corrupt one now stays literal instead of
+   decoding to a control byte in a path. */
 static char *decode_escaped(const char *value, size_t length) {
-    char *result = (char *)malloc(length + 1);
-    size_t read = 0;
-    size_t written = 0;
-    if (result == NULL) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
-        exit(2);
+    char *decoded = freya_percent_decode(value, length);
+    if (decoded == NULL) {
+        freya_oom();
     }
-    while (read < length) {
-        if (value[read] == '%' && read + 2 < length) {
-            char hex[3] = {value[read + 1], value[read + 2],
-                           '\0'};
-            char *end = NULL;
-            long byte = strtol(hex, &end, 16);
-            if (end != hex && *end == '\0' && byte > 0 &&
-                byte < 256) {
-                result[written++] = (char)byte;
-                read += 3;
-                continue;
-            }
-        }
-        result[written++] = value[read++];
-    }
-    result[written] = '\0';
-    return result;
+    return decoded;
 }
 
 static int is_token_text(const char *text) {
@@ -457,8 +444,6 @@ int freya_daemon_lock_is_held(const FreyaDaemonPaths *paths) {
 char *freya_daemon_new_token(void) {
     unsigned char bytes[32];
     char *token = (char *)malloc(65);
-    size_t i;
-    static const char hex[] = "0123456789abcdef";
     if (token == NULL) return NULL;
 #if defined(_WIN32)
     {
@@ -491,11 +476,7 @@ char *freya_daemon_new_token(void) {
         }
     }
 #endif
-    for (i = 0; i < sizeof bytes; i++) {
-        token[i * 2] = hex[bytes[i] >> 4];
-        token[i * 2 + 1] = hex[bytes[i] & 15];
-    }
-    token[64] = '\0';
+    freya_hex_encode(bytes, sizeof bytes, token);
     return token;
 }
 

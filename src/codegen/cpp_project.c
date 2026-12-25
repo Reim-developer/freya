@@ -1,4 +1,5 @@
 #include "codegen/internal.h"
+#include "core/alloc.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -17,8 +18,7 @@ static char *copy_string(const char *text) {
     size_t length = strlen(text) + 1;
     char *copy = (char *)malloc(length);
     if (copy == NULL) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
-        exit(2);
+        freya_oom();
     }
     memcpy(copy, text, length);
     return copy;
@@ -33,8 +33,7 @@ static char *join_strings(const char *const *parts,
     for (i = 0; i < count; i++) length += strlen(parts[i]);
     result = (char *)malloc(length + 1);
     if (result == NULL) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
-        exit(2);
+        freya_oom();
     }
     at = result;
     for (i = 0; i < count; i++) {
@@ -53,8 +52,7 @@ static char *sanitize_name(const char *text) {
     size_t i;
     char *name = (char *)malloc(length + 5);
     if (name == NULL) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
-        exit(2);
+        freya_oom();
     }
     for (i = 0; i < length; i++) {
         unsigned char c = (unsigned char)text[i];
@@ -89,8 +87,7 @@ static char *path_stem(const char *path) {
     }
     stem = (char *)malloc(length + 1);
     if (stem == NULL) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
-        exit(2);
+        freya_oom();
     }
     memcpy(stem, base, length);
     stem[length] = '\0';
@@ -103,8 +100,7 @@ static void project_add_file(FreyaCppProject *project,
         project->files,
         (project->file_count + 1) * sizeof *project->files);
     if (project->files == NULL) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
-        exit(2);
+        freya_oom();
     }
     project->files[project->file_count].path =
         copy_string(path);
@@ -116,8 +112,7 @@ static void graph_add(FreyaBuildTarget *target,
                       FreyaBuildField field,
                       const char *value) {
     if (!freya_build_target_add(target, field, value)) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
-        exit(2);
+        freya_oom();
     }
 }
 
@@ -200,8 +195,7 @@ int freya_generate_cpp_project(FreyaArena *arena,
        needed, one module library per module, executable. */
     if (!freya_build_graph_init(&out->graph, project_name,
                                 entry_path, options.profile)) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
-        exit(2);
+        freya_oom();
     }
     out->graph.uses_support_bundle =
         generated.uses_support_bundle;
@@ -230,8 +224,7 @@ int freya_generate_cpp_project(FreyaArena *arena,
         if (!freya_build_target_set(
                 &runtime->precompile_header,
                 "src/freya_runtime.hpp")) {
-            fputs("freya: error[E1008]: out of memory\n", stderr);
-            exit(2);
+            freya_oom();
         }
     }
     if (generated.uses_support_bundle) {
@@ -245,8 +238,7 @@ int freya_generate_cpp_project(FreyaArena *arena,
             !freya_build_target_set(
                 &support->imported_location_windows,
                 "freya_cpp_support_bundle.lib")) {
-            fputs("freya: error[E1008]: out of memory\n", stderr);
-            exit(2);
+            freya_oom();
         }
         graph_add(support,
                   FREYA_BUILD_FIELD_WINDOWS_LINK_LIBRARY,
@@ -292,8 +284,7 @@ int freya_generate_cpp_project(FreyaArena *arena,
         if (!freya_build_target_set(
                 &library->precompile_header,
                 "src/freya_runtime.hpp")) {
-            fputs("freya: error[E1008]: out of memory\n", stderr);
-            exit(2);
+            freya_oom();
         }
     }
     for (i = 0;
@@ -311,8 +302,7 @@ int freya_generate_cpp_project(FreyaArena *arena,
         if (!freya_build_target_set(
                 &module->module_source,
                 generated.module_sources[i])) {
-            fputs("freya: error[E1008]: out of memory\n", stderr);
-            exit(2);
+            freya_oom();
         }
     }
     if (options.kind != FREYA_CPP_PROJECT_LIBRARY) {

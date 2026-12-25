@@ -3,6 +3,7 @@
 #endif
 
 #include <errno.h>
+#include "core/alloc.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -57,7 +58,7 @@ static int build_single_file(const FreyaBuildCliOptions *options) {
     if (output_path == NULL) {
         owned_output = freya_build_cli_default_cpp_output(path);
         if (owned_output == NULL) {
-            fputs("freya: error[E1008]: out of memory\n", stderr);
+            freya_oom_report();
             return 2;
         }
         output_path = owned_output;
@@ -86,7 +87,7 @@ static int build_single_file(const FreyaBuildCliOptions *options) {
         char *bundle_path = freya_build_cli_support_bundle_path(output_path);
         FreyaBuildCliStamp previous_bundle;
         if (bundle_path == NULL) {
-            fputs("freya: error[E1008]: out of memory\n", stderr);
+            freya_oom_report();
             free(generated.source);
             freya_arena_free(arena);
             free(owned_output);
@@ -147,7 +148,7 @@ static int build_project(const FreyaBuildCliOptions *options) {
     if (out_dir == NULL) {
         owned_dir = freya_build_cli_default_project_dir(path);
         if (owned_dir == NULL) {
-            fputs("freya: error[E1008]: out of memory\n", stderr);
+            freya_oom_report();
             return 2;
         }
         out_dir = owned_dir;
@@ -182,7 +183,7 @@ static int build_project(const FreyaBuildCliOptions *options) {
         char *file_path =
             freya_build_join_path(out_dir, project.files[i].path);
         if (file_path == NULL) {
-            fputs("freya: error[E1008]: out of memory\n", stderr);
+            freya_oom_report();
             freya_cpp_project_free(&project);
             freya_arena_free(arena);
             free(owned_dir);
@@ -263,7 +264,7 @@ static int build_project(const FreyaBuildCliOptions *options) {
         char *configure_argv[9];
         int at = 0;
         if (build_dir == NULL) {
-            fputs("freya: error[E1008]: out of memory\n", stderr);
+            freya_oom_report();
             free(owned_dir);
             return 2;
         }
@@ -365,7 +366,7 @@ static int build_native_entry(const FreyaBuildCliOptions *options) {
         size_t length = strlen(stem_dir);
         owned_dir = (char *)malloc(length + 4);
         if (owned_dir == NULL) {
-            fputs("freya: error[E1008]: out of memory\n", stderr);
+            freya_oom_report();
             free(stem_dir);
             freya_declared_graph_free(&graph);
             freya_arena_free(arena);

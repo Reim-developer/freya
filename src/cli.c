@@ -1,4 +1,5 @@
 #include <stdarg.h>
+#include "core/alloc.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -597,7 +598,7 @@ static int test_command(int argc, char **argv) {
     paths = (const char **)malloc(
         (size_t)(argc > 2 ? argc - 2 : 1) * sizeof *paths);
     if (paths == NULL) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
+        freya_oom_report();
         return 2;
     }
     for (i = 2; i < argc; i++) {

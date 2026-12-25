@@ -4,6 +4,7 @@
 #endif
 
 #include "core/fs_tree.h"
+#include "core/util.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -19,17 +20,6 @@
 /* Deep enough for any build or package tree, shallow enough
    that a pathological tree cannot exhaust the stack. */
 #define FREYA_REMOVE_TREE_DEPTH_LIMIT 64
-
-static char *join_path(const char *dir, const char *name) {
-    size_t dir_length = strlen(dir);
-    size_t name_length = strlen(name);
-    char *path = malloc(dir_length + name_length + 2);
-    if (path == NULL) return NULL;
-    memcpy(path, dir, dir_length);
-    path[dir_length] = '/';
-    memcpy(path + dir_length + 1, name, name_length + 1);
-    return path;
-}
 
 #if defined(_WIN32)
 
@@ -124,7 +114,7 @@ static int remove_tree_at(const char *path, int depth,
        vanished in the meantime count as removed. */
     {
         for (;;) {
-            char *pattern = join_path(path, "*");
+            char *pattern = freya_join_path(path, "*");
             WIN32_FIND_DATAA found;
             HANDLE handle;
             DWORD error;
@@ -139,7 +129,7 @@ static int remove_tree_at(const char *path, int depth,
                         strcmp(found.cFileName, "..") == 0) {
                         continue;
                     }
-                    child = join_path(path, found.cFileName);
+                    child = freya_join_path(path, found.cFileName);
                     if (child == NULL ||
                         !remove_tree_at(child, depth + 1,
                                         deadline)) {
@@ -181,7 +171,7 @@ static int remove_tree_at(const char *path, int depth) {
             strcmp(entry->d_name, "..") == 0) {
             continue;
         }
-        child = join_path(path, entry->d_name);
+        child = freya_join_path(path, entry->d_name);
         if (child == NULL || !remove_tree_at(child, depth + 1)) {
             ok = 0;
         }

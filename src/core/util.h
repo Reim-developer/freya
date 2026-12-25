@@ -1,0 +1,54 @@
+#ifndef FREYA_CORE_UTIL_H
+#define FREYA_CORE_UTIL_H
+
+#include <stddef.h>
+
+#include "core/hex.h"
+
+/* Small shared utilities that used to be copied per subsystem
+   with drifting contracts. Each function states its failure
+   channel here; callers that need a different one wrap it
+   and say so, instead of forking the implementation. */
+
+/* Joins two path pieces with exactly one '/' separator: an
+   empty left piece adds no separator, a left piece already
+   ending in '/' or '\\' gains none, and ".." or a root is
+   passed through untouched (this is spelling, not
+   normalization). Returns a malloc'd string, or NULL on
+   allocation failure. */
+char *freya_join_path(const char *left, const char *right);
+
+/* Reads a whole file as bytes with a NUL terminator after
+   length_out bytes. Returns NULL when the file cannot be
+   opened, a read fails, or allocation fails; the caller
+   cannot tell those apart and must not need to. The
+   fatal-oom form is for callers whose error channel has no
+   room for allocation failure: open and read failures
+   still return NULL, allocation failure exits through
+   freya_oom. */
+char *freya_read_whole_file(const char *path, size_t *length_out);
+char *freya_read_whole_file_fatal_oom(const char *path,
+                                      size_t *length_out);
+
+/* Three different existence questions, kept distinct
+   because callers rely on the difference: path_exists is
+   any stat success (file, directory, link target),
+   file_is_regular requires a regular file, and
+   file_is_readable requires fopen to succeed (a directory
+   passes on POSIX, an unreadable regular file does not). */
+int freya_path_exists(const char *path);
+int freya_file_is_regular(const char *path);
+int freya_file_is_readable(const char *path);
+
+
+/* Decodes percent escapes in value[0..length): a valid
+   nonzero %XX hex escape decodes to that byte, anything
+   else (invalid hex, "%00", a trailing '%') stays literal,
+   so a corrupt field names a wrong path visibly instead of
+   truncating at an inserted NUL. Returns a malloc'd
+   NUL-terminated string, or NULL on allocation failure.
+   Encoders stay with their formats: the manifest and the
+   daemon state escape different separator sets. */
+char *freya_percent_decode(const char *value, size_t length);
+
+#endif

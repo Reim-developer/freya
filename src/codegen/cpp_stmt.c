@@ -1,4 +1,5 @@
 #include "codegen/internal.h"
+#include "core/alloc.h"
 
 /* Statement lowering and scopes. Blocks map to C++ blocks, so
    deferred cleanups (RAII guards) run in last-registered-first
@@ -42,8 +43,7 @@ char *cpp_declare_local(Codegen *gen, const char *name,
         gen->locals = (CppLocal *)realloc(
             gen->locals, gen->local_capacity * sizeof *gen->locals);
         if (gen->locals == NULL) {
-            fputs("freya: error[E1008]: out of memory\n", stderr);
-            exit(2);
+            freya_oom();
         }
     }
     local = &gen->locals[gen->local_count++];
@@ -428,8 +428,7 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
             int *cells = (int *)calloc(stmt->bindings.count,
                                        sizeof *cells);
             if (names == NULL || cells == NULL) {
-                fputs("freya: error[E1008]: out of memory\n", stderr);
-                exit(2);
+                freya_oom();
             }
             for (i = 0; i < stmt->bindings.count; i++) {
                 FreyaIrBinding *binding = (FreyaIrBinding *)freya_vec_get(

@@ -1,4 +1,5 @@
 #include <stdlib.h>
+#include "core/util.h"
 #include <string.h>
 
 #include "freya/lexer.h"
@@ -245,46 +246,6 @@ char *freya_format_source(FreyaArena *arena, const char *source,
     return out.data;
 }
 
-static char *read_entire_file(const char *path, size_t *length_out) {
-    FILE *file = fopen(path, "rb");
-    char *data = NULL;
-    size_t count = 0;
-    size_t capacity = 0;
-    if (file == NULL) {
-        return NULL;
-    }
-    for (;;) {
-        size_t got;
-        if (count + 4096 + 1 > capacity) {
-            size_t grown_capacity =
-                capacity == 0 ? 8192 : capacity * 2;
-            char *grown =
-                (char *)realloc(data, grown_capacity);
-            if (grown == NULL) {
-                free(data);
-                fclose(file);
-                return NULL;
-            }
-            data = grown;
-            capacity = grown_capacity;
-        }
-        got = fread(data + count, 1, 4096, file);
-        count += got;
-        if (got < 4096) {
-            if (ferror(file)) {
-                free(data);
-                fclose(file);
-                return NULL;
-            }
-            break;
-        }
-    }
-    fclose(file);
-    data[count] = '\0';
-    *length_out = count;
-    return data;
-}
-
 int freya_fmt_command(int argc, char **argv, FILE *out, FILE *err) {
     int check_only = 0;
     int status = 0;
@@ -322,7 +283,7 @@ int freya_fmt_command(int argc, char **argv, FILE *out, FILE *err) {
             continue;
         }
         files++;
-        source = read_entire_file(path, &length);
+        source = freya_read_whole_file(path, &length);
         if (source == NULL) {
             freya_diag_cannot_read(err, "freya fmt", path);
             status = 2;

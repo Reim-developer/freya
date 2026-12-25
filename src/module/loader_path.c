@@ -1,4 +1,5 @@
 #include "module/loader_internal.h"
+#include "core/util.h"
 
 #include <sys/stat.h>
 
@@ -297,12 +298,9 @@ const char *freya_loader_normalize_path(Loader *loader, const char *path) {
    the import is an error naming every root searched, never
    a silent relative-file fallback. */
 int freya_loader_file_exists(const char *path) {
-    FILE *file = fopen(path, "rb");
-    if (file == NULL) {
-        return 0;
-    }
-    fclose(file);
-    return 1;
+    /* Readability, not mere existence: a module file the
+       process cannot open is not a module it can load. */
+    return freya_file_is_readable(path);
 }
 
 int freya_loader_source_exists(Loader *loader, const char *path) {

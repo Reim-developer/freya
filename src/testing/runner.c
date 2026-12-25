@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "testing/runner.h"
+#include "core/util.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -67,19 +68,14 @@ static int has_suffix(const char *path, const char *suffix) {
            strcmp(path + path_length - suffix_length, suffix) == 0;
 }
 
-static char *join_path(const char *directory, const char *name) {
-    size_t directory_length = strlen(directory);
-    size_t name_length = strlen(name);
-    int slash = directory_length > 0 &&
-                directory[directory_length - 1] != '/' &&
-                directory[directory_length - 1] != '\\';
-    char *joined =
-        (char *)freya_xrealloc(NULL, directory_length + name_length + 2);
-    memcpy(joined, directory, directory_length);
-    if (slash) {
-        joined[directory_length++] = '/';
+/* Discovery paths have no failure channel: allocation
+   failure is fatal here, unlike freya_join_path's NULL. */
+static char *join_path_or_oom(const char *directory,
+                              const char *name) {
+    char *joined = freya_join_path(directory, name);
+    if (joined == NULL) {
+        freya_oom();
     }
-    memcpy(joined + directory_length, name, name_length + 1);
     return joined;
 }
 
@@ -102,7 +98,7 @@ static int discover_in_directory(PathList *list, const char *directory,
     }
 #if defined(_WIN32)
     {
-        char *pattern = join_path(directory, "*");
+        char *pattern = join_path_or_oom(directory, "*");
         WIN32_FIND_DATAA found;
         HANDLE handle = FindFirstFileA(pattern, &found);
         free(pattern);
@@ -115,7 +111,7 @@ static int discover_in_directory(PathList *list, const char *directory,
                 strcmp(found.cFileName, "..") == 0) {
                 continue;
             }
-            path = join_path(directory, found.cFileName);
+            path = join_path_or_oom(directory, found.cFileName);
             if ((found.dwFileAttributes &
                  FILE_ATTRIBUTE_DIRECTORY) != 0) {
                 if (found.cFileName[0] != '.' &&
@@ -153,7 +149,7 @@ static int discover_in_directory(PathList *list, const char *directory,
                 strcmp(entry->d_name, "..") == 0) {
                 continue;
             }
-            path = join_path(directory, entry->d_name);
+            path = join_path_or_oom(directory, entry->d_name);
             if (lstat(path, &info) != 0) {
                 free(path);
                 continue;

@@ -1,4 +1,5 @@
 #include "codegen/internal.h"
+#include "core/alloc.h"
 
 /* Declaration lookup, helper demand, Freya-to-C++ type mapping, and
    dyn vtable flattening. */
@@ -96,8 +97,7 @@ void cpp_type_list_add(Codegen *gen, CppTypeList *list,
         list->items = (FreyaIrType **)realloc(
             list->items, list->capacity * sizeof *list->items);
         if (list->items == NULL) {
-            fputs("freya: error[E1008]: out of memory\n", stderr);
-            exit(2);
+            freya_oom();
         }
     }
     list->items[list->count++] = type;
@@ -123,8 +123,7 @@ int cpp_dyn_index(Codegen *gen, FreyaIrType *type) {
         gen->dyn_types = (FreyaIrType **)realloc(
             gen->dyn_types, gen->dyn_capacity * sizeof *gen->dyn_types);
         if (gen->dyn_types == NULL) {
-            fputs("freya: error[E1008]: out of memory\n", stderr);
-            exit(2);
+            freya_oom();
         }
     }
     gen->dyn_types[gen->dyn_count] = type;
@@ -722,8 +721,7 @@ static void dyn_flatten_trait(Codegen *gen, DynFlatten *flat,
             flat->items = (CppDynMethod *)realloc(
                 flat->items, flat->capacity * sizeof *flat->items);
             if (flat->items == NULL) {
-                fputs("freya: error[E1008]: out of memory\n", stderr);
-                exit(2);
+                freya_oom();
             }
         }
         flat->items[flat->count++] = entry;
