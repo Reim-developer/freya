@@ -33,6 +33,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Checkout first, for packaging/checksums.sh: checkout
+      # cleans the workspace, so it must precede the artifact
+      # download or it would delete the downloaded files.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
@@ -44,10 +50,15 @@ jobs:
           date="$(date -u +%Y%m%d)"
           files="$(find artifacts -type f | sort)"
           echo "$files"
+          # One CHECKSUM.txt covering every artifact, instead
+          # of a checksum file beside each one.
+          # shellcheck disable=SC2086
+          sh packaging/checksums.sh $files
+          cat CHECKSUM.txt
           gh release delete nightly --yes --cleanup-tag \
             --repo "$GITHUB_REPOSITORY" || true
           # shellcheck disable=SC2086
-          gh release create nightly $files \
+          gh release create nightly $files CHECKSUM.txt \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --prerelease \
