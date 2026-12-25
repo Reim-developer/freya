@@ -696,8 +696,10 @@ FreyaDiagCode freya_diag_code_at(size_t index) {
    rewritten as the count grows, so the count it names is
    never stale at print time. */
 static int diag_is_summary(const FreyaDiag *diag) {
-    return diag->code == FREYA_DIAG_PARSE_TOO_MANY_ERRORS ||
-           diag->code == FREYA_DIAG_WARNING_TOO_MANY;
+    /* The flag, not the code: a diagnostic added by hand
+       with a summary code is an ordinary diagnostic with an
+       exact-size message, never rewritten in place. */
+    return diag->is_summary;
 }
 
 static size_t diag_reported_count(const FreyaDiagList *list,
@@ -715,17 +717,20 @@ static size_t diag_reported_count(const FreyaDiagList *list,
     return count;
 }
 
-static char *diag_summary_message(FreyaArena *arena,
-                                  int is_warning,
-                                  size_t suppressed) {
-    char buffer[128];
-    snprintf(buffer, sizeof buffer,
+/* The summary message lives in one fixed arena buffer,
+   rewritten in place as the count grows: a flood of a
+   million suppressed diagnostics must not allocate a
+   million message strings on its way to being bounded. */
+#define DIAG_SUMMARY_MESSAGE_CAPACITY 128
+
+static void diag_summary_message(char *buffer, int is_warning,
+                                 size_t suppressed) {
+    snprintf(buffer, DIAG_SUMMARY_MESSAGE_CAPACITY,
              "too many %s; %zu further %s suppressed",
              is_warning ? "warnings" : "errors", suppressed,
              is_warning
                  ? (suppressed == 1 ? "warning" : "warnings")
                  : (suppressed == 1 ? "error" : "errors"));
-    return freya_arena_strdup(arena, buffer);
 }
 
 /* Appends the summary for a severity, or rewrites its
@@ -747,9 +752,9 @@ static void diag_note_suppressed_at(FreyaArena *arena,
     for (i = 0; i < list->items.count; i++) {
         FreyaDiag *diag =
             (FreyaDiag *)freya_vec_get(&list->items, i);
-        if (diag->code == code) {
-            diag->message = diag_summary_message(
-                arena, is_warning, suppressed);
+        if (diag->is_summary && diag->code == code) {
+            diag_summary_message(diag->message, is_warning,
+                                 suppressed);
             return;
         }
     }
@@ -760,11 +765,14 @@ static void diag_note_suppressed_at(FreyaArena *arena,
         diag.file = file != NULL
                         ? freya_arena_strdup(arena, file)
                         : NULL;
-        diag.message = diag_summary_message(arena, is_warning,
-                                            suppressed);
+        diag.message = (char *)freya_arena_alloc(
+            arena, DIAG_SUMMARY_MESSAGE_CAPACITY);
+        diag_summary_message(diag.message, is_warning,
+                             suppressed);
         diag.code = info->code;
         diag.code_name = info->name;
         diag.is_warning = is_warning;
+        diag.is_summary = 1;
         diag.label = freya_arena_strdup(arena, info->label);
         diag.help = freya_arena_strdup(arena, info->help);
         FREYA_VEC_PUSH(arena, &list->items, FreyaDiag, diag);

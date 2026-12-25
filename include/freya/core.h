@@ -346,6 +346,8 @@ typedef struct {
     FreyaDiagCode code;
     const char *code_name; /* "E0301" or "W2002", from the table */
     int is_warning; /* W codes: reported, never blocks the build */
+    int is_summary; /* the budget summary; message is rewritten
+                       in place as the suppressed count grows */
     char *label;    /* text after the caret span */
     char *help;     /* suggestion line */
     char *expected; /* expected type or token, or NULL */
