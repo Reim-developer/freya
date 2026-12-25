@@ -555,7 +555,9 @@ static void test_plain_use_does_not_reexport(void) {
     result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
-        strstr(result.diagnostics, "module member is unknown"));
+        strstr(result.diagnostics,
+               "error[E0903]: module 'mid' has no function "
+               "or constant 'add'"));
 }
 
 

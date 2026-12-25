@@ -303,7 +303,75 @@ struct Map {
     V index_or_fail(const K& key, Span span) const {
         auto found = impl->index.find(key);
         if (found == impl->index.end()) {
-            fail(span, "E1002", "map key is not present");
+            /* Name the key, bounded, exactly as the VM
+               does; label and help name the map failure,
+               not an index bound. */
+            std::string key_text;
+            if constexpr (std::is_same_v<K, std::string>) {
+                key_text = "\"";
+                size_t shown =
+                    key.size() < 32 ? key.size() : 32;
+                for (size_t i = 0; i < shown; i++) {
+                    unsigned char c =
+                        static_cast<unsigned char>(key[i]);
+                    if (c == '"' || c == '\\') {
+                        key_text += '\\';
+                        key_text += static_cast<char>(c);
+                    } else if (c >= 0x20 && c < 0x7f) {
+                        key_text += static_cast<char>(c);
+                    } else {
+                        char escaped[8];
+                        std::snprintf(escaped, sizeof escaped,
+                                      "\\x%02x", c);
+                        key_text += escaped;
+                    }
+                }
+                if (key.size() > shown) {
+                    key_text += "...\" (" +
+                                std::to_string(key.size()) +
+                                " bytes)";
+                } else {
+                    key_text += "\"";
+                }
+            } else if constexpr (std::is_same_v<K, char> ||
+                                 std::is_same_v<K, char32_t>) {
+                long long code =
+                    static_cast<long long>(key);
+                if (code >= 0x20 && code < 0x7f &&
+                    code != '\'' && code != '\\') {
+                    key_text = "'";
+                    key_text += static_cast<char>(code);
+                    key_text += "'";
+                } else {
+                    key_text =
+                        "char(" + std::to_string(code) + ")";
+                }
+            } else if constexpr (std::is_same_v<K, bool>) {
+                key_text = key ? "true" : "false";
+            } else if constexpr (std::is_arithmetic_v<K>) {
+                char buffer[64];
+                if constexpr (std::is_floating_point_v<K>) {
+                    std::snprintf(buffer, sizeof buffer, "%g",
+                                  static_cast<double>(key));
+                } else if constexpr (std::is_unsigned_v<K>) {
+                    std::snprintf(
+                        buffer, sizeof buffer, "%llu",
+                        static_cast<unsigned long long>(key));
+                } else {
+                    std::snprintf(
+                        buffer, sizeof buffer, "%lld",
+                        static_cast<long long>(key));
+                }
+                key_text = buffer;
+            }
+            fail_ex(span, "E1002",
+                    key_text.empty()
+                        ? std::string("map key is not present")
+                        : "map key " + key_text +
+                              " is not present",
+                    "key not in map",
+                    "check for the key with contains or get, "
+                    "or insert it before indexing");
         }
         return impl->entries[found->second].second;
     }

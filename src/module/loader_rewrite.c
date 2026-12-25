@@ -596,24 +596,15 @@ void freya_loader_rewrite_type(Rewrite *rewrite, FreyaType *type) {
                                 type->struct_name, 1, 0);
         if (resolved.kind != DECL_STRUCT &&
             resolved.kind != DECL_ENUM && resolved.kind != DECL_ALIAS) {
-            rewrite->loader->diags->current_file = rewrite->module->path;
-            freya_diag_add(rewrite->loader->arena, rewrite->loader->diags,
-                           type->span,
-                               FREYA_DIAG_MODULE_NO_EXPORT,
-                               "module '%s' has no type '%s'",
-                           type->module_alias, type->struct_name);
-            rewrite->loader->diags->current_file = NULL;
-            rewrite->loader->failed = 1;
+            freya_loader_diag_module_member(
+                rewrite->loader, rewrite->module->path, type->span,
+                type->module_alias, "type", type->struct_name, 0);
             return;
         }
         if (!resolved.is_pub) {
-            rewrite->loader->diags->current_file = rewrite->module->path;
-            freya_diag_add(rewrite->loader->arena, rewrite->loader->diags,
-                           type->span, FREYA_DIAG_PRIVACY_PRIVATE,
-                           "type '%s' is private in module '%s'",
-                           type->struct_name, type->module_alias);
-            rewrite->loader->diags->current_file = NULL;
-            rewrite->loader->failed = 1;
+            freya_loader_diag_module_member(
+                rewrite->loader, rewrite->module->path, type->span,
+                type->module_alias, "type", type->struct_name, 1);
             return;
         }
         if (resolved.kind == DECL_ENUM) {
@@ -820,7 +811,8 @@ void freya_loader_rewrite_function_body(Rewrite *rewrite, FreyaFunction *functio
    is the longest import binding the written qualifier
    prefixes. */
 static void rewrite_module_member(Rewrite *rewrite, FreyaExpr *expr,
-                                  const Module *target) {
+                                  const Module *target,
+                                  const char *alias) {
     ResolvedDecl resolved = freya_loader_resolve_decl(
         rewrite->loader, target, expr->text, 1, 0);
     if (resolved.kind == DECL_FUNCTION && resolved.is_pub &&
@@ -870,14 +862,19 @@ static void rewrite_module_member(Rewrite *rewrite, FreyaExpr *expr,
         expr->module_alias = NULL;
         expr->resolved_name = NULL;
     } else {
-        freya_loader_diag(rewrite->loader, rewrite->module->path,
-                    expr->span, FREYA_DIAG_PRIVACY_PRIVATE,
-                    (resolved.kind == DECL_FUNCTION ||
-                     resolved.kind == DECL_CONST)
-                        ? "module member is private"
-                        : "module member is unknown");
+        int is_private =
+            (resolved.kind == DECL_FUNCTION ||
+             resolved.kind == DECL_CONST) &&
+            !resolved.is_pub;
+        freya_loader_diag_module_member(
+            rewrite->loader, rewrite->module->path, expr->span,
+            alias,
+            is_private
+                ? (resolved.kind == DECL_CONST ? "constant"
+                                               : "function")
+                : "function or constant",
+            expr->text, is_private);
         return;
-
     }
 }
 
@@ -950,9 +947,11 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
                                         expr->text, 1, 0);
             }
             if (resolved.kind != DECL_FUNCTION || !resolved.is_pub) {
-                freya_loader_diag(rewrite->loader, rewrite->module->path, expr->span,
-                    FREYA_DIAG_PRIVACY_PRIVATE,
-                            resolved.kind == DECL_FUNCTION ? "module function is private" : "module function is unknown");
+                freya_loader_diag_module_member(
+                    rewrite->loader, rewrite->module->path,
+                    expr->span, expr->module_alias, "function",
+                    expr->text,
+                    resolved.kind == DECL_FUNCTION);
                 return;
             }
             expr->text = freya_loader_qualified_name(rewrite->loader,
@@ -984,7 +983,9 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
                 find_import(rewrite,
                             join_qualified(rewrite,
                                            expr->module_alias,
-                                           expr->resolved_name)));
+                                           expr->resolved_name)),
+                join_qualified(rewrite, expr->module_alias,
+                               expr->resolved_name));
         } else if (expr->module_alias != NULL) {
             const Module *target = find_import(rewrite, expr->module_alias);
             ResolvedDecl resolved = { DECL_NONE, NULL, NULL, 0 };
@@ -995,12 +996,12 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
             if ((resolved.kind != DECL_ENUM &&
                  resolved.kind != DECL_STRUCT) ||
                 !resolved.is_pub) {
-                freya_loader_diag(rewrite->loader, rewrite->module->path, expr->span,
-                    FREYA_DIAG_PRIVACY_PRIVATE,
-                            (resolved.kind == DECL_ENUM ||
-                             resolved.kind == DECL_STRUCT)
-                                ? "module type is private"
-                                : "module type is unknown");
+                freya_loader_diag_module_member(
+                    rewrite->loader, rewrite->module->path,
+                    expr->span, expr->module_alias, "type",
+                    expr->resolved_name,
+                    resolved.kind == DECL_ENUM ||
+                        resolved.kind == DECL_STRUCT);
                 return;
             }
             expr->resolved_name = freya_loader_qualified_name(rewrite->loader,
@@ -1041,7 +1042,8 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
                    NULL) {
             rewrite_module_member(
                 rewrite, expr,
-                find_import(rewrite, expr->resolved_name));
+                find_import(rewrite, expr->resolved_name),
+                expr->resolved_name);
         } else {
             ResolvedDecl resolved = freya_loader_resolve_decl(
                 rewrite->loader, rewrite->module, expr->resolved_name,
@@ -1066,9 +1068,11 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
                                         expr->left->text, 1, 0);
             }
             if (resolved.kind != DECL_FUNCTION || !resolved.is_pub) {
-                freya_loader_diag(rewrite->loader, rewrite->module->path, expr->span,
-                    FREYA_DIAG_PRIVACY_PRIVATE,
-                            resolved.kind == DECL_FUNCTION ? "module function is private" : "module function is unknown");
+                freya_loader_diag_module_member(
+                    rewrite->loader, rewrite->module->path,
+                    expr->span, expr->module_alias, "function",
+                    expr->left->text,
+                    resolved.kind == DECL_FUNCTION);
                 return;
             }
             expr->left->text = freya_loader_qualified_name(rewrite->loader,
@@ -1094,9 +1098,10 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
                                         expr->text, 1, 0);
             }
             if (resolved.kind != DECL_STRUCT || !resolved.is_pub) {
-                freya_loader_diag(rewrite->loader, rewrite->module->path, expr->span,
-                    FREYA_DIAG_PRIVACY_PRIVATE,
-                            resolved.kind == DECL_STRUCT ? "module struct is private" : "module struct is unknown");
+                freya_loader_diag_module_member(
+                    rewrite->loader, rewrite->module->path,
+                    expr->span, expr->module_alias, "struct",
+                    expr->text, resolved.kind == DECL_STRUCT);
                 return;
             }
             expr->text = freya_loader_qualified_name(rewrite->loader,
@@ -1251,15 +1256,9 @@ static void rewrite_annotations(Loader *loader, Module *module,
                 loader, target, separator + 2, 1, 0);
             if (resolved.kind == DECL_ANNOTATION) {
                 if (!resolved.is_pub) {
-                    loader->diags->current_file = module->path;
-                    freya_diag_add(
-                        loader->arena, loader->diags,
-                        annotation->span, FREYA_DIAG_PRIVACY_PRIVATE,
-                        "annotation '%s' is private in module "
-                        "'%s'",
-                        separator + 2, alias);
-                    loader->diags->current_file = NULL;
-                    loader->failed = 1;
+                    freya_loader_diag_module_member(
+                        loader, module->path, annotation->span,
+                        alias, "annotation", separator + 2, 1);
                     continue;
                 }
                 annotation->resolved_name =

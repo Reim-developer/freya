@@ -90,8 +90,10 @@ static void runtime_error_anchor(FreyaVm *vm,
 /* The caller names the runtime diagnostic code; the code
    table supplies the caret label and help line. Nothing here
    guesses a class from the message text. */
-void freya_vm_runtime_error(FreyaVm *vm, FreyaSpan span,
-                            FreyaDiagCode code, const char *message) {
+void freya_vm_runtime_error_ex(FreyaVm *vm, FreyaSpan span,
+                               FreyaDiagCode code,
+                               const char *label, const char *help,
+                               const char *message) {
     if (!vm->failed) {
         const char *file = NULL;
         runtime_error_anchor(
@@ -101,11 +103,17 @@ void freya_vm_runtime_error(FreyaVm *vm, FreyaSpan span,
                 : NULL,
             &span, &file);
         vm->diags->current_file = file;
-        freya_diag_add(vm->arena, vm->diags, span, code, "%s",
-                       message);
+        freya_diag_add_ex(vm->arena, vm->diags, span, code,
+                          label, help, "%s", message);
         vm->diags->current_file = NULL;
     }
     vm->failed = 1;
+}
+
+void freya_vm_runtime_error(FreyaVm *vm, FreyaSpan span,
+                            FreyaDiagCode code, const char *message) {
+    freya_vm_runtime_error_ex(vm, span, code, NULL, NULL,
+                              message);
 }
 
 void freya_vm_runtime_error_at(FreyaVm *vm,

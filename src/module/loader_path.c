@@ -81,6 +81,40 @@ void freya_loader_diag_module_dot(Loader *loader, const char *file,
     loader->failed = 1;
 }
 
+void freya_loader_diag_module_member(Loader *loader,
+                                     const char *file,
+                                     FreyaSpan span,
+                                     const char *alias,
+                                     const char *kind,
+                                     const char *member,
+                                     int exists_but_private) {
+    char help[320];
+    loader->diags->current_file = file;
+    if (exists_but_private) {
+        snprintf(help, sizeof help,
+                 "declare '%s' public in module '%s', or access "
+                 "it from inside that module",
+                 member, alias);
+        freya_diag_add_ex(loader->arena, loader->diags, span,
+                          FREYA_DIAG_PRIVACY_PRIVATE,
+                          "private member", help,
+                          "%s '%s' is private in module '%s'",
+                          kind, member, alias);
+    } else {
+        snprintf(help, sizeof help,
+                 "check the spelling against the public "
+                 "declarations of module '%s'",
+                 alias);
+        freya_diag_add_ex(loader->arena, loader->diags, span,
+                          FREYA_DIAG_MODULE_NO_EXPORT,
+                          "no such declaration in this module",
+                          help, "module '%s' has no %s '%s'",
+                          alias, kind, member);
+    }
+    loader->diags->current_file = NULL;
+    loader->failed = 1;
+}
+
 static int is_separator(char c) {
     return c == '/'
 #if defined(_WIN32)

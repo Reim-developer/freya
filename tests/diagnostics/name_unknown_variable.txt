@@ -1,5 +1,5 @@
 exit: 1
-name_unknown_variable.frey:3:11: error[E0301]: unknown variable 'cuont'; did you mean 'count'?
+name_unknown_variable.frey:3:11: error[E0301]: unknown variable 'cuont'
   |
 3 |     print(cuont)
   |           ^^^^^ not found in this scope

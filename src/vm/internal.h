@@ -165,6 +165,15 @@ static inline FreyaValue freya_vm_pop(FreyaVm *vm) {
 }
 void freya_vm_runtime_error(FreyaVm *vm, FreyaSpan span,
                             FreyaDiagCode code, const char *message);
+/* freya_vm_runtime_error with an explicit caret label and
+   help line, for sites where the code table's defaults
+   describe a different failure (expect on None is not an
+   assertion, a missing map key is not an index bound).
+   Either may be NULL for the catalog default. */
+void freya_vm_runtime_error_ex(FreyaVm *vm, FreyaSpan span,
+                               FreyaDiagCode code,
+                               const char *label, const char *help,
+                               const char *message);
 uint16_t freya_vm_read_u16(const FreyaChunk *chunk, size_t *ip);
 int freya_vm_string_compare(const FreyaValue *left, const FreyaValue *right);
 /* Bounded substring search over byte strings that may contain

@@ -541,11 +541,25 @@ int freya_loader_load_module_files(
                        module: one binding for the module. */
                     duplicate = 1;
                 } else {
+                    int same_path =
+                        strcmp(other->path, import->path) == 0;
                     loader->diags->current_file = path;
-                    freya_diag_add(loader->arena, loader->diags, import->span,
+                    freya_diag_add_ex(
+                        loader->arena, loader->diags, import->span,
                         FREYA_DIAG_MODULE_AMBIGUOUS,
-                                   "module '%s' is imported twice",
-                                   import->alias);
+                        same_path ? "duplicate import"
+                                  : "ambiguous import alias",
+                        same_path
+                            ? "remove one of the duplicate "
+                              "imports"
+                            : "give one import a different "
+                              "alias with 'as', or remove one "
+                              "of them",
+                        same_path
+                            ? "module '%s' is imported twice"
+                            : "import alias '%s' names two "
+                              "different modules",
+                        import->alias);
                     loader->diags->current_file = NULL;
                     loader->failed = 1;
                 }

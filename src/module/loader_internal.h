@@ -213,6 +213,20 @@ void freya_loader_diag(Loader *loader, const char *file,
 void freya_loader_diag_module_dot(Loader *loader, const char *file,
                                   FreyaSpan span, const char *alias,
                                   const char *name);
+/* A module member that cannot be used: exists_but_private
+   selects E0701 (declare it public) over E0903 (no such
+   declaration; check the spelling). The two were conflated
+   as E0701 "module member is unknown" with declare-public
+   help, which sends the user to edit a declaration that
+   does not exist. kind is the declaration kind word the
+   message names ("function", "type", ...). */
+void freya_loader_diag_module_member(Loader *loader,
+                                     const char *file,
+                                     FreyaSpan span,
+                                     const char *alias,
+                                     const char *kind,
+                                     const char *member,
+                                     int exists_but_private);
 char *freya_loader_read_file(const char *path, size_t *length);
 /* Reads one module file through the overlay when it has the
    path, else from disk. Malloc'd, NUL-terminated, or NULL. */

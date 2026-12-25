@@ -532,19 +532,25 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
         expr->module_alias = "builtin";
         return freya_checker_check_std_call(checker, expr, expected);
     }
+    /* A name bound in scope is a value call whatever its
+       type: a local int named like a function is not
+       callable (E0503), never an unknown function with
+       itself as the did-you-mean. Only an unbound name
+       falls through to function and builtin resolution. */
     if (expr->left->kind != FREYA_EXPR_NAME ||
         (expr->module_alias == NULL &&
          freya_checker_lookup_symbol(checker, name,
-                                     expr->left->span) != NULL &&
-         freya_checker_lookup_symbol(checker, name,
-                                     expr->left->span)->type->kind ==
-             FREYA_TYPE_FUNCTION)) {
+                                     expr->left->span) != NULL)) {
         FreyaType *callee = freya_checker_check_expr(checker, expr->left, NULL);
         if (callee->kind != FREYA_TYPE_FUNCTION) {
             char name_buffer[160];
             if (callee->kind != FREYA_TYPE_ERROR) {
-                freya_checker_diag(checker, expr->span,
+                freya_checker_diag_ex(checker, expr->span,
                     FREYA_DIAG_ARG_NOT_CALLABLE,
+                    "not callable",
+                    "only Function values are callable; "
+                    "remove the call or bind a function to "
+                    "this name",
                      "cannot call a value of type %s; only Function values "
                      "are callable",
                      freya_type_name(callee, name_buffer,
@@ -861,9 +867,7 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
                     checker, expr->span,
                         FREYA_DIAG_NAME_UNKNOWN_FUNCTION,
                         "not found in this scope",
-                    help,
-                    "unknown function '%s'; did you mean '%s'?",
-                    name, suggestion);
+                    help, "unknown function '%s'", name);
             } else {
                 freya_checker_diag_ex(
                     checker, expr->span,

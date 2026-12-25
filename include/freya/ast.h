@@ -94,6 +94,13 @@ typedef struct FreyaType {
 int freya_type_equal(const FreyaType *a, const FreyaType *b);
 /* Writes a human-readable type name into buffer; returns buffer. */
 char *freya_type_name(const FreyaType *type, char *buffer, size_t size);
+/* An internal qualified declaration name ("alias.Name", the
+   loader's join) in source form ("alias::Name") for
+   diagnostics; a bare name is copied unchanged. The dot
+   form is internal and must never reach the user, whose
+   module access spelling is '::'. */
+char *freya_display_qualified_name(const char *name, char *buffer,
+                                   size_t size);
 /* Compact name with no spaces, used for monomorphized and method
    function names: Box<int>, int[], Option<string>. */
 char *freya_type_mangled_name(const FreyaType *type, char *buffer,

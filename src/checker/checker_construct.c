@@ -689,6 +689,7 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
     }
     if (variant == NULL) {
         const char *names[64];
+        char display_name[160];
         size_t name_count = decl->variants.count < 64
                                 ? decl->variants.count
                                 : 64;
@@ -708,14 +709,19 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
             freya_checker_diag_ex(
                 checker, expr->span,
                     FREYA_DIAG_NAME_UNKNOWN_MEMBER, "no such variant", help,
-                "enum '%s' has no variant '%s'; did you mean "
-                "'%s'?",
-                decl->name, expr->text, suggestion);
+                "enum '%s' has no variant '%s'",
+                freya_display_qualified_name(
+                    decl->name, display_name,
+                    sizeof display_name),
+                expr->text);
         } else {
             freya_checker_diag_ex(
                 checker, expr->span,
                     FREYA_DIAG_NAME_UNKNOWN_MEMBER, "no such variant", NULL,
-                "enum '%s' has no variant '%s'", decl->name,
+                "enum '%s' has no variant '%s'",
+                freya_display_qualified_name(
+                    decl->name, display_name,
+                    sizeof display_name),
                 expr->text);
         }
         for (i = 0; i < expr->args.count; i++) {

@@ -496,8 +496,16 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             if (length >= sizeof message) length = sizeof message - 1;
             memcpy(message, args[1].string->data, length);
             message[length] = '\0';
-            freya_vm_runtime_error(vm, span,
-                FREYA_DIAG_RUNTIME_ASSERTION, message);
+            /* The headline is the user's message; label and
+               help name the actual failure, not a generic
+               assertion. */
+            freya_vm_runtime_error_ex(
+                vm, span, FREYA_DIAG_RUNTIME_ASSERTION,
+                "expect called on None",
+                "handle the None case with match or "
+                "unwrap_or, or provide a value before "
+                "calling expect",
+                message);
             result = freya_value_void();
         } else {
             result = freya_value_retain(*receiver.enum_payload);
@@ -539,8 +547,13 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             if (length >= sizeof message) length = sizeof message - 1;
             memcpy(message, args[1].string->data, length);
             message[length] = '\0';
-            freya_vm_runtime_error(vm, span,
-                FREYA_DIAG_RUNTIME_ASSERTION, message);
+            freya_vm_runtime_error_ex(
+                vm, span, FREYA_DIAG_RUNTIME_ASSERTION,
+                "expect called on Err",
+                "handle the Err case with match or "
+                "unwrap_or, or propagate it with ? instead "
+                "of calling expect",
+                message);
             result = freya_value_void();
         } else {
             result = freya_value_retain(*receiver.enum_payload);

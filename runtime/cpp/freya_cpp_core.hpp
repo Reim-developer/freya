@@ -123,6 +123,15 @@ struct Error : std::exception {
         label = diag_label_for_code(code);
         help = diag_help_for_code(code);
     }
+    /* Explicit label/help for sites where the code table's
+       defaults describe a different failure (expect on
+       None, a missing map key), mirroring the VM's
+       runtime_error_ex. */
+    Error(const char* diag_code, std::string text, Span at,
+          const char* label_text, const char* help_text)
+        : message(std::move(text)), code(diag_code),
+          label(label_text), help(help_text), span(at),
+          has_span(true) {}
     const char* what() const noexcept override {
         return message.c_str();
     }
@@ -194,6 +203,13 @@ struct Exit {
 [[noreturn]] inline void fail(Span span, const char* code,
                               const char* message) {
     throw Error(code, std::string(message), span);
+}
+
+[[noreturn]] inline void fail_ex(Span span, const char* code,
+                                 const std::string& message,
+                                 const char* label,
+                                 const char* help) {
+    throw Error(code, message, span, label, help);
 }
 
 // The VM bounds nested calls at 256; generated functions carry the

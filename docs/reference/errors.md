@@ -11,7 +11,7 @@ structured values, and a `= help:` line.
 The rendering is Rust-style:
 
 ```text
-main.frey:3:8: error[E0301]: unknown variable 'cuont'; did you mean 'count'?
+main.frey:3:8: error[E0301]: unknown variable 'cuont'
   |
 3 |     print(cuont)
   |           ^^^^^ not found in this scope

@@ -141,7 +141,20 @@ char *cpp_gen_core_method(Codegen *gen, FreyaIrExpr *expr) {
             cpp_block_begin(gen, "if (%s.tag == 0) {", receiver);
             cpp_assignf(gen, temp, "std::get<0>(%s.payload)", receiver);
             cpp_block_reopen(gen, "} else {");
-            cpp_expr_stmtf(gen, "frt::fail(%s, \"E1007\", frt::truncate_message(%s, 511))", span, args);
+            cpp_expr_stmtf(gen,
+                "frt::fail_ex(%s, \"E1003\", "
+                "frt::truncate_message(%s, 511), %s, %s)",
+                span, args,
+                method == FREYA_CORE_OPTION_EXPECT
+                    ? "\"expect called on None\""
+                    : "\"expect called on Err\"",
+                method == FREYA_CORE_OPTION_EXPECT
+                    ? "\"handle the None case with match or "
+                      "unwrap_or, or provide a value before "
+                      "calling expect\""
+                    : "\"handle the Err case with match or "
+                      "unwrap_or, or propagate it with ? "
+                      "instead of calling expect\"");
             cpp_block_end(gen);
             return temp;
         case FREYA_CORE_OPTION_MAP: {

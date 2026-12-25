@@ -411,13 +411,104 @@ int freya_vm_collection_equal(const FreyaValue *left,
     return 1;
 }
 
+/* The missing key as the diagnostic names it: strings
+   quoted and bounded to 32 bytes with escapes, scalars in
+   their source form, anything else unnamed. Generated C++
+   renders the identical text for the same key. */
+static void map_key_text(const FreyaValue *key, char *buffer,
+                         size_t capacity) {
+    switch (key->kind) {
+    case FREYA_TYPE_STRING: {
+        size_t shown = key->string->length < 32
+                           ? key->string->length
+                           : 32;
+        size_t at = 0;
+        size_t i;
+        at += (size_t)snprintf(buffer + at, capacity - at,
+                               "\"");
+        for (i = 0; i < shown; i++) {
+            unsigned char c =
+                (unsigned char)key->string->data[i];
+            if (c == '"' || c == '\\') {
+                at += (size_t)snprintf(buffer + at,
+                                       capacity - at,
+                                       "\\%c", c);
+            } else if (c >= 0x20 && c < 0x7f) {
+                at += (size_t)snprintf(buffer + at,
+                                       capacity - at, "%c", c);
+            } else {
+                at += (size_t)snprintf(buffer + at,
+                                       capacity - at,
+                                       "\\x%02x", c);
+            }
+        }
+        if (key->string->length > shown) {
+            snprintf(buffer + at, capacity - at,
+                     "...\" (%zu bytes)",
+                     key->string->length);
+        } else {
+            snprintf(buffer + at, capacity - at, "\"");
+        }
+        break;
+    }
+    case FREYA_TYPE_INT:
+    case FREYA_TYPE_I32:
+        snprintf(buffer, capacity, "%lld",
+                 (long long)key->int_value);
+        break;
+    case FREYA_TYPE_U32:
+        snprintf(buffer, capacity, "%llu",
+                 (unsigned long long)(uint32_t)key->int_value);
+        break;
+    case FREYA_TYPE_U64:
+        snprintf(buffer, capacity, "%llu",
+                 (unsigned long long)key->uint_value);
+        break;
+    case FREYA_TYPE_BOOL:
+        snprintf(buffer, capacity, "%s",
+                 key->bool_value ? "true" : "false");
+        break;
+    case FREYA_TYPE_CHAR:
+        if (key->int_value >= 0x20 && key->int_value < 0x7f &&
+            key->int_value != '\'' && key->int_value != '\\') {
+            snprintf(buffer, capacity, "'%c'",
+                     (char)key->int_value);
+        } else {
+            snprintf(buffer, capacity, "char(%lld)",
+                     (long long)key->int_value);
+        }
+        break;
+    case FREYA_TYPE_FLOAT:
+    case FREYA_TYPE_F32:
+        snprintf(buffer, capacity, "%g", key->float_value);
+        break;
+    default:
+        buffer[0] = '\0';
+        break;
+    }
+}
+
 FreyaValue freya_vm_collection_index(FreyaVm *vm, FreyaValue base,
                                      FreyaValue index, FreyaSpan span) {
     size_t position = collection_find(&base, &index);
     FreyaValue result;
     if (position == (size_t)-1) {
-        freya_vm_runtime_error(vm, span,
-            FREYA_DIAG_RUNTIME_BOUNDS, "map key is not present");
+        char key_text[192];
+        char message[256];
+        map_key_text(&index, key_text, sizeof key_text);
+        if (key_text[0] != '\0') {
+            snprintf(message, sizeof message,
+                     "map key %s is not present", key_text);
+        } else {
+            snprintf(message, sizeof message,
+                     "map key is not present");
+        }
+        freya_vm_runtime_error_ex(
+            vm, span, FREYA_DIAG_RUNTIME_BOUNDS,
+            "key not in map",
+            "check for the key with contains or get, or "
+            "insert it before indexing",
+            message);
         result = freya_value_void();
     } else {
         result = freya_value_retain(
