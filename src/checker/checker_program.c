@@ -5,300 +5,6 @@
 /* Whole-program checking: declaration validation order, struct
    cycles, and the freya_check entry points. Function signature
    and body checking live in checker_function.c. */
-/* By-value containment cycle search over the struct
-   declarations, memoized per declaration: state is 0
-   unvisited, 1 on the current path, 2 settled, and cyclic
-   records whether a containment cycle is reachable from the
-   declaration. Without the memo, a diamond of structs each
-   holding two of the previous one re-walked every path and
-   checking took time exponential in the declaration count;
-   with it each declaration settles once. Arrays, enums
-   (heap payload), and function values break the chain:
-   their storage is not inline. */
-typedef struct {
-    FreyaChecker *checker;
-    unsigned char *state;
-    unsigned char *cyclic;
-} StructCycle;
-
-static int struct_cycle(StructCycle *cycle,
-                        const FreyaStructDecl *decl);
-
-static int type_contains_struct(StructCycle *cycle,
-                                const FreyaType *type) {
-    size_t i;
-    if (type == NULL) {
-        return 0;
-    }
-    if (type->kind == FREYA_TYPE_TUPLE) {
-        for (i = 0; i < type->params.count; i++) {
-            if (type_contains_struct(
-                    cycle,
-                    *(FreyaType *const *)freya_vec_get(&type->params, i))) {
-                return 1;
-            }
-        }
-        return 0;
-    }
-    if (type->kind == FREYA_TYPE_STRUCT) {
-        const FreyaStructDecl *inner = freya_checker_find_struct(
-            cycle->checker, type->struct_name);
-        return inner != NULL && struct_cycle(cycle, inner);
-    }
-    return 0;
-}
-
-/* Detects struct types that contain themselves by value.
-   Declarations come from the program struct list (the loop
-   below or find_struct), so the position in that list is
-   the memo key. */
-static int struct_cycle(StructCycle *cycle,
-                        const FreyaStructDecl *decl) {
-    const FreyaStructDecl *base = (const FreyaStructDecl *)
-        cycle->checker->program->structs.items;
-    size_t at = (size_t)(decl - base);
-    size_t i;
-    int result = 0;
-    if (at >= cycle->checker->program->structs.count) {
-        return 0;
-    }
-    if (cycle->state[at] == 2) {
-        return cycle->cyclic[at];
-    }
-    if (cycle->state[at] == 1) {
-        return 1; /* back edge to a declaration on the path */
-    }
-    cycle->state[at] = 1;
-    for (i = 0; i < decl->fields.count; i++) {
-        const FreyaStructField *field =
-            (const FreyaStructField *)freya_vec_get(&decl->fields, i);
-        if (type_contains_struct(cycle, field->type)) {
-            result = 1;
-            break;
-        }
-    }
-    cycle->state[at] = 2;
-    cycle->cyclic[at] = (unsigned char)result;
-    return result;
-}
-
-/* Duplicate declaration counting: returns how many previous
-   declarations carried this name and records this one, so a
-   caller emits one diagnostic per previous declaration --
-   the same diagnostics, in the same place, as the pairwise
-   scan it replaces, without the quadratic scan. A NULL name
-   never duplicates and is never recorded. */
-static size_t seen_record(FreyaNameIndex *seen, const char *name) {
-    size_t count = 0;
-    if (name == NULL) {
-        return 0;
-    }
-    (void)freya_name_index_get(seen, name, &count);
-    freya_name_index_put(seen, name, count + 1, NULL, NULL);
-    return count;
-}
-
-/* Composite duplicate key from up to three parts, each
-   length-prefixed so part boundaries cannot collide; a NULL
-   part encodes as length -1, distinct from any string. The
-   key lives in the arena for the rest of the check. */
-static const char *seen_key(FreyaArena *arena, const char *a,
-                            const char *b, const char *c) {
-    size_t size = (a == NULL ? 0 : strlen(a)) +
-                  (b == NULL ? 0 : strlen(b)) +
-                  (c == NULL ? 0 : strlen(c)) + 64;
-    char *key = (char *)freya_arena_alloc(arena, size);
-    snprintf(key, size, "%lld:%s|%lld:%s|%lld:%s",
-             a == NULL ? -1LL : (long long)strlen(a),
-             a == NULL ? "" : a,
-             b == NULL ? -1LL : (long long)strlen(b),
-             b == NULL ? "" : b,
-             c == NULL ? -1LL : (long long)strlen(c),
-             c == NULL ? "" : c);
-    return key;
-}
-
-/* Member lists (fields, variants, trait methods; each
-   carries its name as the first field) are usually
-   short enough that building an index costs more than the
-   pairwise scan; past this size the scan is the quadratic
-   term a hostile declaration exploits. */
-#define SEEN_INDEX_THRESHOLD 32
-
-static size_t member_duplicates(FreyaNameIndex *seen, int use_index,
-                                const FreyaVec *members, size_t at,
-                                const char *name) {
-    size_t dups = 0;
-    size_t k;
-    if (use_index) {
-        return seen_record(seen, name);
-    }
-    for (k = 0; k < at; k++) {
-        const char *other =
-            *(const char *const *)freya_vec_get(members, k);
-        if (name != NULL && other != NULL &&
-            strcmp(name, other) == 0) {
-            dups++;
-        }
-    }
-    return dups;
-}
-
-/* A chain of previous declarations sharing one duplicate
-   key: the index holds the latest position plus one, and
-   previous links each declaration to the one before it with
-   the same key. Walking a chain visits exactly the previous
-   declarations a pairwise scan would diagnose, so duplicate
-   diagnostics stay identical while the scan over unrelated
-   declarations disappears. */
-typedef struct {
-    FreyaNameIndex index;
-    size_t *previous; /* per declaration: previous position
-                         plus one, or zero */
-} DupChain;
-
-static void dup_chain_init(DupChain *chain, FreyaArena *arena,
-                           size_t count) {
-    freya_name_index_init(&chain->index, count);
-    chain->previous = (size_t *)freya_arena_alloc(
-        arena, sizeof(size_t) * (count == 0 ? 1 : count));
-    memset(chain->previous, 0,
-           sizeof(size_t) * (count == 0 ? 1 : count));
-}
-
-static void dup_chain_free(DupChain *chain) {
-    freya_name_index_free(&chain->index);
-}
-
-static void dup_chain_record(DupChain *chain, const char *key,
-                             size_t at) {
-    size_t head = 0;
-    if (key == NULL) {
-        return;
-    }
-    (void)freya_name_index_get(&chain->index, key, &head);
-    chain->previous[at] = head;
-    freya_name_index_put(&chain->index, key, at + 1, NULL, NULL);
-}
-
-enum {
-    DUP_TEST = 0,
-    DUP_SETUP_TEARDOWN = 1,
-    DUP_NAME = 2,
-    DUP_HOST = 3,
-    DUP_TEARDOWN_WALK = 4 /* emits as DUP_SETUP_TEARDOWN */
-};
-
-typedef struct {
-    size_t at; /* previous declaration position */
-    int category;
-} DupEvent;
-
-static int dup_event_order(const void *left, const void *right) {
-    const DupEvent *a = (const DupEvent *)left;
-    const DupEvent *b = (const DupEvent *)right;
-    if (a->at != b->at) {
-        return a->at < b->at ? -1 : 1;
-    }
-    if (a->category != b->category) {
-        return a->category < b->category ? -1 : 1;
-    }
-    return 0;
-}
-
-/* Collect one diagnostic event per previous declaration in
-   the chain for key. Two categories filter their chain the
-   way the pairwise scan did: a host duplicate is suppressed
-   when the names also match (the name diagnostic covers the
-   pair), and a block that is both setup and teardown gets
-   one diagnostic per previous block, not one per role. */
-static void dup_collect(FreyaArena *arena, FreyaVec *events,
-                        DupChain *chain, const char *key,
-                        int category, const FreyaProgram *program,
-                        const FreyaFunction *function) {
-    size_t at = 0;
-    if (key == NULL ||
-        !freya_name_index_get(&chain->index, key, &at)) {
-        return;
-    }
-    while (at != 0) {
-        const FreyaFunction *other =
-            (const FreyaFunction *)freya_vec_get(
-                &program->functions, at - 1);
-        int keep = 1;
-        if (category == DUP_HOST && function->name != NULL &&
-            other->name != NULL &&
-            strcmp(function->name, other->name) == 0) {
-            keep = 0;
-        }
-        if (category == DUP_TEARDOWN_WALK && function->is_setup &&
-            other->is_setup) {
-            /* Both blocks are setup and teardown: the setup
-               chain already produced this pair's one event. */
-            keep = 0;
-        }
-        if (keep) {
-            DupEvent event;
-            event.at = at - 1;
-            event.category = category == DUP_TEARDOWN_WALK
-                                 ? DUP_SETUP_TEARDOWN
-                                 : category;
-            FREYA_VEC_PUSH(arena, events, DupEvent, event);
-        }
-        at = chain->previous[at - 1];
-    }
-}
-
-void freya_checker_validate_type_params(FreyaChecker *checker, const FreyaVec *params,
-                                 const char *owner) {
-    size_t i;
-    size_t j;
-    for (i = 0; i < params->count; i++) {
-        const FreyaTypeParam *param =
-            (const FreyaTypeParam *)freya_vec_get(params, i);
-        if (param->span.length == 0) {
-            /* Synthetic builtin declaration (Option, Pair, builtin
-               traits): its parameter names never shadow user code. */
-            continue;
-        }
-        if (freya_checker_is_builtin_name(param->name) ||
-            strcmp(param->name, "Function") == 0 ||
-            strcmp(param->name, "void") == 0 ||
-            strcmp(param->name, "bool") == 0 ||
-            strcmp(param->name, "string") == 0 ||
-            strcmp(param->name, "char") == 0) {
-            freya_checker_diag(checker, param->span, FREYA_DIAG_NAME_DUPLICATE,
-                 "type parameter '%s' in %s shadows a builtin type",
-                 param->name, owner);
-        }
-        if (freya_checker_find_struct(checker, param->name) != NULL) {
-            freya_checker_diag(checker, param->span, FREYA_DIAG_NAME_DUPLICATE,
-                 "type parameter '%s' in %s shadows a struct type",
-                 param->name, owner);
-        }
-        if (freya_checker_find_enum(checker, param->name) != NULL) {
-            freya_checker_diag(checker, param->span, FREYA_DIAG_NAME_DUPLICATE,
-                 "type parameter '%s' in %s shadows an enum type",
-                 param->name, owner);
-        }
-        if (freya_checker_find_trait(checker, param->name) != NULL) {
-            freya_checker_diag(checker, param->span, FREYA_DIAG_NAME_DUPLICATE,
-                 "type parameter '%s' in %s shadows a trait",
-                 param->name, owner);
-        }
-        for (j = 0; j < i; j++) {
-            const FreyaTypeParam *other =
-                (const FreyaTypeParam *)freya_vec_get(params, j);
-            if (strcmp(param->name, other->name) == 0) {
-                freya_checker_diag(checker, param->span,
-                    FREYA_DIAG_NAME_DUPLICATE,
-                     "type parameter '%s' is declared twice in %s",
-                     param->name, owner);
-            }
-        }
-    }
-}
-
 
 
 static int test_block_included(const FreyaChecker *checker,
@@ -372,7 +78,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
     assign_host_indices(program);
     freya_checker_validate_annotations(&checker);
 
-    StructCycle cycle;
+    FreyaCheckerStructCycle cycle;
     size_t struct_bytes =
         program->structs.count == 0 ? 1 : program->structs.count;
     cycle.checker = &checker;
@@ -393,7 +99,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
         freya_checker_validate_type_params(&checker, &decl->type_params, decl->name);
         freya_checker_validate_bounds(&checker, &decl->type_params);
         {
-            size_t dups = seen_record(&seen, decl->name);
+            size_t dups = freya_checker_seen_record(&seen, decl->name);
             while (dups > 0) {
                 dups--;
                 freya_checker_diag(&checker, decl->span,
@@ -432,7 +138,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
         {
             FreyaNameIndex field_seen;
             int field_index =
-                decl->fields.count > SEEN_INDEX_THRESHOLD;
+                decl->fields.count > FREYA_CHECKER_SEEN_INDEX_THRESHOLD;
             if (field_index) {
                 freya_name_index_init(&field_seen,
                                       decl->fields.count);
@@ -442,7 +148,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                     (FreyaStructField *)freya_vec_get(&decl->fields, j);
                 size_t dups;
                 freya_checker_validate_type(&checker, field->type, 0, "a struct field");
-                dups = member_duplicates(&field_seen, field_index,
+                dups = freya_checker_member_duplicates(&field_seen, field_index,
                                          &decl->fields, j,
                                          field->name);
                 while (dups > 0) {
@@ -538,7 +244,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                 }
             }
         }
-        if (struct_cycle(&cycle, decl)) {
+        if (freya_checker_struct_cycle(&cycle, decl)) {
             freya_checker_diag(&checker, decl->span,
                 FREYA_DIAG_TYPE_RECURSIVE,
                  "struct '%s' contains itself by value", decl->name);
@@ -556,7 +262,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
         freya_checker_validate_type_params(&checker, &decl->type_params, decl->name);
         freya_checker_validate_bounds(&checker, &decl->type_params);
         {
-            size_t dups = seen_record(&seen, decl->name);
+            size_t dups = freya_checker_seen_record(&seen, decl->name);
             while (dups > 0) {
                 dups--;
                 freya_checker_diag(&checker, decl->span,
@@ -592,7 +298,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
         {
             FreyaNameIndex variant_seen;
             int variant_index =
-                decl->variants.count > SEEN_INDEX_THRESHOLD;
+                decl->variants.count > FREYA_CHECKER_SEEN_INDEX_THRESHOLD;
             if (variant_index) {
                 freya_name_index_init(&variant_seen,
                                       decl->variants.count);
@@ -605,7 +311,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                     freya_checker_validate_type(&checker, variant->payload, 0,
                                   "a variant payload");
                 }
-                dups = member_duplicates(&variant_seen, variant_index,
+                dups = freya_checker_member_duplicates(&variant_seen, variant_index,
                                          &decl->variants, j,
                                          variant->name);
                 while (dups > 0) {
@@ -631,7 +337,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
         checker.type_params = NULL;
         checker.extra_type_params = NULL;
         {
-            size_t dups = seen_record(&seen, decl->name);
+            size_t dups = freya_checker_seen_record(&seen, decl->name);
             while (dups > 0) {
                 dups--;
                 freya_checker_diag(&checker, decl->span,
@@ -663,7 +369,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
         checker.type_params = NULL;
         checker.extra_type_params = NULL;
         {
-            size_t dups = seen_record(&seen, decl->name);
+            size_t dups = freya_checker_seen_record(&seen, decl->name);
             while (dups > 0) {
                 dups--;
                 freya_checker_diag(&checker, decl->span,
@@ -743,7 +449,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
             freya_checker_validate_supertraits(&checker, decl);
         }
         if (!decl->is_builtin) {
-            size_t dups = seen_record(&seen, decl->name);
+            size_t dups = freya_checker_seen_record(&seen, decl->name);
             while (dups > 0) {
                 dups--;
                 freya_checker_diag(&checker, decl->span,
@@ -775,7 +481,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
             }
         }
         FreyaNameIndex method_seen;
-        int method_index = decl->methods.count > SEEN_INDEX_THRESHOLD;
+        int method_index = decl->methods.count > FREYA_CHECKER_SEEN_INDEX_THRESHOLD;
         if (method_index) {
             freya_name_index_init(&method_seen, decl->methods.count);
         }
@@ -794,7 +500,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                      method->name);
             }
             {
-                size_t dups = member_duplicates(
+                size_t dups = freya_checker_member_duplicates(
                     &method_seen, method_index, &decl->methods, j,
                     method->name);
                 while (dups > 0) {
@@ -1002,9 +708,9 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                 size_t dups;
                 snprintf(kind_text, sizeof kind_text, "%d",
                          (int)impl->receiver->kind);
-                dups = seen_record(
+                dups = freya_checker_seen_record(
                     &seen,
-                    seen_key(arena, impl->trait_name, kind_text,
+                    freya_checker_seen_key(arena, impl->trait_name, kind_text,
                              impl->receiver->struct_name));
                 while (dups > 0) {
                     char name_buffer[160];
@@ -1256,11 +962,11 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                    as the pairwise scan over all impls. */
                 size_t dups =
                     impl->trait_name == NULL
-                        ? seen_record(
+                        ? freya_checker_seen_record(
                               &inherent_seen,
-                              seen_key(arena, receiver_names[i],
+                              freya_checker_seen_key(arena, receiver_names[i],
                                        method->name, NULL))
-                        : seen_record(&impl_method_seen,
+                        : freya_checker_seen_record(&impl_method_seen,
                                       method->name);
                 while (dups > 0) {
                     dups--;
@@ -1310,17 +1016,17 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
 
     checker.extra_type_params = NULL;
 
-    DupChain test_chain;
-    DupChain setup_chain;
-    DupChain teardown_chain;
-    DupChain name_chain;
-    DupChain host_chain;
-    dup_chain_init(&test_chain, arena, program->functions.count);
-    dup_chain_init(&setup_chain, arena, program->functions.count);
-    dup_chain_init(&teardown_chain, arena,
+    FreyaCheckerDupChain test_chain;
+    FreyaCheckerDupChain setup_chain;
+    FreyaCheckerDupChain teardown_chain;
+    FreyaCheckerDupChain name_chain;
+    FreyaCheckerDupChain host_chain;
+    freya_checker_dup_chain_init(&test_chain, arena, program->functions.count);
+    freya_checker_dup_chain_init(&setup_chain, arena, program->functions.count);
+    freya_checker_dup_chain_init(&teardown_chain, arena,
                    program->functions.count);
-    dup_chain_init(&name_chain, arena, program->functions.count);
-    dup_chain_init(&host_chain, arena, program->functions.count);
+    freya_checker_dup_chain_init(&name_chain, arena, program->functions.count);
+    freya_checker_dup_chain_init(&host_chain, arena, program->functions.count);
     for (i = 0; i < program->functions.count; i++) {
         FreyaFunction *function =
             (FreyaFunction *)freya_vec_get(&program->functions, i);
@@ -1346,53 +1052,53 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                  "test name must be non-empty and contain no newline");
         }
         if (function->is_test && function->test_name != NULL) {
-            test_key = seen_key(arena, function->file,
+            test_key = freya_checker_seen_key(arena, function->file,
                                 function->test_name, NULL);
         }
         if (function->is_setup) {
-            setup_key = seen_key(arena, function->file, "setup",
+            setup_key = freya_checker_seen_key(arena, function->file, "setup",
                                  NULL);
         }
         if (function->is_teardown) {
-            teardown_key = seen_key(arena, function->file,
+            teardown_key = freya_checker_seen_key(arena, function->file,
                                     "teardown", NULL);
         }
         /* Duplicate diagnostics against previous included
            declarations, collected per category chain and
            emitted in previous-declaration order, exactly as
            the pairwise scan emitted them. */
-        freya_vec_init(&events, sizeof(DupEvent));
-        dup_collect(arena, &events, &test_chain, test_key,
-                    DUP_TEST, program, function);
-        dup_collect(arena, &events, &setup_chain, setup_key,
-                    DUP_SETUP_TEARDOWN, program, function);
-        dup_collect(arena, &events, &teardown_chain, teardown_key,
-                    DUP_TEARDOWN_WALK, program, function);
-        dup_collect(arena, &events, &name_chain, function->name,
-                    DUP_NAME, program, function);
+        freya_vec_init(&events, sizeof(FreyaCheckerDupEvent));
+        freya_checker_dup_collect(arena, &events, &test_chain, test_key,
+                    FREYA_CHECKER_DUP_TEST, program, function);
+        freya_checker_dup_collect(arena, &events, &setup_chain, setup_key,
+                    FREYA_CHECKER_DUP_SETUP_TEARDOWN, program, function);
+        freya_checker_dup_collect(arena, &events, &teardown_chain, teardown_key,
+                    FREYA_CHECKER_DUP_TEARDOWN_WALK, program, function);
+        freya_checker_dup_collect(arena, &events, &name_chain, function->name,
+                    FREYA_CHECKER_DUP_NAME, program, function);
         if (function->is_host) {
-            dup_collect(arena, &events, &host_chain,
-                        function->host_name, DUP_HOST, program,
+            freya_checker_dup_collect(arena, &events, &host_chain,
+                        function->host_name, FREYA_CHECKER_DUP_HOST, program,
                         function);
         }
         if (events.count > 1) {
-            qsort(events.items, events.count, sizeof(DupEvent),
-                  dup_event_order);
+            qsort(events.items, events.count, sizeof(FreyaCheckerDupEvent),
+                  freya_checker_dup_event_order);
         }
         for (e = 0; e < events.count; e++) {
-            const DupEvent *event =
-                (const DupEvent *)freya_vec_get(&events, e);
-            if (event->category == DUP_TEST) {
+            const FreyaCheckerDupEvent *event =
+                (const FreyaCheckerDupEvent *)freya_vec_get(&events, e);
+            if (event->category == FREYA_CHECKER_DUP_TEST) {
                 freya_checker_diag(&checker, function->span,
                     FREYA_DIAG_NAME_DUPLICATE,
                      "test '%s' is already declared in this file",
                      function->test_name);
-            } else if (event->category == DUP_SETUP_TEARDOWN) {
+            } else if (event->category == FREYA_CHECKER_DUP_SETUP_TEARDOWN) {
                 freya_checker_diag(&checker, function->span,
                     FREYA_DIAG_NAME_DUPLICATE,
                      "only one %s block is allowed per file",
                      function->is_setup ? "setup" : "teardown");
-            } else if (event->category == DUP_NAME) {
+            } else if (event->category == FREYA_CHECKER_DUP_NAME) {
                 freya_checker_diag(&checker, function->span,
                     FREYA_DIAG_NAME_DUPLICATE,
                      "function '%s' is already declared",
@@ -1411,19 +1117,19 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                     function->host_name);
             }
         }
-        dup_chain_record(&test_chain, test_key, i);
-        dup_chain_record(&setup_chain, setup_key, i);
-        dup_chain_record(&teardown_chain, teardown_key, i);
-        dup_chain_record(&name_chain, function->name, i);
+        freya_checker_dup_chain_record(&test_chain, test_key, i);
+        freya_checker_dup_chain_record(&setup_chain, setup_key, i);
+        freya_checker_dup_chain_record(&teardown_chain, teardown_key, i);
+        freya_checker_dup_chain_record(&name_chain, function->name, i);
         if (function->is_host) {
-            dup_chain_record(&host_chain, function->host_name, i);
+            freya_checker_dup_chain_record(&host_chain, function->host_name, i);
         }
     }
-    dup_chain_free(&test_chain);
-    dup_chain_free(&setup_chain);
-    dup_chain_free(&teardown_chain);
-    dup_chain_free(&name_chain);
-    dup_chain_free(&host_chain);
+    freya_checker_dup_chain_free(&test_chain);
+    freya_checker_dup_chain_free(&setup_chain);
+    freya_checker_dup_chain_free(&teardown_chain);
+    freya_checker_dup_chain_free(&name_chain);
+    freya_checker_dup_chain_free(&host_chain);
 
     checker.type_params = NULL;
     main_function = freya_checker_find_function(&checker, "main");

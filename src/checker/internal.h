@@ -234,6 +234,61 @@ void freya_checker_check_function_body(FreyaChecker *checker,
 void freya_checker_validate_type_params(FreyaChecker *checker,
                                         const FreyaVec *params,
                                         const char *owner);
+
+/* Declaration validation helpers (checker_decl_validation.c):
+   by-value struct containment cycles and duplicate
+   declaration detection for the whole-program phase. */
+#define FREYA_CHECKER_SEEN_INDEX_THRESHOLD 32
+
+typedef struct {
+    FreyaChecker *checker;
+    unsigned char *state;
+    unsigned char *cyclic;
+} FreyaCheckerStructCycle;
+
+int freya_checker_struct_cycle(FreyaCheckerStructCycle *cycle,
+                               const FreyaStructDecl *decl);
+size_t freya_checker_seen_record(FreyaNameIndex *seen,
+                                 const char *name);
+const char *freya_checker_seen_key(FreyaArena *arena, const char *a,
+                                   const char *b, const char *c);
+size_t freya_checker_member_duplicates(FreyaNameIndex *seen,
+                                       int use_index,
+                                       const FreyaVec *members,
+                                       size_t at, const char *name);
+
+typedef struct {
+    FreyaNameIndex index;
+    size_t *previous; /* per declaration: previous position
+                         plus one, or zero */
+} FreyaCheckerDupChain;
+
+enum {
+    FREYA_CHECKER_DUP_TEST = 0,
+    FREYA_CHECKER_DUP_SETUP_TEARDOWN = 1,
+    FREYA_CHECKER_DUP_NAME = 2,
+    FREYA_CHECKER_DUP_HOST = 3,
+    FREYA_CHECKER_DUP_TEARDOWN_WALK = 4 /* emits as
+                                           FREYA_CHECKER_DUP_SETUP_TEARDOWN */
+};
+
+typedef struct {
+    size_t at; /* previous declaration position */
+    int category;
+} FreyaCheckerDupEvent;
+
+int freya_checker_dup_event_order(const void *left,
+                                  const void *right);
+void freya_checker_dup_chain_init(FreyaCheckerDupChain *chain,
+                                  FreyaArena *arena, size_t count);
+void freya_checker_dup_chain_free(FreyaCheckerDupChain *chain);
+void freya_checker_dup_chain_record(FreyaCheckerDupChain *chain,
+                                    const char *key, size_t at);
+void freya_checker_dup_collect(FreyaArena *arena, FreyaVec *events,
+                               FreyaCheckerDupChain *chain,
+                               const char *key, int category,
+                               const FreyaProgram *program,
+                               const FreyaFunction *function);
 /* Name of the first non-transferable kind inside a type
    ("Future", "Task", "Iterator", "Callback"), or NULL when
    the type may cross a thread boundary. JoinHandle and
