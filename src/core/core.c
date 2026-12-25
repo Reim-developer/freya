@@ -342,6 +342,8 @@ void freya_diag_init(FreyaDiagList *list) {
     freya_vec_init(&list->items, sizeof(FreyaDiag));
     freya_vec_init(&list->sources, sizeof(FreyaDiagSource));
     list->current_file = NULL;
+    list->suppressed_errors = 0;
+    list->suppressed_warnings = 0;
 }
 
 void freya_diag_add_source(FreyaArena *arena, FreyaDiagList *list,
@@ -424,8 +426,8 @@ static const FreyaDiagCodeInfo DIAG_CODES[] = {
     {FREYA_DIAG_PARSE_INVALID_DECLARATION, "E0205", "invalid declaration",
      "invalid declaration",
      "compare with the declaration grammar in the language reference"},
-    {FREYA_DIAG_PARSE_TOO_MANY_ERRORS, "E0206", "too many syntax errors",
-     "further syntax errors are suppressed",
+    {FREYA_DIAG_PARSE_TOO_MANY_ERRORS, "E0206", "too many diagnostics",
+     "further diagnostics are suppressed",
      "fix the first reported errors, then run again"},
     {FREYA_DIAG_PARSE_MODULE_ACCESS, "E0207", "module access spelling",
      "module access uses '::'",
@@ -643,6 +645,9 @@ static const FreyaDiagCodeInfo DIAG_CODES[] = {
     {FREYA_DIAG_WARNING_MUST_USE, "W2003", "discarded result",
      "result discarded",
      "bind the result, or discard it explicitly"},
+    {FREYA_DIAG_WARNING_TOO_MANY, "W2004", "too many warnings",
+     "further warnings are suppressed",
+     "fix the first reported warnings, then run again"},
 };
 
 static const FreyaDiagCodeInfo *diag_code_info(FreyaDiagCode code) {
@@ -682,6 +687,142 @@ FreyaDiagCode freya_diag_code_at(size_t index) {
     return DIAG_CODES[index].code;
 }
 
+/* The shared diagnostic budget (core.h): one choke point in
+   diag_add_v caps reported errors and warnings separately,
+   so a lexer, checker, or runtime flood is bounded exactly
+   as a parser flood always was, and one summary diagnostic
+   per severity names how many were suppressed. The summary
+   is appended at the first suppression and its message is
+   rewritten as the count grows, so the count it names is
+   never stale at print time. */
+static int diag_is_summary(const FreyaDiag *diag) {
+    return diag->code == FREYA_DIAG_PARSE_TOO_MANY_ERRORS ||
+           diag->code == FREYA_DIAG_WARNING_TOO_MANY;
+}
+
+static size_t diag_reported_count(const FreyaDiagList *list,
+                                  int is_warning) {
+    size_t count = 0;
+    size_t i;
+    for (i = 0; i < list->items.count; i++) {
+        const FreyaDiag *diag =
+            (const FreyaDiag *)freya_vec_get(&list->items, i);
+        if (diag->is_warning == is_warning &&
+            !diag_is_summary(diag)) {
+            count++;
+        }
+    }
+    return count;
+}
+
+static char *diag_summary_message(FreyaArena *arena,
+                                  int is_warning,
+                                  size_t suppressed) {
+    char buffer[128];
+    snprintf(buffer, sizeof buffer,
+             "too many %s; %zu further %s suppressed",
+             is_warning ? "warnings" : "errors", suppressed,
+             is_warning
+                 ? (suppressed == 1 ? "warning" : "warnings")
+                 : (suppressed == 1 ? "error" : "errors"));
+    return freya_arena_strdup(arena, buffer);
+}
+
+/* Appends the summary for a severity, or rewrites its
+   message with the current suppressed count. span and file
+   place a new summary at the first suppressed diagnostic;
+   an existing summary keeps its place. */
+static void diag_note_suppressed_at(FreyaArena *arena,
+                                    FreyaDiagList *list,
+                                    int is_warning,
+                                    FreyaSpan span,
+                                    const char *file) {
+    size_t suppressed = is_warning ? list->suppressed_warnings
+                                   : list->suppressed_errors;
+    FreyaDiagCode code = is_warning
+                             ? FREYA_DIAG_WARNING_TOO_MANY
+                             : FREYA_DIAG_PARSE_TOO_MANY_ERRORS;
+    const FreyaDiagCodeInfo *info = diag_code_info(code);
+    size_t i;
+    for (i = 0; i < list->items.count; i++) {
+        FreyaDiag *diag =
+            (FreyaDiag *)freya_vec_get(&list->items, i);
+        if (diag->code == code) {
+            diag->message = diag_summary_message(
+                arena, is_warning, suppressed);
+            return;
+        }
+    }
+    {
+        FreyaDiag diag;
+        memset(&diag, 0, sizeof diag);
+        diag.span = span;
+        diag.file = file != NULL
+                        ? freya_arena_strdup(arena, file)
+                        : NULL;
+        diag.message = diag_summary_message(arena, is_warning,
+                                            suppressed);
+        diag.code = info->code;
+        diag.code_name = info->name;
+        diag.is_warning = is_warning;
+        diag.label = freya_arena_strdup(arena, info->label);
+        diag.help = freya_arena_strdup(arena, info->help);
+        FREYA_VEC_PUSH(arena, &list->items, FreyaDiag, diag);
+    }
+}
+
+void freya_diag_note_suppressed(FreyaArena *arena,
+                                FreyaDiagList *list,
+                                int is_warning) {
+    FreyaSpan span = freya_span_make(0, 0, 1, 1);
+    const char *file = list->current_file;
+    if (is_warning) {
+        list->suppressed_warnings++;
+    } else {
+        list->suppressed_errors++;
+    }
+    if (list->items.count > 0) {
+        const FreyaDiag *last = (const FreyaDiag *)freya_vec_get(
+            &list->items, list->items.count - 1);
+        span = last->span;
+        if (file == NULL) {
+            file = last->file;
+        }
+    }
+    diag_note_suppressed_at(arena, list, is_warning, span, file);
+}
+
+FreyaDiagMark freya_diag_mark(const FreyaDiagList *list) {
+    FreyaDiagMark mark;
+    mark.items_count = list->items.count;
+    mark.suppressed_errors = list->suppressed_errors;
+    mark.suppressed_warnings = list->suppressed_warnings;
+    return mark;
+}
+
+void freya_diag_rollback(FreyaArena *arena, FreyaDiagList *list,
+                         FreyaDiagMark mark) {
+    list->items.count = mark.items_count;
+    list->suppressed_errors = mark.suppressed_errors;
+    list->suppressed_warnings = mark.suppressed_warnings;
+    /* A summary that predates the mark may carry a count
+       the rolled-back work inflated; refresh it. A summary
+       created after the mark was truncated away above, and
+       its counter is back to the mark's, so refreshing only
+       fires for a summary still present with a nonzero
+       count to name. */
+    if (list->suppressed_errors > 0) {
+        diag_note_suppressed_at(arena, list, 0,
+                                freya_span_make(0, 0, 1, 1),
+                                list->current_file);
+    }
+    if (list->suppressed_warnings > 0) {
+        diag_note_suppressed_at(arena, list, 1,
+                                freya_span_make(0, 0, 1, 1),
+                                list->current_file);
+    }
+}
+
 static void diag_add_v(FreyaArena *arena, FreyaDiagList *list,
                        FreyaSpan span, FreyaDiagCode code,
                        const char *expected, const char *found,
@@ -696,6 +837,18 @@ static void diag_add_v(FreyaArena *arena, FreyaDiagList *list,
     char *buffer;
     FreyaDiag diag;
     const FreyaDiagCodeInfo *info = diag_code_info(code);
+    int is_warning = info->name[0] == 'W';
+    if (diag_reported_count(list, is_warning) >=
+        FREYA_DIAG_REPORT_LIMIT) {
+        if (is_warning) {
+            list->suppressed_warnings++;
+        } else {
+            list->suppressed_errors++;
+        }
+        diag_note_suppressed_at(arena, list, is_warning, span,
+                                list->current_file);
+        return;
+    }
     va_copy(measure, args);
     needed = vsnprintf(NULL, 0, format, measure);
     va_end(measure);
@@ -719,7 +872,7 @@ static void diag_add_v(FreyaArena *arena, FreyaDiagList *list,
     diag.message = buffer;
     diag.code = info->code;
     diag.code_name = info->name;
-    diag.is_warning = info->name[0] == 'W';
+    diag.is_warning = is_warning;
     diag.label = freya_arena_strdup(
         arena, label != NULL ? label : info->label);
     diag.help = freya_arena_strdup(
@@ -766,6 +919,9 @@ void freya_diag_add_expected(FreyaArena *arena, FreyaDiagList *list,
 
 int freya_diag_has_errors(const FreyaDiagList *list) {
     size_t i;
+    if (list->suppressed_errors > 0) {
+        return 1;
+    }
     for (i = 0; i < list->items.count; i++) {
         const FreyaDiag *diag =
             (const FreyaDiag *)freya_vec_get(&list->items, i);
@@ -778,6 +934,9 @@ int freya_diag_has_errors(const FreyaDiagList *list) {
 
 int freya_diag_has_warnings(const FreyaDiagList *list) {
     size_t i;
+    if (list->suppressed_warnings > 0) {
+        return 1;
+    }
     for (i = 0; i < list->items.count; i++) {
         const FreyaDiag *diag =
             (const FreyaDiag *)freya_vec_get(&list->items, i);

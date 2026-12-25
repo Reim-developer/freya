@@ -125,6 +125,8 @@ void test_regression_118_parser_nesting_depth(void);
 void test_regression_119_total_ast_depth(void);
 void test_regression_120_fmt_doc_parse_refusal(void);
 void test_regression_121_run_shell_status(void);
+void test_regression_122_non_ascii_identifier(void);
+void test_regression_123_diagnostic_cap(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -250,5 +252,7 @@ int main(void) {
     RUN_TEST(test_regression_119_total_ast_depth);
     RUN_TEST(test_regression_120_fmt_doc_parse_refusal);
     RUN_TEST(test_regression_121_run_shell_status);
+    RUN_TEST(test_regression_122_non_ascii_identifier);
+    RUN_TEST(test_regression_123_diagnostic_cap);
     return UNITY_END();
 }

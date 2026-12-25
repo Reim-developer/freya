@@ -472,7 +472,7 @@ FreyaType *freya_parser_concise_literal_type(Parser *parser, const FreyaExpr *ex
    and parses normally. */
 FreyaExpr *freya_parser_concise_section(Parser *parser) {
     size_t saved_pos = parser->pos;
-    size_t saved_diags = parser->diags->items.count;
+    FreyaDiagMark saved_diags = freya_diag_mark(parser->diags);
     int saved_failed = parser->failed;
     int saved_suppress = parser->suppress;
     size_t saved_errors = parser->error_count;
@@ -532,7 +532,7 @@ FreyaExpr *freya_parser_concise_section(Parser *parser) {
         }
     }
     parser->pos = saved_pos;
-    parser->diags->items.count = saved_diags;
+    freya_diag_rollback(parser->arena, parser->diags, saved_diags);
     parser->failed = saved_failed;
     parser->suppress = saved_suppress;
     parser->error_count = saved_errors;

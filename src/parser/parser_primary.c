@@ -810,7 +810,7 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
                        roll back when no generator follows, so
                        [a | b] stays a bitwise-or element. */
                     size_t saved_pos = parser->pos;
-                    size_t saved_diags = parser->diags->items.count;
+                    FreyaDiagMark saved_diags = freya_diag_mark(parser->diags);
                     int saved_failed = parser->failed;
                     int saved_suppress = parser->suppress;
                     size_t saved_errors = parser->error_count;
@@ -830,7 +830,8 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
                             parser, span, element);
                     }
                     parser->pos = saved_pos;
-                    parser->diags->items.count = saved_diags;
+                    freya_diag_rollback(parser->arena, parser->diags,
+                                        saved_diags);
                     parser->failed = saved_failed;
                     parser->suppress = saved_suppress;
                     parser->error_count = saved_errors;

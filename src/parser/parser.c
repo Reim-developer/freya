@@ -6,12 +6,22 @@
 #include <string.h>
 
 /* Syntax diagnostics per parse run are capped at
-   FREYA_PARSER_MAX_ERRORS (parser/internal.h). Past the cap
-   the parser keeps recovering silently so it always
-   terminates, and synchronization reports the cap once. */
+   FREYA_PARSER_MAX_ERRORS (parser/internal.h), the same
+   bound the shared diagnostic budget enforces for every
+   stage. Past the cap the parser keeps recovering so it
+   always terminates, and each independent error it would
+   have reported is counted into the shared budget's
+   summary instead of being added. An error suppressed
+   only because its construct already reported one is a
+   cascade, not a cap suppression, and is not counted. */
 
 int freya_parser_report_error(Parser *parser) {
     parser->failed = 1;
+    if (parser->error_count >= FREYA_PARSER_MAX_ERRORS &&
+        !parser->suppress) {
+        freya_diag_note_suppressed(parser->arena, parser->diags,
+                                   0);
+    }
     if (parser->suppress ||
         parser->error_count >= FREYA_PARSER_MAX_ERRORS) {
         parser->suppress = 1;
@@ -56,6 +66,11 @@ void freya_parser_error_ex_recoverable(Parser *parser,
                                        const char *help,
                                        const char *message) {
     parser->failed = 1;
+    if (parser->error_count >= FREYA_PARSER_MAX_ERRORS &&
+        !parser->suppress) {
+        freya_diag_note_suppressed(parser->arena, parser->diags,
+                                   0);
+    }
     if (parser->suppress ||
         parser->error_count >= FREYA_PARSER_MAX_ERRORS) {
         return;
@@ -159,6 +174,9 @@ void freya_parser_error_module_dot(Parser *parser, FreyaSpan span,
                                    const char *name) {
     char help[192];
     if (parser->error_count >= FREYA_PARSER_MAX_ERRORS) {
+        freya_diag_note_suppressed(parser->arena, parser->diags,
+                                   0);
+        parser->failed = 1;
         return;
     }
     parser->failed = 1;
@@ -190,19 +208,6 @@ const FreyaToken *freya_parser_expect(Parser *parser, FreyaTokenKind kind,
     return peek(parser);
 }
 
-static void parser_note_error_cap(Parser *parser) {
-    if (parser->error_count >= FREYA_PARSER_MAX_ERRORS &&
-        !parser->cap_reported) {
-        parser->cap_reported = 1;
-        freya_diag_add_ex(
-            parser->arena, parser->diags, peek(parser)->span,
-            FREYA_DIAG_PARSE_TOO_MANY_ERRORS,
-            "further syntax errors are suppressed", NULL,
-            "too many syntax errors; further errors are "
-            "suppressed");
-    }
-}
-
 /* Member loops (struct, enum, trait, impl, class) have no
    else/elif of their own: synchronize_line stopping at one
    would loop forever on the same token, so member recovery
@@ -218,7 +223,6 @@ void freya_parser_synchronize_member(Parser *parser) {
 }
 
 void freya_parser_synchronize_line(Parser *parser) {
-    parser_note_error_cap(parser);
     while (!check(parser, FREYA_TOK_NEWLINE) &&
            !check(parser, FREYA_TOK_END) &&
            !check(parser, FREYA_TOK_ELIF) &&
@@ -277,7 +281,6 @@ static int at_item_starter(Parser *parser) {
 }
 
 void freya_parser_synchronize_item(Parser *parser) {
-    parser_note_error_cap(parser);
     while (!at_item_starter(parser)) {
         advance(parser);
     }

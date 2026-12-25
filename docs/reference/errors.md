@@ -57,7 +57,7 @@ with the same codes as the virtual machine.
 | `E0203` | removed spelling |
 | `E0204` | nesting too deep |
 | `E0205` | invalid declaration |
-| `E0206` | too many syntax errors |
+| `E0206` | too many diagnostics |
 | `E0207` | module access spelling |
 | `E0208` | invalid format specification |
 | `E0209` | explicit visibility required |
@@ -129,15 +129,21 @@ with the same codes as the virtual machine.
 | `E2001` | invalid annotation |
 | `W2002` | deprecated use (warning) |
 | `W2003` | discarded result (warning) |
+| `W2004` | too many warnings (warning) |
 
 Syntax errors recover: the parser synchronizes to the next
 statement line, declaration member, or top-level declaration
 and keeps going, so one run reports independent syntax
 errors across the file instead of stopping at the first.
 One mistake reports once; follow-on errors inside the same
-construct are suppressed rather than cascaded, and a run
-caps its syntax diagnostics with a note when the cap is
-reached. The whole program, across every imported module, is parsed and
+construct are suppressed rather than cascaded. Diagnostics
+share one budget across every stage (lexer, parser, checker,
+runtime): a run reports at most 32 errors and 32 warnings,
+and further diagnostics of a severity are counted by one
+summary diagnostic (`E0206` for errors, `W2004` for
+warnings) naming how many were suppressed. Warnings never
+consume the error budget, so a warning flood cannot hide a
+later error, and suppressed errors still fail the run. The whole program, across every imported module, is parsed and
 type-checked before execution. Any parse or type error prevents
 the program from running at all, including `print` statements that
 precede the error in source order. A missing imported file, and a
@@ -161,8 +167,9 @@ error, never a hang.
 
 Warnings use the same rendering with a `warning[CODE]`
 header and do not prevent building or running: `W2002` for a
-use of a `@deprecated::warning` declaration and `W2003` for a
-discarded `@must_use` result. The command line prints each
+use of a `@deprecated::warning` declaration, `W2003` for a
+discarded `@must_use` result, and `W2004` for the summary
+when warnings pass the diagnostic budget above. The command line prints each
 warning once; the language server publishes warnings at
 severity 2.
 

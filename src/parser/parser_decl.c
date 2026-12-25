@@ -391,7 +391,7 @@ void freya_parser_parse_trait(Parser *parser, FreyaProgram *program,
            anything else rolls back to the body, which diagnoses a
            stray identifier as a non-function member. */
         size_t saved_pos = parser->pos;
-        size_t saved_diags = parser->diags->items.count;
+        FreyaDiagMark saved_diags = freya_diag_mark(parser->diags);
         int saved_failed = parser->failed;
         int saved_suppress = parser->suppress;
         size_t saved_errors = parser->error_count;
@@ -412,7 +412,7 @@ void freya_parser_parse_trait(Parser *parser, FreyaProgram *program,
             decl.supertraits = supers;
         } else {
             parser->pos = saved_pos;
-            parser->diags->items.count = saved_diags;
+            freya_diag_rollback(parser->arena, parser->diags, saved_diags);
             parser->failed = saved_failed;
             parser->suppress = saved_suppress;
             parser->error_count = saved_errors;
@@ -476,7 +476,7 @@ void freya_parser_parse_impl(Parser *parser, FreyaProgram *program) {
         /* Speculatively parse a trait reference; commit only when
            'for' follows, so impl Box<int>: stays an inherent impl. */
         size_t saved_pos = parser->pos;
-        size_t saved_diags = parser->diags->items.count;
+        FreyaDiagMark saved_diags = freya_diag_mark(parser->diags);
         int saved_failed = parser->failed;
         int saved_suppress = parser->suppress;
         size_t saved_errors = parser->error_count;
@@ -492,7 +492,7 @@ void freya_parser_parse_impl(Parser *parser, FreyaProgram *program) {
             decl.receiver = freya_parser_parse_type(parser);
         } else {
             parser->pos = saved_pos;
-            parser->diags->items.count = saved_diags;
+            freya_diag_rollback(parser->arena, parser->diags, saved_diags);
             parser->failed = saved_failed;
             parser->suppress = saved_suppress;
             parser->error_count = saved_errors;

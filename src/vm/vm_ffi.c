@@ -235,7 +235,7 @@ static FreyaFfiSlot callback_invoke(size_t slot_index,
     size_t int_index = 0;
     size_t float_index = 0;
 #endif
-    size_t diags_before;
+    FreyaDiagMark diags_before;
     FreyaValue result;
     memset(&out, 0, sizeof out);
     if (!slot->in_use || slot->vm == NULL) {
@@ -328,7 +328,7 @@ static FreyaFfiSlot callback_invoke(size_t slot_index,
             break;
         }
     }
-    diags_before = slot->vm->diags->items.count;
+    diags_before = freya_diag_mark(slot->vm->diags);
     result = freya_vm_call_closure_sync(
         slot->vm, slot->closure, args, slot->param_count,
         slot->span);
@@ -340,7 +340,8 @@ static FreyaFfiSlot callback_invoke(size_t slot_index,
             slot->has_error = 1;
             snprintf(slot->error, sizeof slot->error,
                      "FFI callback failed");
-            if (slot->vm->diags->items.count > diags_before) {
+            if (slot->vm->diags->items.count >
+                diags_before.items_count) {
                 FreyaDiag *diag = (FreyaDiag *)freya_vec_get(
                     &slot->vm->diags->items,
                     slot->vm->diags->items.count - 1);
@@ -354,7 +355,8 @@ static FreyaFfiSlot callback_invoke(size_t slot_index,
            the first failure once at its own span. Exit inside
            a callback likewise becomes that extern-call error,
            never a process exit from inside C. */
-        slot->vm->diags->items.count = diags_before;
+        freya_diag_rollback(slot->vm->arena,
+                            slot->vm->diags, diags_before);
         slot->vm->failed = 0;
         slot->vm->exited = 0;
         slot->vm->exit_code = 0;

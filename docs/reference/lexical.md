@@ -41,7 +41,12 @@ end
 
 An identifier is a name for a variable, parameter, field, function,
 type, or module (an `as` alias, or one segment of a bound full
-module path). The words `test`, `setup`, `teardown`, and
+module path). Identifiers are ASCII-only: an ASCII letter or `_`
+followed by ASCII letters, digits, and `_`. A non-ASCII character
+in code is one `E0101` diagnostic per identifier run, naming the
+character and its codepoint; non-ASCII text belongs in a string or
+comment, where UTF-8 is ordinary text. Source files are UTF-8;
+invalid UTF-8 is a single `E0105` diagnostic. The words `test`, `setup`, `teardown`, and
 `skip` are recognized only in test-block position and remain
 ordinary identifiers elsewhere, so `function test(n: int) -> int:`
 and `var skip: int = 1` keep working. The words `generator` and

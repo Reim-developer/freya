@@ -59,10 +59,10 @@ typedef struct {
        synchronization point (statement line, declaration
        member line, or next top-level item), so one mistake
        reports once and the next construct reports its own.
-       error_count caps the run; past the cap diagnostics are
-       suppressed and one note says so. */
+       error_count caps the run; past the cap each further
+       independent error is counted into the shared
+       diagnostic budget's summary (core.h). */
     int suppress;
-    int cap_reported;
     size_t error_count;
     int depth;
     int block_depth;

@@ -812,7 +812,7 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
     size_t capacity;
     FreyaValue *buffer;
     size_t function_index;
-    size_t diags_before;
+    FreyaDiagMark diags_before;
     int started;
     FreyaValue resume_value = freya_value_void();
     int resume_error = 0;
@@ -912,7 +912,7 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
     vm->call_depth = saved_depth + 1;
     vm->suspended = 0;
     vm->yield_value = freya_value_void();
-    diags_before = vm->diags->items.count;
+    diags_before = freya_diag_mark(vm->diags);
 
     if (resume_error) {
         /* Fail at the await point without running more code:
@@ -1041,11 +1041,13 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
            error re-raises where it is observed. */
         char message[512];
         snprintf(message, sizeof message, "async task failed");
-        if (vm->diags->items.count > diags_before) {
+        if (vm->diags->items.count >
+            diags_before.items_count) {
             FreyaDiag *diag = (FreyaDiag *)freya_vec_get(
                 &vm->diags->items, vm->diags->items.count - 1);
             snprintf(message, sizeof message, "%s", diag->message);
-            vm->diags->items.count = diags_before;
+            freya_diag_rollback(vm->arena, vm->diags,
+                                diags_before);
         }
         for (i = 0; i < vm->stack_count; i++) {
             freya_value_release(vm->stack[i]);
