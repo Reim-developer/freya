@@ -1789,7 +1789,7 @@ py_test(
 # basenames are unique per platform for the rolling nightly
 # prerelease, and the deb, rpm, pkg, and Homebrew shapes
 # install freya-lsp beside freya. A release ships one
-# CHECKSUM.txt for every artifact: the workflow wiring is
+# CHECKSUMS.txt for every artifact: the workflow wiring is
 # pinned and packaging/checksums.sh is exercised on
 # fixture files.
 py_test(

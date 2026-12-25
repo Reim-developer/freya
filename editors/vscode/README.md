@@ -183,8 +183,8 @@ npm run package:nightly
 `package:stable` produces `freya-vscode-stable-<version>.vsix`
 and `package:nightly` produces
 `freya-vscode-nightly-<version>.vsix` marked as a
-pre-release, each with a `CHECKSUM.txt` beside it holding
+pre-release, each with a `CHECKSUMS.txt` beside it holding
 the package digest as one `<sha256>  <name>` line, verified
-with `sha256sum -c CHECKSUM.txt`.
+with `sha256sum -c CHECKSUMS.txt`.
 Packaging never modifies the committed `package.json`
 version.
