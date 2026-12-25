@@ -17,10 +17,17 @@ static FreyaType *expected_param_type(FreyaChecker *checker,
                                       const FreyaVec *type_params,
                                       const FreyaVec *type_args) {
     if (type_params != NULL && type_args != NULL &&
-        type_params->count > 0 &&
-        type_args->count == type_params->count) {
-        return freya_checker_substitute_type(checker, param->type,
-                                             type_params, type_args);
+        type_params->count > 0) {
+        if (type_args->count == type_params->count) {
+            return freya_checker_substitute_type(
+                checker, param->type, type_params, type_args);
+        }
+        /* The call site already reported the wrong number
+           of type arguments; expecting the unsubstituted
+           parameter type would leak its parameter names
+           into a second, false mismatch. */
+        return freya_checker_error_type(checker,
+                                        param->type->span);
     }
     return param->type;
 }
@@ -688,6 +695,18 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             "use '%s' "
             "from 'std::%s'",
             name, signature->public_call, signature->public_module);
+        /* Poisoned: checking the arguments against the
+           hidden signature and returning its real type
+           would cascade (print of the Result, argument
+           mismatches) behind the one root error. Inner
+           argument errors still report. */
+        for (i = 0; i < expr->args.count; i++) {
+            freya_checker_check_expr(
+                checker,
+                *(FreyaExpr **)freya_vec_get(&expr->args, i),
+                NULL);
+        }
+        return freya_checker_error_type(checker, expr->span);
     }
     if (expr->args.count != signature->argc) {
         freya_checker_diag(checker, expr->span, FREYA_DIAG_ARG_COUNT,
