@@ -135,6 +135,15 @@ data explicit in the test.
 
 ## Assertions
 
+Three assertion vocabularies exist; each has one job, and
+new code picks by where the check lives:
+
+| Where | Vocabulary |
+|---|---|
+| Inside a program or a native `test` block | The builtin `assert` / `assert_eq` family below |
+| An external suite driving a program (spawning it, staging files, comparing output) | Hippo `Context` checks (`check`, `eq_int`, `eq_string`, ...); see [Hippo](../guide/hippo.md) |
+| A program already using the `std::testing` harness | `std::testing`, kept for compatibility; new code does not start there |
+
 Assertions are builtins, usable in any code, not only in tests:
 
 | Assertion | Meaning |
