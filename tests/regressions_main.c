@@ -129,6 +129,7 @@ void test_regression_122_non_ascii_identifier(void);
 void test_regression_123_diagnostic_cap(void);
 void test_regression_124_json_string_control_escape(void);
 void test_regression_125_batch_percent_field_decode(void);
+void test_regression_126_remote_worker_auth_boundary(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -258,5 +259,6 @@ int main(void) {
     RUN_TEST(test_regression_123_diagnostic_cap);
     RUN_TEST(test_regression_124_json_string_control_escape);
     RUN_TEST(test_regression_125_batch_percent_field_decode);
+    RUN_TEST(test_regression_126_remote_worker_auth_boundary);
     return UNITY_END();
 }

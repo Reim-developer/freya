@@ -7,22 +7,35 @@
 
 /* Remote execution wire protocol, shared by the client
    (remote_exec.c) and the worker (remote_worker.c).
-   One TCP connection carries one action: a request
-   message and a response message, each a sequence of
-   length-prefixed fields ("<length>\n<bytes>", ended
-   by "-1\n"). Every bound below is enforced on both
-   sides before allocation grows past it; a frame
-   outside the bounds is rejected, never truncated
-   into something plausible.
+   One TCP connection carries one action. Every message
+   is a sequence of length-prefixed fields
+   ("<length>\n<bytes>", ended by "-1\n"). Every bound
+   below is enforced on both sides before allocation
+   grows past it; a frame outside the bounds is
+   rejected, never truncated into something plausible.
 
-   Request fields:
-     "freya-remote-exec", "1", token, action id,
-     project root spelling, output directory spelling,
-     program SHA-256 or "-", argv count, argv entries,
-     env count, env entries, input count, then per
-     input: staging path, original path spelling,
-     SHA-256, mode, bytes; output count, then per
-     output: staging path.
+   Authentication comes first, in its own small message
+   the worker validates before it reads or allocates
+   anything for the action body:
+     "freya-remote-exec", "1", token
+   The auth message is capped at
+   FREYA_REMOTE_MAX_AUTH_MESSAGE bytes and must arrive
+   whole within FREYA_REMOTE_AUTH_DEADLINE_MS of the
+   connection being accepted, so an unauthenticated
+   peer cannot occupy the single-threaded worker with
+   a large or slow-dripped frame. The worker answers
+   "freya-remote-exec", "1", "auth-ok" (or an error
+   response) and only then does the client send the
+   body; a wrong or absent token is refused without
+   the body being read at all.
+
+   Body fields:
+     action id, project root spelling, output
+     directory spelling, program SHA-256 or "-",
+     argv count, argv entries, env count, env entries,
+     input count, then per input: staging path,
+     original path spelling, SHA-256, mode, bytes;
+     output count, then per output: staging path.
    A staging path is "root/<below>", "out/<below>", or
    "external/<below>": where the file lives inside the
    worker sandbox, mirroring the local hermetic
@@ -51,6 +64,15 @@
 #define FREYA_REMOTE_MAX_MESSAGE (512u * 1024u * 1024u)
 #define FREYA_REMOTE_MAX_FIELDS 200000u
 #define FREYA_REMOTE_MAX_LOG (4u * 1024u * 1024u)
+/* The pre-auth frame: one field (the token) and the
+   whole auth message stay tiny, and the whole frame
+   must arrive within the deadline, counted from
+   accept, not per recv. A token longer than the field
+   bound is refused at worker start and by the client
+   before connecting. */
+#define FREYA_REMOTE_MAX_AUTH_FIELD 4096u
+#define FREYA_REMOTE_MAX_AUTH_MESSAGE 8192u
+#define FREYA_REMOTE_AUTH_DEADLINE_MS 10000
 
 typedef struct {
     char **fields;
@@ -111,6 +133,19 @@ int freya_remote_message_recv(FreyaRemoteSocket socket,
                               FreyaRemoteMessage *message,
                               char *error,
                               size_t error_capacity);
+/* Receives one message under caller bounds instead of
+   the protocol maxima. deadline_ms > 0 is a total
+   deadline for the whole message, enforced by
+   shrinking the recv timeout to the time remaining
+   before every recv, so a slow drip cannot stretch
+   it; deadline_ms <= 0 leaves the socket timeouts as
+   set. This is the pre-auth receive: nothing past
+   max_message is ever allocated for an
+   unauthenticated peer. */
+int freya_remote_message_recv_bounded(
+    FreyaRemoteSocket socket, FreyaRemoteMessage *message,
+    size_t max_field, size_t max_message, size_t max_fields,
+    int deadline_ms, char *error, size_t error_capacity);
 
 /* A staging path the worker may write and the client
    may accept back: root/, out/, or external/ plus a
@@ -164,10 +199,25 @@ int freya_remote_exec_try(FreyaBatchItem *item);
 /* remote_worker_action.c: serves one action request
    on an accepted connection. worker_token is the
    shared token the worker was started with, or NULL
-   when it requires none. */
+   when it requires none. The deadline form takes the
+   total pre-auth deadline explicitly so tests can
+   exercise the slow-drip bound without waiting out
+   the production deadline; the plain form passes
+   FREYA_REMOTE_AUTH_DEADLINE_MS. */
 void freya_remote_worker_handle(
     FreyaRemoteSocket socket_handle, const char *argv0,
     const char *worker_token);
+void freya_remote_worker_handle_with_deadline(
+    FreyaRemoteSocket socket_handle, const char *argv0,
+    const char *worker_token, int auth_deadline_ms);
+
+/* remote_worker.c listen policy: a worker executes
+   the argv it is handed, so it may listen without an
+   auth token only on loopback. A non-loopback listen
+   address requires --auth-env; there is no flag to
+   serve unauthenticated beyond loopback. */
+int freya_remote_worker_listen_allowed(const char *host,
+                                       int has_token);
 
 /* native_batch.c: runs one already-prepared item
    (effective argv/env/cwd settled, sandbox_dir naming

@@ -47,17 +47,18 @@
    A worker executes the argv it is handed: that is
    its purpose, and it is also why the listen address
    is explicit, why there is no discovery, and why
-   --auth-env exists. Run it on loopback or a trusted
-   network, or tunnel it; the protocol carries no
-   transport encryption in this version. */
+   --auth-env exists. Listening beyond loopback
+   without an auth token is refused at startup, not
+   warned about: there is no flag to serve
+   unauthenticated argv execution to a network.
+   Loopback without a token stays available for local
+   use, where any local process is already inside the
+   boundary. The protocol carries no transport
+   encryption in this version, so even with a token
+   the worker belongs on a trusted network or behind
+   a tunnel. */
 
 static const char *worker_token;
-
-static int is_loopback_host(const char *host) {
-    return strcmp(host, "localhost") == 0 ||
-           strcmp(host, "::1") == 0 ||
-           strncmp(host, "127.", 4) == 0;
-}
 
 int freya_build_worker_command(int argc, char **argv) {
     const char *listen_address = NULL;
@@ -158,6 +159,30 @@ int freya_build_worker_command(int argc, char **argv) {
                 return 2;
             }
         }
+        if (strlen(worker_token) >
+            FREYA_REMOTE_MAX_AUTH_FIELD) {
+            fprintf(stderr,
+                    "freya build-worker: error[E1101]: "
+                    "the auth token is longer than %u "
+                    "bytes, the pre-auth frame bound\n",
+                    FREYA_REMOTE_MAX_AUTH_FIELD);
+            return 2;
+        }
+    }
+    if (!freya_remote_worker_listen_allowed(
+            host, worker_token != NULL)) {
+        fprintf(stderr,
+                "freya build-worker: error[E1101]: "
+                "refusing to listen on %s without "
+                "authentication: a worker executes the "
+                "argv it is handed, so a non-loopback "
+                "address requires --auth-env <name>; "
+                "listen on loopback (127.0.0.1, ::1, or "
+                "localhost) for unauthenticated local "
+                "use, or tunnel the connection and keep "
+                "the worker on loopback\n",
+                listen_address);
+        return 2;
     }
     listener = freya_remote_listen(host, port, &bound_port,
                                    error, sizeof error);
@@ -176,15 +201,20 @@ int freya_build_worker_command(int argc, char **argv) {
                host, bound_port);
     }
     fflush(stdout);
-    if (!is_loopback_host(host) || worker_token == NULL) {
-        fprintf(stderr,
-                "freya build-worker: warning: a worker "
-                "executes the argv it is handed; keep it "
-                "on loopback or a trusted network%s\n",
-                worker_token == NULL
-                    ? " and declare --auth-env on shared "
-                      "networks"
-                    : "");
+    if (!freya_remote_host_is_loopback(host)) {
+        fputs("freya build-worker: warning: listening "
+              "beyond loopback; the auth token travels "
+              "in plaintext, so keep the worker on a "
+              "trusted network or tunnel it\n",
+              stderr);
+        fflush(stderr);
+    } else if (worker_token == NULL) {
+        fputs("freya build-worker: warning: "
+              "unauthenticated on loopback; any local "
+              "process can hand this worker argv to "
+              "execute, so declare --auth-env if that "
+              "is not intended\n",
+              stderr);
         fflush(stderr);
     }
     for (;;) {

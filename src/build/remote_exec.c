@@ -49,12 +49,16 @@
    landed in the output tree.
    The protocol is length-prefixed fields over one TCP
    connection per action (see remote_worker.c for the
-   serving half). It carries no transport encryption:
-   run a worker on loopback or a trusted network, or
-   tunnel it, and declare an auth token whenever the
-   network is shared. A worker executes the argv it is
-   handed, so the token and the network boundary are
-   the access control. */
+   serving half). Authentication is a small first
+   frame the worker validates before reading the
+   action body; the body is sent only after the
+   worker answers auth-ok, so a refused token never
+   carries the action with it. The protocol carries
+   no transport encryption: run a worker on loopback
+   or a trusted network, or tunnel it. A worker
+   refuses to listen beyond loopback without a token,
+   and executes the argv it is handed, so the token
+   and the network boundary are the access control. */
 
 static void set_error(char *error, size_t capacity,
                       const char *message) {
@@ -621,6 +625,13 @@ int freya_remote_exec_try(FreyaBatchItem *item) {
                 return 0;
             }
         }
+        if (strlen(token) > FREYA_REMOTE_MAX_AUTH_FIELD) {
+            warn_fallback(item,
+                          "the auth token is longer than "
+                          "the pre-auth frame bound",
+                          1);
+            return 0;
+        }
     }
 
     /* Stage the declared inputs by content hash. */
@@ -728,11 +739,9 @@ int freya_remote_exec_try(FreyaBatchItem *item) {
 
     program = program_hash(item);
     memset(&request, 0, sizeof request);
-    freya_remote_message_add_text(&request,
-                                  FREYA_REMOTE_MAGIC);
-    freya_remote_message_add_text(&request,
-                                  FREYA_REMOTE_VERSION);
-    freya_remote_message_add_text(&request, token);
+    /* The body carries no magic, version, or token:
+       those travel in the auth frame sent first, and
+       the body follows only after auth-ok. */
     freya_remote_message_add_text(&request, item->id);
     freya_remote_message_add_text(&request, item->root);
     freya_remote_message_add_text(&request, item->out_dir);
@@ -779,7 +788,7 @@ int freya_remote_exec_try(FreyaBatchItem *item) {
     }
 
     if (request.count !=
-        11 + item->argv.count + item->env.count +
+        8 + item->argv.count + item->env.count +
             input_count * 5 + item->outputs.count) {
         warn_fallback(item,
                       "the action exceeds the remote "
@@ -801,6 +810,98 @@ int freya_remote_exec_try(FreyaBatchItem *item) {
         warn_fallback(item, error, 1);
         freya_remote_message_free(&request);
         goto cleanup;
+    }
+    /* Authenticate before body: a small first frame,
+       a bounded wait for auth-ok, and only then the
+       action. A refused token is reported from the
+       worker's error response and the body is never
+       sent. */
+    {
+        FreyaRemoteMessage auth;
+        FreyaRemoteMessage ack;
+        const char *kind;
+        memset(&auth, 0, sizeof auth);
+        freya_remote_message_add_text(&auth,
+                                      FREYA_REMOTE_MAGIC);
+        freya_remote_message_add_text(
+            &auth, FREYA_REMOTE_VERSION);
+        freya_remote_message_add_text(&auth, token);
+        freya_remote_socket_timeouts(
+            socket_handle, FREYA_REMOTE_AUTH_DEADLINE_MS,
+            FREYA_REMOTE_AUTH_DEADLINE_MS);
+        if (!freya_remote_message_send(socket_handle,
+                                       &auth)) {
+            freya_remote_message_free(&auth);
+            warn_fallback(item,
+                          "the connection to the worker "
+                          "failed while authenticating",
+                          1);
+            freya_remote_socket_close(socket_handle);
+            freya_remote_message_free(&request);
+            goto cleanup;
+        }
+        freya_remote_message_free(&auth);
+        if (!freya_remote_message_recv_bounded(
+                socket_handle, &ack,
+                FREYA_REMOTE_MAX_AUTH_FIELD,
+                FREYA_REMOTE_MAX_AUTH_MESSAGE, 4,
+                FREYA_REMOTE_AUTH_DEADLINE_MS, error,
+                sizeof error)) {
+            warn_fallback(item, error, 1);
+            freya_remote_socket_close(socket_handle);
+            freya_remote_message_free(&request);
+            goto cleanup;
+        }
+        kind = ack.count >= 3
+                   ? freya_remote_message_text(&ack, 2)
+                   : NULL;
+        if (kind == NULL ||
+            strcmp(freya_remote_message_text(&ack, 0) ==
+                           NULL
+                       ? ""
+                       : freya_remote_message_text(&ack, 0),
+                   FREYA_REMOTE_MAGIC) != 0 ||
+            strcmp(freya_remote_message_text(&ack, 1) ==
+                           NULL
+                       ? ""
+                       : freya_remote_message_text(&ack, 1),
+                   FREYA_REMOTE_VERSION) != 0 ||
+            (strcmp(kind, "auth-ok") != 0 &&
+             strcmp(kind, "error") != 0)) {
+            freya_remote_message_free(&ack);
+            warn_fallback(item,
+                          "the worker sent a malformed "
+                          "auth response",
+                          1);
+            freya_remote_socket_close(socket_handle);
+            freya_remote_message_free(&request);
+            goto cleanup;
+        }
+        if (strcmp(kind, "error") == 0) {
+            const char *message =
+                ack.count == 4
+                    ? freya_remote_message_text(&ack, 3)
+                    : NULL;
+            char clean[256];
+            size_t m;
+            snprintf(clean, sizeof clean, "%s",
+                     message == NULL
+                         ? "refused without a reason"
+                         : message);
+            for (m = 0; clean[m] != '\0'; m++) {
+                unsigned char c = (unsigned char)clean[m];
+                if (c < 0x20 || c == 0x7f) clean[m] = ' ';
+            }
+            snprintf(reason, sizeof reason,
+                     "the worker refused the action: %s",
+                     clean);
+            freya_remote_message_free(&ack);
+            warn_fallback(item, reason, 1);
+            freya_remote_socket_close(socket_handle);
+            freya_remote_message_free(&request);
+            goto cleanup;
+        }
+        freya_remote_message_free(&ack);
     }
     /* One action may legitimately compile for a long
        time; the bound is an idle bound per frame, and

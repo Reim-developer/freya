@@ -444,18 +444,27 @@ machine in this version.
 
 A worker executes the argv it is handed; that is its
 purpose, and it is why the listen address is explicit.
-The protocol carries no transport encryption in this
-version: run a worker on loopback or a trusted
-network, or tunnel it, and declare `--auth-env` on
-shared networks. `auth_env` names the environment
-variable holding the shared token on both sides; the
-value is never declared in `build.frey`, never enters
-an action key, a log, or a diagnostic, and a CLI
-`--remote-worker` replaces the declared address and
-token pair whole, so a token declared for one worker
-is never sent to another. `--listen 127.0.0.1:0` binds
-an ephemeral loopback port and prints the address it
-bound.
+A worker refuses to start on a non-loopback listen
+address without `--auth-env`: there is no flag to
+serve unauthenticated argv execution to a network.
+Unauthenticated listening stays available on loopback
+(`127.0.0.1`, `::1`, `localhost`) for local use, where
+any local process is already inside the boundary.
+Authentication is a small first frame the worker
+validates, under a total deadline, before reading the
+action body; a wrong token, an oversized frame, or a
+slow drip is refused without the body. The protocol
+carries no transport encryption in this version, so
+even with a token the worker belongs on a trusted
+network or behind a tunnel. `auth_env` names the
+environment variable holding the shared token on both
+sides; the value is never declared in `build.frey`,
+never enters an action key, a log, or a diagnostic,
+and a CLI `--remote-worker` replaces the declared
+address and token pair whole, so a token declared for
+one worker is never sent to another.
+`--listen 127.0.0.1:0` binds an ephemeral loopback
+port and prints the address it bound.
 
 Actions run in parallel up to `-j <jobs>` (default 4),
 each with an explicit argv and no shell, in the hermetic

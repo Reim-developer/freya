@@ -485,6 +485,20 @@ def remote_worker_checks(freya, work, env):
     import threading as threading_module
     python_literal = freya_string_literal(
         sys.executable if os.name == "nt" else "python3")
+    # A worker executes the argv it is handed, so
+    # listening beyond loopback without a token is
+    # refused at startup, not warned about.
+    refused = run_long(
+        freya, ["build-worker", "--listen", "0.0.0.0:0"],
+        cwd=work, env=env)
+    check("non-loopback worker without auth is refused",
+          refused.returncode == 2
+          and "refusing to listen" in refused.stderr
+          and "--auth-env" in refused.stderr
+          and "listening on" not in refused.stdout,
+          f"rc={refused.returncode} "
+          f"out={refused.stdout!r} "
+          f"err={refused.stderr!r}")
     worker_env = dict(env)
     worker_env["FREYA_WORKER_TOKEN"] = "worker-secret"
     worker_process = subprocess.Popen(
@@ -734,6 +748,13 @@ def remote_worker_checks(freya, work, env):
                 connection, _ = listener.accept()
                 with connection:
                     connection.settimeout(60)
+                    # Auth frame first: answer auth-ok,
+                    # then read the action body the
+                    # client sends only after it.
+                    read_message(connection)
+                    send_message(connection, [
+                        "freya-remote-exec", "1",
+                        "auth-ok"])
                     read_message(connection)
                     handler(connection)
             except OSError:
@@ -803,9 +824,9 @@ def remote_worker_checks(freya, work, env):
 # churn and generic cycle churn (100k, 1M, and RSS flatness
 # where measurable), fs::read invalid utf-8, and hostile
 # bytes. Build_daemon: daemon streamed output (5, warm-up
-# included) and remote execution workers (8), which need
+# included) and remote execution workers (9), which need
 # incremental pipe reads and a fake hostile worker socket.
-HOST_CHECKS = {"language": 8, "build_daemon": 13}
+HOST_CHECKS = {"language": 8, "build_daemon": 14}
 
 
 def main():

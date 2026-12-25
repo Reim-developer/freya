@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -21,6 +22,7 @@
 #include <windows.h>
 typedef SOCKET FreyaRemoteNativeSocket;
 #else
+#include <arpa/inet.h>
 #include <fcntl.h>
 #include <netdb.h>
 #include <signal.h>
@@ -198,10 +200,53 @@ static int send_all(FreyaRemoteSocket socket_handle,
     return 1;
 }
 
+static long long monotonic_ms(void) {
+#if defined(_WIN32)
+    return (long long)GetTickCount64();
+#else
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (long long)now.tv_sec * 1000 +
+           (long long)(now.tv_nsec / 1000000);
+#endif
+}
+
+static void set_recv_timeout_ms(FreyaRemoteSocket socket,
+                                int recv_ms) {
+#if defined(_WIN32)
+    DWORD recv_timeout = (DWORD)recv_ms;
+    setsockopt((FreyaRemoteNativeSocket)socket, SOL_SOCKET,
+               SO_RCVTIMEO, (const char *)&recv_timeout,
+               sizeof recv_timeout);
+#else
+    struct timeval recv_timeout;
+    recv_timeout.tv_sec = recv_ms / 1000;
+    recv_timeout.tv_usec = (recv_ms % 1000) * 1000;
+    setsockopt((FreyaRemoteNativeSocket)socket, SOL_SOCKET,
+               SO_RCVTIMEO, &recv_timeout,
+               sizeof recv_timeout);
+#endif
+}
+
+/* Receives exactly length bytes. deadline_abs_ms > 0
+   is an absolute monotonic deadline for the whole
+   message: before every recv the socket timeout
+   shrinks to the time remaining, so bytes arriving
+   one at a time cannot stretch the total. */
 static int recv_exact(FreyaRemoteSocket socket_handle,
-                      void *data, size_t length) {
+                      void *data, size_t length,
+                      long long deadline_abs_ms) {
     char *at = (char *)data;
     while (length > 0) {
+        if (deadline_abs_ms > 0) {
+            long long remaining =
+                deadline_abs_ms - monotonic_ms();
+            if (remaining <= 0) return 0;
+            set_recv_timeout_ms(
+                socket_handle,
+                remaining > 3600000 ? 3600000
+                                    : (int)remaining);
+        }
 #if defined(_WIN32)
         int received =
             recv((FreyaRemoteNativeSocket)socket_handle, at,
@@ -455,10 +500,13 @@ int freya_remote_message_send(
     return send_all(socket_handle, "-1\n", 3);
 }
 
-int freya_remote_message_recv(FreyaRemoteSocket socket_handle,
-                              FreyaRemoteMessage *message,
-                              char *error,
-                              size_t error_capacity) {
+int freya_remote_message_recv_bounded(
+    FreyaRemoteSocket socket_handle,
+    FreyaRemoteMessage *message, size_t max_field,
+    size_t max_message, size_t max_fields, int deadline_ms,
+    char *error, size_t error_capacity) {
+    long long deadline_abs_ms =
+        deadline_ms > 0 ? monotonic_ms() + deadline_ms : 0;
     memset(message, 0, sizeof *message);
     for (;;) {
         char header[24];
@@ -468,9 +516,10 @@ int freya_remote_message_recv(FreyaRemoteSocket socket_handle,
         char *data;
         for (;;) {
             char byte;
-            if (!recv_exact(socket_handle, &byte, 1)) {
+            if (!recv_exact(socket_handle, &byte, 1,
+                            deadline_abs_ms)) {
                 set_reason(error, error_capacity,
-                           "the worker closed the "
+                           "the peer closed the "
                            "connection or timed out");
                 freya_remote_message_free(message);
                 return 0;
@@ -478,7 +527,7 @@ int freya_remote_message_recv(FreyaRemoteSocket socket_handle,
             if (byte == '\n') break;
             if (at + 1 >= sizeof header) {
                 set_reason(error, error_capacity,
-                           "the worker sent an oversized "
+                           "the peer sent an oversized "
                            "frame header");
                 freya_remote_message_free(message);
                 return 0;
@@ -489,34 +538,33 @@ int freya_remote_message_recv(FreyaRemoteSocket socket_handle,
         length = strtoll(header, &end, 10);
         if (end == header || *end != '\0' || length < -1) {
             set_reason(error, error_capacity,
-                       "the worker sent a malformed frame "
+                       "the peer sent a malformed frame "
                        "header");
             freya_remote_message_free(message);
             return 0;
         }
         if (length == -1) return 1;
-        if ((unsigned long long)length >
-            FREYA_REMOTE_MAX_FIELD) {
+        if ((unsigned long long)length > max_field) {
             set_reason(error, error_capacity,
-                       "the worker sent an oversized frame");
+                       "the peer sent an oversized frame");
             freya_remote_message_free(message);
             return 0;
         }
-        if (message->total + (size_t)length >
-                FREYA_REMOTE_MAX_MESSAGE ||
-            message->count >= FREYA_REMOTE_MAX_FIELDS) {
+        if (message->total + (size_t)length > max_message ||
+            message->count >= max_fields) {
             set_reason(error, error_capacity,
-                       "the worker sent an oversized "
+                       "the peer sent an oversized "
                        "message");
             freya_remote_message_free(message);
             return 0;
         }
         data = (char *)malloc((size_t)length + 1);
         if (data == NULL) freya_declared_oom();
-        if (!recv_exact(socket_handle, data, (size_t)length)) {
+        if (!recv_exact(socket_handle, data, (size_t)length,
+                        deadline_abs_ms)) {
             free(data);
             set_reason(error, error_capacity,
-                       "the worker closed the connection "
+                       "the peer closed the connection "
                        "mid-frame or timed out");
             freya_remote_message_free(message);
             return 0;
@@ -526,13 +574,57 @@ int freya_remote_message_recv(FreyaRemoteSocket socket_handle,
                                       (size_t)length)) {
             free(data);
             set_reason(error, error_capacity,
-                       "the worker sent an oversized "
+                       "the peer sent an oversized "
                        "message");
             freya_remote_message_free(message);
             return 0;
         }
         free(data);
     }
+}
+
+int freya_remote_message_recv(FreyaRemoteSocket socket_handle,
+                              FreyaRemoteMessage *message,
+                              char *error,
+                              size_t error_capacity) {
+    return freya_remote_message_recv_bounded(
+        socket_handle, message, FREYA_REMOTE_MAX_FIELD,
+        FREYA_REMOTE_MAX_MESSAGE, FREYA_REMOTE_MAX_FIELDS, 0,
+        error, error_capacity);
+}
+
+int freya_remote_host_is_loopback(const char *host) {
+    size_t length;
+    unsigned char address[16];
+    size_t i;
+    if (host == NULL || host[0] == '\0') return 0;
+    length = strlen(host);
+    if (length > 1 && host[length - 1] == '.') length--;
+    if (length == 9) {
+        const char *name = "localhost";
+        int same = 1;
+        for (i = 0; i < length; i++) {
+            if (tolower((unsigned char)host[i]) != name[i]) {
+                same = 0;
+            }
+        }
+        if (same) return 1;
+    }
+    if (inet_pton(AF_INET, host, address) == 1) {
+        return address[0] == 127;
+    }
+    if (inet_pton(AF_INET6, host, address) == 1) {
+        for (i = 0; i < 15; i++) {
+            if (address[i] != 0) return 0;
+        }
+        return address[15] == 1;
+    }
+    return 0;
+}
+
+int freya_remote_worker_listen_allowed(const char *host,
+                                       int has_token) {
+    return has_token || freya_remote_host_is_loopback(host);
 }
 
 /* ---- Staging paths and rewriting ---- */
