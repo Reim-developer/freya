@@ -15,8 +15,6 @@ Installers:
   asks, right-click the binary and choose Open once.
 - Windows: `freya-windows-<arch>.msi`, or the tarball. If
   SmartScreen asks, choose More info, then Run anyway.
-- Homebrew: `brew install freya` from the project tap.
-- winget: `winget install Scheherazade.Freya`.
 
 Every shape installs `freya-lsp`, the language server, beside
 `freya` (the `.exe` forms on Windows), so editors find it on the
