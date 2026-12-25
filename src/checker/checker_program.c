@@ -6,7 +6,6 @@
    cycles, and the freya_check entry points. Function signature
    and body checking live in checker_function.c. */
 
-
 static int test_block_included(const FreyaChecker *checker,
                                const FreyaFunction *function) {
     if (!function->is_test && !function->is_setup &&
@@ -49,92 +48,71 @@ static void assign_host_indices(FreyaProgram *program) {
     }
 }
 
-int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
-                             FreyaDiagList *diags,
-                             FreyaCheckOptions options) {
-    FreyaChecker checker;
+/* Struct names a user declaration may not take: the builtin
+   generic types and enum variants the checker resolves by
+   name, plus any trait or enum already declared. The table
+   is the whole list; a name absent here (Channel, Future,
+   Task) is an ordinary struct name. */
+static int struct_name_is_reserved(FreyaChecker *checker,
+                                   const char *name) {
+    static const char *const RESERVED[] = {
+        "Option", "Map",    "Set",      "Result",
+        "Pair",   "JsonValue", "Function", "Iterator",
+        "Some",   "None",   "Ok",       "Err",
+    };
+    size_t i;
+    for (i = 0; i < sizeof RESERVED / sizeof RESERVED[0]; i++) {
+        if (strcmp(name, RESERVED[i]) == 0) {
+            return 1;
+        }
+    }
+    return freya_checker_is_builtin_trait_name(name) ||
+           freya_checker_find_trait(checker, name) != NULL ||
+           freya_checker_find_enum(checker, name) != NULL;
+}
+
+static void validate_structs(FreyaChecker *checker) {
     size_t i;
     size_t j;
-    const FreyaFunction *main_function;
-    checker.arena = arena;
-    checker.program = program;
-    checker.diags = diags;
-    checker.scope_depth = 0;
-    checker.loop_depth = 0;
-    checker.ast_depth = 0;
-    checker.ast_depth_reported = 0;
-    checker.return_type = NULL;
-    checker.yield_type = NULL;
-    checker.function_name = NULL;
-    checker.type_params = NULL;
-    checker.extra_type_params = NULL;
-    checker.current_class_name = NULL;
-    checker.current_is_constructor = 0;
-    checker.current_file = NULL;
-    checker.in_stdlib_module = 0;
-    checker.options = options;
-    freya_vec_init(&checker.symbols, sizeof(FreyaCheckerSymbol));
-    freya_vec_init(&checker.lambdas, sizeof(FreyaExpr *));
-    freya_vec_init(&checker.alias_stack, sizeof(const char *));
-    freya_checker_build_indexes(&checker);
-    assign_host_indices(program);
-    freya_checker_validate_annotations(&checker);
-
     FreyaCheckerStructCycle cycle;
     size_t struct_bytes =
-        program->structs.count == 0 ? 1 : program->structs.count;
-    cycle.checker = &checker;
+        checker->program->structs.count == 0 ? 1 : checker->program->structs.count;
+    cycle.checker = checker;
     cycle.state =
-        (unsigned char *)freya_arena_alloc(arena, struct_bytes);
+        (unsigned char *)freya_arena_alloc(checker->arena, struct_bytes);
     cycle.cyclic =
-        (unsigned char *)freya_arena_alloc(arena, struct_bytes);
+        (unsigned char *)freya_arena_alloc(checker->arena, struct_bytes);
     memset(cycle.state, 0, struct_bytes);
     memset(cycle.cyclic, 0, struct_bytes);
     FreyaNameIndex seen;
-    freya_name_index_init(&seen, program->structs.count);
-    for (i = 0; i < program->structs.count; i++) {
+    freya_name_index_init(&seen, checker->program->structs.count);
+    for (i = 0; i < checker->program->structs.count; i++) {
         FreyaStructDecl *decl =
-            (FreyaStructDecl *)freya_vec_get(&program->structs, i);
-        diags->current_file = decl->file;
-        checker.type_params = &decl->type_params;
-        checker.extra_type_params = NULL;
-        freya_checker_validate_type_params(&checker, &decl->type_params, decl->name);
-        freya_checker_validate_bounds(&checker, &decl->type_params);
+            (FreyaStructDecl *)freya_vec_get(&checker->program->structs, i);
+        checker->diags->current_file = decl->file;
+        checker->type_params = &decl->type_params;
+        checker->extra_type_params = NULL;
+        freya_checker_validate_type_params(checker, &decl->type_params, decl->name);
+        freya_checker_validate_bounds(checker, &decl->type_params);
         {
             size_t dups = freya_checker_seen_record(&seen, decl->name);
             while (dups > 0) {
                 dups--;
-                freya_checker_diag(&checker, decl->span,
+                freya_checker_diag(checker, decl->span,
                     FREYA_DIAG_NAME_DUPLICATE,
                     "struct '%s' is already declared",
                      decl->name);
             }
         }
         if (!decl->is_builtin && decl->name != NULL &&
-            (strcmp(decl->name, "Option") == 0 ||
-                 strcmp(decl->name, "Map") == 0 ||
-                 strcmp(decl->name, "Set") == 0 ||
-             strcmp(decl->name, "Map") == 0 ||
-             strcmp(decl->name, "Set") == 0 ||
-             strcmp(decl->name, "Result") == 0 ||
-             strcmp(decl->name, "Pair") == 0 ||
-             strcmp(decl->name, "JsonValue") == 0 ||
-             strcmp(decl->name, "Function") == 0 ||
-             strcmp(decl->name, "Iterator") == 0 ||
-             strcmp(decl->name, "Some") == 0 ||
-             strcmp(decl->name, "None") == 0 ||
-             strcmp(decl->name, "Ok") == 0 ||
-             strcmp(decl->name, "Err") == 0 ||
-             freya_checker_is_builtin_trait_name(decl->name) ||
-             freya_checker_find_trait(&checker, decl->name) != NULL ||
-             freya_checker_find_enum(&checker, decl->name) != NULL)) {
-            freya_checker_diag(&checker, decl->span, FREYA_DIAG_NAME_DUPLICATE,
+            struct_name_is_reserved(checker, decl->name)) {
+            freya_checker_diag(checker, decl->span, FREYA_DIAG_NAME_DUPLICATE,
                  "struct name '%s' collides with an enum, trait, or "
                  "builtin type",
                  decl->name);
         }
         if (decl->fields.count == 0 && !decl->is_class) {
-            freya_checker_diag(&checker, decl->span, FREYA_DIAG_TYPE_INVALID,
+            freya_checker_diag(checker, decl->span, FREYA_DIAG_TYPE_INVALID,
                  "struct '%s' must declare at least one field", decl->name);
         }
         {
@@ -149,13 +127,13 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                 FreyaStructField *field =
                     (FreyaStructField *)freya_vec_get(&decl->fields, j);
                 size_t dups;
-                freya_checker_validate_type(&checker, field->type, 0, "a struct field");
+                freya_checker_validate_type(checker, field->type, 0, "a struct field");
                 dups = freya_checker_member_duplicates(&field_seen, field_index,
                                          &decl->fields, j,
                                          field->name);
                 while (dups > 0) {
                     dups--;
-                    freya_checker_diag(&checker, field->span,
+                    freya_checker_diag(checker, field->span,
                         FREYA_DIAG_NAME_DUPLICATE,
                          "field '%s' is declared twice in struct '%s'",
                          field->name, decl->name);
@@ -170,10 +148,10 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                fields, and a getter/setter pair must agree on the
                property type. */
             size_t a;
-            for (a = 0; a < program->impls.count; a++) {
+            for (a = 0; a < checker->program->impls.count; a++) {
                 const FreyaImplDecl *impl =
                     (const FreyaImplDecl *)freya_vec_get(
-                        &program->impls, a);
+                        &checker->program->impls, a);
                 size_t b;
                 if (!impl->is_class_body ||
                     impl->receiver->struct_name == NULL ||
@@ -199,7 +177,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                                 &decl->fields, f);
                         if (strcmp(field->name, prop) == 0) {
                             freya_checker_diag(
-                                &checker, method->span,
+                                checker, method->span,
                                     FREYA_DIAG_NAME_DUPLICATE,
                                 "property '%s' collides with the "
                                 "field of the same name in class "
@@ -226,7 +204,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                                     char expected[160];
                                     char actual[160];
                                     freya_checker_diag(
-                                        &checker, value->span,
+                                        checker, value->span,
                                             FREYA_DIAG_TYPE_MISMATCH,
                                         "property '%s' setter value "
                                         "type %s does not match the "
@@ -247,27 +225,33 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
             }
         }
         if (freya_checker_struct_cycle(&cycle, decl)) {
-            freya_checker_diag(&checker, decl->span,
+            freya_checker_diag(checker, decl->span,
                 FREYA_DIAG_TYPE_RECURSIVE,
                  "struct '%s' contains itself by value", decl->name);
         }
     }
 
     freya_name_index_free(&seen);
-    freya_name_index_init(&seen, program->enums.count);
-    for (i = 0; i < program->enums.count; i++) {
+}
+
+static void validate_enums(FreyaChecker *checker) {
+    size_t i;
+    size_t j;
+    FreyaNameIndex seen;
+    freya_name_index_init(&seen, checker->program->enums.count);
+    for (i = 0; i < checker->program->enums.count; i++) {
         FreyaEnumDecl *decl =
-            (FreyaEnumDecl *)freya_vec_get(&program->enums, i);
-        diags->current_file = decl->file;
-        checker.type_params = &decl->type_params;
-        checker.extra_type_params = NULL;
-        freya_checker_validate_type_params(&checker, &decl->type_params, decl->name);
-        freya_checker_validate_bounds(&checker, &decl->type_params);
+            (FreyaEnumDecl *)freya_vec_get(&checker->program->enums, i);
+        checker->diags->current_file = decl->file;
+        checker->type_params = &decl->type_params;
+        checker->extra_type_params = NULL;
+        freya_checker_validate_type_params(checker, &decl->type_params, decl->name);
+        freya_checker_validate_bounds(checker, &decl->type_params);
         {
             size_t dups = freya_checker_seen_record(&seen, decl->name);
             while (dups > 0) {
                 dups--;
-                freya_checker_diag(&checker, decl->span,
+                freya_checker_diag(checker, decl->span,
                     FREYA_DIAG_NAME_DUPLICATE,
                      "enum '%s' is already declared", decl->name);
             }
@@ -285,15 +269,15 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
              strcmp(decl->name, "JsonValue") == 0 ||
              strcmp(decl->name, "Function") == 0 ||
              freya_checker_is_builtin_trait_name(decl->name) ||
-             freya_checker_find_trait(&checker, decl->name) != NULL ||
+             freya_checker_find_trait(checker, decl->name) != NULL ||
              strcmp(decl->name, "Iterator") == 0)) {
-            freya_checker_diag(&checker, decl->span, FREYA_DIAG_TYPE_INVALID,
+            freya_checker_diag(checker, decl->span, FREYA_DIAG_TYPE_INVALID,
                  "enum name '%s' is reserved for a builtin type, trait, "
                  "or variant",
                  decl->name);
         }
         if (decl->variants.count == 0) {
-            freya_checker_diag(&checker, decl->span, FREYA_DIAG_TYPE_INVALID,
+            freya_checker_diag(checker, decl->span, FREYA_DIAG_TYPE_INVALID,
                  "enum '%s' must declare at least one variant",
                  decl->name);
         }
@@ -310,7 +294,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                     (FreyaEnumVariant *)freya_vec_get(&decl->variants, j);
                 size_t dups;
                 if (variant->payload != NULL) {
-                    freya_checker_validate_type(&checker, variant->payload, 0,
+                    freya_checker_validate_type(checker, variant->payload, 0,
                                   "a variant payload");
                 }
                 dups = freya_checker_member_duplicates(&variant_seen, variant_index,
@@ -318,7 +302,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                                          variant->name);
                 while (dups > 0) {
                     dups--;
-                    freya_checker_diag(&checker, variant->span,
+                    freya_checker_diag(checker, variant->span,
                         FREYA_DIAG_NAME_DUPLICATE,
                          "variant '%s' is declared twice in enum '%s'",
                          variant->name, decl->name);
@@ -331,65 +315,75 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
     }
 
     freya_name_index_free(&seen);
-    freya_name_index_init(&seen, program->aliases.count);
-    for (i = 0; i < program->aliases.count; i++) {
+}
+
+static void validate_aliases(FreyaChecker *checker) {
+    size_t i;
+    FreyaNameIndex seen;
+    freya_name_index_init(&seen, checker->program->aliases.count);
+    for (i = 0; i < checker->program->aliases.count; i++) {
         FreyaAliasDecl *decl =
-            (FreyaAliasDecl *)freya_vec_get(&program->aliases, i);
-        diags->current_file = decl->file;
-        checker.type_params = NULL;
-        checker.extra_type_params = NULL;
+            (FreyaAliasDecl *)freya_vec_get(&checker->program->aliases, i);
+        checker->diags->current_file = decl->file;
+        checker->type_params = NULL;
+        checker->extra_type_params = NULL;
         {
             size_t dups = freya_checker_seen_record(&seen, decl->name);
             while (dups > 0) {
                 dups--;
-                freya_checker_diag(&checker, decl->span,
+                freya_checker_diag(checker, decl->span,
                     FREYA_DIAG_NAME_DUPLICATE,
                      "type alias '%s' is already declared", decl->name);
             }
         }
-        if (freya_checker_find_struct(&checker, decl->name) != NULL ||
-            freya_checker_find_enum(&checker, decl->name) != NULL ||
-            freya_checker_find_trait(&checker, decl->name) != NULL ||
+        if (freya_checker_find_struct(checker, decl->name) != NULL ||
+            freya_checker_find_enum(checker, decl->name) != NULL ||
+            freya_checker_find_trait(checker, decl->name) != NULL ||
             freya_checker_is_builtin_name(decl->name)) {
-            freya_checker_diag(&checker, decl->span, FREYA_DIAG_NAME_DUPLICATE,
+            freya_checker_diag(checker, decl->span, FREYA_DIAG_NAME_DUPLICATE,
                  "type alias '%s' collides with a declared type", decl->name);
         }
         {
             FreyaType *probe = freya_checker_make_type(
-                &checker, FREYA_TYPE_STRUCT, decl->span);
+                checker, FREYA_TYPE_STRUCT, decl->span);
             probe->struct_name = decl->name;
-            freya_checker_validate_type(&checker, probe, 0, "a type alias");
+            freya_checker_validate_type(checker, probe, 0, "a type alias");
         }
     }
     freya_name_index_free(&seen);
-    freya_name_index_init(&seen, program->constants.count);
-    for (i = 0; i < program->constants.count; i++) {
+}
+
+static void validate_constants(FreyaChecker *checker) {
+    size_t i;
+    FreyaNameIndex seen;
+    freya_name_index_init(&seen, checker->program->constants.count);
+    for (i = 0; i < checker->program->constants.count; i++) {
         FreyaConstDecl *decl =
-            (FreyaConstDecl *)freya_vec_get(&program->constants, i);
+            (FreyaConstDecl *)freya_vec_get(&checker->program->constants, i);
         FreyaType *actual;
-        diags->current_file = decl->file;
-        checker.type_params = NULL;
-        checker.extra_type_params = NULL;
+        checker->diags->current_file = decl->file;
+        checker->type_params = NULL;
+        checker->extra_type_params = NULL;
         {
             size_t dups = freya_checker_seen_record(&seen, decl->name);
             while (dups > 0) {
                 dups--;
-                freya_checker_diag(&checker, decl->span,
+                freya_checker_diag(checker, decl->span,
                     FREYA_DIAG_NAME_DUPLICATE,
                      "constant '%s' is already declared", decl->name);
             }
         }
-        if (freya_checker_find_function(&checker, decl->name) != NULL ||
+        if (freya_checker_find_function(checker, decl->name) != NULL ||
             freya_checker_is_builtin_name(decl->name)) {
-            freya_checker_diag(&checker, decl->span, FREYA_DIAG_NAME_DUPLICATE,
+            freya_checker_diag(checker, decl->span, FREYA_DIAG_NAME_DUPLICATE,
                  "constant '%s' collides with a function or builtin",
                  decl->name);
         }
         if (decl->type == NULL) {
-            freya_checker_symbols_truncate(&checker, 0);
-            checker.scope_depth = 0;
-            checker.lambdas.count = 0;
-            actual = freya_checker_check_expr(&checker, decl->value,
+            freya_checker_symbols_truncate(checker, 0);
+            checker->scope_depth = 0;
+            checker->lambdas.count = 0;
+            actual = freya_checker_check_expr(checker, decl->value,
                                               NULL);
             decl->type = actual;
             if (decl->annotation_missing) {
@@ -400,16 +394,16 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                 snprintf(prefix, sizeof prefix, "const %s",
                          decl->name);
                 freya_checker_diag_missing_annotation(
-                    &checker, decl->name_span, what, actual, prefix,
+                    checker, decl->name_span, what, actual, prefix,
                     " = value");
             }
         }
-        freya_checker_validate_type(&checker, decl->type, 0, "a constant");
+        freya_checker_validate_type(checker, decl->type, 0, "a constant");
         if (!freya_kind_is_numeric(decl->type->kind) &&
             decl->type->kind != FREYA_TYPE_BOOL &&
             decl->type->kind != FREYA_TYPE_CHAR &&
             decl->type->kind != FREYA_TYPE_STRING) {
-            freya_checker_diag(&checker, decl->span, FREYA_DIAG_TYPE_MISMATCH,
+            freya_checker_diag(checker, decl->span, FREYA_DIAG_TYPE_MISMATCH,
                  "constants must have a numeric, bool, char, or "
                  "string type");
         }
@@ -421,40 +415,46 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                decl->value->op == FREYA_OP_NEG &&
                (decl->value->left->kind == FREYA_EXPR_INT ||
                 decl->value->left->kind == FREYA_EXPR_FLOAT)))) {
-            freya_checker_diag(&checker, decl->value->span,
+            freya_checker_diag(checker, decl->value->span,
                 FREYA_DIAG_TYPE_MISMATCH,
                  "constant value must be a literal");
         }
         if (!decl->annotation_missing) {
-            freya_checker_symbols_truncate(&checker, 0);
-            checker.scope_depth = 0;
-            checker.lambdas.count = 0;
-            actual = freya_checker_check_expr(&checker, decl->value, decl->type);
-            freya_checker_expect_type(&checker, decl->value->span, decl->type,
+            freya_checker_symbols_truncate(checker, 0);
+            checker->scope_depth = 0;
+            checker->lambdas.count = 0;
+            actual = freya_checker_check_expr(checker, decl->value, decl->type);
+            freya_checker_expect_type(checker, decl->value->span, decl->type,
                                       actual, "constant type mismatch");
         }
     }
 
     freya_name_index_free(&seen);
-    freya_name_index_init(&seen, program->traits.count);
-    for (i = 0; i < program->traits.count; i++) {
+}
+
+static void validate_traits(FreyaChecker *checker) {
+    size_t i;
+    size_t j;
+    FreyaNameIndex seen;
+    freya_name_index_init(&seen, checker->program->traits.count);
+    for (i = 0; i < checker->program->traits.count; i++) {
         FreyaTraitDecl *decl =
-            (FreyaTraitDecl *)freya_vec_get(&program->traits, i);
+            (FreyaTraitDecl *)freya_vec_get(&checker->program->traits, i);
         FreyaVec *context;
-        diags->current_file = decl->file;
-        context = freya_checker_trait_context(&checker, decl);
-        checker.type_params = context;
-        checker.extra_type_params = NULL;
-        freya_checker_validate_type_params(&checker, &decl->type_params, decl->name);
-        freya_checker_validate_bounds(&checker, &decl->type_params);
+        checker->diags->current_file = decl->file;
+        context = freya_checker_trait_context(checker, decl);
+        checker->type_params = context;
+        checker->extra_type_params = NULL;
+        freya_checker_validate_type_params(checker, &decl->type_params, decl->name);
+        freya_checker_validate_bounds(checker, &decl->type_params);
         if (!decl->is_builtin) {
-            freya_checker_validate_supertraits(&checker, decl);
+            freya_checker_validate_supertraits(checker, decl);
         }
         if (!decl->is_builtin) {
             size_t dups = freya_checker_seen_record(&seen, decl->name);
             while (dups > 0) {
                 dups--;
-                freya_checker_diag(&checker, decl->span,
+                freya_checker_diag(checker, decl->span,
                     FREYA_DIAG_NAME_DUPLICATE,
                      "trait '%s' is already declared", decl->name);
             }
@@ -471,11 +471,11 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                  strcmp(decl->name, "None") == 0 ||
                  strcmp(decl->name, "Ok") == 0 ||
                  strcmp(decl->name, "Err") == 0 ||
-                 freya_checker_find_struct(&checker, decl->name) != NULL ||
-                 freya_checker_find_enum(&checker, decl->name) != NULL ||
-                 freya_checker_find_function(&checker, decl->name) !=
+                 freya_checker_find_struct(checker, decl->name) != NULL ||
+                 freya_checker_find_enum(checker, decl->name) != NULL ||
+                 freya_checker_find_function(checker, decl->name) !=
                      NULL)) {
-                freya_checker_diag(&checker, decl->span,
+                freya_checker_diag(checker, decl->span,
                     FREYA_DIAG_NAME_DUPLICATE,
                      "trait name '%s' collides with a builtin trait or "
                      "a declared type or function",
@@ -491,11 +491,11 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
             FreyaFunction *method =
                 (FreyaFunction *)freya_vec_get(&decl->methods, j);
             size_t k;
-            diags->current_file = method->file;
-            checker.type_params = context;
-            checker.extra_type_params = NULL;
+            checker->diags->current_file = method->file;
+            checker->type_params = context;
+            checker->extra_type_params = NULL;
             if (method->type_params.count > 0) {
-                freya_checker_diag(&checker, method->span,
+                freya_checker_diag(checker, method->span,
                     FREYA_DIAG_TYPE_ARGUMENT_COUNT,
                      "trait method '%s' must not declare its own type "
                      "parameters",
@@ -507,16 +507,16 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                     method->name);
                 while (dups > 0) {
                     dups--;
-                    freya_checker_diag(&checker, method->span,
+                    freya_checker_diag(checker, method->span,
                         FREYA_DIAG_NAME_DUPLICATE,
                          "method '%s' is declared twice in trait '%s'",
                          method->name, decl->name);
                 }
             }
-            freya_checker_validate_type(&checker, method->return_type, 1,
+            freya_checker_validate_type(checker, method->return_type, 1,
                                         "a return type");
             if (method->params.count == 0) {
-                freya_checker_diag(&checker, method->span,
+                freya_checker_diag(checker, method->span,
                     FREYA_DIAG_TYPE_MISMATCH,
                      "trait method '%s' must take self as its first "
                      "parameter",
@@ -553,11 +553,11 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                                          : "",
                                      param->name);
                             freya_checker_diag_missing_annotation(
-                                &checker, param->span, what, NULL,
+                                checker, param->span, what, NULL,
                                 prefix, "");
                         } else {
                             freya_checker_diag_ex(
-                                &checker, param->span,
+                                checker, param->span,
                                 FREYA_DIAG_TYPE_MISSING_ANNOTATION,
                                 "missing type annotation",
                                 "annotate it, as in 'name: int'",
@@ -568,12 +568,12 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                         }
                     }
                     param->type = freya_checker_make_type(
-                        &checker, FREYA_TYPE_INT, param->span);
+                        checker, FREYA_TYPE_INT, param->span);
                 }
-                freya_checker_validate_type(&checker, param->type, 0,
+                freya_checker_validate_type(checker, param->type, 0,
                                             "a parameter");
                 if (param->default_value != NULL || param->is_variadic) {
-                    freya_checker_diag(&checker, param->span,
+                    freya_checker_diag(checker, param->span,
                         FREYA_DIAG_TYPE_INVALID,
                          "trait method parameter '%s' cannot have a "
                          "default value or be variadic",
@@ -584,7 +584,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                      param->type->kind != FREYA_TYPE_PARAM ||
                      param->type->struct_name == NULL ||
                      strcmp(param->type->struct_name, "Self") != 0)) {
-                    freya_checker_diag(&checker, param->span,
+                    freya_checker_diag(checker, param->span,
                         FREYA_DIAG_TYPE_MISMATCH,
                          "the first parameter of trait method '%s' "
                          "must be self: Self (or mutable var self: Self)",
@@ -598,36 +598,42 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
     }
 
     freya_name_index_free(&seen);
-    freya_name_index_init(&seen, program->impls.count);
+}
+
+static void validate_impls(FreyaChecker *checker) {
+    size_t i;
+    size_t j;
+    FreyaNameIndex seen;
+    freya_name_index_init(&seen, checker->program->impls.count);
     FreyaNameIndex inherent_seen;
     freya_name_index_init(&inherent_seen, 64);
     const char **receiver_names = (const char **)freya_arena_alloc(
-        arena, sizeof(const char *) *
-                   (program->impls.count == 0 ? 1
-                                              : program->impls.count));
-    for (i = 0; i < program->impls.count; i++) {
+        checker->arena, sizeof(const char *) *
+                   (checker->program->impls.count == 0 ? 1
+                                              : checker->program->impls.count));
+    for (i = 0; i < checker->program->impls.count; i++) {
         const FreyaImplDecl *impl =
-            (const FreyaImplDecl *)freya_vec_get(&program->impls, i);
+            (const FreyaImplDecl *)freya_vec_get(&checker->program->impls, i);
         char mangled[512];
         freya_type_mangled_name(impl->receiver, mangled,
                                 sizeof mangled);
-        receiver_names[i] = freya_arena_strdup(arena, mangled);
+        receiver_names[i] = freya_arena_strdup(checker->arena, mangled);
     }
-    for (i = 0; i < program->impls.count; i++) {
+    for (i = 0; i < checker->program->impls.count; i++) {
         FreyaImplDecl *impl =
-            (FreyaImplDecl *)freya_vec_get(&program->impls, i);
+            (FreyaImplDecl *)freya_vec_get(&checker->program->impls, i);
         const FreyaTraitDecl *trait = NULL;
-        diags->current_file = impl->file;
-        checker.type_params = &impl->type_params;
-        checker.extra_type_params = NULL;
-        freya_checker_validate_type_params(&checker, &impl->type_params, "impl");
-        freya_checker_validate_bounds(&checker, &impl->type_params);
-        freya_checker_validate_type(&checker, impl->receiver, 0,
+        checker->diags->current_file = impl->file;
+        checker->type_params = &impl->type_params;
+        checker->extra_type_params = NULL;
+        freya_checker_validate_type_params(checker, &impl->type_params, "impl");
+        freya_checker_validate_bounds(checker, &impl->type_params);
+        freya_checker_validate_type(checker, impl->receiver, 0,
                                     "an impl receiver");
         if (impl->receiver->kind != FREYA_TYPE_STRUCT &&
             impl->receiver->kind != FREYA_TYPE_ENUM &&
             impl->receiver->kind != FREYA_TYPE_ERROR) {
-            freya_checker_diag(&checker, impl->span, FREYA_DIAG_TYPE_MISMATCH,
+            freya_checker_diag(checker, impl->span, FREYA_DIAG_TYPE_MISMATCH,
                  "impl receiver must be a struct or enum type");
         }
         if (impl->type_params.count > 0 &&
@@ -650,7 +656,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                 }
             }
             if (!in_order) {
-                freya_checker_diag(&checker, impl->span,
+                freya_checker_diag(checker, impl->span,
                     FREYA_DIAG_TYPE_INVALID,
                      "generic impl receiver must apply the impl type "
                      "parameters in order, as in impl<T> Box<T>: or "
@@ -660,31 +666,31 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
         if (impl->trait_name != NULL) {
             size_t k;
             if (impl->trait_module_alias != NULL) {
-                freya_checker_diag(&checker, impl->span,
+                freya_checker_diag(checker, impl->span,
                     FREYA_DIAG_MODULE_NOT_FOUND,
                      "unknown module '%s'", impl->trait_module_alias);
             }
-            trait = freya_checker_find_trait(&checker, impl->trait_name);
+            trait = freya_checker_find_trait(checker, impl->trait_name);
             if (strcmp(impl->trait_name, "Hash") == 0) {
                 freya_checker_diag(
-                    &checker, impl->span, FREYA_DIAG_TYPE_BOUND,
+                    checker, impl->span, FREYA_DIAG_TYPE_BOUND,
                     "Hash is a builtin marker bound and cannot be "
                     "implemented; hashable types are fixed");
             }
             if (strcmp(impl->trait_name, "Function") == 0) {
                 freya_checker_diag(
-                    &checker, impl->span,
+                    checker, impl->span,
                     FREYA_DIAG_PARSE_INVALID_DECLARATION,
                     "'Function' is reserved for the function type "
                     "Function(A) -> B and cannot name a trait");
             } else if (trait == NULL) {
-                freya_checker_diag(&checker, impl->span,
+                freya_checker_diag(checker, impl->span,
                     FREYA_DIAG_NAME_UNKNOWN_TYPE,
                      "unknown trait '%s' in impl", impl->trait_name);
             } else {
                 if (impl->trait_args.count !=
                     trait->type_params.count) {
-                    freya_checker_diag(&checker, impl->span,
+                    freya_checker_diag(checker, impl->span,
                         FREYA_DIAG_TYPE_ARGUMENT_COUNT,
                          "trait '%s' requires %zu type argument(s) in "
                          "an impl, found %zu",
@@ -693,16 +699,16 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                 }
                 for (k = 0; k < impl->trait_args.count; k++) {
                     freya_checker_validate_type(
-                        &checker,
+                        checker,
                         *(FreyaType **)freya_vec_get(&impl->trait_args,
                                                      k),
                         0, "a trait type argument");
                 }
-                freya_checker_check_bounds(&checker,
+                freya_checker_check_bounds(checker,
                                            &trait->type_params,
                                            &impl->trait_args, impl->span,
                                            trait->name);
-                freya_checker_check_impl_supertraits(&checker, impl,
+                freya_checker_check_impl_supertraits(checker, impl,
                                                      trait);
             }
             if (impl->receiver->struct_name != NULL) {
@@ -712,12 +718,12 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                          (int)impl->receiver->kind);
                 dups = freya_checker_seen_record(
                     &seen,
-                    freya_checker_seen_key(arena, impl->trait_name, kind_text,
+                    freya_checker_seen_key(checker->arena, impl->trait_name, kind_text,
                              impl->receiver->struct_name));
                 while (dups > 0) {
                     char name_buffer[160];
                     dups--;
-                    freya_checker_diag(&checker, impl->span,
+                    freya_checker_diag(checker, impl->span,
                         FREYA_DIAG_NAME_DUPLICATE,
                          "duplicate impl of trait '%s' for type %s; a "
                          "type implements a trait at most once",
@@ -727,7 +733,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                 }
             }
         } else if (impl->methods.count == 0) {
-            freya_checker_diag(&checker, impl->span, FREYA_DIAG_TYPE_INVALID,
+            freya_checker_diag(checker, impl->span, FREYA_DIAG_TYPE_INVALID,
                  "impl block must declare at least one method");
         }
         FreyaNameIndex impl_method_seen;
@@ -754,15 +760,15 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
         for (j = 0; j < impl->methods.count; j++) {
             FreyaFunction *method =
                 (FreyaFunction *)freya_vec_get(&impl->methods, j);
-            checker.type_params = &method->type_params;
-            checker.extra_type_params = &impl->type_params;
-            diags->current_file = method->file;
-            freya_checker_validate_function_signature(&checker, method);
+            checker->type_params = &method->type_params;
+            checker->extra_type_params = &impl->type_params;
+            checker->diags->current_file = method->file;
+            freya_checker_validate_function_signature(checker, method);
             if (method->is_static) {
                 size_t k;
                 if (method->type_params.count > 0) {
                     freya_checker_diag(
-                        &checker, method->span, FREYA_DIAG_TYPE_MISMATCH,
+                        checker, method->span, FREYA_DIAG_TYPE_MISMATCH,
                         "static method '%s' must not declare its own "
                         "type parameters; the class type parameters "
                         "are supplied as in new Point<int>(...)",
@@ -773,7 +779,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                         &method->params, k);
                     if (strcmp(param->name, "self") == 0) {
                         freya_checker_diag(
-                            &checker, param->span,
+                            checker, param->span,
                                 FREYA_DIAG_CONSTRUCTOR_INVALID,
                             method->is_constructor
                                 ? "a constructor must not declare a "
@@ -786,7 +792,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                     if (method->is_constructor && param->is_variadic) {
                         const FreyaStructDecl *decl =
                             freya_checker_find_struct(
-                                &checker, impl->receiver->struct_name);
+                                checker, impl->receiver->struct_name);
                         size_t f;
                         if (decl != NULL) {
                             for (f = 0; f < decl->fields.count; f++) {
@@ -796,7 +802,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                                 if (strcmp(field->name, param->name) ==
                                     0) {
                                     freya_checker_diag(
-                                        &checker, param->span,
+                                        checker, param->span,
                                             FREYA_DIAG_CONSTRUCTOR_INVALID,
                                         "constructor parameter '%s' "
                                         "matches a field and cannot "
@@ -808,7 +814,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                     }
                 }
             } else if (method->params.count == 0) {
-                freya_checker_diag(&checker, method->span,
+                freya_checker_diag(checker, method->span,
                     FREYA_DIAG_TYPE_MISMATCH,
                      "method '%s' must take self as its first "
                      "parameter",
@@ -819,12 +825,12 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                 if (self_param->default_value != NULL ||
                     self_param->is_variadic) {
                     freya_checker_diag(
-                        &checker, self_param->span, FREYA_DIAG_TYPE_INVALID,
+                        checker, self_param->span, FREYA_DIAG_TYPE_INVALID,
                         "self cannot have a default value or be "
                         "variadic");
                 }
                 if (strcmp(self_param->name, "self") != 0) {
-                    freya_checker_diag(&checker, self_param->span,
+                    freya_checker_diag(checker, self_param->span,
                         FREYA_DIAG_TYPE_MISMATCH,
                          "the first parameter of method '%s' must be "
                          "named self",
@@ -833,7 +839,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                 if (!freya_type_equal(self_param->type, impl->receiver)) {
                     char expected[160];
                     char actual[160];
-                    freya_checker_diag(&checker, self_param->span,
+                    freya_checker_diag(checker, self_param->span,
                         FREYA_DIAG_TYPE_MISMATCH,
                          "self type of method '%s' must be %s, found %s",
                          method->name,
@@ -846,7 +852,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
             if (method->is_property && !method->is_property_setter &&
                 method->params.count != 1) {
                 freya_checker_diag(
-                    &checker, method->span, FREYA_DIAG_CONSTRUCTOR_FIELDS,
+                    checker, method->span, FREYA_DIAG_CONSTRUCTOR_FIELDS,
                     "property '%s' getter takes only self",
                     method->name);
             }
@@ -854,7 +860,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                 const char *prop = method->name + 5; /* $set$ */
                 if (method->params.count != 2) {
                     freya_checker_diag(
-                        &checker, method->span, FREYA_DIAG_CONSTRUCTOR_FIELDS,
+                        checker, method->span, FREYA_DIAG_CONSTRUCTOR_FIELDS,
                         "property '%s' setter takes exactly one "
                         "value parameter",
                         prop);
@@ -864,7 +870,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                     if (value->default_value != NULL ||
                         value->is_variadic || value->is_mutable) {
                         freya_checker_diag(
-                            &checker, value->span, FREYA_DIAG_TYPE_MISMATCH,
+                            checker, value->span, FREYA_DIAG_TYPE_MISMATCH,
                             "property '%s' setter value cannot be "
                             "mutable var, variadic, or have a default",
                             prop);
@@ -875,7 +881,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                 const FreyaFunction *trait_method = NULL;
                 size_t k;
                 if (method->type_params.count > 0) {
-                    freya_checker_diag(&checker, method->span,
+                    freya_checker_diag(checker, method->span,
                         FREYA_DIAG_TYPE_MISMATCH,
                          "trait impl method '%s' must not declare its "
                          "own type parameters",
@@ -886,7 +892,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                         &method->params, k);
                     if (param->default_value != NULL ||
                         param->is_variadic) {
-                        freya_checker_diag(&checker, param->span,
+                        freya_checker_diag(checker, param->span,
                             FREYA_DIAG_TYPE_INVALID,
                              "trait impl method parameter '%s' cannot "
                              "have a default value or be variadic",
@@ -903,7 +909,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                     }
                 }
                 if (trait_method == NULL) {
-                    freya_checker_diag(&checker, method->span,
+                    freya_checker_diag(checker, method->span,
                         FREYA_DIAG_NAME_UNKNOWN_MEMBER,
                          "method '%s' is not declared in trait '%s'",
                          method->name, trait->name);
@@ -920,10 +926,10 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                     match.trait_args = impl->trait_args;
                     expected_params =
                         freya_checker_trait_signature_params(
-                            &checker, &match, impl->receiver);
+                            checker, &match, impl->receiver);
                     expected_return =
                         freya_checker_substitute_trait_type(
-                            &checker, &match, impl->receiver,
+                            checker, &match, impl->receiver,
                             trait_method->return_type);
                     if (expected_params.count != method->params.count ||
                         !freya_type_equal(expected_return,
@@ -946,7 +952,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                         }
                     }
                     if (!matches) {
-                        freya_checker_diag(&checker, method->span,
+                        freya_checker_diag(checker, method->span,
                             FREYA_DIAG_TYPE_MISMATCH,
                              "method '%s' does not match the signature "
                              "declared in trait '%s'",
@@ -966,13 +972,13 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                     impl->trait_name == NULL
                         ? freya_checker_seen_record(
                               &inherent_seen,
-                              freya_checker_seen_key(arena, receiver_names[i],
+                              freya_checker_seen_key(checker->arena, receiver_names[i],
                                        method->name, NULL))
                         : freya_checker_seen_record(&impl_method_seen,
                                       method->name);
                 while (dups > 0) {
                     dups--;
-                    freya_checker_diag(&checker, method->span,
+                    freya_checker_diag(checker, method->span,
                         FREYA_DIAG_NAME_DUPLICATE,
                          "method '%s' is already declared for "
                          "type %s",
@@ -998,7 +1004,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                 (void)provided_count;
                 if (!provided) {
                     char name_buffer[160];
-                    freya_checker_diag(&checker, impl->span,
+                    freya_checker_diag(checker, impl->span,
                         FREYA_DIAG_TYPE_BOUND,
                          "impl of trait '%s' for type %s is missing "
                          "method '%s'",
@@ -1015,54 +1021,57 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
     }
     freya_name_index_free(&inherent_seen);
     freya_name_index_free(&seen);
+}
 
-    checker.extra_type_params = NULL;
+static void validate_functions(FreyaChecker *checker) {
+    size_t i;
+    checker->extra_type_params = NULL;
 
     FreyaCheckerDupChain test_chain;
     FreyaCheckerDupChain setup_chain;
     FreyaCheckerDupChain teardown_chain;
     FreyaCheckerDupChain name_chain;
     FreyaCheckerDupChain host_chain;
-    freya_checker_dup_chain_init(&test_chain, arena, program->functions.count);
-    freya_checker_dup_chain_init(&setup_chain, arena, program->functions.count);
-    freya_checker_dup_chain_init(&teardown_chain, arena,
-                   program->functions.count);
-    freya_checker_dup_chain_init(&name_chain, arena, program->functions.count);
-    freya_checker_dup_chain_init(&host_chain, arena, program->functions.count);
-    for (i = 0; i < program->functions.count; i++) {
+    freya_checker_dup_chain_init(&test_chain, checker->arena, checker->program->functions.count);
+    freya_checker_dup_chain_init(&setup_chain, checker->arena, checker->program->functions.count);
+    freya_checker_dup_chain_init(&teardown_chain, checker->arena,
+                   checker->program->functions.count);
+    freya_checker_dup_chain_init(&name_chain, checker->arena, checker->program->functions.count);
+    freya_checker_dup_chain_init(&host_chain, checker->arena, checker->program->functions.count);
+    for (i = 0; i < checker->program->functions.count; i++) {
         FreyaFunction *function =
-            (FreyaFunction *)freya_vec_get(&program->functions, i);
+            (FreyaFunction *)freya_vec_get(&checker->program->functions, i);
         const char *test_key = NULL;
         const char *setup_key = NULL;
         const char *teardown_key = NULL;
         FreyaVec events;
         size_t e;
-        diags->current_file = function->file;
-        checker.type_params = &function->type_params;
-        checker.extra_type_params = NULL;
-        if (!test_block_included(&checker, function)) {
+        checker->diags->current_file = function->file;
+        checker->type_params = &function->type_params;
+        checker->extra_type_params = NULL;
+        if (!test_block_included(checker, function)) {
             continue;
         }
-        freya_checker_validate_function_signature(&checker, function);
+        freya_checker_validate_function_signature(checker, function);
         if (function->is_test &&
             (function->test_name == NULL ||
              function->test_name[0] == '\0' ||
              strchr(function->test_name, '\n') != NULL ||
              strchr(function->test_name, '\r') != NULL)) {
-            freya_checker_diag(&checker, function->span,
+            freya_checker_diag(checker, function->span,
                 FREYA_DIAG_TYPE_MISMATCH,
                  "test name must be non-empty and contain no newline");
         }
         if (function->is_test && function->test_name != NULL) {
-            test_key = freya_checker_seen_key(arena, function->file,
+            test_key = freya_checker_seen_key(checker->arena, function->file,
                                 function->test_name, NULL);
         }
         if (function->is_setup) {
-            setup_key = freya_checker_seen_key(arena, function->file, "setup",
+            setup_key = freya_checker_seen_key(checker->arena, function->file, "setup",
                                  NULL);
         }
         if (function->is_teardown) {
-            teardown_key = freya_checker_seen_key(arena, function->file,
+            teardown_key = freya_checker_seen_key(checker->arena, function->file,
                                     "teardown", NULL);
         }
         /* Duplicate diagnostics against previous included
@@ -1070,17 +1079,17 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
            emitted in previous-declaration order, exactly as
            the pairwise scan emitted them. */
         freya_vec_init(&events, sizeof(FreyaCheckerDupEvent));
-        freya_checker_dup_collect(arena, &events, &test_chain, test_key,
-                    FREYA_CHECKER_DUP_TEST, program, function);
-        freya_checker_dup_collect(arena, &events, &setup_chain, setup_key,
-                    FREYA_CHECKER_DUP_SETUP_TEARDOWN, program, function);
-        freya_checker_dup_collect(arena, &events, &teardown_chain, teardown_key,
-                    FREYA_CHECKER_DUP_TEARDOWN_WALK, program, function);
-        freya_checker_dup_collect(arena, &events, &name_chain, function->name,
-                    FREYA_CHECKER_DUP_NAME, program, function);
+        freya_checker_dup_collect(checker->arena, &events, &test_chain, test_key,
+                    FREYA_CHECKER_DUP_TEST, checker->program, function);
+        freya_checker_dup_collect(checker->arena, &events, &setup_chain, setup_key,
+                    FREYA_CHECKER_DUP_SETUP_TEARDOWN, checker->program, function);
+        freya_checker_dup_collect(checker->arena, &events, &teardown_chain, teardown_key,
+                    FREYA_CHECKER_DUP_TEARDOWN_WALK, checker->program, function);
+        freya_checker_dup_collect(checker->arena, &events, &name_chain, function->name,
+                    FREYA_CHECKER_DUP_NAME, checker->program, function);
         if (function->is_host) {
-            freya_checker_dup_collect(arena, &events, &host_chain,
-                        function->host_name, FREYA_CHECKER_DUP_HOST, program,
+            freya_checker_dup_collect(checker->arena, &events, &host_chain,
+                        function->host_name, FREYA_CHECKER_DUP_HOST, checker->program,
                         function);
         }
         if (events.count > 1) {
@@ -1091,17 +1100,17 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
             const FreyaCheckerDupEvent *event =
                 (const FreyaCheckerDupEvent *)freya_vec_get(&events, e);
             if (event->category == FREYA_CHECKER_DUP_TEST) {
-                freya_checker_diag(&checker, function->span,
+                freya_checker_diag(checker, function->span,
                     FREYA_DIAG_NAME_DUPLICATE,
                      "test '%s' is already declared in this file",
                      function->test_name);
             } else if (event->category == FREYA_CHECKER_DUP_SETUP_TEARDOWN) {
-                freya_checker_diag(&checker, function->span,
+                freya_checker_diag(checker, function->span,
                     FREYA_DIAG_NAME_DUPLICATE,
                      "only one %s block is allowed per file",
                      function->is_setup ? "setup" : "teardown");
             } else if (event->category == FREYA_CHECKER_DUP_NAME) {
-                freya_checker_diag(&checker, function->span,
+                freya_checker_diag(checker, function->span,
                     FREYA_DIAG_NAME_DUPLICATE,
                      "function '%s' is already declared",
                      function->name);
@@ -1111,7 +1120,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                    two declarations would compete for one host
                    callback. Declare it once and import it. */
                 freya_checker_diag(
-                    &checker, function->span,
+                    checker, function->span,
                     FREYA_DIAG_NAME_DUPLICATE,
                     "host function '%s' is already declared; "
                     "host registration names are global, so "
@@ -1132,24 +1141,27 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
     freya_checker_dup_chain_free(&teardown_chain);
     freya_checker_dup_chain_free(&name_chain);
     freya_checker_dup_chain_free(&host_chain);
+}
 
-    checker.type_params = NULL;
-    main_function = freya_checker_find_function(&checker, "main");
-    if (main_function == NULL && !options.require_main) {
+static void validate_main(FreyaChecker *checker) {
+    const FreyaFunction *main_function;
+    checker->type_params = NULL;
+    main_function = freya_checker_find_function(checker, "main");
+    if (main_function == NULL && !checker->options.require_main) {
         /* freya test: no main required, and none is run. */
     } else if (main_function == NULL) {
         freya_checker_diag_ex(
-            &checker, freya_span_make(0, 0, 1, 1),
+            checker, freya_span_make(0, 0, 1, 1),
             FREYA_DIAG_NAME_UNKNOWN_FUNCTION,
             "missing entry point",
             "declare 'private function main() -> void:' or "
             "'private function main() -> int:'",
             "program has no main function");
     } else {
-        diags->current_file = main_function->file;
+        checker->diags->current_file = main_function->file;
         if (main_function->type_params.count != 0) {
             freya_checker_diag_ex(
-                &checker, main_function->span,
+                checker, main_function->span,
                 FREYA_DIAG_TYPE_MISMATCH, "invalid main signature",
                 "remove the type parameters: declare "
                 "'private function main() -> void:' or "
@@ -1158,7 +1170,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
         }
         if (main_function->params.count != 0) {
             freya_checker_diag_ex(
-                &checker, main_function->span,
+                checker, main_function->span,
                 FREYA_DIAG_TYPE_MISMATCH, "invalid main signature",
                 "remove the parameters: declare 'private "
                 "function main() -> void:' or 'private "
@@ -1168,7 +1180,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
         }
         if (main_function->is_generator) {
             freya_checker_diag_ex(
-                &checker, main_function->span,
+                checker, main_function->span,
                 FREYA_DIAG_TYPE_MISMATCH, "invalid main signature",
                 "declare main as an ordinary function and "
                 "iterate the generator inside it",
@@ -1176,7 +1188,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
         }
         if (main_function->is_async) {
             freya_checker_diag_ex(
-                &checker, main_function->span,
+                checker, main_function->span,
                 FREYA_DIAG_CONCURRENCY_ASYNC,
                 "invalid main signature",
                 "declare main as an ordinary function and "
@@ -1186,7 +1198,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
         }
         if (main_function->is_extern || main_function->is_host) {
             freya_checker_diag_ex(
-                &checker, main_function->span,
+                checker, main_function->span,
                 FREYA_DIAG_FFI_HOST_DECLARATION,
                 "invalid main signature",
                 "declare main in Freya and call the extern or "
@@ -1196,24 +1208,28 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
         if (main_function->return_type->kind != FREYA_TYPE_VOID &&
             main_function->return_type->kind != FREYA_TYPE_INT) {
             freya_checker_diag_ex(
-                &checker, main_function->span,
+                checker, main_function->span,
                 FREYA_DIAG_TYPE_MISMATCH, "invalid main signature",
                 "change the return type to void, or to int "
                 "for a process exit code",
                 "main must return void or int");
         }
     }
+}
 
+static void check_bodies(FreyaChecker *checker) {
+    size_t i;
+    size_t j;
     /* Concise inferred-return bodies check first, so every
        call site sees the concrete return type. */
     {
         int pass;
         for (pass = 0; pass < 2; pass++) {
-            for (i = 0; i < program->functions.count; i++) {
+            for (i = 0; i < checker->program->functions.count; i++) {
                 FreyaFunction *function =
                     (FreyaFunction *)freya_vec_get(
-                        &program->functions, i);
-                if (!test_block_included(&checker, function)) {
+                        &checker->program->functions, i);
+                if (!test_block_included(checker, function)) {
                     continue;
                 }
                 if (function->body_checked ||
@@ -1221,15 +1237,15 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                     continue;
                 }
                 function->body_checked = 1;
-                checker.extra_type_params = NULL;
-                checker.current_class_name = NULL;
+                checker->extra_type_params = NULL;
+                checker->current_class_name = NULL;
                 if (!function->is_extern && !function->is_host) {
-                    freya_checker_check_function_body(&checker, function);
+                    freya_checker_check_function_body(checker, function);
                 }
             }
-            for (i = 0; i < program->impls.count; i++) {
+            for (i = 0; i < checker->program->impls.count; i++) {
                 FreyaImplDecl *impl =
-                    (FreyaImplDecl *)freya_vec_get(&program->impls, i);
+                    (FreyaImplDecl *)freya_vec_get(&checker->program->impls, i);
                 for (j = 0; j < impl->methods.count; j++) {
                     FreyaFunction *method =
                         (FreyaFunction *)freya_vec_get(
@@ -1240,21 +1256,21 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                         continue;
                     }
                     method->body_checked = 1;
-                    checker.extra_type_params = &impl->type_params;
-                    checker.current_class_name =
+                    checker->extra_type_params = &impl->type_params;
+                    checker->current_class_name =
                         impl->is_class_body
                             ? impl->receiver->struct_name
                             : NULL;
-                    freya_checker_check_function_body(&checker, method);
+                    freya_checker_check_function_body(checker, method);
                 }
             }
         }
     }
-    checker.current_class_name = NULL;
-    checker.extra_type_params = NULL;
-    for (i = 0; i < program->traits.count; i++) {
+    checker->current_class_name = NULL;
+    checker->extra_type_params = NULL;
+    for (i = 0; i < checker->program->traits.count; i++) {
         FreyaTraitDecl *decl =
-            (FreyaTraitDecl *)freya_vec_get(&program->traits, i);
+            (FreyaTraitDecl *)freya_vec_get(&checker->program->traits, i);
         if (decl->is_builtin) {
             continue;
         }
@@ -1269,14 +1285,52 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                Self bounded by the trait itself. */
             saved_params = method->type_params;
             method->type_params =
-                *freya_checker_trait_context(&checker, decl);
-            checker.extra_type_params = NULL;
-            freya_checker_check_function_body(&checker, method);
+                *freya_checker_trait_context(checker, decl);
+            checker->extra_type_params = NULL;
+            freya_checker_check_function_body(checker, method);
             method->type_params = saved_params;
         }
     }
-    checker.extra_type_params = NULL;
+    checker->extra_type_params = NULL;
+}
 
+int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
+                             FreyaDiagList *diags,
+                             FreyaCheckOptions options) {
+    FreyaChecker checker;
+    checker.arena = arena;
+    checker.program = program;
+    checker.diags = diags;
+    checker.scope_depth = 0;
+    checker.loop_depth = 0;
+    checker.ast_depth = 0;
+    checker.ast_depth_reported = 0;
+    checker.return_type = NULL;
+    checker.yield_type = NULL;
+    checker.function_name = NULL;
+    checker.type_params = NULL;
+    checker.extra_type_params = NULL;
+    checker.current_class_name = NULL;
+    checker.current_is_constructor = 0;
+    checker.current_file = NULL;
+    checker.in_stdlib_module = 0;
+    checker.options = options;
+    freya_vec_init(&checker.symbols, sizeof(FreyaCheckerSymbol));
+    freya_vec_init(&checker.lambdas, sizeof(FreyaExpr *));
+    freya_vec_init(&checker.alias_stack, sizeof(const char *));
+    freya_checker_build_indexes(&checker);
+    assign_host_indices(program);
+    freya_checker_validate_annotations(&checker);
+
+    validate_structs(&checker);
+    validate_enums(&checker);
+    validate_aliases(&checker);
+    validate_constants(&checker);
+    validate_traits(&checker);
+    validate_impls(&checker);
+    validate_functions(&checker);
+    validate_main(&checker);
+    check_bodies(&checker);
     checker.type_params = NULL;
     diags->current_file = NULL;
     freya_checker_free_indexes(&checker);
