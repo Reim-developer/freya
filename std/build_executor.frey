@@ -43,7 +43,13 @@
 // HTTP content-addressed store keyed by action hash;
 // entries are verified totally before any restore and
 // every remote failure is a diagnostic plus a local
-// build. It is a cache, not remote execution; a
+// build. The cache is trusted: its unkeyed bundle
+// hashes detect corruption, not a writer assembling a
+// self-consistent bundle, so cache writers and the
+// service are trusted for output provenance and
+// plaintext http is refused beyond loopback
+// (remote_cache.c). It is a cache, not remote
+// execution; a
 // declared remote worker executes actions the cache
 // missed, through the batch host primitive.
 //

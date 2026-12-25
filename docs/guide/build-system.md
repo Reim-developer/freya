@@ -336,19 +336,36 @@ meta line as a local cache entry, one line per output
 carrying its SHA-256, file mode, and base64 bytes, and a trailer
 `sha256` line sealing the whole bundle.
 
-Verification is total before any byte is trusted: the
+Verification is total before any byte is restored: the
 trailer hash, the action key, every output hash against
 the entry meta, and the depfile input hashes against
-the current tree. A poisoned or corrupted entry is a
-diagnostic and a cache miss, never a restore. Verified
-outputs land in the local cache first, so the restore
-itself is the local verified path. Any transport or
-HTTP failure (an unreachable cache, a non-404 error
-status, a missing auth variable) is a warning, once per
-build, and the build continues with the local cache and
-local execution: the remote cache fails open, never
-silently, and never into a wrong hit. `--explain` does
-not contact the remote cache.
+the current tree. A corrupted or inconsistent entry is
+a diagnostic and a cache miss, never a restore.
+Verified outputs land in the local cache first, so the
+restore itself is the local verified path. Any
+transport or HTTP failure (an unreachable cache, a
+non-404 error status, a missing auth variable) is a
+warning, once per build, and the build continues with
+the local cache and local execution: the remote cache
+fails open, never silently. `--explain` does not
+contact the remote cache.
+
+The cache is trusted, and that is a deliberate model,
+not an oversight: the bundle hashes are unkeyed and
+travel inside the bundle, so they detect corruption,
+not a writer who assembles a self-consistent bundle
+for a key. Whoever can write the cache, and the cache
+service itself, are trusted for the provenance of
+restored outputs, exactly as a writer of the local
+cache directory is. Share a cache only with writers
+whose outputs you would build from. The transport
+boundary is enforced: a plaintext `http://` URL to a
+non-loopback host is refused, with or without a token,
+so neither entries nor the bearer token cross a
+network unencrypted where an intermediary could read
+or replace them. Use `https://` for a remote cache;
+`http://` remains available on loopback, such as
+`http://127.0.0.1:4711` for a local cache process.
 
 Authentication is opt-in by name: `auth_env` declares
 the environment variable holding the bearer token, and

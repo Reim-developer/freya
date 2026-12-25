@@ -191,8 +191,13 @@ public class Builder:
 	// stores them to, keyed by action hash. auth_env
 	// names the environment variable holding the bearer
 	// token to send; the token value is never declared
-	// here. A remote failure is a diagnostic and a local
-	// build, never a silent wrong hit. This is a cache,
+	// here. The cache is trusted: bundle hashes detect
+	// corruption, not a writer assembling a
+	// self-consistent bundle, so writers and the service
+	// are trusted for output provenance, and plaintext
+	// http:// is refused beyond loopback - declare an
+	// https:// URL for a remote cache. A remote failure
+	// is a diagnostic and a local build. This is a cache,
 	// not remote execution: actions restore from a
 	// verified entry or execute, locally or on a
 	// declared remote worker.
