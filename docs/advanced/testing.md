@@ -236,9 +236,9 @@ suite is one native test file per std module under
 them by discovery, `freya test` inside `tests/freya` runs the
 declared targets, and one module runs alone with
 `freya test tests/freya/math_test.frey` or
-`freya test --filter math_test tests/freya`. The CI gate pins
-the suite total, so moving a test between files cannot drop
-one silently. `examples/testing.frey` in the repository shows
+`freya test --filter math_test tests/freya`. The test suite
+pins its own total, so moving a test between files cannot
+drop one silently. `examples/testing.frey` in the repository shows
 tests colocated with a program.
 
 | std module | Native test file | Tests |
