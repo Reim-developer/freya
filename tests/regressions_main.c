@@ -120,6 +120,8 @@ void test_regression_113_hostile_complexity(void);
 void test_regression_114_thread_shared_string_constants(void);
 void test_regression_115_remove_tree_readonly(void);
 void test_regression_116_remove_tree_pending_delete(void);
+void test_regression_117_qualified_name_linear(void);
+void test_regression_118_parser_nesting_depth(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -240,5 +242,7 @@ int main(void) {
     RUN_TEST(test_regression_114_thread_shared_string_constants);
     RUN_TEST(test_regression_115_remove_tree_readonly);
     RUN_TEST(test_regression_116_remove_tree_pending_delete);
+    RUN_TEST(test_regression_117_qualified_name_linear);
+    RUN_TEST(test_regression_118_parser_nesting_depth);
     return UNITY_END();
 }

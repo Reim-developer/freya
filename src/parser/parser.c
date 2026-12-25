@@ -5,10 +5,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Syntax diagnostics per parse run. Past the cap the parser
-   keeps recovering silently so it always terminates, and
-   synchronization reports the cap once. */
-#define FREYA_PARSER_MAX_ERRORS 32
+/* Syntax diagnostics per parse run are capped at
+   FREYA_PARSER_MAX_ERRORS (parser/internal.h). Past the cap
+   the parser keeps recovering silently so it always
+   terminates, and synchronization reports the cap once. */
 
 int freya_parser_report_error(Parser *parser) {
     parser->failed = 1;

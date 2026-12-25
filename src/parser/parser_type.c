@@ -6,15 +6,50 @@
 #include <string.h>
 
 /* Type syntax: named, generic, function, tuple, and builtin
-   types, plus type argument and trait reference parsing. */
-/* Array suffixes after any type form: T, T[], T[][]. */
+   types, plus type argument and trait reference parsing.
+
+   Every parse below also reports the depth of the type tree
+   it built (a leaf is 1) through depth_out. The invariant is
+   parser->depth at entry + tree depth <= FREYA_MAX_EXPR_DEPTH
+   + 1: recursive forms parse children at depth + 1, so their
+   own node fits exactly, and the entry check refuses descent
+   past the limit before the stack accumulates. Array
+   suffixes are the one iterative form that grows the tree,
+   so they check the invariant explicitly per suffix; without
+   that, int followed by 20000 [] built a 20000-deep type
+   iteratively and the recursive macro-expansion and checker
+   type walks overflowed the stack on it. */
+static FreyaType *parse_type_depth(Parser *parser, int *depth_out);
+
+/* Array suffixes after any type form: T, T[], T[][]. depth
+   carries the base type's tree depth in and the suffixed
+   type's depth out. Past the total-depth invariant the
+   suffixes are refused with one diagnostic and consumed
+   iteratively, so recovery stays in sync and the tree the
+   later walks see stays bounded. */
 static FreyaType *parse_array_suffix(Parser *parser,
-                                     FreyaType *type) {
+                                     FreyaType *type, int *depth) {
     while (check(parser, FREYA_TOK_LBRACKET)) {
         FreyaSpan span = advance(parser)->span;
+        if (parser->depth + *depth > FREYA_MAX_EXPR_DEPTH) {
+            freya_parser_error_at(parser, span,
+                                  FREYA_DIAG_PARSE_TOO_DEEP,
+                                  "type is nested too deeply");
+            for (;;) {
+                if (check(parser, FREYA_TOK_RBRACKET)) {
+                    advance(parser);
+                }
+                if (!check(parser, FREYA_TOK_LBRACKET)) {
+                    break;
+                }
+                advance(parser);
+            }
+            return type;
+        }
         freya_parser_expect(parser, FREYA_TOK_RBRACKET,
                             "']' after '[' in array type");
         type = freya_parser_make_array_type(parser, type, span);
+        (*depth)++;
     }
     return type;
 }
@@ -24,18 +59,24 @@ static FreyaType *parse_array_suffix(Parser *parser,
    an array and an array of functions is parenthesized:
    (Function(int) -> int)[]. */
 static FreyaType *parse_function_type(Parser *parser,
-                                      FreyaSpan span) {
+                                      FreyaSpan span,
+                                      int *depth_out) {
     FreyaType *type =
         freya_parser_new_type(parser, FREYA_TYPE_FUNCTION, span);
+    int deepest = 0;
     freya_parser_expect(parser, FREYA_TOK_LPAREN,
                         "'(' after Function in a function type");
     skip_newlines(parser);
     if (!check(parser, FREYA_TOK_RPAREN)) {
         for (;;) {
             FreyaType *param;
+            int param_depth;
             parser->depth++;
-            param = freya_parser_parse_type(parser);
+            param = parse_type_depth(parser, &param_depth);
             parser->depth--;
+            if (param_depth > deepest) {
+                deepest = param_depth;
+            }
             FREYA_VEC_PUSH(parser->arena, &type->params, FreyaType *,
                            param);
             skip_newlines(parser);
@@ -48,10 +89,17 @@ static FreyaType *parse_function_type(Parser *parser,
                         "')' after function parameter types");
     freya_parser_expect(parser, FREYA_TOK_ARROW,
                         "'->' before the function return type");
-    parser->depth++;
-    type->return_type = freya_parser_parse_type(parser);
-    parser->depth--;
-    return parse_array_suffix(parser, type);
+    {
+        int return_depth;
+        parser->depth++;
+        type->return_type = parse_type_depth(parser, &return_depth);
+        parser->depth--;
+        if (return_depth > deepest) {
+            deepest = return_depth;
+        }
+    }
+    *depth_out = deepest + 1;
+    return parse_array_suffix(parser, type, depth_out);
 }
 
 /* 'Function' is reserved in type position: it names the
@@ -59,7 +107,8 @@ static FreyaType *parse_function_type(Parser *parser,
    diagnosed instead of resolving to a user type. Generic
    arguments are consumed so recovery does not cascade. */
 static FreyaType *error_reserved_function(Parser *parser,
-                                          FreyaSpan span) {
+                                          FreyaSpan span,
+                                          int *depth_out) {
     freya_parser_error_ex(
         parser, span, FREYA_DIAG_PARSE_INVALID_DECLARATION,
         "reserved type name 'Function'",
@@ -77,8 +126,9 @@ static FreyaType *error_reserved_function(Parser *parser,
     if (match(parser, FREYA_TOK_LT)) {
         skip_newlines(parser);
         for (;;) {
+            int arg_depth;
             parser->depth++;
-            (void)freya_parser_parse_type(parser);
+            (void)parse_type_depth(parser, &arg_depth);
             parser->depth--;
             skip_newlines(parser);
             if (!match(parser, FREYA_TOK_COMMA)) break;
@@ -87,13 +137,32 @@ static FreyaType *error_reserved_function(Parser *parser,
         skip_newlines(parser);
         freya_parser_expect_gt(parser);
     }
+    *depth_out = 1;
     return parse_array_suffix(
         parser,
-        freya_parser_new_type(parser, FREYA_TYPE_ERROR, span));
+        freya_parser_new_type(parser, FREYA_TYPE_ERROR, span),
+        depth_out);
 }
 
-FreyaType *freya_parser_parse_type(Parser *parser) {
+static FreyaType *parse_type_depth(Parser *parser, int *depth_out) {
     const FreyaToken *name;
+    /* Entry check, before any recursive descent: parenthesized
+       types, function return types, and generic arguments
+       recurse once per nesting level and reach a named leaf
+       only at the very end, so the leaf check below alone lets
+       tens of thousands of frames accumulate first. Returning
+       an error type without consuming unwinds the bounded
+       frames; recovery then synchronizes on the remaining
+       tokens. */
+    if (parser->depth > FREYA_MAX_EXPR_DEPTH) {
+        freya_parser_error_at(parser, peek(parser)->span,
+                              FREYA_DIAG_PARSE_TOO_DEEP,
+                              "type is nested too deeply");
+        *depth_out = 1;
+        return freya_parser_new_type(parser, FREYA_TYPE_ERROR,
+                                     peek(parser)->span);
+    }
+    *depth_out = 1;
     if (freya_parser_at_macro_invocation(parser)) {
         /* Macro invocation in type position: name!(...) expands
            to a type before checking. An array suffix may follow
@@ -101,7 +170,10 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
         const FreyaToken *first = advance(parser);
         FreyaType *type = freya_parser_new_type(parser, FREYA_TYPE_MACRO,
                                    first->span);
-        type->macro_name = first->text;
+        FreyaQualifiedName qualified;
+        size_t count;
+        freya_parser_qualified_init(&qualified);
+        freya_parser_qualified_push(parser, &qualified, first->text);
         while ((check(parser, FREYA_TOK_COLONCOLON) ||
                 check(parser, FREYA_TOK_DOT)) &&
                peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
@@ -111,28 +183,33 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
             member = advance(parser);
             if (dotted) {
                 freya_parser_error_module_dot(
-                    parser, first->span, type->macro_name,
+                    parser, first->span,
+                    freya_parser_qualified_segment(
+                        &qualified,
+                        freya_parser_qualified_count(&qualified) -
+                            1),
                     member->text);
             }
-            type->macro_module_alias =
-                type->macro_module_alias == NULL
-                    ? type->macro_name
-                    : freya_parser_join_qualified(
-                          parser, type->macro_module_alias,
-                          type->macro_name);
-            type->macro_name = member->text;
+            freya_parser_qualified_push(parser, &qualified,
+                                        member->text);
         }
+        count = freya_parser_qualified_count(&qualified);
+        type->macro_module_alias = freya_parser_qualified_join(
+            parser, &qualified, count - 1);
+        type->macro_name =
+            freya_parser_qualified_segment(&qualified, count - 1);
         freya_parser_expect(parser, FREYA_TOK_BANG, "'!' in a macro invocation");
         type->macro_tokens = freya_parser_collect_delimited(
             parser, &type->macro_token_count, first->span);
-        return parse_array_suffix(parser, type);
+        return parse_array_suffix(parser, type, depth_out);
     }
     if (check(parser, FREYA_TOK_LPAREN)) {
         FreyaType *type;
         FreyaSpan span = advance(parser)->span;
+        int deepest;
         skip_newlines(parser);
         parser->depth++;
-        type = freya_parser_parse_type(parser);
+        type = parse_type_depth(parser, &deepest);
         parser->depth--;
         skip_newlines(parser);
         if (match(parser, FREYA_TOK_COMMA)) {
@@ -143,9 +220,13 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
             skip_newlines(parser);
             while (!check(parser, FREYA_TOK_RPAREN)) {
                 FreyaType *elem;
+                int elem_depth;
                 parser->depth++;
-                elem = freya_parser_parse_type(parser);
+                elem = parse_type_depth(parser, &elem_depth);
                 parser->depth--;
+                if (elem_depth > deepest) {
+                    deepest = elem_depth;
+                }
                 FREYA_VEC_PUSH(parser->arena, &tuple->params, FreyaType *,
                                elem);
                 skip_newlines(parser);
@@ -153,10 +234,12 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
                 skip_newlines(parser);
             }
             type = tuple;
+            deepest++;
         }
         skip_newlines(parser);
         freya_parser_expect(parser, FREYA_TOK_RPAREN, "')' after parenthesized type");
-        return parse_array_suffix(parser, type);
+        *depth_out = deepest;
+        return parse_array_suffix(parser, type, depth_out);
     }
     if (check(parser, FREYA_TOK_FN)) {
         /* The removed fn(A) -> B type spelling. Parsing
@@ -169,15 +252,15 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
             "write 'Function(int) -> int' for the function type",
             "the 'fn' function type spelling was removed; the "
             "type is spelled 'Function(A) -> B'");
-        return parse_function_type(parser, span);
+        return parse_function_type(parser, span, depth_out);
     }
     if (check(parser, FREYA_TOK_IDENT) &&
         strcmp(peek(parser)->text, "Function") == 0) {
         FreyaSpan span = advance(parser)->span;
         if (check(parser, FREYA_TOK_LPAREN)) {
-            return parse_function_type(parser, span);
+            return parse_function_type(parser, span, depth_out);
         }
-        return error_reserved_function(parser, span);
+        return error_reserved_function(parser, span, depth_out);
     }
     if (check(parser, FREYA_TOK_IDENT) &&
         strcmp(peek(parser)->text, "dyn") == 0 &&
@@ -188,7 +271,10 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
         FreyaSpan span = advance(parser)->span; /* dyn */
         const FreyaToken *trait = advance(parser);
         FreyaType *type = freya_parser_new_type(parser, FREYA_TYPE_DYN, span);
-        type->struct_name = trait->text;
+        FreyaQualifiedName qualified;
+        size_t count;
+        freya_parser_qualified_init(&qualified);
+        freya_parser_qualified_push(parser, &qualified, trait->text);
         while ((check(parser, FREYA_TOK_COLONCOLON) ||
                 check(parser, FREYA_TOK_DOT)) &&
                peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
@@ -198,29 +284,39 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
             member = advance(parser);
             if (dotted &&
                 strcmp(member->text, "Function") != 0) {
-                freya_parser_error_module_dot(parser, span,
-                                              type->struct_name,
-                                              member->text);
+                freya_parser_error_module_dot(
+                    parser, span,
+                    freya_parser_qualified_segment(
+                        &qualified,
+                        freya_parser_qualified_count(&qualified) -
+                            1),
+                    member->text);
             }
-            type->module_alias =
-                type->module_alias == NULL
-                    ? type->struct_name
-                    : freya_parser_join_qualified(
-                          parser, type->module_alias,
-                          type->struct_name);
-            type->struct_name = member->text;
+            freya_parser_qualified_push(parser, &qualified,
+                                        member->text);
             trait = member;
         }
+        count = freya_parser_qualified_count(&qualified);
+        type->module_alias = freya_parser_qualified_join(
+            parser, &qualified, count - 1);
+        type->struct_name =
+            freya_parser_qualified_segment(&qualified, count - 1);
         if (strcmp(type->struct_name, "Function") == 0) {
-            return error_reserved_function(parser, trait->span);
+            return error_reserved_function(parser, trait->span,
+                                           depth_out);
         }
         if (match(parser, FREYA_TOK_LT)) {
+            int deepest = 0;
             skip_newlines(parser);
             for (;;) {
                 FreyaType *arg;
+                int arg_depth;
                 parser->depth++;
-                arg = freya_parser_parse_type(parser);
+                arg = parse_type_depth(parser, &arg_depth);
                 parser->depth--;
+                if (arg_depth > deepest) {
+                    deepest = arg_depth;
+                }
                 FREYA_VEC_PUSH(parser->arena, &type->type_args,
                                FreyaType *, arg);
                 skip_newlines(parser);
@@ -231,24 +327,27 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
             }
             skip_newlines(parser);
             freya_parser_expect_gt(parser);
+            *depth_out = deepest + 1;
         }
-        return parse_array_suffix(parser, type);
+        return parse_array_suffix(parser, type, depth_out);
     }
     name = freya_parser_expect(parser, FREYA_TOK_IDENT, "a type name");
     FreyaType *type = NULL;
     FreyaTypeKind elem_kind;
-    if (parser->depth > FREYA_MAX_EXPR_DEPTH) {
-        freya_parser_error_at(parser, name->span,
-            FREYA_DIAG_PARSE_TOO_DEEP, "type is nested too deeply");
-        return freya_parser_new_type(parser, FREYA_TYPE_ERROR, name->span);
-    }
     if (check(parser, FREYA_TOK_COLONCOLON) ||
         check(parser, FREYA_TOK_DOT)) {
         /* A qualified type: alias::Type or the full path
            std::build::Builder. The qualifier is every segment
-           before the type name. */
-        const char *qualifier = name->text;
+           before the type name. Segments collect in written
+           order and the qualifier joins once at the end, so a
+           chain of any length costs linear time and memory;
+           joining per segment copied the growing prefix each
+           time and retained every intermediate. */
+        FreyaQualifiedName qualified;
         const FreyaToken *member = name;
+        size_t count;
+        freya_parser_qualified_init(&qualified);
+        freya_parser_qualified_push(parser, &qualified, name->text);
         while (check(parser, FREYA_TOK_COLONCOLON) ||
                check(parser, FREYA_TOK_DOT)) {
             int dotted = check(parser, FREYA_TOK_DOT);
@@ -260,6 +359,23 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
                 break;
             }
             if (dotted) {
+                /* The diagnostic names the whole qualifier so
+                   far. Building it per dotted segment would
+                   reintroduce the quadratic copy, but the
+                   diagnostic cap bounds how many are ever
+                   emitted; past the cap the prefix is not
+                   built at all. */
+                const char *qualifier =
+                    parser->error_count >= FREYA_PARSER_MAX_ERRORS
+                        ? freya_parser_qualified_segment(
+                              &qualified,
+                              freya_parser_qualified_count(
+                                  &qualified) -
+                                  1)
+                        : freya_parser_qualified_join(
+                              parser, &qualified,
+                              freya_parser_qualified_count(
+                                  &qualified));
                 freya_parser_error_module_dot(parser, name->span,
                                               qualifier,
                                               member->text);
@@ -267,17 +383,25 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
             if (strcmp(member->text, "Function") == 0 &&
                 !check(parser, FREYA_TOK_COLONCOLON) &&
                 !check(parser, FREYA_TOK_DOT)) {
-                return error_reserved_function(parser, member->span);
+                return error_reserved_function(parser, member->span,
+                                               depth_out);
             }
-            if (check(parser, FREYA_TOK_COLONCOLON) ||
-                check(parser, FREYA_TOK_DOT)) {
-                qualifier = freya_parser_join_qualified(
-                    parser, qualifier, member->text);
-            }
+            freya_parser_qualified_push(parser, &qualified,
+                                        member->text);
         }
+        count = freya_parser_qualified_count(&qualified);
         type = freya_parser_new_type(parser, FREYA_TYPE_STRUCT, name->span);
-        type->module_alias = qualifier;
-        type->struct_name = member->text;
+        if (member->text == NULL) {
+            /* Malformed tail: every written segment is part of
+               the qualifier and there is no type name. */
+            type->module_alias =
+                freya_parser_qualified_join(parser, &qualified, count);
+            type->struct_name = NULL;
+        } else {
+            type->module_alias = freya_parser_qualified_join(
+                parser, &qualified, count - 1);
+            type->struct_name = member->text;
+        }
     } else if (!check(parser, FREYA_TOK_LT)) {
         FreyaTypeKind builtin;
         if (freya_parser_builtin_type_kind(name->text, &builtin)) {
@@ -303,16 +427,24 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
         collection->struct_name = name->text;
         advance(parser);
         skip_newlines(parser);
-        for (;;) {
-            FreyaType *arg;
-            parser->depth++;
-            arg = freya_parser_parse_type(parser);
-            parser->depth--;
-            FREYA_VEC_PUSH(parser->arena, &collection->type_args,
-                           FreyaType *, arg);
-            skip_newlines(parser);
-            if (!match(parser, FREYA_TOK_COMMA)) break;
-            skip_newlines(parser);
+        {
+            int deepest = 0;
+            for (;;) {
+                FreyaType *arg;
+                int arg_depth;
+                parser->depth++;
+                arg = parse_type_depth(parser, &arg_depth);
+                parser->depth--;
+                if (arg_depth > deepest) {
+                    deepest = arg_depth;
+                }
+                FREYA_VEC_PUSH(parser->arena, &collection->type_args,
+                               FreyaType *, arg);
+                skip_newlines(parser);
+                if (!match(parser, FREYA_TOK_COMMA)) break;
+                skip_newlines(parser);
+            }
+            *depth_out = deepest + 1;
         }
         skip_newlines(parser);
         freya_parser_expect_gt(parser);
@@ -324,20 +456,29 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
             freya_parser_new_type(parser, elem_kind, name->span);
         advance(parser);
         skip_newlines(parser);
-        parser->depth++;
-        iterator->elem = freya_parser_parse_type(parser);
-        parser->depth--;
+        {
+            int elem_depth;
+            parser->depth++;
+            iterator->elem = parse_type_depth(parser, &elem_depth);
+            parser->depth--;
+            *depth_out = elem_depth + 1;
+        }
         skip_newlines(parser);
         freya_parser_expect_gt(parser);
         type = iterator;
     } else if (check(parser, FREYA_TOK_LT)) {
+        int deepest = 0;
         advance(parser);
         skip_newlines(parser);
         for (;;) {
             FreyaType *arg;
+            int arg_depth;
             parser->depth++;
-            arg = freya_parser_parse_type(parser);
+            arg = parse_type_depth(parser, &arg_depth);
             parser->depth--;
+            if (arg_depth > deepest) {
+                deepest = arg_depth;
+            }
             FREYA_VEC_PUSH(parser->arena, &type->type_args, FreyaType *,
                            arg);
             skip_newlines(parser);
@@ -348,8 +489,14 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
         }
         skip_newlines(parser);
         freya_parser_expect_gt(parser);
+        *depth_out = deepest + 1;
     }
-    return parse_array_suffix(parser, type);
+    return parse_array_suffix(parser, type, depth_out);
+}
+
+FreyaType *freya_parser_parse_type(Parser *parser) {
+    int depth;
+    return parse_type_depth(parser, &depth);
 }
 
 /* Speculatively parses <type, ...> at the current '<'. Commits only
@@ -419,10 +566,13 @@ int freya_parser_try_parse_type_args(Parser *parser, FreyaVec *out) {
 void freya_parser_parse_trait_ref(Parser *parser, FreyaBound *bound) {
     const FreyaToken *name =
         freya_parser_expect(parser, FREYA_TOK_IDENT, "a trait name");
+    FreyaQualifiedName qualified;
+    size_t count;
     memset(bound, 0, sizeof *bound);
     bound->span = name->span;
-    bound->trait_name = name->text;
     freya_vec_init(&bound->type_args, sizeof(FreyaType *));
+    freya_parser_qualified_init(&qualified);
+    freya_parser_qualified_push(parser, &qualified, name->text);
     while ((check(parser, FREYA_TOK_COLONCOLON) ||
             check(parser, FREYA_TOK_DOT)) &&
            peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
@@ -431,18 +581,21 @@ void freya_parser_parse_trait_ref(Parser *parser, FreyaBound *bound) {
         advance(parser); /* :: or . */
         member = advance(parser);
         if (dotted) {
-            freya_parser_error_module_dot(parser, name->span,
-                                          bound->trait_name,
-                                          member->text);
+            freya_parser_error_module_dot(
+                parser, name->span,
+                freya_parser_qualified_segment(
+                    &qualified,
+                    freya_parser_qualified_count(&qualified) - 1),
+                member->text);
         }
-        bound->module_alias =
-            bound->module_alias == NULL
-                ? bound->trait_name
-                : freya_parser_join_qualified(
-                      parser, bound->module_alias,
-                      bound->trait_name);
-        bound->trait_name = member->text;
+        freya_parser_qualified_push(parser, &qualified,
+                                    member->text);
     }
+    count = freya_parser_qualified_count(&qualified);
+    bound->module_alias =
+        freya_parser_qualified_join(parser, &qualified, count - 1);
+    bound->trait_name =
+        freya_parser_qualified_segment(&qualified, count - 1);
     if (match(parser, FREYA_TOK_LT)) {
         skip_newlines(parser);
         for (;;) {

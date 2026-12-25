@@ -955,20 +955,24 @@ static const char *parse_path_segment(Parser *parser,
 /* A crate-qualified module path: segment (:: segment)*, stored
    joined by "::". NULL when a segment was malformed. */
 static const char *parse_module_path(Parser *parser) {
-    const char *path = parse_path_segment(parser,
-                                          "a crate or module name");
-    if (path == NULL) {
+    const char *segment = parse_path_segment(
+        parser, "a crate or module name");
+    FreyaQualifiedName path;
+    if (segment == NULL) {
         return NULL;
     }
+    freya_parser_qualified_init(&path);
+    freya_parser_qualified_push(parser, &path, segment);
     while (match(parser, FREYA_TOK_COLONCOLON)) {
-        const char *segment =
+        segment =
             parse_path_segment(parser, "a module name after '::'");
         if (segment == NULL) {
             return NULL;
         }
-        path = freya_parser_join_qualified(parser, path, segment);
+        freya_parser_qualified_push(parser, &path, segment);
     }
-    return path;
+    return freya_parser_qualified_join(
+        parser, &path, freya_parser_qualified_count(&path));
 }
 
 /* The contextual 'from' of an import or uses declaration. */

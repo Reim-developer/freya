@@ -385,9 +385,26 @@ FreyaExpr *freya_parser_concise_lambda(Parser *parser,
     FreyaExpr *body;
     FreyaExpr *result;
     size_t i;
+    /* Each parameter desugars to one nested lambda, so the
+       parameter count is AST nesting depth: 20000 parameters
+       built a 20000-deep lambda chain iteratively and the
+       recursive walks overflowed on it. Parameters past the
+       nesting budget are refused with one diagnostic and
+       dropped from the desugaring; the body then parses at
+       the depth the kept parameters will wrap it in, so the
+       total stays inside the same limit as every other
+       nesting form. */
+    int budget = FREYA_MAX_EXPR_DEPTH - parser->depth;
+    FreyaSpan excess_span = span;
+    if (budget < 1) {
+        budget = 1;
+    }
     freya_vec_init(&params, sizeof(FreyaParam));
     while (check(parser, FREYA_TOK_IDENT)) {
         const FreyaToken *param_name = advance(parser);
+        if (params.count == (size_t)budget) {
+            excess_span = param_name->span;
+        }
         FreyaParam param;
         memset(&param, 0, sizeof param);
         param.name = param_name->text;
@@ -405,12 +422,18 @@ FreyaExpr *freya_parser_concise_lambda(Parser *parser,
                               "a concise lambda needs at least "
                               "one parameter before '->'");
     }
+    if (params.count > (size_t)budget) {
+        freya_parser_error_at(parser, excess_span,
+                              FREYA_DIAG_PARSE_TOO_DEEP,
+                              "expression is nested too deeply");
+        params.count = (size_t)budget;
+    }
     freya_parser_expect(parser, FREYA_TOK_ARROW,
                         "'->' after the lambda parameters");
     skip_newlines(parser);
-    parser->depth++;
+    parser->depth += (int)params.count;
     body = freya_parser_parse_expr(parser);
-    parser->depth--;
+    parser->depth -= (int)params.count;
     result = body;
     for (i = params.count; i-- > 0;) {
         FreyaParam *param =
@@ -549,7 +572,21 @@ FreyaExpr *freya_parser_concise_do(Parser *parser, FreyaSpan span) {
    assignment and capture see an ordinary mutable local. */
 FreyaExpr *freya_parser_concise_var(Parser *parser, int is_mutable,
                                     FreyaSpan span) {
-    const FreyaToken *name =
+    const FreyaToken *name;
+    /* Entry check like the other recursive forms: a comma
+       chain of bindings recurses here once per binding and
+       desugars to one nested match or lambda per binding, so
+       an unbounded chain overflows the parser and then every
+       later walk. Returning a dummy unwinds the bounded
+       frames and recovery synchronizes on the rest. */
+    if (parser->depth > FREYA_MAX_EXPR_DEPTH) {
+        freya_parser_error_at(parser, peek(parser)->span,
+                              FREYA_DIAG_PARSE_TOO_DEEP,
+                              "expression is nested too deeply");
+        return freya_parser_new_expr(parser, FREYA_EXPR_INT,
+                                     peek(parser)->span);
+    }
+    name =
         freya_parser_expect(parser, FREYA_TOK_IDENT,
                             "a binding name after 'var'");
     FreyaType *annotation = NULL;
@@ -587,7 +624,9 @@ FreyaExpr *freya_parser_concise_var(Parser *parser, int is_mutable,
             freya_parser_error_let(parser, peek(parser)->span);
             advance(parser);
         }
+        parser->depth++;
         body = freya_parser_concise_var(parser, next_mutable, span);
+        parser->depth--;
     } else {
         if (!(check(parser, FREYA_TOK_IDENT) &&
               strcmp(peek(parser)->text, "in") == 0) &&

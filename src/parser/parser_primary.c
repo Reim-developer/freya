@@ -127,6 +127,8 @@ FreyaExpr *freya_parser_parse_enum_variant_tail(Parser *parser,
                                           FreyaVec type_args,
                                           FreyaSpan span) {
     const FreyaToken *variant;
+    FreyaQualifiedName qualified;
+    size_t count;
     FreyaExpr *expr = freya_parser_new_expr(parser, FREYA_EXPR_ENUM_VARIANT, span);
     freya_parser_expect(parser, FREYA_TOK_COLONCOLON, "'::' before the variant name");
     /* 'new' is accepted here so Type::new(...) reaches the
@@ -136,33 +138,40 @@ FreyaExpr *freya_parser_parse_enum_variant_tail(Parser *parser,
                   ? advance(parser)
                   : freya_parser_expect(parser, FREYA_TOK_IDENT,
                                         "a variant name");
-    expr->text = variant->kind == FREYA_TOK_NEW ? "new"
-                                                : variant->text;
-    expr->resolved_name = enum_name;
-    expr->module_alias = module_alias;
     expr->type_args = type_args;
     /* Further segments shift the chain left: the qualifier
        grows by the segment that stops being the type name.
        alias::Enum::Variant, std::build::capitalize, and
        std::build::Backend::Native share this shape; the loader
        splits qualifier from member by the longest import
-       binding the qualifier prefixes. */
+       binding the qualifier prefixes. Segments collect in
+       written order and the qualifier joins once, so a long
+       chain stays linear. */
+    freya_parser_qualified_init(&qualified);
+    if (module_alias != NULL) {
+        freya_parser_qualified_push(parser, &qualified,
+                                    module_alias);
+    }
+    freya_parser_qualified_push(parser, &qualified, enum_name);
+    freya_parser_qualified_push(
+        parser, &qualified,
+        variant->kind == FREYA_TOK_NEW ? "new" : variant->text);
     while (check(parser, FREYA_TOK_COLONCOLON) &&
            (peek_at(parser, 1)->kind == FREYA_TOK_IDENT ||
             peek_at(parser, 1)->kind == FREYA_TOK_NEW)) {
         const FreyaToken *member;
         advance(parser); /* :: */
         member = advance(parser);
-        expr->module_alias =
-            expr->module_alias == NULL
-                ? expr->resolved_name
-                : freya_parser_join_qualified(
-                      parser, expr->module_alias,
-                      expr->resolved_name);
-        expr->resolved_name = expr->text;
-        expr->text = member->kind == FREYA_TOK_NEW ? "new"
-                                                   : member->text;
+        freya_parser_qualified_push(
+            parser, &qualified,
+            member->kind == FREYA_TOK_NEW ? "new" : member->text);
     }
+    count = freya_parser_qualified_count(&qualified);
+    expr->text = freya_parser_qualified_segment(&qualified, count - 1);
+    expr->resolved_name =
+        freya_parser_qualified_segment(&qualified, count - 2);
+    expr->module_alias =
+        freya_parser_qualified_join(parser, &qualified, count - 2);
     if (check(parser, FREYA_TOK_LT) && expr->type_args.count == 0) {
         FreyaVec args;
         if (freya_parser_try_parse_type_args(parser, &args)) {
@@ -174,12 +183,8 @@ FreyaExpr *freya_parser_parse_enum_variant_tail(Parser *parser,
         /* alias::Struct { ... } and std::build::Target { ... }:
            the qualifier is every segment before the type name. */
         expr->kind = FREYA_EXPR_STRUCT_LITERAL;
-        expr->module_alias =
-            expr->module_alias == NULL
-                ? expr->resolved_name
-                : freya_parser_join_qualified(
-                      parser, expr->module_alias,
-                      expr->resolved_name);
+        expr->module_alias = freya_parser_qualified_join(
+            parser, &qualified, count - 1);
         expr->resolved_name = NULL;
         return freya_parser_parse_struct_literal_body(parser, expr);
     }
@@ -578,19 +583,25 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
                                      FREYA_EXPR_ENUM_VARIANT,
                                      type_name->span);
         expr->text = "new";
-        expr->resolved_name = type_name->text;
         expr->is_new_expr = 1;
         expr->qualified_call = 1;
-        while (check(parser, FREYA_TOK_COLONCOLON) &&
-               peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
-            advance(parser); /* :: */
-            expr->module_alias =
-                expr->module_alias == NULL
-                    ? expr->resolved_name
-                    : freya_parser_join_qualified(
-                          parser, expr->module_alias,
-                          expr->resolved_name);
-            expr->resolved_name = advance(parser)->text;
+        {
+            FreyaQualifiedName qualified;
+            size_t count;
+            freya_parser_qualified_init(&qualified);
+            freya_parser_qualified_push(parser, &qualified,
+                                        type_name->text);
+            while (check(parser, FREYA_TOK_COLONCOLON) &&
+                   peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
+                advance(parser); /* :: */
+                freya_parser_qualified_push(
+                    parser, &qualified, advance(parser)->text);
+            }
+            count = freya_parser_qualified_count(&qualified);
+            expr->resolved_name = freya_parser_qualified_segment(
+                &qualified, count - 1);
+            expr->module_alias = freya_parser_qualified_join(
+                parser, &qualified, count - 1);
         }
         if (check(parser, FREYA_TOK_LT)) {
             FreyaVec type_args;

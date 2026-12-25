@@ -26,6 +26,87 @@ const char *freya_parser_join_qualified(Parser *parser,
     return joined;
 }
 
+void freya_parser_qualified_init(FreyaQualifiedName *name) {
+    freya_vec_init(&name->segments, sizeof(const char *));
+}
+
+void freya_parser_qualified_push(Parser *parser,
+                                 FreyaQualifiedName *name,
+                                 const char *segment) {
+    FREYA_VEC_PUSH(parser->arena, &name->segments, const char *,
+                   segment);
+}
+
+size_t freya_parser_qualified_count(const FreyaQualifiedName *name) {
+    return name->segments.count;
+}
+
+const char *freya_parser_qualified_segment(
+    const FreyaQualifiedName *name, size_t index) {
+    return *(const char *const *)freya_vec_get(&name->segments,
+                                               index);
+}
+
+const char *freya_parser_qualified_join(Parser *parser,
+                                        const FreyaQualifiedName *name,
+                                        size_t count) {
+    size_t length = 0;
+    size_t kept = 0;
+    size_t i;
+    char *joined;
+    char *at;
+    if (count > name->segments.count) {
+        count = name->segments.count;
+    }
+    if (count == 0) {
+        return NULL;
+    }
+    /* One pass to size the result, one to fill it: every
+       segment is copied exactly once, however long the chain. */
+    for (i = 0; i < count; i++) {
+        const char *segment =
+            freya_parser_qualified_segment(name, i);
+        if (segment == NULL || segment[0] == '\0') {
+            continue;
+        }
+        length += strlen(segment) + (kept > 0 ? 2 : 0);
+        kept++;
+    }
+    if (kept == 0) {
+        return "";
+    }
+    if (kept == 1) {
+        for (i = 0; i < count; i++) {
+            const char *segment =
+                freya_parser_qualified_segment(name, i);
+            if (segment != NULL && segment[0] != '\0') {
+                return segment;
+            }
+        }
+    }
+    joined = (char *)freya_arena_alloc(parser->arena, length + 1);
+    at = joined;
+    kept = 0;
+    for (i = 0; i < count; i++) {
+        const char *segment =
+            freya_parser_qualified_segment(name, i);
+        size_t segment_length;
+        if (segment == NULL || segment[0] == '\0') {
+            continue;
+        }
+        if (kept > 0) {
+            memcpy(at, "::", 2);
+            at += 2;
+        }
+        segment_length = strlen(segment);
+        memcpy(at, segment, segment_length);
+        at += segment_length;
+        kept++;
+    }
+    *at = '\0';
+    return joined;
+}
+
 FreyaExpr *freya_parser_new_expr(Parser *parser, FreyaExprKind kind,
                                  FreyaSpan span) {
     FreyaExpr *expr =
