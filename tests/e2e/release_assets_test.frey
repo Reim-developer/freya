@@ -30,7 +30,10 @@
 // digests, verification, tamper, duplicate and missing
 // rejection). The script checks need a POSIX shell, so
 // they run everywhere except Windows; the workflow pins
-// run everywhere.
+// run everywhere. The CI coverage job must likewise run
+// tools/coverage_gate.py on its tracefile: a coverage job
+// that only uploads an lcov summary lets coverage fall
+// silently below the ratchet floor.
 // The subject path is the repository root.
 import e2e from e2e as harness
 import std::crypto from std as crypto
@@ -44,6 +47,8 @@ private function main() -> int:
 		path::join(h.subject, ".github/workflows/release.yml")
 	var nightly_file: string =
 		path::join(h.subject, ".github/workflows/nightly.yml")
+	var ci_file: string =
+		path::join(h.subject, ".github/workflows/ci.yml")
 	var release_exists: bool =
 		h.exists(release_file) and not h.is_dir(release_file)
 	var nightly_exists: bool =
@@ -52,6 +57,13 @@ private function main() -> int:
 		release_file)
 	h.check(".github/workflows/nightly.yml exists", nightly_exists,
 		nightly_file)
+	var ci_exists: bool = h.exists(ci_file) and not h.is_dir(ci_file)
+	h.check(".github/workflows/ci.yml exists", ci_exists, ci_file)
+	var ci: string = ci_exists ? fs::read(ci_file).unwrap_or("") : ""
+	h.check("CI coverage job enforces the coverage gate floor",
+		ci.contains("python3 tools/coverage_gate.py") and
+			ci.contains("bazel-out/_coverage/_coverage_report.dat"),
+		"coverage gate step missing from ci.yml")
 	var release: string = release_exists ?
 		fs::read(release_file).unwrap_or("") : ""
 	var nightly: string = nightly_exists ?
@@ -129,7 +141,7 @@ private function main() -> int:
 		i += 1
 	end
 	h = checksum_checks(h, release, nightly)
-	return h.finish("release_assets", h.is_windows() ? 20 : 27)
+	return h.finish("release_assets", h.is_windows() ? 22 : 29)
 end
 
 private function checksum_checks(mutable var h: harness::Harness,
