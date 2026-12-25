@@ -126,7 +126,9 @@ private function stdlib_io(mutable var h: harness::Harness) -> harness::Harness:
 		.program("import std::no_such_module from std as missing\nprivate function main() -> void:\n\tprint(1)\nend\n",
 		"run")
 	h.check("std import missing diagnosed", missing.status == 1 and missing.stderr
-		.contains("cannot find standard library module"),
+		.contains("module 'std::no_such_module' not found in the standard library") and missing.stderr
+		.contains("no such module in std") and not missing.stderr.contains("searched for") and not missing.stderr
+		.contains("build.frey"),
 		"rc={missing.status} err={missing.stderr}")
 	return h
 end

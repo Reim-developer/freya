@@ -213,9 +213,10 @@ private function scaffold_and_deps(mutable var h: harness::Harness, work: string
 	h.check("freya new refuses extra arguments", extra_args.status == 2 and extra_args.stderr
 		.contains("usage: freya new [name]") and not h.exists(path::join(work, "a")),
 		"rc={extra_args.status} err={extra_args.stderr}")
-	var option_name: process::Output = h.run_long(["new", "--help"], work)
-	h.check("freya new refuses option name", option_name.status == 2 and not h
-		.exists(path::join(work, "--help")), "rc={option_name.status} err={option_name.stderr}")
+	var option_name: process::Output = h.run_long(["new", "--bogus"], work)
+	h.check("freya new refuses option name", option_name.status == 2 and option_name.stderr
+		.contains("unknown option '--bogus'") and not h.exists(path::join(work, "--bogus")),
+		"rc={option_name.status} err={option_name.stderr}")
 	var fresh_build: process::Output =
 		h.run_long(["build", "--backend", "native"], path::join(work, "fresh"))
 	h.check("freya new project builds", fresh_build.status == 0 and h
