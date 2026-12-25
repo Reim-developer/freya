@@ -52,22 +52,32 @@ static int remove_once(const char *path, int is_directory) {
 
 /* A sharing or lock violation on a file that was just
    written or executed is usually a scanner or a dying
-   process holding the handle; it clears in milliseconds.
-   Retry for a bounded two seconds, then report the failure
-   honestly instead of spinning or silently leaving the
-   tree behind. */
+   process holding the handle; it clears in milliseconds,
+   but a scanner working through a fresh build tree can
+   hold an executable longer. Retry for a bounded five
+   seconds, then report the failure honestly instead of
+   spinning or silently leaving the tree behind. */
+#define FREYA_REMOVE_RETRY_ATTEMPTS 100
+#define FREYA_REMOVE_RETRY_DELAY_MS 50
+
+static int remove_error_is_transient(DWORD error) {
+    return error == ERROR_ACCESS_DENIED ||
+           error == ERROR_SHARING_VIOLATION ||
+           error == ERROR_LOCK_VIOLATION ||
+           error == ERROR_DIR_NOT_EMPTY;
+}
+
 static int remove_with_retry(const char *path, int is_directory) {
     int attempt;
-    for (attempt = 0; attempt < 40; attempt++) {
+    for (attempt = 0; attempt < FREYA_REMOVE_RETRY_ATTEMPTS;
+         attempt++) {
         DWORD error;
         if (remove_once(path, is_directory)) return 1;
         error = GetLastError();
-        if (error != ERROR_ACCESS_DENIED &&
-            error != ERROR_SHARING_VIOLATION &&
-            error != ERROR_LOCK_VIOLATION) {
+        if (!remove_error_is_transient(error)) {
             return 0;
         }
-        Sleep(50);
+        Sleep(FREYA_REMOVE_RETRY_DELAY_MS);
     }
     return remove_once(path, is_directory);
 }
@@ -85,31 +95,50 @@ static int remove_tree_at(const char *path, int depth) {
         (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
         return remove_with_retry(path, 0);
     }
+    /* Removing a child can succeed as a pending delete: the
+       entry stays in this directory until the last handle
+       closes, so RemoveDirectory reports ERROR_DIR_NOT_EMPTY
+       even though every child removal reported success. A
+       build daemon can also write a fresh cache entry while
+       the tree is being deleted. Rescan and retry the whole
+       directory for the same bounded budget instead of
+       failing on the first not-empty report; entries that
+       vanished in the meantime count as removed. */
     {
-        char *pattern = join_path(path, "*");
-        WIN32_FIND_DATAA found;
-        HANDLE handle;
-        if (pattern == NULL) return 0;
-        handle = FindFirstFileA(pattern, &found);
-        free(pattern);
-        if (handle != INVALID_HANDLE_VALUE) {
-            do {
-                char *child;
-                if (strcmp(found.cFileName, ".") == 0 ||
-                    strcmp(found.cFileName, "..") == 0) {
-                    continue;
-                }
-                child = join_path(path, found.cFileName);
-                if (child == NULL ||
-                    !remove_tree_at(child, depth + 1)) {
-                    ok = 0;
-                }
-                free(child);
-            } while (FindNextFileA(handle, &found));
-            FindClose(handle);
+        int attempt;
+        for (attempt = 0;
+             attempt < FREYA_REMOVE_RETRY_ATTEMPTS; attempt++) {
+            char *pattern = join_path(path, "*");
+            WIN32_FIND_DATAA found;
+            HANDLE handle;
+            DWORD error;
+            ok = 1;
+            if (pattern == NULL) return 0;
+            handle = FindFirstFileA(pattern, &found);
+            free(pattern);
+            if (handle != INVALID_HANDLE_VALUE) {
+                do {
+                    char *child;
+                    if (strcmp(found.cFileName, ".") == 0 ||
+                        strcmp(found.cFileName, "..") == 0) {
+                        continue;
+                    }
+                    child = join_path(path, found.cFileName);
+                    if (child == NULL ||
+                        !remove_tree_at(child, depth + 1)) {
+                        ok = 0;
+                    }
+                    free(child);
+                } while (FindNextFileA(handle, &found));
+                FindClose(handle);
+            }
+            if (remove_once(path, 1)) return ok;
+            error = GetLastError();
+            if (!remove_error_is_transient(error)) return 0;
+            Sleep(FREYA_REMOVE_RETRY_DELAY_MS);
         }
+        return remove_once(path, 1) && ok;
     }
-    return remove_with_retry(path, 1) && ok;
 }
 
 #else

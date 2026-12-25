@@ -119,6 +119,7 @@ void test_regression_112_package_hash_verify_on_load(void);
 void test_regression_113_hostile_complexity(void);
 void test_regression_114_thread_shared_string_constants(void);
 void test_regression_115_remove_tree_readonly(void);
+void test_regression_116_remove_tree_pending_delete(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -238,5 +239,6 @@ int main(void) {
     RUN_TEST(test_regression_113_hostile_complexity);
     RUN_TEST(test_regression_114_thread_shared_string_constants);
     RUN_TEST(test_regression_115_remove_tree_readonly);
+    RUN_TEST(test_regression_116_remove_tree_pending_delete);
     return UNITY_END();
 }
