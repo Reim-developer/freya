@@ -115,7 +115,12 @@ private:
         const;
     /* Reachable module paths for the tree governing
        forPath; known=false when no tree can be proved. */
-    std::set<std::string> reachablePaths(
+    /* Shared, never copied per caller: allFiles() asks
+       linkage for every indexed file, and copying the whole
+       reachable set per file made workspace search quadratic
+       in project size. Nullptr with known=false when no
+       tree can be proved. */
+    std::shared_ptr<const std::set<std::string>> reachablePaths(
         const std::string &forPath, bool &known);
     /* Declared module tree governing forPath: crate-qualified
        path to absolute file, from the nearest build.frey.
@@ -125,7 +130,8 @@ private:
     Database database_;
     std::mutex linkageMutex_;
     std::vector<std::string> workspaceRoots_;
-    std::set<std::string> reachableCache_;
+    std::shared_ptr<const std::set<std::string>>
+        reachableCache_;
     std::string reachableKey_;
     Revision reachableRevision_ = 0;
     bool reachableKnown_ = false;

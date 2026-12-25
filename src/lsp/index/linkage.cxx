@@ -118,16 +118,38 @@ std::vector<std::shared_ptr<const ParsedAst>> Index::allFiles() {
     return result;
 }
 
-std::set<std::string> Index::reachablePaths(
-    const std::string &forPath, bool &known) {
+std::shared_ptr<const std::set<std::string>>
+Index::reachablePaths(const std::string &forPath, bool &known) {
     known = false;
     std::string projectRoot = projectRootFor(forPath);
     std::string key;
     std::vector<std::string> roots;
+    /* The cache check runs before any build-file analysis:
+       it used to run after freya_analyze_build_file, so
+       every linkage query -- one per indexed file in
+       allFiles() -- re-analyzed the whole declared graph
+       and then threw the result away on a cache hit. The
+       key still hashes the build file text, so an external
+       edit misses and re-analyzes; the database revision
+       still invalidates on any document change. */
+    auto cached = [&]() -> std::shared_ptr<
+        const std::set<std::string>> {
+        Revision revision = database_.revision();
+        std::lock_guard<std::mutex> lock(linkageMutex_);
+        if (reachableKnown_ && reachableKey_ == key &&
+            reachableRevision_ == revision) {
+            known = true;
+            return reachableCache_;
+        }
+        return nullptr;
+    };
     if (!projectRoot.empty()) {
         std::string buildFile = joinPath(projectRoot, "build.frey");
         key = "project:" + projectRoot + ":" +
               std::to_string(hashFile(buildFile));
+        if (auto hit = cached()) {
+            return hit;
+        }
         FreyaArena *arena = freya_arena_new();
         FreyaDiagList diags;
         freya_diag_init(&diags);
@@ -139,7 +161,7 @@ std::set<std::string> Index::reachablePaths(
                does not detach every file in the project. */
             freya_declared_graph_free(&graph);
             freya_arena_free(arena);
-            return {};
+            return nullptr;
         }
         for (std::size_t i = 0; i < graph.target_count; i++) {
             const FreyaDeclaredTarget &target = graph.targets[i];
@@ -177,23 +199,18 @@ std::set<std::string> Index::reachablePaths(
             /* No declared tree, and the scan that would prove
                detachment has not finished (or is disabled):
                linkage is unknown and services proceed. */
-            return {};
+            return nullptr;
         }
         key = "workspace:" + key;
+        if (auto hit = cached()) {
+            return hit;
+        }
         for (const auto &file : allFilesRaw()) {
             if (!file->path().empty() && hasMain(*file)) {
                 roots.push_back(normalizePath(file->path()));
             }
         }
         known = true;
-    }
-    Revision revision = database_.revision();
-    {
-        std::lock_guard<std::mutex> lock(linkageMutex_);
-        if (reachableKnown_ && reachableKey_ == key &&
-            reachableRevision_ == revision) {
-            return reachableCache_;
-        }
     }
     std::set<std::string> reachable;
     std::vector<std::string> frontier;
@@ -205,18 +222,20 @@ std::set<std::string> Index::reachablePaths(
            to the first file, and its sibling files are the
            same module. */
         std::string modulePath;
-        for (const auto &declared :
-             declaredModules(normalized)) {
-            if (declared.second == normalized) {
-                modulePath = declared.first;
+        /* One declaredModules call: each one re-reads the
+           build file to key its cache. */
+        std::vector<std::pair<std::string, std::string>>
+            declared = declaredModules(normalized);
+        for (const auto &entry : declared) {
+            if (entry.second == normalized) {
+                modulePath = entry.first;
                 break;
             }
         }
         if (!modulePath.empty()) {
-            for (const auto &declared :
-                 declaredModules(normalized)) {
-                if (declared.first == modulePath) {
-                    files.push_back(declared.second);
+            for (const auto &entry : declared) {
+                if (entry.first == modulePath) {
+                    files.push_back(entry.second);
                 }
             }
         }
@@ -267,16 +286,19 @@ std::set<std::string> Index::reachablePaths(
             }
         }
     }
+    auto shared =
+        std::make_shared<const std::set<std::string>>(
+            std::move(reachable));
     {
         std::lock_guard<std::mutex> lock(linkageMutex_);
-        reachableCache_ = reachable;
+        reachableCache_ = shared;
         reachableKey_ = key;
         reachableKnown_ = true;
         /* Loading may have advanced the revision; cache
            against the settled one. */
         reachableRevision_ = database_.revision();
     }
-    return reachable;
+    return shared;
 }
 
 Linkage Index::linkage(const std::string &path) {
@@ -305,13 +327,13 @@ Linkage Index::linkage(const std::string &path) {
         }
     }
     bool known = false;
-    std::set<std::string> reachable =
+    std::shared_ptr<const std::set<std::string>> reachable =
         reachablePaths(normalized, known);
-    if (!known) {
+    if (!known || reachable == nullptr) {
         return Linkage::Unknown;
     }
-    return reachable.count(normalized) > 0 ? Linkage::Linked
-                                           : Linkage::Unlinked;
+    return reachable->count(normalized) > 0 ? Linkage::Linked
+                                            : Linkage::Unlinked;
 }
 
 } // namespace freya::lsp

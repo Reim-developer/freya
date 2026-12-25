@@ -115,23 +115,57 @@ JsonBuilder::Value Features::documentSymbols(
     return result;
 }
 
+namespace {
+
+/* Case-insensitive substring test against an already
+   lowered needle, without allocating a lowered copy of
+   every symbol name in the workspace per query. */
+bool containsLowered(std::string_view name,
+                     const std::string &needle) {
+    if (needle.size() > name.size()) {
+        return false;
+    }
+    for (std::size_t at = 0; at + needle.size() <= name.size();
+         at++) {
+        std::size_t i = 0;
+        while (i < needle.size() &&
+               std::tolower(
+                   static_cast<unsigned char>(name[at + i])) ==
+                   needle[i]) {
+            i++;
+        }
+        if (i == needle.size()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
 JsonBuilder::Value Features::workspaceSymbols(
     JsonBuilder &json, const std::string &query) {
     JsonBuilder::Value result = json.array();
     std::string needle = lowerAscii(query);
     std::size_t emitted = 0;
     for (const auto &file : index_.allFiles()) {
+        /* Built lazily on the first match in this file and
+           reused for its other matches: constructing it per
+           symbol copied the whole text and rebuilt the line
+           index for every result. */
+        std::optional<Document> document;
         for (const Symbol &symbol : file->file().symbols) {
             if (symbol.scopeOffset != 0 ||
                 !isTopLevelKind(symbol.kind) ||
                 symbol.kind == SymbolKind::Module) {
                 continue;
             }
-            if (!needle.empty()) {
-                std::string name = lowerAscii(symbol.name);
-                if (name.find(needle) == std::string::npos) {
-                    continue;
-                }
+            if (!needle.empty() &&
+                !containsLowered(symbol.name, needle)) {
+                continue;
+            }
+            if (!document.has_value()) {
+                document.emplace(file->uri(), file->text(), 0);
             }
             JsonBuilder::Value item = json.object();
             json.add(item, "name", json.string(symbol.name));
@@ -141,9 +175,15 @@ JsonBuilder::Value Features::workspaceSymbols(
                 json.add(item, "containerName",
                          json.string(symbol.container));
             }
-            json.add(item, "location",
-                     locationJson(json, file->uri(), file->text(),
-                                  symbol.nameRange));
+            JsonBuilder::Value location = json.object();
+            json.add(location, "uri", json.string(file->uri()));
+            json.add(location, "range",
+                     rangeJson(json,
+                               document->rangeOf(
+                                   symbol.nameRange.offset,
+                                   symbol.nameRange.length,
+                                   encoding_)));
+            json.add(item, "location", location);
             json.push(result, item);
             if (++emitted >= 1000) {
                 return result;

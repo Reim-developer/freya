@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- The language server stops re-analyzing the declared
+  build graph for every indexed file on every request:
+  the reachable-module cache is consulted before build
+  analysis, the cached set is shared instead of copied per
+  file, workspace symbol matching allocates no lowered
+  name copies, and symbol locations reuse one line index
+  per file. Invalidation is unchanged -- the cache key
+  still hashes `build.frey` and the database revision
+  still advances on every document change -- so renames
+  and watched-file edits are reflected immediately.
+
 - `freya bench` now does what its documentation claimed:
   the file is loaded, checked, and compiled once before
   timing, and each timed run executes the compiled program

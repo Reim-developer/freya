@@ -223,8 +223,8 @@ private function main() -> int:
 	var via_binary: hippo::Outcome = run_suite(freya_lsp, ["--stdio"], path::join(work, "binary"))
 	var hostile: hippo::Outcome = run_hostile(freya_lsp, path::join(work, "hostile"))
 	var total: int = via_cli.checks + via_binary.checks + hostile.checks
-	if total != 220:
-		print("lsp harness: check count {total} does not match the pinned total 220")
+	if total != 224:
+		print("lsp harness: check count {total} does not match the pinned total 224")
 		return 1
 	end
 	return hippo::run_suites([hippo::suite("lsp",
@@ -794,6 +794,19 @@ private function phase_firewall(mutable var s: Suite) -> Suite:
 	s.check("body edit republishes nothing for importer", leaked.1 == 0, "{leaked.1} queued")
 	s = change_lib(s, 3, "public function add(", "public function add2(")
 	s.check_no_diagnostics("signature edit lib diagnostics", s.lib_uri)
+	// Workspace symbol search reflects the rename at once:
+	// the cached linkage set must not pin stale symbols, and
+	// the old name is gone while the new one is found.
+	var renamed: JsonValue = s.request("workspace/symbol",
+		client::obj(["query"], [JsonValue::String("add")]))
+	s.check("workspace symbol sees renamed declaration",
+		client::contains_str(client::fields_of(renamed, "name"),
+			"add2"),
+		json::stringify(renamed))
+	s.check("workspace symbol drops old name",
+		client::contains_str(client::fields_of(renamed, "name"),
+			"add") == false,
+		json::stringify(renamed))
 	var importer: JsonValue = s.diagnostics(s.main_uri)
 	s.check("signature edit rechecks importer", client::jlen(importer) > 0 and
 		client::jnum(client::jget(client::jat(importer, 0), "severity")) == 1.0,
