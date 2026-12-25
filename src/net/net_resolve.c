@@ -248,9 +248,13 @@ static int resolve_bounded(const char *host, const char *service,
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
     if (host_is_numeric_literal(host)) {
+        int gai_error;
         hints.ai_flags = AI_NUMERICHOST;
-        if (resolve_call(host, service, &hints, out) != 0) {
-            *error_out = "cannot resolve host";
+        gai_error = resolve_call(host, service, &hints, out);
+        if (gai_error != 0) {
+            *error_out = freya_net_error_format(
+                "cannot resolve host '%s': %s", host,
+                gai_strerror(gai_error));
             return 0;
         }
         return 1;
@@ -325,7 +329,10 @@ static int resolve_bounded(const char *host, const char *service,
             job->refs = 1;
             resolve_job_drop(job);
             resolve_release_slot();
-            *error_out = "cannot resolve host";
+            *error_out = freya_net_error_format(
+                "cannot resolve host '%s': cannot start the "
+                "resolver thread",
+                host);
             return 0;
         }
     }
@@ -384,7 +391,14 @@ static int resolve_bounded(const char *host, const char *service,
                 freeaddrinfo(*out);
                 *out = NULL;
             }
-            *error_out = "cannot resolve host";
+            *error_out = gai_error != 0
+                             ? freya_net_error_format(
+                                   "cannot resolve host '%s': %s",
+                                   host, gai_strerror(gai_error))
+                             : freya_net_error_format(
+                                   "cannot resolve host '%s': "
+                                   "no addresses returned",
+                                   host);
             return 0;
         }
     }
@@ -405,6 +419,7 @@ FreyaSocket freya_net_connect_timeout(const char *host, int port,
     int64_t resolve_deadline = connect_deadline;
     int resolve_total_first = 0;
     int resolve_timed_out = 0;
+    int last_os_code = 0;
     *timed_out_out = 0;
     if (!freya_net_init()) {
         *error_out = "cannot initialize networking";
@@ -445,9 +460,11 @@ FreyaSocket freya_net_connect_timeout(const char *host, int port,
         }
         sock = socket(at->ai_family, at->ai_socktype, at->ai_protocol);
         if (sock == FREYA_INVALID_SOCKET) {
+            last_os_code = freya_net_last_os_code();
             continue;
         }
         if (!freya_net_set_nonblocking(sock, 1)) {
+            last_os_code = freya_net_last_os_code();
             freya_net_close(sock);
             sock = FREYA_INVALID_SOCKET;
             continue;
@@ -467,9 +484,15 @@ FreyaSocket freya_net_connect_timeout(const char *host, int port,
         else {
             connected = 0;
         }
+        if (connected == 0) {
+            last_os_code = freya_net_last_os_code();
+        }
         if (connected == 1 &&
             freya_net_set_nonblocking(sock, 0)) {
             break;
+        }
+        if (connected == 1) {
+            last_os_code = freya_net_last_os_code();
         }
         freya_net_close(sock);
         sock = FREYA_INVALID_SOCKET;
@@ -480,11 +503,23 @@ FreyaSocket freya_net_connect_timeout(const char *host, int port,
     }
     freeaddrinfo(addresses);
     if (sock == FREYA_INVALID_SOCKET) {
-        *error_out = *timed_out_out == 2
-                         ? "total timeout exceeded"
-                         : *timed_out_out == 1
-                               ? "connect timeout exceeded"
-                               : "connect failed";
+        /* The timeout texts are documented exact strings
+           (docs/stdlib/https.md); the refusal path names the
+           target and the OS reason. */
+        *error_out =
+            *timed_out_out == 2
+                ? "total timeout exceeded"
+                : *timed_out_out == 1
+                      ? "connect timeout exceeded"
+                      : last_os_code != 0
+                            ? freya_net_error_format(
+                                  "connect to %s:%d failed: %s",
+                                  host, port,
+                                  freya_net_os_error_text(
+                                      last_os_code))
+                            : freya_net_error_format(
+                                  "connect to %s:%d failed",
+                                  host, port);
     }
     return sock;
 }
@@ -559,7 +594,10 @@ int freya_net_resolve_timeout(const char *host,
         }
     }
     freeaddrinfo(addresses);
-    *error_out = "cannot resolve host";
+    *error_out = freya_net_error_format(
+        "cannot resolve host '%s': no IPv4 or IPv6 address "
+        "returned",
+        host);
     return 0;
 }
 

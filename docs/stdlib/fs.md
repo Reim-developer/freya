@@ -3,7 +3,7 @@
 Filesystem access. File contents are text: `read` and `write`
 move the exact string bytes with no newline translation on any
 platform, and the `text` pair is the explicit translation.
-Failure is an `Err` value, never a runtime error.
+Failure is an `Err` value, never a runtime error. The error names the path and the OS reason: `Err("path: os error")`; rename names both paths.
 
 ```text
 import std::fs from std as fs

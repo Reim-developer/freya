@@ -394,11 +394,7 @@ char *cpp_gen_core_method(Codegen *gen, FreyaIrExpr *expr) {
                 cpp_enum_make(gen, expr->type, 0,
                               cpp_format(gen, "%s.value", temp)),
                 cpp_enum_make(gen, expr->type, 1,
-                              cpp_format(gen, "std::string(%s)",
-                                         method == FREYA_CORE_STRING_PARSE_FLOAT ||
-                                                 method == FREYA_CORE_STRING_PARSE_F32
-                                             ? "\"invalid float\""
-                                             : "\"invalid int\"")));
+                              cpp_format(gen, "%s.error", temp)));
         }
         case FREYA_CORE_WRAPPING_ADD:
             args = cpp_gen_args(gen, &expr->args, 0, 1);

@@ -2,6 +2,7 @@
 
 #include "net/net_internal.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -229,6 +230,47 @@ int freya_net_last_would_block(void) {
     return net_last_would_block;
 }
 
+int freya_net_last_os_code(void) {
+#if defined(_WIN32)
+    return WSAGetLastError();
+#else
+    return errno;
+#endif
+}
+
+const char *freya_net_os_error_text(int code) {
+#if defined(_WIN32)
+    static _Thread_local char text[256];
+    DWORD length = FormatMessageA(
+        FORMAT_MESSAGE_FROM_SYSTEM |
+            FORMAT_MESSAGE_IGNORE_INSERTS,
+        NULL, (DWORD)code, 0, text, sizeof text, NULL);
+    if (length == 0) {
+        snprintf(text, sizeof text, "socket error %d", code);
+        return text;
+    }
+    while (length > 0 &&
+           (text[length - 1] == '\r' ||
+            text[length - 1] == '\n' ||
+            text[length - 1] == '.' ||
+            text[length - 1] == ' ')) {
+        text[--length] = '\0';
+    }
+    return text;
+#else
+    return strerror(code);
+#endif
+}
+
+const char *freya_net_error_format(const char *format, ...) {
+    static _Thread_local char buffer[640];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(buffer, sizeof buffer, format, args);
+    va_end(args);
+    return buffer;
+}
+
 static int socket_error_is_timeout(void) {
 #if defined(_WIN32)
     return WSAGetLastError() == WSAETIMEDOUT;
@@ -320,7 +362,17 @@ int freya_net_wait_connected(FreyaSocket sock, int64_t wait_ms) {
     if (ready == 0) {
         return -1;
     }
-    if (ready < 0 || FD_ISSET(sock, &error_set)) {
+    if (ready < 0) {
+        return 0;
+    }
+    if (FD_ISSET(sock, &error_set)) {
+        int error = 0;
+        int error_length = (int)sizeof error;
+        if (getsockopt(sock, SOL_SOCKET, SO_ERROR,
+                       (char *)&error, &error_length) == 0 &&
+            error != 0) {
+            WSASetLastError(error);
+        }
         return 0;
     }
     return 1;
@@ -339,10 +391,15 @@ int freya_net_wait_connected(FreyaSocket sock, int64_t wait_ms) {
     if (ready == 0) {
         return -1;
     }
-    if (ready < 0 ||
-        getsockopt(sock, SOL_SOCKET, SO_ERROR, &error,
-                   &error_length) != 0 ||
-        error != 0) {
+    if (ready < 0) {
+        return 0;
+    }
+    if (getsockopt(sock, SOL_SOCKET, SO_ERROR, &error,
+                   &error_length) != 0) {
+        return 0;
+    }
+    if (error != 0) {
+        errno = error;
         return 0;
     }
     return 1;
@@ -387,6 +444,48 @@ int freya_net_recv(FreyaSocket sock, char *data, size_t length) {
    and generated C++ programs share these exact semantics and
    error strings. */
 
+/* "host:port" for the connected peer, for error context;
+   NULL when the socket has no peer (a listener, a stale
+   handle), in which case the message names the handle. */
+static const char *peer_text(FreyaSocket sock, char *buffer,
+                             size_t capacity) {
+    struct sockaddr_storage address;
+#if defined(_WIN32)
+    int length = (int)sizeof address;
+#else
+    socklen_t length = (socklen_t)sizeof address;
+#endif
+    char host[64];
+    unsigned port;
+    if (sock == FREYA_INVALID_SOCKET ||
+        getpeername(sock, (struct sockaddr *)&address,
+                    &length) != 0) {
+        return NULL;
+    }
+    if (address.ss_family == AF_INET) {
+        const struct sockaddr_in *in =
+            (const struct sockaddr_in *)&address;
+        if (inet_ntop(AF_INET, &in->sin_addr, host,
+                      sizeof host) == NULL) {
+            return NULL;
+        }
+        port = ntohs(in->sin_port);
+        snprintf(buffer, capacity, "%s:%u", host, port);
+    } else if (address.ss_family == AF_INET6) {
+        const struct sockaddr_in6 *in6 =
+            (const struct sockaddr_in6 *)&address;
+        if (inet_ntop(AF_INET6, &in6->sin6_addr, host,
+                      sizeof host) == NULL) {
+            return NULL;
+        }
+        port = ntohs(in6->sin6_port);
+        snprintf(buffer, capacity, "[%s]:%u", host, port);
+    } else {
+        return NULL;
+    }
+    return buffer;
+}
+
 int freya_tcp_connect(const char *host, int64_t port,
                       int64_t *handle_out,
                       const char **error_out) {
@@ -394,8 +493,12 @@ int freya_tcp_connect(const char *host, int64_t port,
     FreyaSocket sock;
     int handle;
     freya_net_init();
-    if (host == NULL || port < 1 || port > 65535) {
-        *error_out = "tcp_connect host or port is invalid";
+    if (host == NULL || host[0] == '\0' || port < 1 ||
+        port > 65535) {
+        *error_out = freya_net_error_format(
+            "tcp connect to %s:%lld failed: host must be "
+            "non-empty and port must be in 1..65535",
+            host == NULL ? "(null)" : host, (long long)port);
         return 0;
     }
     sock = freya_net_connect(host, (int)port, &error);
@@ -406,7 +509,10 @@ int freya_tcp_connect(const char *host, int64_t port,
     handle = socket_store(sock);
     if (handle == 0) {
         freya_net_close(sock);
-        *error_out = "too many sockets";
+        *error_out = freya_net_error_format(
+            "tcp connect to %s:%lld failed: too many open "
+            "sockets",
+            host, (long long)port);
         return 0;
     }
     *handle_out = handle;
@@ -419,13 +525,27 @@ FreyaSocket freya_net_listen_socket(int64_t port,
     FreyaSocket sock;
     struct sockaddr_in address;
     int reuse = 1;
-    if (port < 0 || port > 65535 || !freya_net_init()) {
-        *error_out = failure_message;
+    int code;
+    if (port < 0 || port > 65535) {
+        *error_out = freya_net_error_format(
+            "%s on port %lld failed: port must be in "
+            "0..65535",
+            failure_message, (long long)port);
+        return FREYA_INVALID_SOCKET;
+    }
+    if (!freya_net_init()) {
+        *error_out = freya_net_error_format(
+            "%s on port %lld failed: cannot initialize "
+            "networking",
+            failure_message, (long long)port);
         return FREYA_INVALID_SOCKET;
     }
     sock = socket(AF_INET, SOCK_STREAM, 0);
     if (sock == FREYA_INVALID_SOCKET) {
-        *error_out = failure_message;
+        code = freya_net_last_os_code();
+        *error_out = freya_net_error_format(
+            "%s on port %lld failed: %s", failure_message,
+            (long long)port, freya_net_os_error_text(code));
         return FREYA_INVALID_SOCKET;
     }
     setsockopt(sock, SOL_SOCKET, SO_REUSEADDR,
@@ -443,8 +563,11 @@ FreyaSocket freya_net_listen_socket(int64_t port,
     if (bind(sock, (struct sockaddr *)&address,
              sizeof address) != 0 ||
         listen(sock, 512) != 0) {
+        code = freya_net_last_os_code();
         freya_net_close(sock);
-        *error_out = failure_message;
+        *error_out = freya_net_error_format(
+            "%s on port %lld failed: %s", failure_message,
+            (long long)port, freya_net_os_error_text(code));
         return FREYA_INVALID_SOCKET;
     }
     return sock;
@@ -454,11 +577,7 @@ int freya_tcp_listen(int64_t port, int64_t *handle_out,
                      const char **error_out) {
     FreyaSocket sock;
     int handle;
-    if (port < 0 || port > 65535) {
-        *error_out = "tcp_listen port is invalid";
-        return 0;
-    }
-    sock = freya_net_listen_socket(port, "tcp_listen failed",
+    sock = freya_net_listen_socket(port, "tcp listen",
                                    error_out);
     if (sock == FREYA_INVALID_SOCKET) {
         return 0;
@@ -466,7 +585,10 @@ int freya_tcp_listen(int64_t port, int64_t *handle_out,
     handle = socket_store(sock);
     if (handle == 0) {
         freya_net_close(sock);
-        *error_out = "too many sockets";
+        *error_out = freya_net_error_format(
+            "tcp listen on port %lld failed: too many open "
+            "sockets",
+            (long long)port);
         return 0;
     }
     *handle_out = handle;
@@ -475,14 +597,23 @@ int freya_tcp_listen(int64_t port, int64_t *handle_out,
 
 int freya_tcp_accept(int64_t listener, int64_t *handle_out,
                      const char **error_out) {
-    FreyaSocket sock = socket_lookup(listener);
+    FreyaSocket listener_sock = socket_lookup(listener);
+    FreyaSocket sock;
     int handle;
     freya_net_init();
-    sock = sock == FREYA_INVALID_SOCKET
-               ? FREYA_INVALID_SOCKET
-               : accept(sock, NULL, NULL);
+    if (listener_sock == FREYA_INVALID_SOCKET) {
+        *error_out = freya_net_error_format(
+            "tcp accept failed: handle %lld is not an open "
+            "listener",
+            (long long)listener);
+        return 0;
+    }
+    sock = accept(listener_sock, NULL, NULL);
     if (sock == FREYA_INVALID_SOCKET) {
-        *error_out = "tcp_accept failed";
+        int code = freya_net_last_os_code();
+        *error_out = freya_net_error_format(
+            "tcp accept failed: %s",
+            freya_net_os_error_text(code));
         return 0;
     }
     /* An accepted stream carries the same inactivity timeout
@@ -492,7 +623,8 @@ int freya_tcp_accept(int64_t listener, int64_t *handle_out,
     handle = socket_store(sock);
     if (handle == 0) {
         freya_net_close(sock);
-        *error_out = "too many sockets";
+        *error_out =
+            "tcp accept failed: too many open sockets";
         return 0;
     }
     *handle_out = handle;
@@ -521,8 +653,18 @@ int freya_tcp_local_port(int64_t listener, int64_t *port_out,
                          const char **error_out) {
     FreyaSocket sock = socket_lookup(listener);
     freya_net_init();
+    if (sock == FREYA_INVALID_SOCKET) {
+        *error_out = freya_net_error_format(
+            "tcp local_port failed: handle %lld is not an "
+            "open socket",
+            (long long)listener);
+        return 0;
+    }
     if (!freya_net_socket_local_port(sock, port_out)) {
-        *error_out = "tcp_local_port failed";
+        int code = freya_net_last_os_code();
+        *error_out = freya_net_error_format(
+            "tcp local_port failed: %s",
+            freya_net_os_error_text(code));
         return 0;
     }
     return 1;
@@ -536,9 +678,18 @@ int freya_tcp_read(int64_t handle, int64_t want,
     int got;
     *data_out = NULL;
     *length_out = 0;
-    if (sock == FREYA_INVALID_SOCKET || want < 0 ||
-        want > 1048576) {
-        *error_out = "tcp_read failed";
+    if (sock == FREYA_INVALID_SOCKET) {
+        *error_out = freya_net_error_format(
+            "tcp read failed: handle %lld is not an open "
+            "stream",
+            (long long)handle);
+        return 0;
+    }
+    if (want < 0 || want > 1048576) {
+        *error_out = freya_net_error_format(
+            "tcp read failed: byte count %lld is outside "
+            "0..1048576",
+            (long long)want);
         return 0;
     }
     buffer = (char *)malloc(want == 0 ? 1 : (size_t)want);
@@ -549,8 +700,23 @@ int freya_tcp_read(int64_t handle, int64_t want,
     got = want == 0 ? 0 : freya_net_recv(sock, buffer,
                                          (size_t)want);
     if (got < 0) {
+        int code = freya_net_last_os_code();
+        char peer_buffer[96];
+        const char *peer =
+            peer_text(sock, peer_buffer, sizeof peer_buffer);
         free(buffer);
-        *error_out = "tcp_read failed";
+        if (freya_net_last_timed_out()) {
+            *error_out = freya_net_error_format(
+                "tcp read from %s timed out after %d ms of "
+                "inactivity",
+                peer == NULL ? "peer" : peer,
+                FREYA_SOCKET_TIMEOUT_MS);
+        } else {
+            *error_out = freya_net_error_format(
+                "tcp read from %s failed: %s",
+                peer == NULL ? "peer" : peer,
+                freya_net_os_error_text(code));
+        }
         return 0;
     }
     *data_out = buffer;
@@ -566,11 +732,38 @@ int freya_tcp_write(int64_t handle, const char *data,
     /* One send of the whole string, as the VM has always done;
        the length is capped at INT_MAX rather than truncated. */
     size_t capped = length > 2147483647u ? 2147483647u : length;
-    sent = sock == FREYA_INVALID_SOCKET
-               ? -1
-               : (int)send(sock, data, (int)capped, 0);
+    if (sock == FREYA_INVALID_SOCKET) {
+        *error_out = freya_net_error_format(
+            "tcp write failed: handle %lld is not an open "
+            "stream",
+            (long long)handle);
+        return 0;
+    }
+    sent = (int)send(sock, data, (int)capped, 0);
     if (sent < 0) {
-        *error_out = "tcp_write failed";
+        int code = freya_net_last_os_code();
+        char peer_buffer[96];
+        const char *peer;
+        int timed_out =
+#if defined(_WIN32)
+            code == WSAETIMEDOUT;
+#else
+            code == EAGAIN || code == EWOULDBLOCK;
+#endif
+        net_last_timed_out = timed_out;
+        peer = peer_text(sock, peer_buffer, sizeof peer_buffer);
+        if (timed_out) {
+            *error_out = freya_net_error_format(
+                "tcp write to %s timed out after %d ms of "
+                "inactivity",
+                peer == NULL ? "peer" : peer,
+                FREYA_SOCKET_TIMEOUT_MS);
+        } else {
+            *error_out = freya_net_error_format(
+                "tcp write to %s failed: %s",
+                peer == NULL ? "peer" : peer,
+                freya_net_os_error_text(code));
+        }
         return 0;
     }
     *sent_out = sent;

@@ -54,16 +54,53 @@ void freya_vm_ensure_stack(FreyaVm *vm, size_t extra) {
     }
 }
 
+/* A runtime error raised inside a std module (a builtin
+   precondition such as crypto::random_bytes(-1), whose span
+   is the builtin call inside std/crypto.frey) belongs at
+   the user's call site, not at a std-internal path that may
+   name a build cache. When the innermost frame is stdlib,
+   walk out through the std frames to the first non-std
+   caller and re-anchor span and file to its call
+   instruction. An error whose whole stack is std (the
+   build executor) keeps its own span, and an error in user
+   code called back from std keeps the user span it already
+   has, because its innermost frame is not stdlib. */
+static void runtime_error_anchor(FreyaVm *vm,
+                                 const FreyaCompiledFunction *innermost,
+                                 FreyaSpan *span,
+                                 const char **file) {
+    size_t i;
+    *file = innermost != NULL ? innermost->file : NULL;
+    if (innermost == NULL || !innermost->is_stdlib) {
+        return;
+    }
+    for (i = vm->frame_count; i > 0; i--) {
+        const FreyaVmFrame *frame = &vm->frames[i - 1];
+        if (!frame->function->is_stdlib) {
+            const FreyaChunk *chunk = &frame->function->chunk;
+            if (frame->ip > 0 && frame->ip <= chunk->count) {
+                *span = chunk->spans[frame->ip - 1];
+            }
+            *file = frame->function->file;
+            return;
+        }
+    }
+}
+
 /* The caller names the runtime diagnostic code; the code
    table supplies the caret label and help line. Nothing here
    guesses a class from the message text. */
 void freya_vm_runtime_error(FreyaVm *vm, FreyaSpan span,
                             FreyaDiagCode code, const char *message) {
     if (!vm->failed) {
-        if (vm->frame_count > 0) {
-            vm->diags->current_file =
-                vm->frames[vm->frame_count - 1].function->file;
-        }
+        const char *file = NULL;
+        runtime_error_anchor(
+            vm,
+            vm->frame_count > 0
+                ? vm->frames[vm->frame_count - 1].function
+                : NULL,
+            &span, &file);
+        vm->diags->current_file = file;
         freya_diag_add(vm->arena, vm->diags, span, code, "%s",
                        message);
         vm->diags->current_file = NULL;
@@ -76,7 +113,9 @@ void freya_vm_runtime_error_at(FreyaVm *vm,
                                FreyaSpan span, FreyaDiagCode code,
                                const char *message) {
     if (!vm->failed) {
-        vm->diags->current_file = function->file;
+        const char *file = NULL;
+        runtime_error_anchor(vm, function, &span, &file);
+        vm->diags->current_file = file;
         freya_diag_add(vm->arena, vm->diags, span, code, "%s",
                        message);
         vm->diags->current_file = NULL;

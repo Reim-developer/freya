@@ -230,6 +230,10 @@ typedef struct {
     int is_async; /* calling creates a Future, body deferred */
     int is_extern; /* FFI declaration, no chunk body */
     int is_host;   /* embedding host function, no chunk body */
+    int is_stdlib; /* defined in a std module: runtime errors
+                      raised inside it re-anchor to the first
+                      non-std caller, so the user sees their
+                      call site, not a std-internal path */
     /* Borrowed declaration for extern/host signature detail;
        the AST outlives the compiled program. */
     const FreyaIrFunction *decl;

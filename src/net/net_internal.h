@@ -78,12 +78,26 @@ static inline void freya_net_unlock(FreyaNetLock *lock) {
    a process exit. Returns 0 only when Winsock startup fails. */
 int freya_net_init(void);
 
+/* Context-carrying error text for the handle APIs below.
+   The error_out strings are thread-local: valid until the
+   next net call on the same thread, which is how every
+   caller already consumes them (the VM and generated C++
+   copy the text into a Freya string at once, and the HTTP
+   layer duplicates it). freya_net_last_os_code captures the
+   platform socket error (errno, or WSAGetLastError on
+   Windows) and freya_net_os_error_text renders a captured
+   code; capture first, format second, so an intervening
+   call cannot replace the reason. */
+int freya_net_last_os_code(void);
+const char *freya_net_os_error_text(int code);
+const char *freya_net_error_format(const char *format, ...);
+
 /* Connects to host:port, trying every resolved address. Name
    resolution and connection establishment together are bounded
    by the 30 second client timeout, and the socket timeout is
    applied to the connected socket. Returns the connected
-   socket or FREYA_INVALID_SOCKET with a static error message
-   in *error_out. */
+   socket or FREYA_INVALID_SOCKET with an error message
+   naming the host, port, and OS reason in *error_out. */
 FreyaSocket freya_net_connect(const char *host, int port,
                               const char **error_out);
 
@@ -152,9 +166,10 @@ int freya_net_socket_local_port(FreyaSocket sock,
    the system for a free port), shared by the TCP and TLS
    listener handle APIs so both have identical bind
    semantics. Returns the listening socket or
-   FREYA_INVALID_SOCKET with a static message in *error_out
-   naming the caller's surface ("tcp_listen failed" or
-   "tls_listen failed") through failure_message. */
+   FREYA_INVALID_SOCKET with a message in *error_out
+   naming the caller's surface and the port and OS reason;
+   failure_message is that surface ("tcp_listen" or
+   "tls_listen"). */
 FreyaSocket freya_net_listen_socket(int64_t port,
                                     const char *failure_message,
                                     const char **error_out);
@@ -164,7 +179,8 @@ FreyaSocket freya_net_listen_socket(int64_t port,
    16 bytes with it set. Resolution gets its own connect
    budget, capped by the total deadline, with the same
    timeout errors as freya_net_connect_timeout. Returns 0
-   with a static error message when resolution fails or
+   with an error message naming the host when resolution
+   fails or
    times out, and *timed_out_out reports 1 or 2 as there.
    The caller asked for local resolution explicitly (the
    socks5:// scheme); remote DNS (socks5h://) never calls

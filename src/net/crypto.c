@@ -1,5 +1,6 @@
 #include "net/net_internal.h"
 
+#include <errno.h>
 #include <stdio.h>
 
 #include "mbedtls/md.h"
@@ -40,6 +41,9 @@ int freya_crypto_hmac_sha256_hex(const unsigned char *key,
     return 1;
 }
 
+/* On failure errno carries the OS reason when the file
+   could not be opened or read, and is 0 when the hash
+   itself failed, so callers can name path and reason. */
 int freya_crypto_sha256_file_hex(const char *path,
                                  char out_hex[65]) {
     mbedtls_sha256_context context;
@@ -54,19 +58,28 @@ int freya_crypto_sha256_file_hex(const char *path,
     if (mbedtls_sha256_starts(&context, 0) != 0) {
         mbedtls_sha256_free(&context);
         fclose(file);
+        errno = 0;
         return 0;
     }
     while ((got = fread(buffer, 1, sizeof buffer, file)) > 0) {
         if (mbedtls_sha256_update(&context, buffer, got) != 0) {
             mbedtls_sha256_free(&context);
             fclose(file);
+            errno = 0;
             return 0;
         }
     }
-    if (ferror(file) ||
-        mbedtls_sha256_finish(&context, digest) != 0) {
+    if (ferror(file)) {
+        int saved = errno;
         mbedtls_sha256_free(&context);
         fclose(file);
+        errno = saved;
+        return 0;
+    }
+    if (mbedtls_sha256_finish(&context, digest) != 0) {
+        mbedtls_sha256_free(&context);
+        fclose(file);
+        errno = 0;
         return 0;
     }
     mbedtls_sha256_free(&context);

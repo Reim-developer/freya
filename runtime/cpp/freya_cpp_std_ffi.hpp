@@ -33,6 +33,21 @@ inline std::string os_error(const std::string& path) {
     return path + ": " + std::strerror(errno);
 }
 
+// The same Err shape for a captured errno or error_code:
+// the path first, then the OS reason. Generated C++ and
+// the VM report identical text for the same failure.
+inline std::string os_error_at(const std::string& path,
+                               int saved,
+                               const char* fallback) {
+    return path + ": " +
+           (saved != 0 ? std::strerror(saved) : fallback);
+}
+
+inline std::string ec_error(const std::string& path,
+                            const std::error_code& ec) {
+    return path + ": " + ec.message();
+}
+
 inline IoResult<std::string> read_file(const std::string& path,
                                        bool text_mode) {
     SafeRegion safe;
@@ -147,7 +162,7 @@ inline IoResult<bool> fs_remove(const std::string& path) {
         out.value = true;
         return out;
     }
-    out.error = "filesystem operation failed";
+    out.error = os_error(path);
     return out;
 }
 
@@ -163,7 +178,7 @@ inline IoResult<bool> fs_mkdir(const std::string& path) {
         out.value = true;
         return out;
     }
-    out.error = "filesystem operation failed";
+    out.error = os_error(path);
     return out;
 }
 
@@ -174,7 +189,7 @@ inline IoResult<Array<std::string>> fs_read_dir(
     std::filesystem::directory_iterator it(
         std::filesystem::path(path), ec);
     if (ec) {
-        out.error = "cannot read directory";
+        out.error = ec_error(path, ec);
         return out;
     }
     Array<std::string> names;
@@ -193,26 +208,33 @@ inline IoResult<Array<int64_t>> fs_read_bytes(
     IoResult<Array<int64_t>> out;
     std::FILE* file = std::fopen(path.c_str(), "rb");
     if (file == nullptr) {
-        out.error = "filesystem operation failed";
+        out.error = os_error(path);
         return out;
     }
     Array<int64_t> bytes;
     unsigned char buffer[65536];
     size_t got;
     bool failed = false;
+    const char* fallback = "read error";
+    int saved = 0;
     while ((got = std::fread(buffer, 1, sizeof buffer, file)) > 0) {
         if (bytes.items->size() + got > 64ull * 1024 * 1024) {
             failed = true;
+            fallback =
+                "file is larger than the 64 MiB read limit";
             break;
         }
         for (size_t i = 0; i < got; i++) {
             bytes.items->push_back(buffer[i]);
         }
     }
-    if (std::ferror(file)) failed = true;
+    if (std::ferror(file)) {
+        failed = true;
+        saved = errno;
+    }
     std::fclose(file);
     if (failed) {
-        out.error = "filesystem operation failed";
+        out.error = os_error_at(path, saved, fallback);
         return out;
     }
     out.ok = true;
@@ -225,20 +247,34 @@ inline IoResult<int64_t> fs_write_bytes(
     IoResult<int64_t> out;
     std::FILE* file = std::fopen(path.c_str(), "wb");
     if (file == nullptr) {
-        out.error = "filesystem operation failed";
+        out.error = os_error(path);
         return out;
     }
     bool ok = true;
+    std::string reason;
+    size_t index = 0;
     for (int64_t byte : *bytes.items) {
-        if (byte < 0 || byte > 255 ||
-            std::fputc(static_cast<int>(byte), file) == EOF) {
+        if (byte < 0 || byte > 255) {
+            reason = path + ": byte value " +
+                     std::to_string(byte) + " at index " +
+                     std::to_string(index) +
+                     " is outside 0..255";
             ok = false;
             break;
         }
+        if (std::fputc(static_cast<int>(byte), file) == EOF) {
+            reason = os_error_at(path, errno, "write error");
+            ok = false;
+            break;
+        }
+        index++;
     }
-    if (std::fclose(file) != 0) ok = false;
+    if (std::fclose(file) != 0 && ok) {
+        reason = os_error_at(path, errno, "write error");
+        ok = false;
+    }
     if (!ok) {
-        out.error = "filesystem operation failed";
+        out.error = reason;
         return out;
     }
     out.ok = true;
@@ -251,7 +287,7 @@ inline IoResult<int64_t> fs_remove_all(const std::string& path) {
     std::error_code ec;
     std::filesystem::remove_all(std::filesystem::path(path), ec);
     if (ec) {
-        out.error = "filesystem operation failed";
+        out.error = ec_error(path, ec);
         return out;
     }
     out.ok = true;
@@ -266,7 +302,8 @@ inline IoResult<int64_t> fs_rename(const std::string& from,
     std::filesystem::rename(std::filesystem::path(from),
                             std::filesystem::path(to), ec);
     if (ec) {
-        out.error = "filesystem operation failed";
+        out.error = from + ": cannot rename to '" + to +
+                    "': " + ec.message();
         return out;
     }
     out.ok = true;
@@ -285,8 +322,12 @@ inline IoResult<int64_t> fs_mkdir_all(const std::string& path) {
     std::error_code ec;
     std::filesystem::create_directories(
         std::filesystem::path(path), ec);
-    if (ec || !fs_is_dir(path)) {
-        out.error = "filesystem operation failed";
+    if (ec) {
+        out.error = ec_error(path, ec);
+        return out;
+    }
+    if (!fs_is_dir(path)) {
+        out.error = path + ": File exists";
         return out;
     }
     out.ok = true;
@@ -300,7 +341,7 @@ inline IoResult<int64_t> fs_modified_ms(const std::string& path) {
     auto written = std::filesystem::last_write_time(
         std::filesystem::path(path), ec);
     if (ec) {
-        out.error = "filesystem operation failed";
+        out.error = ec_error(path, ec);
         return out;
     }
     auto system = std::chrono::time_point_cast<
@@ -324,7 +365,7 @@ inline IoResult<int64_t> fs_set_modified_ms(const std::string& path,
     std::filesystem::last_write_time(
         std::filesystem::path(path), target, ec);
     if (ec) {
-        out.error = "filesystem operation failed";
+        out.error = ec_error(path, ec);
         return out;
     }
     out.ok = true;

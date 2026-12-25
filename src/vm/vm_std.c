@@ -88,6 +88,25 @@ static FreyaValue error_string(const char *path, size_t path_length,
     return value;
 }
 
+/* Err value naming the path and the OS reason, the shape
+   fs::read already used; saved_errno is captured by the
+   caller immediately after the failing call, before any
+   cleanup can replace it. A zero saved_errno means the
+   failure had no OS reason (a size limit, a hash failure),
+   and fallback names it instead. */
+static FreyaValue fs_error(FreyaVm *vm, size_t enum_index,
+                           const char *path, int saved_errno,
+                           const char *fallback) {
+    if (path == NULL) {
+        return std_error(vm, enum_index, "out of memory");
+    }
+    return freya_vm_result_value(
+        vm, enum_index, 0,
+        error_string(path, strlen(path),
+                     saved_errno != 0 ? strerror(saved_errno)
+                                      : fallback));
+}
+
 static char *path_copy(const FreyaValue *value) {
     char *path = (char *)malloc(value->string->length + 1);
     if (path == NULL) {
@@ -452,7 +471,14 @@ static int fs_mkdir_all_path(const char *path) {
     size_t length = strlen(path);
     size_t i;
     struct stat info;
-    if (length == 0 || length >= sizeof buffer) return 0;
+    if (length == 0) {
+        errno = ENOENT;
+        return 0;
+    }
+    if (length >= sizeof buffer) {
+        errno = ENAMETOOLONG;
+        return 0;
+    }
     memcpy(buffer, path, length + 1);
     for (i = 1; i <= length; i++) {
         if (buffer[i] == '/' || buffer[i] == '\\' ||
@@ -468,6 +494,7 @@ static int fs_mkdir_all_path(const char *path) {
                     if (mkdir(buffer, 0777) != 0) return 0;
 #endif
                 } else if (!S_ISDIR(info.st_mode)) {
+                    errno = EEXIST;
                     return 0;
                 }
             }
@@ -476,6 +503,20 @@ static int fs_mkdir_all_path(const char *path) {
     }
     return 1;
 }
+
+#if defined(_WIN32)
+/* The Win32 file-time calls report through GetLastError,
+   not errno; map the common codes so the Err text names
+   the same reason strerror would on POSIX. */
+static void fs_win32_errno(void) {
+    DWORD error = GetLastError();
+    errno = error == ERROR_FILE_NOT_FOUND ||
+                    error == ERROR_PATH_NOT_FOUND
+                ? ENOENT
+                : error == ERROR_ACCESS_DENIED ? EACCES
+                                               : EIO;
+}
+#endif
 
 static int fs_modified_ms_path(const char *path, int64_t *out) {
 #if defined(_WIN32)
@@ -487,6 +528,7 @@ static int fs_modified_ms_path(const char *path, int64_t *out) {
     ULARGE_INTEGER ticks;
     if (!GetFileAttributesExA(path, GetFileExInfoStandard,
                               &data)) {
+        fs_win32_errno();
         return 0;
     }
     ticks.LowPart = data.ftLastWriteTime.dwLowDateTime;
@@ -517,13 +559,19 @@ static int fs_set_modified_ms_path(const char *path, int64_t ms) {
     FILETIME written;
     ULARGE_INTEGER ticks;
     int ok;
-    if (handle == INVALID_HANDLE_VALUE) return 0;
+    if (handle == INVALID_HANDLE_VALUE) {
+        fs_win32_errno();
+        return 0;
+    }
     /* Unix epoch to FILETIME epoch: 11644473600 seconds. */
     ticks.QuadPart =
         (ULONGLONG)(ms + 11644473600000LL) * 10000ULL;
     written.dwLowDateTime = ticks.LowPart;
     written.dwHighDateTime = ticks.HighPart;
     ok = SetFileTime(handle, NULL, NULL, &written) != 0;
+    if (!ok) {
+        fs_win32_errno();
+    }
     CloseHandle(handle);
     return ok;
 #else
@@ -976,6 +1024,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
     case FREYA_STD_FS_MKDIR: {
         char *path;
         int ok;
+        int saved = 0;
         if (!freya_vm_has_capability(vm, FREYA_CAP_FILE, span,
                                      "std filesystem")) {
             freya_value_release(args[0]);
@@ -983,27 +1032,31 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
             break;
         }
         path = path_copy(&args[0]);
-        if (id == FREYA_STD_FS_REMOVE) {
-            ok = path != NULL &&
-                 (remove(path) == 0 ||
+        if (path == NULL) {
+            ok = 0;
+        } else if (id == FREYA_STD_FS_REMOVE) {
+            ok = remove(path) == 0;
+            if (!ok) {
 #if defined(_WIN32)
-                  _rmdir(path) == 0
+                ok = _rmdir(path) == 0;
 #else
-                  rmdir(path) == 0
+                ok = rmdir(path) == 0;
 #endif
-                 );
+                saved = errno;
+            }
         } else {
 #if defined(_WIN32)
-            ok = path != NULL && _mkdir(path) == 0;
+            ok = _mkdir(path) == 0;
 #else
-            ok = path != NULL && mkdir(path, 0777) == 0;
+            ok = mkdir(path, 0777) == 0;
 #endif
+            saved = errno;
         }
         freya_vm_push(
             vm, ok ? freya_vm_result_value(vm, enum_index, 1,
                                   freya_value_int(0))
-                   : std_error(vm, enum_index,
-                               "filesystem operation failed"));
+                   : fs_error(vm, enum_index, path, saved,
+                              "filesystem operation failed"));
         free(path);
         freya_value_release(args[0]);
         break;
@@ -1014,6 +1067,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         size_t count = 0;
         size_t capacity = 0;
         int ok = 0;
+        int saved = 0;
         if (!freya_vm_has_capability(vm, FREYA_CAP_FILE, span,
                                      "fs::read_dir")) {
             freya_value_release(args[0]);
@@ -1029,6 +1083,15 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
             snprintf(pattern, sizeof pattern, "%s/*",
                      path == NULL ? "" : path);
             handle = FindFirstFileA(pattern, &found);
+            if (handle == INVALID_HANDLE_VALUE) {
+                DWORD error = GetLastError();
+                saved = error == ERROR_FILE_NOT_FOUND ||
+                                error == ERROR_PATH_NOT_FOUND
+                            ? ENOENT
+                            : error == ERROR_ACCESS_DENIED
+                                  ? EACCES
+                                  : EIO;
+            }
             if (handle != INVALID_HANDLE_VALUE) {
                 ok = 1;
                 do {
@@ -1055,6 +1118,9 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
 #else
         {
             DIR *dir = path == NULL ? NULL : opendir(path);
+            if (dir == NULL) {
+                saved = errno;
+            }
             if (dir != NULL) {
                 struct dirent *entry;
                 ok = 1;
@@ -1080,10 +1146,12 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         }
 #endif
         array.array->length = count;
-        freya_vm_push(vm, ok ? freya_vm_result_value(vm, enum_index, 1, array)
-                             : (freya_value_release(array),
-                                std_error(vm, enum_index,
-                                          "cannot read directory")));
+        freya_vm_push(
+            vm, ok ? freya_vm_result_value(vm, enum_index, 1,
+                                           array)
+                   : (freya_value_release(array),
+                      fs_error(vm, enum_index, path, saved,
+                               "cannot read directory")));
         free(path);
         freya_value_release(args[0]);
         break;
@@ -1115,9 +1183,11 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                                   S_ISDIR(info.st_mode)));
         } else if (id == FREYA_STD_FS_READ_BYTES) {
             FILE *file = path == NULL ? NULL : fopen(path, "rb");
+            int saved = errno;
             if (file == NULL) {
-                freya_vm_push(vm, std_error(vm, enum_index,
-                                            "filesystem operation failed"));
+                freya_vm_push(vm, fs_error(vm, enum_index, path,
+                                           saved,
+                                           "cannot open file"));
             } else {
                 FreyaValue array = freya_value_array(0);
                 size_t count = 0;
@@ -1125,11 +1195,16 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                 unsigned char buffer[65536];
                 size_t got;
                 int failed = 0;
+                const char *fallback = "read error";
+                saved = 0;
                 while ((got = fread(buffer, 1, sizeof buffer,
                                     file)) > 0) {
                     size_t k;
                     if (count + got > FREYA_STD_FILE_LIMIT) {
                         failed = 1;
+                        fallback =
+                            "file is larger than the 64 MiB "
+                            "read limit";
                         break;
                     }
                     if (count + got > capacity) {
@@ -1154,77 +1229,121 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                             freya_value_int(buffer[k]);
                     }
                 }
-                if (ferror(file)) failed = 1;
+                if (ferror(file)) {
+                    failed = 1;
+                    saved = errno;
+                }
                 fclose(file);
                 array.array->length = count;
                 freya_vm_push(
                     vm, failed ? (freya_value_release(array),
-                                  std_error(vm, enum_index,
-                                            "filesystem operation failed"))
+                                  fs_error(vm, enum_index, path,
+                                           saved, fallback))
                                : freya_vm_result_value(vm, enum_index,
                                                        1, array));
             }
         } else if (id == FREYA_STD_FS_WRITE_BYTES) {
             FILE *file = path == NULL ? NULL : fopen(path, "wb");
             int ok = file != NULL;
+            int saved = errno;
+            const char *fallback = "cannot open file";
+            char range_reason[128];
             size_t k;
             if (ok) {
                 for (k = 0; k < args[1].array->length; k++) {
                     int64_t byte =
                         args[1].array->items[k].int_value;
-                    if (byte < 0 || byte > 255 ||
-                        fputc((int)byte, file) == EOF) {
+                    if (byte < 0 || byte > 255) {
+                        snprintf(range_reason,
+                                 sizeof range_reason,
+                                 "byte value %lld at index %zu "
+                                 "is outside 0..255",
+                                 (long long)byte, k);
+                        fallback = range_reason;
+                        saved = 0;
+                        ok = 0;
+                        break;
+                    }
+                    if (fputc((int)byte, file) == EOF) {
+                        saved = errno;
+                        fallback = "write error";
                         ok = 0;
                         break;
                     }
                 }
-                if (fclose(file) != 0) ok = 0;
+                if (fclose(file) != 0 && ok) {
+                    saved = errno;
+                    fallback = "write error";
+                    ok = 0;
+                }
             }
             freya_vm_push(
                 vm, ok ? freya_vm_result_value(
                              vm, enum_index, 1,
                              freya_value_int(
                                  (int64_t)args[1].array->length))
-                       : std_error(vm, enum_index,
-                                   "filesystem operation failed"));
+                       : fs_error(vm, enum_index, path, saved,
+                                  fallback));
         } else if (id == FREYA_STD_FS_RENAME) {
             char *target = path_copy(&args[1]);
             int ok = path != NULL && target != NULL &&
                      rename(path, target) == 0;
+            int saved = errno;
+            if (ok) {
+                freya_vm_push(vm, freya_vm_result_value(
+                                      vm, enum_index, 1,
+                                      freya_value_int(0)));
+            } else if (path == NULL || target == NULL) {
+                freya_vm_push(vm, std_error(vm, enum_index,
+                                            "out of memory"));
+            } else {
+                char reason[1024];
+                snprintf(reason, sizeof reason,
+                         "cannot rename to '%s': %s", target,
+                         saved != 0
+                             ? strerror(saved)
+                             : "filesystem operation failed");
+                freya_vm_push(
+                    vm, freya_vm_result_value(
+                            vm, enum_index, 0,
+                            error_string(path, strlen(path),
+                                         reason)));
+            }
             free(target);
-            freya_vm_push(
-                vm, ok ? freya_vm_result_value(vm, enum_index, 1,
-                                               freya_value_int(0))
-                       : std_error(vm, enum_index,
-                                   "filesystem operation failed"));
         } else if (id == FREYA_STD_FS_MODIFIED_MS) {
             int64_t ms = 0;
             int ok = path != NULL &&
                      fs_modified_ms_path(path, &ms);
+            int saved = errno;
             freya_vm_push(
                 vm, ok ? freya_vm_result_value(vm, enum_index, 1,
                                                freya_value_int(ms))
-                       : std_error(vm, enum_index,
-                                   "filesystem operation failed"));
+                       : fs_error(vm, enum_index, path, saved,
+                                  "cannot read modification "
+                                  "time"));
         } else if (id == FREYA_STD_FS_SET_MODIFIED_MS) {
             int ok = path != NULL &&
                      fs_set_modified_ms_path(path,
                                              args[1].int_value);
+            int saved = errno;
             freya_vm_push(
                 vm, ok ? freya_vm_result_value(vm, enum_index, 1,
                                                freya_value_int(0))
-                       : std_error(vm, enum_index,
-                                   "filesystem operation failed"));
+                       : fs_error(vm, enum_index, path, saved,
+                                  "cannot set modification "
+                                  "time"));
         } else {
             int ok = path != NULL &&
                      (id == FREYA_STD_FS_REMOVE_ALL
                           ? fs_remove_all_path(path)
                           : fs_mkdir_all_path(path));
+            int saved = errno;
             freya_vm_push(
                 vm, ok ? freya_vm_result_value(vm, enum_index, 1,
                                                freya_value_int(0))
-                       : std_error(vm, enum_index,
-                                   "filesystem operation failed"));
+                       : fs_error(vm, enum_index, path, saved,
+                                  "filesystem operation "
+                                  "failed"));
         }
         free(path);
         {
@@ -1353,13 +1472,18 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         path = path_copy(&args[0]);
         ok = path != NULL &&
              freya_crypto_sha256_file_hex(path, hex);
-        free(path);
-        freya_value_release(args[0]);
-        if (!ok) {
-            freya_vm_push(vm, std_error(vm, enum_index,
-                                        "filesystem operation failed"));
-            break;
+        {
+            int saved = errno;
+            freya_value_release(args[0]);
+            if (!ok) {
+                freya_vm_push(
+                    vm, fs_error(vm, enum_index, path, saved,
+                                 "hashing failed"));
+                free(path);
+                break;
+            }
         }
+        free(path);
         freya_vm_push(vm, freya_vm_result_value(
                               vm, enum_index, 1,
                               freya_value_string(hex, 64)));

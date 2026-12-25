@@ -608,6 +608,7 @@ static void compile_function(Compiler *compiler,
     out->is_async = function->is_async;
     out->is_extern = function->is_extern;
     out->is_host = function->is_host;
+    out->is_stdlib = function->in_stdlib_module;
     out->decl = function;
     out->param_kinds = (FreyaTypeKind *)freya_xrealloc(
         NULL, (out->arity == 0 ? 1 : out->arity) * sizeof *out->param_kinds);
