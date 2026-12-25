@@ -113,7 +113,11 @@ static void suggest_over(const FreyaVec *decls, const char *name,
         const char *candidate =
             *(const char *const *)freya_vec_get(decls, i);
         size_t distance;
-        if (candidate == NULL) {
+        if (candidate == NULL || strcmp(candidate, name) == 0) {
+            /* A suggestion must differ from what was written:
+               the exact name in scope is the binding that
+               failed for another reason, never its own
+               did-you-mean. */
             continue;
         }
         distance = edit_distance_below(name, name_length, candidate,
@@ -291,7 +295,9 @@ static void suggest_trie_visit(SuggestSearch *search, int at,
     }
     if (node->seq >= 0 && node->live_count > 0 &&
         depth + 2 >= search->query_length &&
-        search->query_length + 2 >= depth) {
+        search->query_length + 2 >= depth &&
+        strcmp(search->trie->names[node->seq],
+               search->query) != 0) {
         size_t distance = row[search->query_length];
         if (distance < *search->best_distance ||
             (distance == *search->best_distance &&
@@ -542,6 +548,7 @@ void freya_checker_diag_expected(FreyaChecker *checker, FreyaSpan span,
                                  FreyaDiagCode code,
                                  const char *expected,
                                  const char *found,
+                                 const char *help,
                                  const char *format, ...) {
     char buffer[1024];
     va_list args;
@@ -549,7 +556,7 @@ void freya_checker_diag_expected(FreyaChecker *checker, FreyaSpan span,
     vsnprintf(buffer, sizeof buffer, format, args);
     va_end(args);
     freya_diag_add_expected(checker->arena, checker->diags, span, code,
-                            expected, found, NULL, NULL, "%s", buffer);
+                            expected, found, NULL, help, "%s", buffer);
 }
 
 void freya_checker_diag_immutable(FreyaChecker *checker,
@@ -621,9 +628,7 @@ static void diag_unknown_type(FreyaChecker *checker, FreyaSpan span,
                  suggestion);
         freya_checker_diag_ex(checker, span,
             FREYA_DIAG_NAME_UNKNOWN_TYPE, "unknown type", help,
-                              "unknown type '%s'; did you mean "
-                              "'%s'?",
-                              name, suggestion);
+                              "unknown type '%s'", name);
     } else {
         freya_checker_diag_ex(checker, span,
             FREYA_DIAG_NAME_UNKNOWN_TYPE, "unknown type", NULL,
@@ -1279,6 +1284,9 @@ static void expect_type(FreyaChecker *checker, FreyaSpan span,
                             sizeof expected_name),
             freya_type_name(actual, actual_name,
                             sizeof actual_name),
+            "pass a Callback handle only to an extern "
+            "callback parameter, or a Freya function value "
+            "here",
             "%s: expected %s, found %s; a Callback handle is "
             "not a Freya function value and can only fill an "
             "extern callback parameter directly",
@@ -1290,14 +1298,31 @@ static void expect_type(FreyaChecker *checker, FreyaSpan span,
         return;
     }
     if (!freya_type_equal(expected, actual)) {
+        /* Help names the thing the user can actually change
+           at this site: an argument has no annotation to
+           change, and an initializer does. The catalog
+           default cannot know which site fired. */
+        const char *help =
+            strstr(context, "argument") != NULL
+                ? "change the argument to the expected type, "
+                  "or change the parameter type"
+            : strstr(context, "initializer") != NULL ||
+                      strstr(context, "constant") != NULL
+                ? "change the value to the expected type, or "
+                  "change the annotation to match the value"
+            : strstr(context, "return") != NULL ||
+                      strstr(context, "yield") != NULL
+                ? "change the returned value to the expected "
+                  "type, or change the declared return type"
+                : "change the value to the expected type";
         freya_checker_diag_expected(
             checker, span, FREYA_DIAG_TYPE_MISMATCH,
             freya_type_name(expected, expected_name,
                             sizeof expected_name),
             freya_type_name(actual, actual_name,
                             sizeof actual_name),
-            "%s: expected %s, found %s", context, expected_name,
-            actual_name);
+            help, "%s: expected %s, found %s", context,
+            expected_name, actual_name);
     }
 }
 

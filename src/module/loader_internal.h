@@ -213,6 +213,20 @@ void freya_loader_diag(Loader *loader, const char *file,
 void freya_loader_diag_module_dot(Loader *loader, const char *file,
                                   FreyaSpan span, const char *alias,
                                   const char *name);
+/* A module member that cannot be used: exists_but_private
+   selects E0701 (declare it public) over E0903 (no such
+   declaration; check the spelling). The two were conflated
+   as E0701 "module member is unknown" with declare-public
+   help, which sends the user to edit a declaration that
+   does not exist. kind is the declaration kind word the
+   message names ("function", "type", ...). */
+void freya_loader_diag_module_member(Loader *loader,
+                                     const char *file,
+                                     FreyaSpan span,
+                                     const char *alias,
+                                     const char *kind,
+                                     const char *member,
+                                     int exists_but_private);
 char *freya_loader_read_file(const char *path, size_t *length);
 /* Reads one module file through the overlay when it has the
    path, else from disk. Malloc'd, NUL-terminated, or NULL. */
@@ -233,12 +247,30 @@ int freya_loader_probe_module(Loader *loader, const char *base,
                               ModuleFiles *files);
 const char *freya_loader_import_base(Loader *loader,
                                      const char *path);
+/* What a std search found, for the not-found diagnostic
+   and for doctor. existing_root is the first probed root
+   that exists as a directory (NULL when no std tree is
+   installed where the search looked: a broken install,
+   not a typo). searched_note is the redacted root list as
+   a note block, one root per line. suggestion is the
+   closest module name in existing_root, or NULL. */
+typedef struct {
+    const char *existing_root;
+    const char *existing_root_display;
+    const char *searched_note;
+    const char *suggestion;
+    size_t searched_count;
+} FreyaStdSearch;
 int freya_loader_resolve_std_path(Loader *loader, const char *rest,
                                   ModuleFiles *files,
-                                  const char **searched_out);
-/* Diagnostic suffix naming the FREYA_STD state ("", or that
-   it is unset / empty-and-treated-as-unset). */
+                                  FreyaStdSearch *search_out);
+/* Sentence naming the FREYA_STD state ("", or that it is
+   unset / empty-and-treated-as-unset). */
 const char *freya_loader_std_env_note(void);
+/* Levenshtein distance, capped by returning 128 when either
+   name exceeds 127 bytes; shared by the std-module and
+   declared-crate did-you-mean suggestions. */
+size_t freya_loader_edit_distance(const char *a, const char *b);
 int freya_loader_is_absolute_import(const char *path);
 const char *freya_loader_unique_qualifier(Loader *loader,
                                           const char *hint);
@@ -278,20 +310,6 @@ int freya_loader_load_module_files(
 const char *freya_loader_qualified_name(Loader *loader,
                                         const Module *module,
                                         const char *name);
-const FreyaFunction *freya_loader_find_own_function(
-    const Module *module, const char *name);
-const FreyaEnumDecl *freya_loader_find_own_enum(const Module *module,
-                                                const char *name);
-const FreyaAliasDecl *freya_loader_find_own_alias(
-    const Module *module, const char *name);
-const FreyaConstDecl *freya_loader_find_own_const(
-    const Module *module, const char *name);
-const FreyaStructDecl *freya_loader_find_own_struct(
-    const Module *module, const char *name);
-const FreyaTraitDecl *freya_loader_find_own_trait(
-    const Module *module, const char *name);
-const FreyaMacroDecl *freya_loader_find_own_macro(
-    const Module *module, const char *name);
 int freya_loader_has_any_own_decl(const Module *module,
                                   const char *name,
                                   const DeclKind *kinds,

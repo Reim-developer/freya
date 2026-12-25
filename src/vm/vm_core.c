@@ -11,6 +11,66 @@
 /* Core methods on builtin types: arrays, strings, maps, sets,
    options, results, and iterator adapters. */
 
+/* Bounded echo of a parse input for its Err text: the first
+   32 bytes, quoted, with control bytes, quotes, and
+   backslashes escaped and a byte count when truncated, so
+   a hostile megabyte input cannot flood the message.
+   Generated C++ (freya_cpp_collections.hpp) renders the
+   identical text. */
+static void parse_echo(char *buffer, size_t capacity,
+                       const char *data, size_t length) {
+    size_t shown = length < 32 ? length : 32;
+    size_t at = 0;
+    size_t i;
+    at += (size_t)snprintf(buffer + at, capacity - at, "'");
+    for (i = 0; i < shown; i++) {
+        unsigned char c = (unsigned char)data[i];
+        if (c == '\'' || c == '\\') {
+            at += (size_t)snprintf(buffer + at, capacity - at,
+                                   "\\%c", c);
+        } else if (c >= 0x20 && c < 0x7f) {
+            at += (size_t)snprintf(buffer + at, capacity - at,
+                                   "%c", c);
+        } else {
+            at += (size_t)snprintf(buffer + at, capacity - at,
+                                   "\\x%02x", c);
+        }
+    }
+    if (length > shown) {
+        snprintf(buffer + at, capacity - at,
+                 "...' (%zu bytes)", length);
+    } else {
+        snprintf(buffer + at, capacity - at, "'");
+    }
+}
+
+/* One unexpected byte, rendered as parse_echo renders it. */
+static void parse_byte_text(char *buffer, size_t capacity,
+                            unsigned char c) {
+    if (c == '\'' || c == '\\') {
+        snprintf(buffer, capacity, "'\\%c'", c);
+    } else if (c >= 0x20 && c < 0x7f) {
+        snprintf(buffer, capacity, "'%c'", c);
+    } else {
+        snprintf(buffer, capacity, "'\\x%02x'", c);
+    }
+}
+
+static FreyaValue parse_error_value(const FreyaIrEnumDecl *decl,
+                                    const char *kind,
+                                    const char *data,
+                                    size_t length,
+                                    const char *reason) {
+    char echo[192];
+    char message[512];
+    parse_echo(echo, sizeof echo, data, length);
+    snprintf(message, sizeof message, "invalid %s %s: %s",
+             kind, echo, reason);
+    return freya_value_enum(decl, 1,
+                            freya_value_string(message,
+                                               strlen(message)));
+}
+
 static FreyaValue array_copy(FreyaValue source, size_t length) {
     FreyaValue result = freya_value_array(length);
     size_t i;
@@ -436,8 +496,16 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             if (length >= sizeof message) length = sizeof message - 1;
             memcpy(message, args[1].string->data, length);
             message[length] = '\0';
-            freya_vm_runtime_error(vm, span,
-                FREYA_DIAG_RUNTIME_ASSERTION, message);
+            /* The headline is the user's message; label and
+               help name the actual failure, not a generic
+               assertion. */
+            freya_vm_runtime_error_ex(
+                vm, span, FREYA_DIAG_RUNTIME_ASSERTION,
+                "expect called on None",
+                "handle the None case with match or "
+                "unwrap_or, or provide a value before "
+                "calling expect",
+                message);
             result = freya_value_void();
         } else {
             result = freya_value_retain(*receiver.enum_payload);
@@ -479,8 +547,13 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             if (length >= sizeof message) length = sizeof message - 1;
             memcpy(message, args[1].string->data, length);
             message[length] = '\0';
-            freya_vm_runtime_error(vm, span,
-                FREYA_DIAG_RUNTIME_ASSERTION, message);
+            freya_vm_runtime_error_ex(
+                vm, span, FREYA_DIAG_RUNTIME_ASSERTION,
+                "expect called on Err",
+                "handle the Err case with match or "
+                "unwrap_or, or propagate it with ? instead "
+                "of calling expect",
+                message);
             result = freya_value_void();
         } else {
             result = freya_value_retain(*receiver.enum_payload);
@@ -897,51 +970,91 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         size_t at = 0;
         int negative = 0;
         uint64_t value = 0;
-        int ok = length > 0;
+        const char *reason = NULL;
+        char reason_buffer[128];
         FreyaTypeKind target =
             method == FREYA_CORE_STRING_PARSE_INT   ? FREYA_TYPE_INT
             : method == FREYA_CORE_STRING_PARSE_I32 ? FREYA_TYPE_I32
             : method == FREYA_CORE_STRING_PARSE_U32 ? FREYA_TYPE_U32
                                                     : FREYA_TYPE_U64;
+        const char *target_name =
+            target == FREYA_TYPE_INT   ? "int"
+            : target == FREYA_TYPE_I32 ? "i32"
+            : target == FREYA_TYPE_U32 ? "u32"
+                                       : "u64";
         /* Hand-rolled on purpose: the string is length-bounded
            and may contain NUL bytes, the sign rules differ per
            target kind (-0 is accepted for unsigned, other
            negatives are not), and each kind has its own range.
-           No single strto* call expresses that. */
-        if (at < length && (data[at] == '+' || data[at] == '-')) {
+           No single strto* call expresses that. The Err names
+           the input (bounded) and the reason class: empty,
+           sign with no digits, the unexpected byte and its
+           offset, or out of range for the target. */
+        if (length == 0) {
+            reason = "input is empty";
+        }
+        if (reason == NULL && at < length &&
+            (data[at] == '+' || data[at] == '-')) {
             negative = data[at] == '-';
             at++;
         }
-        if (at == length) ok = 0;
-        for (; ok && at < length; at++) {
+        if (reason == NULL && at == length) {
+            reason = "sign with no digits";
+        }
+        for (; reason == NULL && at < length; at++) {
             unsigned digit;
             if (!isdigit((unsigned char)data[at])) {
-                ok = 0;
+                char byte_text[8];
+                parse_byte_text(byte_text, sizeof byte_text,
+                                (unsigned char)data[at]);
+                snprintf(reason_buffer, sizeof reason_buffer,
+                         "unexpected character %s at byte %zu",
+                         byte_text, at);
+                reason = reason_buffer;
                 break;
             }
             digit = (unsigned)(data[at] - '0');
             if (value > (UINT64_MAX - digit) / 10) {
-                ok = 0;
+                snprintf(reason_buffer, sizeof reason_buffer,
+                         "value is out of range for %s",
+                         target_name);
+                reason = reason_buffer;
                 break;
             }
             value = value * 10 + digit;
         }
-        if (ok) {
+        if (reason == NULL) {
+            int in_range;
             if (target == FREYA_TYPE_U64) {
-                ok = !negative || value == 0;
+                in_range = !negative || value == 0;
             } else if (target == FREYA_TYPE_U32) {
-                ok = (!negative || value == 0) && value <= UINT32_MAX;
+                in_range =
+                    (!negative || value == 0) && value <= UINT32_MAX;
             } else if (target == FREYA_TYPE_I32) {
-                ok = negative ? value <= (uint64_t)INT32_MAX + 1
-                              : value <= (uint64_t)INT32_MAX;
+                in_range = negative
+                               ? value <= (uint64_t)INT32_MAX + 1
+                               : value <= (uint64_t)INT32_MAX;
             } else {
-                ok = negative ? value <= (uint64_t)INT64_MAX + 1
-                              : value <= (uint64_t)INT64_MAX;
+                in_range = negative
+                               ? value <= (uint64_t)INT64_MAX + 1
+                               : value <= (uint64_t)INT64_MAX;
+            }
+            if (!in_range) {
+                snprintf(reason_buffer, sizeof reason_buffer,
+                         negative && value != 0 &&
+                                 (target == FREYA_TYPE_U32 ||
+                                  target == FREYA_TYPE_U64)
+                             ? "negative value is out of range "
+                               "for %s"
+                             : "value is out of range for %s",
+                         target_name);
+                reason = reason_buffer;
             }
         }
-        if (!ok) {
-            result = freya_value_enum(vm->program->enums[aux], 1,
-                                      freya_value_string("invalid int", 11));
+        if (reason != NULL) {
+            result = parse_error_value(vm->program->enums[aux],
+                                       "int", data, length,
+                                       reason);
         } else if (target == FREYA_TYPE_U64) {
             result = freya_value_enum(vm->program->enums[aux], 0,
                                       freya_value_u64(value));
@@ -960,21 +1073,105 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
     case FREYA_CORE_STRING_PARSE_FLOAT:
     case FREYA_CORE_STRING_PARSE_F32: {
         const char *data = receiver.string->data;
-        char *end = NULL;
-        double value;
-        int ok = receiver.string->length > 0 &&
-                 (isdigit((unsigned char)data[0]) || data[0] == '+' ||
-                  data[0] == '-' || data[0] == '.');
-        value = ok ? strtod(data, &end) : 0.0;
-        ok = ok && end == data + receiver.string->length && isfinite(value);
-        if (ok && method == FREYA_CORE_STRING_PARSE_F32 &&
-            isinf((float)value)) {
-            ok = 0;
+        size_t length = receiver.string->length;
+        size_t at = 0;
+        size_t digits = 0;
+        const char *reason = NULL;
+        char reason_buffer[128];
+        double value = 0.0;
+        const char *target_name =
+            method == FREYA_CORE_STRING_PARSE_F32 ? "f32"
+                                                  : "float";
+        /* The decimal grammar generated C++ validates, so
+           both backends accept the same spellings: strtod
+           alone would also take hexadecimal floats and
+           inf/nan, which the language rejects. The Err
+           names the input (bounded) and the reason class. */
+        if (length == 0) {
+            reason = "input is empty";
         }
-        if (!ok) {
-            result = freya_value_enum(
-                vm->program->enums[aux], 1,
-                freya_value_string("invalid float", 13));
+        if (reason == NULL && at < length &&
+            (data[at] == '+' || data[at] == '-')) {
+            at++;
+        }
+        while (reason == NULL && at < length &&
+               isdigit((unsigned char)data[at])) {
+            at++;
+            digits++;
+        }
+        if (reason == NULL && at < length && data[at] == '.') {
+            at++;
+            while (at < length &&
+                   isdigit((unsigned char)data[at])) {
+                at++;
+                digits++;
+            }
+        }
+        if (reason == NULL && digits == 0) {
+            if (at < length) {
+                char byte_text[8];
+                parse_byte_text(byte_text, sizeof byte_text,
+                                (unsigned char)data[at]);
+                snprintf(reason_buffer, sizeof reason_buffer,
+                         "unexpected character %s at byte %zu",
+                         byte_text, at);
+                reason = reason_buffer;
+            } else if (length > 0 && data[length - 1] == '.') {
+                reason = "decimal point with no digits";
+            } else {
+                reason = "sign with no digits";
+            }
+        }
+        if (reason == NULL && at < length &&
+            (data[at] == 'e' || data[at] == 'E')) {
+            size_t exponent_digits = 0;
+            at++;
+            if (at < length &&
+                (data[at] == '+' || data[at] == '-')) {
+                at++;
+            }
+            while (at < length &&
+                   isdigit((unsigned char)data[at])) {
+                at++;
+                exponent_digits++;
+            }
+            if (exponent_digits == 0) {
+                reason = "exponent with no digits";
+            }
+        }
+        if (reason == NULL && at != length) {
+            char byte_text[8];
+            parse_byte_text(byte_text, sizeof byte_text,
+                            (unsigned char)data[at]);
+            snprintf(reason_buffer, sizeof reason_buffer,
+                     "unexpected character %s at byte %zu",
+                     byte_text, at);
+            reason = reason_buffer;
+        }
+        if (reason == NULL) {
+            char *copy = (char *)malloc(length + 1);
+            if (copy == NULL) {
+                reason = "out of memory";
+            } else {
+                memcpy(copy, data, length);
+                copy[length] = '\0';
+                value = strtod(copy, NULL);
+                free(copy);
+                if (!isfinite(value) ||
+                    (method == FREYA_CORE_STRING_PARSE_F32 &&
+                     isinf((float)value))) {
+                    snprintf(reason_buffer,
+                             sizeof reason_buffer,
+                             "value is out of range for %s",
+                             target_name);
+                    reason = reason_buffer;
+                }
+            }
+        }
+        if (reason != NULL) {
+            result = parse_error_value(vm->program->enums[aux],
+                                       "float", data, length,
+                                       reason);
         } else {
             result = freya_value_enum(
                 vm->program->enums[aux], 0,

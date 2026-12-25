@@ -79,6 +79,23 @@ int freya_type_equal(const FreyaType *a, const FreyaType *b) {
     return 1;
 }
 
+char *freya_display_qualified_name(const char *name, char *buffer,
+                                   size_t size) {
+    const char *dot;
+    if (name == NULL) {
+        snprintf(buffer, size, "?");
+        return buffer;
+    }
+    dot = strrchr(name, '.');
+    if (dot == NULL || dot == name || dot[1] == '\0') {
+        snprintf(buffer, size, "%s", name);
+    } else {
+        snprintf(buffer, size, "%.*s::%s", (int)(dot - name),
+                 name, dot + 1);
+    }
+    return buffer;
+}
+
 char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
     if (type == NULL) {
         snprintf(buffer, size, "unknown");
@@ -151,19 +168,24 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
     case FREYA_TYPE_DYN: {
         size_t used;
         size_t i;
-        if (type->kind == FREYA_TYPE_DYN) {
-            snprintf(buffer, size, "dyn %s%s%s",
-                     type->module_alias == NULL ? ""
-                                                : type->module_alias,
-                     type->module_alias == NULL ? "" : ".",
-                     type->struct_name == NULL ? "?"
-                                                : type->struct_name);
-        } else if (type->module_alias != NULL) {
-            snprintf(buffer, size, "%s.%s", type->module_alias,
-                     type->struct_name == NULL ? "?" : type->struct_name);
-        } else {
-            snprintf(buffer, size, "%s",
-                     type->struct_name == NULL ? "?" : type->struct_name);
+        {
+            char display[160];
+            freya_display_qualified_name(type->struct_name,
+                                         display,
+                                         sizeof display);
+            if (type->kind == FREYA_TYPE_DYN) {
+                snprintf(buffer, size, "dyn %s%s%s",
+                         type->module_alias == NULL
+                             ? ""
+                             : type->module_alias,
+                         type->module_alias == NULL ? "" : "::",
+                         display);
+            } else if (type->module_alias != NULL) {
+                snprintf(buffer, size, "%s::%s",
+                         type->module_alias, display);
+            } else {
+                snprintf(buffer, size, "%s", display);
+            }
         }
         if (type->type_args.count > 0) {
             used = strlen(buffer);

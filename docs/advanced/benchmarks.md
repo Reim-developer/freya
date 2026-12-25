@@ -26,10 +26,10 @@ expected checksum in `benchmarks/run.py` in the same commit.
 
 ## Running
 
-Build the binary, then run the suite:
+With an installed `freya` on the path, run the suite from
+the repository checkout:
 
 ```sh
-bazel build //:freya
 python3 benchmarks/run.py
 ```
 
@@ -65,9 +65,10 @@ about startup would ship it.
 - A change is an improvement only when the median moves by more
   than the run-to-run spread on the same machine. When in
   doubt, raise `--runs` and rerun; do not argue from one run.
-- Benchmarks are not tests: CI verifies that the programs run
-  and print their checksums, and never asserts a speed, because
-  shared CI machines cannot measure one honestly.
+- Benchmarks are not tests: the suite verifies that the
+  programs run and print their checksums, and never asserts a
+  speed, because a shared or loaded machine cannot measure one
+  honestly.
 
 For in-process repetition of a single program's `main`, the
 `freya bench` command exists; it excludes process startup and

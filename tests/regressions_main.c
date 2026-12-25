@@ -133,6 +133,10 @@ void test_regression_126_remote_worker_auth_boundary(void);
 void test_regression_127_remote_cache_plaintext_refusal(void);
 void test_regression_128_package_symlink_escape(void);
 void test_regression_129_daemon_pre_auth_boundary(void);
+void test_regression_130_std_error_context(void);
+void test_regression_131_std_discovery_diagnostics(void);
+void test_regression_132_diagnostic_labels(void);
+void test_regression_133_cannot_read_reason(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -266,5 +270,9 @@ int main(void) {
     RUN_TEST(test_regression_127_remote_cache_plaintext_refusal);
     RUN_TEST(test_regression_128_package_symlink_escape);
     RUN_TEST(test_regression_129_daemon_pre_auth_boundary);
+    RUN_TEST(test_regression_130_std_error_context);
+    RUN_TEST(test_regression_131_std_discovery_diagnostics);
+    RUN_TEST(test_regression_132_diagnostic_labels);
+    RUN_TEST(test_regression_133_cannot_read_reason);
     return UNITY_END();
 }

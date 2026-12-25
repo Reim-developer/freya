@@ -273,7 +273,6 @@ typedef enum {
     FREYA_DIAG_NAME_UNKNOWN_TYPE = 303,
     FREYA_DIAG_NAME_UNKNOWN_MEMBER = 304,
     FREYA_DIAG_NAME_DUPLICATE = 305,
-    FREYA_DIAG_NAME_INVALID_USE = 306,
     FREYA_DIAG_TYPE_MISMATCH = 401,
     FREYA_DIAG_TYPE_INVALID = 402,
     FREYA_DIAG_TYPE_ARGUMENT_COUNT = 403,
@@ -352,6 +351,11 @@ typedef struct {
     char *help;     /* suggestion line */
     char *expected; /* expected type or token, or NULL */
     char *found;    /* found type or token, or NULL */
+    char *note;     /* multi-line context block, or NULL;
+                       rendered as "= note:" with continuation
+                       lines aligned under the note text, for
+                       detail (searched paths) that must not
+                       inflate the headline into a one-liner */
 } FreyaDiag;
 
 /* The code table: one row per FreyaDiagCode. */
@@ -429,6 +433,12 @@ void freya_diag_add_expected(FreyaArena *arena, FreyaDiagList *list,
                              const char *expected, const char *found,
                              const char *label, const char *help,
                              const char *format, ...);
+/* freya_diag_add_ex with a note block; note may contain
+   newlines and may be NULL. */
+void freya_diag_add_note(FreyaArena *arena, FreyaDiagList *list,
+                         FreyaSpan span, FreyaDiagCode code,
+                         const char *label, const char *help,
+                         const char *note, const char *format, ...);
 FreyaDiagMark freya_diag_mark(const FreyaDiagList *list);
 void freya_diag_rollback(FreyaArena *arena, FreyaDiagList *list,
                          FreyaDiagMark mark);
@@ -450,6 +460,13 @@ void freya_diag_print(const FreyaDiagList *list, const char *file_name,
 void freya_diag_print_from(const FreyaDiagList *list,
                            const char *file_name, FILE *out,
                            size_t from);
+
+/* Prints "<prefix>: error[E1102]: cannot read '<path>': <reason>"
+   with the operating-system reason, distinguishing a missing
+   file, a directory, and a permission failure. For command-line
+   surfaces that know a read failed but not why. */
+void freya_diag_cannot_read(FILE *out, const char *prefix,
+                            const char *path);
 
 int freya_source_is_clean(const char *source, size_t length,
                           size_t *bad_offset);

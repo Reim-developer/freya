@@ -2,6 +2,7 @@
 
 #include "testing/runner.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -259,7 +260,7 @@ static void run_file(const char *path, const FreyaTestOptions *options,
     freya_diag_init(&diags);
     status = freya_load_program(arena, path, &program, &diags);
     if (status == 2) {
-        fprintf(stderr, "freya test: error[E1102]: cannot read '%s'\n", path);
+        freya_diag_cannot_read(stderr, "freya test", path);
         totals->file_errors++;
         freya_arena_free(arena);
         return;
@@ -382,7 +383,8 @@ static int declared_project_files(PathList *files,
     }
     if (!discover_in_directory(&found, ".", 0, 1)) {
         fprintf(stderr,
-                "freya test: cannot read directory '.'\n");
+                "freya test: error[E1102]: cannot read "
+                "directory '.': %s\n", strerror(errno));
         freya_declared_graph_free(&graph);
         freya_arena_free(arena);
         return 2;
@@ -496,15 +498,16 @@ int freya_test_command(const char *const *paths, size_t path_count,
             if (!discover_in_directory(&files, paths[i], 0,
                                        0)) {
                 fprintf(stderr,
-                        "freya test: error[E1102]: cannot read directory '%s'\n",
-                        paths[i]);
+                        "freya test: error[E1102]: cannot read "
+                        "directory '%s': %s\n",
+                        paths[i], strerror(errno));
                 return 2;
             }
         } else if (has_suffix(paths[i], ".frey")) {
             path_list_push(&files, xstrdup(paths[i]));
         } else {
             fprintf(stderr,
-                    "freya test: error[E1105]: '%s' is not a .frey file or a "
+                    "freya test: error[E1902]: '%s' is not a .frey file or a "
                     "directory\n",
                     paths[i]);
             return 2;

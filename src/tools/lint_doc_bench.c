@@ -57,8 +57,21 @@ int freya_lint_command(int argc, char **argv, FILE *out, FILE *err) {
     int status = 0;
     int i;
     if (argc < 3) {
-        fprintf(err, "usage: freya lint <file.frey> [...]\n");
+        fputs("freya lint: error[E1902]: expected at least "
+              "one file\n", err);
+        fprintf(err, "usage: freya lint <file.frey> "
+                    "[file.frey ...]\n");
         return 2;
+    }
+    for (i = 2; i < argc; i++) {
+        if (argv[i][0] == '-' && argv[i][1] != '\0') {
+            fprintf(err,
+                    "freya lint: error[E1902]: unknown "
+                    "option '%s'\n", argv[i]);
+            fprintf(err, "usage: freya lint <file.frey> "
+                    "[file.frey ...]\n");
+            return 2;
+        }
     }
     for (i = 2; i < argc; i++) {
         size_t length = 0;
@@ -69,7 +82,7 @@ int freya_lint_command(int argc, char **argv, FILE *out, FILE *err) {
         const char *cursor;
         long line = 1;
         if (text == NULL) {
-            fprintf(err, "freya lint: error[E1102]: cannot read '%s'\n", argv[i]);
+            freya_diag_cannot_read(err, "freya lint", argv[i]);
             return 2;
         }
         arena = freya_arena_new();
@@ -121,12 +134,28 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
     char *cursor;
     char comment[4096] = "";
     if (argc < 3) {
+        fputs("freya doc: error[E1902]: expected a file\n",
+              err);
+        fprintf(err, "usage: freya doc <file.frey>\n");
+        return 2;
+    }
+    if (argc > 3) {
+        fprintf(err,
+                "freya doc: error[E1902]: unexpected "
+                "argument '%s'\n", argv[3]);
+        fprintf(err, "usage: freya doc <file.frey>\n");
+        return 2;
+    }
+    if (argv[2][0] == '-' && argv[2][1] != '\0') {
+        fprintf(err,
+                "freya doc: error[E1902]: unknown option "
+                "'%s'\n", argv[2]);
         fprintf(err, "usage: freya doc <file.frey>\n");
         return 2;
     }
     text = read_whole(argv[2], &length);
     if (text == NULL) {
-        fprintf(err, "freya doc: error[E1102]: cannot read '%s'\n", argv[2]);
+        freya_diag_cannot_read(err, "freya doc", argv[2]);
         return 2;
     }
     /* Parse-or-refuse, as fmt: doc used to emit an empty page

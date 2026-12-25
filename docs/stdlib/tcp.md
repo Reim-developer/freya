@@ -4,7 +4,7 @@ TCP sockets. A stream and a listener are distinct types with
 private handles: an arbitrary `int` is never a socket, and a
 listener cannot be read from. Values copy like other class
 values, so a copy names the same socket; closing twice is a
-no-op. Failure is an `Err` value, never a runtime error.
+no-op. Failure is an `Err` value, never a runtime error. The error names the operation, the target, and the OS reason where one exists: `connect to 127.0.0.1:1 failed: Connection refused`, `tcp listen on port 80 failed: Permission denied`. A closed or forged handle is named as not an open stream or listener.
 Distinct streams and listeners may be created, used, and
 closed concurrently from several threads, as when one thread
 accepts while another connects; closing a stream or listener

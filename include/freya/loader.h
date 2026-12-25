@@ -84,6 +84,17 @@ int freya_load_program_with_policy(FreyaArena *arena,
                                    FreyaProgram *program_out,
                                    FreyaDiagList *diags);
 
+/* Probes this executable's own standard library resolution
+   (the same search an import of std::fs runs) without
+   loading a program: freya doctor uses it so a std-less
+   install fails doctor instead of reporting toolchains
+   ready. Returns 1 and copies the resolved std root into
+   root_out when the sentinel module resolves; returns 0
+   and, when searched_out is non-NULL, stores how many
+   roots were searched. */
+int freya_std_library_probe(char *root_out, size_t root_capacity,
+                            size_t *searched_out);
+
 #ifdef __cplusplus
 }
 #endif

@@ -187,6 +187,7 @@ void freya_checker_diag_expected(FreyaChecker *checker, FreyaSpan span,
                                  FreyaDiagCode code,
                                  const char *expected,
                                  const char *found,
+                                 const char *help,
                                  const char *format, ...);
 /* Immutable-binding diagnostic: the caller's message plus the
    'mutable var' migration help for name. */

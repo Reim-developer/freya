@@ -303,7 +303,75 @@ struct Map {
     V index_or_fail(const K& key, Span span) const {
         auto found = impl->index.find(key);
         if (found == impl->index.end()) {
-            fail(span, "E1002", "map key is not present");
+            /* Name the key, bounded, exactly as the VM
+               does; label and help name the map failure,
+               not an index bound. */
+            std::string key_text;
+            if constexpr (std::is_same_v<K, std::string>) {
+                key_text = "\"";
+                size_t shown =
+                    key.size() < 32 ? key.size() : 32;
+                for (size_t i = 0; i < shown; i++) {
+                    unsigned char c =
+                        static_cast<unsigned char>(key[i]);
+                    if (c == '"' || c == '\\') {
+                        key_text += '\\';
+                        key_text += static_cast<char>(c);
+                    } else if (c >= 0x20 && c < 0x7f) {
+                        key_text += static_cast<char>(c);
+                    } else {
+                        char escaped[8];
+                        std::snprintf(escaped, sizeof escaped,
+                                      "\\x%02x", c);
+                        key_text += escaped;
+                    }
+                }
+                if (key.size() > shown) {
+                    key_text += "...\" (" +
+                                std::to_string(key.size()) +
+                                " bytes)";
+                } else {
+                    key_text += "\"";
+                }
+            } else if constexpr (std::is_same_v<K, char> ||
+                                 std::is_same_v<K, char32_t>) {
+                long long code =
+                    static_cast<long long>(key);
+                if (code >= 0x20 && code < 0x7f &&
+                    code != '\'' && code != '\\') {
+                    key_text = "'";
+                    key_text += static_cast<char>(code);
+                    key_text += "'";
+                } else {
+                    key_text =
+                        "char(" + std::to_string(code) + ")";
+                }
+            } else if constexpr (std::is_same_v<K, bool>) {
+                key_text = key ? "true" : "false";
+            } else if constexpr (std::is_arithmetic_v<K>) {
+                char buffer[64];
+                if constexpr (std::is_floating_point_v<K>) {
+                    std::snprintf(buffer, sizeof buffer, "%g",
+                                  static_cast<double>(key));
+                } else if constexpr (std::is_unsigned_v<K>) {
+                    std::snprintf(
+                        buffer, sizeof buffer, "%llu",
+                        static_cast<unsigned long long>(key));
+                } else {
+                    std::snprintf(
+                        buffer, sizeof buffer, "%lld",
+                        static_cast<long long>(key));
+                }
+                key_text = buffer;
+            }
+            fail_ex(span, "E1002",
+                    key_text.empty()
+                        ? std::string("map key is not present")
+                        : "map key " + key_text +
+                              " is not present",
+                    "key not in map",
+                    "check for the key with contains or get, "
+                    "or insert it before indexing");
         }
         return impl->entries[found->second].second;
     }
@@ -445,45 +513,137 @@ template <typename T>
 struct Parsed {
     bool ok = false;
     T value{};
-    const char* error = "";
+    std::string error;
 };
+
+// Bounded echo of a parse input for its Err text: the first
+// 32 bytes, quoted, with control bytes, quotes, and
+// backslashes escaped and a byte count when truncated. The
+// VM (vm_core.c) renders the identical text, so a parse
+// failure reads the same on both backends.
+inline std::string parse_echo(const std::string& text) {
+    std::string out = "'";
+    size_t shown = text.size() < 32 ? text.size() : 32;
+    for (size_t i = 0; i < shown; i++) {
+        unsigned char c =
+            static_cast<unsigned char>(text[i]);
+        if (c == '\'' || c == '\\') {
+            out += '\\';
+            out += static_cast<char>(c);
+        } else if (c >= 0x20 && c < 0x7f) {
+            out += static_cast<char>(c);
+        } else {
+            char escaped[8];
+            std::snprintf(escaped, sizeof escaped, "\\x%02x",
+                          c);
+            out += escaped;
+        }
+    }
+    if (text.size() > shown) {
+        out += "...' (" + std::to_string(text.size()) +
+               " bytes)";
+    } else {
+        out += "'";
+    }
+    return out;
+}
+
+inline std::string parse_unexpected(const std::string& text,
+                                    size_t at) {
+    unsigned char c = static_cast<unsigned char>(text[at]);
+    std::string byte_text = "'";
+    if (c == '\'' || c == '\\') {
+        byte_text += '\\';
+        byte_text += static_cast<char>(c);
+    } else if (c >= 0x20 && c < 0x7f) {
+        byte_text += static_cast<char>(c);
+    } else {
+        char escaped[8];
+        std::snprintf(escaped, sizeof escaped, "\\x%02x", c);
+        byte_text += escaped;
+    }
+    byte_text += "'";
+    return "unexpected character " + byte_text + " at byte " +
+           std::to_string(at);
+}
+
+inline std::string parse_error_text(const char* kind,
+                                    const std::string& text,
+                                    const std::string& reason) {
+    return std::string("invalid ") + kind + " " +
+           parse_echo(text) + ": " + reason;
+}
+
+template <typename T>
+const char* parse_target_name() {
+    if constexpr (std::is_same_v<T, int64_t>) {
+        return "int";
+    } else if constexpr (std::is_same_v<T, int32_t>) {
+        return "i32";
+    } else if constexpr (std::is_same_v<T, uint32_t>) {
+        return "u32";
+    } else if constexpr (std::is_same_v<T, uint64_t>) {
+        return "u64";
+    } else if constexpr (std::is_same_v<T, float>) {
+        return "f32";
+    } else {
+        return "float";
+    }
+}
 
 template <typename T>
 Parsed<T> parse_int(const std::string& text) {
     Parsed<T> out;
-    out.error = "invalid int";
-    if (text.empty()) return out;
+    auto fail = [&](const std::string& reason) {
+        out.error = parse_error_text("int", text, reason);
+        return out;
+    };
+    if (text.empty()) return fail("input is empty");
     size_t at = 0;
     bool negative = false;
     if (text[at] == '+' || text[at] == '-') {
         negative = text[at] == '-';
         at++;
     }
-    if (at >= text.size()) return out;
+    if (at >= text.size()) return fail("sign with no digits");
     uint64_t magnitude = 0;
     for (; at < text.size(); at++) {
         char digit = text[at];
-        if (digit < '0' || digit > '9') return out;
+        if (digit < '0' || digit > '9') {
+            return fail(parse_unexpected(text, at));
+        }
         uint64_t next = magnitude * 10 +
                         static_cast<uint64_t>(digit - '0');
         if (next < magnitude ||
             (magnitude > 0 && next / 10 != magnitude)) {
-            return out;
+            return fail(std::string("value is out of range "
+                                    "for ") +
+                        parse_target_name<T>());
         }
         magnitude = next;
     }
     if constexpr (std::is_unsigned_v<T>) {
-        if (negative && magnitude != 0) return out;
+        if (negative && magnitude != 0) {
+            return fail(std::string("negative value is out "
+                                    "of range for ") +
+                        parse_target_name<T>());
+        }
         if (magnitude >
             static_cast<uint64_t>(std::numeric_limits<T>::max())) {
-            return out;
+            return fail(std::string("value is out of range "
+                                    "for ") +
+                        parse_target_name<T>());
         }
         out.value = static_cast<T>(magnitude);
     } else {
         uint64_t limit =
             static_cast<uint64_t>(std::numeric_limits<T>::max()) +
             (negative ? 1 : 0);
-        if (magnitude > limit) return out;
+        if (magnitude > limit) {
+            return fail(std::string("value is out of range "
+                                    "for ") +
+                        parse_target_name<T>());
+        }
         out.value = negative
                         ? (magnitude == limit &&
                                    limit ==
@@ -501,8 +661,11 @@ Parsed<T> parse_int(const std::string& text) {
 template <typename T>
 Parsed<T> parse_float(const std::string& text) {
     Parsed<T> out;
-    out.error = "invalid float";
-    if (text.empty()) return out;
+    auto fail = [&](const std::string& reason) {
+        out.error = parse_error_text("float", text, reason);
+        return out;
+    };
+    if (text.empty()) return fail("input is empty");
     // strtod accepts hexadecimal floats and inf/nan spellings the
     // language rejects; validate the decimal grammar first.
     size_t at = 0;
@@ -520,7 +683,15 @@ Parsed<T> parse_float(const std::string& text) {
             digits++;
         }
     }
-    if (digits == 0) return out;
+    if (digits == 0) {
+        if (at < text.size()) {
+            return fail(parse_unexpected(text, at));
+        }
+        if (!text.empty() && text.back() == '.') {
+            return fail("decimal point with no digits");
+        }
+        return fail("sign with no digits");
+    }
     if (at < text.size() && (text[at] == 'e' || text[at] == 'E')) {
         at++;
         if (at < text.size() && (text[at] == '+' || text[at] == '-')) {
@@ -532,13 +703,23 @@ Parsed<T> parse_float(const std::string& text) {
             at++;
             exponent_digits++;
         }
-        if (exponent_digits == 0) return out;
+        if (exponent_digits == 0) {
+            return fail("exponent with no digits");
+        }
     }
-    if (at != text.size()) return out;
+    if (at != text.size()) {
+        return fail(parse_unexpected(text, at));
+    }
     double number = std::strtod(text.c_str(), nullptr);
-    if (!std::isfinite(number)) return out;
+    if (!std::isfinite(number)) {
+        return fail(std::string("value is out of range for ") +
+                    parse_target_name<T>());
+    }
     T value = static_cast<T>(number);
-    if (!std::isfinite(static_cast<double>(value))) return out;
+    if (!std::isfinite(static_cast<double>(value))) {
+        return fail(std::string("value is out of range for ") +
+                    parse_target_name<T>());
+    }
     out.ok = true;
     out.value = value;
     return out;

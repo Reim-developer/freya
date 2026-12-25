@@ -11,6 +11,15 @@
 
 void freya_cli_print_usage(FILE *out);
 
+/* Prints only the named command's usage lines, for a
+   command-specific usage error; the full usage dump is
+   reserved for an unknown or missing command. */
+void freya_cli_print_command_usage(FILE *out, const char *name);
+
+/* Prints the named command's usage and help text, as
+   "freya <command> --help" does. */
+void freya_cli_print_command_help(FILE *out, const char *name);
+
 /* Loads the entry module and its imports, then type-checks.
    Returns 0 and fills program/arena on success, 1 on a
    diagnostic, 2 when the entry file cannot be read. */

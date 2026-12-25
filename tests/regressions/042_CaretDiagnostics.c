@@ -16,7 +16,7 @@ void test_regression_042_caret_diagnostics(void) {
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
         "test.frey:3:8: error[E0301]: unknown variable "
-        "'cuont'; did you mean 'count'?"));
+        "'cuont'\n"));
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "3 |     print(cuont)"));
     TEST_ASSERT_NOT_NULL(strstr(
@@ -38,6 +38,8 @@ void test_regression_042_caret_diagnostics(void) {
         strstr(result.diagnostics, "unknown type 'Ponit'"));
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "= help: did you mean 'Point'?"));
-    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
-                                "did you mean 'https::get' from"));
+    TEST_ASSERT_NOT_NULL(strstr(
+        result.diagnostics,
+        "import std::https from std as https and call "
+        "https::get(...)"));
 }

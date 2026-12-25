@@ -1138,43 +1138,69 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
     if (main_function == NULL && !options.require_main) {
         /* freya test: no main required, and none is run. */
     } else if (main_function == NULL) {
-        freya_checker_diag(&checker, freya_span_make(0, 0, 1, 1),
+        freya_checker_diag_ex(
+            &checker, freya_span_make(0, 0, 1, 1),
             FREYA_DIAG_NAME_UNKNOWN_FUNCTION,
-             "program has no main function; declare "
-             "private function main() -> void: or private function main() -> int:");
+            "missing entry point",
+            "declare 'private function main() -> void:' or "
+            "'private function main() -> int:'",
+            "program has no main function");
     } else {
         diags->current_file = main_function->file;
         if (main_function->type_params.count != 0) {
-            freya_checker_diag(&checker, main_function->span,
-                FREYA_DIAG_TYPE_MISMATCH,
-                 "main must not be generic");
+            freya_checker_diag_ex(
+                &checker, main_function->span,
+                FREYA_DIAG_TYPE_MISMATCH, "invalid main signature",
+                "remove the type parameters: declare "
+                "'private function main() -> void:' or "
+                "'private function main() -> int:'",
+                "main must not be generic");
         }
         if (main_function->params.count != 0) {
-            freya_checker_diag(&checker, main_function->span,
-                FREYA_DIAG_TYPE_MISMATCH,
-                 "main must take no parameters");
+            freya_checker_diag_ex(
+                &checker, main_function->span,
+                FREYA_DIAG_TYPE_MISMATCH, "invalid main signature",
+                "remove the parameters: declare 'private "
+                "function main() -> void:' or 'private "
+                "function main() -> int:' and read program "
+                "arguments with args()",
+                "main must take no parameters");
         }
         if (main_function->is_generator) {
-            freya_checker_diag(&checker, main_function->span,
-                FREYA_DIAG_TYPE_MISMATCH,
-                 "main cannot be a generator function");
+            freya_checker_diag_ex(
+                &checker, main_function->span,
+                FREYA_DIAG_TYPE_MISMATCH, "invalid main signature",
+                "declare main as an ordinary function and "
+                "iterate the generator inside it",
+                "main cannot be a generator function");
         }
         if (main_function->is_async) {
-            freya_checker_diag(&checker, main_function->span,
+            freya_checker_diag_ex(
+                &checker, main_function->span,
                 FREYA_DIAG_CONCURRENCY_ASYNC,
-                 "main cannot be an async function; run the future "
-                 "explicitly with block_on");
+                "invalid main signature",
+                "declare main as an ordinary function and "
+                "run the future explicitly with block_on",
+                "main cannot be an async function; run the future "
+                "explicitly with block_on");
         }
         if (main_function->is_extern || main_function->is_host) {
-            freya_checker_diag(&checker, main_function->span,
+            freya_checker_diag_ex(
+                &checker, main_function->span,
                 FREYA_DIAG_FFI_HOST_DECLARATION,
-                 "main cannot be an extern or host function");
+                "invalid main signature",
+                "declare main in Freya and call the extern or "
+                "host function from it",
+                "main cannot be an extern or host function");
         }
         if (main_function->return_type->kind != FREYA_TYPE_VOID &&
             main_function->return_type->kind != FREYA_TYPE_INT) {
-            freya_checker_diag(&checker, main_function->span,
-                FREYA_DIAG_TYPE_MISMATCH,
-                 "main must return void or int");
+            freya_checker_diag_ex(
+                &checker, main_function->span,
+                FREYA_DIAG_TYPE_MISMATCH, "invalid main signature",
+                "change the return type to void, or to int "
+                "for a process exit code",
+                "main must return void or int");
         }
     }
 

@@ -607,10 +607,6 @@ static int callback_slot_alloc(FreyaVm *vm, FreyaValue closure,
             limit = 8;
         }
     }
-    if (0) {
-        limit = 8;
-    }
-#else
 #endif
     CALLBACK_LOCK();
     for (i = 0; i < limit; i++) {

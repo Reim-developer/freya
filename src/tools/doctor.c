@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#include "freya/loader.h"
 #include "freya/tools.h"
 
 #include <ctype.h>
@@ -10,8 +11,11 @@
 #define pclose _pclose
 #endif
 
-/* freya doctor: check the C++ build toolchains on this
-   machine before a build needs them. Each tool the
+/* freya doctor: check this install's standard library
+   resolution and the C++ build toolchains on this
+   machine before a build needs them. A std-less install
+   fails doctor: reporting toolchains ready while every
+   import of std::fs would fail is a false verdict. Each tool the
    backends can select is probed with its version command;
    the report names the tool, the first version line it
    printed, and a verdict. A missing C++ compiler or a
@@ -126,17 +130,36 @@ int freya_doctor_command(int argc, char **argv, FILE *out,
                          FILE *err) {
     size_t i;
     int failures = 0;
-    (void)argv;
     if (argc != 2) {
+        fprintf(err,
+                "freya doctor: error[E1902]: unexpected "
+                "argument '%s'; 'doctor' takes no "
+                "arguments\n",
+                argc > 2 ? argv[2] : "");
         fprintf(err, "usage: freya doctor\n");
         return 2;
+    }
+    {
+        char root[4096];
+        size_t searched = 0;
+        if (freya_std_library_probe(root, sizeof root,
+                                    &searched)) {
+            fprintf(out, "standard library: ok (%s)\n", root);
+        } else {
+            fprintf(out,
+                    "standard library: not found (searched "
+                    "%zu roots); reinstall Freya or set "
+                    "FREYA_STD to the directory containing "
+                    "the standard library modules\n",
+                    searched);
+            failures++;
+        }
     }
     for (i = 0; i < sizeof PROBES / sizeof PROBES[0]; i++) {
         failures += probe_one(&PROBES[i], out);
     }
     if (failures > 0) {
-        fprintf(out, "doctor: %d required tool(s) missing or "
-                     "too old\n",
+        fprintf(out, "doctor: %d required check(s) failed\n",
                 failures);
         return 1;
     }

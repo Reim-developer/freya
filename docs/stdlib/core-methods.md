@@ -100,8 +100,11 @@ Codepoint semantics throughout.
 
 Parsing is strict and whole-string: surrounding spaces, trailing
 characters, overflow, and non-finite float spellings such as `nan`
-are `Err` values (`"invalid int"` / `"invalid float"`), never
-runtime errors.
+are `Err` values, never runtime errors. The error names the input
+(bounded to the first 32 bytes, with a byte count when truncated)
+and the reason: `invalid int '42x': unexpected character 'x' at
+byte 2`, `invalid int '': input is empty`, or `invalid float
+'1e999': value is out of range for float`.
 
 ```freya run
 private function main() -> void:

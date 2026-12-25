@@ -55,7 +55,7 @@ static void test_map_basics_and_order(void) {
     expect_error("private function main() -> void:\n"
                  "\tvar m: Map<string, int> = Map<string, int> {}\n"
                  "\tprint(m[\"missing\"])\nend\n",
-                 "map key is not present");
+                 "map key \"missing\" is not present");
 }
 
 static void test_set_basics_and_equality(void) {

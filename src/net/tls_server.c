@@ -508,13 +508,16 @@ int freya_tls_listen(int64_t port, const char *cert_pem,
     int handle;
     freya_net_init();
     if (port < 0 || port > 65535) {
-        *error_out = "tls_listen port is invalid";
+        *error_out = freya_net_error_format(
+            "tls listen on port %lld failed: port must be "
+            "in 0..65535",
+            (long long)port);
         return 0;
     }
     if (cert_pem == NULL || cert_pem[0] == '\0' ||
         key_pem == NULL || key_pem[0] == '\0') {
         *error_out =
-            "tls_listen requires an explicit certificate and "
+            "tls listen requires an explicit certificate and "
             "key in PEM form; there is no implicit certificate "
             "discovery";
         return 0;
@@ -525,7 +528,7 @@ int freya_tls_listen(int64_t port, const char *cert_pem,
     if (server == NULL) {
         return 0;
     }
-    sock = freya_net_listen_socket(port, "tls_listen failed",
+    sock = freya_net_listen_socket(port, "tls listen",
                                    error_out);
     if (sock == FREYA_INVALID_SOCKET) {
         tls_server_release(server);
@@ -535,7 +538,10 @@ int freya_tls_listen(int64_t port, const char *cert_pem,
     if (handle == 0) {
         freya_net_close(sock);
         tls_server_release(server);
-        *error_out = "too many sockets";
+        *error_out = freya_net_error_format(
+            "tls listen on port %lld failed: too many open "
+            "sockets",
+            (long long)port);
         return 0;
     }
     *handle_out = handle;
@@ -552,7 +558,10 @@ int freya_tls_accept(int64_t listener, int64_t *handle_out,
     int code;
     freya_net_init();
     if (listener_entry == NULL) {
-        *error_out = "tls_accept failed";
+        *error_out = freya_net_error_format(
+            "tls accept failed: handle %lld is not an open "
+            "listener",
+            (long long)listener);
         return 0;
     }
     server = listener_entry->server;
@@ -563,8 +572,11 @@ int freya_tls_accept(int64_t listener, int64_t *handle_out,
     freya_net_unlock(&tls_table_lock);
     sock = accept(listener_entry->sock, NULL, NULL);
     if (sock == FREYA_INVALID_SOCKET) {
+        int os_code = freya_net_last_os_code();
         tls_server_release(server);
-        *error_out = "tls_accept failed";
+        *error_out = freya_net_error_format(
+            "tls accept failed: %s",
+            freya_net_os_error_text(os_code));
         return 0;
     }
     /* The same inactivity timeout as a TCP stream for
@@ -575,7 +587,8 @@ int freya_tls_accept(int64_t listener, int64_t *handle_out,
     if (handle == 0) {
         freya_net_close(sock);
         tls_server_release(server);
-        *error_out = "too many sockets";
+        *error_out =
+            "tls accept failed: too many open sockets";
         return 0;
     }
     mbedtls_ssl_init(&entry->ssl);
@@ -604,9 +617,18 @@ int freya_tls_local_port(int64_t listener, int64_t *port_out,
                          const char **error_out) {
     TlsEntry *entry = tls_lookup(listener, 1);
     freya_net_init();
-    if (entry == NULL ||
-        !freya_net_socket_local_port(entry->sock, port_out)) {
-        *error_out = "tls_local_port failed";
+    if (entry == NULL) {
+        *error_out = freya_net_error_format(
+            "tls local_port failed: handle %lld is not an "
+            "open listener",
+            (long long)listener);
+        return 0;
+    }
+    if (!freya_net_socket_local_port(entry->sock, port_out)) {
+        int os_code = freya_net_last_os_code();
+        *error_out = freya_net_error_format(
+            "tls local_port failed: %s",
+            freya_net_os_error_text(os_code));
         return 0;
     }
     return 1;
@@ -620,8 +642,18 @@ int freya_tls_read(int64_t handle, int64_t want,
     int code;
     *data_out = NULL;
     *length_out = 0;
-    if (entry == NULL || want < 0 || want > 1048576) {
-        *error_out = "tls_read failed";
+    if (entry == NULL) {
+        *error_out = freya_net_error_format(
+            "tls read failed: handle %lld is not an open "
+            "stream",
+            (long long)handle);
+        return 0;
+    }
+    if (want < 0 || want > 1048576) {
+        *error_out = freya_net_error_format(
+            "tls read failed: byte count %lld is outside "
+            "0..1048576",
+            (long long)want);
         return 0;
     }
     if (!tls_ensure_handshake(entry, error_out)) {
@@ -650,7 +682,7 @@ int freya_tls_read(int64_t handle, int64_t want,
     }
     if (code < 0) {
         free(buffer);
-        *error_out = tls_error("tls_read failed", code);
+        *error_out = tls_error("tls read failed", code);
         return 0;
     }
     *data_out = buffer;
@@ -664,7 +696,10 @@ int freya_tls_write(int64_t handle, const char *data,
     TlsEntry *entry = tls_lookup(handle, 2);
     size_t sent = 0;
     if (entry == NULL) {
-        *error_out = "tls_write failed";
+        *error_out = freya_net_error_format(
+            "tls write failed: handle %lld is not an open "
+            "stream",
+            (long long)handle);
         return 0;
     }
     if (!tls_ensure_handshake(entry, error_out)) {
@@ -682,7 +717,7 @@ int freya_tls_write(int64_t handle, const char *data,
             continue;
         }
         if (code < 0) {
-            *error_out = tls_error("tls_write failed", code);
+            *error_out = tls_error("tls write failed", code);
             return 0;
         }
         sent += (size_t)code;

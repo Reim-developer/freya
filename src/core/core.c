@@ -2,9 +2,17 @@
 
 #include "core/alloc.h"
 
+#include <errno.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+
+/* MSVC sys/stat.h has no S_ISDIR; its _S_IFMT/_S_IFDIR
+   pair is the same test. */
+#if !defined(S_ISDIR) && defined(_S_IFMT)
+#define S_ISDIR(mode) (((mode) & _S_IFMT) == _S_IFDIR)
+#endif
 
 /* Named escapes, indexed by byte; NULL means no named form. */
 static const char *const escape_names[256] = {
@@ -453,12 +461,9 @@ static const FreyaDiagCodeInfo DIAG_CODES[] = {
     {FREYA_DIAG_NAME_DUPLICATE, "E0305", "duplicate declaration",
      "declared more than once",
      "rename or remove one of the declarations"},
-    {FREYA_DIAG_NAME_INVALID_USE, "E0306", "invalid use of a name",
-     "not usable this way",
-     "use the name in the form its declaration allows"},
     {FREYA_DIAG_TYPE_MISMATCH, "E0401", "type mismatch",
      "type mismatch",
-     "change the value to the expected type, or change the annotation to match the value"},
+     "change the value to the expected type"},
     {FREYA_DIAG_TYPE_INVALID, "E0402", "invalid type",
      "invalid type",
      "use a type that is valid in this position"},
@@ -517,8 +522,8 @@ static const FreyaDiagCodeInfo DIAG_CODES[] = {
      "import cycle",
      "break the cycle by moving the shared declarations to a third module"},
     {FREYA_DIAG_MODULE_NO_EXPORT, "E0903", "module has no such declaration",
-     "not exported by the module",
-     "check the spelling, or declare the name 'public' in the module"},
+     "no such declaration in this module",
+     "check the spelling against the module's public declarations"},
     {FREYA_DIAG_MODULE_INVALID_IMPORT, "E0904", "invalid import",
      "invalid import",
      "an import names a crate and a module in its declared tree"},
@@ -835,7 +840,8 @@ static void diag_add_v(FreyaArena *arena, FreyaDiagList *list,
                        FreyaSpan span, FreyaDiagCode code,
                        const char *expected, const char *found,
                        const char *label, const char *help,
-                       const char *format, va_list args) {
+                       const char *note, const char *format,
+                       va_list args) {
     /* Exact-size formatting: a diagnostic naming every
        searched std root under a long install path outgrows
        any fixed buffer, and truncating it would drop the
@@ -890,6 +896,8 @@ static void diag_add_v(FreyaArena *arena, FreyaDiagList *list,
                         : NULL;
     diag.found = found != NULL ? freya_arena_strdup(arena, found)
                                : NULL;
+    diag.note = note != NULL ? freya_arena_strdup(arena, note)
+                             : NULL;
     FREYA_VEC_PUSH(arena, &list->items, FreyaDiag, diag);
 }
 
@@ -898,7 +906,7 @@ void freya_diag_add(FreyaArena *arena, FreyaDiagList *list, FreyaSpan span,
     va_list args;
     va_start(args, format);
     diag_add_v(arena, list, span, code, NULL, NULL, NULL, NULL,
-               format, args);
+               NULL, format, args);
     va_end(args);
 }
 
@@ -909,7 +917,7 @@ void freya_diag_add_ex(FreyaArena *arena, FreyaDiagList *list,
     va_list args;
     va_start(args, format);
     diag_add_v(arena, list, span, code, NULL, NULL, label, help,
-               format, args);
+               NULL, format, args);
     va_end(args);
 }
 
@@ -921,7 +929,19 @@ void freya_diag_add_expected(FreyaArena *arena, FreyaDiagList *list,
     va_list args;
     va_start(args, format);
     diag_add_v(arena, list, span, code, expected, found, label,
-               help, format, args);
+               help, NULL, format, args);
+    va_end(args);
+}
+
+void freya_diag_add_note(FreyaArena *arena, FreyaDiagList *list,
+                         FreyaSpan span, FreyaDiagCode code,
+                         const char *label, const char *help,
+                         const char *note, const char *format,
+                         ...) {
+    va_list args;
+    va_start(args, format);
+    diag_add_v(arena, list, span, code, NULL, NULL, label, help,
+               note, format, args);
     va_end(args);
 }
 
@@ -1127,6 +1147,33 @@ static void diag_print_line(DiagOut *out, const char *line,
     }
 }
 
+void freya_diag_cannot_read(FILE *out, const char *prefix,
+                            const char *path) {
+    struct stat info;
+    const char *reason;
+    if (prefix == NULL) {
+        prefix = "freya";
+    }
+    if (path == NULL) {
+        path = "?";
+    }
+    if (stat(path, &info) != 0) {
+        reason = strerror(errno);
+    } else if (S_ISDIR(info.st_mode)) {
+        reason = "Is a directory";
+    } else {
+        FILE *file = fopen(path, "rb");
+        if (file != NULL) {
+            fclose(file);
+            reason = "read failed";
+        } else {
+            reason = strerror(errno);
+        }
+    }
+    fprintf(out, "%s: error[E1102]: cannot read '%s': %s\n",
+            prefix, path, reason);
+}
+
 void freya_diag_print(const FreyaDiagList *list, const char *file_name,
                       FILE *out) {
     freya_diag_print_from(list, file_name, out, 0);
@@ -1330,6 +1377,36 @@ void freya_diag_print_from(const FreyaDiagList *list,
         if (diag->help != NULL) {
             diag_out_format(&diag_out, "%*s = help: %s\n",
                             (int)gutter, "", diag->help);
+        }
+        if (diag->note != NULL) {
+            /* First line carries the "= note:" marker;
+               continuation lines align under the note text
+               so a searched-path list reads as one block,
+               never as a headline-length one-liner. */
+            const char *at = diag->note;
+            int first = 1;
+            for (;;) {
+                const char *newline = strchr(at, '\n');
+                size_t length = newline != NULL
+                                    ? (size_t)(newline - at)
+                                    : strlen(at);
+                if (first) {
+                    diag_out_format(&diag_out,
+                                    "%*s = note: %.*s\n",
+                                    (int)gutter, "",
+                                    (int)length, at);
+                    first = 0;
+                } else {
+                    diag_out_format(&diag_out,
+                                    "%*s =       %.*s\n",
+                                    (int)gutter, "",
+                                    (int)length, at);
+                }
+                if (newline == NULL) {
+                    break;
+                }
+                at = newline + 1;
+            }
         }
     }
     diag_out_flush(&diag_out);

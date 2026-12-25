@@ -70,9 +70,7 @@ static FreyaValue net_write_bytes(FreyaVm *vm, size_t enum_index,
     char *buffer = (char *)malloc(length == 0 ? 1 : length);
     int ok;
     if (buffer == NULL) {
-        return freya_net_err(vm, enum_index,
-                             tls ? "tls_write failed"
-                                 : "tcp_write failed");
+        return freya_net_err(vm, enum_index, "out of memory");
     }
     for (i = 0; i < length; i++) {
         int64_t byte = bytes.array->items[i].int_value;

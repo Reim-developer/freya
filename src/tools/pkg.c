@@ -202,6 +202,18 @@ int freya_new_command(int argc, char **argv, FILE *out,
     }
     if (argc != 3 || argv[2][0] == '\0' ||
         argv[2][0] == '-') {
+        if (argc > 3) {
+            fprintf(err,
+                    "freya new: error[E1902]: unexpected "
+                    "argument '%s'\n", argv[3]);
+        } else if (argc == 3 && argv[2][0] == '-') {
+            fprintf(err,
+                    "freya new: error[E1902]: unknown "
+                    "option '%s'\n", argv[2]);
+        } else {
+            fputs("freya new: error[E1902]: expected a "
+                  "package name\n", err);
+        }
         fprintf(err, "usage: freya new [name]\n");
         return 2;
     }
@@ -243,6 +255,8 @@ static int pkg_add(FILE *out, FILE *err, int argc,
     size_t i;
     int status;
     if (argc < 4) {
+        fputs("freya pkg add: error[E1902]: expected a "
+              "package name\n", err);
         fprintf(err, "usage: freya pkg add <name> [--path "
                      "<dir> | --git <url> [--tag <tag> | "
                      "--rev <rev>] [--subdir <dir>] | "
@@ -300,10 +314,39 @@ static int pkg_add(FILE *out, FILE *err, int argc,
         }
     }
     freya_deps_manifest_free(&manifest);
+    if (argc >= 5 && argv[4][0] == '-') {
+        if ((strcmp(argv[4], "--path") == 0 ||
+             strcmp(argv[4], "--git") == 0) && argc < 6) {
+            fprintf(err,
+                    "freya pkg add: error[E1902]: %s "
+                    "expects a value\n", argv[4]);
+            fprintf(err, "usage: freya pkg add <name> "
+                         "[--path <dir> | --git <url> "
+                         "[--tag <tag> | --rev <rev>] "
+                         "[--subdir <dir>] | "
+                         "<constraint>]\n");
+            return 2;
+        }
+        if (strcmp(argv[4], "--path") != 0 &&
+            strcmp(argv[4], "--git") != 0) {
+            fprintf(err,
+                    "freya pkg add: error[E1902]: unknown "
+                    "option '%s'\n", argv[4]);
+            fprintf(err, "usage: freya pkg add <name> "
+                         "[--path <dir> | --git <url> "
+                         "[--tag <tag> | --rev <rev>] "
+                         "[--subdir <dir>] | "
+                         "<constraint>]\n");
+            return 2;
+        }
+    }
     if (argc >= 6 && strcmp(argv[4], "--path") == 0) {
         method = "path";
         value = argv[5];
         if (argc != 6) {
+            fprintf(err,
+                    "freya pkg add: error[E1902]: "
+                    "unexpected argument '%s'\n", argv[6]);
             fprintf(err, "usage: freya pkg add <name> "
                          "--path <dir>\n");
             return 2;
@@ -314,7 +357,7 @@ static int pkg_add(FILE *out, FILE *err, int argc,
         value = argv[5];
         for (at = 6; at < argc; at += 2) {
             if (at + 1 >= argc) {
-                fprintf(err, "freya pkg: error[E1104]: "
+                fprintf(err, "freya pkg: error[E1902]: "
                              "option '%s' declares no "
                              "value\n", argv[at]);
                 return 2;
@@ -329,7 +372,7 @@ static int pkg_add(FILE *out, FILE *err, int argc,
                        subdir == NULL) {
                 subdir = argv[at + 1];
             } else {
-                fprintf(err, "freya pkg: error[E1104]: "
+                fprintf(err, "freya pkg: error[E1902]: "
                              "unknown or repeated git "
                              "option '%s'; write --tag, "
                              "--rev, or --subdir once\n",
@@ -338,6 +381,14 @@ static int pkg_add(FILE *out, FILE *err, int argc,
             }
         }
     } else if (argc >= 5) {
+        if (argc > 5) {
+            fprintf(err,
+                    "freya pkg add: error[E1902]: "
+                    "unexpected argument '%s'\n", argv[5]);
+            fprintf(err, "usage: freya pkg add <name> "
+                         "[<constraint>]\n");
+            return 2;
+        }
         method = "registry";
         value = argv[4];
     } else {
@@ -378,7 +429,7 @@ static int pkg_add(FILE *out, FILE *err, int argc,
     }
     text = freya_pkg_read_file("deps.frey");
     if (text == NULL) {
-        fprintf(err, "freya pkg: error[E1102]: cannot read deps.frey\n");
+        freya_diag_cannot_read(err, "freya pkg", "deps.frey");
         return 2;
     }
     /* Record the declaration in the standard shape: a var
@@ -462,8 +513,13 @@ static int pkg_add_command(int argc, char **argv, FILE *out,
 
 static int pkg_install_command(int argc, char **argv, FILE *out,
                                FILE *err) {
-    (void)argc;
-    (void)argv;
+    if (argc > 3) {
+        fprintf(err,
+                "freya pkg install: error[E1902]: "
+                "unexpected argument '%s'\n", argv[3]);
+        fprintf(err, "usage: freya pkg install\n");
+        return 2;
+    }
     return freya_pkg_install(out, err);
 }
 
@@ -477,6 +533,8 @@ int freya_pkg_command(int argc, char **argv, FILE *out, FILE *err) {
     };
     size_t i;
     if (argc < 3) {
+        fputs("freya pkg: error[E1902]: expected a "
+              "subcommand\n", err);
         fprintf(err, "usage: freya pkg "
                      "<add|install>\n");
         return 2;
@@ -494,6 +552,10 @@ int freya_pkg_command(int argc, char **argv, FILE *out, FILE *err) {
             return subcommands[i].run(argc, argv, out, err);
         }
     }
-    fprintf(err, "freya pkg: error[E1902]: unknown subcommand '%s'\n", argv[2]);
+    fprintf(err,
+            "freya pkg: error[E1902]: unknown subcommand "
+            "'%s'; supported subcommands are 'add' and "
+            "'install'\n", argv[2]);
+    fprintf(err, "usage: freya pkg <add|install>\n");
     return 2;
 }

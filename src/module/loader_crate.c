@@ -1429,23 +1429,60 @@ int freya_loader_load_crate_import(Loader *loader,
         }
         rest_path = segments_to_path(loader, rest);
         {
-            const char *searched = NULL;
+            FreyaStdSearch search;
             found = freya_loader_resolve_std_path(
-                loader, rest_path, &files, &searched);
+                loader, rest_path, &files, &search);
             if (found == 0) {
-                /* The searched list can outgrow the fixed
-                   message buffer; the diagnostic goes through
-                   the arena formatter instead of snprintf. */
+                /* Two different failures share this code and
+                   must not share a message. A std tree that
+                   exists with no such module is a typo: name
+                   the module, suggest the closest one, and
+                   keep the searched roots out of it. No std
+                   tree anywhere searched is a broken install:
+                   short headline, the actionable fix in the
+                   help, and the redacted roots in a note
+                   block, never a kilobyte one-liner naming a
+                   build cache, and never advice to check
+                   build.frey for an install problem. */
                 loader->diags->current_file = importer_path;
-                freya_diag_add(
-                    loader->arena, loader->diags, import->span,
-                    FREYA_DIAG_MODULE_NOT_FOUND,
-                    "cannot find standard library module '%s' "
-                    "(searched %s for %s.frey and "
-                    "%s.typed.frey%s)",
-                    import->path, searched, rest_path,
-                    rest_path,
-                    freya_loader_std_env_note());
+                if (search.existing_root != NULL) {
+                    char help[256];
+                    char note[1024];
+                    if (search.suggestion != NULL) {
+                        snprintf(help, sizeof help,
+                                 "did you mean 'std::%s'?",
+                                 search.suggestion);
+                    } else {
+                        snprintf(help, sizeof help,
+                                 "check the spelling against "
+                                 "the modules in the standard "
+                                 "library");
+                    }
+                    snprintf(note, sizeof note,
+                             "standard library root: %s",
+                             search.existing_root_display);
+                    freya_diag_add_note(
+                        loader->arena, loader->diags,
+                        import->span,
+                        FREYA_DIAG_MODULE_NOT_FOUND,
+                        "no such module in std", help, note,
+                        "module '%s' not found in the standard "
+                        "library",
+                        import->path);
+                } else {
+                    freya_diag_add_note(
+                        loader->arena, loader->diags,
+                        import->span,
+                        FREYA_DIAG_MODULE_NOT_FOUND,
+                        "standard library not found",
+                        "reinstall Freya or set FREYA_STD to "
+                        "the directory containing the standard "
+                        "library modules",
+                        search.searched_note,
+                        "standard library not found while "
+                        "importing '%s'",
+                        import->path);
+                }
                 loader->diags->current_file = NULL;
                 loader->failed = 1;
                 return 0;
@@ -1492,13 +1529,26 @@ int freya_loader_load_crate_import(Loader *loader,
         char declared[512];
         size_t used = 0;
         size_t i;
+        const char *suggestion = NULL;
+        size_t suggestion_distance =
+            strlen(crate_name) < 3 ? strlen(crate_name) : 3;
+        char suggestion_text[192];
         declared[0] = '\0';
+        suggestion_text[0] = '\0';
         for (i = 0; i < graph->modules.count; i++) {
             const ModuleDecl *decl = (const ModuleDecl *)
                 freya_vec_get(&graph->modules, i);
             int wrote;
+            size_t distance;
             if (strstr(decl->path, "::") != NULL) {
                 continue;
+            }
+            distance = freya_loader_edit_distance(crate_name,
+                                                  decl->path);
+            if (distance > 0 &&
+                distance < suggestion_distance) {
+                suggestion_distance = distance;
+                suggestion = decl->path;
             }
             wrote = snprintf(declared + used,
                              sizeof declared - used, "%s%s",
@@ -1509,13 +1559,18 @@ int freya_loader_load_crate_import(Loader *loader,
             }
             used += (size_t)wrote;
         }
+        if (suggestion != NULL) {
+            snprintf(suggestion_text, sizeof suggestion_text,
+                     "; did you mean '%s'?", suggestion);
+        }
         snprintf(message, sizeof message,
                  "unknown crate '%s' in '%s' (declared crates: "
-                 "%s); add b.crate(\"%s\", root: \"<root module "
+                 "%s)%s; add b.crate(\"%s\", root: \"<root module "
                  "file>\") to build.frey, declare it as a "
                  "dependency in deps.frey, or fix the import",
                  crate_name, graph->build_path,
-                 declared[0] != '\0' ? declared : "none", crate_name);
+                 declared[0] != '\0' ? declared : "none",
+                 suggestion_text, crate_name);
     }
     import_diag(loader, importer_path, import->span,
                 FREYA_DIAG_MODULE_NOT_FOUND, message);

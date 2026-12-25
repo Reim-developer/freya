@@ -33,17 +33,49 @@ freya --help
 freya --version
 ```
 
-`freya --help` (or `-h`) prints the usage text and exits 0.
-`freya --version` prints the version, for example `freya 0.2.0`, and
-exits 0. Any other command line shape is a usage error: the usage
-text goes to stderr and the exit status is 2.
+`freya --help` (or `-h`) prints the full usage text to stdout and
+exits 0; `freya --version` prints the version, for example
+`freya 0.2.0`, and exits 0. Every command also accepts
+`freya <command> --help` (or `-h`), which prints that command's
+usage and a short description to stdout and exits 0; the same
+holds in the option positions before a file or subcommand, such
+as `freya run --no-jit --help` and `freya pkg add --help`.
+Arguments after the entry file of `freya run` belong to the
+program, so `freya run hello.frey --help` passes `--help` to
+`args()` instead.
+
+An unknown command is an error naming the command, with a
+did-you-mean suggestion when a command name is close:
+`freya chek` reports `unknown command 'chek'; did you mean
+'check'?`. Any other malformed command line shape is a usage
+error with code `E1902`: the error line and the offending
+command's usage go to stderr (the full usage only when no
+command was named or `--help`/`--version` was misused), and
+the exit status is 2. Exit status 1 is a program, check, test,
+or build failure, or a refused file; 0 is success, with the
+per-command exceptions stated below (`freya run` returns the
+program's status, `freya daemon status` answers on stdout and
+exits 1 when no daemon is running, and `freya doctor` exits 1
+when a required check fails). Help, version, reports, and
+requested output go to stdout; diagnostics and usage errors go
+to stderr. A program's own stdout is never mixed with the
+tool's diagnostics: `freya bench`, for example, writes its
+summary to stderr.
 
 The entry file extension is not enforced; any readable file is
 accepted. Imports name a crate and a module in its declared tree
 (`import std::strings from std`);
 see [Modules](reference/modules.md#import-rules). `run`, `check`, and
 `disasm` all operate on the whole multi-file program. Diagnostics
-have the form `file:line:column: error: message`. Source files may
+have the form `file:line:column: error[E0401]: message`, followed
+by the source snippet with a caret label, the expected and found
+types when both are known, a `= help:` line naming the fix, and
+a `= note:` block when the error carries one (for example the
+standard library roots searched). A file that cannot be read is
+reported with the operating-system reason, so a missing file and
+a directory read differently: `cannot read 'x.frey': No such
+file or directory` against `cannot read '.': Is a directory`.
+The codes are catalogued in [Error codes](reference/errors.md). Source files may
 carry LF, CRLF, or CR line endings, mixed in one file; see
 [Lexical structure](reference/lexical.md#source-text). The standard
 streams are binary on every platform: `print` terminates lines
@@ -76,14 +108,23 @@ migration instead of scaffolding.
 freya doctor
 ```
 
-Probes the C++ build toolchains on this machine before a
-build needs them: the C++ compiler and archiver the native
+Probes this install before a build needs it. The first check
+is the standard library itself: `standard library: ok (<root>)`
+when module resolution finds it, or `standard library: not
+found (searched N roots)` with the reinstall-or-`FREYA_STD`
+fix, which fails doctor with exit status 1 - an install whose
+`import std::fs from std` would fail never reports ready. It
+then probes the C++ build toolchains on this machine: the C++
+compiler and archiver the native
 backend selects by default (`c++`/`ar`, or `cl`/`lib` on
 Windows), CMake (the generated projects require 3.20 or
 newer), and Bazel (optional, only the Bazel backend needs
 it). Each line names the tool, the version it reported,
 and a verdict; a missing or too-old required tool names
-the fix and the exit status is 1.
+the fix and the exit status is 1. The report is on stdout and
+ends with `doctor: toolchains ready`, or `doctor: N required
+check(s) failed` when any required check failed. `doctor`
+takes no arguments.
 
 ## freya run
 
@@ -233,6 +274,27 @@ primitives gets no archive. See
 [C++ code generation](advanced/cpp-codegen.md) for the
 project layout, the supported subset, the memory model, and
 the constructs that are diagnosed instead of generated.
+
+`--hermetic` and `--no-hermetic` select or explicitly refuse
+hermetic native execution for one invocation, overriding
+`set_hermetic` in `build.frey`; a hermetic action runs in its
+declared sandbox, not the project root. `--remote-cache <url>`
+(with `--remote-cache-auth-env <name>` naming the environment
+variable holding the token) and `--remote-worker <host:port>`
+(with `--remote-worker-auth-env <name>`) select the remote
+action cache and a remote build worker for one invocation,
+replacing any declared in `build.frey`; `--no-remote-worker`
+disables a declared worker. Value options accept both
+`--name value` and `--name=value`; `--jobs` and `-j` take the
+same range, 1..1024, and report the same `E1902` usage error
+for a bad value. An option that does not apply to the chosen
+form - `--generate-only` outside the `--target cpp` native
+form, `-o` without `--single-file`, a project option with
+`--single-file`, and the like - is an `E1902` usage error
+naming the conflict, never silently ignored. See
+[Build system](guide/build-system.md) for hermetic execution,
+the remote cache, and remote workers in full.
+
 Exit status is 0 on success, 1 on a parse, type, analysis,
 code generation, or build action failure, and 2 on a
 command-line or file error, including an unsupported
@@ -251,12 +313,67 @@ Reports or ends the per-project build daemon that
 `set_daemon(true)` in `build.frey` (or `--daemon`)
 routes builds through; daemon builds stream stdout and
 stderr live to the client as described under
-`freya build` above. `status` exits 0 when a daemon is
+`freya build` above. The `status` answer is printed on
+stdout - it is the requested output, not a diagnostic - and
+`status` exits 0 when a daemon is
 running for the project and 1 when none is; `stop` waits
 for a running build to finish, then ends the daemon and
 exits 0, including when none was running. The daemon
 also exits after its idle period (600 seconds by
 default). See [Build system](guide/build-system.md).
+
+## freya build-worker
+
+```sh
+freya build-worker --listen worker.example.com:4711 \
+    --auth-env FREYA_WORKER_TOKEN
+freya build --remote-worker worker.example.com:4711 \
+    --remote-worker-auth-env FREYA_WORKER_TOKEN
+```
+
+Serves remote build actions on the named address for
+`freya build --remote-worker`. `--listen <host:port>` is
+required (`--listen=<host:port>` is also accepted), and
+`--auth-env <name>` names an environment variable holding
+the shared auth token; the token itself is never written on
+the command line. Listening beyond loopback without a token
+is refused at startup, because the worker executes build
+actions for whoever connects; loopback without a token stays
+available for local testing. The transport has no encryption
+in this version, so even with a token the address belongs on
+a trusted network. A missing `--listen`, a repeated option,
+or an unknown option is an `E1902` usage error; an
+unparseable address, an unset or invalid token variable, or
+a listen failure exits 1. See
+[Build system](guide/build-system.md).
+
+## freya pkg
+
+```sh
+freya pkg add json
+freya pkg add json ^1.2
+freya pkg add local-lib --path ../local-lib
+freya pkg add remote-lib --git https://example.com/lib.git --tag v1.0
+freya pkg install
+```
+
+Manages the package dependencies declared in `deps.frey`.
+`add` records one dependency and installs it: with no source
+it is a registry dependency under the given constraint (`*`
+when none is written), `--path <dir>` names a local package
+directory, and `--git <url>` a git source pinned by
+`--tag <tag>` or `--rev <rev>` (one of the two, not both),
+with `--subdir <dir>` selecting a package inside the
+repository. `install` resolves and installs every declared
+dependency and writes `freya.lock` with the exact version,
+source, and tree hash of each, so the install is
+reproducible from `deps.frey` and `freya.lock`. `install`
+takes no further arguments, and an unknown subcommand names
+the supported `add` and `install`; both are `E1902` usage
+errors. Scaffolding a new package is `freya new`, not a `pkg`
+subcommand. Exit status is 0 on success, 1 on a resolution,
+fetch, or manifest failure, and 2 on a usage error or a
+`deps.frey` that cannot be read.
 
 ## freya test
 
@@ -333,17 +450,69 @@ Without `--check`, files
 whose formatting differs are rewritten in place. With `--check`,
 nothing is written, each unformatted file is named on stdout, and
 the exit status is 1 when any file is not formatted, which makes it
-usable as a CI gate. A file that does not lex or parse is refused:
+usable as a script gate. A file that does not lex or parse is refused:
 its diagnostics are reported, it is left untouched, and the exit
 status is 1, with or without `--check`. Type errors do not refuse
 formatting; parsing is the gate, not checking, and `freya lint`
-owns checker diagnostics. `freya doc <file.frey>` refuses a
-syntactically invalid file the same way, emitting no page.
+owns checker diagnostics.
 
 Exit status is 0 when every file is formatted, or was rewritten
 successfully. It is 1 when `--check` finds an unformatted file or a
 file does not lex or parse. It is 2 on a usage error (an unknown option, or
 no file) or a file error (a file that cannot be read or written).
+
+## freya lint
+
+```sh
+freya lint main.frey lib.frey
+```
+
+Reports the checker diagnostics for each file (the same
+diagnostics `freya check` prints, on stderr) plus two style
+warnings, printed on stdout as `path:line: warning: ...`:
+trailing whitespace, and a line over 100 columns. Lint is a
+report, not a rewrite; `freya fmt` owns layout. Exit status
+is 0 when every file is clean, 1 when any file has a checker
+diagnostic or a style warning, and 2 on a usage error (no
+file, or an unknown option) or a file that cannot be read,
+which names the operating-system reason.
+
+## freya doc
+
+```sh
+freya doc lib.frey > lib.md
+```
+
+Prints a Markdown API reference for one file to stdout: a
+heading naming the file, then each public declaration with
+its signature and the `//` comments immediately preceding
+it. Private declarations are omitted. Exactly one file is
+accepted; a second argument is an `E1902` usage error. A
+file that does not lex or parse is refused the way
+`freya fmt` refuses it: diagnostics on stderr, no page
+emitted, exit status 1. A file that cannot be read exits 2
+with the operating-system reason.
+
+## freya bench
+
+```sh
+freya bench main.frey
+freya bench --runs 50 main.frey
+```
+
+Runs `main` repeatedly in this process - 5 runs by default,
+`--runs <count>` (or `--runs=<count>`) taking 1..100000 -
+and reports the mean wall time per run as
+`bench: N runs, X ms per run`. The program's own stdout is
+unchanged, once per run; the summary goes to stderr so it
+cannot pollute the measured program's output or a pipe
+reading it. Process startup and front-end cost are excluded,
+so this answers a different question than timing the
+`freya run` process; see [Benchmarks](advanced/benchmarks.md).
+Exactly one file is accepted. A run that fails ends the
+bench with that run's exit status and no summary; a bad
+`--runs` value, an unknown option, or a missing or extra
+file is an `E1902` usage error with exit status 2.
 
 ## freya repl
 
@@ -454,25 +623,22 @@ armv7 and riscv64 cross builds, which have no C++ compiler
 in their toolchain, the command reports that the server is
 unavailable in that build and exits with status 2.
 
-## Building and installing
+## Installing and the install layout
 
-```sh
-bazel build //:freya
-bazel test //...
-bazel build //:dist
-```
-
-The build is C11 with Bazel; bazelisk reads the pinned Bazel
-version from `.bazelversion`, and the module graph in
-`MODULE.bazel` fetches the test framework (Unity) and the other
-build dependencies. `bazel build //:dist` produces a distribution
-archive (`bazel-bin/dist.tar.gz`) containing `bin/freya` and
-`bin/freya-lsp`, the
+An install contains `bin/freya` and `bin/freya-lsp`, the
 static libraries under `lib/`, the public headers under
 `include/freya/`, and the Freya standard library under
-`share/freya/std/`, which is one of the locations
-`import std::<name> from std` searches; see
-[Standard library overview](stdlib/index.md#resolution).
+`share/freya/std/`. No configuration is needed for the
+standard library: `import std::<name> from std` searches
+`$FREYA_STD` when set, then the executable directory and its
+ancestors for `std/` and `share/freya/std/`, then `./std`;
+see [Standard library overview](stdlib/index.md#resolution).
+When no standard library is found, the diagnostic says so,
+lists the roots searched in a note block, and names the fix:
+reinstall Freya, or set `FREYA_STD` to the directory
+containing the standard library modules. `freya doctor`
+verifies an install, standard library included, before a
+build depends on it.
 
 ---
 

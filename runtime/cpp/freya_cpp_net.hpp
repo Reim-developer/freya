@@ -205,7 +205,10 @@ inline IoResult<std::string> crypto_sha256_file(
     IoResult<std::string> out;
     char hex[65];
     if (!freya_crypto_sha256_file_hex(path.c_str(), hex)) {
-        out.error = "filesystem operation failed";
+        int saved = errno;
+        out.error = path + ": " +
+                    (saved != 0 ? std::strerror(saved)
+                                : "hashing failed");
         return out;
     }
     out.ok = true;

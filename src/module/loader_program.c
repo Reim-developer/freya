@@ -25,11 +25,9 @@ static const char *macro_resolver(void *context, const char *alias,
         }
         resolved = freya_loader_resolve_decl(loader, target, name, 1, 0);
         if (resolved.kind != DECL_MACRO || !resolved.is_pub) {
-            freya_loader_diag(loader, module->path, span,
-                FREYA_DIAG_PRIVACY_PRIVATE,
-                        resolved.kind == DECL_MACRO
-                            ? "module macro is private"
-                            : "module macro is unknown");
+            freya_loader_diag_module_member(
+                loader, module->path, span, alias, "macro", name,
+                resolved.kind == DECL_MACRO);
             return NULL;
         }
     } else {
@@ -199,9 +197,12 @@ static int load_program_common(FreyaArena *arena,
                 ResolvedDecl resolved =
                     freya_loader_resolve_decl(&loader, target, use->name, 1, 0);
                 if (resolved.kind == DECL_NONE) {
-                    freya_diag_add(
+                    freya_diag_add_ex(
                         arena, diags, use->span,
                         FREYA_DIAG_MODULE_NO_EXPORT,
+                        "no such declaration in this module",
+                        "check the spelling against the "
+                        "module's public declarations",
                         "module '%s' has no declaration '%s'",
                         use->from_path != NULL ? use->from_path
                                                : use->module_alias,

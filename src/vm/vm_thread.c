@@ -666,23 +666,6 @@ static Serial *serialize_or_error(FreyaVm *vm, FreyaValue value,
     return node;
 }
 
-FreyaValue freya_vm_deep_copy(FreyaVm *vm, FreyaValue value,
-                              FreyaSpan span) {
-    Serial *node = serialize_or_error(vm, value, span);
-    FreyaValue copy;
-    if (node == NULL) {
-        return freya_value_void();
-    }
-    copy = materialize_root(node);
-    /* materialize took over channel references; clear them so
-       freeing the tree does not release them again. The tree
-       walk for clearing mirrors serialize: only channel nodes
-       carry native state. */
-    serial_clear_native(node);
-    serial_free(node);
-    return copy;
-}
-
 static FreyaValue channel_new_internal(int64_t capacity) {
     ChannelState *channel;
     channel = (ChannelState *)freya_xrealloc(NULL, sizeof *channel);
@@ -883,43 +866,6 @@ int freya_vm_channel_send(FreyaVm *vm, FreyaValue channel,
         }
         freya_cond_wait(&state->not_full, &state->mutex);
     }
-}
-
-int freya_vm_channel_try_send(FreyaVm *vm, FreyaValue channel,
-                              FreyaValue value, FreyaSpan span) {
-    ChannelState *state = channel_of(channel);
-    Serial *node;
-    freya_mutex_lock(&state->mutex);
-    if (state->closed) {
-        freya_mutex_unlock(&state->mutex);
-        return -1;
-    }
-    if (!channel_has_space(state) &&
-        !channel_rendezvous_ready(state)) {
-        freya_mutex_unlock(&state->mutex);
-        return 0;
-    }
-    freya_mutex_unlock(&state->mutex);
-    node = serialize_or_error(vm, value, span);
-    if (node == NULL) {
-        return -1;
-    }
-    freya_mutex_lock(&state->mutex);
-    if (state->closed) {
-        freya_mutex_unlock(&state->mutex);
-        serial_dispose(node);
-        return -1;
-    }
-    if (!channel_has_space(state) &&
-        !channel_rendezvous_ready(state)) {
-        freya_mutex_unlock(&state->mutex);
-        serial_dispose(node);
-        return 0;
-    }
-    channel_enqueue(state, node);
-    freya_mutex_unlock(&state->mutex);
-    freya_vm_reactor_signal();
-    return 1;
 }
 
 /* Begins an async/select send: 1 landed, 0 pending (the

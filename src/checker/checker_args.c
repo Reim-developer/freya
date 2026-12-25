@@ -630,9 +630,8 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                     checker, expr->span,
                         FREYA_DIAG_NAME_UNKNOWN_FUNCTION,
                         "no such builtin function", help,
-                    "unknown builtin function 'builtin::%s'; did you "
-                    "mean '%s' from 'std::%s'?",
-                    name, near->public_call, near->public_module);
+                    "unknown builtin function 'builtin::%s'",
+                    name);
                 reported = 1;
             }
         }
@@ -644,9 +643,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                 checker, expr->span,
                     FREYA_DIAG_NAME_UNKNOWN_FUNCTION,
                     "no such builtin function", help,
-                "unknown builtin function 'builtin::%s'; did you "
-                "mean 'builtin::%s'?",
-                name, suggestion);
+                "unknown builtin function 'builtin::%s'", name);
         } else if (!reported) {
             freya_checker_diag_ex(checker, expr->span,
                 FREYA_DIAG_NAME_UNKNOWN_FUNCTION,

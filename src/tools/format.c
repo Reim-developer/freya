@@ -293,8 +293,21 @@ int freya_fmt_command(int argc, char **argv, FILE *out, FILE *err) {
     for (i = 2; i < argc; i++) {
         if (strcmp(argv[i], "--check") == 0) {
             check_only = 1;
+        } else if (strcmp(argv[i], "--help") == 0 ||
+                   strcmp(argv[i], "-h") == 0) {
+            /* Normally intercepted by the CLI dispatch;
+               kept so the tool entry is correct alone. */
+            fputs("usage: freya fmt [--check] <file.frey> "
+                  "[file.frey ...]\n\nFormat each file "
+                  "into the canonical layout, in place. "
+                  "With --check, write nothing, name each "
+                  "unformatted file on stdout, and exit 1 "
+                  "when any file is not formatted.\n", out);
+            return 0;
         } else if (argv[i][0] == '-' && argv[i][1] != '\0') {
             fprintf(err, "freya fmt: error[E1902]: unknown option '%s'\n", argv[i]);
+            fprintf(err, "usage: freya fmt [--check] "
+                    "<file.frey> [file.frey ...]\n");
             return 2;
         }
     }
@@ -311,7 +324,7 @@ int freya_fmt_command(int argc, char **argv, FILE *out, FILE *err) {
         files++;
         source = read_entire_file(path, &length);
         if (source == NULL) {
-            fprintf(err, "freya: error[E1102]: cannot read '%s'\n", path);
+            freya_diag_cannot_read(err, "freya fmt", path);
             status = 2;
             continue;
         }
@@ -345,7 +358,9 @@ int freya_fmt_command(int argc, char **argv, FILE *out, FILE *err) {
         freya_arena_free(arena);
     }
     if (files == 0) {
-        fputs("freya fmt: error[E1105]: expected at least one file\n", err);
+        fputs("freya fmt: error[E1902]: expected at least one file\n", err);
+        fprintf(err, "usage: freya fmt [--check] "
+                    "<file.frey> [file.frey ...]\n");
         return 2;
     }
     return status;
