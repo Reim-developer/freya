@@ -351,6 +351,11 @@ typedef struct {
     char *help;     /* suggestion line */
     char *expected; /* expected type or token, or NULL */
     char *found;    /* found type or token, or NULL */
+    char *note;     /* multi-line context block, or NULL;
+                       rendered as "= note:" with continuation
+                       lines aligned under the note text, for
+                       detail (searched paths) that must not
+                       inflate the headline into a one-liner */
 } FreyaDiag;
 
 /* The code table: one row per FreyaDiagCode. */
@@ -428,6 +433,12 @@ void freya_diag_add_expected(FreyaArena *arena, FreyaDiagList *list,
                              const char *expected, const char *found,
                              const char *label, const char *help,
                              const char *format, ...);
+/* freya_diag_add_ex with a note block; note may contain
+   newlines and may be NULL. */
+void freya_diag_add_note(FreyaArena *arena, FreyaDiagList *list,
+                         FreyaSpan span, FreyaDiagCode code,
+                         const char *label, const char *help,
+                         const char *note, const char *format, ...);
 FreyaDiagMark freya_diag_mark(const FreyaDiagList *list);
 void freya_diag_rollback(FreyaArena *arena, FreyaDiagList *list,
                          FreyaDiagMark mark);

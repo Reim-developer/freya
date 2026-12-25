@@ -568,6 +568,8 @@ static void test_doctor_command(void) {
         result = run_cli(argv, NULL);
         TEST_ASSERT_TRUE(result.status == 0 ||
                          result.status == 1);
+        TEST_ASSERT_NOT_NULL(
+            strstr(result.out, "standard library:"));
         TEST_ASSERT_NOT_NULL(strstr(result.out, "C++ compiler"));
         TEST_ASSERT_NOT_NULL(strstr(result.out, "archiver"));
         TEST_ASSERT_NOT_NULL(strstr(result.out, "CMake"));
@@ -577,7 +579,7 @@ static void test_doctor_command(void) {
                 strstr(result.out, "doctor: toolchains ready"));
         } else {
             TEST_ASSERT_NOT_NULL(strstr(
-                result.out, "required tool(s) missing"));
+                result.out, "required check(s) failed"));
         }
     }
 }

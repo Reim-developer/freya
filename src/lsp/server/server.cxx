@@ -348,18 +348,25 @@ void Server::publishDiagnostics(
         }
         json.add(item, "source", json.string("freya"));
         std::string message = diagnostic.message;
-        if (!diagnostic.label.empty()) {
+        /* Append each structured part once: a part the
+           headline already carries (a did-you-mean repeated
+           in the help) must not triplicate in the editor. */
+        auto appendOnce = [&message](const std::string &prefix,
+                                     const std::string &part) {
+            if (!part.empty() &&
+                message.find(part) == std::string::npos) {
+                message += prefix + part;
+            }
+        };
+        if (!diagnostic.label.empty() &&
+            message.find(diagnostic.label) ==
+                std::string::npos) {
             message += " (" + diagnostic.label + ")";
         }
-        if (!diagnostic.expected.empty()) {
-            message += "\nexpected: " + diagnostic.expected;
-        }
-        if (!diagnostic.found.empty()) {
-            message += "\nfound: " + diagnostic.found;
-        }
-        if (!diagnostic.help.empty()) {
-            message += "\nhelp: " + diagnostic.help;
-        }
+        appendOnce("\nexpected: ", diagnostic.expected);
+        appendOnce("\nfound: ", diagnostic.found);
+        appendOnce("\nhelp: ", diagnostic.help);
+        appendOnce("\nnote: ", diagnostic.note);
         json.add(item, "message", json.string(message));
         json.push(items, item);
     }

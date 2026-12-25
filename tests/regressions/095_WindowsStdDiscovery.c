@@ -182,11 +182,25 @@ static int load_and_check(const char *entry_source,
         status = freya_diag_has_errors(&diags) ? 1 : 0;
     }
     if (diag_out != NULL && diag_capacity > 0) {
+        /* The full rendered diagnostic: headline, label,
+           help, and note block. The searched roots live in
+           the note now, not in the headline. */
+        FILE *capture = tmpfile();
         diag_out[0] = '\0';
-        if (diags.items.count > 0) {
-            const FreyaDiag *diag =
-                (const FreyaDiag *)freya_vec_get(&diags.items, 0);
-            snprintf(diag_out, diag_capacity, "%s", diag->message);
+        if (capture != NULL) {
+            long size;
+            freya_diag_print(&diags, "main.frey", capture);
+            fflush(capture);
+            size = ftell(capture);
+            rewind(capture);
+            if (size > 0) {
+                size_t want = (size_t)size < diag_capacity - 1
+                                  ? (size_t)size
+                                  : diag_capacity - 1;
+                size_t got = fread(diag_out, 1, want, capture);
+                diag_out[got] = '\0';
+            }
+            fclose(capture);
         }
     }
     freya_arena_free(arena);
@@ -262,18 +276,46 @@ void test_regression_095_windows_std_discovery(void) {
             0, load_and_check(uses_deep, diag, sizeof diag));
     }
 
-    /* A missing module names every root searched, including
-       the MSI layout root, and the FREYA_STD state. */
+    /* A missing module splits by what the search saw. With
+       no std tree anywhere searched (the Windows manifest
+       layout), the note names every root searched,
+       including the MSI layout root, and the FREYA_STD
+       state. With a std tree present (a source checkout),
+       it is an unknown module: short headline, the root in
+       the note, and no searched-root dump. Either way the
+       headline is one short line, never the old kilobyte
+       one-liner, and no build-cache hash leaks. */
     TEST_ASSERT_EQUAL_INT(
         1, load_and_check(uses_missing, diag, sizeof diag));
-    TEST_ASSERT_NOT_NULL(strstr(diag, exe_share_root));
-    TEST_ASSERT_NOT_NULL(strstr(diag, "nosuch095.frey"));
+    {
+        const char *newline = strchr(diag, '\n');
+        TEST_ASSERT_NOT_NULL(newline);
+        TEST_ASSERT_TRUE(newline - diag < 160);
+        TEST_ASSERT_NULL(strstr(diag, "_bazel_root/") != NULL &&
+                         strstr(diag, "_bazel_root/<...>") == NULL
+                             ? diag
+                             : NULL);
+    }
+    if (strstr(diag, "standard library not found while "
+                     "importing") != NULL) {
+        TEST_ASSERT_NOT_NULL(strstr(diag, "= note: searched for"));
+        TEST_ASSERT_NOT_NULL(strstr(diag, exe_share_root));
+        TEST_ASSERT_NOT_NULL(strstr(diag, "nosuch095.frey"));
 #if defined(_WIN32)
-    TEST_ASSERT_NOT_NULL(strstr(diag, "FREYA_STD is not set"));
+        TEST_ASSERT_NOT_NULL(strstr(diag, "FREYA_STD is not set"));
 #else
-    TEST_ASSERT_NOT_NULL(
-        strstr(diag, "FREYA_STD is empty and was treated as unset"));
+        TEST_ASSERT_NOT_NULL(strstr(
+            diag, "FREYA_STD is empty and was treated as unset"));
 #endif
+    } else {
+        TEST_ASSERT_NOT_NULL(strstr(
+            diag, "module 'std::nosuch095' not found in the "
+                  "standard library"));
+        TEST_ASSERT_NOT_NULL(strstr(diag, "no such module in std"));
+        TEST_ASSERT_NOT_NULL(
+            strstr(diag, "= note: standard library root:"));
+        TEST_ASSERT_NULL(strstr(diag, "searched for"));
+    }
 
     for (i = 0; i < sizeof cleared / sizeof cleared[0]; i++) {
         restore_env(&saved[i]);

@@ -776,6 +776,7 @@ void collectDiagnostics(ParsedAst &out, const FreyaDiagList &diags,
         entry.severity = diag->is_warning ? 2 : 1;
         entry.expected = textOf(diag->expected);
         entry.found = textOf(diag->found);
+        entry.note = textOf(diag->note);
         std::string key = std::to_string(entry.range.offset) + ":" +
                           entry.message;
         if (seen.insert(key).second) {

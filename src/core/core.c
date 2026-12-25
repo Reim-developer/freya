@@ -832,7 +832,8 @@ static void diag_add_v(FreyaArena *arena, FreyaDiagList *list,
                        FreyaSpan span, FreyaDiagCode code,
                        const char *expected, const char *found,
                        const char *label, const char *help,
-                       const char *format, va_list args) {
+                       const char *note, const char *format,
+                       va_list args) {
     /* Exact-size formatting: a diagnostic naming every
        searched std root under a long install path outgrows
        any fixed buffer, and truncating it would drop the
@@ -887,6 +888,8 @@ static void diag_add_v(FreyaArena *arena, FreyaDiagList *list,
                         : NULL;
     diag.found = found != NULL ? freya_arena_strdup(arena, found)
                                : NULL;
+    diag.note = note != NULL ? freya_arena_strdup(arena, note)
+                             : NULL;
     FREYA_VEC_PUSH(arena, &list->items, FreyaDiag, diag);
 }
 
@@ -895,7 +898,7 @@ void freya_diag_add(FreyaArena *arena, FreyaDiagList *list, FreyaSpan span,
     va_list args;
     va_start(args, format);
     diag_add_v(arena, list, span, code, NULL, NULL, NULL, NULL,
-               format, args);
+               NULL, format, args);
     va_end(args);
 }
 
@@ -906,7 +909,7 @@ void freya_diag_add_ex(FreyaArena *arena, FreyaDiagList *list,
     va_list args;
     va_start(args, format);
     diag_add_v(arena, list, span, code, NULL, NULL, label, help,
-               format, args);
+               NULL, format, args);
     va_end(args);
 }
 
@@ -918,7 +921,19 @@ void freya_diag_add_expected(FreyaArena *arena, FreyaDiagList *list,
     va_list args;
     va_start(args, format);
     diag_add_v(arena, list, span, code, expected, found, label,
-               help, format, args);
+               help, NULL, format, args);
+    va_end(args);
+}
+
+void freya_diag_add_note(FreyaArena *arena, FreyaDiagList *list,
+                         FreyaSpan span, FreyaDiagCode code,
+                         const char *label, const char *help,
+                         const char *note, const char *format,
+                         ...) {
+    va_list args;
+    va_start(args, format);
+    diag_add_v(arena, list, span, code, NULL, NULL, label, help,
+               note, format, args);
     va_end(args);
 }
 
@@ -1327,6 +1342,36 @@ void freya_diag_print_from(const FreyaDiagList *list,
         if (diag->help != NULL) {
             diag_out_format(&diag_out, "%*s = help: %s\n",
                             (int)gutter, "", diag->help);
+        }
+        if (diag->note != NULL) {
+            /* First line carries the "= note:" marker;
+               continuation lines align under the note text
+               so a searched-path list reads as one block,
+               never as a headline-length one-liner. */
+            const char *at = diag->note;
+            int first = 1;
+            for (;;) {
+                const char *newline = strchr(at, '\n');
+                size_t length = newline != NULL
+                                    ? (size_t)(newline - at)
+                                    : strlen(at);
+                if (first) {
+                    diag_out_format(&diag_out,
+                                    "%*s = note: %.*s\n",
+                                    (int)gutter, "",
+                                    (int)length, at);
+                    first = 0;
+                } else {
+                    diag_out_format(&diag_out,
+                                    "%*s =       %.*s\n",
+                                    (int)gutter, "",
+                                    (int)length, at);
+                }
+                if (newline == NULL) {
+                    break;
+                }
+                at = newline + 1;
+            }
         }
     }
     diag_out_flush(&diag_out);

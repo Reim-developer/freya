@@ -1,5 +1,10 @@
 #include "module/loader_internal.h"
 
+#include <sys/stat.h>
+#if !defined(_WIN32)
+#include <dirent.h>
+#endif
+
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -471,57 +476,331 @@ static int resolve_std_from_manifest(Loader *loader,
 const char *freya_loader_std_env_note(void) {
     const char *env_dir = getenv("FREYA_STD");
     if (env_dir == NULL) {
-        return "; FREYA_STD is not set";
+        return "FREYA_STD is not set";
     }
     if (env_dir[0] == '\0') {
-        return "; FREYA_STD is empty and was treated as unset";
+        return "FREYA_STD is empty and was treated as unset";
     }
     return "";
 }
 
+static int std_dir_exists(const char *path) {
+#if defined(_WIN32)
+    DWORD attrs = GetFileAttributesA(path);
+    return attrs != INVALID_FILE_ATTRIBUTES &&
+           (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0;
+#else
+    struct stat info;
+    return stat(path, &info) == 0 && S_ISDIR(info.st_mode);
+#endif
+}
+
+/* A searched root as the diagnostic may show it: the
+   Bazel cache hash component (and any long hex path
+   component, the same class of build-internal identifier)
+   is masked, because it names the build cache, not
+   anything the user can act on, and it was leaking into
+   every missing-std error. The rest of the root stays, so
+   the install layout searched is still recognizable. */
+static const char *redact_std_root(Loader *loader,
+                                   const char *root) {
+    size_t length = strlen(root);
+    char *buffer = (char *)freya_arena_alloc(loader->arena,
+                                             length + 1);
+    size_t read_at = 0;
+    size_t write_at = 0;
+    int mask_next = 0;
+    while (read_at <= length) {
+        size_t component_start = read_at;
+        size_t component_length;
+        int hex = 1;
+        size_t i;
+        while (read_at < length && root[read_at] != '/' &&
+               root[read_at] != '\\') {
+            read_at++;
+        }
+        component_length = read_at - component_start;
+        if (component_length < 24) {
+            hex = 0;
+        }
+        for (i = 0; hex && i < component_length; i++) {
+            char c = root[component_start + i];
+            if (!((c >= '0' && c <= '9') ||
+                  (c >= 'a' && c <= 'f') ||
+                  (c >= 'A' && c <= 'F'))) {
+                hex = 0;
+            }
+        }
+        if (mask_next || hex) {
+            memcpy(buffer + write_at, "<...>", 5);
+            write_at += 5;
+        } else {
+            memcpy(buffer + write_at, root + component_start,
+                   component_length);
+            write_at += component_length;
+        }
+        mask_next = component_length == 11 &&
+                    memcmp(root + component_start, "_bazel_root",
+                           11) == 0;
+        if (read_at >= length) {
+            break;
+        }
+        buffer[write_at++] = root[read_at++];
+    }
+    buffer[write_at] = '\0';
+    return buffer;
+}
+
+static void note_existing_root(Loader *loader,
+                               FreyaStdSearch *search,
+                               const char *root) {
+    if (search != NULL && search->existing_root == NULL &&
+        root != NULL && std_dir_exists(root)) {
+        search->existing_root = root;
+        search->existing_root_display =
+            redact_std_root(loader, root);
+    }
+}
+
 /* One probed std root, recorded for the not-found diagnostic
-   so it names the exact paths searched, in order. */
+   so it names the exact paths searched, in order. The
+   first root that exists as a directory is remembered
+   separately: its existence is what separates an unknown
+   module (a typo) from a broken install (no std tree). */
 static int probe_std_root(Loader *loader, FreyaVec *searched,
+                          FreyaStdSearch *search,
                           const char *root, const char *rest,
                           ModuleFiles *files) {
     const char *normalized =
         freya_loader_normalize_path(loader, root);
     FREYA_VEC_PUSH(loader->arena, searched, const char *,
                    normalized);
+    note_existing_root(loader, search, normalized);
     return freya_loader_probe_module(
         loader, freya_loader_join_path(loader, normalized, rest),
         files);
 }
 
-static const char *join_searched(Loader *loader, FreyaVec *searched) {
-    size_t total = 1;
+/* The searched roots as a note block: a header naming the
+   files looked for, then one redacted root per line. The
+   headline stays short; this detail belongs in the note,
+   not in a kilobyte one-liner. */
+static const char *build_searched_note(Loader *loader,
+                                       FreyaVec *searched,
+                                       const char *rest) {
+    const char *env_note = freya_loader_std_env_note();
+    char header[512];
+    size_t total;
     size_t i;
     char *buffer;
     char *at;
+    snprintf(header, sizeof header,
+             "searched for '%s.frey' and '%s.typed.frey' in:",
+             rest, rest);
+    total = strlen(header) + 1;
     for (i = 0; i < searched->count; i++) {
-        const char *root =
-            *(const char **)freya_vec_get(searched, i);
-        size_t length = strlen(root) + (i > 0 ? 2 : 0);
-        if (length > SIZE_MAX - total) {
-            freya_oom();
-        }
-        total += length;
+        const char *root = redact_std_root(
+            loader, *(const char **)freya_vec_get(searched, i));
+        /* Store the redacted form back: the raw roots are
+           not needed once the note is built. */
+        *(const char **)freya_vec_get(searched, i) = root;
+        total += strlen(root) + 3;
     }
-    buffer = (char *)freya_arena_alloc(loader->arena, total);
+    if (env_note[0] != '\0') {
+        total += strlen(env_note) + 1;
+    }
+    buffer = (char *)freya_arena_alloc(loader->arena, total + 1);
     at = buffer;
+    at += sprintf(at, "%s", header);
     for (i = 0; i < searched->count; i++) {
         const char *root =
             *(const char **)freya_vec_get(searched, i);
-        size_t length = strlen(root);
-        if (i > 0) {
-            *at++ = ',';
-            *at++ = ' ';
-        }
-        memcpy(at, root, length);
-        at += length;
+        at += sprintf(at, "\n  %s", root);
+    }
+    if (env_note[0] != '\0') {
+        at += sprintf(at, "\n%s", env_note);
     }
     *at = '\0';
     return buffer;
+}
+
+size_t freya_loader_edit_distance(const char *a, const char *b) {
+    size_t la = strlen(a);
+    size_t lb = strlen(b);
+    size_t previous[128];
+    size_t current[128];
+    size_t i;
+    size_t j;
+    if (la > 127 || lb > 127) {
+        return 128;
+    }
+    for (j = 0; j <= lb; j++) {
+        previous[j] = j;
+    }
+    for (i = 1; i <= la; i++) {
+        current[0] = i;
+        for (j = 1; j <= lb; j++) {
+            size_t best = previous[j] + 1;
+            if (current[j - 1] + 1 < best) {
+                best = current[j - 1] + 1;
+            }
+            if (previous[j - 1] + (a[i - 1] != b[j - 1]) < best) {
+                best = previous[j - 1] + (a[i - 1] != b[j - 1]);
+            }
+            current[j] = best;
+        }
+        memcpy(previous, current, (lb + 1) * sizeof *previous);
+    }
+    return previous[lb];
+}
+
+static int compare_names(const void *a, const void *b) {
+    return strcmp(*(const char *const *)a,
+                  *(const char *const *)b);
+}
+
+/* The closest module name in an existing std root, for a
+   typo'd import: same bound as checker suggestions (the
+   distance must be under min(length, 3) and nonzero, so a
+   suggestion always differs from what was written). */
+static const char *std_module_suggestion(Loader *loader,
+                                         const char *root,
+                                         const char *rest) {
+    char wanted[128];
+    size_t wanted_length = strcspn(rest, "/");
+    size_t threshold;
+    size_t best_distance;
+    const char *best = NULL;
+    FreyaVec names;
+    size_t i;
+    if (wanted_length == 0 || wanted_length >= sizeof wanted) {
+        return NULL;
+    }
+    memcpy(wanted, rest, wanted_length);
+    wanted[wanted_length] = '\0';
+    threshold = wanted_length < 3 ? wanted_length : 3;
+    best_distance = threshold;
+    freya_vec_init(&names, sizeof(const char *));
+#if defined(_WIN32)
+    {
+        char pattern[4096];
+        WIN32_FIND_DATAA data;
+        HANDLE handle;
+        snprintf(pattern, sizeof pattern, "%s/*.frey", root);
+        handle = FindFirstFileA(pattern, &data);
+        if (handle != INVALID_HANDLE_VALUE) {
+            do {
+                const char *name = freya_arena_strdup(
+                    loader->arena, data.cFileName);
+                FREYA_VEC_PUSH(loader->arena, &names,
+                               const char *, name);
+            } while (FindNextFileA(handle, &data));
+            FindClose(handle);
+        }
+    }
+#else
+    {
+        DIR *dir = opendir(root);
+        struct dirent *entry;
+        if (dir != NULL) {
+            while ((entry = readdir(dir)) != NULL) {
+                const char *name = freya_arena_strdup(
+                    loader->arena, entry->d_name);
+                FREYA_VEC_PUSH(loader->arena, &names,
+                               const char *, name);
+            }
+            closedir(dir);
+        }
+    }
+#endif
+    if (names.count > 1) {
+        qsort(names.items, names.count, sizeof(const char *),
+              compare_names);
+    }
+    for (i = 0; i < names.count; i++) {
+        const char *file =
+            *(const char **)freya_vec_get(&names, i);
+        size_t length = strlen(file);
+        size_t stem;
+        char candidate[128];
+        size_t distance;
+        if (length > 11 &&
+            strcmp(file + length - 11, ".typed.frey") == 0) {
+            stem = length - 11;
+        } else if (length > 5 &&
+                   strcmp(file + length - 5, ".frey") == 0) {
+            stem = length - 5;
+        } else {
+            continue;
+        }
+        if (stem == 0 || stem >= sizeof candidate ||
+            memchr(file, '.', stem) != NULL) {
+            continue;
+        }
+        memcpy(candidate, file, stem);
+        candidate[stem] = '\0';
+        if (strcmp(candidate, wanted) == 0) {
+            continue; /* never suggest what was written */
+        }
+        distance = freya_loader_edit_distance(wanted, candidate);
+        if (distance > 0 && distance < best_distance) {
+            best_distance = distance;
+            best = freya_arena_strdup(loader->arena, candidate);
+        }
+    }
+    return best;
+}
+
+/* The directory holding std files named by a runfiles
+   manifest, or NULL: a manifest that maps std modules
+   proves a std tree exists even when the requested module
+   is a typo, so the diagnostic must not call the install
+   broken. */
+static const char *manifest_std_root(Loader *loader,
+                                     const char *manifest_path) {
+    static const char *const roots[] = {"_main/std/", "freya/std/",
+                                        "std/"};
+    char line[4096];
+    FILE *manifest = fopen(manifest_path, "rb");
+    if (manifest == NULL) {
+        return NULL;
+    }
+    while (fgets(line, sizeof line, manifest) != NULL) {
+        size_t i;
+        for (i = 0; i < sizeof roots / sizeof roots[0]; i++) {
+            size_t root_length = strlen(roots[i]);
+            char *space;
+            char *real;
+            size_t length;
+            const char *slash;
+            if (strncmp(line, roots[i], root_length) != 0) {
+                continue;
+            }
+            space = strchr(line + root_length, ' ');
+            if (space == NULL) {
+                continue;
+            }
+            real = space + 1;
+            length = strlen(real);
+            while (length > 0 &&
+                   (real[length - 1] == '\n' ||
+                    real[length - 1] == '\r')) {
+                real[--length] = '\0';
+            }
+            if (!freya_loader_file_exists(real)) {
+                continue;
+            }
+            slash = freya_loader_find_last_separator(real);
+            fclose(manifest);
+            if (slash == NULL) {
+                return NULL;
+            }
+            return freya_arena_strndup(
+                loader->arena, real, (size_t)(slash - real));
+        }
+    }
+    fclose(manifest);
+    return NULL;
 }
 
 /* Parent of a normalized directory, or NULL at its root.
@@ -547,9 +826,10 @@ static const char *parent_dir(Loader *loader, const char *dir) {
    segment) against the std roots in order. The first root
    holding the module wins whole: the Freya file and its
    typed companion always come from one root, never merged
-   across roots. Returns 1 when found; *searched_out (when
-   non-NULL) receives the probed roots in order, for the
-   not-found diagnostic.
+   across roots. Returns 1 when found; *search_out (when
+   non-NULL) receives what the search saw (existing root,
+   redacted searched note, typo suggestion), for the
+   not-found diagnostic and doctor.
 
    Root order:
    1. $FREYA_STD, when set and non-empty. An empty value is
@@ -578,7 +858,7 @@ static const char *parent_dir(Loader *loader, const char *dir) {
    5. ./std relative to the working directory. */
 int freya_loader_resolve_std_path(Loader *loader, const char *rest,
                                   ModuleFiles *files,
-                                  const char **searched_out) {
+                                  FreyaStdSearch *search_out) {
     const char *env_dir = getenv("FREYA_STD");
     const char *exe_dir;
     FreyaVec searched;
@@ -608,9 +888,12 @@ int freya_loader_resolve_std_path(Loader *loader, const char *rest,
     size_t j;
     files->primary = NULL;
     files->companion = NULL;
+    if (search_out != NULL) {
+        memset(search_out, 0, sizeof *search_out);
+    }
     freya_vec_init(&searched, sizeof(const char *));
     if (env_dir != NULL && env_dir[0] != '\0') {
-        found = probe_std_root(loader, &searched, env_dir, rest,
+        found = probe_std_root(loader, &searched, search_out, env_dir, rest,
                                files);
         if (found != 0) {
             goto done;
@@ -626,7 +909,7 @@ int freya_loader_resolve_std_path(Loader *loader, const char *rest,
              j < sizeof runfiles_roots / sizeof runfiles_roots[0];
              j++) {
             found = probe_std_root(
-                loader, &searched,
+                loader, &searched, search_out,
                 freya_loader_join_path(loader, runfiles_dir,
                                        runfiles_roots[j]),
                 rest, files);
@@ -644,7 +927,7 @@ int freya_loader_resolve_std_path(Loader *loader, const char *rest,
                                 sizeof ancestor_suffixes[0];
                  j++) {
                 found = probe_std_root(
-                    loader, &searched,
+                    loader, &searched, search_out,
                     freya_loader_join_path(
                         loader, ancestor, ancestor_suffixes[j]),
                     rest, files);
@@ -658,7 +941,7 @@ int freya_loader_resolve_std_path(Loader *loader, const char *rest,
                             sizeof runfiles_suffixes[0];
              i++) {
             found = probe_std_root(
-                loader, &searched,
+                loader, &searched, search_out,
                 freya_loader_join_path(loader, exe_dir,
                                        runfiles_suffixes[i]),
                 rest, files);
@@ -678,6 +961,11 @@ int freya_loader_resolve_std_path(Loader *loader, const char *rest,
                            note);
             found = resolve_std_from_manifest(loader, manifest,
                                               rest, files);
+            if (found == 0) {
+                note_existing_root(
+                    loader, search_out,
+                    manifest_std_root(loader, manifest));
+            }
             if (found != 0) {
                 goto done;
             }
@@ -705,16 +993,65 @@ int freya_loader_resolve_std_path(Loader *loader, const char *rest,
                            note);
             found = resolve_std_from_manifest(
                 loader, manifest_path, rest, files);
+            if (found == 0) {
+                note_existing_root(
+                    loader, search_out,
+                    manifest_std_root(loader, manifest_path));
+            }
             if (found != 0) {
                 goto done;
             }
         }
     }
-    found = probe_std_root(loader, &searched, "std", rest, files);
+    found = probe_std_root(loader, &searched, search_out, "std", rest, files);
 done:
-    if (searched_out != NULL) {
-        *searched_out = join_searched(loader, &searched);
+    if (search_out != NULL) {
+        search_out->searched_count = searched.count;
+        search_out->searched_note =
+            build_searched_note(loader, &searched, rest);
+        if (found == 0 && search_out->existing_root != NULL) {
+            search_out->suggestion = std_module_suggestion(
+                loader, search_out->existing_root, rest);
+        }
     }
+    return found;
+}
+
+int freya_std_library_probe(char *root_out, size_t root_capacity,
+                            size_t *searched_out) {
+    FreyaArena *arena = freya_arena_new();
+    FreyaDiagList diags;
+    Loader loader;
+    ModuleFiles files;
+    FreyaStdSearch search;
+    int found;
+    memset(&loader, 0, sizeof loader);
+    freya_diag_init(&diags);
+    loader.arena = arena;
+    loader.diags = &diags;
+    /* fs is the sentinel: every install ships it, and the
+       search is exactly the one an import runs. */
+    found = freya_loader_resolve_std_path(&loader, "fs", &files,
+                                          &search);
+    if (searched_out != NULL) {
+        *searched_out = search.searched_count;
+    }
+    if (found && root_out != NULL && root_capacity > 0) {
+        const char *root = search.existing_root;
+        if (root == NULL && files.primary != NULL) {
+            const char *slash =
+                freya_loader_find_last_separator(files.primary);
+            root = slash != NULL
+                       ? freya_arena_strndup(
+                             arena, files.primary,
+                             (size_t)(slash - files.primary))
+                       : files.primary;
+        }
+        snprintf(root_out, root_capacity, "%s",
+                 root != NULL ? redact_std_root(&loader, root)
+                              : "");
+    }
+    freya_arena_free(arena);
     return found;
 }
 
