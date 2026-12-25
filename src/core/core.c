@@ -2,9 +2,11 @@
 
 #include "core/alloc.h"
 
+#include <errno.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 /* Named escapes, indexed by byte; NULL means no named form. */
 static const char *const escape_names[256] = {
@@ -1137,6 +1139,33 @@ static void diag_print_line(DiagOut *out, const char *line,
             i = run;
         }
     }
+}
+
+void freya_diag_cannot_read(FILE *out, const char *prefix,
+                            const char *path) {
+    struct stat info;
+    const char *reason;
+    if (prefix == NULL) {
+        prefix = "freya";
+    }
+    if (path == NULL) {
+        path = "?";
+    }
+    if (stat(path, &info) != 0) {
+        reason = strerror(errno);
+    } else if (S_ISDIR(info.st_mode)) {
+        reason = "Is a directory";
+    } else {
+        FILE *file = fopen(path, "rb");
+        if (file != NULL) {
+            fclose(file);
+            reason = "read failed";
+        } else {
+            reason = strerror(errno);
+        }
+    }
+    fprintf(out, "%s: error[E1102]: cannot read '%s': %s\n",
+            prefix, path, reason);
 }
 
 void freya_diag_print(const FreyaDiagList *list, const char *file_name,

@@ -72,6 +72,17 @@ int freya_build_worker_command(int argc, char **argv) {
     for (i = 2; i < argc; i++) {
         const char *arg = argv[i];
         const char *value = NULL;
+        if (strcmp(arg, "--help") == 0 ||
+            strcmp(arg, "-h") == 0) {
+            fputs("usage: freya build-worker --listen "
+                  "<host:port> [--auth-env <name>]\n\n"
+                  "Serve remote build actions on the "
+                  "named address. --auth-env names an "
+                  "environment variable holding the "
+                  "shared auth token; a non-loopback "
+                  "address requires it.\n", stdout);
+            return 0;
+        }
         if (strcmp(arg, "--listen") == 0 ||
             strcmp(arg, "--auth-env") == 0) {
             if (i + 1 >= argc) {
@@ -118,7 +129,9 @@ int freya_build_worker_command(int argc, char **argv) {
     if (listen_address == NULL) {
         fputs("freya build-worker: error[E1902]: --listen "
               "<host:port> is required; a worker binds "
-              "only the address it is told to\n",
+              "only the address it is told to\n"
+              "usage: freya build-worker --listen "
+              "<host:port> [--auth-env <name>]\n",
               stderr);
         return 2;
     }

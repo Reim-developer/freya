@@ -461,6 +461,13 @@ void freya_diag_print_from(const FreyaDiagList *list,
                            const char *file_name, FILE *out,
                            size_t from);
 
+/* Prints "<prefix>: error[E1102]: cannot read '<path>': <reason>"
+   with the operating-system reason, distinguishing a missing
+   file, a directory, and a permission failure. For command-line
+   surfaces that know a read failed but not why. */
+void freya_diag_cannot_read(FILE *out, const char *prefix,
+                            const char *path);
+
 int freya_source_is_clean(const char *source, size_t length,
                           size_t *bad_offset);
 

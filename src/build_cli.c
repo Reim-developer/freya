@@ -425,6 +425,281 @@ static int build_native_entry(const FreyaBuildCliOptions *options) {
     return status;
 }
 
+/* Build option dispatch is table-driven by handler
+   identity: each option name maps to a named kind, and
+   the switch on that kind is the only place a value is
+   applied. There is no positional index and no implicit
+   else, so appending an option to a table can never
+   silently remap another option or parse an unknown
+   option as --jobs. */
+typedef enum {
+    BV_TARGET,
+    BV_BACKEND,
+    BV_OUT_DIR,
+    BV_PROFILE,
+    BV_NAME,
+    BV_GENERATOR,
+    BV_FILE,
+    BV_KIND,
+    BV_TOOLCHAIN,
+    BV_CXX,
+    BV_AR,
+    BV_TARGET_TRIPLE,
+    BV_SYSROOT,
+    BV_JOBS,
+    BV_REMOTE_CACHE,
+    BV_REMOTE_CACHE_AUTH_ENV,
+    BV_CACHE_DIR,
+    BV_DAEMON_IDLE_SECONDS,
+    BV_REMOTE_WORKER,
+    BV_REMOTE_WORKER_AUTH_ENV
+} BuildValueKind;
+
+static const struct {
+    const char *name;
+    BuildValueKind kind;
+} BUILD_VALUE_OPTIONS[] = {
+    {"--target", BV_TARGET},
+    {"--backend", BV_BACKEND},
+    {"--out-dir", BV_OUT_DIR},
+    {"--profile", BV_PROFILE},
+    {"--name", BV_NAME},
+    {"--generator", BV_GENERATOR},
+    {"--file", BV_FILE},
+    {"--kind", BV_KIND},
+    {"--toolchain", BV_TOOLCHAIN},
+    {"--cxx", BV_CXX},
+    {"--ar", BV_AR},
+    {"--target-triple", BV_TARGET_TRIPLE},
+    {"--sysroot", BV_SYSROOT},
+    {"--jobs", BV_JOBS},
+    {"--remote-cache", BV_REMOTE_CACHE},
+    {"--remote-cache-auth-env", BV_REMOTE_CACHE_AUTH_ENV},
+    {"--cache-dir", BV_CACHE_DIR},
+    {"--daemon-idle-seconds", BV_DAEMON_IDLE_SECONDS},
+    {"--remote-worker", BV_REMOTE_WORKER},
+    {"--remote-worker-auth-env", BV_REMOTE_WORKER_AUTH_ENV},
+};
+
+typedef enum {
+    BF_SINGLE_FILE,
+    BF_CONFIGURE,
+    BF_BUILD,
+    BF_EXPLAIN,
+    BF_DAEMON,
+    BF_NO_DAEMON,
+    BF_NO_REMOTE_WORKER,
+    BF_GENERATE_ONLY,
+    BF_HERMETIC,
+    BF_NO_HERMETIC
+} BuildFlagKind;
+
+static const struct {
+    const char *name;
+    BuildFlagKind kind;
+} BUILD_FLAG_OPTIONS[] = {
+    {"--single-file", BF_SINGLE_FILE},
+    {"--configure", BF_CONFIGURE},
+    {"--build", BF_BUILD},
+    {"--explain", BF_EXPLAIN},
+    {"--daemon", BF_DAEMON},
+    {"--no-daemon", BF_NO_DAEMON},
+    {"--no-remote-worker", BF_NO_REMOTE_WORKER},
+    {"--generate-only", BF_GENERATE_ONLY},
+    {"--hermetic", BF_HERMETIC},
+    {"--no-hermetic", BF_NO_HERMETIC},
+};
+
+/* One bounded-integer parser for --jobs, -j, and
+   --daemon-idle-seconds, so the same mistake carries
+   the same code and shape in every spelling. */
+static int parse_bounded_int(const char *text, long low,
+                             long high, int *out) {
+    char *end = NULL;
+    long value = strtol(text, &end, 10);
+    if (end == text || *end != '\0' || value < low ||
+        value > high) {
+        return 0;
+    }
+    *out = (int)value;
+    return 1;
+}
+
+/* Applies one value option; returns 0, or 2 with the
+   diagnostic already printed. */
+static int apply_build_value_option(
+    FreyaBuildCliOptions *options, BuildValueKind kind,
+    const char *value) {
+    switch (kind) {
+    case BV_TARGET:
+        options->target = value;
+        return 0;
+    case BV_BACKEND:
+        options->backend_set = 1;
+        if (strcmp(value, "cmake") == 0) {
+            options->backend = FREYA_BUILD_BACKEND_CMAKE;
+        } else if (strcmp(value, "bazel") == 0) {
+            options->backend = FREYA_BUILD_BACKEND_BAZEL;
+        } else if (strcmp(value, "native") == 0) {
+            options->backend = FREYA_BUILD_BACKEND_NATIVE;
+        } else {
+            fprintf(stderr,
+                    "freya build: error[E1902]: unsupported "
+                    "backend '%s'; supported backends are "
+                    "'cmake', 'bazel', and 'native'\n",
+                    value);
+            return 2;
+        }
+        return 0;
+    case BV_OUT_DIR:
+        options->out_dir = value;
+        return 0;
+    case BV_PROFILE:
+        options->profile_set = 1;
+        if (strcmp(value, "debug") == 0) {
+            options->profile = FREYA_BUILD_PROFILE_DEBUG;
+        } else if (strcmp(value, "release") == 0) {
+            options->profile = FREYA_BUILD_PROFILE_RELEASE;
+        } else {
+            fprintf(stderr,
+                    "freya build: error[E1902]: unsupported "
+                    "profile '%s'; supported profiles are "
+                    "'debug' and 'release'\n",
+                    value);
+            return 2;
+        }
+        return 0;
+    case BV_NAME:
+        options->project_name = value;
+        return 0;
+    case BV_GENERATOR:
+        options->generator = value;
+        return 0;
+    case BV_FILE:
+        options->file = value;
+        return 0;
+    case BV_KIND:
+        if (strcmp(value, "binary") != 0 &&
+            strcmp(value, "library") != 0) {
+            fprintf(stderr,
+                    "freya build: error[E1902]: unsupported "
+                    "kind '%s'; supported kinds are "
+                    "'binary' and 'library'\n",
+                    value);
+            return 2;
+        }
+        options->kind = value;
+        return 0;
+    case BV_TOOLCHAIN:
+        if (strcmp(value, "gnu") != 0 &&
+            strcmp(value, "msvc") != 0) {
+            fprintf(stderr,
+                    "freya build: error[E1902]: unsupported "
+                    "toolchain '%s'; supported toolchains "
+                    "are 'gnu' and 'msvc'\n",
+                    value);
+            return 2;
+        }
+        options->toolchain = value;
+        return 0;
+    case BV_CXX:
+        options->cxx = value;
+        return 0;
+    case BV_AR:
+        options->ar = value;
+        return 0;
+    case BV_TARGET_TRIPLE:
+        options->target_triple = value;
+        return 0;
+    case BV_SYSROOT:
+        options->sysroot = value;
+        return 0;
+    case BV_JOBS:
+        if (!parse_bounded_int(value, 1, 1024,
+                               &options->jobs)) {
+            fprintf(stderr,
+                    "freya build: error[E1902]: --jobs "
+                    "expects a positive integer, found "
+                    "'%s' (range 1..1024)\n",
+                    value);
+            return 2;
+        }
+        return 0;
+    case BV_REMOTE_CACHE:
+        options->remote_cache_url = value;
+        return 0;
+    case BV_REMOTE_CACHE_AUTH_ENV:
+        options->remote_cache_auth_env = value;
+        return 0;
+    case BV_CACHE_DIR:
+        options->cache_dir = value;
+        return 0;
+    case BV_DAEMON_IDLE_SECONDS:
+        if (!parse_bounded_int(
+                value, 1, 86400,
+                &options->daemon_idle_seconds)) {
+            fprintf(stderr,
+                    "freya build: error[E1902]: "
+                    "--daemon-idle-seconds expects an "
+                    "integer in 1..86400, found '%s'\n",
+                    value);
+            return 2;
+        }
+        return 0;
+    case BV_REMOTE_WORKER:
+        options->remote_worker_address = value;
+        return 0;
+    case BV_REMOTE_WORKER_AUTH_ENV:
+        options->remote_worker_auth_env = value;
+        return 0;
+    }
+    return 2;
+}
+
+static int apply_build_flag_option(
+    FreyaBuildCliOptions *options, BuildFlagKind kind) {
+    switch (kind) {
+    case BF_SINGLE_FILE:
+        options->single_file = 1;
+        return 0;
+    case BF_CONFIGURE:
+        options->configure = 1;
+        return 0;
+    case BF_BUILD:
+        options->build = 1;
+        return 0;
+    case BF_EXPLAIN:
+        options->explain = 1;
+        return 0;
+    case BF_DAEMON:
+    case BF_NO_DAEMON: {
+        int mode = kind == BF_DAEMON ? 1 : -1;
+        if (options->daemon_mode != 0 &&
+            options->daemon_mode != mode) {
+            fputs("freya build: error[E1902]: --daemon and "
+                  "--no-daemon conflict; select one\n",
+                  stderr);
+            return 2;
+        }
+        options->daemon_mode = mode;
+        return 0;
+    }
+    case BF_NO_REMOTE_WORKER:
+        options->remote_worker_off = 1;
+        return 0;
+    case BF_GENERATE_ONLY:
+        options->generate_only = 1;
+        return 0;
+    case BF_HERMETIC:
+        options->hermetic = 1;
+        return 0;
+    case BF_NO_HERMETIC:
+        options->hermetic = -1;
+        return 0;
+    }
+    return 2;
+}
+
 int freya_build_command(int argc, char **argv) {
     FreyaBuildCliOptions options;
     int i;
@@ -437,240 +712,122 @@ int freya_build_command(int argc, char **argv) {
     options.argv = argv;
     for (i = 2; i < argc; i++) {
         const char *arg = argv[i];
-        const char *value = NULL;
-        /* Options taking a value, as "--name value" or
-           "--name=value". */
-        static const char *const value_options[] = {
-            "--target",    "--backend", "--out-dir",
-            "--profile",   "--name",    "--generator",
-            "--file",      "--kind",    "--toolchain",
-            "--cxx",       "--ar",      "--target-triple",
-            "--sysroot",   "--jobs",    "--remote-cache",
-            "--remote-cache-auth-env",  "--cache-dir",
-            "--daemon-idle-seconds", "--remote-worker",
-            "--remote-worker-auth-env",
-        };
         size_t v;
-        int matched = 0;
-        for (v = 0; v < sizeof value_options /
-                            sizeof value_options[0];
+        int handled = 0;
+        if (strcmp(arg, "--help") == 0 ||
+            strcmp(arg, "-h") == 0) {
+            freya_cli_print_command_help(stdout, "build");
+            return 0;
+        }
+        /* Value options, as "--name value" or
+           "--name=value", dispatched by table kind. */
+        for (v = 0; v < sizeof BUILD_VALUE_OPTIONS /
+                            sizeof BUILD_VALUE_OPTIONS[0];
              v++) {
-            size_t length = strlen(value_options[v]);
-            if (strcmp(arg, value_options[v]) == 0) {
+            const char *name = BUILD_VALUE_OPTIONS[v].name;
+            size_t length = strlen(name);
+            const char *value = NULL;
+            if (strcmp(arg, name) == 0) {
                 if (i + 1 >= argc) {
                     fprintf(stderr,
-                            "freya build: error[E1902]: %s expects a "
-                            "value\n",
+                            "freya build: error[E1902]: "
+                            "%s expects a value\n",
                             arg);
-                    freya_cli_print_usage(stderr);
+                    freya_cli_print_command_usage(
+                        stderr, "build");
                     return 2;
                 }
                 value = argv[++i];
-                matched = 1;
-            } else if (strncmp(arg, value_options[v],
-                               length) == 0 &&
+            } else if (strncmp(arg, name, length) == 0 &&
                        arg[length] == '=') {
                 value = arg + length + 1;
-                matched = 1;
+            } else {
+                continue;
             }
-            if (matched) {
-                if (v == 0) {
-                    options.target = value;
-                } else if (v == 1) {
-                    options.backend_set = 1;
-                    if (strcmp(value, "cmake") == 0) {
-                        options.backend =
-                            FREYA_BUILD_BACKEND_CMAKE;
-                    } else if (strcmp(value, "bazel") == 0) {
-                        options.backend =
-                            FREYA_BUILD_BACKEND_BAZEL;
-                    } else if (strcmp(value, "native") == 0) {
-                        options.backend =
-                            FREYA_BUILD_BACKEND_NATIVE;
-                    } else {
-                        fprintf(stderr,
-                                "freya build: error[E1902]: unsupported "
-                                "backend '%s'; supported "
-                                "backends are 'cmake', "
-                                "'bazel', and 'native'\n",
-                                value);
-                        return 2;
-                    }
-                } else if (v == 2) {
-                    options.out_dir = value;
-                } else if (v == 3) {
-                    options.profile_set = 1;
-                    if (strcmp(value, "debug") == 0) {
-                        options.profile =
-                            FREYA_BUILD_PROFILE_DEBUG;
-                    } else if (strcmp(value, "release") == 0) {
-                        options.profile =
-                            FREYA_BUILD_PROFILE_RELEASE;
-                    } else {
-                        fprintf(stderr,
-                                "freya build: error[E1902]: unsupported "
-                                "profile '%s'; supported "
-                                "profiles are 'debug' and "
-                                "'release'\n",
-                                value);
-                        return 2;
-                    }
-                } else if (v == 4) {
-                    options.project_name = value;
-                } else if (v == 5) {
-                    options.generator = value;
-                } else if (v == 6) {
-                    options.file = value;
-                } else if (v == 7) {
-                    if (strcmp(value, "binary") != 0 &&
-                        strcmp(value, "library") != 0) {
-                        fprintf(stderr,
-                                "freya build: error[E1902]: unsupported "
-                                "kind '%s'; supported kinds "
-                                "are 'binary' and "
-                                "'library'\n",
-                                value);
-                        return 2;
-                    }
-                    options.kind = value;
-                } else if (v == 8) {
-                    if (strcmp(value, "gnu") != 0 &&
-                        strcmp(value, "msvc") != 0) {
-                        fprintf(stderr,
-                                "freya build: error[E1902]: unsupported "
-                                "toolchain '%s'; supported "
-                                "toolchains are 'gnu' and "
-                                "'msvc'\n",
-                                value);
-                        return 2;
-                    }
-                    options.toolchain = value;
-                } else if (v == 9) {
-                    options.cxx = value;
-                } else if (v == 10) {
-                    options.ar = value;
-                } else if (v == 11) {
-                    options.target_triple = value;
-                } else if (v == 12) {
-                    options.sysroot = value;
-                } else if (v == 14) {
-                    options.remote_cache_url = value;
-                } else if (v == 15) {
-                    options.remote_cache_auth_env = value;
-                } else if (v == 16) {
-                    options.cache_dir = value;
-                } else if (v == 18) {
-                    options.remote_worker_address = value;
-                } else if (v == 19) {
-                    options.remote_worker_auth_env = value;
-                } else if (v == 17) {
-                    char *end = NULL;
-                    long idle = strtol(value, &end, 10);
-                    if (end == value || *end != '\0' ||
-                        idle < 1 || idle > 86400) {
-                        fprintf(stderr,
-                                "freya build: error[E1902]: "
-                                "--daemon-idle-seconds "
-                                "expects an integer in "
-                                "1..86400, found '%s'\n",
-                                value);
-                        return 2;
-                    }
-                    options.daemon_idle_seconds = (int)idle;
-                } else {
-                    char *end = NULL;
-                    long jobs = strtol(value, &end, 10);
-                    if (end == value || *end != '\0' ||
-                        jobs < 1 || jobs > 1024) {
-                        fprintf(stderr,
-                                "freya build: error[E1101]: --jobs "
-                                "expects a positive "
-                                "integer, found '%s'\n",
-                                value);
-                        return 2;
-                    }
-                    options.jobs = (int)jobs;
-                }
-                break;
+            if (apply_build_value_option(
+                    &options, BUILD_VALUE_OPTIONS[v].kind,
+                    value) != 0) {
+                return 2;
             }
+            handled = 1;
+            break;
         }
-        if (matched) continue;
+        if (handled) {
+            continue;
+        }
         if (strcmp(arg, "-o") == 0) {
             if (i + 1 >= argc) {
-                fputs("freya build: error[E1902]: -o expects a value\n",
+                fputs("freya build: error[E1902]: -o "
+                      "expects a value\n",
                       stderr);
-                freya_cli_print_usage(stderr);
+                freya_cli_print_command_usage(stderr,
+                                              "build");
                 return 2;
             }
             options.output_path = argv[++i];
-        } else if (strcmp(arg, "-j") == 0 ||
-                   (arg[0] == '-' && arg[1] == 'j' &&
-                    arg[2] != '\0')) {
+            continue;
+        }
+        if (strcmp(arg, "-j") == 0 ||
+            (arg[0] == '-' && arg[1] == 'j' &&
+             arg[2] != '\0')) {
             const char *jobs_text;
-            char *end = NULL;
-            long jobs;
             if (strcmp(arg, "-j") == 0) {
                 if (i + 1 >= argc) {
-                    fputs("freya build: error[E1902]: -j expects a value\n",
+                    fputs("freya build: error[E1902]: -j "
+                          "expects a value\n",
                           stderr);
-                    freya_cli_print_usage(stderr);
+                    freya_cli_print_command_usage(
+                        stderr, "build");
                     return 2;
                 }
                 jobs_text = argv[++i];
             } else {
                 jobs_text = arg + 2;
             }
-            jobs = strtol(jobs_text, &end, 10);
-            if (end == jobs_text || *end != '\0' || jobs < 1 ||
-                jobs > 1024) {
+            if (!parse_bounded_int(jobs_text, 1, 1024,
+                                   &options.jobs)) {
                 fprintf(stderr,
-                        "freya build: error[E1902]: -j expects a positive "
-                        "integer, found '%s'\n",
+                        "freya build: error[E1902]: -j "
+                        "expects a positive integer, "
+                        "found '%s' (range 1..1024)\n",
                         jobs_text);
                 return 2;
             }
-            options.jobs = (int)jobs;
-        } else if (strcmp(arg, "--single-file") == 0) {
-            options.single_file = 1;
-        } else if (strcmp(arg, "--configure") == 0) {
-            options.configure = 1;
-        } else if (strcmp(arg, "--build") == 0) {
-            options.build = 1;
-        } else if (strcmp(arg, "--explain") == 0) {
-            options.explain = 1;
-        } else if (strcmp(arg, "--daemon") == 0 ||
-                   strcmp(arg, "--no-daemon") == 0) {
-            int mode = strcmp(arg, "--daemon") == 0 ? 1 : -1;
-            if (options.daemon_mode != 0 &&
-                options.daemon_mode != mode) {
-                fputs("freya build: error[E1902]: --daemon and "
-                      "--no-daemon conflict; select one\n",
-                      stderr);
-                return 2;
-            }
-            options.daemon_mode = mode;
-        } else if (strcmp(arg, "--no-remote-worker") == 0) {
-            options.remote_worker_off = 1;
-        } else if (strcmp(arg, "--generate-only") == 0) {
-            options.generate_only = 1;
-        } else if (strcmp(arg, "--hermetic") == 0) {
-            options.hermetic = 1;
-        } else if (strcmp(arg, "--no-hermetic") == 0) {
-            options.hermetic = -1;
-        } else if (arg[0] == '-' && arg[1] != '\0') {
-            fprintf(stderr, "freya build: error[E1902]: unknown option '%s'\n",
-                    arg);
-            freya_cli_print_usage(stderr);
-            return 2;
-        } else if (options.path != NULL) {
-            fputs("freya build: error[E1105]: exactly one input file or "
-                  "target is expected\n",
-                  stderr);
-            freya_cli_print_usage(stderr);
-            return 2;
-        } else {
-            options.path = arg;
+            continue;
         }
+        for (v = 0; v < sizeof BUILD_FLAG_OPTIONS /
+                            sizeof BUILD_FLAG_OPTIONS[0];
+             v++) {
+            if (strcmp(arg, BUILD_FLAG_OPTIONS[v].name) ==
+                0) {
+                if (apply_build_flag_option(
+                        &options,
+                        BUILD_FLAG_OPTIONS[v].kind) != 0) {
+                    return 2;
+                }
+                handled = 1;
+                break;
+            }
+        }
+        if (handled) {
+            continue;
+        }
+        if (arg[0] == '-' && arg[1] != '\0') {
+            fprintf(stderr,
+                    "freya build: error[E1902]: unknown "
+                    "option '%s'\n",
+                    arg);
+            freya_cli_print_command_usage(stderr, "build");
+            return 2;
+        }
+        if (options.path != NULL) {
+            fputs("freya build: error[E1902]: exactly one "
+                  "input file or target is expected\n",
+                  stderr);
+            freya_cli_print_command_usage(stderr, "build");
+            return 2;
+        }
+        options.path = arg;
     }
     if (options.remote_worker_off &&
         (options.remote_worker_address != NULL ||
@@ -689,7 +846,7 @@ int freya_build_command(int argc, char **argv) {
         if (options.single_file || options.output_path != NULL ||
             options.project_name != NULL ||
             options.kind != NULL || options.generate_only) {
-            fputs("freya build: error[E1105]: --single-file, -o, --name, "
+            fputs("freya build: error[E1902]: --single-file, -o, --name, "
                   "--kind, and --generate-only belong to "
                   "the --target cpp form; a build.frey "
                   "graph declares its targets\n",
@@ -702,7 +859,7 @@ int freya_build_command(int argc, char **argv) {
                 strcmp(options.path + length - 5, ".frey") ==
                     0) {
                 fprintf(stderr,
-                        "freya build: error[E1105]: '%s' is a Freya "
+                        "freya build: error[E1902]: '%s' is a Freya "
                         "module; build it with --target "
                         "cpp, or name it with --file when "
                         "it is a build file\n",
@@ -714,7 +871,7 @@ int freya_build_command(int argc, char **argv) {
         }
         if (options.generator != NULL && !options.configure &&
             !options.build) {
-            fputs("freya build: error[E1105]: --generator only applies "
+            fputs("freya build: error[E1902]: --generator only applies "
                   "with --configure or --build\n",
                   stderr);
             return 2;
@@ -732,11 +889,11 @@ int freya_build_command(int argc, char **argv) {
         fputs("freya build: error[E1902]: --target cpp expects an input "
               "file\n",
               stderr);
-        freya_cli_print_usage(stderr);
+        freya_cli_print_command_usage(stderr, "build");
         return 2;
     }
     if (options.file != NULL) {
-        fputs("freya build: error[E1101]: --file names a build.frey graph "
+        fputs("freya build: error[E1902]: --file names a build.frey graph "
               "and does not combine with --target cpp\n",
               stderr);
         return 2;
@@ -768,7 +925,7 @@ int freya_build_command(int argc, char **argv) {
             options.hermetic != 0 ||
             options.cache_dir != NULL ||
             options.backend != FREYA_BUILD_BACKEND_CMAKE) {
-            fputs("freya build: error[E1105]: --single-file takes only -o; "
+            fputs("freya build: error[E1902]: --single-file takes only -o; "
                   "project options (--backend, --out-dir, "
                   "--name, --kind, --configure, --build, "
                   "--generator, --explain, toolchain "
@@ -779,7 +936,7 @@ int freya_build_command(int argc, char **argv) {
         return build_single_file(&options);
     }
     if (options.output_path != NULL) {
-        fputs("freya build: error[E1101]: -o names the single-file output "
+        fputs("freya build: error[E1902]: -o names the single-file output "
               "and needs --single-file; the project form "
               "takes --out-dir\n",
               stderr);
@@ -787,7 +944,7 @@ int freya_build_command(int argc, char **argv) {
     }
     if (options.generate_only &&
         options.backend != FREYA_BUILD_BACKEND_NATIVE) {
-        fputs("freya build: error[E1105]: --generate-only writes the "
+        fputs("freya build: error[E1902]: --generate-only writes the "
               "native backend's generated sources without "
               "executing them and needs --backend native\n",
               stderr);
@@ -800,7 +957,7 @@ int freya_build_command(int argc, char **argv) {
          options.remote_worker_auth_env != NULL ||
          options.remote_worker_off ||
          options.hermetic != 0)) {
-        fputs("freya build: error[E1105]: --generate-only executes no "
+        fputs("freya build: error[E1902]: --generate-only executes no "
               "actions, so hermetic, remote cache, and "
               "remote worker options do not apply; drop "
               "them or drop --generate-only\n",
@@ -811,7 +968,7 @@ int freya_build_command(int argc, char **argv) {
         !options.generate_only) {
         if (options.configure || options.build ||
             options.generator != NULL) {
-            fputs("freya build: error[E1105]: the native backend builds "
+            fputs("freya build: error[E1902]: the native backend builds "
                   "directly; --configure, --build, and "
                   "--generator belong to the cmake and "
                   "bazel backends\n",
@@ -831,7 +988,7 @@ int freya_build_command(int argc, char **argv) {
         options.remote_worker_off ||
         options.hermetic != 0 ||
         options.cache_dir != NULL) {
-        fputs("freya build: error[E1101]: --explain, --cache-dir, and "
+        fputs("freya build: error[E1902]: --explain, --cache-dir, and "
               "toolchain options need the native backend; "
               "the cmake and bazel backends select their "
               "toolchain and cache themselves\n",
@@ -840,14 +997,14 @@ int freya_build_command(int argc, char **argv) {
     }
     if (options.generator != NULL && !options.configure &&
         !options.build) {
-        fputs("freya build: error[E1105]: --generator only applies with "
+        fputs("freya build: error[E1902]: --generator only applies with "
               "--configure or --build\n",
               stderr);
         return 2;
     }
     if (options.configure &&
         options.backend != FREYA_BUILD_BACKEND_CMAKE) {
-        fputs("freya build: error[E1105]: --configure runs the CMake "
+        fputs("freya build: error[E1902]: --configure runs the CMake "
               "configure step and needs --backend cmake; "
               "bazel has no configure step\n",
               stderr);
@@ -855,7 +1012,7 @@ int freya_build_command(int argc, char **argv) {
     }
     if (options.build &&
         options.backend == FREYA_BUILD_BACKEND_NATIVE) {
-        fputs("freya build: error[E1105]: --build with --generate-only "
+        fputs("freya build: error[E1902]: --build with --generate-only "
               "would both generate and build; drop "
               "--generate-only to build natively\n",
               stderr);

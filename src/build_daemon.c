@@ -750,24 +750,54 @@ int freya_daemon_command(int argc, char **argv) {
     int idle_seconds = FREYA_DAEMON_DEFAULT_IDLE_SECONDS;
     int i;
     if (argc < 3) {
-        freya_cli_print_usage(stderr);
+        fputs("freya daemon: error[E1902]: expected "
+              "'stop' or 'status'\n", stderr);
+        freya_cli_print_command_usage(stderr, "daemon");
         return 2;
     }
     if (strcmp(argv[2], "serve") == 0) {
         for (i = 3; i < argc; i++) {
-            if (strcmp(argv[i], "--root") == 0 &&
-                i + 1 < argc) {
-                root = argv[++i];
-            } else if (strcmp(argv[i],
-                              "--idle-seconds") == 0 &&
-                       i + 1 < argc) {
-                idle_seconds = atoi(argv[++i]);
+            const char *value = NULL;
+            int is_root = 0;
+            if (strcmp(argv[i], "--root") == 0 ||
+                strcmp(argv[i], "--idle-seconds") == 0) {
+                is_root = strcmp(argv[i], "--root") == 0;
+                if (i + 1 >= argc) {
+                    fprintf(stderr,
+                            "freya daemon serve: "
+                            "error[E1902]: %s expects a "
+                            "value\n", argv[i]);
+                    return 2;
+                }
+                value = argv[++i];
+            } else if (strncmp(argv[i], "--root=", 7) == 0) {
+                is_root = 1;
+                value = argv[i] + 7;
+            } else if (strncmp(argv[i],
+                               "--idle-seconds=", 15) == 0) {
+                value = argv[i] + 15;
             } else {
                 fprintf(stderr,
                         "freya daemon serve: error[E1902]: unknown "
                         "option '%s'\n",
                         argv[i]);
                 return 2;
+            }
+            if (is_root) {
+                root = value;
+            } else {
+                char *end = NULL;
+                long idle = strtol(value, &end, 10);
+                if (end == value || *end != '\0' ||
+                    idle < 1 || idle > 86400) {
+                    fprintf(stderr,
+                            "freya daemon serve: "
+                            "error[E1902]: --idle-seconds "
+                            "expects an integer in "
+                            "1..86400, found '%s'\n", value);
+                    return 2;
+                }
+                idle_seconds = (int)idle;
             }
         }
         if (root == NULL || idle_seconds < 1 ||
@@ -789,11 +819,18 @@ int freya_daemon_command(int argc, char **argv) {
                 "supported commands are 'stop' and "
                 "'status'\n",
                 argv[2]);
-        freya_cli_print_usage(stderr);
+        freya_cli_print_command_usage(stderr, "daemon");
         return 2;
     }
     for (i = 3; i < argc; i++) {
-        if (strcmp(argv[i], "--file") == 0 && i + 1 < argc) {
+        if (strcmp(argv[i], "--file") == 0 && i + 1 >= argc) {
+            fprintf(stderr,
+                    "freya daemon %s: error[E1902]: "
+                    "--file expects a value\n", argv[2]);
+            freya_cli_print_command_usage(stderr,
+                                          "daemon");
+            return 2;
+        } else if (strcmp(argv[i], "--file") == 0) {
             build_file = argv[++i];
         } else if (strncmp(argv[i], "--file=", 7) == 0) {
             build_file = argv[i] + 7;
@@ -801,7 +838,7 @@ int freya_daemon_command(int argc, char **argv) {
             fprintf(stderr,
                     "freya daemon %s: error[E1902]: unknown option '%s'\n",
                     argv[2], argv[i]);
-            freya_cli_print_usage(stderr);
+            freya_cli_print_command_usage(stderr, "daemon");
             return 2;
         }
     }

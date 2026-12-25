@@ -130,8 +130,12 @@ int freya_doctor_command(int argc, char **argv, FILE *out,
                          FILE *err) {
     size_t i;
     int failures = 0;
-    (void)argv;
     if (argc != 2) {
+        fprintf(err,
+                "freya doctor: error[E1902]: unexpected "
+                "argument '%s'; 'doctor' takes no "
+                "arguments\n",
+                argc > 2 ? argv[2] : "");
         fprintf(err, "usage: freya doctor\n");
         return 2;
     }

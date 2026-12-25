@@ -280,15 +280,23 @@ static void test_run_check_disasm_bench(void) {
                         (char *)path, NULL};
         result = run_cli(argv, NULL);
         TEST_ASSERT_EQUAL_INT(0, result.status);
+        /* The measured program owns stdout; the bench
+           summary is a diagnostic and goes to stderr. */
+        TEST_ASSERT_EQUAL_STRING(
+            "hello, cli\nhello, cli\nhello, cli\n",
+            result.out);
+        TEST_ASSERT_NULL(strstr(result.out, "bench:"));
         TEST_ASSERT_NOT_NULL(
-            strstr(result.out, "bench: 3 runs,"));
-        TEST_ASSERT_NOT_NULL(strstr(result.out, "ms per run"));
+            strstr(result.err, "bench: 3 runs,"));
+        TEST_ASSERT_NOT_NULL(strstr(result.err, "ms per run"));
     }
     {
         char *argv[] = {(char *)"freya", (char *)"bench",
                         (char *)"--runs", (char *)"0",
                         (char *)path, NULL};
-        expect_cli(argv, 2, NULL, "usage: freya");
+        expect_cli(argv, 2, NULL,
+                   "error[E1902]: --runs expects an "
+                   "integer in 1..100000, found '0'");
     }
     remove(path);
 }
@@ -413,7 +421,8 @@ static void test_fmt_command(void) {
     remove(path);
     {
         char *argv[] = {(char *)"freya", (char *)"fmt", NULL};
-        expect_cli(argv, 2, NULL, "expected at least one file");
+        expect_cli(argv, 2, NULL,
+                   "error[E1902]: expected at least one file");
     }
     {
         char *argv[] = {(char *)"freya", (char *)"fmt",
@@ -1455,7 +1464,9 @@ static void test_daemon_command(void) {
                         (char *)"serve", (char *)"--root",
                         (char *)".", (char *)"--idle-seconds",
                         (char *)"0", NULL};
-        expect_cli(argv, 2, NULL, "idle timeout");
+        expect_cli(argv, 2, NULL,
+                   "--idle-seconds expects an integer in "
+                   "1..86400, found '0'");
     }
     {
         char *argv[] = {(char *)"freya", (char *)"daemon",
@@ -1464,6 +1475,294 @@ static void test_daemon_command(void) {
         expect_cli(argv, 2, NULL,
                    "freya daemon serve: error[E1902]: "
                    "unknown option '--bogus'");
+    }
+}
+
+/* Dispatch, help, and usage-code contract: every command
+   is table-dispatched, an extra argument to a fixed-arity
+   command names that command (never "unknown command"),
+   --help works per command and in option positions
+   without swallowing program arguments, the same mistake
+   carries E1902 in every spelling, and cannot-read names
+   the operating-system reason. */
+static void test_cli_dispatch_help_and_codes(void) {
+    CliResult result;
+    const char *path = "test_cli_dispatch.frey";
+    static const char *const commands[] = {
+        "run", "check", "disasm", "build", "test", "fmt",
+        "repl", "debug", "new", "doctor", "daemon",
+        "build-worker", "pkg", "lsp", "lint", "doc",
+        "bench",
+    };
+    size_t i;
+    {
+        char *argv[] = {(char *)"freya", (char *)"chek",
+                        (char *)"x.frey", NULL};
+        expect_cli(argv, 2, NULL,
+                   "error[E1902]: unknown command 'chek'; "
+                   "did you mean 'check'?");
+    }
+    {
+        char *argv[] = {(char *)"freya",
+                        (char *)"nosuchcmd", NULL};
+        expect_cli(argv, 2, NULL,
+                   "error[E1902]: unknown command "
+                   "'nosuchcmd'");
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"lsp",
+                        (char *)"extra", NULL};
+        result = run_cli(argv, NULL);
+        TEST_ASSERT_EQUAL_INT(2, result.status);
+        TEST_ASSERT_NOT_NULL(strstr(
+            result.err,
+            "freya lsp: error[E1902]: unexpected argument "
+            "'extra'; 'lsp' takes no arguments"));
+        TEST_ASSERT_NULL(
+            strstr(result.err, "unknown command 'lsp'"));
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"repl",
+                        (char *)"extra", NULL};
+        expect_cli(argv, 2, NULL,
+                   "freya repl: error[E1902]: unexpected "
+                   "argument 'extra'");
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"debug",
+                        (char *)"a.frey", (char *)"b.frey",
+                        NULL};
+        expect_cli(argv, 2, NULL,
+                   "freya debug: error[E1902]: unexpected "
+                   "argument 'b.frey'");
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"pkg",
+                        (char *)"install", (char *)"extra",
+                        NULL};
+        expect_cli(argv, 2, NULL,
+                   "error[E1902]: unexpected argument "
+                   "'extra'");
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"doc",
+                        (char *)"a.frey", (char *)"b.frey",
+                        NULL};
+        expect_cli(argv, 2, NULL,
+                   "freya doc: error[E1902]: unexpected "
+                   "argument 'b.frey'");
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"--help",
+                        (char *)"extra", NULL};
+        expect_cli(argv, 2, NULL,
+                   "error[E1902]: '--help' takes no "
+                   "arguments");
+    }
+    {
+        char *argv[] = {(char *)"freya",
+                        (char *)"--version",
+                        (char *)"extra", NULL};
+        expect_cli(argv, 2, NULL,
+                   "error[E1902]: '--version' takes no "
+                   "arguments");
+    }
+    /* Per-command help for every command: stdout, status
+       0, empty stderr, and the command's own usage. */
+    for (i = 0; i < sizeof commands / sizeof commands[0];
+         i++) {
+        char needle[64];
+        char *argv[] = {(char *)"freya",
+                        (char *)commands[i],
+                        (char *)"--help", NULL};
+        snprintf(needle, sizeof needle, "usage: freya %s",
+                 commands[i]);
+        result = run_cli(argv, NULL);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                      commands[i]);
+        TEST_ASSERT_NOT_NULL_MESSAGE(
+            strstr(result.out, needle), result.out);
+        TEST_ASSERT_EQUAL_STRING("", result.err);
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"run",
+                        (char *)"--no-jit",
+                        (char *)"--help", NULL};
+        expect_cli(argv, 0, "usage: freya run", NULL);
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"pkg",
+                        (char *)"add", (char *)"--help",
+                        NULL};
+        expect_cli(argv, 0, "usage: freya pkg", NULL);
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"daemon",
+                        (char *)"status",
+                        (char *)"--help", NULL};
+        expect_cli(argv, 0, "usage: freya daemon", NULL);
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"fmt",
+                        (char *)"--check",
+                        (char *)"--help", NULL};
+        expect_cli(argv, 0, "usage: freya fmt", NULL);
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"build",
+                        (char *)"--jobs", (char *)"2",
+                        (char *)"--help", NULL};
+        expect_cli(argv, 0, "usage: freya build", NULL);
+    }
+    /* Help after the entry file belongs to the program. */
+    write_fixture(path,
+                  "private function main() -> void:\n"
+                  "\tprint(len(args()))\n"
+                  "\tprint(args()[0])\n"
+                  "end\n");
+    {
+        char *argv[] = {(char *)"freya", (char *)"run",
+                        (char *)path, (char *)"--help",
+                        NULL};
+        result = run_cli(argv, NULL);
+        TEST_ASSERT_EQUAL_INT(0, result.status);
+        TEST_ASSERT_EQUAL_STRING("1\n--help\n", result.out);
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"bench",
+                        (char *)path, (char *)"extra",
+                        NULL};
+        expect_cli(argv, 2, NULL,
+                   "freya bench: error[E1902]: unexpected "
+                   "argument 'extra'");
+    }
+    remove(path);
+    {
+        char *argv[] = {(char *)"freya", (char *)"run",
+                        NULL};
+        expect_cli(argv, 2, NULL,
+                   "freya run: error[E1902]: expected a "
+                   "file");
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"run",
+                        (char *)"--bogus", NULL};
+        expect_cli(argv, 2, NULL,
+                   "freya run: error[E1902]: unknown "
+                   "option '--bogus'");
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"check",
+                        (char *)"--no-jit", NULL};
+        expect_cli(argv, 2, NULL,
+                   "freya check: error[E1902]: unknown "
+                   "option '--no-jit'");
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"disasm",
+                        (char *)"a.frey", (char *)"b.frey",
+                        NULL};
+        expect_cli(argv, 2, NULL,
+                   "freya disasm: error[E1902]: unexpected "
+                   "argument 'b.frey'");
+    }
+    /* Cannot-read distinguishes missing from directory
+       by the operating-system reason. */
+    remove("test_cli_absent.frey");
+    {
+        char *argv[] = {(char *)"freya", (char *)"check",
+                        (char *)"test_cli_absent.frey",
+                        NULL};
+        expect_cli(argv, 2, NULL,
+                   "cannot read 'test_cli_absent.frey': "
+                   "No such file");
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"check",
+                        (char *)".", NULL};
+        expect_cli(argv, 2, NULL,
+                   "cannot read '.': Is a directory");
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"fmt",
+                        (char *)".", NULL};
+        expect_cli(argv, 2, NULL,
+                   "freya fmt: error[E1102]: cannot read "
+                   "'.': Is a directory");
+    }
+    /* --jobs and -j are the same mistake, same code; an
+       unknown build option is never parsed as jobs. */
+    {
+        char *argv[] = {(char *)"freya", (char *)"build",
+                        (char *)"--jobs", (char *)"abc",
+                        NULL};
+        expect_cli(argv, 2, NULL,
+                   "error[E1902]: --jobs expects a "
+                   "positive integer, found 'abc'");
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"build",
+                        (char *)"-j", (char *)"abc", NULL};
+        expect_cli(argv, 2, NULL,
+                   "error[E1902]: -j expects a positive "
+                   "integer, found 'abc'");
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"build",
+                        (char *)"--bogus", NULL};
+        expect_cli(argv, 2, NULL,
+                   "error[E1902]: unknown option "
+                   "'--bogus'");
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"build",
+                        (char *)"--jobs", NULL};
+        expect_cli(argv, 2, NULL,
+                   "error[E1902]: --jobs expects a value");
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"build",
+                        (char *)"a.frey", (char *)"b.frey",
+                        NULL};
+        expect_cli(argv, 2, NULL,
+                   "error[E1902]: exactly one input file "
+                   "or target is expected");
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"bench",
+                        (char *)"--runs", (char *)"abc",
+                        (char *)"x.frey", NULL};
+        expect_cli(argv, 2, NULL,
+                   "error[E1902]: --runs expects an "
+                   "integer in 1..100000, found 'abc'");
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"daemon",
+                        NULL};
+        expect_cli(argv, 2, NULL,
+                   "error[E1902]: expected 'stop' or "
+                   "'status'");
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"pkg",
+                        (char *)"bogus", NULL};
+        expect_cli(argv, 2, NULL,
+                   "unknown subcommand 'bogus'; supported "
+                   "subcommands are 'add' and 'install'");
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"lint",
+                        (char *)"--bogus", NULL};
+        expect_cli(argv, 2, NULL,
+                   "freya lint: error[E1902]: unknown "
+                   "option '--bogus'");
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"doc",
+                        (char *)"--bogus", NULL};
+        expect_cli(argv, 2, NULL,
+                   "freya doc: error[E1902]: unknown "
+                   "option '--bogus'");
     }
 }
 
@@ -1481,5 +1780,6 @@ int main(void) {
     RUN_TEST(test_build_cpp_forms);
     RUN_TEST(test_declared_project_and_pkg);
     RUN_TEST(test_daemon_command);
+    RUN_TEST(test_cli_dispatch_help_and_codes);
     return UNITY_END();
 }

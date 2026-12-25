@@ -421,7 +421,7 @@ int freya_debug_command(const char *path, FILE *in, FILE *out,
     freya_diag_init(&diags);
     status = freya_load_program(arena, path, &program, &diags);
     if (status == 2) {
-        fprintf(err, "freya: error[E1102]: cannot read '%s'\n", path);
+        freya_diag_cannot_read(err, "freya debug", path);
         freya_arena_free(arena);
         return 2;
     }
