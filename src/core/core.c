@@ -8,6 +8,12 @@
 #include <string.h>
 #include <sys/stat.h>
 
+/* MSVC sys/stat.h has no S_ISDIR; its _S_IFMT/_S_IFDIR
+   pair is the same test. */
+#if !defined(S_ISDIR) && defined(_S_IFMT)
+#define S_ISDIR(mode) (((mode) & _S_IFMT) == _S_IFDIR)
+#endif
+
 /* Named escapes, indexed by byte; NULL means no named form. */
 static const char *const escape_names[256] = {
     ['"'] = "\\\"",

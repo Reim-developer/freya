@@ -1485,16 +1485,8 @@ static void test_daemon_command(void) {
    without swallowing program arguments, the same mistake
    carries E1902 in every spelling, and cannot-read names
    the operating-system reason. */
-static void test_cli_dispatch_help_and_codes(void) {
+static void test_cli_dispatch_errors(void) {
     CliResult result;
-    const char *path = "test_cli_dispatch.frey";
-    static const char *const commands[] = {
-        "run", "check", "disasm", "build", "test", "fmt",
-        "repl", "debug", "new", "doctor", "daemon",
-        "build-worker", "pkg", "lsp", "lint", "doc",
-        "bench",
-    };
-    size_t i;
     {
         char *argv[] = {(char *)"freya", (char *)"chek",
                         (char *)"x.frey", NULL};
@@ -1567,6 +1559,17 @@ static void test_cli_dispatch_help_and_codes(void) {
                    "error[E1902]: '--version' takes no "
                    "arguments");
     }
+}
+
+static void test_cli_per_command_help(void) {
+    CliResult result;
+    static const char *const commands[] = {
+        "run", "check", "disasm", "build", "test", "fmt",
+        "repl", "debug", "new", "doctor", "daemon",
+        "build-worker", "pkg", "lsp", "lint", "doc",
+        "bench",
+    };
+    size_t i;
     /* Per-command help for every command: stdout, status
        0, empty stderr, and the command's own usage. */
     for (i = 0; i < sizeof commands / sizeof commands[0];
@@ -1614,6 +1617,11 @@ static void test_cli_dispatch_help_and_codes(void) {
                         (char *)"--help", NULL};
         expect_cli(argv, 0, "usage: freya build", NULL);
     }
+}
+
+static void test_cli_usage_codes_and_cannot_read(void) {
+    CliResult result;
+    const char *path = "test_cli_dispatch.frey";
     /* Help after the entry file belongs to the program. */
     write_fixture(path,
                   "private function main() -> void:\n"
@@ -1780,6 +1788,8 @@ int main(void) {
     RUN_TEST(test_build_cpp_forms);
     RUN_TEST(test_declared_project_and_pkg);
     RUN_TEST(test_daemon_command);
-    RUN_TEST(test_cli_dispatch_help_and_codes);
+    RUN_TEST(test_cli_dispatch_errors);
+    RUN_TEST(test_cli_per_command_help);
+    RUN_TEST(test_cli_usage_codes_and_cannot_read);
     return UNITY_END();
 }
