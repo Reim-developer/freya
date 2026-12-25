@@ -4,6 +4,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+
+#if defined(_WIN32)
+#include <windows.h>
+#endif
 
 /* Store location, entry naming, and lockfile parsing.
    The tree hash lives in package_hash.c beside this file:
@@ -285,4 +290,23 @@ const FreyaPackageLockEntry *freya_package_lock_find(
         }
     }
     return NULL;
+}
+
+int freya_package_dir_is_symlink(const char *dir) {
+    if (dir == NULL || dir[0] == '\0') return 0;
+#if defined(_WIN32)
+    {
+        DWORD attributes = GetFileAttributesA(dir);
+        return attributes != INVALID_FILE_ATTRIBUTES &&
+               (attributes & FILE_ATTRIBUTE_REPARSE_POINT) !=
+                   0 &&
+               (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    }
+#else
+    {
+        struct stat info;
+        return lstat(dir, &info) == 0 &&
+               S_ISLNK(info.st_mode);
+    }
+#endif
 }

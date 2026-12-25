@@ -131,6 +131,7 @@ void test_regression_124_json_string_control_escape(void);
 void test_regression_125_batch_percent_field_decode(void);
 void test_regression_126_remote_worker_auth_boundary(void);
 void test_regression_127_remote_cache_plaintext_refusal(void);
+void test_regression_128_package_symlink_escape(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -262,5 +263,6 @@ int main(void) {
     RUN_TEST(test_regression_125_batch_percent_field_decode);
     RUN_TEST(test_regression_126_remote_worker_auth_boundary);
     RUN_TEST(test_regression_127_remote_cache_plaintext_refusal);
+    RUN_TEST(test_regression_128_package_symlink_escape);
     return UNITY_END();
 }

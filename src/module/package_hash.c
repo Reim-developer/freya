@@ -25,7 +25,22 @@
    chmod +x all change the package hash; a symlink line
    carries its target and is never followed. The top-level
    .git directory and freya.lock are excluded (clone
-   metadata and generated consumer state). */
+   metadata and generated consumer state).
+   A symlink line pins only the target spelling, so a
+   link leading outside the package would let the
+   loader execute mutable external content while the
+   lock still verifies. Escaping links are therefore
+   refused outright, here in the hash (no lock can pin
+   such a tree, and every verification fails) and in
+   freya_package_check_symlinks (install and load name
+   the link and target). Containment is lexical, per
+   link: an absolute target, a drive spelling, or a
+   relative target whose ".." components climb above
+   the package root escapes. Every link in the tree
+   is checked, directory components included, before
+   any module path through them is opened; a chain of
+   contained links cannot leave the tree, because
+   each hop is itself contained. */
 
 #define HASH_DEPTH_LIMIT 256
 
@@ -171,6 +186,69 @@ static void add_file(HashWalk *walk, const char *path,
               format_line("F", detail, relative));
 }
 
+#if !defined(_WIN32)
+/* Lexical containment of one symlink: relative is the
+   link's package-relative path, target its spelling.
+   Both separators count, so a package authored on one
+   platform cannot smuggle an escape past the other.
+   Windows has no readlink spelling to check here: a
+   directory reparse point is refused by the check
+   walk below, and a file link's content is what the
+   tree hash pins. */
+static int symlink_target_contained(const char *relative,
+                                    const char *target) {
+    long depth = 0;
+    const char *at;
+    if (target == NULL || target[0] == '\0') {
+        return 0;
+    }
+    if (target[0] == '/' || target[0] == '\\') {
+        return 0;
+    }
+    if (((target[0] >= 'A' && target[0] <= 'Z') ||
+         (target[0] >= 'a' && target[0] <= 'z')) &&
+        target[1] == ':') {
+        return 0;
+    }
+    for (at = relative; *at != '\0'; at++) {
+        if (*at == '/') depth++;
+    }
+    at = target;
+    while (*at != '\0') {
+        const char *begin;
+        size_t length;
+        while (*at == '/' || *at == '\\') at++;
+        if (*at == '\0') break;
+        begin = at;
+        while (*at != '\0' && *at != '/' && *at != '\\') {
+            at++;
+        }
+        length = (size_t)(at - begin);
+        if (length == 1 && begin[0] == '.') {
+            continue;
+        }
+        if (length == 2 && begin[0] == '.' &&
+            begin[1] == '.') {
+            depth--;
+            if (depth < 0) return 0;
+        } else {
+            depth++;
+        }
+    }
+    return 1;
+}
+#endif
+
+static void set_link_error(char *error, size_t capacity,
+                           const char *relative,
+                           const char *target) {
+    if (error == NULL || capacity == 0) return;
+    snprintf(error, capacity,
+             "symlink '%s' -> '%s' escapes the package "
+             "directory",
+             relative, target);
+}
+
 static int excluded_top(const char *relative) {
     return strcmp(relative, ".git") == 0 ||
            strcmp(relative, "freya.lock") == 0;
@@ -287,9 +365,14 @@ static void walk_dir(HashWalk *walk, const char *dir,
                 walk->failed = 1;
             } else {
                 target[length] = '\0';
-                add_entry(walk, child_relative,
-                          format_line("L", target,
-                                      child_relative));
+                if (!symlink_target_contained(child_relative,
+                                              target)) {
+                    walk->failed = 1;
+                } else {
+                    add_entry(walk, child_relative,
+                              format_line("L", target,
+                                          child_relative));
+                }
             }
             free(target);
         } else if (S_ISREG(info.st_mode)) {
@@ -310,6 +393,172 @@ static int compare_entries(const void *left, const void *right) {
     const HashEntry *a = (const HashEntry *)left;
     const HashEntry *b = (const HashEntry *)right;
     return strcmp(a->relative, b->relative);
+}
+
+#if defined(_WIN32)
+
+static int check_dir(const char *dir, const char *relative,
+                     int depth, int store_entry, char *error,
+                     size_t error_capacity) {
+    char *pattern;
+    WIN32_FIND_DATAA found;
+    HANDLE handle;
+    int result = 1;
+    if (depth > HASH_DEPTH_LIMIT) return -1;
+    pattern = join_path(dir, "*");
+    if (pattern == NULL) return -1;
+    handle = FindFirstFileA(pattern, &found);
+    free(pattern);
+    if (handle == INVALID_HANDLE_VALUE) {
+        return GetLastError() == ERROR_FILE_NOT_FOUND ? 1
+                                                     : -1;
+    }
+    do {
+        char *child_path;
+        char *child_relative;
+        if (strcmp(found.cFileName, ".") == 0 ||
+            strcmp(found.cFileName, "..") == 0) {
+            continue;
+        }
+        child_path = join_path(dir, found.cFileName);
+        child_relative = relative[0] == '\0'
+                             ? copy_string(found.cFileName)
+                             : join_path(relative,
+                                         found.cFileName);
+        if (child_path == NULL || child_relative == NULL) {
+            result = -1;
+        } else if (relative[0] == '\0' &&
+                   excluded_top(child_relative)) {
+            if (store_entry) {
+                /* Install strips both names and the hash
+                   excludes them, so their presence in a
+                   store entry is unpinned content. */
+                if (error != NULL && error_capacity > 0) {
+                    snprintf(error, error_capacity,
+                             "'%s' is present in the store "
+                             "entry; install never leaves "
+                             "clone metadata or a package "
+                             "lockfile in the store and the "
+                             "tree hash excludes both, so "
+                             "its content is unpinned",
+                             child_relative);
+                }
+                result = 0;
+            }
+            /* Clone metadata / generated lock. */
+        } else if ((found.dwFileAttributes &
+                    FILE_ATTRIBUTE_REPARSE_POINT) != 0 &&
+                   (found.dwFileAttributes &
+                    FILE_ATTRIBUTE_DIRECTORY) != 0) {
+            /* A junction or directory link: module
+               resolution through it leaves the locked
+               tree, and the tree hash refuses it too. */
+            set_link_error(error, error_capacity,
+                           child_relative,
+                           "<directory reparse point>");
+            result = 0;
+        } else if ((found.dwFileAttributes &
+                    FILE_ATTRIBUTE_DIRECTORY) != 0) {
+            result = check_dir(child_path, child_relative,
+                               depth + 1, store_entry, error,
+                               error_capacity);
+        }
+        free(child_path);
+        free(child_relative);
+    } while (result == 1 && FindNextFileA(handle, &found));
+    FindClose(handle);
+    return result;
+}
+
+#else
+
+static int check_dir(const char *dir, const char *relative,
+                     int depth, int store_entry, char *error,
+                     size_t error_capacity) {
+    DIR *handle;
+    struct dirent *entry;
+    int result = 1;
+    if (depth > HASH_DEPTH_LIMIT) return -1;
+    handle = opendir(dir);
+    if (handle == NULL) return -1;
+    while (result == 1 && (entry = readdir(handle)) != NULL) {
+        char *child_path;
+        char *child_relative;
+        struct stat info;
+        if (strcmp(entry->d_name, ".") == 0 ||
+            strcmp(entry->d_name, "..") == 0) {
+            continue;
+        }
+        child_path = join_path(dir, entry->d_name);
+        child_relative = relative[0] == '\0'
+                             ? copy_string(entry->d_name)
+                             : join_path(relative,
+                                         entry->d_name);
+        if (child_path == NULL || child_relative == NULL ||
+            lstat(child_path, &info) != 0) {
+            result = -1;
+        } else if (relative[0] == '\0' &&
+                   excluded_top(child_relative)) {
+            if (store_entry) {
+                /* Install strips both names and the hash
+                   excludes them, so their presence in a
+                   store entry is unpinned content. */
+                if (error != NULL && error_capacity > 0) {
+                    snprintf(error, error_capacity,
+                             "'%s' is present in the store "
+                             "entry; install never leaves "
+                             "clone metadata or a package "
+                             "lockfile in the store and the "
+                             "tree hash excludes both, so "
+                             "its content is unpinned",
+                             child_relative);
+                }
+                result = 0;
+            }
+            /* Clone metadata / generated lock. */
+        } else if (S_ISDIR(info.st_mode)) {
+            result = check_dir(child_path, child_relative,
+                               depth + 1, store_entry, error,
+                               error_capacity);
+        } else if (S_ISLNK(info.st_mode)) {
+            char *target =
+                (char *)malloc((size_t)info.st_size + 2);
+            ssize_t length =
+                target == NULL
+                    ? -1
+                    : readlink(child_path, target,
+                               (size_t)info.st_size + 1);
+            if (length < 0) {
+                result = -1;
+            } else {
+                target[length] = '\0';
+                if (!symlink_target_contained(child_relative,
+                                              target)) {
+                    set_link_error(error, error_capacity,
+                                   child_relative, target);
+                    result = 0;
+                }
+            }
+            free(target);
+        }
+        free(child_path);
+        free(child_relative);
+    }
+    closedir(handle);
+    return result;
+}
+
+#endif
+
+int freya_package_check_symlinks(const char *dir,
+                                 int store_entry, char *error,
+                                 size_t error_capacity) {
+    if (error != NULL && error_capacity > 0) {
+        error[0] = '\0';
+    }
+    if (dir == NULL || dir[0] == '\0') return -1;
+    return check_dir(dir, "", 0, store_entry, error,
+                     error_capacity);
 }
 
 int freya_package_tree_hash(const char *dir, char out[65]) {

@@ -327,6 +327,7 @@ int freya_declared_graph_prepare(FreyaArena *arena,
                 } else {
                     char store_entry[2600];
                     char hex[65];
+                    char link_error[1024];
                     if (!freya_package_store_entry(
                             store_entry, sizeof store_entry,
                             entry->name, entry->version)) {
@@ -354,6 +355,36 @@ int freya_declared_graph_prepare(FreyaArena *arena,
                             "install",
                             entry->name, entry->version,
                             store_entry);
+                        ok = 0;
+                    } else if (freya_package_dir_is_symlink(
+                                   store_entry)) {
+                        freya_declared_diag(
+                            arena, diags, graph->build_file,
+                                FREYA_DIAG_BUILD_CONFIG,
+                            "dependency '%s' %s in the "
+                            "FreyaPackages store at '%s' is "
+                            "a symlink out of the store; "
+                            "refusing to build from package "
+                            "code outside the locked tree, "
+                            "remove the entry and run freya "
+                            "pkg install",
+                            entry->name, entry->version,
+                            store_entry);
+                        ok = 0;
+                    } else if (freya_package_check_symlinks(
+                                   store_entry, 1, link_error,
+                                   sizeof link_error) == 0) {
+                        freya_declared_diag(
+                            arena, diags, graph->build_file,
+                                FREYA_DIAG_BUILD_CONFIG,
+                            "dependency '%s' %s in the "
+                            "FreyaPackages store at '%s' "
+                            "is not a contained package "
+                            "tree: %s; "
+                            "refusing to build from package "
+                            "code outside the locked tree",
+                            entry->name, entry->version,
+                            store_entry, link_error);
                         ok = 0;
                     } else if (!freya_package_tree_hash(
                                    store_entry, hex) ||

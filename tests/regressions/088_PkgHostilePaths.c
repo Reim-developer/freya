@@ -38,7 +38,7 @@
    dependency, so install copies it into the FreyaPackages
    store; a stale vendor directory in the project is not
    touched at all, and a store entry replaced by a symlink
-   to an outside tree is a hash mismatch, never emptied. */
+   to an outside tree is refused, never emptied. */
 
 /* The dependency directory name: spaces, quotes, command
    substitution, backticks, a separator, and unicode on
@@ -271,7 +271,10 @@ void test_regression_088_pkg_hostile_paths(void) {
     join(path, sizeof path, HOSTILE_DIR, "link.txt");
     TEST_ASSERT_EQUAL_INT(0, symlink("src/greeter.frey", path));
     join(path, sizeof path, HOSTILE_DIR, "dirlink");
-    TEST_ASSERT_EQUAL_INT(0, symlink("../outside", path));
+    /* A contained directory link: copied as a link,
+       never followed. An escaping link ("../outside")
+       is refused at install since regression 128. */
+    TEST_ASSERT_EQUAL_INT(0, symlink("src", path));
 #endif
 
     /* The wrapper package: its path dependency on the
@@ -362,8 +365,8 @@ void test_regression_088_pkg_hostile_paths(void) {
     }
 
     /* A store entry replaced by a symlink to a directory
-       outside the store is refused as a hash mismatch, not
-       emptied or overwritten: the outside tree survives. */
+       outside the store is refused, not emptied or
+       overwritten: the outside tree survives. */
     remove_tree("../store/greeter@0.2.0");
     TEST_ASSERT_EQUAL_INT(
         0, symlink("../outside", "../store/greeter@0.2.0"));
