@@ -193,6 +193,10 @@ void freya_jit_build_struct(FreyaValue *sp,
                             const uint8_t *fields, uint16_t count);
 void freya_jit_make_cell(FreyaValue *sp);
 void freya_jit_concat(FreyaValue *sp);
+/* Concat whose result the next instruction stores straight
+   back into target: the VM store-back copy-on-write check
+   (refcount 2, same string) so s += chunk grows in place. */
+void freya_jit_concat_storeback(FreyaValue *sp, FreyaValue *target);
 void freya_jit_release_slot(FreyaValue *slot);
 void freya_jit_retain_into(FreyaValue *destination,
                            const FreyaValue *source);

@@ -454,6 +454,21 @@ static void emit_sp_call_none(Gen *gen, uintptr_t helper) {
     emit_call_rax(gen, helper);
 }
 
+/* Helper(sp, &local[slot]): the store-back concat needs the
+   target slot address, computed from the frame base at call
+   time so a moved stack buffer cannot stale it. */
+static void emit_sp_call_slot(Gen *gen, uintptr_t helper,
+                              uint16_t slot) {
+    emit_sp_arg(gen);
+#if FREYA_JIT_WINDOWS
+    EMIT(gen, 0x49, 0x8d, 0x96); /* lea rdx, [r14+slot*32] */
+#else
+    EMIT(gen, 0x49, 0x8d, 0xb6); /* lea rsi, [r14+slot*32] */
+#endif
+    freya_emit_u32(&gen->code, (uint32_t)(slot * 32));
+    emit_call_rax(gen, helper);
+}
+
 static void emit_sp_call_ptr_imm(Gen *gen, uintptr_t helper,
                                  uintptr_t pointer, uint32_t operand) {
     emit_sp_arg(gen);
@@ -1258,7 +1273,21 @@ FreyaJitCode *freya_jit_compile_general(
             emit_sp_call_none(&gen, (uintptr_t)&freya_jit_make_cell);
             break;
         case FREYA_OPCODE_CONCAT:
-            emit_sp_call_none(&gen, (uintptr_t)&freya_jit_concat);
+            /* s += chunk / s = s + chunk: CONCAT directly
+               followed by STORE_LOCAL takes the store-back
+               helper, which applies the VM's refcount-2
+               same-slot check before appending in place.
+               Jumping straight to the store is unaffected:
+               the check runs only on this fallthrough. */
+            if (ip + 2 < chunk->count &&
+                chunk->code[ip] == FREYA_OPCODE_STORE_LOCAL) {
+                emit_sp_call_slot(
+                    &gen, (uintptr_t)&freya_jit_concat_storeback,
+                    freya_jit_read_u16(chunk, ip + 1));
+            } else {
+                emit_sp_call_none(&gen,
+                                  (uintptr_t)&freya_jit_concat);
+            }
             emit_top_adjust(&gen, 1);
             break;
         case FREYA_OPCODE_ITER_NEXT:

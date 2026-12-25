@@ -2,6 +2,43 @@
 
 ## Unreleased
 
+- The language server stops re-analyzing the declared
+  build graph for every indexed file on every request:
+  the reachable-module cache is consulted before build
+  analysis, the cached set is shared instead of copied per
+  file, workspace symbol matching allocates no lowered
+  name copies, and symbol locations reuse one line index
+  per file. Invalidation is unchanged -- the cache key
+  still hashes `build.frey` and the database revision
+  still advances on every document change -- so renames
+  and watched-file edits are reflected immediately.
+
+- `freya bench` now does what its documentation claimed:
+  the file is loaded, checked, and compiled once before
+  timing, and each timed run executes the compiled program
+  on a fresh VM. Process startup and front-end cost are
+  excluded; JIT compilation inside a run is included,
+  because each run starts with empty JIT state. A run that
+  fails still ends the bench with that run's status.
+
+- The bytecode VM no longer calls into the finalizer queue
+  after every instruction: it checks the pending count
+  inline and drains only when a generator-drop cleanup is
+  actually queued. Cleanup ordering and promptness are
+  unchanged; scalar VM loops stop paying two calls per
+  instruction for an empty queue.
+
+- String append is linear on every backend: `s += chunk`
+  under the JIT and in generated C++ used to copy the whole
+  string per append (quadratic, where the VM already grew
+  in place). The JIT applies the VM store-back
+  copy-on-write check, so an aliased string still copies
+  and only a uniquely owned accumulator grows
+  geometrically; generated C++ appends in place for
+  compound assignment. Values are unchanged, including
+  self-append and a right side that mutates the target
+  through a capture.
+
 - `std/process` gains interactive pipes for protocols like
   a language server or a REPL: `Command::spawn_piped`
   keeps stdin, stdout, and stderr open, and the child

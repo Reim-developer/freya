@@ -299,6 +299,37 @@ static void test_run_check_disasm_bench(void) {
                    "integer in 1..100000, found '0'");
     }
     remove(path);
+    /* Bench compiles once, before timing: a program that
+       overwrites its own source with invalid text on the
+       first run still completes every run, because no run
+       reloads, rechecks, or recompiles the file. Reloading
+       per run (the old behavior) failed run two and charged
+       front-end cost to every measured run. */
+    {
+        const char *once_path = "test_cli_bench_once.frey";
+        char *argv[] = {(char *)"freya", (char *)"bench",
+                        (char *)"--runs", (char *)"3",
+                        (char *)once_path, NULL};
+        write_fixture(once_path,
+                      "import std::fs from std as fs\n"
+                      "private function main() -> void:\n"
+                      "\tvar written: Result<int, string> = "
+                      "fs::write(\"test_cli_bench_once.frey\", "
+                      "\"not freya at all\")\n"
+                      "\tprint(written.unwrap_or(-1) > 0)\n"
+                      "\tprint(\"bench-once\")\n"
+                      "end\n");
+        result = run_cli(argv, NULL);
+        TEST_ASSERT_EQUAL_INT(0, result.status);
+        TEST_ASSERT_EQUAL_STRING(
+            "true\nbench-once\n"
+            "true\nbench-once\n"
+            "true\nbench-once\n",
+            result.out);
+        TEST_ASSERT_NOT_NULL(
+            strstr(result.err, "bench: 3 runs,"));
+        remove(once_path);
+    }
 }
 
 static void test_run_program_args_and_errors(void) {

@@ -7,6 +7,7 @@
 
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 /* Glob matching for fs::glob: "*" matches any run of
    characters and "?" exactly one, over Unicode scalar
@@ -69,8 +70,32 @@ static size_t glob_literal_slot(const uint32_t *keys,
     return at;
 }
 
+/* Stack storage for the common small name: a directory
+   scan calls this once per filename, and nine heap
+   allocations per name dominated the match itself. The
+   bounds follow from the decode cap below -- with at most
+   64 text codepoints, non-star tokens are at most 64, so
+   tokens fit 130, words fit 3, the literal table fits
+   512 slots, and literal masks fit 130 * 3 words. Larger
+   names take the identical heap path. */
+#define GLOB_STACK_TEXT 64
+#define GLOB_STACK_TOKENS 130
+#define GLOB_STACK_WORDS 4
+#define GLOB_STACK_LITERAL_SLOTS 512
+#define GLOB_STACK_LITERAL_MASKS 512
+
 int freya_vm_glob_match(const char *pattern, size_t pattern_length,
                          const char *text, size_t text_length) {
+    uint32_t text_stack[GLOB_STACK_TEXT];
+    uint32_t tokens_stack[GLOB_STACK_TOKENS];
+    uint32_t literal_keys_stack[GLOB_STACK_LITERAL_SLOTS];
+    size_t literal_index_stack[GLOB_STACK_LITERAL_SLOTS];
+    uint64_t star_mask_stack[GLOB_STACK_WORDS];
+    uint64_t question_mask_stack[GLOB_STACK_WORDS];
+    uint64_t literal_masks_stack[GLOB_STACK_LITERAL_MASKS];
+    uint64_t state_stack[GLOB_STACK_WORDS];
+    uint64_t next_stack[GLOB_STACK_WORDS];
+    int on_stack = text_length <= GLOB_STACK_TEXT;
     uint32_t *text_cps = NULL;
     uint32_t *tokens = NULL;
     uint32_t *literal_keys = NULL;
@@ -90,8 +115,11 @@ int freya_vm_glob_match(const char *pattern, size_t pattern_length,
     size_t i;
     int result = 0;
 
-    text_cps = (uint32_t *)malloc(
-        (text_length == 0 ? 1 : text_length) * sizeof *text_cps);
+    text_cps = on_stack
+                   ? text_stack
+                   : (uint32_t *)malloc(
+                         (text_length == 0 ? 1 : text_length) *
+                         sizeof *text_cps);
     if (text_cps == NULL) {
         return 0;
     }
@@ -99,8 +127,10 @@ int freya_vm_glob_match(const char *pattern, size_t pattern_length,
         at += glob_decode(text, text_length, at,
                           &text_cps[text_count++]);
     }
-    tokens = (uint32_t *)malloc((2 * text_count + 2) *
-                                 sizeof *tokens);
+    tokens = on_stack
+                 ? tokens_stack
+                 : (uint32_t *)malloc((2 * text_count + 2) *
+                                      sizeof *tokens);
     if (tokens == NULL) {
         goto done;
     }
@@ -129,15 +159,35 @@ int freya_vm_glob_match(const char *pattern, size_t pattern_length,
     while (literal_capacity < (token_count + 1) * 2) {
         literal_capacity *= 2;
     }
-    literal_keys = (uint32_t *)calloc(literal_capacity,
-                                      sizeof *literal_keys);
-    literal_index = (size_t *)calloc(literal_capacity,
-                                     sizeof *literal_index);
-    star_mask = (uint64_t *)calloc(words, sizeof *star_mask);
-    question_mask =
-        (uint64_t *)calloc(words, sizeof *question_mask);
-    state = (uint64_t *)calloc(words, sizeof *state);
-    next = (uint64_t *)calloc(words, sizeof *next);
+    if (on_stack) {
+        /* The decode cap bounds every size here; see the
+           stack-storage note above. Zero exactly the spans
+           the heap path would calloc. */
+        literal_keys = literal_keys_stack;
+        literal_index = literal_index_stack;
+        star_mask = star_mask_stack;
+        question_mask = question_mask_stack;
+        state = state_stack;
+        next = next_stack;
+        memset(literal_keys, 0,
+               literal_capacity * sizeof *literal_keys);
+        memset(literal_index, 0,
+               literal_capacity * sizeof *literal_index);
+        memset(star_mask, 0, words * sizeof *star_mask);
+        memset(question_mask, 0, words * sizeof *question_mask);
+        memset(state, 0, words * sizeof *state);
+        memset(next, 0, words * sizeof *next);
+    } else {
+        literal_keys = (uint32_t *)calloc(literal_capacity,
+                                          sizeof *literal_keys);
+        literal_index = (size_t *)calloc(literal_capacity,
+                                         sizeof *literal_index);
+        star_mask = (uint64_t *)calloc(words, sizeof *star_mask);
+        question_mask =
+            (uint64_t *)calloc(words, sizeof *question_mask);
+        state = (uint64_t *)calloc(words, sizeof *state);
+        next = (uint64_t *)calloc(words, sizeof *next);
+    }
     if (literal_keys == NULL || literal_index == NULL ||
         star_mask == NULL || question_mask == NULL ||
         state == NULL || next == NULL) {
@@ -158,9 +208,16 @@ int freya_vm_glob_match(const char *pattern, size_t pattern_length,
             }
         }
     }
-    literal_masks = (uint64_t *)calloc(
-        (literal_count == 0 ? 1 : literal_count) * words,
-        sizeof *literal_masks);
+    if (on_stack) {
+        literal_masks = literal_masks_stack;
+        memset(literal_masks, 0,
+               (literal_count == 0 ? 1 : literal_count) * words *
+                   sizeof *literal_masks);
+    } else {
+        literal_masks = (uint64_t *)calloc(
+            (literal_count == 0 ? 1 : literal_count) * words,
+            sizeof *literal_masks);
+    }
     if (literal_masks == NULL) {
         goto done;
     }
@@ -211,14 +268,16 @@ int freya_vm_glob_match(const char *pattern, size_t pattern_length,
     result = (state[token_count / 64] >>
               (token_count % 64)) & 1;
 done:
-    free(text_cps);
-    free(tokens);
-    free(literal_keys);
-    free(literal_index);
-    free(star_mask);
-    free(question_mask);
-    free(literal_masks);
-    free(state);
-    free(next);
+    if (!on_stack) {
+        free(text_cps);
+        free(tokens);
+        free(literal_keys);
+        free(literal_index);
+        free(star_mask);
+        free(question_mask);
+        free(literal_masks);
+        free(state);
+        free(next);
+    }
     return result;
 }
