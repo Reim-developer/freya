@@ -198,48 +198,6 @@ int freya_loader_has_any_own_decl(const Module *module,
     return 0;
 }
 
-const FreyaFunction *freya_loader_find_own_function(
-    const Module *module, const char *name) {
-    return (const FreyaFunction *)find_own_decl(module, DECL_FUNCTION,
-                                                name);
-}
-
-const FreyaEnumDecl *freya_loader_find_own_enum(const Module *module,
-                                                const char *name) {
-    return (const FreyaEnumDecl *)find_own_decl(module, DECL_ENUM,
-                                                name);
-}
-
-const FreyaAliasDecl *freya_loader_find_own_alias(
-    const Module *module, const char *name) {
-    return (const FreyaAliasDecl *)find_own_decl(module, DECL_ALIAS,
-                                                 name);
-}
-
-const FreyaConstDecl *freya_loader_find_own_const(
-    const Module *module, const char *name) {
-    return (const FreyaConstDecl *)find_own_decl(module, DECL_CONST,
-                                                 name);
-}
-
-const FreyaStructDecl *freya_loader_find_own_struct(
-    const Module *module, const char *name) {
-    return (const FreyaStructDecl *)find_own_decl(module, DECL_STRUCT,
-                                                  name);
-}
-
-const FreyaTraitDecl *freya_loader_find_own_trait(
-    const Module *module, const char *name) {
-    return (const FreyaTraitDecl *)find_own_decl(module, DECL_TRAIT,
-                                                 name);
-}
-
-const FreyaMacroDecl *freya_loader_find_own_macro(
-    const Module *module, const char *name) {
-    return (const FreyaMacroDecl *)find_own_decl(module, DECL_MACRO,
-                                                 name);
-}
-
 const Module *freya_loader_find_import_in(Loader *loader, const Module *module,
                                     const char *alias) {
     Module *mutable_module = (Module *)module;

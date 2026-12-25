@@ -278,20 +278,6 @@ int freya_loader_load_module_files(
 const char *freya_loader_qualified_name(Loader *loader,
                                         const Module *module,
                                         const char *name);
-const FreyaFunction *freya_loader_find_own_function(
-    const Module *module, const char *name);
-const FreyaEnumDecl *freya_loader_find_own_enum(const Module *module,
-                                                const char *name);
-const FreyaAliasDecl *freya_loader_find_own_alias(
-    const Module *module, const char *name);
-const FreyaConstDecl *freya_loader_find_own_const(
-    const Module *module, const char *name);
-const FreyaStructDecl *freya_loader_find_own_struct(
-    const Module *module, const char *name);
-const FreyaTraitDecl *freya_loader_find_own_trait(
-    const Module *module, const char *name);
-const FreyaMacroDecl *freya_loader_find_own_macro(
-    const Module *module, const char *name);
 int freya_loader_has_any_own_decl(const Module *module,
                                   const char *name,
                                   const DeclKind *kinds,

@@ -66,7 +66,6 @@ with the same codes as the virtual machine.
 | `E0303` | unknown type |
 | `E0304` | unknown member |
 | `E0305` | duplicate declaration |
-| `E0306` | invalid use of a name |
 | `E0401` | type mismatch |
 | `E0402` | invalid type |
 | `E0403` | wrong number of type arguments |
