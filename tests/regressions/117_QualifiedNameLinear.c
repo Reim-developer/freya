@@ -79,9 +79,9 @@ void test_regression_117_qualified_name_linear(void) {
         "f())\nend\n");
     start = clock();
     result = run_source(source);
+    free(source);
     TEST_ASSERT_TRUE(elapsed_since(start) < 5.0);
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    free(source);
 
     /* Pattern qualifier chain. */
     source = repeat_join(
@@ -91,9 +91,9 @@ void test_regression_117_qualified_name_linear(void) {
         "V:\n\t\t\tprint(1)\n\t\t_:\n\t\t\tprint(0)\n\tend\nend\n");
     start = clock();
     result = run_source(source);
+    free(source);
     TEST_ASSERT_TRUE(elapsed_since(start) < 5.0);
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    free(source);
 
     /* Trait bound qualifier chain. */
     source = repeat_join("private function f<T: ", "a::", 60000,
@@ -102,9 +102,9 @@ void test_regression_117_qualified_name_linear(void) {
                          "\tprint(1)\nend\n");
     start = clock();
     result = run_source(source);
+    free(source);
     TEST_ASSERT_TRUE(elapsed_since(start) < 5.0);
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    free(source);
 
     /* Import path chain. */
     source = repeat_join("import ", "a::", 60000,
@@ -113,9 +113,9 @@ void test_regression_117_qualified_name_linear(void) {
                          "\tprint(1)\nend\n");
     start = clock();
     result = run_source(source);
+    free(source);
     TEST_ASSERT_TRUE(elapsed_since(start) < 5.0);
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    free(source);
 
     /* Annotation name chain. */
     source = repeat_join("@", "a::", 60000,
@@ -124,7 +124,7 @@ void test_regression_117_qualified_name_linear(void) {
                          "\tprint(1)\nend\n");
     start = clock();
     result = run_source(source);
+    free(source);
     TEST_ASSERT_TRUE(elapsed_since(start) < 5.0);
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    free(source);
 }
