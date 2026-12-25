@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The bytecode VM no longer calls into the finalizer queue
+  after every instruction: it checks the pending count
+  inline and drains only when a generator-drop cleanup is
+  actually queued. Cleanup ordering and promptness are
+  unchanged; scalar VM loops stop paying two calls per
+  instruction for an empty queue.
+
 - String append is linear on every backend: `s += chunk`
   under the JIT and in generated C++ used to copy the whole
   string per append (quadratic, where the VM already grew

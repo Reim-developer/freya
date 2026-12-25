@@ -9,6 +9,7 @@
 #include "core/utf8.h"
 #include "freya/gc.h"
 #include "freya/value.h"
+#include "runtime/gc_internal.h"
 
 
 /* Stack VM. Operand-stack values and frame locals are owned
@@ -1293,8 +1294,13 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
            scope release, a consuming core method, a return)
            cleans up before the next instruction observes the
            program, and a cleanup failure or exit unwinds from
-           exactly this point. */
-        freya_vm_drain_finalizers(vm);
+           exactly this point. The pending count is checked
+           inline so the common empty-queue instruction pays
+           no call; when anything is queued the drain runs
+           here, at the same point as before. */
+        if (freya_gc_finalizers_pending()) {
+            freya_vm_drain_finalizers(vm);
+        }
     }
 }
 

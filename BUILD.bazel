@@ -384,6 +384,7 @@ cc_library(
     hdrs = [
         "include/freya/gc.h",
         "include/freya/value.h",
+        "src/runtime/gc_internal.h",
     ],
     copts = COPTS,
     defines = DEFINES,

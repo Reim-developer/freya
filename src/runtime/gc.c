@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "core/alloc.h"
+#include "runtime/gc_internal.h"
 
 #define FREYA_GC_DEFAULT_ROOT_THRESHOLD 256
 #define FREYA_GC_ALLOCATION_INTERVAL 4096
@@ -121,7 +122,7 @@ static void visit_array_edges(FreyaArray *array, EdgeVisit visit,
    (it then pulls as done) or any value reachable from the
    stack and cleanups. */
 static FREYA_TLS FreyaGeneratorFinalizer *finalizers;
-static FREYA_TLS size_t finalizer_count;
+FREYA_TLS size_t freya_gc_finalizer_pending;
 static FREYA_TLS size_t finalizer_capacity;
 
 static int generator_finalizer_candidate(FreyaArray *array) {
@@ -242,14 +243,14 @@ static FreyaGeneratorFinalizer enqueue_generator_finalizer(
     }
     array->gc_color = FREYA_GC_BLACK;
     array->gc_buffered = 0;
-    if (finalizer_count == finalizer_capacity) {
+    if (freya_gc_finalizer_pending == finalizer_capacity) {
         finalizer_capacity =
             finalizer_capacity == 0 ? 8 : finalizer_capacity * 2;
         finalizers = (FreyaGeneratorFinalizer *)freya_xrealloc(
             finalizers,
             finalizer_capacity * sizeof *finalizers);
     }
-    finalizers[finalizer_count++] = record;
+    finalizers[freya_gc_finalizer_pending++] = record;
     return record;
 }
 
@@ -265,12 +266,12 @@ int freya_gc_extract_generator_drop(FreyaArray *array,
 int freya_gc_take_generator_finalizer(
     const void *program, FreyaGeneratorFinalizer *out) {
     size_t i;
-    for (i = 0; i < finalizer_count; i++) {
+    for (i = 0; i < freya_gc_finalizer_pending; i++) {
         if (program == NULL || finalizers[i].program == program) {
             *out = finalizers[i];
             memmove(finalizers + i, finalizers + i + 1,
-                    (finalizer_count - i - 1) * sizeof *finalizers);
-            finalizer_count--;
+                    (freya_gc_finalizer_pending - i - 1) * sizeof *finalizers);
+            freya_gc_finalizer_pending--;
             return 1;
         }
     }
@@ -279,7 +280,7 @@ int freya_gc_take_generator_finalizer(
 
 int freya_gc_has_generator_finalizer(const void *program) {
     size_t i;
-    for (i = 0; i < finalizer_count; i++) {
+    for (i = 0; i < freya_gc_finalizer_pending; i++) {
         if (finalizers[i].program == program) {
             return 1;
         }
@@ -730,7 +731,7 @@ void freya_gc_thread_cleanup(void) {
     freya_gc_discard_generator_finalizers(NULL);
     free(finalizers);
     finalizers = NULL;
-    finalizer_count = 0;
+    freya_gc_finalizer_pending = 0;
     finalizer_capacity = 0;
     free(roots);
     free(snapshot_roots);
