@@ -86,8 +86,13 @@ static int send_request(const FreyaDaemonState *state,
     int ok;
     memset(&request, 0, sizeof request);
     memset(response, 0, sizeof *response);
-    freya_daemon_message_add_text(&request, "freya-daemon-v1");
-    freya_daemon_message_add_text(&request, state->token);
+    /* The body carries no magic or token: those travel
+       in the auth frame sent first, and the body -
+       working directory, argv, and the full
+       environment for a build - follows only after
+       the daemon answers auth-ok, so it is never sent
+       to a peer that has not proven it holds the
+       token the state file named. */
     freya_daemon_message_add_text(&request, command);
     freya_daemon_message_add_text(&request,
                                   freya_daemon_version());
@@ -123,6 +128,38 @@ static int send_request(const FreyaDaemonState *state,
         freya_daemon_message_free(&request);
         return 0;
     }
+    {
+        FreyaDaemonMessage auth;
+        FreyaDaemonMessage ack;
+        int ack_deadline_ms =
+            timeout_ms > 0 ? timeout_ms : 30000;
+        memset(&auth, 0, sizeof auth);
+        freya_daemon_message_add_text(&auth,
+                                      FREYA_DAEMON_MAGIC);
+        freya_daemon_message_add_text(&auth, state->token);
+        freya_daemon_socket_timeouts(socket_handle,
+                                     ack_deadline_ms,
+                                     ack_deadline_ms);
+        ok = freya_daemon_message_send(socket_handle, &auth);
+        freya_daemon_message_free(&auth);
+        if (ok) {
+            ok = freya_daemon_message_recv_bounded(
+                     socket_handle, &ack,
+                     FREYA_DAEMON_MAX_AUTH_FIELD,
+                     FREYA_DAEMON_MAX_AUTH_MESSAGE, 3,
+                     ack_deadline_ms) &&
+                 ack.count == 2 &&
+                 strcmp(ack.fields[0], FREYA_DAEMON_MAGIC) ==
+                     0 &&
+                 strcmp(ack.fields[1], "auth-ok") == 0;
+            freya_daemon_message_free(&ack);
+        }
+        if (!ok) {
+            freya_daemon_message_free(&request);
+            freya_daemon_socket_close(socket_handle);
+            return 0;
+        }
+    }
     freya_daemon_socket_timeouts(socket_handle, timeout_ms,
                                  timeout_ms);
     ok = freya_daemon_message_send(socket_handle, &request);
@@ -132,7 +169,7 @@ static int send_request(const FreyaDaemonState *state,
                                        response);
         if (!ok || !stream_output || response->count < 2 ||
             strcmp(response->fields[0],
-                   "freya-daemon-v1") != 0 ||
+                   FREYA_DAEMON_MAGIC) != 0 ||
             strcmp(response->fields[1], "output") != 0) {
             break;
         }
@@ -161,7 +198,7 @@ static int send_request(const FreyaDaemonState *state,
     }
     freya_daemon_socket_close(socket_handle);
     if (!ok || response->count < 6 ||
-        strcmp(response->fields[0], "freya-daemon-v1") != 0) {
+        strcmp(response->fields[0], FREYA_DAEMON_MAGIC) != 0) {
         freya_daemon_message_free(response);
         return 0;
     }

@@ -232,11 +232,15 @@ typedef struct {
     const char *freya_executable;
 } FreyaNativeBuildOptions;
 
-/* Validates a remote cache declaration: an http or https
-   base URL with a host, no userinfo, no whitespace or
-   control bytes, and, when an auth environment variable
-   is named, a valid variable name and a URL to send it
-   to. Returns 1 when valid; on failure returns 0 and
+/* Validates a remote cache declaration: an https base
+   URL, or http only to a loopback host, with a host, no
+   userinfo, no whitespace or control bytes, and, when
+   an auth environment variable is named, a valid
+   variable name and a URL to send it to. Plaintext
+   http beyond loopback is refused with or without a
+   token, so entries and the bearer token never cross
+   a network unencrypted. Returns 1 when valid; on
+   failure returns 0 and
    writes a diagnostic naming the defect into error.
    Shared by build.frey analysis and the CLI so both
    surfaces reject the same declarations. */

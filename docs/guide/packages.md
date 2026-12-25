@@ -129,8 +129,25 @@ the expected and actual hashes, instead of silently
 changing the build or executing tampered package code.
 Nothing is re-downloaded or repaired implicitly: remove
 the store entry and run `freya pkg install` to restore
-the locked content. A git dependency is cloned with the
-system git into a staging directory inside the store, the named
+the locked content.
+
+A symlink inside a package must stay inside the
+package. The tree hash records a link by its target
+spelling, so a link to an absolute path, or a relative
+link that climbs out of the package directory, would
+pin the spelling while the loader executed mutable
+content outside the locked tree. Such a link is
+refused at install, naming the package, the link, and
+its target, and refused again when a store entry is
+loaded or built from, so a store written before this
+policy or tampered after install does not load. A
+contained relative symlink, such as `mod.frey` ->
+`impl.frey` or `sub/mod.frey` -> `../impl.frey`, is
+ordinary package content and installs and loads as
+before. The store entry directory itself must be a
+real directory, not a link out of the store. A git
+dependency is cloned with the system git into a staging
+directory inside the store, the named
 tag or rev is checked out, the package (or its
 `subdir:`) is installed, and the staging clone is
 removed; no clone remains in the project. Package paths

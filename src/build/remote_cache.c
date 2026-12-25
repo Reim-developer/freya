@@ -21,12 +21,26 @@
    executor assembles and verifies (see
    std/build_executor); this file moves bytes and reports
    outcomes, it never decides whether an entry is trusted.
-   A poisoned or corrupted entry is therefore detected by
-   the executor's hash verification, not here, and every
-   transport or HTTP failure is reported as an error the
-   executor turns into a diagnostic plus a local build:
-   the remote cache fails open, never silently, and never
-   into a wrong hit.
+
+   The trust model is a trusted cache, stated plainly:
+   the bundle hashes are unkeyed and travel inside the
+   bundle, so they detect corruption and inconsistent
+   entries, not a writer who assembles a self-consistent
+   bundle for a key. Whoever can write the cache, and
+   the cache service itself, are therefore trusted for
+   the provenance of restored outputs, exactly as a
+   writer of the local cache directory is. Signing
+   entries against an untrusted cache is a design
+   decision that has not been taken; until it is, the
+   transport is the boundary this file enforces:
+   plaintext http:// is refused to any non-loopback
+   host, with or without a token, so neither entries
+   nor the bearer token cross a network unencrypted
+   where an intermediary could read or replace them.
+   Every transport or HTTP failure is reported as an
+   error the executor turns into a diagnostic plus a
+   local build: the remote cache fails open, never
+   silently.
    Authentication is explicit opt-in: the build declares
    the name of an environment variable, and only then is
    its value read here and sent as a bearer token. The
@@ -52,6 +66,7 @@ int freya_remote_cache_validate(const char *url,
     const char *authority;
     const char *at;
     size_t authority_length;
+    int plaintext;
     if (auth_env != NULL && auth_env[0] != '\0' &&
         !freya_remote_auth_env_name_valid(auth_env)) {
         set_error(error, error_capacity,
@@ -71,8 +86,10 @@ int freya_remote_cache_validate(const char *url,
     }
     if (strncmp(url, "http://", 7) == 0) {
         authority = url + 7;
+        plaintext = 1;
     } else if (strncmp(url, "https://", 8) == 0) {
         authority = url + 8;
+        plaintext = 0;
     } else {
         set_error(error, error_capacity,
                   "remote cache URL must start with "
@@ -137,6 +154,51 @@ int freya_remote_cache_validate(const char *url,
                     return 0;
                 }
             }
+        }
+    }
+    if (plaintext) {
+        /* Plaintext is a loopback-only spelling: beyond
+           loopback an intermediary could read the bearer
+           token and replace entries with self-consistent
+           bundles the unkeyed hashes cannot distinguish
+           from a trusted writer's. The host is the
+           authority without its port; a bracketed IPv6
+           literal keeps its colons. */
+        char host[256];
+        size_t host_length;
+        if (authority[0] == '[') {
+            const char *close =
+                memchr(authority, ']', authority_length);
+            host_length =
+                close == NULL
+                    ? authority_length
+                    : (size_t)(close - authority - 1);
+            if (host_length >= sizeof host) {
+                host_length = sizeof host - 1;
+            }
+            memcpy(host, authority + 1, host_length);
+        } else {
+            host_length = strcspn(authority, ":/");
+            if (host_length > authority_length) {
+                host_length = authority_length;
+            }
+            if (host_length >= sizeof host) {
+                host_length = sizeof host - 1;
+            }
+            memcpy(host, authority, host_length);
+        }
+        host[host_length] = '\0';
+        if (!freya_remote_host_is_loopback(host)) {
+            set_error(error, error_capacity,
+                      "remote cache URL uses plaintext "
+                      "http:// to a non-loopback host; use "
+                      "https:// for a remote cache "
+                      "(http:// is accepted only on "
+                      "loopback, such as "
+                      "http://127.0.0.1:4711), so cache "
+                      "entries and the bearer token never "
+                      "cross a network unencrypted");
+            return 0;
         }
     }
     return 1;

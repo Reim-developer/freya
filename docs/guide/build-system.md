@@ -336,19 +336,36 @@ meta line as a local cache entry, one line per output
 carrying its SHA-256, file mode, and base64 bytes, and a trailer
 `sha256` line sealing the whole bundle.
 
-Verification is total before any byte is trusted: the
+Verification is total before any byte is restored: the
 trailer hash, the action key, every output hash against
 the entry meta, and the depfile input hashes against
-the current tree. A poisoned or corrupted entry is a
-diagnostic and a cache miss, never a restore. Verified
-outputs land in the local cache first, so the restore
-itself is the local verified path. Any transport or
-HTTP failure (an unreachable cache, a non-404 error
-status, a missing auth variable) is a warning, once per
-build, and the build continues with the local cache and
-local execution: the remote cache fails open, never
-silently, and never into a wrong hit. `--explain` does
-not contact the remote cache.
+the current tree. A corrupted or inconsistent entry is
+a diagnostic and a cache miss, never a restore.
+Verified outputs land in the local cache first, so the
+restore itself is the local verified path. Any
+transport or HTTP failure (an unreachable cache, a
+non-404 error status, a missing auth variable) is a
+warning, once per build, and the build continues with
+the local cache and local execution: the remote cache
+fails open, never silently. `--explain` does not
+contact the remote cache.
+
+The cache is trusted, and that is a deliberate model,
+not an oversight: the bundle hashes are unkeyed and
+travel inside the bundle, so they detect corruption,
+not a writer who assembles a self-consistent bundle
+for a key. Whoever can write the cache, and the cache
+service itself, are trusted for the provenance of
+restored outputs, exactly as a writer of the local
+cache directory is. Share a cache only with writers
+whose outputs you would build from. The transport
+boundary is enforced: a plaintext `http://` URL to a
+non-loopback host is refused, with or without a token,
+so neither entries nor the bearer token cross a
+network unencrypted where an intermediary could read
+or replace them. Use `https://` for a remote cache;
+`http://` remains available on loopback, such as
+`http://127.0.0.1:4711` for a local cache process.
 
 Authentication is opt-in by name: `auth_env` declares
 the environment variable holding the bearer token, and
@@ -444,18 +461,27 @@ machine in this version.
 
 A worker executes the argv it is handed; that is its
 purpose, and it is why the listen address is explicit.
-The protocol carries no transport encryption in this
-version: run a worker on loopback or a trusted
-network, or tunnel it, and declare `--auth-env` on
-shared networks. `auth_env` names the environment
-variable holding the shared token on both sides; the
-value is never declared in `build.frey`, never enters
-an action key, a log, or a diagnostic, and a CLI
-`--remote-worker` replaces the declared address and
-token pair whole, so a token declared for one worker
-is never sent to another. `--listen 127.0.0.1:0` binds
-an ephemeral loopback port and prints the address it
-bound.
+A worker refuses to start on a non-loopback listen
+address without `--auth-env`: there is no flag to
+serve unauthenticated argv execution to a network.
+Unauthenticated listening stays available on loopback
+(`127.0.0.1`, `::1`, `localhost`) for local use, where
+any local process is already inside the boundary.
+Authentication is a small first frame the worker
+validates, under a total deadline, before reading the
+action body; a wrong token, an oversized frame, or a
+slow drip is refused without the body. The protocol
+carries no transport encryption in this version, so
+even with a token the worker belongs on a trusted
+network or behind a tunnel. `auth_env` names the
+environment variable holding the shared token on both
+sides; the value is never declared in `build.frey`,
+never enters an action key, a log, or a diagnostic,
+and a CLI `--remote-worker` replaces the declared
+address and token pair whole, so a token declared for
+one worker is never sent to another.
+`--listen 127.0.0.1:0` binds an ephemeral loopback
+port and prints the address it bound.
 
 Actions run in parallel up to `-j <jobs>` (default 4),
 each with an explicit argv and no shell, in the hermetic
@@ -557,8 +583,14 @@ and a random token. Its state lives in
 started it) is owner-readable only where the platform
 supports file modes, and a client must present the token,
 so another local process cannot issue builds through the
-daemon. A daemon started by a different `freya` binary or
-version is stopped and replaced. Stale state left by a
+daemon. Authentication is a small first frame the daemon
+validates under a total deadline before reading the
+request body, and the client sends its working directory,
+command line, and environment only after the daemon
+answers, so an unauthenticated local peer can neither
+make the daemon buffer a large request nor occupy it
+with a slow drip. A daemon started by a different
+`freya` binary or version is stopped and replaced. Stale state left by a
 daemon that died without cleaning up is detected (the
 daemon lock is free and nothing answers) and replaced on
 the next build; a daemon that holds the lock but does

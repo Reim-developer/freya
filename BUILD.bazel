@@ -1463,7 +1463,15 @@ cc_test(
     # slowest Tier 1 runner (macOS x86-64) while every
     # regression that ran had passed.
     size = "large",
-    deps = FREYA_LIBRARIES + ["@unity", "@libtomcrypt", "@mbedtls"],
+    # freya_cli carries the build daemon wire primitives
+    # regression 129 drives over loopback sockets, the
+    # same combination test_cli links.
+    deps = FREYA_LIBRARIES + [
+        ":freya_cli",
+        "@unity",
+        "@libtomcrypt",
+        "@mbedtls",
+    ],
 )
 
 # In-process LSP session over the Server class: the harness

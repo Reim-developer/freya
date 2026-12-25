@@ -1230,6 +1230,42 @@ static int load_dependency_crate(Loader *loader,
             return 0;
         }
         package_dir = freya_arena_strdup(loader->arena, entry);
+        if (!lock->verified &&
+            freya_package_dir_is_symlink(package_dir)) {
+            snprintf(message, sizeof message,
+                     "dependency '%s' %s in the "
+                     "FreyaPackages store at '%s' is a "
+                     "symlink out of the store; refusing "
+                     "to load package code from outside "
+                     "the locked tree, remove the entry "
+                     "and run freya pkg install",
+                     crate_name, lock->version,
+                     package_dir);
+            import_diag(loader, importer_path, import->span,
+                        FREYA_DIAG_BUILD_PACKAGE, message);
+            return 0;
+        }
+        if (!lock->verified) {
+            char link_error[1024];
+            if (freya_package_check_symlinks(
+                    package_dir, 1, link_error,
+                    sizeof link_error) == 0) {
+                snprintf(message, sizeof message,
+                         "dependency '%s' %s in the "
+                         "FreyaPackages store at '%s' "
+                         "is not a contained package "
+                         "tree: %s; "
+                         "refusing to load package code "
+                         "from outside the locked tree",
+                         crate_name, lock->version,
+                         package_dir, link_error);
+                import_diag(loader, importer_path,
+                            import->span,
+                            FREYA_DIAG_BUILD_PACKAGE,
+                            message);
+                return 0;
+            }
+        }
         if (!freya_loader_file_exists(freya_loader_join_path(
                 loader, package_dir, "deps.frey")) &&
             !freya_loader_file_exists(freya_loader_join_path(

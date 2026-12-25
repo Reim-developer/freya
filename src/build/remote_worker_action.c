@@ -54,9 +54,15 @@
    A worker executes the argv it is handed: that is
    its purpose, and it is also why the listen address
    is explicit, why there is no discovery, and why
-   --auth-env exists. Run it on loopback or a trusted
-   network, or tunnel it; the protocol carries no
-   transport encryption in this version. */
+   --auth-env exists. The token is validated from a
+   small first frame, under a total deadline, before
+   the action body is read or allocated at all, so an
+   unauthenticated peer can neither make the worker
+   buffer a 512 MiB message nor occupy it with a slow
+   drip. The protocol carries no transport
+   encryption in this version; beyond loopback the
+   worker requires a token (remote_worker.c) and
+   belongs on a trusted network or behind a tunnel. */
 
 static int token_matches(const char *worker_token,
                          const char *presented) {
@@ -90,6 +96,18 @@ static void send_error(FreyaRemoteSocket socket_handle,
     freya_remote_message_free(&response);
     printf("freya build-worker: refused: %s\n", message);
     fflush(stdout);
+}
+
+static void send_auth_ok(FreyaRemoteSocket socket_handle) {
+    FreyaRemoteMessage response;
+    memset(&response, 0, sizeof response);
+    freya_remote_message_add_text(&response,
+                                  FREYA_REMOTE_MAGIC);
+    freya_remote_message_add_text(&response,
+                                  FREYA_REMOTE_VERSION);
+    freya_remote_message_add_text(&response, "auth-ok");
+    freya_remote_message_send(socket_handle, &response);
+    freya_remote_message_free(&response);
 }
 
 static int text_clean(const char *text) {
@@ -545,9 +563,10 @@ static char *resolve_program(const char *program,
     return resolved;
 }
 
-void freya_remote_worker_handle(
+void freya_remote_worker_handle_with_deadline(
     FreyaRemoteSocket socket_handle, const char *argv0,
-    const char *worker_token) {
+    const char *worker_token, int auth_deadline_ms) {
+    FreyaRemoteMessage auth;
     FreyaRemoteMessage request;
     char error[256];
     const char *token;
@@ -571,6 +590,51 @@ void freya_remote_worker_handle(
     char reason[512];
 
     memset(&item, 0, sizeof item);
+    memset(&request, 0, sizeof request);
+    /* Authenticate before body: the first frame is
+       tiny, capped, and under a total deadline counted
+       from accept. A peer that cannot present the
+       token is refused here, without the action body
+       being read or allocated, and the client does not
+       send the body until it sees auth-ok. */
+    freya_remote_socket_timeouts(socket_handle,
+                                 auth_deadline_ms,
+                                 auth_deadline_ms);
+    if (!freya_remote_message_recv_bounded(
+            socket_handle, &auth,
+            FREYA_REMOTE_MAX_AUTH_FIELD,
+            FREYA_REMOTE_MAX_AUTH_MESSAGE, 4,
+            auth_deadline_ms, error, sizeof error)) {
+        printf("freya build-worker: refused: %s\n", error);
+        fflush(stdout);
+        return;
+    }
+    token = freya_remote_message_text(&auth, 2);
+    if (auth.count != 3 ||
+        strcmp(freya_remote_message_text(&auth, 0) == NULL
+                   ? ""
+                   : freya_remote_message_text(&auth, 0),
+               FREYA_REMOTE_MAGIC) != 0 ||
+        strcmp(freya_remote_message_text(&auth, 1) == NULL
+                   ? ""
+                   : freya_remote_message_text(&auth, 1),
+               FREYA_REMOTE_VERSION) != 0) {
+        freya_remote_message_free(&auth);
+        send_error(socket_handle,
+                   "malformed request or unsupported "
+                   "protocol version");
+        return;
+    }
+    if (token == NULL || !token_matches(worker_token, token)) {
+        freya_remote_message_free(&auth);
+        send_error(socket_handle, "auth token refused");
+        return;
+    }
+    freya_remote_message_free(&auth);
+    send_auth_ok(socket_handle);
+    /* Authenticated: the body may legitimately be
+       large and slow to compile against, so the bound
+       returns to the per-frame idle timeout. */
     freya_remote_socket_timeouts(socket_handle, 1800000,
                                  1800000);
     if (!freya_remote_message_recv(socket_handle, &request,
@@ -579,29 +643,14 @@ void freya_remote_worker_handle(
         fflush(stdout);
         return;
     }
-    if (request.count < 8 ||
-        strcmp(freya_remote_message_text(&request, 0) == NULL
-                   ? ""
-                   : freya_remote_message_text(&request, 0),
-               FREYA_REMOTE_MAGIC) != 0 ||
-        strcmp(freya_remote_message_text(&request, 1) == NULL
-                   ? ""
-                   : freya_remote_message_text(&request, 1),
-               FREYA_REMOTE_VERSION) != 0) {
-        send_error(socket_handle,
-                   "malformed request or unsupported "
-                   "protocol version");
+    if (request.count < 5) {
+        send_error(socket_handle, "malformed request");
         goto cleanup;
     }
-    token = freya_remote_message_text(&request, 2);
-    if (token == NULL || !token_matches(worker_token, token)) {
-        send_error(socket_handle, "auth token refused");
-        goto cleanup;
-    }
-    action_id = freya_remote_message_text(&request, 3);
-    root = freya_remote_message_text(&request, 4);
-    out_dir = freya_remote_message_text(&request, 5);
-    program_hash = freya_remote_message_text(&request, 6);
+    action_id = freya_remote_message_text(&request, 0);
+    root = freya_remote_message_text(&request, 1);
+    out_dir = freya_remote_message_text(&request, 2);
+    program_hash = freya_remote_message_text(&request, 3);
     if (!text_clean(action_id) || !text_clean(root) ||
         !text_clean(out_dir) || program_hash == NULL ||
         (strcmp(program_hash, "-") != 0 &&
@@ -610,13 +659,13 @@ void freya_remote_worker_handle(
         goto cleanup;
     }
     argv_count =
-        freya_remote_message_count(&request, 7, 100000);
+        freya_remote_message_count(&request, 4, 100000);
     if (argv_count < 1) {
         send_error(socket_handle,
                    "the action declares no argv");
         goto cleanup;
     }
-    at = 8 + (size_t)argv_count;
+    at = 5 + (size_t)argv_count;
     if (at >= request.count) {
         send_error(socket_handle, "malformed request");
         goto cleanup;
@@ -652,7 +701,7 @@ void freya_remote_worker_handle(
     }
     for (i = 0; i < (size_t)argv_count; i++) {
         if (!text_clean(
-                freya_remote_message_text(&request, 8 + i))) {
+                freya_remote_message_text(&request, 5 + i))) {
             send_error(socket_handle,
                        "the action argv is malformed");
             goto cleanup;
@@ -660,7 +709,7 @@ void freya_remote_worker_handle(
     }
     for (i = 0; i < (size_t)env_count; i++) {
         const char *entry = freya_remote_message_text(
-            &request, 9 + (size_t)argv_count + i);
+            &request, 6 + (size_t)argv_count + i);
         const char *equals =
             entry == NULL ? NULL : strchr(entry, '=');
         if (!text_clean(entry) || equals == NULL ||
@@ -675,7 +724,7 @@ void freya_remote_worker_handle(
         input_count == 0 ? 1 : (size_t)input_count,
         sizeof *inputs);
     if (inputs == NULL) freya_declared_oom();
-    at = 10 + (size_t)argv_count + (size_t)env_count;
+    at = 7 + (size_t)argv_count + (size_t)env_count;
     for (i = 0; i < (size_t)input_count; i++) {
         size_t m;
         char hex[65];
@@ -725,7 +774,7 @@ void freya_remote_worker_handle(
         output_count == 0 ? 1 : (size_t)output_count,
         sizeof *output_staging);
     if (output_staging == NULL) freya_declared_oom();
-    at = 11 + (size_t)argv_count + (size_t)env_count +
+    at = 8 + (size_t)argv_count + (size_t)env_count +
          (size_t)input_count * 5;
     for (i = 0; i < (size_t)output_count; i++) {
         size_t m;
@@ -818,7 +867,7 @@ void freya_remote_worker_handle(
         const char *from[2] = {out_dir, root};
         const char *to[2] = {out_mirror, root_mirror};
         char *token_text = freya_remote_rewrite_token(
-            freya_remote_message_text(&request, 8 + i), from,
+            freya_remote_message_text(&request, 5 + i), from,
             to);
         size_t m;
         for (m = 0; m < (size_t)input_count; m++) {
@@ -840,7 +889,7 @@ void freya_remote_worker_handle(
     }
     for (i = 0; i < (size_t)env_count; i++) {
         const char *entry = freya_remote_message_text(
-            &request, 9 + (size_t)argv_count + i);
+            &request, 6 + (size_t)argv_count + i);
         const char *from[2] = {out_dir, root};
         const char *to[2] = {out_mirror, root_mirror};
         char *rewritten =
@@ -1065,3 +1114,10 @@ cleanup:
     freya_remote_message_free(&request);
 }
 
+void freya_remote_worker_handle(
+    FreyaRemoteSocket socket_handle, const char *argv0,
+    const char *worker_token) {
+    freya_remote_worker_handle_with_deadline(
+        socket_handle, argv0, worker_token,
+        FREYA_REMOTE_AUTH_DEADLINE_MS);
+}

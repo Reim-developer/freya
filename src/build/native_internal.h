@@ -149,6 +149,16 @@ int freya_remote_cache_write_base64(const char *path,
    address; allow_zero_port is the worker --listen
    spelling only. */
 int freya_remote_auth_env_name_valid(const char *name);
+/* A host spelling that is loopback by construction:
+   "localhost" (any case, optional trailing dot), an
+   IPv4 literal in 127.0.0.0/8, or the IPv6 loopback
+   literal. Anything else - a DNS name that merely
+   starts with "127.", a shorthand or octal address
+   form, 0.0.0.0, "::" - is not loopback, however it
+   might resolve. Shared by the worker listen policy
+   and the remote cache URL policy
+   (remote_protocol.c). */
+int freya_remote_host_is_loopback(const char *host);
 int freya_remote_worker_parse(const char *address,
                               int allow_zero_port,
                               char *host_out,

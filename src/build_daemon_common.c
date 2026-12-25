@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -768,10 +769,52 @@ static int send_all(FreyaDaemonSocket socket_handle,
     return 1;
 }
 
+static long long monotonic_ms(void) {
+#if defined(_WIN32)
+    return (long long)GetTickCount64();
+#else
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (long long)now.tv_sec * 1000 +
+           (long long)(now.tv_nsec / 1000000);
+#endif
+}
+
+static void set_recv_timeout_ms(FreyaDaemonSocket socket,
+                                int recv_ms) {
+#if defined(_WIN32)
+    DWORD recv_timeout = (DWORD)recv_ms;
+    setsockopt((SOCKET)socket, SOL_SOCKET, SO_RCVTIMEO,
+               (const char *)&recv_timeout,
+               sizeof recv_timeout);
+#else
+    struct timeval recv_timeout;
+    recv_timeout.tv_sec = recv_ms / 1000;
+    recv_timeout.tv_usec = (recv_ms % 1000) * 1000;
+    setsockopt((int)socket, SOL_SOCKET, SO_RCVTIMEO,
+               &recv_timeout, sizeof recv_timeout);
+#endif
+}
+
+/* Receives exactly length bytes. deadline_abs_ms > 0
+   is an absolute monotonic deadline for the whole
+   message: before every recv the socket timeout
+   shrinks to the time remaining, so bytes arriving
+   one at a time cannot stretch the total. */
 static int recv_exact(FreyaDaemonSocket socket_handle,
-                      char *data, size_t length) {
+                      char *data, size_t length,
+                      long long deadline_abs_ms) {
     size_t received = 0;
     while (received < length) {
+        if (deadline_abs_ms > 0) {
+            long long remaining =
+                deadline_abs_ms - monotonic_ms();
+            if (remaining <= 0) return 0;
+            set_recv_timeout_ms(
+                socket_handle,
+                remaining > 3600000 ? 3600000
+                                    : (int)remaining);
+        }
         long chunk;
 #if defined(_WIN32)
         chunk = recv((SOCKET)socket_handle, data + received,
@@ -809,9 +852,13 @@ int freya_daemon_message_send(FreyaDaemonSocket socket_handle,
     return send_all(socket_handle, "-1\n", 3);
 }
 
-int freya_daemon_message_recv(FreyaDaemonSocket socket_handle,
-                              FreyaDaemonMessage *message) {
+int freya_daemon_message_recv_bounded(
+    FreyaDaemonSocket socket_handle,
+    FreyaDaemonMessage *message, size_t max_field,
+    size_t max_message, size_t max_fields, int deadline_ms) {
     size_t total = 0;
+    long long deadline_abs_ms =
+        deadline_ms > 0 ? monotonic_ms() + deadline_ms : 0;
     memset(message, 0, sizeof *message);
     for (;;) {
         char header[32];
@@ -821,7 +868,8 @@ int freya_daemon_message_recv(FreyaDaemonSocket socket_handle,
         char *data;
         for (;;) {
             char byte;
-            if (!recv_exact(socket_handle, &byte, 1)) {
+            if (!recv_exact(socket_handle, &byte, 1,
+                            deadline_abs_ms)) {
                 freya_daemon_message_free(message);
                 return 0;
             }
@@ -834,15 +882,18 @@ int freya_daemon_message_recv(FreyaDaemonSocket socket_handle,
         }
         header[at] = '\0';
         length = strtoll(header, &end, 10);
-        if (end == header || *end != '\0' || length < -1 ||
-            length > 64 * 1024 * 1024) {
+        if (end == header || *end != '\0' || length < -1) {
             freya_daemon_message_free(message);
             return 0;
         }
         if (length == -1) return 1;
+        if ((unsigned long long)length > max_field) {
+            freya_daemon_message_free(message);
+            return 0;
+        }
         total += (size_t)length;
-        if (total > 256 * 1024 * 1024 ||
-            message->count >= 200000) {
+        if (total > max_message ||
+            message->count >= max_fields) {
             freya_daemon_message_free(message);
             return 0;
         }
@@ -851,7 +902,8 @@ int freya_daemon_message_recv(FreyaDaemonSocket socket_handle,
             freya_daemon_message_free(message);
             return 0;
         }
-        if (!recv_exact(socket_handle, data, (size_t)length)) {
+        if (!recv_exact(socket_handle, data, (size_t)length,
+                        deadline_abs_ms)) {
             free(data);
             freya_daemon_message_free(message);
             return 0;
@@ -865,4 +917,68 @@ int freya_daemon_message_recv(FreyaDaemonSocket socket_handle,
         }
         free(data);
     }
+}
+
+int freya_daemon_message_recv(FreyaDaemonSocket socket_handle,
+                              FreyaDaemonMessage *message) {
+    return freya_daemon_message_recv_bounded(
+        socket_handle, message, 64 * 1024 * 1024,
+        256 * 1024 * 1024, 200000, 0);
+}
+
+static int token_matches(const char *expected,
+                         const char *presented,
+                         size_t presented_length) {
+    size_t expected_length = strlen(expected);
+    size_t i;
+    unsigned difference =
+        (unsigned)(expected_length != presented_length);
+    for (i = 0; i < expected_length; i++) {
+        char c = i < presented_length ? presented[i] : '\0';
+        difference |= (unsigned)(expected[i] ^ c);
+    }
+    return difference == 0;
+}
+
+int freya_daemon_recv_authenticated(
+    FreyaDaemonSocket socket_handle, const char *token,
+    int auth_deadline_ms, FreyaDaemonMessage *request) {
+    FreyaDaemonMessage auth;
+    FreyaDaemonMessage ack;
+    memset(request, 0, sizeof *request);
+    freya_daemon_socket_timeouts(socket_handle,
+                                 auth_deadline_ms,
+                                 auth_deadline_ms);
+    if (!freya_daemon_message_recv_bounded(
+            socket_handle, &auth,
+            FREYA_DAEMON_MAX_AUTH_FIELD,
+            FREYA_DAEMON_MAX_AUTH_MESSAGE, 3,
+            auth_deadline_ms)) {
+        return 0;
+    }
+    if (auth.count != 2 ||
+        auth.lengths[0] != strlen(FREYA_DAEMON_MAGIC) ||
+        memcmp(auth.fields[0], FREYA_DAEMON_MAGIC,
+               auth.lengths[0]) != 0 ||
+        !token_matches(token, auth.fields[1],
+                       auth.lengths[1])) {
+        freya_daemon_message_free(&auth);
+        return 0;
+    }
+    freya_daemon_message_free(&auth);
+    memset(&ack, 0, sizeof ack);
+    freya_daemon_message_add_text(&ack, FREYA_DAEMON_MAGIC);
+    freya_daemon_message_add_text(&ack, "auth-ok");
+    if (!freya_daemon_message_send(socket_handle, &ack)) {
+        freya_daemon_message_free(&ack);
+        return 0;
+    }
+    freya_daemon_message_free(&ack);
+    /* Authenticated: the body keeps the historical
+       bounds and per-recv timeouts. The client sends
+       it immediately after auth-ok, so a body that
+       stalls is a broken client, not a slow build;
+       the build itself streams after the request. */
+    freya_daemon_socket_timeouts(socket_handle, 5000, 5000);
+    return freya_daemon_message_recv(socket_handle, request);
 }

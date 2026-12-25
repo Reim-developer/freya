@@ -209,6 +209,22 @@ static int install_into_store(FILE *err, Resolution *resolution,
     const FreyaPackageLockEntry *locked =
         freya_package_lock_find(resolution->locked,
                                 resolution->locked_count, name);
+    {
+        char link_error[1024];
+        if (freya_package_check_symlinks(
+                source_dir, 0, link_error,
+                sizeof link_error) == 0) {
+            fprintf(err,
+                    "freya pkg: error[E1105]: cannot "
+                    "install package %s %s: %s; a package "
+                    "symlink must stay inside the package "
+                    "directory, so replace it with the "
+                    "file it names or a contained relative "
+                    "link\n",
+                    name, version, link_error);
+            return 0;
+        }
+    }
     if (!freya_package_tree_hash(source_dir, hex)) {
         fprintf(err,
                 "freya pkg: error[E1105]: cannot hash package "
@@ -241,6 +257,24 @@ static int install_into_store(FILE *err, Resolution *resolution,
     }
     if (freya_pkg_directory_exists(entry)) {
         char existing_hex[65];
+        char link_error[1024];
+        if (freya_package_dir_is_symlink(entry) ||
+            freya_package_check_symlinks(
+                entry, 1, link_error,
+                sizeof link_error) == 0) {
+            fprintf(err,
+                    "freya pkg: error[E1105]: the "
+                    "FreyaPackages store entry %s for %s "
+                    "%s is not a contained package tree: "
+                    "%s; refusing to reuse it, remove it "
+                    "and install again\n",
+                    entry, name, version,
+                    freya_package_dir_is_symlink(entry)
+                        ? "the entry directory is a symlink "
+                          "out of the store"
+                        : link_error);
+            return 0;
+        }
         if (!freya_package_tree_hash(entry, existing_hex) ||
             strcmp(existing_hex, hex) != 0) {
             fprintf(err,
