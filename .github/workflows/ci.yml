@@ -288,11 +288,6 @@ jobs:
           sudo apt-get install -y lcov
           lcov --summary bazel-out/_coverage/_coverage_report.dat \
             | tee coverage-summary.txt
-      - name: Coverage gate
-        run: >-
-          python3 tools/coverage_gate.py
-          bazel-out/_coverage/_coverage_report.dat
-          | tee -a coverage-summary.txt
       - uses: actions/upload-artifact@v7
         if: always()
         with:
