@@ -99,12 +99,34 @@ public function extend_strings(values: string[], extra: string[]) -> string[]:
 	return result
 end
 
-escape_json '"' = "\\\""
-escape_json '\\' = "\\\\"
-escape_json '\n' = "\\n"
-escape_json '\r' = "\\r"
-escape_json '\t' = "\\t"
-escape_json c = "{c}"
+// One character of a JSON string literal: quote and
+// backslash escape, the named controls use their short
+// forms, and every other C0 control escapes as \u00XX.
+// Emitting a raw control byte (0x01, backspace, form feed)
+// made compile_commands.json invalid JSON for strict
+// parsers whenever a path or argument contained one.
+private function escape_json(c: char) -> string:
+	if c == '"':
+		return "\\\""
+	end
+	if c == '\\':
+		return "\\\\"
+	end
+	if c == '\n':
+		return "\\n"
+	end
+	if c == '\r':
+		return "\\r"
+	end
+	if c == '\t':
+		return "\\t"
+	end
+	if int(c) < 32:
+		var digits: string = "0123456789abcdef"
+		return "\\u00{digits[int(c) / 16]}{digits[int(c) % 16]}"
+	end
+	return "{c}"
+end
 
 public json_escape text = text.chars().map(escape_json).collect().join("")
 

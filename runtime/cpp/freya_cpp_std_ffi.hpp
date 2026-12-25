@@ -492,11 +492,44 @@ inline std::string random_bytes_hex(int64_t count, Span span) {
     return out;
 }
 
+// The same status convention as Command's Output, and as
+// the VM: ok is the shell's exit code, or -1 when a signal
+// killed the shell. The raw system() wait status never
+// leaks. An error is only a shell that cannot start, or a
+// command string whose embedded NUL byte would silently
+// truncate it.
 inline IoResult<int64_t> process_run(const std::string& command) {
     SafeRegion safe;
     IoResult<int64_t> out;
+    if (command.find('\0') != std::string::npos) {
+        out.error =
+            "process::run_shell command contains a NUL byte";
+        return out;
+    }
+    errno = 0;
+    int status = std::system(command.c_str());
+    if (status == -1) {
+        out.error = "process::run_shell could not start a "
+                    "shell: " +
+                    std::string(std::strerror(errno));
+        return out;
+    }
+#if defined(_WIN32)
+    // Windows system() returns the exit code itself.
     out.ok = true;
-    out.value = std::system(command.c_str());
+    out.value = status;
+#else
+    if (WIFEXITED(status)) {
+        out.ok = true;
+        out.value = WEXITSTATUS(status);
+    } else if (WIFSIGNALED(status)) {
+        out.ok = true;
+        out.value = -1;
+    } else {
+        out.error =
+            "process::run_shell shell did not exit normally";
+    }
+#endif
     return out;
 }
 

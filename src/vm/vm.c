@@ -149,7 +149,7 @@ typedef struct {
     int had_outcome;
     int exited;
     int exit_code;
-    size_t diags_before;
+    FreyaDiagMark diags_before;
 } CleanupOutcome;
 
 static void cleanup_outcome_begin(FreyaVm *vm,
@@ -157,7 +157,7 @@ static void cleanup_outcome_begin(FreyaVm *vm,
     outcome->had_outcome = vm->failed || vm->exited;
     outcome->exited = vm->exited;
     outcome->exit_code = vm->exit_code;
-    outcome->diags_before = vm->diags->items.count;
+    outcome->diags_before = freya_diag_mark(vm->diags);
 }
 
 static void cleanup_outcome_before(FreyaVm *vm,
@@ -174,12 +174,13 @@ static void cleanup_outcome_after(FreyaVm *vm,
         vm->failed = 1;
         vm->exited = outcome->exited;
         vm->exit_code = outcome->exit_code;
-        vm->diags->items.count = outcome->diags_before;
+        freya_diag_rollback(vm->arena, vm->diags,
+                            outcome->diags_before);
     } else if (vm->failed || vm->exited) {
         outcome->had_outcome = 1;
         outcome->exited = vm->exited;
         outcome->exit_code = vm->exit_code;
-        outcome->diags_before = vm->diags->items.count;
+        outcome->diags_before = freya_diag_mark(vm->diags);
     }
 }
 

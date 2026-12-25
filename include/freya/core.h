@@ -336,6 +336,7 @@ typedef enum {
     FREYA_DIAG_ANNOTATION_INVALID = 2001,
     FREYA_DIAG_WARNING_DEPRECATED = 2002,
     FREYA_DIAG_WARNING_MUST_USE = 2003,
+    FREYA_DIAG_WARNING_TOO_MANY = 2004,
 } FreyaDiagCode;
 
 typedef struct {
@@ -345,6 +346,8 @@ typedef struct {
     FreyaDiagCode code;
     const char *code_name; /* "E0301" or "W2002", from the table */
     int is_warning; /* W codes: reported, never blocks the build */
+    int is_summary; /* the budget summary; message is rewritten
+                       in place as the suppressed count grows */
     char *label;    /* text after the caret span */
     char *help;     /* suggestion line */
     char *expected; /* expected type or token, or NULL */
@@ -369,11 +372,39 @@ typedef struct {
     size_t length;
 } FreyaDiagSource;
 
+/* The shared diagnostic budget: at most this many errors
+   and this many warnings are reported in one list, however
+   many stages (lexer, parser, checker, runtime) contribute.
+   Further diagnostics of a severity are counted in the
+   list's suppressed counters and named by one summary
+   diagnostic (E0206 for errors, W2004 for warnings) whose
+   message always carries the current suppressed count.
+   Warnings never consume the error budget, so a warning
+   flood cannot suppress a later error. Suppressed
+   diagnostics still count for freya_diag_has_errors and
+   freya_diag_has_warnings, so exit codes do not change
+   when the budget is reached. */
+#define FREYA_DIAG_REPORT_LIMIT 32
+
 typedef struct {
     FreyaVec items;   /* FreyaDiag */
     FreyaVec sources; /* FreyaDiagSource */
     const char *current_file; /* stamped onto new diagnostics */
+    size_t suppressed_errors;   /* past the budget, summarized */
+    size_t suppressed_warnings; /* past the budget, summarized */
 } FreyaDiagList;
+
+/* A rollback point for speculative work (a parser trying a
+   construct, a cleanup whose failure is suppressed under an
+   earlier one): freya_diag_rollback truncates the list to
+   the mark and restores the suppressed counters, refreshing
+   a summary message the rolled-back work had updated.
+   Truncating items.count directly would desync the budget. */
+typedef struct {
+    size_t items_count;
+    size_t suppressed_errors;
+    size_t suppressed_warnings;
+} FreyaDiagMark;
 
 void freya_diag_init(FreyaDiagList *list);
 /* Registers source text for caret rendering under file (NULL
@@ -398,6 +429,17 @@ void freya_diag_add_expected(FreyaArena *arena, FreyaDiagList *list,
                              const char *expected, const char *found,
                              const char *label, const char *help,
                              const char *format, ...);
+FreyaDiagMark freya_diag_mark(const FreyaDiagList *list);
+void freya_diag_rollback(FreyaArena *arena, FreyaDiagList *list,
+                         FreyaDiagMark mark);
+/* Records one diagnostic the caller suppressed itself
+   because its own stage budget is spent (the parser past
+   its error cap), without adding it: the suppressed counter
+   and the summary diagnostic account for it exactly as if
+   freya_diag_add had refused it. The summary inherits the
+   span and file of the last reported diagnostic. */
+void freya_diag_note_suppressed(FreyaArena *arena,
+                                FreyaDiagList *list, int is_warning);
 int freya_diag_has_errors(const FreyaDiagList *list);
 int freya_diag_has_warnings(const FreyaDiagList *list);
 void freya_diag_print(const FreyaDiagList *list, const char *file_name,

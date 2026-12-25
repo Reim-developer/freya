@@ -19,7 +19,6 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     parser.diags = diags;
     parser.failed = 0;
     parser.suppress = 0;
-    parser.cap_reported = 0;
     parser.error_count = 0;
     parser.depth = 0;
     parser.block_depth = 0;

@@ -107,14 +107,115 @@ static const Keyword KEYWORDS[] = {
     {"mutable", 7, FREYA_TOK_MUTABLE},
 };
 
+/* Identifiers are ASCII-only. A run mixing ASCII identifier
+   characters with valid non-ASCII codepoints (a Vietnamese
+   or CJK name, say) is one identifier-shaped run and earns
+   exactly one diagnostic naming the first non-ASCII
+   character and its codepoint, spanning the whole run; it
+   still lexes as one identifier token, so the parser sees
+   the name the user meant and does not cascade. The old
+   behavior was one "unexpected byte 0xe1" per UTF-8 byte,
+   with carets landing mid-codepoint. UTF-8 in strings and
+   comments never reaches here. Invalid UTF-8 is the single
+   E0105 from the source check; its bytes are skipped. */
+static size_t non_ascii_at(const Lexer *lx, size_t pos,
+                           uint32_t *codepoint_out) {
+    if (pos >= lx->length ||
+        (unsigned char)lx->source[pos] < 0x80) {
+        return 0;
+    }
+    return freya_utf8_decode(lx->source + pos, lx->length - pos,
+                             codepoint_out);
+}
+
+/* Consumes identifier-run continuation at lx->pos: ASCII
+   identifier characters and valid non-ASCII codepoints.
+   Records the first non-ASCII character seen, if any, and
+   returns whether one was consumed. */
+static int consume_ident_run(Lexer *lx, uint32_t *first_codepoint,
+                             size_t *first_offset,
+                             size_t *first_length) {
+    int saw_non_ascii = 0;
+    for (;;) {
+        uint32_t codepoint = 0;
+        size_t width;
+        if (lx->pos < lx->length &&
+            is_ident_part((unsigned char)lx->source[lx->pos])) {
+            lx->pos++;
+            continue;
+        }
+        width = non_ascii_at(lx, lx->pos, &codepoint);
+        if (width == 0) {
+            return saw_non_ascii;
+        }
+        if (!saw_non_ascii) {
+            saw_non_ascii = 1;
+            *first_codepoint = codepoint;
+            *first_offset = lx->pos;
+            *first_length = width;
+        }
+        lx->pos += width;
+    }
+}
+
+static void diag_non_ascii_run(Lexer *lx, size_t start,
+                               uint32_t codepoint,
+                               size_t char_offset,
+                               size_t char_length) {
+    /* Echo the character itself, except controls and bidi
+       formatting characters, which would corrupt or spoof
+       the diagnostic line; the codepoint always names it. */
+    int echo = codepoint >= 0xA0 && codepoint != 0x00AD &&
+               !(codepoint >= 0x202A && codepoint <= 0x202E) &&
+               !(codepoint >= 0x2066 && codepoint <= 0x2069) &&
+               codepoint != 0x2028 && codepoint != 0x2029 &&
+               codepoint != 0xFEFF;
+    char character[8];
+    if (echo) {
+        memcpy(character, lx->source + char_offset, char_length);
+        character[char_length] = '\0';
+    } else {
+        character[0] = '\0';
+    }
+    if (echo) {
+        freya_diag_add_ex(
+            lx->arena, lx->diags,
+            span_at(lx, start, lx->pos - start),
+            FREYA_DIAG_LEX_INVALID_CHARACTER,
+            "non-ASCII character",
+            "rename it with ASCII letters, digits, and '_'; "
+            "non-ASCII text belongs in a string or comment",
+            "non-ASCII character '%s' (U+%04X) is not allowed "
+            "in code; identifiers are ASCII-only",
+            character, (unsigned)codepoint);
+    } else {
+        freya_diag_add_ex(
+            lx->arena, lx->diags,
+            span_at(lx, start, lx->pos - start),
+            FREYA_DIAG_LEX_INVALID_CHARACTER,
+            "non-ASCII character",
+            "rename it with ASCII letters, digits, and '_'; "
+            "non-ASCII text belongs in a string or comment",
+            "non-ASCII character (U+%04X) is not allowed in "
+            "code; identifiers are ASCII-only",
+            (unsigned)codepoint);
+    }
+}
+
 static void lex_ident(Lexer *lx) {
     size_t start = lx->pos;
     size_t length;
     size_t i;
     FreyaToken token;
-    while (lx->pos < lx->length &&
-           is_ident_part((unsigned char)lx->source[lx->pos])) {
-        lx->pos++;
+    uint32_t first_codepoint = 0;
+    size_t first_offset = 0;
+    size_t first_length = 0;
+    /* An ASCII start followed by non-ASCII codepoints is one
+       identifier run: consume it whole and diagnose once. */
+    if (consume_ident_run(lx, &first_codepoint, &first_offset,
+                          &first_length)) {
+        diag_non_ascii_run(lx, start, first_codepoint,
+                           first_offset, first_length);
     }
     length = lx->pos - start;
     memset(&token, 0, sizeof token);
@@ -732,6 +833,37 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
         }
         if (c == 0) {
             lx.pos++;
+            continue;
+        }
+        if (c >= 0x80) {
+            /* A valid non-ASCII codepoint starts an
+               identifier run: one diagnostic for the run,
+               one identifier token for the parser. An
+               invalid UTF-8 byte is already covered by the
+               single E0105 source diagnostic; skip it. */
+            uint32_t codepoint = 0;
+            if (non_ascii_at(&lx, lx.pos, &codepoint) == 0) {
+                lx.pos++;
+                continue;
+            }
+            {
+                size_t start = lx.pos;
+                uint32_t first_codepoint = 0;
+                size_t first_offset = 0;
+                size_t first_length = 0;
+                FreyaToken token;
+                consume_ident_run(&lx, &first_codepoint,
+                                  &first_offset, &first_length);
+                diag_non_ascii_run(&lx, start, first_codepoint,
+                                   first_offset, first_length);
+                memset(&token, 0, sizeof token);
+                token.kind = FREYA_TOK_IDENT;
+                token.span = span_at(&lx, start, lx.pos - start);
+                token.text = freya_arena_intern(
+                    lx.arena, lx.source + start, lx.pos - start);
+                FREYA_VEC_PUSH(lx.arena, &lx.tokens, FreyaToken,
+                               token);
+            }
             continue;
         }
         if (c >= 0x20 && c < 0x7F) {

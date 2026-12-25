@@ -7,7 +7,9 @@
 #include <time.h>
 
 #include "freya/checker.h"
+#include "freya/lexer.h"
 #include "freya/loader.h"
+#include "freya/parser.h"
 
 /* lint, doc, and bench commands.
    lint: checker diagnostics plus style warnings (trailing
@@ -126,6 +128,29 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
     if (text == NULL) {
         fprintf(err, "freya doc: error[E1102]: cannot read '%s'\n", argv[2]);
         return 2;
+    }
+    /* Parse-or-refuse, as fmt: doc used to emit an empty page
+       with exit 0 for a syntactically invalid file. Parsing
+       is the whole gate, not checking, so a file with type
+       errors but valid syntax still documents. Nothing is
+       emitted on refusal. */
+    {
+        FreyaArena *arena = freya_arena_new();
+        FreyaDiagList diags;
+        FreyaLexResult lexed;
+        freya_diag_init(&diags);
+        diags.current_file = argv[2];
+        lexed = freya_lex(arena, text, length, &diags);
+        if (!freya_diag_has_errors(&diags)) {
+            (void)freya_parse(arena, &lexed, &diags);
+        }
+        if (freya_diag_has_errors(&diags)) {
+            freya_diag_print(&diags, argv[2], err);
+            freya_arena_free(arena);
+            free(text);
+            return 1;
+        }
+        freya_arena_free(arena);
     }
     fprintf(out, "# %s\n\n", argv[2]);
     cursor = text;
