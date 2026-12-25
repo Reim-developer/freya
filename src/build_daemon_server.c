@@ -192,7 +192,7 @@ static void send_response(FreyaDaemonSocket socket_handle,
 #endif
     memset(&response, 0, sizeof response);
     freya_daemon_message_add_text(&response,
-                                  "freya-daemon-v1");
+                                  FREYA_DAEMON_MAGIC);
     freya_daemon_message_add_text(&response, status);
     snprintf(number, sizeof number, "%d", exit_code);
     freya_daemon_message_add_text(&response, number);
@@ -538,7 +538,7 @@ static void stream_send_chunk(StreamCapture *capture,
     }
     memset(&message, 0, sizeof message);
     freya_daemon_message_add_text(&message,
-                                  "freya-daemon-v1");
+                                  FREYA_DAEMON_MAGIC);
     freya_daemon_message_add_text(&message, "output");
     freya_daemon_message_add_text(
         &message, is_stderr ? "stderr" : "stdout");
@@ -827,11 +827,11 @@ static void restore_cwd(const char *saved_cwd) {
 static int execute_build(Daemon *daemon,
                          QueuedBuild *queued) {
     FreyaDaemonMessage *request = &queued->request;
-    const char *cwd = request->fields[4];
-    int argc = atoi(request->fields[5]);
-    size_t env_at = 6 + (size_t)argc + 1;
+    const char *cwd = request->fields[2];
+    int argc = atoi(request->fields[3]);
+    size_t env_at = 4 + (size_t)argc + 1;
     size_t env_count =
-        (size_t)strtol(request->fields[6 + (size_t)argc],
+        (size_t)strtol(request->fields[4 + (size_t)argc],
                        NULL, 10);
     char **argv;
     char saved_cwd[4096];
@@ -845,7 +845,7 @@ static int execute_build(Daemon *daemon,
         exit(2);
     }
     for (i = 0; i < argc; i++) {
-        argv[i] = request->fields[6 + i];
+        argv[i] = request->fields[4 + i];
     }
     argv[argc] = NULL;
 #if defined(_WIN32)
@@ -958,25 +958,26 @@ static void *worker_main(void *argument)
 #endif
 }
 
-static int request_is_valid(const FreyaDaemonMessage *request,
-                            const char *token) {
+/* Body shape only: magic and token were validated
+   from the auth frame before the body was read
+   (freya_daemon_recv_authenticated). Fields are
+   command, version, cwd, argc, argv, env count, env. */
+static int request_is_valid(const FreyaDaemonMessage *request) {
     int argc;
     long env_count;
-    if (request->count < 7 ||
-        strcmp(request->fields[0], "freya-daemon-v1") != 0 ||
-        strcmp(request->fields[1], token) != 0) {
+    if (request->count < 5) {
         return 0;
     }
-    argc = atoi(request->fields[5]);
+    argc = atoi(request->fields[3]);
     if (argc < 0 || argc > 10000 ||
-        request->count < 6 + (size_t)argc + 1) {
+        request->count < 4 + (size_t)argc + 1) {
         return 0;
     }
     env_count =
-        strtol(request->fields[6 + (size_t)argc], NULL, 10);
+        strtol(request->fields[4 + (size_t)argc], NULL, 10);
     if (env_count < 0 || env_count > 100000 ||
         request->count !=
-            6 + (size_t)argc + 1 + (size_t)env_count) {
+            4 + (size_t)argc + 1 + (size_t)env_count) {
         return 0;
     }
     return 1;
@@ -1155,19 +1156,20 @@ int freya_daemon_serve(const char *root, int idle_seconds,
         if (client == FREYA_DAEMON_INVALID_SOCKET) {
             continue;
         }
-        freya_daemon_socket_timeouts(client, 5000, 5000);
-        if (!freya_daemon_message_recv(client, &request) ||
-            !request_is_valid(&request, daemon.token)) {
+        if (!freya_daemon_recv_authenticated(
+                client, daemon.token,
+                FREYA_DAEMON_AUTH_DEADLINE_MS, &request) ||
+            !request_is_valid(&request)) {
             freya_daemon_message_free(&request);
             freya_daemon_socket_close(client);
             continue;
         }
-        if (strcmp(request.fields[2], "ping") == 0 ||
-            strcmp(request.fields[2], "status") == 0) {
+        if (strcmp(request.fields[0], "ping") == 0 ||
+            strcmp(request.fields[0], "status") == 0) {
             send_response(client, "ok", 0, "", 0, "", 0);
             freya_daemon_message_free(&request);
             freya_daemon_socket_close(client);
-        } else if (strcmp(request.fields[2], "stop") == 0) {
+        } else if (strcmp(request.fields[0], "stop") == 0) {
             int busy;
             freya_daemon_message_free(&request);
             daemon_lock(&daemon);
@@ -1185,7 +1187,7 @@ int freya_daemon_serve(const char *root, int idle_seconds,
                 freya_daemon_socket_close(client);
                 break;
             }
-        } else if (strcmp(request.fields[2], "build") == 0) {
+        } else if (strcmp(request.fields[0], "build") == 0) {
             QueuedBuild *queued =
                 (QueuedBuild *)calloc(1, sizeof *queued);
             if (queued == NULL) {

@@ -583,8 +583,14 @@ and a random token. Its state lives in
 started it) is owner-readable only where the platform
 supports file modes, and a client must present the token,
 so another local process cannot issue builds through the
-daemon. A daemon started by a different `freya` binary or
-version is stopped and replaced. Stale state left by a
+daemon. Authentication is a small first frame the daemon
+validates under a total deadline before reading the
+request body, and the client sends its working directory,
+command line, and environment only after the daemon
+answers, so an unauthenticated local peer can neither
+make the daemon buffer a large request nor occupy it
+with a slow drip. A daemon started by a different
+`freya` binary or version is stopped and replaced. Stale state left by a
 daemon that died without cleaning up is detected (the
 daemon lock is free and nothing answers) and replaced on
 the next build; a daemon that holds the lock but does

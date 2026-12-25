@@ -20,11 +20,27 @@
    recorded in <root>/.freya-daemon/state (mode 0600 where
    the platform has modes); a client must present the token,
    so another local process cannot issue builds through it.
+   Authentication is a small first frame (magic, token)
+   validated under a total deadline before the request
+   body is read; the daemon answers auth-ok and only
+   then does the client send the body (command, version,
+   cwd, argv, environment), so an unauthenticated local
+   peer can neither make the daemon buffer a 256 MiB
+   request nor occupy its accept loop with a slow drip.
+   Responses keep the magic-first shape they always had.
    The daemon exits after an idle period, on
    "freya daemon stop", or when the project stops declaring
    daemon mode. */
 
 #define FREYA_DAEMON_DEFAULT_IDLE_SECONDS 600
+#define FREYA_DAEMON_MAGIC "freya-daemon-v1"
+/* The pre-auth frame: the token is 64 hex characters,
+   so the field and message caps stay tiny and the
+   whole frame must arrive within the deadline,
+   counted from accept, not per recv. */
+#define FREYA_DAEMON_MAX_AUTH_FIELD 1024
+#define FREYA_DAEMON_MAX_AUTH_MESSAGE 4096
+#define FREYA_DAEMON_AUTH_DEADLINE_MS 10000
 /* Returned by the serving build path when the current
    graph no longer declares daemon mode and the client did
    not force it: the client reruns locally and the daemon
@@ -126,6 +142,30 @@ int freya_daemon_message_send(FreyaDaemonSocket socket,
                               const FreyaDaemonMessage *message);
 int freya_daemon_message_recv(FreyaDaemonSocket socket,
                               FreyaDaemonMessage *message);
+/* Receives one message under caller bounds instead of
+   the protocol maxima (64 MiB field, 256 MiB total,
+   200000 fields). deadline_ms > 0 is a total deadline
+   for the whole message, enforced by shrinking the
+   recv timeout to the time remaining before every
+   recv, so a slow drip cannot stretch it. */
+int freya_daemon_message_recv_bounded(
+    FreyaDaemonSocket socket, FreyaDaemonMessage *message,
+    size_t max_field, size_t max_message, size_t max_fields,
+    int deadline_ms);
+/* Server side of one connection: reads and validates
+   the auth frame (magic, token) under the pre-auth
+   caps and total deadline, answers auth-ok, then
+   reads the request body under the protocol maxima
+   with the historical 5-second per-recv timeouts.
+   Returns 1 with the body fields (command first);
+   returns 0 without reading the body when the auth
+   frame is oversized, slow, malformed, or carries
+   the wrong token. The deadline is a parameter so
+   tests can exercise the drip bound without waiting
+   out the production deadline. */
+int freya_daemon_recv_authenticated(
+    FreyaDaemonSocket socket, const char *token,
+    int auth_deadline_ms, FreyaDaemonMessage *request);
 
 /* Client entry points (build_daemon.c). */
 int freya_daemon_command(int argc, char **argv);
