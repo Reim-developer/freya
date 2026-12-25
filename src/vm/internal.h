@@ -175,6 +175,11 @@ int freya_vm_find_substring(const char *haystack,
                             const char *needle, size_t needle_length,
                             size_t from, size_t *at_out);
 int freya_vm_scalar_equal(const FreyaValue *left, const FreyaValue *right);
+/* Glob matching for fs::glob over UTF-8 text: "*" matches
+   any run of characters, "?" exactly one. Bitset NFA
+   simulation, O(text * pattern / 64), no backtracking. */
+int freya_vm_glob_match(const char *pattern, size_t pattern_length,
+                        const char *text, size_t text_length);
 void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count);
 /* Runs the top count deferred cleanups, preserving the stack
    top. A cleanup failure with no earlier failure propagates;
