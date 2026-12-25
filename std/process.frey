@@ -18,11 +18,16 @@
 // explicit positive timeout, close_stdin, then wait collects
 // whatever output remains unread.
 
-// Runs a shell command and waits for it; Ok is the system
-// status. The command is one shell string, with everything
-// that implies: quote untrusted input yourself, or do not put
-// it in the string at all. Prefer Command, whose argv needs
-// no quoting.
+// Runs a shell command and waits for it. Ok is the shell's
+// exit code, the same status Command reports in
+// Output.status: -1 when a signal killed the shell (the
+// signal number itself needs Command), and a missing
+// command is the shell's own exit code, 127 on POSIX. Err
+// is only a shell that cannot start, or a command string
+// containing a NUL byte. The command is one shell string,
+// with everything that implies: quote untrusted input
+// yourself, or do not put it in the string at all. Prefer
+// Command, whose argv needs no quoting.
 @must_use
 public function run_shell(command: string) -> Result<int, string>:
 	return builtin::process_run(command)

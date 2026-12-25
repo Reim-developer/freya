@@ -40,6 +40,7 @@
 #else
 #include <dirent.h>
 #include <fcntl.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #endif
 
@@ -1261,20 +1262,73 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         break;
     }
     case FREYA_STD_PROCESS_RUN: {
+        /* The same status convention as Command's Output:
+           Ok is the shell's exit code, or -1 when a signal
+           killed the shell (the signal number itself needs
+           Command). The raw system() wait status never
+           leaks: exit 3 was Ok(768) and SIGSEGV was Ok(11).
+           Err is only for a shell that cannot start, or a
+           command string whose embedded NUL byte would
+           silently truncate it. A missing command is the
+           shell's own exit code (127 on POSIX), not Err. */
         char *command;
         int status;
+        int saved_errno;
         if (!freya_vm_has_capability(vm, FREYA_CAP_FILE, span,
                                      "process::run_shell")) {
             freya_value_release(args[0]);
             freya_vm_push(vm, freya_value_void());
             break;
         }
+        if (memchr(args[0].string->data, '\0',
+                   args[0].string->length) != NULL) {
+            freya_value_release(args[0]);
+            freya_vm_push(
+                vm, std_error(vm, enum_index,
+                              "process::run_shell command "
+                              "contains a NUL byte"));
+            break;
+        }
         command = path_copy(&args[0]);
+        errno = 0;
         status = command == NULL ? -1 : system(command);
+        saved_errno = command == NULL ? 0 : errno;
         free(command);
         freya_value_release(args[0]);
-        freya_vm_push(vm, freya_vm_result_value(vm, enum_index, 1,
-                                       freya_value_int(status)));
+        if (status == -1) {
+            char message[256];
+            snprintf(message, sizeof message,
+                     "process::run_shell could not start a "
+                     "shell: %s",
+                     saved_errno == 0
+                         ? "out of memory"
+                         : strerror(saved_errno));
+            freya_vm_push(vm,
+                          std_error(vm, enum_index, message));
+            break;
+        }
+#if defined(_WIN32)
+        /* Windows system() returns the exit code itself. */
+        freya_vm_push(vm, freya_vm_result_value(
+                              vm, enum_index, 1,
+                              freya_value_int(status)));
+#else
+        if (WIFEXITED(status)) {
+            freya_vm_push(
+                vm, freya_vm_result_value(
+                        vm, enum_index, 1,
+                        freya_value_int(WEXITSTATUS(status))));
+        } else if (WIFSIGNALED(status)) {
+            freya_vm_push(vm, freya_vm_result_value(
+                                  vm, enum_index, 1,
+                                  freya_value_int(-1)));
+        } else {
+            freya_vm_push(
+                vm, std_error(vm, enum_index,
+                              "process::run_shell shell did "
+                              "not exit normally"));
+        }
+#endif
         break;
     }
     case FREYA_STD_CRYPTO_SHA256: {
