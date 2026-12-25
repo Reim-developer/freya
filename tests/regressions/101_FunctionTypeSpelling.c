@@ -10,21 +10,6 @@
    reserved in type position, and fn(A) -> B is diagnosed
    with the migration. */
 
-static void expect_output(const char *source, const char *output) {
-    RunResult result = run_source(source);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
-                                  result.diagnostics);
-    TEST_ASSERT_EQUAL_STRING(output, result.output);
-}
-
-static void expect_error(const char *source, const char *needle) {
-    RunResult result = run_source(source);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
-                                  result.diagnostics);
-    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(result.diagnostics, needle),
-                                 result.diagnostics);
-}
-
 void test_regression_101_function_type_spelling(void) {
     /* Parameter, return, nested, array-of-functions, and
        generic-argument positions, plus the canonical string

@@ -14,13 +14,6 @@
    program aborted the process within a few rounds; the exact
    total pins that both threads computed over intact literals. */
 
-static void expect_output(const char *source, const char *output) {
-    RunResult result = run_source(source);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
-                                  result.diagnostics);
-    TEST_ASSERT_EQUAL_STRING(output, result.output);
-}
-
 void test_regression_114_thread_shared_string_constants(void) {
     expect_output(
         "public struct Case:\n"

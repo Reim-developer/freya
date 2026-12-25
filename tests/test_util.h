@@ -1,9 +1,18 @@
 #ifndef FREYA_TEST_UTIL_H
 #define FREYA_TEST_UTIL_H
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+
+#if defined(_WIN32)
+#include <direct.h>
+#endif
+
+#include "unity.h"
 
 #include "freya/checker.h"
 #include "freya/comptime.h"
@@ -120,8 +129,89 @@ static inline RunResult run_source_options(const char *source,
     return result;
 }
 
-#endif
 
 static inline RunResult run_source(const char *source) {
     return run_source_options(source, 1, FREYA_JIT_DEFAULT_THRESHOLD);
 }
+
+/* Shared test helpers: one contract per name, the strictest
+   the per-file copies asserted. expect_output requires exit
+   status 0, exact stdout, and empty diagnostics.
+   expect_error requires status 1, empty stdout, and a
+   diagnostic containing the needle; a program that prints
+   before failing uses expect_error_after_output, which
+   pins that stdout exactly instead of ignoring it. */
+
+static inline void expect_output(const char *source,
+                                 const char *expected) {
+    RunResult result = run_source(source);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("", result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING(expected, result.output);
+}
+
+static inline void expect_error(const char *source,
+                                const char *needle) {
+    RunResult result = run_source(source);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("", result.output);
+    TEST_ASSERT_NOT_NULL_MESSAGE(
+        strstr(result.diagnostics, needle), result.diagnostics);
+}
+
+static inline void expect_error_after_output(
+    const char *source, const char *expected_output,
+    const char *needle) {
+    RunResult result = run_source(source);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING(expected_output, result.output);
+    TEST_ASSERT_NOT_NULL_MESSAGE(
+        strstr(result.diagnostics, needle), result.diagnostics);
+}
+
+/* Creates one directory; an existing directory is success,
+   so staging the same tree twice is not a failure. Returns
+   1 when the directory is there afterwards. */
+static inline int test_make_dir(const char *path) {
+#if defined(_WIN32)
+    return _mkdir(path) == 0 || errno == EEXIST;
+#else
+    return mkdir(path, 0777) == 0 || errno == EEXIST;
+#endif
+}
+
+static inline void test_join_test_path(char *path, size_t capacity,
+                                       const char *dir,
+                                       const char *relative) {
+    int written = snprintf(path, capacity, "%s/%s", dir, relative);
+    TEST_ASSERT_TRUE(written > 0 &&
+                     (size_t)written < capacity);
+}
+
+static inline void test_make_dir_in(const char *dir,
+                                    const char *relative) {
+    char path[1024];
+    test_join_test_path(path, sizeof path, dir, relative);
+    TEST_ASSERT_TRUE_MESSAGE(test_make_dir(path), path);
+}
+
+static inline void test_write_file(const char *path,
+                                   const char *text) {
+    FILE *file = fopen(path, "wb");
+    TEST_ASSERT_NOT_NULL_MESSAGE(file, path);
+    TEST_ASSERT_TRUE(fputs(text, file) >= 0);
+    TEST_ASSERT_EQUAL_INT(0, fclose(file));
+}
+
+static inline void test_write_file_in(const char *dir,
+                                      const char *relative,
+                                      const char *text) {
+    char path[1024];
+    test_join_test_path(path, sizeof path, dir, relative);
+    test_write_file(path, text);
+}
+
+#endif

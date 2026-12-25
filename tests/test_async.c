@@ -6,20 +6,6 @@
 void setUp(void) {}
 void tearDown(void) {}
 
-static void expect_output(const char *source, const char *output) {
-    RunResult result = run_source(source);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
-                                  result.diagnostics);
-    TEST_ASSERT_EQUAL_STRING(output, result.output);
-}
-
-static void expect_error(const char *source, const char *needle) {
-    RunResult result = run_source(source);
-    TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(result.diagnostics, needle),
-                                 result.diagnostics);
-}
-
 /* Same program on the bytecode VM and with the JIT threshold at
    one call: output and diagnostics must agree exactly. */
 static void expect_differential(const char *source) {
@@ -122,8 +108,9 @@ static void test_cancellation(void) {
 static void test_deadlock_diagnostic(void) {
     /* A task awaiting itself through a captured array is a
        wait cycle with no readiness source: reported, never
-       spun. */
-    expect_error(
+       spun. The print emits its newline before the
+       deadlock diagnostic, so that stdout is pinned. */
+    expect_error_after_output(
         "import std::async from std as async\n"
         "private function main() -> void:\n"
         "\tmutable var tasks: Task<int>[] = []\n"
@@ -136,6 +123,7 @@ static void test_deadlock_diagnostic(void) {
         "\ttasks.push(task)\n"
         "\tprint(block_on(task))\n"
         "end\n",
+        "\n",
         "deadlock");
 }
 
@@ -408,7 +396,6 @@ static void test_channel_wake_from_thread(void) {
         "end\n",
         "99\ntrue\n");
 }
-
 
 static void test_async_rendezvous_channel(void) {
     /* Async send on a rendezvous channel parks until an async

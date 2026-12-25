@@ -17,6 +17,7 @@
 #include "unity.h"
 #include "freya/build_file.h"
 #include "freya/core.h"
+#include "../test_util.h"
 
 /* Regression: one declared graph must describe the same
    build to every backend. The merged intermediate graph
@@ -30,26 +31,6 @@
    its transitive dependencies only. */
 
 static char work_dir[256];
-
-static void write_file(const char *relative, const char *text) {
-    char path[512];
-    FILE *file;
-    snprintf(path, sizeof path, "%s/%s", work_dir, relative);
-    file = fopen(path, "wb");
-    TEST_ASSERT_NOT_NULL(file);
-    fputs(text, file);
-    fclose(file);
-}
-
-static void make_dir(const char *relative) {
-    char path[512];
-    snprintf(path, sizeof path, "%s/%s", work_dir, relative);
-#if defined(_WIN32)
-    _mkdir(path);
-#else
-    mkdir(path, 0700);
-#endif
-}
 
 static const char *project_file(const FreyaCppProject *project,
                                 const char *path) {
@@ -67,7 +48,7 @@ static FreyaDeclaredGraph analyze_graph(const char *source) {
     FreyaDiagList diags;
     FreyaDeclaredGraph graph;
     char path[512];
-    write_file("build.frey", source);
+    test_write_file_in(work_dir, "build.frey", source);
     snprintf(path, sizeof path, "%s/build.frey", work_dir);
     freya_diag_init(&diags);
     TEST_ASSERT_EQUAL_INT(
@@ -101,18 +82,18 @@ void test_regression_079_declared_graph_backends(void) {
 #else
     TEST_ASSERT_EQUAL_INT(0, mkdir(work_dir, 0700));
 #endif
-    make_dir("src");
-    make_dir("lib");
-    write_file("lib/core.frey",
+    test_make_dir_in(work_dir, "src");
+    test_make_dir_in(work_dir, "lib");
+    test_write_file_in(work_dir, "lib/core.frey",
                "public function answer() -> int:\n"
                "\treturn 42\n"
                "end\n");
-    write_file("src/main.frey",
+    test_write_file_in(work_dir, "src/main.frey",
                "import core from core\n"
                "private function main() -> void:\n"
                "\tprint(core::answer())\n"
                "end\n");
-    write_file("input.txt", "hello\n");
+    test_write_file_in(work_dir, "input.txt", "hello\n");
 
     graph = analyze_graph(
         "import std::build from std as build\n"

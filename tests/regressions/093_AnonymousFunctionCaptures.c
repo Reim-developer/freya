@@ -9,20 +9,6 @@
    'Function(T) -> U' is the type only, and every capture is declared, diagnosed
    when undeclared, unused, duplicated, or global. */
 
-static void expect_output(const char *source, const char *output) {
-    RunResult result = run_source(source);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
-                                  result.diagnostics);
-    TEST_ASSERT_EQUAL_STRING(output, result.output);
-}
-
-static void expect_error(const char *source, const char *needle) {
-    RunResult result = run_source(source);
-    TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(result.diagnostics, needle),
-                                 result.diagnostics);
-}
-
 void test_regression_093_anonymous_function_captures(void) {
     /* Declared captures in argument, return, array, struct
        field, ternary, match arm, and immediately-called

@@ -1,5 +1,6 @@
 #include "unity.h"
 #include "cpp_program.h"
+#include "../test_util.h"
 
 /* Regression: annotations were absent, so deprecation and
    discarded-result promises could not be stated, inline hints
@@ -12,20 +13,6 @@
    retention, and repeatability, whose runtime-retention
    instances appear in reflection. Reserved names are
    diagnosed, never fake-accepted. */
-
-static void expect_output(const char *source, const char *output) {
-    RunResult result = run_source(source);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
-                                  result.diagnostics);
-    TEST_ASSERT_EQUAL_STRING(output, result.output);
-}
-
-static void expect_error(const char *source, const char *needle) {
-    RunResult result = run_source(source);
-    TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(result.diagnostics, needle),
-                                 result.diagnostics);
-}
 
 /* Load and check only, capturing every diagnostic (warnings
    included) as rendered text. */

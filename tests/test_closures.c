@@ -5,20 +5,6 @@
 void setUp(void) {}
 void tearDown(void) {}
 
-static void expect_output(const char *source, const char *expected) {
-    RunResult result = run_source(source);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status, result.diagnostics);
-    TEST_ASSERT_EQUAL_STRING(expected, result.output);
-}
-
-static void expect_error(const char *source, const char *needle) {
-    RunResult result = run_source(source);
-    TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_EQUAL_STRING("", result.output);
-    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(result.diagnostics, needle),
-                                 result.diagnostics);
-}
-
 static void expect_no_leak(const char *source, const char *expected) {
     size_t baseline = freya_runtime_live_objects();
     expect_output(source, expected);

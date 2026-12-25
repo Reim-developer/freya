@@ -11,17 +11,10 @@
 
 #include <Freya.h>
 #include "unity.h"
+#include "test_util.h"
 
 void setUp(void) {}
 void tearDown(void) {}
-
-static int make_dir(const char *path) {
-#if defined(_WIN32)
-    return _mkdir(path);
-#else
-    return mkdir(path, 0777);
-#endif
-}
 
 static int remove_dir(const char *path) {
 #if defined(_WIN32)
@@ -321,7 +314,6 @@ static void test_value_trees_and_typed_native(void) {
     freya_embed_destroy(vm);
 }
 
-
 static int native_identity(void *userdata,
                            const FreyaEmbedValue *args,
                            size_t argc,
@@ -415,7 +407,6 @@ static void test_declared_host_functions(void) {
     freya_embed_destroy(vm);
 }
 
-
 static int native_shift(void *userdata,
                         const FreyaEmbedValue *args, size_t argc,
                         FreyaEmbedValue *result_out, char *error,
@@ -456,7 +447,7 @@ static void test_imported_declared_host_function(void) {
     remove(lib_path);
     remove(build_path);
     remove_dir(dir);
-    TEST_ASSERT_EQUAL_INT(0, make_dir(dir));
+    TEST_ASSERT_TRUE(test_make_dir(dir));
     lib = fopen(lib_path, "wb");
     TEST_ASSERT_NOT_NULL(lib);
     fputs("public struct Point:\n"
@@ -565,7 +556,6 @@ static void test_declared_host_signature_mismatch(void) {
         freya_embed_destroy(vm);
     }
 }
-
 
 /* The embedding contract at its edges: NULL arguments are
    errors (never crashes), registration is before load and

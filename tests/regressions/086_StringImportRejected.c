@@ -17,6 +17,7 @@
 #include "unity.h"
 #include "freya/core.h"
 #include "freya/loader.h"
+#include "../test_util.h"
 
 /* Regression: a string import reached a module by relative
    path, bypassing the module tree declared in build.frey.
@@ -28,26 +29,6 @@
    its file sits in the project. */
 
 static char work_dir[256];
-
-static void write_file(const char *relative, const char *text) {
-    char path[512];
-    FILE *file;
-    snprintf(path, sizeof path, "%s/%s", work_dir, relative);
-    file = fopen(path, "wb");
-    TEST_ASSERT_NOT_NULL(file);
-    fputs(text, file);
-    fclose(file);
-}
-
-static void make_dir(const char *relative) {
-    char path[512];
-    snprintf(path, sizeof path, "%s/%s", work_dir, relative);
-#if defined(_WIN32)
-    _mkdir(path);
-#else
-    mkdir(path, 0700);
-#endif
-}
 
 typedef struct {
     int status;
@@ -90,7 +71,7 @@ static void expect_string_import_rejected(
              "\tprint(1)\n"
              "end\n",
              import_line);
-    write_file("src/main.frey", source);
+    test_write_file_in(work_dir, "src/main.frey", source);
     result = load_entry("src/main.frey");
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                   result.diagnostics);
@@ -119,10 +100,10 @@ void test_regression_086_string_import_rejected(void) {
 #else
     TEST_ASSERT_EQUAL_INT(0, mkdir(work_dir, 0700));
 #endif
-    make_dir("src");
-    make_dir("lib");
-    make_dir("lib/core");
-    write_file("build.frey",
+    test_make_dir_in(work_dir, "src");
+    test_make_dir_in(work_dir, "lib");
+    test_make_dir_in(work_dir, "lib/core");
+    test_write_file_in(work_dir, "build.frey",
                "import std::build from std as build\n"
                "public function targets(b: build::Builder) -> "
                "build::Graph:\n"
@@ -135,17 +116,17 @@ void test_regression_086_string_import_rejected(void) {
                "\"app\", entry: \"src/main.frey\")\n"
                "\treturn b.graph([app])\n"
                "end\n");
-    write_file("lib/core.frey",
+    test_write_file_in(work_dir, "lib/core.frey",
                "public function answer() -> int:\n"
                "\treturn 42\n"
                "end\n");
-    write_file("lib/core/net.frey",
+    test_write_file_in(work_dir, "lib/core/net.frey",
                "public const NET: int = 7\n");
-    write_file("lib/core/helper.frey",
+    test_write_file_in(work_dir, "lib/core/helper.frey",
                "public function bonus() -> int:\n"
                "\treturn 1\n"
                "end\n");
-    write_file("lib/util.frey",
+    test_write_file_in(work_dir, "lib/util.frey",
                "public function util() -> int:\n"
                "\treturn 3\n"
                "end\n");
@@ -167,7 +148,7 @@ void test_regression_086_string_import_rejected(void) {
         "import \"../lib/util\" as util\n");
 
     /* The declared import loads, root and submodule. */
-    write_file("src/main.frey",
+    test_write_file_in(work_dir, "src/main.frey",
                "import core from core\n"
                "import core::net from core\n"
                "private function main() -> void:\n"
@@ -179,7 +160,7 @@ void test_regression_086_string_import_rejected(void) {
 
     /* A private module stays private through the declared
        import from outside its crate. */
-    write_file("src/main.frey",
+    test_write_file_in(work_dir, "src/main.frey",
                "import core::helper from core as helper\n"
                "private function main() -> void:\n"
                "\tprint(helper::bonus())\n"
@@ -194,7 +175,7 @@ void test_regression_086_string_import_rejected(void) {
 
     /* A file no declaration names is not a crate, however
        it is laid out in the project. */
-    write_file("src/main.frey",
+    test_write_file_in(work_dir, "src/main.frey",
                "import util from util\n"
                "private function main() -> void:\n"
                "\tprint(util::util())\n"

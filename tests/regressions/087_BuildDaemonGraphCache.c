@@ -17,6 +17,7 @@
 #include "unity.h"
 #include "freya/build_file.h"
 #include "freya/core.h"
+#include "../test_util.h"
 
 /* Regression: set_daemon(true) and set_cache_dir are real
    configuration, not diagnostics, and the daemon's
@@ -28,26 +29,6 @@
    so a cached graph is never served stale. */
 
 static char work_dir[256];
-
-static void write_file(const char *relative, const char *text) {
-    char path[512];
-    FILE *file;
-    snprintf(path, sizeof path, "%s/%s", work_dir, relative);
-    file = fopen(path, "wb");
-    TEST_ASSERT_NOT_NULL(file);
-    fputs(text, file);
-    fclose(file);
-}
-
-static void make_dir(const char *relative) {
-    char path[512];
-    snprintf(path, sizeof path, "%s/%s", work_dir, relative);
-#if defined(_WIN32)
-    _mkdir(path);
-#else
-    mkdir(path, 0700);
-#endif
-}
 
 void test_regression_087_build_daemon_graph_cache(void) {
     long pid;
@@ -72,12 +53,12 @@ void test_regression_087_build_daemon_graph_cache(void) {
 #else
     TEST_ASSERT_EQUAL_INT(0, mkdir(work_dir, 0700));
 #endif
-    make_dir("src");
-    write_file("src/main.frey",
+    test_make_dir_in(work_dir, "src");
+    test_write_file_in(work_dir, "src/main.frey",
                "private function main() -> void:\n"
                "\tprint(1)\n"
                "end\n");
-    write_file("build.frey",
+    test_write_file_in(work_dir, "build.frey",
                "import std::build from std as build\n"
                "public function targets(b: build::Builder) -> "
                "build::Graph:\n"
@@ -125,7 +106,7 @@ void test_regression_087_build_daemon_graph_cache(void) {
     TEST_ASSERT_NOT_NULL(fingerprint);
     TEST_ASSERT_EQUAL_STRING(fingerprint, again);
     free(again);
-    write_file("src/main.frey",
+    test_write_file_in(work_dir, "src/main.frey",
                "private function main() -> void:\n"
                "\tprint(2)\n"
                "end\n");
@@ -133,7 +114,7 @@ void test_regression_087_build_daemon_graph_cache(void) {
     TEST_ASSERT_TRUE(strcmp(fingerprint, changed) != 0);
     free(fingerprint);
     fingerprint = changed;
-    write_file("build.frey",
+    test_write_file_in(work_dir, "build.frey",
                "import std::build from std as build\n"
                "public function targets(b: build::Builder) -> "
                "build::Graph:\n"

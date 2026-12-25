@@ -4,20 +4,6 @@
 void setUp(void) {}
 void tearDown(void) {}
 
-static void expect_output(const char *source, const char *output) {
-    RunResult result = run_source(source);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
-                                  result.diagnostics);
-    TEST_ASSERT_EQUAL_STRING(output, result.output);
-}
-
-static void expect_error(const char *source, const char *needle) {
-    RunResult result = run_source(source);
-    TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(result.diagnostics, needle),
-                                 result.diagnostics);
-}
-
 static void test_spawn_join_value(void) {
     expect_output(
         "private function main() -> void:\n"
@@ -318,7 +304,6 @@ static void test_nontransferable_rejected_statically(void) {
         "end\n",
         "cannot return a Future");
 }
-
 
 static void test_rendezvous_channel_blocks_sender(void) {
     /* Capacity 0 is rendezvous: the send does not complete

@@ -8,12 +8,6 @@
 void setUp(void) {}
 void tearDown(void) {}
 
-static void expect_output(const char *source, const char *output) {
-    RunResult result = run_source(source);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status, result.diagnostics);
-    TEST_ASSERT_EQUAL_STRING(output, result.output);
-}
-
 static void test_fib_recursion(void) {
     expect_output(
         "private function fib(n: int) -> int:\n"
@@ -377,7 +371,6 @@ static void test_gc_aggressive_collection_under_vm(void) {
     TEST_ASSERT_EQUAL_STRING("20\n", result.output);
     TEST_ASSERT_EQUAL_UINT(baseline, freya_runtime_live_objects());
 }
-
 
 int main(void) {
     UNITY_BEGIN();

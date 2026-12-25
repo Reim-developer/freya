@@ -17,6 +17,7 @@
 #include "unity.h"
 #include "freya/build_file.h"
 #include "freya/core.h"
+#include "../test_util.h"
 
 /* Regression: a build description that can read the
    filesystem, the environment, or the network while it
@@ -34,26 +35,6 @@
 
 static char work_dir[256];
 
-static void write_file(const char *relative, const char *text) {
-    char path[512];
-    FILE *file;
-    snprintf(path, sizeof path, "%s/%s", work_dir, relative);
-    file = fopen(path, "wb");
-    TEST_ASSERT_NOT_NULL(file);
-    fputs(text, file);
-    fclose(file);
-}
-
-static void make_dir(const char *relative) {
-    char path[512];
-    snprintf(path, sizeof path, "%s/%s", work_dir, relative);
-#if defined(_WIN32)
-    _mkdir(path);
-#else
-    mkdir(path, 0700);
-#endif
-}
-
 typedef struct {
     int status;
     char diagnostics[4096];
@@ -68,7 +49,7 @@ static Analysis analyze(const char *source) {
     size_t i;
     size_t used = 0;
     memset(&result, 0, sizeof result);
-    write_file("build.frey", source);
+    test_write_file_in(work_dir, "build.frey", source);
     snprintf(path, sizeof path, "%s/build.frey", work_dir);
     freya_diag_init(&diags);
     result.status = freya_analyze_build_file(
@@ -86,7 +67,7 @@ static Analysis analyze(const char *source) {
     return result;
 }
 
-static void expect_error(const char *source,
+static void expect_analysis_error(const char *source,
                          const char *needle) {
     Analysis result = analyze(source);
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status, needle);
@@ -112,13 +93,13 @@ void test_regression_078_build_file_sandbox(void) {
 #else
     TEST_ASSERT_EQUAL_INT(0, mkdir(work_dir, 0700));
 #endif
-    make_dir("src");
-    make_dir("lib");
-    write_file("lib/core.frey",
+    test_make_dir_in(work_dir, "src");
+    test_make_dir_in(work_dir, "lib");
+    test_write_file_in(work_dir, "lib/core.frey",
                "public function answer() -> int:\n"
                "\treturn 42\n"
                "end\n");
-    write_file("src/main.frey",
+    test_write_file_in(work_dir, "src/main.frey",
                "import core from core\n"
                "private function main() -> void:\n"
                "\tprint(core::answer())\n"
@@ -171,7 +152,7 @@ void test_regression_078_build_file_sandbox(void) {
 
     /* Hostile analysis: file and environment access are
        denied, by import restriction and by capability. */
-    expect_error(
+    expect_analysis_error(
         "import std::build from std as build\n"
         "import std::fs from std as fs\n"
         "public function targets(b: build::Builder) -> "
@@ -181,7 +162,7 @@ void test_regression_078_build_file_sandbox(void) {
         "\treturn b.graph([app])\n"
         "end\n",
         "not allowed in a build file");
-    expect_error(
+    expect_analysis_error(
         "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
@@ -191,7 +172,7 @@ void test_regression_078_build_file_sandbox(void) {
         "\treturn b.graph([app])\n"
         "end\n",
         "capability");
-    expect_error(
+    expect_analysis_error(
         "import std::build from std as build\n"
         "private host function steal() -> string\n"
         "public function targets(b: build::Builder) -> "
@@ -205,7 +186,7 @@ void test_regression_078_build_file_sandbox(void) {
     /* Graph validation: glob, escape, duplicate, cycle,
        unknown dependency, unknown backend, and a custom
        action without outputs. */
-    expect_error(
+    expect_analysis_error(
         "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
@@ -214,7 +195,7 @@ void test_regression_078_build_file_sandbox(void) {
         "\treturn b.graph([app])\n"
         "end\n",
         "glob");
-    expect_error(
+    expect_analysis_error(
         "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
@@ -223,7 +204,7 @@ void test_regression_078_build_file_sandbox(void) {
         "\treturn b.graph([app])\n"
         "end\n",
         "escapes the project root");
-    expect_error(
+    expect_analysis_error(
         "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
@@ -234,7 +215,7 @@ void test_regression_078_build_file_sandbox(void) {
         "\treturn b.graph([a, c])\n"
         "end\n",
         "duplicate build target");
-    expect_error(
+    expect_analysis_error(
         "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
@@ -245,7 +226,7 @@ void test_regression_078_build_file_sandbox(void) {
         "\treturn b.graph([a, c])\n"
         "end\n",
         "dependency cycle");
-    expect_error(
+    expect_analysis_error(
         "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
@@ -255,7 +236,7 @@ void test_regression_078_build_file_sandbox(void) {
         "\treturn b.graph([a])\n"
         "end\n",
         "unknown target");
-    expect_error(
+    expect_analysis_error(
         "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
@@ -265,7 +246,7 @@ void test_regression_078_build_file_sandbox(void) {
         "profile: \"release\", targets: [a], modules: [], config: [] }\n"
         "end\n",
         "backend 'make' is not available");
-    expect_error(
+    expect_analysis_error(
         "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
