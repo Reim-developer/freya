@@ -1260,11 +1260,18 @@ static void rewrite_annotations(Loader *loader, Module *module,
            name: @alias::Name and @std::notes::Name alike. */
         separator = NULL;
         {
+            /* One byte scan for the last "::": a strstr loop
+               rescans the remaining name on every segment
+               under sanitizer interceptors, which turns a
+               long written qualifier quadratic. */
             const char *scan = annotation->name;
-            const char *found;
-            while ((found = strstr(scan, "::")) != NULL) {
-                separator = found;
-                scan = found + 2;
+            while (scan[0] != '\0' && scan[1] != '\0') {
+                if (scan[0] == ':' && scan[1] == ':') {
+                    separator = scan;
+                    scan += 2;
+                } else {
+                    scan++;
+                }
             }
         }
         if (separator != NULL) {

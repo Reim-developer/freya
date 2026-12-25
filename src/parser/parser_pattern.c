@@ -95,9 +95,12 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
         /* Macro invocation in pattern position: name!(...)
            expands to a pattern before checking. */
         const FreyaToken *first = advance(parser);
+        FreyaQualifiedName qualified;
+        size_t count;
         pattern = freya_parser_new_pattern(parser, FREYA_PATTERN_MACRO,
                               first->span);
-        pattern->name = first->text;
+        freya_parser_qualified_init(&qualified);
+        freya_parser_qualified_push(parser, &qualified, first->text);
         while ((check(parser, FREYA_TOK_COLONCOLON) ||
                 check(parser, FREYA_TOK_DOT)) &&
                peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
@@ -106,18 +109,22 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
             advance(parser); /* :: or . */
             member = advance(parser);
             if (dotted) {
-                freya_parser_error_module_dot(parser, first->span,
-                                              pattern->name,
-                                              member->text);
+                freya_parser_error_module_dot(
+                    parser, first->span,
+                    freya_parser_qualified_segment(
+                        &qualified,
+                        freya_parser_qualified_count(&qualified) -
+                            1),
+                    member->text);
             }
-            pattern->module_alias =
-                pattern->module_alias == NULL
-                    ? pattern->name
-                    : freya_parser_join_qualified(
-                          parser, pattern->module_alias,
-                          pattern->name);
-            pattern->name = member->text;
+            freya_parser_qualified_push(parser, &qualified,
+                                        member->text);
         }
+        count = freya_parser_qualified_count(&qualified);
+        pattern->module_alias = freya_parser_qualified_join(
+            parser, &qualified, count - 1);
+        pattern->name =
+            freya_parser_qualified_segment(&qualified, count - 1);
         freya_parser_expect(parser, FREYA_TOK_BANG, "'!' in a macro invocation");
         pattern->macro_tokens = freya_parser_collect_delimited(
             parser, &pattern->macro_token_count, first->span);
@@ -320,22 +327,26 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
                the variant or struct name; for a variant the
                segment before it is the enum and everything
                before that is the module qualifier. */
-            const char *qualifier = NULL;
-            const char *previous = name->text;
-            const char *last = NULL;
+            FreyaQualifiedName qualified;
+            size_t count;
+            const char *previous;
+            const char *last;
+            freya_parser_qualified_init(&qualified);
+            freya_parser_qualified_push(parser, &qualified,
+                                        name->text);
             while (check(parser, FREYA_TOK_COLONCOLON) &&
                    peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
                 advance(parser); /* :: */
-                if (last != NULL) {
-                    qualifier = qualifier == NULL
-                                    ? previous
-                                    : freya_parser_join_qualified(
-                                          parser, qualifier,
-                                          previous);
-                    previous = last;
-                }
-                last = advance(parser)->text;
+                freya_parser_qualified_push(
+                    parser, &qualified, advance(parser)->text);
             }
+            count = freya_parser_qualified_count(&qualified);
+            previous = count > 1 ? freya_parser_qualified_segment(
+                                       &qualified, count - 2)
+                                 : name->text;
+            last = count > 1 ? freya_parser_qualified_segment(
+                                   &qualified, count - 1)
+                             : NULL;
             if (last == NULL) {
                 advance(parser); /* :: */
                 (void)freya_parser_expect(parser, FREYA_TOK_IDENT,
@@ -347,11 +358,8 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
             if (check(parser, FREYA_TOK_LBRACE)) {
                 pattern = freya_parser_new_pattern(parser, FREYA_PATTERN_STRUCT,
                                       name->span);
-                pattern->module_alias =
-                    qualifier == NULL
-                        ? previous
-                        : freya_parser_join_qualified(
-                              parser, qualifier, previous);
+                pattern->module_alias = freya_parser_qualified_join(
+                    parser, &qualified, count - 1);
                 pattern->qualifier = last;
                 pattern->name = last;
                 parse_struct_pattern_fields(parser, pattern);
@@ -359,7 +367,8 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
             }
             pattern = freya_parser_new_pattern(parser, FREYA_PATTERN_VARIANT,
                                   name->span);
-            pattern->module_alias = qualifier;
+            pattern->module_alias = freya_parser_qualified_join(
+                parser, &qualified, count - 2);
             pattern->qualifier = previous;
             pattern->name = last;
             if (match(parser, FREYA_TOK_LPAREN)) {

@@ -937,12 +937,25 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
 int freya_checker_check_block(FreyaChecker *checker, FreyaVec *body) {
     int definitely_returns = 0;
     size_t i;
+    if (checker->ast_depth >= FREYA_MAX_AST_DEPTH + 3) {
+        if (!checker->ast_depth_reported && body->count > 0) {
+            FreyaStmt *stmt =
+                *(FreyaStmt **)freya_vec_get(body, 0);
+            checker->ast_depth_reported = 1;
+            freya_checker_diag(checker, stmt->span,
+                               FREYA_DIAG_PARSE_TOO_DEEP,
+                               "block is nested too deeply");
+        }
+        return 0;
+    }
+    checker->ast_depth++;
     for (i = 0; i < body->count; i++) {
         FreyaStmt *stmt = *(FreyaStmt **)freya_vec_get(body, i);
         if (check_stmt(checker, stmt)) {
             definitely_returns = 1;
         }
     }
+    checker->ast_depth--;
     return definitely_returns;
 }
 

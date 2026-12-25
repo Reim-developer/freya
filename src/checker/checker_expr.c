@@ -932,9 +932,23 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
    expected type through here. */
 FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
                                     FreyaType *expected) {
-    FreyaType *result = check_expr_inner(checker, expr, expected);
+    FreyaType *result;
+    if (checker->ast_depth >= FREYA_MAX_AST_DEPTH + 3) {
+        if (!checker->ast_depth_reported) {
+            checker->ast_depth_reported = 1;
+            freya_checker_diag(checker, expr->span,
+                               FREYA_DIAG_PARSE_TOO_DEEP,
+                               "expression is nested too deeply");
+        }
+        result = freya_checker_error_type(checker, expr->span);
+        expr->type = result;
+        return result;
+    }
+    checker->ast_depth++;
+    result = check_expr_inner(checker, expr, expected);
     result = freya_checker_maybe_coerce_dyn(checker, expr, expected,
                                             result);
+    checker->ast_depth--;
     expr->type = result;
     return result;
 }

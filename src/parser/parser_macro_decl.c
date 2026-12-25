@@ -108,8 +108,10 @@ static int parse_macro_qualifier(Parser *parser,
                                  const FreyaToken *first,
                                  const char **alias_out,
                                  const char **name_out) {
-    const char *qualifier = NULL;
-    const char *name = first->text;
+    FreyaQualifiedName qualified;
+    size_t count;
+    freya_parser_qualified_init(&qualified);
+    freya_parser_qualified_push(parser, &qualified, first->text);
     while ((check(parser, FREYA_TOK_COLONCOLON) ||
             check(parser, FREYA_TOK_DOT)) &&
            peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
@@ -118,19 +120,21 @@ static int parse_macro_qualifier(Parser *parser,
         advance(parser); /* :: or . */
         member = advance(parser);
         if (dotted) {
-            freya_parser_error_module_dot(parser, first->span, name,
-                                          member->text);
+            freya_parser_error_module_dot(
+                parser, first->span,
+                freya_parser_qualified_segment(
+                    &qualified,
+                    freya_parser_qualified_count(&qualified) - 1),
+                member->text);
         }
-        qualifier = qualifier == NULL
-                        ? name
-                        : freya_parser_join_qualified(parser,
-                                                      qualifier,
-                                                      name);
-        name = member->text;
+        freya_parser_qualified_push(parser, &qualified,
+                                    member->text);
     }
-    *alias_out = qualifier;
-    *name_out = name;
-    return qualifier != NULL;
+    count = freya_parser_qualified_count(&qualified);
+    *alias_out =
+        freya_parser_qualified_join(parser, &qualified, count - 1);
+    *name_out = freya_parser_qualified_segment(&qualified, count - 1);
+    return count > 1;
 }
 
 FreyaExpr *freya_parser_parse_macro_call_expr(Parser *parser) {

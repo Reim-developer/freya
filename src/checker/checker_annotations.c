@@ -96,16 +96,23 @@ static int param_type_known(const char *type_name) {
    internal qualified name, or after "::" of a written name. */
 static const char *short_name(const char *name) {
     const char *dot = strrchr(name, '.');
-    const char *colon = strstr(name, "::");
     const char *best = name;
+    const char *scan = name;
     if (dot != NULL && dot + 1 > best) {
         best = dot + 1;
     }
-    while (colon != NULL) {
-        if (colon + 2 > best) {
-            best = colon + 2;
+    /* One byte scan: a strstr loop rescans the remaining
+       name on every segment under sanitizer interceptors,
+       which turns a long written qualifier quadratic. */
+    while (scan[0] != '\0' && scan[1] != '\0') {
+        if (scan[0] == ':' && scan[1] == ':') {
+            if (scan + 2 > best) {
+                best = scan + 2;
+            }
+            scan += 2;
+        } else {
+            scan++;
         }
-        colon = strstr(colon + 2, "::");
     }
     return best;
 }

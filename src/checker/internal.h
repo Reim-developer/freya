@@ -65,6 +65,18 @@ typedef struct {
     FreyaVec symbols; /* FreyaCheckerSymbol */
     int scope_depth;
     int loop_depth;
+    /* Current recursive-walk depth (blocks, expressions, and
+       types share the counter) against FREYA_MAX_AST_DEPTH.
+       The counter also counts the function block and call
+       levels the expansion walk starts below, so its guard
+       sits three levels past the shared bound.
+       Macro expansion refuses trees past the total before the
+       checker sees them; this is the same bound for trees
+       that reach the checker without expansion, so a combined
+       or macro-amplified tree is a diagnostic, not a stack
+       overflow in check_expr/check_block/validate_type. */
+    int ast_depth;
+    int ast_depth_reported;
     FreyaType *return_type;
     FreyaType *inferred_return; /* concise: first return type */
     FreyaType *yield_type; /* non-NULL inside a generator body */

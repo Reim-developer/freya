@@ -253,6 +253,23 @@ static FreyaExpr *parse_power(Parser *parser) {
 }
 
 FreyaExpr *freya_parser_parse_unary(Parser *parser) {
+    /* Entry check, before any recursive descent: prefix chains
+       (not not ..., - - ..., await await ..., unsafe unsafe ...)
+       and right-associative power chains recurse through here
+       once per operator and reach a primary only at the very
+       end, so the primary leaf check alone lets tens of
+       thousands of frames accumulate first. Returning a dummy
+       without consuming unwinds the bounded frames; recovery
+       then synchronizes on the remaining operators, and the
+       binary loop's chain bound caps the spine if it resumes
+       consuming them as infix operators (+ and - chains). */
+    if (parser->depth > FREYA_MAX_EXPR_DEPTH) {
+        freya_parser_error_at(parser, peek(parser)->span,
+                              FREYA_DIAG_PARSE_TOO_DEEP,
+                              "expression is nested too deeply");
+        return freya_parser_new_expr(parser, FREYA_EXPR_INT,
+                                     peek(parser)->span);
+    }
     if (check(parser, FREYA_TOK_AWAIT) ||
         check(parser, FREYA_TOK_UNSAFE)) {
         /* await binds like a unary operator: await f() + 1 is

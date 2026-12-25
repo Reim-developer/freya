@@ -55,6 +55,24 @@ extern "C" {
  * JIT eligibility scan is bytecode-based; neither walks the
  * AST, so neither needs a new kind. */
 
+/* Total AST depth budget for the recursive walks after
+   parsing (macro expansion, loader rewrite, checker,
+   compiler), counted in tree levels below the function
+   body: the same 512 as the parser's chain/block bound
+   (src/parser/internal.h), now applied to the whole tree
+   instead of each dimension alone. Combined maxima (512
+   nested blocks around a 512-term chain) and macro
+   amplification (a template nesting 60 deep expanded 64
+   levels) build trees far deeper than either parser bound,
+   and the walks overflow a small stack on them: the checker
+   frames alone are over a kilobyte per level. Macro
+   expansion refuses a tree past this total with a
+   diagnostic, and the checker enforces the same bound for
+   trees that reach it without expansion. A tree at the
+   bound in one dimension (a 512-term chain, 511 nested
+   blocks) still compiles. */
+#define FREYA_MAX_AST_DEPTH 512
+
 typedef struct FreyaType {
     FreyaTypeKind kind;
     struct FreyaType *elem; /* array element type */

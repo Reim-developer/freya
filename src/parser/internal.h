@@ -20,7 +20,14 @@
    (parse_expr down to parse_primary), so the depth limit is also
    a stack budget: 256 levels overflow the 1 MiB default Windows
    stack in test_hostile, while 64 stays well inside it on every
-   platform and is far beyond hand-written nesting. */
+   platform and is far beyond hand-written nesting. The limit is
+   checked at the entry of every recursive form (unary, power,
+   type, concise binding), not only at the leaf: a chain of
+   prefix operators or parenthesized types recurses once per
+   operator before any leaf is reached, so a leaf-only check
+   never fires before the stack does. Array suffixes and
+   concise lambda parameters build the same spine iteratively,
+   so they count against the same total depth. */
 #define FREYA_MAX_EXPR_DEPTH 64
 
 /* Left-associative chains (a + a + ...) and postfix chains
@@ -34,6 +41,11 @@
    and in the same later walks, so it carries the same bound. */
 #define FREYA_MAX_EXPR_CHAIN 512
 #define FREYA_MAX_BLOCK_DEPTH 512
+
+/* Diagnostic cap shared by parser.c (which enforces it) and the
+   qualified-name sites that would otherwise build a prefix
+   string for a diagnostic the cap suppresses. */
+#define FREYA_PARSER_MAX_ERRORS 32
 
 typedef struct {
     FreyaArena *arena;
@@ -274,10 +286,37 @@ void freya_parser_parse_use(Parser *parser, FreyaProgram *program,
    ordinary identifiers everywhere else. */
 int freya_parser_at_uses(const Parser *parser);
 void freya_parser_parse_uses(Parser *parser, FreyaProgram *program);
-/* Joins two qualified-name parts with "::" in the arena. */
+/* Joins two qualified-name parts with "::" in the arena.
+   One-shot joins only: building a chain segment by segment
+   with this copies the accumulated prefix per segment and
+   retains every intermediate in the arena, which is quadratic
+   time and memory in the segment count. Chain sites collect
+   segments in a FreyaQualifiedName and join once. */
 const char *freya_parser_join_qualified(Parser *parser,
                                         const char *left,
                                         const char *right);
+
+/* A qualified name under construction: segments in written
+   order, joined once at the end so construction is linear in
+   the name length. join(count) joins the first count segments
+   (the qualifier before the final name is join(count - 1));
+   it returns NULL for count 0 and the segment itself, with no
+   copy, for a single segment. Empty segments are skipped, as
+   in freya_parser_join_qualified, so malformed chains keep
+   their written segments. */
+typedef struct {
+    FreyaVec segments; /* const char * */
+} FreyaQualifiedName;
+void freya_parser_qualified_init(FreyaQualifiedName *name);
+void freya_parser_qualified_push(Parser *parser,
+                                 FreyaQualifiedName *name,
+                                 const char *segment);
+size_t freya_parser_qualified_count(const FreyaQualifiedName *name);
+const char *freya_parser_qualified_segment(
+    const FreyaQualifiedName *name, size_t index);
+const char *freya_parser_qualified_join(Parser *parser,
+                                        const FreyaQualifiedName *name,
+                                        size_t count);
 void freya_parser_parse_test_block(Parser *parser,
                                    FreyaProgram *program, int kind);
 int freya_parser_at_test_block(const Parser *parser, int *kind);

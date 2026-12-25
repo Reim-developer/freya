@@ -43,15 +43,18 @@ static const char *parse_qualified_name(Parser *parser,
                                         const char *what) {
     const FreyaToken *segment =
         freya_parser_expect(parser, FREYA_TOK_IDENT, what);
-    const char *name = segment->text != NULL ? segment->text : "";
+    FreyaQualifiedName name;
+    freya_parser_qualified_init(&name);
+    freya_parser_qualified_push(
+        parser, &name, segment->text != NULL ? segment->text : "");
     while (check(parser, FREYA_TOK_COLONCOLON) &&
            peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
         advance(parser); /* :: */
         segment = advance(parser);
-        name = freya_parser_join_qualified(parser, name,
-                                               segment->text);
+        freya_parser_qualified_push(parser, &name, segment->text);
     }
-    return name;
+    return freya_parser_qualified_join(
+        parser, &name, freya_parser_qualified_count(&name));
 }
 
 /* One constant argument value. A bare name (optionally

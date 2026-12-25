@@ -911,8 +911,8 @@ FreyaType *freya_checker_substitute_type(FreyaChecker *checker, const FreyaType 
 
 /* Validates that a type refers to declared structs and that void appears
    only where allow_void is set (function return types). */
-void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int allow_void,
-                          const char *context) {
+static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
+                                int allow_void, const char *context) {
     size_t i;
     if (type == NULL) {
         return;
@@ -1231,6 +1231,26 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
             strcmp(type->struct_name, "Map") == 0 ? "Map<K, V>"
                                                   : "Set<T>");
     }
+}
+
+void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type,
+                                 int allow_void, const char *context) {
+    if (type == NULL) {
+        return;
+    }
+    if (checker->ast_depth >= FREYA_MAX_AST_DEPTH + 3) {
+        if (!checker->ast_depth_reported) {
+            checker->ast_depth_reported = 1;
+            freya_checker_diag(checker, type->span,
+                               FREYA_DIAG_PARSE_TOO_DEEP,
+                               "type is nested too deeply");
+        }
+        type->kind = FREYA_TYPE_ERROR;
+        return;
+    }
+    checker->ast_depth++;
+    validate_type_inner(checker, type, allow_void, context);
+    checker->ast_depth--;
 }
 
 static void expect_type(FreyaChecker *checker, FreyaSpan span,
