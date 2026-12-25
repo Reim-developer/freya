@@ -1,18 +1,18 @@
 #!/bin/sh
-# Write one CHECKSUM.txt covering every artifact argument.
+# Write one CHECKSUMS.txt covering every artifact argument.
 # Usage: checksums.sh <artifact> [<artifact> ...]
 #
-# CHECKSUM.txt lands in the current directory with one
+# CHECKSUMS.txt lands in the current directory with one
 # "<sha256>  <basename>" line per artifact, sorted by
 # basename, LF endings. A release ships this single file
 # beside its artifacts instead of one .sha256 file per
 # artifact; users verify with:
-#   grep '<artifact>' CHECKSUM.txt | sha256sum -c -
-#   sha256sum -c CHECKSUM.txt
+#   grep '<artifact>' CHECKSUMS.txt | sha256sum -c -
+#   sha256sum -c CHECKSUMS.txt
 # Duplicate basenames are rejected: two artifacts with one
 # name would make the file ambiguous. The output is written
 # to a temporary name and renamed, so a failure never leaves
-# a partial CHECKSUM.txt behind.
+# a partial CHECKSUMS.txt behind.
 set -eu
 
 if [ "$#" -eq 0 ]; then
@@ -26,8 +26,8 @@ for file in "$@"; do
     exit 1
   fi
   base=$(basename -- "$file")
-  if [ "$base" = "CHECKSUM.txt" ]; then
-    echo "checksums.sh: CHECKSUM.txt cannot list itself" >&2
+  if [ "$base" = "CHECKSUMS.txt" ]; then
+    echo "checksums.sh: CHECKSUMS.txt cannot list itself" >&2
     exit 1
   fi
   seen=0
@@ -63,7 +63,7 @@ names=$(
   done | LC_ALL=C sort
 )
 
-tmp="CHECKSUM.txt.tmp.$$"
+tmp="CHECKSUMS.txt.tmp.$$"
 trap 'rm -f "$tmp"' EXIT HUP INT TERM
 : > "$tmp"
 printf '%s\n' "$names" | while IFS= read -r name; do
@@ -74,5 +74,5 @@ printf '%s\n' "$names" | while IFS= read -r name; do
     fi
   done
 done
-mv "$tmp" CHECKSUM.txt
+mv "$tmp" CHECKSUMS.txt
 trap - EXIT HUP INT TERM

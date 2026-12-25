@@ -21,7 +21,7 @@
 // --payload-files), so a staging-tree copy that never lands
 // in the shipped package fails the release build; those
 // assertions are pinned here too. A release ships one
-// CHECKSUM.txt for every artifact, never one .sha256 file
+// CHECKSUMS.txt for every artifact, never one .sha256 file
 // per artifact: the release workflow generates no per-file
 // checksum, the nightly publish step runs
 // packaging/checksums.sh over the collected artifacts, and
@@ -137,11 +137,12 @@ private function checksum_checks(mutable var h: harness::Harness,
 	h.check("release workflow generates no per-file .sha256 assets",
 		not release.contains(".sha256"),
 		".sha256 appears in release.yml")
-	h.check("nightly publishes one CHECKSUM.txt from packaging/checksums.sh",
+	h.check("nightly publishes one CHECKSUMS.txt from packaging/checksums.sh",
 		nightly.contains("packaging/checksums.sh") and
-			nightly.contains("CHECKSUM.txt") and
+			nightly.contains("CHECKSUMS.txt") and
+			not nightly.contains("CHECK" + "SUM.txt") and
 			not nightly.contains(".sha256"),
-		"nightly.yml does not publish a single CHECKSUM.txt")
+		"nightly.yml does not publish a single CHECKSUMS.txt")
 	if h.is_windows():
 		return h
 	end
@@ -157,25 +158,25 @@ private function checksum_checks(mutable var h: harness::Harness,
 		crypto::sha256_file(path::join(dir, "zeta.bin")).unwrap_or("")
 	var expected: string = "{alpha_digest}  alpha.bin\n" +
 		"{zeta_digest}  zeta.bin\n"
-	var actual: string = h.read(path::join(dir, "CHECKSUM.txt"))
-	h.check("checksums.sh writes one sorted CHECKSUM.txt with exact digests",
+	var actual: string = h.read(path::join(dir, "CHECKSUMS.txt"))
+	h.check("checksums.sh writes one sorted CHECKSUMS.txt with exact digests",
 		made.status == 0 and actual == expected and
 			alpha_digest != "" and zeta_digest != "",
 		"status {made.status} stderr {made.stderr} content {actual}")
 	var verify_command: string =
 		"if command -v sha256sum >/dev/null 2>&1; then " +
-		"sha256sum -c CHECKSUM.txt; else " +
-		"shasum -a 256 -c CHECKSUM.txt; fi"
+		"sha256sum -c CHECKSUMS.txt; else " +
+		"shasum -a 256 -c CHECKSUMS.txt; fi"
 	var verified: process::Output = h.run_program_in("sh",
 		["-c", verify_command], dir)
-	h.check("sha256sum -c CHECKSUM.txt verifies every artifact",
+	h.check("sha256sum -c CHECKSUMS.txt verifies every artifact",
 		verified.status == 0,
 		"status {verified.status} stdout {verified.stdout} " +
 			"stderr {verified.stderr}")
 	h.write(path::join(dir, "alpha.bin"), "tampered\n")
 	var tampered: process::Output = h.run_program_in("sh",
 		["-c", verify_command], dir)
-	h.check("a tampered artifact fails CHECKSUM.txt verification",
+	h.check("a tampered artifact fails CHECKSUMS.txt verification",
 		tampered.status != 0,
 		"status {tampered.status} stdout {tampered.stdout}")
 	mutable var scattered: bool = false
@@ -185,7 +186,7 @@ private function checksum_checks(mutable var h: harness::Harness,
 		end
 	end
 	h.check("checksums.sh produces no per-file .sha256 files",
-		not scattered, "a .sha256 file appeared beside CHECKSUM.txt")
+		not scattered, "a .sha256 file appeared beside CHECKSUMS.txt")
 	var dup_dir: string = h.temp_dir("checksums-duplicate")
 	h.write(path::join(dup_dir, "one/same.bin"), "one\n")
 	h.write(path::join(dup_dir, "two/same.bin"), "two\n")
@@ -193,18 +194,18 @@ private function checksum_checks(mutable var h: harness::Harness,
 		[script, "one/same.bin", "two/same.bin"], dup_dir)
 	h.check("checksums.sh rejects duplicate artifact basenames",
 		duplicate.status != 0 and
-			not h.exists(path::join(dup_dir, "CHECKSUM.txt")),
+			not h.exists(path::join(dup_dir, "CHECKSUMS.txt")),
 		"status {duplicate.status} stderr {duplicate.stderr}")
 	var missing: process::Output = h.run_program_in("sh",
 		[script, "no-such-artifact.bin"], dup_dir)
 	h.check("checksums.sh rejects a missing artifact",
 		missing.status != 0 and
-			not h.exists(path::join(dup_dir, "CHECKSUM.txt")),
+			not h.exists(path::join(dup_dir, "CHECKSUMS.txt")),
 		"status {missing.status} stderr {missing.stderr}")
 	var bare: process::Output = h.run_program_in("sh", [script], dup_dir)
 	h.check("checksums.sh rejects an empty artifact list",
 		bare.status != 0 and
-			not h.exists(path::join(dup_dir, "CHECKSUM.txt")),
+			not h.exists(path::join(dup_dir, "CHECKSUMS.txt")),
 		"status {bare.status} stderr {bare.stderr}")
 	return h
 end

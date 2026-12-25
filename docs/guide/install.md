@@ -20,19 +20,19 @@ Every shape installs `freya-lsp`, the language server, beside
 `freya` (the `.exe` forms on Windows), so editors find it on the
 same `PATH`; see [FreyaLSP](../advanced/lsp.md).
 
-Every release ships one `CHECKSUM.txt` with the SHA-256
+Every release ships one `CHECKSUMS.txt` with the SHA-256
 digest of every artifact, one `<digest>  <name>` line each.
 Download it beside the artifact and verify before
 installing, either the one file:
 
 ```text
-grep 'freya-<platform>.tar.gz' CHECKSUM.txt | sha256sum -c -
+grep 'freya-<platform>.tar.gz' CHECKSUMS.txt | sha256sum -c -
 ```
 
 or every downloaded artifact at once:
 
 ```text
-sha256sum -c CHECKSUM.txt
+sha256sum -c CHECKSUMS.txt
 ```
 
 The archive layout is `bin/freya`, `bin/freya-lsp`,
