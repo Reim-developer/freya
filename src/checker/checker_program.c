@@ -61,6 +61,8 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
     checker.diags = diags;
     checker.scope_depth = 0;
     checker.loop_depth = 0;
+    checker.ast_depth = 0;
+    checker.ast_depth_reported = 0;
     checker.return_type = NULL;
     checker.yield_type = NULL;
     checker.function_name = NULL;

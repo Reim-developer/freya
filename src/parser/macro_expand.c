@@ -85,6 +85,26 @@ static void expand_diag_detail(Expand *expand, FreyaSpan span,
     expand->failed = 1;
 }
 
+/* Total AST depth bound (FREYA_MAX_AST_DEPTH): depth above
+   tracks macro expansion nesting, nest tracks tree depth.
+   The parser bounds each dimension alone, but combined
+   maxima and macro amplification (a template nesting 60
+   deep whose expansion invokes itself, 64 levels) build
+   trees thousands of levels deep, and this walk is the
+   first recursive walk they hit. Past the total the tree
+   is refused with a diagnostic; expand->failed stops every
+   later walk from descending into it. */
+static int expand_too_deep(Expand *expand, FreyaSpan span, int nest,
+                           const char *message) {
+    if (nest <= FREYA_MAX_AST_DEPTH) {
+        return 0;
+    }
+    freya_diag_add(expand->arena, expand->diags, span,
+                   FREYA_DIAG_PARSE_TOO_DEEP, "%s", message);
+    expand->failed = 1;
+    return 1;
+}
+
 /* Expands one invocation into emitted tokens. Returns 1 on a
    rule match; diagnostics are recorded and 0 returned on an
    unknown macro, no matching rule, or a malformed rule. */
@@ -214,18 +234,20 @@ static int expand_invocation(Expand *expand, const char *alias,
     return 0;
 }
 
-static void expand_expr(Expand *expand, FreyaExpr **slot, int depth);
-static void expand_stmts(Expand *expand, FreyaVec *body, int depth);
-static void expand_stmt(Expand *expand, FreyaStmt *stmt, int depth);
+static void expand_expr(Expand *expand, FreyaExpr **slot, int depth, int nest);
+static void expand_stmts(Expand *expand, FreyaVec *body, int depth, int nest);
+static void expand_stmt(Expand *expand, FreyaStmt *stmt, int depth, int nest);
 
-static void expand_type(Expand *expand, FreyaType **slot, int depth);
+static void expand_type(Expand *expand, FreyaType **slot, int depth, int nest);
 static void expand_pattern(Expand *expand, FreyaPattern **slot,
-                           int depth);
+                           int depth, int nest);
 
-static void expand_type(Expand *expand, FreyaType **slot, int depth) {
+static void expand_type(Expand *expand, FreyaType **slot, int depth, int nest) {
     FreyaType *type = *slot;
     size_t i;
-    if (type == NULL || expand->failed) {
+    if (type == NULL || expand->failed ||
+        expand_too_deep(expand, type->span, nest,
+                        "type is nested too deeply")) {
         return;
     }
     if (type->kind == FREYA_TYPE_MACRO) {
@@ -259,28 +281,30 @@ static void expand_type(Expand *expand, FreyaType **slot, int depth) {
         }
         free(emit.tokens);
         *slot = expanded;
-        expand_type(expand, slot, depth + 1);
+        expand_type(expand, slot, depth + 1, nest);
         return;
     }
-    expand_type(expand, &type->elem, depth);
-    expand_type(expand, &type->return_type, depth);
+    expand_type(expand, &type->elem, depth, nest + 1);
+    expand_type(expand, &type->return_type, depth, nest + 1);
     for (i = 0; i < type->type_args.count; i++) {
         expand_type(expand,
                     (FreyaType **)freya_vec_get(&type->type_args, i),
-                    depth);
+                    depth, nest + 1);
     }
     for (i = 0; i < type->params.count; i++) {
         expand_type(expand,
                     (FreyaType **)freya_vec_get(&type->params, i),
-                    depth);
+                    depth, nest + 1);
     }
 }
 
 static void expand_pattern(Expand *expand, FreyaPattern **slot,
-                           int depth) {
+                           int depth, int nest) {
     FreyaPattern *pattern = *slot;
     size_t i;
-    if (pattern == NULL || expand->failed) {
+    if (pattern == NULL || expand->failed ||
+        expand_too_deep(expand, pattern->span, nest,
+                        "pattern is nested too deeply")) {
         return;
     }
     if (pattern->kind == FREYA_PATTERN_MACRO) {
@@ -341,39 +365,41 @@ static void expand_pattern(Expand *expand, FreyaPattern **slot,
             freya_macro_apply_hygiene(expand, origin, NULL, &body);
         }
         *slot = expanded;
-        expand_pattern(expand, slot, depth + 1);
+        expand_pattern(expand, slot, depth + 1, nest);
         return;
     }
-    expand_pattern(expand, &pattern->sub, depth);
+    expand_pattern(expand, &pattern->sub, depth, nest + 1);
     for (i = 0; i < pattern->fields.count; i++) {
         FreyaPatternField *field = (FreyaPatternField *)freya_vec_get(
             &pattern->fields, i);
-        expand_pattern(expand, &field->pattern, depth);
+        expand_pattern(expand, &field->pattern, depth, nest + 1);
     }
     for (i = 0; i < pattern->elems.count; i++) {
         expand_pattern(
             expand,
             (FreyaPattern **)freya_vec_get(&pattern->elems, i),
-            depth);
+            depth, nest + 1);
     }
 }
 
-static void expand_arms(Expand *expand, FreyaVec *arms, int depth) {
+static void expand_arms(Expand *expand, FreyaVec *arms, int depth, int nest) {
     size_t i;
     for (i = 0; i < arms->count; i++) {
         FreyaMatchArm *arm =
             (FreyaMatchArm *)freya_vec_get(arms, i);
-        expand_pattern(expand, &arm->pattern, depth);
-        expand_expr(expand, &arm->guard, depth);
-        expand_expr(expand, &arm->value, depth);
-        expand_stmts(expand, &arm->body, depth);
+        expand_pattern(expand, &arm->pattern, depth, nest + 1);
+        expand_expr(expand, &arm->guard, depth, nest + 1);
+        expand_expr(expand, &arm->value, depth, nest + 1);
+        expand_stmts(expand, &arm->body, depth, nest + 1);
     }
 }
 
-static void expand_expr(Expand *expand, FreyaExpr **slot, int depth) {
+static void expand_expr(Expand *expand, FreyaExpr **slot, int depth, int nest) {
     FreyaExpr *expr = *slot;
     size_t i;
-    if (expr == NULL || expand->failed) {
+    if (expr == NULL || expand->failed ||
+        expand_too_deep(expand, expr->span, nest,
+                        "expression is nested too deeply")) {
         return;
     }
     if (expr->kind == FREYA_EXPR_MACRO_CALL) {
@@ -418,83 +444,85 @@ static void expand_expr(Expand *expand, FreyaExpr **slot, int depth) {
         free(emit.tokens);
         freya_macro_apply_hygiene(expand, origin, expanded, NULL);
         *slot = expanded;
-        expand_expr(expand, slot, depth + 1);
+        expand_expr(expand, slot, depth + 1, nest);
         return;
     }
-    expand_expr(expand, &expr->left, depth);
-    expand_expr(expand, &expr->right, depth);
+    expand_expr(expand, &expr->left, depth, nest + 1);
+    expand_expr(expand, &expr->right, depth, nest + 1);
     for (i = 0; i < expr->type_args.count; i++) {
         expand_type(expand,
                     (FreyaType **)freya_vec_get(&expr->type_args, i),
-                    depth);
+                    depth, nest + 1);
     }
     for (i = 0; i < expr->args.count; i++) {
         expand_expr(expand,
                     (FreyaExpr **)freya_vec_get(&expr->args, i),
-                    depth);
+                    depth, nest + 1);
     }
     for (i = 0; i < expr->fields.count; i++) {
         FreyaFieldInit *field =
             (FreyaFieldInit *)freya_vec_get(&expr->fields, i);
-        expand_expr(expand, &field->value, depth);
+        expand_expr(expand, &field->value, depth, nest + 1);
     }
-    expand_arms(expand, &expr->arms, depth);
+    expand_arms(expand, &expr->arms, depth, nest + 1);
     if (expr->lambda != NULL) {
         for (i = 0; i < expr->lambda->params.count; i++) {
             FreyaParam *param = (FreyaParam *)freya_vec_get(
                 &expr->lambda->params, i);
-            expand_type(expand, &param->type, depth);
-            expand_expr(expand, &param->default_value, depth);
+            expand_type(expand, &param->type, depth, nest + 1);
+            expand_expr(expand, &param->default_value, depth, nest + 1);
         }
-        expand_type(expand, &expr->lambda->return_type, depth);
-        expand_stmts(expand, &expr->lambda->body, depth);
+        expand_type(expand, &expr->lambda->return_type, depth, nest + 1);
+        expand_stmts(expand, &expr->lambda->body, depth, nest + 1);
     }
 }
 
-static void expand_stmt(Expand *expand, FreyaStmt *stmt, int depth) {
+static void expand_stmt(Expand *expand, FreyaStmt *stmt, int depth, int nest) {
     size_t i;
-    if (stmt == NULL || expand->failed) {
+    if (stmt == NULL || expand->failed ||
+        expand_too_deep(expand, stmt->span, nest,
+                        "block is nested too deeply")) {
         return;
     }
-    expand_type(expand, &stmt->declared, depth);
+    expand_type(expand, &stmt->declared, depth, nest + 1);
     for (i = 0; i < stmt->bindings.count; i++) {
         FreyaBinding *binding =
             (FreyaBinding *)freya_vec_get(&stmt->bindings, i);
-        expand_type(expand, &binding->type, depth);
+        expand_type(expand, &binding->type, depth, nest + 1);
     }
     for (i = 0; i < stmt->type_args.count; i++) {
         expand_type(expand,
                     (FreyaType **)freya_vec_get(&stmt->type_args, i),
-                    depth);
+                    depth, nest + 1);
     }
-    expand_expr(expand, &stmt->expr, depth);
-    expand_expr(expand, &stmt->target, depth);
-    expand_expr(expand, &stmt->range_end, depth);
+    expand_expr(expand, &stmt->expr, depth, nest + 1);
+    expand_expr(expand, &stmt->target, depth, nest + 1);
+    expand_expr(expand, &stmt->range_end, depth, nest + 1);
     for (i = 0; i < stmt->branches.count; i++) {
         FreyaBranch *branch =
             (FreyaBranch *)freya_vec_get(&stmt->branches, i);
-        expand_expr(expand, &branch->condition, depth);
-        expand_stmts(expand, &branch->body, depth);
+        expand_expr(expand, &branch->condition, depth, nest + 1);
+        expand_stmts(expand, &branch->body, depth, nest + 1);
     }
-    expand_stmts(expand, &stmt->body, depth);
-    expand_arms(expand, &stmt->arms, depth);
+    expand_stmts(expand, &stmt->body, depth, nest + 1);
+    expand_arms(expand, &stmt->arms, depth, nest + 1);
     for (i = 0; i < stmt->select_arms.count; i++) {
         FreyaSelectArm *arm = (FreyaSelectArm *)freya_vec_get(
             &stmt->select_arms, i);
-        expand_expr(expand, &arm->channel, depth);
-        expand_expr(expand, &arm->value, depth);
-        expand_stmts(expand, &arm->body, depth);
+        expand_expr(expand, &arm->channel, depth, nest + 1);
+        expand_expr(expand, &arm->value, depth, nest + 1);
+        expand_stmts(expand, &arm->body, depth, nest + 1);
     }
 }
 
-static void expand_stmts(Expand *expand, FreyaVec *body, int depth) {
+static void expand_stmts(Expand *expand, FreyaVec *body, int depth, int nest) {
     FreyaVec rebuilt;
     size_t i;
     freya_vec_init(&rebuilt, sizeof(FreyaStmt *));
     for (i = 0; i < body->count && !expand->failed; i++) {
         FreyaStmt *stmt = *(FreyaStmt **)freya_vec_get(body, i);
         if (stmt->kind != FREYA_STMT_MACRO_CALL) {
-            expand_stmt(expand, stmt, depth);
+            expand_stmt(expand, stmt, depth, nest);
             FREYA_VEC_PUSH(expand->arena, &rebuilt, FreyaStmt *,
                            stmt);
             continue;
@@ -571,7 +599,7 @@ static void expand_stmts(Expand *expand, FreyaVec *body, int depth) {
             }
             free(emit.tokens);
             freya_macro_apply_hygiene(expand, origin, NULL, &expanded_body);
-            expand_stmts(expand, &expanded_body, depth + 1);
+            expand_stmts(expand, &expanded_body, depth + 1, nest);
             {
                 size_t j;
                 for (j = 0; j < expanded_body.count; j++) {
@@ -591,11 +619,11 @@ static void expand_function(Expand *expand, FreyaFunction *function) {
     for (i = 0; i < function->params.count; i++) {
         FreyaParam *param =
             (FreyaParam *)freya_vec_get(&function->params, i);
-        expand_type(expand, &param->type, 0);
-        expand_expr(expand, &param->default_value, 0);
+        expand_type(expand, &param->type, 0, -1);
+        expand_expr(expand, &param->default_value, 0, -1);
     }
-    expand_type(expand, &function->return_type, 0);
-    expand_stmts(expand, &function->body, 0);
+    expand_type(expand, &function->return_type, 0, -1);
+    expand_stmts(expand, &function->body, 0, -1);
 }
 
 /* Merges declarations an item macro generated into the host
@@ -757,7 +785,7 @@ int freya_expand_macros_with(FreyaArena *arena, FreyaProgram *program,
     for (i = 0; i < program->aliases.count && !expand.failed; i++) {
         FreyaAliasDecl *decl =
             (FreyaAliasDecl *)freya_vec_get(&program->aliases, i);
-        expand_type(&expand, &decl->type, 0);
+        expand_type(&expand, &decl->type, 0, -1);
     }
     for (i = 0; i < program->structs.count && !expand.failed; i++) {
         FreyaStructDecl *decl =
@@ -765,7 +793,7 @@ int freya_expand_macros_with(FreyaArena *arena, FreyaProgram *program,
         for (j = 0; j < decl->fields.count && !expand.failed; j++) {
             FreyaStructField *field = (FreyaStructField *)
                 freya_vec_get(&decl->fields, j);
-            expand_type(&expand, &field->type, 0);
+            expand_type(&expand, &field->type, 0, -1);
         }
     }
     for (i = 0; i < program->enums.count && !expand.failed; i++) {
@@ -774,19 +802,19 @@ int freya_expand_macros_with(FreyaArena *arena, FreyaProgram *program,
         for (j = 0; j < decl->variants.count && !expand.failed; j++) {
             FreyaEnumVariant *variant = (FreyaEnumVariant *)
                 freya_vec_get(&decl->variants, j);
-            expand_type(&expand, &variant->payload, 0);
+            expand_type(&expand, &variant->payload, 0, -1);
         }
     }
     for (i = 0; i < program->impls.count && !expand.failed; i++) {
         FreyaImplDecl *impl =
             (FreyaImplDecl *)freya_vec_get(&program->impls, i);
-        expand_type(&expand, &impl->receiver, 0);
+        expand_type(&expand, &impl->receiver, 0, -1);
         for (j = 0; j < impl->trait_args.count && !expand.failed;
              j++) {
             expand_type(&expand,
                         (FreyaType **)freya_vec_get(
                             &impl->trait_args, j),
-                        0);
+                        0, -1);
         }
     }
     for (i = 0; i < program->functions.count && !expand.failed;
@@ -819,8 +847,8 @@ int freya_expand_macros_with(FreyaArena *arena, FreyaProgram *program,
          i++) {
         FreyaConstDecl *decl = (FreyaConstDecl *)freya_vec_get(
             &program->constants, i);
-        expand_type(&expand, &decl->type, 0);
-        expand_expr(&expand, &decl->value, 0);
+        expand_type(&expand, &decl->type, 0, -1);
+        expand_expr(&expand, &decl->value, 0, -1);
     }
     return !expand.failed;
 }
