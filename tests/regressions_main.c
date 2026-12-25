@@ -123,6 +123,7 @@ void test_regression_116_remove_tree_pending_delete(void);
 void test_regression_117_qualified_name_linear(void);
 void test_regression_118_parser_nesting_depth(void);
 void test_regression_119_total_ast_depth(void);
+void test_regression_120_fmt_doc_parse_refusal(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -246,5 +247,6 @@ int main(void) {
     RUN_TEST(test_regression_117_qualified_name_linear);
     RUN_TEST(test_regression_118_parser_nesting_depth);
     RUN_TEST(test_regression_119_total_ast_depth);
+    RUN_TEST(test_regression_120_fmt_doc_parse_refusal);
     return UNITY_END();
 }

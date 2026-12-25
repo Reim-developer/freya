@@ -333,12 +333,16 @@ Without `--check`, files
 whose formatting differs are rewritten in place. With `--check`,
 nothing is written, each unformatted file is named on stdout, and
 the exit status is 1 when any file is not formatted, which makes it
-usable as a CI gate. A file that does not lex is reported with its
-diagnostic and left untouched.
+usable as a CI gate. A file that does not lex or parse is refused:
+its diagnostics are reported, it is left untouched, and the exit
+status is 1, with or without `--check`. Type errors do not refuse
+formatting; parsing is the gate, not checking, and `freya lint`
+owns checker diagnostics. `freya doc <file.frey>` refuses a
+syntactically invalid file the same way, emitting no page.
 
 Exit status is 0 when every file is formatted, or was rewritten
 successfully. It is 1 when `--check` finds an unformatted file or a
-file does not lex. It is 2 on a usage error (an unknown option, or
+file does not lex or parse. It is 2 on a usage error (an unknown option, or
 no file) or a file error (a file that cannot be read or written).
 
 ## freya repl

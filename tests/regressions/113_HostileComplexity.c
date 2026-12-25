@@ -130,7 +130,10 @@ void test_regression_113_hostile_complexity(void) {
 
     /* Formatter: a long comparison chain and a long
        question chain each rescanned to the end of the
-       expression per operator. */
+       expression per operator. The chain stays within the
+       parser depth bound: fmt parses before formatting and
+       refuses a deeper chain with the nesting diagnostic,
+       as check does. */
     {
         FreyaArena *arena = freya_arena_new();
         FreyaDiagList diags;
@@ -139,7 +142,7 @@ void test_regression_113_hostile_complexity(void) {
         source_add(&source,
                    "private function main() -> void:\n"
                    "\tvar a: int = 1\n\tprint(a");
-        for (i = 0; i < 20000; i++) {
+        for (i = 0; i < 400; i++) {
             source_add(&source, " < a");
         }
         source_add(&source, ")\nend\n");

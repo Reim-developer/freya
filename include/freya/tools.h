@@ -21,14 +21,18 @@ extern "C" {
    blank lines collapsed to one, and a final newline. The result
    is idempotent: formatting formatted source returns it unchanged.
    Returns a malloc'd string the caller frees, or NULL with
-   diagnostics appended when the source does not lex. */
+   diagnostics appended when the source does not lex or parse.
+   Type errors do not refuse formatting: parsing is the gate,
+   not checking, as with rustfmt. */
 char *freya_format_source(FreyaArena *arena, const char *source,
                           size_t length, FreyaDiagList *diags);
 
 /* freya fmt [--check] <file.frey> [file.frey ...]: without --check
    each file is rewritten in place when its formatting differs;
    with --check nothing is written and the status is 1 when any
-   file is not formatted, naming each such file on out. */
+   file is not formatted, naming each such file on out. A file
+   that does not parse is refused with its diagnostics and
+   status 1, and is never rewritten. */
 int freya_fmt_command(int argc, char **argv, FILE *out, FILE *err);
 
 /* freya pkg <add|install>: manifest deps.frey, lockfile
@@ -53,7 +57,9 @@ int freya_doctor_command(int argc, char **argv, FILE *out,
    1 on a protocol error or an exit without shutdown. */
 int freya_lsp_command(FILE *in, FILE *out, FILE *err);
 
-/* freya lint/doc commands. */
+/* freya lint/doc commands. doc parses its file first and
+   refuses a syntactically invalid one with diagnostics and
+   status 1, emitting no page. */
 int freya_lint_command(int argc, char **argv, FILE *out, FILE *err);
 int freya_doc_command(int argc, char **argv, FILE *out, FILE *err);
 

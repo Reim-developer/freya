@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "freya/lexer.h"
+#include "freya/parser.h"
 #include "freya/tools.h"
 #include "tools/format_internal.h"
 
@@ -50,6 +51,17 @@ char *freya_format_source(FreyaArena *arena, const char *source,
     int concise = 0;
     memset(&stack, 0, sizeof stack);
     memset(&out, 0, sizeof out);
+    if (freya_diag_has_errors(diags)) {
+        return NULL;
+    }
+    /* Parse-or-refuse: lexing alone let fmt succeed on
+       syntactically invalid files, rewrite garbage in place,
+       and report --check green on unparseable code. Parsing
+       is the whole gate, not checking: the formatter is
+       token-based, so a file with type errors or unresolved
+       imports but valid syntax still formats, as with
+       rustfmt; lint owns checker diagnostics. */
+    (void)freya_parse(arena, &lexed, diags);
     if (freya_diag_has_errors(diags)) {
         return NULL;
     }
