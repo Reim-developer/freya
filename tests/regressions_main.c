@@ -127,6 +127,8 @@ void test_regression_120_fmt_doc_parse_refusal(void);
 void test_regression_121_run_shell_status(void);
 void test_regression_122_non_ascii_identifier(void);
 void test_regression_123_diagnostic_cap(void);
+void test_regression_124_json_string_control_escape(void);
+void test_regression_125_batch_percent_field_decode(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -254,5 +256,7 @@ int main(void) {
     RUN_TEST(test_regression_121_run_shell_status);
     RUN_TEST(test_regression_122_non_ascii_identifier);
     RUN_TEST(test_regression_123_diagnostic_cap);
+    RUN_TEST(test_regression_124_json_string_control_escape);
+    RUN_TEST(test_regression_125_batch_percent_field_decode);
     return UNITY_END();
 }
