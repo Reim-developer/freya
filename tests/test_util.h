@@ -30,9 +30,9 @@ typedef struct {
     FreyaVmStats stats;
 } RunResult;
 
-static inline RunResult run_source_options(const char *source,
-                                           int jit_enabled,
-                                           size_t jit_threshold) {
+static inline RunResult run_source_policy(
+    const char *source, int jit_enabled, size_t jit_threshold,
+    const FreyaLoadPolicy *policy) {
     RunResult result;
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
@@ -47,9 +47,9 @@ static inline RunResult run_source_options(const char *source,
        The entry name is test.frey in the working directory;
        std imports resolve through the runfiles std_files data. */
     memset(&parsed, 0, sizeof parsed);
-    if (freya_load_program_source(arena, "test.frey", source,
-                                  strlen(source), &parsed.program,
-                                  &diags) != 0) {
+    if (freya_load_program_source_with_policy(
+            arena, "test.frey", source, strlen(source), policy,
+            &parsed.program, &diags) != 0) {
         /* Diagnostics already recorded; checking is skipped by
            the error test below. */
     }
@@ -130,8 +130,30 @@ static inline RunResult run_source_options(const char *source,
 }
 
 
+static inline RunResult run_source_options(const char *source,
+                                           int jit_enabled,
+                                           size_t jit_threshold) {
+    return run_source_policy(source, jit_enabled,
+                             jit_threshold, NULL);
+}
+
 static inline RunResult run_source(const char *source) {
     return run_source_options(source, 1, FREYA_JIT_DEFAULT_THRESHOLD);
+}
+
+/* Loads like the native build host's executor entry: the
+   internal std executor modules are importable. Only for
+   regressions of executor internals; user code gets the
+   confinement diagnostic. */
+static inline RunResult run_source_internal_std(
+    const char *source) {
+    FreyaLoadPolicy policy;
+    policy.allowed_std_module = NULL;
+    policy.file_kind = NULL;
+    policy.allow_internal_std_modules = 1;
+    return run_source_policy(source, 1,
+                             FREYA_JIT_DEFAULT_THRESHOLD,
+                             &policy);
 }
 
 /* Shared test helpers: one contract per name, the strictest

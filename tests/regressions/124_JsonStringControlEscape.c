@@ -10,10 +10,13 @@
    strict parsers when a path or argument contained one.
    All C0 controls now escape, the named ones in short form
    and the rest as \u00XX, and the result round-trips
-   through the std JSON parser back to the original string. */
+   through the std JSON parser back to the original string.
+   The executor text module is internal and confined from
+   user imports, so this loads the way the build host's
+   executor entry does. */
 
 void test_regression_124_json_string_control_escape(void) {
-    RunResult result = run_source(
+    RunResult result = run_source_internal_std(
         "import std::build_executor_text from std as text\n"
         "import std::json from std as json\n"
         "private function main() -> void:\n"

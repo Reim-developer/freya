@@ -597,9 +597,18 @@ int freya_build_native(FreyaArena *arena,
                               toolchain, diags);
     if (manifest == NULL) return 1;
     memset(&program, 0, sizeof program);
-    status = freya_load_program_source(
-        arena, "build_executor_entry.frey", entry_source,
-        strlen(entry_source), &program, diags);
+    {
+        /* The one load allowed to import the internal
+           executor modules: this entry is the build host's
+           own, not user code. */
+        FreyaLoadPolicy policy;
+        policy.allowed_std_module = NULL;
+        policy.file_kind = NULL;
+        policy.allow_internal_std_modules = 1;
+        status = freya_load_program_source_with_policy(
+            arena, "build_executor_entry.frey", entry_source,
+            strlen(entry_source), &policy, &program, diags);
+    }
     if (status != 0 || freya_diag_has_errors(diags)) {
         free(manifest);
         return 2;

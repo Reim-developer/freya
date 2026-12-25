@@ -466,7 +466,20 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
         }
         if (!freya_checker_method_accessible(checker, match.impl,
                                              match.method,
-                                             class_decl->name)) {
+                                             class_decl->name) &&
+            !(is_constructor && checker->in_stdlib_module &&
+              match.method->in_stdlib_module)) {
+            /* A private constructor is factory-only for user
+               code. Inside std, a sibling class must build
+               the handle types its operations return
+               (TcpListener::accept builds a TcpStream,
+               Command::spawn builds a Child) and those
+               constructors are private so an arbitrary int
+               is never a socket or a child; std modules
+               already carry the builtin:: privilege, and
+               this is the same boundary. A user module is
+               never stamped in_stdlib_module, so it cannot
+               reach this arm. */
             freya_checker_diag_private_member(
                 checker, expr->span,
                 match.method->is_constructor ? "constructor"

@@ -61,6 +61,8 @@ static int load_program_common(FreyaArena *arena,
     loader.entry_source = entry_source;
     loader.entry_source_length = entry_source_length;
     loader.policy = policy;
+    loader.allow_internal_std_modules =
+        policy != NULL && policy->allow_internal_std_modules;
     loader.overlay = overlay;
     loader.project_dir = NULL;
     loader.lock_malformed = 0;
@@ -649,4 +651,13 @@ int freya_load_program_with_policy(FreyaArena *arena,
                                    FreyaDiagList *diags) {
     return load_program_common(arena, entry_path, NULL, 0, policy,
                                NULL, program_out, diags);
+}
+
+int freya_load_program_source_with_policy(
+    FreyaArena *arena, const char *name, const char *source,
+    size_t length, const FreyaLoadPolicy *policy,
+    FreyaProgram *program_out, FreyaDiagList *diags) {
+    return load_program_common(arena, name, source, length,
+                               policy, NULL, program_out,
+                               diags);
 }

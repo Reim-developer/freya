@@ -223,7 +223,7 @@ end
 public class Child:
 	private handle: int
 	// The handle is opaque: obtain children from spawn.
-	public constructor(handle: int)
+	private constructor(handle: int)
 	// The operating-system process id, or 0 once waited on.
 	public function id(self: Self) -> int:
 		return builtin::process_id(self.handle)

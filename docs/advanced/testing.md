@@ -266,8 +266,8 @@ tests colocated with a program.
 The remaining std modules have no native test file, each for a
 stated reason: `std/build` and `std/deps` are declaration
 surfaces exercised by the build and package end-to-end tests
-(and by this suite's own `build.frey`), `std/build_executor` (with its
-`build_executor_model` and `build_executor_text` parts) is
+(and by this suite's own `build.frey`), the internal build-executor
+modules under `std/` (not importable from user code) are
 the native executor those builds run, `std/io` reads stdin and
 is covered by end-to-end tests that feed it lines, and
 `std/testing` is the legacy harness the native runner replaces,

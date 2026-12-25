@@ -26,7 +26,7 @@ public class TlsStream:
 	private handle: int
 	// The handle is opaque: obtain streams from accept,
 	// listeners from bind.
-	public constructor(handle: int)
+	private constructor(handle: int)
 	// Up to max bytes; empty at end of stream. The first
 	// read (or write) completes the TLS handshake, so a
 	// peer that speaks plain HTTP to a TLS port, or does
@@ -67,7 +67,7 @@ public class TlsListener:
 	private handle: int
 	// The handle is opaque: obtain streams from accept,
 	// listeners from bind.
-	public constructor(handle: int)
+	private constructor(handle: int)
 	// Listens on port on all interfaces, presenting
 	// cert_pem (a PEM chain, leaf first, then any
 	// intermediates) with key_pem (the matching
