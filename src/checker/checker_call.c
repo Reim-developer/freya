@@ -908,8 +908,12 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
                 *(FreyaType **)freya_vec_get(&expr->type_args, i), 0,
                 "a type argument");
         }
-        freya_checker_check_bounds(checker, &function->type_params,
-                                   &expr->type_args, expr->span, name);
+        if (expr->type_args.count ==
+            function->type_params.count) {
+            freya_checker_check_bounds(
+                checker, &function->type_params,
+                &expr->type_args, expr->span, name);
+        }
         if (expr->concise_application &&
             !function->is_extern && !function->is_unsafe &&
             (function->type_params.count == 0 ||
@@ -1069,6 +1073,9 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
             freya_checker_validate_type(checker, result, 1,
                                         "a return type");
             return result;
+        }
+        if (function->type_params.count > 0) {
+            return freya_checker_error_type(checker, expr->span);
         }
         return function->return_type;
     }

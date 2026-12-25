@@ -4,6 +4,8 @@
 
 #include "freya/build_file.h"
 
+#include "core/util.h"
+
 #include <ctype.h>
 #include <errno.h>
 #include <stdlib.h>
@@ -16,22 +18,12 @@
 
 /* Path helpers shared by the build CLI and the native
    executor host, so separator, drive-letter, and profile
-   spelling live in exactly one place. */
+   spelling live in exactly one place. Joining itself is
+   core/util.h; this name is the build layer's spelling. */
 
 char *freya_build_join_path(const char *left,
                             const char *right) {
-    size_t left_length = strlen(left);
-    size_t right_length = strlen(right);
-    int separator = left_length > 0 &&
-                    left[left_length - 1] != '/' &&
-                    left[left_length - 1] != '\\';
-    char *path = (char *)malloc(left_length + right_length +
-                                (separator ? 2 : 1));
-    if (path == NULL) return NULL;
-    memcpy(path, left, left_length);
-    if (separator) path[left_length++] = '/';
-    memcpy(path + left_length, right, right_length + 1);
-    return path;
+    return freya_join_path(left, right);
 }
 
 static int make_one_directory(const char *path) {

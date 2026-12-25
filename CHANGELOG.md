@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- The internal build-executor modules under `std/` are no
+  longer importable from user code: importing one is an
+  error naming `std::build` and `freya build`, the same
+  confinement `builtin::` primitives already had. The
+  `TcpStream`, `TcpListener`, `TlsStream`, `TlsListener`,
+  and `Child` constructors are private, so an arbitrary
+  int can no longer alias a live socket or child process;
+  obtain values from `connect`, `bind`, `accept`, and
+  `spawn` as documented. Only code relying on the
+  previously documented-impossible raw-handle
+  construction breaks.
+
+- One wrong type-argument count reports once per written
+  site instead of cascading: the unresolved type becomes
+  the error type at the root diagnostic, so field access,
+  printing, and argument checks downstream no longer leak
+  the parameter name as a real type ("expected T",
+  "print cannot print a value of type T"). Class, enum,
+  and method argument-count errors now carry E0403 like
+  struct and function ones.
+
 - The language server stops re-analyzing the declared
   build graph for every indexed file on every request:
   the reachable-module cache is consulted before build

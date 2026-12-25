@@ -9,7 +9,7 @@ public class TcpStream:
 	private handle: int
 	// The handle is opaque: obtain streams from connect and
 	// accept, listeners from bind.
-	public constructor(handle: int)
+	private constructor(handle: int)
 	// Connects to host:port. Failure is Err, never a runtime
 	// error.
 	public static function connect(host: string, port: int) -> Result<TcpStream, string>:
@@ -55,7 +55,7 @@ public class TcpListener:
 	private handle: int
 	// The handle is opaque: obtain streams from connect and
 	// accept, listeners from bind.
-	public constructor(handle: int)
+	private constructor(handle: int)
 	// Listens on port on all interfaces. Port 0 asks the
 	// system for a free port; local_port reports the
 	// assigned port, so a server never has to guess a

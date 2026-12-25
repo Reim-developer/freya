@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "net/http_internal.h"
+#include "core/hex.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -249,19 +250,6 @@ int freya_http_parse_ipv4(const char *text, size_t length,
     return at == length;
 }
 
-static int hex_digit(char c) {
-    if (c >= '0' && c <= '9') {
-        return c - '0';
-    }
-    if (c >= 'a' && c <= 'f') {
-        return c - 'a' + 10;
-    }
-    if (c >= 'A' && c <= 'F') {
-        return c - 'A' + 10;
-    }
-    return -1;
-}
-
 /* Parses an IPv6 literal into 16 bytes, including "::"
    compression and an embedded IPv4 tail. A zone identifier
    ("%eth0") is not part of the address and is rejected, so
@@ -294,8 +282,8 @@ int freya_http_parse_ipv6(const char *text, size_t length,
         if (count == 8) {
             return 0;
         }
-        while (at < length && hex_digit(text[at]) >= 0) {
-            value = value * 16 + (unsigned)hex_digit(text[at]);
+        while (at < length && freya_hex_digit_value(text[at]) >= 0) {
+            value = value * 16 + (unsigned)freya_hex_digit_value(text[at]);
             if (value > 0xFFFF) {
                 return 0;
             }

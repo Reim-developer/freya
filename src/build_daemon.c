@@ -3,6 +3,7 @@
 #endif
 
 #include <errno.h>
+#include "core/alloc.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -584,7 +585,7 @@ int freya_daemon_route_build(
                            : FREYA_DAEMON_DEFAULT_IDLE_SECONDS;
     if (!freya_daemon_paths_for_build_file(build_file,
                                            &paths)) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
+        freya_oom_report();
         return 2;
     }
     executable = freya_daemon_own_executable(
@@ -695,7 +696,7 @@ static int daemon_status_or_stop(const char *build_file,
     long pid = 0;
     if (!freya_daemon_paths_for_build_file(build_file,
                                            &paths)) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
+        freya_oom_report();
         return 2;
     }
     if (!freya_daemon_read_state(&paths, &state) ||

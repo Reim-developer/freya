@@ -13,10 +13,8 @@
 #if defined(_WIN32)
 #include <direct.h>
 #include <windows.h>
-#define make_dir(path) _mkdir(path)
 #else
 #include <unistd.h>
-#define make_dir(path) mkdir(path, 0777)
 #endif
 
 /* Regression: e2e_build_cache failed intermittently on
@@ -58,9 +56,9 @@ void test_regression_116_remove_tree_pending_delete(void) {
     char nested[256];
 
     freya_remove_tree(root);
-    TEST_ASSERT_EQUAL_INT(0, make_dir(root));
+    TEST_ASSERT_TRUE(test_make_dir(root));
     snprintf(nested, sizeof nested, "%s/nested", root);
-    TEST_ASSERT_EQUAL_INT(0, make_dir(nested));
+    TEST_ASSERT_TRUE(test_make_dir(nested));
 
 #if defined(_WIN32)
     {

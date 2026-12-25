@@ -135,6 +135,15 @@ data explicit in the test.
 
 ## Assertions
 
+Three assertion vocabularies exist; each has one job, and
+new code picks by where the check lives:
+
+| Where | Vocabulary |
+|---|---|
+| Inside a program or a native `test` block | The builtin `assert` / `assert_eq` family below |
+| An external suite driving a program (spawning it, staging files, comparing output) | Hippo `Context` checks (`check`, `eq_int`, `eq_string`, ...); see [Hippo](../guide/hippo.md) |
+| A program already using the `std::testing` harness | `std::testing`, kept for compatibility; new code does not start there |
+
 Assertions are builtins, usable in any code, not only in tests:
 
 | Assertion | Meaning |
@@ -266,8 +275,8 @@ tests colocated with a program.
 The remaining std modules have no native test file, each for a
 stated reason: `std/build` and `std/deps` are declaration
 surfaces exercised by the build and package end-to-end tests
-(and by this suite's own `build.frey`), `std/build_executor` (with its
-`build_executor_model` and `build_executor_text` parts) is
+(and by this suite's own `build.frey`), the internal build-executor
+modules under `std/` (not importable from user code) are
 the native executor those builds run, `std/io` reads stdin and
 is covered by end-to-end tests that feed it lines, and
 `std/testing` is the legacy harness the native runner replaces,

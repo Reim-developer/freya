@@ -18,6 +18,7 @@
 #include "freya/checker.h"
 #include "freya/core.h"
 #include "freya/loader.h"
+#include "../test_util.h"
 
 /* Regression: the three import forms bind exactly what they
    write. A full-path import binds no short name, an as
@@ -27,26 +28,6 @@
    declaration is diagnosed by its crate-qualified path. */
 
 static char work_dir[256];
-
-static void write_file(const char *relative, const char *text) {
-    char path[512];
-    FILE *file;
-    snprintf(path, sizeof path, "%s/%s", work_dir, relative);
-    file = fopen(path, "wb");
-    TEST_ASSERT_NOT_NULL(file);
-    fputs(text, file);
-    fclose(file);
-}
-
-static void make_dir(const char *relative) {
-    char path[512];
-    snprintf(path, sizeof path, "%s/%s", work_dir, relative);
-#if defined(_WIN32)
-    _mkdir(path);
-#else
-    mkdir(path, 0700);
-#endif
-}
 
 typedef struct {
     int status;
@@ -62,7 +43,7 @@ static LoadResult load_main(const char *source) {
     size_t i;
     size_t used = 0;
     memset(&result, 0, sizeof result);
-    write_file("src/main.frey", source);
+    test_write_file_in(work_dir, "src/main.frey", source);
     snprintf(path, sizeof path, "%s/src/main.frey", work_dir);
     freya_diag_init(&diags);
     result.status =
@@ -90,7 +71,7 @@ static void expect_ok(const char *source) {
                                   result.diagnostics);
 }
 
-static void expect_error(const char *source, const char *needle) {
+static void expect_load_error(const char *source, const char *needle) {
     LoadResult result = load_main(source);
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                   result.diagnostics);
@@ -119,11 +100,11 @@ void test_regression_109_import_forms(void) {
 #else
     TEST_ASSERT_EQUAL_INT(0, mkdir(work_dir, 0700));
 #endif
-    make_dir("src");
-    make_dir("lib");
-    make_dir("lib/core");
-    make_dir("lib/core/net");
-    write_file("build.frey",
+    test_make_dir_in(work_dir, "src");
+    test_make_dir_in(work_dir, "lib");
+    test_make_dir_in(work_dir, "lib/core");
+    test_make_dir_in(work_dir, "lib/core/net");
+    test_write_file_in(work_dir, "build.frey",
                "import std::build from std as build\n"
                "public function targets(b: build::Builder) -> "
                "build::Graph:\n"
@@ -138,14 +119,14 @@ void test_regression_109_import_forms(void) {
                "\"lib/core/net/http.frey\"])\n"
                "\treturn b.graph([app])\n"
                "end\n");
-    write_file("lib/core.frey",
+    test_write_file_in(work_dir, "lib/core.frey",
                "public const ANSWER: int = 42\n"
                "public function answer() -> int:\n"
                "\treturn ANSWER\n"
                "end\n");
-    write_file("lib/core/net.frey",
+    test_write_file_in(work_dir, "lib/core/net.frey",
                "public const NET: int = 7\n");
-    write_file("lib/core/net/http.frey",
+    test_write_file_in(work_dir, "lib/core/net/http.frey",
                "public function status() -> int:\n"
                "\treturn 200\n"
                "end\n");
@@ -156,7 +137,7 @@ void test_regression_109_import_forms(void) {
               "private function main() -> void:\n"
               "\tprint(core::net::http::status())\n"
               "end\n");
-    expect_error("import core::net::http from core\n"
+    expect_load_error("import core::net::http from core\n"
                  "private function main() -> void:\n"
                  "\tprint(http::status())\n"
                  "end\n",
@@ -180,30 +161,30 @@ void test_regression_109_import_forms(void) {
               "private function main() -> void:\n"
               "\tprint(status() + ANSWER)\n"
               "end\n");
-    expect_error("uses status from core::net::http\n"
+    expect_load_error("uses status from core::net::http\n"
                  "private function main() -> void:\n"
                  "\tprint(http::status())\n"
                  "end\n",
                  NULL);
 
     /* Plain errors, named by crate-qualified path. */
-    expect_error("import \"core/net/http\" as http\n"
+    expect_load_error("import \"core/net/http\" as http\n"
                  "private function main() -> void:\n"
                  "\tprint(http::status())\n"
                  "end\n",
                  "a string is not an import path");
-    expect_error("import nope from nope\n"
+    expect_load_error("import nope from nope\n"
                  "private function main() -> void:\n"
                  "\tprint(1)\n"
                  "end\n",
                  "unknown crate 'nope'");
-    expect_error("import core::nope from core\n"
+    expect_load_error("import core::nope from core\n"
                  "private function main() -> void:\n"
                  "\tprint(1)\n"
                  "end\n",
                  "module 'core::nope' is not in the declared "
                  "module tree");
-    expect_error("uses nope from core::net::http\n"
+    expect_load_error("uses nope from core::net::http\n"
                  "private function main() -> void:\n"
                  "\tprint(1)\n"
                  "end\n",

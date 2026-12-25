@@ -125,6 +125,37 @@ int freya_checker_type_has_zero(FreyaChecker *checker, const FreyaType *type,
     }
 }
 
+
+/* Whether the class declares a constructor at all. A
+   constructor lookup can fail on a wrong type-argument
+   count even though one exists; falling back to field
+   construction then re-diagnoses the same root error as a
+   struct literal and invents a private-fields error. */
+static int class_has_constructor(FreyaChecker *checker,
+                                 const char *class_name) {
+    size_t i;
+    size_t j;
+    for (i = 0; i < checker->program->impls.count; i++) {
+        const FreyaImplDecl *impl =
+            (const FreyaImplDecl *)freya_vec_get(
+                &checker->program->impls, i);
+        if (!impl->is_class_body ||
+            impl->receiver->struct_name == NULL ||
+            strcmp(impl->receiver->struct_name, class_name) != 0) {
+            continue;
+        }
+        for (j = 0; j < impl->methods.count; j++) {
+            const FreyaFunction *method =
+                (const FreyaFunction *)freya_vec_get(
+                    &impl->methods, j);
+            if (method->is_constructor) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 static void check_constructor_args(FreyaChecker *checker,
                                    FreyaExpr *expr) {
     size_t i;
@@ -412,7 +443,8 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
         if (class_decl->type_params.count > 0 &&
             expr->type_args.count != class_decl->type_params.count) {
             freya_checker_diag(
-                checker, expr->span, FREYA_DIAG_TYPE_MISMATCH,
+                checker, expr->span,
+                FREYA_DIAG_TYPE_ARGUMENT_COUNT,
                 "generic class '%s' requires %zu explicit type "
                 "argument(s), as in new %s<int>(...), found %zu",
                 class_decl->name, class_decl->type_params.count,
@@ -424,11 +456,24 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
                 *(FreyaType **)freya_vec_get(&expr->type_args, i), 0,
                 "a type argument");
         }
-        freya_checker_check_bounds(checker, &class_decl->type_params,
-                                   &expr->type_args, expr->span,
-                                   class_decl->name);
+        if (expr->type_args.count ==
+            class_decl->type_params.count) {
+            freya_checker_check_bounds(
+                checker, &class_decl->type_params,
+                &expr->type_args, expr->span, class_decl->name);
+        }
         if (!freya_checker_find_method(checker, receiver, expr->text,
                                        &match)) {
+            if (is_constructor &&
+                class_has_constructor(checker, class_decl->name)) {
+                /* A constructor exists but did not match
+                   (the wrong type-argument count above is
+                   the known cause, already reported):
+                   field construction would only cascade. */
+                check_constructor_args(checker, expr);
+                return freya_checker_error_type(checker,
+                                                expr->span);
+            }
             if (is_constructor) {
                 /* A class with no public constructor() is
                    constructed from its fields, like a
@@ -466,7 +511,20 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
         }
         if (!freya_checker_method_accessible(checker, match.impl,
                                              match.method,
-                                             class_decl->name)) {
+                                             class_decl->name) &&
+            !(is_constructor && checker->in_stdlib_module &&
+              match.method->in_stdlib_module)) {
+            /* A private constructor is factory-only for user
+               code. Inside std, a sibling class must build
+               the handle types its operations return
+               (TcpListener::accept builds a TcpStream,
+               Command::spawn builds a Child) and those
+               constructors are private so an arbitrary int
+               is never a socket or a child; std modules
+               already carry the builtin:: privilege, and
+               this is the same boundary. A user module is
+               never stamped in_stdlib_module, so it cannot
+               reach this arm. */
             freya_checker_diag_private_member(
                 checker, expr->span,
                 match.method->is_constructor ? "constructor"
@@ -521,6 +579,9 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
             return freya_checker_substitute_type(
                 checker, match.method->return_type,
                 &class_decl->type_params, &expr->type_args);
+        }
+        if (class_decl->type_params.count > 0) {
+            return freya_checker_error_type(checker, expr->span);
         }
         return match.method->return_type;
     }
@@ -658,7 +719,8 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
     }
     if (decl->type_params.count > 0 &&
         expr->type_args.count != decl->type_params.count) {
-        freya_checker_diag(checker, expr->span, FREYA_DIAG_TYPE_MISMATCH,
+        freya_checker_diag(checker, expr->span,
+             FREYA_DIAG_TYPE_ARGUMENT_COUNT,
              "generic enum '%s' requires %zu explicit type "
              "argument(s) or an annotated context, found %zu",
              decl->name, decl->type_params.count, expr->type_args.count);
@@ -668,8 +730,11 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
                       *(FreyaType **)freya_vec_get(&expr->type_args, i), 0,
                       "a type argument");
     }
-    freya_checker_check_bounds(checker, &decl->type_params,
-                               &expr->type_args, expr->span, decl->name);
+    if (expr->type_args.count == decl->type_params.count) {
+        freya_checker_check_bounds(checker, &decl->type_params,
+                                   &expr->type_args, expr->span,
+                                   decl->name);
+    }
     for (i = 0; i < decl->variants.count; i++) {
         const FreyaEnumVariant *candidate =
             (const FreyaEnumVariant *)freya_vec_get(&decl->variants, i);
@@ -747,6 +812,9 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
             payload = freya_checker_substitute_type(checker, payload,
                                       &decl->type_params,
                                       &expr->type_args);
+        } else if (decl->type_params.count > 0) {
+            payload =
+                freya_checker_error_type(checker, expr->span);
         }
         if (expr->args.count != 1) {
             freya_checker_diag(checker, expr->span, FREYA_DIAG_ARG_COUNT,
@@ -768,9 +836,16 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
                         "variant payload type mismatch");
         }
     }
+    if (decl->type_params.count > 0 &&
+        expr->type_args.count != decl->type_params.count) {
+        expr->resolved_name = decl->name;
+        return freya_checker_error_type(checker, expr->span);
+    }
     result = freya_checker_make_type(checker, FREYA_TYPE_ENUM, expr->span);
     result->struct_name = decl->name;
-    for (i = 0; i < expr->type_args.count; i++) {
+    for (i = 0; i < expr->type_args.count &&
+                i < decl->type_params.count;
+         i++) {
         FREYA_VEC_PUSH(checker->arena, &result->type_args, FreyaType *,
                        *(FreyaType **)freya_vec_get(&expr->type_args, i));
     }

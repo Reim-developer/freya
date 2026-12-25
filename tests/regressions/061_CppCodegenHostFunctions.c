@@ -16,6 +16,7 @@
 
 #include <Freya.h>
 #include "unity.h"
+#include "../test_util.h"
 
 /* Regression: a host function registered through the
    embedding API and reachable from main was a code
@@ -220,16 +221,6 @@ static const char *host_source_b =
 
 static char test_dir[256];
 
-static void write_file(const char *name, const char *text) {
-    char path[512];
-    FILE *file;
-    snprintf(path, sizeof path, "%s/%s", test_dir, name);
-    file = fopen(path, "w");
-    TEST_ASSERT_NOT_NULL(file);
-    fputs(text, file);
-    fclose(file);
-}
-
 static char *read_file(const char *name) {
     char path[512];
     FILE *file;
@@ -385,8 +376,8 @@ void test_regression_061_cpp_codegen_host_functions(void) {
     TEST_ASSERT_NOT_NULL(strstr(generated, "freya_cpp_register_host"));
     TEST_ASSERT_NOT_NULL(strstr(generated, "\"host_add\""));
     TEST_ASSERT_NULL(strstr(generated, "host_unused"));
-    write_file("generated.cpp", generated);
-    write_file("host.cpp", host_source);
+    test_write_file_in(test_dir, "generated.cpp", generated);
+    test_write_file_in(test_dir, "host.cpp", host_source);
     {
         char path[512];
         FILE *file;
@@ -430,7 +421,7 @@ void test_regression_061_cpp_codegen_host_functions(void) {
             "\tprint(host_fail())\n"
             "end\n",
             &generated));
-    write_file("generated.cpp", generated);
+    test_write_file_in(test_dir, "generated.cpp", generated);
     free(generated);
     TEST_ASSERT_NOT_EQUAL(0, build_and_run(""));
     output = read_file("err.txt");

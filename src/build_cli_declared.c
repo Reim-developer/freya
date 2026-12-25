@@ -3,6 +3,7 @@
 #endif
 
 #include <errno.h>
+#include "core/alloc.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -48,8 +49,7 @@
 char *freya_build_cli_copy_cli_string(const char *text) {
     char *copy = (char *)malloc(strlen(text) + 1);
     if (copy == NULL) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
-        exit(2);
+        freya_oom();
     }
     strcpy(copy, text);
     return copy;
@@ -58,8 +58,7 @@ char *freya_build_cli_copy_cli_string(const char *text) {
 char *freya_build_cli_copy_cli_range(const char *text, size_t length) {
     char *copy = (char *)malloc(length + 1);
     if (copy == NULL) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
-        exit(2);
+        freya_oom();
     }
     memcpy(copy, text, length);
     copy[length] = '\0';
@@ -119,8 +118,7 @@ static char *relative_prefix(const char *from_dir,
     }
     result = (char *)malloc(length + 1);
     if (result == NULL) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
-        exit(2);
+        freya_oom();
     }
     result[0] = '\0';
     for (i = common; i < from_count; i++) {
@@ -302,7 +300,7 @@ static int build_declared_serving(
     if (!freya_daemon_paths_for_build_file(build_file,
                                            &paths)) {
         freya_arena_free(arena);
-        fputs("freya: error[E1008]: out of memory\n", stderr);
+        freya_oom_report();
         return 2;
     }
     if (freya_daemon_cache_lookup(paths.build_file, &graph)) {
@@ -377,7 +375,7 @@ int freya_build_cli_build_declared(
     }
     if (!freya_daemon_paths_for_build_file(build_file,
                                            &paths)) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
+        freya_oom_report();
         return 2;
     }
     state_file = fopen(paths.state_path, "rb");
@@ -499,7 +497,7 @@ static int build_declared_with_graph(
             strcmp(graph.root, ".") == 0 ? "." : graph.root,
             "build");
         if (owned_out_dir == NULL) {
-            fputs("freya: error[E1008]: out of memory\n", stderr);
+            freya_oom_report();
             freya_declared_graph_free(&graph);
             freya_arena_free(arena);
             return 2;
@@ -750,7 +748,7 @@ static int build_declared_with_graph(
         char *file_path =
             freya_build_join_path(out_dir, project.files[i].path);
         if (file_path == NULL) {
-            fputs("freya: error[E1008]: out of memory\n", stderr);
+            freya_oom_report();
             freya_cpp_project_free(&project);
             free(owned_out_dir);
             freya_declared_graph_free(&graph);
@@ -866,7 +864,7 @@ static int build_declared_with_graph(
         char *configure_argv[9];
         int at = 0;
         if (build_dir == NULL) {
-            fputs("freya: error[E1008]: out of memory\n", stderr);
+            freya_oom_report();
             free(owned_out_dir);
             freya_declared_graph_free(&graph);
             freya_arena_free(arena);
@@ -908,7 +906,7 @@ static int build_declared_with_graph(
             size_t length = strlen(options->selected) + 3;
             label = (char *)malloc(length);
             if (label == NULL) {
-                fputs("freya: error[E1008]: out of memory\n", stderr);
+                freya_oom_report();
                 free(owned_out_dir);
                 freya_declared_graph_free(&graph);
                 freya_arena_free(arena);

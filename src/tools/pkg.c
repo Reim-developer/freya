@@ -463,7 +463,9 @@ static int pkg_add(FILE *out, FILE *err, int argc,
         updated = (char *)malloc(capacity);
         if (updated == NULL) {
             free(text);
-            fprintf(err, "freya pkg: error[E1008]: out of memory\n");
+            fprintf(err, "freya pkg: error[%s]: out of memory\n",
+                    freya_diag_code_name(
+                        FREYA_DIAG_RUNTIME_RESOURCE));
             return 1;
         }
         snprintf(updated, capacity, "%.*s%s\t%.*s%s%s",

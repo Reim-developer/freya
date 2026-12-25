@@ -3,6 +3,7 @@
 #endif
 
 #include "build/declared_internal.h"
+#include "core/util.h"
 #include "build/native_internal.h"
 #include "build/remote_internal.h"
 
@@ -39,44 +40,25 @@
 
 typedef FreyaBatchItem BatchItem;
 
-static int hex_digit_value(char c) {
-    if (c >= '0' && c <= '9') return c - '0';
-    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-    return -1;
-}
-
-/* Decodes one manifest-escaped field with the same
-   validation as the daemon state codec: a valid nonzero
-   hex escape decodes, anything else stays literal. The old
-   strtol decode turned "%zz" into a NUL byte inserted into
-   the field, truncating it for every later C consumer, and
+/* Decodes one manifest-escaped field through the shared
+   percent codec (core/util.h): a valid nonzero hex escape
+   decodes, anything else stays literal. The old strtol
+   decode turned "%zz" into a NUL byte inserted into the
+   field, truncating it for every later C consumer, and
    "%2g" into byte 0x02. Preserving an invalid escape
    literally is the safe fallback for the only caller,
    parse_batch below, whose fields become paths, argv, and
    environment entries with no error channel of their own;
    a corrupt spec then names a wrong path visibly instead
    of silently truncating one. "%00" stays literal for the
-   same reason: a decoded NUL would truncate. */
+   same reason: a decoded NUL would truncate. Allocation
+   failure is fatal, as elsewhere in manifest handling. */
 static char *unescape_field(const char *field) {
-    FreyaNativeText result;
-    const char *at;
-    memset(&result, 0, sizeof result);
-    for (at = field; *at != '\0'; at++) {
-        if (at[0] == '%' && at[1] != '\0' && at[2] != '\0') {
-            int high = hex_digit_value(at[1]);
-            int low = hex_digit_value(at[2]);
-            if (high >= 0 && low >= 0 && high * 16 + low != 0) {
-                char one = (char)(high * 16 + low);
-                freya_native_text_putn(&result, &one, 1);
-                at += 2;
-                continue;
-            }
-        }
-        freya_native_text_putn(&result, at, 1);
+    char *decoded = freya_percent_decode(field, strlen(field));
+    if (decoded == NULL) {
+        freya_declared_oom();
     }
-    if (result.data == NULL) return freya_native_copy_string("");
-    return result.data;
+    return decoded;
 }
 
 /* Spec lines, tab-separated with the manifest escaping:

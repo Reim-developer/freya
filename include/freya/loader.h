@@ -72,10 +72,21 @@ int freya_load_program_source_overlay(
    the one allowed module. A NULL policy is the ordinary
    unrestricted load. */
 typedef struct {
+    /* When non-NULL, sandboxed analysis: the entry module
+       may import only this std module. NULL is the ordinary
+       unrestricted load. */
     const char *allowed_std_module;
     /* Declaration file kind for diagnostics ("build" or
        "deps"); NULL reads as "build". */
     const char *file_kind;
+    /* The internal build-executor modules
+       (std::build_executor and its model/text parts) are
+       implementation, not a public surface: importing one
+       from user code is an error naming std::build and
+       'freya build'. Only the native build host's own
+       entry load sets this; std modules importing each
+       other never need it. */
+    int allow_internal_std_modules;
 } FreyaLoadPolicy;
 
 int freya_load_program_with_policy(FreyaArena *arena,
@@ -83,6 +94,14 @@ int freya_load_program_with_policy(FreyaArena *arena,
                                    const FreyaLoadPolicy *policy,
                                    FreyaProgram *program_out,
                                    FreyaDiagList *diags);
+
+/* freya_load_program_source with a policy: the native
+   build host loads its in-memory executor entry this way,
+   with allow_internal_std_modules set. */
+int freya_load_program_source_with_policy(
+    FreyaArena *arena, const char *name, const char *source,
+    size_t length, const FreyaLoadPolicy *policy,
+    FreyaProgram *program_out, FreyaDiagList *diags);
 
 /* Probes this executable's own standard library resolution
    (the same search an import of std::fs runs) without

@@ -29,6 +29,7 @@
 #include "freya/loader.h"
 #include "freya/tools.h"
 #include "freya/vm.h"
+#include "../test_util.h"
 
 /* Regression: install and the declared-graph build verified
    a FreyaPackages store entry against the freya.lock hash,
@@ -41,14 +42,6 @@
    runs. The tampered greet() below returns a different
    marker, so on the unfixed loader this test observes the
    tampered marker in the program output. */
-
-static int make_dir(const char *path) {
-#if defined(_WIN32)
-    return _mkdir(path) == 0;
-#else
-    return mkdir(path, 0777) == 0;
-#endif
-}
 
 static int change_dir(const char *path) {
 #if defined(_WIN32)
@@ -276,16 +269,16 @@ void test_regression_112_package_hash_verify_on_load(void) {
              "freya-regression-hash-verify-%lu-%lu",
              (unsigned long)GetCurrentProcessId(),
              (unsigned long)GetTickCount());
-    TEST_ASSERT_TRUE(make_dir(root));
+    TEST_ASSERT_TRUE(test_make_dir(root));
 #else
     snprintf(root, sizeof root,
              "freya-regression-hash-verify-XXXXXX");
     TEST_ASSERT_NOT_NULL(mkdtemp(root));
 #endif
     TEST_ASSERT_TRUE(change_dir(root));
-    TEST_ASSERT_TRUE(make_dir("registry"));
-    TEST_ASSERT_TRUE(make_dir("registry/greeter"));
-    TEST_ASSERT_TRUE(make_dir("registry/greeter/0.1.0"));
+    TEST_ASSERT_TRUE(test_make_dir("registry"));
+    TEST_ASSERT_TRUE(test_make_dir("registry/greeter"));
+    TEST_ASSERT_TRUE(test_make_dir("registry/greeter/0.1.0"));
     TEST_ASSERT_TRUE(write_text(
         "registry/greeter/0.1.0/deps.frey",
         "import std::deps from std as deps\n"
@@ -297,9 +290,9 @@ void test_regression_112_package_hash_verify_on_load(void) {
         "end\n"));
     TEST_ASSERT_TRUE(write_text("registry/greeter/0.1.0/mod.frey",
                                 GREETER_SOURCE));
-    TEST_ASSERT_TRUE(make_dir("app"));
+    TEST_ASSERT_TRUE(test_make_dir("app"));
     TEST_ASSERT_TRUE(change_dir("app"));
-    TEST_ASSERT_TRUE(make_dir("src"));
+    TEST_ASSERT_TRUE(test_make_dir("src"));
     TEST_ASSERT_TRUE(write_text(
         "build.frey",
         "import std::build from std as build\n"

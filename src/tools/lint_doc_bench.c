@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "freya/tools.h"
+#include "core/util.h"
 
 #include <ctype.h>
 #include <stdlib.h>
@@ -17,41 +18,6 @@
    named once). doc: Markdown API reference from public
    declarations and their preceding // comments. bench: run
    main repeatedly and report wall time per run. */
-
-static char *read_whole(const char *path, size_t *length_out) {
-    FILE *file = fopen(path, "rb");
-    char *buffer;
-    size_t length = 0;
-    size_t capacity = 8192;
-    if (file == NULL) {
-        return NULL;
-    }
-    buffer = (char *)malloc(capacity);
-    if (buffer == NULL) {
-        fclose(file);
-        return NULL;
-    }
-    for (;;) {
-        size_t got;
-        if (length + 1 >= capacity) {
-            capacity *= 2;
-            buffer = (char *)realloc(buffer, capacity);
-            if (buffer == NULL) {
-                fclose(file);
-                return NULL;
-            }
-        }
-        got = fread(buffer + length, 1, capacity - length - 1, file);
-        length += got;
-        if (got == 0) {
-            break;
-        }
-    }
-    fclose(file);
-    buffer[length] = '\0';
-    *length_out = length;
-    return buffer;
-}
 
 int freya_lint_command(int argc, char **argv, FILE *out, FILE *err) {
     int status = 0;
@@ -75,7 +41,7 @@ int freya_lint_command(int argc, char **argv, FILE *out, FILE *err) {
     }
     for (i = 2; i < argc; i++) {
         size_t length = 0;
-        char *text = read_whole(argv[i], &length);
+        char *text = freya_read_whole_file(argv[i], &length);
         FreyaArena *arena;
         FreyaProgram program;
         FreyaDiagList diags;
@@ -153,7 +119,7 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
         fprintf(err, "usage: freya doc <file.frey>\n");
         return 2;
     }
-    text = read_whole(argv[2], &length);
+    text = freya_read_whole_file(argv[2], &length);
     if (text == NULL) {
         freya_diag_cannot_read(err, "freya doc", argv[2]);
         return 2;

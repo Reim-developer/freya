@@ -1099,10 +1099,12 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
     }
     if (type->kind == FREYA_TYPE_ENUM) {
         const FreyaEnumDecl *decl;
+        int poisoned = 0;
         if (type->module_alias != NULL) {
             freya_checker_diag(checker, type->span,
                 FREYA_DIAG_MODULE_NOT_FOUND, "unknown module '%s'",
                  type->module_alias);
+            type->kind = FREYA_TYPE_ERROR;
             return;
         }
         decl = freya_checker_find_enum(checker, type->struct_name);
@@ -1118,6 +1120,11 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
             freya_checker_diag(checker, type->span,
                 FREYA_DIAG_TYPE_ARGUMENT_COUNT, "enum '%s' is not generic",
                  decl->name);
+            /* The type itself is known exactly; dropping the
+               stray arguments recovers it, so downstream
+               checks see the real type and only the root
+               error reports. */
+            type->type_args.count = 0;
         }
         if (decl->type_params.count > 0 &&
             type->type_args.count != decl->type_params.count) {
@@ -1127,11 +1134,21 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
                  "argument(s), found %zu",
                  decl->name, decl->type_params.count,
                  type->type_args.count);
+            poisoned = 1;
         }
         for (i = 0; i < type->type_args.count; i++) {
             freya_checker_validate_type(checker,
                           *(FreyaType **)freya_vec_get(&type->type_args, i),
                           0, "a type argument");
+        }
+        if (poisoned) {
+            /* No guess at which arguments were meant: the
+               type becomes the error type, so field access,
+               printing, and assignment downstream suppress
+               instead of leaking an unresolved parameter
+               name as if it were a real type. */
+            type->kind = FREYA_TYPE_ERROR;
+            return;
         }
         freya_checker_check_bounds(checker, &decl->type_params,
                                    &type->type_args, type->span,
@@ -1145,10 +1162,12 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
     }
     if (type->kind == FREYA_TYPE_STRUCT) {
         const FreyaStructDecl *decl;
+        int poisoned = 0;
         if (type->module_alias != NULL) {
             freya_checker_diag(checker, type->span,
                 FREYA_DIAG_MODULE_NOT_FOUND, "unknown module '%s'",
                  type->module_alias);
+            type->kind = FREYA_TYPE_ERROR;
             return;
         }
         if (type->type_args.count == 0 &&
@@ -1166,6 +1185,7 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
             freya_checker_diag(checker, type->span,
                 FREYA_DIAG_TYPE_ARGUMENT_COUNT, "'%s' is not a generic type",
                  type->struct_name);
+            type->kind = FREYA_TYPE_ERROR;
             return;
         }
         decl = freya_checker_find_struct(checker, type->struct_name);
@@ -1179,6 +1199,7 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
                     "or a concrete implementing type",
                     type->struct_name, type->struct_name,
                     type->struct_name);
+                type->kind = FREYA_TYPE_ERROR;
             } else {
                 diag_unknown_type(checker, type->span,
                                   type->struct_name == NULL
@@ -1190,22 +1211,33 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
         }
         if (decl->type_params.count == 0 && type->type_args.count > 0) {
             freya_checker_diag(checker, type->span,
-                FREYA_DIAG_TYPE_ARGUMENT_COUNT, "struct '%s' is not generic",
+                FREYA_DIAG_TYPE_ARGUMENT_COUNT,
+                decl->is_class ? "class '%s' is not generic"
+                               : "struct '%s' is not generic",
                  decl->name);
+            type->type_args.count = 0;
         }
         if (decl->type_params.count > 0 &&
             type->type_args.count != decl->type_params.count) {
             freya_checker_diag(checker, type->span,
                 FREYA_DIAG_TYPE_ARGUMENT_COUNT,
-                 "generic struct '%s' requires %zu explicit type "
-                 "argument(s), found %zu",
+                 decl->is_class
+                     ? "generic class '%s' requires %zu "
+                       "explicit type argument(s), found %zu"
+                     : "generic struct '%s' requires %zu "
+                       "explicit type argument(s), found %zu",
                  decl->name, decl->type_params.count,
                  type->type_args.count);
+            poisoned = 1;
         }
         for (i = 0; i < type->type_args.count; i++) {
             freya_checker_validate_type(checker,
                           *(FreyaType **)freya_vec_get(&type->type_args, i),
                           0, "a type argument");
+        }
+        if (poisoned) {
+            type->kind = FREYA_TYPE_ERROR;
+            return;
         }
         freya_checker_check_bounds(checker, &decl->type_params,
                                    &type->type_args, type->span,

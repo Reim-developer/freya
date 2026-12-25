@@ -2,6 +2,7 @@
 #define _DEFAULT_SOURCE 1
 #define _DARWIN_C_SOURCE 1
 #include "tools/pkg_internal.h"
+#include "core/util.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -89,13 +90,9 @@ int freya_pkg_make_dir(const char *path) {
 }
 
 int freya_pkg_file_exists(const char *path) {
-    struct stat info;
-#if defined(_WIN32)
-    return stat(path, &info) == 0 &&
-           (info.st_mode & _S_IFMT) == _S_IFREG;
-#else
-    return stat(path, &info) == 0 && S_ISREG(info.st_mode);
-#endif
+    /* Package entries must be regular files, not
+       directories that happen to carry the name. */
+    return freya_file_is_regular(path);
 }
 
 int freya_pkg_directory_exists(const char *path) {
@@ -209,27 +206,6 @@ int freya_pkg_run_quiet_argv(char *const argv[]) {
    rather than emptying whatever they happen to name. */
 
 #define FREYA_PKG_TREE_DEPTH_LIMIT 256
-
-static char *join_path(const char *left, const char *right) {
-    size_t left_length = strlen(left);
-    size_t right_length = strlen(right);
-    int separator = left_length > 0 &&
-                    left[left_length - 1] != '/' &&
-                    left[left_length - 1] != '\\';
-    char *joined =
-        (char *)malloc(left_length + (size_t)separator +
-                       right_length + 1);
-    if (joined == NULL) {
-        return NULL;
-    }
-    memcpy(joined, left, left_length);
-    if (separator) {
-        joined[left_length] = '/';
-    }
-    memcpy(joined + left_length + (size_t)separator, right,
-           right_length + 1);
-    return joined;
-}
 
 static int removable_path(const char *path) {
     if (path == NULL || path[0] == '\0' ||
@@ -365,7 +341,7 @@ static int copy_entry(const char *from, const char *to,
             !CreateDirectoryA(to, NULL)) {
             return 0;
         }
-        pattern = join_path(from, "*");
+        pattern = freya_join_path(from, "*");
         if (pattern == NULL) {
             return 0;
         }
@@ -382,8 +358,8 @@ static int copy_entry(const char *from, const char *to,
                 strcmp(found.cFileName, "..") == 0) {
                 continue;
             }
-            child_from = join_path(from, found.cFileName);
-            child_to = join_path(to, found.cFileName);
+            child_from = freya_join_path(from, found.cFileName);
+            child_to = freya_join_path(to, found.cFileName);
             if (child_from == NULL || child_to == NULL ||
                 (!is_skipped_subtree(child_from, skip) &&
                  !copy_entry(child_from, child_to, depth + 1,
@@ -428,7 +404,7 @@ static int remove_entry(const char *path, int depth) {
         return DeleteFileA(path) != 0;
     }
     {
-        char *pattern = join_path(path, "*");
+        char *pattern = freya_join_path(path, "*");
         WIN32_FIND_DATAA found;
         HANDLE handle;
         int ok = 1;
@@ -444,7 +420,7 @@ static int remove_entry(const char *path, int depth) {
                     strcmp(found.cFileName, "..") == 0) {
                     continue;
                 }
-                child = join_path(path, found.cFileName);
+                child = freya_join_path(path, found.cFileName);
                 if (child == NULL ||
                     !remove_entry(child, depth + 1)) {
                     ok = 0;
@@ -529,8 +505,8 @@ static int copy_entry(const char *from, const char *to,
                 strcmp(entry->d_name, "..") == 0) {
                 continue;
             }
-            child_from = join_path(from, entry->d_name);
-            child_to = join_path(to, entry->d_name);
+            child_from = freya_join_path(from, entry->d_name);
+            child_to = freya_join_path(to, entry->d_name);
             if (child_from == NULL || child_to == NULL ||
                 (!is_skipped_subtree(child_from, skip) &&
                  !copy_entry(child_from, child_to, depth + 1,
@@ -620,7 +596,7 @@ static int remove_entry(const char *path, int depth) {
                 strcmp(entry->d_name, "..") == 0) {
                 continue;
             }
-            child = join_path(path, entry->d_name);
+            child = freya_join_path(path, entry->d_name);
             if (child == NULL ||
                 !remove_entry(child, depth + 1)) {
                 ok = 0;
@@ -747,7 +723,7 @@ static int readonly_entry(const char *path, int depth) {
                    path, attributes | FILE_ATTRIBUTE_READONLY) != 0;
     }
     {
-        char *pattern = join_path(path, "*");
+        char *pattern = freya_join_path(path, "*");
         WIN32_FIND_DATAA found;
         HANDLE handle;
         int ok = 1;
@@ -763,7 +739,7 @@ static int readonly_entry(const char *path, int depth) {
                     strcmp(found.cFileName, "..") == 0) {
                     continue;
                 }
-                child = join_path(path, found.cFileName);
+                child = freya_join_path(path, found.cFileName);
                 if (child == NULL ||
                     !readonly_entry(child, depth + 1)) {
                     ok = 0;
@@ -800,7 +776,7 @@ static int readonly_entry(const char *path, int depth) {
                 strcmp(entry->d_name, "..") == 0) {
                 continue;
             }
-            child = join_path(path, entry->d_name);
+            child = freya_join_path(path, entry->d_name);
             if (child == NULL ||
                 !readonly_entry(child, depth + 1)) {
                 ok = 0;

@@ -23,6 +23,7 @@
 
 #include "unity.h"
 #include "freya/tools.h"
+#include "../test_util.h"
 
 /* Regression: freya pkg add rewrote deps.frey and printed
    "added <name>" before installing, so a git dependency
@@ -35,14 +36,6 @@
    exists on the remote. The same add with the real tag
    then succeeds, which the partial state used to prevent
    ("already declared"). */
-
-static int make_dir(const char *path) {
-#if defined(_WIN32)
-    return _mkdir(path) == 0;
-#else
-    return mkdir(path, 0777) == 0;
-#endif
-}
 
 static int change_dir(const char *path) {
 #if defined(_WIN32)
@@ -138,9 +131,9 @@ static int git_available(void) {
    The paths are this test's own, with no spaces or shell
    syntax, so system() is safe here. */
 static void make_upstream(void) {
-    TEST_ASSERT_TRUE(make_dir("upstream"));
-    TEST_ASSERT_TRUE(make_dir("upstream/libs"));
-    TEST_ASSERT_TRUE(make_dir("upstream/libs/hippo"));
+    TEST_ASSERT_TRUE(test_make_dir("upstream"));
+    TEST_ASSERT_TRUE(test_make_dir("upstream/libs"));
+    TEST_ASSERT_TRUE(test_make_dir("upstream/libs/hippo"));
     TEST_ASSERT_TRUE(
         write_text("upstream/libs/hippo/deps.frey",
                    HIPPO_DEPS));
@@ -187,7 +180,7 @@ void test_regression_105_pkg_add_atomic(void) {
              "freya-regression-pkg-add-%lu-%lu",
              (unsigned long)GetCurrentProcessId(),
              (unsigned long)GetTickCount());
-    TEST_ASSERT_TRUE(make_dir(root));
+    TEST_ASSERT_TRUE(test_make_dir(root));
 #else
     snprintf(root, sizeof root,
              "freya-regression-pkg-add-XXXXXX");
@@ -202,7 +195,7 @@ void test_regression_105_pkg_add_atomic(void) {
     if (git_available()) {
         make_upstream();
     }
-    TEST_ASSERT_TRUE(make_dir("app"));
+    TEST_ASSERT_TRUE(test_make_dir("app"));
     TEST_ASSERT_TRUE(change_dir("app"));
     TEST_ASSERT_TRUE(write_text("deps.frey", DEPS_FILE));
     TEST_ASSERT_TRUE(write_text("build.frey", BUILD_FILE));

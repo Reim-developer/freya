@@ -283,7 +283,8 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
              expr->text);
     }
     if (params.count > 0 && expr->type_args.count != params.count) {
-        freya_checker_diag(checker, expr->span, FREYA_DIAG_TYPE_MISMATCH,
+        freya_checker_diag(checker, expr->span,
+             FREYA_DIAG_TYPE_ARGUMENT_COUNT,
              "generic method '%s' requires %zu explicit type "
              "argument(s) (impl parameters first), found %zu",
              expr->text, params.count, expr->type_args.count);
@@ -293,8 +294,11 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
                       *(FreyaType **)freya_vec_get(&expr->type_args, i), 0,
                       "a type argument");
     }
-    freya_checker_check_bounds(checker, &params, &expr->type_args,
-                               expr->span, expr->text);
+    if (expr->type_args.count == params.count) {
+        freya_checker_check_bounds(checker, &params,
+                                   &expr->type_args, expr->span,
+                                   expr->text);
+    }
     /* A mutable var self receiver writes back, so the receiver must be a
        mutable variable. */
     if (match.method->params.count > 0) {
@@ -327,6 +331,9 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
     if (params.count > 0 && expr->type_args.count == params.count) {
         return freya_checker_substitute_type(checker, match.method->return_type,
                                &params, &expr->type_args);
+    }
+    if (params.count > 0) {
+        return freya_checker_error_type(checker, expr->span);
     }
     return match.method->return_type;
 }

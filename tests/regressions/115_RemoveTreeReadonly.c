@@ -13,10 +13,8 @@
 #if defined(_WIN32)
 #include <direct.h>
 #include <windows.h>
-#define make_dir(path) _mkdir(path)
 #else
 #include <unistd.h>
-#define make_dir(path) mkdir(path, 0777)
 #endif
 
 /* Regression: deleting a build tree on Windows failed
@@ -29,13 +27,6 @@
    the read-only attribute and retries sharing/lock
    violations for a bounded two seconds. Before the fix the
    read-only tree below survived on Windows. */
-
-static void write_file(const char *path) {
-    FILE *file = fopen(path, "wb");
-    TEST_ASSERT_NOT_NULL(file);
-    fputs("x\n", file);
-    fclose(file);
-}
 
 static void make_readonly(const char *path) {
 #if defined(_WIN32)
@@ -60,11 +51,11 @@ void test_regression_115_remove_tree_readonly(void) {
     char leaf[512];
 
     freya_remove_tree(root);
-    TEST_ASSERT_EQUAL_INT(0, make_dir(root));
+    TEST_ASSERT_TRUE(test_make_dir(root));
     snprintf(nested, sizeof nested, "%s/nested", root);
-    TEST_ASSERT_EQUAL_INT(0, make_dir(nested));
+    TEST_ASSERT_TRUE(test_make_dir(nested));
     snprintf(leaf, sizeof leaf, "%s/app.exe", nested);
-    write_file(leaf);
+    test_write_file(leaf, "x\n");
     make_readonly(leaf);
 #if !defined(_WIN32)
     /* A read-only directory refuses child removal on POSIX;
@@ -85,9 +76,9 @@ void test_regression_115_remove_tree_readonly(void) {
        the target tree survives. */
     {
         char sibling[512];
-        TEST_ASSERT_EQUAL_INT(0, make_dir(root));
+        TEST_ASSERT_TRUE(test_make_dir(root));
         snprintf(sibling, sizeof sibling, "%s/keep.txt", root);
-        write_file(sibling);
+        test_write_file(sibling, "x\n");
         TEST_ASSERT_EQUAL_INT(0,
                               symlink(root, "regression-115-link"));
         TEST_ASSERT_TRUE(freya_remove_tree("regression-115-link"));

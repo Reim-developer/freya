@@ -569,6 +569,7 @@ int freya_loader_load_module_files(
             continue;
         }
         if (loader->policy != NULL &&
+            loader->policy->allowed_std_module != NULL &&
             !(importer_path == NULL &&
               strcmp(import->path,
                      loader->policy->allowed_std_module) == 0)) {
@@ -595,7 +596,8 @@ int freya_loader_load_module_files(
             loader->failed = 1;
             continue;
         }
-        if (!freya_loader_load_crate_import(loader, path, import,
+        if (!freya_loader_load_crate_import(loader, path,
+                                            is_stdlib, import,
                                             &target)) {
             continue;
         }

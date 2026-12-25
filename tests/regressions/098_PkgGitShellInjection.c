@@ -23,6 +23,7 @@
 
 #include "unity.h"
 #include "freya/tools.h"
+#include "../test_util.h"
 
 /* Regression: a git dependency's URL and rev from deps.frey
    were interpolated into a shell command
@@ -38,9 +39,7 @@
    spells is executed; the install simply fails. */
 
 #if defined(_WIN32)
-static int make_dir(const char *path) {
-    return _mkdir(path) == 0;
-}
+
 #endif
 
 static int change_dir(const char *path) {
@@ -101,7 +100,7 @@ void test_regression_098_pkg_git_shell_injection(void) {
     snprintf(root, sizeof root, "freya-pkg-git-%lu-%lu",
              (unsigned long)GetCurrentProcessId(),
              (unsigned long)GetTickCount());
-    TEST_ASSERT_TRUE(make_dir(root));
+    TEST_ASSERT_TRUE(test_make_dir(root));
 #else
     snprintf(root, sizeof root, "freya-pkg-git-XXXXXX");
     TEST_ASSERT_NOT_NULL(mkdtemp(root));

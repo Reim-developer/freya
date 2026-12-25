@@ -4,20 +4,6 @@
 void setUp(void) {}
 void tearDown(void) {}
 
-static void expect_output(const char *source, const char *output) {
-    RunResult result = run_source(source);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
-                                  result.diagnostics);
-    TEST_ASSERT_EQUAL_STRING(output, result.output);
-}
-
-static void expect_error(const char *source, const char *needle) {
-    RunResult result = run_source(source);
-    TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(result.diagnostics, needle),
-                                 result.diagnostics);
-}
-
 static void test_expression_macro(void) {
     expect_output(
         "private macro_rules! twice:\n"
@@ -393,7 +379,6 @@ static void test_template_invalid_fragments(void) {
         expect_error(source, needle);
     }
 }
-
 
 /* The Ast node an invocation argument arrives as: kind,
    text, and child count for every supported expression

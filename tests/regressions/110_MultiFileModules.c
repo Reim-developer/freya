@@ -18,6 +18,7 @@
 #include "freya/checker.h"
 #include "freya/core.h"
 #include "freya/loader.h"
+#include "../test_util.h"
 
 /* Regression: a module declaration names its files as a
    list, and several files form one module. Declarations
@@ -28,26 +29,6 @@
    nothing. */
 
 static char work_dir[256];
-
-static void write_file(const char *relative, const char *text) {
-    char path[512];
-    FILE *file;
-    snprintf(path, sizeof path, "%s/%s", work_dir, relative);
-    file = fopen(path, "wb");
-    TEST_ASSERT_NOT_NULL(file);
-    fputs(text, file);
-    fclose(file);
-}
-
-static void make_dir(const char *relative) {
-    char path[512];
-    snprintf(path, sizeof path, "%s/%s", work_dir, relative);
-#if defined(_WIN32)
-    _mkdir(path);
-#else
-    mkdir(path, 0700);
-#endif
-}
 
 typedef struct {
     int status;
@@ -63,7 +44,7 @@ static LoadResult load_main(const char *source) {
     size_t i;
     size_t used = 0;
     memset(&result, 0, sizeof result);
-    write_file("src/main.frey", source);
+    test_write_file_in(work_dir, "src/main.frey", source);
     snprintf(path, sizeof path, "%s/src/main.frey", work_dir);
     freya_diag_init(&diags);
     result.status =
@@ -91,7 +72,7 @@ static void expect_ok(const char *source) {
                                   result.diagnostics);
 }
 
-static void expect_error(const char *source, const char *needle) {
+static void expect_load_error(const char *source, const char *needle) {
     LoadResult result = load_main(source);
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                   result.diagnostics);
@@ -112,7 +93,7 @@ static void write_build(const char *tree) {
              "\treturn b.graph([app])\n"
              "end\n",
              tree);
-    write_file("build.frey", text);
+    test_write_file_in(work_dir, "build.frey", text);
 }
 
 void test_regression_110_multi_file_modules(void) {
@@ -130,25 +111,25 @@ void test_regression_110_multi_file_modules(void) {
 #else
     TEST_ASSERT_EQUAL_INT(0, mkdir(work_dir, 0700));
 #endif
-    make_dir("src");
-    make_dir("lib");
-    make_dir("lib/core");
-    make_dir("lib/core/net");
+    test_make_dir_in(work_dir, "src");
+    test_make_dir_in(work_dir, "lib");
+    test_make_dir_in(work_dir, "lib/core");
+    test_make_dir_in(work_dir, "lib/core/net");
     write_build(
         "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
         "\tb.public_module(\"core::net\", files: "
         "[\"lib/core/net/tcp.frey\", "
         "\"lib/core/net/http.frey\"])\n");
-    write_file("lib/core.frey",
+    test_write_file_in(work_dir, "lib/core.frey",
                "public const ANSWER: int = 42\n");
-    write_file("lib/core/net/tcp.frey",
+    test_write_file_in(work_dir, "lib/core/net/tcp.frey",
                "private function base() -> int:\n"
                "\treturn 200\n"
                "end\n"
                "public function tcp_status() -> int:\n"
                "\treturn base()\n"
                "end\n");
-    write_file("lib/core/net/http.frey",
+    test_write_file_in(work_dir, "lib/core/net/http.frey",
                "public function status() -> int:\n"
                "\treturn base() + tcp_status() - 199\n"
                "end\n");
@@ -162,12 +143,12 @@ void test_regression_110_multi_file_modules(void) {
               "end\n");
 
     /* The same import written in both files binds once. */
-    write_file("lib/core/net/http.frey",
+    test_write_file_in(work_dir, "lib/core/net/http.frey",
                "import std::strings from std as strings\n"
                "public function status() -> int:\n"
                "\treturn base() + len(strings::capitalize(\"x\"))\n"
                "end\n");
-    write_file("lib/core/net/tcp.frey",
+    test_write_file_in(work_dir, "lib/core/net/tcp.frey",
                "import std::strings from std as strings\n"
                "private function base() -> int:\n"
                "\treturn 200 + len(strings::capitalize(\"y\")) - 1\n"
@@ -182,7 +163,7 @@ void test_regression_110_multi_file_modules(void) {
 
     /* Private is module-private: another module naming the
        private declaration is rejected. */
-    expect_error("import core::net from core as net\n"
+    expect_load_error("import core::net from core as net\n"
                  "private function main() -> void:\n"
                  "\tprint(net::base())\n"
                  "end\n",
@@ -190,11 +171,11 @@ void test_regression_110_multi_file_modules(void) {
 
     /* A public name defined in two files of one module is
        an error naming both files. */
-    write_file("lib/core/net/http.frey",
+    test_write_file_in(work_dir, "lib/core/net/http.frey",
                "public function tcp_status() -> int:\n"
                "\treturn 500\n"
                "end\n");
-    expect_error("import core::net from core as net\n"
+    expect_load_error("import core::net from core as net\n"
                  "private function main() -> void:\n"
                  "\tprint(net::tcp_status())\n"
                  "end\n",
@@ -215,21 +196,21 @@ void test_regression_110_multi_file_modules(void) {
 
     /* A private name defined in two files is the same
        error. */
-    write_file("lib/core/net/http.frey",
+    test_write_file_in(work_dir, "lib/core/net/http.frey",
                "private function base() -> int:\n"
                "\treturn 500\n"
                "end\n"
                "public function status() -> int:\n"
                "\treturn base()\n"
                "end\n");
-    expect_error("import core::net from core as net\n"
+    expect_load_error("import core::net from core as net\n"
                  "private function main() -> void:\n"
                  "\tprint(net::status())\n"
                  "end\n",
                  "function 'base' is defined in both");
 
     /* One file belongs to one module. */
-    write_file("lib/core/net/http.frey",
+    test_write_file_in(work_dir, "lib/core/net/http.frey",
                "public function status() -> int:\n"
                "\treturn base()\n"
                "end\n");
@@ -240,7 +221,7 @@ void test_regression_110_multi_file_modules(void) {
         "\"lib/core/net/http.frey\"])\n"
         "\tb.module(\"core::again\", files: "
         "[\"lib/core/net/http.frey\"])\n");
-    expect_error("import core::net from core as net\n"
+    expect_load_error("import core::net from core as net\n"
                  "private function main() -> void:\n"
                  "\tprint(net::status())\n"
                  "end\n",
@@ -250,7 +231,7 @@ void test_regression_110_multi_file_modules(void) {
     write_build(
         "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
         "\tb.public_module(\"core::net\", files: [])\n");
-    expect_error("import core::net from core as net\n"
+    expect_load_error("import core::net from core as net\n"
                  "private function main() -> void:\n"
                  "\tprint(1)\n"
                  "end\n",

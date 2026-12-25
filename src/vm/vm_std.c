@@ -3,6 +3,7 @@
 #define _DARWIN_C_SOURCE 1
 
 #include "vm/internal.h"
+#include "core/util.h"
 
 #include "core/fs_tree.h"
 #include "core/utf8.h"
@@ -442,18 +443,12 @@ static uint64_t random_next(FreyaVm *vm) {
    crypto.c) through mbedTLS; no hand-rolled cryptography. */
 static FreyaValue hex_value(const unsigned char *bytes,
                             size_t length) {
-    static const char digits[] = "0123456789abcdef";
     char *text = (char *)malloc(length * 2 + 1);
     FreyaValue value;
-    size_t i;
     if (text == NULL) {
         return freya_value_string("", 0);
     }
-    for (i = 0; i < length; i++) {
-        text[i * 2] = digits[bytes[i] >> 4];
-        text[i * 2 + 1] = digits[bytes[i] & 15];
-    }
-    text[length * 2] = '\0';
+    freya_hex_encode(bytes, length, text);
     value = freya_value_string(text, length * 2);
     free(text);
     return value;

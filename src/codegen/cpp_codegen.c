@@ -1,4 +1,5 @@
 #include "codegen/internal.h"
+#include "core/alloc.h"
 
 #include "runtime_embed.h"
 
@@ -643,8 +644,7 @@ int freya_generate_cpp_output(FreyaArena *arena,
     out->source = (char *)malloc(
         strlen(generated.single_source) + 1);
     if (out->source == NULL) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
-        exit(2);
+        freya_oom();
     }
     strcpy(out->source, generated.single_source);
     out->uses_support_bundle = generated.uses_support_bundle;

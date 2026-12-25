@@ -26,6 +26,7 @@
 #include "freya/core.h"
 #include "freya/loader.h"
 #include "freya/tools.h"
+#include "../test_util.h"
 
 /* Regression: dependencies were vendored into vendor/<name>
    inside every consumer project, so one version per project
@@ -38,14 +39,6 @@
    directory is created, and an import no deps.frey declares
    is an error even when the store already holds the
    package. */
-
-static int make_dir(const char *path) {
-#if defined(_WIN32)
-    return _mkdir(path) == 0;
-#else
-    return mkdir(path, 0777) == 0;
-#endif
-}
 
 static int change_dir(const char *path) {
 #if defined(_WIN32)
@@ -223,7 +216,7 @@ static void make_registry_version(const char *version) {
     char path[512];
     char text[1024];
     snprintf(dir, sizeof dir, "registry/greeter/%s", version);
-    TEST_ASSERT_TRUE(make_dir(dir));
+    TEST_ASSERT_TRUE(test_make_dir(dir));
     snprintf(path, sizeof path, "%s/deps.frey", dir);
     snprintf(text, sizeof text,
              "import std::deps from std as deps\n"
@@ -288,19 +281,19 @@ void test_regression_111_freya_packages_store(void) {
              "freya-regression-packages-%lu-%lu",
              (unsigned long)GetCurrentProcessId(),
              (unsigned long)GetTickCount());
-    TEST_ASSERT_TRUE(make_dir(root));
+    TEST_ASSERT_TRUE(test_make_dir(root));
 #else
     snprintf(root, sizeof root, "freya-regression-packages-XXXXXX");
     TEST_ASSERT_NOT_NULL(mkdtemp(root));
 #endif
     TEST_ASSERT_TRUE(change_dir(root));
-    TEST_ASSERT_TRUE(make_dir("registry"));
-    TEST_ASSERT_TRUE(make_dir("registry/greeter"));
+    TEST_ASSERT_TRUE(test_make_dir("registry"));
+    TEST_ASSERT_TRUE(test_make_dir("registry/greeter"));
     make_registry_version("0.1.0");
     make_registry_version("0.2.0");
-    TEST_ASSERT_TRUE(make_dir("app"));
+    TEST_ASSERT_TRUE(test_make_dir("app"));
     TEST_ASSERT_TRUE(change_dir("app"));
-    TEST_ASSERT_TRUE(make_dir("src"));
+    TEST_ASSERT_TRUE(test_make_dir("src"));
     TEST_ASSERT_TRUE(write_text("build.frey", BUILD_FILE));
     TEST_ASSERT_TRUE(write_text(
         "src/main.frey",

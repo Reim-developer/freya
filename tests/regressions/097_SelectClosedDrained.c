@@ -10,13 +10,6 @@
    drained receive case from its wait set so the timeout arm
    fires instead of spinning. */
 
-static void expect_output(const char *source, const char *output) {
-    RunResult result = run_source(source);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
-                                  result.diagnostics);
-    TEST_ASSERT_EQUAL_STRING(output, result.output);
-}
-
 void test_regression_097_select_closed_drained(void) {
     expect_output(
 		"import std::time from std as time\n"

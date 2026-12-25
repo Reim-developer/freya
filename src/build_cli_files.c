@@ -3,6 +3,7 @@
 #endif
 
 #include <errno.h>
+#include "core/alloc.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -407,8 +408,7 @@ char *freya_build_cli_absolute_path(const char *path) {
 #endif
         joined = freya_build_join_path(cwd, path);
         if (joined == NULL) {
-            fputs("freya: error[E1008]: out of memory\n", stderr);
-            exit(2);
+            freya_oom();
         }
     }
     copy = joined;
@@ -441,8 +441,7 @@ char *freya_build_cli_absolute_path(const char *path) {
     for (i = 0; i < count; i++) length += strlen(parts[i]) + 1;
     result = (char *)malloc(length + 3);
     if (result == NULL) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
-        exit(2);
+        freya_oom();
     }
     result[0] = '\0';
     if (windows_drive) {

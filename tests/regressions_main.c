@@ -140,6 +140,9 @@ void test_regression_133_cannot_read_reason(void);
 void test_regression_134_string_append_storeback(void);
 void test_regression_135_finalizer_drain_promptness(void);
 void test_regression_136_glob_stack_buffers(void);
+void test_regression_137_shared_core_utilities(void);
+void test_regression_138_internal_std_surface(void);
+void test_regression_139_diagnostic_cascade_poisoning(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -280,5 +283,8 @@ int main(void) {
     RUN_TEST(test_regression_134_string_append_storeback);
     RUN_TEST(test_regression_135_finalizer_drain_promptness);
     RUN_TEST(test_regression_136_glob_stack_buffers);
+    RUN_TEST(test_regression_137_shared_core_utilities);
+    RUN_TEST(test_regression_138_internal_std_surface);
+    RUN_TEST(test_regression_139_diagnostic_cascade_poisoning);
     return UNITY_END();
 }

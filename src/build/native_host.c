@@ -3,6 +3,7 @@
 #endif
 
 #include "build/declared_internal.h"
+#include "core/util.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -57,37 +58,6 @@
 #include "build/remote_internal.h"
 
 /* ---- Host primitives ---- */
-
-static unsigned char *read_whole_file(const char *path,
-                                      size_t *length_out) {
-    FILE *file = fopen(path, "rb");
-    unsigned char *data = NULL;
-    size_t length = 0;
-    size_t capacity = 0;
-    if (file == NULL) return NULL;
-    for (;;) {
-        size_t read;
-        if (length + 65536 + 1 > capacity) {
-            capacity = capacity == 0 ? 131072 : capacity * 2;
-            data = (unsigned char *)realloc(data, capacity);
-            if (data == NULL) freya_declared_oom();
-        }
-        read = fread(data + length, 1, 65536, file);
-        length += read;
-        if (read < 65536) {
-            if (ferror(file)) {
-                fclose(file);
-                free(data);
-                return NULL;
-            }
-            break;
-        }
-    }
-    fclose(file);
-    data[length] = '\0';
-    *length_out = length;
-    return data;
-}
 
 static int write_whole_file(const char *path,
                             const unsigned char *data,
@@ -181,7 +151,7 @@ static int host_hash_file(void *userdata, const FreyaValue *args,
     (void)argc;
     (void)error;
     (void)error_capacity;
-    data = read_whole_file(freya_native_arg_string(args, 0), &length);
+    data = (unsigned char *)freya_read_whole_file_fatal_oom(freya_native_arg_string(args, 0), &length);
     if (data == NULL) {
         *result = freya_value_string("", 0);
         return 0;
@@ -219,7 +189,7 @@ static int host_read_text(void *userdata, const FreyaValue *args,
     (void)argc;
     (void)error;
     (void)error_capacity;
-    data = read_whole_file(freya_native_arg_string(args, 0), &length);
+    data = (unsigned char *)freya_read_whole_file_fatal_oom(freya_native_arg_string(args, 0), &length);
     if (data == NULL) {
         *result = freya_value_string("", 0);
         return 0;
@@ -315,7 +285,7 @@ static int host_copy_file(void *userdata, const FreyaValue *args,
     (void)argc;
     (void)error;
     (void)error_capacity;
-    data = read_whole_file(freya_native_arg_string(args, 0), &length);
+    data = (unsigned char *)freya_read_whole_file_fatal_oom(freya_native_arg_string(args, 0), &length);
     if (data != NULL) {
         struct stat info;
         if (stat(freya_native_arg_string(args, 0), &info) == 0) {
@@ -481,7 +451,6 @@ static int host_write_base64(void *userdata,
     return 0;
 }
 
-
 static int host_file_mode(void *userdata,
                           const FreyaValue *args,
                           size_t argc, FreyaValue *result,
@@ -526,7 +495,6 @@ static int host_set_file_mode(void *userdata,
 #endif
     return 0;
 }
-
 
 int freya_build_native(FreyaArena *arena,
                        const FreyaDeclaredGraph *graph,
@@ -629,9 +597,18 @@ int freya_build_native(FreyaArena *arena,
                               toolchain, diags);
     if (manifest == NULL) return 1;
     memset(&program, 0, sizeof program);
-    status = freya_load_program_source(
-        arena, "build_executor_entry.frey", entry_source,
-        strlen(entry_source), &program, diags);
+    {
+        /* The one load allowed to import the internal
+           executor modules: this entry is the build host's
+           own, not user code. */
+        FreyaLoadPolicy policy;
+        policy.allowed_std_module = NULL;
+        policy.file_kind = NULL;
+        policy.allow_internal_std_modules = 1;
+        status = freya_load_program_source_with_policy(
+            arena, "build_executor_entry.frey", entry_source,
+            strlen(entry_source), &policy, &program, diags);
+    }
     if (status != 0 || freya_diag_has_errors(diags)) {
         free(manifest);
         return 2;

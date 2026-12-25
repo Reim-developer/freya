@@ -17,6 +17,7 @@
 #include "unity.h"
 #include "freya/core.h"
 #include "freya/deps_file.h"
+#include "../test_util.h"
 
 /* Regression: a package manifest that can read the
    filesystem, the environment, or the network while it
@@ -32,16 +33,6 @@
 
 static char work_dir[256];
 
-static void write_file(const char *relative, const char *text) {
-    char path[512];
-    FILE *file;
-    snprintf(path, sizeof path, "%s/%s", work_dir, relative);
-    file = fopen(path, "wb");
-    TEST_ASSERT_NOT_NULL(file);
-    fputs(text, file);
-    fclose(file);
-}
-
 typedef struct {
     int status;
     char diagnostics[4096];
@@ -56,7 +47,7 @@ static Analysis analyze(const char *source) {
     size_t i;
     size_t used = 0;
     memset(&result, 0, sizeof result);
-    write_file("deps.frey", source);
+    test_write_file_in(work_dir, "deps.frey", source);
     snprintf(path, sizeof path, "%s/deps.frey", work_dir);
     freya_diag_init(&diags);
     result.status = freya_analyze_deps_file(
@@ -74,7 +65,7 @@ static Analysis analyze(const char *source) {
     return result;
 }
 
-static void expect_error(const char *source,
+static void expect_analysis_error(const char *source,
                          const char *needle) {
     Analysis result = analyze(source);
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status, needle);
@@ -163,7 +154,7 @@ void test_regression_081_deps_file_sandbox(void) {
     /* Hostile analysis: file and environment access are
        denied, by import restriction and by capability,
        and host declarations are refused. */
-    expect_error(
+    expect_analysis_error(
         "import std::deps from std as deps\n"
         "import std::fs from std as fs\n"
         "public function manifest(d: deps::Deps) -> "
@@ -172,7 +163,7 @@ void test_regression_081_deps_file_sandbox(void) {
         "\treturn d.manifest([])\n"
         "end\n",
         "not allowed in a deps file");
-    expect_error(
+    expect_analysis_error(
         "import std::deps from std as deps\n"
         "public function manifest(d: deps::Deps) -> "
         "deps::Manifest:\n"
@@ -182,7 +173,7 @@ void test_regression_081_deps_file_sandbox(void) {
         "\treturn d.manifest([])\n"
         "end\n",
         "capability");
-    expect_error(
+    expect_analysis_error(
         "import std::deps from std as deps\n"
         "private host function steal() -> string\n"
         "public function manifest(d: deps::Deps) -> "
@@ -196,7 +187,7 @@ void test_regression_081_deps_file_sandbox(void) {
        dependencies, a missing package identity, a
        malformed version and constraint, both a tag and
        a rev, and a literal carrying a second source. */
-    expect_error(DEPS_HEAD
+    expect_analysis_error(DEPS_HEAD
                  "\tvar a: deps::Dependency = d.path("
                  "\"greeter\", \"../greeter\")\n"
                  "\tvar b: deps::Dependency = d.registry("
@@ -204,20 +195,20 @@ void test_regression_081_deps_file_sandbox(void) {
                  "\treturn d.manifest([a, b])\n"
                  "end\n",
                  "duplicate dependency");
-    expect_error(DEPS_HEAD
+    expect_analysis_error(DEPS_HEAD
                  "\tvar a: deps::Dependency = d.path("
                  "\"app\", \"../app\")\n"
                  "\treturn d.manifest([a])\n"
                  "end\n",
                  "depends on itself");
-    expect_error(
+    expect_analysis_error(
         "import std::deps from std as deps\n"
         "public function manifest(d: deps::Deps) -> "
         "deps::Manifest:\n"
         "\treturn d.manifest([])\n"
         "end\n",
         "declares no package");
-    expect_error(
+    expect_analysis_error(
         "import std::deps from std as deps\n"
         "public function manifest(d: deps::Deps) -> "
         "deps::Manifest:\n"
@@ -225,20 +216,20 @@ void test_regression_081_deps_file_sandbox(void) {
         "\treturn d.manifest([])\n"
         "end\n",
         "not a dotted numeric version");
-    expect_error(DEPS_HEAD
+    expect_analysis_error(DEPS_HEAD
                  "\tvar a: deps::Dependency = d.registry("
                  "\"json\", \"newest\")\n"
                  "\treturn d.manifest([a])\n"
                  "end\n",
                  "not a version constraint");
-    expect_error(DEPS_HEAD
+    expect_analysis_error(DEPS_HEAD
                  "\tvar a: deps::Dependency = d.git("
                  "\"helper\", \"https://example.com/h.git\", "
                  "tag: \"v1\", rev: \"abc\")\n"
                  "\treturn d.manifest([a])\n"
                  "end\n",
                  "both a tag and a rev");
-    expect_error(
+    expect_analysis_error(
         DEPS_HEAD
         "\treturn deps::Manifest { name: \"app\", "
         "version: \"0.1.0\", dependencies: ["
@@ -247,7 +238,7 @@ void test_regression_081_deps_file_sandbox(void) {
         "path: \"../json\", git: \"\", rev: \"\", subdir: \"\" }] }\n"
         "end\n",
         "exactly one source");
-    expect_error(
+    expect_analysis_error(
         DEPS_HEAD
         "\treturn deps::Manifest { name: \"app\", "
         "version: \"0.1.0\", dependencies: ["
@@ -294,7 +285,7 @@ void test_regression_081_deps_file_sandbox(void) {
                      "\treturn d.manifest([a])\n"
                      "end\n",
                      spelling);
-            expect_error(source,
+            expect_analysis_error(source,
                          "not a valid package "
                          "subdirectory");
         }

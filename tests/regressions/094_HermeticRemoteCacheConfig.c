@@ -17,6 +17,7 @@
 #include "unity.h"
 #include "freya/build_file.h"
 #include "freya/core.h"
+#include "../test_util.h"
 
 /* Regression: hermetic mode and the remote cache are
    declared configuration with teeth. The graph records
@@ -32,22 +33,12 @@
 
 static char work_dir[256];
 
-static void write_file(const char *relative, const char *text) {
-    char path[512];
-    FILE *file;
-    snprintf(path, sizeof path, "%s/%s", work_dir, relative);
-    file = fopen(path, "wb");
-    TEST_ASSERT_NOT_NULL(file);
-    fputs(text, file);
-    fclose(file);
-}
-
 static int analyze(const char *source, FreyaDeclaredGraph *graph) {
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
     char path[512];
     int status;
-    write_file("build.frey", source);
+    test_write_file_in(work_dir, "build.frey", source);
     snprintf(path, sizeof path, "%s/build.frey", work_dir);
     freya_diag_init(&diags);
     status = freya_analyze_build_file(arena, path, graph, &diags);
@@ -88,7 +79,7 @@ void test_regression_094_hermetic_remote_cache_config(void) {
 #else
     TEST_ASSERT_EQUAL_INT(0, mkdir(work_dir, 0700));
 #endif
-    write_file("main.frey",
+    test_write_file_in(work_dir, "main.frey",
                "private function main() -> void:\n\tprint(1)\nend\n");
 
     /* Defaults: hermetic on, no remote cache. */

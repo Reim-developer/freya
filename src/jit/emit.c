@@ -1,4 +1,5 @@
 #include "jit/emit.h"
+#include "core/alloc.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -6,8 +7,7 @@
 
 static void ensure(FreyaEmitBuffer *buffer, size_t extra) {
     if (extra > SIZE_MAX - buffer->count) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
-        exit(2);
+        freya_oom();
     }
     if (buffer->count + extra > buffer->capacity) {
         size_t capacity = buffer->capacity == 0 ? 256 : buffer->capacity;
@@ -21,8 +21,7 @@ static void ensure(FreyaEmitBuffer *buffer, size_t extra) {
         }
         grown = (uint8_t *)realloc(buffer->bytes, capacity);
         if (grown == NULL) {
-            fputs("freya: error[E1008]: out of memory\n", stderr);
-            exit(2);
+            freya_oom();
         }
         buffer->bytes = grown;
         buffer->capacity = capacity;

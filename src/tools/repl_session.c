@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include <stdlib.h>
+#include "core/alloc.h"
 #include <string.h>
 
 #if defined(_WIN32)
@@ -68,8 +69,7 @@
 void *freya_repl_xrealloc(void *ptr, size_t size) {
     void *grown = realloc(ptr, size == 0 ? 1 : size);
     if (grown == NULL) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
-        exit(2);
+        freya_oom();
     }
     return grown;
 }

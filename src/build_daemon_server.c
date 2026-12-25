@@ -3,6 +3,7 @@
 #endif
 
 #include <errno.h>
+#include "core/alloc.h"
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -109,8 +110,7 @@ void freya_daemon_cache_store(
     char *build_file_copy =
         (char *)malloc(strlen(build_file_abs) + 1);
     if (build_file_copy == NULL) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
-        exit(2);
+        freya_oom();
     }
     strcpy(build_file_copy, build_file_abs);
     freya_declared_graph_clone(prepared_graph, &clone);
@@ -169,8 +169,7 @@ static void daemon_broadcast(Daemon *daemon) {
 static char *copy_text(const char *text) {
     char *copy = (char *)malloc(strlen(text) + 1);
     if (copy == NULL) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
-        exit(2);
+        freya_oom();
     }
     strcpy(copy, text);
     return copy;
@@ -233,8 +232,7 @@ static Environment environment_snapshot(void) {
         snapshot.count == 0 ? 1 : snapshot.count,
         sizeof *snapshot.entries);
     if (snapshot.entries == NULL) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
-        exit(2);
+        freya_oom();
     }
     for (i = 0; i < snapshot.count; i++) {
         snapshot.entries[i] = copy_text(environment[i]);
@@ -841,8 +839,7 @@ static int execute_build(Daemon *daemon,
     int i;
     argv = (char **)calloc((size_t)argc + 1, sizeof *argv);
     if (argv == NULL) {
-        fputs("freya: error[E1008]: out of memory\n", stderr);
-        exit(2);
+        freya_oom();
     }
     for (i = 0; i < argc; i++) {
         argv[i] = request->fields[4 + i];

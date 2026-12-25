@@ -25,6 +25,7 @@
 
 #include "unity.h"
 #include "freya/tools.h"
+#include "../test_util.h"
 
 /* Regression: installing copied and removed directory trees
    by interpolating paths into a shell command (cp -R /
@@ -50,14 +51,6 @@
     "greeter dir\";touch pwned;echo \" '$(touch pwned2)' "             \
     "`touch pwned3` & dépôt-日本語"
 #endif
-
-static int make_dir(const char *path) {
-#if defined(_WIN32)
-    return _mkdir(path) == 0;
-#else
-    return mkdir(path, 0777) == 0;
-#endif
-}
 
 static int change_dir(const char *path) {
 #if defined(_WIN32)
@@ -234,7 +227,7 @@ void test_regression_088_pkg_hostile_paths(void) {
     snprintf(root, sizeof root, "freya-pkg-hostile-%lu-%lu",
              (unsigned long)GetCurrentProcessId(),
              (unsigned long)GetTickCount());
-    TEST_ASSERT_TRUE(make_dir(root));
+    TEST_ASSERT_TRUE(test_make_dir(root));
 #else
     snprintf(root, sizeof root, "freya-pkg-hostile-XXXXXX");
     TEST_ASSERT_NOT_NULL(mkdtemp(root));
@@ -243,30 +236,30 @@ void test_regression_088_pkg_hostile_paths(void) {
 
     /* The dependency, under its hostile name, with hostile
        names inside it too. */
-    TEST_ASSERT_TRUE(make_dir(HOSTILE_DIR));
+    TEST_ASSERT_TRUE(test_make_dir(HOSTILE_DIR));
     join(path, sizeof path, HOSTILE_DIR, "deps.frey");
     TEST_ASSERT_TRUE(write_text(path, GREETER_DEPS));
     join(path, sizeof path, HOSTILE_DIR, "build.frey");
     TEST_ASSERT_TRUE(write_text(path, BUILD_FILE));
     join(path, sizeof path, HOSTILE_DIR, "src");
-    TEST_ASSERT_TRUE(make_dir(path));
+    TEST_ASSERT_TRUE(test_make_dir(path));
     join(nested, sizeof nested, path, "greeter.frey");
     TEST_ASSERT_TRUE(write_text(nested, "public function greet() "
                                         "-> string:\n"
                                         "\treturn \"hi\"\nend\n"));
     join(path, sizeof path, HOSTILE_DIR, "sub dir");
-    TEST_ASSERT_TRUE(make_dir(path));
+    TEST_ASSERT_TRUE(test_make_dir(path));
     join(nested, sizeof nested, path, "$(touch pwned2).txt");
     TEST_ASSERT_TRUE(write_text(nested, "nested\n"));
     join(path, sizeof path, HOSTILE_DIR, ".hidden");
     TEST_ASSERT_TRUE(write_text(path, "hidden\n"));
     join(path, sizeof path, HOSTILE_DIR, "empty dir");
-    TEST_ASSERT_TRUE(make_dir(path));
+    TEST_ASSERT_TRUE(test_make_dir(path));
 #if !defined(_WIN32)
     join(path, sizeof path, HOSTILE_DIR, "run.sh");
     TEST_ASSERT_TRUE(write_text(path, "#!/bin/sh\nexit 0\n"));
     TEST_ASSERT_EQUAL_INT(0, chmod(path, 0755));
-    TEST_ASSERT_TRUE(make_dir("outside"));
+    TEST_ASSERT_TRUE(test_make_dir("outside"));
     TEST_ASSERT_TRUE(write_text("outside/keep.txt", "keep\n"));
     join(path, sizeof path, HOSTILE_DIR, "link.txt");
     TEST_ASSERT_EQUAL_INT(0, symlink("src/greeter.frey", path));
@@ -280,7 +273,7 @@ void test_regression_088_pkg_hostile_paths(void) {
     /* The wrapper package: its path dependency on the
        hostile directory is transitive for the app, so the
        hostile tree is copied into the store. */
-    TEST_ASSERT_TRUE(make_dir("wrapper"));
+    TEST_ASSERT_TRUE(test_make_dir("wrapper"));
     TEST_ASSERT_TRUE(write_text("wrapper/deps.frey", WRAPPER_DEPS));
     TEST_ASSERT_TRUE(write_text(
         "wrapper/mod.frey",
@@ -293,12 +286,12 @@ void test_regression_088_pkg_hostile_paths(void) {
 
     /* The project, with a stale vendor tree the install must
        not touch, hostile stale names included. */
-    TEST_ASSERT_TRUE(make_dir("app"));
+    TEST_ASSERT_TRUE(test_make_dir("app"));
     TEST_ASSERT_TRUE(change_dir("app"));
     TEST_ASSERT_TRUE(write_text("deps.frey", APP_DEPS));
     TEST_ASSERT_TRUE(write_text("build.frey", BUILD_FILE));
-    TEST_ASSERT_TRUE(make_dir("vendor"));
-    TEST_ASSERT_TRUE(make_dir("vendor/greeter"));
+    TEST_ASSERT_TRUE(test_make_dir("vendor"));
+    TEST_ASSERT_TRUE(test_make_dir("vendor/greeter"));
     TEST_ASSERT_TRUE(
         write_text("vendor/greeter/stale.txt", "stale\n"));
 #if defined(_WIN32)

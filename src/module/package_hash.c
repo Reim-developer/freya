@@ -2,6 +2,7 @@
 #define _DEFAULT_SOURCE 1
 #define _DARWIN_C_SOURCE 1
 #include "freya/package_store.h"
+#include "core/util.h"
 
 #include "freya/cpp_support.h"
 
@@ -55,27 +56,6 @@ typedef struct {
     size_t capacity;
     int failed;
 } HashWalk;
-
-static char *join_path(const char *left, const char *right) {
-    size_t left_length = strlen(left);
-    size_t right_length = strlen(right);
-    int separator = left_length > 0 &&
-                    left[left_length - 1] != '/' &&
-                    left[left_length - 1] != '\\';
-    char *joined = (char *)malloc(left_length +
-                                  (size_t)separator +
-                                  right_length + 1);
-    if (joined == NULL) {
-        return NULL;
-    }
-    memcpy(joined, left, left_length);
-    if (separator) {
-        joined[left_length] = '/';
-    }
-    memcpy(joined + left_length + (size_t)separator, right,
-           right_length + 1);
-    return joined;
-}
 
 static char *copy_string(const char *text) {
     size_t length = strlen(text);
@@ -265,7 +245,7 @@ static void walk_dir(HashWalk *walk, const char *dir,
         walk->failed = 1;
         return;
     }
-    pattern = join_path(dir, "*");
+    pattern = freya_join_path(dir, "*");
     if (pattern == NULL) {
         walk->failed = 1;
         return;
@@ -285,10 +265,10 @@ static void walk_dir(HashWalk *walk, const char *dir,
             strcmp(found.cFileName, "..") == 0) {
             continue;
         }
-        child_path = join_path(dir, found.cFileName);
+        child_path = freya_join_path(dir, found.cFileName);
         child_relative = relative[0] == '\0'
                              ? copy_string(found.cFileName)
-                             : join_path(relative,
+                             : freya_join_path(relative,
                                          found.cFileName);
         if (child_path == NULL || child_relative == NULL) {
             walk->failed = 1;
@@ -338,10 +318,10 @@ static void walk_dir(HashWalk *walk, const char *dir,
             strcmp(entry->d_name, "..") == 0) {
             continue;
         }
-        child_path = join_path(dir, entry->d_name);
+        child_path = freya_join_path(dir, entry->d_name);
         child_relative = relative[0] == '\0'
                              ? copy_string(entry->d_name)
-                             : join_path(relative, entry->d_name);
+                             : freya_join_path(relative, entry->d_name);
         if (child_path == NULL || child_relative == NULL ||
             lstat(child_path, &info) != 0) {
             walk->failed = 1;
@@ -405,7 +385,7 @@ static int check_dir(const char *dir, const char *relative,
     HANDLE handle;
     int result = 1;
     if (depth > HASH_DEPTH_LIMIT) return -1;
-    pattern = join_path(dir, "*");
+    pattern = freya_join_path(dir, "*");
     if (pattern == NULL) return -1;
     handle = FindFirstFileA(pattern, &found);
     free(pattern);
@@ -420,10 +400,10 @@ static int check_dir(const char *dir, const char *relative,
             strcmp(found.cFileName, "..") == 0) {
             continue;
         }
-        child_path = join_path(dir, found.cFileName);
+        child_path = freya_join_path(dir, found.cFileName);
         child_relative = relative[0] == '\0'
                              ? copy_string(found.cFileName)
-                             : join_path(relative,
+                             : freya_join_path(relative,
                                          found.cFileName);
         if (child_path == NULL || child_relative == NULL) {
             result = -1;
@@ -489,10 +469,10 @@ static int check_dir(const char *dir, const char *relative,
             strcmp(entry->d_name, "..") == 0) {
             continue;
         }
-        child_path = join_path(dir, entry->d_name);
+        child_path = freya_join_path(dir, entry->d_name);
         child_relative = relative[0] == '\0'
                              ? copy_string(entry->d_name)
-                             : join_path(relative,
+                             : freya_join_path(relative,
                                          entry->d_name);
         if (child_path == NULL || child_relative == NULL ||
             lstat(child_path, &info) != 0) {

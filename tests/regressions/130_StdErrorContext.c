@@ -45,8 +45,14 @@ void test_regression_130_std_error_context(void) {
         "\t\t\tprint(message)\n"
         "\t\tend\n"
         "\tend\n"
-        "\tvar forged: tcp::TcpStream = new tcp::TcpStream(999999)\n"
-        "\tmatch forged.read(16):\n"
+        "\tvar listener: tcp::TcpListener = "
+        "tcp::TcpListener::bind(0).expect(\"bind\")\n"
+        "\tvar closed: tcp::TcpStream = tcp::TcpStream::connect("
+        "\"127.0.0.1\", listener.local_port().expect(\"port\"))"
+        ".expect(\"connect\")\n"
+        "\tclosed.close()\n"
+        "\tlistener.close()\n"
+        "\tmatch closed.read(16):\n"
         "\t\tOk(_):\n"
         "\t\t\tprint(\"OK\")\n"
         "\t\tend\n"
@@ -54,7 +60,7 @@ void test_regression_130_std_error_context(void) {
         "\t\t\tprint(message)\n"
         "\t\tend\n"
         "\tend\n"
-        "\tmatch forged.write(\"x\"):\n"
+        "\tmatch closed.write(\"x\"):\n"
         "\t\tOk(_):\n"
         "\t\t\tprint(\"OK\")\n"
         "\t\tend\n"
@@ -133,12 +139,11 @@ void test_regression_130_std_error_context(void) {
         "and port must be in 1..65535"));
     TEST_ASSERT_NOT_NULL(strstr(
         result.output,
-        "tcp read failed: handle 999999 is not an open "
-        "stream"));
+        "tcp read failed: handle "));
     TEST_ASSERT_NOT_NULL(strstr(
-        result.output,
-        "tcp write failed: handle 999999 is not an open "
-        "stream"));
+        result.output, "tcp write failed: handle "));
+    TEST_ASSERT_NOT_NULL(strstr(
+        result.output, "is not an open stream"));
     TEST_ASSERT_NOT_NULL(strstr(
         result.output, "freya-missing-130.bin: "));
     TEST_ASSERT_NOT_NULL(strstr(

@@ -3,6 +3,8 @@
 #endif
 
 #include "build/declared_internal.h"
+#include "core/alloc.h"
+#include "core/util.h"
 
 #include <ctype.h>
 #include <stdarg.h>
@@ -33,8 +35,7 @@ char *freya_declared_copy_range(const char *text, size_t length) {
 }
 
 void freya_declared_oom(void) {
-    fputs("freya: error[E1008]: out of memory\n", stderr);
-    exit(2);
+    freya_oom();
 }
 
 int freya_declared_list_add(FreyaBuildStringList *list,
@@ -871,8 +872,9 @@ int freya_declared_check_cycles(FreyaArena *arena, FreyaDiagList *diags,
 }
 
 int freya_declared_file_exists(const char *path) {
-    struct stat info;
-    return stat(path, &info) == 0;
+    /* Any stat success: declared inputs may be directories
+       a later stage walks. */
+    return freya_path_exists(path);
 }
 
 char *freya_declared_join_root(const char *root, const char *path) {

@@ -508,9 +508,11 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                 *(FreyaType **)freya_vec_get(&expr->type_args, i), 0,
                 "a type argument");
         }
-        freya_checker_check_bounds(checker, &decl->type_params,
-                                   &expr->type_args, expr->span,
-                                   decl->name);
+        if (expr->type_args.count == decl->type_params.count) {
+            freya_checker_check_bounds(checker, &decl->type_params,
+                                       &expr->type_args, expr->span,
+                                       decl->name);
+        }
         if (!expr->is_constructor_literal) {
             for (i = 0; i < decl->fields.count; i++) {
                 const FreyaStructField *field =
@@ -569,6 +571,12 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                 field_type = freya_checker_substitute_type(checker, field_type,
                                              &decl->type_params,
                                              &expr->type_args);
+            } else if (decl->type_params.count > 0) {
+                /* Wrong type-argument count, already
+                   reported: the field type is unknowable,
+                   not the bare parameter name. */
+                field_type =
+                    freya_checker_error_type(checker, expr->span);
             }
             for (j = 0; j < expr->fields.count; j++) {
                 FreyaFieldInit *init =
@@ -646,9 +654,16 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                      init->name);
             }
         }
+        if (decl->type_params.count > 0 &&
+            expr->type_args.count != decl->type_params.count) {
+            result = freya_checker_error_type(checker, expr->span);
+            break;
+        }
         result = freya_checker_make_type(checker, FREYA_TYPE_STRUCT, expr->span);
         result->struct_name = decl->name;
-        for (i = 0; i < expr->type_args.count; i++) {
+        for (i = 0; i < expr->type_args.count &&
+                    i < decl->type_params.count;
+             i++) {
             FREYA_VEC_PUSH(checker->arena, &result->type_args, FreyaType *,
                            *(FreyaType **)freya_vec_get(&expr->type_args,
                                                         i));
