@@ -184,10 +184,11 @@ package, and install into the store from there. The hosted
 registry protocol mirrors this layout over HTTPS:
 `GET /<name>/index.json` lists versions with their
 checksums, and `GET /<name>/<version>.tar.gz` serves the
-package archive whose SHA-256 the index names. A hosted
-registry is infrastructure the project operates separately;
-the client resolution, lockfile, and store installation
-above are the same either way.
+package archive whose SHA-256 the index names. No hosted
+registry is operated yet: today a registry dependency
+resolves only against a `$FREYA_REGISTRY` directory you
+provide, and the client resolution, lockfile, and store
+installation above are the same either way.
 
 A `freya.toml` manifest is not read.
 
