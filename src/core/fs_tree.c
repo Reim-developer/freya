@@ -54,11 +54,29 @@ static int remove_once(const char *path, int is_directory) {
    written or executed is usually a scanner or a dying
    process holding the handle; it clears in milliseconds,
    but a scanner working through a fresh build tree can
-   hold an executable longer. Retry for a bounded five
-   seconds, then report the failure honestly instead of
-   spinning or silently leaving the tree behind. */
-#define FREYA_REMOVE_RETRY_ATTEMPTS 100
+   hold an executable longer. Retry until one deadline
+   shared by the whole tree, five seconds out, then report
+   the failure honestly instead of spinning or silently
+   leaving the tree behind. The deadline must be shared:
+   a per-directory attempt budget multiplies across nesting
+   levels when a parent rescans a child that is itself
+   retrying, turning five seconds into minutes. */
+#define FREYA_REMOVE_RETRY_BUDGET_MS 5000
 #define FREYA_REMOVE_RETRY_DELAY_MS 50
+
+static int remove_deadline_passed(ULONGLONG deadline) {
+    return GetTickCount64() >= deadline;
+}
+
+static void remove_retry_sleep(ULONGLONG deadline) {
+    ULONGLONG now = GetTickCount64();
+    if (now < deadline) {
+        ULONGLONG remaining = deadline - now;
+        Sleep(remaining < FREYA_REMOVE_RETRY_DELAY_MS
+                  ? (DWORD)remaining
+                  : FREYA_REMOVE_RETRY_DELAY_MS);
+    }
+}
 
 static int remove_error_is_transient(DWORD error) {
     return error == ERROR_ACCESS_DENIED ||
@@ -67,22 +85,22 @@ static int remove_error_is_transient(DWORD error) {
            error == ERROR_DIR_NOT_EMPTY;
 }
 
-static int remove_with_retry(const char *path, int is_directory) {
-    int attempt;
-    for (attempt = 0; attempt < FREYA_REMOVE_RETRY_ATTEMPTS;
-         attempt++) {
+static int remove_with_retry(const char *path, int is_directory,
+                             ULONGLONG deadline) {
+    for (;;) {
         DWORD error;
         if (remove_once(path, is_directory)) return 1;
         error = GetLastError();
-        if (!remove_error_is_transient(error)) {
+        if (!remove_error_is_transient(error) ||
+            remove_deadline_passed(deadline)) {
             return 0;
         }
-        Sleep(FREYA_REMOVE_RETRY_DELAY_MS);
+        remove_retry_sleep(deadline);
     }
-    return remove_once(path, is_directory);
 }
 
-static int remove_tree_at(const char *path, int depth) {
+static int remove_tree_at(const char *path, int depth,
+                          ULONGLONG deadline) {
     DWORD attributes;
     int ok = 1;
     if (depth > FREYA_REMOVE_TREE_DEPTH_LIMIT) return 0;
@@ -93,7 +111,7 @@ static int remove_tree_at(const char *path, int depth) {
     }
     if ((attributes & FILE_ATTRIBUTE_DIRECTORY) == 0 ||
         (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
-        return remove_with_retry(path, 0);
+        return remove_with_retry(path, 0, deadline);
     }
     /* Removing a child can succeed as a pending delete: the
        entry stays in this directory until the last handle
@@ -105,9 +123,7 @@ static int remove_tree_at(const char *path, int depth) {
        failing on the first not-empty report; entries that
        vanished in the meantime count as removed. */
     {
-        int attempt;
-        for (attempt = 0;
-             attempt < FREYA_REMOVE_RETRY_ATTEMPTS; attempt++) {
+        for (;;) {
             char *pattern = join_path(path, "*");
             WIN32_FIND_DATAA found;
             HANDLE handle;
@@ -125,7 +141,8 @@ static int remove_tree_at(const char *path, int depth) {
                     }
                     child = join_path(path, found.cFileName);
                     if (child == NULL ||
-                        !remove_tree_at(child, depth + 1)) {
+                        !remove_tree_at(child, depth + 1,
+                                        deadline)) {
                         ok = 0;
                     }
                     free(child);
@@ -134,10 +151,12 @@ static int remove_tree_at(const char *path, int depth) {
             }
             if (remove_once(path, 1)) return ok;
             error = GetLastError();
-            if (!remove_error_is_transient(error)) return 0;
-            Sleep(FREYA_REMOVE_RETRY_DELAY_MS);
+            if (!remove_error_is_transient(error) ||
+                remove_deadline_passed(deadline)) {
+                return 0;
+            }
+            remove_retry_sleep(deadline);
         }
-        return remove_once(path, 1) && ok;
     }
 }
 
@@ -176,5 +195,11 @@ static int remove_tree_at(const char *path, int depth) {
 
 int freya_remove_tree(const char *path) {
     if (path == NULL || path[0] == '\0') return 0;
+#if defined(_WIN32)
+    return remove_tree_at(
+        path, 0,
+        GetTickCount64() + FREYA_REMOVE_RETRY_BUDGET_MS);
+#else
     return remove_tree_at(path, 0);
+#endif
 }
