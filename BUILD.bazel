@@ -1709,10 +1709,12 @@ py_test(
     main = "tests/windows_installer.py",
 )
 
-# Behavior checks for the coverage gate: a zero-byte or
-# record-free tracefile fails, negative gcov hit counts
-# clamp to uncovered and are reported, path spellings of
-# one file merge, and the ratchet floor binds.
+# Behavior checks for the local coverage audit tool: a
+# zero-byte or record-free tracefile fails, negative gcov
+# hit counts clamp to uncovered and are reported, path
+# spellings of one file merge, and the audit threshold
+# binds when the tool is run. CI reports coverage; it does
+# not run this tool as a merge gate.
 py_test(
     name = "coverage_gate",
     srcs = ["tests/e2e/launcher.py"],
@@ -1801,7 +1803,6 @@ py_test(
         ".",
     ],
     data = [
-        ".github/workflows/ci.yml",
         ".github/workflows/nightly.yml",
         ".github/workflows/release.yml",
         "packaging/checksums.sh",

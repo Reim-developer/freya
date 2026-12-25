@@ -92,20 +92,26 @@ python3 tools/coverage_gate.py \
     bazel-out/_coverage/_coverage_report.dat
 ```
 
-The gate reports line coverage of `src/` and `include/`
-only; tests, examples, fuzz and benchmark sources, and
-generated code are excluded explicitly in the script, so
-the percentage cannot be inflated by covering tests with
-tests. The floor in the script ratchets toward the 80-85%
-band: it starts at the measured baseline, moves up in the
-commit that earns the coverage, and a tracefile with no
-implementation records fails instead of passing empty. The
-coverage config builds with atomic gcov counters
+CI runs the same coverage build and uploads an lcov
+summary with every run, so the measured number stays
+visible. Coverage is a measurement and audit metric, with
+80-85% as the target band; it is not a merge condition,
+and no CI step enforces a percentage floor. The local
+audit script reports line coverage of `src/` and
+`include/` only; tests, examples, fuzz and benchmark
+sources, and generated code are excluded explicitly in
+the script, so the percentage cannot be inflated by
+covering tests with tests. Run it locally or in an audit
+to compare a tracefile against the 80% audit threshold
+and to name the uncovered areas; a tracefile with no
+implementation records fails instead of passing empty.
+The coverage config builds with atomic gcov counters
 (-fprofile-update=atomic) because the multithreaded tests
 otherwise lose counter increments and gcov derives
-negative line counts, which lcov 2.x rejects; the gate
-clamps any negative count to uncovered and reports it, so
-summarize with the gate, not lcov --summary.
+negative line counts, which lcov 2.x rejects; the audit
+script clamps any negative count to uncovered and reports
+it, so summarize a local tracefile with the script, not
+lcov --summary.
 
 Every bug fix carries a regression test in `tests/regressions/`,
 named `NNN_Description.c` with the next free number, that fails

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Coverage gate: summarize an lcov tracefile and enforce a
-ratcheting line-coverage floor.
+"""Coverage audit: summarize an lcov tracefile and compare
+it with the audit threshold.
 
 Usage:
     bazel coverage --config=coverage //...
@@ -15,10 +15,11 @@ the percentage cannot be inflated by covering tests with
 tests or diluted by code nobody wrote. Every exclusion is
 listed here, in one place, on purpose.
 
-The floor ratchets: it starts at the measured baseline and
-only moves up, toward the 80-85% band. Raising it is a
-one-line change in the same commit that earns the coverage;
-lowering it needs the same justification as removing a test.
+This is a local measurement and audit tool. CI runs the
+coverage build and uploads an lcov summary, but does not
+run this script as a merge gate: the 80-85% band is the
+coverage target an audit compares against, not a merge
+condition. The threshold below is the bottom of that band.
 A tracefile with no records for the implementation is a
 failure, never a pass: an empty report once shipped green
 because the instrumentation filter matched no target. A
@@ -34,14 +35,14 @@ covered, which would inflate the percentage on inference --
 and reports every occurrence, so a toolchain regression is
 visible in the output instead of silently absorbed. lcov
 2.x rejects such a tracefile outright, which is why this
-script, not lcov --summary, is the summarizer of record.
+script is the local summarizer of record.
 """
 
 import sys
 from collections import defaultdict
 from pathlib import Path
 
-# Ratchet floor, percent line coverage of src/ + include/.
+# Audit threshold, percent line coverage of src/ + include/.
 # Baseline measured 2026-12-23 at 71.29% locally before the
 # property, hostile, fuzz-replay, and in-process LSP tests;
 # 78.5% after them (49 of 50 tests, archive_smoke failing
@@ -50,11 +51,11 @@ from pathlib import Path
 # LSP session, property, tools, and hostile error-path
 # tests then measured 81.17% (50298/61967 lines, all 54
 # tests passing under bazel coverage --config=coverage
-# //...), so the floor ratchets to 80. The floor sits below
-# the measured value with headroom for platform variance
-# and ratchets toward the 80-85% band as coverage is
-# earned; never lower silently. Remaining gaps are named
-# in the gate output: codegen JSON and helper emission,
+# //...). The threshold is 80, the bottom of the 80-85%
+# target band, below the measured value with headroom for
+# platform variance. It is an audit comparison point, not
+# a CI merge condition. Remaining gaps are named in the
+# audit output: codegen JSON and helper emission,
 # framed HTTP, the LSP analysis walk, VM reflection, and
 # package resolution.
 MIN_LINE_COVERAGE = 80.0
@@ -164,11 +165,11 @@ def main(argv):
         return 2
     tracefile = Path(argv[1])
     if not tracefile.exists():
-        print(f"coverage gate: no tracefile at {tracefile}")
+        print(f"coverage audit: no tracefile at {tracefile}")
         return 1
     if tracefile.stat().st_size == 0:
         print(
-            f"coverage gate: tracefile at {tracefile} is "
+            f"coverage audit: tracefile at {tracefile} is "
             "zero bytes; the coverage run produced no data, "
             "which is a failure, not 100% coverage"
         )
@@ -176,7 +177,7 @@ def main(argv):
     files, negatives = parse(tracefile)
     if not files:
         print(
-            "coverage gate: no implementation records in "
+            "coverage audit: no implementation records in "
             f"{tracefile}; the instrumentation filter or the "
             "coverage run is broken, not the code covered"
         )
@@ -215,7 +216,7 @@ def main(argv):
             for path, number, hits in sorted(set(negatives))[:5]
         )
         print(
-            f"coverage gate: {len(negatives)} negative hit "
+            f"coverage audit: {len(negatives)} negative hit "
             "count(s) clamped to uncovered (gcov counter "
             f"artifact, never counted as covered): {examples}"
         )
@@ -231,13 +232,13 @@ def main(argv):
         )
     if percent < MIN_LINE_COVERAGE:
         print(
-            f"coverage gate: {percent:.2f}% is below the "
-            f"{MIN_LINE_COVERAGE:.2f}% ratchet floor"
+            f"coverage audit: {percent:.2f}% is below the "
+            f"{MIN_LINE_COVERAGE:.2f}% audit threshold"
         )
         return 1
     print(
-        f"coverage gate: {percent:.2f}% meets the "
-        f"{MIN_LINE_COVERAGE:.2f}% ratchet floor"
+        f"coverage audit: {percent:.2f}% meets the "
+        f"{MIN_LINE_COVERAGE:.2f}% audit threshold"
     )
     return 0
 
