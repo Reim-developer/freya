@@ -139,6 +139,7 @@ void test_regression_132_diagnostic_labels(void);
 void test_regression_133_cannot_read_reason(void);
 void test_regression_134_string_append_storeback(void);
 void test_regression_135_finalizer_drain_promptness(void);
+void test_regression_136_glob_stack_buffers(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -278,5 +279,6 @@ int main(void) {
     RUN_TEST(test_regression_133_cannot_read_reason);
     RUN_TEST(test_regression_134_string_append_storeback);
     RUN_TEST(test_regression_135_finalizer_drain_promptness);
+    RUN_TEST(test_regression_136_glob_stack_buffers);
     return UNITY_END();
 }
