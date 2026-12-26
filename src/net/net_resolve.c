@@ -146,8 +146,10 @@ static void resolve_callback(void *arg, int status,
 
 /* Waits up to wait_ms for c-ares socket readiness and
    hands the ready set back to c-ares. With no sockets to
-   wait on (a retry timer is all that is pending) it still
-   waits, then lets c-ares process its timers. */
+   wait on it waits only briefly before letting c-ares
+   process: a channel may queue its first query until
+   ares_process_fds runs (the Windows event system does),
+   and sleeping to the deadline would starve it. */
 static void resolve_wait(ares_channel_t *channel,
                          ResolveState *state, int64_t wait_ms) {
     ares_fd_events_t events[FREYA_RESOLVE_MAX_SOCKETS];
@@ -192,7 +194,7 @@ static void resolve_wait(ares_channel_t *channel,
             }
         }
     } else if (wait_ms > 0) {
-        Sleep(wait_ms > 3600000 ? 3600000 : (DWORD)wait_ms);
+        Sleep(wait_ms > 10 ? 10 : (DWORD)wait_ms);
     }
 #else
     if (state->socket_count > 0) {
@@ -233,8 +235,7 @@ static void resolve_wait(ares_channel_t *channel,
             }
         }
     } else if (wait_ms > 0) {
-        poll(NULL, 0,
-             wait_ms > 3600000 ? 3600000 : (int)wait_ms);
+        poll(NULL, 0, wait_ms > 10 ? 10 : (int)wait_ms);
     }
 #endif
     ares_process_fds(channel, event_count > 0 ? events : NULL,
