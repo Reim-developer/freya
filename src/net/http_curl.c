@@ -652,6 +652,7 @@ typedef struct {
     int header_overflow;
     int body_overflow;
     int allow_https_downgrade;
+    int current_https;
     char *policy_error;
     char *content_encoding;
     const char *upload_data;
@@ -683,30 +684,30 @@ static void transfer_clear_headers(Transfer *transfer) {
 static void check_redirect_location(Transfer *transfer,
                                     const char *value,
                                     size_t length) {
-    char *effective = NULL;
-    int current_https = 0;
+    /* The current scheme is tracked from the initial URL
+       and each absolute Location, never queried from
+       libcurl inside the header callback: getinfo during a
+       callback is not a documented re-entrant call, and it
+       crashed the Windows build and hung FreeBSD. Relative
+       and scheme-relative Locations keep the scheme. */
     if (transfer->policy_error != NULL || length == 0) {
         return;
     }
-    if (curl_easy_getinfo(transfer->curl,
-                          CURLINFO_EFFECTIVE_URL,
-                          &effective) == CURLE_OK &&
-        effective != NULL) {
-        current_https =
-            freya_http_range_equal_ci(effective, 8, "https://");
-    }
     if (length >= 7 &&
         freya_http_range_equal_ci(value, 7, "http://")) {
-        if (current_https &&
+        if (transfer->current_https &&
             !transfer->allow_https_downgrade) {
             transfer->policy_error = freya_http_dup_error(
                 "redirect from https to http is rejected; "
                 "pass allow_https_downgrade to opt in");
+            return;
         }
+        transfer->current_https = 0;
         return;
     }
     if (length >= 8 &&
         freya_http_range_equal_ci(value, 8, "https://")) {
+        transfer->current_https = 1;
         return;
     }
     {
@@ -1404,6 +1405,7 @@ void freya_http_transfer(const FreyaHttpRequest *request,
         result->error = freya_http_dup_error(error);
         return;
     }
+    transfer.current_https = is_https;
     if (request->client_cert_pem != NULL &&
         request->client_cert_pem[0] != '\0' && !is_https) {
         result->error = freya_http_dup_error(
