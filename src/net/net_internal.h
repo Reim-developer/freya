@@ -105,14 +105,15 @@ FreyaSocket freya_net_connect(const char *host, int port,
    servers_csv is NULL for the system configuration, or an
    explicit c-ares server list ("127.0.0.1:5353") the
    suite uses to stand a silent nameserver in front of
-   the deadline. Returns 1 on success; on failure 0 with
+   the deadline; use_tcp forces DNS over TCP to that
+   server, which the suite's NXDOMAIN fixture speaks. Returns 1 on success; on failure 0 with
    *error_out set and *timed_out_out naming deadline
    expiry, whose in-flight query was cancelled. Not part
    of the public API and never called by production
    code. */
 int freya_net_resolve_for_test(const char *host, int64_t port,
                                int64_t deadline_ms,
-                               const char *servers_csv,
+                               const char *servers_csv, int use_tcp,
                                int64_t *address_count_out,
                                const char **error_out,
                                int *timed_out_out);

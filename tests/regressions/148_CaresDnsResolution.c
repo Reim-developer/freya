@@ -90,13 +90,91 @@ static SilentSocket silent_nameserver_start(int *port_out) {
 /* A nameserver that answers NXDOMAIN to every query: the
    deterministic unresolvable-name fixture, since a
    platform resolver may wildcard-resolve even .invalid
-   names. It echoes the query id and question section with
-   the NXDOMAIN rcode and no answers. */
+   names. It speaks DNS over TCP (the seam forces it with
+   ARES_FLAG_USEVC): loopback TCP is the transport every
+   platform test environment passes, where UDP replies
+   are not, and TCP queries carry no DNS cookie to echo.
+   Each length-prefixed query gets its id and question
+   echoed back with the NXDOMAIN rcode and no answers. */
+#define NXDOMAIN_MAX_CLIENTS 4
+
+typedef struct {
+    SilentSocket listener;
+    volatile int stop;
+} NxdomainServer;
+
 typedef struct {
     SilentSocket sock;
-    volatile int stop;
-    int connected;
-} NxdomainServer;
+    unsigned char buffer[4096];
+    int length;
+} NxdomainClient;
+
+static int nxdomain_send_all(SilentSocket sock,
+                             const unsigned char *data,
+                             int length) {
+    int sent = 0;
+    while (sent < length) {
+        int written =
+            (int)send(sock, (const char *)data + sent,
+                      length - sent, 0);
+        if (written <= 0) {
+            return 0;
+        }
+        sent += written;
+    }
+    return 1;
+}
+
+/* Answers every complete length-prefixed query buffered
+   on client, consuming it. Returns 0 when the buffered
+   bytes cannot be a query. */
+static int nxdomain_answer(NxdomainClient *client) {
+    while (client->length >= 2) {
+        int query_length =
+            (client->buffer[0] << 8) | client->buffer[1];
+        unsigned char *query = client->buffer + 2;
+        unsigned char reply[4096];
+        int question_end;
+        if (query_length < 12 ||
+            query_length > (int)sizeof reply - 2) {
+            return 0;
+        }
+        if (client->length < query_length + 2) {
+            return 1; /* incomplete: wait for the rest */
+        }
+        question_end = 12;
+        while (question_end < query_length &&
+               query[question_end] != 0) {
+            question_end += query[question_end] + 1;
+        }
+        question_end += 5; /* root label, qtype, qclass */
+        if (question_end > query_length) {
+            return 0;
+        }
+        reply[0] = (unsigned char)(question_end >> 8);
+        reply[1] = (unsigned char)question_end;
+        memcpy(reply + 2, query, (size_t)question_end);
+        reply[4] = 0x81;
+        reply[5] = 0x83; /* response, NXDOMAIN */
+        reply[6] = 0;
+        reply[7] = 1; /* one question */
+        reply[8] = 0;
+        reply[9] = 0; /* no answers */
+        reply[10] = 0;
+        reply[11] = 0;
+        reply[12] = 0;
+        reply[13] = 0;
+        if (!nxdomain_send_all(client->sock, reply,
+                               question_end + 2)) {
+            return 0;
+        }
+        client->length -= query_length + 2;
+        memmove(client->buffer,
+                client->buffer + query_length + 2,
+                (size_t)client->length);
+    }
+    return 1;
+}
 
 #if defined(_WIN32)
 static DWORD WINAPI nxdomain_main(LPVOID argument) {
@@ -104,118 +182,65 @@ static DWORD WINAPI nxdomain_main(LPVOID argument) {
 static void *nxdomain_main(void *argument) {
 #endif
     NxdomainServer *server = (NxdomainServer *)argument;
+    NxdomainClient clients[NXDOMAIN_MAX_CLIENTS];
+    int client_count = 0;
+    int i;
+    memset(clients, 0, sizeof clients);
     while (!server->stop) {
         fd_set read_set;
         struct timeval timeout;
-        unsigned char query[2048];
-        unsigned char reply[2048];
-        struct sockaddr_in from;
-        int received;
-        int question_end;
-        int reply_length;
-#if defined(_WIN32)
-        int from_length = (int)sizeof from;
-#else
-        socklen_t from_length = (socklen_t)sizeof from;
-#endif
+        int ready;
         FD_ZERO(&read_set);
-        FD_SET(server->sock, &read_set);
+        FD_SET(server->listener, &read_set);
+        for (i = 0; i < client_count; i++) {
+            FD_SET(clients[i].sock, &read_set);
+        }
         timeout.tv_sec = 0;
         timeout.tv_usec = 100000;
-        if (select((int)server->sock + 1, &read_set, NULL,
-                   NULL, &timeout) <= 0) {
+        ready = select(FD_SETSIZE, &read_set, NULL, NULL,
+                       &timeout);
+        if (ready <= 0) {
             continue;
         }
-        received = (int)recvfrom(
-            server->sock, (char *)query, (int)sizeof query, 0,
-            (struct sockaddr *)&from, &from_length);
-        if (received < 12) {
-            continue;
-        }
-        question_end = 12;
-        while (question_end < received &&
-               query[question_end] != 0) {
-            question_end += query[question_end] + 1;
-        }
-        question_end += 5; /* root label, qtype, qclass */
-        if (question_end > received) {
-            continue;
-        }
-        /* Echo the question and answer NXDOMAIN. c-ares
-           sends a DNS cookie in the EDNS additional
-           section and rejects replies whose cookie option
-           is not a valid client-plus-server cookie, so
-           the reply carries the client cookie back with
-           a server cookie appended. */
-        memcpy(reply, query, (size_t)question_end);
-        reply[2] = 0x81;
-        reply[3] = 0x83; /* response, NXDOMAIN */
-        reply[4] = 0;
-        reply[5] = 1; /* one question */
-        reply[6] = 0;
-        reply[7] = 0; /* no answers */
-        reply[8] = 0;
-        reply[9] = 0;
-        reply[10] = 0;
-        reply[11] = 0;
-        reply_length = question_end;
-        if (received >= question_end + 11 &&
-            query[question_end] == 0 &&
-            query[question_end + 1] == 0 &&
-            query[question_end + 2] == 41) {
-            int option = question_end + 11;
-            int options_end =
-                option + ((query[question_end + 9] << 8) |
-                          query[question_end + 10]);
-            if (options_end > received) {
-                options_end = received;
-            }
-            while (option + 4 <= options_end) {
-                int code = (query[option] << 8) |
-                           query[option + 1];
-                int length = (query[option + 2] << 8) |
-                             query[option + 3];
-                if (code == 10 && length == 8 &&
-                    option + 4 + length <= options_end) {
-                    unsigned char *at = reply + reply_length;
-                    int i;
-                    /* OPT record: root name, type 41,
-                       UDP size, TTL, rdlength 20, then
-                       the cookie option. */
-                    memset(at, 0, 11);
-                    at[2] = 41;
-                    at[3] = 0x04;
-                    at[4] = 0xd0;
-                    at[10] = 20;
-                    at[11] = 0;
-                    at[12] = 10;
-                    at[13] = 0;
-                    at[14] = 16;
-                    memcpy(at + 15, query + option + 4, 8);
-                    for (i = 0; i < 8; i++) {
-                        at[23 + i] = 0x5a;
-                    }
-                    reply_length += 31;
-                    reply[11] = 1; /* one additional */
-                    break;
-                }
-                option += 4 + length;
+        if (FD_ISSET(server->listener, &read_set) &&
+            client_count < NXDOMAIN_MAX_CLIENTS) {
+            SilentSocket accepted =
+                accept(server->listener, NULL, NULL);
+            if (accepted != SILENT_INVALID_SOCKET) {
+                clients[client_count].sock = accepted;
+                clients[client_count].length = 0;
+                client_count++;
             }
         }
-        /* Connect before replying: the source port stays
-           the nameserver port c-ares sent to, and a
-           connected send also passes sandboxes that block
-           unconnected UDP sends. c-ares uses one socket
-           per server, so later queries share the peer. */
-        if (!server->connected) {
-            if (connect(server->sock,
-                        (struct sockaddr *)&from,
-                        from_length) != 0) {
+        for (i = 0; i < client_count; i++) {
+            int received;
+            if (!FD_ISSET(clients[i].sock, &read_set)) {
                 continue;
             }
-            server->connected = 1;
+            received = (int)recv(
+                clients[i].sock,
+                (char *)clients[i].buffer + clients[i].length,
+                (int)sizeof clients[i].buffer -
+                    clients[i].length,
+                0);
+            if (received <= 0) {
+                silent_close(clients[i].sock);
+                client_count--;
+                clients[i] = clients[client_count];
+                i--;
+                continue;
+            }
+            clients[i].length += received;
+            if (!nxdomain_answer(&clients[i])) {
+                silent_close(clients[i].sock);
+                client_count--;
+                clients[i] = clients[client_count];
+                i--;
+            }
         }
-        send(server->sock, (char *)reply, reply_length, 0);
+    }
+    for (i = 0; i < client_count; i++) {
+        silent_close(clients[i].sock);
     }
 #if defined(_WIN32)
     return 0;
@@ -226,12 +251,32 @@ static void *nxdomain_main(void *argument) {
 
 static int nxdomain_start(NxdomainServer *server,
                           ResponderThread *thread, int *port) {
-    server->sock = silent_nameserver_start(port);
+    struct sockaddr_in address;
+#if defined(_WIN32)
+    WSADATA data;
+    int length = (int)sizeof address;
+    WSAStartup(MAKEWORD(2, 2), &data);
+#else
+    socklen_t length = (socklen_t)sizeof address;
+#endif
     server->stop = 0;
-    server->connected = 0;
-    if (server->sock == SILENT_INVALID_SOCKET) {
+    server->listener = socket(AF_INET, SOCK_STREAM, 0);
+    if (server->listener == SILENT_INVALID_SOCKET) {
         return 0;
     }
+    memset(&address, 0, sizeof address);
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(0x7f000001u);
+    address.sin_port = 0;
+    if (bind(server->listener, (struct sockaddr *)&address,
+             sizeof address) != 0 ||
+        listen(server->listener, 8) != 0 ||
+        getsockname(server->listener,
+                    (struct sockaddr *)&address, &length) != 0) {
+        silent_close(server->listener);
+        return 0;
+    }
+    *port = (int)ntohs(address.sin_port);
 #if defined(_WIN32)
     *thread = CreateThread(NULL, 0, nxdomain_main, server, 0,
                            NULL);
@@ -251,7 +296,7 @@ static void nxdomain_stop(NxdomainServer *server,
 #else
     pthread_join(thread, NULL);
 #endif
-    silent_close(server->sock);
+    silent_close(server->listener);
 }
 
 static void connect_echo(const char *host) {
@@ -330,11 +375,12 @@ void test_regression_148_cares_dns_resolution(void) {
     /* Literals never touch the network or the deadline:
        even an expired deadline resolves them. */
     TEST_ASSERT_TRUE(freya_net_resolve_for_test(
-        "127.0.0.1", 80, freya_net_now_ms() - 1, NULL, &count,
+        "127.0.0.1", 80, freya_net_now_ms() - 1, NULL, 0,
+        &count,
         &error, &timed_out));
     TEST_ASSERT_TRUE(count == 1);
     TEST_ASSERT_TRUE(freya_net_resolve_for_test(
-        "::1", 80, freya_net_now_ms() - 1, NULL, &count,
+        "::1", 80, freya_net_now_ms() - 1, NULL, 0, &count,
         &error, &timed_out));
     TEST_ASSERT_TRUE(count == 1);
 
@@ -342,7 +388,8 @@ void test_regression_148_cares_dns_resolution(void) {
        any query is sent. */
     timed_out = 0;
     TEST_ASSERT_FALSE(freya_net_resolve_for_test(
-        "localhost", 80, freya_net_now_ms() - 1, NULL, &count,
+        "localhost", 80, freya_net_now_ms() - 1, NULL, 0,
+        &count,
         &error, &timed_out));
     TEST_ASSERT_TRUE(timed_out);
     TEST_ASSERT_EQUAL_STRING("dns resolution timeout exceeded",
@@ -352,7 +399,7 @@ void test_regression_148_cares_dns_resolution(void) {
     TEST_ASSERT_TRUE_MESSAGE(
         freya_net_resolve_for_test(
             "localhost", 80, freya_net_now_ms() + 10000, NULL,
-            &count, &error, &timed_out),
+            0, &count, &error, &timed_out),
         error);
     TEST_ASSERT_TRUE(count >= 1);
 
@@ -371,7 +418,7 @@ void test_regression_148_cares_dns_resolution(void) {
         started = freya_net_now_ms();
         TEST_ASSERT_FALSE(freya_net_resolve_for_test(
             "freya-cares-regression.invalid", 80,
-            freya_net_now_ms() + 10000, servers, &count,
+            freya_net_now_ms() + 10000, servers, 1, &count,
             &error, &timed_out));
         elapsed = freya_net_now_ms() - started;
         nxdomain_stop(&nxdomain, thread);
@@ -394,7 +441,7 @@ void test_regression_148_cares_dns_resolution(void) {
     started = freya_net_now_ms();
     TEST_ASSERT_FALSE(freya_net_resolve_for_test(
         "freya-cares-regression.example", 80,
-        freya_net_now_ms() + 300, servers, &count, &error,
+        freya_net_now_ms() + 300, servers, 0, &count, &error,
         &timed_out));
     elapsed = freya_net_now_ms() - started;
     silent_close(silent);
@@ -410,7 +457,7 @@ void test_regression_148_cares_dns_resolution(void) {
     TEST_ASSERT_TRUE_MESSAGE(
         freya_net_resolve_for_test(
             "localhost", 80, freya_net_now_ms() + 10000, NULL,
-            &count, &error, &timed_out),
+            0, &count, &error, &timed_out),
         error);
     TEST_ASSERT_TRUE(count >= 1);
 }

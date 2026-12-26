@@ -254,7 +254,7 @@ static void resolve_wait(ares_channel_t *channel,
    the in-flight query was cancelled, and 0 otherwise. */
 static int resolve_bounded(const char *host, int port,
                            int64_t deadline_ms,
-                           const char *servers_csv,
+                           const char *servers_csv, int use_tcp,
                            struct ares_addrinfo **out,
                            const char **error_out,
                            int *timed_out_out) {
@@ -279,8 +279,11 @@ static int resolve_bounded(const char *host, int port,
     memset(&options, 0, sizeof options);
     options.sock_state_cb = resolve_sock_state;
     options.sock_state_cb_data = &state;
-    status = ares_init_options(&channel, &options,
-                               ARES_OPT_SOCK_STATE_CB);
+    options.flags = use_tcp ? ARES_FLAG_USEVC : 0;
+    status = ares_init_options(
+        &channel, &options,
+        ARES_OPT_SOCK_STATE_CB |
+            (use_tcp ? ARES_OPT_FLAGS : 0));
     if (status != ARES_SUCCESS) {
         *error_out = status == ARES_ENOMEM
                          ? "out of memory"
@@ -475,7 +478,7 @@ FreyaSocket freya_net_connect(const char *host, int port,
                            &last_os_code);
     } else {
         int resolve_timed_out = 0;
-        if (!resolve_bounded(host, port, deadline, NULL,
+        if (!resolve_bounded(host, port, deadline, NULL, 0,
                              &addresses, error_out,
                              &resolve_timed_out)) {
             return FREYA_INVALID_SOCKET;
@@ -517,7 +520,7 @@ FreyaSocket freya_net_connect(const char *host, int port,
 
 int freya_net_resolve_for_test(const char *host, int64_t port,
                                int64_t deadline_ms,
-                               const char *servers_csv,
+                               const char *servers_csv, int use_tcp,
                                int64_t *address_count_out,
                                const char **error_out,
                                int *timed_out_out) {
@@ -536,7 +539,8 @@ int freya_net_resolve_for_test(const char *host, int64_t port,
         return 1;
     }
     if (!resolve_bounded(host, (int)port, deadline_ms,
-                         servers_csv, &addresses, error_out,
+                         servers_csv, use_tcp, &addresses,
+                         error_out,
                          timed_out_out)) {
         return 0;
     }
