@@ -30,7 +30,7 @@ public class Harness:
 	public work: string
 	public root: string
 	private context: hippo::Context
-	private counter: int
+	private counter: integer
 	public constructor(binary: string, subject: string, work: string, root: string):
 		self.binary = binary
 		self.subject = subject
@@ -42,17 +42,17 @@ public class Harness:
 	// Records one named check. The shard total is pinned in
 	// finish, so a moved or dropped check cannot pass
 	// silently.
-	public function check(mutable var self: Self, name: string, condition: bool,
+	public function check(mutable variable self: Self, name: string, condition: bool,
 		detail: string) -> void:
-		mutable var context: hippo::Context = self.context
+		mutable variable context: hippo::Context = self.context
 		context.check(name, condition, detail)
 		self.context = context
 	end
 	// A fresh empty directory under the work root.
-	public function temp_dir(mutable var self: Self, label: string) -> string:
+	public function temp_dir(mutable variable self: Self, label: string) -> string:
 		self.counter += 1
-		var dir: string = path::join(self.work, "{label}-{self.counter}")
-		var made: Result<int, string> = fs::mkdir_all(dir)
+		variable dir: string = path::join(self.work, "{label}-{self.counter}")
+		variable made: Result<integer, string> = fs::mkdir_all(dir)
 		if made.is_err():
 			print("harness: cannot create {dir}")
 			exit(2)
@@ -62,9 +62,9 @@ public class Harness:
 	// Writes a file, creating parents; a failure is a harness
 	// error, not a check failure.
 	public function write(self: Self, file: string, content: string) -> void:
-		var parent: string = path::dirname(file)
-		var made: Result<int, string> = fs::mkdir_all(parent)
-		var written: Result<int, string> = fs::write(file, content)
+		variable parent: string = path::dirname(file)
+		variable made: Result<integer, string> = fs::mkdir_all(parent)
+		variable written: Result<integer, string> = fs::write(file, content)
 		if made.is_err() or written.is_err():
 			print("harness: cannot write {file}")
 			exit(2)
@@ -99,7 +99,7 @@ public class Harness:
 		return self.run_full(arguments, [], "", false, cwd, 600000)
 	end
 	public function run_full(self: Self, arguments: string[], env_pairs: string[], stdin_text: string,
-		stdin_piped: bool, cwd: string, timeout_ms: int) -> process::Output:
+		stdin_piped: bool, cwd: string, timeout_ms: integer) -> process::Output:
 		return self.run_env(arguments, env_pairs, [], stdin_text, stdin_piped, cwd, timeout_ms)
 	end
 	// run_full with explicit environment removals, for checks
@@ -107,11 +107,11 @@ public class Harness:
 	// in from the launcher environment.
 	public function run_env(self: Self, arguments: string[], env_pairs: string[],
 		env_removals: string[], stdin_text: string, stdin_piped: bool, cwd: string,
-		timeout_ms: int) -> process::Output:
-		mutable var cmd: process::Command = process::command(self.binary)
+		timeout_ms: integer) -> process::Output:
+		mutable variable cmd: process::Command = process::command(self.binary)
 		cmd.args(arguments)
 		for pair: string in env_pairs:
-			var at: int = pair_index(pair)
+			variable at: integer = pair_index(pair)
 			cmd.env(pair[0..at], pair[at + 1..len(pair)])
 		end
 		for name: string in env_removals:
@@ -127,14 +127,14 @@ public class Harness:
 		match cmd.output():
 			Ok(out):
 				if out.timed_out:
-					return process::Output { status: 124, signal: out.signal, stdout: out.stdout,
-						stderr: out.stderr + "timed out after {timeout_ms} ms\n", timed_out: true }
+					return new process::Output( status: 124, signal: out.signal, stdout: out.stdout,
+						stderr: out.stderr + "timed out after {timeout_ms} ms\n", timed_out: true )
 				end
 				return out
 			end
 			Err(message):
-				return process::Output { status: -999, signal: 0, stdout: "", stderr: message,
-					timed_out: false }
+				return new process::Output( status: -999, signal: 0, stdout: "", stderr: message,
+					timed_out: false )
 			end
 		end
 	end
@@ -157,11 +157,11 @@ public class Harness:
 	// shipped binary.
 	public function run_program_full(self: Self, program: string, arguments: string[],
 		env_pairs: string[], env_removals: string[], cwd: string,
-		timeout_ms: int) -> process::Output:
-		mutable var cmd: process::Command = process::command(program)
+		timeout_ms: integer) -> process::Output:
+		mutable variable cmd: process::Command = process::command(program)
 		cmd.args(arguments)
 		for pair: string in env_pairs:
-			var at: int = pair_index(pair)
+			variable at: integer = pair_index(pair)
 			cmd.env(pair[0..at], pair[at + 1..len(pair)])
 		end
 		for name: string in env_removals:
@@ -174,36 +174,36 @@ public class Harness:
 		match cmd.output():
 			Ok(out):
 				if out.timed_out:
-					return process::Output { status: 124, signal: out.signal, stdout: out.stdout,
-						stderr: out.stderr + "timed out after {timeout_ms} ms\n", timed_out: true }
+					return new process::Output( status: 124, signal: out.signal, stdout: out.stdout,
+						stderr: out.stderr + "timed out after {timeout_ms} ms\n", timed_out: true )
 				end
 				return out
 			end
 			Err(message):
-				return process::Output { status: -999, signal: 0, stdout: "", stderr: message,
-					timed_out: false }
+				return new process::Output( status: -999, signal: 0, stdout: "", stderr: message,
+					timed_out: false )
 			end
 		end
 	end
 	// Writes source to a fresh file and runs the binary on it
 	// with the given command ("run" or "check").
-	public function program(mutable var self: Self, source: string,
+	public function program(mutable variable self: Self, source: string,
 		command: string) -> process::Output:
-		var dir: string = self.temp_dir("program")
-		var file: string = path::join(dir, "main.frey")
+		variable dir: string = self.temp_dir("program")
+		variable file: string = path::join(dir, "main.frey")
 		self.write(file, source)
 		return self.run([command, file])
 	end
 	// Writes a multi-file program (parallel name/source
 	// arrays) and runs the binary on its entry file.
-	public function module_program(mutable var self: Self, names: string[], sources: string[],
+	public function module_program(mutable variable self: Self, names: string[], sources: string[],
 		entry: string, command: string) -> process::Output:
-		var dir: string = self.temp_dir("modules")
-		mutable var declarations: string = ""
-		mutable var i: int = 0
+		variable dir: string = self.temp_dir("modules")
+		mutable variable declarations: string = ""
+		mutable variable i: integer = 0
 		while i < len(names):
 			self.write(path::join(dir, names[i]), sources[i])
-			var stem: string = names[i][0..len(names[i]) - 5]
+			variable stem: string = names[i][0..len(names[i]) - 5]
 			declarations = declarations +
 				"\tb.crate(\"{stem}\", root: \"{names[i]}\")\n"
 			i += 1
@@ -214,12 +214,12 @@ public class Harness:
 	end
 	// JIT (default, hot functions compile) and --no-jit must
 	// agree on stdout, stderr, and exit code.
-	public function differential(mutable var self: Self, name: string, source: string) -> void:
-		var dir: string = self.temp_dir("differential")
-		var file: string = path::join(dir, "main.frey")
+	public function differential(mutable variable self: Self, name: string, source: string) -> void:
+		variable dir: string = self.temp_dir("differential")
+		variable file: string = path::join(dir, "main.frey")
 		self.write(file, source)
-		var jit: process::Output = self.run(["run", file])
-		var vm: process::Output = self.run(["run", "--no-jit", file])
+		variable jit: process::Output = self.run(["run", file])
+		variable vm: process::Output = self.run(["run", "--no-jit", file])
 		self.check("differential {name}", jit.status == vm.status and jit.stdout == vm.stdout and
 			jit.stderr == vm.stderr,
 			"jit=({jit.status},{jit.stdout},{jit.stderr}) vm=({vm.status},{vm.stdout},{vm.stderr})")
@@ -236,7 +236,7 @@ public class Harness:
 	// failure is a harness error, because later checks would
 	// silently test stale state.
 	public function remove_all(self: Self, file: string) -> void:
-		var removed: Result<int, string> = fs::remove_all(file)
+		variable removed: Result<integer, string> = fs::remove_all(file)
 		if removed.is_err():
 			print("harness: cannot remove {file}")
 			exit(2)
@@ -244,26 +244,26 @@ public class Harness:
 	end
 	// Sorted entry names of a directory; empty when missing.
 	public function list_dir(self: Self, dir: string) -> string[]:
-		mutable var names: string[] = fs::read_dir(dir).unwrap_or([])
+		mutable variable names: string[] = fs::read_dir(dir).unwrap_or([])
 		names.sort()
 		return names
 	end
 	// Copies a directory tree of text files (the shipped
 	// example project), creating parents.
 	public function copy_tree(self: Self, from_dir: string, to_dir: string) -> void:
-		var made: Result<int, string> = fs::mkdir_all(to_dir)
+		variable made: Result<integer, string> = fs::mkdir_all(to_dir)
 		if made.is_err():
 			print("harness: cannot create {to_dir}")
 			exit(2)
 		end
 		for name: string in self.list_dir(from_dir):
-			var source: string = path::join(from_dir, name)
-			var target: string = path::join(to_dir, name)
+			variable source: string = path::join(from_dir, name)
+			variable target: string = path::join(to_dir, name)
 			if fs::is_dir(source):
 				self.copy_tree(source, target)
 			else:
-				var bytes: int[] = fs::read_bytes(source).unwrap_or([])
-				var written: Result<int, string> = fs::write_bytes(target, bytes)
+				variable bytes: integer[] = fs::read_bytes(source).unwrap_or([])
+				variable written: Result<integer, string> = fs::write_bytes(target, bytes)
 				if written.is_err():
 					print("harness: cannot copy {source}")
 					exit(2)
@@ -280,8 +280,8 @@ public class Harness:
 	// returns its exit code. The expected total is pinned:
 	// a check that moves between shards changes both pins
 	// on purpose, never silently.
-	public function finish(self: Self, shard: string, expected: int) -> int:
-		var outcome: hippo::Outcome = self.context.outcome()
+	public function finish(self: Self, shard: string, expected: integer) -> integer:
+		variable outcome: hippo::Outcome = self.context.outcome()
 		if outcome.checks != expected:
 			// Report the failures themselves first: a count
 			// mismatch must not hide which checks broke.
@@ -298,8 +298,8 @@ public class Harness:
 	end
 end
 
-private function pair_index(pair: string) -> int:
-	mutable var i: int = 0
+private function pair_index(pair: string) -> integer:
+	mutable variable i: integer = 0
 	while i < len(pair):
 		if pair.byte_at(i) == 61:
 			return i
@@ -311,10 +311,10 @@ end
 
 // Builds the harness from the launcher environment.
 public function harness_new() -> Harness:
-	var binary: string = env("FREYA_E2E_BINARY").unwrap_or("")
-	var subject: string = env("FREYA_E2E_SUBJECT").unwrap_or("")
-	var work: string = env("FREYA_E2E_WORK").unwrap_or("")
-	var root: string = env("FREYA_E2E_ROOT").unwrap_or("")
+	variable binary: string = env("FREYA_E2E_BINARY").unwrap_or("")
+	variable subject: string = env("FREYA_E2E_SUBJECT").unwrap_or("")
+	variable work: string = env("FREYA_E2E_WORK").unwrap_or("")
+	variable root: string = env("FREYA_E2E_ROOT").unwrap_or("")
 	if binary == "" or subject == "" or work == "" or root == "":
 		print("harness: FREYA_E2E_BINARY, FREYA_E2E_SUBJECT, FREYA_E2E_WORK, and FREYA_E2E_ROOT must be set by the launcher")
 		exit(2)
@@ -327,7 +327,7 @@ public function now_seconds() -> float:
 	return time::now()
 end
 
-public function sleep_ms(milliseconds: int) -> void:
+public function sleep_ms(milliseconds: integer) -> void:
 	time::sleep_ms(milliseconds)
 end
 
@@ -335,10 +335,10 @@ end
 // interpolated into generated source: backslashes on Windows
 // would otherwise read as escape sequences.
 public function string_literal(value: string) -> string:
-	mutable var out: string = "\""
-	mutable var i: int = 0
+	mutable variable out: string = "\""
+	mutable variable i: integer = 0
 	while i < len(value):
-		var byte: int = value.byte_at(i)
+		variable byte: integer = value.byte_at(i)
 		if byte == 34:
 			out = out + "\\\""
 		else:

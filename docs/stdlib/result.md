@@ -21,21 +21,21 @@ import std::result from std as result
 import std::result from std as result
 
 private function main() -> void:
-    var bad: Result<int, string> = Err("bad")
-    print(result::map_err<int, string, string>(bad,
+    variable bad: Result<integer, string> = Err("bad")
+    print(result::map_err<integer, string, string>(bad,
         anonymous function (e: string) -> string => e + "!").is_err())
-    print(result::or_else<int, string>(bad,
-        anonymous function (e: string) -> Result<int, string> => Ok(7)).unwrap_or(0))
-    print(result::unwrap_or_else<int, string>(bad,
-        anonymous function (e: string) -> int => len(e)))
-    print(result::is_ok_and<int, string>(Ok(4),
-        anonymous function (n: int) -> bool => n % 2 == 0))
-    print(result::transpose<int, string>(Ok(Some(5)))
-        .map(anonymous function (r: Result<int, string>) -> int => r.unwrap_or(0))
+    print(result::or_else<integer, string>(bad,
+        anonymous function (e: string) -> Result<integer, string> => Ok(7)).unwrap_or(0))
+    print(result::unwrap_or_else<integer, string>(bad,
+        anonymous function (e: string) -> integer => len(e)))
+    print(result::is_ok_and<integer, string>(Ok(4),
+        anonymous function (n: integer) -> bool => n % 2 == 0))
+    print(result::transpose<integer, string>(Ok(Some(5)))
+        .map(anonymous function (r: Result<integer, string>) -> integer => r.unwrap_or(0))
         .unwrap_or(-1))
-    print(result::collect<int, string>([Ok(1), Ok(2)])
+    print(result::collect<integer, string>([Ok(1), Ok(2)])
         .unwrap_or([]).sum())
-    print(result::collect<int, string>([Ok(1), Err("x")]).is_err())
+    print(result::collect<integer, string>([Ok(1), Err("x")]).is_err())
 end
 // output:
 // true

@@ -422,7 +422,7 @@ static int evaluate_macro(FreyaArena *arena,
         goto done;
     }
     /* Host-built Ast values must carry the compiled program's
-       IR declaration, the same identity struct literals in the
+       IR declaration, the same identity constructions in the
        macro body produce. */
     for (i = 0; i < compiled->struct_count; i++) {
         if (strcmp(compiled->structs[i]->name, "Ast") == 0) {

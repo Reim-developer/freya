@@ -71,7 +71,7 @@ Each accessor returns an `Option`: the extracted value when the
 import std::json from std as json
 
 private function main() -> void:
-    var text: string = "{{\"name\": \"freya\", \"count\": 3, \"tags\": [\"a\", \"b\"]}"
+    variable text: string = "{{\"name\": \"freya\", \"count\": 3, \"tags\": [\"a\", \"b\"]}"
     match json::parse(text):
         Ok(value):
             print(json::string_field(value, "name").unwrap_or("?"))

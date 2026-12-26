@@ -14,7 +14,7 @@ public struct TestCase:
 end
 
 public function test_case(name: string, run: Function() -> assert::Outcome) -> TestCase:
-	return TestCase { name: name, run: run }
+	return new TestCase(name: name, run: run)
 end
 
 public struct Suite:
@@ -36,10 +36,10 @@ private function no_teardown() -> void:
 end
 
 public function suite(name: string, tests: TestCase[]) -> Suite:
-	return Suite { name: name, setup: no_setup, teardown: no_teardown, tests: tests }
+	return new Suite(name: name, setup: no_setup, teardown: no_teardown, tests: tests)
 end
 
 public function suite_with_fixture(name: string, setup: Function() -> string,
 	teardown: Function() -> void, tests: TestCase[]) -> Suite:
-	return Suite { name: name, setup: setup, teardown: teardown, tests: tests }
+	return new Suite(name: name, setup: setup, teardown: teardown, tests: tests)
 end

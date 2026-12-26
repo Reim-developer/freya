@@ -16,10 +16,10 @@ static void test_initializer_mismatch_blocks_execution(void) {
     expect_type_error(
         "private function main() -> void:\n"
         "\tprint(\"before\")\n"
-        "\tvar x: int = \"nope\"\n"
+        "\tvariable x: integer = \"nope\"\n"
         "\tprint(x)\n"
         "end\n",
-        "expected int, found string");
+        "expected integer, found string");
 }
 
 static void test_no_implicit_numeric_conversion(void) {
@@ -33,7 +33,7 @@ static void test_no_implicit_numeric_conversion(void) {
 static void test_immutable_assignment(void) {
     expect_type_error(
         "private function main() -> void:\n"
-        "\tvar x: int = 1\n"
+        "\tvariable x: integer = 1\n"
         "\tx = 2\n"
         "end\n",
         "immutable");
@@ -41,7 +41,7 @@ static void test_immutable_assignment(void) {
 
 static void test_missing_return_path(void) {
     expect_type_error(
-        "private function f(n: int) -> int:\n"
+        "private function f(n: integer) -> integer:\n"
         "\tif n > 0:\n"
         "\t\treturn n\n"
         "\tend\n"
@@ -78,7 +78,7 @@ static void test_unknown_variable_and_function(void) {
 
 static void test_argument_count_and_type(void) {
     expect_type_error(
-        "private function f(n: int) -> int:\n"
+        "private function f(n: integer) -> integer:\n"
         "\treturn n\n"
         "end\n"
         "private function main() -> void:\n"
@@ -86,7 +86,7 @@ static void test_argument_count_and_type(void) {
         "end\n",
         "expects 1 argument");
     expect_type_error(
-        "private function f(n: int) -> int:\n"
+        "private function f(n: integer) -> integer:\n"
         "\treturn n\n"
         "end\n"
         "private function main() -> void:\n"
@@ -120,23 +120,23 @@ static void test_no_main(void) {
         "no main function");
 }
 
-static void test_struct_literal_fields(void) {
+static void test_constructor_fields(void) {
     expect_type_error(
         "private struct Point:\n"
-        "\tpublic x: int\n"
-        "\tpublic y: int\n"
+        "\tpublic x: integer\n"
+        "\tpublic y: integer\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar p: Point = Point { x: 1 }\n"
+        "\tvariable p: Point = new Point(x: 1)\n"
         "\tprint(p.x)\n"
         "end\n",
         "missing field 'y'");
     expect_type_error(
         "private struct Point:\n"
-        "\tpublic x: int\n"
+        "\tpublic x: integer\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar p: Point = Point { x: 1, z: 2 }\n"
+        "\tvariable p: Point = new Point(x: 1, z: 2)\n"
         "\tprint(p.x)\n"
         "end\n",
         "has no field 'z'");
@@ -165,7 +165,7 @@ static void test_void_variable(void) {
         "private function f() -> void:\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar x: void = f()\n"
+        "\tvariable x: void = f()\n"
         "end\n",
         "void is not a valid type");
 }
@@ -173,8 +173,8 @@ static void test_void_variable(void) {
 static void test_duplicate_declaration(void) {
     expect_type_error(
         "private function main() -> void:\n"
-        "\tvar x: int = 1\n"
-        "\tvar x: int = 2\n"
+        "\tvariable x: integer = 1\n"
+        "\tvariable x: integer = 2\n"
         "\tprint(x)\n"
         "end\n",
         "already declared");
@@ -192,7 +192,7 @@ int main(void) {
     RUN_TEST(test_condition_must_be_bool);
     RUN_TEST(test_break_outside_loop);
     RUN_TEST(test_no_main);
-    RUN_TEST(test_struct_literal_fields);
+    RUN_TEST(test_constructor_fields);
     RUN_TEST(test_recursive_struct_by_value);
     RUN_TEST(test_empty_array_needs_annotation);
     RUN_TEST(test_void_variable);

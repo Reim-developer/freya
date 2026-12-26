@@ -22,7 +22,7 @@ static void expect_differential(const char *source) {
 }
 
 static const char *FIB =
-    "private function fib(n: int) -> int:\n"
+    "private function fib(n: integer) -> integer:\n"
     "\tif n < 2:\n"
     "\t\treturn n\n"
     "\tend\n"
@@ -45,12 +45,12 @@ static void test_fib_differential_and_compiled(void) {
 
 static void test_threshold_and_no_jit(void) {
     const char *source =
-        "private function inc(n: int) -> int:\n"
+        "private function inc(n: integer) -> integer:\n"
         "\treturn n + 1\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable var total: int = 0\n"
-        "\tfor i: int in 0..50:\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tfor i: integer in 0..50:\n"
         "\t\ttotal = total + inc(i)\n"
         "\tend\n"
         "\tprint(total)\n"
@@ -73,9 +73,9 @@ static void test_threshold_and_no_jit(void) {
 
 static void test_loops_float_bool_differential(void) {
     expect_differential(
-        "private function score(n: int) -> float:\n"
-        "\tmutable var total: float = 0.0\n"
-        "\tfor i: int in 0..n:\n"
+        "private function score(n: integer) -> float:\n"
+        "\tmutable variable total: float = 0.0\n"
+        "\tfor i: integer in 0..n:\n"
         "\t\tif i % 3 == 0 and not false:\n"
         "\t\t\ttotal = total + 1.5\n"
         "\t\telif i % 3 == 1 or false:\n"
@@ -92,9 +92,9 @@ static void test_loops_float_bool_differential(void) {
         "end\n");
 }
 
-static void test_int_div_mod_neg_differential(void) {
+static void test_integer_div_mod_neg_differential(void) {
     expect_differential(
-        "private function calc(a: int, b: int) -> int:\n"
+        "private function calc(a: integer, b: integer) -> integer:\n"
         "\treturn a / b * 10 + a % b - -b\n"
         "end\n"
         "private function main() -> void:\n"
@@ -106,7 +106,7 @@ static void test_int_div_mod_neg_differential(void) {
 
 static void test_overflow_error_differential(void) {
     const char *source =
-        "private function boom(n: int) -> int:\n"
+        "private function boom(n: integer) -> integer:\n"
         "\treturn n + 1\n"
         "end\n"
         "private function main() -> void:\n"
@@ -121,7 +121,7 @@ static void test_overflow_error_differential(void) {
 
 static void test_div_zero_error_differential(void) {
     expect_differential(
-        "private function div(a: int, b: int) -> int:\n"
+        "private function div(a: integer, b: integer) -> integer:\n"
         "\treturn a / b\n"
         "end\n"
         "private function main() -> void:\n"
@@ -135,7 +135,7 @@ static void test_div_zero_error_differential(void) {
         "\tprint(div(1.0, 0.0))\n"
         "end\n");
     expect_differential(
-        "private function mod(a: int, b: int) -> int:\n"
+        "private function mod(a: integer, b: integer) -> integer:\n"
         "\treturn a % b\n"
         "end\n"
         "private function main() -> void:\n"
@@ -145,7 +145,7 @@ static void test_div_zero_error_differential(void) {
 
 static void test_recursion_limit_differential(void) {
     const char *source =
-        "private function f(n: int) -> int:\n"
+        "private function f(n: integer) -> integer:\n"
         "\treturn f(n + 1)\n"
         "end\n"
         "private function main() -> void:\n"
@@ -162,19 +162,19 @@ static void test_direct_scalar_calls(void) {
        native code; depth accounting, error propagation, and the
        entry statistics must match the helper path exactly. */
     const char *source =
-        "private function down(n: int) -> int:\n"
+        "private function down(n: integer) -> integer:\n"
         "\tif n == 0:\n"
         "\t\treturn 0\n"
         "\tend\n"
         "\treturn down(n - 1) + 1\n"
         "end\n"
-        "private function even(n: int) -> bool:\n"
+        "private function even(n: integer) -> bool:\n"
         "\tif n == 0:\n"
         "\t\treturn true\n"
         "\tend\n"
         "\treturn odd(n - 1)\n"
         "end\n"
-        "private function odd(n: int) -> bool:\n"
+        "private function odd(n: integer) -> bool:\n"
         "\tif n == 0:\n"
         "\t\treturn false\n"
         "\tend\n"
@@ -194,7 +194,7 @@ static void test_direct_scalar_calls(void) {
     expect_differential(source);
     /* Exact depth boundary and overflow inside a direct chain. */
     expect_differential(
-        "private function down(n: int) -> int:\n"
+        "private function down(n: integer) -> integer:\n"
         "\tif n == 0:\n"
         "\t\treturn 0\n"
         "\tend\n"
@@ -204,7 +204,7 @@ static void test_direct_scalar_calls(void) {
         "\tprint(down(253))\n"
         "end\n");
     expect_differential(
-        "private function down(n: int) -> int:\n"
+        "private function down(n: integer) -> integer:\n"
         "\tif n == 0:\n"
         "\t\treturn 0\n"
         "\tend\n"
@@ -214,7 +214,7 @@ static void test_direct_scalar_calls(void) {
         "\tprint(down(254))\n"
         "end\n");
     expect_differential(
-        "private function boom(n: int) -> int:\n"
+        "private function boom(n: integer) -> integer:\n"
         "\tif n == 0:\n"
         "\t\treturn 9223372036854775807 + 1\n"
         "\tend\n"
@@ -229,9 +229,9 @@ static void test_scalar_peephole_differential(void) {
     /* Constant-operand, compare-jump, result-store, and hot-local
        update fusions must keep values and diagnostics identical. */
     expect_differential(
-        "private function calc(n: int) -> int:\n"
-        "\tmutable var total: int = 0\n"
-        "\tmutable var i: int = 0\n"
+        "private function calc(n: integer) -> integer:\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tmutable variable i: integer = 0\n"
         "\twhile i < n:\n"
         "\t\ttotal = total + i * 3 - i % 7 + i / 2\n"
         "\t\ttotal = total & 4095 | 16 ^ 5\n"
@@ -245,7 +245,7 @@ static void test_scalar_peephole_differential(void) {
         "\tprint(calc(0))\n"
         "end\n");
     expect_differential(
-        "private function check(n: int) -> int:\n"
+        "private function check(n: integer) -> integer:\n"
         "\tif n == 3:\n"
         "\t\treturn 1\n"
         "\tend\n"
@@ -257,7 +257,7 @@ static void test_scalar_peephole_differential(void) {
         "\tend\n"
         "\treturn 4\n"
         "end\n"
-        "private function fcheck(x: float) -> int:\n"
+        "private function fcheck(x: float) -> integer:\n"
         "\tif x == 1.5:\n"
         "\t\treturn 1\n"
         "\tend\n"
@@ -276,21 +276,21 @@ static void test_scalar_peephole_differential(void) {
         "\tprint(fcheck(1.5))\n"
         "\tprint(fcheck(1.0))\n"
         "\tprint(fcheck(3.0))\n"
-        "\tmutable var big: float = 1e308\n"
-        "\tmutable var inf: float = big * 10.0\n"
+        "\tmutable variable big: float = 1e308\n"
+        "\tmutable variable inf: float = big * 10.0\n"
         "\tprint(fcheck(inf - inf))\n"
         "end\n");
     /* Fused overflow, shift, and hot-update diagnostics. */
     expect_differential(
-        "private function boom(n: int) -> int:\n"
+        "private function boom(n: integer) -> integer:\n"
         "\treturn n * 9223372036854775807\n"
         "end\n"
         "private function main() -> void:\n"
         "\tprint(boom(2))\n"
         "end\n");
     expect_differential(
-        "private function boom(n: int) -> int:\n"
-        "\tmutable var total: int = n\n"
+        "private function boom(n: integer) -> integer:\n"
+        "\tmutable variable total: integer = n\n"
         "\ttotal = total + 9223372036854775807\n"
         "\treturn total\n"
         "end\n"
@@ -298,14 +298,14 @@ static void test_scalar_peephole_differential(void) {
         "\tprint(boom(1))\n"
         "end\n");
     expect_differential(
-        "private function boom(n: int) -> int:\n"
+        "private function boom(n: integer) -> integer:\n"
         "\treturn n << 64\n"
         "end\n"
         "private function main() -> void:\n"
         "\tprint(boom(1))\n"
         "end\n");
     expect_differential(
-        "private function boom(n: int) -> int:\n"
+        "private function boom(n: integer) -> integer:\n"
         "\treturn n % 0\n"
         "end\n"
         "private function main() -> void:\n"
@@ -316,16 +316,16 @@ static void test_scalar_peephole_differential(void) {
 static void test_index_load_fast_path_differential(void) {
     expect_differential(
         "private struct Point:\n"
-        "\tpublic x: int\n"
-        "\tpublic y: int\n"
+        "\tpublic x: integer\n"
+        "\tpublic y: integer\n"
         "end\n"
-        "private function work(n: int) -> int:\n"
-        "\tvar values: int[] = [10, 20, 30, 40]\n"
-        "\tvar words: string[] = [\"a\", \"bb\", \"ccc\"]\n"
-        "\tvar points: Point[] = [Point { x: 1, y: 2 }]\n"
-        "\tvar nested: int[][] = [[1, 2], [3]]\n"
-        "\tmutable var total: int = 0\n"
-        "\tmutable var i: int = 0\n"
+        "private function work(n: integer) -> integer:\n"
+        "\tvariable values: integer[] = [10, 20, 30, 40]\n"
+        "\tvariable words: string[] = [\"a\", \"bb\", \"ccc\"]\n"
+        "\tvariable points: Point[] = [new Point(x: 1, y: 2)]\n"
+        "\tvariable nested: integer[][] = [[1, 2], [3]]\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tmutable variable i: integer = 0\n"
         "\twhile i < n:\n"
         "\t\ttotal = total + values[i % 4] + len(words[i % 3])\n"
         "\t\ttotal = total + points[0].x + nested[0][1]\n"
@@ -339,12 +339,12 @@ static void test_index_load_fast_path_differential(void) {
         "end\n");
     expect_differential(
         "private function main() -> void:\n"
-        "\tvar values: int[] = [1, 2, 3]\n"
+        "\tvariable values: integer[] = [1, 2, 3]\n"
         "\tprint(values[5])\n"
         "end\n");
     expect_differential(
         "private function main() -> void:\n"
-        "\tvar values: int[] = [1, 2, 3]\n"
+        "\tvariable values: integer[] = [1, 2, 3]\n"
         "\tprint(values[-1])\n"
         "end\n");
 }
@@ -354,11 +354,11 @@ static void test_general_peephole_differential(void) {
        general code, including sized-numeric and string fallbacks
        through the kind check. */
     expect_differential(
-        "private function work(n: int) -> int:\n"
-        "\tmutable var total: int = 0\n"
-        "\tmutable var i: int = 0\n"
-        "\tmutable var small: i32 = 1\n"
-        "\tmutable var text: string = \"x\"\n"
+        "private function work(n: integer) -> integer:\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tmutable variable i: integer = 0\n"
+        "\tmutable variable small: i32 = 1\n"
+        "\tmutable variable text: string = \"x\"\n"
         "\twhile i < n:\n"
         "\t\ttotal = total + i * 3 - i % 7\n"
         "\t\tif total > 1000:\n"
@@ -372,7 +372,7 @@ static void test_general_peephole_differential(void) {
         "\t\ti = i + 1\n"
         "\tend\n"
         "\tprint(text)\n"
-        "\treturn total + int(small)\n"
+        "\treturn total + integer(small)\n"
         "end\n"
         "private function main() -> void:\n"
         "\tprint(work(100))\n"
@@ -388,15 +388,15 @@ static void test_general_peephole_differential(void) {
         "\treturn \"nan\"\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable var big: float = 1e308\n"
-        "\tmutable var inf: float = big * 10.0\n"
+        "\tmutable variable big: float = 1e308\n"
+        "\tmutable variable inf: float = big * 10.0\n"
         "\tprint(work(1.0))\n"
         "\tprint(work(2.0))\n"
         "\tprint(work(inf - inf))\n"
         "end\n");
     expect_differential(
-        "private function work(n: int) -> int:\n"
-        "\tmutable var total: int = n\n"
+        "private function work(n: integer) -> integer:\n"
+        "\tmutable variable total: integer = n\n"
         "\ttotal = total + 9223372036854775807\n"
         "\treturn total\n"
         "end\n"
@@ -409,15 +409,15 @@ static void test_mixed_jit_vm_calls(void) {
     /* hot() compiles on the scalar path; label() uses strings and
        compiles on the general path; each calls across the boundary. */
     const char *source =
-        "private function label(n: int) -> string:\n"
+        "private function label(n: integer) -> string:\n"
         "\tif n > 10:\n"
         "\t\treturn \"big\"\n"
         "\tend\n"
         "\treturn \"small\"\n"
         "end\n"
-        "private function hot(n: int) -> int:\n"
-        "\tmutable var total: int = 0\n"
-        "\tfor i: int in 0..n:\n"
+        "private function hot(n: integer) -> integer:\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tfor i: integer in 0..n:\n"
         "\t\ttotal = total + i\n"
         "\tend\n"
         "\treturn total\n"
@@ -439,11 +439,11 @@ static void test_jit_calls_vm_callee(void) {
        compiles on the general path and is called from a caller that
        also compiles; the builtin runs through the shared handler. */
     const char *source =
-        "private function traced(n: int) -> int:\n"
+        "private function traced(n: integer) -> integer:\n"
         "\tprint(n)\n"
         "\treturn n * 2\n"
         "end\n"
-        "private function caller(n: int) -> int:\n"
+        "private function caller(n: integer) -> integer:\n"
         "\treturn traced(n) + 1\n"
         "end\n"
         "private function main() -> void:\n"
@@ -458,9 +458,9 @@ static void test_generic_instantiation_jit(void) {
         "\treturn value\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable var total: int = 0\n"
-        "\tfor i: int in 0..200:\n"
-        "\t\ttotal = total + identity<int>(i)\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tfor i: integer in 0..200:\n"
+        "\t\ttotal = total + identity<integer>(i)\n"
         "\tend\n"
         "\tprint(total)\n"
         "end\n";
@@ -474,17 +474,17 @@ static void test_generic_instantiation_jit(void) {
 
 static void test_eligibility_boundaries(void) {
     const char *source =
-        "private function scalar(n: int) -> int:\n"
+        "private function scalar(n: integer) -> integer:\n"
         "\treturn n * 2\n"
         "end\n"
-        "private function heap(n: int) -> int:\n"
-        "\tvar xs: int[] = [n]\n"
+        "private function heap(n: integer) -> integer:\n"
+        "\tvariable xs: integer[] = [n]\n"
         "\treturn xs[0]\n"
         "end\n"
         "private function text() -> string:\n"
         "\treturn \"x\"\n"
         "end\n"
-        "private generator function gen(n: int) -> Iterator<int>:\n"
+        "private generator function gen(n: integer) -> Iterator<integer>:\n"
         "\tyield n\n"
         "end\n"
         "private function main() -> void:\n"
@@ -540,13 +540,13 @@ static void test_windows_unwind_registered(void) {
        with RtlLookupFunctionEntry, and freeing the code
        deregisters it. Elsewhere there is no registration. */
     const char *source =
-        "private function scalar(n: int) -> int:\n"
+        "private function scalar(n: integer) -> integer:\n"
         "\treturn n + 1\n"
         "end\n"
-        "private function heap(n: int) -> string:\n"
+        "private function heap(n: integer) -> string:\n"
         "\treturn \"v{n}\"\n"
         "end\n"
-        "private generator function gen(n: int) -> Iterator<int>:\n"
+        "private generator function gen(n: integer) -> Iterator<integer>:\n"
         "\tyield n\n"
         "end\n"
         "private function main() -> void:\n"
@@ -620,9 +620,9 @@ static void test_windows_unwind_registered(void) {
 
 static void test_bitwise_shift_differential(void) {
     const char *source =
-        "private function mix(n: int) -> int:\n"
-        "\tmutable var total: int = 0\n"
-        "\tfor i: int in 0..n:\n"
+        "private function mix(n: integer) -> integer:\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tfor i: integer in 0..n:\n"
         "\t\ttotal = total + ((i << 2) & 60) + (i >> 1) + (~i & 3)\n"
         "\t\ttotal = total | (i ^ 5)\n"
         "\tend\n"
@@ -638,14 +638,14 @@ static void test_bitwise_shift_differential(void) {
 #endif
     expect_differential(source);
     expect_differential(
-        "private function bad(n: int) -> int:\n"
+        "private function bad(n: integer) -> integer:\n"
         "\treturn 1 << n\n"
         "end\n"
         "private function main() -> void:\n"
         "\tprint(bad(64))\n"
         "end\n");
     expect_differential(
-        "private function power(n: int) -> int:\n"
+        "private function power(n: integer) -> integer:\n"
         "\treturn n ** 3 div 2\n"
         "end\n"
         "private function main() -> void:\n"
@@ -670,18 +670,18 @@ static void expect_heap_differential(const char *source) {
 static void test_heap_strings_arrays_structs_tuples(void) {
     expect_heap_differential(
         "private struct Point:\n"
-        "\tpublic x: int\n"
+        "\tpublic x: integer\n"
         "\tpublic label: string\n"
         "end\n"
-        "private function describe(p: Point, scale: int) -> string:\n"
-        "\tmutable var points: Point[] = [p, Point { x: p.x * scale, "
-        "label: p.label + \"!\" }]\n"
-        "\tvar pair: (int, string) = (points[1].x, points[1].label)\n"
+        "private function describe(p: Point, scale: integer) -> string:\n"
+        "\tmutable variable points: Point[] = [p, new Point( x: p.x * scale, "
+        "label: p.label + \"!\" )]\n"
+        "\tvariable pair: (integer, string) = (points[1].x, points[1].label)\n"
         "\tpoints[0].x = pair.0 + 1\n"
         "\treturn \"{pair.1}:{points[0].x}:{len(points)}\"\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tprint(describe(Point { x: 3, label: \"p\" }, 4))\n"
+        "\tprint(describe(new Point(x: 3, label: \"p\"), 4))\n"
         "\tprint(\"ab\" * 3 + \"c\"[0..1])\n"
         "end\n");
 }
@@ -706,14 +706,14 @@ static void test_heap_enums_option_result_propagation(void) {
         "\t\tend\n"
         "\tend\n"
         "end\n"
-        "private function half(n: int) -> Result<int, string>:\n"
+        "private function half(n: integer) -> Result<integer, string>:\n"
         "\tif n % 2 == 1:\n"
         "\t\treturn Err(\"odd\")\n"
         "\tend\n"
         "\treturn Ok(n / 2)\n"
         "end\n"
-        "private function quarter(n: int) -> Result<int, string>:\n"
-        "\tvar h: int = half(n)?\n"
+        "private function quarter(n: integer) -> Result<integer, string>:\n"
+        "\tvariable h: integer = half(n)?\n"
         "\treturn half(h)\n"
         "end\n"
         "private function main() -> void:\n"
@@ -722,7 +722,7 @@ static void test_heap_enums_option_result_propagation(void) {
         "\tprint(area(Shape::Unit))\n"
         "\tprint(quarter(20).unwrap_or(-1))\n"
         "\tprint(quarter(6).unwrap_or(-1))\n"
-        "\tvar maybe: Option<string> = Some(\"x\")\n"
+        "\tvariable maybe: Option<string> = Some(\"x\")\n"
         "\tprint(maybe.map(anonymous function (s: string) -> string => s + s)"
         ".unwrap_or(\"?\"))\n"
         "end\n");
@@ -730,20 +730,20 @@ static void test_heap_enums_option_result_propagation(void) {
 
 static void test_heap_maps_sets(void) {
     expect_heap_differential(
-        "private function tally(words: string[]) -> Map<string, int>:\n"
-        "\tmutable var counts: Map<string, int> = Map<string, int> { }\n"
+        "private function tally(words: string[]) -> Map<string, integer>:\n"
+        "\tmutable variable counts: Map<string, integer> = Map<string, integer> { }\n"
         "\tfor word: string in words:\n"
         "\t\tcounts.insert(word, counts.get(word).unwrap_or(0) + 1)\n"
         "\tend\n"
         "\treturn counts\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar counts: Map<string, int> = "
+        "\tvariable counts: Map<string, integer> = "
         "tally([\"a\", \"b\", \"a\", \"c\", \"b\", \"a\"])\n"
         "\tprint(counts[\"a\"])\n"
         "\tprint(counts[\"b\"])\n"
         "\tprint(len(counts))\n"
-        "\tmutable var seen: Set<int> = Set<int> { 1, 2, 3 }\n"
+        "\tmutable variable seen: Set<integer> = Set<integer> { 1, 2, 3 }\n"
         "\tprint(seen.add(2))\n"
         "\tprint(seen.add(4))\n"
         "\tprint(4 in seen)\n"
@@ -753,9 +753,9 @@ static void test_heap_maps_sets(void) {
 
 static void test_heap_closures_cells(void) {
     expect_heap_differential(
-        "private function make_counter(start: int) -> Function() -> int:\n"
-        "\tmutable var count: int = start\n"
-        "\treturn anonymous function [capture count] () -> int:\n"
+        "private function make_counter(start: integer) -> Function() -> integer:\n"
+        "\tmutable variable count: integer = start\n"
+        "\treturn anonymous function [capture count] () -> integer:\n"
         "\t\tcount += 1\n"
         "\t\treturn count\n"
         "\tend\n"
@@ -765,10 +765,10 @@ static void test_heap_closures_cells(void) {
         "\treturn f(value)\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar counter: Function() -> int = make_counter(40)\n"
+        "\tvariable counter: Function() -> integer = make_counter(40)\n"
         "\tprint(counter())\n"
         "\tprint(counter())\n"
-        "\tmutable var suffix: string = \"!\"\n"
+        "\tmutable variable suffix: string = \"!\"\n"
         "\tprint(apply(anonymous function [capture suffix] (s: string) -> string => s + suffix, \"hi\"))\n"
         "\tsuffix = \"?\"\n"
         "\tprint(apply(anonymous function [capture suffix] (s: string) -> string => s + suffix, \"hi\"))\n"
@@ -778,19 +778,19 @@ static void test_heap_closures_cells(void) {
 static void test_heap_methods_writeback(void) {
     expect_heap_differential(
         "private struct Counter:\n"
-        "\tpublic value: int\n"
+        "\tpublic value: integer\n"
         "end\n"
         "impl Counter:\n"
-        "\tpublic function bump(mutable var self: Counter, by: int) -> int:\n"
+        "\tpublic function bump(mutable variable self: Counter, by: integer) -> integer:\n"
         "\t\tself.value = self.value + by\n"
         "\t\treturn self.value\n"
         "\tend\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable var counter: Counter = Counter { value: 10 }\n"
+        "\tmutable variable counter: Counter = new Counter(value: 10)\n"
         "\tprint(counter.bump(5))\n"
         "\tprint(counter.value)\n"
-        "\tmutable var xs: int[] = [3, 1, 2]\n"
+        "\tmutable variable xs: integer[] = [3, 1, 2]\n"
         "\txs.push(4)\n"
         "\txs.sort()\n"
         "\tprint(xs[0] + xs[3])\n"
@@ -801,10 +801,10 @@ static void test_heap_methods_writeback(void) {
 
 static void test_heap_adapters_core_methods(void) {
     expect_heap_differential(
-        "private function pipeline(values: int[]) -> int:\n"
-        "\treturn values.map(anonymous function (x: int) -> int => x * x)\n"
-        "\t\t.filter(anonymous function (x: int) -> bool => x % 2 == 0)\n"
-        "\t\t.fold(0, anonymous function (acc: int, x: int) -> int => acc + x)\n"
+        "private function pipeline(values: integer[]) -> integer:\n"
+        "\treturn values.map(anonymous function (x: integer) -> integer => x * x)\n"
+        "\t\t.filter(anonymous function (x: integer) -> bool => x % 2 == 0)\n"
+        "\t\t.fold(0, anonymous function (acc: integer, x: integer) -> integer => acc + x)\n"
         "end\n"
         "private function main() -> void:\n"
         "\tprint(pipeline([1, 2, 3, 4, 5, 6]))\n"
@@ -821,8 +821,8 @@ static void test_heap_builtins_std_json(void) {
     expect_heap_differential(
         "import std::json from std as json\n"
         "import std::random from std as random\n"
-        "private function render(n: int) -> string:\n"
-        "\tvar text: string = \"{n}\"\n"
+        "private function render(n: integer) -> string:\n"
+        "\tvariable text: string = \"{n}\"\n"
         "\tmatch json::parse(\"[1, 2]\"):\n"
         "\t\tOk(value):\n"
         "\t\t\treturn text + json::stringify(value)\n"
@@ -834,20 +834,20 @@ static void test_heap_builtins_std_json(void) {
         "end\n"
         "private function main() -> void:\n"
         "\tprint(render(7))\n"
-        "\tprint(len(\"freya\") + int(2.9))\n"
+        "\tprint(len(\"freya\") + integer(2.9))\n"
         "\tprint(abs(-3) + max(1, 9))\n"
         "\trandom::seed(42)\n"
-        "\tprint(random::int(1, 100))\n"
+        "\tprint(random::integer(1, 100))\n"
         "end\n");
 }
 
 static void test_heap_sized_char_range_slice(void) {
     expect_heap_differential(
         "private function mix(a: i32, b: u64) -> string:\n"
-        "\tvar c: char = \"x\"[0]\n"
-        "\tvar r: range = 2..5\n"
-        "\tmutable var total: u64 = b + 1u64\n"
-        "\tfor i: int in r:\n"
+        "\tvariable c: char = \"x\"[0]\n"
+        "\tvariable r: range = 2..5\n"
+        "\tmutable variable total: u64 = b + 1u64\n"
+        "\tfor i: integer in r:\n"
         "\t\ttotal = total + u64(i)\n"
         "\tend\n"
         "\treturn \"{a + 1i32}:{total}:{c}:{3 in r}\"\n"
@@ -869,15 +869,15 @@ static void test_heap_generator_callee(void) {
        compile; pulling through adapters from native code keeps
        one depth limit and ownership discipline. */
     expect_heap_differential(
-        "private function label(n: int) -> string:\n"
+        "private function label(n: integer) -> string:\n"
         "\treturn \"v{n}\"\n"
         "end\n"
-        "private generator function labels(limit: int) -> Iterator<string>:\n"
-        "\tfor i: int in 0..limit:\n"
+        "private generator function labels(limit: integer) -> Iterator<string>:\n"
+        "\tfor i: integer in 0..limit:\n"
         "\t\tyield label(i)\n"
         "\tend\n"
         "end\n"
-        "private function collect_labels(limit: int) -> string:\n"
+        "private function collect_labels(limit: integer) -> string:\n"
         "\treturn labels(limit).collect().join(\",\")\n"
         "end\n"
         "private function main() -> void:\n"
@@ -887,23 +887,23 @@ static void test_heap_generator_callee(void) {
 
 static void test_heap_error_differential(void) {
     expect_differential(
-        "private function boom(xs: int[]) -> int:\n"
-        "\tvar kept: string = \"kept\" + \"!\"\n"
+        "private function boom(xs: integer[]) -> integer:\n"
+        "\tvariable kept: string = \"kept\" + \"!\"\n"
         "\treturn xs[9] + len(kept)\n"
         "end\n"
         "private function main() -> void:\n"
         "\tprint(boom([1]))\n"
         "end\n");
     expect_differential(
-        "private function deep(n: int) -> string:\n"
-        "\tvar xs: string[] = [\"x{n}\"]\n"
+        "private function deep(n: integer) -> string:\n"
+        "\tvariable xs: string[] = [\"x{n}\"]\n"
         "\treturn deep(n + 1) + xs[0]\n"
         "end\n"
         "private function main() -> void:\n"
         "\tprint(deep(0))\n"
         "end\n");
     expect_differential(
-        "private function check(n: int) -> int:\n"
+        "private function check(n: integer) -> integer:\n"
         "\tassert(n > 0, \"must be positive\")\n"
         "\treturn n\n"
         "end\n"
@@ -912,7 +912,7 @@ static void test_heap_error_differential(void) {
         "end\n");
     expect_differential(
         "private function main() -> void:\n"
-        "\tvar xs: int[] = [1]\n"
+        "\tvariable xs: integer[] = [1]\n"
         "\txs[9] = 2\n"
         "end\n");
 }
@@ -942,12 +942,12 @@ static void test_jit_gc_cycle_churn(void) {
     expect_jit_gc_no_leak(
         "private struct Node:\n"
         "\tpublic items: Node[]\n"
-        "\tpublic value: int\n"
+        "\tpublic value: integer\n"
         "end\n"
-        "private function churn(n: int) -> int:\n"
-        "\tmutable var total: int = 0\n"
-        "\tfor i: int in 0..n:\n"
-        "\t\tmutable var nodes: Node[] = [Node { items: [], value: i }]\n"
+        "private function churn(n: integer) -> integer:\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tfor i: integer in 0..n:\n"
+        "\t\tmutable variable nodes: Node[] = [new Node(items: [], value: i)]\n"
         "\t\tnodes[0].items = nodes\n"
         "\t\ttotal = total + nodes[0].items[0].value\n"
         "\tend\n"
@@ -963,19 +963,19 @@ static void test_jit_gc_reachable_cycle_in_native_frame(void) {
     expect_jit_gc_no_leak(
         "private struct Node:\n"
         "\tpublic items: Node[]\n"
-        "\tpublic value: int\n"
+        "\tpublic value: integer\n"
         "end\n"
-        "private function probe(keep: Node[], n: int) -> int:\n"
-        "\tmutable var total: int = 0\n"
-        "\tfor i: int in 0..n:\n"
-        "\t\tmutable var drop: Node[] = [Node { items: [], value: i }]\n"
+        "private function probe(keep: Node[], n: integer) -> integer:\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tfor i: integer in 0..n:\n"
+        "\t\tmutable variable drop: Node[] = [new Node(items: [], value: i)]\n"
         "\t\tdrop[0].items = drop\n"
         "\t\ttotal = total + keep[0].items[0].value\n"
         "\tend\n"
         "\treturn total\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable var keep: Node[] = [Node { items: [], value: 3 }]\n"
+        "\tmutable variable keep: Node[] = [new Node(items: [], value: 3)]\n"
         "\tkeep[0].items = keep\n"
         "\tprint(probe(keep, 500))\n"
         "\tprint(keep[0].items[0].items[0].value)\n"
@@ -986,16 +986,16 @@ static void test_jit_gc_reachable_cycle_in_native_frame(void) {
 static void test_jit_gc_closure_array_cycle(void) {
     /* A closure capturing an array that contains the closure. */
     expect_jit_gc_no_leak(
-        "private function make() -> Function() -> int:\n"
-        "\tmutable var holder: (Function() -> int)[] = []\n"
-        "\tvar f: Function() -> int = anonymous function [capture holder] () -> int => len(holder)\n"
+        "private function make() -> Function() -> integer:\n"
+        "\tmutable variable holder: (Function() -> integer)[] = []\n"
+        "\tvariable f: Function() -> integer = anonymous function [capture holder] () -> integer => len(holder)\n"
         "\tholder.push(f)\n"
         "\treturn f\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable var total: int = 0\n"
-        "\tfor i: int in 0..200:\n"
-        "\t\tvar f: Function() -> int = make()\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tfor i: integer in 0..200:\n"
+        "\t\tvariable f: Function() -> integer = make()\n"
         "\t\ttotal = total + f()\n"
         "\tend\n"
         "\tprint(total)\n"
@@ -1007,19 +1007,19 @@ static void test_jit_gc_map_value_cycle(void) {
     expect_jit_gc_no_leak(
         "private struct Node:\n"
         "\tpublic items: Node[]\n"
-        "\tpublic value: int\n"
+        "\tpublic value: integer\n"
         "end\n"
-        "private function build(n: int) -> int:\n"
-        "\tmutable var table: Map<string, Node[]> = "
+        "private function build(n: integer) -> integer:\n"
+        "\tmutable variable table: Map<string, Node[]> = "
         "Map<string, Node[]> { }\n"
-        "\tmutable var nodes: Node[] = [Node { items: [], value: n }]\n"
+        "\tmutable variable nodes: Node[] = [new Node(items: [], value: n)]\n"
         "\tnodes[0].items = nodes\n"
         "\ttable.insert(\"self\", nodes)\n"
         "\treturn table[\"self\"][0].items[0].value\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable var total: int = 0\n"
-        "\tfor i: int in 0..500:\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tfor i: integer in 0..500:\n"
         "\t\ttotal = total + build(i)\n"
         "\tend\n"
         "\tprint(total)\n"
@@ -1033,12 +1033,12 @@ static void test_jit_gc_error_with_live_cycle(void) {
     RunResult jit = run_source_options(
         "private struct Node:\n"
         "\tpublic items: Node[]\n"
-        "\tpublic value: int\n"
+        "\tpublic value: integer\n"
         "end\n"
-        "private function boom(n: int) -> int:\n"
-        "\tmutable var nodes: Node[] = [Node { items: [], value: n }]\n"
+        "private function boom(n: integer) -> integer:\n"
+        "\tmutable variable nodes: Node[] = [new Node(items: [], value: n)]\n"
         "\tnodes[0].items = nodes\n"
-        "\tvar xs: int[] = [nodes[0].value]\n"
+        "\tvariable xs: integer[] = [nodes[0].value]\n"
         "\treturn xs[9]\n"
         "end\n"
         "private function main() -> void:\n"
@@ -1075,10 +1075,10 @@ static FreyaCompiledProgram *compile_for_mutation(const char *source,
 
 static void test_hostile_bytecode_rejected(void) {
     static const char *source =
-        "private function heap(n: int) -> int:\n"
-        "\tmutable var total: int = 0\n"
-        "\tfor i: int in 0..n:\n"
-        "\t\tvar xs: int[] = [i]\n"
+        "private function heap(n: integer) -> integer:\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tfor i: integer in 0..n:\n"
+        "\t\tvariable xs: integer[] = [i]\n"
         "\t\ttotal = total + xs[0]\n"
         "\tend\n"
         "\treturn total\n"
@@ -1159,8 +1159,8 @@ static void test_hostile_bytecode_rejected(void) {
    still firing at an inlined call site. */
 static void test_small_callee_inlining_differential(void) {
     expect_differential(
-        "private function clamp_step(n: int) -> int:\n"
-        "\tmutable var adjusted: int = n\n"
+        "private function clamp_step(n: integer) -> integer:\n"
+        "\tmutable variable adjusted: integer = n\n"
         "\tif adjusted > 10:\n"
         "\t\treturn 10\n"
         "\telif adjusted < 0:\n"
@@ -1169,9 +1169,9 @@ static void test_small_callee_inlining_differential(void) {
         "\tadjusted += 1\n"
         "\treturn adjusted\n"
         "end\n"
-        "private function work(n: int) -> int:\n"
-        "\tmutable var total: int = 0\n"
-        "\tmutable var i: int = 0\n"
+        "private function work(n: integer) -> integer:\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tmutable variable i: integer = 0\n"
         "\twhile i < n:\n"
         "\t\ttotal += clamp_step(i - 5)\n"
         "\t\ti += 1\n"
@@ -1182,12 +1182,12 @@ static void test_small_callee_inlining_differential(void) {
         "\tprint(work(100))\n"
         "end\n");
     expect_differential(
-        "private function bump(n: int) -> int:\n"
+        "private function bump(n: integer) -> integer:\n"
         "\treturn n + 1\n"
         "end\n"
-        "private function work(n: int) -> int:\n"
-        "\tmutable var total: int = n\n"
-        "\tmutable var i: int = 0\n"
+        "private function work(n: integer) -> integer:\n"
+        "\tmutable variable total: integer = n\n"
+        "\tmutable variable i: integer = 0\n"
         "\twhile i < 3:\n"
         "\t\ttotal = bump(total)\n"
         "\t\ti += 1\n"
@@ -1198,10 +1198,10 @@ static void test_small_callee_inlining_differential(void) {
         "\tprint(work(9223372036854775806))\n"
         "end\n");
     expect_differential(
-        "private function leaf(n: int) -> int:\n"
+        "private function leaf(n: integer) -> integer:\n"
         "\treturn n + 1\n"
         "end\n"
-        "private function dive(n: int) -> int:\n"
+        "private function dive(n: integer) -> integer:\n"
         "\tif n == 0:\n"
         "\t\treturn leaf(n)\n"
         "\tend\n"
@@ -1217,7 +1217,7 @@ int main(void) {
     RUN_TEST(test_fib_differential_and_compiled);
     RUN_TEST(test_threshold_and_no_jit);
     RUN_TEST(test_loops_float_bool_differential);
-    RUN_TEST(test_int_div_mod_neg_differential);
+    RUN_TEST(test_integer_div_mod_neg_differential);
     RUN_TEST(test_overflow_error_differential);
     RUN_TEST(test_div_zero_error_differential);
     RUN_TEST(test_recursion_limit_differential);

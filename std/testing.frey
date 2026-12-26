@@ -6,7 +6,7 @@
 // mechanism; see docs/advanced/testing.md. This module is kept for
 // programs already using the harness.
 
-public function assert_eq_int(actual: int, expected: int, label: string) -> void:
+public function assert_eq_integer(actual: integer, expected: integer, label: string) -> void:
 	assert(actual == expected, "{label}: expected {expected}, got {actual}")
 end
 
@@ -30,16 +30,16 @@ end
 // failures; summary prints the totals and returns the exit code
 // main should return (0 when everything passed).
 public struct Harness:
-	public passed: int
-	public failed: int
+	public passed: integer
+	public failed: integer
 end
 
 public function harness_new() -> Harness:
-	return Harness { passed: 0, failed: 0 }
+	return new Harness(passed: 0, failed: 0)
 end
 
 impl Harness:
-	public function check(mutable var self: Harness, label: string, condition: bool) -> void:
+	public function check(mutable variable self: Harness, label: string, condition: bool) -> void:
 		if condition:
 			self.passed += 1
 		else:
@@ -47,7 +47,7 @@ impl Harness:
 			print("FAIL {label}")
 		end
 	end
-	public function check_eq_int(mutable var self: Harness, label: string, actual: int, expected: int) -> void:
+	public function check_eq_integer(mutable variable self: Harness, label: string, actual: integer, expected: integer) -> void:
 		if actual == expected:
 			self.passed += 1
 		else:
@@ -55,7 +55,7 @@ impl Harness:
 			print("FAIL {label}: expected {expected}, got {actual}")
 		end
 	end
-	public function check_eq_string(mutable var self: Harness, label: string, actual: string,
+	public function check_eq_string(mutable variable self: Harness, label: string, actual: string,
 		expected: string) -> void:
 		if actual == expected:
 			self.passed += 1
@@ -64,7 +64,7 @@ impl Harness:
 			print("FAIL {label}: expected \"{expected}\", got \"{actual}\"")
 		end
 	end
-	public function summary(self: Harness) -> int:
+	public function summary(self: Harness) -> integer:
 		print("{self.passed} passed, {self.failed} failed")
 		return self.failed == 0 ? 0 : 1
 	end

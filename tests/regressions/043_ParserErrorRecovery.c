@@ -21,13 +21,13 @@ static int count_occurrences(const char *text, const char *needle) {
 void test_regression_043_parser_error_recovery(void) {
     RunResult result = run_source(
         "private struct S:\n"
-        "\ta int\n"
-        "\tpublic b: int\n"
+        "\ta integer\n"
+        "\tpublic b: integer\n"
         "\tc bool\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar x: int = * 1\n"
-        "\tvar y: int = * 2\n"
+        "\tvariable x: integer = * 1\n"
+        "\tvariable y: integer = * 2\n"
         "end\n"
         "private function broken( -> void:\n"
         "end\n");

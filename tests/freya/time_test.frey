@@ -12,7 +12,7 @@ test "format_duration short":
 end
 
 test "time now and sleep":
-	var start: float = time::now()
+	variable start: float = time::now()
 	time::sleep_ms(1)
 	assert_true(time::elapsed_ms(start) >= 0)
 end

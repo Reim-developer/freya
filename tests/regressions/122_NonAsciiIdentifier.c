@@ -49,30 +49,30 @@ void test_regression_122_non_ascii_identifier(void) {
     RunResult result;
 
     /* Mixed ASCII/non-ASCII run: one diagnostic spanning the
-       whole identifier (13 bytes from offset 4). */
-    expect_one_lex_diag("var số_lượng: int = 3\n", message,
+       whole identifier (13 bytes from offset 9). */
+    expect_one_lex_diag("variable số_lượng: integer = 3\n", message,
                         sizeof message, &span);
     TEST_ASSERT_NOT_NULL_MESSAGE(
         strstr(message, "identifiers are ASCII-only"), message);
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(message, "U+1ED1"), message);
-    TEST_ASSERT_EQUAL_UINT(4, (unsigned)span.offset);
+    TEST_ASSERT_EQUAL_UINT(9, (unsigned)span.offset);
     TEST_ASSERT_EQUAL_UINT(13, (unsigned)span.length);
     TEST_ASSERT_EQUAL_UINT(1, (unsigned)span.line);
-    TEST_ASSERT_EQUAL_UINT(5, (unsigned)span.column);
+    TEST_ASSERT_EQUAL_UINT(10, (unsigned)span.column);
 
     /* A purely non-ASCII (CJK) name is one run too. */
-    expect_one_lex_diag("var 变量: int = 3\n", message,
+    expect_one_lex_diag("variable 变量: integer = 3\n", message,
                         sizeof message, &span);
     TEST_ASSERT_NOT_NULL_MESSAGE(
         strstr(message, "identifiers are ASCII-only"), message);
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(message, "U+53D8"), message);
-    TEST_ASSERT_EQUAL_UINT(4, (unsigned)span.offset);
+    TEST_ASSERT_EQUAL_UINT(9, (unsigned)span.offset);
     TEST_ASSERT_EQUAL_UINT(6, (unsigned)span.length);
 
     /* Used twice: two diagnostics total, no parser cascade. */
     result = run_source(
         "private function main() -> void:\n"
-        "\tvar số_lượng: int = 3\n"
+        "\tvariable số_lượng: integer = 3\n"
         "\tprint(số_lượng)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -82,7 +82,7 @@ void test_regression_122_non_ascii_identifier(void) {
 
     result = run_source(
         "private function main() -> void:\n"
-        "\tvar 变量: int = 3\n"
+        "\tvariable 变量: integer = 3\n"
         "\tprint(变量)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -102,8 +102,8 @@ void test_regression_122_non_ascii_identifier(void) {
 
     /* Invalid UTF-8 is the single E0105, with no per-byte
        E0101 cascade after it. */
-    expect_one_lex_diag("var \xff"
-                        "x: int = 3\n",
+    expect_one_lex_diag("variable \xff"
+                        "x: integer = 3\n",
                         message, sizeof message, &span);
     TEST_ASSERT_NOT_NULL_MESSAGE(
         strstr(message, "invalid UTF-8"), message);

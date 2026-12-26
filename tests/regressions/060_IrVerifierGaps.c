@@ -35,7 +35,7 @@ static FreyaIrFunction base_function(FreyaArena *arena) {
 static FreyaIrExpr *typed_expr(FreyaArena *arena,
                                FreyaExprKind kind) {
     FreyaIrExpr *expr = freya_ir_expr_new(arena, kind, span());
-    expr->type = freya_ir_type_new(arena, FREYA_TYPE_INT, span());
+    expr->type = freya_ir_type_new(arena, FREYA_TYPE_INTEGER, span());
     return expr;
 }
 
@@ -147,7 +147,7 @@ void test_regression_060_ir_verifier_gaps(void) {
         FREYA_VEC_PUSH(arena, &interp->interp_parts,
                        FreyaIrInterpPart, part);
         FREYA_VEC_PUSH(arena, &interp->args, FreyaIrExpr *,
-                       typed_expr(arena, FREYA_EXPR_INT));
+                       typed_expr(arena, FREYA_EXPR_INTEGER));
         call->pack_variadic = 1;
         call->variadic_count = 3;
         method->core_method = 9999;
@@ -175,7 +175,7 @@ void test_regression_060_ir_verifier_gaps(void) {
             freya_ir_pattern_new(arena, FREYA_PATTERN_NAME, span());
         arm.pattern->name = "value";
         arm.pattern->type =
-            freya_ir_type_new(arena, FREYA_TYPE_INT, span());
+            freya_ir_type_new(arena, FREYA_TYPE_INTEGER, span());
         arm.span = span();
         freya_vec_init(&arm.body, sizeof(FreyaIrStmt *));
         FREYA_VEC_PUSH(arena, &match->arms, FreyaIrMatchArm, arm);
@@ -211,7 +211,7 @@ void test_regression_060_ir_verifier_gaps(void) {
         variadic.name = "rest";
         variadic.span = span();
         variadic.type =
-            freya_ir_type_new(arena, FREYA_TYPE_INT, span());
+            freya_ir_type_new(arena, FREYA_TYPE_INTEGER, span());
         variadic.is_variadic = 1;
         memset(&plain, 0, sizeof plain);
         plain.name = "x";

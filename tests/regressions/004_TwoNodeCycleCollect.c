@@ -12,11 +12,11 @@ void test_regression_004_two_node_cycle_collect(void) {
     RunResult result = run_source(
         "private struct Node:\n"
         "\tpublic items: Node[]\n"
-        "\tpublic value: int\n"
+        "\tpublic value: integer\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable var a: Node[] = [Node { items: [], value: 1 }]\n"
-        "\tmutable var b: Node[] = [Node { items: a, value: 2 }]\n"
+        "\tmutable variable a: Node[] = [new Node(items: [], value: 1)]\n"
+        "\tmutable variable b: Node[] = [new Node(items: a, value: 2)]\n"
         "\ta[0].items = b\n"
         "\tprint(a[0].items[0].value)\n"
         "end\n");

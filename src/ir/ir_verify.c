@@ -210,7 +210,7 @@ static void verify_expr(Verify *verify, const FreyaIrExpr *expr) {
     if (expr == NULL) {
         return;
     }
-    if (expr->kind < FREYA_EXPR_INT ||
+    if (expr->kind < FREYA_EXPR_INTEGER ||
         expr->kind > FREYA_EXPR_UNSAFE) {
         verify_fail(verify, expr->span,
                     "expression kind is out of range");
@@ -302,7 +302,7 @@ static void verify_expr(Verify *verify, const FreyaIrExpr *expr) {
                     "unresolved module qualifier on an expression");
     }
     if (expr->is_new_expr &&
-        expr->kind != FREYA_EXPR_STRUCT_LITERAL) {
+        expr->kind != FREYA_EXPR_CONSTRUCTION) {
         verify_fail(verify, expr->span,
                     "constructor expression reached the IR "
                     "without desugaring");
@@ -348,7 +348,7 @@ static void verify_stmt(Verify *verify, const FreyaIrStmt *stmt) {
     if (stmt == NULL) {
         return;
     }
-    if (stmt->kind < FREYA_STMT_VAR ||
+    if (stmt->kind < FREYA_STMT_VARIABLE ||
         stmt->kind > FREYA_STMT_SELECT) {
         verify_fail(verify, stmt->span,
                     "statement kind is out of range");
@@ -357,7 +357,7 @@ static void verify_stmt(Verify *verify, const FreyaIrStmt *stmt) {
         verify_fail(verify, stmt->span,
                     "macro call reached the IR");
     }
-    if ((stmt->kind == FREYA_STMT_VAR ||
+    if ((stmt->kind == FREYA_STMT_VARIABLE ||
          stmt->kind == FREYA_STMT_FOR ||
          stmt->kind == FREYA_STMT_USING) &&
         stmt->bindings.count == 0 && stmt->declared == NULL) {

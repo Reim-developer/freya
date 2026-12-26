@@ -54,7 +54,7 @@ static const char *overlay_read(void *context, const char *path,
     (void)context;
     if (strcmp(path, msi_build_path) == 0 ||
         strcmp(path, deep_probe_path) == 0) {
-        text = "public function marker095() -> int:\n"
+        text = "public function marker095() -> integer:\n"
                "\treturn 95\n"
                "end\n";
     }

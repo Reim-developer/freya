@@ -45,7 +45,7 @@ static size_t type_depth(const FreyaType *type) {
             deepest = depth;
         }
     }
-    /* A mangled instantiation name such as Box<Box<int>> carries its
+    /* A mangled instantiation name such as Box<Box<integer>> carries its
        nesting in the name itself. */
     if ((type->kind == FREYA_TYPE_STRUCT ||
          type->kind == FREYA_TYPE_ENUM) &&
@@ -72,7 +72,7 @@ static void append_type_name(Mono *mono, FreyaVec *buffer,
     size_t i;
     switch (type->kind) {
     case FREYA_TYPE_VOID: append_text(mono, buffer, "void"); return;
-    case FREYA_TYPE_INT: append_text(mono, buffer, "int"); return;
+    case FREYA_TYPE_INTEGER: append_text(mono, buffer, "integer"); return;
     case FREYA_TYPE_FLOAT: append_text(mono, buffer, "float"); return;
     case FREYA_TYPE_I32: append_text(mono, buffer, "i32"); return;
     case FREYA_TYPE_U32: append_text(mono, buffer, "u32"); return;

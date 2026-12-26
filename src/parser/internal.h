@@ -66,7 +66,6 @@ typedef struct {
     int depth;
     int block_depth;
     int pending_gt; /* second '>' of a '>>' split in type arguments */
-    int no_struct_literal; /* match scrutinee: { opens the arms */
     int no_range; /* slice bounds: .. separates the bounds */
     size_t test_count; /* internal names for test/setup/teardown */
     FreyaVec pending_annotations; /* FreyaAnnotation parsed before
@@ -122,7 +121,7 @@ void freya_parser_error_ex(Parser *parser, FreyaSpan span,
                            FreyaDiagCode code, const char *label,
                            const char *help, const char *message);
 /* Removed-syntax diagnostics with migration help: 'let' bindings
-   and bare 'var' parameters. Parsing continues with the new
+   and bare 'variable' parameters. Parsing continues with the new
    meaning so one error does not cascade. */
 void freya_parser_error_let(Parser *parser, FreyaSpan span);
 /* One explicit visibility prefix: 'public' or 'private' (the
@@ -175,7 +174,7 @@ FreyaType *freya_parser_new_type(Parser *parser, FreyaTypeKind kind,
 FreyaExpr *freya_parser_make_name_expr(Parser *parser,
                                        const char *name,
                                        FreyaSpan span);
-FreyaExpr *freya_parser_make_int_expr(Parser *parser, int64_t value,
+FreyaExpr *freya_parser_make_integer_expr(Parser *parser, int64_t value,
                                       FreyaSpan span,
                                       FreyaTypeKind literal_kind);
 FreyaExpr *freya_parser_make_binary_expr(Parser *parser, FreyaOp op,
@@ -327,8 +326,6 @@ FreyaPattern *freya_parser_new_pattern(Parser *parser,
 FreyaExpr *freya_parser_parse_primary(Parser *parser);
 FreyaExpr *freya_parser_parse_collection_literal_body(
     Parser *parser, FreyaExpr *expr);
-FreyaExpr *freya_parser_parse_struct_literal_body(Parser *parser,
-                                                  FreyaExpr *expr);
 void freya_parser_parse_call_args(Parser *parser, FreyaExpr *expr);
 FreyaExpr *freya_parser_parse_enum_variant_tail(
     Parser *parser, const char *enum_name,

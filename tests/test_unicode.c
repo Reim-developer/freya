@@ -7,7 +7,7 @@ void tearDown(void) {}
 static void test_codepoint_semantics(void) {
     expect_output(
         "private function main() -> void:\n"
-        "\tvar s: string = \"h\xc3\xa9llo\xf0\x9f\x98\x80\"\n"
+        "\tvariable s: string = \"h\xc3\xa9llo\xf0\x9f\x98\x80\"\n"
         "\tprint(len(s))\n"
         "\tprint(s.byte_len())\n"
         "\tprint(s[1])\n"
@@ -35,16 +35,16 @@ static void test_codepoint_semantics(void) {
 static void test_char_type(void) {
     expect_output(
         "private function main() -> void:\n"
-        "\tvar a: char = 'a'\n"
+        "\tvariable a: char = 'a'\n"
         "\tprint(a)\n"
         "\tprint('\\u{1F600}')\n"
-        "\tprint(int(a))\n"
+        "\tprint(integer(a))\n"
         "\tprint(char(233))\n"
         "\tprint('a' < 'b')\n"
         "\tprint('a' == 'a')\n"
         "\tprint(\"x\" + 'y' + \"z\")\n"
         "\tprint('y' in \"xyz\")\n"
-        "\tmutable var s: string = \"ab\"\n"
+        "\tmutable variable s: string = \"ab\"\n"
         "\ts += 'c'\n"
         "\tprint(s)\n"
         "\tmatch 'q':\n"
@@ -135,7 +135,7 @@ static void test_adapters_over_string(void) {
     expect_output(
         "private function main() -> void:\n"
         "\tprint(\"a\xc3\xa9" "b\".count())\n"
-        "\tprint(\"abc\".map(anonymous function (c: char) -> int => int(c)).sum())\n"
+        "\tprint(\"abc\".map(anonymous function (c: char) -> integer => integer(c)).sum())\n"
         "\tprint(\"h\xc3\xa9" "\".collect()[1])\n"
         "end\n",
         "3\n294\n\xc3\xa9\n");

@@ -1,4 +1,4 @@
 private function main() -> void:
-    var x: integr = 1
+    variable x: integr = 1
     print(x)
 end

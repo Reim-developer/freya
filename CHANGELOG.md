@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- The binding keyword is `variable` and the 64-bit integer
+  type is `integer`: `mutable variable`, `mutable variable
+  self`, destructuring, for bindings, and parameters use the
+  new spelling, conversion is `integer(x)`, and diagnostics
+  name `integer`. The old spellings are plain errors with no
+  migration hint, and `var` and `int` are ordinary
+  identifiers. Type-derived public names follow:
+  `parse_integer`, `ffi::read_integer`/`write_integer`,
+  `random::integer`, `math::pow_integer`,
+  `testing::assert_eq_integer` and `Harness.check_eq_integer`,
+  Hippo `Context.eq_integer`, the macro `ast_integer`
+  constructor, and the C embedding `freya_embed_integer`,
+  `FREYA_EMBED_INTEGER`, `integer_value`,
+  `freya_value_integer`, and `freya_value_sized_integer`.
+  Struct and class construction is written only with `new`,
+  positional or named: brace construction is a plain error,
+  including the all-public class form that bypassed the
+  constructor. Struct patterns and `Map`/`Set` literals keep
+  their braces. Assertion display of a struct value is the
+  constructor form, as in `new Point(x: 1, y: 2)`.
+
 - C++ code generation is removed. Freya is VM and JIT
   only: `freya build --target cpp` is a plain
   unknown-target error, the CMake, Bazel, and native

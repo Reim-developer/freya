@@ -65,7 +65,7 @@ char *freya_http_dup_error(const char *message);
 void freya_http_buf_append(StrBuf *buf, const char *data,
                            size_t length);
 void freya_http_buf_append_text(StrBuf *buf, const char *text);
-void freya_http_buf_append_int(StrBuf *buf, long long value);
+void freya_http_buf_append_integer(StrBuf *buf, long long value);
 int freya_http_text_equal_ci(const char *left, const char *right);
 int freya_http_range_equal_ci(const char *left, size_t length,
                               const char *right);
@@ -186,7 +186,7 @@ int freya_http_parse_proxy(const char *text, int allow_bare,
    absolute-form URL on a plain-proxy hop, the authority on
    a CONNECT hop). Returns NULL with a static message in
    *error_out when the challenge is not a usable Digest
-   challenge (unknown algorithm, auth-int only, malformed). */
+   challenge (unknown algorithm, auth-integer only, malformed). */
 char *freya_http_digest_auth_value(const ProxyChoice *choice,
                                    const char *method,
                                    const char *uri,

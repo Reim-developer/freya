@@ -50,7 +50,7 @@ void test_regression_006_diamond_import_rename_order(void) {
     snprintf(path, sizeof path, "%s/math.frey", pattern);
     file = fopen(path, "w");
     TEST_ASSERT_NOT_NULL(file);
-    fputs("public function add(a: int, b: int) -> int:\n"
+    fputs("public function add(a: integer, b: integer) -> integer:\n"
           "\treturn a + b\n"
           "end\n",
           file);
@@ -60,7 +60,7 @@ void test_regression_006_diamond_import_rename_order(void) {
     file = fopen(path, "w");
     TEST_ASSERT_NOT_NULL(file);
     fputs("import math from math\n"
-          "public function left() -> int:\n"
+          "public function left() -> integer:\n"
           "\treturn math::add(1, 2)\n"
           "end\n",
           file);
@@ -85,7 +85,7 @@ void test_regression_006_diamond_import_rename_order(void) {
           "build::Graph:\n"
           "\tb.crate(\"math\", root: \"math.frey\")\n"
           "\tb.crate(\"left\", root: \"left.frey\")\n"
-          "\tvar app: build::Target = b.freya_test(\"app\", "
+          "\tvariable app: build::Target = b.freya_test(\"app\", "
           "entry: \"main.frey\")\n"
           "\treturn b.graph([app])\nend\n",
           file);

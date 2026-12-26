@@ -18,17 +18,17 @@ module's typed surface. Import one by crate and module:
 import std::collections from std as collections
 
 private function main() -> void:
-    mutable var heap: collections::Heap<int> = collections::heap_new<int>()
-    heap.push<int>(3)
-    heap.push<int>(9)
-    print(heap.pop<int>().unwrap_or(0))
+    mutable variable heap: collections::Heap<integer> = collections::heap_new<integer>()
+    heap.push<integer>(3)
+    heap.push<integer>(9)
+    print(heap.pop<integer>().unwrap_or(0))
 end
 // output:
 // 9
 ```
 
 Generic functions and methods take explicit type arguments, as
-everywhere in Freya: `heap.push<int>(3)`, not `heap.push(3)`.
+everywhere in Freya: `heap.push<integer>(3)`, not `heap.push(3)`.
 
 ## Resolution
 
@@ -70,7 +70,7 @@ through the tree declared in `build.frey`; see
 | --- | --- |
 | [std/collections](collections.md) | Sorted-array search, `Heap<T: Ord>`, `Deque<T>`, `frequencies`, `group_by` |
 | [std/strings](strings.md) | Padding, lines and words, prefix and suffix stripping, truncation |
-| [std/math](math.md) | `clamp`, `gcd`, `lcm`, `pow_int`, `factorial`, `is_prime`, statistics |
+| [std/math](math.md) | `clamp`, `gcd`, `lcm`, `pow_integer`, `factorial`, `is_prime`, statistics |
 | [std/option](option.md) | `Option` combinators beyond the core methods |
 | [std/result](result.md) | `Result` combinators beyond the core methods |
 | [std/iter](iter.md) | Generator helpers and array chunking, windows, uniqueness, partition |
@@ -78,7 +78,7 @@ through the tree declared in `build.frey`; see
 | [HTTP and HTTPS](https.md) | Verified HTTPS over mbedTLS, explicit redirect and proxy policy, async fetch |
 | [std/reflect](reflect.md) | Controlled reflection: type registry, lookup by name, dyn calls, JSON serialization |
 | [std/path](path.md) | Lexical path utilities; no function touches the filesystem |
-| [std/random](random.md) | Seeded generator: `seed`, `int`, shuffle, choice, sample, boolean |
+| [std/random](random.md) | Seeded generator: `seed`, `integer`, shuffle, choice, sample, boolean |
 | [std/time](time.md) | Wall clock, sleep, duration formatting, elapsed time |
 | [std/fs](fs.md) | File read and write, directory entries, async file access |
 | [std/io](io.md) | Reading stdin lines |

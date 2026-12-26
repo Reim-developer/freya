@@ -102,12 +102,12 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size);
 char *freya_display_qualified_name(const char *name, char *buffer,
                                    size_t size);
 /* Compact name with no spaces, used for monomorphized and method
-   function names: Box<int>, int[], Option<string>. */
+   function names: Box<integer>, integer[], Option<string>. */
 char *freya_type_mangled_name(const FreyaType *type, char *buffer,
                               size_t size);
 
 typedef enum {
-    FREYA_EXPR_INT,
+    FREYA_EXPR_INTEGER,
     FREYA_EXPR_FLOAT,
     FREYA_EXPR_BOOL,
     FREYA_EXPR_STRING,
@@ -118,7 +118,7 @@ typedef enum {
     FREYA_EXPR_INDEX,
     FREYA_EXPR_FIELD,
     FREYA_EXPR_ARRAY_LITERAL,
-    FREYA_EXPR_STRUCT_LITERAL,
+    FREYA_EXPR_CONSTRUCTION,
     FREYA_EXPR_TERNARY,
     FREYA_EXPR_SLICE,
     FREYA_EXPR_RANGE,
@@ -186,7 +186,7 @@ typedef enum {
     FREYA_STD_TIME_NOW,
     FREYA_STD_SLEEP_MS,
     FREYA_STD_RANDOM_SEED,
-    FREYA_STD_RANDOM_INT,
+    FREYA_STD_RANDOM_INTEGER,
     FREYA_STD_EXIT,
     FREYA_STD_STRING_FROM_BYTES,
     FREYA_STD_JSON_PARSE,
@@ -219,8 +219,8 @@ typedef enum {
     FREYA_STD_FFI_ALLOC,
     FREYA_STD_FFI_FREE,
     FREYA_STD_FFI_PTR_ADD,
-    FREYA_STD_FFI_READ_INT,
-    FREYA_STD_FFI_WRITE_INT,
+    FREYA_STD_FFI_READ_INTEGER,
+    FREYA_STD_FFI_WRITE_INTEGER,
     FREYA_STD_FFI_READ_FLOAT,
     FREYA_STD_FFI_WRITE_FLOAT,
     FREYA_STD_FFI_READ_BYTE,
@@ -314,7 +314,7 @@ typedef enum {
     FREYA_STD_TLS_READ_BYTES,
     FREYA_STD_TLS_WRITE_BYTES,
     /* Streaming file digest: hashing a large file through
-       read_bytes would materialize every byte as an int. */
+       read_bytes would materialize every byte as an integer. */
     FREYA_STD_CRYPTO_SHA256_FILE,
     /* Native glob matcher behind fs::glob. Appended for the
        same bytecode-numbering reason. */
@@ -342,7 +342,7 @@ typedef enum {
     FREYA_CORE_ITER_ZIP,
     FREYA_CORE_ITER_COLLECT,
     FREYA_CORE_ITER_COUNT,
-    FREYA_CORE_ITER_SUM_INT,
+    FREYA_CORE_ITER_SUM_INTEGER,
     FREYA_CORE_ITER_SUM_FLOAT,
     FREYA_CORE_ITER_ANY,
     FREYA_CORE_ITER_ALL,
@@ -377,7 +377,7 @@ typedef enum {
     FREYA_CORE_STRING_REPLACE,
     FREYA_CORE_STRING_UPPER,
     FREYA_CORE_STRING_LOWER,
-    FREYA_CORE_STRING_PARSE_INT,
+    FREYA_CORE_STRING_PARSE_INTEGER,
     FREYA_CORE_STRING_PARSE_FLOAT,
     FREYA_CORE_STRING_PARSE_I32,
     FREYA_CORE_STRING_PARSE_U32,
@@ -458,7 +458,7 @@ typedef enum {
     FREYA_PATTERN_WILDCARD,
     FREYA_PATTERN_BINDING, /* binds the matched value */
     FREYA_PATTERN_NAME, /* unresolved: variant or binding, by type */
-    FREYA_PATTERN_LITERAL, /* int, float, bool, or string literal */
+    FREYA_PATTERN_LITERAL, /* integer, float, bool, or string literal */
     FREYA_PATTERN_RANGE, /* integer range, either end optional */
     FREYA_PATTERN_VARIANT, /* enum variant, optional payload pattern */
     FREYA_PATTERN_STRUCT, /* struct field patterns, optional rest */
@@ -485,7 +485,7 @@ struct FreyaPattern {
                               the internal qualified name after loading */
     const char *module_alias;
     FreyaTypeKind literal_kind; /* LITERAL */
-    int64_t int_value; /* LITERAL int */
+    int64_t integer_value; /* LITERAL integer */
     uint64_t uint_value; /* LITERAL u64 / literal magnitude */
     double float_value; /* LITERAL float */
     int bool_value; /* LITERAL bool */
@@ -563,20 +563,20 @@ struct FreyaExpr {
     FreyaExprKind kind;
     FreyaSpan span;
     FreyaType *type; /* filled by the checker */
-    int64_t int_value;
+    int64_t integer_value;
     uint64_t uint_value; /* u64 literal, or magnitude for INT64_MIN */
-    FreyaTypeKind literal_kind; /* INT/FLOAT expr suffix kind */
+    FreyaTypeKind literal_kind; /* INTEGER/FLOAT expr suffix kind */
     double float_value;
     int bool_value;
     const char *text; /* string literal, name, field name, struct name */
-    const char *module_alias; /* qualifier on calls and struct literals */
+    const char *module_alias; /* qualifier on calls and constructions */
     FreyaVec type_args; /* FreyaType* for generic calls and literals */
     size_t text_length; /* string literal byte length, may contain NUL */
     FreyaOp op;
     FreyaExpr *left;
     FreyaExpr *right;
     FreyaVec args;   /* FreyaExpr* for calls and array literals */
-    FreyaVec fields; /* FreyaFieldInit for struct literals */
+    FreyaVec fields; /* FreyaFieldInit for constructions */
     FreyaVec arms;   /* FreyaMatchArm for match expressions */
     const char *resolved_name; /* enum/method name after checking */
     size_t variant_index; /* enum variant after checking */
@@ -600,7 +600,7 @@ struct FreyaExpr {
     FreyaVec interp_parts; /* FreyaInterpPart, args.count + 1 entries */
     FreyaVec dyn_vtable; /* FreyaDynVtableEntry, DYN_COERCE only */
     int dyn_mode;        /* FREYA_DYN_* for DYN_COERCE */
-    int is_constructor_literal; /* class init desugaring: omitted
+    int is_constructor_construction; /* class init desugaring: omitted
                                    fields take their zero value */
     FreyaType *reflect_type; /* reflect.from_json<T>: the T */
     const void *macro_tokens; /* FreyaToken array, MACRO_CALL */
@@ -629,7 +629,7 @@ typedef enum {
 } FreyaIterableKind;
 
 typedef enum {
-    FREYA_STMT_VAR,
+    FREYA_STMT_VARIABLE,
     FREYA_STMT_ASSIGN,
     FREYA_STMT_EXPR,
     FREYA_STMT_IF,
@@ -679,12 +679,12 @@ typedef struct {
 struct FreyaStmt {
     FreyaStmtKind kind;
     FreyaSpan span;
-    const char *name;     /* var/for/using variable name */
+    const char *name;     /* variable/for/using variable name */
     FreyaSpan name_span;  /* span of name, for diagnostics */
-    FreyaType *declared;  /* var/for/using annotation; NULL until
+    FreyaType *declared;  /* variable/for/using annotation; NULL until
                              the checker fills an omitted one */
-    int is_mutable;       /* mutable var / mutable var for target;
-                             plain var is immutable */
+    int is_mutable;       /* mutable variable / mutable variable for target;
+                             plain variable is immutable */
     int annotation_missing; /* no ': type' written */
     FreyaExpr *expr;      /* initializer, condition, value, return value */
     FreyaExpr *target;    /* assignment target */
@@ -697,12 +697,12 @@ struct FreyaStmt {
     FreyaOp op;           /* compound assignment operator */
     int is_compound;
     int iterable_kind;    /* FreyaIterableKind, filled by checker */
-    int is_captured;      /* mutable var captured by a lambda:
+    int is_captured;      /* mutable variable captured by a lambda:
                              cell storage */
     const char *resolved_name; /* iterator next function, or trait
                                   operator function for compound assign */
     const char *trait_name; /* checker: trait dispatch pending or done */
-    FreyaVec bindings; /* FreyaBinding for destructuring var */
+    FreyaVec bindings; /* FreyaBinding for destructuring variable */
     size_t dyn_slot;   /* vtable slot of next for a dyn iterator */
     const char *macro_module_alias; /* MACRO_CALL qualifier */
     const void *macro_tokens;       /* FreyaToken array */
@@ -712,7 +712,7 @@ struct FreyaStmt {
 /* Annotations: compile-time metadata written @name or
    @name(args) before a declaration, or grouped in one
    @annotations[ ... ] block. Arguments are constants only
-   (string, int, float, bool, or a bare name for an enum-like
+   (string, integer, float, bool, or a bare name for an enum-like
    value) and may be named; an annotation never runs code.
    Builtins (deprecated, must_use, inline, noinline) are
    enforced by the checker, the JIT, and the JIT.
@@ -722,7 +722,7 @@ struct FreyaStmt {
    registry), and repeatability. */
 typedef enum {
     FREYA_ANNOTATION_CONST_STRING,
-    FREYA_ANNOTATION_CONST_INT,
+    FREYA_ANNOTATION_CONST_INTEGER,
     FREYA_ANNOTATION_CONST_FLOAT,
     FREYA_ANNOTATION_CONST_BOOL,
     FREYA_ANNOTATION_CONST_NAME /* bare identifier value */
@@ -734,7 +734,7 @@ typedef struct {
     FreyaAnnotationConstKind kind;
     const char *text; /* string bytes or name text */
     size_t text_length;
-    int64_t int_value;
+    int64_t integer_value;
     double float_value;
     int bool_value;
 } FreyaAnnotationArg;
@@ -762,7 +762,7 @@ enum {
 typedef struct {
     const char *name;
     FreyaSpan span;
-    const char *type_name; /* string, int, float, bool, or name */
+    const char *type_name; /* string, integer, float, bool, or name */
     int has_default;
     FreyaAnnotationArg default_value;
 } FreyaAnnotationParam;
@@ -796,7 +796,7 @@ typedef struct {
     const char *name;
     FreyaSpan span;
     FreyaType *type; /* element type when is_variadic; local is type[] */
-    int is_mutable; /* mutable var parameter (mutable var self) */
+    int is_mutable; /* mutable variable parameter (mutable variable self) */
     int annotation_missing; /* no ': type' written */
     int is_captured;
     FreyaExpr *default_value; /* literal default, or NULL */
@@ -804,7 +804,7 @@ typedef struct {
     FreyaVec annotations; /* FreyaAnnotation */
 } FreyaParam;
 
-/* One trait bound on a type parameter: T: Show, T: Iterator<int>.
+/* One trait bound on a type parameter: T: Show, T: Iterator<integer>.
    trait_name is the internal qualified name after loading. */
 typedef struct {
     const char *trait_name;
@@ -953,7 +953,7 @@ typedef struct {
     FreyaVec methods;     /* FreyaFunction */
     const char *trait_name; /* NULL for an inherent impl */
     const char *trait_module_alias;
-    FreyaVec trait_args; /* FreyaType* for impl Iterator<int> for T */
+    FreyaVec trait_args; /* FreyaType* for impl Iterator<integer> for T */
     int is_class_body; /* inherent impl desugared from a class body;
                           only its methods see private members */
 } FreyaImplDecl;

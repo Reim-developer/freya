@@ -2,11 +2,11 @@
 // Run with: freya run examples/select.frey
 
 private function main() -> void:
-	var jobs: Channel<int> = new Channel<int>(0)
-	var results: Channel<int> = Channel<int>::unbounded()
-	var worker: JoinHandle<int> = thread_spawn(anonymous function [capture jobs, results] () -> int:
-		mutable var total: int = 0
-		mutable var done: bool = false
+	variable jobs: Channel<integer> = new Channel<integer>(0)
+	variable results: Channel<integer> = Channel<integer>::unbounded()
+	variable worker: JoinHandle<integer> = thread_spawn(anonymous function [capture jobs, results] () -> integer:
+		mutable variable total: integer = 0
+		mutable variable done: bool = false
 		while done == false:
 			select:
 				case value = jobs.recv():

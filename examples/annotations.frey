@@ -10,7 +10,7 @@ import std::reflect from std as reflect
 
 public annotation Route(target = [type, method], retention = runtime, repeatable = true):
 	path: string
-	priority: int = 0
+	priority: integer = 0
 end
 
 public annotation Internal(target = type, retention = source, repeatable = false):
@@ -23,26 +23,26 @@ private function greet(name: string) -> string:
 end
 
 @noinline
-private function health() -> int:
+private function health() -> integer:
 	return 200
 end
 
 @annotations[Route(path = "/api"), Internal]
 private class Server:
-	public port: int
-	public constructor(port: int):
+	public port: integer
+	public constructor(port: integer):
 		self.port = port
 	end
 	@Route(path = "/health", priority = 1)
 	@Route(path = "/ready")
-	public function status(self: Self) -> int:
+	public function status(self: Self) -> integer:
 		return health()
 	end
 end
 
 private function main() -> void:
 	print(greet("freya"))
-	var server: Server = new Server(8080)
+	variable server: Server = new Server(8080)
 	print(server.status())
 	match reflect::type_info("Server"):
 		Some(info):

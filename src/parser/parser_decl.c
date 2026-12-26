@@ -494,7 +494,7 @@ void freya_parser_parse_impl(Parser *parser, FreyaProgram *program) {
     freya_vec_init(&decl.trait_args, sizeof(FreyaType *));
     if (check(parser, FREYA_TOK_IDENT)) {
         /* Speculatively parse a trait reference; commit only when
-           'for' follows, so impl Box<int>: stays an inherent impl. */
+           'for' follows, so impl Box<integer>: stays an inherent impl. */
         size_t saved_pos = parser->pos;
         FreyaDiagMark saved_diags = freya_diag_mark(parser->diags);
         int saved_failed = parser->failed;
@@ -578,7 +578,7 @@ void freya_parser_parse_impl(Parser *parser, FreyaProgram *program) {
    struct fields with member visibility, methods are inherent impl
    methods, a constructor is a static method named new, a property
    getter is an inherent method named for the property, and a
-   property setter is a mutable-var-self method named
+   property setter is a mutable-variable-self method named
    $set$<property>.
    class, static, property, and constructor are contextual: they are
    special only where a class or class member is expected, so
@@ -666,25 +666,25 @@ static FreyaFunction *last_method(FreyaVec *methods) {
 }
 
 /* Builds the constructor prologue and epilogue once every field
-   is known: mutable var self = Class { matched: param, ... }
+   is known: mutable variable self = new Class(matched: param, ...)
    before the
    written body, return self after it. Omitted fields are filled
    with their zero value by the checker/compiler pair that
-   recognizes is_constructor_literal. */
+   recognizes is_constructor_construction. */
 void freya_parser_finish_constructor(Parser *parser,
                                      FreyaFunction *function,
                                const FreyaStructDecl *decl) {
-    FreyaExpr *literal = freya_parser_new_expr(parser, FREYA_EXPR_STRUCT_LITERAL,
+    FreyaExpr *literal = freya_parser_new_expr(parser, FREYA_EXPR_CONSTRUCTION,
                                   function->span);
-    FreyaStmt *prologue = freya_parser_new_stmt(parser, FREYA_STMT_VAR, function->span);
-    prologue->is_mutable = 1; /* mutable var self */
+    FreyaStmt *prologue = freya_parser_new_stmt(parser, FREYA_STMT_VARIABLE, function->span);
+    prologue->is_mutable = 1; /* mutable variable self */
     FreyaStmt *epilogue =
         freya_parser_new_stmt(parser, FREYA_STMT_RETURN, function->span);
     FreyaExpr *self_name = freya_parser_new_expr(parser, FREYA_EXPR_NAME, function->span);
     FreyaVec body;
     size_t i;
     literal->text = decl->name;
-    literal->is_constructor_literal = 1;
+    literal->is_constructor_construction = 1;
     for (i = 0; i < decl->type_params.count; i++) {
         const FreyaTypeParam *param =
             (const FreyaTypeParam *)freya_vec_get(&decl->type_params, i);
@@ -1443,7 +1443,7 @@ void freya_parser_add_builtin_traits(Parser *parser, FreyaProgram *program) {
                       freya_parser_new_type(parser, FREYA_TYPE_BOOL,
                                freya_span_make(0, 0, 1, 1)));
     add_builtin_trait(parser, program, "Ord", NULL, "cmp", 0, 1,
-                      freya_parser_new_type(parser, FREYA_TYPE_INT,
+                      freya_parser_new_type(parser, FREYA_TYPE_INTEGER,
                                freya_span_make(0, 0, 1, 1)));
     /* Hash is a marker bound for map keys and set elements. The
        hash method is not callable; hashing is builtin for the

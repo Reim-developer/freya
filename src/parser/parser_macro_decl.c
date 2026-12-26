@@ -235,13 +235,13 @@ void freya_parser_parse_macro_decl(Parser *parser, FreyaProgram *program,
 
 /* Templates, AST macros, and comptime functions (after Nim).
  *
- *   template name(x: expr, y: int, rest: expr...) -> int:
+ *   template name(x: expr, y: integer, rest: expr...) -> integer:
  *       body statements; return gives the value
  *   end
  *   macro name(node: ast) -> ast:
  *       body statements running at compile time; return an Ast
  *   end
- *   comptime function helper(x: int) -> int:
+ *   comptime function helper(x: integer) -> integer:
  *       body statements, callable only from AST macros
  *   end
  *

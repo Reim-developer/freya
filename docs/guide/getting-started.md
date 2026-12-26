@@ -59,7 +59,7 @@ freya disasm hello.frey
 Four ideas are already visible:
 
 - Execution starts at `main`, which takes no parameters and returns
-  `void` or `int`. An `int` result becomes the exit status.
+  `void` or `integer`. An `integer` result becomes the exit status.
 - Blocks open with a colon and close with `end`. Indentation is for
   reading only and carries no meaning.
 - Every parameter, variable, and return type carries an explicit
@@ -74,13 +74,14 @@ so declaration order does not matter.
 ## A first tour
 
 The next program uses variables, a loop, and string interpolation.
-`var` declares an immutable binding and `mutable var` a mutable one:
+`variable` declares an immutable binding and `mutable variable` a
+mutable one:
 
 ```freya run
 private function main() -> void:
-    var limit: int = 5
-    mutable var total: int = 0
-    for i: int in 1..=limit:
+    variable limit: integer = 5
+    mutable variable total: integer = 0
+    for i: integer in 1..=limit:
         total += i
     end
     print("sum 1..={limit} is {total}")
@@ -101,10 +102,10 @@ The diagnostic names the file, line, and column:
 ```freya compile-error
 private function main() -> void:
     print("before")
-    var count: int = "three"
+    variable count: integer = "three"
     print(count)
 end
-// error: expected int, found string
+// error: expected integer, found string
 ```
 
 Runtime errors are reported the same way and exit with status 1:
@@ -118,7 +119,7 @@ end
 
 There is no implicit numeric conversion either: `1 + 2.5` is a type
 error, and the conversion is written out as `float(1) + 2.5` or
-`1 + int(2.5)`. Explicitness is a theme of the language: what the
+`1 + integer(2.5)`. Explicitness is a theme of the language: what the
 program does is what the source says.
 
 ## A standard project

@@ -22,16 +22,14 @@ unary       = ( "-" | "+" | "~" | "not" | "await" | "unsafe" )
               unary | postfix ;
 postfix     = primary { "(" [ args ] ")" | "[" expr "]"
               | "[" [ expr ] ".." [ expr ] "]" | "." ident
-              | "." int-literal
+              | "." integer-literal
               | "." ident [ type-args ] "(" [ args ] ")"
               | "?" } ;
-primary     = int-literal | float-literal | string-literal
+primary     = integer-literal | float-literal | string-literal
             | char-literal | "true" | "false" | ident
-            | "new" ident [ "::" ident ] [ type-args ]
+            | "new" ident { "::" ident } [ type-args ]
               "(" [ args ] ")"
-            | ident [ type-args ] "{" field-inits "}"
             | ident "." ident [ type-args ]
-            | ident "." ident [ type-args ] "{" field-inits "}"
             | ident [ type-args ] "::" ident [ "(" [ args ] ")" ]
             | ident "." ident [ type-args ] "::" ident
               [ "(" [ args ] ")" ]
@@ -59,29 +57,28 @@ capture-list
             | "[" "auto" "capture" "]" ;
 macro-delimited = "(" tokens ")" | "[" tokens "]"
             | "{" tokens "}" ;
-field-inits = ident ":" expr { "," ident ":" expr } ;
 args        = arg { "," arg } ;
 arg         = [ ident ":" ] expr ;
 ```
 
-A call or struct literal may carry explicit type arguments between
-the name and the opening parenthesis or brace, as in
-`identity<int>(42)` and `Box<int> { value: 1 }`. A constructor expression is `new Type(args)`, with explicit type
-arguments for a generic type (`new Box<int>(7)`) and a module
-qualifier for an imported type (`new math::Counter("main")`).
-For a class with a constructor it calls the constructor; for a
-struct, or a class without one, positional arguments fill fields in
-declaration order and named arguments fill fields by name. The
-`::` form is a static call or an enum variant:
-`Counter::starting_at(3)`, `shapes::Shape::Circle(1.5)`. The
-removed `Counter::new(...)` spelling is diagnosed with a
-suggestion to write `new Counter(...)`. Map and set
-literals carry their type arguments before the brace:
-`Map<string, int> { "a": 1 }`, `Set<int> { 1, 2 }`, and the empty
-forms `Map<string, int> {}` and `Set<int> {}`. The angle brackets are
-recognized as type arguments only when the closing `>` is
-followed by `(` or `{`; otherwise `<` and `>` are comparison
-operators, so `a < b > c` remains a comparison.
+A call or constructor expression may carry explicit type arguments
+between the name and the opening parenthesis, as in
+`identity<integer>(42)` and `new Box<integer>(value: 1)`. A
+constructor expression is `new
+Type(args)`, with explicit type arguments for a generic type (`new
+Box<integer>(7)`) and a module qualifier for an imported type (`new
+math::Counter("main")`). For a class with a constructor it calls the
+constructor; for a struct, or a class without one, positional arguments
+fill fields in declaration order and named arguments fill fields by
+name. The `::` form is a static call or an enum variant:
+`Counter::starting_at(3)`, `shapes::Shape::Circle(1.5)`. The removed
+`Counter::new(...)` spelling is diagnosed with a suggestion to write
+`new Counter(...)`. Map and set literals carry their type arguments
+before the brace: `Map<string, integer> { "a": 1 }`, `Set<integer> { 1,
+2 }`, and the empty forms `Map<string, integer> {}` and `Set<integer>
+{}`. The angle brackets are recognized as type arguments only when the
+closing `>` is followed by `(` or `{`; otherwise `<` and `>` are
+comparison operators, so `a < b > c` remains a comparison.
 
 ## Operator precedence
 
@@ -136,35 +133,35 @@ end
 
 - Arithmetic `+ - * / ** div` requires two operands of the same
   numeric type. `+` also concatenates two strings and a string with
-  a char; `*` repeats a string by an `int`, in either order. A
+  a char; `*` repeats a string by an `integer`, in either order. A
   negative repeat count is a runtime error, as is a result over
   64 MiB. `%` requires two integers of the same type.
 - Bitwise `& | ^ ~` and shifts `<< >>` require integer operands of
   the same type and operate on the two's-complement bit pattern.
-  The shift count is an `int` or the same type and must satisfy
+  The shift count is an `integer` or the same type and must satisfy
   `0 <= count < width`; a negative or oversized count is a runtime
   error. Left shift discards bits shifted out. Right shift is
   arithmetic for signed types and logical for unsigned types, so
   `-16 >> 2` is -4.
-- `**` requires two `int` or two `float` operands. Int power is
+- `**` requires two `integer` or two `float` operands. Integer power is
   checked: overflow is a runtime error, a negative exponent is a
   runtime error (use float power for fractional results), and
   `0 ** 0` is 1. Float power follows C `pow`, so results may be
   infinite or NaN.
-- Integer division truncates toward zero; `div` floors, for `int`
-  and `float`: `-7 div 2` is -4. `div` is a contextual infix
-  keyword, an ordinary identifier outside infix position, and
-  has no compound-assignment form; write `x = x div 2`. `%` is the truncating remainder:
-  `-7 % 2` is -1. A zero divisor is a runtime error.
+- - Integer division truncates toward zero; `div` floors, for `integer`
+  and `float`: `-7 div 2` is -4. `div` is a contextual infix keyword, an
+  ordinary identifier outside infix position, and has no
+  compound-assignment form; write `x = x div 2`. `%` is the truncating
+  remainder: `-7 % 2` is -1. A zero divisor is a runtime error.
 - `and`, `or`, and `not` require `bool` operands. Conditions must
   be `bool`.
 - `in` tests membership: element in array (the element type must
   match and support equality), substring or `char` in string (the
-  empty substring is always found), `int` in range, key in map, and
+  empty substring is always found), `integer` in range, key in map, and
   element in set. `not in` negates. The result is `bool`.
 - `start..end` is a `range` value (end exclusive) and `start..=end`
-  includes the end. Bounds are `int`. `len(range)` is the element
-  count, zero for an empty range, saturating at the maximum `int`.
+  includes the end. Bounds are `integer`. `len(range)` is the element
+  count, zero for an empty range, saturating at the maximum `integer`.
   Ranges support equality and membership and are iterable.
 
 ```freya run
@@ -173,7 +170,7 @@ private function main() -> void:
     print(1 << 10)
     print(-16 >> 2)
     print("ab" * 3)
-    var span: range = 2..=5
+    variable span: range = 2..=5
     print(len(span))
     print(5 in span)
     print(span == 2..=5)
@@ -203,7 +200,7 @@ runtime error. String slice bounds count codepoints.
 
 ```freya run
 private function main() -> void:
-    var xs: int[] = [1, 2, 3, 4]
+    variable xs: integer[] = [1, 2, 3, 4]
     print(xs[1..3][0])
     print(xs[2..].sum())
     print("hello"[1..4])
@@ -220,8 +217,8 @@ end
 
 Arguments evaluate in parameter order, regardless of the order
 named arguments are written in. Assignment evaluates the value
-first, then index expressions left to right. Struct literal fields
-evaluate in source order. Compound assignment evaluates target
+first, then index expressions left to right. Field-construction
+arguments evaluate in source order. Compound assignment evaluates target
 index expressions exactly once, left to right, then the right-hand
 side, then loads the current target value, applies the operator,
 and stores through the same path.
@@ -231,7 +228,7 @@ parameter names are known. Builtins, core methods, enum variants,
 function fields, and function values reject named arguments; pass
 positionally. A parameter may declare a literal default; defaults
 must come after every required parameter. The last parameter may be
-variadic (`values: int...`), collecting trailing positional
+variadic (`values: integer...`), collecting trailing positional
 arguments into an array. It cannot itself have a default and cannot
 be passed by name.
 
@@ -248,19 +245,17 @@ rules are in [Declarations](declarations.md#patterns).
 
 ## Propagation
 
-Postfix `expr?` unwraps `Option<T>` to `T` or `Result<T, E>` to
-`T`. On `None` or `Err(error)` the enclosing function returns
-immediately with `None` or `Err(error)`; the error value is carried
-through unchanged and there is no implicit error conversion. The
-enclosing function or anonymous function must return
-`Option<U>` for an
-`Option` operand, or `Result<U, E>` with the same error type `E`
-for a `Result` operand. Any other combination, and `?` on a
-non-`Option`/`Result` value, is a type error. `?` may appear
-anywhere an expression may, including mid-expression. The early
-return releases locals and operand temporaries and performs
-`mutable var self` write-back exactly like an explicit `return`. `?` cannot
-appear in a generator.
+Postfix `expr?` unwraps `Option<T>` to `T` or `Result<T, E>` to `T`. On
+`None` or `Err(error)` the enclosing function returns immediately with
+`None` or `Err(error)`; the error value is carried through unchanged and
+there is no implicit error conversion. The enclosing function or
+anonymous function must return `Option<U>` for an `Option` operand, or
+`Result<U, E>` with the same error type `E` for a `Result` operand. Any
+other combination, and `?` on a non-`Option`/`Result` value, is a type
+error. `?` may appear anywhere an expression may, including
+mid-expression. The early return releases locals and operand temporaries
+and performs `mutable variable self` write-back exactly like an explicit
+`return`. `?` cannot appear in a generator.
 
 ## Await, unsafe, and macro invocation
 
@@ -286,7 +281,7 @@ statement, item, type, and pattern position. See [Async and await](../guide/asyn
 - Elvis and null-coalescing (`?:`, `??`): there is no null;
   `Option` with `match` is the explicit form.
 - Spaceship comparison (`<=>`): no ordering type exists to return.
-- Unsigned or logical right shift (`>>>`) for `int`: the arithmetic
+- Unsigned or logical right shift (`>>>`) for `integer`: the arithmetic
   shift is the one shift. Unsigned types shift logically with `>>`.
 - Compound assignment as an expression: assignment is a statement,
   keeping side effects explicit. Operator overloading exists only

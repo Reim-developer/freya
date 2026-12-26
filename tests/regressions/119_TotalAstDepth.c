@@ -88,7 +88,7 @@ void test_regression_119_total_ast_depth(void) {
         char *close = repeat_join(
             "", ">", 60,
             " }\nend\n"
-            "private function f(x: deep!()) -> int:\n"
+            "private function f(x: deep!()) -> integer:\n"
             "\treturn 1\nend\n"
             "private function main() -> void:\n"
             "\tprint(1)\nend\n");

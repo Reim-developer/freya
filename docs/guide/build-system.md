@@ -31,7 +31,7 @@ public function targets(b: build::Builder) -> build::Graph:
     b.public_module("core::net",
         files: ["lib/core/net/tcp.frey",
                 "lib/core/net/http.frey"])
-    var tests: build::Target = b.freya_test("core-tests", entry: "tests/core_test.frey")
+    variable tests: build::Target = b.freya_test("core-tests", entry: "tests/core_test.frey")
     return b.graph([tests])
 end
 ```

@@ -102,7 +102,7 @@ void test_regression_123_diagnostic_cap(void) {
        the bound and the note are the contract. */
     source = repeat_join(
         "private function main() -> void:\n",
-        "\tvar x: int = = 3\n", 200, "end\n");
+        "\tvariable x: integer = = 3\n", 200, "end\n");
     arena = check_source(source, &diags);
     TEST_ASSERT_EQUAL_UINT(33, (unsigned)diags.items.count);
     summary = diag_at(&diags, 32);

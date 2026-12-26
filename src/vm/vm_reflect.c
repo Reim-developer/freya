@@ -147,10 +147,10 @@ static FreyaValue annotations_json(
                 value = json_string_value(
                     vm, arg->text == NULL ? "" : arg->text);
                 break;
-            case FREYA_ANNOTATION_CONST_INT:
+            case FREYA_ANNOTATION_CONST_INTEGER:
                 value = json_value(
                     vm, JSON_NUMBER,
-                    freya_value_float((double)arg->int_value));
+                    freya_value_float((double)arg->integer_value));
                 break;
             case FREYA_ANNOTATION_CONST_FLOAT:
                 value = json_value(vm, JSON_NUMBER,
@@ -278,7 +278,7 @@ static const char *value_type_name(const FreyaValue *value,
                                    char *buffer, size_t size) {
     switch (value->kind) {
     case FREYA_TYPE_VOID: snprintf(buffer, size, "void"); break;
-    case FREYA_TYPE_INT: snprintf(buffer, size, "int"); break;
+    case FREYA_TYPE_INTEGER: snprintf(buffer, size, "integer"); break;
     case FREYA_TYPE_FLOAT: snprintf(buffer, size, "float"); break;
     case FREYA_TYPE_I32: snprintf(buffer, size, "i32"); break;
     case FREYA_TYPE_U32: snprintf(buffer, size, "u32"); break;
@@ -339,11 +339,11 @@ static int value_to_json(FreyaVm *vm, const FreyaValue *value,
     case FREYA_TYPE_BOOL:
         *out = json_bool_value(vm, value->bool_value);
         return 1;
-    case FREYA_TYPE_INT:
+    case FREYA_TYPE_INTEGER:
     case FREYA_TYPE_I32:
     case FREYA_TYPE_U32:
         *out = json_value(vm, JSON_NUMBER,
-                          freya_value_float((double)value->int_value));
+                          freya_value_float((double)value->integer_value));
         return 1;
     case FREYA_TYPE_U64:
         *out = json_value(vm, JSON_NUMBER,
@@ -362,7 +362,7 @@ static int value_to_json(FreyaVm *vm, const FreyaValue *value,
     case FREYA_TYPE_CHAR: {
         char encoded[4];
         size_t length = freya_utf8_encode(
-            (uint32_t)value->int_value, encoded);
+            (uint32_t)value->integer_value, encoded);
         *out = json_value(vm, JSON_STRING,
                           freya_value_string(encoded, length));
         return 1;
@@ -489,7 +489,7 @@ static int value_to_json(FreyaVm *vm, const FreyaValue *value,
     }
     case FREYA_TYPE_SET: {
         size_t count =
-            (size_t)value->array->items[2].int_value;
+            (size_t)value->array->items[2].integer_value;
         const FreyaValue *entries =
             value->array->items[0].array->items;
         FreyaValue array = freya_value_array(count);
@@ -598,7 +598,7 @@ static int json_to_value(FreyaVm *vm,
         if (!json_is(json, JSON_BOOL)) return shape_fail(error_out, "bool");
         *out = freya_value_bool(json->enum_payload->bool_value);
         return 1;
-    case FREYA_TYPE_INT:
+    case FREYA_TYPE_INTEGER:
     case FREYA_TYPE_I32:
     case FREYA_TYPE_U32:
     case FREYA_TYPE_U64: {
@@ -610,23 +610,23 @@ static int json_to_value(FreyaVm *vm,
         if (!isfinite(number) || floor(number) != number) {
             return shape_fail(error_out, "integral number");
         }
-        if (descriptor->kind == FREYA_TYPE_INT) {
+        if (descriptor->kind == FREYA_TYPE_INTEGER) {
             if (number < -9223372036854775808.0 ||
                 number >= 9223372036854775808.0) {
-                return shape_fail(error_out, "int in range");
+                return shape_fail(error_out, "integer in range");
             }
-            *out = freya_value_int((int64_t)number);
+            *out = freya_value_integer((int64_t)number);
         } else if (descriptor->kind == FREYA_TYPE_I32) {
             if (number < -2147483648.0 || number > 2147483647.0) {
                 return shape_fail(error_out, "i32 in range");
             }
-            *out = freya_value_sized_int(FREYA_TYPE_I32,
+            *out = freya_value_sized_integer(FREYA_TYPE_I32,
                                          (int64_t)number);
         } else if (descriptor->kind == FREYA_TYPE_U32) {
             if (number < 0.0 || number > 4294967295.0) {
                 return shape_fail(error_out, "u32 in range");
             }
-            *out = freya_value_sized_int(FREYA_TYPE_U32,
+            *out = freya_value_sized_integer(FREYA_TYPE_U32,
                                          (int64_t)number);
         } else {
             if (number < 0.0 || number >= 18446744073709551616.0) {
@@ -1111,7 +1111,7 @@ static int descriptor_from_name(TypeNameParser *parser,
         const char *name;
         FreyaTypeKind kind;
     } scalars[] = {
-        {"void", FREYA_TYPE_VOID},   {"int", FREYA_TYPE_INT},
+        {"void", FREYA_TYPE_VOID},   {"integer", FREYA_TYPE_INTEGER},
         {"float", FREYA_TYPE_FLOAT}, {"i32", FREYA_TYPE_I32},
         {"u32", FREYA_TYPE_U32},     {"u64", FREYA_TYPE_U64},
         {"f32", FREYA_TYPE_F32},     {"char", FREYA_TYPE_CHAR},

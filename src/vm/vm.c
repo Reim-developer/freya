@@ -155,7 +155,7 @@ FreyaValue freya_vm_defers_pack(FreyaVm *vm) {
     for (i = 0; i < vm->defer_count; i++) {
         packed.array->items[i * 2] = vm->defers[i].closure;
         packed.array->items[i * 2 + 1] =
-            freya_value_int((int64_t)vm->defers[i].watermark);
+            freya_value_integer((int64_t)vm->defers[i].watermark);
     }
     vm->defer_count = 0;
     return packed;
@@ -178,7 +178,7 @@ void freya_vm_defers_unpack(FreyaVm *vm, FreyaValue packed) {
     for (i = 0; i < count; i++) {
         vm->defers[i].closure = packed.array->items[i * 2];
         vm->defers[i].watermark =
-            (size_t)packed.array->items[i * 2 + 1].int_value;
+            (size_t)packed.array->items[i * 2 + 1].integer_value;
         packed.array->items[i * 2] = freya_value_void();
     }
     vm->defer_count = count;
@@ -389,7 +389,7 @@ static void defer_run_saved(FreyaVm *vm, FreyaValue stack,
         i--;
         closure = packed.array->items[i * 2];
         watermark =
-            (size_t)packed.array->items[i * 2 + 1].int_value;
+            (size_t)packed.array->items[i * 2 + 1].integer_value;
         packed.array->items[i * 2] = freya_value_void();
         if (watermark != (size_t)-1 && stack.kind == FREYA_TYPE_ARRAY) {
             slot = stack_count;
@@ -688,7 +688,7 @@ FreyaValue freya_vm_call_sync(FreyaVm *vm, size_t index, FreyaValue *args,
 FreyaValue freya_vm_call_closure_sync(FreyaVm *vm, FreyaValue closure,
                                       FreyaValue *args, size_t argc,
                                       FreyaSpan span) {
-    size_t index = (size_t)closure.array->items[0].int_value;
+    size_t index = (size_t)closure.array->items[0].integer_value;
     return freya_vm_call_sync(vm, index, args, argc, &closure, NULL, span);
 }
 
@@ -840,7 +840,7 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
             if (target->kind == FREYA_TYPE_CELL) {
                 target = &target->array->items[0];
             }
-            target->int_value++;
+            target->integer_value++;
             break;
         }
         case FREYA_OPCODE_POP:
@@ -849,21 +849,21 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
         case FREYA_OPCODE_DUP:
             freya_vm_push(vm, freya_value_retain(vm->stack[vm->stack_count - 1]));
             break;
-        case FREYA_OPCODE_ADD_INT:
-        case FREYA_OPCODE_SUB_INT:
-        case FREYA_OPCODE_MUL_INT:
-        case FREYA_OPCODE_DIV_INT:
-        case FREYA_OPCODE_MOD_INT:
-        case FREYA_OPCODE_NEG_INT:
-        case FREYA_OPCODE_BIT_AND_INT:
-        case FREYA_OPCODE_BIT_OR_INT:
-        case FREYA_OPCODE_BIT_XOR_INT:
-        case FREYA_OPCODE_BIT_NOT_INT:
-        case FREYA_OPCODE_SHL_INT:
-        case FREYA_OPCODE_SHR_INT:
-        case FREYA_OPCODE_POW_INT:
-        case FREYA_OPCODE_FLOOR_DIV_INT:
-            freya_vm_op_int_arithmetic(vm, opcode, span);
+        case FREYA_OPCODE_ADD_INTEGER:
+        case FREYA_OPCODE_SUB_INTEGER:
+        case FREYA_OPCODE_MUL_INTEGER:
+        case FREYA_OPCODE_DIV_INTEGER:
+        case FREYA_OPCODE_MOD_INTEGER:
+        case FREYA_OPCODE_NEG_INTEGER:
+        case FREYA_OPCODE_BIT_AND_INTEGER:
+        case FREYA_OPCODE_BIT_OR_INTEGER:
+        case FREYA_OPCODE_BIT_XOR_INTEGER:
+        case FREYA_OPCODE_BIT_NOT_INTEGER:
+        case FREYA_OPCODE_SHL_INTEGER:
+        case FREYA_OPCODE_SHR_INTEGER:
+        case FREYA_OPCODE_POW_INTEGER:
+        case FREYA_OPCODE_FLOOR_DIV_INTEGER:
+            freya_vm_op_integer_arithmetic(vm, opcode, span);
             break;
         case FREYA_OPCODE_ADD_FLOAT:
         case FREYA_OPCODE_SUB_FLOAT:
@@ -877,7 +877,7 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
         case FREYA_OPCODE_REPEAT_STRING:
             freya_vm_op_repeat_string(vm, span);
             break;
-        case FREYA_OPCODE_CONTAINS_INT:
+        case FREYA_OPCODE_CONTAINS_INTEGER:
         case FREYA_OPCODE_CONTAINS_FLOAT:
         case FREYA_OPCODE_CONTAINS_BOOL:
         case FREYA_OPCODE_CONTAINS_STRING:
@@ -897,7 +897,7 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
             uint8_t inclusive = chunk->code[frame->ip++];
             FreyaValue end = freya_vm_pop(vm);
             FreyaValue start = freya_vm_pop(vm);
-            freya_vm_push(vm, freya_value_range(start.int_value, end.int_value,
+            freya_vm_push(vm, freya_value_range(start.integer_value, end.integer_value,
                                        inclusive));
             break;
         }
@@ -906,9 +906,9 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
         case FREYA_OPCODE_RANGE_INCLUSIVE: {
             FreyaValue range = freya_vm_pop(vm);
             if (opcode == FREYA_OPCODE_RANGE_START) {
-                freya_vm_push(vm, freya_value_int(range.range_start));
+                freya_vm_push(vm, freya_value_integer(range.range_start));
             } else if (opcode == FREYA_OPCODE_RANGE_END) {
-                freya_vm_push(vm, freya_value_int(range.range_end));
+                freya_vm_push(vm, freya_value_integer(range.range_end));
             } else {
                 freya_vm_push(vm, freya_value_bool(range.range_inclusive));
             }
@@ -931,7 +931,7 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
                next instruction stores the result straight back
                into the local the left operand came from, and the
                left string's only owners are that local (or its
-               captured mutable-var cell slot) and the operand temporary
+               captured mutable-variable cell slot) and the operand temporary
                (refcount 2), no alias can observe an in-place
                append. Release the local's reference first so the
                append sees a uniquely owned temporary; the store
@@ -965,12 +965,12 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
             freya_vm_push(vm, freya_value_bool(!operand.bool_value));
             break;
         }
-        case FREYA_OPCODE_EQ_INT:
-        case FREYA_OPCODE_NE_INT:
-        case FREYA_OPCODE_LT_INT:
-        case FREYA_OPCODE_LE_INT:
-        case FREYA_OPCODE_GT_INT:
-        case FREYA_OPCODE_GE_INT:
+        case FREYA_OPCODE_EQ_INTEGER:
+        case FREYA_OPCODE_NE_INTEGER:
+        case FREYA_OPCODE_LT_INTEGER:
+        case FREYA_OPCODE_LE_INTEGER:
+        case FREYA_OPCODE_GT_INTEGER:
+        case FREYA_OPCODE_GE_INTEGER:
         case FREYA_OPCODE_EQ_FLOAT:
         case FREYA_OPCODE_NE_FLOAT:
         case FREYA_OPCODE_LT_FLOAT:
@@ -1087,7 +1087,7 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
             freya_vm_call_std(vm, id, argc, enum_index, span);
             break;
         }
-        case FREYA_OPCODE_TO_STRING_INT:
+        case FREYA_OPCODE_TO_STRING_INTEGER:
         case FREYA_OPCODE_TO_STRING_FLOAT:
         case FREYA_OPCODE_TO_STRING_BOOL:
         case FREYA_OPCODE_TO_STRING_CHAR:
@@ -1220,7 +1220,7 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
                 freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_CONCURRENCY,
                                        "await of a non-future value");
             } else {
-                int64_t state = future.array->items[0].int_value;
+                int64_t state = future.array->items[0].integer_value;
                 if (state == 3) { /* ready */
                     FreyaValue result =
                         freya_value_retain(future.array->items[5]);

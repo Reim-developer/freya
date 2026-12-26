@@ -403,7 +403,7 @@ int freya_checker_type_is_hashable(FreyaChecker *checker,
                                    const FreyaType *type) {
     size_t i;
     switch (type->kind) {
-    case FREYA_TYPE_INT:
+    case FREYA_TYPE_INTEGER:
     case FREYA_TYPE_I32:
     case FREYA_TYPE_U32:
     case FREYA_TYPE_U64:
@@ -617,8 +617,8 @@ static int satisfies_depth(FreyaChecker *checker, const FreyaType *type,
     }
     if (type->kind == FREYA_TYPE_DYN) {
         /* A trait object satisfies its own trait bound and every
-           supertrait bound, so dyn Iterator<int> can instantiate
-           I: Iterator<int>; dispatch then goes through the
+           supertrait bound, so dyn Iterator<integer> can instantiate
+           I: Iterator<integer>; dispatch then goes through the
            vtable at the call sites the checker recorded. */
         FreyaBound have;
         FreyaVec closure;
@@ -1144,7 +1144,7 @@ FreyaType *freya_checker_substitute_trait_type(
 }
 
 /* Checks a trait method call: arguments against the substituted
-   trait signature, mutable var self against the receiver variable, and
+   trait signature, mutable variable self against the receiver variable, and
    dispatch annotation. */
 FreyaType *freya_checker_check_trait_method_call(
     FreyaChecker *checker, FreyaExpr *expr, FreyaType *receiver,
@@ -1173,7 +1173,7 @@ FreyaType *freya_checker_check_trait_method_call(
             if (expr->left->kind != FREYA_EXPR_NAME) {
                 freya_checker_diag(
                     checker, expr->span, FREYA_DIAG_MUTABILITY_RECEIVER,
-                    "method '%s' takes mutable var self and must be called "
+                    "method '%s' takes mutable variable self and must be called "
                     "on a mutable variable",
                     expr->text);
             } else {
@@ -1184,7 +1184,7 @@ FreyaType *freya_checker_check_trait_method_call(
                 if (symbol != NULL && !symbol->mutable) {
                     freya_checker_diag_immutable(
                         checker, expr->span, expr->left->text,
-                        "method '%s' takes mutable var self but '%s' "
+                        "method '%s' takes mutable variable self but '%s' "
                         "is immutable",
                         expr->text, expr->left->text);
                 }

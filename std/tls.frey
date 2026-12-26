@@ -14,7 +14,7 @@
 // in full.
 //
 // A stream and a listener are distinct types with private
-// handles: an arbitrary int is never a socket, and a
+// handles: an arbitrary integer is never a socket, and a
 // listener cannot be read from. Values copy like other
 // class values, so a copy names the same socket; closing
 // twice is a no-op, and closing a listener never
@@ -23,29 +23,29 @@
 // Import with: import std::tls from std as tls
 
 public class TlsStream:
-	private handle: int
+	private handle: integer
 	// The handle is opaque: obtain streams from accept,
 	// listeners from bind.
-	private constructor(handle: int)
+	private constructor(handle: integer)
 	// Up to max bytes; empty at end of stream. The first
 	// read (or write) completes the TLS handshake, so a
 	// peer that speaks plain HTTP to a TLS port, or does
 	// not finish the handshake within 10 seconds, is an Err
 	// naming the handshake failure here, and later reads
 	// and writes return the same diagnostic.
-	public function read(self: Self, max: int) -> Result<string, string>:
+	public function read(self: Self, max: integer) -> Result<string, string>:
 		return builtin::tls_read(self.handle, max)
 	end
 	// Writes all of text or fails; Ok is the byte count.
 	// Like read, the first write completes the handshake.
-	public function write(self: Self, text: string) -> Result<int, string>:
+	public function write(self: Self, text: string) -> Result<integer, string>:
 		return builtin::tls_write(self.handle, text)
 	end
 	// Up to max bytes as values 0..255; empty at end of
 	// stream. The byte form of read, for binary protocols
 	// whose payload is not UTF-8 text. Like read, the first
 	// call completes the handshake.
-	public function read_bytes(self: Self, max: int) -> Result<int[], string>:
+	public function read_bytes(self: Self, max: integer) -> Result<integer[], string>:
 		return builtin::tls_read_bytes(self.handle, max)
 	end
 	// Sends byte values 0..255; Ok is the count sent. Every
@@ -53,7 +53,7 @@ public class TlsStream:
 	// value is Err and sends nothing, never a partial
 	// prefix. Like write, the first call completes the
 	// handshake.
-	public function write_bytes(self: Self, bytes: int[]) -> Result<int, string>:
+	public function write_bytes(self: Self, bytes: integer[]) -> Result<integer, string>:
 		return builtin::tls_write_bytes(self.handle, bytes)
 	end
 	// Closes the stream, sending close_notify when the
@@ -64,10 +64,10 @@ public class TlsStream:
 end
 
 public class TlsListener:
-	private handle: int
+	private handle: integer
 	// The handle is opaque: obtain streams from accept,
 	// listeners from bind.
-	private constructor(handle: int)
+	private constructor(handle: integer)
 	// Listens on port on all interfaces, presenting
 	// cert_pem (a PEM chain, leaf first, then any
 	// intermediates) with key_pem (the matching
@@ -77,7 +77,7 @@ public class TlsListener:
 	// local_port reports the assigned port, so a server
 	// never has to guess a fixed port another process may
 	// already hold.
-	public static function bind(port: int, cert_pem: string,
+	public static function bind(port: integer, cert_pem: string,
 		key_pem: string) -> Result<TlsListener, string>:
 		match builtin::tls_listen(port, cert_pem, key_pem):
 			Ok(handle):
@@ -105,7 +105,7 @@ public class TlsListener:
 	end
 	// The port this listener is bound to: the assigned
 	// port when bind asked for port 0.
-	public function local_port(self: Self) -> Result<int, string>:
+	public function local_port(self: Self) -> Result<integer, string>:
 		return builtin::tls_local_port(self.handle)
 	end
 	// Closes the listener; closing twice is a no-op.

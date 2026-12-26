@@ -282,7 +282,7 @@ function Invoke-InstalledFreya {
             'private function main() -> void:',
             "`trandom::seed(7)",
             "`tprint(strings::capitalize(`"freya`"))",
-            "`tprint(random::int(1, 1))",
+            "`tprint(random::integer(1, 1))",
             'end'
         ) -join "`n"
         Set-Content -Path (Join-Path $project 'main.frey') `
@@ -326,7 +326,7 @@ end
     Set-Content -Path (Join-Path $probe 'build.frey') `
         -Value $buildFrey -Encoding utf8
     $coreFrey = @'
-public function answer() -> int:
+public function answer() -> integer:
 `treturn 42
 end
 '@
@@ -337,10 +337,10 @@ import std::collections from std as collections
 import core from core
 
 private function main() -> void:
-`tmutable var heap: collections::Heap<int> = collections::heap_new<int>()
-`theap.push<int>(3)
-`theap.push<int>(9)
-`tprint(heap.pop<int>().unwrap_or(0))
+`tmutable variable heap: collections::Heap<integer> = collections::heap_new<integer>()
+`theap.push<integer>(3)
+`theap.push<integer>(9)
+`tprint(heap.pop<integer>().unwrap_or(0))
 end
 '@
     Set-Content -Path (Join-Path $probe 'src\main.frey') `

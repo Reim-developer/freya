@@ -19,12 +19,12 @@ test "env platform identity":
 	// The documented name sets, never a probed variable:
 	// exactly one of these holds on every platform, and
 	//
-	var os_name: string = env::os()
+	variable os_name: string = env::os()
 	assert_true(os_name == "windows" or os_name == "macos" or
 		os_name == "linux" or os_name == "freebsd" or
 		os_name == "netbsd" or os_name == "openbsd" or
 		os_name == "dragonfly" or os_name == "unknown")
-	var arch_name: string = env::arch()
+	variable arch_name: string = env::arch()
 	assert_true(arch_name == "x86_64" or arch_name == "aarch64" or
 		arch_name == "x86" or arch_name == "arm" or
 		arch_name == "riscv64" or arch_name == "unknown")
@@ -37,20 +37,20 @@ private function test_binary() -> string:
 end
 
 private function write_child() -> string:
-	var path: string = "freya-process-test-child.frey"
-	var source: string =
-		"import std::io from std as io\nprivate function main() -> int:\n\tprint(args()[0])\n\tprint(env(\"FREYA_CHILD_ENV\").unwrap_or(\"none\"))\n\tprint(io::read_line().unwrap_or(\"eof\"))\n\treturn 3\nend\n"
+	variable path: string = "freya-process-test-child.frey"
+	variable source: string =
+		"import std::io from std as io\nprivate function main() -> integer:\n\tprint(args()[0])\n\tprint(env(\"FREYA_CHILD_ENV\").unwrap_or(\"none\"))\n\tprint(io::read_line().unwrap_or(\"eof\"))\n\treturn 3\nend\n"
 	assert_true(fs::write(path, source).is_ok())
 	return path
 end
 
 test "command captures argv env stdin and status":
-	var binary: string = test_binary()
+	variable binary: string = test_binary()
 	if binary == "":
 		return
 	end
-	var child: string = write_child()
-	mutable var cmd: process::Command = process::command(binary)
+	variable child: string = write_child()
+	mutable variable cmd: process::Command = process::command(binary)
 	cmd.args(["run", child, "a b"])
 	cmd.env("FREYA_CHILD_ENV", "yes")
 	cmd.stdin_data("hello stdin\n")
@@ -70,13 +70,13 @@ test "command captures argv env stdin and status":
 end
 
 test "command env clear and remove":
-	var binary: string = test_binary()
+	variable binary: string = test_binary()
 	if binary == "":
 		return
 	end
-	var child: string = write_child()
+	variable child: string = write_child()
 	env::set("FREYA_CHILD_ENV", "inherited")
-	mutable var removed: process::Command = process::command(binary)
+	mutable variable removed: process::Command = process::command(binary)
 	removed.args(["run", child, "x"])
 	removed.env_remove("FREYA_CHILD_ENV")
 	removed.stdin_data("\n")
@@ -88,7 +88,7 @@ test "command env clear and remove":
 			assert_eq(message, "")
 		end
 	end
-	mutable var cleared: process::Command = process::command(binary)
+	mutable variable cleared: process::Command = process::command(binary)
 	cleared.args(["run", child, "y"])
 	cleared.env_clear()
 	cleared.env("FREYA_CHILD_ENV", "only")
@@ -115,15 +115,15 @@ test "command env clear and remove":
 end
 
 test "command timeout kills and spawn wait collects once":
-	var binary: string = test_binary()
+	variable binary: string = test_binary()
 	if binary == "":
 		return
 	end
-	var child: string = "freya-process-test-slow.frey"
+	variable child: string = "freya-process-test-slow.frey"
 	assert_true(fs::write(child,
 		"import std::time from std as time\nprivate function main() -> void:\n\ttime::sleep_ms(30000)\nend\n")
 		.is_ok())
-	mutable var slow: process::Command = process::command(binary)
+	mutable variable slow: process::Command = process::command(binary)
 	slow.args(["run", child])
 	slow.timeout_ms(300)
 	match slow.output():
@@ -135,7 +135,7 @@ test "command timeout kills and spawn wait collects once":
 			assert_eq(message, "")
 		end
 	end
-	mutable var spawned: process::Command = process::command(binary)
+	mutable variable spawned: process::Command = process::command(binary)
 	spawned.args(["--version"])
 	match spawned.spawn():
 		Ok(running):
@@ -156,7 +156,7 @@ test "command timeout kills and spawn wait collects once":
 			assert_eq(message, "")
 		end
 	end
-	mutable var killed: process::Command = process::command(binary)
+	mutable variable killed: process::Command = process::command(binary)
 	killed.args(["run", child])
 	match killed.spawn():
 		Ok(running):
@@ -179,21 +179,21 @@ end
 
 test "command spawn failure and negative timeout are errors":
 	assert_true(process::command("freya-no-such-program-xyz").output().is_err())
-	mutable var cmd: process::Command = process::command("freya-no-such-program-xyz")
+	mutable variable cmd: process::Command = process::command("freya-no-such-program-xyz")
 	cmd.timeout_ms(-1)
 	assert_true(cmd.output().is_err())
 end
 
 test "spawn_piped writes then reads interactively":
-	var binary: string = test_binary()
+	variable binary: string = test_binary()
 	if binary == "":
 		return
 	end
-	var child: string = "freya-process-test-echo.frey"
+	variable child: string = "freya-process-test-echo.frey"
 	assert_true(fs::write(child,
-		"import std::io from std as io\nprivate function main() -> int:\n\tmutable var line: Option<string> = io::read_line()\n\twhile line.is_some():\n\t\tprint(\"got:\" + line.unwrap_or(\"\"))\n\t\tline = io::read_line()\n\tend\n\tprint(\"done\")\n\treturn 7\nend\n")
+		"import std::io from std as io\nprivate function main() -> integer:\n\tmutable variable line: Option<string> = io::read_line()\n\twhile line.is_some():\n\t\tprint(\"got:\" + line.unwrap_or(\"\"))\n\t\tline = io::read_line()\n\tend\n\tprint(\"done\")\n\treturn 7\nend\n")
 		.is_ok())
-	mutable var cmd: process::Command = process::command(binary)
+	mutable variable cmd: process::Command = process::command(binary)
 	cmd.args(["run", child])
 	match cmd.spawn_piped():
 		Ok(running):
@@ -210,7 +210,7 @@ test "spawn_piped writes then reads interactively":
 				end
 			end
 			assert_eq(running.write_stdin("hello\n", 5000).unwrap_or(-1), 6)
-			mutable var seen: string = ""
+			mutable variable seen: string = ""
 			while not seen.contains("got:hello\n"):
 				match running.read_stdout(65536, 5000):
 					Ok(chunk):
@@ -227,8 +227,8 @@ test "spawn_piped writes then reads interactively":
 			assert_true(running.close_stdin().is_ok())
 			assert_true(running.close_stdin().is_ok())
 			assert_true(running.write_stdin("late\n", 1000).is_err())
-			mutable var rest: string = ""
-			mutable var at_eof: bool = false
+			mutable variable rest: string = ""
+			mutable variable at_eof: bool = false
 			while not at_eof:
 				match running.read_stdout(65536, 5000):
 					Ok(chunk):
@@ -260,15 +260,15 @@ test "spawn_piped writes then reads interactively":
 end
 
 test "pipe operations reject explicit misuse":
-	var binary: string = test_binary()
+	variable binary: string = test_binary()
 	if binary == "":
 		return
 	end
-	mutable var preset: process::Command = process::command(binary)
+	mutable variable preset: process::Command = process::command(binary)
 	preset.args(["--version"])
 	preset.stdin_data("nope")
 	assert_true(preset.spawn_piped().is_err())
-	mutable var plain: process::Command = process::command(binary)
+	mutable variable plain: process::Command = process::command(binary)
 	plain.args(["--version"])
 	match plain.spawn():
 		Ok(running):
@@ -281,7 +281,7 @@ test "pipe operations reject explicit misuse":
 			assert_eq(message, "")
 		end
 	end
-	mutable var piped: process::Command = process::command(binary)
+	mutable variable piped: process::Command = process::command(binary)
 	piped.args(["--version"])
 	match piped.spawn_piped():
 		Ok(running):

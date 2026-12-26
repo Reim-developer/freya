@@ -6,18 +6,18 @@
 // framework replaces.
 
 public struct Outcome:
-	public checks: int
+	public checks: integer
 	public failures: string[]
 end
 
 public function outcome_new() -> Outcome:
-	return Outcome { checks: 0, failures: [] }
+	return new Outcome(checks: 0, failures: [])
 end
 
 impl Outcome:
-	public function absorb(mutable var self: Outcome, other: Outcome) -> void:
+	public function absorb(mutable variable self: Outcome, other: Outcome) -> void:
 		self.checks += other.checks
-		mutable var failures: string[] = self.failures
+		mutable variable failures: string[] = self.failures
 		for failure: string in other.failures:
 			failures.push(failure)
 		end
@@ -35,11 +35,11 @@ public class Context:
 	end
 	// Records one named check. detail is shown only on
 	// failure, so put the observed values there.
-	public function check(mutable var self: Self, name: string, condition: bool,
+	public function check(mutable variable self: Self, name: string, condition: bool,
 		detail: string) -> void:
 		self.recorded.checks += 1
 		if not condition:
-			mutable var failures: string[] = self.recorded.failures
+			mutable variable failures: string[] = self.recorded.failures
 			if detail == "":
 				failures.push(name)
 			else:
@@ -50,32 +50,32 @@ public class Context:
 	end
 	// Records a failure message from a helper: the empty
 	// string is a pass, anything else is the failure text.
-	public function check_message(mutable var self: Self, name: string, message: string) -> void:
+	public function check_message(mutable variable self: Self, name: string, message: string) -> void:
 		self.check(name, message == "", message)
 	end
-	public function eq_int(mutable var self: Self, name: string, actual: int,
-		expected: int) -> void:
+	public function eq_integer(mutable variable self: Self, name: string, actual: integer,
+		expected: integer) -> void:
 		self.check(name, actual == expected, "expected {expected}, got {actual}")
 	end
-	public function eq_string(mutable var self: Self, name: string, actual: string,
+	public function eq_string(mutable variable self: Self, name: string, actual: string,
 		expected: string) -> void:
 		self.check(name, actual == expected, "expected \"{expected}\", got \"{actual}\"")
 	end
-	public function eq_bool(mutable var self: Self, name: string, actual: bool,
+	public function eq_bool(mutable variable self: Self, name: string, actual: bool,
 		expected: bool) -> void:
 		self.check(name, actual == expected, "expected {expected}, got {actual}")
 	end
-	public function contains(mutable var self: Self, name: string, haystack: string,
+	public function contains(mutable variable self: Self, name: string, haystack: string,
 		needle: string) -> void:
 		self.check(name, haystack.contains(needle),
 			"expected to contain \"{needle}\", got \"{haystack}\"")
 	end
-	public function not_contains(mutable var self: Self, name: string, haystack: string,
+	public function not_contains(mutable variable self: Self, name: string, haystack: string,
 		needle: string) -> void:
 		self.check(name, not haystack.contains(needle),
 			"expected not to contain \"{needle}\", got \"{haystack}\"")
 	end
-	public function starts_with(mutable var self: Self, name: string, text: string,
+	public function starts_with(mutable variable self: Self, name: string, text: string,
 		prefix: string) -> void:
 		self.check(name, text.starts_with(prefix),
 			"expected to start with \"{prefix}\", got \"{text}\"")
@@ -83,8 +83,8 @@ public class Context:
 	// Byte-for-byte equality with the first differing
 	// offset named, for binary outputs text comparison
 	// would mangle.
-	public function eq_bytes(mutable var self: Self, name: string, actual: int[],
-		expected: int[]) -> void:
+	public function eq_bytes(mutable variable self: Self, name: string, actual: integer[],
+		expected: integer[]) -> void:
 		self.check_message(name, bytes_message(actual, expected))
 	end
 	public function outcome(self: Self) -> Outcome:
@@ -98,9 +98,9 @@ end
 
 // The empty string when the byte lists are equal, else a
 // message naming the first difference.
-public function bytes_message(actual: int[], expected: int[]) -> string:
-	var shared: int = len(actual) < len(expected) ? len(actual) : len(expected)
-	for i: int in 0..shared:
+public function bytes_message(actual: integer[], expected: integer[]) -> string:
+	variable shared: integer = len(actual) < len(expected) ? len(actual) : len(expected)
+	for i: integer in 0..shared:
 		if actual[i] != expected[i]:
 			return "bytes differ at offset {i}: expected {expected[i]}, got {actual[i]} (lengths {len(expected)} and {len(actual)})"
 		end

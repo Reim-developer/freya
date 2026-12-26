@@ -36,7 +36,7 @@
  * thread is the caller's unsafe responsibility.
  *
  * A channel value is a heap array of one slot holding the native
- * queue address as an int. The pool hook below decrefs the queue
+ * queue address as an integer. The pool hook below decrefs the queue
  * when the last heap reference dies, including through cycle
  * collection, so a channel in a dropped cycle still closes its
  * native state exactly once. Join handles work the same way. */
@@ -45,7 +45,7 @@
 typedef struct Serial Serial;
 struct Serial {
     FreyaTypeKind kind;
-    int64_t int_value;
+    int64_t integer_value;
     uint64_t uint_value;
     double float_value;
     char *bytes; /* string bytes, owned */
@@ -289,15 +289,15 @@ static void join_retain(JoinState *join) {
 
 static void native_pool_hook(FreyaArray *array) {
     if (array->length >= 2 && array->items[0].kind == FREYA_TYPE_PTR) {
-        if (array->items[1].int_value == FREYA_NATIVE_CHANNEL_TAG) {
+        if (array->items[1].integer_value == FREYA_NATIVE_CHANNEL_TAG) {
             channel_release(
                 (ChannelState *)freya_value_as_ptr(array->items[0]));
-            array->items[1] = freya_value_int(0);
-        } else if (array->items[1].int_value ==
+            array->items[1] = freya_value_integer(0);
+        } else if (array->items[1].integer_value ==
                    FREYA_NATIVE_JOIN_TAG) {
             join_release(
                 (JoinState *)freya_value_as_ptr(array->items[0]));
-            array->items[1] = freya_value_int(0);
+            array->items[1] = freya_value_integer(0);
         }
     }
 }
@@ -314,7 +314,7 @@ static FreyaValue native_handle_value(FreyaTypeKind kind, void *native,
                                       int64_t tag) {
     FreyaValue value = freya_value_heap(kind, 2);
     value.array->items[0] = freya_value_ptr(native);
-    value.array->items[1] = freya_value_int(tag);
+    value.array->items[1] = freya_value_integer(tag);
     return value;
 }
 
@@ -333,13 +333,13 @@ static Serial *serialize_value(SerializeState *state, FreyaValue value,
     }
     switch (value.kind) {
     case FREYA_TYPE_VOID:
-    case FREYA_TYPE_INT:
+    case FREYA_TYPE_INTEGER:
     case FREYA_TYPE_I32:
     case FREYA_TYPE_U32:
     case FREYA_TYPE_CHAR:
     case FREYA_TYPE_BOOL:
         node = serial_new(value.kind);
-        node->int_value = value.int_value;
+        node->integer_value = value.integer_value;
         return node;
     case FREYA_TYPE_U64:
     case FREYA_TYPE_PTR:
@@ -353,7 +353,7 @@ static Serial *serialize_value(SerializeState *state, FreyaValue value,
         return node;
     case FREYA_TYPE_RANGE:
         node = serial_new(value.kind);
-        node->int_value = value.range_start;
+        node->integer_value = value.range_start;
         node->uint_value = (uint64_t)value.range_end;
         node->variant = (size_t)value.range_inclusive;
         return node;
@@ -425,7 +425,7 @@ static Serial *serialize_value(SerializeState *state, FreyaValue value,
             if (state->sources[i] == value.array) {
                 node = serial_new(FREYA_TYPE_ERROR);
                 node->id = i + 1;
-                node->int_value = (int64_t)value.kind;
+                node->integer_value = (int64_t)value.kind;
                 return node;
             }
         }
@@ -448,7 +448,7 @@ static Serial *serialize_value(SerializeState *state, FreyaValue value,
             /* Flat fast path: one scalar kind throughout
                crosses as a single buffer of 64-bit slots. */
             FreyaTypeKind flat = value.array->items[0].kind;
-            int flat_ok = flat == FREYA_TYPE_INT ||
+            int flat_ok = flat == FREYA_TYPE_INTEGER ||
                           flat == FREYA_TYPE_I32 ||
                           flat == FREYA_TYPE_U32 ||
                           flat == FREYA_TYPE_U64 ||
@@ -480,7 +480,7 @@ static Serial *serialize_value(SerializeState *state, FreyaValue value,
                     } else if (flat == FREYA_TYPE_BOOL) {
                         slots[k] = (uint64_t)item.bool_value;
                     } else {
-                        slots[k] = (uint64_t)item.int_value;
+                        slots[k] = (uint64_t)item.integer_value;
                     }
                 }
                 node->flat_kind = (int)flat;
@@ -525,7 +525,7 @@ static FreyaValue materialize_value(MaterializeState *state,
     case FREYA_TYPE_ERROR: {
         /* Back-reference to an array-like node already built. */
         FreyaValue shared = state->values[node->id - 1];
-        shared.kind = (FreyaTypeKind)node->int_value;
+        shared.kind = (FreyaTypeKind)node->integer_value;
         return freya_value_retain(shared);
     }
     case FREYA_TYPE_STRING:
@@ -596,7 +596,7 @@ static FreyaValue materialize_value(MaterializeState *state,
                 } else if (item.kind == FREYA_TYPE_BOOL) {
                     item.bool_value = (int)slots[i];
                 } else {
-                    item.int_value = (int64_t)slots[i];
+                    item.integer_value = (int64_t)slots[i];
                 }
                 value.array->items[i] = item;
             }
@@ -608,7 +608,7 @@ static FreyaValue materialize_value(MaterializeState *state,
         }
         return value;
     case FREYA_TYPE_RANGE:
-        return freya_value_range(node->int_value,
+        return freya_value_range(node->integer_value,
                                  (int64_t)node->uint_value,
                                  (int)node->variant);
     case FREYA_TYPE_FLOAT:
@@ -620,13 +620,13 @@ static FreyaValue materialize_value(MaterializeState *state,
     case FREYA_TYPE_PTR:
         return freya_value_ptr((void *)(uintptr_t)node->uint_value);
     case FREYA_TYPE_BOOL:
-        return freya_value_bool((int)node->int_value);
+        return freya_value_bool((int)node->integer_value);
     case FREYA_TYPE_VOID:
         return freya_value_void();
     default: {
         FreyaValue scalar = freya_value_void();
         scalar.kind = node->kind;
-        scalar.int_value = node->int_value;
+        scalar.integer_value = node->integer_value;
         return scalar;
     }
     }
@@ -1154,12 +1154,12 @@ void *freya_vm_select_create(FreyaVm *vm, FreyaValue *args,
         FreyaValue channel = args[i * 4 + 1];
         FreyaValue value = args[i * 4 + 2];
         FreyaValue enum_index = args[i * 4 + 3];
-        one->kind = kind.int_value;
+        one->kind = kind.integer_value;
         one->channel = freya_value_void();
         one->enum_index =
-            enum_index.int_value < 0
+            enum_index.integer_value < 0
                 ? 0
-                : (size_t)enum_index.int_value;
+                : (size_t)enum_index.integer_value;
         if (channel.kind == FREYA_TYPE_CHANNEL) {
             one->channel = freya_value_retain(channel);
         }
@@ -1171,15 +1171,15 @@ void *freya_vm_select_create(FreyaVm *vm, FreyaValue *args,
         }
         if (!failed && one->kind == FREYA_SELECT_AFTER) {
             int64_t now = freya_now_ms();
-            if (value.int_value < 0) {
+            if (value.integer_value < 0) {
                 freya_vm_runtime_error(
                     vm, span, FREYA_DIAG_RUNTIME_CONCURRENCY,
                     "select after duration is negative");
                 failed = 1;
-            } else if (value.int_value > INT64_MAX - now) {
+            } else if (value.integer_value > INT64_MAX - now) {
                 one->deadline = INT64_MAX;
             } else {
-                one->deadline = now + value.int_value;
+                one->deadline = now + value.integer_value;
             }
         }
         freya_value_release(kind);
@@ -1234,7 +1234,7 @@ int64_t freya_vm_select_deadline(void *handle) {
 
 static FreyaValue select_result(size_t chosen, FreyaValue value) {
     FreyaValue result = freya_value_tuple(2);
-    result.tuple_fields[0] = freya_value_int((int64_t)chosen);
+    result.tuple_fields[0] = freya_value_integer((int64_t)chosen);
     result.tuple_fields[1] = value;
     return result;
 }
@@ -1453,7 +1453,7 @@ static void *thread_main(void *argument) {
     FreyaArena *diag_arena = freya_arena_new();
     FreyaDiagList diags;
     FreyaValue closure = materialize_root(job->closure);
-    size_t index = (size_t)closure.array->items[0].int_value;
+    size_t index = (size_t)closure.array->items[0].integer_value;
     FreyaValue result = freya_value_void();
     int status;
     freya_diag_init(&diags);

@@ -2,24 +2,25 @@
 
 ## Structs and methods
 
-A `struct` groups named fields. A struct literal sets every field
-exactly once. Structs copy by value on assignment, argument
-passing, and return; arrays, strings, maps, and sets are shared
-references.
+A `struct` groups named fields. Construction is written with
+`new`, positional arguments in field declaration order or named
+arguments by field name, and sets every field exactly once.
+Structs copy by value on assignment, argument passing, and
+return; arrays, strings, maps, and sets are shared references.
 
 ```freya run
 private struct Point:
-    public x: int
-    public y: int
+    public x: integer
+    public y: integer
 end
 
-private function manhattan(p: Point) -> int:
+private function manhattan(p: Point) -> integer:
     return p.x + p.y
 end
 
 private function main() -> void:
-    var points: Point[] = [new Point(1, 2), new Point(3, 4)]
-    mutable var total: int = 0
+    variable points: Point[] = [new Point(1, 2), new Point(3, 4)]
+    mutable variable total: integer = 0
     for p: Point in points:
         total += manhattan(p)
     end
@@ -29,30 +30,29 @@ end
 // 10
 ```
 
-Methods live in `impl` blocks. The first parameter is `self`; a
-`mutable var self` method writes its mutated copy back to the receiver
-variable when it returns, so it must be called on a mutable
-variable.
+Methods live in `impl` blocks. The first parameter is `self`; a `mutable
+variable self` method writes its mutated copy back to the receiver
+variable when it returns, so it must be called on a mutable variable.
 
 ```freya run
 private struct Counter:
-    public current: int
-    public limit: int
+    public current: integer
+    public limit: integer
 end
 
 impl Counter:
-    public function advance(mutable var self: Counter) -> int:
-        var value: int = self.current
+    public function advance(mutable variable self: Counter) -> integer:
+        variable value: integer = self.current
         self.current += 1
         return value
     end
-    public function remaining(self: Counter) -> int:
+    public function remaining(self: Counter) -> integer:
         return self.limit - self.current
     end
 end
 
 private function main() -> void:
-    mutable var counter: Counter = Counter { current: 0, limit: 3 }
+    mutable variable counter: Counter = new Counter(current: 0, limit: 3)
     print(counter.advance())
     print(counter.advance())
     print(counter.remaining())
@@ -63,23 +63,58 @@ end
 // 1
 ```
 
+## Classes
+
+A `class` is constructed with `new` as well. Named arguments to
+an explicit constructor bind its parameters in any order; a
+class with no constructor is constructed from its fields by
+name, exactly like a struct.
+
+```freya run
+private class Account:
+    private owner: string
+    private balance: integer
+    public constructor(owner: string, opening: integer):
+        self.balance = opening
+    end
+    public function describe(self: Account) -> string:
+        return "{self.owner}: {self.balance}"
+    end
+end
+
+private class Duo:
+    public first: integer
+    public second: integer
+end
+
+private function main() -> void:
+    variable account: Account = new Account(opening: 7, owner: "ada")
+    variable duo: Duo = new Duo(second: 2, first: 1)
+    print(account.describe())
+    print(duo.first + duo.second)
+end
+// output:
+// ada: 7
+// 3
+```
+
 ## Tuples
 
-A tuple type `(int, string)` groups values without naming fields.
+A tuple type `(integer, string)` groups values without naming fields.
 Elements are read by numeric index, and destructuring binds every
-element at once. A one-element tuple is written `(int,)`; there is
+element at once. A one-element tuple is written `(integer,)`; there is
 no zero-element tuple, because `void` is that type.
 
 ```freya run
-private function divmod(a: int, b: int) -> (int, int):
+private function divmod(a: integer, b: integer) -> (integer, integer):
     return (a / b, a % b)
 end
 
 private function main() -> void:
-    var pair: (int, string) = (42, "freya")
+    variable pair: (integer, string) = (42, "freya")
     print(pair.0)
     print(pair.1)
-    var (q: int, r: int) = divmod(17, 5)
+    variable (q: integer, r: integer) = divmod(17, 5)
     print(q)
     print(r)
 end
@@ -109,7 +144,7 @@ end
 private function main() -> void:
     print(area(Shape::Circle(2.0)))
     print(area(Shape::Point))
-    var maybe: Option<int> = Some(41)
+    variable maybe: Option<integer> = Some(41)
     print(maybe.unwrap_or(0) + 1)
 end
 // output:
@@ -129,11 +164,11 @@ an unreachable-arm error.
 
 ```freya run
 private struct Point:
-    public x: int
-    public y: int
+    public x: integer
+    public y: integer
 end
 
-private function classify(value: Option<Option<int>>) -> string:
+private function classify(value: Option<Option<integer>>) -> string:
     return match value {
         Some(Some(0)) => "zero",
         Some(Some(n)) if n > 10 => "big",
@@ -147,7 +182,7 @@ private function main() -> void:
     print(classify(Some(Some(0))))
     print(classify(Some(Some(20))))
     print(classify(None))
-    var point: Point = Point { x: 0, y: 7 }
+    variable point: Point = new Point(x: 0, y: 7)
     print(match point { Point { x: 0, y } => y, Point { x, .. } => x })
     print(match 5 { 0 => "zero", 1..5 => "low", 5..=10 => "mid", _ => "high" })
 end
@@ -166,7 +201,7 @@ anything without binding.
 Forgetting a case is caught before the program runs:
 
 ```freya compile-error
-private function describe(value: Option<int>) -> string:
+private function describe(value: Option<integer>) -> string:
     return match value { Some(n) => "some" }
 end
 // error: not exhaustive
@@ -181,12 +216,12 @@ the change, unlike array write-back.
 
 ```freya run
 private function main() -> void:
-    var scores: Map<string, int> = Map<string, int> { "b": 2, "a": 1 }
+    variable scores: Map<string, integer> = Map<string, integer> { "b": 2, "a": 1 }
     print(len(scores))
-    for entry: (string, int) in scores:
+    for entry: (string, integer) in scores:
         print(entry.0)
     end
-    var seen: Set<int> = Set<int> { 1, 2, 3 }
+    variable seen: Set<integer> = Set<integer> { 1, 2, 3 }
     print(2 in seen)
     print(scores.get("b").unwrap_or(0) + 1)
     print(scores.get("missing").is_none())

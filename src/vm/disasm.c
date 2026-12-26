@@ -19,8 +19,8 @@ static int32_t peek_i32(const FreyaChunk *chunk, size_t offset) {
 
 static void print_constant(const FreyaValue *value, FILE *out) {
     switch (value->kind) {
-    case FREYA_TYPE_INT:
-        fprintf(out, "%lld", (long long)value->int_value);
+    case FREYA_TYPE_INTEGER:
+        fprintf(out, "%lld", (long long)value->integer_value);
         break;
     case FREYA_TYPE_FLOAT:
         fprintf(out, "%.15g", value->float_value);
@@ -52,16 +52,16 @@ static const char *builtin_name(uint8_t builtin) {
         return "print";
     case FREYA_BUILTIN_LEN:
         return "len";
-    case FREYA_BUILTIN_INT:
-        return "int";
+    case FREYA_BUILTIN_INTEGER:
+        return "integer";
     case FREYA_BUILTIN_FLOAT:
         return "float";
     case FREYA_BUILTIN_ASSERT: return "assert";
-    case FREYA_BUILTIN_ABS_INT: return "abs_int";
+    case FREYA_BUILTIN_ABS_INTEGER: return "abs_integer";
     case FREYA_BUILTIN_ABS_FLOAT: return "abs_float";
-    case FREYA_BUILTIN_MIN_INT: return "min_int";
+    case FREYA_BUILTIN_MIN_INTEGER: return "min_integer";
     case FREYA_BUILTIN_MIN_FLOAT: return "min_float";
-    case FREYA_BUILTIN_MAX_INT: return "max_int";
+    case FREYA_BUILTIN_MAX_INTEGER: return "max_integer";
     case FREYA_BUILTIN_MAX_FLOAT: return "max_float";
     case FREYA_BUILTIN_SQRT: return "sqrt";
     case FREYA_BUILTIN_FLOOR: return "floor";
@@ -150,7 +150,7 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                 static const char *const std_names[] = {
                     "none",       "read_file", "write_file", "read_line",
                     "args",       "env",       "time_now",   "sleep_ms",
-                    "random_seed", "random_int", "exit",
+                    "random_seed", "random_integer", "exit",
                     "string_from_bytes", "json_parse", "json_stringify",
                     "read_text_file", "write_text_file",
                     "reflect_type_names", "reflect_type_info",

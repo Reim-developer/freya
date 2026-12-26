@@ -161,15 +161,15 @@ FreyaExpr *freya_parser_make_name_expr(Parser *parser,
 }
 
 /* literal_kind is explicit: a written literal carries
-   FREYA_TYPE_INT, while a synthesized increment
+   FREYA_TYPE_INTEGER, while a synthesized increment
    operand keeps the unset FREYA_TYPE_VOID the checker
-   defaults to int. */
-FreyaExpr *freya_parser_make_int_expr(Parser *parser, int64_t value,
+   defaults to integer. */
+FreyaExpr *freya_parser_make_integer_expr(Parser *parser, int64_t value,
                                       FreyaSpan span,
                                       FreyaTypeKind literal_kind) {
     FreyaExpr *expr =
-        freya_parser_new_expr(parser, FREYA_EXPR_INT, span);
-    expr->int_value = value;
+        freya_parser_new_expr(parser, FREYA_EXPR_INTEGER, span);
+    expr->integer_value = value;
     expr->literal_kind = literal_kind;
     return expr;
 }
@@ -346,7 +346,7 @@ typedef struct {
    and macro template type serialization (kind to name), so
    the two directions cannot drift. */
 static const NamedType BUILTIN_TYPES[] = {
-    {"void", FREYA_TYPE_VOID},     {"int", FREYA_TYPE_INT},
+    {"void", FREYA_TYPE_VOID},     {"integer", FREYA_TYPE_INTEGER},
     {"float", FREYA_TYPE_FLOAT},   {"bool", FREYA_TYPE_BOOL},
     {"string", FREYA_TYPE_STRING}, {"range", FREYA_TYPE_RANGE},
     {"i32", FREYA_TYPE_I32},       {"u32", FREYA_TYPE_U32},

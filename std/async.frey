@@ -5,7 +5,7 @@
 
 // Timer future; completes after at least ms milliseconds on the
 // event loop. A negative duration is a runtime error.
-public async function sleep(ms: int) -> Future<void>:
+public async function sleep(ms: integer) -> Future<void>:
 	await builtin::async_sleep(ms)
 end
 

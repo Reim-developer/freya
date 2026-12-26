@@ -14,10 +14,10 @@
  *   import std::deps from std as deps
  *   public function manifest(d: deps::Deps) -> deps::Manifest:
  *       d.package("app", version: "0.1.0")
- *       var greeter: deps::Dependency = d.path("greeter", "../greeter")
- *       var helper: deps::Dependency = d.git("helper",
+ *       variable greeter: deps::Dependency = d.path("greeter", "../greeter")
+ *       variable helper: deps::Dependency = d.git("helper",
  *           "https://example.com/helper.git", tag: "v1")
- *       var json: deps::Dependency = d.registry("json", "^1.2.0")
+ *       variable json: deps::Dependency = d.registry("json", "^1.2.0")
  *       return d.manifest([greeter, helper, json])
  *   end
  *
@@ -123,7 +123,7 @@ static int scaffold_project(FILE *out, FILE *err,
              "import std::build from std as build\n\n"
              "public function targets(b: build::Builder) -> "
              "build::Graph:\n"
-             "\tvar tests: build::Target = b.freya_test("
+             "\tvariable tests: build::Target = b.freya_test("
              "\"%s-tests\", entry: \"tests/%s_test.frey\")\n"
              "\treturn b.graph([tests])\nend\n",
              package, package);
@@ -389,7 +389,7 @@ static int pkg_add(FILE *out, FILE *err, int argc,
                      ", subdir: \"%s\"", subdir);
         }
         snprintf(declaration, sizeof declaration,
-                 "var %s: deps::Dependency = d.%s(\"%s\", "
+                 "variable %s: deps::Dependency = d.%s(\"%s\", "
                  "\"%s\"%s)\n",
                  ident, method, argv[3], value, options);
     }
@@ -398,7 +398,7 @@ static int pkg_add(FILE *out, FILE *err, int argc,
         freya_diag_cannot_read(err, "freya pkg", "deps.frey");
         return 2;
     }
-    /* Record the declaration in the standard shape: a var
+    /* Record the declaration in the standard shape: a variable
        before the manifest return, listed in it. A deps
        file written another way is the developer's to
        edit; rewriting it would destroy the declaration

@@ -1,6 +1,6 @@
 exit: 1
-capture_undeclared.frey:3:74: error[E1401]: the anonymous function captures 'total' without declaring it in the capture list
+capture_undeclared.frey:3:87: error[E1401]: the anonymous function captures 'total' without declaring it in the capture list
   |
-3 |     var f: Function() -> int = anonymous function [capture] () -> int => total
-  |                                                                          ^^^^^ capture not declared
-  = help: add 'total' to the capture list, as in 'anonymous function [capture total] (...)', or write '[auto capture]' to capture every free variable the body uses; a 'var' capture copies the value at creation
+3 |     variable f: Function() -> integer = anonymous function [capture] () -> integer => total
+  |                                                                                       ^^^^^ capture not declared
+  = help: add 'total' to the capture list, as in 'anonymous function [capture total] (...)', or write '[auto capture]' to capture every free variable the body uses; a 'variable' capture copies the value at creation

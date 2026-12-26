@@ -257,7 +257,7 @@ char *freya_http_digest_auth_value(const ProxyChoice *choice,
     }
     if (challenge.qop != NULL) {
         /* qop is a comma-separated list; only "auth" is
-           answered. auth-int would hash the body, which a
+           answered. auth-integer would hash the body, which a
            CONNECT hop does not have. */
         const char *cursor = challenge.qop;
         for (;;) {

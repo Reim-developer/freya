@@ -11,15 +11,15 @@ completion and returns its value.
 ```freya run
 import std::async from std as async
 
-private async function fetch(x: int) -> Future<int>:
+private async function fetch(x: integer) -> Future<integer>:
     await async::sleep(1)
     return x * 2
 end
 
-private async function both() -> Future<int>:
-    var a: int = await fetch(21)
-    var task: Task<int> = spawn(fetch(100))
-    var b: int = await task
+private async function both() -> Future<integer>:
+    variable a: integer = await fetch(21)
+    variable task: Task<integer> = spawn(fetch(100))
+    variable b: integer = await task
     return a + b
 end
 
@@ -41,35 +41,30 @@ work, and a task still pending when the outermost `block_on`
 returns is dropped, releasing its locals. Awaiting a future that
 was never spawned schedules it the same way.
 
-Scheduling is cooperative and single-threaded: a task runs until
-it awaits something incomplete, completes, or fails. `await`
-on an already-completed future does not suspend.
-`async::yield_now()` completes on the next turn, which requeues
-the caller behind other runnable tasks. Timers
-(`async::sleep(ms)`), channel receives and sends
+Scheduling is cooperative and single-threaded: a task runs until it
+awaits something incomplete, completes, or fails. `await` on an
+already-completed future does not suspend. `async::yield_now()`
+completes on the next turn, which requeues the caller behind other
+runnable tasks. Timers (`async::sleep(ms)`), channel receives and sends
 (`async::recv<T>(channel)`, completing with `Option<T>`;
-`async::send<T>(channel, value)`, completing with `bool` -
-`false` when the channel closed before the send landed), and
-file reads and writes (`fs::read_async(path)`, completing
-with `Result<string, string>`; `fs::write_async(path,
-text)`, completing with `Result<int, string>`, the byte count),
-and HTTP/HTTPS fetches (`https::get_async(url)`,
-`https::get_ca_async(url, ca_pem)`, and
-`https::request_async(...)` with its explicit redirect and
-proxy policy, completing with
-`Result<string, string>`; see
-[HTTP and HTTPS](../stdlib/https.md)) are the readiness
-sources. The loop parks until a readiness signal or the
-nearest timer deadline, and file and HTTP work runs on a
-bounded worker pool, so the loop never blocks on it and
-no thread is spawned per request. A request cancelled
-while queued never starts; cancelling a running one
-completes its future and discards the result. Waiting
-costs no polling. An async
-anonymous function uses the same capture rules as any other:
-`async anonymous function [capture total] (x: int) -> Future<int> => x + total`,
-or the block form ending with `end`. The expression body may
-`await`; its value is the future's result.
+`async::send<T>(channel, value)`, completing with `bool` - `false` when
+the channel closed before the send landed), and file reads and writes
+(`fs::read_async(path)`, completing with `Result<string, string>`;
+`fs::write_async(path, text)`, completing with `Result<integer,
+string>`, the byte count), and HTTP/HTTPS fetches
+(`https::get_async(url)`, `https::get_ca_async(url, ca_pem)`, and
+`https::request_async(...)` with its explicit redirect and proxy policy,
+completing with `Result<string, string>`; see [HTTP and
+HTTPS](../stdlib/https.md)) are the readiness sources. The loop parks
+until a readiness signal or the nearest timer deadline, and file and
+HTTP work runs on a bounded worker pool, so the loop never blocks on it
+and no thread is spawned per request. A request cancelled while queued
+never starts; cancelling a running one completes its future and discards
+the result. Waiting costs no polling. An async anonymous function uses
+the same capture rules as any other: `async anonymous function [capture
+total] (x: integer) -> Future<integer> => x + total`, or the block form
+ending with `end`. The expression body may `await`; its value is the
+future's result.
 
 A `select` statement inside an async function suspends the
 task until a case is ready, its `after` timeout expires, or
@@ -108,13 +103,13 @@ registered by the task run when cancellation is delivered.
 ```freya run
 import std::async from std as async
 
-private async function slow() -> Future<int>:
+private async function slow() -> Future<integer>:
     await async::sleep(10000)
     return 1
 end
 
 private async function run() -> Future<void>:
-    var task: Task<int> = spawn(slow())
+    variable task: Task<integer> = spawn(slow())
     print(task.cancel())
     print(task.cancel())
 end

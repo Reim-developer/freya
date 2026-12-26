@@ -16,24 +16,24 @@ import e2e from e2e as harness
 import std::path from std as path
 import std::process from std as process
 
-private function main() -> int:
-	mutable var h: harness::Harness = harness::harness_new()
-	var gate: string = path::join(h.subject, "tools/coverage_gate.py")
+private function main() -> integer:
+	mutable variable h: harness::Harness = harness::harness_new()
+	variable gate: string = path::join(h.subject, "tools/coverage_gate.py")
 	// A bare python3 resolves through PATH; Windows has no
 	// python3 guarantee and python3 may be a store stub, so
 	// it keeps the launcher interpreter, named through
 	// FREYA_E2E_PYTHON.
-	var python: string = h.is_windows() ? env("FREYA_E2E_PYTHON").unwrap_or("python3") : "python3"
+	variable python: string = h.is_windows() ? env("FREYA_E2E_PYTHON").unwrap_or("python3") : "python3"
 
 	// Zero bytes is a broken coverage run, never a pass.
-	var zero: (harness::Harness, process::Output) = run_gate(h, python, gate, "")
+	variable zero: (harness::Harness, process::Output) = run_gate(h, python, gate, "")
 	h = zero.0
 	h.check("zero-byte tracefile fails by name",
 		zero.1.status != 0 and combined(zero.1).contains("zero bytes"),
 		detail(zero.1))
 
 	// Records only outside src/ and include/ are no evidence.
-	var test_only: (harness::Harness, process::Output) = run_gate(h, python, gate,
+	variable test_only: (harness::Harness, process::Output) = run_gate(h, python, gate,
 		record("tests/test_vm.c", lines(1, 2, 5)))
 	h = test_only.0
 	h.check("test-only tracefile fails, tests are not the denominator",
@@ -42,7 +42,7 @@ private function main() -> int:
 
 	// Nine of ten implementation lines covered clears the
 	// threshold; the uncovered test file must not dilute it.
-	var ninety: (harness::Harness, process::Output) = run_gate(h, python, gate,
+	variable ninety: (harness::Harness, process::Output) = run_gate(h, python, gate,
 		record("src/vm/vm_core.c", lines(1, 9, 3) + "DA:10,0\n") +
 		record("tests/test_vm.c", lines(1, 100, 0)))
 	h = ninety.0
@@ -51,7 +51,7 @@ private function main() -> int:
 		detail(ninety.1))
 
 	// Below the threshold fails even with real records.
-	var seventy: (harness::Harness, process::Output) = run_gate(h, python, gate,
+	variable seventy: (harness::Harness, process::Output) = run_gate(h, python, gate,
 		record("src/vm/vm_core.c", lines(1, 7, 3) + lines(8, 10, 0)))
 	h = seventy.0
 	h.check("70% of src/ fails below the audit threshold",
@@ -63,7 +63,7 @@ private function main() -> int:
 	// uncovered: 8 covered of 10 with one negative is 80.00%,
 	// not the 90.00% counting it as covered would claim, and
 	// the run does not die the way lcov --summary does.
-	var negative: (harness::Harness, process::Output) = run_gate(h, python, gate,
+	variable negative: (harness::Harness, process::Output) = run_gate(h, python, gate,
 		record("src/vm/vm_core.c", lines(1, 8, 3) + "DA:9,-19\nDA:10,0\n"))
 	h = negative.0
 	h.check("negative count clamps to uncovered, not covered",
@@ -76,7 +76,7 @@ private function main() -> int:
 
 	// The same file under relative, ./-prefixed, and absolute
 	// spellings is one denominator entry, merged by line.
-	var merged: (harness::Harness, process::Output) = run_gate(h, python, gate,
+	variable merged: (harness::Harness, process::Output) = run_gate(h, python, gate,
 		record("src/a.c", "DA:1,1\nDA:2,0\n") +
 		record("./src/a.c", "DA:2,4\nDA:3,0\n") +
 		record("/home/runner/work/freya/freya/src/a.c", "DA:3,2\nDA:4,0\n") +
@@ -92,12 +92,12 @@ end
 // Writes the tracefile text to a fresh file and runs the
 // gate on it, threading the harness so each run gets its
 // own work directory.
-private function run_gate(mutable var h: harness::Harness, python: string,
+private function run_gate(mutable variable h: harness::Harness, python: string,
 	gate: string, tracefile: string) -> (harness::Harness, process::Output):
-	var dir: string = h.temp_dir("coverage-gate")
-	var file: string = path::join(dir, "trace.dat")
+	variable dir: string = h.temp_dir("coverage-gate")
+	variable file: string = path::join(dir, "trace.dat")
 	h.write(file, tracefile)
-	var out: process::Output = h.run_program(python, [gate, file])
+	variable out: process::Output = h.run_program(python, [gate, file])
 	return (h, out)
 end
 
@@ -115,9 +115,9 @@ end
 
 // DA records for lines first..last, each with the same hit
 // count.
-private function lines(first: int, last: int, hits: int) -> string:
-	mutable var body: string = ""
-	mutable var number: int = first
+private function lines(first: integer, last: integer, hits: integer) -> string:
+	mutable variable body: string = ""
+	mutable variable number: integer = first
 	while number <= last:
 		body = body + "DA:{number},{hits}\n"
 		number += 1

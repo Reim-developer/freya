@@ -148,9 +148,9 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
                                     sizeof left_name));
             }
         } else if (right->kind == FREYA_TYPE_RANGE) {
-            if (left->kind != FREYA_TYPE_INT) {
+            if (left->kind != FREYA_TYPE_INTEGER) {
                 freya_checker_diag(checker, span, FREYA_DIAG_TYPE_OPERATOR,
-                     "membership in a range requires an int, found %s",
+                     "membership in a range requires an integer, found %s",
                      freya_type_name(left, left_name, sizeof left_name));
             }
         } else {
@@ -175,12 +175,12 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
         return left;
     case FREYA_OP_SHL:
     case FREYA_OP_SHR:
-        /* The shift count is an int or the shifted type itself. */
+        /* The shift count is an integer or the shifted type itself. */
         if (!freya_kind_is_integer(left->kind) ||
-            (right->kind != FREYA_TYPE_INT &&
+            (right->kind != FREYA_TYPE_INTEGER &&
              !freya_type_equal(left, right))) {
             freya_checker_diag(checker, span, FREYA_DIAG_TYPE_OPERATOR,
-                 "shift requires an integer value and an int or "
+                 "shift requires an integer value and an integer or "
                  "same-type count, found %s and %s",
                  freya_type_name(left, left_name, sizeof left_name),
                  freya_type_name(right, right_name, sizeof right_name));
@@ -213,8 +213,8 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
         return left;
     case FREYA_OP_MUL:
         if ((left->kind == FREYA_TYPE_STRING &&
-             right->kind == FREYA_TYPE_INT) ||
-            (left->kind == FREYA_TYPE_INT &&
+             right->kind == FREYA_TYPE_INTEGER) ||
+            (left->kind == FREYA_TYPE_INTEGER &&
              right->kind == FREYA_TYPE_STRING)) {
             return freya_checker_make_type(checker, FREYA_TYPE_STRING, span);
         }
@@ -222,7 +222,7 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
             !freya_kind_is_numeric(left->kind)) {
             freya_checker_diag(checker, span, FREYA_DIAG_TYPE_OPERATOR,
                  "multiplication requires two numeric operands of "
-                 "the same type, or a string and an int repeat "
+                 "the same type, or a string and an integer repeat "
                  "count, found %s and %s",
                  freya_type_name(left, left_name, sizeof left_name),
                  freya_type_name(right, right_name, sizeof right_name));

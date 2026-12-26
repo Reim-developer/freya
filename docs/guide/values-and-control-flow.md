@@ -2,7 +2,7 @@
 
 ## Numbers, booleans, and text
 
-The everyday scalar types are `int` (signed 64-bit), `float`
+The everyday scalar types are `integer` (signed 64-bit), `float`
 (IEEE 754 binary64), `bool`, `char` (one Unicode scalar value), and
 `string` (valid UTF-8). Sized types `i32`, `u32`, `u64`, and `f32`
 exist for exact-width work; see
@@ -10,9 +10,9 @@ exist for exact-width work; see
 
 ```freya run
 private function main() -> void:
-    var answer: int = 6 * 7
-    var ratio: float = 1.0 / 4.0
-    var ready: bool = answer > 40 and not false
+    variable answer: integer = 6 * 7
+    variable ratio: float = 1.0 / 4.0
+    variable ready: bool = answer > 40 and not false
     print(answer)
     print(ratio)
     print(ready)
@@ -30,19 +30,19 @@ end
 ```
 
 Integer arithmetic is checked: overflow, division by zero, and a
-negative `int` exponent are runtime errors, never silent wraps.
+negative `integer` exponent are runtime errors, never silent wraps.
 `**` is exponentiation and binds tighter than a leading sign, so
 `-2 ** 2` is `-(2 ** 2)`. `div` is floor division and `%` is the
 truncating remainder. Bitwise operators `&`, `|`, `^`, `~`, `<<`,
-and `>>` work on the 64-bit pattern of an `int`.
+and `>>` work on the 64-bit pattern of an `integer`.
 
 Conversions are explicit builtin calls and are range-checked:
 
 ```freya run
 private function main() -> void:
-    print(int(2.9))
+    print(integer(2.9))
     print(float(3) / 2.0)
-    print(int('a'))
+    print(integer('a'))
     print(char(98))
 end
 // output:
@@ -61,7 +61,7 @@ copies a substring. Byte access is explicit through `byte_len()`,
 
 ```freya run
 private function main() -> void:
-    var greeting: string = "hello"
+    variable greeting: string = "hello"
     print(len(greeting))
     print(greeting[1])
     print(greeting[1..4])
@@ -91,13 +91,13 @@ out-of-range slice is a runtime error.
 An array type is written `T[]`. Array literals take their element
 type from the annotation or from the first element; an empty array
 needs the annotation. Arrays are shared references, but the
-mutating methods require a `var` receiver and write the result
+mutating methods require a `variable` receiver and write the result
 back to it, so aliases do not observe the mutation. That rule keeps
 mutation visible at the assignment site.
 
 ```freya run
 private function main() -> void:
-    mutable var words: string[] = ["pear", "apple", "fig"]
+    mutable variable words: string[] = ["pear", "apple", "fig"]
     print(words.sort().join(", "))
     words.push("kiwi")
     print(len(words))
@@ -125,7 +125,7 @@ must be `bool`; there is no truthiness. The conditional expression
 evaluates only the chosen branch.
 
 ```freya run
-private function classify(n: int) -> string:
+private function classify(n: integer) -> string:
     if n < 0:
         return "negative"
     elif n == 0:
@@ -139,7 +139,7 @@ private function main() -> void:
     print(classify(-1))
     print(classify(0))
     print(classify(7))
-    mutable var countdown: int = 3
+    mutable variable countdown: integer = 3
     while countdown > 0:
         print(countdown)
         countdown -= 1
@@ -167,7 +167,7 @@ private function main() -> void:
     for c: char in "ab":
         print(c)
     end
-    for i: int in 0..3:
+    for i: integer in 0..3:
         if i == 1:
             continue
         end
@@ -193,11 +193,11 @@ A `const` names a literal value and a `type` declaration names
 another type. Both are declarations, usable anywhere in the module:
 
 ```freya run
-private const LIMIT: int = 100
-private type Scores = int[]
+private const LIMIT: integer = 100
+private type Scores = integer[]
 
 private function main() -> void:
-    var scores: Scores = [10, 20, 30]
+    variable scores: Scores = [10, 20, 30]
     print(min(LIMIT, scores.sum()))
 end
 // output:
@@ -206,7 +206,7 @@ end
 
 A type alias is written `type Name = Type` and names any type:
 a scalar, an array, a tuple, a `Map` or `Set`, a struct or
-class, or a function type such as `Function(int) -> int`. It is
+class, or a function type such as `Function(integer) -> integer`. It is
 transparent, not a new type: a value of the alias type is a
 value of the target type and the other way round, with no
 conversion, and aliases may chain through other aliases. An
@@ -219,31 +219,31 @@ bound module name, as in `lib::Meters` or
 `uses Meters from crate::module` or `private use lib::Meters`.
 
 ```freya run
-private type Scores = int[]
-private type IntFn = Function(int) -> int
-private type Transform = IntFn
+private type Scores = integer[]
+private type IntegerFunction = Function(integer) -> integer
+private type Transform = IntegerFunction
 
 private struct Point:
-    public x: int
-    public y: int
+    public x: integer
+    public y: integer
 end
 
 private type Location = Point
 
-private function apply(f: Transform, value: int) -> int:
+private function apply(f: Transform, value: integer) -> integer:
     return f(value)
 end
 
 private function main() -> void:
-    var raw: int[] = [10, 20, 30]
-    var scores: Scores = raw
+    variable raw: integer[] = [10, 20, 30]
+    variable scores: Scores = raw
     print(scores.sum())
-    var total: int = 40
-    var add_total: IntFn =
-        anonymous function [capture total] (x: int) -> int => x + total
+    variable total: integer = 40
+    variable add_total: IntegerFunction =
+        anonymous function [capture total] (x: integer) -> integer => x + total
     print(apply(add_total, 2))
-    var here: Location = new Location(3, 4)
-    var point: Point = here
+    variable here: Location = new Location(3, 4)
+    variable point: Point = here
     print(point.x + point.y)
 end
 // output:
@@ -253,7 +253,7 @@ end
 ```
 
 An alias takes no type parameters of its own: write the concrete
-type it names, as in `type IntScores = int[]`, not a generic
+type it names, as in `type IntegerScores = integer[]`, not a generic
 alias over an element type. An alias also cannot name itself,
 directly or through other aliases or a container:
 
@@ -262,7 +262,7 @@ private type A = B
 private type B = A
 
 private function main() -> void:
-    var x: A = 1
+    variable x: A = 1
     print(x)
 end
 // error: type alias 'A' is recursive

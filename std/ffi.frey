@@ -18,7 +18,7 @@ end
 
 // Zeroed owned memory, 1 byte to 256 MiB; other sizes are
 // runtime errors. Release with free.
-public unsafe function alloc(bytes: int) -> ptr:
+public unsafe function alloc(bytes: integer) -> ptr:
 	return unsafe builtin::ffi_alloc(bytes)
 end
 
@@ -29,17 +29,17 @@ public unsafe function free(p: ptr) -> void:
 end
 
 // Byte offset from p; a null base is a runtime error.
-public unsafe function ptr_add(p: ptr, offset: int) -> ptr:
+public unsafe function ptr_add(p: ptr, offset: integer) -> ptr:
 	return unsafe builtin::ffi_ptr_add(p, offset)
 end
 
 // 8-byte integer at p; null is a runtime error.
-public unsafe function read_int(p: ptr) -> int:
-	return unsafe builtin::ffi_read_int(p)
+public unsafe function read_integer(p: ptr) -> integer:
+	return unsafe builtin::ffi_read_integer(p)
 end
 
-public unsafe function write_int(p: ptr, value: int) -> void:
-	unsafe builtin::ffi_write_int(p, value)
+public unsafe function write_integer(p: ptr, value: integer) -> void:
+	unsafe builtin::ffi_write_integer(p, value)
 end
 
 // 8-byte float at p; null is a runtime error.
@@ -52,11 +52,11 @@ public unsafe function write_float(p: ptr, value: float) -> void:
 end
 
 // One byte at p; null is a runtime error.
-public unsafe function read_byte(p: ptr) -> int:
+public unsafe function read_byte(p: ptr) -> integer:
 	return unsafe builtin::ffi_read_byte(p)
 end
 
-public unsafe function write_byte(p: ptr, value: int) -> void:
+public unsafe function write_byte(p: ptr, value: integer) -> void:
 	unsafe builtin::ffi_write_byte(p, value)
 end
 

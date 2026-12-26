@@ -22,15 +22,15 @@ void test_regression_141_function_overloading(void) {
         "\tpublic function show(self: Self) -> string\n"
         "end\n"
         "private struct Vec:\n"
-        "\tpublic x: int\n"
+        "\tpublic x: integer\n"
         "end\n"
         "impl Show for Vec:\n"
         "\tpublic function show(self: Vec) -> string:\n"
         "\t\treturn \"vec\"\n"
         "\tend\n"
         "end\n"
-        "private overload function render(value: int) -> string:\n"
-        "\treturn \"int\"\n"
+        "private overload function render(value: integer) -> string:\n"
+        "\treturn \"integer\"\n"
         "end\n"
         "private overload function render(value: string) -> string:\n"
         "\treturn \"string\"\n"
@@ -41,52 +41,52 @@ void test_regression_141_function_overloading(void) {
         "private overload function describe(value: dyn Show) -> string:\n"
         "\treturn \"dyn\"\n"
         "end\n"
-        "private overload function pick(value: Option<int>) -> string:\n"
+        "private overload function pick(value: Option<integer>) -> string:\n"
         "\treturn \"option\"\n"
         "end\n"
-        "private overload function pick(value: int[]) -> string:\n"
+        "private overload function pick(value: integer[]) -> string:\n"
         "\treturn \"array\"\n"
         "end\n"
         "private class Counter:\n"
-        "\tprivate n: int\n"
-        "\tpublic constructor(n: int):\n"
+        "\tprivate n: integer\n"
+        "\tpublic constructor(n: integer):\n"
         "\t\tself.n = n\n"
         "\tend\n"
-        "\tpublic overload function add(self: Self, value: int) -> int:\n"
+        "\tpublic overload function add(self: Self, value: integer) -> integer:\n"
         "\t\treturn self.n + value\n"
         "\tend\n"
-        "\tpublic overload function add(self: Self, value: string) -> int:\n"
+        "\tpublic overload function add(self: Self, value: string) -> integer:\n"
         "\t\treturn self.n + len(value)\n"
         "\tend\n"
-        "\tpublic static overload function make(value: int) -> int:\n"
+        "\tpublic static overload function make(value: integer) -> integer:\n"
         "\t\treturn value\n"
         "\tend\n"
-        "\tpublic static overload function make(value: string) -> int:\n"
+        "\tpublic static overload function make(value: string) -> integer:\n"
         "\t\treturn len(value)\n"
         "\tend\n"
         "end\n"
-        "private overload async function fetch(value: int) -> Future<int>:\n"
+        "private overload async function fetch(value: integer) -> Future<integer>:\n"
         "\treturn value\n"
         "end\n"
-        "private overload async function fetch(value: string) -> Future<int>:\n"
+        "private overload async function fetch(value: string) -> Future<integer>:\n"
         "\treturn len(value)\n"
         "end\n"
-        "private overload generator function seq(value: int) -> Iterator<int>:\n"
+        "private overload generator function seq(value: integer) -> Iterator<integer>:\n"
         "\tyield value\n"
         "end\n"
-        "private overload generator function seq(value: string) -> Iterator<int>:\n"
+        "private overload generator function seq(value: string) -> Iterator<integer>:\n"
         "\tyield len(value)\n"
         "end\n"
         "private function main() -> void:\n"
         "\tprint(render(1))\n"
         "\tprint(render(value: \"x\"))\n"
-        "\tvar v: Vec = Vec { x: 1 }\n"
+        "\tvariable v: Vec = new Vec(x: 1)\n"
         "\tprint(describe(v))\n"
-        "\tvar d: dyn Show = v\n"
+        "\tvariable d: dyn Show = v\n"
         "\tprint(describe(d))\n"
         "\tprint(pick(None))\n"
         "\tprint(pick([]))\n"
-        "\tvar c: Counter = new Counter(10)\n"
+        "\tvariable c: Counter = new Counter(10)\n"
         "\tprint(c.add(5))\n"
         "\tprint(c.add(value: \"abc\"))\n"
         "\tprint(Counter::make(7))\n"
@@ -95,12 +95,12 @@ void test_regression_141_function_overloading(void) {
         "\tprint(block_on(fetch(\"abcd\")))\n"
         "\tprint(seq(5).sum())\n"
         "\tprint(seq(\"abc\").sum())\n"
-        "\tvar f: Function(int) -> string = render\n"
+        "\tvariable f: Function(integer) -> string = render\n"
         "\tprint(f(2))\n"
-        "\tvar g: Function(string) -> string = render\n"
+        "\tvariable g: Function(string) -> string = render\n"
         "\tprint(g(\"y\"))\n"
-        "\tmutable var total: int = 0\n"
-        "\tmutable var i: int = 0\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tmutable variable i: integer = 0\n"
         "\twhile i < 200:\n"
         "\t\ttotal += len(render(i))\n"
         "\t\ttotal += len(render(\"s\"))\n"
@@ -110,12 +110,12 @@ void test_regression_141_function_overloading(void) {
         "end\n";
     vm = run_source_options(program, 0, 1);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, vm.status, vm.diagnostics);
-    TEST_ASSERT_EQUAL_STRING("int\nstring\nconcrete\ndyn\noption\narray\n15\n13\n7\n4\n3\n4\n5\n3\nint\nstring\n1800\n", vm.output);
+    TEST_ASSERT_EQUAL_STRING("integer\nstring\nconcrete\ndyn\noption\narray\n15\n13\n7\n4\n3\n4\n5\n3\ninteger\nstring\n2600\n", vm.output);
     jit = run_source_options(program, 1, 1);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, jit.status, jit.diagnostics);
     TEST_ASSERT_EQUAL_STRING(vm.output, jit.output);
     expect_error(
-        "private overload function f(x: int) -> int:\n"
+        "private overload function f(x: integer) -> integer:\n"
         "\treturn x\n"
         "end\n"
         "private function main() -> void:\n"
@@ -123,10 +123,10 @@ void test_regression_141_function_overloading(void) {
         "end\n",
         "has no partner");
     expect_error(
-        "private overload function f(x: int) -> int:\n"
+        "private overload function f(x: integer) -> integer:\n"
         "\treturn x\n"
         "end\n"
-        "private overload function f(y: int) -> string:\n"
+        "private overload function f(y: integer) -> string:\n"
         "\treturn \"s\"\n"
         "end\n"
         "private function main() -> void:\n"
@@ -134,13 +134,13 @@ void test_regression_141_function_overloading(void) {
         "end\n",
         "duplicates the parameter types");
     expect_error(
-        "private function f(x: int) -> int:\n"
+        "private function f(x: integer) -> integer:\n"
         "\treturn x\n"
         "end\n"
-        "private overload function f(x: string) -> int:\n"
+        "private overload function f(x: string) -> integer:\n"
         "\treturn len(x)\n"
         "end\n"
-        "private overload function f(x: bool) -> int:\n"
+        "private overload function f(x: bool) -> integer:\n"
         "\treturn 1\n"
         "end\n"
         "private function main() -> void:\n"
@@ -148,10 +148,10 @@ void test_regression_141_function_overloading(void) {
         "end\n",
         "every member of an overload set must carry");
     expect_error(
-        "private overload function f(x: int) -> int:\n"
+        "private overload function f(x: integer) -> integer:\n"
         "\treturn x\n"
         "end\n"
-        "public overload function f(x: string) -> int:\n"
+        "public overload function f(x: string) -> integer:\n"
         "\treturn len(x)\n"
         "end\n"
         "private function main() -> void:\n"
@@ -159,10 +159,10 @@ void test_regression_141_function_overloading(void) {
         "end\n",
         "same visibility");
     expect_error(
-        "private overload function f<T>(x: T) -> int:\n"
+        "private overload function f<T>(x: T) -> integer:\n"
         "\treturn 1\n"
         "end\n"
-        "private overload function f(x: string) -> int:\n"
+        "private overload function f(x: string) -> integer:\n"
         "\treturn len(x)\n"
         "end\n"
         "private function main() -> void:\n"
@@ -170,10 +170,10 @@ void test_regression_141_function_overloading(void) {
         "end\n",
         "cannot be overloaded");
     expect_error(
-        "private overload function f(x: int = 1) -> int:\n"
+        "private overload function f(x: integer = 1) -> integer:\n"
         "\treturn x\n"
         "end\n"
-        "private overload function f(x: string) -> int:\n"
+        "private overload function f(x: string) -> integer:\n"
         "\treturn len(x)\n"
         "end\n"
         "private function main() -> void:\n"
@@ -181,10 +181,10 @@ void test_regression_141_function_overloading(void) {
         "end\n",
         "cannot declare a default value");
     expect_error(
-        "private overload function f(x: int...) -> int:\n"
+        "private overload function f(x: integer...) -> integer:\n"
         "\treturn len(x)\n"
         "end\n"
-        "private overload function f(x: string) -> int:\n"
+        "private overload function f(x: string) -> integer:\n"
         "\treturn len(x)\n"
         "end\n"
         "private function main() -> void:\n"
@@ -193,8 +193,8 @@ void test_regression_141_function_overloading(void) {
         "cannot declare variadic parameter");
     expect_error(
         "private class C:\n"
-        "\tprivate n: int\n"
-        "\tpublic overload constructor(n: int):\n"
+        "\tprivate n: integer\n"
+        "\tpublic overload constructor(n: integer):\n"
         "\t\tself.n = n\n"
         "\tend\n"
         "\tpublic overload constructor(s: string):\n"
@@ -207,7 +207,7 @@ void test_regression_141_function_overloading(void) {
         "cannot carry the 'overload' marker");
     expect_error(
         "private trait Show:\n"
-        "\tpublic overload function show(self: Self, x: int) -> string\n"
+        "\tpublic overload function show(self: Self, x: integer) -> string\n"
         "\tpublic overload function show(self: Self, x: string) -> string\n"
         "end\n"
         "private function main() -> void:\n"
@@ -219,7 +219,7 @@ void test_regression_141_function_overloading(void) {
         "\tpublic function show(self: Self) -> string\n"
         "end\n"
         "private struct S:\n"
-        "\tpublic x: int\n"
+        "\tpublic x: integer\n"
         "end\n"
         "impl Show for S:\n"
         "\tpublic overload function show(self: S) -> string:\n"
@@ -231,8 +231,8 @@ void test_regression_141_function_overloading(void) {
         "end\n",
         "implements a trait and cannot be overloaded");
     expect_error(
-        "private overload unsafe extern function labs(x: int) -> int from \"c\" symbol \"labs\"\n"
-        "private overload function labs(x: string) -> int:\n"
+        "private overload unsafe extern function labs(x: integer) -> integer from \"c\" symbol \"labs\"\n"
+        "private overload function labs(x: string) -> integer:\n"
         "\treturn len(x)\n"
         "end\n"
         "private function main() -> void:\n"
@@ -240,8 +240,8 @@ void test_regression_141_function_overloading(void) {
         "end\n",
         "unsafe extern function 'labs' cannot be overloaded");
     expect_error(
-        "private overload host function host_fn(x: int) -> int\n"
-        "private overload function host_fn(x: string) -> int:\n"
+        "private overload host function host_fn(x: integer) -> integer\n"
+        "private overload function host_fn(x: string) -> integer:\n"
         "\treturn len(x)\n"
         "end\n"
         "private function main() -> void:\n"
@@ -249,10 +249,10 @@ void test_regression_141_function_overloading(void) {
         "end\n",
         "host function 'host_fn' cannot be overloaded");
     expect_error(
-        "private overload function f(x: int) -> int:\n"
+        "private overload function f(x: integer) -> integer:\n"
         "\treturn x\n"
         "end\n"
-        "private overload function f(x: string) -> int:\n"
+        "private overload function f(x: string) -> integer:\n"
         "\treturn len(x)\n"
         "end\n"
         "private function main() -> void:\n"
@@ -267,7 +267,7 @@ void test_regression_141_function_overloading(void) {
         "\tpublic function b(self: Self) -> string\n"
         "end\n"
         "private struct S:\n"
-        "\tpublic x: int\n"
+        "\tpublic x: integer\n"
         "end\n"
         "impl A for S:\n"
         "\tpublic function a(self: S) -> string:\n"
@@ -286,33 +286,33 @@ void test_regression_141_function_overloading(void) {
         "\treturn \"B\"\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar s: S = S { x: 1 }\n"
+        "\tvariable s: S = new S(x: 1)\n"
         "\tprint(f(s))\n"
         "end\n",
         "more than one overload applies: f(x: dyn A)");
     expect_error(
-        "private overload function f(x: int) -> int:\n"
+        "private overload function f(x: integer) -> integer:\n"
         "\treturn x\n"
         "end\n"
-        "private overload function f(x: string) -> int:\n"
+        "private overload function f(x: string) -> integer:\n"
         "\treturn len(x)\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar g: Function(bool) -> int = f\n"
+        "\tvariable g: Function(bool) -> integer = f\n"
         "\tprint(g(true))\n"
         "end\n",
         "no overload of 'f' has type");
     expect_error(
         "private struct S:\n"
-        "\tpublic x: int\n"
+        "\tpublic x: integer\n"
         "end\n"
         "impl S:\n"
-        "\tpublic overload function get(self: S, key: int) -> int:\n"
+        "\tpublic overload function get(self: S, key: integer) -> integer:\n"
         "\t\treturn key\n"
         "\tend\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar s: S = S { x: 1 }\n"
+        "\tvariable s: S = new S(x: 1)\n"
         "\tprint(s.get(1))\n"
         "end\n",
         "has no partner");
@@ -320,20 +320,20 @@ void test_regression_141_function_overloading(void) {
         "private class Box<T>:\n"
         "\tprivate value: T\n"
         "\tpublic constructor(value: T)\n"
-        "\tpublic overload function get(self: Self, key: int) -> int:\n"
+        "\tpublic overload function get(self: Self, key: integer) -> integer:\n"
         "\t\treturn key\n"
         "\tend\n"
-        "\tpublic overload function get(self: Self, key: string) -> int:\n"
+        "\tpublic overload function get(self: Self, key: string) -> integer:\n"
         "\t\treturn len(key)\n"
         "\tend\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar b: Box<int> = new Box<int>(7)\n"
+        "\tvariable b: Box<integer> = new Box<integer>(7)\n"
         "\tprint(b.get(1))\n"
         "end\n",
         "cannot be overloaded");
     expect_error(
-        "private overload function main(x: int) -> void:\n"
+        "private overload function main(x: integer) -> void:\n"
         "\tprint(x)\n"
         "end\n"
         "private overload function main(x: string) -> void:\n"

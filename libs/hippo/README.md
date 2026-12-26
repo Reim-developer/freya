@@ -20,7 +20,7 @@ Depend on it explicitly from `deps.frey`, naming the
 subdirectory and the exact revision:
 
 ```text
-var hippo: deps::Dependency = d.git("hippo",
+variable hippo: deps::Dependency = d.git("hippo",
     "https://github.com/Reim-developer/freya.git",
     rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
     subdir: "libs/hippo")
@@ -38,13 +38,13 @@ import it by crate name:
 import hippo from hippo
 
 private function adds() -> hippo::Outcome:
-    mutable var ctx: hippo::Context = hippo::context()
-    ctx.eq_int("addition", 1 + 2, 3)
+    mutable variable ctx: hippo::Context = hippo::context()
+    ctx.eq_integer("addition", 1 + 2, 3)
     ctx.contains("substring", "hippopotamus", "popo")
     return ctx.outcome()
 end
 
-private function main() -> int:
+private function main() -> integer:
     return hippo::run_main([
         hippo::suite("example", [
             hippo::test_case("adds", adds),

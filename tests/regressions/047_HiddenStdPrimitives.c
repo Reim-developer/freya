@@ -64,7 +64,7 @@ void test_regression_047_hidden_std_primitives(void) {
     result = run_source(
         "import std::ffi from std as ffi\n"
         "private function main() -> void:\n"
-        "\tvar p: ptr = ffi::alloc(8)\n"
+        "\tvariable p: ptr = ffi::alloc(8)\n"
         "\tprint(ffi::is_null(p))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -74,11 +74,11 @@ void test_regression_047_hidden_std_primitives(void) {
         "unsafe expression"));
 
     result = run_source(
-        "private unsafe function twice(x: int) -> int:\n"
+        "private unsafe function twice(x: integer) -> integer:\n"
         "\treturn x * 2\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar f: Function(int) -> int = twice\n"
+        "\tvariable f: Function(integer) -> integer = twice\n"
         "\tprint(f(21))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -87,7 +87,7 @@ void test_regression_047_hidden_std_primitives(void) {
         "unsafe function 'twice' cannot be used as a value"));
 
     result = run_source(
-        "private unsafe function twice(x: int) -> int:\n"
+        "private unsafe function twice(x: integer) -> integer:\n"
         "\treturn x * 2\n"
         "end\n"
         "private function main() -> void:\n"

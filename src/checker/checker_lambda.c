@@ -133,7 +133,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
                 snprintf(what, sizeof what, "parameter '%s'",
                          param->name);
                 snprintf(prefix, sizeof prefix, "%s%s",
-                         param->is_mutable ? "mutable var " : "",
+                         param->is_mutable ? "mutable variable " : "",
                          param->name);
                 freya_checker_diag_missing_annotation(
                     checker, param->span, what, NULL, prefix, "");
@@ -143,7 +143,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
                         FREYA_DIAG_TYPE_MISSING_ANNOTATION,
                         "missing type annotation",
                     "annotate it, as in 'anonymous function "
-                    "(name: int) -> int:', "
+                    "(name: integer) -> integer:', "
                     "or use it where the expected type is "
                     "known",
                     "cannot infer the type of parameter '%s'; "
@@ -152,7 +152,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
                     param->name);
             }
             param->type = freya_checker_make_type(
-                checker, FREYA_TYPE_INT, param->span);
+                checker, FREYA_TYPE_INTEGER, param->span);
         } else if (param->annotation_missing) {
             /* An expected type does not excuse a missing
                annotation. */
@@ -161,7 +161,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
             snprintf(what, sizeof what, "parameter '%s'",
                      param->name);
             snprintf(prefix, sizeof prefix, "%s%s",
-                     param->is_mutable ? "mutable var " : "",
+                     param->is_mutable ? "mutable variable " : "",
                      param->name);
             freya_checker_diag_missing_annotation(
                 checker, param->span, what, param->type, prefix,

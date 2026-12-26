@@ -144,8 +144,8 @@ static FreyaType *parse_mangled_type(Mono *mono, const char **cursor) {
         memset(type, 0, sizeof *type);
         freya_vec_init(&type->type_args, sizeof(FreyaType *));
         freya_vec_init(&type->params, sizeof(FreyaType *));
-        if (strcmp(name, "int") == 0) {
-            type->kind = FREYA_TYPE_INT;
+        if (strcmp(name, "integer") == 0) {
+            type->kind = FREYA_TYPE_INTEGER;
         } else if (strcmp(name, "float") == 0) {
             type->kind = FREYA_TYPE_FLOAT;
         } else if (strcmp(name, "bool") == 0) {
@@ -623,7 +623,7 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
             }
         }
     }
-    if (expr->kind == FREYA_EXPR_STRUCT_LITERAL) {
+    if (expr->kind == FREYA_EXPR_CONSTRUCTION) {
         size_t index = 0;
         const FreyaStructDecl *decl =
             freya_mono_find_struct_decl(mono, expr->text, &index);

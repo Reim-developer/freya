@@ -78,16 +78,16 @@ int freya_http_request_from_values(FreyaValue *args, size_t argc,
                                args[3].string->length);
         out->body_length = args[3].string->length;
     }
-    out->max_redirects = args[4].int_value;
+    out->max_redirects = args[4].integer_value;
     out->allow_https_downgrade = args[5].bool_value;
     out->ca_pem = freya_net_string_copy(args[6]);
     out->proxy_url = freya_net_string_copy(args[7]);
     out->proxy_username = freya_net_string_copy(args[8]);
     out->proxy_password = freya_net_string_copy(args[9]);
     out->use_env_proxy = args[10].bool_value;
-    out->connect_timeout_ms = args[11].int_value;
-    out->read_timeout_ms = args[12].int_value;
-    out->total_timeout_ms = args[13].int_value;
+    out->connect_timeout_ms = args[11].integer_value;
+    out->read_timeout_ms = args[12].integer_value;
+    out->total_timeout_ms = args[13].integer_value;
     version = freya_net_string_copy(args[14]);
     out->accept_encoding = freya_net_string_copy(args[15]);
     out->client_cert_pem = freya_net_string_copy(args[16]);
@@ -163,7 +163,7 @@ FreyaValue freya_http_result_value(FreyaVm *vm, size_t enum_index,
             cookies.array->items[i] = freya_value_string(
                 result->cookies[i], strlen(result->cookies[i]));
         }
-        tuple.tuple_fields[0] = freya_value_int(result->status);
+        tuple.tuple_fields[0] = freya_value_integer(result->status);
         tuple.tuple_fields[1] = headers;
         tuple.tuple_fields[2] =
             freya_value_string(result->body, result->body_length);

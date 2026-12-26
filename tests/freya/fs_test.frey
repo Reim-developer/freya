@@ -4,7 +4,7 @@
 import std::fs from std as fs
 
 test "fs round trip":
-	var path: string = "freya-std-test.txt"
+	variable path: string = "freya-std-test.txt"
 	assert_true(fs::write(path, "hello").is_ok())
 	assert_true(fs::exists(path))
 	assert_eq(fs::read(path).unwrap_or("?"), "hello")
@@ -14,10 +14,10 @@ test "fs round trip":
 end
 
 test "fs async round trip":
-	var path: string = "freya-std-test-async.txt"
-	var run: Function() -> Future<bool> = async anonymous function [capture path] () -> Future<bool>:
-		var written: Result<int, string> = await fs::write_async(path, "async hello")
-		var read: Result<string, string> = await fs::read_async(path)
+	variable path: string = "freya-std-test-async.txt"
+	variable run: Function() -> Future<bool> = async anonymous function [capture path] () -> Future<bool>:
+		variable written: Result<integer, string> = await fs::write_async(path, "async hello")
+		variable read: Result<string, string> = await fs::read_async(path)
 		return written.is_ok() and read.unwrap_or("?") == "async hello"
 	end
 	assert_true(block_on(run()))
@@ -28,13 +28,13 @@ test "fs bytes tree and modified time":
 	assert_true(fs::mkdir_all("freya-fs-test-tree/sub").is_ok())
 	assert_true(fs::is_dir("freya-fs-test-tree/sub"))
 	assert_true(fs::write_bytes("freya-fs-test-tree/sub/data.bin", [0, 255, 65]).is_ok())
-	var bytes: int[] = fs::read_bytes("freya-fs-test-tree/sub/data.bin").unwrap_or([])
+	variable bytes: integer[] = fs::read_bytes("freya-fs-test-tree/sub/data.bin").unwrap_or([])
 	assert_eq(len(bytes), 3)
 	assert_eq(bytes[1], 255)
 	assert_true(fs::write_bytes("freya-fs-test-tree/sub/bad.bin", [256]).is_err())
 	assert_true(fs::rename("freya-fs-test-tree/sub/data.bin", "freya-fs-test-tree/sub/moved.bin").is_ok())
 	assert_true(fs::set_modified_ms("freya-fs-test-tree/sub/moved.bin", 1700000000000).is_ok())
-	var modified: int = fs::modified_ms("freya-fs-test-tree/sub/moved.bin").unwrap_or(0)
+	variable modified: integer = fs::modified_ms("freya-fs-test-tree/sub/moved.bin").unwrap_or(0)
 	assert_true(modified >= 1699999999000 and modified <= 1700000001000)
 	assert_true(fs::remove_all("freya-fs-test-tree").is_ok())
 	assert_false(fs::exists("freya-fs-test-tree"))

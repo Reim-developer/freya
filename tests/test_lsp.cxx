@@ -71,22 +71,22 @@ static void frame(std::FILE *in, const std::string &body) {
 
 static const char *LIB =
     "// Adds two numbers.\n"
-    "public function add(left: int, right: int) -> int:\n"
+    "public function add(left: integer, right: integer) -> integer:\n"
     "\treturn left + right\n"
     "end\n"
     "\n"
     "public struct Point:\n"
-    "\tpublic x: int\n"
-    "\tpublic y: int\n"
+    "\tpublic x: integer\n"
+    "\tpublic y: integer\n"
     "end\n"
     "\n"
     "impl Point:\n"
-    "\tpublic function norm2(self: Point) -> int:\n"
+    "\tpublic function norm2(self: Point) -> integer:\n"
     "\t\treturn self.x * self.x + self.y * self.y\n"
     "\tend\n"
     "end\n"
     "\n"
-    "public const ANSWER: int = 42\n";
+    "public const ANSWER: integer = 42\n";
 
 static const char *MAIN =
     "import lib from lib\n"
@@ -96,8 +96,8 @@ static const char *MAIN =
     "end\n"
     "\n"
     "private function main() -> void:\n"
-    "\tvar total: int = lib::add(20, 22)\n"
-    "\tvar point: lib::Point = lib::Point { x: 3, y: 4 }\n"
+    "\tvariable total: integer = lib::add(20, 22)\n"
+    "\tvariable point: lib::Point = new lib::Point(x: 3, y: 4)\n"
     "\tprint(greet(\"greet\"))\n"
     "\tprint(total + point.norm2() + lib::ANSWER)\n"
     "end\n";
@@ -135,8 +135,8 @@ static const char *RICH =
     "end\n"
     "\n"
     "private struct Vec:\n"
-    "\tpublic x: int\n"
-    "\tpublic y: int\n"
+    "\tpublic x: integer\n"
+    "\tpublic y: integer\n"
     "end\n"
     "\n"
     "impl Show for Vec:\n"
@@ -149,9 +149,9 @@ static const char *RICH =
     "\treturn value.label()\n"
     "end\n"
     "\n"
-    "private generator function squares(limit: int) -> "
-    "Iterator<int>:\n"
-    "\tfor i: int in 0..limit:\n"
+    "private generator function squares(limit: integer) -> "
+    "Iterator<integer>:\n"
+    "\tfor i: integer in 0..limit:\n"
     "\t\tyield i * i\n"
     "\tend\n"
     "end\n"
@@ -160,7 +160,7 @@ static const char *RICH =
     "\t($e:expr) => { $e + $e }\n"
     "end\n"
     "\n"
-    "private function classify(shape: Shape) -> int:\n"
+    "private function classify(shape: Shape) -> integer:\n"
     "\tmatch shape:\n"
     "\t\tCircle(radius) if radius > 1.0:\n"
     "\t\t\treturn 2\n"
@@ -175,12 +175,12 @@ static const char *RICH =
     "end\n"
     "\n"
     "private function main() -> void:\n"
-    "\tvar vec: Vec = Vec { x: 3, y: 4 }\n"
-    "\tvar total: int = twice!(vec.x) + vec.y\n"
-    "\tvar shapes: Shape[] = [Circle(2.0), Point]\n"
-    "\tvar pair: (int, string) = (total, describe(vec))\n"
-    "\tvar add: Function(int) -> int = anonymous function "
-    "[capture total] (step: int) -> int => total + step\n"
+    "\tvariable vec: Vec = new Vec(x: 3, y: 4)\n"
+    "\tvariable total: integer = twice!(vec.x) + vec.y\n"
+    "\tvariable shapes: Shape[] = [Circle(2.0), Point]\n"
+    "\tvariable pair: (integer, string) = (total, describe(vec))\n"
+    "\tvariable add: Function(integer) -> integer = anonymous function "
+    "[capture total] (step: integer) -> integer => total + step\n"
     "\tprint(pair.1)\n"
     "\tprint(add(classify(shapes[0])))\n"
     "\tprint(squares(4).sum())\n"
@@ -192,7 +192,7 @@ static const char *RICH =
     "\t\t\tprint(text)\n"
     "\t\tend\n"
     "\tend\n"
-    "\tvar jobs: Channel<int> = new Channel<int>(1)\n"
+    "\tvariable jobs: Channel<integer> = new Channel<integer>(1)\n"
     "\tjobs.send(total)\n"
     "\tselect:\n"
     "\t\tcase value = jobs.recv():\n"
@@ -251,7 +251,7 @@ static void rich_session(const std::string &root) {
                      "import std::build from std as build\n\n"
                      "public function targets(b: build::Builder) "
                      "-> build::Graph:\n"
-                     "\tvar app: build::Target = "
+                     "\tvariable app: build::Target = "
                      "b.freya_test(\"app\", entry: "
                      "\"rich.frey\")\n"
                      "\treturn b.graph([app])\nend\n"),
@@ -318,15 +318,15 @@ static void rich_session(const std::string &root) {
     request(203, "textDocument/declaration",
             at(rich_uri, "classify(shapes", 0, 2));
     request(204, "textDocument/references",
-            at(rich_uri, "Vec { x: 3", 0, 1));
+            at(rich_uri, "new Vec(x: 3", 0, 5));
     request(205, "textDocument/documentHighlight",
-            at(rich_uri, "total: int", 0, 1));
+            at(rich_uri, "total: integer", 0, 1));
     request(206, "textDocument/prepareRename",
-            at(rich_uri, "total: int", 0, 1));
+            at(rich_uri, "total: integer", 0, 1));
     {
         int line = 0;
         int character = 0;
-        position_of(RICH, "total: int", 0, &line, &character);
+        position_of(RICH, "total: integer", 0, &line, &character);
         std::string base =
             "{\"textDocument\":{\"uri\":\"" + rich_uri +
             "\"},\"position\":{\"line\":" +
@@ -427,7 +427,7 @@ static void rich_session(const std::string &root) {
     {
         int line = 0;
         int character = 0;
-        position_of(RICH, "total: int", 0, &line, &character);
+        position_of(RICH, "total: integer", 0, &line, &character);
         frame(in,
               "{\"jsonrpc\":\"2.0\",\"method\":"
               "\"textDocument/didChange\",\"params\":"
@@ -547,7 +547,7 @@ int main() {
                      "public function targets(b: build::Builder) "
                      "-> build::Graph:\n"
                      "\tb.crate(\"lib\", root: \"lib.frey\")\n"
-                     "\tvar app: build::Target = "
+                     "\tvariable app: build::Target = "
                      "b.freya_test(\"app\", "
                      "entry: \"main.frey\")\n"
                      "\treturn b.graph([app])\nend\n"),
@@ -609,7 +609,7 @@ int main() {
                std::to_string(line) + ",\"character\":" +
                std::to_string(character) + "}}";
     };
-    /* MAIN line 7 (0-based): var total = lib::add(20, 22) */
+    /* MAIN line 7 (0-based): variable total = lib::add(20, 22) */
     request(10, "textDocument/hover", at(main_uri, 7, 24));
     request(11, "textDocument/definition", at(main_uri, 7, 24));
     request(12, "textDocument/references",

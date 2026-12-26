@@ -33,7 +33,7 @@ extern "C" {
  *                       freya_vm_run is the exception that
  *                       proves the rule: it returns the
  *                       process exit status, so a nonzero
- *                       value can be main's own int result,
+ *                       value can be main's own integer result,
  *                       not only the 1 of a runtime error.
  *   pointer             NULL on failure, diagnostics appended
  *                       where a FreyaDiagList is taken:
@@ -80,13 +80,13 @@ extern "C" {
 /* Types. void is an ordinary type kind, not a special case. */
 typedef enum {
     FREYA_TYPE_VOID,
-    FREYA_TYPE_INT,
+    FREYA_TYPE_INTEGER,
     FREYA_TYPE_FLOAT,
     FREYA_TYPE_I32,
     FREYA_TYPE_U32,
     FREYA_TYPE_U64,
     FREYA_TYPE_F32,
-    FREYA_TYPE_CHAR, /* one Unicode scalar value, in int_value */
+    FREYA_TYPE_CHAR, /* one Unicode scalar value, in integer_value */
     FREYA_TYPE_BOOL,
     FREYA_TYPE_STRING,
     FREYA_TYPE_ARRAY,
@@ -122,11 +122,11 @@ typedef enum {
 } FreyaTypeKind;
 
 static inline int freya_kind_is_integer(FreyaTypeKind kind) {
-    return kind == FREYA_TYPE_INT || kind == FREYA_TYPE_I32 ||
+    return kind == FREYA_TYPE_INTEGER || kind == FREYA_TYPE_I32 ||
            kind == FREYA_TYPE_U32 || kind == FREYA_TYPE_U64;
 }
 static inline int freya_kind_is_signed_integer(FreyaTypeKind kind) {
-    return kind == FREYA_TYPE_INT || kind == FREYA_TYPE_I32;
+    return kind == FREYA_TYPE_INTEGER || kind == FREYA_TYPE_I32;
 }
 static inline int freya_kind_is_float(FreyaTypeKind kind) {
     return kind == FREYA_TYPE_FLOAT || kind == FREYA_TYPE_F32;

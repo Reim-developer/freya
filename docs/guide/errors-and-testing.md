@@ -8,12 +8,12 @@ failure is `Result<T, E>`, and both are handled explicitly with
 
 ```freya run
 private function main() -> void:
-    var parsed: Result<int, string> = "42".parse_int()
-    print(parsed.map(anonymous function (n: int) -> int => n + 1).unwrap_or(0))
-    print("nope".parse_int().is_err())
-    var maybe: Option<int> = Some(41)
-    print(maybe.map(anonymous function (n: int) -> int => n + 1).unwrap_or(0))
-    var missing: Option<int> = None
+    variable parsed: Result<integer, string> = "42".parse_integer()
+    print(parsed.map(anonymous function (n: integer) -> integer => n + 1).unwrap_or(0))
+    print("nope".parse_integer().is_err())
+    variable maybe: Option<integer> = Some(41)
+    print(maybe.map(anonymous function (n: integer) -> integer => n + 1).unwrap_or(0))
+    variable missing: Option<integer> = None
     print(missing.is_none())
 end
 // output:
@@ -40,8 +40,8 @@ conversion. The enclosing function must return a matching `Option`
 or `Result` type.
 
 ```freya run
-private function parse_positive(text: string) -> Result<int, string>:
-    var value: int = text.parse_int()?
+private function parse_positive(text: string) -> Result<integer, string>:
+    variable value: integer = text.parse_integer()?
     if value <= 0:
         return Err("not positive")
     end
@@ -89,7 +89,7 @@ by `freya test`. There is no harness to import and no `main` to
 write for a test file.
 
 ```freya test
-private function clamp(value: int, low: int, high: int) -> int:
+private function clamp(value: integer, low: integer, high: integer) -> integer:
     if value < low:
         return low
     end
@@ -138,7 +138,7 @@ runtime errors explicit and located instead of crashes:
 
 ```freya runtime-error
 private function main() -> void:
-    var values: int[] = [1, 2, 3]
+    variable values: integer[] = [1, 2, 3]
     print(values[10])
 end
 // error: out of bounds

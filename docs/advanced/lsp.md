@@ -257,13 +257,13 @@ FreeBSD tier-2 builds, runs the full server.
   member name.
 - An `[auto capture]` anonymous function shows an inlay
   hint naming the bindings it captures, with `(shared cell)`
-  after each `mutable var` capture, under the `typeHints`
+  after each `mutable variable` capture, under the `typeHints`
   option. Capture-list names are references: hover,
   definition, references, and rename treat them as uses of
   the captured binding.
 - Type inference for inlay hints is deliberately shallow:
-  literals, known calls, struct literals, and simple
-  operators. When it is unsure, it shows nothing.
+  literals, known calls, constructions, and simple operators.
+  When it is unsure, it shows nothing.
 
 ---
 

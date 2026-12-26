@@ -42,25 +42,17 @@ FreyaExpr *freya_parser_parse_postfix(Parser *parser) {
                 if (check(parser, FREYA_TOK_COLONCOLON)) {
                     expr = freya_parser_parse_enum_variant_tail(parser, callee, alias,
                                                    type_args, span);
-                } else if (check(parser, FREYA_TOK_LBRACE)) {
-                    int is_collection =
-                        alias == NULL &&
-                        (strcmp(callee, "Map") == 0 ||
-                         strcmp(callee, "Set") == 0);
+                } else if (check(parser, FREYA_TOK_LBRACE) &&
+                           alias == NULL &&
+                           (strcmp(callee, "Map") == 0 ||
+                            strcmp(callee, "Set") == 0)) {
                     FreyaExpr *literal = freya_parser_new_expr(
-                        parser,
-                        is_collection
-                            ? FREYA_EXPR_COLLECTION_LITERAL
-                            : FREYA_EXPR_STRUCT_LITERAL,
-                        span);
+                        parser, FREYA_EXPR_COLLECTION_LITERAL, span);
                     literal->text = callee;
                     literal->module_alias = alias;
                     literal->type_args = type_args;
-                    expr = is_collection
-                               ? freya_parser_parse_collection_literal_body(parser,
-                                                               literal)
-                               : freya_parser_parse_struct_literal_body(parser,
-                                                           literal);
+                    expr = freya_parser_parse_collection_literal_body(
+                        parser, literal);
                 } else if (!check(parser, FREYA_TOK_LPAREN)) {
                     FreyaExpr *reference =
                         freya_parser_new_expr(parser, FREYA_EXPR_FUNCTION_REF, span);
@@ -90,19 +82,6 @@ FreyaExpr *freya_parser_parse_postfix(Parser *parser) {
                 }
                 continue;
             }
-        }
-        if (check(parser, FREYA_TOK_LBRACE) &&
-            expr->kind == FREYA_EXPR_FIELD && expr->text != NULL &&
-            expr->left->kind == FREYA_EXPR_NAME) {
-            FreyaExpr *literal =
-                freya_parser_new_expr(parser, FREYA_EXPR_STRUCT_LITERAL, expr->span);
-            freya_parser_error_module_dot(parser, expr->span,
-                                          expr->left->text,
-                                          expr->text);
-            literal->text = expr->text;
-            literal->module_alias = expr->left->text;
-            expr = freya_parser_parse_struct_literal_body(parser, literal);
-            continue;
         }
         if (check(parser, FREYA_TOK_LPAREN)) {
             FreyaSpan span = peek(parser)->span;
@@ -192,16 +171,16 @@ FreyaExpr *freya_parser_parse_postfix(Parser *parser) {
             advance(parser);
             access = freya_parser_new_expr(parser, FREYA_EXPR_FIELD, expr->span);
             access->left = expr;
-            if (check(parser, FREYA_TOK_INT)) {
+            if (check(parser, FREYA_TOK_INTEGER)) {
                 /* Tuple index .0; text stays NULL, index in
                    variant_index. */
                 field = advance(parser);
-                if (field->int_value < 0) {
+                if (field->integer_value < 0) {
                     freya_parser_error_at(parser, field->span,
                         FREYA_DIAG_PARSE_UNEXPECTED,
                              "tuple index must not be negative");
                 }
-                access->variant_index = (size_t)field->int_value;
+                access->variant_index = (size_t)field->integer_value;
             } else {
                 field = freya_parser_expect(parser, FREYA_TOK_IDENT,
                                "a field name or tuple index after '.'");
@@ -252,7 +231,7 @@ FreyaExpr *freya_parser_parse_unary(Parser *parser) {
         freya_parser_error_at(parser, peek(parser)->span,
                               FREYA_DIAG_PARSE_TOO_DEEP,
                               "expression is nested too deeply");
-        return freya_parser_new_expr(parser, FREYA_EXPR_INT,
+        return freya_parser_new_expr(parser, FREYA_EXPR_INTEGER,
                                      peek(parser)->span);
     }
     if (check(parser, FREYA_TOK_AWAIT) ||
@@ -277,7 +256,7 @@ FreyaExpr *freya_parser_parse_unary(Parser *parser) {
        positive literal. Exponent and method-call postfix keep the
        general path: -2 ** 2 is -(2 ** 2). */
     if (check(parser, FREYA_TOK_MINUS) &&
-        (peek_at(parser, 1)->kind == FREYA_TOK_INT ||
+        (peek_at(parser, 1)->kind == FREYA_TOK_INTEGER ||
          peek_at(parser, 1)->kind == FREYA_TOK_FLOAT) &&
         peek_at(parser, 2)->kind != FREYA_TOK_STARSTAR &&
         peek_at(parser, 2)->kind != FREYA_TOK_DOT &&
@@ -287,14 +266,14 @@ FreyaExpr *freya_parser_parse_unary(Parser *parser) {
         const FreyaToken *literal = advance(parser);
         FreyaExpr *expr = freya_parser_new_expr(
             parser,
-            literal->kind == FREYA_TOK_INT ? FREYA_EXPR_INT
+            literal->kind == FREYA_TOK_INTEGER ? FREYA_EXPR_INTEGER
                                            : FREYA_EXPR_FLOAT,
             sign->span);
         expr->literal_kind = literal->literal_kind;
         expr->uint_value = literal->uint_value;
-        expr->int_value = literal->int_value == INT64_MIN
+        expr->integer_value = literal->integer_value == INT64_MIN
                               ? INT64_MIN
-                              : -literal->int_value;
+                              : -literal->integer_value;
         expr->float_value = -literal->float_value;
         return expr;
     }

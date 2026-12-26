@@ -1,6 +1,6 @@
 private function main() -> void:
-	mutable var i: int = 0
-	mutable var total: int = 0
+	mutable variable i: integer = 0
+	mutable variable total: integer = 0
 	while i < 100000:
 		total += i % 7
 		i += 1

@@ -10,12 +10,12 @@ void test_regression_005_recursive_generic_expansion(void) {
         "private struct Box<T>:\n"
         "\tpublic value: T\n"
         "end\n"
-        "private function f<T>(value: T) -> int:\n"
-        "\tvar b: Box<T> = Box<T> { value: value }\n"
+        "private function f<T>(value: T) -> integer:\n"
+        "\tvariable b: Box<T> = new Box<T>(value: value)\n"
         "\treturn f<Box<T>>(b)\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tprint(f<int>(1))\n"
+        "\tprint(f<integer>(1))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_EQUAL_STRING("", result.output);

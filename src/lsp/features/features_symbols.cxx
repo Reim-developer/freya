@@ -234,7 +234,7 @@ const std::vector<std::string> &coreMethodsFor(
     const std::string &typeName) {
     static const std::vector<std::string> stringMethods = {
         "split", "trim", "starts_with", "ends_with", "contains",
-        "replace", "upper", "lower", "parse_int", "parse_float",
+        "replace", "upper", "lower", "parse_integer", "parse_float",
         "parse_i32", "parse_u32", "parse_u64", "parse_f32",
         "byte_len", "bytes", "byte_at", "chars",
     };

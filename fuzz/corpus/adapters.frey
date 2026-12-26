@@ -1,13 +1,13 @@
 // Iterator adapters are lazy: map/filter/take build an Iterator<T>
 // and only run when a terminal operation consumes it.
 private function main() -> void:
-	var values: int[] = [1, 2, 3, 4, 5, 6]
+	variable values: integer[] = [1, 2, 3, 4, 5, 6]
 	print(values
-		.map(anonymous function (x: int) -> int => x * x)
-		.filter(anonymous function (x: int) -> bool => x % 2 == 0)
+		.map(anonymous function (x: integer) -> integer => x * x)
+		.filter(anonymous function (x: integer) -> bool => x % 2 == 0)
 		.sum())
-	print((0..100).take(4).fold(0, anonymous function (acc: int, x: int) -> int => acc + x))
-	for pair: Pair<int, string> in ["a", "b"].enumerate():
+	print((0..100).take(4).fold(0, anonymous function (acc: integer, x: integer) -> integer => acc + x))
+	for pair: Pair<integer, string> in ["a", "b"].enumerate():
 		print(pair.first)
 		print(pair.second)
 	end

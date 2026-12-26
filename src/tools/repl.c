@@ -48,7 +48,7 @@
  *   function. It runs once, in a frame whose locals are the
  *   session locals, so bindings persist in their slots and side
  *   effects (writing a file, reading a line) happen exactly once.
- * - FreyaReplSession bindings are held in cells. A var captured by a
+ * - FreyaReplSession bindings are held in cells. A variable captured by a
  *   closure in a later input is then already the shared cell the
  *   closure loads, and loads and stores through a cell are
  *   transparent to the rest of the bytecode.
@@ -67,7 +67,7 @@
 
 /* Snapshot of the session locals before a statement input runs:
    a retained copy of every slot, plus the retained contents of
-   every cell slot, because a captured var is mutated through
+   every cell slot, because a captured variable is mutated through
    its cell. Restoring puts the bindings back exactly; heap
    objects reachable from a binding (an array element, say) are
    side effects and are not rolled back. */
@@ -209,7 +209,7 @@ static int is_declaration_start(FreyaTokenKind kind) {
 static int is_statement_start(FreyaTokenKind kind) {
     switch (kind) {
     case FREYA_TOK_LET:
-    case FREYA_TOK_VAR:
+    case FREYA_TOK_VARIABLE:
     case FREYA_TOK_MUTABLE:
     case FREYA_TOK_IF:
     case FREYA_TOK_WHILE:

@@ -17,9 +17,9 @@ import std::ffi from std as ffi
 | `alloc(bytes)` | `ptr` | Zeroed owned memory, 1 byte to 256 MiB; other sizes are runtime errors. Requires `unsafe`. |
 | `free(p)` | `void` | Releases `alloc` memory. Requires `unsafe`. |
 | `ptr_add(p, offset)` | `ptr` | Byte offset from `p`; a null base is a runtime error. Requires `unsafe`. |
-| `read_int(p)` / `write_int(p, v)` | `int` / `void` | 8-byte integer at `p`; null is a runtime error. Requires `unsafe`. |
+| `read_integer(p)` / `write_integer(p, v)` | `integer` / `void` | 8-byte integer at `p`; null is a runtime error. Requires `unsafe`. |
 | `read_float(p)` / `write_float(p, v)` | `float` / `void` | 8-byte float at `p`; null is a runtime error. Requires `unsafe`. |
-| `read_byte(p)` / `write_byte(p, v)` | `int` / `void` | One byte at `p`; null is a runtime error. Requires `unsafe`. |
+| `read_byte(p)` / `write_byte(p, v)` | `integer` / `void` | One byte at `p`; null is a runtime error. Requires `unsafe`. |
 | `callback<F>(closure)` | `Callback<F>` | A persistent C callback from a closure whose parameters and result have C ABI mappings. Requires `unsafe`. |
 
 An unsafe function is declared with `unsafe function` and
@@ -33,9 +33,9 @@ import std::ffi from std as ffi
 
 private function main() -> void:
     print(ffi::is_null(ffi::null()))
-    var p: ptr = unsafe ffi::alloc(16)
-    unsafe ffi::write_int(p, 42)
-    print(unsafe ffi::read_int(p))
+    variable p: ptr = unsafe ffi::alloc(16)
+    unsafe ffi::write_integer(p, 42)
+    print(unsafe ffi::read_integer(p))
     unsafe ffi::free(p)
 end
 // output:

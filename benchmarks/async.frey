@@ -3,25 +3,25 @@
 // summed result as a checksum.
 import std::async from std as async
 
-private async function worker(channel: Channel<int>, value: int) -> Future<void>:
+private async function worker(channel: Channel<integer>, value: integer) -> Future<void>:
 	await async::yield_now()
-	var sent: bool = await async::send<int>(channel, value)
+	variable sent: bool = await async::send<integer>(channel, value)
 	if not sent:
 		print("send failed")
 	end
 end
 
-private async function run() -> Future<int>:
-	var channel: Channel<int> = new Channel<int>(64)
-	mutable var i: int = 0
+private async function run() -> Future<integer>:
+	variable channel: Channel<integer> = new Channel<integer>(64)
+	mutable variable i: integer = 0
 	while i < 2000:
-		var task: Task<void> = spawn(worker(channel, i))
+		variable task: Task<void> = spawn(worker(channel, i))
 		i = i + 1
 	end
-	mutable var total: int = 0
+	mutable variable total: integer = 0
 	i = 0
 	while i < 2000:
-		match await async::recv<int>(channel):
+		match await async::recv<integer>(channel):
 			Some(value):
 				total = total + value
 			end

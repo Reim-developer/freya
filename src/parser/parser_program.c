@@ -23,7 +23,6 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     parser.depth = 0;
     parser.block_depth = 0;
     parser.pending_gt = 0;
-    parser.no_struct_literal = 0;
     parser.no_range = 0;
     parser.test_count = 0;
     freya_vec_init(&parser.pending_annotations,
@@ -274,7 +273,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
         {
             /* The contextual overload marker precedes the
                optional async/generator/unsafe prefix:
-               public overload function render(value: int)
+               public overload function render(value: integer)
                -> string: */
             int is_overload = 0;
             if (check(&parser, FREYA_TOK_IDENT) &&

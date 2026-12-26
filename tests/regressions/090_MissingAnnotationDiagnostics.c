@@ -8,7 +8,7 @@
 void test_regression_090_missing_annotation_diagnostics(void) {
     RunResult result = run_source(
         "private function main() -> void:\n"
-        "\tvar x = 1\n"
+        "\tvariable x = 1\n"
         "\tprint(x)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -17,14 +17,14 @@ void test_regression_090_missing_annotation_diagnostics(void) {
         result.diagnostics,
         "missing type annotation for variable 'x': expected an "
         "explicit type annotation, found an unannotated value of "
-        "type int"));
+        "type integer"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
                                 "^ missing type annotation"));
     TEST_ASSERT_NOT_NULL(strstr(
-        result.diagnostics, "= help: write 'var x: int = value'"));
+        result.diagnostics, "= help: write 'variable x: integer = value'"));
 
     result = run_source(
-        "private function f(x) -> int:\n"
+        "private function f(x) -> integer:\n"
         "\treturn x\n"
         "end\n"
         "private function main() -> void:\n"
@@ -38,7 +38,7 @@ void test_regression_090_missing_annotation_diagnostics(void) {
                                 "= help: write 'x: type'"));
 
     result = run_source(
-        "private function f(x: int):\n"
+        "private function f(x: integer):\n"
         "\treturn x\n"
         "end\n"
         "private function main() -> void:\n"
@@ -61,7 +61,7 @@ void test_regression_090_missing_annotation_diagnostics(void) {
         result.diagnostics,
         "missing type annotation for loop variable 'i'"));
     TEST_ASSERT_NOT_NULL(strstr(
-        result.diagnostics, "= help: write 'for i: int in iterable:'"));
+        result.diagnostics, "= help: write 'for i: integer in iterable:'"));
 
     result = run_source(
         "private const LIMIT = 3\n"

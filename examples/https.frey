@@ -11,7 +11,7 @@
 import std::https from std as https
 
 private async function fetch(url: string) -> Future<string>:
-	var result: Result<string, string> = await https::get_follow_async(url)
+	variable result: Result<string, string> = await https::get_follow_async(url)
 	return result.unwrap_or("fetch failed")
 end
 
@@ -26,7 +26,7 @@ private function main() -> void:
 		.is_err())
 	// A session names policy once and owns its cookie jar;
 	// verb methods return the full response.
-	mutable var session: https::Session = https::session(headers: ["X-App: example"], total_timeout_ms: 5000)
+	mutable variable session: https::Session = https::session(headers: ["X-App: example"], total_timeout_ms: 5000)
 	print(session.max_redirects)
 	print(len(session.cookies))
 	print(https::post("http://example.com/", body: "x", max_redirects: -1).is_err())

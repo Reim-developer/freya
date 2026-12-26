@@ -1,11 +1,11 @@
 exit: 1
-concurrency_async.frey:2:18: error[E1602]: await outside an async function or async anonymous function; declare it with 'async function' (or 'async anonymous function') returning Future<T>, or drive the future with block_on
+concurrency_async.frey:2:27: error[E1602]: await outside an async function or async anonymous function; declare it with 'async function' (or 'async anonymous function') returning Future<T>, or drive the future with block_on
   |
-2 |     var x: int = await 1
-  |                  ^^^^^ invalid async use
+2 |     variable x: integer = await 1
+  |                           ^^^^^ invalid async use
   = help: await futures inside async functions, or drive them with block_on
-concurrency_async.frey:2:18: error[E1602]: await requires a Future<T> or Task<T> operand, found int
+concurrency_async.frey:2:27: error[E1602]: await requires a Future<T> or Task<T> operand, found integer
   |
-2 |     var x: int = await 1
-  |                  ^^^^^ invalid async use
+2 |     variable x: integer = await 1
+  |                           ^^^^^ invalid async use
   = help: await futures inside async functions, or drive them with block_on

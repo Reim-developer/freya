@@ -2,7 +2,7 @@
 #include "unity.h"
 
 /* Regression: catalog-default label/help was wrong
-   systematically. Calling an int variable reported
+   systematically. Calling an integer variable reported
    E0302 unknown function with itself as the did-you-mean;
    an unknown module member reported E0701 private with
    declare-it-public help; no-main, main signature,
@@ -26,13 +26,13 @@ void test_regression_132_diagnostic_labels(void) {
     /* Not callable: E0503, no self-suggestion. */
     result = run_source(
         "private function main() -> void:\n"
-        "\tvar x: int = 1\n"
+        "\tvariable x: integer = 1\n"
         "\tprint(x())\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
-        "error[E0503]: cannot call a value of type int"));
+        "error[E0503]: cannot call a value of type integer"));
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "not callable"));
     TEST_ASSERT_NULL(strstr(result.diagnostics, "did you mean"));
@@ -82,12 +82,12 @@ void test_regression_132_diagnostic_labels(void) {
         "end\n",
         "declare 'private function main() -> void:'");
     expect_diag(
-        "private function main(n: int) -> void:\n"
+        "private function main(n: integer) -> void:\n"
         "\tprint(n)\n"
         "end\n",
         "invalid main signature");
     result = run_source(
-        "private function main(n: int) -> void:\n"
+        "private function main(n: integer) -> void:\n"
         "\tprint(n)\n"
         "end\n");
     TEST_ASSERT_NULL(
@@ -95,22 +95,22 @@ void test_regression_132_diagnostic_labels(void) {
 
     /* ? in a void function. */
     expect_diag(
-        "private function value() -> Option<int>:\n"
+        "private function value() -> Option<integer>:\n"
         "\treturn None\n"
         "end\n"
         "\n"
         "private function main() -> void:\n"
-        "\tvar n: int = value()?\n"
+        "\tvariable n: integer = value()?\n"
         "\tprint(n)\n"
         "end\n",
         "cannot propagate None here");
     expect_diag(
-        "private function value() -> Option<int>:\n"
+        "private function value() -> Option<integer>:\n"
         "\treturn None\n"
         "end\n"
         "\n"
         "private function main() -> void:\n"
-        "\tvar n: int = value()?\n"
+        "\tvariable n: integer = value()?\n"
         "\tprint(n)\n"
         "end\n",
         "handle the None case with match, unwrap_or, or "
@@ -119,7 +119,7 @@ void test_regression_132_diagnostic_labels(void) {
     /* expect on None: user headline, expect label/help. */
     result = run_source(
         "private function main() -> void:\n"
-        "\tvar v: Option<int> = None\n"
+        "\tvariable v: Option<integer> = None\n"
         "\tprint(v.expect(\"need a value\"))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -135,8 +135,8 @@ void test_regression_132_diagnostic_labels(void) {
     /* Missing map key names the key. */
     result = run_source(
         "private function main() -> void:\n"
-        "\tvar m: Map<string, int> = "
-        "Map<string, int> { \"a\": 1 }\n"
+        "\tvariable m: Map<string, integer> = "
+        "Map<string, integer> { \"a\": 1 }\n"
         "\tprint(m[\"missing\"])\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -153,7 +153,7 @@ void test_regression_132_diagnostic_labels(void) {
 
     /* Argument mismatch help mentions no annotation. */
     result = run_source(
-        "private function f(n: int) -> int:\n"
+        "private function f(n: integer) -> integer:\n"
         "\treturn n\n"
         "end\n"
         "\n"
@@ -191,7 +191,7 @@ void test_regression_132_diagnostic_labels(void) {
         "import std::tcp from std as tcp\n"
         "\n"
         "private function main() -> void:\n"
-        "\tvar s: int = "
+        "\tvariable s: integer = "
         "tcp::TcpStream::connect(\"127.0.0.1\", 1)\n"
         "\tprint(s)\n"
         "end\n");
@@ -203,7 +203,7 @@ void test_regression_132_diagnostic_labels(void) {
     /* Did-you-mean once, in the help. */
     result = run_source(
         "private function main() -> void:\n"
-        "\tmutable var count: int = 1\n"
+        "\tmutable variable count: integer = 1\n"
         "\tprint(cuont)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

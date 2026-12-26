@@ -49,7 +49,7 @@
  *   function. It runs once, in a frame whose locals are the
  *   session locals, so bindings persist in their slots and side
  *   effects (writing a file, reading a line) happen exactly once.
- * - FreyaReplSession bindings are held in cells. A var captured by a
+ * - FreyaReplSession bindings are held in cells. A variable captured by a
  *   closure in a later input is then already the shared cell the
  *   closure loads, and loads and stores through a cell are
  *   transparent to the rest of the bytecode.
@@ -115,7 +115,7 @@ void freya_repl_session_keep_arena(FreyaReplSession *session, FreyaArena *arena)
 
 /* Silent marker statement bracketing a statement input in the
    synthesized main: a constant expression statement, compiling
-   to CONST, CONST, ADD_INT, POP with no local and no output.
+   to CONST, CONST, ADD_INTEGER, POP with no local and no output.
    The magic constant plus the marker's source offset identify
    the boundary in the compiled main even though instructions
    generated for the input itself may carry spans from elsewhere
@@ -198,11 +198,11 @@ int freya_repl_compile_attempt(FreyaReplSession *session, const char *extra_decl
                 uint16_t index =
                     freya_bytecode_read_u16(chunk, offset + 1);
                 if (index < chunk->constant_count &&
-                    chunk->constants[index].kind == FREYA_TYPE_INT &&
-                    chunk->constants[index].int_value ==
+                    chunk->constants[index].kind == FREYA_TYPE_INTEGER &&
+                    chunk->constants[index].integer_value ==
                         REPL_MARKER_VALUE) {
                     /* Skip the whole marker sequence: CONST,
-                       CONST, ADD_INT, POP. */
+                       CONST, ADD_INTEGER, POP. */
                     size_t at = offset;
                     int step;
                     for (step = 0; step < 4 && at < chunk->count;
@@ -369,7 +369,7 @@ static void remap_range(uint8_t *code, const FreyaChunk *chunk,
                 write_u16_at(code, offset + 7,
                              map_index(remap->structs,
                                        remap->struct_count, aux));
-            } else if (method != FREYA_CORE_ITER_SUM_INT &&
+            } else if (method != FREYA_CORE_ITER_SUM_INTEGER &&
                        method != FREYA_CORE_ITER_SUM_FLOAT) {
                 write_u16_at(code, offset + 7,
                              map_index(remap->enums,

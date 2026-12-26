@@ -461,7 +461,7 @@ const char *freya_checker_suggest_candidate(
 const char *freya_checker_suggest_type(FreyaChecker *checker,
                                        const char *name) {
     static const char *const BUILTINS[] = {
-        "int", "float", "i32", "u32", "u64", "f32", "char",
+        "integer", "float", "i32", "u32", "u64", "f32", "char",
         "bool", "string", "void", "Option", "Result", "Map",
         "Set", "Future", "Task", "Channel", "JoinHandle",
         "Callback", "Iterator", "Function",
@@ -569,8 +569,8 @@ void freya_checker_diag_immutable(FreyaChecker *checker,
     vsnprintf(buffer, sizeof buffer, format, args);
     va_end(args);
     snprintf(help, sizeof help,
-             "declare '%s' with 'mutable var' to allow mutation, "
-             "as in 'mutable var %s: type = value'",
+             "declare '%s' with 'mutable variable' to allow mutation, "
+             "as in 'mutable variable %s: type = value'",
              name, name);
     freya_diag_add_ex(checker->arena, checker->diags, span,
                       FREYA_DIAG_MUTABILITY_IMMUTABLE,
@@ -830,7 +830,7 @@ void freya_checker_diag_private_member(FreyaChecker *checker,
 
 int freya_checker_is_builtin_name(const char *name) {
     return strcmp(name, "print") == 0 || strcmp(name, "len") == 0 ||
-           strcmp(name, "int") == 0 || strcmp(name, "float") == 0 ||
+           strcmp(name, "integer") == 0 || strcmp(name, "float") == 0 ||
            strcmp(name, "assert") == 0 ||
            strcmp(name, "assert_eq") == 0 ||
            strcmp(name, "assert_ne") == 0 ||
@@ -1007,7 +1007,7 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
             freya_checker_diag(
                 checker, type->span, FREYA_DIAG_FFI_SIGNATURE,
                 "Callback signature %s has no C ABI mapping; "
-                "parameters and result must be int, i32, u32, "
+                "parameters and result must be integer, i32, u32, "
                 "u64, float, f32, bool, char, string, ptr, or "
                 "void (result only), at most 6 parameters",
                 freya_type_name(type->elem, name_buffer,
@@ -1046,7 +1046,7 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
                 freya_checker_diag(
                     checker, key->span, FREYA_DIAG_TYPE_BOUND,
                     "type %s is not hashable and cannot be a %s; "
-                    "hashable types are int, i32, u32, u64, bool, "
+                    "hashable types are integer, i32, u32, u64, bool, "
                     "char, string, range, tuples of hashable types, "
                     "enums with hashable payloads, and type "
                     "parameters bounded by Hash",
@@ -1458,9 +1458,9 @@ static void diag_undeclared_capture(FreyaChecker *checker,
              "uses%s",
              symbol->name, symbol->name,
              symbol->mutable
-                 ? "; a 'mutable var' capture shares one cell, "
+                 ? "; a 'mutable variable' capture shares one cell, "
                    "so assignment inside is visible outside"
-                 : "; a 'var' capture copies the value at "
+                 : "; a 'variable' capture copies the value at "
                    "creation");
     freya_checker_diag_ex(
         checker, enclosing ? lambda->span : span, FREYA_DIAG_CAPTURE_UNDECLARED,

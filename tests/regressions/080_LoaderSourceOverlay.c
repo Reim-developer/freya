@@ -39,12 +39,12 @@ static const char *overlay_read(void *context, const char *path,
     (void)context;
     if (strcmp(path, overlay_lib_path) == 0) {
         /* The buffer renamed the export; disk still has add. */
-        text = "public function add2(left: int, right: int) -> int:\n"
+        text = "public function add2(left: integer, right: integer) -> integer:\n"
                "\treturn left + right\n"
                "end\n";
     } else if (strcmp(path, overlay_ghost_path) == 0) {
         /* A module that exists only as an unsaved buffer. */
-        text = "public function answer() -> int:\n"
+        text = "public function answer() -> integer:\n"
                "\treturn 42\n"
                "end\n";
     }
@@ -113,7 +113,7 @@ void test_regression_080_loader_source_overlay(void) {
     snprintf(path, sizeof path, "%s/lib.frey", work_dir);
     file = fopen(path, "wb");
     TEST_ASSERT_NOT_NULL(file);
-    fputs("public function add(left: int, right: int) -> int:\n"
+    fputs("public function add(left: integer, right: integer) -> integer:\n"
           "\treturn left + right\n"
           "end\n",
           file);
@@ -126,7 +126,7 @@ void test_regression_080_loader_source_overlay(void) {
           "build::Graph:\n"
           "\tb.crate(\"lib\", root: \"lib.frey\")\n"
           "\tb.crate(\"ghost\", root: \"ghost.frey\")\n"
-          "\tvar app: build::Target = b.freya_test(\"app\", "
+          "\tvariable app: build::Target = b.freya_test(\"app\", "
           "entry: \"main.frey\")\n"
           "\treturn b.graph([app])\nend\n",
           file);

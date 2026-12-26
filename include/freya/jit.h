@@ -34,7 +34,7 @@
  * and Windows, two paths.
  *
  * Scalar path: functions whose signature and body stay inside the
- * scalar subset (int/float/bool/void, typed arithmetic, jumps, calls
+ * scalar subset (integer/float/bool/void, typed arithmetic, jumps, calls
  * to scalar-signature functions) compile to native code over 8-byte
  * scalar slots. Eligible frames hold only scalars, so they contain
  * no heap references and need no GC roots by construction.

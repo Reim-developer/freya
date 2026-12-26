@@ -497,8 +497,8 @@ static void test_generated_strings(void) {
         slice_end = a_points / 2;
         snprintf(source, sizeof source,
                  "private function main() -> void:\n"
-                 "\tvar a: string = \"%s\"\n"
-                 "\tvar b: string = \"%s\"\n"
+                 "\tvariable a: string = \"%s\"\n"
+                 "\tvariable b: string = \"%s\"\n"
                  "\tprint(len(a))\n"
                  "\tprint(len(a + b))\n"
                  "\tprint(len(a * 3))\n"
@@ -551,8 +551,8 @@ static void test_generated_arrays_sort_and_sum(void) {
         qsort(values, count, sizeof values[0], compare_int64);
         snprintf(source, sizeof source,
                  "private function main() -> void:\n"
-                 "\tmutable var xs: int[] = [%s]\n"
-                 "\tvar sorted: int[] = xs.sort()\n"
+                 "\tmutable variable xs: integer[] = [%s]\n"
+                 "\tvariable sorted: integer[] = xs.sort()\n"
                  "\tprint(sorted[0])\n"
                  "\tprint(sorted[%zu])\n"
                  "\tprint(xs.sum())\n"
@@ -607,8 +607,8 @@ static void test_generated_maps(void) {
             }
             snprintf(source, sizeof source,
                      "private function main() -> void:\n"
-                     "\tmutable var m: Map<string, int> = "
-                     "Map<string, int> {}\n"
+                     "\tmutable variable m: Map<string, integer> = "
+                     "Map<string, integer> {}\n"
                      "%s"
                      "\tprint(len(m))\n"
                      "\tprint(m.get(\"k0\").unwrap_or(-1))\n"
@@ -629,7 +629,7 @@ static void test_generated_maps(void) {
    significance levels a correct generator would violate
    only with the stated probability over seed choice. ---- */
 
-static void test_random_int_uniform_chi_square(void) {
+static void test_random_integer_uniform_chi_square(void) {
     /* 20000 draws over 10 buckets, expected 2000 each.
        Chi-square with 9 degrees of freedom exceeds 27.877
        with probability 0.001 under uniformity. */
@@ -637,15 +637,15 @@ static void test_random_int_uniform_chi_square(void) {
         "import std::random from std as random\n"
         "private function main() -> void:\n"
         "\trandom::seed(20261223)\n"
-        "\tmutable var counts: int[] = "
+        "\tmutable variable counts: integer[] = "
         "[0, 0, 0, 0, 0, 0, 0, 0, 0, 0]\n"
-        "\tmutable var i: int = 0\n"
+        "\tmutable variable i: integer = 0\n"
         "\twhile i < 20000:\n"
-        "\t\tvar draw: int = random::int(0, 9)\n"
+        "\t\tvariable draw: integer = random::integer(0, 9)\n"
         "\t\tcounts[draw] = counts[draw] + 1\n"
         "\t\ti += 1\n"
         "\tend\n"
-        "\tfor count: int in counts:\n"
+        "\tfor count: integer in counts:\n"
         "\t\tprint(count)\n"
         "\tend\n"
         "end\n");
@@ -672,8 +672,8 @@ static void test_random_boolean_fair(void) {
         "import std::random from std as random\n"
         "private function main() -> void:\n"
         "\trandom::seed(987654321)\n"
-        "\tmutable var heads: int = 0\n"
-        "\tmutable var i: int = 0\n"
+        "\tmutable variable heads: integer = 0\n"
+        "\tmutable variable i: integer = 0\n"
         "\twhile i < 10000:\n"
         "\t\tif random::boolean():\n"
         "\t\t\theads += 1\n"
@@ -700,25 +700,25 @@ static void test_random_shuffle_is_permutation(void) {
         "import std::random from std as random\n"
         "private function main() -> void:\n"
         "\trandom::seed(424242)\n"
-        "\tmutable var positions: int[] = []\n"
-        "\tmutable var p: int = 0\n"
+        "\tmutable variable positions: integer[] = []\n"
+        "\tmutable variable p: integer = 0\n"
         "\twhile p < 52:\n"
         "\t\tpositions.push(0)\n"
         "\t\tp += 1\n"
         "\tend\n"
-        "\tmutable var round: int = 0\n"
+        "\tmutable variable round: integer = 0\n"
         "\twhile round < 5200:\n"
-        "\t\tmutable var deck: int[] = []\n"
-        "\t\tmutable var card: int = 0\n"
+        "\t\tmutable variable deck: integer[] = []\n"
+        "\t\tmutable variable card: integer = 0\n"
         "\t\twhile card < 52:\n"
         "\t\t\tdeck.push(card)\n"
         "\t\t\tcard += 1\n"
         "\t\tend\n"
-        "\t\trandom::shuffle<int>(deck)\n"
-        "\t\tvar sum: int = deck.sum()\n"
-        "\t\tmutable var squares: int = 0\n"
-        "\t\tmutable var index: int = 0\n"
-        "\t\tfor value: int in deck:\n"
+        "\t\trandom::shuffle<integer>(deck)\n"
+        "\t\tvariable sum: integer = deck.sum()\n"
+        "\t\tmutable variable squares: integer = 0\n"
+        "\t\tmutable variable index: integer = 0\n"
+        "\t\tfor value: integer in deck:\n"
         "\t\t\tsquares += value * value\n"
         "\t\t\tif value == 0:\n"
         "\t\t\t\tpositions[index] = positions[index] + 1\n"
@@ -729,7 +729,7 @@ static void test_random_shuffle_is_permutation(void) {
         "\t\tassert_eq(squares, 45526)\n"
         "\t\tround += 1\n"
         "\tend\n"
-        "\tfor count: int in positions:\n"
+        "\tfor count: integer in positions:\n"
         "\t\tprint(count)\n"
         "\tend\n"
         "end\n");
@@ -780,7 +780,7 @@ static void test_generated_macro_sums(void) {
                  "{ $first + sum!($($rest),*) }\n"
                  "end\n"
                  "private macro fold(items: ast...) -> ast:\n"
-                 "\tmutable var total: Ast = ast_int(0)\n"
+                 "\tmutable variable total: Ast = ast_integer(0)\n"
                  "\tfor item: Ast in items:\n"
                  "\t\ttotal = ast_binary(\"+\", total, item)\n"
                  "\tend\n"
@@ -977,7 +977,7 @@ static void test_generated_format_fixed_point(void) {
         RunResult after;
         snprintf(source, sizeof source,
                  "private function main( )->void:\n"
-                 "mutable var total:int=%" PRId64 " +  %" PRId64
+                 "mutable variable total:integer=%" PRId64 " +  %" PRId64
                  " *%" PRId64 "\n"
                  "if total>0:\n"
                  "print( total )\n"
@@ -1017,7 +1017,7 @@ int main(void) {
     RUN_TEST(test_generated_strings);
     RUN_TEST(test_generated_arrays_sort_and_sum);
     RUN_TEST(test_generated_maps);
-    RUN_TEST(test_random_int_uniform_chi_square);
+    RUN_TEST(test_random_integer_uniform_chi_square);
     RUN_TEST(test_random_boolean_fair);
     RUN_TEST(test_random_shuffle_is_permutation);
     RUN_TEST(test_generated_macro_sums);

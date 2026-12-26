@@ -30,7 +30,7 @@ static void test_precedence(void) {
 static void test_continuation_after_operator(void) {
     RunResult result = run_source(
         "private function main() -> void:\n"
-        "\tvar x: int = 1 +\n"
+        "\tvariable x: integer = 1 +\n"
         "\t\t2\n"
         "\tprint(x)\n"
         "end\n");
@@ -65,7 +65,7 @@ static void test_forward_reference(void) {
         "private function main() -> void:\n"
         "\tprint(later())\n"
         "end\n"
-        "private function later() -> int:\n"
+        "private function later() -> integer:\n"
         "\treturn 42\n"
         "end\n");
     TEST_ASSERT_EQUAL_STRING("42\n", result.output);
@@ -79,7 +79,7 @@ static void test_equation_without_header_rejected(void) {
 static void test_compound_assignment_operators(void) {
     RunResult result = run_source(
         "private function main() -> void:\n"
-        "\tmutable var x: int = 10\n"
+        "\tmutable variable x: integer = 10\n"
         "\tx += 5\n"
         "\tprint(x)\n"
         "\tx -= 3\n"

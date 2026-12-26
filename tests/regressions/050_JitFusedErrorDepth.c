@@ -17,13 +17,13 @@
 void test_regression_050_jit_fused_error_depth(void) {
     size_t baseline = freya_runtime_live_objects();
     RunResult result = run_source_options(
-        "private generator function bad() -> Iterator<int>:\n"
+        "private generator function bad() -> Iterator<integer>:\n"
         "\tyield 1\n"
-        "\tmutable var big: int = 9223372036854775807\n"
+        "\tmutable variable big: integer = 9223372036854775807\n"
         "\tyield big + 1\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tfor x: int in bad():\n"
+        "\tfor x: integer in bad():\n"
         "\t\tprint(x)\n"
         "\tend\n"
         "end\n",
@@ -42,9 +42,9 @@ void test_regression_050_jit_fused_error_depth(void) {
        operand slot. */
     baseline = freya_runtime_live_objects();
     result = run_source_options(
-        "private function boom() -> int:\n"
-        "\tvar held: string = \"x\" + \"y\"\n"
-        "\tmutable var big: int = 9223372036854775807\n"
+        "private function boom() -> integer:\n"
+        "\tvariable held: string = \"x\" + \"y\"\n"
+        "\tmutable variable big: integer = 9223372036854775807\n"
         "\tprint(len(held))\n"
         "\tbig += 1\n"
         "\treturn big\n"

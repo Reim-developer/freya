@@ -6,14 +6,14 @@
 //
 //   public function manifest(d: deps::Deps) -> deps::Manifest:
 //       d.package("app", version: "0.1.0")
-//       var greeter: deps::Dependency = d.path("greeter", "../greeter")
-//       var helper: deps::Dependency = d.git("helper",
+//       variable greeter: deps::Dependency = d.path("greeter", "../greeter")
+//       variable helper: deps::Dependency = d.git("helper",
 //           "https://example.com/helper.git", tag: "v1.0.0")
-//       var hippo: deps::Dependency = d.git("hippo",
+//       variable hippo: deps::Dependency = d.git("hippo",
 //           "https://github.com/Reim-developer/freya.git",
 //           rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
 //           subdir: "libs/hippo")
-//       var json: deps::Dependency = d.registry("json", "^1.2.0")
+//       variable json: deps::Dependency = d.registry("json", "^1.2.0")
 //       return d.manifest([greeter, helper, hippo, json])
 //   end
 //
@@ -66,10 +66,10 @@ public class Deps:
 	// state the methods write through, like the build
 	// builder's settings.
 	private identity: string[]
-	private declared: Map<string, int>
+	private declared: Map<string, integer>
 	private constructor():
 		self.identity = ["", ""]
-		self.declared = Map<string, int> {}
+		self.declared = Map<string, integer> {}
 	end
 	// Declares the package identity, exactly once. The
 	// version is explicit: a package without one cannot
@@ -80,7 +80,7 @@ public class Deps:
 			"package '" + name + "' declares no version")
 		assert(len(self.identity[0]) == 0,
 			"package identity is declared twice")
-		mutable var identity: string[] = self.identity
+		mutable variable identity: string[] = self.identity
 		identity[0] = name
 		identity[1] = version
 	end
@@ -91,9 +91,9 @@ public class Deps:
 	public function path(self: Self, name: string, path: string) -> Dependency:
 		assert(len(path) > 0,
 			"dependency '" + name + "' declares no path")
-		return self.declare(Dependency {
+		return self.declare(new Dependency(
 			name: name, kind: "path", constraint: "",
-			path: path, git: "", rev: "", subdir: "" })
+			path: path, git: "", rev: "", subdir: "" ))
 	end
 	// Declares a dependency cloned from a git URL,
 	// checked out at tag or rev when one is named. Naming
@@ -111,11 +111,11 @@ public class Deps:
 			"dependency '" + name + "' declares no git url")
 		assert(len(tag) == 0 or len(rev) == 0,
 			"dependency '" + name + "' declares both a tag and a rev; name one")
-		return self.declare(Dependency {
+		return self.declare(new Dependency(
 			name: name, kind: "git", constraint: "",
 			path: "", git: url,
 			rev: len(tag) > 0 ? tag : rev,
-			subdir: subdir })
+			subdir: subdir ))
 	end
 	// Declares a registry dependency with an explicit
 	// version constraint: exact, caret, tilde, minimum,
@@ -125,10 +125,10 @@ public class Deps:
 	public function registry(self: Self, name: string, constraint: string) -> Dependency:
 		assert(len(constraint) > 0,
 			"dependency '" + name + "' declares no version constraint; write \"*\" for any version")
-		return self.declare(Dependency {
+		return self.declare(new Dependency(
 			name: name, kind: "registry",
 			constraint: constraint, path: "", git: "",
-			rev: "", subdir: "" })
+			rev: "", subdir: "" ))
 	end
 	// Assembles the manifest from the declared identity
 	// and the dependencies to include, in declaration
@@ -137,7 +137,7 @@ public class Deps:
 	public function manifest(self: Self, dependencies: Dependency[]) -> Manifest:
 		assert(len(self.identity[0]) > 0,
 			"deps file declares no package; call d.package(name, version: ...) first")
-		mutable var seen: Map<string, int> = Map<string, int> {}
+		mutable variable seen: Map<string, integer> = Map<string, integer> {}
 		for dependency: Dependency in dependencies:
 			assert(self.declared.get(dependency.name).is_some(),
 				"dependency '" + dependency.name + "' was not declared through the declarator")
@@ -145,17 +145,17 @@ public class Deps:
 				"dependency '" + dependency.name + "' is listed twice in the manifest")
 			seen.insert(dependency.name, 1)
 		end
-		return Manifest {
+		return new Manifest(
 			name: self.identity[0],
 			version: self.identity[1],
-			dependencies: dependencies }
+			dependencies: dependencies )
 	end
 	private function declare(self: Self, dependency: Dependency) -> Dependency:
 		assert(len(dependency.name) > 0,
 			"dependency declares no name")
 		assert(self.declared.get(dependency.name).is_none(),
 			"duplicate dependency '" + dependency.name + "'")
-		var declared: Map<string, int> = self.declared
+		variable declared: Map<string, integer> = self.declared
 		declared.insert(dependency.name, 1)
 		return dependency
 	end

@@ -13,12 +13,12 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
     FreyaType *result;
     size_t i;
     switch (expr->kind) {
-    case FREYA_EXPR_INT:
-        if ((expr->literal_kind == FREYA_TYPE_INT &&
-             expr->int_value >= 0 &&
+    case FREYA_EXPR_INTEGER:
+        if ((expr->literal_kind == FREYA_TYPE_INTEGER &&
+             expr->integer_value >= 0 &&
              expr->uint_value > (uint64_t)INT64_MAX) ||
             (expr->literal_kind == FREYA_TYPE_I32 &&
-             expr->int_value > INT32_MAX)) {
+             expr->integer_value > INT32_MAX)) {
             freya_checker_diag(
                 checker, expr->span, FREYA_DIAG_TYPE_INVALID,
                 "integer literal is too large for its type; the "
@@ -26,7 +26,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         }
         result = freya_checker_make_type(
             checker,
-            expr->literal_kind == FREYA_TYPE_VOID ? FREYA_TYPE_INT
+            expr->literal_kind == FREYA_TYPE_VOID ? FREYA_TYPE_INTEGER
                                                   : expr->literal_kind,
             expr->span);
         break;
@@ -170,7 +170,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                         checker, expr->span, FREYA_DIAG_TYPE_OPERATOR,
                         expr->op == FREYA_OP_NEG
                             ? "unary - requires a signed numeric operand "
-                              "(int, i32, float, or f32), or a Neg impl "
+                              "(integer, i32, float, or f32), or a Neg impl "
                               "for a user type; unsigned values have "
                               "no negation"
                             : "unary + requires a numeric operand");
@@ -213,11 +213,11 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
             }
             result = *(FreyaType **)freya_vec_get(&base->type_args, 1);
         } else {
-            if (index->kind != FREYA_TYPE_INT &&
+            if (index->kind != FREYA_TYPE_INTEGER &&
                 index->kind != FREYA_TYPE_ERROR) {
                 freya_checker_diag(checker, expr->right->span,
                     FREYA_DIAG_TYPE_MISMATCH,
-                     "index must be int");
+                     "index must be integer");
             }
             if (base->kind == FREYA_TYPE_ARRAY) {
                 result = base->elem;
@@ -470,7 +470,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         result = type;
         break;
     }
-    case FREYA_EXPR_STRUCT_LITERAL: {
+    case FREYA_EXPR_CONSTRUCTION: {
         const FreyaStructDecl *decl = freya_checker_find_struct(checker, expr->text);
         if (decl == NULL) {
             freya_checker_diag(checker, expr->span,
@@ -515,14 +515,14 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                                        &expr->type_args, expr->span,
                                        decl->name);
         }
-        if (!expr->is_constructor_literal) {
+        if (!expr->is_constructor_construction) {
             for (i = 0; i < decl->fields.count; i++) {
                 const FreyaStructField *field =
                     (const FreyaStructField *)freya_vec_get(
                         &decl->fields, i);
                 if (!freya_checker_field_accessible(checker, decl,
                                                     field->is_pub)) {
-                    if (decl->is_class && expr->is_new_expr) {
+                    if (decl->is_class) {
                         freya_checker_diag_ex(
                             checker, expr->span,
                                 FREYA_DIAG_PRIVACY_PRIVATE, "private fields",
@@ -531,20 +531,6 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                             "class '%s' has private fields and no "
                             "constructor, so it cannot be "
                             "constructed outside the class body",
-                            decl->name);
-                    } else if (decl->is_class) {
-                        char help[256];
-                        snprintf(help, sizeof help,
-                                 "use its constructor, as in "
-                                 "'new %s(...)'",
-                                 decl->name);
-                        freya_checker_diag_ex(
-                            checker, expr->span,
-                                FREYA_DIAG_PRIVACY_PRIVATE, "private fields",
-                            help,
-                            "class '%s' has private fields and "
-                            "cannot be built with a struct literal "
-                            "outside the class body",
                             decl->name);
                     } else {
                         freya_checker_diag_ex(
@@ -591,7 +577,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                     found = 1;
                 }
             }
-            if (!found && expr->is_constructor_literal) {
+            if (!found && expr->is_constructor_construction) {
                 if (!freya_checker_type_has_zero(checker, field_type, NULL, 0)) {
                     char name_buffer[160];
                     freya_checker_diag(
@@ -609,13 +595,13 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                 {
                     char help[256];
                     snprintf(help, sizeof help,
-                             "add '%s: value' to the literal, or "
-                             "construct with 'new %s(...)'",
-                             field->name, decl->name);
+                             "add '%s: value' to the constructor "
+                             "call",
+                             field->name);
                     freya_checker_diag_ex(
                         checker, expr->span,
                             FREYA_DIAG_TYPE_MISMATCH, "missing field", help,
-                        "struct literal is missing field '%s': "
+                        "constructor is missing field '%s': "
                         "expected every field of '%s' to be set",
                         field->name, decl->name);
                 }
@@ -716,12 +702,12 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
     case FREYA_EXPR_RANGE: {
         FreyaType *start = freya_checker_check_expr(checker, expr->left, NULL);
         FreyaType *end = freya_checker_check_expr(checker, expr->right, NULL);
-        if ((start->kind != FREYA_TYPE_INT &&
+        if ((start->kind != FREYA_TYPE_INTEGER &&
              start->kind != FREYA_TYPE_ERROR) ||
-            (end->kind != FREYA_TYPE_INT &&
+            (end->kind != FREYA_TYPE_INTEGER &&
              end->kind != FREYA_TYPE_ERROR)) {
             freya_checker_diag(checker, expr->span,
-                FREYA_DIAG_TYPE_BOUND, "range bounds must be int");
+                FREYA_DIAG_TYPE_BOUND, "range bounds must be integer");
         }
         result = freya_checker_make_type(checker, FREYA_TYPE_RANGE, expr->span);
         break;
@@ -732,18 +718,18 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
             FreyaType *bound = freya_checker_check_expr(
                 checker, *(FreyaExpr **)freya_vec_get(&expr->args, 0),
                 NULL);
-            if (bound->kind != FREYA_TYPE_INT &&
+            if (bound->kind != FREYA_TYPE_INTEGER &&
                 bound->kind != FREYA_TYPE_ERROR) {
                 freya_checker_diag(checker, expr->span,
-                    FREYA_DIAG_TYPE_BOUND, "slice bounds must be int");
+                    FREYA_DIAG_TYPE_BOUND, "slice bounds must be integer");
             }
         }
         if (expr->has_end) {
             FreyaType *bound = freya_checker_check_expr(checker, expr->right, NULL);
-            if (bound->kind != FREYA_TYPE_INT &&
+            if (bound->kind != FREYA_TYPE_INTEGER &&
                 bound->kind != FREYA_TYPE_ERROR) {
                 freya_checker_diag(checker, expr->span,
-                    FREYA_DIAG_TYPE_BOUND, "slice bounds must be int");
+                    FREYA_DIAG_TYPE_BOUND, "slice bounds must be integer");
             }
         }
         if (base->kind == FREYA_TYPE_ARRAY ||
@@ -959,8 +945,8 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
 
 /* Every checked expression passes the dyn coercion boundary: when
    the expected type is a trait object and the value coerces, the
-   expression is wrapped in place. This one boundary covers var
-   and var initializers, assignments, returns, call arguments,
+   expression is wrapped in place. This one boundary covers variable
+   and variable initializers, assignments, returns, call arguments,
    struct fields, array and tuple elements, ternary branches,
    match arms, and enum payloads, because all of them thread an
    expected type through here. */

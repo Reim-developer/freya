@@ -4,7 +4,7 @@
 /* Regression: std Err values were bimodal. Filesystem and
    JSON errors named the path and OS reason, while TCP said
    only "connect failed", sha256_file said only "filesystem
-   operation failed", parse_int said only "invalid int",
+   operation failed", parse_integer said only "invalid integer",
    and a random_bytes precondition error pointed inside
    std/crypto.frey (under a build-cache path when run from
    Bazel) instead of at the user call site. Every Err below
@@ -16,7 +16,7 @@ void test_regression_130_std_error_context(void) {
         "import std::crypto from std as crypto\n"
         "import std::fs from std as fs\n"
         "\n"
-        "private function show_int(value: Result<int, string>)"
+        "private function show_integer(value: Result<integer, string>)"
         " -> void:\n"
         "\tmatch value:\n"
         "\t\tOk(_):\n"
@@ -45,9 +45,9 @@ void test_regression_130_std_error_context(void) {
         "\t\t\tprint(message)\n"
         "\t\tend\n"
         "\tend\n"
-        "\tvar listener: tcp::TcpListener = "
+        "\tvariable listener: tcp::TcpListener = "
         "tcp::TcpListener::bind(0).expect(\"bind\")\n"
-        "\tvar closed: tcp::TcpStream = tcp::TcpStream::connect("
+        "\tvariable closed: tcp::TcpStream = tcp::TcpStream::connect("
         "\"127.0.0.1\", listener.local_port().expect(\"port\"))"
         ".expect(\"connect\")\n"
         "\tclosed.close()\n"
@@ -77,8 +77,8 @@ void test_regression_130_std_error_context(void) {
         "\t\t\tprint(message)\n"
         "\t\tend\n"
         "\tend\n"
-        "\tshow_int(fs::remove(\"freya-missing-130.bin\"))\n"
-        "\tshow_int(fs::rename(\"freya-missing-130.bin\","
+        "\tshow_integer(fs::remove(\"freya-missing-130.bin\"))\n"
+        "\tshow_integer(fs::rename(\"freya-missing-130.bin\","
         " \"freya-other-130.bin\"))\n"
         "\tmatch fs::read_dir(\"freya-missing-dir-130\"):\n"
         "\t\tOk(_):\n"
@@ -88,11 +88,11 @@ void test_regression_130_std_error_context(void) {
         "\t\t\tprint(message)\n"
         "\t\tend\n"
         "\tend\n"
-        "\tshow_int(\"42x\".parse_int())\n"
-        "\tshow_int(\"\".parse_int())\n"
-        "\tshow_int(\"-\".parse_int())\n"
-        "\tshow_int(\"99999999999999999999999999\""
-        ".parse_int())\n"
+        "\tshow_integer(\"42x\".parse_integer())\n"
+        "\tshow_integer(\"\".parse_integer())\n"
+        "\tshow_integer(\"-\".parse_integer())\n"
+        "\tshow_integer(\"99999999999999999999999999\""
+        ".parse_integer())\n"
         "\tmatch \"-5\".parse_u32():\n"
         "\t\tOk(_):\n"
         "\t\t\tprint(\"OK\")\n"
@@ -125,8 +125,8 @@ void test_regression_130_std_error_context(void) {
         "\t\t\tprint(message)\n"
         "\t\tend\n"
         "\tend\n"
-        "\tshow_int(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\""
-        ".parse_int())\n"
+        "\tshow_integer(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\""
+        ".parse_integer())\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     /* Operation, target, and OS reason. The reason text is
@@ -158,19 +158,19 @@ void test_regression_130_std_error_context(void) {
     /* Parse errors name the bounded input and reason. */
     TEST_ASSERT_NOT_NULL(strstr(
         result.output,
-        "invalid int '42x': unexpected character 'x' at "
+        "invalid integer '42x': unexpected character 'x' at "
         "byte 2"));
     TEST_ASSERT_NOT_NULL(strstr(
-        result.output, "invalid int '': input is empty"));
+        result.output, "invalid integer '': input is empty"));
     TEST_ASSERT_NOT_NULL(strstr(
         result.output,
-        "invalid int '-': sign with no digits"));
+        "invalid integer '-': sign with no digits"));
     TEST_ASSERT_NOT_NULL(strstr(
         result.output,
-        "value is out of range for int"));
+        "value is out of range for integer"));
     TEST_ASSERT_NOT_NULL(strstr(
         result.output,
-        "invalid int '-5': negative value is out of range "
+        "invalid integer '-5': negative value is out of range "
         "for u32"));
     TEST_ASSERT_NOT_NULL(strstr(
         result.output,
@@ -194,7 +194,7 @@ void test_regression_130_std_error_context(void) {
         "import std::crypto from std as crypto\n"
         "\n"
         "private function main() -> void:\n"
-        "\tvar bytes: string = crypto::random_bytes(-1)\n"
+        "\tvariable bytes: string = crypto::random_bytes(-1)\n"
         "\tprint(bytes)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

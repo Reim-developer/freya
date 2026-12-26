@@ -25,31 +25,31 @@
     X(INC_LOCAL, U16)                                                         \
     X(POP, NONE)                                                              \
     X(DUP, NONE)                                                              \
-    X(ADD_INT, NONE)                                                          \
+    X(ADD_INTEGER, NONE)                                                          \
     X(ADD_FLOAT, NONE)                                                        \
     X(CONCAT, NONE)                                                           \
-    X(SUB_INT, NONE)                                                          \
+    X(SUB_INTEGER, NONE)                                                          \
     X(SUB_FLOAT, NONE)                                                         \
-    X(MUL_INT, NONE)                                                          \
+    X(MUL_INTEGER, NONE)                                                          \
     X(MUL_FLOAT, NONE)                                                        \
-    X(DIV_INT, NONE)                                                          \
+    X(DIV_INTEGER, NONE)                                                          \
     X(DIV_FLOAT, NONE)                                                        \
-    X(MOD_INT, NONE)                                                          \
-    X(NEG_INT, NONE)                                                          \
+    X(MOD_INTEGER, NONE)                                                          \
+    X(NEG_INTEGER, NONE)                                                          \
     X(NEG_FLOAT, NONE)                                                        \
     X(NOT, NONE)                                                              \
-    X(EQ_INT, NONE)                                                           \
+    X(EQ_INTEGER, NONE)                                                           \
     X(EQ_FLOAT, NONE)                                                         \
     X(EQ_BOOL, NONE)                                                          \
     X(EQ_STRING, NONE)                                                        \
-    X(NE_INT, NONE)                                                          \
+    X(NE_INTEGER, NONE)                                                          \
     X(NE_FLOAT, NONE)                                                         \
     X(NE_BOOL, NONE)                                                          \
     X(NE_STRING, NONE)                                                        \
-    X(LT_INT, NONE)                                                          \
-    X(LE_INT, NONE)                                                          \
-    X(GT_INT, NONE)                                                          \
-    X(GE_INT, NONE)                                                          \
+    X(LT_INTEGER, NONE)                                                          \
+    X(LE_INTEGER, NONE)                                                          \
+    X(GT_INTEGER, NONE)                                                          \
+    X(GE_INTEGER, NONE)                                                          \
     X(LT_FLOAT, NONE)                                                         \
     X(LE_FLOAT, NONE)                                                         \
     X(GT_FLOAT, NONE)                                                         \
@@ -70,18 +70,18 @@
     X(INDEX_LOAD, NONE)                                                       \
     X(FIELD_LOAD, U16)                                                        \
     X(STORE_PATH, PATH)                                                       \
-    X(BIT_AND_INT, NONE)                                                      \
-    X(BIT_OR_INT, NONE)                                                       \
-    X(BIT_XOR_INT, NONE)                                                      \
-    X(BIT_NOT_INT, NONE)                                                      \
-    X(SHL_INT, NONE)                                                          \
-    X(SHR_INT, NONE)                                                          \
-    X(POW_INT, NONE)                                                          \
+    X(BIT_AND_INTEGER, NONE)                                                      \
+    X(BIT_OR_INTEGER, NONE)                                                       \
+    X(BIT_XOR_INTEGER, NONE)                                                      \
+    X(BIT_NOT_INTEGER, NONE)                                                      \
+    X(SHL_INTEGER, NONE)                                                          \
+    X(SHR_INTEGER, NONE)                                                          \
+    X(POW_INTEGER, NONE)                                                          \
     X(POW_FLOAT, NONE)                                                        \
-    X(FLOOR_DIV_INT, NONE)                                                    \
+    X(FLOOR_DIV_INTEGER, NONE)                                                    \
     X(FLOOR_DIV_FLOAT, NONE)                                                  \
     X(REPEAT_STRING, NONE)                                                    \
-    X(CONTAINS_INT, NONE)                                                     \
+    X(CONTAINS_INTEGER, NONE)                                                     \
     X(CONTAINS_FLOAT, NONE)                                                   \
     X(CONTAINS_BOOL, NONE)                                                    \
     X(CONTAINS_STRING, NONE)                                                  \
@@ -114,7 +114,7 @@
     X(EQ_TUPLE, NONE)                                                         \
     X(NE_TUPLE, NONE)                                                         \
     X(CONTAINS_TUPLE, NONE)                                                   \
-    X(TO_STRING_INT, NONE)                                                    \
+    X(TO_STRING_INTEGER, NONE)                                                    \
     X(TO_STRING_FLOAT, NONE)                                                  \
     X(TO_STRING_BOOL, NONE)                                                   \
     X(TO_STRING_CHAR, NONE)                                                   \
@@ -152,14 +152,14 @@ static inline int freya_opcode_is_jump(FreyaOpcode opcode) {
 typedef enum {
     FREYA_BUILTIN_PRINT,
     FREYA_BUILTIN_LEN,
-    FREYA_BUILTIN_INT,
+    FREYA_BUILTIN_INTEGER,
     FREYA_BUILTIN_FLOAT,
     FREYA_BUILTIN_ASSERT,
-    FREYA_BUILTIN_ABS_INT,
+    FREYA_BUILTIN_ABS_INTEGER,
     FREYA_BUILTIN_ABS_FLOAT,
-    FREYA_BUILTIN_MIN_INT,
+    FREYA_BUILTIN_MIN_INTEGER,
     FREYA_BUILTIN_MIN_FLOAT,
-    FREYA_BUILTIN_MAX_INT,
+    FREYA_BUILTIN_MAX_INTEGER,
     FREYA_BUILTIN_MAX_FLOAT,
     FREYA_BUILTIN_SQRT,
     FREYA_BUILTIN_FLOOR,
@@ -271,7 +271,7 @@ typedef struct {
     const char *name;
     int kind;
     const char *text; /* string bytes or name text */
-    int64_t int_value;
+    int64_t integer_value;
     double float_value;
     int bool_value;
 } FreyaReflectAnnotationArg;
@@ -316,7 +316,7 @@ typedef struct {
 } FreyaReflectVariant;
 
 typedef struct {
-    const char *name; /* registry name, e.g. "Point", "mod.Box<int>" */
+    const char *name; /* registry name, e.g. "Point", "mod.Box<integer>" */
     const char *kind; /* "struct", "class", "enum", or "trait" */
     int is_pub;
     const char **type_params;

@@ -1,6 +1,6 @@
 exit: 1
 parser_removed_init.frey:3:10: error[E0203]: the 'init' constructor spelling was removed; declare 'constructor(...)'
   |
-3 |     private init(value: int)
+3 |     private init(value: integer)
   |             ^^^^ 'init' is not a constructor declaration
   = help: write 'public constructor(...)' or 'private constructor(...)'; callers write 'new Type(...)'

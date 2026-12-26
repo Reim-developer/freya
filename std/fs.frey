@@ -21,7 +21,7 @@ end
 // Creates or truncates and writes the exact string bytes; Ok is
 // bytes written. Failure is Err as in read.
 @must_use
-public function write(path: string, content: string) -> Result<int, string>:
+public function write(path: string, content: string) -> Result<integer, string>:
 	return builtin::write_file(path, content)
 end
 
@@ -30,7 +30,7 @@ end
 // stays one CRLF and a lone CR is written as data. Ok is the
 // byte count on disk, after translation.
 @must_use
-public function write_text(path: string, content: string) -> Result<int, string>:
+public function write_text(path: string, content: string) -> Result<integer, string>:
 	return builtin::write_text_file(path, content)
 end
 
@@ -42,13 +42,13 @@ end
 
 // Removes a file or empty directory.
 @must_use
-public function remove(path: string) -> Result<int, string>:
+public function remove(path: string) -> Result<integer, string>:
 	return builtin::fs_remove(path)
 end
 
 // Creates one directory. The parent must already exist.
 @must_use
-public function mkdir(path: string) -> Result<int, string>:
+public function mkdir(path: string) -> Result<integer, string>:
 	return builtin::fs_mkdir(path)
 end
 
@@ -68,30 +68,30 @@ end
 // Async write: the write runs off the event loop and the future
 // completes with the same Result as write.
 @must_use
-public async function write_async(path: string, content: string) -> Future<Result<int, string>>:
+public async function write_async(path: string, content: string) -> Future<Result<integer, string>>:
 	return await builtin::async_write_file(path, content)
 end
 
 // Whole file as byte values 0..255, exact bytes with no UTF-8
 // validation. Files over 64 MiB are Err.
-public function read_bytes(path: string) -> Result<int[], string>:
+public function read_bytes(path: string) -> Result<integer[], string>:
 	return builtin::fs_read_bytes(path)
 end
 
 // Creates or truncates and writes byte values 0..255; a value
 // outside that range is Err. Ok is bytes written.
-public function write_bytes(path: string, bytes: int[]) -> Result<int, string>:
+public function write_bytes(path: string, bytes: integer[]) -> Result<integer, string>:
 	return builtin::fs_write_bytes(path, bytes)
 end
 
 // Removes a file or a directory tree. A missing path is Ok.
-public function remove_all(path: string) -> Result<int, string>:
+public function remove_all(path: string) -> Result<integer, string>:
 	return builtin::fs_remove_all(path)
 end
 
 // Renames a file or directory. Replacing an existing file is
 // platform rename semantics.
-public function rename(from: string, to: string) -> Result<int, string>:
+public function rename(from: string, to: string) -> Result<integer, string>:
 	return builtin::fs_rename(from, to)
 end
 
@@ -102,18 +102,18 @@ end
 
 // Creates a directory and every missing parent. An existing
 // directory is Ok.
-public function mkdir_all(path: string) -> Result<int, string>:
+public function mkdir_all(path: string) -> Result<integer, string>:
 	return builtin::fs_mkdir_all(path)
 end
 
 // Modification time in milliseconds since the Unix epoch.
-public function modified_ms(path: string) -> Result<int, string>:
+public function modified_ms(path: string) -> Result<integer, string>:
 	return builtin::fs_modified_ms(path)
 end
 
 // Sets the modification time, in milliseconds since the Unix
 // epoch.
-public function set_modified_ms(path: string, milliseconds: int) -> Result<int, string>:
+public function set_modified_ms(path: string, milliseconds: integer) -> Result<integer, string>:
 	return builtin::fs_set_modified_ms(path, milliseconds)
 end
 
@@ -129,7 +129,7 @@ public function temp_dir(prefix: string) -> Result<string, string>:
 	if prefix.contains("/") or prefix.contains("\\"):
 		return Err("temp_dir prefix must be one path component")
 	end
-	mutable var base: string = env("TMPDIR").unwrap_or("")
+	mutable variable base: string = env("TMPDIR").unwrap_or("")
 	if base == "":
 		base = env("TEMP").unwrap_or("")
 	end
@@ -139,8 +139,8 @@ public function temp_dir(prefix: string) -> Result<string, string>:
 	if base == "":
 		base = "/tmp"
 	end
-	for attempt: int in 0..16:
-		var path: string = "{base}/{prefix}-{builtin::random_bytes(6)}"
+	for attempt: integer in 0..16:
+		variable path: string = "{base}/{prefix}-{builtin::random_bytes(6)}"
 		match mkdir(path):
 			Ok(_):
 				return Ok(path)
@@ -159,8 +159,8 @@ end
 // also collapses, but doing it once here keeps a pattern
 // of nothing but stars from being rescanned per name.
 private function glob_normalize(pattern: string) -> string:
-	mutable var out: string = ""
-	mutable var previous_star: bool = false
+	mutable variable out: string = ""
+	mutable variable previous_star: bool = false
 	for ch: char in pattern.chars():
 		if ch == '*':
 			if not previous_star:
@@ -183,8 +183,8 @@ end
 public function glob(dir: string, pattern: string) -> Result<string[], string>:
 	match read_dir(dir):
 		Ok(names):
-			mutable var matched: string[] = []
-			var wanted: string = glob_normalize(pattern)
+			mutable variable matched: string[] = []
+			variable wanted: string = glob_normalize(pattern)
 			for name: string in names:
 				if builtin::fs_glob_match(wanted, name):
 					matched.push(name)
@@ -210,7 +210,7 @@ end
 // directory at any visited level is Err, never silently
 // skipped; dir itself must be a directory.
 @must_use
-public function walk_files(dir: string, max_depth: int) -> Result<string[], string>:
+public function walk_files(dir: string, max_depth: integer) -> Result<string[], string>:
 	if max_depth < 0:
 		return Err("walk_files max_depth must not be negative")
 	end
@@ -218,16 +218,16 @@ public function walk_files(dir: string, max_depth: int) -> Result<string[], stri
 end
 
 private function walk_files_depth(dir: string,
-	depth: int) -> Result<string[], string>:
-	mutable var names: string[] = read_dir(dir)?
+	depth: integer) -> Result<string[], string>:
+	mutable variable names: string[] = read_dir(dir)?
 	names.sort()
-	mutable var files: string[] = []
+	mutable variable files: string[] = []
 	for name: string in names:
-		var path: string = (dir.ends_with("/") or dir.ends_with("\\")) ?
+		variable path: string = (dir.ends_with("/") or dir.ends_with("\\")) ?
 			"{dir}{name}" : "{dir}/{name}"
 		if is_dir(path):
 			if depth > 0:
-				var nested: string[] = walk_files_depth(path, depth - 1)?
+				variable nested: string[] = walk_files_depth(path, depth - 1)?
 				for file: string in nested:
 					files.push(file)
 				end

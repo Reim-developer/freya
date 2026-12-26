@@ -1089,7 +1089,7 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
             }
         }
     }
-    if (expr->kind == FREYA_EXPR_STRUCT_LITERAL) {
+    if (expr->kind == FREYA_EXPR_CONSTRUCTION) {
         if (expr->module_alias != NULL) {
             const Module *target = find_import(rewrite, expr->module_alias);
             ResolvedDecl resolved = { DECL_NONE, NULL, NULL, 0 };
@@ -1135,7 +1135,7 @@ static void rewrite_stmt(Rewrite *rewrite, FreyaStmt *stmt) {
     for (i = 0; i < stmt->type_args.count; i++) {
         freya_loader_rewrite_type(rewrite, *(FreyaType **)freya_vec_get(&stmt->type_args, i));
     }
-    if (stmt->kind == FREYA_STMT_VAR) {
+    if (stmt->kind == FREYA_STMT_VARIABLE) {
         if (stmt->bindings.count > 0) {
             freya_loader_rewrite_expr(rewrite, stmt->expr);
             for (i = 0; i < stmt->bindings.count; i++) {

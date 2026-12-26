@@ -43,7 +43,7 @@ void test_regression_102_structured_diagnostics(void) {
        and help all render. */
     result = run_source(
         "private function main() -> void:\n"
-        "\tvar count: int = \"three\"\n"
+        "\tvariable count: integer = \"three\"\n"
         "\tprint(count)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -52,7 +52,7 @@ void test_regression_102_structured_diagnostics(void) {
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "^^^^^^^ type mismatch"));
     TEST_ASSERT_NOT_NULL(
-        strstr(result.diagnostics, "= expected: int"));
+        strstr(result.diagnostics, "= expected: integer"));
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "= found: string"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "= help:"));
@@ -85,7 +85,7 @@ void test_regression_102_structured_diagnostics(void) {
 
     result = run_source(
         "private function main() -> void:\n"
-        "\tvar x: int = 1\n"
+        "\tvariable x: integer = 1\n"
         "\tx = 2\n"
         "end\n");
     TEST_ASSERT_NOT_NULL(
@@ -95,7 +95,7 @@ void test_regression_102_structured_diagnostics(void) {
 
     result = run_source(
         "private function main() -> void:\n"
-        "\tvar xs: int[] = [1, 2]\n"
+        "\tvariable xs: integer[] = [1, 2]\n"
         "\tprint(xs[5])\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

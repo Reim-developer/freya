@@ -14,17 +14,17 @@ import hippo::assert from hippo as assert
 private struct Selection:
 	private list_only: bool
 	private filter: string
-	private shard_index: int
-	private shard_count: int
+	private shard_index: integer
+	private shard_count: integer
 	private error: string
 end
 
 private function parse_args(args: string[]) -> Selection:
-	mutable var selection: Selection =
-		Selection { list_only: false, filter: "", shard_index: 1, shard_count: 1, error: "" }
-	mutable var i: int = 0
+	mutable variable selection: Selection =
+		new Selection(list_only: false, filter: "", shard_index: 1, shard_count: 1, error: "")
+	mutable variable i: integer = 0
 	while i < len(args):
-		var arg: string = args[i]
+		variable arg: string = args[i]
 		if arg == "--" and i == 0:
 			// The separator freya run puts before program
 			// arguments.
@@ -60,14 +60,14 @@ private function parse_args(args: string[]) -> Selection:
 end
 
 private function parse_shard(selection: Selection, text: string) -> Selection:
-	mutable var result: Selection = selection
-	var parts: string[] = text.split("/")
+	mutable variable result: Selection = selection
+	variable parts: string[] = text.split("/")
 	if len(parts) != 2:
 		result.error = "shard must be <k>/<n>, got {text}"
 		return result
 	end
-	result.shard_index = parts[0].parse_int().unwrap_or(0)
-	result.shard_count = parts[1].parse_int().unwrap_or(0)
+	result.shard_index = parts[0].parse_integer().unwrap_or(0)
+	result.shard_count = parts[1].parse_integer().unwrap_or(0)
 	if result.shard_count < 1 or result.shard_index < 1 or result.shard_index > result.shard_count:
 		result.error = "shard must satisfy 1 <= k <= n, got {text}"
 	end
@@ -75,7 +75,7 @@ private function parse_shard(selection: Selection, text: string) -> Selection:
 end
 
 private function selected(selection: Selection, suite_name: string, test_name: string,
-	position: int) -> bool:
+	position: integer) -> bool:
 	if selection.filter != "" and not "{suite_name}::{test_name}".contains(selection.filter):
 		return false
 	end
@@ -88,17 +88,17 @@ end
 // failure prints as it is found; the summary line is
 // "<passed>/<checks> checks passed, <failed> failed" over
 // the selected tests, plus the selected test count.
-public function run_suites(suites: Suite[], args: string[]) -> int:
-	var selection: Selection = parse_args(args)
+public function run_suites(suites: Suite[], args: string[]) -> integer:
+	variable selection: Selection = parse_args(args)
 	if selection.error != "":
 		print("hippo: {selection.error}")
 		return 2
 	end
-	mutable var position: int = 0
-	mutable var selected_tests: int = 0
-	mutable var total: assert::Outcome = assert::outcome_new()
+	mutable variable position: integer = 0
+	mutable variable selected_tests: integer = 0
+	mutable variable total: assert::Outcome = assert::outcome_new()
 	for current: Suite in suites:
-		mutable var suite_selected: bool = false
+		mutable variable suite_selected: bool = false
 		for case: TestCase in current.tests:
 			if selected(selection, current.name, case.name, position):
 				suite_selected = true
@@ -119,10 +119,10 @@ public function run_suites(suites: Suite[], args: string[]) -> int:
 			end
 			continue
 		end
-		var setup_error: string = current.setup()
+		variable setup_error: string = current.setup()
 		if setup_error != "":
 			total.checks += 1
-			mutable var failures: string[] = total.failures
+			mutable variable failures: string[] = total.failures
 			failures.push("{current.name} setup: {setup_error}")
 			total.failures = failures
 			print("FAIL {current.name} setup: {setup_error}")
@@ -131,7 +131,7 @@ public function run_suites(suites: Suite[], args: string[]) -> int:
 			for case: TestCase in current.tests:
 				if selected(selection, current.name, case.name, position):
 					selected_tests += 1
-					var outcome: assert::Outcome = case.run()
+					variable outcome: assert::Outcome = case.run()
 					for failure: string in outcome.failures:
 						print("FAIL {current.name}::{case.name}: {failure}")
 					end
@@ -146,13 +146,13 @@ public function run_suites(suites: Suite[], args: string[]) -> int:
 		print("{selected_tests} tests listed")
 		return 0
 	end
-	var passed: int = total.checks - len(total.failures)
+	variable passed: integer = total.checks - len(total.failures)
 	print("hippo: {passed}/{total.checks} checks passed, {len(total.failures)} failed, {selected_tests} tests selected")
 	return len(total.failures) == 0 ? 0 : 1
 end
 
 // run with the process arguments: the suite program's
 // main is `return hippo::run_main(suites)`.
-public function run_main(suites: Suite[]) -> int:
+public function run_main(suites: Suite[]) -> integer:
 	return run_suites(suites, args())
 end

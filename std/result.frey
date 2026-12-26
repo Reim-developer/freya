@@ -63,7 +63,7 @@ end
 // Collects results into one Result of an array, stopping at the
 // first Err.
 public function collect<T, E>(values: Result<T, E>[]) -> Result<T[], E>:
-	mutable var collected: T[] = []
+	mutable variable collected: T[] = []
 	for value: Result<T, E> in values:
 		match value:
 			Ok(inner):

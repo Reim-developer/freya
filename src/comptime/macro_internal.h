@@ -53,7 +53,7 @@ void freya_macro_tv_kind(TokenVec *vec, FreyaTokenKind kind,
                          FreyaSpan span);
 void freya_macro_tv_string(TokenVec *vec, const char *text,
                            size_t length, FreyaSpan span);
-void freya_macro_tv_int(TokenVec *vec, int64_t value,
+void freya_macro_tv_integer(TokenVec *vec, int64_t value,
                         FreyaSpan span);
 
 /* Spelling of one token, for token Ast nodes. The spelling
@@ -69,6 +69,14 @@ extern const char *FREYA_MACRO_AST_PRELUDE;
 /* Whether an expression converts to a structured Ast node.
    Anything else converts to token nodes. */
 int freya_macro_expr_supported(const FreyaExpr *expr);
+
+/* The struct Ast node text for a construction expression:
+   the type name, module-qualified with a dot when written
+   qualified, with explicit type arguments in angle
+   brackets. Handles both the checked construction node
+   and the parsed new Type(...) form. */
+void freya_macro_construction_name(const FreyaExpr *expr,
+                                   char *buffer, size_t size);
 
 /* Emits Ast construction tokens for one expression, with
    unquote placeholders splicing the recorded unquote

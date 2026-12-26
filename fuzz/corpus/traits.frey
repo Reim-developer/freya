@@ -12,8 +12,8 @@ private trait Show:
 end
 
 private struct Vec:
-	public x: int
-	public y: int
+	public x: integer
+	public y: integer
 end
 
 impl Show for Vec:
@@ -24,7 +24,7 @@ end
 
 impl Add for Vec:
 	public function add(self: Vec, other: Vec) -> Vec:
-		return Vec { x: self.x + other.x, y: self.y + other.y }
+		return new Vec(x: self.x + other.x, y: self.y + other.y)
 	end
 end
 
@@ -35,7 +35,7 @@ impl Eq for Vec:
 end
 
 impl Ord for Vec:
-	public function cmp(self: Vec, other: Vec) -> int:
+	public function cmp(self: Vec, other: Vec) -> integer:
 		if self.x != other.x:
 			return self.x < other.x ? -1 : 1
 		end
@@ -44,15 +44,15 @@ impl Ord for Vec:
 end
 
 private struct Countdown:
-	public current: int
+	public current: integer
 end
 
-impl Iterator<int> for Countdown:
-	public function next(mutable var self: Countdown) -> Option<int>:
+impl Iterator<integer> for Countdown:
+	public function next(mutable variable self: Countdown) -> Option<integer>:
 		if self.current <= 0:
 			return None
 		end
-		var value: int = self.current
+		variable value: integer = self.current
 		self.current -= 1
 		return Some(value)
 	end
@@ -76,32 +76,32 @@ impl Named for Vec:
 	end
 end
 
-private function drain<I: Iterator<int>>(mutable var it: I) -> int:
-	mutable var sum: int = 0
-	for n: int in it:
+private function drain<I: Iterator<integer>>(mutable variable it: I) -> integer:
+	mutable variable sum: integer = 0
+	for n: integer in it:
 		sum += n
 	end
 	return sum
 end
 
 private function main() -> void:
-	mutable var a: Vec = Vec { x: 1, y: 2 }
-	var b: Vec = Vec { x: 3, y: 4 }
+	mutable variable a: Vec = new Vec(x: 1, y: 2)
+	variable b: Vec = new Vec(x: 3, y: 4)
 	print(describe<Vec>(a))
 	print(total<Vec>(a, b).x)
-	print(total<int>(2, 3))
-	print(a == Vec { x: 1, y: 2 })
+	print(total<integer>(2, 3))
+	print(a == new Vec(x: 1, y: 2))
 	print(a < b)
 	a += b
 	print(a.x)
-	mutable var countdown: Countdown = Countdown { current: 3 }
+	mutable variable countdown: Countdown = new Countdown(current: 3)
 	print(drain<Countdown>(countdown))
-	var shapes: dyn Show[] = [Vec { x: 0, y: 0 }]
+	variable shapes: dyn Show[] = [new Vec(x: 0, y: 0)]
 	print(shapes[0].label())
-	var named: dyn Named = Vec { x: 1, y: 1 }
+	variable named: dyn Named = new Vec(x: 1, y: 1)
 	print(named.name())
-	var shown: dyn Show = named
+	variable shown: dyn Show = named
 	print(shown.show())
-	mutable var dyn_it: dyn Iterator<int> = Countdown { current: 2 }
-	print(drain<dyn Iterator<int>>(dyn_it))
+	mutable variable dyn_it: dyn Iterator<integer> = new Countdown(current: 2)
+	print(drain<dyn Iterator<integer>>(dyn_it))
 end

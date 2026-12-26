@@ -3,11 +3,11 @@
 
 // First index whose element is not less than target, in a sorted
 // array. Returns len(xs) when every element is less.
-public function lower_bound<T: Ord>(xs: T[], target: T) -> int:
-	mutable var low: int = 0
-	mutable var high: int = len(xs)
+public function lower_bound<T: Ord>(xs: T[], target: T) -> integer:
+	mutable variable low: integer = 0
+	mutable variable high: integer = len(xs)
 	while low < high:
-		var mid: int = low + (high - low) / 2
+		variable mid: integer = low + (high - low) / 2
 		if xs[mid] < target:
 			low = mid + 1
 		else:
@@ -19,11 +19,11 @@ end
 
 // First index whose element is greater than target, in a sorted
 // array. Returns len(xs) when no element is greater.
-public function upper_bound<T: Ord>(xs: T[], target: T) -> int:
-	mutable var low: int = 0
-	mutable var high: int = len(xs)
+public function upper_bound<T: Ord>(xs: T[], target: T) -> integer:
+	mutable variable low: integer = 0
+	mutable variable high: integer = len(xs)
 	while low < high:
-		var mid: int = low + (high - low) / 2
+		variable mid: integer = low + (high - low) / 2
 		if xs[mid] <= target:
 			low = mid + 1
 		else:
@@ -35,8 +35,8 @@ end
 
 // Index of target in a sorted array, or None. With duplicates the
 // first matching index is returned.
-public function binary_search<T: Ord>(xs: T[], target: T) -> Option<int>:
-	var at: int = lower_bound<T>(xs, target)
+public function binary_search<T: Ord>(xs: T[], target: T) -> Option<integer>:
+	variable at: integer = lower_bound<T>(xs, target)
 	if at < len(xs) and xs[at].cmp(target) == 0:
 		return Some(at)
 	end
@@ -49,11 +49,11 @@ public struct Heap<T: Ord>:
 end
 
 public function heap_new<T: Ord>() -> Heap<T>:
-	return Heap<T> { items: [] }
+	return new Heap<T>(items: [])
 end
 
 impl<T: Ord> Heap<T>:
-	public function size(self: Heap<T>) -> int:
+	public function size(self: Heap<T>) -> integer:
 		return len(self.items)
 	end
 	public function is_empty(self: Heap<T>) -> bool:
@@ -65,36 +65,36 @@ impl<T: Ord> Heap<T>:
 		end
 		return Some(self.items[0])
 	end
-	public function push(mutable var self: Heap<T>, value: T) -> void:
-		mutable var items: T[] = self.items
+	public function push(mutable variable self: Heap<T>, value: T) -> void:
+		mutable variable items: T[] = self.items
 		items.push(value)
-		mutable var at: int = len(items) - 1
+		mutable variable at: integer = len(items) - 1
 		while at > 0:
-			var parent: int = (at - 1) / 2
+			variable parent: integer = (at - 1) / 2
 			if items[parent] >= items[at]:
 				break
 			end
-			var held: T = items[parent]
+			variable held: T = items[parent]
 			items[parent] = items[at]
 			items[at] = held
 			at = parent
 		end
 		self.items = items
 	end
-	public function pop(mutable var self: Heap<T>) -> Option<T>:
+	public function pop(mutable variable self: Heap<T>) -> Option<T>:
 		if len(self.items) == 0:
 			return None
 		end
-		mutable var items: T[] = self.items
-		var top: T = items[0]
-		var last: T = items.pop().expect("heap is not empty")
+		mutable variable items: T[] = self.items
+		variable top: T = items[0]
+		variable last: T = items.pop().expect("heap is not empty")
 		if len(items) > 0:
 			items[0] = last
-			mutable var at: int = 0
+			mutable variable at: integer = 0
 			while true:
-				var left: int = at * 2 + 1
-				var right: int = left + 1
-				mutable var largest: int = at
+				variable left: integer = at * 2 + 1
+				variable right: integer = left + 1
+				mutable variable largest: integer = at
 				if left < len(items) and items[left] > items[largest]:
 					largest = left
 				end
@@ -104,7 +104,7 @@ impl<T: Ord> Heap<T>:
 				if largest == at:
 					break
 				end
-				var held: T = items[at]
+				variable held: T = items[at]
 				items[at] = items[largest]
 				items[largest] = held
 				at = largest
@@ -121,40 +121,40 @@ end
 // prefix grows past half of it.
 public struct Deque<T>:
 	public items: T[]
-	public head: int
+	public head: integer
 end
 
 public function deque_new<T>() -> Deque<T>:
-	return Deque<T> { items: [], head: 0 }
+	return new Deque<T>(items: [], head: 0)
 end
 
 impl<T> Deque<T>:
-	public function size(self: Deque<T>) -> int:
+	public function size(self: Deque<T>) -> integer:
 		return len(self.items) - self.head
 	end
 	public function is_empty(self: Deque<T>) -> bool:
 		return len(self.items) == self.head
 	end
-	public function push_back(mutable var self: Deque<T>, value: T) -> void:
-		mutable var items: T[] = self.items
+	public function push_back(mutable variable self: Deque<T>, value: T) -> void:
+		mutable variable items: T[] = self.items
 		items.push(value)
 		self.items = items
 	end
-	public function push_front(mutable var self: Deque<T>, value: T) -> void:
+	public function push_front(mutable variable self: Deque<T>, value: T) -> void:
 		if self.head > 0:
 			self.head -= 1
 			self.items[self.head] = value
 			return
 		end
-		mutable var items: T[] = self.items
+		mutable variable items: T[] = self.items
 		items.insert(0, value)
 		self.items = items
 	end
-	public function pop_front(mutable var self: Deque<T>) -> Option<T>:
+	public function pop_front(mutable variable self: Deque<T>) -> Option<T>:
 		if self.is_empty<T>():
 			return None
 		end
-		var value: T = self.items[self.head]
+		variable value: T = self.items[self.head]
 		self.head += 1
 		if self.head * 2 >= len(self.items) and self.head > 0:
 			self.items = self.items[self.head..]
@@ -162,12 +162,12 @@ impl<T> Deque<T>:
 		end
 		return Some(value)
 	end
-	public function pop_back(mutable var self: Deque<T>) -> Option<T>:
+	public function pop_back(mutable variable self: Deque<T>) -> Option<T>:
 		if self.is_empty<T>():
 			return None
 		end
-		mutable var items: T[] = self.items
-		var value: Option<T> = items.pop()
+		mutable variable items: T[] = self.items
+		variable value: Option<T> = items.pop()
 		self.items = items
 		return value
 	end
@@ -186,15 +186,15 @@ impl<T> Deque<T>:
 	public function to_array(self: Deque<T>) -> T[]:
 		return self.items[self.head..]
 	end
-	public function clear(mutable var self: Deque<T>) -> void:
+	public function clear(mutable variable self: Deque<T>) -> void:
 		self.items = []
 		self.head = 0
 	end
 end
 
 // Counts occurrences of each element, in first-seen order.
-public function frequencies<T: Hash>(xs: T[]) -> Map<T, int>:
-	var counts: Map<T, int> = Map<T, int> {}
+public function frequencies<T: Hash>(xs: T[]) -> Map<T, integer>:
+	variable counts: Map<T, integer> = Map<T, integer> {}
 	for x: T in xs:
 		counts.insert(x, counts.get(x).unwrap_or(0) + 1)
 	end
@@ -204,12 +204,12 @@ end
 // Groups elements by a key function, preserving first-seen key
 // order and element order within each group.
 public function group_by<T, K: Hash>(xs: T[], key: Function(T) -> K) -> Map<K, T[]>:
-	var groups: Map<K, T[]> = Map<K, T[]> {}
+	variable groups: Map<K, T[]> = Map<K, T[]> {}
 	for x: T in xs:
-		var k: K = key(x)
+		variable k: K = key(x)
 		match groups.get(k):
 			Some(existing):
-				mutable var bucket: T[] = existing
+				mutable variable bucket: T[] = existing
 				bucket.push(x)
 				groups.insert(k, bucket)
 			end

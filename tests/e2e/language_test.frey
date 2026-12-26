@@ -6,32 +6,32 @@ import std::path from std as path
 import std::process from std as process
 import std::strings from std as strings
 
-private function main() -> int:
-	mutable var h: harness::Harness = harness::harness_new()
+private function main() -> integer:
+	mutable variable h: harness::Harness = harness::harness_new()
 	// Type error blocks execution entirely.
-	var type_error: process::Output =
-		h.program("private function main() -> void:\n\tprint(\"before\")\n\tvar x: int = \"nope\"\nend\n",
+	variable type_error: process::Output =
+		h.program("private function main() -> void:\n\tprint(\"before\")\n\tvariable x: integer = \"nope\"\nend\n",
 		"run")
 	h.check("private type error blocks execution", type_error.status == 1 and type_error.stdout == "" and
-		type_error.stderr.contains("expected int, found string"),
+		type_error.stderr.contains("expected integer, found string"),
 		"rc={type_error.status} out={type_error.stdout} err={type_error.stderr}")
 	h = host_declaration(h)
 	h = line_endings(h)
 	// Runtime errors carry a location and exit nonzero.
-	var div_zero: process::Output =
+	variable div_zero: process::Output =
 		h.program("private function main() -> void:\n\tprint(1 / 0)\nend\n", "run")
 	h.check("division by zero", div_zero.status == 1 and div_zero.stderr.contains(":2:") and
 		div_zero.stderr.contains("division by zero"), "rc={div_zero.status} err={div_zero.stderr}")
-	var recursion: process::Output =
+	variable recursion: process::Output =
 		h
-		.program("private function f(n: int) -> int:\n\treturn f(n + 1)\nend\nprivate function main() -> void:\n\tprint(f(0))\nend\n",
+		.program("private function f(n: integer) -> integer:\n\treturn f(n + 1)\nend\nprivate function main() -> void:\n\tprint(f(0))\nend\n",
 		"run")
 	h.check("recursion limit", recursion.status == 1 and recursion.stderr
 		.contains("recursion limit"), "rc={recursion.status} err={recursion.stderr}")
 	// Long allocation churn stays bounded under reference counting.
-	var churn: process::Output =
+	variable churn: process::Output =
 		h
-		.program("private struct Bag:\n\tprivate name: string\n\tprivate items: string[]\nend\nprivate function main() -> void:\n\tmutable var bag: Bag = Bag {{ name: \"\", items: [] }\n\tfor i: int in 0..1000000:\n\t\tvar s: string = \"fre\" + \"ya\"\n\t\tbag = Bag {{ name: s, items: [s, s] }\n\tend\n\tprint(bag.name)\n\tprint(len(bag.items))\nend\n",
+		.program("private struct Bag:\n\tprivate name: string\n\tprivate items: string[]\nend\nprivate function main() -> void:\n\tmutable variable bag: Bag = new Bag(name: \"\", items: [])\n\tfor i: integer in 0..1000000:\n\t\tvariable s: string = \"fre\" + \"ya\"\n\t\tbag = new Bag(name: s, items: [s, s])\n\tend\n\tprint(bag.name)\n\tprint(len(bag.items))\nend\n",
 		"run")
 	h.check("allocation churn", churn.status == 0 and churn.stdout == "freya\n2\n",
 		"rc={churn.status} out={churn.stdout} err={churn.stderr}")
@@ -46,45 +46,45 @@ end
 // A declared host function type-checks from source alone.
 // Running it with no host registration is a runtime error at
 // the call site, with and without the JIT.
-private function host_declaration(mutable var h: harness::Harness) -> harness::Harness:
-	var dir: string = h.temp_dir("host")
-	h.write(path::join(dir, "lib.frey"), "public host function host_add(x: int, y: int) -> int\n")
+private function host_declaration(mutable variable h: harness::Harness) -> harness::Harness:
+	variable dir: string = h.temp_dir("host")
+	h.write(path::join(dir, "lib.frey"), "public host function host_add(x: integer, y: integer) -> integer\n")
 	h.write(path::join(dir, "build.frey"),
 		"import std::build from std as build\n\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.crate(\"lib\", root: \"lib.frey\")\n\treturn b.graph([])\nend\n")
 	h.write(path::join(dir, "main.frey"),
 		"import lib from lib\n\nprivate function main() -> void:\n\tprint(lib::host_add(20, 22))\nend\n")
-	var checked: process::Output = h.run(["check", path::join(dir, "main.frey")])
+	variable checked: process::Output = h.run(["check", path::join(dir, "main.frey")])
 	h.check("host declaration checks", checked.status == 0 and checked.stdout == "",
 		"rc={checked.status} err={checked.stderr}")
-	var jit: process::Output = h.run(["run", path::join(dir, "main.frey")])
+	variable jit: process::Output = h.run(["run", path::join(dir, "main.frey")])
 	h.check("host declaration unregistered jit", jit.status == 1 and jit.stdout == "" and not jit
 		.stderr.contains("lib.frey") and jit.stderr
 		.contains(":4:8: error[E1006]: host function is not registered"),
 		"rc={jit.status} out={jit.stdout} err={jit.stderr}")
-	var no_jit: process::Output = h.run(["run", "--no-jit", path::join(dir, "main.frey")])
+	variable no_jit: process::Output = h.run(["run", "--no-jit", path::join(dir, "main.frey")])
 	h.check("host declaration unregistered no-jit", no_jit.status == 1 and no_jit.stdout == "" and
 		not no_jit.stderr.contains("lib.frey") and no_jit.stderr
 		.contains(":4:8: error[E1006]: host function is not registered"),
 		"rc={no_jit.status} out={no_jit.stdout} err={no_jit.stderr}")
 	// The same registration name declared in two modules is a
 	// checker error: registration names are global.
-	h.write(path::join(dir, "other.frey"), "public host function host_add(x: int, y: int) -> int\n")
+	h.write(path::join(dir, "other.frey"), "public host function host_add(x: integer, y: integer) -> integer\n")
 	h.write(path::join(dir, "build.frey"),
 		"import std::build from std as build\n\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.crate(\"lib\", root: \"lib.frey\")\n\tb.crate(\"other\", root: \"other.frey\")\n\treturn b.graph([])\nend\n")
 	h.write(path::join(dir, "dup.frey"),
 		"import lib from lib\nimport other from other\n\nprivate function main() -> void:\n\tprint(lib::host_add(1, 2) + other::host_add(3, 4))\nend\n")
-	var dup: process::Output = h.run(["check", path::join(dir, "dup.frey")])
+	variable dup: process::Output = h.run(["check", path::join(dir, "dup.frey")])
 	h.check("duplicate host registration name", dup.status == 1 and dup.stderr
 		.contains("host function 'host_add' is already declared"),
 		"rc={dup.status} err={dup.stderr}")
 	// The formatter keeps the declaration on one line with
 	// canonical spacing.
 	h.write(path::join(dir, "fmt.frey"),
-		"public host function host_add( x:int,y:int )->int\n\nprivate function main() -> void:\n\tprint(host_add(20,22))\nend\n")
-	var formatted_run: process::Output = h.run(["fmt", path::join(dir, "fmt.frey")])
-	var formatted: string = h.read(path::join(dir, "fmt.frey"))
+		"public host function host_add( x:integer,y:integer )->integer\n\nprivate function main() -> void:\n\tprint(host_add(20,22))\nend\n")
+	variable formatted_run: process::Output = h.run(["fmt", path::join(dir, "fmt.frey")])
+	variable formatted: string = h.read(path::join(dir, "fmt.frey"))
 	h.check("host declaration formats", formatted_run.status == 0 and formatted
-		.starts_with("public host function host_add(x: int, y: int) -> int\n"),
+		.starts_with("public host function host_add(x: integer, y: integer) -> integer\n"),
 		"rc={formatted_run.status} formatted={formatted}")
 	return h
 
@@ -94,23 +94,23 @@ end
 // identically, and print terminates lines with a single LF
 // byte on every platform. Captured output is compared as
 // exact text: a stray CR would show in the comparison.
-private function line_endings(mutable var h: harness::Harness) -> harness::Harness:
-	var labels: string[] = ["LF", "CRLF", "CR"]
-	var eols: string[] = ["\n", "\r\n", "\r"]
-	mutable var i: int = 0
+private function line_endings(mutable variable h: harness::Harness) -> harness::Harness:
+	variable labels: string[] = ["LF", "CRLF", "CR"]
+	variable eols: string[] = ["\n", "\r\n", "\r"]
+	mutable variable i: integer = 0
 	while i < len(labels):
-		var eol: string = eols[i]
-		var source: string =
+		variable eol: string = eols[i]
+		variable source: string =
 			"// heading{eol}private function main() -> void:{eol}\tprint(1){eol}\tprint(2){eol}end{eol}"
-		var dir: string = h.temp_dir("eol")
-		var file: string = path::join(dir, "main.frey")
+		variable dir: string = h.temp_dir("eol")
+		variable file: string = path::join(dir, "main.frey")
 		h.write(file, source)
-		var ran: process::Output = h.run(["run", file])
+		variable ran: process::Output = h.run(["run", file])
 		h.check("{labels[i]} source runs with LF output", ran.status == 0 and ran.stdout ==
 			"1\n2\n" and ran.stderr == "", "rc={ran.status} out={ran.stdout} err={ran.stderr}")
-		var bad: string = "private function main() -> void:{eol}    print(unknown_name){eol}end{eol}"
+		variable bad: string = "private function main() -> void:{eol}    print(unknown_name){eol}end{eol}"
 		h.write(file, bad)
-		var diagnosed: process::Output = h.run(["run", file])
+		variable diagnosed: process::Output = h.run(["run", file])
 		h.check("{labels[i]} source diagnostic position", diagnosed.status == 1 and diagnosed.stderr
 			.contains(":2:11: error["), "rc={diagnosed.status} err={diagnosed.stderr}")
 		i += 1
@@ -119,12 +119,12 @@ private function line_endings(mutable var h: harness::Harness) -> harness::Harne
 
 end
 
-private function modules(mutable var h: harness::Harness) -> harness::Harness:
+private function modules(mutable variable h: harness::Harness) -> harness::Harness:
 	// Private declarations are not reachable through a module
 	// qualifier.
-	var private_access: process::Output =
+	variable private_access: process::Output =
 		h.module_program(["math.frey", "main.frey"],
-		["private function secret() -> int:\n\treturn 99\nend\n",
+		["private function secret() -> integer:\n\treturn 99\nend\n",
 		"import math from math\nprivate function main() -> void:\n\tprint(math::secret())\nend\n"],
 		"main.frey", "run")
 	h.check("private access rejected", private_access.status == 1 and private_access.stdout ==
@@ -132,10 +132,10 @@ private function modules(mutable var h: harness::Harness) -> harness::Harness:
 		"rc={private_access.status} err={private_access.stderr}")
 	// Public enums and iterators cross module boundaries;
 	// private enums do not.
-	var enum_iterator: process::Output =
+	variable enum_iterator: process::Output =
 		h.module_program(["shapes.frey", "main.frey"],
-		["public enum Shape:\n\tCircle(float)\n\tPoint\nend\npublic struct Counter:\n\tpublic current: int\n\tpublic limit: int\nend\nimpl Iterator<int> for Counter:\n\tpublic function next(mutable var self: Counter) -> Option<int>:\n\t\tif self.current >= self.limit:\n\t\t\treturn None\n\t\tend\n\t\tvar value: int = self.current\n\t\tself.current += 1\n\t\treturn Some(value)\n\tend\nend\n",
-		"import shapes from shapes\nprivate function main() -> void:\n\tvar shape: shapes::Shape = shapes::Shape::Circle(3.0)\n\tprint(match shape {{ shapes::Shape::Circle(r) => r, shapes::Shape::Point => 0.0 })\n\tmutable var counter: shapes::Counter = shapes::Counter {{ current: 0, limit: 2 }\n\tfor n: int in counter:\n\t\tprint(n)\n\tend\nend\n"],
+		["public enum Shape:\n\tCircle(float)\n\tPoint\nend\npublic struct Counter:\n\tpublic current: integer\n\tpublic limit: integer\nend\nimpl Iterator<integer> for Counter:\n\tpublic function next(mutable variable self: Counter) -> Option<integer>:\n\t\tif self.current >= self.limit:\n\t\t\treturn None\n\t\tend\n\t\tvariable value: integer = self.current\n\t\tself.current += 1\n\t\treturn Some(value)\n\tend\nend\n",
+		"import shapes from shapes\nprivate function main() -> void:\n\tvariable shape: shapes::Shape = shapes::Shape::Circle(3.0)\n\tprint(match shape {{ shapes::Shape::Circle(r) => r, shapes::Shape::Point => 0.0 })\n\tmutable variable counter: shapes::Counter = new shapes::Counter(current: 0, limit: 2)\n\tfor n: integer in counter:\n\t\tprint(n)\n\tend\nend\n"],
 		"main.frey", "run")
 	h.check("module enum and iterator", enum_iterator.status == 0 and enum_iterator.stdout ==
 		"3\n0\n1\n",
@@ -143,36 +143,36 @@ private function modules(mutable var h: harness::Harness) -> harness::Harness:
 	// Traits cross module boundaries: a public trait implemented
 	// in the importing module, and a bound naming a module
 	// trait.
-	var module_trait: process::Output =
+	variable module_trait: process::Output =
 		h.module_program(["show.frey", "main.frey"],
 		["public trait Show:\n\tpublic function show(self: Self) -> string\n\tpublic function label(self: Self) -> string:\n\t\treturn \"[\" + self.show() + \"]\"\n\tend\nend\n",
-		"import show from show\nprivate struct Vec:\n\tpublic x: int\nend\nimpl show::Show for Vec:\n\tpublic function show(self: Vec) -> string:\n\t\treturn \"vec\"\n\tend\nend\nprivate function describe<T: show::Show>(value: T) -> string:\n\treturn value.label()\nend\nprivate function main() -> void:\n\tprint(describe<Vec>(Vec {{ x: 1 }))\nend\n"],
+		"import show from show\nprivate struct Vec:\n\tpublic x: integer\nend\nimpl show::Show for Vec:\n\tpublic function show(self: Vec) -> string:\n\t\treturn \"vec\"\n\tend\nend\nprivate function describe<T: show::Show>(value: T) -> string:\n\treturn value.label()\nend\nprivate function main() -> void:\n\tprint(describe<Vec>(new Vec(x: 1)))\nend\n"],
 		"main.frey", "run")
 	h.check("module trait", module_trait.status == 0 and module_trait.stdout == "[vec]\n",
 		"rc={module_trait.status} out={module_trait.stdout} err={module_trait.stderr}")
 	// Import cycles name the cycle path.
-	var cycle: process::Output =
+	variable cycle: process::Output =
 		h.module_program(["a.frey", "b.frey"],
-		["import b from b\npublic function a() -> int:\n\treturn b::b()\nend\nprivate function main() -> void:\n\tprint(a())\nend\n",
-		"import a from a\npublic function b() -> int:\n\treturn a::a()\nend\n"], "a.frey",
+		["import b from b\npublic function a() -> integer:\n\treturn b::b()\nend\nprivate function main() -> void:\n\tprint(a())\nend\n",
+		"import a from a\npublic function b() -> integer:\n\treturn a::a()\nend\n"], "a.frey",
 		"run")
 	h.check("import cycle diagnosed", cycle.status == 1 and cycle.stderr
 		.contains("import cycle:") and cycle.stderr.contains("a.frey") and cycle.stderr
 		.contains("b.frey"), "rc={cycle.status} err={cycle.stderr}")
 	// A type error in an imported module blocks execution
 	// entirely and is reported in that module's file.
-	var imported: process::Output =
+	variable imported: process::Output =
 		h.module_program(["bad.frey", "main.frey"],
-		["public function f() -> int:\n\tvar x: int = \"nope\"\n\treturn x\nend\n",
+		["public function f() -> integer:\n\tvariable x: integer = \"nope\"\n\treturn x\nend\n",
 		"import bad from bad\nprivate function main() -> void:\n\tprint(\"before\")\n\tprint(bad::f())\nend\n"],
 		"main.frey", "run")
 	h.check("imported type error blocks execution", imported.status == 1 and imported.stdout ==
 		"" and imported.stderr.contains("bad.frey:2:"),
 		"rc={imported.status} out={imported.stdout} err={imported.stderr}")
-	var const_alias: process::Output =
+	variable const_alias: process::Output =
 		h.module_program(["lib.frey", "main.frey"],
-		["public const LIMIT: int = 40\npublic type IntFn = Function(int) -> int\npublic function double(n: int) -> int:\n\treturn n * 2\nend\n",
-		"import lib from lib\nprivate function main() -> void:\n\tvar f: lib::IntFn = lib::double\n\tprint(f(1) + lib::LIMIT)\nend\n"],
+		["public const LIMIT: integer = 40\npublic type IntegerFunction = Function(integer) -> integer\npublic function double(n: integer) -> integer:\n\treturn n * 2\nend\n",
+		"import lib from lib\nprivate function main() -> void:\n\tvariable f: lib::IntegerFunction = lib::double\n\tprint(f(1) + lib::LIMIT)\nend\n"],
 		"main.frey", "run")
 	h.check("module const alias function value", const_alias.status == 0 and const_alias.stdout ==
 		"42\n", "rc={const_alias.status} out={const_alias.stdout} err={const_alias.stderr}")
@@ -180,48 +180,48 @@ private function modules(mutable var h: harness::Harness) -> harness::Harness:
 
 end
 
-private function traits(mutable var h: harness::Harness) -> harness::Harness:
+private function traits(mutable variable h: harness::Harness) -> harness::Harness:
 	// Supertraits: a bound implies supertrait methods and
 	// bounds, a default method calls a supertrait method, and
 	// a missing supertrait impl or a supertrait cycle is
 	// diagnosed.
-	var supertrait: process::Output =
+	variable supertrait: process::Output =
 		h
-		.program("private trait Show:\n\tpublic function show(self: Self) -> string\nend\nprivate trait Named: Show:\n\tpublic function name(self: Self) -> string\n\tpublic function describe(self: Self) -> string:\n\t\treturn self.name() + \"=\" + self.show()\n\tend\nend\nprivate struct Tag:\n\tprivate text: string\nend\nimpl Show for Tag:\n\tpublic function show(self: Tag) -> string:\n\t\treturn self.text\n\tend\nend\nimpl Named for Tag:\n\tpublic function name(self: Tag) -> string:\n\t\treturn \"tag\"\n\tend\nend\nprivate function render<T: Named>(value: T) -> string:\n\treturn value.describe() + \" \" + value.show()\nend\nprivate function main() -> void:\n\tprint(render<Tag>(Tag {{ text: \"x\" }))\nend\n",
+		.program("private trait Show:\n\tpublic function show(self: Self) -> string\nend\nprivate trait Named: Show:\n\tpublic function name(self: Self) -> string\n\tpublic function describe(self: Self) -> string:\n\t\treturn self.name() + \"=\" + self.show()\n\tend\nend\nprivate struct Tag:\n\tprivate text: string\nend\nimpl Show for Tag:\n\tpublic function show(self: Tag) -> string:\n\t\treturn self.text\n\tend\nend\nimpl Named for Tag:\n\tpublic function name(self: Tag) -> string:\n\t\treturn \"tag\"\n\tend\nend\nprivate function render<T: Named>(value: T) -> string:\n\treturn value.describe() + \" \" + value.show()\nend\nprivate function main() -> void:\n\tprint(render<Tag>(new Tag(text: \"x\")))\nend\n",
 		"run")
 	h.check("supertrait bound and default", supertrait.status == 0 and supertrait.stdout ==
 		"tag=x x\n", "rc={supertrait.status} out={supertrait.stdout} err={supertrait.stderr}")
-	var missing: process::Output =
+	variable missing: process::Output =
 		h
 		.program("private trait Show:\n\tpublic function show(self: Self) -> string\nend\nprivate trait Named: Show:\n\tpublic function name(self: Self) -> string\nend\nprivate struct Tag:\n\tprivate text: string\nend\nimpl Named for Tag:\n\tpublic function name(self: Tag) -> string:\n\t\treturn \"tag\"\n\tend\nend\nprivate function main() -> void:\n\tprint(\"hi\")\nend\n",
 		"check")
 	h.check("missing supertrait impl diagnosed", missing.status == 1 and missing.stderr
 		.contains("requires Tag to implement supertrait Show"),
 		"rc={missing.status} err={missing.stderr}")
-	var cycle: process::Output =
+	variable cycle: process::Output =
 		h
-		.program("private trait A: B:\n\tpublic function a(self: Self) -> int\nend\nprivate trait B: A:\n\tpublic function b(self: Self) -> int\nend\nprivate function main() -> void:\n\tprint(\"hi\")\nend\n",
+		.program("private trait A: B:\n\tpublic function a(self: Self) -> integer\nend\nprivate trait B: A:\n\tpublic function b(self: Self) -> integer\nend\nprivate function main() -> void:\n\tprint(\"hi\")\nend\n",
 		"check")
 	h.check("supertrait cycle diagnosed", cycle.status == 1 and cycle.stderr
 		.contains("is its own supertrait"), "rc={cycle.status} err={cycle.stderr}")
 	// Trait objects: coercion into arrays and returns,
 	// supertrait upcast, dyn Iterator from a user iterator and
-	// from a generator, mutable var self aliasing, and hostile
+	// from a generator, mutable variable self aliasing, and hostile
 	// missing-impl / non-object-safe / field-access
 	// diagnostics. The differential below also runs the dyn
 	// program under JIT and --no-jit.
-	var dyn_run: process::Output = h.program(DYN_SOURCE, "run")
+	variable dyn_run: process::Output = h.program(DYN_SOURCE, "run")
 	h.check("dyn coercion upcast and iterator", dyn_run.status == 0 and dyn_run.stdout ==
 		"a\nb\n2\n1\n2\n", "rc={dyn_run.status} out={dyn_run.stdout} err={dyn_run.stderr}")
-	var dyn_missing: process::Output =
+	variable dyn_missing: process::Output =
 		h
-		.program("private trait Show:\n\tpublic function show(self: Self) -> string\nend\nprivate struct Tag:\n\tprivate text: string\nend\nprivate function main() -> void:\n\tvar x: dyn Show = Tag {{ text: \"a\" }\n\tprint(x.show())\nend\n",
+		.program("private trait Show:\n\tpublic function show(self: Self) -> string\nend\nprivate struct Tag:\n\tprivate text: string\nend\nprivate function main() -> void:\n\tvariable x: dyn Show = new Tag(text: \"a\")\n\tprint(x.show())\nend\n",
 		"check")
 	h.check("dyn missing impl diagnosed", dyn_missing.status == 1 and dyn_missing.stderr
 		.contains("does not implement trait Show"),
 		"rc={dyn_missing.status} err={dyn_missing.stderr}")
-	var dyn_unsafe: process::Output =
-		h.program("private function main() -> void:\n\tvar x: dyn Eq = 3\n\tprint(\"hi\")\nend\n", "check")
+	variable dyn_unsafe: process::Output =
+		h.program("private function main() -> void:\n\tvariable x: dyn Eq = 3\n\tprint(\"hi\")\nend\n", "check")
 	h.check("dyn non-object-safe diagnosed", dyn_unsafe.status == 1 and dyn_unsafe.stderr
 		.contains("dyn Eq is not allowed") and dyn_unsafe.stderr.contains("object-safe"),
 		"rc={dyn_unsafe.status} err={dyn_unsafe.stderr}")
@@ -229,37 +229,37 @@ private function traits(mutable var h: harness::Harness) -> harness::Harness:
 
 end
 
-private function classes(mutable var h: harness::Harness) -> harness::Harness:
+private function classes(mutable variable h: harness::Harness) -> harness::Harness:
 	// Classes: constructor auto-assign and zero fields,
 	// visibility, static methods, properties, generic class,
 	// copy semantics, and hostile private/static/property
 	// diagnostics. The differential below also runs the class
 	// program under JIT and --no-jit.
-	var class_run: process::Output = h.program(CLASS_SOURCE, "run")
+	variable class_run: process::Output = h.program(CLASS_SOURCE, "run")
 	h.check("private class constructor property static generic copy", class_run.status == 0 and class_run
 		.stdout == "10\n25\n3\n7\n25\n1\n",
 		"rc={class_run.status} out={class_run.stdout} err={class_run.stderr}")
-	var labels: string[] =
+	variable labels: string[] =
 		["private class private field diagnosed", "private class private method diagnosed",
-		"private class struct literal with private fields diagnosed", "private class static on instance diagnosed",
+		"private class brace construction diagnosed", "private class static on instance diagnosed",
 		"private class read-only property diagnosed", "private class compound property assignment diagnosed",
 		"private class constructor zero-less field diagnosed"]
-	var sources: string[] =
-		["private class P:\n\tprivate x: int\n\tpublic constructor(x: int)\nend\nprivate function main() -> void:\n\tvar p: P = new P(1)\n\tprint(p.x)\nend\n",
-		"private class P:\n\tpublic x: int\n\tpublic constructor(x: int)\n\tprivate function hidden(self: Self) -> int:\n\t\treturn 1\n\tend\nend\nprivate function main() -> void:\n\tvar p: P = new P(1)\n\tprint(p.hidden())\nend\n",
-		"private class P:\n\tprivate x: int\n\tpublic constructor(x: int)\nend\nprivate function main() -> void:\n\tvar p: P = P {{ x: 1 }\n\tprint(1)\nend\n",
-		"private class P:\n\tpublic x: int\n\tpublic constructor(x: int)\n\tpublic static function zero() -> Self:\n\t\treturn new P(0)\n\tend\nend\nprivate function main() -> void:\n\tvar p: P = new P(1)\n\tprint(p.zero())\nend\n",
-		"private class P:\n\tprivate x: int\n\tpublic constructor(x: int)\n\tpublic property doubled: int:\n\t\treturn self.x * 2\n\tend\nend\nprivate function main() -> void:\n\tmutable var p: P = new P(1)\n\tp.doubled = 4\nend\n",
-		"private class P:\n\tprivate x: int\n\tpublic constructor(x: int)\n\tpublic property doubled: int:\n\t\treturn self.x * 2\n\tend\n\tpublic property doubled set(value: int):\n\t\tself.x = value\n\tend\nend\nprivate function main() -> void:\n\tmutable var p: P = new P(1)\n\tp.doubled += 4\nend\n",
+	variable sources: string[] =
+		["private class P:\n\tprivate x: integer\n\tpublic constructor(x: integer)\nend\nprivate function main() -> void:\n\tvariable p: P = new P(1)\n\tprint(p.x)\nend\n",
+		"private class P:\n\tpublic x: integer\n\tpublic constructor(x: integer)\n\tprivate function hidden(self: Self) -> integer:\n\t\treturn 1\n\tend\nend\nprivate function main() -> void:\n\tvariable p: P = new P(1)\n\tprint(p.hidden())\nend\n",
+		"private class P:\n\tprivate x: integer\n\tpublic constructor(x: integer)\nend\nprivate function main() -> void:\n\tvariable p: P = P {{ x: 1 }\n\tprint(1)\nend\n",
+		"private class P:\n\tpublic x: integer\n\tpublic constructor(x: integer)\n\tpublic static function zero() -> Self:\n\t\treturn new P(0)\n\tend\nend\nprivate function main() -> void:\n\tvariable p: P = new P(1)\n\tprint(p.zero())\nend\n",
+		"private class P:\n\tprivate x: integer\n\tpublic constructor(x: integer)\n\tpublic property doubled: integer:\n\t\treturn self.x * 2\n\tend\nend\nprivate function main() -> void:\n\tmutable variable p: P = new P(1)\n\tp.doubled = 4\nend\n",
+		"private class P:\n\tprivate x: integer\n\tpublic constructor(x: integer)\n\tpublic property doubled: integer:\n\t\treturn self.x * 2\n\tend\n\tpublic property doubled set(value: integer):\n\t\tself.x = value\n\tend\nend\nprivate function main() -> void:\n\tmutable variable p: P = new P(1)\n\tp.doubled += 4\nend\n",
 		"private trait Show:\n\tpublic function show(self: Self) -> string\nend\nprivate class P:\n\tprivate s: dyn Show\n\tpublic constructor()\nend\nprivate function main() -> void:\n\tprint(1)\nend\n",
 	]
-	var needles: string[] =
+	variable needles: string[] =
 		["field 'x' of class 'P' is private", "method 'hidden' of class 'P' is private",
-		"cannot be built with a struct literal", "is static; call it as", "is read-only",
+		"expected a newline after the statement", "is static; call it as", "is read-only",
 		"compound assignment to property", "has no zero value"]
-	mutable var i: int = 0
+	mutable variable i: integer = 0
 	while i < len(labels):
-		var diagnosed: process::Output = h.program(sources[i], "check")
+		variable diagnosed: process::Output = h.program(sources[i], "check")
 		h.check(labels[i], diagnosed.status == 1 and diagnosed.stderr.contains(needles[i]),
 			"rc={diagnosed.status} err={diagnosed.stderr}")
 		i += 1
@@ -271,19 +271,19 @@ end
 // Controlled reflection: registry lookup, generic
 // declaration and instantiation, cyclic types, dyn concrete
 // name and call by name (with argument conversion and
-// mutable var self write-back), private field denial and
+// mutable variable self write-back), private field denial and
 // serialization exclusion, and hostile unknown names and
 // shape mismatches as Err/None values.
-private function reflection(mutable var h: harness::Harness) -> harness::Harness:
-	var reflected: process::Output = h.program(REFLECT_SOURCE, "run")
+private function reflection(mutable variable h: harness::Harness) -> harness::Harness:
+	variable reflected: process::Output = h.program(REFLECT_SOURCE, "run")
 	h.check("reflection registry dyn private hostile", reflected.status == 0 and reflected.stdout ==
-		"true\nT\nBox<int>\nint\n2\nfield 'secret' of class Counter is private; reflection does not bypass visibility\ntype Counter has no field 'nope'\n{{\"n\":1}\nCounter\n6\n7\ntrait Bump has no method 'nope' to call by name\nJSON value does not match the reflected type: expected object\nJSON value does not match the reflected type: expected object\n",
+		"true\nT\nBox<integer>\ninteger\n2\nfield 'secret' of class Counter is private; reflection does not bypass visibility\ntype Counter has no field 'nope'\n{{\"n\":1}\nCounter\n6\n7\ntrait Bump has no method 'nope' to call by name\nJSON value does not match the reflected type: expected object\nJSON value does not match the reflected type: expected object\n",
 		"rc={reflected.status} out={reflected.stdout} err={reflected.stderr}")
 	return h
 
 end
 
-private function differentials(mutable var h: harness::Harness) -> harness::Harness:
+private function differentials(mutable variable h: harness::Harness) -> harness::Harness:
 	h.differential("fib", h.read(path::join(h.subject, "fib.frey")))
 	h.differential("dyn trait objects", DYN_SOURCE)
 	h.differential("classes", CLASS_SOURCE)
@@ -292,35 +292,35 @@ private function differentials(mutable var h: harness::Harness) -> harness::Harn
 	// threshold, so the general path compiles MAKE_DYN and
 	// CALL_DYN through helpers.
 	h.differential("dyn hot loop",
-		"private trait Bump:\n\tpublic function bump(mutable var self: Self) -> int\nend\nprivate struct Counter:\n\tprivate n: int\nend\nimpl Bump for Counter:\n\tpublic function bump(mutable var self: Counter) -> int:\n\t\tself.n += 1\n\t\treturn self.n\n\tend\nend\nprivate function main() -> void:\n\tmutable var total: int = 0\n\tfor i: int in 0..5000:\n\t\tmutable var c: dyn Bump = Counter {{ n: i }\n\t\ttotal += c.bump()\n\tend\n\tprint(total)\nend\n")
+		"private trait Bump:\n\tpublic function bump(mutable variable self: Self) -> integer\nend\nprivate struct Counter:\n\tprivate n: integer\nend\nimpl Bump for Counter:\n\tpublic function bump(mutable variable self: Counter) -> integer:\n\t\tself.n += 1\n\t\treturn self.n\n\tend\nend\nprivate function main() -> void:\n\tmutable variable total: integer = 0\n\tfor i: integer in 0..5000:\n\t\tmutable variable c: dyn Bump = new Counter(n: i)\n\t\ttotal += c.bump()\n\tend\n\tprint(total)\nend\n")
 	h.differential("overflow",
-		"private function boom(n: int) -> int:\n\treturn n + 1\nend\nprivate function main() -> void:\n\tmutable var total: int = 0\n\tfor i: int in 0..200:\n\t\ttotal = total + boom(i)\n\tend\n\tprint(boom(9223372036854775807))\nend\n")
+		"private function boom(n: integer) -> integer:\n\treturn n + 1\nend\nprivate function main() -> void:\n\tmutable variable total: integer = 0\n\tfor i: integer in 0..200:\n\t\ttotal = total + boom(i)\n\tend\n\tprint(boom(9223372036854775807))\nend\n")
 	h.differential("div zero",
-		"private function div(a: int, b: int) -> int:\n\treturn a / b\nend\nprivate function main() -> void:\n\tmutable var total: int = 0\n\tfor i: int in 1..200:\n\t\ttotal = total + div(i, 2)\n\tend\n\tprint(div(1, 0))\nend\n")
+		"private function div(a: integer, b: integer) -> integer:\n\treturn a / b\nend\nprivate function main() -> void:\n\tmutable variable total: integer = 0\n\tfor i: integer in 1..200:\n\t\ttotal = total + div(i, 2)\n\tend\n\tprint(div(1, 0))\nend\n")
 	h.differential("recursion limit",
-		"private function f(n: int) -> int:\n\treturn f(n + 1)\nend\nprivate function main() -> void:\n\tprint(f(0))\nend\n")
+		"private function f(n: integer) -> integer:\n\treturn f(n + 1)\nend\nprivate function main() -> void:\n\tprint(f(0))\nend\n")
 	h.differential("closures and adapters",
-		"private function hot(n: int) -> int:\n\tmutable var total: int = 0\n\tfor i: int in 0..n:\n\t\ttotal += i\n\tend\n\treturn total\nend\nprivate function main() -> void:\n\tvar add: Function(int) -> int = anonymous function (x: int) -> int => x + hot(10)\n\tprint((0..200).map(add).sum())\nend\n")
+		"private function hot(n: integer) -> integer:\n\tmutable variable total: integer = 0\n\tfor i: integer in 0..n:\n\t\ttotal += i\n\tend\n\treturn total\nend\nprivate function main() -> void:\n\tvariable add: Function(integer) -> integer = anonymous function (x: integer) -> integer => x + hot(10)\n\tprint((0..200).map(add).sum())\nend\n")
 	h.differential("explicit captures",
-		"private function main() -> void:\n\tmutable var count: int = 0\n\tvar total: int = 40\n\tvar bump: Function(int) -> int = anonymous function [capture count, total] (x: int) -> int:\n\t\tcount += x\n\t\treturn count + total\n\tend\n\tprint((0..200).map(bump).sum())\n\tprint(count)\nend\n")
+		"private function main() -> void:\n\tmutable variable count: integer = 0\n\tvariable total: integer = 40\n\tvariable bump: Function(integer) -> integer = anonymous function [capture count, total] (x: integer) -> integer:\n\t\tcount += x\n\t\treturn count + total\n\tend\n\tprint((0..200).map(bump).sum())\n\tprint(count)\nend\n")
 	// Differentials for the new surface: default/named calls
 	// stay scalar and JIT-eligible; try, tuples,
 	// interpolation, variadic, and std calls fall back
 	// whole-function. Both modes must agree.
 	h.differential("default and named hot",
-		"private function add(a: int, b: int = 10) -> int:\n\treturn a + b\nend\nprivate function main() -> void:\n\tmutable var total: int = 0\n\tfor i: int in 0..200:\n\t\ttotal += add(i) + add(b: 1, a: i)\n\tend\n\tprint(total)\nend\n")
+		"private function add(a: integer, b: integer = 10) -> integer:\n\treturn a + b\nend\nprivate function main() -> void:\n\tmutable variable total: integer = 0\n\tfor i: integer in 0..200:\n\t\ttotal += add(i) + add(b: 1, a: i)\n\tend\n\tprint(total)\nend\n")
 	h.differential("try propagation",
-		"private function half(n: int) -> Option<int>:\n\treturn n % 2 == 0 ? Some(n / 2) : None\nend\nprivate function quarter(n: int) -> Option<int>:\n\tvar h: int = half(n)?\n\treturn half(h)\nend\nprivate function main() -> void:\n\tfor i: int in 0..200:\n\t\tmatch quarter(i * 4):\n\t\t\tSome(v):\n\t\t\t\tprint(v)\n\t\t\tend\n\t\t\tNone:\n\t\t\t\tprint(-1)\n\t\t\tend\n\t\tend\n\tend\nend\n")
+		"private function half(n: integer) -> Option<integer>:\n\treturn n % 2 == 0 ? Some(n / 2) : None\nend\nprivate function quarter(n: integer) -> Option<integer>:\n\tvariable h: integer = half(n)?\n\treturn half(h)\nend\nprivate function main() -> void:\n\tfor i: integer in 0..200:\n\t\tmatch quarter(i * 4):\n\t\t\tSome(v):\n\t\t\t\tprint(v)\n\t\t\tend\n\t\t\tNone:\n\t\t\t\tprint(-1)\n\t\t\tend\n\t\tend\n\tend\nend\n")
 	h.differential("tuples interpolation variadic",
-		"private function sum(values: int...) -> int:\n\tmutable var total: int = 0\n\tfor v: int in values:\n\t\ttotal += v\n\tend\n\treturn total\nend\nprivate function main() -> void:\n\tfor i: int in 0..200:\n\t\tvar pair: (int, int) = (i, sum(i, 1, 2))\n\t\tprint(\"{{pair.0}:{{pair.1}\")\n\tend\nend\n")
+		"private function sum(values: integer...) -> integer:\n\tmutable variable total: integer = 0\n\tfor v: integer in values:\n\t\ttotal += v\n\tend\n\treturn total\nend\nprivate function main() -> void:\n\tfor i: integer in 0..200:\n\t\tvariable pair: (integer, integer) = (i, sum(i, 1, 2))\n\t\tprint(\"{{pair.0}:{{pair.1}\")\n\tend\nend\n")
 	h.differential("std exit through hot caller",
-		"private function boom(n: int) -> int:\n\tif n > 150:\n\t\texit(7)\n\tend\n\treturn n\nend\nprivate function hot(n: int) -> int:\n\treturn boom(n) + 1\nend\nprivate function main() -> void:\n\tmutable var total: int = 0\n\tfor i: int in 0..200:\n\t\ttotal += hot(i)\n\tend\n\tprint(total)\nend\n")
+		"private function boom(n: integer) -> integer:\n\tif n > 150:\n\t\texit(7)\n\tend\n\treturn n\nend\nprivate function hot(n: integer) -> integer:\n\treturn boom(n) + 1\nend\nprivate function main() -> void:\n\tmutable variable total: integer = 0\n\tfor i: integer in 0..200:\n\t\ttotal += hot(i)\n\tend\n\tprint(total)\nend\n")
 	return h
 end
 
 private const DYN_SOURCE: string =
-	"private trait Show:\n\tpublic function show(self: Self) -> string\nend\nprivate trait Named: Show:\n\tpublic function name(self: Self) -> string\nend\nprivate struct Tag:\n\tprivate text: string\nend\nimpl Show for Tag:\n\tpublic function show(self: Tag) -> string:\n\t\treturn self.text\n\tend\nend\nimpl Named for Tag:\n\tpublic function name(self: Tag) -> string:\n\t\treturn \"tag\"\n\tend\nend\nprivate struct Countdown:\n\tprivate n: int\nend\nimpl Iterator<int> for Countdown:\n\tpublic function next(mutable var self: Countdown) -> Option<int>:\n\t\tif self.n <= 0:\n\t\t\treturn None\n\t\tend\n\t\tvar v: int = self.n\n\t\tself.n -= 1\n\t\treturn Some(v)\n\tend\nend\nprivate generator function gen() -> Iterator<int>:\n\tyield 10\n\tyield 20\nend\nprivate function main() -> void:\n\tvar items: dyn Show[] = [Tag {{ text: \"a\" }]\n\tprint(items[0].show())\n\tvar named: dyn Named = Tag {{ text: \"b\" }\n\tvar up: dyn Show = named\n\tprint(up.show())\n\tmutable var it: dyn Iterator<int> = Countdown {{ n: 2 }\n\tfor n: int in it:\n\t\tprint(n)\n\tend\n\tmutable var g: dyn Iterator<int> = gen()\n\tprint(len(g.collect()))\nend\n"
+	"private trait Show:\n\tpublic function show(self: Self) -> string\nend\nprivate trait Named: Show:\n\tpublic function name(self: Self) -> string\nend\nprivate struct Tag:\n\tprivate text: string\nend\nimpl Show for Tag:\n\tpublic function show(self: Tag) -> string:\n\t\treturn self.text\n\tend\nend\nimpl Named for Tag:\n\tpublic function name(self: Tag) -> string:\n\t\treturn \"tag\"\n\tend\nend\nprivate struct Countdown:\n\tprivate n: integer\nend\nimpl Iterator<integer> for Countdown:\n\tpublic function next(mutable variable self: Countdown) -> Option<integer>:\n\t\tif self.n <= 0:\n\t\t\treturn None\n\t\tend\n\t\tvariable v: integer = self.n\n\t\tself.n -= 1\n\t\treturn Some(v)\n\tend\nend\nprivate generator function gen() -> Iterator<integer>:\n\tyield 10\n\tyield 20\nend\nprivate function main() -> void:\n\tvariable items: dyn Show[] = [new Tag(text: \"a\")]\n\tprint(items[0].show())\n\tvariable named: dyn Named = new Tag(text: \"b\")\n\tvariable up: dyn Show = named\n\tprint(up.show())\n\tmutable variable it: dyn Iterator<integer> = new Countdown(n: 2)\n\tfor n: integer in it:\n\t\tprint(n)\n\tend\n\tmutable variable g: dyn Iterator<integer> = gen()\n\tprint(len(g.collect()))\nend\n"
 private const CLASS_SOURCE: string =
-	"private class Counter:\n\tprivate n: int\n\tpublic name: string\n\tpublic constructor(name: string):\n\t\tself.n = 10\n\tend\n\tpublic function get(self: Self) -> int:\n\t\treturn self.n\n\tend\n\tpublic property doubled: int:\n\t\treturn self.n * 2\n\tend\n\tpublic property doubled set(value: int):\n\t\tself.n = value / 2\n\tend\n\tpublic static function starting_at(n: int) -> Self:\n\t\tmutable var c: Counter = new Counter(\"seed\")\n\t\tc.doubled = n * 2\n\t\treturn c\n\tend\nend\nprivate class Box<T>:\n\tprivate value: T\n\tpublic constructor(value: T)\n\tpublic function get(self: Self) -> T:\n\t\treturn self.value\n\tend\nend\nprivate function main() -> void:\n\tmutable var c: Counter = new Counter(\"main\")\n\tprint(c.get())\n\tc.doubled = 50\n\tprint(c.get())\n\tprint(Counter::starting_at(3).get())\n\tprint(new Box<int>(7).get())\n\tmutable var copy: Counter = c\n\tcopy.doubled = 2\n\tprint(c.get())\n\tprint(copy.get())\nend\n"
+	"private class Counter:\n\tprivate n: integer\n\tpublic name: string\n\tpublic constructor(name: string):\n\t\tself.n = 10\n\tend\n\tpublic function get(self: Self) -> integer:\n\t\treturn self.n\n\tend\n\tpublic property doubled: integer:\n\t\treturn self.n * 2\n\tend\n\tpublic property doubled set(value: integer):\n\t\tself.n = value / 2\n\tend\n\tpublic static function starting_at(n: integer) -> Self:\n\t\tmutable variable c: Counter = new Counter(\"seed\")\n\t\tc.doubled = n * 2\n\t\treturn c\n\tend\nend\nprivate class Box<T>:\n\tprivate value: T\n\tpublic constructor(value: T)\n\tpublic function get(self: Self) -> T:\n\t\treturn self.value\n\tend\nend\nprivate function main() -> void:\n\tmutable variable c: Counter = new Counter(\"main\")\n\tprint(c.get())\n\tc.doubled = 50\n\tprint(c.get())\n\tprint(Counter::starting_at(3).get())\n\tprint(new Box<integer>(7).get())\n\tmutable variable copy: Counter = c\n\tcopy.doubled = 2\n\tprint(c.get())\n\tprint(copy.get())\nend\n"
 private const REFLECT_SOURCE: string =
-	"import std::json from std as json\nimport std::reflect from std as reflect\nprivate trait Bump:\n\tpublic function bump(mutable var self: Self, by: int) -> int\nend\nprivate class Counter:\n\tpublic n: int\n\tprivate secret: int\n\tpublic constructor(n: int, secret: int)\nend\nimpl Bump for Counter:\n\tpublic function bump(mutable var self: Counter, by: int) -> int:\n\t\tself.n += by\n\t\treturn self.n\n\tend\nend\nprivate struct Box<T>:\n\tprivate value: T\nend\nprivate struct Node:\n\tprivate value: int\n\tprivate next: Option<Node[]>\nend\nprivate function main() -> void:\n\tprint(reflect::type_info(\"Nope\").is_none())\n\tmatch reflect::type_info(\"Box\"):\n\t\tSome(info):\n\t\t\tprint(reflect::field(info, \"value\").map(anonymous function (f: reflect::FieldInfo) -> string => f.type_name).unwrap_or(\"?\"))\n\t\tend\n\t\tNone:\n\t\t\tprint(\"missing\")\n\t\tend\n\tend\n\tvar boxed: Box<int> = Box<int> {{ value: 7 }\n\tprint(reflect::type_name<Box<int>>(boxed))\n\tmatch reflect::type_info(\"Box<int>\"):\n\t\tSome(info):\n\t\t\tprint(reflect::field(info, \"value\").map(anonymous function (f: reflect::FieldInfo) -> string => f.type_name).unwrap_or(\"?\"))\n\t\tend\n\t\tNone:\n\t\t\tprint(\"missing\")\n\t\tend\n\tend\n\tmatch reflect::type_info(\"Node\"):\n\t\tSome(info):\n\t\t\tprint(len(info.fields))\n\t\tend\n\t\tNone:\n\t\t\tprint(\"missing\")\n\t\tend\n\tend\n\tmutable var counter: Counter = new Counter(1, 9)\n\tmatch reflect::get_field<Counter>(counter, \"secret\"):\n\t\tOk(v):\n\t\t\tprint(json::stringify(v))\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmatch reflect::get_field<Counter>(counter, \"nope\"):\n\t\tOk(v):\n\t\t\tprint(json::stringify(v))\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmatch reflect::to_json<Counter>(counter):\n\t\tOk(v):\n\t\t\tprint(json::stringify(v))\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmutable var dyn_counter: dyn Bump = counter\n\tprint(reflect::type_name<dyn Bump>(dyn_counter))\n\tmatch reflect::call_dyn<dyn Bump>(dyn_counter, \"bump\", [JsonValue::Number(5.0)]):\n\t\tOk(v):\n\t\t\tprint(json::stringify(v))\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmatch reflect::call_dyn<dyn Bump>(dyn_counter, \"bump\", [JsonValue::Number(1.0)]):\n\t\tOk(v):\n\t\t\tprint(json::stringify(v))\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmatch reflect::call_dyn<dyn Bump>(dyn_counter, \"nope\", []):\n\t\tOk(v):\n\t\t\tprint(json::stringify(v))\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmatch reflect::from_json<Box<int>>(JsonValue::Number(1.0)):\n\t\tOk(v):\n\t\t\tprint(v.value)\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmatch reflect::from_json<Counter>(JsonValue::Null):\n\t\tOk(v):\n\t\t\tprint(v.n)\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\nend\n"
+	"import std::json from std as json\nimport std::reflect from std as reflect\nprivate trait Bump:\n\tpublic function bump(mutable variable self: Self, by: integer) -> integer\nend\nprivate class Counter:\n\tpublic n: integer\n\tprivate secret: integer\n\tpublic constructor(n: integer, secret: integer)\nend\nimpl Bump for Counter:\n\tpublic function bump(mutable variable self: Counter, by: integer) -> integer:\n\t\tself.n += by\n\t\treturn self.n\n\tend\nend\nprivate struct Box<T>:\n\tprivate value: T\nend\nprivate struct Node:\n\tprivate value: integer\n\tprivate next: Option<Node[]>\nend\nprivate function main() -> void:\n\tprint(reflect::type_info(\"Nope\").is_none())\n\tmatch reflect::type_info(\"Box\"):\n\t\tSome(info):\n\t\t\tprint(reflect::field(info, \"value\").map(anonymous function (f: reflect::FieldInfo) -> string => f.type_name).unwrap_or(\"?\"))\n\t\tend\n\t\tNone:\n\t\t\tprint(\"missing\")\n\t\tend\n\tend\n\tvariable boxed: Box<integer> = new Box<integer>(value: 7)\n\tprint(reflect::type_name<Box<integer>>(boxed))\n\tmatch reflect::type_info(\"Box<integer>\"):\n\t\tSome(info):\n\t\t\tprint(reflect::field(info, \"value\").map(anonymous function (f: reflect::FieldInfo) -> string => f.type_name).unwrap_or(\"?\"))\n\t\tend\n\t\tNone:\n\t\t\tprint(\"missing\")\n\t\tend\n\tend\n\tmatch reflect::type_info(\"Node\"):\n\t\tSome(info):\n\t\t\tprint(len(info.fields))\n\t\tend\n\t\tNone:\n\t\t\tprint(\"missing\")\n\t\tend\n\tend\n\tmutable variable counter: Counter = new Counter(1, 9)\n\tmatch reflect::get_field<Counter>(counter, \"secret\"):\n\t\tOk(v):\n\t\t\tprint(json::stringify(v))\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmatch reflect::get_field<Counter>(counter, \"nope\"):\n\t\tOk(v):\n\t\t\tprint(json::stringify(v))\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmatch reflect::to_json<Counter>(counter):\n\t\tOk(v):\n\t\t\tprint(json::stringify(v))\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmutable variable dyn_counter: dyn Bump = counter\n\tprint(reflect::type_name<dyn Bump>(dyn_counter))\n\tmatch reflect::call_dyn<dyn Bump>(dyn_counter, \"bump\", [JsonValue::Number(5.0)]):\n\t\tOk(v):\n\t\t\tprint(json::stringify(v))\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmatch reflect::call_dyn<dyn Bump>(dyn_counter, \"bump\", [JsonValue::Number(1.0)]):\n\t\tOk(v):\n\t\t\tprint(json::stringify(v))\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmatch reflect::call_dyn<dyn Bump>(dyn_counter, \"nope\", []):\n\t\tOk(v):\n\t\t\tprint(json::stringify(v))\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmatch reflect::from_json<Box<integer>>(JsonValue::Number(1.0)):\n\t\tOk(v):\n\t\t\tprint(v.value)\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmatch reflect::from_json<Counter>(JsonValue::Null):\n\t\tOk(v):\n\t\t\tprint(v.n)\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\nend\n"

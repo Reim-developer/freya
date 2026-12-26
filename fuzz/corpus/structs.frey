@@ -1,16 +1,16 @@
 private struct Point:
-	public x: int
-	public y: int
+	public x: integer
+	public y: integer
 end
 
-private function manhattan(p: Point) -> int:
+private function manhattan(p: Point) -> integer:
 	return p.x + p.y
 end
 
 private function main() -> void:
-	mutable var points: Point[] = [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]
-	mutable var total: int = 0
-	for i: int in 0..len(points):
+	mutable variable points: Point[] = [new Point(x: 1, y: 2), new Point(x: 3, y: 4)]
+	mutable variable total: integer = 0
+	for i: integer in 0..len(points):
 		total = total + manhattan(points[i])
 	end
 	print(total)

@@ -106,7 +106,7 @@ end
 
 // Builds a JsonValue array from strings.
 public function from_strings(values: string[]) -> JsonValue:
-	mutable var items: JsonValue[] = []
+	mutable variable items: JsonValue[] = []
 	for value: string in values:
 		items.push(JsonValue::String(value))
 	end
@@ -116,9 +116,9 @@ end
 // Builds a JsonValue object from parallel key/value arrays.
 // Later duplicate keys win, matching the parser.
 public function from_pairs(keys: string[], values: JsonValue[]) -> JsonValue:
-	var fields: Map<string, JsonValue> = Map<string, JsonValue> {}
-	var count: int = min(len(keys), len(values))
-	for i: int in 0..count:
+	variable fields: Map<string, JsonValue> = Map<string, JsonValue> {}
+	variable count: integer = min(len(keys), len(values))
+	for i: integer in 0..count:
 		fields.insert(keys[i], values[i])
 	end
 	return JsonValue::Object(fields)

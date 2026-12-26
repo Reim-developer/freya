@@ -2,8 +2,8 @@
 // private helper module is importable only inside core.
 import core::helper from core as helper
 
-public const ANSWER: int = 42
+public const ANSWER: integer = 42
 
-public function answer() -> int:
+public function answer() -> integer:
 	return ANSWER + helper::bonus() - 1
 end

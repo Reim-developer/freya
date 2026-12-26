@@ -8,7 +8,7 @@ every call site must be inside an `unsafe` expression: the
 unsafe boundary is named, never implied.
 
 ```freya run
-private unsafe extern function labs(x: int) -> int from "c" symbol "labs"
+private unsafe extern function labs(x: integer) -> integer from "c" symbol "labs"
 private unsafe extern function c_strlen(s: string) -> u64 from "c" symbol "strlen"
 
 private function main() -> void:
@@ -35,7 +35,7 @@ The type mapping is exact, with no implicit conversions:
 
 | Freya | C |
 | --- | --- |
-| `int` | `int64_t` |
+| `integer` | `int64_t` |
 | `i32`, `u32`, `u64` | the exact-width integer |
 | `float` | `double` |
 | `f32` | `float` |
@@ -61,7 +61,7 @@ end
 private unsafe extern function c_div(numer: i32, denom: i32) -> DivResult from "c" symbol "div"
 
 private function main() -> void:
-    var d: DivResult = unsafe c_div(i32(17), i32(5))
+    variable d: DivResult = unsafe c_div(i32(17), i32(5))
     print(d.quot)
     print(d.rem)
 end
@@ -83,8 +83,8 @@ import std::ffi from std as ffi
 private unsafe extern function sprintf(buf: ptr, fmt: string, ...) -> i32 from "c" symbol "sprintf"
 
 private function main() -> void:
-    var buf: ptr = unsafe ffi::alloc(128)
-    var written: i32 = unsafe sprintf(buf, "%d %s %.2f", i32(42), "freya", 1.5)
+    variable buf: ptr = unsafe ffi::alloc(128)
+    variable written: i32 = unsafe sprintf(buf, "%d %s %.2f", i32(42), "freya", 1.5)
     print(written)
     unsafe ffi::free(buf)
 end
@@ -94,16 +94,15 @@ On Windows the C runtime inlines `sprintf`, so declare an
 exported variadic function such as `wsprintfA` from
 `user32.dll` instead.
 
-Variadic arguments are scalar C types checked at the call,
-with C default promotions: `f32` promotes to `double`, and
-narrower integers travel in a 64-bit slot, so the declared
-format or signature must still match what the C function
-expects. Named arguments are not accepted at an extern call. A `string` argument is
-borrowed for the call only; a Freya string containing a NUL
-byte is a runtime error rather than a truncated C string. A
-`string` return is copied out of a borrowed `const char *` the
-C side keeps owning - it is never freed by Freya - and a null
-return is a runtime error.
+Variadic arguments are scalar C types checked at the call, with C
+default promotions: `f32` promotes to `double`, and narrower integers
+travel in a 64-bit slot, so the declared format or signature must still
+match what the C function expects. Named arguments are not accepted at
+an extern call. A `string` argument is borrowed for the call only; a
+Freya string containing a NUL byte is a runtime error rather than a
+truncated C string. A `string` return is copied out of a borrowed `const
+char *` the C side keeps owning - it is never freed by Freya - and a
+null return is a runtime error.
 
 ### Callbacks: C calling Freya
 
@@ -114,17 +113,17 @@ the extern call:
 ```freya run
 import std::ffi from std as ffi
 
-private unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
+private unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> integer) -> void from "c" symbol "qsort"
 
 private function main() -> void:
-    var p: ptr = unsafe ffi::alloc(40)
-    mutable var values: int[] = [5, 2, 9, 1, 7]
-    for i: int in 0..5:
-        unsafe ffi::write_int(unsafe ffi::ptr_add(p, i * 8), values[i])
+    variable p: ptr = unsafe ffi::alloc(40)
+    mutable variable values: integer[] = [5, 2, 9, 1, 7]
+    for i: integer in 0..5:
+        unsafe ffi::write_integer(unsafe ffi::ptr_add(p, i * 8), values[i])
     end
-    unsafe c_qsort(p, u64(5), u64(8), anonymous function (a: ptr, b: ptr) -> int:
-        var x: int = unsafe ffi::read_int(a)
-        var y: int = unsafe ffi::read_int(b)
+    unsafe c_qsort(p, u64(5), u64(8), anonymous function (a: ptr, b: ptr) -> integer:
+        variable x: integer = unsafe ffi::read_integer(a)
+        variable y: integer = unsafe ffi::read_integer(b)
         if x < y:
             return -1
         end
@@ -133,8 +132,8 @@ private function main() -> void:
         end
         return 0
     end)
-    for i: int in 0..5:
-        print(unsafe ffi::read_int(unsafe ffi::ptr_add(p, i * 8)))
+    for i: integer in 0..5:
+        print(unsafe ffi::read_integer(unsafe ffi::ptr_add(p, i * 8)))
     end
     unsafe ffi::free(p)
 end
@@ -160,12 +159,12 @@ a comparator stored by a library - create an explicit handle:
 ```freya run
 import std::ffi from std as ffi
 
-private unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> int) -> void from "c" symbol "qsort"
+private unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) -> integer) -> void from "c" symbol "qsort"
 
 private function main() -> void:
-    var cmp: Callback<Function(ptr, ptr) -> int> = unsafe ffi::callback<Function(ptr, ptr) -> int>(anonymous function (a: ptr, b: ptr) -> int:
-        var x: int = unsafe ffi::read_int(a)
-        var y: int = unsafe ffi::read_int(b)
+    variable cmp: Callback<Function(ptr, ptr) -> integer> = unsafe ffi::callback<Function(ptr, ptr) -> integer>(anonymous function (a: ptr, b: ptr) -> integer:
+        variable x: integer = unsafe ffi::read_integer(a)
+        variable y: integer = unsafe ffi::read_integer(b)
         if x < y:
             return -1
         end
@@ -174,14 +173,14 @@ private function main() -> void:
         end
         return 0
     end)
-    var p: ptr = unsafe ffi::alloc(24)
-    mutable var values: int[] = [3, 1, 2]
-    for i: int in 0..3:
-        unsafe ffi::write_int(unsafe ffi::ptr_add(p, i * 8), values[i])
+    variable p: ptr = unsafe ffi::alloc(24)
+    mutable variable values: integer[] = [3, 1, 2]
+    for i: integer in 0..3:
+        unsafe ffi::write_integer(unsafe ffi::ptr_add(p, i * 8), values[i])
     end
     unsafe c_qsort(p, u64(3), u64(8), cmp)
-    for i: int in 0..3:
-        print(unsafe ffi::read_int(unsafe ffi::ptr_add(p, i * 8)))
+    for i: integer in 0..3:
+        print(unsafe ffi::read_integer(unsafe ffi::ptr_add(p, i * 8)))
     end
     print(cmp.release())
     print(cmp.is_released())
@@ -214,7 +213,7 @@ flight at once.
 `ffi::alloc(bytes)` returns zeroed memory the program owns
 and must release with `ffi::free`; sizes outside
 1 byte to 256 MiB are runtime errors. `ffi::ptr_add`,
-`ffi::read_int` / `ffi::write_int`,
+`ffi::read_integer` / `ffi::write_integer`,
 `ffi::read_float` / `ffi::write_float`, and
 `ffi::read_byte` / `ffi::write_byte` operate on `ptr`
 values; every one requires `unsafe`, and a null dereference is
@@ -232,26 +231,24 @@ and the signature is verified against the registration
 instead of trusted.
 
 ```freya check
-private host function host_add(x: int, y: int) -> int
+private host function host_add(x: integer, y: integer) -> integer
 
-private function compute(x: int) -> int:
+private function compute(x: integer) -> integer:
     return host_add(x, 22)
 end
 ```
 
-The declaration type-checks like any function, including as
-a value: `var add: Function(int, int) -> int = host_add` binds the
-host function itself. It may be `public` and imported like any
-other declaration, so a module declares its host boundary
-once and importers call it as `lib::host_add(...)`. The
-registration name is the declared name and is global across
-modules: declaring the same host name in two modules is an
-error, because both would compete for one host callback.
-Declare it in one module and import it. A host function
-cannot be generic and its parameters cannot be variadic,
-defaulted, or `mutable var`, because the host callback receives
-exactly the declared parameters; `main` cannot be a host
-function.
+The declaration type-checks like any function, including as a value:
+`variable add: Function(integer, integer) -> integer = host_add` binds
+the host function itself. It may be `public` and imported like any other
+declaration, so a module declares its host boundary once and importers
+call it as `lib::host_add(...)`. The registration name is the declared
+name and is global across modules: declaring the same host name in two
+modules is an error, because both would compete for one host callback.
+Declare it in one module and import it. A host function cannot be
+generic and its parameters cannot be variadic, defaulted, or `mutable
+variable`, because the host callback receives exactly the declared
+parameters; `main` cannot be a host function.
 
 Who supplies the implementation depends on how the program
 runs:
@@ -261,7 +258,7 @@ runs:
   the call site, never an unknown-name diagnostic:
 
 ```freya runtime-error
-private host function host_add(x: int, y: int) -> int
+private host function host_add(x: integer, y: integer) -> integer
 
 private function main() -> void:
     print(host_add(20, 22))
@@ -300,15 +297,15 @@ static int host_add(void *userdata, const FreyaEmbedValue *args,
                     size_t argc, FreyaEmbedValue *result_out,
                     char *error, size_t error_capacity) {
     *result_out =
-        freya_embed_int(args[0].int_value + args[1].int_value);
+        freya_embed_integer(args[0].integer_value + args[1].integer_value);
     return 0;
 }
 
 int main(void) {
     FreyaEmbedConfig config;
     FreyaEmbedVm *vm;
-    FreyaEmbedKind params[2] = {FREYA_EMBED_INT, FREYA_EMBED_INT};
-    FreyaEmbedValue args[1] = {freya_embed_int(20)};
+    FreyaEmbedKind params[2] = {FREYA_EMBED_INTEGER, FREYA_EMBED_INTEGER};
+    FreyaEmbedValue args[1] = {freya_embed_integer(20)};
     FreyaEmbedValue result;
     config.capabilities = 0; /* no file, env, FFI, threads */
     config.instruction_budget = 1000000;
@@ -317,14 +314,14 @@ int main(void) {
     config.output = stdout;
     vm = freya_embed_create(&config);
     freya_embed_register_native(vm, "host_add", params, 2,
-                                FREYA_EMBED_INT, host_add, NULL);
+                                FREYA_EMBED_INTEGER, host_add, NULL);
     freya_embed_load_source(
         vm, "example.frey",
-        "function compute(x: int) -> int:\n"
+        "function compute(x: integer) -> integer:\n"
         "\treturn host_add(x, 22)\n"
         "end\n");
     freya_embed_call(vm, "compute", args, 1, &result, NULL);
-    printf("%lld\n", (long long)result::int_value); /* 42 */
+    printf("%lld\n", (long long)result.integer_value); /* 42 */
     freya_embed_destroy(vm);
     return 0;
 }
@@ -346,7 +343,7 @@ CI. The sandbox is explicit in `FreyaEmbedConfig`:
   unwinds the call and releases its heap; the VM stays usable
   for the next call.
 
-Values crossing the boundary are trees: void, int, float,
+Values crossing the boundary are trees: void, integer, float,
 bool, string, array, map, struct, tuple, enum (including
 `Option` and `Result`), set, range, and `ptr`. Constructors
 such as `freya_embed_array`, `freya_embed_struct`,
@@ -358,10 +355,10 @@ names its type in `type_name` and its variant in
 or `count` 0 for a variant without a payload. A set tree
 (`FREYA_EMBED_SET`) holds its elements in `items`, in
 insertion order. A range tree (`FREYA_EMBED_RANGE`) holds
-its start in `int_value`, its end as the one int in
+its start in `integer_value`, its end as the one integer in
 `items`, and its inclusive flag in `bool_value`. A `ptr`
 tree (`FREYA_EMBED_PTR`) holds the address bits in
-`int_value`. A tree whose kind or enum variant does not
+`integer_value`. A tree whose kind or enum variant does not
 match the declared type is the error `embed value kind
 does not match the declared type`. Signatures that name
 execution state or a synchronized handle instead of data -
@@ -374,7 +371,7 @@ native callback receives borrowed arguments and transfers
 ownership of its result tree to the VM. Scalar registration
 covers scalar signatures; `freya_embed_register_native_typed`
 takes a full signature such as
-`"Function(int[], Map<string, int>) -> Point"` for tree types.
+`"Function(integer[], Map<string, integer>) -> Point"` for tree types.
 `freya_embed_eval` evaluates one expression against the
 loaded program, and `freya_embed_version` reports the library
 version. A VM is used from one thread at a time; distinct VMs
@@ -393,7 +390,7 @@ supported API. The surface is:
 | `FREYA_EMBED_CAP_*` | Capability bits for the config mask. |
 | `FreyaEmbedStatus` | `FREYA_EMBED_OK`, `FREYA_EMBED_ERROR`, `FREYA_EMBED_EXITED`. |
 | `FreyaEmbedKind` | Value kinds crossing the boundary. |
-| `FreyaEmbedValue` | Owned value tree; constructors `freya_embed_void`, `freya_embed_int`, `freya_embed_float`, `freya_embed_bool`, `freya_embed_string`, `freya_embed_array`, `freya_embed_tuple`, `freya_embed_map`, `freya_embed_struct`, `freya_embed_enum`, `freya_embed_set`, `freya_embed_range`, `freya_embed_ptr`, released by `freya_embed_value_free`. |
+| `FreyaEmbedValue` | Owned value tree; constructors `freya_embed_void`, `freya_embed_integer`, `freya_embed_float`, `freya_embed_bool`, `freya_embed_string`, `freya_embed_array`, `freya_embed_tuple`, `freya_embed_map`, `freya_embed_struct`, `freya_embed_enum`, `freya_embed_set`, `freya_embed_range`, `freya_embed_ptr`, released by `freya_embed_value_free`. |
 | `FreyaEmbedNative` | Native callback signature. |
 | `freya_embed_create` / `freya_embed_destroy` | VM lifecycle. |
 | `freya_embed_register_native` | Register a native function with scalar kinds. |

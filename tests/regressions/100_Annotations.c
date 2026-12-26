@@ -68,7 +68,7 @@ void test_regression_100_annotations(void) {
     expect_warning(
         "@deprecated::warning(since = \"0.2.0\", reason = "
         "\"use fresh\", replacement = \"fresh\")\n"
-        "private function stale() -> int:\n"
+        "private function stale() -> integer:\n"
         "\treturn 1\n"
         "end\n"
         "private function main() -> void:\n"
@@ -78,7 +78,7 @@ void test_regression_100_annotations(void) {
     expect_warning(
         "@deprecated::warning(since = \"0.2.0\", reason = "
         "\"use fresh\", replacement = \"fresh\")\n"
-        "private function stale() -> int:\n"
+        "private function stale() -> integer:\n"
         "\treturn 1\n"
         "end\n"
         "private function main() -> void:\n"
@@ -90,7 +90,7 @@ void test_regression_100_annotations(void) {
         int has_errors = 0;
         check_diagnostics(
             "@deprecated::warning(reason = \"old\")\n"
-            "private function fact(n: int) -> int:\n"
+            "private function fact(n: integer) -> integer:\n"
             "\tif n <= 1:\n"
             "\t\treturn 1\n"
             "\tend\n"
@@ -105,7 +105,7 @@ void test_regression_100_annotations(void) {
     }
     expect_output(
         "@deprecated::warning(reason = \"old\")\n"
-        "private function stale() -> int:\n"
+        "private function stale() -> integer:\n"
         "\treturn 42\n"
         "end\n"
         "private function main() -> void:\n"
@@ -117,7 +117,7 @@ void test_regression_100_annotations(void) {
        using the result does not warn. */
     expect_warning(
         "@must_use(reason = \"the value is the point\")\n"
-        "private function fresh() -> int:\n"
+        "private function fresh() -> integer:\n"
         "\treturn 2\n"
         "end\n"
         "private function main() -> void:\n"
@@ -126,7 +126,7 @@ void test_regression_100_annotations(void) {
         "warning[W2003]");
     expect_output(
         "@must_use\n"
-        "private function fresh() -> int:\n"
+        "private function fresh() -> integer:\n"
         "\treturn 42\n"
         "end\n"
         "private function main() -> void:\n"
@@ -143,7 +143,7 @@ void test_regression_100_annotations(void) {
         "public annotation Route(target = [type, method, field], "
         "retention = runtime, repeatable = true):\n"
         "\tpath: string\n"
-        "\tpriority: int = 7\n"
+        "\tpriority: integer = 7\n"
         "end\n"
         "public annotation Internal(target = type, "
         "retention = source, repeatable = false):\n"
@@ -151,13 +151,13 @@ void test_regression_100_annotations(void) {
         "@annotations[Route(path = \"/api\"), Internal]\n"
         "private class Server:\n"
         "\t@Route(path = \"/port\")\n"
-        "\tpublic port: int\n"
-        "\tpublic constructor(port: int):\n"
+        "\tpublic port: integer\n"
+        "\tpublic constructor(port: integer):\n"
         "\t\tself.port = port\n"
         "\tend\n"
         "\t@Route(path = \"/health\", priority = 1)\n"
         "\t@Route(path = \"/ready\")\n"
-        "\tpublic function health(self: Self) -> int:\n"
+        "\tpublic function health(self: Self) -> integer:\n"
         "\t\treturn 200\n"
         "\tend\n"
         "end\n"
@@ -190,11 +190,11 @@ void test_regression_100_annotations(void) {
     {
         const char *source =
             "@inline\n"
-            "private function small(x: int) -> int:\n"
+            "private function small(x: integer) -> integer:\n"
             "\treturn x + 1\n"
             "end\n"
             "@noinline\n"
-            "private function big(x: int) -> int:\n"
+            "private function big(x: integer) -> integer:\n"
             "\treturn x + 2\n"
             "end\n"
             "private function main() -> void:\n"
@@ -235,7 +235,7 @@ void test_regression_100_annotations(void) {
     /* Unknown, misapplied, reserved, and malformed annotations
        are E2001 errors, never fake-accepted. */
     expect_error("@nope\n"
-                 "private function f() -> int:\n"
+                 "private function f() -> integer:\n"
                  "\treturn 1\n"
                  "end\n"
                  "private function main() -> void:\n"
@@ -244,14 +244,14 @@ void test_regression_100_annotations(void) {
                  "error[E2001]: unknown annotation '@nope'");
     expect_error("@must_use\n"
                  "private struct S:\n"
-                 "\tpublic x: int\n"
+                 "\tpublic x: integer\n"
                  "end\n"
                  "private function main() -> void:\n"
                  "\tprint(1)\n"
                  "end\n",
                  "cannot be applied to a type");
     expect_error("@pure\n"
-                 "private function f() -> int:\n"
+                 "private function f() -> integer:\n"
                  "\treturn 1\n"
                  "end\n"
                  "private function main() -> void:\n"
@@ -259,7 +259,7 @@ void test_regression_100_annotations(void) {
                  "end\n",
                  "reserved");
     expect_error("@thread_safe\n"
-                 "private function f() -> int:\n"
+                 "private function f() -> integer:\n"
                  "\treturn 1\n"
                  "end\n"
                  "private function main() -> void:\n"
@@ -267,7 +267,7 @@ void test_regression_100_annotations(void) {
                  "end\n",
                  "reserved");
     expect_error("@stable\n"
-                 "private function f() -> int:\n"
+                 "private function f() -> integer:\n"
                  "\treturn 1\n"
                  "end\n"
                  "private function main() -> void:\n"
@@ -275,7 +275,7 @@ void test_regression_100_annotations(void) {
                  "end\n",
                  "reserved");
     expect_error("@experimental\n"
-                 "private function f() -> int:\n"
+                 "private function f() -> integer:\n"
                  "\treturn 1\n"
                  "end\n"
                  "private function main() -> void:\n"
@@ -283,7 +283,7 @@ void test_regression_100_annotations(void) {
                  "end\n",
                  "reserved");
     expect_error("@deprecated::error(reason = \"old\")\n"
-                 "private function f() -> int:\n"
+                 "private function f() -> integer:\n"
                  "\treturn 1\n"
                  "end\n"
                  "private function main() -> void:\n"
@@ -300,7 +300,7 @@ void test_regression_100_annotations(void) {
                  "E2001");
     expect_error("@inline\n"
                  "@noinline\n"
-                 "private function f() -> int:\n"
+                 "private function f() -> integer:\n"
                  "\treturn 1\n"
                  "end\n"
                  "private function main() -> void:\n"
@@ -308,7 +308,7 @@ void test_regression_100_annotations(void) {
                  "end\n",
                  "E2001");
     expect_error("@must_use(reason = 1 + 2)\n"
-                 "private function f() -> int:\n"
+                 "private function f() -> integer:\n"
                  "\treturn 1\n"
                  "end\n"
                  "private function main() -> void:\n"
@@ -329,7 +329,7 @@ void test_regression_100_annotations(void) {
                  "\tpath: string\n"
                  "end\n"
                  "@Route(path = 3)\n"
-                 "private function f() -> int:\n"
+                 "private function f() -> integer:\n"
                  "\treturn 1\n"
                  "end\n"
                  "private function main() -> void:\n"
@@ -341,7 +341,7 @@ void test_regression_100_annotations(void) {
                  "\tpath: string\n"
                  "end\n"
                  "@Route\n"
-                 "private function f() -> int:\n"
+                 "private function f() -> integer:\n"
                  "\treturn 1\n"
                  "end\n"
                  "private function main() -> void:\n"
@@ -353,7 +353,7 @@ void test_regression_100_annotations(void) {
                  "\tpath: string\n"
                  "end\n"
                  "@Route(path = \"/a\", path = \"/b\")\n"
-                 "private function f() -> int:\n"
+                 "private function f() -> integer:\n"
                  "\treturn 1\n"
                  "end\n"
                  "private function main() -> void:\n"
@@ -366,7 +366,7 @@ void test_regression_100_annotations(void) {
                  "end\n"
                  "@Route(path = \"/a\")\n"
                  "@Route(path = \"/b\")\n"
-                 "private function f() -> int:\n"
+                 "private function f() -> integer:\n"
                  "\treturn 1\n"
                  "end\n"
                  "private function main() -> void:\n"
@@ -379,7 +379,7 @@ void test_regression_100_annotations(void) {
                  "end\n"
                  "@Route(path = \"/a\")\n"
                  "private struct S:\n"
-                 "\tpublic x: int\n"
+                 "\tpublic x: integer\n"
                  "end\n"
                  "private function main() -> void:\n"
                  "\tprint(1)\n"

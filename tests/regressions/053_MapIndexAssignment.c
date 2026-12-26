@@ -12,7 +12,7 @@
 void test_regression_053_map_index_assignment(void) {
     RunResult result = run_source(
         "private function main() -> void:\n"
-        "\tmutable var m: Map<string, int> = Map<string, int> { \"a\": 1 }\n"
+        "\tmutable variable m: Map<string, integer> = Map<string, integer> { \"a\": 1 }\n"
         "\tm[\"a\"] = 2\n"
         "\tprint(m[\"a\"])\n"
         "end\n");
@@ -23,11 +23,11 @@ void test_regression_053_map_index_assignment(void) {
 
     result = run_source(
         "private struct Point:\n"
-        "\tpublic x: int\n"
+        "\tpublic x: integer\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable var m: Map<string, Point> = "
-        "Map<string, Point> { \"a\": Point { x: 1 } }\n"
+        "\tmutable variable m: Map<string, Point> = "
+        "Map<string, Point> { \"a\": new Point(x: 1) }\n"
         "\tm[\"a\"].x = 2\n"
         "\tprint(m[\"a\"].x)\n"
         "end\n");
@@ -38,8 +38,8 @@ void test_regression_053_map_index_assignment(void) {
     /* The documented write path still works. */
     result = run_source(
         "private function main() -> void:\n"
-        "\tmutable var m: Map<string, int> = Map<string, int> { \"a\": 1 }\n"
-        "\tvar previous: Option<int> = m.insert(\"a\", 2)\n"
+        "\tmutable variable m: Map<string, integer> = Map<string, integer> { \"a\": 1 }\n"
+        "\tvariable previous: Option<integer> = m.insert(\"a\", 2)\n"
         "\tprint(m[\"a\"])\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,

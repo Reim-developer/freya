@@ -5,7 +5,7 @@ Freya has native tests: `test` blocks in `.frey` files, run with
 for a test file.
 
 ```freya test
-private function double(n: int) -> int:
+private function double(n: integer) -> integer:
 	return n * 2
 end
 
@@ -50,7 +50,7 @@ In a project, tests are declared like every other target.
 import std::build from std as build
 
 public function targets(b: build::Builder) -> build::Graph:
-    var tests: build::Target = b.freya_test("app-tests",
+    variable tests: build::Target = b.freya_test("app-tests",
         entry: "tests/app_test.frey")
     return b.graph([tests])
 end
@@ -120,10 +120,10 @@ program plus the entry file's test blocks before running anything
 in that file; a type error is reported with its location, counts
 as a file error, and the remaining files still run.
 
-`test`, `setup`, `teardown`, and `skip` are recognized only in
-these positions; they remain ordinary identifiers everywhere else,
-so `function test(n: int) -> int:` and `var skip: int = 1` keep
-working.
+`test`, `setup`, `teardown`, and `skip` are recognized only in these
+positions; they remain ordinary identifiers everywhere else, so
+`function test(n: integer) -> integer:` and `variable skip: integer = 1`
+keep working.
 
 A test body is a void block: bare `return` ends the test early,
 returning a value is a type error, and `yield` is not allowed.
@@ -139,7 +139,7 @@ new code picks by where the check lives:
 | Where | Vocabulary |
 |---|---|
 | Inside a program or a native `test` block | The builtin `assert` / `assert_eq` family below |
-| An external suite driving a program (spawning it, staging files, comparing output) | Hippo `Context` checks (`check`, `eq_int`, `eq_string`, ...); see [Hippo](../guide/hippo.md) |
+| An external suite driving a program (spawning it, staging files, comparing output) | Hippo `Context` checks (`check`, `eq_integer`, `eq_string`, ...); see [Hippo](../guide/hippo.md) |
 | A program already using the `std::testing` harness | `std::testing`, kept for compatibility; new code does not start there |
 
 Assertions are builtins, usable in any code, not only in tests:
@@ -172,7 +172,7 @@ math_test.frey:9:2: error: assert_eq failed: expected 43, got 42
 ```
 
 Values display as Freya literals: strings quoted and escaped,
-arrays as `[1, 2]`, structs as `Point { x: 1, y: 2 }`, enums as
+arrays as `[1, 2]`, structs as `new Point(x: 1, y: 2)`, enums as
 `Some(1)`, maps as `{"a": 1}`. Long values are truncated.
 
 ## Setup and teardown
@@ -194,7 +194,7 @@ teardown:
 end
 
 test "seeded":
-	assert_true(random::int(0, 1000000) >= 0)
+	assert_true(random::integer(0, 1000000) >= 0)
 end
 // output-contains: 1 passed, 0 failed, 0 skipped
 ```

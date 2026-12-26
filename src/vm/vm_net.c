@@ -33,7 +33,7 @@ char *freya_net_string_copy(FreyaValue value) {
 }
 
 /* Binary stream IO: strings are UTF-8 text, so the byte
-   forms move int[] values 0..255. Writing validates every
+   forms move integer[] values 0..255. Writing validates every
    byte before sending, so an out-of-range value sends
    nothing instead of a partial prefix. */
 static FreyaValue net_read_bytes(FreyaVm *vm, size_t enum_index,
@@ -52,7 +52,7 @@ static FreyaValue net_read_bytes(FreyaVm *vm, size_t enum_index,
     array = freya_value_array(length);
     for (i = 0; i < length; i++) {
         array.array->items[i] =
-            freya_value_int((unsigned char)buffer[i]);
+            freya_value_integer((unsigned char)buffer[i]);
     }
     free(buffer);
     return freya_vm_result_value(vm, enum_index, 1, array);
@@ -71,7 +71,7 @@ static FreyaValue net_write_bytes(FreyaVm *vm, size_t enum_index,
         return freya_net_err(vm, enum_index, "out of memory");
     }
     for (i = 0; i < length; i++) {
-        int64_t byte = bytes.array->items[i].int_value;
+        int64_t byte = bytes.array->items[i].integer_value;
         if (byte < 0 || byte > 255) {
             free(buffer);
             return freya_net_err(vm, enum_index,
@@ -86,7 +86,7 @@ static FreyaValue net_write_bytes(FreyaVm *vm, size_t enum_index,
     free(buffer);
     if (!ok) return freya_net_err(vm, enum_index, error);
     return freya_vm_result_value(vm, enum_index, 1,
-                                 freya_value_int(sent));
+                                 freya_value_integer(sent));
 }
 
 /* ---------------------------------------------------------------- */
@@ -114,7 +114,7 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
                                   span);
     case FREYA_STD_TCP_CONNECT: {
         char *host = freya_net_string_copy(args[0]);
-        int64_t port = args[1].int_value;
+        int64_t port = args[1].integer_value;
         const char *error = NULL;
         int64_t handle = 0;
         int ok;
@@ -124,10 +124,10 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
         free(host);
         if (!ok) return freya_net_err(vm, enum_index, error);
         return freya_vm_result_value(vm, enum_index, 1,
-                                     freya_value_int(handle));
+                                     freya_value_integer(handle));
     }
     case FREYA_STD_TCP_LISTEN: {
-        int64_t port = args[0].int_value;
+        int64_t port = args[0].integer_value;
         const char *error = NULL;
         int64_t handle = 0;
         freya_value_release(args[0]);
@@ -135,10 +135,10 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
             return freya_net_err(vm, enum_index, error);
         }
         return freya_vm_result_value(vm, enum_index, 1,
-                                     freya_value_int(handle));
+                                     freya_value_integer(handle));
     }
     case FREYA_STD_TCP_ACCEPT: {
-        int64_t listener = args[0].int_value;
+        int64_t listener = args[0].integer_value;
         const char *error = NULL;
         int64_t handle = 0;
         freya_value_release(args[0]);
@@ -146,11 +146,11 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
             return freya_net_err(vm, enum_index, error);
         }
         return freya_vm_result_value(vm, enum_index, 1,
-                                     freya_value_int(handle));
+                                     freya_value_integer(handle));
     }
     case FREYA_STD_TCP_READ: {
-        int64_t handle = args[0].int_value;
-        int64_t want = args[1].int_value;
+        int64_t handle = args[0].integer_value;
+        int64_t want = args[1].integer_value;
         const char *error = NULL;
         char *buffer = NULL;
         size_t length = 0;
@@ -168,7 +168,7 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
         return value;
     }
     case FREYA_STD_TCP_WRITE: {
-        int64_t handle = args[0].int_value;
+        int64_t handle = args[0].integer_value;
         const char *error = NULL;
         int64_t sent = 0;
         int ok = freya_tcp_write(
@@ -178,17 +178,17 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
         freya_value_release(args[1]);
         if (!ok) return freya_net_err(vm, enum_index, error);
         return freya_vm_result_value(vm, enum_index, 1,
-                                     freya_value_int(sent));
+                                     freya_value_integer(sent));
     }
     case FREYA_STD_TCP_READ_BYTES: {
-        int64_t handle = args[0].int_value;
-        int64_t want = args[1].int_value;
+        int64_t handle = args[0].integer_value;
+        int64_t want = args[1].integer_value;
         freya_value_release(args[0]);
         freya_value_release(args[1]);
         return net_read_bytes(vm, enum_index, 0, handle, want);
     }
     case FREYA_STD_TCP_WRITE_BYTES: {
-        int64_t handle = args[0].int_value;
+        int64_t handle = args[0].integer_value;
         FreyaValue value =
             net_write_bytes(vm, enum_index, 0, handle, args[1]);
         freya_value_release(args[0]);
@@ -196,7 +196,7 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
         return value;
     }
     case FREYA_STD_TCP_LOCAL_PORT: {
-        int64_t listener = args[0].int_value;
+        int64_t listener = args[0].integer_value;
         const char *error = NULL;
         int64_t port = 0;
         freya_value_release(args[0]);
@@ -204,10 +204,10 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
             return freya_net_err(vm, enum_index, error);
         }
         return freya_vm_result_value(vm, enum_index, 1,
-                                     freya_value_int(port));
+                                     freya_value_integer(port));
     }
     case FREYA_STD_TCP_CLOSE:
-        freya_tcp_close(args[0].int_value);
+        freya_tcp_close(args[0].integer_value);
         freya_value_release(args[0]);
         return freya_value_void();
     case FREYA_STD_TLS_LISTEN: {
@@ -216,7 +216,7 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
            diagnostic. */
         char *cert_pem = freya_net_string_copy(args[1]);
         char *key_pem = freya_net_string_copy(args[2]);
-        int64_t port = args[0].int_value;
+        int64_t port = args[0].integer_value;
         const char *error = NULL;
         int64_t handle = 0;
         int ok;
@@ -229,10 +229,10 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
         free(key_pem);
         if (!ok) return freya_net_err(vm, enum_index, error);
         return freya_vm_result_value(vm, enum_index, 1,
-                                     freya_value_int(handle));
+                                     freya_value_integer(handle));
     }
     case FREYA_STD_TLS_ACCEPT: {
-        int64_t listener = args[0].int_value;
+        int64_t listener = args[0].integer_value;
         const char *error = NULL;
         int64_t handle = 0;
         freya_value_release(args[0]);
@@ -240,11 +240,11 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
             return freya_net_err(vm, enum_index, error);
         }
         return freya_vm_result_value(vm, enum_index, 1,
-                                     freya_value_int(handle));
+                                     freya_value_integer(handle));
     }
     case FREYA_STD_TLS_READ: {
-        int64_t handle = args[0].int_value;
-        int64_t want = args[1].int_value;
+        int64_t handle = args[0].integer_value;
+        int64_t want = args[1].integer_value;
         const char *error = NULL;
         char *buffer = NULL;
         size_t length = 0;
@@ -262,7 +262,7 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
         return value;
     }
     case FREYA_STD_TLS_WRITE: {
-        int64_t handle = args[0].int_value;
+        int64_t handle = args[0].integer_value;
         const char *error = NULL;
         int64_t sent = 0;
         int ok = freya_tls_write(
@@ -272,17 +272,17 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
         freya_value_release(args[1]);
         if (!ok) return freya_net_err(vm, enum_index, error);
         return freya_vm_result_value(vm, enum_index, 1,
-                                     freya_value_int(sent));
+                                     freya_value_integer(sent));
     }
     case FREYA_STD_TLS_READ_BYTES: {
-        int64_t handle = args[0].int_value;
-        int64_t want = args[1].int_value;
+        int64_t handle = args[0].integer_value;
+        int64_t want = args[1].integer_value;
         freya_value_release(args[0]);
         freya_value_release(args[1]);
         return net_read_bytes(vm, enum_index, 1, handle, want);
     }
     case FREYA_STD_TLS_WRITE_BYTES: {
-        int64_t handle = args[0].int_value;
+        int64_t handle = args[0].integer_value;
         FreyaValue value =
             net_write_bytes(vm, enum_index, 1, handle, args[1]);
         freya_value_release(args[0]);
@@ -290,7 +290,7 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
         return value;
     }
     case FREYA_STD_TLS_LOCAL_PORT: {
-        int64_t listener = args[0].int_value;
+        int64_t listener = args[0].integer_value;
         const char *error = NULL;
         int64_t port = 0;
         freya_value_release(args[0]);
@@ -298,10 +298,10 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
             return freya_net_err(vm, enum_index, error);
         }
         return freya_vm_result_value(vm, enum_index, 1,
-                                     freya_value_int(port));
+                                     freya_value_integer(port));
     }
     case FREYA_STD_TLS_CLOSE:
-        freya_tls_close(args[0].int_value);
+        freya_tls_close(args[0].integer_value);
         freya_value_release(args[0]);
         return freya_value_void();
     default:

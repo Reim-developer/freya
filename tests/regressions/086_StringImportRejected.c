@@ -112,22 +112,22 @@ void test_regression_086_string_import_rejected(void) {
                "\"lib/core/net.frey\"])\n"
                "\tb.module(\"core::helper\", files: ["
                "\"lib/core/helper.frey\"])\n"
-               "\tvar app: build::Target = b.freya_test("
+               "\tvariable app: build::Target = b.freya_test("
                "\"app\", entry: \"src/main.frey\")\n"
                "\treturn b.graph([app])\n"
                "end\n");
     test_write_file_in(work_dir, "lib/core.frey",
-               "public function answer() -> int:\n"
+               "public function answer() -> integer:\n"
                "\treturn 42\n"
                "end\n");
     test_write_file_in(work_dir, "lib/core/net.frey",
-               "public const NET: int = 7\n");
+               "public const NET: integer = 7\n");
     test_write_file_in(work_dir, "lib/core/helper.frey",
-               "public function bonus() -> int:\n"
+               "public function bonus() -> integer:\n"
                "\treturn 1\n"
                "end\n");
     test_write_file_in(work_dir, "lib/util.frey",
-               "public function util() -> int:\n"
+               "public function util() -> integer:\n"
                "\treturn 3\n"
                "end\n");
 

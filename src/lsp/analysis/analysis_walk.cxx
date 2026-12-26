@@ -87,12 +87,12 @@ std::string inferType(Builder &builder, const FreyaExpr *expr,
         return "";
     }
     switch (expr->kind) {
-    case FREYA_EXPR_INT:
+    case FREYA_EXPR_INTEGER:
         return expr->literal_kind == FREYA_TYPE_CHAR ? "char"
                : expr->literal_kind == FREYA_TYPE_I32 ? "i32"
                : expr->literal_kind == FREYA_TYPE_U32 ? "u32"
                : expr->literal_kind == FREYA_TYPE_U64 ? "u64"
-                                                      : "int";
+                                                      : "integer";
     case FREYA_EXPR_FLOAT:
         return expr->literal_kind == FREYA_TYPE_F32 ? "f32" : "float";
     case FREYA_EXPR_BOOL:
@@ -113,7 +113,7 @@ std::string inferType(Builder &builder, const FreyaExpr *expr,
         }
         return "";
     }
-    case FREYA_EXPR_STRUCT_LITERAL:
+    case FREYA_EXPR_CONSTRUCTION:
         return textOf(expr->text);
     case FREYA_EXPR_ENUM_VARIANT: {
         std::string member = textOf(expr->text);
@@ -141,8 +141,8 @@ std::string inferType(Builder &builder, const FreyaExpr *expr,
                 return fn->name;
             }
             std::string callee = textOf(expr->left->text);
-            if (callee == "len" || callee == "int") {
-                return "int";
+            if (callee == "len" || callee == "integer") {
+                return "integer";
             }
             if (callee == "float") {
                 return "float";
@@ -355,7 +355,7 @@ void walkExpr(Builder &builder, const FreyaExpr *expr,
         walkCallArguments(builder, expr, scope);
         break;
     }
-    case FREYA_EXPR_STRUCT_LITERAL: {
+    case FREYA_EXPR_CONSTRUCTION: {
         std::string name = textOf(expr->text);
         std::string alias = textOf(expr->module_alias);
         if (!alias.empty()) {
@@ -570,7 +570,7 @@ void addLocal(Builder &builder, const std::string &name,
     symbol.container = container;
     symbol.scopeOffset = scope;
     symbol.visibleFrom = visibleFrom;
-    symbol.detail = std::string(isMutable ? "mutable var " : "var ") + name +
+    symbol.detail = std::string(isMutable ? "mutable variable " : "variable ") + name +
                     (typeName.empty() ? "" : ": " + typeName);
     builder.out.file_.symbols.push_back(std::move(symbol));
 }
@@ -683,7 +683,7 @@ void walkStmt(Builder &builder, const FreyaStmt *stmt,
         return;
     }
     switch (stmt->kind) {
-    case FREYA_STMT_VAR: {
+    case FREYA_STMT_VARIABLE: {
         walkExpr(builder, stmt->expr, scope);
         walkType(builder, stmt->declared, scope);
         std::string typeName = renderType(stmt->declared);
@@ -722,7 +722,7 @@ void walkStmt(Builder &builder, const FreyaStmt *stmt,
         if (stmt->declared == nullptr) {
             std::string iterable = inferType(builder, stmt->expr, scope);
             if (iterable == "range") {
-                typeName = "int";
+                typeName = "integer";
                 inferred = true;
             } else if (iterable.size() > 2 &&
                        iterable.ends_with("[]")) {

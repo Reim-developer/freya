@@ -71,14 +71,14 @@ void test_regression_068_ffi_callback_string_return(void) {
              "x: float) -> float from \"%s/libcb.so\" "
              "symbol \"apply_cb\"\n"
              "private unsafe extern function greet("
-             "cb: Function(int) -> string, n: int) -> string "
+             "cb: Function(integer) -> string, n: integer) -> string "
              "from \"%s/libcb.so\" symbol \"greet\"\n"
              "private function main() -> void:\n"
              "\tprint(unsafe apply_cb("
              "anonymous function (s: string, x: float) -> float => "
              "float(len(s)) + x, \"hello\", 1.5))\n"
              "\tprint(unsafe greet("
-             "anonymous function (n: int) -> string => \"n={n}\", 42))\n"
+             "anonymous function (n: integer) -> string => \"n={n}\", 42))\n"
              "end\n",
              dir, dir);
 

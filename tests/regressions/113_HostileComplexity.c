@@ -70,7 +70,7 @@ void test_regression_113_hostile_complexity(void) {
        Depth 32 is 2^32 paths for a re-walking cycle check. */
     memset(&source, 0, sizeof source);
     source_add(&source,
-               "private struct S0:\n\tpublic x: int\nend\n");
+               "private struct S0:\n\tpublic x: integer\nend\n");
     for (i = 1; i <= 32; i++) {
         source_addf(&source,
                     "private struct S%d:\n"
@@ -91,7 +91,7 @@ void test_regression_113_hostile_complexity(void) {
     for (i = 0; i < 1200; i++) {
         source_addf(&source,
                     "private function some_long_function_name_%d"
-                    "(x: int) -> int:\n\treturn x\nend\n",
+                    "(x: integer) -> integer:\n\treturn x\nend\n",
                     i);
     }
     source_add(&source, "private function main() -> void:\n");
@@ -113,13 +113,13 @@ void test_regression_113_hostile_complexity(void) {
        generated keys. */
     result = run_source(
         "private function main() -> void:\n"
-        "\tmutable var map: Map<string, int> = "
-        "Map<string, int> {}\n"
-        "\tfor i: int in 10000..22000:\n"
+        "\tmutable variable map: Map<string, integer> = "
+        "Map<string, integer> {}\n"
+        "\tfor i: integer in 10000..22000:\n"
         "\t\tmap.insert(\"key{i}\", i)\n"
         "\tend\n"
-        "\tmutable var total: int = 0\n"
-        "\tfor i: int in 10000..22000:\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tfor i: integer in 10000..22000:\n"
         "\t\ttotal += map.get(\"key{i}\").unwrap_or(0)\n"
         "\tend\n"
         "\tprint(total)\n"
@@ -141,7 +141,7 @@ void test_regression_113_hostile_complexity(void) {
         memset(&source, 0, sizeof source);
         source_add(&source,
                    "private function main() -> void:\n"
-                   "\tvar a: int = 1\n\tprint(a");
+                   "\tvariable a: integer = 1\n\tprint(a");
         for (i = 0; i < 400; i++) {
             source_add(&source, " < a");
         }

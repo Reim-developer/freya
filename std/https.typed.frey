@@ -29,7 +29,7 @@
 // The redirect budget request and request_async use when the
 // caller does not name one. Zero disables following: the 3xx
 // body is returned like any other response body.
-public const DEFAULT_MAX_REDIRECTS: int = 10
+public const DEFAULT_MAX_REDIRECTS: integer = 10
 
 // GET an https:// URL, verified against the system root store
 // (or the file named by SSL_CERT_FILE when set). Redirects
@@ -106,10 +106,10 @@ end
 // the caller owns persistence.
 @must_use
 public function request(method: string, url: string, headers: string[], body: string = "",
-	max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "",
+	max_redirects: integer = 10, allow_https_downgrade: bool = false, ca_pem: string = "",
 	proxy_url: string = "", proxy_username: string = "", proxy_password: string = "",
-	use_env_proxy: bool = false, connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000,
-	total_timeout_ms: int = 0, http_version: string = "auto", accept_encoding: string =
+	use_env_proxy: bool = false, connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000,
+	total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
 	"gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "",
 	use_cookie_jar: bool = false, cookie_jar: string[] = [],
 	allow_ntlm_proxy_auth: bool = false) -> Result<string, string>:
@@ -123,10 +123,10 @@ end
 // the event loop and the future completes with the same
 // Result.
 public async function request_async(method: string, url: string, headers: string[], body: string = "",
-	max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "",
+	max_redirects: integer = 10, allow_https_downgrade: bool = false, ca_pem: string = "",
 	proxy_url: string = "", proxy_username: string = "", proxy_password: string = "",
-	use_env_proxy: bool = false, connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000,
-	total_timeout_ms: int = 0, http_version: string = "auto", accept_encoding: string =
+	use_env_proxy: bool = false, connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000,
+	total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
 	"gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "",
 	use_cookie_jar: bool = false, cookie_jar: string[] = [],
 	allow_ntlm_proxy_auth: bool = false) -> Future<Result<string, string>>:
@@ -139,10 +139,10 @@ end
 // GET with redirect following and the same explicit policy
 // arguments as request, for the common fetch-a-URL case.
 @must_use
-public function get_follow(url: string, max_redirects: int = 10, allow_https_downgrade: bool = false,
+public function get_follow(url: string, max_redirects: integer = 10, allow_https_downgrade: bool = false,
 	ca_pem: string = "", proxy_url: string = "", proxy_username: string = "",
-	proxy_password: string = "", use_env_proxy: bool = false, connect_timeout_ms: int = 30000,
-	read_timeout_ms: int = 30000, total_timeout_ms: int = 0, http_version: string = "auto",
+	proxy_password: string = "", use_env_proxy: bool = false, connect_timeout_ms: integer = 30000,
+	read_timeout_ms: integer = 30000, total_timeout_ms: integer = 0, http_version: string = "auto",
 	accept_encoding: string = "gzip, deflate, br", client_cert_pem: string = "",
 	client_key_pem: string = "", use_cookie_jar: bool = false, cookie_jar: string[] =
 	[], allow_ntlm_proxy_auth: bool = false) -> Result<string, string>:
@@ -158,10 +158,10 @@ public function get_follow(url: string, max_redirects: int = 10, allow_https_dow
 end
 
 // Async form of get_follow.
-public async function get_follow_async(url: string, max_redirects: int = 10,
+public async function get_follow_async(url: string, max_redirects: integer = 10,
 	allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "",
 	proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false,
-	connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000, total_timeout_ms: int = 0,
+	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000, total_timeout_ms: integer = 0,
 	http_version: string = "auto", accept_encoding: string = "gzip, deflate, br",
 	client_cert_pem: string = "", client_key_pem: string = "", use_cookie_jar: bool = false,
 	cookie_jar: string[] = [], allow_ntlm_proxy_auth: bool = false) -> Future<Result<string, string>>:
@@ -184,7 +184,7 @@ end
 // request_full returns this; request returns the body
 // alone.
 public struct HttpResponse:
-	public status: int
+	public status: integer
 	public headers: string[]
 	public body: string
 	public cookies: string[]
@@ -197,10 +197,10 @@ end
 // only transport, policy, and protocol failures are Err.
 @must_use
 public function request_full(method: string, url: string, headers: string[], body: string = "",
-	max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "",
+	max_redirects: integer = 10, allow_https_downgrade: bool = false, ca_pem: string = "",
 	proxy_url: string = "", proxy_username: string = "", proxy_password: string = "",
-	use_env_proxy: bool = false, connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000,
-	total_timeout_ms: int = 0, http_version: string = "auto", accept_encoding: string =
+	use_env_proxy: bool = false, connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000,
+	total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
 	"gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "",
 	use_cookie_jar: bool = false, cookie_jar: string[] = [],
 	allow_ntlm_proxy_auth: bool = false) -> Result<HttpResponse, string>:
@@ -209,10 +209,10 @@ public function request_full(method: string, url: string, headers: string[], bod
 		read_timeout_ms, total_timeout_ms, http_version, accept_encoding, client_cert_pem,
 		client_key_pem, use_cookie_jar, cookie_jar, allow_ntlm_proxy_auth):
 		Ok(parts):
-			var (status: int, response_headers: string[], response_body: string,
+			variable (status: integer, response_headers: string[], response_body: string,
 				response_cookies: string[], response_version: string) = parts
-			return Ok(HttpResponse { status: status, headers: response_headers, body: response_body,
-				cookies: response_cookies, version: response_version })
+			return Ok(new HttpResponse( status: status, headers: response_headers, body: response_body,
+				cookies: response_cookies, version: response_version ))
 		end
 		Err(message):
 			return Err(message)
@@ -222,10 +222,10 @@ end
 
 // Async form of request_full.
 public async function request_full_async(method: string, url: string, headers: string[], body: string =
-	"", max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "",
+	"", max_redirects: integer = 10, allow_https_downgrade: bool = false, ca_pem: string = "",
 	proxy_url: string = "", proxy_username: string = "", proxy_password: string = "",
-	use_env_proxy: bool = false, connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000,
-	total_timeout_ms: int = 0, http_version: string = "auto", accept_encoding: string =
+	use_env_proxy: bool = false, connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000,
+	total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
 	"gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "",
 	use_cookie_jar: bool = false, cookie_jar: string[] =
 	[], allow_ntlm_proxy_auth: bool = false) -> Future<Result<HttpResponse, string>>:
@@ -234,10 +234,10 @@ public async function request_full_async(method: string, url: string, headers: s
 		connect_timeout_ms, read_timeout_ms, total_timeout_ms, http_version, accept_encoding,
 		client_cert_pem, client_key_pem, use_cookie_jar, cookie_jar, allow_ntlm_proxy_auth):
 		Ok(parts):
-			var (status: int, response_headers: string[], response_body: string,
+			variable (status: integer, response_headers: string[], response_body: string,
 				response_cookies: string[], response_version: string) = parts
-			return Ok(HttpResponse { status: status, headers: response_headers, body: response_body,
-				cookies: response_cookies, version: response_version })
+			return Ok(new HttpResponse( status: status, headers: response_headers, body: response_body,
+				cookies: response_cookies, version: response_version ))
 		end
 		Err(message):
 			return Err(message)
@@ -248,12 +248,12 @@ end
 // Every value of the named response header, in wire order.
 // The name matches case-insensitively; values are trimmed.
 public function headers_all(response: HttpResponse, name: string) -> string[]:
-	mutable var values: string[] = []
+	mutable variable values: string[] = []
 	for line: string in response.headers:
-		var parts: string[] = line.split(":")
+		variable parts: string[] = line.split(":")
 		if len(parts) > 1 and parts[0].lower() == name.lower():
-			mutable var value: string = parts[1]
-			mutable var at: int = 2
+			mutable variable value: string = parts[1]
+			mutable variable at: integer = 2
 			while at < len(parts):
 				value = value + ":" + parts[at]
 				at = at + 1
@@ -268,7 +268,7 @@ end
 // the response does not carry it. Use headers_all when
 // duplicates matter.
 public function header(response: HttpResponse, name: string) -> Option<string>:
-	var values: string[] = headers_all(response, name)
+	variable values: string[] = headers_all(response, name)
 	if len(values) == 0:
 		return None
 	end
@@ -285,16 +285,16 @@ end
 public struct Session:
 	public headers: string[]
 	public cookies: string[]
-	public max_redirects: int
+	public max_redirects: integer
 	public allow_https_downgrade: bool
 	public ca_pem: string
 	public proxy_url: string
 	public proxy_username: string
 	public proxy_password: string
 	public use_env_proxy: bool
-	public connect_timeout_ms: int
-	public read_timeout_ms: int
-	public total_timeout_ms: int
+	public connect_timeout_ms: integer
+	public read_timeout_ms: integer
+	public total_timeout_ms: integer
 	public http_version: string
 	public accept_encoding: string
 	public client_cert_pem: string
@@ -308,34 +308,34 @@ end
 // total deadline, auto HTTP version, gzip/deflate/br
 // accepted, no client certificate, empty cookie jar.
 @must_use
-public function session(headers: string[] = [], cookies: string[] = [], max_redirects: int = 10,
+public function session(headers: string[] = [], cookies: string[] = [], max_redirects: integer = 10,
 	allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "",
 	proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false,
-	connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000, total_timeout_ms: int = 0,
+	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000, total_timeout_ms: integer = 0,
 	http_version: string = "auto", accept_encoding: string = "gzip, deflate, br",
 	client_cert_pem: string = "", client_key_pem: string = "",
 	allow_ntlm_proxy_auth: bool = false) -> Session:
-	return Session { headers: headers, cookies: cookies, max_redirects: max_redirects,
+	return new Session( headers: headers, cookies: cookies, max_redirects: max_redirects,
 		allow_https_downgrade: allow_https_downgrade, ca_pem: ca_pem, proxy_url: proxy_url,
 		proxy_username: proxy_username, proxy_password: proxy_password,
 		use_env_proxy: use_env_proxy, connect_timeout_ms: connect_timeout_ms,
 		read_timeout_ms: read_timeout_ms, total_timeout_ms: total_timeout_ms,
 		http_version: http_version, accept_encoding: accept_encoding,
 		client_cert_pem: client_cert_pem, client_key_pem: client_key_pem,
-		allow_ntlm_proxy_auth: allow_ntlm_proxy_auth }
+		allow_ntlm_proxy_auth: allow_ntlm_proxy_auth )
 end
 
 impl Session:
 	// One request through the session policy. The cookie
 	// jar is always opted in for a session, and the
 	// updated jar replaces session.cookies on success.
-	public function request(mutable var self: Session, method: string, url: string, headers: string[] = [],
+	public function request(mutable variable self: Session, method: string, url: string, headers: string[] = [],
 		body: string = "") -> Result<HttpResponse, string>:
-		mutable var sent: string[] = self.headers
+		mutable variable sent: string[] = self.headers
 		for line: string in headers:
 			sent.push(line)
 		end
-		var result: Result<HttpResponse, string> =
+		variable result: Result<HttpResponse, string> =
 			request_full(method, url, sent, body: body, max_redirects: self.max_redirects,
 			allow_https_downgrade: self.allow_https_downgrade, ca_pem: self.ca_pem,
 			proxy_url: self.proxy_url, proxy_username: self.proxy_username,
@@ -354,39 +354,39 @@ impl Session:
 		end
 		return result
 	end
-	public function get(mutable var self: Session, url: string, headers: string[] =
+	public function get(mutable variable self: Session, url: string, headers: string[] =
 		[]) -> Result<HttpResponse, string>:
 		return self.request("GET", url, headers: headers)
 	end
-	public function head(mutable var self: Session, url: string, headers: string[] =
+	public function head(mutable variable self: Session, url: string, headers: string[] =
 		[]) -> Result<HttpResponse, string>:
 		return self.request("HEAD", url, headers: headers)
 	end
-	public function delete(mutable var self: Session, url: string, headers: string[] =
+	public function delete(mutable variable self: Session, url: string, headers: string[] =
 		[]) -> Result<HttpResponse, string>:
 		return self.request("DELETE", url, headers: headers)
 	end
-	public function post(mutable var self: Session, url: string, headers: string[] = [], body: string =
+	public function post(mutable variable self: Session, url: string, headers: string[] = [], body: string =
 		"") -> Result<HttpResponse, string>:
 		return self.request("POST", url, headers: headers, body: body)
 	end
-	public function put(mutable var self: Session, url: string, headers: string[] = [], body: string =
+	public function put(mutable variable self: Session, url: string, headers: string[] = [], body: string =
 		"") -> Result<HttpResponse, string>:
 		return self.request("PUT", url, headers: headers, body: body)
 	end
-	public function patch(mutable var self: Session, url: string, headers: string[] = [], body: string =
+	public function patch(mutable variable self: Session, url: string, headers: string[] = [], body: string =
 		"") -> Result<HttpResponse, string>:
 		return self.request("PATCH", url, headers: headers, body: body)
 	end
 	// POST a JSON body: the value is stringified and
 	// Content-Type: application/json is sent unless the
 	// caller already named a content type.
-	public function post_json(mutable var self: Session, url: string, value: JsonValue, headers: string[] =
+	public function post_json(mutable variable self: Session, url: string, value: JsonValue, headers: string[] =
 		[]) -> Result<HttpResponse, string>:
 		return self.request("POST", url, headers: with_json_content_type(headers),
 			body: builtin::json_stringify(value))
 	end
-	public function put_json(mutable var self: Session, url: string, value: JsonValue, headers: string[] =
+	public function put_json(mutable variable self: Session, url: string, value: JsonValue, headers: string[] =
 		[]) -> Result<HttpResponse, string>:
 		return self.request("PUT", url, headers: with_json_content_type(headers),
 			body: builtin::json_stringify(value))
@@ -395,12 +395,12 @@ end
 
 private function with_json_content_type(headers: string[]) -> string[]:
 	for line: string in headers:
-		var parts: string[] = line.split(":")
+		variable parts: string[] = line.split(":")
 		if len(parts) > 1 and parts[0].lower() == "content-type":
 			return headers
 		end
 	end
-	mutable var sent: string[] = headers
+	mutable variable sent: string[] = headers
 	sent.push("Content-Type: application/json")
 	return sent
 end
@@ -424,13 +424,13 @@ end
 // form; use session().get(url) or request_full for a full
 // GET response with cookies.
 @must_use
-public function post(url: string, headers: string[] = [], body: string = "", max_redirects: int = 10,
+public function post(url: string, headers: string[] = [], body: string = "", max_redirects: integer = 10,
 	allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "",
 	proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false,
-	connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000, total_timeout_ms: int = 0,
+	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000, total_timeout_ms: integer = 0,
 	http_version: string = "auto", accept_encoding: string = "gzip, deflate, br",
 	client_cert_pem: string = "", client_key_pem: string = "", allow_ntlm_proxy_auth: bool = false) -> Result<HttpResponse, string>:
-	mutable var fresh: Session =
+	mutable variable fresh: Session =
 		session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade,
 		ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username,
 		proxy_password: proxy_password, use_env_proxy: use_env_proxy,
@@ -442,13 +442,13 @@ public function post(url: string, headers: string[] = [], body: string = "", max
 end
 
 @must_use
-public function put(url: string, headers: string[] = [], body: string = "", max_redirects: int = 10,
+public function put(url: string, headers: string[] = [], body: string = "", max_redirects: integer = 10,
 	allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "",
 	proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false,
-	connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000, total_timeout_ms: int = 0,
+	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000, total_timeout_ms: integer = 0,
 	http_version: string = "auto", accept_encoding: string = "gzip, deflate, br",
 	client_cert_pem: string = "", client_key_pem: string = "", allow_ntlm_proxy_auth: bool = false) -> Result<HttpResponse, string>:
-	mutable var fresh: Session =
+	mutable variable fresh: Session =
 		session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade,
 		ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username,
 		proxy_password: proxy_password, use_env_proxy: use_env_proxy,
@@ -460,13 +460,13 @@ public function put(url: string, headers: string[] = [], body: string = "", max_
 end
 
 @must_use
-public function patch(url: string, headers: string[] = [], body: string = "", max_redirects: int = 10,
+public function patch(url: string, headers: string[] = [], body: string = "", max_redirects: integer = 10,
 	allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "",
 	proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false,
-	connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000, total_timeout_ms: int = 0,
+	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000, total_timeout_ms: integer = 0,
 	http_version: string = "auto", accept_encoding: string = "gzip, deflate, br",
 	client_cert_pem: string = "", client_key_pem: string = "", allow_ntlm_proxy_auth: bool = false) -> Result<HttpResponse, string>:
-	mutable var fresh: Session =
+	mutable variable fresh: Session =
 		session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade,
 		ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username,
 		proxy_password: proxy_password, use_env_proxy: use_env_proxy,
@@ -478,13 +478,13 @@ public function patch(url: string, headers: string[] = [], body: string = "", ma
 end
 
 @must_use
-public function delete(url: string, headers: string[] = [], max_redirects: int = 10,
+public function delete(url: string, headers: string[] = [], max_redirects: integer = 10,
 	allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "",
 	proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false,
-	connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000, total_timeout_ms: int = 0,
+	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000, total_timeout_ms: integer = 0,
 	http_version: string = "auto", accept_encoding: string = "gzip, deflate, br",
 	client_cert_pem: string = "", client_key_pem: string = "", allow_ntlm_proxy_auth: bool = false) -> Result<HttpResponse, string>:
-	mutable var fresh: Session =
+	mutable variable fresh: Session =
 		session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade,
 		ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username,
 		proxy_password: proxy_password, use_env_proxy: use_env_proxy,
@@ -496,13 +496,13 @@ public function delete(url: string, headers: string[] = [], max_redirects: int =
 end
 
 @must_use
-public function head(url: string, headers: string[] = [], max_redirects: int = 10,
+public function head(url: string, headers: string[] = [], max_redirects: integer = 10,
 	allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "",
 	proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false,
-	connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000, total_timeout_ms: int = 0,
+	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000, total_timeout_ms: integer = 0,
 	http_version: string = "auto", accept_encoding: string = "gzip, deflate, br",
 	client_cert_pem: string = "", client_key_pem: string = "", allow_ntlm_proxy_auth: bool = false) -> Result<HttpResponse, string>:
-	mutable var fresh: Session =
+	mutable variable fresh: Session =
 		session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade,
 		ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username,
 		proxy_password: proxy_password, use_env_proxy: use_env_proxy,

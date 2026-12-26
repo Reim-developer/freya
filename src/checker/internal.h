@@ -195,13 +195,13 @@ void freya_checker_diag_expected(FreyaChecker *checker, FreyaSpan span,
                                  const char *help,
                                  const char *format, ...);
 /* Immutable-binding diagnostic: the caller's message plus the
-   'mutable var' migration help for name. */
+   'mutable variable' migration help for name. */
 void freya_checker_diag_immutable(FreyaChecker *checker,
                                   FreyaSpan span, const char *name,
                                   const char *format, ...);
 /* Missing type annotation: what names the binding ("variable
    'x'"), found is the inferred type or NULL, and the example is
-   prefix + ": " + type + suffix, as in "var x" / " = value". */
+   prefix + ": " + type + suffix, as in "variable x" / " = value". */
 void freya_checker_diag_missing_annotation(
     FreyaChecker *checker, FreyaSpan span, const char *what,
     const FreyaType *found, const char *example_prefix,

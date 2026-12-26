@@ -2,6 +2,6 @@ import std::deps from std as deps
 
 public function manifest(d: deps::Deps) -> deps::Manifest:
 	d.package("hippo-example-suite", version: "0.1.0")
-	var hippo: deps::Dependency = d.path("hippo", "../..")
+	variable hippo: deps::Dependency = d.path("hippo", "../..")
 	return d.manifest([hippo])
 end

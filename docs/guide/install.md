@@ -35,14 +35,13 @@ or every downloaded artifact at once:
 sha256sum -c CHECKSUMS.txt
 ```
 
-The archive layout is `bin/freya`, `bin/freya-lsp`,
-`share/freya/std/`, `include/Freya.h`, and `lib/`. The binary
-finds its standard library beside itself, so the archive works unpacked anywhere.
-No environment variable is needed: `FREYA_STD` exists only to
-override the search with a different standard library tree,
-and an empty `FREYA_STD` is treated as unset. See
-[Standard library resolution](../stdlib/index.md#resolution)
-for the exact search order.
+The archive layout is `bin/freya`, `bin/freya-lsp`, `share/freya/std/`,
+`include/Freya.h`, and `lib/`. The binary finds its standard library
+beside itself, so the archive works unpacked anywhere. No environment
+variable is needed: `FREYA_STD` exists only to override the search with
+a different standard library tree, and an empty `FREYA_STD` is treated
+as unset. See [Standard library
+resolution](../stdlib/index.md#resolution) for the exact search order.
 
 ## Windows installer
 

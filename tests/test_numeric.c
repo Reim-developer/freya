@@ -7,10 +7,10 @@ void tearDown(void) {}
 static void test_sized_literals_and_arithmetic(void) {
     expect_output(
         "private function main() -> void:\n"
-        "\tvar a: i32 = 40i32\n"
-        "\tvar b: u32 = 4294967295u32\n"
-        "\tvar c: u64 = 18446744073709551615u64\n"
-        "\tvar d: f32 = 1.5f32\n"
+        "\tvariable a: i32 = 40i32\n"
+        "\tvariable b: u32 = 4294967295u32\n"
+        "\tvariable c: u64 = 18446744073709551615u64\n"
+        "\tvariable d: f32 = 1.5f32\n"
         "\tprint(a + 2i32)\n"
         "\tprint(b - 1u32)\n"
         "\tprint(c / 3u64)\n"
@@ -33,8 +33,8 @@ static void test_sized_literals_and_arithmetic(void) {
 
 static void test_no_implicit_conversion(void) {
     expect_error("private function main() -> void:\n"
-                 "\tvar a: i32 = 1\nend\n",
-                 "expected i32, found int");
+                 "\tvariable a: i32 = 1\nend\n",
+                 "expected i32, found integer");
     expect_error("private function main() -> void:\n"
                  "\tprint(1i32 + 1)\nend\n",
                  "same type");
@@ -72,11 +72,11 @@ static void test_checked_overflow_per_type(void) {
                  "\tprint(65536u32 * 65536u32)\nend\n",
                  "integer overflow");
     expect_error("private function main() -> void:\n"
-                 "\tvar a: i32 = -2147483648i32\n"
+                 "\tvariable a: i32 = -2147483648i32\n"
                  "\tprint(a / -1i32)\nend\n",
                  "integer overflow");
     expect_error("private function main() -> void:\n"
-                 "\tvar a: i32 = -2147483648i32\n"
+                 "\tvariable a: i32 = -2147483648i32\n"
                  "\tprint(-a)\nend\n",
                  "integer overflow");
     expect_error("private function main() -> void:\n"
@@ -101,10 +101,10 @@ static void test_wrapping_and_conversions(void) {
         "\tprint(65536u32.wrapping_mul(65536u32))\n"
         "\tprint(i32(42))\n"
         "\tprint(u64(42i32))\n"
-        "\tprint(int(42u32))\n"
+        "\tprint(integer(42u32))\n"
         "\tprint(f32(0.5))\n"
         "\tprint(float(1.5f32))\n"
-        "\tprint(int(-2.9))\n"
+        "\tprint(integer(-2.9))\n"
         "\tprint(u32(-0.5))\n"
         "end\n",
         "-2147483648\n18446744073709551615\n0\n42\n42\n42\n0.5\n"
@@ -116,8 +116,8 @@ static void test_wrapping_and_conversions(void) {
                  "\tprint(u32(-1))\nend\n",
                  "out of u32 range");
     expect_error("private function main() -> void:\n"
-                 "\tprint(int(18446744073709551615u64))\nend\n",
-                 "out of int range");
+                 "\tprint(integer(18446744073709551615u64))\nend\n",
+                 "out of integer range");
     expect_error("private function main() -> void:\n"
                  "\tprint(i32(1.0 / 0.0))\nend\n",
                  "division by zero");
@@ -135,11 +135,11 @@ static void test_parse_and_core(void) {
         "\tprint(max(3u64, 2u64))\n"
         "\tprint(abs(-5i32))\n"
         "\tprint(sqrt(4f32))\n"
-        "\tmutable var values: u32[] = [3u32, 1u32, 2u32]\n"
+        "\tmutable variable values: u32[] = [3u32, 1u32, 2u32]\n"
         "\tvalues.sort()\n"
         "\tprint(values[0])\n"
         "\tprint(values.sum())\n"
-        "\tvar empty: i32[] = []\n"
+        "\tvariable empty: i32[] = []\n"
         "\tprint(empty.sum())\n"
         "end\n",
         "42\ntrue\n18446744073709551615\ntrue\n1.5\n2\n3\n5\n2\n1\n"
@@ -169,7 +169,7 @@ static void test_patterns_and_generics(void) {
         "\tprint(identity<u64>(7u64))\n"
         "\tprint(classify(5i32))\n"
         "\tprint(classify(-3i32))\n"
-        "\tvar x: u64 = 9u64\n"
+        "\tvariable x: u64 = 9u64\n"
         "\tmatch x:\n"
         "\t\t9u64:\n"
         "\t\t\tprint(\"nine\")\n"
@@ -185,7 +185,7 @@ static void test_patterns_and_generics(void) {
 static void test_interpolation_and_increment(void) {
     expect_output(
         "private function main() -> void:\n"
-        "\tmutable var n: u32 = 41u32\n"
+        "\tmutable variable n: u32 = 41u32\n"
         "\tn++\n"
         "\tprint(\"n={n} f={1.5f32} big={18446744073709551615u64}\")\n"
         "end\n",

@@ -2,10 +2,10 @@
 // Run with: freya run examples/threads.frey
 
 private function main() -> void:
-	var ch: Channel<int> = Channel<int>::unbounded()
-	var handle: JoinHandle<int> = thread_spawn(anonymous function [capture ch] () -> int:
-		mutable var total: int = 0
-		for i: int in 0..5:
+	variable ch: Channel<integer> = Channel<integer>::unbounded()
+	variable handle: JoinHandle<integer> = thread_spawn(anonymous function [capture ch] () -> integer:
+		mutable variable total: integer = 0
+		for i: integer in 0..5:
 			match ch.recv():
 				Some(v):
 					total += v
@@ -17,7 +17,7 @@ private function main() -> void:
 		end
 		return total
 	end)
-	for i: int in 1..6:
+	for i: integer in 1..6:
 		ch.send(i * 10)
 	end
 	match handle.join():

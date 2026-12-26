@@ -7,8 +7,8 @@ named on the command line; it imports other modules with `import`.
 A module is a sequence of imports and declarations. There are no
 top-level statements. Execution starts at `main` in the entry
 module, which must take no parameters, must not be generic, and
-must return `void` or `int`, and must not be async, extern, or
-host. An `int` result becomes the process
+must return `void` or `integer`, and must not be async, extern, or
+host. An `integer` result becomes the process
 exit status. A `main` in an imported module is an ordinary
 function, never an entry point.
 
@@ -46,7 +46,7 @@ type-params = "<" type-param { "," type-param } ">" ;
 type-param  = ident [ ":" trait-bound { "+" trait-bound } ] ;
 trait-bound = ident [ "." ident ] [ type-args ] ;
 params      = param { "," param } ;
-param       = [ "var" ] ident ":" type [ "..." ] [ "=" literal ] ;
+param       = [ "variable" ] ident ":" type [ "..." ] [ "=" literal ] ;
 struct      = "struct" ident [ type-params ] ":"
               { visibility ident ":" type newline } "end" ;
 class       = "class" ident [ type-params ] ":"
@@ -117,11 +117,11 @@ enum or annotation declaration.
 ## Functions
 
 A parameter may declare a literal default: `name: string =
-"world"`. Defaults are literals only (`int`, `float`, `bool`,
+"world"`. Defaults are literals only (`integer`, `float`, `bool`,
 `string`, with a leading `-` on numbers), matching constants.
 Parameters with defaults must come after every required parameter.
-The last parameter may be variadic: `values: int...` collects the
-trailing positional arguments into an `int[]` local. It may follow
+The last parameter may be variadic: `values: integer...` collects the
+trailing positional arguments into an `integer[]` local. It may follow
 defaulted parameters, cannot itself have a default, and cannot be
 passed by name. `self` cannot have a default or be variadic.
 Anonymous function parameters cannot have defaults or be
@@ -159,7 +159,7 @@ trees. It may be `public` and imported. The declared name is the
 registration name and is global across modules, so the same
 host name declared in two modules is an error. A host function
 must not be generic, and its parameters must not be variadic,
-defaulted, or `var`. Calling one nobody registered is the
+defaulted, or `variable`. Calling one nobody registered is the
 runtime error `host function is not registered` at the call
 site. The registration contract for each backend is specified
 in [FFI and embedding](../guide/ffi-and-embedding.md). A macro
@@ -183,10 +183,10 @@ or inherent impl methods that share one name, one visibility,
 and one module, each declared with the `overload` marker
 after the visibility (and after `static` for a static
 method) and before the optional `async` or `generator`
-prefix: `public overload function render(value: int) ->
-string:`, `public overload async function fetch(value: int)
--> Future<int>:`, `public static overload function make(value:
-int) -> int:`. A multi-file module is one module for this
+prefix: `public overload function render(value: integer) ->
+string:`, `public overload async function fetch(value: integer)
+-> Future<integer>:`, `public static overload function make(value:
+integer) -> integer:`. A multi-file module is one module for this
 rule. No other module can extend the set, and a plain
 function or method sharing the set name is an error
 (E2101), as is a lone member with no partner.
@@ -216,8 +216,8 @@ with no expected type, or with one no member has, it is an
 error listing the candidates.
 
 ```freya compile-error
-private overload function render(value: int) -> string:
-    return "int"
+private overload function render(value: integer) -> string:
+    return "integer"
 end
 
 private function main() -> void:
@@ -234,7 +234,7 @@ itself through an array is allowed.
 
 An enum variant carries zero or one payload value. Construction is
 qualified: `Shape::Circle(1.5)`, `Shape::Point`,
-`Outcome<int>::Ok(7)`, and across modules
+`Outcome<integer>::Ok(7)`, and across modules
 `shapes::Shape::Circle(1.5)` for a `public enum`. Generic type
 arguments are explicit, apart from the inference exceptions in
 [Types](types.md#inference-exceptions).
@@ -242,17 +242,17 @@ arguments are explicit, apart from the inference exceptions in
 `Option<T>` is builtin with variants `Some(T)` and `None`, and
 `Result<T, E>` is builtin with variants `Ok(T)` and `Err(E)`.
 Construction is `Some(value)`, `None`, `Ok(value)`, and
-`Err(error)`, or with explicit type arguments: `Some<int>(1)`,
-`None<int>()`, `Ok<int, string>(1)`. When the type arguments may
+`Err(error)`, or with explicit type arguments: `Some<integer>(1)`,
+`None<integer>()`, `Ok<integer, string>(1)`. When the type arguments may
 instead come from context or from the payload is one of the
 inference exceptions stated in
 [Types](types.md#inference-exceptions).
 
 ```freya run
 private function main() -> void:
-    print(Some<int>(41).unwrap_or(0) + 1)
-    print(None<int>().unwrap_or(7))
-    print(Ok<int, string>(3).unwrap_or(0))
+    print(Some<integer>(41).unwrap_or(0) + 1)
+    print(None<integer>().unwrap_or(7))
+    print(Ok<integer, string>(3).unwrap_or(0))
 end
 // output:
 // 42
@@ -268,20 +268,20 @@ constructs the aliased type. See
 [Types](types.md#type-aliases) for the full statement, and
 [Types](types.md#function-types) for the `Function(A) -> B`
 type an alias commonly names. A constant has an
-`int`, `float`, `bool`, or `string` type and a literal value (a
+`integer`, `float`, `bool`, or `string` type and a literal value (a
 leading `-` is allowed on numeric literals); it is read like an
 immutable variable and cannot be assigned or captured mutably.
 
 ## Impl blocks and methods
 
-An `impl` block declares methods for a struct or enum receiver
-type. A method's first parameter is named `self` and has the
-receiver type. `self` is an immutable copy; `mutable var self` is a mutable
-copy that is written back to the receiver variable when the method
-returns, so a `mutable var self` method must be called on a mutable
-variable, not a temporary or an immutable `var` binding. Method calls are
-`counter.next()`; generic methods take explicit type arguments,
-impl parameters first: `repeat.peek<string, int>(7)`.
+An `impl` block declares methods for a struct or enum receiver type. A
+method's first parameter is named `self` and has the receiver type.
+`self` is an immutable copy; `mutable variable self` is a mutable copy
+that is written back to the receiver variable when the method returns,
+so a `mutable variable self` method must be called on a mutable
+variable, not a temporary or an immutable `variable` binding. Method
+calls are `counter.next()`; generic methods take explicit type
+arguments, impl parameters first: `repeat.peek<string, integer>(7)`.
 
 Impl blocks are not exported as declarations; methods travel with
 the receiver type, so a `public struct` iterator can be used by
@@ -301,15 +301,15 @@ capturing a global, function, or constant, and capturing one
 binding twice are errors (E1402). `self` is captured
 explicitly with `[capture self]`, like any other binding.
 
-A captured `var` binding is copied by value at creation (for
+A captured `variable` binding is copied by value at creation (for
 heap values, a retained reference to the same array or
-string). A captured `mutable var` binding is captured
+string). A captured `mutable variable` binding is captured
 through a shared cell: assignment inside the closure is
 visible in the enclosing scope and in every other closure
-capturing the same `mutable var`, and assignment outside is
+capturing the same `mutable variable`, and assignment outside is
 visible inside. A nested anonymous function declares its
 captures at every level it passes through. A recursive
-closure is written through a `mutable var`, whose cell exists
+closure is written through a `mutable variable`, whose cell exists
 before the closure is created, and names itself in its
 capture list.
 
@@ -331,12 +331,12 @@ scrutinee of any type. Patterns nest:
   no type arguments; the scrutinee type determines the
   instantiation, and module structs qualify as
   `shapes::Point { .. }`.
-- Literal patterns for `int`, `float`, `bool`, and `string`,
+- Literal patterns for `integer`, `float`, `bool`, and `string`,
   including negative numbers and suffixed literals for every sized
   type, matched by equality. `-0.0` matches `0.0`, and no literal
   matches NaN.
 - Integer range patterns `1..5`, `1..=5`, `..5`, `..=5`, and `5..`,
-  with optionally negative bounds. Range patterns accept `int`,
+  with optionally negative bounds. Range patterns accept `integer`,
   `i32`, and `u32` values with bounds of the same type; `u64` and
   `f32` have literal patterns only. An empty range is a type error.
 - Binding patterns: a bare name binds the matched value, and
@@ -363,7 +363,7 @@ it is an unreachable-arm type error, whether or not it has a guard.
 
 ```freya run
 private function main() -> void:
-    var whole: Option<int> = Some(9)
+    variable whole: Option<integer> = Some(9)
     print(match whole { value @ Some(n) => n + value.unwrap_or(0), None => 0 })
     print(match -3 { ..0 => "negative", 0 => "zero", _ => "positive" })
     print(match "freya" { "freya" => 1, other => 2 })

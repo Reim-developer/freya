@@ -7,8 +7,8 @@
 import std::process from std as process
 
 public struct Ran:
-	public status: int
-	public signal: int
+	public status: integer
+	public signal: integer
 	public stdout: string
 	public stderr: string
 	public timed_out: bool
@@ -25,16 +25,16 @@ public struct Spec:
 	public env: string[]
 	public clear_env: bool
 	public stdin: string
-	public timeout_ms: int
+	public timeout_ms: integer
 end
 
 public function spec(program: string, args: string[]) -> Spec:
-	return Spec { program: program, args: args, cwd: "", env: [], clear_env: false, stdin: "",
-		timeout_ms: 0 }
+	return new Spec( program: program, args: args, cwd: "", env: [], clear_env: false, stdin: "",
+		timeout_ms: 0 )
 end
 
 public function run(spec: Spec) -> Result<Ran, string>:
-	mutable var cmd: process::Command = process::command(spec.program)
+	mutable variable cmd: process::Command = process::command(spec.program)
 	cmd.args(spec.args)
 	if spec.cwd != "":
 		cmd.current_dir(spec.cwd)
@@ -43,7 +43,7 @@ public function run(spec: Spec) -> Result<Ran, string>:
 		cmd.env_clear()
 	end
 	for pair: string in spec.env:
-		var at: int = pair_index(pair)
+		variable at: integer = pair_index(pair)
 		if at > 0:
 			cmd.env(pair[0..at], pair[at + 1..])
 		end
@@ -54,8 +54,8 @@ public function run(spec: Spec) -> Result<Ran, string>:
 	cmd.timeout_ms(spec.timeout_ms)
 	match cmd.output():
 		Ok(out):
-			return Ok(Ran { status: out.status, signal: out.signal, stdout: out.stdout,
-				stderr: out.stderr, timed_out: out.timed_out })
+			return Ok(new Ran( status: out.status, signal: out.signal, stdout: out.stdout,
+				stderr: out.stderr, timed_out: out.timed_out ))
 		end
 		Err(message):
 			return Err(message)
@@ -63,9 +63,9 @@ public function run(spec: Spec) -> Result<Ran, string>:
 	end
 end
 
-private function pair_index(pair: string) -> int:
-	var chars: char[] = pair.chars()
-	for i: int in 0..len(chars):
+private function pair_index(pair: string) -> integer:
+	variable chars: char[] = pair.chars()
+	for i: integer in 0..len(chars):
 		if chars[i] == '=':
 			return i
 		end
@@ -73,7 +73,7 @@ private function pair_index(pair: string) -> int:
 	return -1
 end
 
-public function expect_status(ran: Ran, expected: int) -> string:
+public function expect_status(ran: Ran, expected: integer) -> string:
 	if ran.timed_out:
 		return "timed out, expected exit {expected}; stdout \"{ran.stdout}\" stderr \"{ran.stderr}\""
 	end

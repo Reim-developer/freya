@@ -8,7 +8,7 @@ arguments are not accepted for builtins; pass positionally.
 | Builtin | Type | Semantics |
 | --- | --- | --- |
 | `print(value)` | `void` | One numeric, `bool`, `char`, or `string` value, written followed by one LF byte. No newline translation happens on any platform: a string containing CRLF prints those exact bytes, and the line terminator is LF even on Windows. `bool` prints as `true` or `false`; `float` prints with 15 significant digits, so `3.0` prints as `3`; `f32` prints with 9. |
-| `len(value)` | `int` | Codepoint count of a string, element count of an array, map, or set, or element count of a range (zero for an empty range, saturating at the maximum `int`). |
+| `len(value)` | `integer` | Codepoint count of a string, element count of an array, map, or set, or element count of a range (zero for an empty range, saturating at the maximum `integer`). |
 
 ```freya run
 private function main() -> void:
@@ -28,10 +28,10 @@ end
 
 ## Conversions
 
-`int(x)`, `i32(x)`, `u32(x)`, `u64(x)`, `float(x)`, and `f32(x)`
+`integer(x)`, `i32(x)`, `u32(x)`, `u64(x)`, `float(x)`, and `f32(x)`
 accept any numeric `x`. Integer targets are range-checked at
-runtime; float to integer truncates toward zero. `int(c)` is the
-codepoint of a `char`, and `char(n)` builds a char from an `int`, a
+runtime; float to integer truncates toward zero. `integer(c)` is the
+codepoint of a `char`, and `char(n)` builds a char from an `integer`, a
 runtime error when `n` is not a Unicode scalar value. See
 [Types](types.md#numeric-types).
 
@@ -91,7 +91,7 @@ and display as `...`.
 A failure is a runtime error at the assertion's location, so an
 assertion inside a helper function reports the helper's line.
 Values display as Freya literals: strings quoted and escaped,
-arrays as `[1, 2]`, structs as `Point { x: 1, y: 2 }`, enums as
+arrays as `[1, 2]`, structs as `new Point(x: 1, y: 2)`, enums as
 `Some(1)`, maps as `{"a": 1}`. Long values are truncated.
 
 ```freya runtime-error
@@ -116,7 +116,7 @@ library module by its bound module name, `alias::name(...)` or
 | `exit(code)` | diverges | Ends the process with `code` after flushing output. |
 | `block_on(future)` | `T` | Runs a `Future<T>` or `Task<T>` to completion on the current thread. |
 | `spawn(future)` | `Task<T>` | Schedules a `Future<T>` on the current thread's scheduler. |
-| `thread_spawn(closure)` | `JoinHandle<T>` | Runs a `Function() -> T` closure on a new thread with deep-copied captures. A literal closure capturing a `mutable var` is an error; capture a snapshot or use a channel. |
+| `thread_spawn(closure)` | `JoinHandle<T>` | Runs a `Function() -> T` closure on a new thread with deep-copied captures. A literal closure capturing a `mutable variable` is an error; capture a snapshot or use a channel. |
 
 ```freya run
 private function main() -> void:

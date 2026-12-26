@@ -17,15 +17,15 @@ static int host_add(void *userdata, const FreyaEmbedValue *args,
         return 1;
     }
     *result_out =
-        freya_embed_int(args[0].int_value + args[1].int_value);
+        freya_embed_integer(args[0].integer_value + args[1].integer_value);
     return 0;
 }
 
 int main(void) {
     FreyaEmbedConfig config;
     FreyaEmbedVm *vm;
-    FreyaEmbedKind params[2] = {FREYA_EMBED_INT, FREYA_EMBED_INT};
-    FreyaEmbedValue args[1] = {freya_embed_int(20)};
+    FreyaEmbedKind params[2] = {FREYA_EMBED_INTEGER, FREYA_EMBED_INTEGER};
+    FreyaEmbedValue args[1] = {freya_embed_integer(20)};
     FreyaEmbedValue result;
     config.capabilities = 0; /* no file, env, FFI, threads */
     config.instruction_budget = 1000000;
@@ -37,12 +37,12 @@ int main(void) {
         return 1;
     }
     if (freya_embed_register_native(vm, "host_add", params, 2,
-                                    FREYA_EMBED_INT, host_add,
+                                    FREYA_EMBED_INTEGER, host_add,
                                     NULL) != FREYA_EMBED_OK ||
         freya_embed_load_source(
             vm, "example.frey",
-            "private host function host_add(x: int, y: int) -> int\n"
-            "private function compute(x: int) -> int:\n"
+            "private host function host_add(x: integer, y: integer) -> integer\n"
+            "private function compute(x: integer) -> integer:\n"
             "\treturn host_add(x, 22)\n"
             "end\n") != FREYA_EMBED_OK ||
         freya_embed_call(vm, "compute", args, 1, &result, NULL) !=
@@ -52,7 +52,7 @@ int main(void) {
         freya_embed_destroy(vm);
         return 1;
     }
-    printf("%lld\n", (long long)result.int_value);
+    printf("%lld\n", (long long)result.integer_value);
     freya_embed_destroy(vm);
-    return result.int_value == 42 ? 0 : 1;
+    return result.integer_value == 42 ? 0 : 1;
 }

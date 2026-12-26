@@ -479,13 +479,13 @@ void freya_compiler_emit_zero_value(Compiler *compiler, const FreyaIrType *type,
         return;
     }
     switch (type->kind) {
-    case FREYA_TYPE_INT:
-        freya_compiler_emit_constant(compiler, freya_value_int(0), span);
+    case FREYA_TYPE_INTEGER:
+        freya_compiler_emit_constant(compiler, freya_value_integer(0), span);
         break;
     case FREYA_TYPE_I32:
     case FREYA_TYPE_U32:
         freya_compiler_emit_constant(compiler,
-                      freya_value_sized_int(type->kind, 0), span);
+                      freya_value_sized_integer(type->kind, 0), span);
         break;
     case FREYA_TYPE_U64:
         freya_compiler_emit_constant(compiler, freya_value_u64(0), span);
@@ -517,8 +517,8 @@ void freya_compiler_emit_zero_value(Compiler *compiler, const FreyaIrType *type,
         freya_compiler_emit_u16(compiler, 0, span);
         break;
     case FREYA_TYPE_RANGE:
-        freya_compiler_emit_constant(compiler, freya_value_int(0), span);
-        freya_compiler_emit_constant(compiler, freya_value_int(0), span);
+        freya_compiler_emit_constant(compiler, freya_value_integer(0), span);
+        freya_compiler_emit_constant(compiler, freya_value_integer(0), span);
         freya_compiler_emit_op(compiler, FREYA_OPCODE_BUILD_RANGE, span);
         freya_compiler_emit_byte(compiler, 0, span);
         break;

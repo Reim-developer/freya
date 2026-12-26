@@ -7,7 +7,7 @@ void test_regression_009_range_membership_grouping(void) {
     RunResult result = run_source(
         "private function main() -> void:\n"
         "\tprint(3 in 1..4)\n"
-        "\tvar r: range = 2..5\n"
+        "\tvariable r: range = 2..5\n"
         "\tprint(r == 2..5)\n"
         "\tprint(2..5 == r)\n"
         "end\n");

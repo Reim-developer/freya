@@ -20,7 +20,7 @@ annotation, and source line.
   index of local slot 0. Arguments become locals 0 through arity-1;
   remaining locals start as void. At most 256 frames may be live;
   exceeding the limit is a runtime error, never a crash.
-- Each chunk has a constant pool (int, float, bool, and string
+- Each chunk has a constant pool (integer, float, bool, and string
   literals) and a source span for every code byte, so runtime
   errors report the exact `file:line:column` of the instruction.
 - Jump operands are signed 32-bit offsets relative to the next
@@ -40,16 +40,16 @@ on the right.
 | LOAD_LOCAL | u16 slot | `-> value` | Retain and push a local. |
 | STORE_LOCAL | u16 slot | `value ->` | Release the old local, store value. |
 | RELEASE_LOCAL | u16 slot | `->` | Release a local and set it to void. |
-| INC_LOCAL | u16 slot | `->` | Increment an int local by one. |
+| INC_LOCAL | u16 slot | `->` | Increment an integer local by one. |
 | POP | | `value ->` | Release and discard the top value. |
 | DUP | | `value -> value value` | Retain and push a copy of the top value. |
-| ADD_INT, SUB_INT, MUL_INT | | `int int -> int` | Checked int arithmetic; overflow is a runtime error. |
+| ADD_INTEGER, SUB_INTEGER, MUL_INTEGER | | `integer integer -> integer` | Checked integer arithmetic; overflow is a runtime error. |
 | ADD_FLOAT, SUB_FLOAT, MUL_FLOAT, DIV_FLOAT | | `float float -> float` | Float arithmetic; division by zero is a runtime error. |
 | CONCAT | | `string string -> string` | String concatenation. |
-| DIV_INT, MOD_INT | | `int int -> int` | Truncating division and remainder; zero divisor is a runtime error. |
-| NEG_INT, NEG_FLOAT | | `number -> number` | Negation; negating the minimum int is a runtime error. |
+| DIV_INTEGER, MOD_INTEGER | | `integer integer -> integer` | Truncating division and remainder; zero divisor is a runtime error. |
+| NEG_INTEGER, NEG_FLOAT | | `number -> number` | Negation; negating the minimum integer is a runtime error. |
 | NOT | | `bool -> bool` | Logical negation. |
-| EQ_INT, NE_INT, LT_INT, LE_INT, GT_INT, GE_INT | | `int int -> bool` | Int comparison. |
+| EQ_INTEGER, NE_INTEGER, LT_INTEGER, LE_INTEGER, GT_INTEGER, GE_INTEGER | | `integer integer -> bool` | Integer comparison. |
 | EQ_FLOAT, NE_FLOAT, LT_FLOAT, LE_FLOAT, GT_FLOAT, GE_FLOAT | | `float float -> bool` | Float comparison. |
 | EQ_BOOL, NE_BOOL | | `bool bool -> bool` | Bool equality. |
 | EQ_STRING, NE_STRING, LT_STRING, LE_STRING, GT_STRING, GE_STRING | | `string string -> bool` | Byte-wise string comparison. |
@@ -58,42 +58,42 @@ on the right.
 | JUMP_IF_FALSE_KEEP | i32 offset | `bool -> bool` | Jump when false, keeping the value (short-circuit `and`). |
 | JUMP_IF_TRUE_KEEP | i32 offset | `bool -> bool` | Jump when true, keeping the value (short-circuit `or`). |
 | CALL | u16 function, u16 argc | `arg... -> value` | Call a function; arguments become its first locals. |
-| CALL_BUILTIN | u8 builtin, u8 argc | `arg... -> value` | Call a builtin: `print`, `len`, `int`, `float`, `assert`, or a math builtin. |
+| CALL_BUILTIN | u8 builtin, u8 argc | `arg... -> value` | Call a builtin: `print`, `len`, `integer`, `float`, `assert`, or a math builtin. |
 | RETURN | | `value ->` | Release frame locals and operand temporaries below the value, then return value to the caller. The `?` early return relies on this to fire mid-expression. |
 | BUILD_ARRAY | u16 count | `value... -> array` | Build an array from count values, in order. |
 | BUILD_STRUCT | u16 struct, u16 count, count u16 field indexes | `value... -> struct` | Build a struct; values are in source order and each field index says where it lands. |
-| INDEX_LOAD | | `array int -> value` | Bounds-checked element load, retained. |
+| INDEX_LOAD | | `array integer -> value` | Bounds-checked element load, retained. |
 | FIELD_LOAD | u16 field | `struct -> value` | Field load, retained (structs copy). |
 | STORE_PATH | u16 root slot, u16 step count, steps | `value index... ->` | Store value through a field/index path from a root local. Each step is a kind byte (0 field, 1 index) plus a u16 field index; index values are consumed from the stack in path order. Bounds are checked during traversal. |
-| BIT_AND_INT, BIT_OR_INT, BIT_XOR_INT | | `int int -> int` | Bitwise operations on the 64-bit pattern. |
-| BIT_NOT_INT | | `int -> int` | Bitwise negation. |
-| SHL_INT, SHR_INT | | `int int -> int` | Shift; count outside 0..63 is a runtime error. Right shift is arithmetic. |
-| POW_INT | | `int int -> int` | Checked int power; overflow and negative exponent are runtime errors. |
+| BIT_AND_INTEGER, BIT_OR_INTEGER, BIT_XOR_INTEGER | | `integer integer -> integer` | Bitwise operations on the 64-bit pattern. |
+| BIT_NOT_INTEGER | | `integer -> integer` | Bitwise negation. |
+| SHL_INTEGER, SHR_INTEGER | | `integer integer -> integer` | Shift; count outside 0..63 is a runtime error. Right shift is arithmetic. |
+| POW_INTEGER | | `integer integer -> integer` | Checked integer power; overflow and negative exponent are runtime errors. |
 | POW_FLOAT | | `float float -> float` | C `pow`. |
-| FLOOR_DIV_INT, FLOOR_DIV_FLOAT | | `number number -> number` | Floor division; zero divisor is a runtime error. |
-| REPEAT_STRING | | `string int -> string` or `int string -> string` | String repeat; negative count or a result over 64 MiB is a runtime error. |
-| CONTAINS_INT, CONTAINS_FLOAT, CONTAINS_BOOL, CONTAINS_STRING, CONTAINS_ENUM, CONTAINS_RANGE, CONTAINS_TUPLE | | `element array -> bool` | Array membership by scalar, enum, or range equality. |
+| FLOOR_DIV_INTEGER, FLOOR_DIV_FLOAT | | `number number -> number` | Floor division; zero divisor is a runtime error. |
+| REPEAT_STRING | | `string integer -> string` or `integer string -> string` | String repeat; negative count or a result over 64 MiB is a runtime error. |
+| CONTAINS_INTEGER, CONTAINS_FLOAT, CONTAINS_BOOL, CONTAINS_STRING, CONTAINS_ENUM, CONTAINS_RANGE, CONTAINS_TUPLE | | `element array -> bool` | Array membership by scalar, enum, or range equality. |
 | SUBSTRING | | `string string -> bool` | Byte-wise substring test. |
-| IN_RANGE | | `int range -> bool` | Range membership. |
-| SLICE_ARRAY, SLICE_STRING | u8 flags | `value int int -> value` | Copy a slice; flags mark omitted bounds. Out-of-range bounds are a runtime error, never clamped. |
-| BUILD_RANGE | u8 inclusive | `int int -> range` | Build a range value. |
-| RANGE_START, RANGE_END, RANGE_INCLUSIVE | | `range -> int/int/bool` | Range parts, for loop compilation. |
+| IN_RANGE | | `integer range -> bool` | Range membership. |
+| SLICE_ARRAY, SLICE_STRING | u8 flags | `value integer integer -> value` | Copy a slice; flags mark omitted bounds. Out-of-range bounds are a runtime error, never clamped. |
+| BUILD_RANGE | u8 inclusive | `integer integer -> range` | Build a range value. |
+| RANGE_START, RANGE_END, RANGE_INCLUSIVE | | `range -> integer/integer/bool` | Range parts, for loop compilation. |
 | BUILD_ENUM | u16 enum, u16 variant | `payload -> enum` | Build an enum value; unit variants consume a void payload. |
-| ENUM_TAG | | `enum -> int` | Variant index, for match dispatch. |
+| ENUM_TAG | | `enum -> integer` | Variant index, for match dispatch. |
 | ENUM_PAYLOAD | | `enum -> payload` | Retained payload copy, for match binding. |
 | EQ_ENUM, NE_ENUM | | `enum enum -> bool` | Variant and scalar payload equality. |
 | EQ_RANGE, NE_RANGE | | `range range -> bool` | Range equality. |
 | CALL_METHOD | u16 function, u16 argc, u16 writeback slot | `arg... -> value` | Call an impl method; on return, local 0 (`self`) is copied back into the caller's writeback slot, or discarded when the slot is 0xFFFF. |
 | MAKE_DYN | u8 mode, u16 count, count u16 entries | `trait-name concrete-name value -> dyn`, or `trait-name dyn -> dyn` for an upcast | Build a trait object: the concrete value plus a vtable of count entries (function indexes, or the `Option<T>` enum index for a `dyn Iterator<T>` built from an iterable). The mode selects a concrete, abstract, upcast, or iterator coercion; an upcast copies the selected vtable slots from the source `dyn` value. |
-| CALL_DYN | u16 slot, u16 argc, u8 var-self | `dyn arg... -> value` | Call the trait method in vtable slot of a trait object. When var-self is set, the mutated concrete value is written back into the shared `dyn` value, so every alias observes it. |
-| MAKE_CELL | | `value -> cell` | Box a captured `mutable var` value in a shared cell. Only `mutable var` bindings captured by an anonymous function are boxed. |
-| LOAD_RAW_LOCAL | u16 slot | `-> value` | Push a local without dereferencing a cell; used to capture a `mutable var` cell itself. LOAD_LOCAL and STORE_LOCAL dereference cells transparently. |
-| MAKE_CLOSURE | u16 function, u16 capture count | `capture... -> closure` | Build a closure value: function index plus captured values (cells for `mutable var` captures, copies otherwise). A named function value is a closure with zero captures. |
+| CALL_DYN | u16 slot, u16 argc, u8 variable-self | `dyn arg... -> value` | Call the trait method in vtable slot of a trait object. When variable-self is set, the mutated concrete value is written back into the shared `dyn` value, so every alias observes it. |
+| MAKE_CELL | | `value -> cell` | Box a captured `mutable variable` value in a shared cell. Only `mutable variable` bindings captured by an anonymous function are boxed. |
+| LOAD_RAW_LOCAL | u16 slot | `-> value` | Push a local without dereferencing a cell; used to capture a `mutable variable` cell itself. LOAD_LOCAL and STORE_LOCAL dereference cells transparently. |
+| MAKE_CLOSURE | u16 function, u16 capture count | `capture... -> closure` | Build a closure value: function index plus captured values (cells for `mutable variable` captures, copies otherwise). A named function value is a closure with zero captures. |
 | CALL_VALUE | u16 argc | `closure arg... -> value` | Call a closure; captures become locals after the parameters. |
 | MAKE_ITERATOR | u8 source kind, u16 aux | `source -> iterator` | Wrap an array, string, range, or user iterator (aux is the `next` function index) as lazy adapter state. |
 | ITER_NEXT | u16 enum | `iterator -> Option<T>` | Pull one element from adapter state; the operand is the concrete `Option<T>` enum index. |
 | BUILD_TUPLE | u16 count | `value... -> tuple` | Build a tuple from count values, in order. Tuple element load and store reuse FIELD_LOAD and STORE_PATH field steps. |
-| TO_STRING_INT / TO_STRING_FLOAT / TO_STRING_BOOL | - | `scalar -> string` | Format with the same rule as print; interpolation concatenates pieces with CONCAT. |
+| TO_STRING_INTEGER / TO_STRING_FLOAT / TO_STRING_BOOL | - | `scalar -> string` | Format with the same rule as print; interpolation concatenates pieces with CONCAT. |
 | CALL_STD | u8 std function, u8 argc, u16 enum index | `args... -> result` | Core stdlib call. The enum index names the Option/Result instantiation to construct, or 65535 when the result is not an enum. |
 | EQ_TUPLE, NE_TUPLE | | `tuple tuple -> bool` | Element-wise equality, recursive over scalar, range, enum, and tuple elements. |
 | CONTAINS_TUPLE | | `tuple array -> bool` | Array membership by tuple equality. |
@@ -116,7 +116,7 @@ on the right.
   in which the name is in scope, closing at scope exit, match-arm
   exit, or the end of the function. Hidden slots have no entry.
 - Assignment evaluates the value first, then index expressions left
-  to right, matching the language evaluation order. Struct literal
+  to right, matching the language evaluation order. Construction
   fields also evaluate in source order.
 - Arithmetic and comparison opcodes are typed: the compiler selects
   them from the checked operand types, so the VM never branches on
@@ -132,12 +132,12 @@ on the right.
   plain comparison, keeping it on the scalar JIT path. Other iterables hold
   the iterable and length in hidden locals; a user iterator calls
   `next` through CALL_METHOD each iteration and ends on `None`.
-- Anonymous functions compile to ordinary functions whose captures
-  are extra locals after the parameters. Only a `mutable var` that
-  an anonymous function captures is boxed in a cell (MAKE_CELL at
-  declaration, or at function
-  entry for a captured `mutable var` parameter); uncaptured `mutable var` locals
-  stay plain slots, so scalar loops remain on the scalar JIT path.
+- - Anonymous functions compile to ordinary functions whose captures are
+  extra locals after the parameters. Only a `mutable variable` that an
+  anonymous function captures is boxed in a cell (MAKE_CELL at
+  declaration, or at function entry for a captured `mutable variable`
+  parameter); uncaptured `mutable variable` locals stay plain slots, so
+  scalar loops remain on the scalar JIT path.
 - A generator call (CALL or CALL_VALUE to a function marked as a
   generator) does not enter a frame: it packages the arguments and
   captures as the suspended stack of a generator iterator state.

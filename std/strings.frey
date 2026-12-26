@@ -5,22 +5,22 @@
 // Pads on the left with the pad string (repeated, then truncated)
 // until the result has at least width codepoints. An empty pad
 // returns the original string.
-public function pad_left(text: string, width: int, pad: string) -> string:
+public function pad_left(text: string, width: integer, pad: string) -> string:
 	if len(text) >= width or len(pad) == 0:
 		return text
 	end
-	mutable var filler: string = ""
+	mutable variable filler: string = ""
 	while len(filler) < width - len(text):
 		filler += pad
 	end
 	return filler[0..width - len(text)] + text
 end
 
-public function pad_right(text: string, width: int, pad: string) -> string:
+public function pad_right(text: string, width: integer, pad: string) -> string:
 	if len(text) >= width or len(pad) == 0:
 		return text
 	end
-	mutable var filler: string = ""
+	mutable variable filler: string = ""
 	while len(filler) < width - len(text):
 		filler += pad
 	end
@@ -29,11 +29,11 @@ end
 
 // Centers text in width codepoints; the extra codepoint of an odd
 // margin goes on the right.
-public function center(text: string, width: int, pad: string) -> string:
+public function center(text: string, width: integer, pad: string) -> string:
 	if len(text) >= width:
 		return text
 	end
-	var left: int = (width - len(text)) / 2
+	variable left: integer = (width - len(text)) / 2
 	return pad_right(pad_left(text, len(text) + left, pad), width, pad)
 end
 
@@ -43,7 +43,7 @@ public function lines(text: string) -> string[]:
 	if len(text) == 0:
 		return []
 	end
-	mutable var result: string[] = []
+	mutable variable result: string[] = []
 	for line: string in text.split("\n"):
 		if line.ends_with("\r"):
 			result.push(line[0..len(line) - 1])
@@ -52,7 +52,7 @@ public function lines(text: string) -> string[]:
 		end
 	end
 	if text.ends_with("\n") and len(result) > 0:
-		var dropped: Option<string> = result.pop()
+		variable dropped: Option<string> = result.pop()
 		assert(dropped.is_some())
 	end
 	return result
@@ -60,8 +60,8 @@ end
 
 // Splits on runs of whitespace, dropping empty parts.
 public function words(text: string) -> string[]:
-	mutable var result: string[] = []
-	mutable var current: string = ""
+	mutable variable result: string[] = []
+	mutable variable current: string = ""
 	for c: char in text.chars():
 		if c == ' ' or c == '\t' or c == '\n' or c == '\r':
 			if len(current) > 0:
@@ -93,7 +93,7 @@ end
 
 // Non-overlapping occurrences of needle. An empty needle counts 0.
 // Native hot path.
-public function count_occurrences(text: string, needle: string) -> int:
+public function count_occurrences(text: string, needle: string) -> integer:
 	return builtin::string_count(text, needle)
 end
 
@@ -117,7 +117,7 @@ end
 
 // Truncates to at most width codepoints, ending with an ellipsis
 // when truncation happened and width leaves room for it.
-public function truncate(text: string, width: int) -> string:
+public function truncate(text: string, width: integer) -> string:
 	if width <= 0:
 		return ""
 	end
@@ -133,6 +133,6 @@ end
 // Validates byte values 0..255 as UTF-8 and builds the string.
 // Invalid input is Err("invalid UTF-8").
 @must_use
-public function from_bytes(bytes: int[]) -> Result<string, string>:
+public function from_bytes(bytes: integer[]) -> Result<string, string>:
 	return builtin::string_from_bytes(bytes)
 end

@@ -8,7 +8,7 @@
 //    42|3.14
 
 private function main() -> void:
-	var greeting: string = "héllo😀"
+	variable greeting: string = "héllo😀"
 	print(len(greeting))
 	print(greeting.byte_len())
 	print(greeting[1])

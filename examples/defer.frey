@@ -7,14 +7,14 @@ private struct Connection:
 end
 
 impl Connection:
-	public function close(mutable var self: Connection) -> void:
+	public function close(mutable variable self: Connection) -> void:
 		print("closed " + self.name)
 	end
 end
 
 private function main() -> void:
 	defer print("main cleanup")
-	using conn: Connection = Connection { name: "db" }:
+	using conn: Connection = new Connection(name: "db"):
 		defer print("block cleanup")
 		print("using " + conn.name)
 	end

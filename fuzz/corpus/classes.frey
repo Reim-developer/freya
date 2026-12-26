@@ -9,22 +9,22 @@ private trait Show:
 end
 
 private class Counter:
-	private n: int
+	private n: integer
 	public name: string
 	public constructor(name: string):
 		self.n = 10
 	end
-	public function get(self: Self) -> int:
+	public function get(self: Self) -> integer:
 		return self.n
 	end
-	public property doubled: int:
+	public property doubled: integer:
 		return self.n * 2
 	end
-	public property doubled set(value: int):
+	public property doubled set(value: integer):
 		self.n = value / 2
 	end
-	public static function starting_at(n: int) -> Self:
-		mutable var counter: Counter = new Counter("seed")
+	public static function starting_at(n: integer) -> Self:
+		mutable variable counter: Counter = new Counter("seed")
 		counter.doubled = n * 2
 		return counter
 	end
@@ -45,17 +45,17 @@ private class Box<T>:
 end
 
 private function main() -> void:
-	mutable var counter: Counter = new Counter("main")
+	mutable variable counter: Counter = new Counter("main")
 	print(counter.get())
 	print(counter.doubled)
 	counter.doubled = 50
 	print(counter.get())
 	print(Counter::starting_at(3).get())
-	var shown: dyn Show = counter
+	variable shown: dyn Show = counter
 	print(shown.show())
-	var boxed: Box<int> = new Box<int>(7)
+	variable boxed: Box<integer> = new Box<integer>(7)
 	print(boxed.get())
-	mutable var copy: Counter = counter
+	mutable variable copy: Counter = counter
 	copy.doubled = 2
 	print(counter.get())
 	print(copy.get())

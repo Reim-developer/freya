@@ -41,40 +41,40 @@ void test_regression_140_concise_mode_removed(void) {
         "end\n");
     expect_rejected(
         "private function main() -> void:\n"
-        "\tvar xs: int[] = [1, 2]\n"
+        "\tvariable xs: integer[] = [1, 2]\n"
         "\tprint(xs.map((+1)).sum())\n"
         "end\n");
     expect_rejected(
         "private function main() -> void:\n"
-        "\tvar f: Function(int) -> int = \\x -> x + 1\n"
+        "\tvariable f: Function(integer) -> integer = \\x -> x + 1\n"
         "\tprint(f(41))\n"
         "end\n");
     expect_rejected(
         "private function main() -> void:\n"
-        "\tvar xs: int[] = [x * x | x <- [1, 2]]\n"
+        "\tvariable xs: integer[] = [x * x | x <- [1, 2]]\n"
         "\tprint(xs.sum())\n"
         "end\n");
 
     /* Juxtaposition, currying, equations, and guards. */
     expect_rejected(
-        "private function add(x: int, y: int) -> int:\n"
+        "private function add(x: integer, y: integer) -> integer:\n"
         "\treturn x + y\n"
         "end\n"
         "private function main() -> void:\n"
         "\tprint(add 1 2)\n"
         "end\n");
     expect_rejected(
-        "private function add(x: int, y: int) -> int:\n"
+        "private function add(x: integer, y: integer) -> integer:\n"
         "\treturn x + y\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar inc: Function(int) -> int = add(1)\n"
+        "\tvariable inc: Function(integer) -> integer = add(1)\n"
         "\tprint(inc(41))\n"
         "end\n");
     expect_rejected("fib 0 = 0\nfib n = n\n");
     expect_rejected(
         "private function main() -> void:\n"
-        "\tvar total: int = 40\n"
+        "\tvariable total: integer = 40\n"
         "\tprint(total)\n"
         "end\n"
         "classify x\n"
@@ -102,11 +102,11 @@ void test_regression_140_concise_mode_removed(void) {
     /* Composition is not an operator; >> is right shift
        and ^ is bitwise xor. */
     expect_rejected(
-        "private function inc(x: int) -> int:\n"
+        "private function inc(x: integer) -> integer:\n"
         "\treturn x + 1\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar f: Function(int) -> int = inc >> inc\n"
+        "\tvariable f: Function(integer) -> integer = inc >> inc\n"
         "\tprint(f(40))\n"
         "end\n");
 
@@ -114,7 +114,7 @@ void test_regression_140_concise_mode_removed(void) {
        mode. */
     result = run_source(
         "private function main() -> void:\n"
-        "\tvar total = 42\n"
+        "\tvariable total = 42\n"
         "\tprint(total)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -130,13 +130,13 @@ void test_regression_140_concise_mode_removed(void) {
         "{ $first + total!($($rest),*) }\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar base: int = 40\n"
-        "\tvar inc: Function(int) -> int = anonymous function "
-        "[auto capture] (x: int) -> int => x + base\n"
-        "\tvar xs: int[] = [1, -2, 3]\n"
+        "\tvariable base: integer = 40\n"
+        "\tvariable inc: Function(integer) -> integer = anonymous function "
+        "[auto capture] (x: integer) -> integer => x + base\n"
+        "\tvariable xs: integer[] = [1, -2, 3]\n"
         "\tprint(inc(2))\n"
-        "\tprint(xs.map(anonymous function (x: int) -> int "
-        "=> x + 1).filter(anonymous function (x: int) -> "
+        "\tprint(xs.map(anonymous function (x: integer) -> integer "
+        "=> x + 1).filter(anonymous function (x: integer) -> "
         "bool => x > 0).sum())\n"
         "\tprint(8 >> 1)\n"
         "\tprint(5 ^ 3)\n"

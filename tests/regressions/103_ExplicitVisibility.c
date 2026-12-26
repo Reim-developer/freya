@@ -72,7 +72,7 @@ static int check_with_lib(const char *dir, const char *lib_source,
           "public function targets(b: build::Builder) -> "
           "build::Graph:\n"
           "\tb.crate(\"lib\", root: \"lib.frey\")\n"
-          "\tvar app: build::Target = b.freya_test(\"app\", "
+          "\tvariable app: build::Target = b.freya_test(\"app\", "
           "entry: \"main.frey\")\n"
           "\treturn b.graph([app])\nend\n",
           file);
@@ -115,34 +115,34 @@ void test_regression_103_explicit_visibility(void) {
     long pid;
     const char *lib =
         "public struct Point:\n"
-        "\tpublic x: int\n"
-        "\tprivate y: int\n"
+        "\tpublic x: integer\n"
+        "\tprivate y: integer\n"
         "end\n"
-        "public function make_point(x: int, y: int) -> Point:\n"
-        "\treturn Point { x: x, y: y }\n"
+        "public function make_point(x: integer, y: integer) -> Point:\n"
+        "\treturn new Point(x: x, y: y)\n"
         "end\n"
         "impl Point:\n"
-        "\tprivate function secret(self: Point) -> int:\n"
+        "\tprivate function secret(self: Point) -> integer:\n"
         "\t\treturn self.y\n"
         "\tend\n"
-        "\tpublic function total(self: Point) -> int:\n"
+        "\tpublic function total(self: Point) -> integer:\n"
         "\t\treturn self.x + self.secret()\n"
         "\tend\n"
         "end\n"
         "public class Box:\n"
-        "\tprivate value: int\n"
-        "\tprivate constructor(value: int)\n"
-        "\tpublic static function make(value: int) -> Box:\n"
+        "\tprivate value: integer\n"
+        "\tprivate constructor(value: integer)\n"
+        "\tpublic static function make(value: integer) -> Box:\n"
         "\t\treturn new Box(value)\n"
         "\tend\n"
-        "\tpublic function get(self: Self) -> int:\n"
+        "\tpublic function get(self: Self) -> integer:\n"
         "\t\treturn self.value\n"
         "\tend\n"
         "end\n"
-        "private function helper() -> int:\n"
+        "private function helper() -> integer:\n"
         "\treturn 1\n"
         "end\n"
-        "public function answer() -> int:\n"
+        "public function answer() -> integer:\n"
         "\treturn helper() + 41\n"
         "end\n";
 
@@ -157,7 +157,7 @@ void test_regression_103_explicit_visibility(void) {
         "'public' or 'private'");
     expect_error_contains(
         "struct Point:\n"
-        "\tpublic x: int\n"
+        "\tpublic x: integer\n"
         "end\n"
         "private function main() -> void:\n"
         "\tprint(1)\n"
@@ -165,7 +165,7 @@ void test_regression_103_explicit_visibility(void) {
         "a struct declaration must declare");
     expect_error_contains(
         "private struct Point:\n"
-        "\tx: int\n"
+        "\tx: integer\n"
         "end\n"
         "private function main() -> void:\n"
         "\tprint(1)\n"
@@ -173,8 +173,8 @@ void test_regression_103_explicit_visibility(void) {
         "a struct field must declare");
     expect_error_contains(
         "private class Box:\n"
-        "\tvalue: int\n"
-        "\tpublic constructor(value: int)\n"
+        "\tvalue: integer\n"
+        "\tpublic constructor(value: integer)\n"
         "end\n"
         "private function main() -> void:\n"
         "\tprint(new Box(1).value)\n"
@@ -182,8 +182,8 @@ void test_regression_103_explicit_visibility(void) {
         "a class member must declare");
     expect_error_contains(
         "private class Box:\n"
-        "\tprivate value: int\n"
-        "\tconstructor(value: int)\n"
+        "\tprivate value: integer\n"
+        "\tconstructor(value: integer)\n"
         "end\n"
         "private function main() -> void:\n"
         "\tprint(1)\n"
@@ -191,10 +191,10 @@ void test_regression_103_explicit_visibility(void) {
         "a class member must declare");
     expect_error_contains(
         "private struct Point:\n"
-        "\tpublic x: int\n"
+        "\tpublic x: integer\n"
         "end\n"
         "impl Point:\n"
-        "\tfunction get(self: Point) -> int:\n"
+        "\tfunction get(self: Point) -> integer:\n"
         "\t\treturn self.x\n"
         "\tend\n"
         "end\n"
@@ -233,8 +233,8 @@ void test_regression_103_explicit_visibility(void) {
         "removed");
     expect_error_contains(
         "private class Box:\n"
-        "\tprivate value: int\n"
-        "\tprivate init(value: int)\n"
+        "\tprivate value: integer\n"
+        "\tprivate init(value: integer)\n"
         "end\n"
         "private function main() -> void:\n"
         "\tprint(1)\n"
@@ -243,8 +243,8 @@ void test_regression_103_explicit_visibility(void) {
         "removed");
     expect_error_contains(
         "private class Box:\n"
-        "\tprivate value: int\n"
-        "\tpub init(value: int)\n"
+        "\tprivate value: integer\n"
+        "\tpub init(value: integer)\n"
         "end\n"
         "private function main() -> void:\n"
         "\tprint(1)\n"
@@ -273,7 +273,7 @@ void test_regression_103_explicit_visibility(void) {
         "\tpublic function name(self: Self) -> string\n"
         "end\n"
         "private struct Item:\n"
-        "\tpublic id: int\n"
+        "\tpublic id: integer\n"
         "end\n"
         "impl Named for Item:\n"
         "\tprivate function name(self: Item) -> string:\n"
@@ -291,33 +291,33 @@ void test_regression_103_explicit_visibility(void) {
        their scope. */
     expect_output_is(
         "private class Box:\n"
-        "\tprivate value: int\n"
-        "\tprivate constructor(value: int)\n"
-        "\tpublic static function make(value: int) -> Box:\n"
+        "\tprivate value: integer\n"
+        "\tprivate constructor(value: integer)\n"
+        "\tpublic static function make(value: integer) -> Box:\n"
         "\t\treturn new Box(value)\n"
         "\tend\n"
-        "\tpublic function get(self: Self) -> int:\n"
+        "\tpublic function get(self: Self) -> integer:\n"
         "\t\treturn self.value\n"
         "\tend\n"
         "end\n"
         "private struct Point:\n"
-        "\tpublic x: int\n"
-        "\tprivate y: int\n"
+        "\tpublic x: integer\n"
+        "\tprivate y: integer\n"
         "end\n"
         "impl Point:\n"
-        "\tprivate function secret(self: Point) -> int:\n"
+        "\tprivate function secret(self: Point) -> integer:\n"
         "\t\treturn self.y\n"
         "\tend\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar p: Point = Point { x: 40, y: 2 }\n"
+        "\tvariable p: Point = new Point(x: 40, y: 2)\n"
         "\tprint(Box::make(p.x + p.secret()).get())\n"
         "end\n",
         "42\n");
     expect_error_contains(
         "private class Box:\n"
-        "\tprivate value: int\n"
-        "\tprivate constructor(value: int)\n"
+        "\tprivate value: integer\n"
+        "\tprivate constructor(value: integer)\n"
         "end\n"
         "private function main() -> void:\n"
         "\tprint(new Box(1).value)\n"
@@ -345,7 +345,7 @@ void test_regression_103_explicit_visibility(void) {
                dir, lib,
                "import lib from lib\n"
                "private function main() -> void:\n"
-               "\tvar p: lib::Point = lib::make_point(40, 2)\n"
+               "\tvariable p: lib::Point = lib::make_point(40, 2)\n"
                "\tprint(p.total() + lib::Box::make(0).get() + "
                "lib::answer())\n"
                "end\n",
@@ -355,7 +355,7 @@ void test_regression_103_explicit_visibility(void) {
                dir, lib,
                "import lib from lib\n"
                "private function main() -> void:\n"
-               "\tvar p: lib::Point = lib::make_point(40, 2)\n"
+               "\tvariable p: lib::Point = lib::make_point(40, 2)\n"
                "\tprint(p.y)\n"
                "end\n",
                diagnostics, sizeof diagnostics));
@@ -366,7 +366,7 @@ void test_regression_103_explicit_visibility(void) {
                dir, lib,
                "import lib from lib\n"
                "private function main() -> void:\n"
-               "\tvar p: lib::Point = lib::make_point(40, 2)\n"
+               "\tvariable p: lib::Point = lib::make_point(40, 2)\n"
                "\tprint(p.secret())\n"
                "end\n",
                diagnostics, sizeof diagnostics));

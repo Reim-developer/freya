@@ -94,9 +94,9 @@ static void compile_pattern_test(Compiler *compiler,
                           span);
         freya_compiler_emit_op(compiler, FREYA_OPCODE_ENUM_TAG, span);
         freya_compiler_emit_constant(compiler,
-                      freya_value_int((int64_t)pattern->variant_index),
+                      freya_value_integer((int64_t)pattern->variant_index),
                       span);
-        freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INT, span);
+        freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INTEGER, span);
         jump_list_push(fail_jumps,
                        freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP_IF_FALSE,
                                  span));
@@ -124,21 +124,21 @@ static void compile_pattern_test(Compiler *compiler,
         case FREYA_TYPE_U64:
             freya_compiler_emit_constant(compiler,
                           freya_value_u64(pattern->uint_value), span);
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INT, span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INTEGER, span);
             break;
         case FREYA_TYPE_CHAR:
             freya_compiler_emit_constant(compiler,
-                          freya_value_char((uint32_t)pattern->int_value),
+                          freya_value_char((uint32_t)pattern->integer_value),
                           span);
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INT, span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INTEGER, span);
             break;
         case FREYA_TYPE_I32:
         case FREYA_TYPE_U32:
             freya_compiler_emit_constant(compiler,
-                          freya_value_sized_int(pattern->literal_kind,
-                                                pattern->int_value),
+                          freya_value_sized_integer(pattern->literal_kind,
+                                                pattern->integer_value),
                           span);
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INT, span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INTEGER, span);
             break;
         case FREYA_TYPE_BOOL:
             freya_compiler_emit_constant(compiler, freya_value_bool(pattern->bool_value),
@@ -153,9 +153,9 @@ static void compile_pattern_test(Compiler *compiler,
             freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_STRING, span);
             break;
         default:
-            freya_compiler_emit_constant(compiler, freya_value_int(pattern->int_value),
+            freya_compiler_emit_constant(compiler, freya_value_integer(pattern->integer_value),
                           span);
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INT, span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INTEGER, span);
             break;
         }
         jump_list_push(fail_jumps,
@@ -167,10 +167,10 @@ static void compile_pattern_test(Compiler *compiler,
             emit_pattern_load(compiler, scrutinee_slot, steps,
                               step_count, span);
             freya_compiler_emit_constant(compiler,
-                          freya_value_sized_int(pattern->literal_kind,
+                          freya_value_sized_integer(pattern->literal_kind,
                                                 pattern->lo),
                           span);
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_GE_INT, span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_GE_INTEGER, span);
             jump_list_push(fail_jumps,
                            freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP_IF_FALSE,
                                      span));
@@ -179,12 +179,12 @@ static void compile_pattern_test(Compiler *compiler,
             emit_pattern_load(compiler, scrutinee_slot, steps,
                               step_count, span);
             freya_compiler_emit_constant(compiler,
-                          freya_value_sized_int(pattern->literal_kind,
+                          freya_value_sized_integer(pattern->literal_kind,
                                                 pattern->hi),
                           span);
             freya_compiler_emit_op(compiler,
-                    pattern->inclusive ? FREYA_OPCODE_LE_INT
-                                       : FREYA_OPCODE_LT_INT,
+                    pattern->inclusive ? FREYA_OPCODE_LE_INTEGER
+                                       : FREYA_OPCODE_LT_INTEGER,
                     span);
             jump_list_push(fail_jumps,
                            freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP_IF_FALSE,

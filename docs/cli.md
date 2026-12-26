@@ -118,7 +118,7 @@ text starting with `-`. `--no-jit` is recognized only immediately
 after `run` and disables the baseline JIT, running on the bytecode
 VM with identical semantics. See [Baseline JIT](advanced/jit.md).
 
-Exit status is 0 on success, the `int` returned by `main`, or the
+Exit status is 0 on success, the `integer` returned by `main`, or the
 code passed to `exit`. It is 1 on a parse, type, or runtime
 error, and 2 on a command-line or file error such as a missing
 entry file.
@@ -361,10 +361,10 @@ file is an `E1902` usage error with exit status 2.
 
 ```text
 $ freya repl
->>> var x: int = 40
+>>> variable x: integer = 40
 >>> x + 2
 42
->>> function double(n: int) -> int:
+>>> function double(n: integer) -> integer:
 ...     return n * 2
 ... end
 >>> double(x)
@@ -386,7 +386,7 @@ happen once: writing a file appends once, and `io::read_line()`
 consumes one line from the session input. An anonymous
 function captures a session variable by naming it in its
 capture list, as in an ordinary program; a captured
-`mutable var` session binding shares its cell, so the
+`mutable variable` session binding shares its cell, so the
 closure observes later assignments. An
 input that fails to check is reported and not committed. An
 input that fails while running is reported, its bindings do not
@@ -436,7 +436,7 @@ exposed to embedders as `FreyaVmOptions.debug_hook` in
 `freya/vm.h`; the event carries the frame's named-local ranges
 and the paused instruction offset.
 
-Exit status follows `freya run`: 0 on success, the `int` returned
+Exit status follows `freya run`: 0 on success, the `integer` returned
 by `main`, or the code passed to `exit`; 1 on a parse, type, or
 runtime error; and 2 on a command-line or file error such as a
 missing entry file.

@@ -216,21 +216,21 @@ void freya_vm_reactor_wait(uint64_t generation, int64_t wait_ms) {
 }
 
 static int64_t fut_state(FreyaValue future) {
-    return future.array->items[FUT_STATE].int_value;
+    return future.array->items[FUT_STATE].integer_value;
 }
 
 static void fut_set_state(FreyaValue future, int64_t state) {
-    future.array->items[FUT_STATE] = freya_value_int(state);
+    future.array->items[FUT_STATE] = freya_value_integer(state);
 }
 
 static FreyaValue future_new(FreyaVm *vm, FreyaTypeKind kind) {
     FreyaValue future = freya_value_heap(kind, FUT_SLOTS);
-    future.array->items[FUT_STATE] = freya_value_int(FUT_PENDING);
-    future.array->items[FUT_FUNCTION] = freya_value_int(-1);
+    future.array->items[FUT_STATE] = freya_value_integer(FUT_PENDING);
+    future.array->items[FUT_FUNCTION] = freya_value_integer(-1);
     future.array->items[FUT_PROGRAM] =
-        freya_value_int((int64_t)(uintptr_t)vm->program);
+        freya_value_integer((int64_t)(uintptr_t)vm->program);
     future.array->items[FUT_TAG] =
-        freya_value_int(FREYA_FUTURE_STATE_TAG);
+        freya_value_integer(FREYA_FUTURE_STATE_TAG);
     return future;
 }
 
@@ -257,18 +257,18 @@ void freya_vm_make_future(FreyaVm *vm, size_t index, size_t argc,
                sizeof *stack.array->items);
     future.array->items[FUT_STACK] = stack;
     future.array->items[FUT_STACK_COUNT] =
-        freya_value_int((int64_t)function->max_locals);
-    future.array->items[FUT_FUNCTION] = freya_value_int((int64_t)index);
+        freya_value_integer((int64_t)function->max_locals);
+    future.array->items[FUT_FUNCTION] = freya_value_integer((int64_t)index);
     freya_vm_push(vm, future);
 }
 
 FreyaValue freya_vm_future_primitive(FreyaVm *vm, int primitive,
                                      FreyaValue aux, size_t enum_index) {
     FreyaValue future = future_new(vm, FREYA_TYPE_FUTURE);
-    future.array->items[FUT_PRIMITIVE] = freya_value_int(primitive);
+    future.array->items[FUT_PRIMITIVE] = freya_value_integer(primitive);
     future.array->items[FUT_AUX] = aux;
     future.array->items[FUT_ENUM_INDEX] =
-        freya_value_int((int64_t)enum_index);
+        freya_value_integer((int64_t)enum_index);
     return future;
 }
 
@@ -285,7 +285,7 @@ int freya_vm_future_is_done(FreyaValue future) {
    retain/release made the collector rescan them every turn. */
 static void future_enqueue_owned(FreyaVm *vm, FreyaValue future) {
     if (freya_vm_future_is_done(future) ||
-        future.array->items[FUT_QUEUED].int_value != 0) {
+        future.array->items[FUT_QUEUED].integer_value != 0) {
         freya_value_release(future);
         return;
     }
@@ -296,13 +296,13 @@ static void future_enqueue_owned(FreyaVm *vm, FreyaValue future) {
             vm->run_queue,
             vm->run_queue_capacity * sizeof *vm->run_queue);
     }
-    future.array->items[FUT_QUEUED] = freya_value_int(1);
+    future.array->items[FUT_QUEUED] = freya_value_integer(1);
     vm->run_queue[vm->run_queue_count++] = future;
 }
 
 void freya_vm_future_enqueue(FreyaVm *vm, FreyaValue future) {
     if (freya_vm_future_is_done(future) ||
-        future.array->items[FUT_QUEUED].int_value != 0) {
+        future.array->items[FUT_QUEUED].integer_value != 0) {
         return;
     }
     future_enqueue_owned(vm, freya_value_retain(future));
@@ -355,7 +355,7 @@ static void future_fail(FreyaVm *vm, FreyaValue future,
 static void future_drop_stack(FreyaValue future) {
     FreyaValue stack = future.array->items[FUT_STACK];
     future.array->items[FUT_STACK] = freya_value_void();
-    future.array->items[FUT_STACK_COUNT] = freya_value_int(0);
+    future.array->items[FUT_STACK_COUNT] = freya_value_integer(0);
     freya_value_release(stack);
     {
         FreyaValue waiting = future.array->items[FUT_WAITING_ON];
@@ -366,12 +366,12 @@ static void future_drop_stack(FreyaValue future) {
 
 int freya_vm_task_cancel(FreyaVm *vm, FreyaValue task) {
     if (freya_vm_future_is_done(task) ||
-        task.array->items[FUT_CANCEL].int_value != 0) {
+        task.array->items[FUT_CANCEL].integer_value != 0) {
         /* Already done, or cancellation already requested:
            cancel reports whether this call requested it. */
         return 0;
     }
-    task.array->items[FUT_CANCEL] = freya_value_int(1);
+    task.array->items[FUT_CANCEL] = freya_value_integer(1);
     if (fut_state(task) == FUT_WAITING ||
         fut_state(task) == FUT_PENDING) {
         /* Wake it so the loop delivers the cancellation at its
@@ -502,10 +502,10 @@ static void *https_get_main(void *argument) {
 
 static int poll_primitive(FreyaVm *vm, FreyaValue future,
                           FreyaSpan span) {
-    int64_t primitive = future.array->items[FUT_PRIMITIVE].int_value;
+    int64_t primitive = future.array->items[FUT_PRIMITIVE].integer_value;
     switch (primitive) {
     case PRIM_TIMER:
-        if (freya_now_ms() >= future.array->items[FUT_AUX].int_value) {
+        if (freya_now_ms() >= future.array->items[FUT_AUX].integer_value) {
             future_complete(vm, future, freya_value_void());
             return 1;
         }
@@ -518,7 +518,7 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
         FreyaValue value = freya_value_void();
         int closed = 0;
         size_t enum_index =
-            (size_t)future.array->items[FUT_ENUM_INDEX].int_value;
+            (size_t)future.array->items[FUT_ENUM_INDEX].integer_value;
         if (freya_vm_channel_try_recv_value(vm, channel, &value,
                                             &closed)) {
             future_complete(
@@ -546,7 +546,7 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
            or drops it. */
         FreyaValue aux = future.array->items[FUT_AUX];
         void *pending =
-            (void *)(uintptr_t)aux.array->items[2].int_value;
+            (void *)(uintptr_t)aux.array->items[2].integer_value;
         int sent;
         if (pending == NULL) {
             sent = freya_vm_channel_send_begin(
@@ -554,7 +554,7 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
                 &pending);
             if (sent == 0) {
                 aux.array->items[2] =
-                    freya_value_int((int64_t)(uintptr_t)pending);
+                    freya_value_integer((int64_t)(uintptr_t)pending);
                 return 0;
             }
         } else {
@@ -574,7 +574,7 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
         FreyaValue aux = future.array->items[FUT_AUX];
         FileReadState *state;
         size_t enum_index =
-            (size_t)future.array->items[FUT_ENUM_INDEX].int_value;
+            (size_t)future.array->items[FUT_ENUM_INDEX].integer_value;
         int done;
         if (aux.kind == FREYA_TYPE_STRING ||
             aux.kind == FREYA_TYPE_ARRAY) {
@@ -631,7 +631,7 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
         if (state->ok) {
             FreyaValue payload =
                 primitive == PRIM_FILE_WRITE
-                    ? freya_value_int((int64_t)state->length)
+                    ? freya_value_integer((int64_t)state->length)
                     : freya_value_string(state->data,
                                          state->length);
             future_complete(
@@ -658,7 +658,7 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
         FreyaValue aux = future.array->items[FUT_AUX];
         HttpsState *state;
         size_t enum_index =
-            (size_t)future.array->items[FUT_ENUM_INDEX].int_value;
+            (size_t)future.array->items[FUT_ENUM_INDEX].integer_value;
         int done;
         if (aux.kind == FREYA_TYPE_ARRAY) {
             /* First poll starts the worker. Aux is [url, ca]
@@ -820,7 +820,7 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
     size_t i;
 
     /* Deliver the awaited result or error, when resuming. */
-    started = future.array->items[FUT_STARTED].int_value != 0;
+    started = future.array->items[FUT_STARTED].integer_value != 0;
     if (started) {
         FreyaValue waiting = future.array->items[FUT_WAITING_ON];
         if (waiting.kind == FREYA_TYPE_FUTURE ||
@@ -881,7 +881,7 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
     }
 
     stack_array = future.array->items[FUT_STACK];
-    count = (size_t)future.array->items[FUT_STACK_COUNT].int_value;
+    count = (size_t)future.array->items[FUT_STACK_COUNT].integer_value;
     capacity = count < 256 ? 256 : count;
     buffer = vm->poll_stack;
     vm->poll_stack = NULL;
@@ -897,14 +897,14 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
     future.array->items[FUT_STACK] = freya_value_void();
     freya_value_release(stack_array);
     fut_set_state(future, FUT_RUNNING);
-    future.array->items[FUT_STARTED] = freya_value_int(1);
+    future.array->items[FUT_STARTED] = freya_value_integer(1);
 
     vm->stack = buffer;
     vm->stack_count = count;
     vm->stack_capacity = capacity;
-    function_index = (size_t)future.array->items[FUT_FUNCTION].int_value;
+    function_index = (size_t)future.array->items[FUT_FUNCTION].integer_value;
     vm->frames[0].function = &vm->program->functions[function_index];
-    vm->frames[0].ip = (size_t)future.array->items[FUT_IP].int_value;
+    vm->frames[0].ip = (size_t)future.array->items[FUT_IP].integer_value;
     vm->frames[0].base = 0;
     vm->frames[0].writeback_slot = (size_t)-1;
     vm->frames[0].writeback_value = NULL;
@@ -956,7 +956,7 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
             jit_frame.yield_value = freya_value_void();
             jit_frame.count_ptr = &vm->stack_count;
             jit_frame.resume_offset =
-                (size_t)future.array->items[FUT_IP].int_value;
+                (size_t)future.array->items[FUT_IP].integer_value;
             if (vm->stats != NULL) {
                 vm->stats->jit_calls++;
             }
@@ -999,16 +999,16 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
                vm->stack_count * sizeof *suspended_stack.array->items);
         future.array->items[FUT_STACK] = suspended_stack;
         future.array->items[FUT_STACK_COUNT] =
-            freya_value_int((int64_t)vm->stack_count);
+            freya_value_integer((int64_t)vm->stack_count);
         future.array->items[FUT_IP] =
-            freya_value_int((int64_t)vm->frames[0].ip);
+            freya_value_integer((int64_t)vm->frames[0].ip);
         vm->yield_value = freya_value_void();
         vm->suspended = 0;
-        if (future.array->items[FUT_CANCEL].int_value == 0) {
+        if (future.array->items[FUT_CANCEL].integer_value == 0) {
             future.array->items[FUT_DEFERS] =
                 freya_vm_defers_pack(vm);
         }
-        if (future.array->items[FUT_CANCEL].int_value != 0) {
+        if (future.array->items[FUT_CANCEL].integer_value != 0) {
             freya_vm_defer_run_all(vm);
             freya_value_release(awaited);
             future_drop_stack(future);
@@ -1116,7 +1116,7 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
    is never delivered later. */
 static void primitive_cancel(FreyaVm *vm, FreyaValue future) {
     int64_t primitive =
-        future.array->items[FUT_PRIMITIVE].int_value;
+        future.array->items[FUT_PRIMITIVE].integer_value;
     FreyaValue aux = future.array->items[FUT_AUX];
     if (primitive == PRIM_SELECT &&
         aux.kind == FREYA_TYPE_PTR) {
@@ -1126,7 +1126,7 @@ static void primitive_cancel(FreyaVm *vm, FreyaValue future) {
     } else if (primitive == PRIM_CHANNEL_SEND &&
                aux.kind == FREYA_TYPE_ARRAY) {
         void *pending =
-            (void *)(uintptr_t)aux.array->items[2].int_value;
+            (void *)(uintptr_t)aux.array->items[2].integer_value;
         future.array->items[FUT_AUX] = freya_value_void();
         if (pending != NULL) {
             freya_vm_channel_send_cancel(pending);
@@ -1142,7 +1142,7 @@ static int poll_future(FreyaVm *vm, FreyaValue future,
         fut_state(future) == FUT_RUNNING) {
         return 0;
     }
-    if (future.array->items[FUT_CANCEL].int_value != 0) {
+    if (future.array->items[FUT_CANCEL].integer_value != 0) {
         FreyaValue waiting =
             future.array->items[FUT_WAITING_ON];
         if (waiting.kind == FREYA_TYPE_FUTURE ||
@@ -1164,11 +1164,11 @@ static int poll_future(FreyaVm *vm, FreyaValue future,
                 future.array->items[FUT_STACK];
             size_t count =
                 (size_t)future.array->items[FUT_STACK_COUNT]
-                    .int_value;
+                    .integer_value;
             future.array->items[FUT_DEFERS] = freya_value_void();
             future.array->items[FUT_STACK] = freya_value_void();
             future.array->items[FUT_STACK_COUNT] =
-                freya_value_int(0);
+                freya_value_integer(0);
             vm->failed = 1; /* original outcome wins */
             freya_vm_defer_run_saved(vm, stack_array, count,
                                      task_defers);
@@ -1179,7 +1179,7 @@ static int poll_future(FreyaVm *vm, FreyaValue future,
         future_fail(vm, future, "task cancelled", 1);
         return 1;
     }
-    if (future.array->items[FUT_PRIMITIVE].int_value != PRIM_FRAME) {
+    if (future.array->items[FUT_PRIMITIVE].integer_value != PRIM_FRAME) {
         if (!poll_primitive(vm, future, span)) {
             fut_set_state(future, FUT_WAITING);
             return -1;
@@ -1199,7 +1199,7 @@ static int poll_future(FreyaVm *vm, FreyaValue future,
    the waiter count, while head-only recheck is one failed poll
    per channel direction per turn plus one poll per completion. */
 static void *primitive_channel(FreyaValue future) {
-    int64_t primitive = future.array->items[FUT_PRIMITIVE].int_value;
+    int64_t primitive = future.array->items[FUT_PRIMITIVE].integer_value;
     FreyaValue aux = future.array->items[FUT_AUX];
     if (primitive == PRIM_CHANNEL_RECV) {
         return freya_vm_channel_identity(aux);
@@ -1261,7 +1261,7 @@ static void channel_waiter_push(FreyaVm *vm, FreyaValue future,
         *items = (FreyaValue *)freya_vm_xrealloc(
             *items, *capacity * sizeof **items);
     }
-    future.array->items[FUT_QUEUED] = freya_value_int(1);
+    future.array->items[FUT_QUEUED] = freya_value_integer(1);
     (*items)[(*count)++] = future;
     if (primitive == PRIM_CHANNEL_RECV) {
         freya_vm_channel_async_recv_interest(
@@ -1279,13 +1279,13 @@ static int recheck_waiter_queue(FreyaVm *vm, FreyaValue *items,
     while (*head < *count && !vm->exited) {
         FreyaValue next = items[*head];
         int polled;
-        next.array->items[FUT_QUEUED] = freya_value_int(0);
+        next.array->items[FUT_QUEUED] = freya_value_integer(0);
         polled = poll_future(vm, next, span);
         if (polled < 0) {
-            next.array->items[FUT_QUEUED] = freya_value_int(1);
+            next.array->items[FUT_QUEUED] = freya_value_integer(1);
             break;
         }
-        if (next.array->items[FUT_PRIMITIVE].int_value ==
+        if (next.array->items[FUT_PRIMITIVE].integer_value ==
             PRIM_CHANNEL_RECV) {
             freya_vm_channel_async_recv_interest(
                 next.array->items[FUT_AUX], -1);
@@ -1365,9 +1365,9 @@ static FreyaValue block_on_inner(FreyaVm *vm, FreyaValue future,
             FreyaValue next = vm->run_queue[vm->run_queue_head++];
             int64_t primitive;
             int requeue = 0;
-            next.array->items[FUT_QUEUED] = freya_value_int(0);
+            next.array->items[FUT_QUEUED] = freya_value_integer(0);
             primitive =
-                next.array->items[FUT_PRIMITIVE].int_value;
+                next.array->items[FUT_PRIMITIVE].integer_value;
             if (!freya_vm_future_is_done(next) &&
                 (fut_state(next) != FUT_WAITING ||
                  primitive != PRIM_FRAME)) {
@@ -1437,10 +1437,10 @@ static FreyaValue block_on_inner(FreyaVm *vm, FreyaValue future,
                  i++) {
                 FreyaValue queued = vm->run_queue[i];
                 int64_t primitive =
-                    queued.array->items[FUT_PRIMITIVE].int_value;
+                    queued.array->items[FUT_PRIMITIVE].integer_value;
                 if (primitive == PRIM_TIMER) {
                     int64_t deadline =
-                        queued.array->items[FUT_AUX].int_value;
+                        queued.array->items[FUT_AUX].integer_value;
                     if (nearest < 0 || deadline < nearest) {
                         nearest = deadline;
                     }
@@ -1551,7 +1551,7 @@ FreyaValue freya_vm_block_on(FreyaVm *vm, FreyaValue future,
     for (i = 0; i < vm->spawned_count; i++) {
         FreyaValue task = vm->spawned[i];
         if (!freya_vm_future_is_done(task)) {
-            task.array->items[FUT_CANCEL] = freya_value_int(1);
+            task.array->items[FUT_CANCEL] = freya_value_integer(1);
             if (fut_state(task) == FUT_WAITING) {
                 fut_set_state(task, FUT_PENDING);
             }

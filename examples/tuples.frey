@@ -2,15 +2,15 @@
 // destructuring into named bindings.
 // Run with: freya run examples/tuples.frey
 
-private function divmod(a: int, b: int) -> (int, int):
+private function divmod(a: integer, b: integer) -> (integer, integer):
 	return (a / b, a % b)
 end
 
 private function main() -> void:
-	var pair: (int, string) = (42, "freya")
+	variable pair: (integer, string) = (42, "freya")
 	print(pair.0)
 	print(pair.1)
-	var (q: int, r: int) = divmod(17, 5)
+	variable (q: integer, r: integer) = divmod(17, 5)
 	print(q)
 	print(r)
 end

@@ -8,25 +8,25 @@ private enum Shape:
 end
 
 private struct Counter:
-	public current: int
-	public limit: int
+	public current: integer
+	public limit: integer
 end
 
-impl Iterator<int> for Counter:
-	public function next(mutable var self: Counter) -> Option<int>:
+impl Iterator<integer> for Counter:
+	public function next(mutable variable self: Counter) -> Option<integer>:
 		if self.current >= self.limit:
 			return None
 		end
-		var value: int = self.current
+		variable value: integer = self.current
 		self.current += 1
 		return Some(value)
 	end
 end
 
 private function main() -> void:
-	var shape: Shape = Shape::Circle(2.0)
+	variable shape: Shape = Shape::Circle(2.0)
 	print(match shape { Circle(radius) => radius * radius, Point => 0.0 })
-	var maybe: Option<int> = Some(41)
+	variable maybe: Option<integer> = Some(41)
 	match maybe:
 		Some(value):
 			print(value + 1)
@@ -35,17 +35,17 @@ private function main() -> void:
 			print(0)
 		end
 	end
-	for x: int in [10, 20, 30]:
+	for x: integer in [10, 20, 30]:
 		print(x)
 	end
 	for c: string in "ab":
 		print(c)
 	end
-	for i: int in 0..3:
+	for i: integer in 0..3:
 		print(i)
 	end
-	mutable var counter: Counter = Counter { current: 0, limit: 3 }
-	for n: int in counter:
+	mutable variable counter: Counter = new Counter(current: 0, limit: 3)
+	for n: integer in counter:
 		print(n)
 	end
 	print(counter.current)

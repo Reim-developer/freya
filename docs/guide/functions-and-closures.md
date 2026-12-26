@@ -7,7 +7,7 @@ function must return a value on every path; a `void` function uses
 bare `return` or falls off the end. Recursion is ordinary:
 
 ```freya run
-private function fib(n: int) -> int:
+private function fib(n: integer) -> integer:
     if n < 2:
         return n
     end
@@ -35,9 +35,9 @@ private function greet(name: string = "world", punct: string = "!") -> string:
     return "hello, " + name + punct
 end
 
-private function sum(values: int...) -> int:
-    mutable var total: int = 0
-    for v: int in values:
+private function sum(values: integer...) -> integer:
+    mutable variable total: integer = 0
+    for v: integer in values:
         total += v
     end
     return total
@@ -60,18 +60,18 @@ Defaults are literals only, so a default cannot observe caller
 state. Named arguments come after positional ones and evaluate in
 parameter order. There is no spread syntax; forwarding is explicit.
 
-A `mutable var` parameter is a mutable local copy; a plain
+A `mutable variable` parameter is a mutable local copy; a plain
 parameter is immutable. Assigning to it never
 affects the caller:
 
 ```freya run
-private function bump(mutable var n: int) -> int:
+private function bump(mutable variable n: integer) -> integer:
     n += 1
     return n
 end
 
 private function main() -> void:
-    var start: int = 41
+    variable start: integer = 41
     print(bump(start))
     print(start)
 end
@@ -93,7 +93,7 @@ private trait Show:
 end
 
 private struct Vec:
-    public x: int
+    public x: integer
 end
 
 impl Show for Vec:
@@ -102,8 +102,8 @@ impl Show for Vec:
     end
 end
 
-private overload function render(value: int) -> string:
-    return "int {value}"
+private overload function render(value: integer) -> string:
+    return "integer {value}"
 end
 
 private overload function render(value: string) -> string:
@@ -121,19 +121,19 @@ end
 private function main() -> void:
     print(render(42))
     print(render(value: "freya"))
-    var v: Vec = Vec { x: 1 }
+    variable v: Vec = new Vec(x: 1)
     print(describe(v))
-    var shown: dyn Show = v
+    variable shown: dyn Show = v
     print(describe(shown))
-    var render_int: Function(int) -> string = render
-    print(render_int(1))
+    variable render_integer: Function(integer) -> string = render
+    print(render_integer(1))
 end
 // output:
-// int 42
+// integer 42
 // string freya
 // concrete vec
 // dyn vec
-// int 1
+// integer 1
 ```
 
 A call resolves by the exact argument types; resolution never
@@ -161,7 +161,7 @@ The full rules are in
 
 ## Function values and anonymous functions
 
-A function type is written `Function(int) -> int`.
+A function type is written `Function(integer) -> integer`.
 `Function` is reserved in type position and names only the
 type; an anonymous function value is written with
 `anonymous function`. The removed `fn` spelling is
@@ -171,19 +171,19 @@ appear anywhere a value may: inline, as an argument, as a
 return value, in an array, a struct field, or a match arm.
 
 ```freya run
-private function double(n: int) -> int:
+private function double(n: integer) -> integer:
     return n * 2
 end
 
-private function apply(f: Function(int) -> int, value: int) -> int:
+private function apply(f: Function(integer) -> integer, value: integer) -> integer:
     return f(value)
 end
 
 private function main() -> void:
-    var f: Function(int) -> int = double
+    variable f: Function(integer) -> integer = double
     print(apply(f, 21))
-    print(apply(anonymous function (x: int) -> int => x * x, 6))
-    print((anonymous function (x: int) -> int => x + 1)(41))
+    print(apply(anonymous function (x: integer) -> integer => x * x, 6))
+    print((anonymous function (x: integer) -> integer => x + 1)(41))
 end
 // output:
 // 42
@@ -192,30 +192,30 @@ end
 ```
 
 The parameter list may be empty or hold several types, and the
-return type may be `void`: `Function() -> int`,
-`Function(int, string) -> bool`, and `Function(int) -> void` are
+return type may be `void`: `Function() -> integer`,
+`Function(integer, string) -> bool`, and `Function(integer) -> void` are
 all function types. A function type may also return a function
-type, as in `Function() -> Function(int) -> int`, and may appear
+type, as in `Function() -> Function(integer) -> integer`, and may appear
 wherever a type may: a parameter, a return type, a struct field,
-a generic argument such as `Channel<Function(int) -> int>`, or
+a generic argument such as `Channel<Function(integer) -> integer>`, or
 behind a type alias. Parenthesize it before an array suffix:
-`(Function(int) -> int)[]` is an array of functions, while
-`Function(int) -> int[]` returns an array. Naming a repeated
+`(Function(integer) -> integer)[]` is an array of functions, while
+`Function(integer) -> integer[]` returns an array. Naming a repeated
 function type with an alias keeps signatures short; the alias
 and the spelled-out type are the same type:
 
 ```freya run
-private type IntFn = Function(int) -> int
+private type IntegerFunction = Function(integer) -> integer
 
-private function apply(f: IntFn, value: int) -> int:
+private function apply(f: IntegerFunction, value: integer) -> integer:
     return f(value)
 end
 
 private function main() -> void:
-    var total: int = 40
-    var add_total: IntFn =
-        anonymous function [capture total] (x: int) -> int => x + total
-    var plain: Function(int) -> int = add_total
+    variable total: integer = 40
+    variable add_total: IntegerFunction =
+        anonymous function [capture total] (x: integer) -> integer => x + total
+    variable plain: Function(integer) -> integer = add_total
     print(apply(plain, 2))
 end
 // output:
@@ -229,11 +229,11 @@ parameters therefore have no defaults and are never variadic,
 and an anonymous function cannot declare type parameters: its
 type `Function(T) -> U` is always concrete. For a generic function
 value, declare a named generic function and use it with
-explicit type arguments, as in `identity<int>`.
+explicit type arguments, as in `identity<integer>`.
 
 The `async` and `generator` prefixes work the same way:
-`async anonymous function (x: int) -> Future<int> => x + 1`
-and `generator anonymous function () -> Iterator<int>: ... end`.
+`async anonymous function (x: integer) -> Future<integer> => x + 1`
+and `generator anonymous function () -> Iterator<integer>: ... end`.
 A generator must use the block form, because `yield` is a
 statement; an async anonymous function may use either form.
 
@@ -241,7 +241,7 @@ statement; an async anonymous function may use either form.
 
 An anonymous function captures only the outer bindings its
 capture list names. The list comes before the parameters:
-`anonymous function [capture total] (x: int) -> int => x + total`.
+`anonymous function [capture total] (x: integer) -> integer => x + total`.
 With no list, the body may use its parameters, globals,
 functions, and constants, but no local binding from the
 enclosing scope. Using an undeclared binding, naming a
@@ -250,36 +250,36 @@ the same binding twice is a compile error (E1402) whose help
 names the exact list to write.
 
 What a capture means depends on the binding, not on the list.
-A `var` binding is captured by value at creation. The
+A `variable` binding is captured by value at creation. The
 binding itself cannot be reassigned, and the closure holds
 its own copy of the value, although a captured array or map
 is the same heap value, so mutating its elements is visible
-through both. A `mutable var` binding
+through both. A `mutable variable` binding
 is captured through a shared cell: assignment inside the
 closure is visible outside and in every other closure
-capturing the same `mutable var`, and assignment outside is
+capturing the same `mutable variable`, and assignment outside is
 visible inside.
 
 ```freya run
-private function make_counter(start: int) -> Function() -> int:
-    mutable var count: int = start
-    return anonymous function [capture count] () -> int:
+private function make_counter(start: integer) -> Function() -> integer:
+    mutable variable count: integer = start
+    return anonymous function [capture count] () -> integer:
         count += 1
         return count
     end
 end
 
 private function main() -> void:
-    var counter: Function() -> int = make_counter(40)
+    variable counter: Function() -> integer = make_counter(40)
     print(counter())
     print(counter())
-    mutable var base: int = 10
-    var read: Function() -> int = anonymous function [capture base] () -> int => base
+    mutable variable base: integer = 10
+    variable read: Function() -> integer = anonymous function [capture base] () -> integer => base
     base = 20
     print(read())
-    var total: int = 100
-    var add_total: Function(int) -> int =
-        anonymous function [capture total] (x: int) -> int => x + total
+    variable total: integer = 100
+    variable add_total: Function(integer) -> integer =
+        anonymous function [capture total] (x: integer) -> integer => x + total
     print(add_total(1))
 end
 // output:
@@ -289,14 +289,14 @@ end
 // 101
 ```
 
-The counter keeps its state between calls because `count` lives in
-the shared cell, not in a stack slot. A recursive closure is
-written through a `mutable var`, whose cell exists before the closure is
-created, and names itself in its own capture list:
+The counter keeps its state between calls because `count` lives in the
+shared cell, not in a stack slot. A recursive closure is written through
+a `mutable variable`, whose cell exists before the closure is created,
+and names itself in its own capture list:
 
 ```freya run
 private function main() -> void:
-    mutable var fact: Function(int) -> int = anonymous function [capture fact] (n: int) -> int =>
+    mutable variable fact: Function(integer) -> integer = anonymous function [capture fact] (n: integer) -> integer =>
         n <= 1 ? 1 : n * fact(n - 1)
     print(fact(5))
 end
@@ -319,10 +319,10 @@ so the list stays visible while reading.
 
 ```freya run
 private function main() -> void:
-    var total: int = 40
-    mutable var count: int = 1
-    var add: Function(int) -> int =
-        anonymous function [auto capture] (x: int) -> int => x + total + count
+    variable total: integer = 40
+    mutable variable count: integer = 1
+    variable add: Function(integer) -> integer =
+        anonymous function [auto capture] (x: integer) -> integer => x + total + count
     count = 2
     print(add(0))
 end
@@ -335,9 +335,9 @@ a silent capture:
 
 ```freya compile-error
 private function main() -> void:
-    var total: int = 40
-    var add: Function(int) -> int =
-        anonymous function (x: int) -> int => x + total
+    variable total: integer = 40
+    variable add: Function(integer) -> integer =
+        anonymous function (x: integer) -> integer => x + total
     print(add(2))
 end
 // error: captures 'total' without declaring it in the capture list

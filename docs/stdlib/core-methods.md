@@ -19,11 +19,11 @@ value.
 
 ```freya run
 private function main() -> void:
-    var parsed: Result<int, string> = "42".parse_int()
-    print(parsed.map(anonymous function (n: int) -> int => n + 1).unwrap_or(0))
-    print(parsed.and_then(anonymous function (n: int) -> Result<int, string> =>
+    variable parsed: Result<integer, string> = "42".parse_integer()
+    print(parsed.map(anonymous function (n: integer) -> integer => n + 1).unwrap_or(0))
+    print(parsed.and_then(anonymous function (n: integer) -> Result<integer, string> =>
         n > 0 ? Ok(n) : Err("not positive")).is_ok())
-    var maybe: Option<int> = Some(41)
+    variable maybe: Option<integer> = Some(41)
     print(maybe.expect("present") + 1)
     print(maybe.is_some())
 end
@@ -41,26 +41,25 @@ Further combinators are in [std/option](option.md) and
 
 | Method | Meaning |
 | --- | --- |
-| `push(value)` | Append. Requires a `var` receiver; writes back a new array. |
+| `push(value)` | Append. Requires a `variable` receiver; writes back a new array. |
 | `pop() -> Option<T>` | Remove and return the last element; `None` when empty. |
 | `insert(index, value)` | Insert at `index`; out of range is a runtime error. |
 | `remove(index) -> Option<T>` | Remove and return the element; `None` out of range. |
 | `contains(value) -> bool` | Membership for scalar elements. |
-| `sort()` | Stable sort for `int`, `float`, or `string` elements. Returns the receiver array for chaining. |
-| `sort(Function(T, T) -> int)` | Stable sort with a comparator returning negative, zero, or positive. |
+| `sort()` | Stable sort for `integer`, `float`, or `string` elements. Returns the receiver array for chaining. |
+| `sort(Function(T, T) -> integer)` | Stable sort with a comparator returning negative, zero, or positive. |
 | `reverse()` | Reverse in write-back form. Returns the receiver array for chaining. |
 | `join(separator) -> string` | Join a `string[]` with a separator. |
 
 The mutating methods (`push`, `pop`, `insert`, `remove`, `sort`,
-`reverse`) require a mutable variable receiver and write the
-result back to it, so other aliases of the old array do not
-observe the mutation (copy-on-write: in-place growth only when
-the receiver is provably unaliased). Sorting is stable: equal elements keep their
-original order.
+`reverse`) require a mutable variable receiver and write the result back
+to it, so other aliases of the old array do not observe the mutation
+(copy-on-write: in-place growth only when the receiver is provably
+unaliased). Sorting is stable: equal elements keep their original order.
 
 ```freya run
 private function main() -> void:
-    mutable var words: string[] = ["pear", "apple", "fig"]
+    mutable variable words: string[] = ["pear", "apple", "fig"]
     print(words.sort().join(", "))
     words.push("kiwi")
     print(words.pop().unwrap_or("none"))
@@ -68,8 +67,8 @@ private function main() -> void:
     print(words[0])
     print(words.remove(10).is_none())
     print(words.contains("fig"))
-    mutable var numbers: int[] = [3, 1, 2]
-    print(numbers.sort(anonymous function (a: int, b: int) -> int => b - a)[0])
+    mutable variable numbers: integer[] = [3, 1, 2]
+    print(numbers.sort(anonymous function (a: integer, b: integer) -> integer => b - a)[0])
     print(numbers.reverse()[0])
 end
 // output:
@@ -93,8 +92,8 @@ Codepoint semantics throughout.
 | `starts_with(prefix)`, `ends_with(suffix)`, `contains(needle)` | `bool` tests. |
 | `replace(old, new) -> string` | Replace occurrences. Replacing an empty needle returns the original string. |
 | `upper()`, `lower()` | Simple one-to-one case mapping for ASCII, Latin-1, Greek, and Cyrillic. This is not full case folding, so mappings that change the codepoint count (such as sharp s to SS) and locale rules are not applied. |
-| `byte_len() -> int`, `bytes() -> int[]`, `byte_at(index) -> int`, `chars() -> char[]` | Explicit byte and codepoint access. |
-| `parse_int() -> Result<int, string>` | Strict whole-string parse. |
+| `byte_len() -> integer`, `bytes() -> integer[]`, `byte_at(index) -> integer`, `chars() -> char[]` | Explicit byte and codepoint access. |
+| `parse_integer() -> Result<integer, string>` | Strict whole-string parse. |
 | `parse_i32()`, `parse_u32()`, `parse_u64()` | Sized integer parses returning `Result`. |
 | `parse_float()`, `parse_f32()` | Float parses returning `Result`. |
 
@@ -102,8 +101,8 @@ Parsing is strict and whole-string: surrounding spaces, trailing
 characters, overflow, and non-finite float spellings such as `nan`
 are `Err` values, never runtime errors. The error names the input
 (bounded to the first 32 bytes, with a byte count when truncated)
-and the reason: `invalid int '42x': unexpected character 'x' at
-byte 2`, `invalid int '': input is empty`, or `invalid float
+and the reason: `invalid integer '42x': unexpected character 'x' at
+byte 2`, `invalid integer '': input is empty`, or `invalid float
 '1e999': value is out of range for float`.
 
 ```freya run
@@ -111,8 +110,8 @@ private function main() -> void:
     print("a,b,c".split(",")[1])
     print("  freya  ".trim().upper())
     print("hello".replace("l", "L"))
-    print("42".parse_int().unwrap_or(0))
-    print(" 42".parse_int().is_err())
+    print("42".parse_integer().unwrap_or(0))
+    print(" 42".parse_integer().is_err())
     print("2.5".parse_float().unwrap_or(0.0))
 end
 // output:
@@ -148,7 +147,7 @@ adapters run over a snapshot taken at loop or adapter start.
 
 Collections are shared mutable references: `insert`, `remove`,
 `add`, and `clear` mutate in place, aliases observe the change, and
-no `var` receiver is required. Equality is order-insensitive.
+no `variable` receiver is required. Equality is order-insensitive.
 Collections have no ordering and cannot be printed. `get`,
 `contains`, and `insert` are average O(1), insert amortized;
 `remove` is O(n) because entries shift to preserve order; `keys`,
@@ -158,12 +157,12 @@ on hash values; hash-flooding resistance is not claimed.
 
 ```freya run
 private function main() -> void:
-    var scores: Map<string, int> = Map<string, int> { "b": 2, "a": 1 }
+    variable scores: Map<string, integer> = Map<string, integer> { "b": 2, "a": 1 }
     print(scores.insert("b", 20).unwrap_or(0))
     print(scores["b"])
     print(scores.keys()[0])
     print(scores.contains_key("a"))
-    var seen: Set<int> = Set<int> { 3, 1, 3 }
+    variable seen: Set<integer> = Set<integer> { 3, 1, 3 }
     print(len(seen))
     print(seen.add(1))
     print(seen.add(2))
@@ -195,13 +194,13 @@ types; there are no explicit type arguments on adapters.
 | --- | --- | --- |
 | `map(Function(T) -> U)` | `Iterator<U>` | Apply the function per element. |
 | `filter(Function(T) -> bool)` | `Iterator<T>` | Keep elements passing the predicate. |
-| `take(int)` | `Iterator<T>` | At most that many elements; a negative count yields none. |
-| `skip(int)` | `Iterator<T>` | Drop that many elements; a negative count drops none. |
-| `enumerate()` | `Iterator<Pair<int, T>>` | Pair each element with its index from 0. |
+| `take(integer)` | `Iterator<T>` | At most that many elements; a negative count yields none. |
+| `skip(integer)` | `Iterator<T>` | Drop that many elements; a negative count drops none. |
+| `enumerate()` | `Iterator<Pair<integer, T>>` | Pair each element with its index from 0. |
 | `zip(iterable)` | `Iterator<Pair<T, U>>` | Pair elements; stops at the shorter side. |
 | `collect()` | `T[]` | Consume into a new array. |
-| `count()` | `int` | Consume and count. |
-| `sum()` | `int` or `float` | Consume and add; element type must be numeric. |
+| `count()` | `integer` | Consume and count. |
+| `sum()` | `integer` or `float` | Consume and add; element type must be numeric. |
 | `any(Function(T) -> bool)` | `bool` | Short-circuits on the first true. |
 | `all(Function(T) -> bool)` | `bool` | Short-circuits on the first false. |
 | `find(Function(T) -> bool)` | `Option<T>` | First matching element, short-circuiting. |
@@ -220,11 +219,11 @@ adapter does not write back to the original variable, unlike direct
 
 ```freya run
 private function main() -> void:
-    print([1, 2, 3, 4].filter(anonymous function (x: int) -> bool => x % 2 == 0).collect()[1])
+    print([1, 2, 3, 4].filter(anonymous function (x: integer) -> bool => x % 2 == 0).collect()[1])
     print((0..10).skip(8).count())
-    print([5, 6, 7].find(anonymous function (x: int) -> bool => x > 5).unwrap_or(0))
-    print([1, 2, 3].any(anonymous function (x: int) -> bool => x == 2))
-    print([1, 2, 3].all(anonymous function (x: int) -> bool => x > 0))
+    print([5, 6, 7].find(anonymous function (x: integer) -> bool => x > 5).unwrap_or(0))
+    print([1, 2, 3].any(anonymous function (x: integer) -> bool => x == 2))
+    print([1, 2, 3].all(anonymous function (x: integer) -> bool => x > 0))
 end
 // output:
 // 4
@@ -242,7 +241,7 @@ explicit alternative to checked arithmetic.
 
 ```freya run
 private function main() -> void:
-    var biggest: u64 = 18446744073709551615u64
+    variable biggest: u64 = 18446744073709551615u64
     print(biggest.wrapping_add(1u64))
     print("42".parse_u32().unwrap_or(0u32))
 end
