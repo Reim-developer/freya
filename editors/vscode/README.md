@@ -22,7 +22,7 @@ binary it launches is selected on the same two channels:
 | Nightly | Odd minor, monotonic build counter as patch: `0.3.1`, `0.3.2` | Nightly FreyaLSP preferred, nightly channel by default, published as a Marketplace pre-release |
 
 The Marketplace does not accept version suffixes such as
-`0.2.0-nightly.20261223`, so the channel is encoded in the
+`0.3.0-nightly.20261223`, so the channel is encoded in the
 minor number instead, and the nightly patch number is a
 monotonic build counter. Date and commit identity are
 recorded in the GitHub prerelease notes and the changelog,
@@ -61,7 +61,7 @@ release asset for manual installation.
 ## Requirements
 
 Compatibility: extension `0.2.x` stable and `0.3.x`
-nightly require FreyaLSP from Freya `0.2.0` or a Freya
+nightly require FreyaLSP from Freya `0.3.0` or a Freya
 nightly build dated 2026-12-22 or later. The server is
 external and ships with Freya, not inside the extension,
 so the extension and server versions are stated together

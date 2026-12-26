@@ -1,6 +1,26 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
+
+The 0.2.0 stable release was never published. The changes
+accumulated under the 0.2.0 heading below, together with
+the entries in this section, are superseded as a release
+line by 0.3.0: nightly builds carry the
+`0.3.0-nightly.<date>` stamp, and the next stable release
+is 0.3.0. The latest stable release remains 0.1.1 until
+then. Breaking changes since 0.1.1 include the removal of
+concise mode and the pipeline operator, the removal of
+C++ code generation (Freya is VM and JIT only), the
+`variable` and `integer` spellings with struct and class
+construction only through `new`, the `implement`,
+`dynamic`, `boolean`, and `character` spellings, the
+libcurl HTTP client engine, full Unicode case mapping
+through utf8proc, and explicit error handling:
+`Success` and `Failure` variants, `otherwise error`, no
+`?` propagation and no `unwrap` or `expect`, `case` match
+arms, and must-use `Result` values. Function overloading
+is added. Each change is described in its entry below or
+in the superseded 0.2.0 section.
 
 - Error handling is explicit and spelled in full words. The
   `Result` variants are `Success(value)` and `Failure(error)`
@@ -111,6 +131,16 @@
   Explicit forms are unchanged: method calls such as
   `xs.map(...)`, partial application through an anonymous
   function, `>>` as right shift, and macro `$` forms.
+
+- Function overloading: free functions, class methods, and
+  inherent `implement` methods may form an overload set
+  sharing one name, visibility, and module, each declared
+  with the `overload` marker (`public overload function
+  render(value: integer) -> string:`; `static`, `async`,
+  and `generator` forms included). Members differ in their
+  parameter types, no other module extends the set, and a
+  plain function or method sharing the set name, or a lone
+  member with no partner, is an error.
 
 - The `TcpStream`, `TcpListener`, `TlsStream`, `TlsListener`,
   and `Child` constructors are private, so an arbitrary
@@ -545,6 +575,12 @@
   files escaping the project are errors.
 
 ## 0.2.0
+
+Never released as a stable version and superseded by
+0.3.0 above; the entries below are kept as the record of
+the changes accumulated under this heading, and nightly
+builds carried the `0.2.0-nightly.<date>` stamp until the
+0.3.0 bump.
 
 - `build.frey` is now a standard requirement for a Freya
   project: `freya new [name]` creates `deps.frey`,

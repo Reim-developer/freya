@@ -60,7 +60,7 @@
 #include <string.h>
 
 #define FREYA_VERSION_MAJOR 0
-#define FREYA_VERSION_MINOR 2
+#define FREYA_VERSION_MINOR 3
 #define FREYA_VERSION_PATCH 0
 
 /* Export annotation for the public API. Internal symbols are
@@ -371,7 +371,7 @@ FREYA_API FreyaEmbedStatus freya_embed_register_native_typed(
     FreyaEmbedVm *vm, const char *name, const char *signature,
     FreyaEmbedNative callback, void *userdata);
 
-/* Library version string, for example "0.2.0". */
+/* Library version string, for example "0.3.0". */
 FREYA_API const char *freya_embed_version(void);
 
 /* Loads and compiles source. name is the display path used in

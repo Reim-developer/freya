@@ -3,7 +3,7 @@
  * VS Code extension channel versioning.
  *
  * The Marketplace does not accept semver prerelease suffixes
- * such as `0.2.0-nightly.20261223`, so the two channels are
+ * such as `0.3.0-nightly.20261223`, so the two channels are
  * encoded in the minor number, the scheme VS Code documents
  * for pre-release extensions:
  *
