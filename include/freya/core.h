@@ -203,8 +203,8 @@ FreyaInternStats freya_arena_intern_stats(const FreyaArena *arena);
    bytes pass through, and bytes at or above 0x80 pass through
    unless ascii_only is set, in which case they use \xNN so
    the literal is plain ASCII. This is the one escape table
-   every literal writer (disassembler, assertion display, C++
-   code generation) shares. */
+   every literal writer (disassembler and assertion display)
+   shares. */
 size_t freya_escape_byte(unsigned char byte, int ascii_only,
                          char out[5]);
 
