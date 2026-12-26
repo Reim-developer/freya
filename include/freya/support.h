@@ -112,9 +112,12 @@ extern "C" {
    server, HTTP/HTTPS, and child-process primitives the VM
    runs.
  *
- * TLS is mbedTLS, HTTP/2 is nghttp2, content encoding is zlib
- * and brotli, and hashes are mbedTLS: none of it is
- * hand-rolled. Certificate verification is always required:
+ * The HTTP client is libcurl on its mbedTLS TLS backend
+ * with HTTP/2 through nghttp2 and content-encoding
+ * decoding over zlib and brotli, and hashes are mbedTLS:
+ * none of it is hand-rolled. libcurl owns HTTP transfer
+ * semantics end to end; this boundary maps explicit
+ * Freya policy to libcurl and libcurl results back. Certificate verification is always required:
  * there is no insecure mode. The trust roots are, in order, an
  * explicit CA bundle in PEM form when the caller passes one,
  * the file named by SSL_CERT_FILE when set, and the platform
@@ -184,11 +187,11 @@ typedef struct {
     int use_cookie_jar;
     char **cookie_jar;
     size_t cookie_jar_count;
-    /* Explicit opt-in to NTLMv2 proxy authentication. When
-       set, Basic credentials are not sent preemptively: the
-       client waits for the proxy challenge and answers
-       Digest first, then NTLM, then Basic. NTLMv1 is never
-       used. Requires proxy credentials and an HTTP or HTTPS
+    /* Explicit opt-in to NTLM proxy authentication. Proxy
+       credentials are never sent preemptively: the client
+       waits for the proxy challenge and answers
+       Digest first, then NTLM, then Basic. Requires proxy
+       credentials and an HTTP or HTTPS
        proxy. */
     int allow_ntlm_proxy_auth;
 } FreyaHttpRequest;

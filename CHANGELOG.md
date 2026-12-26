@@ -11,6 +11,22 @@
   carets align by terminal cell width, so wide characters
   before a span no longer shift the caret.
 
+- The HTTP/HTTPS client engine is libcurl (mbedTLS TLS
+  backend, HTTP/2 through nghttp2), replacing the
+  hand-rolled client. The `std/https` surface and its
+  explicit redirect, proxy, cookie, timeout, and
+  verification policy are unchanged. libcurl owns transfer
+  semantics end to end; Freya is the thin explicit wrapper.
+  Behavior follows libcurl where the old client differed:
+  proxy credentials answer challenges instead of being sent
+  preemptively, redirect loops exhaust the redirect budget
+  instead of being detected, caller `Content-Type` is kept
+  when a redirect drops the body, `NO_PROXY` matching is
+  libcurl's (no port entries, no bracketed IPv6 CIDR, no IP
+  suffix match), a `Secure` cookie may travel over http to
+  a loopback origin, and an NTLM proxy that does not offer
+  extended session security may be answered with NTLMv1.
+
 - The trait implementation keyword is `implement`
   (`implement Show for Vec:`, inherent `implement Counter:`,
   generic `implement<T> Show for Box<T>:`), the trait object
