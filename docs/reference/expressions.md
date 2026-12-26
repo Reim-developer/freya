@@ -23,8 +23,7 @@ unary       = ( "-" | "+" | "~" | "not" | "await" | "unsafe" )
 postfix     = primary { "(" [ args ] ")" | "[" expr "]"
               | "[" [ expr ] ".." [ expr ] "]" | "." ident
               | "." integer-literal
-              | "." ident [ type-args ] "(" [ args ] ")"
-              | "?" } ;
+              | "." ident [ type-args ] "(" [ args ] ")" } ;
 primary     = integer-literal | float-literal | string-literal
             | character-literal | "true" | "false" | ident
             | "new" ident { "::" ident } [ type-args ]
@@ -35,8 +34,8 @@ primary     = integer-literal | float-literal | string-literal
               [ "(" [ args ] ")" ]
             | "Some" [ type-args ] "(" expr ")"
             | "None" [ type-args ] [ "(" ")" ]
-            | "Ok" [ type-args ] "(" expr ")"
-            | "Err" [ type-args ] "(" expr ")"
+            | "Success" [ type-args ] "(" [ expr ] ")"
+            | "Failure" [ type-args ] "(" expr ")"
             | "Map" type-args "{" [ expr ":" expr
               { "," expr ":" expr } ] "}"
             | "Set" type-args "{" [ expr { "," expr } ] "}"
@@ -47,7 +46,7 @@ primary     = integer-literal | float-literal | string-literal
             | ident "." ident "!" macro-delimited
             | "(" expr ")"
             | "(" expr "," [ expr { "," expr } [ "," ] ] ")" ;
-match-arm   = pattern [ "if" expr ] "=>" expr ;
+match-arm   = "case" pattern [ "if" expr ] "=>" expr ;
 anonymous-function
             = [ "async" | "generator" ] "anonymous" "function"
               [ capture-list ] "(" [ params ] ")" "->" type
@@ -234,28 +233,58 @@ be passed by name.
 
 ## Match expressions
 
-`match` as an expression takes `=>` arms over a scrutinee of any
-type. Patterns nest: variant patterns, tuple patterns, struct
-patterns, literal patterns, integer range patterns, binding
-patterns, at-patterns (`name @ pattern`), and `_`. An arm may carry
-a guard, `pattern if condition => value`, checked with the pattern
-bindings in scope. Matching is exhaustive and unreachable arms are
-type errors. All arms must have the same type. The full pattern
-rules are in [Declarations](declarations.md#patterns).
+`match` as an expression takes `case pattern => value` arms over a
+scrutinee of any type. Patterns nest: variant patterns, tuple
+patterns, struct patterns, literal patterns, integer range
+patterns, binding patterns, at-patterns (`name @ pattern`), and
+`_`. An arm may carry a guard, `case pattern if condition =>
+value`, checked with the pattern bindings in scope. Matching is
+exhaustive and unreachable arms are type errors. All arms must
+have the same type. The statement form takes `case pattern =>
+expression` inline arms and `case pattern:` block arms ending in
+`end`. The full pattern rules are in
+[Declarations](declarations.md#patterns).
 
 ## Propagation
 
-Postfix `expr?` unwraps `Option<T>` to `T` or `Result<T, E>` to `T`. On
-`None` or `Err(error)` the enclosing function returns immediately with
-`None` or `Err(error)`; the error value is carried through unchanged and
-there is no implicit error conversion. The enclosing function or
-anonymous function must return `Option<U>` for an `Option` operand, or
-`Result<U, E>` with the same error type `E` for a `Result` operand. Any
-other combination, and `?` on a non-`Option`/`Result` value, is a type
-error. `?` may appear anywhere an expression may, including
-mid-expression. The early return releases locals and operand temporaries
-and performs `mutable variable self` write-back exactly like an explicit
-`return`. `?` cannot appear in a generator.
+`expr otherwise error` has the `Success` type of a `Result<T, E>`
+operand. On `Failure(error)` the enclosing function returns
+immediately with that `Failure(error)` unchanged; there is no
+implicit error conversion. The enclosing function or anonymous
+function must return `Result<U, E>` with the same error type `E`;
+any other return type is a compile error naming both error types.
+`expr otherwise absent` is the `Option` form: its type is the
+`Some` type, and on `None` the enclosing function returns `None`
+immediately, so it must return an `Option` type. An `async`
+function returning `Future<Result<T, E>>` propagates the `Failure`
+as the future value, so `await fetch() otherwise error` works
+inside it.
+
+In a `void`-returning function, including `main`, both forms are
+an explicit panic boundary instead: `Failure(error)` becomes a
+runtime error carrying the error value at that point, and `None`
+becomes a runtime error naming the absent value. A generator
+returns `Iterator<T>`, which is neither a `Result`, an `Option`,
+nor `void`, so `otherwise` inside a generator body is a compile
+error; a nested anonymous function is judged on its own return
+type.
+
+An `otherwise` expression has the lowest expression precedence.
+It may end a whole initializer, assignment, return, condition,
+iterable, yield, match arm value, anonymous-function expression
+body, defer expression, or expression statement. Inside a larger
+expression it requires an intermediate variable, and the parser
+diagnostic says so. As a statement, `handle() otherwise error`
+discards the `Success` value explicitly, including the void
+success of a `Result<void, E>` constructed with `Success()`. The
+early return releases locals and operand temporaries and performs
+`mutable variable self` write-back exactly like an explicit
+`return`.
+
+A `Result` value is must-use: discarding one in an expression
+statement, or binding one and never reading the binding, is a
+compile error. Binding it and matching it later is the explicit
+deferred path. `Option` is not must-use.
 
 ## Await, unsafe, and macro invocation
 

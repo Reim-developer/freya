@@ -1,7 +1,7 @@
 # std/option
 
 `Option` combinators beyond the core methods, written in Freya.
-The core methods (`is_some`, `unwrap_or`, `expect`, `map`,
+The core methods (`is_some`, `is_none`, `value_or`, `map`,
 `and_then`) are in [Core methods](core-methods.md#option-and-result).
 
 ```text
@@ -16,7 +16,7 @@ import std::option from std as option
 | `or_else<T>(value: Option<T>, fallback: Function() -> Option<T>) -> Option<T>` | The value, or the lazily computed alternative. |
 | `map_or<T, U>(value: Option<T>, fallback: U, f: Function(T) -> U) -> U` | Applies `f` to the value, or returns the fallback. |
 | `contains<T: Eq>(value: Option<T>, target: T) -> boolean` | Whether the value is `Some(target)`. |
-| `transpose<T, E>(value: Option<Result<T, E>>) -> Result<Option<T>, E>` | `Some(Err(e))` becomes `Err(e)`; `None` becomes `Ok(None)`. |
+| `transpose<T, E>(value: Option<Result<T, E>>) -> Result<Option<T>, E>` | `Some(Failure(e))` becomes `Failure(e)`; `None` becomes `Success(None)`. |
 
 ```freya run
 import std::option from std as option
@@ -24,18 +24,18 @@ import std::option from std as option
 private function main() -> void:
     print(option::zip<integer, integer>(Some(2), Some(3))
         .map(anonymous function (pair: (integer, integer)) -> integer => pair.0 * pair.1)
-        .unwrap_or(0))
-    print(option::flatten<integer>(Some(Some(7))).unwrap_or(0))
+        .value_or(0))
+    print(option::flatten<integer>(Some(Some(7))).value_or(0))
     print(option::filter<integer>(Some(4), anonymous function (n: integer) -> boolean => n % 2 == 0)
-        .unwrap_or(-1))
+        .value_or(-1))
     variable missing: Option<integer> = None
     print(option::or_else<integer>(missing, anonymous function () -> Option<integer> => Some(9))
-        .unwrap_or(0))
+        .value_or(0))
     print(option::map_or<integer, string>(Some(1), "none",
         anonymous function (n: integer) -> string => "some"))
     print(option::contains<integer>(Some(3), 3))
-    print(option::transpose<integer, string>(Some(Ok(5))).unwrap_or(None)
-        .unwrap_or(0))
+    print(option::transpose<integer, string>(Some(Success(5))).value_or(None)
+        .value_or(0))
 end
 // output:
 // 6

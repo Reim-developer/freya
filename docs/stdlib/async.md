@@ -25,7 +25,7 @@ private async function run() -> Future<integer>:
     await async::sleep(1)
     await async::yield_now()
     variable value: Option<integer> = await async::recv<integer>(channel)
-    return value.unwrap_or(0) + 1
+    return value.value_or(0) + 1
 end
 
 private function main() -> void:

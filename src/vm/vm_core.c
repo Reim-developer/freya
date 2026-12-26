@@ -11,7 +11,7 @@
 /* Core methods on builtin types: arrays, strings, maps, sets,
    options, results, and iterator adapters. */
 
-/* Bounded echo of a parse input for its Err text: the first
+/* Bounded echo of a parse input for its Failure text: the first
    32 bytes, quoted, with control bytes, quotes, and
    backslashes escaped and a byte count when truncated, so
    a hostile megabyte input cannot flood the message.
@@ -946,7 +946,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
            and may contain NUL bytes, the sign rules differ per
            target kind (-0 is accepted for unsigned, other
            negatives are not), and each kind has its own range.
-           No single strto* call expresses that. The Err names
+           No single strto* call expresses that. The Failure names
            the input (bounded) and the reason class: empty,
            sign with no digits, the unexpected byte and its
            offset, or out of range for the target. */
@@ -1044,7 +1044,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
                                                   : "float";
         /* The decimal grammar: strtod
            alone would also take hexadecimal floats and
-           inf/nan, which the language rejects. The Err
+           inf/nan, which the language rejects. The Failure
            names the input (bounded) and the reason class. */
         if (length == 0) {
             reason = "input is empty";

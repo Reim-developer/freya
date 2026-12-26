@@ -276,8 +276,8 @@ FreyaValue freya_vm_json_parse(FreyaVm *vm, size_t result_enum_index,
                                FreyaValue text);
 FreyaValue freya_vm_json_stringify(FreyaVm *vm, FreyaValue value,
                                    FreyaSpan span);
-/* Result/Option constructors: variant 0 is Ok/Some, variant 1
-   is Err/None, matching the builtin enum declarations. One
+/* Result/Option constructors: variant 0 is Success/Some, variant 1
+   is Failure/None, matching the builtin enum declarations. One
    definition for every std/core surface; argument order is
    (vm, enum_index, ok_or_some, payload) everywhere. */
 static inline FreyaValue freya_vm_result_value(FreyaVm *vm,

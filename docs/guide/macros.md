@@ -220,10 +220,10 @@ private function main() -> void:
     variable x: integer_type!() = 7
     print(x)
     match Some(9):
-        some_pat!(v):
+        case some_pat!(v):
             print(v)
         end
-        None:
+        case None:
             print(0)
         end
     end

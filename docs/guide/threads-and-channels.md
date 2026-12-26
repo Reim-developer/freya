@@ -2,11 +2,11 @@
 
 `thread_spawn(closure)` runs a `Function() -> T` closure on a real
 OS thread and returns a `JoinHandle<T>`. `handle.join()` waits
-and returns `Result<T, string>`: `Ok` with the closure result,
-or `Err` with the thread's runtime error message. Joining twice
-is `Err("join handle was already joined")`. Dropping a handle
+and returns `Result<T, string>`: `Success` with the closure result,
+or `Failure` with the thread's runtime error message. Joining twice
+is `Failure("join handle was already joined")`. Dropping a handle
 detaches the thread. A thread calling `exit(code)` joins as
-`Err("thread exited with code N")`; it cannot exit the process.
+`Failure("thread exited with code N")`; it cannot exit the process.
 
 ```freya run
 private function main() -> void:
@@ -15,10 +15,10 @@ private function main() -> void:
         mutable variable total: integer = 0
         for i: integer in 0..5:
             match ch.recv():
-                Some(v):
+                case Some(v):
                     total += v
                 end
-                None:
+                case None:
                     total += 0
                 end
             end
@@ -29,10 +29,10 @@ private function main() -> void:
         ch.send(i * 10)
     end
     match handle.join():
-        Ok(v):
+        case Success(v):
             print(v)
         end
-        Err(e):
+        case Failure(e):
             print(e)
         end
     end
@@ -73,7 +73,7 @@ Three things cross by reference, deliberately:
   channel. Channels are the communication mechanism.
 - A `JoinHandle<T>` is a handle to synchronized join state, so
   it can be sent to another thread and joined there. A second
-  `join()` still reports `Err("join handle was already
+  `join()` still reports `Failure("join handle was already
   joined")`, and dropping every handle detaches the worker.
 - A `ptr` crosses as a raw address. That is an FFI value; using
   it from two threads is the program's responsibility, inside
@@ -122,7 +122,7 @@ private function main() -> void:
     variable ch: Channel<integer> = new Channel<integer>(2)
     print(ch.try_recv().is_some())
     print(ch.send(7))
-    print(ch.recv().unwrap_or(-1))
+    print(ch.recv().value_or(-1))
     ch.close()
     print(ch.send(1))
     print(ch.recv().is_some())
@@ -155,7 +155,7 @@ private function main() -> void:
     print(jobs.send(20))
     select:
         case value = jobs.recv():
-            print(value.unwrap_or(-1))
+            print(value.value_or(-1))
         end
         case ok = results.send(1):
             print(ok)
@@ -166,7 +166,7 @@ private function main() -> void:
     end
     select:
         case value = jobs.recv():
-            print(value.unwrap_or(-1))
+            print(value.value_or(-1))
         end
         case after(10):
             print("timeout")

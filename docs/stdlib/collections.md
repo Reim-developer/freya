@@ -51,13 +51,13 @@ private function main() -> void:
     variable sorted: integer[] = [1, 2, 2, 4]
     print(collections::lower_bound<integer>(sorted, 2))
     print(collections::upper_bound<integer>(sorted, 2))
-    print(collections::binary_search<integer>(sorted, 4).unwrap_or(-1))
+    print(collections::binary_search<integer>(sorted, 4).value_or(-1))
     mutable variable heap: collections::Heap<integer> = collections::heap_new<integer>()
     for n: integer in [5, 1, 9, 3]:
         heap.push<integer>(n)
     end
-    print(heap.peek<integer>().unwrap_or(0))
-    print(heap.pop<integer>().unwrap_or(0))
+    print(heap.peek<integer>().value_or(0))
+    print(heap.pop<integer>().value_or(0))
     mutable variable deque: collections::Deque<integer> = collections::deque_new<integer>()
     deque.push_back<integer>(2)
     deque.push_front<integer>(1)

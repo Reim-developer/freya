@@ -340,7 +340,7 @@ private function main() -> void:
 `tmutable variable heap: collections::Heap<integer> = collections::heap_new<integer>()
 `theap.push<integer>(3)
 `theap.push<integer>(9)
-`tprint(heap.pop<integer>().unwrap_or(0))
+`tprint(heap.pop<integer>().value_or(0))
 end
 '@
     Set-Content -Path (Join-Path $probe 'src\main.frey') `

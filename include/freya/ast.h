@@ -255,7 +255,7 @@ typedef enum {
        Appended for the same bytecode-numbering reason. */
     FREYA_STD_HTTP_REQUEST,
     FREYA_STD_ASYNC_HTTP_REQUEST,
-    /* Full-result request: Ok((status, headers, body)).
+    /* Full-result request: Success((status, headers, body)).
        Appended for the same bytecode-numbering reason. */
     FREYA_STD_HTTP_REQUEST_FULL,
     FREYA_STD_ASYNC_HTTP_REQUEST_FULL,

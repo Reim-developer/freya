@@ -10,7 +10,7 @@ import std::json from std as json
 
 | Function | Type | Semantics |
 | --- | --- | --- |
-| `parse(text)` | `Result<JsonValue, string>` | Parses JSON (below). Failure is `Err("invalid JSON at byte N: ...")`, never a runtime error. |
+| `parse(text)` | `Result<JsonValue, string>` | Parses JSON (below). Failure is `Failure("invalid JSON at byte N: ...")`, never a runtime error. |
 | `stringify(value)` | `string` | Compact JSON for a `JsonValue`. A non-finite number or nesting deeper than 128 is a runtime error. |
 
 ## JsonValue and JSON semantics
@@ -24,7 +24,7 @@ enum: `JsonValue::Null`, `JsonValue::Boolean(boolean)`,
 - Numbers are `float`. Integers above 2^53 lose precision
   (`9007199254740993` parses to the float printed as
   `9007199254740992`), a number overflowing `float` such as `1e999`
-  is an `Err`, and stringifying a non-finite number is a runtime
+  is a `Failure`, and stringifying a non-finite number is a runtime
   error, never a fabricated `null`. Integral numbers stringify as
   integers; other numbers use the `float` print rule.
 - Objects preserve insertion order in the map; a duplicate key
@@ -37,7 +37,7 @@ enum: `JsonValue::Null`, `JsonValue::Boolean(boolean)`,
   surrogates in `\u` escapes (valid surrogate pairs decode), and no
   trailing characters after the top-level value. Whitespace is
   space, tab, newline, and carriage return.
-- Nesting deeper than 128 arrays or objects is an `Err` when
+- Nesting deeper than 128 arrays or objects is a `Failure` when
   parsing and a runtime error when stringifying, so hostile input,
   hand-built deep values, and cyclic objects (a map containing
   itself through `JsonValue::Object`) fail explicitly instead of
@@ -73,16 +73,16 @@ import std::json from std as json
 private function main() -> void:
     variable text: string = "{{\"name\": \"freya\", \"count\": 3, \"tags\": [\"a\", \"b\"]}"
     match json::parse(text):
-        Ok(value):
-            print(json::string_field(value, "name").unwrap_or("?"))
-            print(json::number_field(value, "count").unwrap_or(0.0))
+        case Success(value):
+            print(json::string_field(value, "name").value_or("?"))
+            print(json::number_field(value, "count").value_or(0.0))
             print(json::get(value, "missing").is_none())
             print(json::is_null(JsonValue::Null))
             print(json::stringify(json::from_strings(["x", "y"])))
             print(json::stringify(json::from_pairs(
                 ["a"], [JsonValue::Number(1.0)])))
         end
-        Err(message):
+        case Failure(message):
             print(message)
         end
     end

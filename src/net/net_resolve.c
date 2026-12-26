@@ -27,7 +27,7 @@
  * HTTP client in http.c.
  *
  * Sockets are small integer handles into a process table;
- * closing twice is a no-op and a stale handle is an Err, never
+ * closing twice is a no-op and a stale handle is a Failure, never
  * a crash. The table is process-wide (not per VM) because a
  * handle is just an integer in Freya code and may be passed between
  * VMs, including VMs on other threads: the canonical server

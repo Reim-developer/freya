@@ -251,11 +251,11 @@ const std::vector<std::string> &coreMethodsFor(
         "clear",
     };
     static const std::vector<std::string> optionMethods = {
-        "is_some", "is_none", "unwrap_or", "expect", "map",
+        "is_some", "is_none", "value_or", "map",
         "and_then",
     };
     static const std::vector<std::string> resultMethods = {
-        "is_ok", "is_err", "unwrap_or", "expect", "map",
+        "is_success", "is_failure", "value_or", "map",
         "and_then",
     };
     static const std::vector<std::string> iteratorMethods = {

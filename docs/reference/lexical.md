@@ -57,7 +57,7 @@ position before `!`, and remains an ordinary identifier elsewhere. The
 invocations.
 
 The names `Option`, `Result`, `Pair`, `Iterator`, `Map`, `Set`,
-`JsonValue`, `Some`, `None`, `Ok`, and `Err` are reserved for the
+`JsonValue`, `Some`, `None`, `Success`, and `Failure` are reserved for the
 builtin types and variants, as are the builtin trait names `Add`,
 `Sub`, `Mul`, `Div`, `Mod`, `Neg`, `Eq`, `Ord`, and `Hash`.
 
@@ -155,12 +155,13 @@ end
 ## Operators as tokens
 
 `a--b` lexes `--` as the decrement token, so write `a - -b` with
-spaces for subtracting a negative. The propagation operator `?` is
-written adjacent to its operand (`f()?`); the conditional keeps
-whitespace before its `?` (`cond ? a : b`). Adjacency is what
-distinguishes the two, and `cond? a : b` parses as propagation and
-is an error. The full operator table is in
-[Expressions](expressions.md#operator-precedence).
+spaces for subtracting a negative. The conditional `?` keeps
+whitespace before it (`cond ? a : b`); an adjacent `?` such as
+`f()?` is a parse error, because propagation is spelled
+`f() otherwise error`. The words `case`, `otherwise`, `error`, and
+`absent` are contextual: they keep working as ordinary identifiers
+outside the positions that introduce them. The full operator
+table is in [Expressions](expressions.md#operator-precedence).
 
 ---
 

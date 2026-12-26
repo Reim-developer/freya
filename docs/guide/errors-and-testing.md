@@ -2,17 +2,17 @@
 
 Freya has no null and no exceptions. Absence is `Option<T>`,
 failure is `Result<T, E>`, and both are handled explicitly with
-`match`, core methods, or the propagation operator `?`.
+`match`, core methods, or an `otherwise` expression.
 
 ## Option and Result
 
 ```freya run
 private function main() -> void:
     variable parsed: Result<integer, string> = "42".parse_integer()
-    print(parsed.map(anonymous function (n: integer) -> integer => n + 1).unwrap_or(0))
-    print("nope".parse_integer().is_err())
+    print(parsed.map(anonymous function (n: integer) -> integer => n + 1).value_or(0))
+    print("nope".parse_integer().is_failure())
     variable maybe: Option<integer> = Some(41)
-    print(maybe.map(anonymous function (n: integer) -> integer => n + 1).unwrap_or(0))
+    print(maybe.map(anonymous function (n: integer) -> integer => n + 1).value_or(0))
     variable missing: Option<integer> = None
     print(missing.is_none())
 end
@@ -24,34 +24,38 @@ end
 ```
 
 Parsing is strict and whole-string: surrounding spaces, trailing
-characters, and overflow are `Err` values, never runtime errors.
-The core methods are `is_some`, `is_none`, `is_ok`, `is_err`,
-`unwrap_or`, `expect`, `map`, and `and_then`; see
-[Core methods](../stdlib/core-methods.md). `expect(message)` is
-the explicit assertion form: it returns the value or fails at
-runtime carrying the message.
+characters, and overflow are `Failure` values, never runtime errors.
+The core methods are `is_some`, `is_none`, `is_success`, `is_failure`,
+`value_or`, `map`, and `and_then`; see
+[Core methods](../stdlib/core-methods.md). There is no `unwrap` or
+`expect`: the manual panic path is a match arm,
+`case Failure(error) => panic(error)`.
 
-## Propagation with ?
+## Propagation with otherwise
 
-Postfix `expr?` unwraps an `Option` or `Result`. On `None` or
-`Err(error)` the enclosing function returns immediately with that
-value; the error is carried through unchanged, with no implicit
-conversion. The enclosing function must return a matching `Option`
-or `Result` type.
+`expr otherwise error` takes the `Success` value of a `Result`. On
+`Failure(error)` the enclosing function returns immediately with
+that `Failure`; the error is carried through unchanged, with no
+implicit conversion. The enclosing function must return
+`Result<_, E>` with the same error type `E`, or the program does
+not compile and the diagnostic names both error types. The
+`Option` form is `expr otherwise absent`: it takes the `Some`
+value, or returns `None` from an enclosing `Option`-returning
+function.
 
 ```freya run
 private function parse_positive(text: string) -> Result<integer, string>:
-    variable value: integer = text.parse_integer()?
+    variable value: integer = text.parse_integer() otherwise error
     if value <= 0:
-        return Err("not positive")
+        return Failure("not positive")
     end
-    return Ok(value)
+    return Success(value)
 end
 
 private function main() -> void:
-    print(parse_positive("42").unwrap_or(-1))
-    print(parse_positive("x").unwrap_or(-1))
-    print(parse_positive("-3").is_err())
+    print(parse_positive("42").value_or(-1))
+    print(parse_positive("x").value_or(-1))
+    print(parse_positive("-3").is_failure())
 end
 // output:
 // 42
@@ -59,9 +63,20 @@ end
 // true
 ```
 
-`?` is written adjacent to its operand (`f()?`); the conditional
-keeps whitespace before its `?` (`cond ? a : b`). Adjacency is what
-distinguishes the two.
+An `otherwise` expression has the lowest expression precedence: it
+ends a whole initializer, assignment, return, condition, or
+statement, and using one inside a larger expression requires an
+intermediate variable. As a statement, `handle() otherwise error`
+discards the `Success` value explicitly. A `Result` value may not
+be discarded silently: an expression statement or an unused
+binding holding a `Result` is a compile error, so deferring one
+means binding it and matching it later. In a `void`-returning
+function, including `main`, `otherwise error` is an explicit panic
+boundary: a `Failure(error)` becomes a runtime error carrying the
+error value at that point, and `otherwise absent` on `None` is a
+runtime error naming the absent value. `Success()` constructs the
+void success of a `Result<void, E>`, and `Error` remains a free
+type name for user-defined error types.
 
 ## Assertions
 

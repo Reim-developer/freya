@@ -612,7 +612,12 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
     case FREYA_STMT_EXPR: {
         FreyaType *discarded =
             freya_checker_check_expr(checker, stmt->expr, NULL);
-        freya_checker_annotation_discarded(checker, stmt->expr);
+        /* A discarded Result gets the must-use error below;
+           the @must_use warning would only duplicate it. */
+        if (!(stmt->expr->kind != FREYA_EXPR_OTHERWISE &&
+              freya_checker_type_is_result(discarded))) {
+            freya_checker_annotation_discarded(checker, stmt->expr);
+        }
         /* Must-use: a Result discarded by an expression
            statement is a compile error. The statement form of
            'otherwise error' discards the Success value

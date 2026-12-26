@@ -25,19 +25,19 @@ program containing a path separator is used as given.
 | `env_remove(name)` | Remove one variable from the child's environment. |
 | `env_clear()` | Start from an empty environment instead of inheriting. Explicit `env` entries still apply. |
 | `current_dir(dir)` | Run the child in `dir` instead of the current directory. |
-| `timeout_ms(milliseconds)` | Bound the whole run; on expiry the child is killed and the `Output` reports `timed_out`. Zero, the default, is no deadline. A negative value is an `Err` at run time. |
+| `timeout_ms(milliseconds)` | Bound the whole run; on expiry the child is killed and the `Output` reports `timed_out`. Zero, the default, is no deadline. A negative value is a `Failure` at run time. |
 | `output()` | Spawn, capture stdout and stderr, feed any `stdin_data`, and wait. Returns `Result<Output, string>`. |
 | `status()` | Spawn with stdout and stderr inherited and wait. The `Output` carries only status, signal, and `timed_out`. |
 | `spawn()` | Spawn with captured stdout and stderr and return the running `Child`. `timeout_ms` does not apply; bound the wait instead. |
-| `spawn_piped()` | Spawn with stdin, stdout, and stderr all piped and open for interactive protocols. `stdin_data` is an `Err` here; the caller owns stdin. |
+| `spawn_piped()` | Spawn with stdin, stdout, and stderr all piped and open for interactive protocols. `stdin_data` is a `Failure` here; the caller owns stdin. |
 
 The environment is inherited unless `env_clear` opts out;
 `env` and `env_remove` adjust it by name, and an overridden
 `PATH` governs program resolution. Captured output must be
 valid UTF-8 and at most 64 MiB per stream; past either, the
-run is an `Err`. Failure to spawn (program not found, bad
-working directory) is an `Err`; a child that exits nonzero
-is `Ok` with its status. A `Command` may be run more than
+run is a `Failure`. Failure to spawn (program not found, bad
+working directory) is a `Failure`; a child that exits nonzero
+is `Success` with its status. A `Command` may be run more than
 once; each run spawns a fresh child.
 
 `Output` is a struct with `status` (the exit code, or -1
@@ -50,17 +50,17 @@ wait timed out), `signal`, `stdout`, `stderr`, and
 | Method | Semantics |
 | --- | --- |
 | `id()` | The operating-system process id, or 0 once waited on. |
-| `write_stdin(text, timeout_ms)` | Write to a `spawn_piped` child's stdin. `timeout_ms` must be positive. `Ok` is the bytes written, short of `len(text)` only on timeout. |
+| `write_stdin(text, timeout_ms)` | Write to a `spawn_piped` child's stdin. `timeout_ms` must be positive. `Success` is the bytes written, short of `len(text)` only on timeout. |
 | `read_stdout(max_bytes, timeout_ms)` | Read up to `max_bytes` from a `spawn_piped` child's stdout. Returns `Result<PipeRead, string>`. |
 | `read_stderr(max_bytes, timeout_ms)` | The `read_stdout` contract on stderr. |
-| `close_stdin()` | Close a `spawn_piped` child's stdin. Closing twice is `Ok`. |
+| `close_stdin()` | Close a `spawn_piped` child's stdin. Closing twice is `Success`. |
 | `kill()` | Kill the child. The exit is still collected with `wait`. |
 | `wait()` | Wait without a deadline and collect the captured output. |
 | `wait_timeout(milliseconds)` | Wait at most `milliseconds` (0 is no deadline); on expiry the child is killed and the `Output` reports `timed_out`. |
 
-Waiting twice is an `Err`, never a crash. Pipe operations on
+Waiting twice is a `Failure`, never a crash. Pipe operations on
 a child that was not `spawn_piped`, a non-positive pipe
-timeout, and writing after `close_stdin` are `Err` values.
+timeout, and writing after `close_stdin` are `Failure` values.
 
 `PipeRead` is a struct with `data`, `eof`, and `timed_out`;
 exactly one outcome holds per read: non-empty `data`, `eof`
@@ -78,7 +78,7 @@ unread, as raw bytes.
 
 | Function | Type | Semantics |
 | --- | --- | --- |
-| `run_shell(command)` | `Result<integer, string>` | Runs a shell command and waits for it. `Ok` is the shell's exit code, the same status `Command` reports in `Output.status`: -1 when a signal killed the shell (the signal number itself needs `Command`), and a missing command is the shell's own exit code, 127 on POSIX. `Err` is only a shell that cannot start, or a command string containing a NUL byte. The command is one shell string, with everything that implies: quote untrusted input yourself, or do not put it in the string at all. Prefer `Command`, whose argv needs no quoting. |
+| `run_shell(command)` | `Result<integer, string>` | Runs a shell command and waits for it. `Success` is the shell's exit code, the same status `Command` reports in `Output.status`: -1 when a signal killed the shell (the signal number itself needs `Command`), and a missing command is the shell's own exit code, 127 on POSIX. `Failure` is only a shell that cannot start, or a command string containing a NUL byte. The command is one shell string, with everything that implies: quote untrusted input yourself, or do not put it in the string at all. Prefer `Command`, whose argv needs no quoting. |
 
 ```freya check
 import std::process from std as process
@@ -88,11 +88,11 @@ private function main() -> void:
     cmd.args(["status", "--porcelain"])
     cmd.timeout_ms(10000)
     match cmd.output():
-        Ok(out):
+        case Success(out):
             print(out.status)
             print(out.stdout)
         end
-        Err(message):
+        case Failure(message):
             print(message)
         end
     end

@@ -463,7 +463,7 @@ FreyaExpr *freya_parse_expr_tokens(FreyaArena *arena,
     Parser parser = slice_parser(arena, tokens, count, diags, &copy);
     FreyaExpr *expr;
     skip_newlines(&parser);
-    expr = freya_parser_parse_expr(&parser);
+    expr = freya_parser_parse_expr_otherwise(&parser);
     skip_newlines(&parser);
     if (parser.failed || !check(&parser, FREYA_TOK_EOF)) {
         return NULL;

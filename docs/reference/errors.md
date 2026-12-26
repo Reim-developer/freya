@@ -89,7 +89,7 @@ same code, label, expected, found, and help for each diagnostic.
 | `E0906` | duplicate declaration in one module |
 | `E1001` | arithmetic error |
 | `E1002` | index or slice out of bounds |
-| `E1003` | assertion or expect failure |
+| `E1003` | assertion failure |
 | `E1004` | call depth exceeded |
 | `E1005` | conversion out of range |
 | `E1006` | host or FFI failure |
@@ -189,8 +189,11 @@ machine. The conditions are:
 - A negative string repeat count, or a repeat result over 64 MiB.
 - A numeric conversion out of range, or of NaN or an infinity to an
   integer target. `character(n)` where `n` is not a Unicode scalar.
-- `sqrt` of a negative value. `expect` on `None` or `Err`, carrying
-  the given message. A failed assertion, at the assertion location.
+- `sqrt` of a negative value. A failed assertion, at the assertion
+  location. `panic(value)`, carrying the value. An `otherwise
+  error` panic boundary in a `void`-returning function, carrying
+  the `Failure` error value, and an `otherwise absent` boundary on
+  `None`.
 - Exceeding 256 nested calls. Generator nesting counts toward the
   same limit.
 - `time::sleep_ms` with a negative duration, `random::integer` with
@@ -220,7 +223,7 @@ exit status, and runtime diagnostics. See
 
 File and JSON failures are values, not runtime errors:
 `fs::read` and `fs::write` return `Result`, and
-`json::parse` returns `Err` with a byte offset. Parsing strings
+`json::parse` returns `Failure` with a byte offset. Parsing strings
 to numbers returns `Result`. Absence from a map, an empty array
 pop, and an absent environment variable are `Option` values.
 Propagation with `?` turns those values into early returns without
