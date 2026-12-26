@@ -640,7 +640,7 @@ public function cycle_cases() -> harness::Case[]:
 		"private function main() -> void:\n" +
 		"\tprint(render(1))\n" +
 		"\tprint(render(value: \"x\"))\n" +
-		"\tvar v: Vec = Vec { x: 1 }\n" +
+		"\tvar v: Vec = Vec {{ x: 1 }\n" +
 		"\tprint(describe(v))\n" +
 		"\tvar d: dyn Show = v\n" +
 		"\tprint(describe(d))\n" +
