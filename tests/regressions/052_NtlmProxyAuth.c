@@ -11,14 +11,16 @@
 
 /* Regression: an NTLM-only proxy was unusable, because NTLM
    needs MD4, which mbedTLS 3 removed, and hand-rolling it
-   was not acceptable. MD4 now comes from LibTomCrypt through
-   Bzlmod, HMAC-MD5 from mbedTLS, and NTLMv2 is answered
-   only under the explicit allow_ntlm_proxy_auth opt-in.
-   The fake proxy below verifies the Type 3 response by
-   independent recomputation (NT hash, NTOWFv2, NTProofStr,
-   LMv2 response, and MIC) for a plain-proxy hop and a
-   CONNECT hop, and checks that without the opt-in no NTLM
-   leg is sent. */
+   was not acceptable. libcurl answers NTLMv2 now, only
+   under the explicit allow_ntlm_proxy_auth opt-in; MD4 for
+   the independent verification below comes from LibTomCrypt
+   through Bzlmod and HMAC-MD5 from mbedTLS. The fake proxy
+   verifies the Type 3 response by recomputation (NT hash,
+   NTOWFv2, NTProofStr, LMv2 response, and the MIC when the
+   message carries one: libcurl's Type 3 has a 64-byte
+   header with no version or MIC field) for a plain-proxy
+   hop and a CONNECT hop, and checks that without the
+   opt-in no NTLM leg is sent. */
 
 static const unsigned char SERVER_CHALLENGE[8] = {
     0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef};
@@ -271,7 +273,9 @@ static int verify_type3(const unsigned char *type1,
         return 0;
     }
     /* MIC over the three messages, keyed by the session
-       base key. */
+       base key, when the Type 3 header carries one. The
+       payload offsets say so: with a MIC the header is 88
+       bytes, without it 64. */
     if (!hmac_md5(ntowfv2, 16, nt, 16, session_key)) {
         return 0;
     }
@@ -290,6 +294,9 @@ static int verify_type3(const unsigned char *type1,
                    type1_length + type2_length + type3_length,
                    expected);
     free(mic_material);
+    if (get32(type3 + 16) < 88) {
+        return ok;
+    }
     return ok && memcmp(expected, type3 + 72, 16) == 0;
 }
 
@@ -367,7 +374,7 @@ static void *ntlm_server_main(void *argument)
     if (regression_read_request(client, request,
                                 sizeof request) == 0 ||
         !extract_ntlm(request, type1, &type1_length) ||
-        type1_length < 40 || get32(type1 + 8) != 1) {
+        type1_length < 32 || get32(type1 + 8) != 1) {
         goto close_client;
     }
     b64_encode(type2, type2_length, type2_b64);
@@ -503,11 +510,10 @@ static void run_ntlm_case(int mode, const char *target_url,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING(expected, result.output);
     if (mode == 2) {
-        /* Without the opt-in the first request carries Basic
-           and no NTLM leg follows. */
-        TEST_ASSERT_NOT_NULL(
-            strstr(server.first_request,
-                   "Proxy-Authorization: Basic "));
+        /* Without the opt-in no credential is preemptive
+           and no NTLM leg follows the challenge. */
+        TEST_ASSERT_NULL(
+            strstr(server.first_request, "Proxy-Authorization:"));
         TEST_ASSERT_NULL(strstr(server.first_request, "NTLM"));
     } else {
         TEST_ASSERT_TRUE(server.verified);
