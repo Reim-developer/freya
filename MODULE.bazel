@@ -8,12 +8,14 @@ hermetic_cc_toolchain (zig cc) for the cross-compiled tier-2 CI
 targets, yyjson for the native JSON parser/stringifier behind
 std/json, curl for the HTTP/HTTPS client engine behind
 std/https (TLS through its mbedTLS backend, HTTP/2 through
-nghttp2; both selected in .bazelrc), mbedtls for the TLS
+nghttp2; both selected in .bazelrc), c-ares for DNS name
+resolution behind std/tcp, mbedtls for the TLS
 server behind std/tls and the SHA-256/HMAC/random_bytes
 primitives behind std/crypto, zlib and brotli for HTTP
 content-encoding, and utf8proc for Unicode case mapping,
 whitespace categories, and character width. The HTTP
-client is curl, never hand-rolled; TLS, cryptography,
+client is curl, never hand-rolled; DNS resolution is
+c-ares, never hand-rolled; TLS, cryptography,
 HTTP/2, compression, and Unicode case/width tables are
 likewise never hand-rolled. The zig toolchains are not registered here, so ordinary
 builds always use the host compiler (GCC, Clang, or MSVC); cross
@@ -54,6 +56,16 @@ single_version_override(
     patches = ["//third_party:curl-http-only.patch"],
     version = "8.23.0",
 )
+# DNS name resolution behind std/tcp is c-ares, never
+# hand-rolled and never a blocking system resolver call
+# parked on a helper thread: c-ares owns the resolver
+# protocol and configuration (hosts file, resolv.conf,
+# adapter DNS), Freya owns the deadline, cancellation, and
+# error mapping around it. The BCR overlay carries
+# per-platform configuration for Linux, macOS, Windows,
+# and FreeBSD, so no override patch is needed. There is
+# no Freya-side fallback resolver.
+bazel_dep(name = "c-ares", version = "1.34.9.bcr.1")
 bazel_dep(name = "zlib", version = "1.4")
 bazel_dep(name = "brotli", version = "1.2.1")
 bazel_dep(name = "utf8proc", version = "2.12.0")

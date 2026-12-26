@@ -12,8 +12,9 @@
  *
  *   net.c          socket table, TCP handle API, raw
  *                  send/recv helpers
- *   net_resolve.c  bounded name resolution and connect
- *                  for the TCP handle API
+ *   net_resolve.c  c-ares name resolution and connect
+ *                  for the TCP handle API; DNS resolution
+ *                  is c-ares, never hand-rolled
  *   http.c         API-shape validation and request
  *                  execution (see http_internal.h)
  *   http_curl.c    the thin explicit wrapper over libcurl,
@@ -94,6 +95,28 @@ const char *freya_net_error_format(const char *format, ...);
    naming the host, port, and OS reason in *error_out. */
 FreyaSocket freya_net_connect(const char *host, int port,
                               const char **error_out);
+
+/* Test seam for the c-ares resolver in net_resolve.c: the
+   regression suite drives deadline expiry and in-flight
+   cancellation deterministically, which the 30 second
+   connect budget cannot. Resolves host for port no later
+   than deadline_ms (freya_net_now_ms scale), counting the
+   addresses; numeric literals bypass resolution entirely.
+   servers_csv is NULL for the system configuration, or an
+   explicit c-ares server list ("127.0.0.1:5353") the
+   suite uses to stand a silent nameserver in front of
+   the deadline; use_tcp forces DNS over TCP to that
+   server, which the suite's NXDOMAIN fixture speaks. Returns 1 on success; on failure 0 with
+   *error_out set and *timed_out_out naming deadline
+   expiry, whose in-flight query was cancelled. Not part
+   of the public API and never called by production
+   code. */
+int freya_net_resolve_for_test(const char *host, int64_t port,
+                               int64_t deadline_ms,
+                               const char *servers_csv, int use_tcp,
+                               int64_t *address_count_out,
+                               const char **error_out,
+                               int *timed_out_out);
 
 /* Monotonic milliseconds for deadlines; never wall time, so
    clock changes cannot extend or shorten a timeout. */

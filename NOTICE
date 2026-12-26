@@ -12,6 +12,10 @@ This product includes libcurl, for the HTTP/HTTPS client
 engine behind std/https.
 https://curl.se/
 
+This product includes c-ares, for DNS name resolution
+behind std/tcp.
+https://c-ares.org/
+
 This product includes Mbed TLS, for the TLS backend of
 libcurl, the TLS server, and cryptography.
 https://github.com/Mbed-TLS/mbedtls
