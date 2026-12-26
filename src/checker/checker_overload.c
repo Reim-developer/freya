@@ -20,9 +20,9 @@
  *
  * Resolution is exact: an argument applies to a parameter of
  * the same type, or by the one implicit coercion the language
- * has, to a dyn Trait parameter. A candidate whose arguments
+ * has, to a dynamic Trait parameter. A candidate whose arguments
  * are all exact beats one that needs a coercion; candidates
- * that neither dominate nor are dominated (two dyn coercions,
+ * that neither dominate nor are dominated (two dynamic coercions,
  * or exact-plus-coercion in opposite positions) are an
  * ambiguous call listing the candidates. There is no numeric
  * conversion and the return type never selects a member. */
@@ -34,8 +34,8 @@ const char *freya_checker_function_display_name(
 }
 
 static size_t param_offset(const FreyaFunction *function,
-                           const FreyaImplDecl *impl) {
-    if (impl == NULL || function->is_static ||
+                           const FreyaImplementDecl *implement) {
+    if (implement == NULL || function->is_static ||
         function->params.count == 0) {
         return 0;
     }
@@ -52,9 +52,9 @@ static const FreyaParam *param_at(const FreyaFunction *function,
    receiver self parameter is not shown for methods. */
 static const char *signature_text(FreyaChecker *checker,
                                   const FreyaFunction *function,
-                                  const FreyaImplDecl *impl) {
+                                  const FreyaImplementDecl *implement) {
     FreyaVec text;
-    size_t offset = param_offset(function, impl);
+    size_t offset = param_offset(function, implement);
     size_t i;
     const char *name = freya_checker_function_display_name(function);
     char buffer[256];
@@ -88,11 +88,11 @@ static int same_module_name(const char *a, const char *b) {
 }
 
 static int signatures_equal(const FreyaFunction *a,
-                            const FreyaImplDecl *a_impl,
+                            const FreyaImplementDecl *a_implement,
                             const FreyaFunction *b,
-                            const FreyaImplDecl *b_impl) {
-    size_t a_offset = param_offset(a, a_impl);
-    size_t b_offset = param_offset(b, b_impl);
+                            const FreyaImplementDecl *b_implement) {
+    size_t a_offset = param_offset(a, a_implement);
+    size_t b_offset = param_offset(b, b_implement);
     size_t i;
     if (a->params.count - a_offset != b->params.count - b_offset) {
         return 0;
@@ -111,7 +111,7 @@ static int signatures_equal(const FreyaFunction *a,
 /* One declaration in a set group. */
 typedef struct {
     FreyaFunction *function;
-    const FreyaImplDecl *impl; /* NULL for a free function */
+    const FreyaImplementDecl *implement; /* NULL for a free function */
 } SetMember;
 
 static void validate_set(FreyaChecker *checker, const char *name,
@@ -139,14 +139,14 @@ static void validate_set(FreyaChecker *checker, const char *name,
     for (i = 0; i < members->count; i++) {
         const SetMember *member =
             (const SetMember *)freya_vec_get(members, i);
-        if (member->impl == NULL) {
+        if (member->implement == NULL) {
             FREYA_VEC_PUSH(checker->arena,
                            &checker->overload_functions,
                            FreyaFunction *, member->function);
         } else {
             FreyaOverloadCandidate candidate;
             candidate.function = member->function;
-            candidate.impl = member->impl;
+            candidate.implement = member->implement;
             FREYA_VEC_PUSH(checker->arena,
                            &checker->overload_methods,
                            FreyaOverloadCandidate, candidate);
@@ -203,8 +203,8 @@ static void validate_set(FreyaChecker *checker, const char *name,
             if (!other->function->is_overload) {
                 continue;
             }
-            if (signatures_equal(function, member->impl,
-                                 other->function, other->impl)) {
+            if (signatures_equal(function, member->implement,
+                                 other->function, other->implement)) {
                 freya_checker_diag(
                     checker, function->span,
                     FREYA_DIAG_OVERLOAD_INVALID,
@@ -213,7 +213,7 @@ static void validate_set(FreyaChecker *checker, const char *name,
                     "parameter names and the return type do "
                     "not distinguish overload members",
                     signature_text(checker, function,
-                                   member->impl));
+                                   member->implement));
                 break;
             }
         }
@@ -222,7 +222,7 @@ static void validate_set(FreyaChecker *checker, const char *name,
 
 static void validate_excluded(FreyaChecker *checker,
                               FreyaFunction *function,
-                              const FreyaImplDecl *impl,
+                              const FreyaImplementDecl *implement,
                               const FreyaTraitDecl *trait) {
     size_t i;
     if (!function->is_overload) {
@@ -236,7 +236,7 @@ static void validate_excluded(FreyaChecker *checker,
                            "overloaded; a trait declares one "
                            "method of each name",
                            function->name);
-    } else if (impl != NULL && impl->trait_name != NULL) {
+    } else if (implement != NULL && implement->trait_name != NULL) {
         freya_checker_diag(checker, function->span,
                            FREYA_DIAG_OVERLOAD_INVALID,
                            "method '%s' implements a trait and "
@@ -272,14 +272,14 @@ static void validate_excluded(FreyaChecker *checker,
                            function->name);
     }
     if (function->type_params.count > 0 ||
-        (impl != NULL && impl->type_params.count > 0)) {
+        (implement != NULL && implement->type_params.count > 0)) {
         freya_checker_diag(checker, function->span,
                            FREYA_DIAG_OVERLOAD_INVALID,
                            "generic function or method '%s' "
                            "cannot be overloaded",
                            function->name);
     }
-    if (impl == NULL && trait == NULL &&
+    if (implement == NULL && trait == NULL &&
         strcmp(function->name, "main") == 0) {
         freya_checker_diag(checker, function->span,
                            FREYA_DIAG_OVERLOAD_INVALID,
@@ -312,14 +312,14 @@ static void validate_excluded(FreyaChecker *checker,
    collide), then each parameter type in mangled form. */
 static const char *mangled_name(FreyaChecker *checker,
                                 const FreyaFunction *function,
-                                const FreyaImplDecl *impl) {
+                                const FreyaImplementDecl *implement) {
     FreyaVec text;
-    size_t offset = param_offset(function, impl);
+    size_t offset = param_offset(function, implement);
     size_t i;
     freya_vec_init(&text, sizeof(char));
     freya_vec_append(checker->arena, &text, function->name,
                      strlen(function->name));
-    if (impl != NULL && function->is_static) {
+    if (implement != NULL && function->is_static) {
         freya_vec_append(checker->arena, &text, "$static", 7);
     }
     for (i = offset; i < function->params.count; i++) {
@@ -365,14 +365,14 @@ void freya_checker_validate_overloads(FreyaChecker *checker) {
                               NULL, trait);
         }
     }
-    for (i = 0; i < checker->program->impls.count; i++) {
-        FreyaImplDecl *impl = (FreyaImplDecl *)freya_vec_get(
-            &checker->program->impls, i);
-        for (j = 0; j < impl->methods.count; j++) {
+    for (i = 0; i < checker->program->implement_blocks.count; i++) {
+        FreyaImplementDecl *implement = (FreyaImplementDecl *)freya_vec_get(
+            &checker->program->implement_blocks, i);
+        for (j = 0; j < implement->methods.count; j++) {
             validate_excluded(checker,
                               (FreyaFunction *)freya_vec_get(
-                                  &impl->methods, j),
-                              impl, NULL);
+                                  &implement->methods, j),
+                              implement, NULL);
         }
     }
     /* Free-function sets, grouped by qualified name. The
@@ -405,7 +405,7 @@ void freya_checker_validate_overloads(FreyaChecker *checker) {
             if (strcmp(candidate->name, function->name) == 0) {
                 SetMember member;
                 member.function = candidate;
-                member.impl = NULL;
+                member.implement = NULL;
                 FREYA_VEC_PUSH(checker->arena, &members,
                                SetMember, member);
             }
@@ -413,33 +413,33 @@ void freya_checker_validate_overloads(FreyaChecker *checker) {
         validate_set(checker, function->name, &members);
     }
     /* Inherent method sets, grouped by receiver type, name,
-       and static category across every inherent impl. */
-    for (i = 0; i < checker->program->impls.count; i++) {
-        FreyaImplDecl *impl = (FreyaImplDecl *)freya_vec_get(
-            &checker->program->impls, i);
-        if (impl->trait_name != NULL) {
+       and static category across every inherent implement. */
+    for (i = 0; i < checker->program->implement_blocks.count; i++) {
+        FreyaImplementDecl *implement = (FreyaImplementDecl *)freya_vec_get(
+            &checker->program->implement_blocks, i);
+        if (implement->trait_name != NULL) {
             continue;
         }
-        for (j = 0; j < impl->methods.count; j++) {
+        for (j = 0; j < implement->methods.count; j++) {
             FreyaFunction *method = (FreyaFunction *)freya_vec_get(
-                &impl->methods, j);
+                &implement->methods, j);
             FreyaVec members;
             size_t a;
             size_t b;
             int first = 1;
             for (a = 0; a < i && first; a++) {
-                const FreyaImplDecl *other_impl =
-                    (const FreyaImplDecl *)freya_vec_get(
-                        &checker->program->impls, a);
-                if (other_impl->trait_name != NULL ||
-                    !freya_type_equal(other_impl->receiver,
-                                      impl->receiver)) {
+                const FreyaImplementDecl *other_implement =
+                    (const FreyaImplementDecl *)freya_vec_get(
+                        &checker->program->implement_blocks, a);
+                if (other_implement->trait_name != NULL ||
+                    !freya_type_equal(other_implement->receiver,
+                                      implement->receiver)) {
                     continue;
                 }
-                for (b = 0; b < other_impl->methods.count; b++) {
+                for (b = 0; b < other_implement->methods.count; b++) {
                     const FreyaFunction *other =
                         (const FreyaFunction *)freya_vec_get(
-                            &other_impl->methods, b);
+                            &other_implement->methods, b);
                     if (strcmp(other->name, method->name) == 0 &&
                         other->is_static == method->is_static) {
                         first = 0;
@@ -450,7 +450,7 @@ void freya_checker_validate_overloads(FreyaChecker *checker) {
             for (b = 0; b < j && first; b++) {
                 const FreyaFunction *other =
                     (const FreyaFunction *)freya_vec_get(
-                        &impl->methods, b);
+                        &implement->methods, b);
                 if (strcmp(other->name, method->name) == 0 &&
                     other->is_static == method->is_static) {
                     first = 0;
@@ -460,27 +460,27 @@ void freya_checker_validate_overloads(FreyaChecker *checker) {
                 continue;
             }
             freya_vec_init(&members, sizeof(SetMember));
-            for (a = i; a < checker->program->impls.count; a++) {
-                FreyaImplDecl *candidate_impl =
-                    (FreyaImplDecl *)freya_vec_get(
-                        &checker->program->impls, a);
-                if (candidate_impl->trait_name != NULL ||
-                    !freya_type_equal(candidate_impl->receiver,
-                                      impl->receiver)) {
+            for (a = i; a < checker->program->implement_blocks.count; a++) {
+                FreyaImplementDecl *candidate_implement =
+                    (FreyaImplementDecl *)freya_vec_get(
+                        &checker->program->implement_blocks, a);
+                if (candidate_implement->trait_name != NULL ||
+                    !freya_type_equal(candidate_implement->receiver,
+                                      implement->receiver)) {
                     continue;
                 }
-                for (b = 0; b < candidate_impl->methods.count;
+                for (b = 0; b < candidate_implement->methods.count;
                      b++) {
                     FreyaFunction *candidate =
                         (FreyaFunction *)freya_vec_get(
-                            &candidate_impl->methods, b);
+                            &candidate_implement->methods, b);
                     if (strcmp(candidate->name, method->name) ==
                             0 &&
                         candidate->is_static ==
                             method->is_static) {
                         SetMember member;
                         member.function = candidate;
-                        member.impl = candidate_impl;
+                        member.implement = candidate_implement;
                         FREYA_VEC_PUSH(checker->arena, &members,
                                        SetMember, member);
                     }
@@ -494,41 +494,41 @@ void freya_checker_validate_overloads(FreyaChecker *checker) {
        instantiation of that receiver: calls on the
        instantiation would silently lose the plain member,
        so the mixed set is diagnosed at the plain member. */
-    for (i = 0; i < checker->program->impls.count; i++) {
-        FreyaImplDecl *impl = (FreyaImplDecl *)freya_vec_get(
-            &checker->program->impls, i);
-        if (impl->trait_name != NULL) {
+    for (i = 0; i < checker->program->implement_blocks.count; i++) {
+        FreyaImplementDecl *implement = (FreyaImplementDecl *)freya_vec_get(
+            &checker->program->implement_blocks, i);
+        if (implement->trait_name != NULL) {
             continue;
         }
-        for (j = 0; j < impl->methods.count; j++) {
+        for (j = 0; j < implement->methods.count; j++) {
             FreyaFunction *method = (FreyaFunction *)freya_vec_get(
-                &impl->methods, j);
+                &implement->methods, j);
             size_t a;
             size_t b;
             if (method->is_overload) {
                 continue;
             }
-            for (a = 0; a < checker->program->impls.count; a++) {
-                const FreyaImplDecl *other_impl =
-                    (const FreyaImplDecl *)freya_vec_get(
-                        &checker->program->impls, a);
-                if (other_impl->trait_name != NULL ||
-                    other_impl->receiver->kind !=
-                        impl->receiver->kind ||
-                    other_impl->receiver->struct_name == NULL ||
-                    impl->receiver->struct_name == NULL ||
-                    strcmp(other_impl->receiver->struct_name,
-                           impl->receiver->struct_name) != 0 ||
-                    other_impl->receiver->type_args.count !=
-                        impl->receiver->type_args.count ||
-                    freya_type_equal(other_impl->receiver,
-                                     impl->receiver)) {
+            for (a = 0; a < checker->program->implement_blocks.count; a++) {
+                const FreyaImplementDecl *other_implement =
+                    (const FreyaImplementDecl *)freya_vec_get(
+                        &checker->program->implement_blocks, a);
+                if (other_implement->trait_name != NULL ||
+                    other_implement->receiver->kind !=
+                        implement->receiver->kind ||
+                    other_implement->receiver->struct_name == NULL ||
+                    implement->receiver->struct_name == NULL ||
+                    strcmp(other_implement->receiver->struct_name,
+                           implement->receiver->struct_name) != 0 ||
+                    other_implement->receiver->type_args.count !=
+                        implement->receiver->type_args.count ||
+                    freya_type_equal(other_implement->receiver,
+                                     implement->receiver)) {
                     continue;
                 }
-                for (b = 0; b < other_impl->methods.count; b++) {
+                for (b = 0; b < other_implement->methods.count; b++) {
                     const FreyaFunction *other =
                         (const FreyaFunction *)freya_vec_get(
-                            &other_impl->methods, b);
+                            &other_implement->methods, b);
                     if (other->is_overload &&
                         strcmp(other->name, method->name) == 0 &&
                         other->is_static == method->is_static) {
@@ -543,7 +543,7 @@ void freya_checker_validate_overloads(FreyaChecker *checker) {
                             "an overload set must carry the "
                             "'overload' marker",
                             method->name);
-                        a = checker->program->impls.count;
+                        a = checker->program->implement_blocks.count;
                         break;
                     }
                 }
@@ -551,7 +551,7 @@ void freya_checker_validate_overloads(FreyaChecker *checker) {
         }
     }
     /* Mangle every overload member that later phases resolve
-       by name. Trait and trait-impl methods keep their name:
+       by name. Trait and trait-implement methods keep their name:
        trait conformance matching is by name and the excluded
        diagnostic already rejects the set. Constructors and
        properties likewise keep theirs. */
@@ -565,21 +565,21 @@ void freya_checker_validate_overloads(FreyaChecker *checker) {
                 mangled_name(checker, function, NULL);
         }
     }
-    for (i = 0; i < checker->program->impls.count; i++) {
-        FreyaImplDecl *impl = (FreyaImplDecl *)freya_vec_get(
-            &checker->program->impls, i);
-        if (impl->trait_name != NULL) {
+    for (i = 0; i < checker->program->implement_blocks.count; i++) {
+        FreyaImplementDecl *implement = (FreyaImplementDecl *)freya_vec_get(
+            &checker->program->implement_blocks, i);
+        if (implement->trait_name != NULL) {
             continue;
         }
-        for (j = 0; j < impl->methods.count; j++) {
+        for (j = 0; j < implement->methods.count; j++) {
             FreyaFunction *method = (FreyaFunction *)freya_vec_get(
-                &impl->methods, j);
+                &implement->methods, j);
             if (method->is_overload &&
                 method->overload_name == NULL &&
                 !method->is_constructor && !method->is_property &&
                 !method->is_property_setter) {
                 method->overload_name = method->name;
-                method->name = mangled_name(checker, method, impl);
+                method->name = mangled_name(checker, method, implement);
             }
         }
     }
@@ -606,7 +606,7 @@ size_t freya_checker_overload_candidates(FreyaChecker *checker,
         if (strcmp(set_name, name) == 0) {
             FreyaOverloadCandidate candidate;
             candidate.function = function;
-            candidate.impl = NULL;
+            candidate.implement = NULL;
             FREYA_VEC_PUSH(checker->arena, out,
                            FreyaOverloadCandidate, candidate);
         }
@@ -632,7 +632,7 @@ size_t freya_checker_method_overload_candidates(
                 : member->function->name;
         if (strcmp(set_name, name) == 0 &&
             member->function->is_static == is_static &&
-            freya_type_equal(member->impl->receiver, receiver)) {
+            freya_type_equal(member->implement->receiver, receiver)) {
             FREYA_VEC_PUSH(checker->arena, out,
                            FreyaOverloadCandidate, *member);
         }
@@ -640,15 +640,15 @@ size_t freya_checker_method_overload_candidates(
     return out->count;
 }
 
-/* Whether a value of actual type coerces to the dyn type
+/* Whether a value of actual type coerces to the dynamic type
    expected, without diagnosing: the applicability half of
-   freya_checker_maybe_coerce_dyn. */
-static int dyn_coercible(FreyaChecker *checker,
+   freya_checker_maybe_coerce_dynamic. */
+static int dynamic_coercible(FreyaChecker *checker,
                          const FreyaType *actual,
                          const FreyaType *expected) {
     FreyaBound bound;
     const FreyaTraitDecl *trait;
-    if (expected->kind != FREYA_TYPE_DYN ||
+    if (expected->kind != FREYA_TYPE_DYNAMIC ||
         expected->struct_name == NULL) {
         return 0;
     }
@@ -660,7 +660,7 @@ static int dyn_coercible(FreyaChecker *checker,
     memset(&bound, 0, sizeof bound);
     bound.trait_name = expected->struct_name;
     bound.type_args = expected->type_args;
-    if (actual->kind == FREYA_TYPE_DYN) {
+    if (actual->kind == FREYA_TYPE_DYNAMIC) {
         const FreyaTraitDecl *source =
             freya_checker_find_trait(checker,
                                      actual->struct_name);
@@ -698,7 +698,7 @@ static int dyn_coercible(FreyaChecker *checker,
             actual->kind == FREYA_TYPE_ARRAY) {
             elem = actual->elem;
         } else if (actual->kind == FREYA_TYPE_STRING) {
-            return want->kind == FREYA_TYPE_CHAR;
+            return want->kind == FREYA_TYPE_CHARACTER;
         } else if (actual->kind == FREYA_TYPE_RANGE) {
             return want->kind == FREYA_TYPE_INTEGER;
         } else if (actual->kind == FREYA_TYPE_SET &&
@@ -753,7 +753,7 @@ static int arg_is_deferred(FreyaChecker *checker,
 }
 
 /* Applicability score of one argument for one parameter:
-   0 exact, 1 dyn coercion, -1 inapplicable. Deferred
+   0 exact, 1 dynamic coercion, -1 inapplicable. Deferred
    arguments score from their shape. */
 static int arg_score(FreyaChecker *checker, const FreyaExpr *arg,
                      const FreyaType *actual, int deferred,
@@ -766,9 +766,9 @@ static int arg_score(FreyaChecker *checker, const FreyaExpr *arg,
             if (param_type->kind == FREYA_TYPE_ARRAY) {
                 return 0;
             }
-            /* An empty array also coerces to dyn
+            /* An empty array also coerces to dynamic
                Iterator<T> for any T. */
-            return param_type->kind == FREYA_TYPE_DYN &&
+            return param_type->kind == FREYA_TYPE_DYNAMIC &&
                            param_type->struct_name != NULL &&
                            strcmp(param_type->struct_name,
                                   "Iterator") == 0
@@ -820,7 +820,7 @@ static int arg_score(FreyaChecker *checker, const FreyaExpr *arg,
     if (freya_type_equal(actual, param_type)) {
         return 0;
     }
-    if (dyn_coercible(checker, actual, param_type)) {
+    if (dynamic_coercible(checker, actual, param_type)) {
         return 1;
     }
     return -1;
@@ -839,7 +839,7 @@ typedef struct {
 static int map_args(FreyaChecker *checker, FreyaExpr *expr,
                     Scored *scored) {
     const FreyaFunction *function = scored->candidate->function;
-    size_t offset = param_offset(function, scored->candidate->impl);
+    size_t offset = param_offset(function, scored->candidate->implement);
     size_t total = function->params.count - offset;
     const FreyaParam *last =
         total == 0 ? NULL : param_at(function, offset + total - 1);
@@ -923,7 +923,7 @@ static const char *candidate_list(FreyaChecker *checker,
         }
         first = 0;
         signature = signature_text(checker, candidate->function,
-                                   candidate->impl);
+                                   candidate->implement);
         freya_vec_append(checker->arena, &text, signature,
                          strlen(signature));
     }
@@ -933,7 +933,7 @@ static const char *candidate_list(FreyaChecker *checker,
 
 /* Resolves one overload call. Arguments are checked once;
    the chosen candidate's parameters then supply the expected
-   types for deferred arguments and dyn coercions, and the
+   types for deferred arguments and dynamic coercions, and the
    argument list is rewritten into parameter order. Returns
    the chosen candidate, or NULL after an ambiguous or
    no-match diagnostic listing the candidates. */
@@ -975,7 +975,7 @@ const FreyaOverloadCandidate *freya_checker_resolve_overload(
             continue;
         }
         function = scored[i].candidate->function;
-        offset = param_offset(function, scored[i].candidate->impl);
+        offset = param_offset(function, scored[i].candidate->implement);
         for (j = 0; j < scored[i].param_count; j++) {
             FreyaExpr *arg = scored[i].slots[j];
             size_t at;
@@ -1094,7 +1094,7 @@ const FreyaOverloadCandidate *freya_checker_resolve_overload(
     }
     {
         const FreyaFunction *function = chosen->function;
-        size_t offset = param_offset(function, chosen->impl);
+        size_t offset = param_offset(function, chosen->implement);
         FreyaVec ordered;
         FreyaVec trailing;
         size_t positional = 0;
@@ -1131,7 +1131,7 @@ const FreyaOverloadCandidate *freya_checker_resolve_overload(
                     checker, arg->span, param->type, actual,
                     "argument type mismatch");
             } else if (scored[chosen_at].scores[j] == 1) {
-                freya_checker_maybe_coerce_dyn(
+                freya_checker_maybe_coerce_dynamic(
                     checker, arg, param->type, actuals[at]);
             }
             FREYA_VEC_PUSH(checker->arena, &ordered, FreyaExpr *,
@@ -1161,7 +1161,7 @@ const FreyaOverloadCandidate *freya_checker_resolve_overload(
                     freya_checker_check_expr(checker, arg,
                                              last->type);
                 } else {
-                    freya_checker_maybe_coerce_dyn(
+                    freya_checker_maybe_coerce_dynamic(
                         checker, arg, last->type, actuals[i]);
                 }
                 FREYA_VEC_PUSH(checker->arena, &trailing,

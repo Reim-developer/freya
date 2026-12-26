@@ -140,7 +140,7 @@ its target, and refused again when a store entry is
 loaded or built from, so a store written before this
 policy or tampered after install does not load. A
 contained relative symlink, such as `mod.frey` ->
-`impl.frey` or `sub/mod.frey` -> `../impl.frey`, is
+`implement.frey` or `sub/mod.frey` -> `../implement.frey`, is
 ordinary package content and installs and loads as
 before. The store entry directory itself must be a
 real directory, not a link out of the store. A git

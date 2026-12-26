@@ -183,7 +183,7 @@ static void test_guard_type_error(void) {
         "private function main() -> void:\n"
         "\tprint(match 5 { n if n => 1, _ => 0 })\n"
         "end\n",
-        "match guard must be bool");
+        "match guard must be boolean");
 }
 
 static void test_pattern_errors(void) {

@@ -16,7 +16,7 @@ import std::json from std as json
 ## JsonValue and JSON semantics
 
 `JsonValue` is a builtin enum, constructed and matched like any
-enum: `JsonValue::Null`, `JsonValue::Bool(bool)`,
+enum: `JsonValue::Null`, `JsonValue::Boolean(boolean)`,
 `JsonValue::Number(float)`, `JsonValue::String(string)`,
 `JsonValue::Array(JsonValue[])`, and
 `JsonValue::Object(Map<string, JsonValue>)`. The name is reserved.
@@ -52,10 +52,10 @@ Each accessor returns an `Option`: the extracted value when the
 | --- | --- |
 | `as_string(value: JsonValue) -> Option<string>` | The string payload. |
 | `as_number(value: JsonValue) -> Option<float>` | The number payload. |
-| `as_bool(value: JsonValue) -> Option<bool>` | The boolean payload. |
+| `as_boolean(value: JsonValue) -> Option<boolean>` | The boolean payload. |
 | `as_array(value: JsonValue) -> Option<JsonValue[]>` | The array payload. |
 | `as_object(value: JsonValue) -> Option<Map<string, JsonValue>>` | The object payload. |
-| `is_null(value: JsonValue) -> bool` | Whether the value is `JsonValue::Null`. |
+| `is_null(value: JsonValue) -> boolean` | Whether the value is `JsonValue::Null`. |
 | `get(value: JsonValue, field: string) -> Option<JsonValue>` | Field of an object value, or `None` when the value is not an object or the field is absent. |
 | `string_field(value: JsonValue, field: string) -> Option<string>` | A string field of an object value. |
 | `number_field(value: JsonValue, field: string) -> Option<float>` | A number field of an object value. |

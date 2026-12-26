@@ -133,7 +133,7 @@ private function stdlib_io(mutable variable h: harness::Harness) -> harness::Har
 	return h
 end
 
-private function bytes_equal(left: integer[], right: integer[]) -> bool:
+private function bytes_equal(left: integer[], right: integer[]) -> boolean:
 	if len(left) != len(right):
 		return false
 	end
@@ -295,7 +295,7 @@ private function cli_contract(mutable variable h: harness::Harness) -> harness::
 	// version. Run outside Bazel it falls back to checking
 	// the output shape only.
 	variable expected: string = env("FREYA_VERSION").unwrap_or("")
-	mutable variable version_ok: bool = false
+	mutable variable version_ok: boolean = false
 	if expected != "":
 		version_ok = version.stdout == "freya {expected}\n"
 	else:
@@ -312,7 +312,7 @@ private function cli_contract(mutable variable h: harness::Harness) -> harness::
 	return h
 end
 
-private function version_shape(text: string) -> bool:
+private function version_shape(text: string) -> boolean:
 	if not text.starts_with("freya ") or not text.ends_with("\n"):
 		return false
 	end

@@ -208,7 +208,7 @@ const FreyaToken *freya_parser_expect(Parser *parser, FreyaTokenKind kind,
     return peek(parser);
 }
 
-/* Member loops (struct, enum, trait, impl, class) have no
+/* Member loops (struct, enum, trait, implement, class) have no
    else/elif of their own: synchronize_line stopping at one
    would loop forever on the same token, so member recovery
    consumes it and resynchronizes at the next line. */
@@ -252,7 +252,7 @@ static int at_item_starter(Parser *parser) {
     case FREYA_TOK_FUNCTION:
     case FREYA_TOK_STRUCT:
     case FREYA_TOK_ENUM:
-    case FREYA_TOK_IMPL:
+    case FREYA_TOK_IMPLEMENT:
     case FREYA_TOK_TRAIT:
     case FREYA_TOK_TYPE:
     case FREYA_TOK_CONST:
@@ -920,7 +920,7 @@ static void skip_block_body(Parser *parser) {
                    kind == FREYA_TOK_STRUCT ||
                    kind == FREYA_TOK_ENUM ||
                    kind == FREYA_TOK_TRAIT ||
-                   kind == FREYA_TOK_IMPL) {
+                   kind == FREYA_TOK_IMPLEMENT) {
             nested++;
         }
         advance(parser);

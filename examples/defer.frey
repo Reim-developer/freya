@@ -6,7 +6,7 @@ private struct Connection:
 	public name: string
 end
 
-impl Connection:
+implement Connection:
 	public function close(mutable variable self: Connection) -> void:
 		print("closed " + self.name)
 	end

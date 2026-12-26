@@ -81,7 +81,7 @@ static FreyaValue output_value(FreyaVm *vm, size_t enum_index,
                                                output->stdout_length);
     tuple.tuple_fields[3] = freya_value_string(output->stderr_data,
                                                output->stderr_length);
-    tuple.tuple_fields[4] = freya_value_bool(output->timed_out);
+    tuple.tuple_fields[4] = freya_value_boolean(output->timed_out);
     freya_command_output_free(output);
     return freya_vm_result_value(vm, enum_index, 1, tuple);
 }
@@ -162,9 +162,9 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
         tuple = freya_value_tuple(3);
         tuple.tuple_fields[0] =
             freya_value_string(pipe_read.data, pipe_read.length);
-        tuple.tuple_fields[1] = freya_value_bool(pipe_read.eof);
+        tuple.tuple_fields[1] = freya_value_boolean(pipe_read.eof);
         tuple.tuple_fields[2] =
-            freya_value_bool(pipe_read.timed_out);
+            freya_value_boolean(pipe_read.timed_out);
         freya_command_pipe_read_free(&pipe_read);
         return freya_vm_result_value(vm, enum_index, 1, tuple);
     }
@@ -222,10 +222,10 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
             spec.argv = (const char *const *)argv;
             spec.stdin_data = args[1].string->data;
             spec.stdin_length = args[1].string->length;
-            spec.stdin_piped = args[2].bool_value;
+            spec.stdin_piped = args[2].boolean_value;
             spec.env = (const char *const *)env;
             spec.env_remove = (const char *const *)env_remove;
-            spec.env_clear = args[5].bool_value;
+            spec.env_clear = args[5].boolean_value;
             spec.cwd = cwd;
             spec.capture = 1;
             spec.interactive =
@@ -234,7 +234,7 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
                 FreyaCommandOutput output;
                 int ok;
                 spec.timeout_ms = args[7].integer_value;
-                spec.capture = args[8].bool_value;
+                spec.capture = args[8].boolean_value;
                 ok = freya_command_run(&spec, &output);
                 if (!ok) {
                     result = process_err(

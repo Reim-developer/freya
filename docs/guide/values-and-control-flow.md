@@ -3,7 +3,7 @@
 ## Numbers, booleans, and text
 
 The everyday scalar types are `integer` (signed 64-bit), `float`
-(IEEE 754 binary64), `bool`, `char` (one Unicode scalar value), and
+(IEEE 754 binary64), `boolean`, `character` (one Unicode scalar value), and
 `string` (valid UTF-8). Sized types `i32`, `u32`, `u64`, and `f32`
 exist for exact-width work; see
 [Types](../reference/types.md#numeric-types).
@@ -12,7 +12,7 @@ exist for exact-width work; see
 private function main() -> void:
     variable answer: integer = 6 * 7
     variable ratio: float = 1.0 / 4.0
-    variable ready: bool = answer > 40 and not false
+    variable ready: boolean = answer > 40 and not false
     print(answer)
     print(ratio)
     print(ready)
@@ -43,7 +43,7 @@ private function main() -> void:
     print(integer(2.9))
     print(float(3) / 2.0)
     print(integer('a'))
-    print(char(98))
+    print(character(98))
 end
 // output:
 // 2
@@ -55,7 +55,7 @@ end
 ## Strings
 
 Strings are immutable and count Unicode codepoints, not bytes.
-`len` counts codepoints, indexing returns a `char`, and slicing
+`len` counts codepoints, indexing returns a `character`, and slicing
 copies a substring. Byte access is explicit through `byte_len()`,
 `bytes()`, and `byte_at(i)`.
 
@@ -120,7 +120,7 @@ testing](errors-and-testing.md) explains `Option` properly.
 ## Conditionals and loops
 
 `if`/`elif`/`else`, `while`, and `for` are statements. Conditions
-must be `bool`; there is no truthiness. The conditional expression
+must be `boolean`; there is no truthiness. The conditional expression
 `cond ? a : b` picks one of two values of the same type and
 evaluates only the chosen branch.
 
@@ -154,7 +154,7 @@ end
 // 1
 ```
 
-`for` iterates arrays, strings (one `char` per codepoint), ranges,
+`for` iterates arrays, strings (one `character` per codepoint), ranges,
 maps, sets, iterators, and user-defined iterators. The loop
 variable is immutable and its type is annotated. `break` and
 `continue` work as usual.
@@ -164,7 +164,7 @@ private function main() -> void:
     for word: string in ["one", "two"]:
         print(word)
     end
-    for c: char in "ab":
+    for c: character in "ab":
         print(c)
     end
     for i: integer in 0..3:

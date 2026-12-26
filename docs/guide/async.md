@@ -47,7 +47,7 @@ already-completed future does not suspend. `async::yield_now()`
 completes on the next turn, which requeues the caller behind other
 runnable tasks. Timers (`async::sleep(ms)`), channel receives and sends
 (`async::recv<T>(channel)`, completing with `Option<T>`;
-`async::send<T>(channel, value)`, completing with `bool` - `false` when
+`async::send<T>(channel, value)`, completing with `boolean` - `false` when
 the channel closed before the send landed), and file reads and writes
 (`fs::read_async(path)`, completing with `Result<string, string>`;
 `fs::write_async(path, text)`, completing with `Result<integer,
@@ -74,7 +74,7 @@ select send that has not landed. In synchronous code the
 same statement blocks the current thread. See
 [Threads and channels](threads-and-channels.md#select).
 
-Methods can be async in impl blocks, class bodies (including
+Methods can be async in implement blocks, class bodies (including
 `static async function`), and trait declarations:
 `async function name(self: Self) -> Future<T>: ... end`.
 Calling one creates the future without running the body, and

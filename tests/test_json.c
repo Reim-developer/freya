@@ -172,7 +172,7 @@ static void test_construct_match_and_propagate(void) {
         "\tvariable value: JsonValue = JsonValue::Object("
         "Map<string, JsonValue> { \"x\": JsonValue::Array("
         "[JsonValue::Number(1.5), JsonValue::Null, "
-        "JsonValue::Bool(true), JsonValue::String(\"s\")]) })\n"
+        "JsonValue::Boolean(true), JsonValue::String(\"s\")]) })\n"
         "\tprint(json::stringify(value))\n"
         "\tmatch value:\n"
         "\t\tJsonValue::Object(fields):\n"

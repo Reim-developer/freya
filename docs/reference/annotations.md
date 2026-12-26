@@ -2,7 +2,7 @@
 
 An annotation is compile-time metadata written before a
 declaration. Annotations never run code: their arguments are
-constants only (string, integer, float, bool, or a bare name for an
+constants only (string, integer, float, boolean, or a bare name for an
 enum-like value), positional or named. Builtin annotations are
 enforced by the checker and the JIT;
 custom annotations are declared explicitly with their targets,
@@ -31,7 +31,7 @@ end
 Annotations attach to functions and methods, structs, classes,
 enums, traits, type aliases, constants, fields, enum variants,
 and parameters. An annotation before anything else (an import,
-a `use`, an `impl`, a test block) is a syntax error. A
+a `use`, an `implement`, a test block) is a syntax error. A
 parameter annotation precedes the parameter:
 `function f(@tag mutable variable value: integer) -> void:`.
 
@@ -141,7 +141,7 @@ end
   reflection registry (below).
 - `repeatable` is `true` or `false`. A non-repeatable
   annotation applied twice to one declaration is an error.
-- Parameter types are `string`, `integer`, `float`, `bool`, and
+- Parameter types are `string`, `integer`, `float`, `boolean`, and
   `name` (a bare enum-like name). An `integer` constant is
   accepted for a `float` parameter.
 

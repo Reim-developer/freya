@@ -39,8 +39,8 @@ The type mapping is exact, with no implicit conversions:
 | `i32`, `u32`, `u64` | the exact-width integer |
 | `float` | `double` |
 | `f32` | `float` |
-| `bool` | `_Bool` |
-| `char` | `uint32_t` (one Unicode scalar) |
+| `boolean` | `_Bool` |
+| `character` | `uint32_t` (one Unicode scalar) |
 | `string` | borrowed `const char *`, NUL-terminated |
 | `ptr` | `void *` |
 | `void` return | `void` |
@@ -344,7 +344,7 @@ CI. The sandbox is explicit in `FreyaEmbedConfig`:
   for the next call.
 
 Values crossing the boundary are trees: void, integer, float,
-bool, string, array, map, struct, tuple, enum (including
+boolean, string, array, map, struct, tuple, enum (including
 `Option` and `Result`), set, range, and `ptr`. Constructors
 such as `freya_embed_array`, `freya_embed_struct`,
 `freya_embed_enum`, `freya_embed_set`, `freya_embed_range`,
@@ -356,7 +356,7 @@ or `count` 0 for a variant without a payload. A set tree
 (`FREYA_EMBED_SET`) holds its elements in `items`, in
 insertion order. A range tree (`FREYA_EMBED_RANGE`) holds
 its start in `integer_value`, its end as the one integer in
-`items`, and its inclusive flag in `bool_value`. A `ptr`
+`items`, and its inclusive flag in `boolean_value`. A `ptr`
 tree (`FREYA_EMBED_PTR`) holds the address bits in
 `integer_value`. A tree whose kind or enum variant does not
 match the declared type is the error `embed value kind
@@ -390,7 +390,7 @@ supported API. The surface is:
 | `FREYA_EMBED_CAP_*` | Capability bits for the config mask. |
 | `FreyaEmbedStatus` | `FREYA_EMBED_OK`, `FREYA_EMBED_ERROR`, `FREYA_EMBED_EXITED`. |
 | `FreyaEmbedKind` | Value kinds crossing the boundary. |
-| `FreyaEmbedValue` | Owned value tree; constructors `freya_embed_void`, `freya_embed_integer`, `freya_embed_float`, `freya_embed_bool`, `freya_embed_string`, `freya_embed_array`, `freya_embed_tuple`, `freya_embed_map`, `freya_embed_struct`, `freya_embed_enum`, `freya_embed_set`, `freya_embed_range`, `freya_embed_ptr`, released by `freya_embed_value_free`. |
+| `FreyaEmbedValue` | Owned value tree; constructors `freya_embed_void`, `freya_embed_integer`, `freya_embed_float`, `freya_embed_boolean`, `freya_embed_string`, `freya_embed_array`, `freya_embed_tuple`, `freya_embed_map`, `freya_embed_struct`, `freya_embed_enum`, `freya_embed_set`, `freya_embed_range`, `freya_embed_ptr`, released by `freya_embed_value_free`. |
 | `FreyaEmbedNative` | Native callback signature. |
 | `freya_embed_create` / `freya_embed_destroy` | VM lifecycle. |
 | `freya_embed_register_native` | Register a native function with scalar kinds. |

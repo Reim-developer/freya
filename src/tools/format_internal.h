@@ -117,7 +117,7 @@ typedef struct {
 
 void freya_format_buffer_append(FreyaFormatBuffer *buffer, const char *data,
                           size_t length);
-void freya_format_buffer_append_char(FreyaFormatBuffer *buffer, char c);
+void freya_format_buffer_append_character(FreyaFormatBuffer *buffer, char c);
 void freya_format_buffer_append_tabs(FreyaFormatBuffer *buffer, int depth);
 int freya_format_is_open_bracket(FreyaTokenKind kind);
 int freya_format_is_close_bracket(FreyaTokenKind kind);

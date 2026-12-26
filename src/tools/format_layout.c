@@ -30,14 +30,14 @@ void freya_format_buffer_append(FreyaFormatBuffer *buffer, const char *data,
     buffer->data[buffer->count] = '\0';
 }
 
-void freya_format_buffer_append_char(FreyaFormatBuffer *buffer, char c) {
+void freya_format_buffer_append_character(FreyaFormatBuffer *buffer, char c) {
     freya_format_buffer_append(buffer, &c, 1);
 }
 
 void freya_format_buffer_append_tabs(FreyaFormatBuffer *buffer, int depth) {
     int i;
     for (i = 0; i < depth; i++) {
-        freya_format_buffer_append_char(buffer, '\t');
+        freya_format_buffer_append_character(buffer, '\t');
     }
 }
 
@@ -93,7 +93,7 @@ static int is_binary_operator(FreyaTokenKind kind) {
 }
 
 /* Whether each '<' opens a type argument list rather than
-   a comparison: an identifier (or impl) directly followed
+   a comparison: an identifier (or implement) directly followed
    by < ... > where the closing > is followed by a token
    that can follow a type or a generic call. Nested
    generics close with the >> shift token, which counts
@@ -129,7 +129,7 @@ void freya_format_generic_lt_all(const FreyaToken *tokens,
     for (i = 0; i < count; i++) {
         FreyaTokenKind kind = tokens[i].kind;
         if (kind == FREYA_TOK_LT) {
-            if (i > 0 && tokens[i - 1].kind == FREYA_TOK_IMPL) {
+            if (i > 0 && tokens[i - 1].kind == FREYA_TOK_IMPLEMENT) {
                 out[i] = 1;
             }
             stack[depth++] = i;
@@ -306,7 +306,7 @@ static int space_between(const FreyaToken *tokens, size_t count,
     }
     /* Generics hug their angle brackets; a comparison spaces. */
     if (cur == FREYA_TOK_LT &&
-        (prev == FREYA_TOK_IDENT || prev == FREYA_TOK_IMPL)) {
+        (prev == FREYA_TOK_IDENT || prev == FREYA_TOK_IMPLEMENT)) {
         return layout->generic_lt[at] ? 0 : 1;
     }
     if (prev == FREYA_TOK_LT || cur == FREYA_TOK_GT ||
@@ -602,7 +602,7 @@ static int can_end_operand(FreyaTokenKind kind) {
     case FREYA_TOK_INTEGER:
     case FREYA_TOK_FLOAT:
     case FREYA_TOK_STRING:
-    case FREYA_TOK_CHAR:
+    case FREYA_TOK_CHARACTER:
     case FREYA_TOK_TRUE:
     case FREYA_TOK_FALSE:
     case FREYA_TOK_RPAREN:
@@ -694,7 +694,7 @@ static int dot_break_allowed(const FreyaToken *tokens, size_t count,
     if (prev == FREYA_TOK_RPAREN || prev == FREYA_TOK_RBRACKET ||
         prev == FREYA_TOK_RBRACE || prev == FREYA_TOK_STRING ||
         prev == FREYA_TOK_INTERP_END || prev == FREYA_TOK_INTEGER ||
-        prev == FREYA_TOK_FLOAT || prev == FREYA_TOK_CHAR ||
+        prev == FREYA_TOK_FLOAT || prev == FREYA_TOK_CHARACTER ||
         prev == FREYA_TOK_QUESTION || prev == FREYA_TOK_PLUSPLUS ||
         prev == FREYA_TOK_MINUSMINUS || prev == FREYA_TOK_TRUE ||
         prev == FREYA_TOK_FALSE || prev == FREYA_TOK_END) {
@@ -722,13 +722,13 @@ static int dot_break_allowed(const FreyaToken *tokens, size_t count,
         (tokens[at - 2].kind == FREYA_TOK_COLON ||
          tokens[at - 2].kind == FREYA_TOK_ARROW ||
          tokens[at - 2].kind == FREYA_TOK_USE ||
-         tokens[at - 2].kind == FREYA_TOK_IMPL ||
+         tokens[at - 2].kind == FREYA_TOK_IMPLEMENT ||
          tokens[at - 2].kind == FREYA_TOK_FOR)) {
         return 0; /* type, trait, or use qualifier */
     }
-    if (at >= 2 && freya_format_ident_is(&tokens[at - 2], "dyn") &&
+    if (at >= 2 && freya_format_ident_is(&tokens[at - 2], "dynamic") &&
         freya_format_ident_starts_upper(&tokens[at + 1])) {
-        return 0; /* dyn module.Trait */
+        return 0; /* dynamic module.Trait */
     }
     if (!freya_format_ident_starts_upper(&tokens[at + 1])) {
         return 1; /* field access: config.host */

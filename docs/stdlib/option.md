@@ -12,10 +12,10 @@ import std::option from std as option
 | --- | --- |
 | `zip<A, B>(a: Option<A>, b: Option<B>) -> Option<(A, B)>` | `Some` of the pair when both are `Some`, else `None`. |
 | `flatten<T>(value: Option<Option<T>>) -> Option<T>` | Removes one level of nesting. |
-| `filter<T>(value: Option<T>, keep: Function(T) -> bool) -> Option<T>` | Keeps the value when the predicate holds, else `None`. |
+| `filter<T>(value: Option<T>, keep: Function(T) -> boolean) -> Option<T>` | Keeps the value when the predicate holds, else `None`. |
 | `or_else<T>(value: Option<T>, fallback: Function() -> Option<T>) -> Option<T>` | The value, or the lazily computed alternative. |
 | `map_or<T, U>(value: Option<T>, fallback: U, f: Function(T) -> U) -> U` | Applies `f` to the value, or returns the fallback. |
-| `contains<T: Eq>(value: Option<T>, target: T) -> bool` | Whether the value is `Some(target)`. |
+| `contains<T: Eq>(value: Option<T>, target: T) -> boolean` | Whether the value is `Some(target)`. |
 | `transpose<T, E>(value: Option<Result<T, E>>) -> Result<Option<T>, E>` | `Some(Err(e))` becomes `Err(e)`; `None` becomes `Ok(None)`. |
 
 ```freya run
@@ -26,7 +26,7 @@ private function main() -> void:
         .map(anonymous function (pair: (integer, integer)) -> integer => pair.0 * pair.1)
         .unwrap_or(0))
     print(option::flatten<integer>(Some(Some(7))).unwrap_or(0))
-    print(option::filter<integer>(Some(4), anonymous function (n: integer) -> bool => n % 2 == 0)
+    print(option::filter<integer>(Some(4), anonymous function (n: integer) -> boolean => n % 2 == 0)
         .unwrap_or(-1))
     variable missing: Option<integer> = None
     print(option::or_else<integer>(missing, anonymous function () -> Option<integer> => Some(9))

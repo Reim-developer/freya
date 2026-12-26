@@ -13,7 +13,7 @@ test "option flatten":
 end
 
 test "option filter":
-	assert_true(option::filter<integer>(Some(3), anonymous function (n: integer) -> bool => n > 5).is_none())
+	assert_true(option::filter<integer>(Some(3), anonymous function (n: integer) -> boolean => n > 5).is_none())
 end
 
 test "option or_else":

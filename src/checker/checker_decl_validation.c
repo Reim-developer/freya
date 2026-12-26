@@ -249,9 +249,9 @@ void freya_checker_validate_type_params(FreyaChecker *checker, const FreyaVec *p
         if (freya_checker_is_builtin_name(param->name) ||
             strcmp(param->name, "Function") == 0 ||
             strcmp(param->name, "void") == 0 ||
-            strcmp(param->name, "bool") == 0 ||
+            strcmp(param->name, "boolean") == 0 ||
             strcmp(param->name, "string") == 0 ||
-            strcmp(param->name, "char") == 0) {
+            strcmp(param->name, "character") == 0) {
             freya_checker_diag(checker, param->span, FREYA_DIAG_NAME_DUPLICATE,
                  "type parameter '%s' in %s shadows a builtin type",
                  param->name, owner);

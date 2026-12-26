@@ -17,7 +17,7 @@ void test_regression_097_select_closed_drained(void) {
 		"\tvariable ch: Channel<integer> = new Channel<integer>(0)\n"
 		"\tvariable done: Channel<integer> = Channel<integer>::unbounded()\n"
 		"\tvariable handle: JoinHandle<integer> = thread_spawn(anonymous function [capture ch, done] () -> integer:\n"
-		"\t\tvariable ok: bool = ch.send(9)\n"
+		"\t\tvariable ok: boolean = ch.send(9)\n"
 		"\t\tdone.send(1)\n"
 		"\t\tif ok:\n"
 		"\t\t\treturn 1\n"

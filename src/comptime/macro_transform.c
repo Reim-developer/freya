@@ -19,7 +19,7 @@ static int token_opens_block(const FreyaToken *tokens, size_t count,
     case FREYA_TOK_FUNCTION:
     case FREYA_TOK_STRUCT:
     case FREYA_TOK_ENUM:
-    case FREYA_TOK_IMPL:
+    case FREYA_TOK_IMPLEMENT:
     case FREYA_TOK_TRAIT:
     case FREYA_TOK_IF:
     case FREYA_TOK_WHILE:

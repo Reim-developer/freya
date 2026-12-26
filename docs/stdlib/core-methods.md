@@ -1,7 +1,7 @@
 # Core methods
 
 Core methods are builtin methods on builtin types. They need no
-import. Method resolution order is inherent impl method, then trait
+import. Method resolution order is inherent implement method, then trait
 method, then core method, then a struct field holding a function
 value.
 
@@ -9,8 +9,8 @@ value.
 
 | Method | Result | Meaning |
 | --- | --- | --- |
-| `is_some()` / `is_none()` | `bool` | Whether an `Option` holds a value. |
-| `is_ok()` / `is_err()` | `bool` | Whether a `Result` holds a value. |
+| `is_some()` / `is_none()` | `boolean` | Whether an `Option` holds a value. |
+| `is_ok()` / `is_err()` | `boolean` | Whether a `Result` holds a value. |
 | `unwrap_or(default)` | `T` | The value, or the default. |
 | `expect(message)` | `T` | The value, or a runtime error carrying the message on `None` or `Err`. |
 | `map(Function(T) -> U)` | `Option<U>` / `Result<U, E>` | Transform the value when present. |
@@ -45,7 +45,7 @@ Further combinators are in [std/option](option.md) and
 | `pop() -> Option<T>` | Remove and return the last element; `None` when empty. |
 | `insert(index, value)` | Insert at `index`; out of range is a runtime error. |
 | `remove(index) -> Option<T>` | Remove and return the element; `None` out of range. |
-| `contains(value) -> bool` | Membership for scalar elements. |
+| `contains(value) -> boolean` | Membership for scalar elements. |
 | `sort()` | Stable sort for `integer`, `float`, or `string` elements. Returns the receiver array for chaining. |
 | `sort(Function(T, T) -> integer)` | Stable sort with a comparator returning negative, zero, or positive. |
 | `reverse()` | Reverse in write-back form. Returns the receiver array for chaining. |
@@ -89,10 +89,10 @@ Codepoint semantics throughout.
 | --- | --- |
 | `split(separator) -> string[]` | Split on a separator. Splitting on an empty separator yields one-codepoint strings, and the empty string split on an empty separator yields an empty array; otherwise empty parts are kept, so `"".split(",")` is one empty string. |
 | `trim() -> string` | Remove Unicode whitespace: ASCII whitespace, U+00A0, U+1680, U+2000..U+200A, U+2028, U+2029, U+202F, U+205F, and U+3000. |
-| `starts_with(prefix)`, `ends_with(suffix)`, `contains(needle)` | `bool` tests. |
+| `starts_with(prefix)`, `ends_with(suffix)`, `contains(needle)` | `boolean` tests. |
 | `replace(old, new) -> string` | Replace occurrences. Replacing an empty needle returns the original string. |
 | `upper()`, `lower()` | Simple one-to-one case mapping for ASCII, Latin-1, Greek, and Cyrillic. This is not full case folding, so mappings that change the codepoint count (such as sharp s to SS) and locale rules are not applied. |
-| `byte_len() -> integer`, `bytes() -> integer[]`, `byte_at(index) -> integer`, `chars() -> char[]` | Explicit byte and codepoint access. |
+| `byte_len() -> integer`, `bytes() -> integer[]`, `byte_at(index) -> integer`, `characters() -> character[]` | Explicit byte and codepoint access. |
 | `parse_integer() -> Result<integer, string>` | Strict whole-string parse. |
 | `parse_i32()`, `parse_u32()`, `parse_u64()` | Sized integer parses returning `Result`. |
 | `parse_float()`, `parse_f32()` | Float parses returning `Result`. |
@@ -127,13 +127,13 @@ end
 
 Map methods: `get(key) -> Option<V>`, `insert(key, value) ->
 Option<V>` (the previous value), `remove(key) -> Option<V>`,
-`contains(key) -> bool` (also spelled `contains_key`),
+`contains(key) -> boolean` (also spelled `contains_key`),
 `keys() -> K[]`, `values() -> V[]`, `entries() -> (K, V)[]`,
-`is_empty() -> bool`, and `clear()`. Indexing `m[key]` returns the
+`is_empty() -> boolean`, and `clear()`. Indexing `m[key]` returns the
 value and is a runtime error when the key is absent.
 
-Set methods: `add(x) -> bool` (whether it was newly inserted),
-`remove(x) -> bool`, `contains(x) -> bool`, `elements() -> T[]`,
+Set methods: `add(x) -> boolean` (whether it was newly inserted),
+`remove(x) -> boolean`, `contains(x) -> boolean`, `elements() -> T[]`,
 `is_empty()`, and `clear()`. `len` counts entries, and `key in map`
 and `element in set` test membership.
 
@@ -193,7 +193,7 @@ types; there are no explicit type arguments on adapters.
 | Method | Result | Meaning |
 | --- | --- | --- |
 | `map(Function(T) -> U)` | `Iterator<U>` | Apply the function per element. |
-| `filter(Function(T) -> bool)` | `Iterator<T>` | Keep elements passing the predicate. |
+| `filter(Function(T) -> boolean)` | `Iterator<T>` | Keep elements passing the predicate. |
 | `take(integer)` | `Iterator<T>` | At most that many elements; a negative count yields none. |
 | `skip(integer)` | `Iterator<T>` | Drop that many elements; a negative count drops none. |
 | `enumerate()` | `Iterator<Pair<integer, T>>` | Pair each element with its index from 0. |
@@ -201,9 +201,9 @@ types; there are no explicit type arguments on adapters.
 | `collect()` | `T[]` | Consume into a new array. |
 | `count()` | `integer` | Consume and count. |
 | `sum()` | `integer` or `float` | Consume and add; element type must be numeric. |
-| `any(Function(T) -> bool)` | `bool` | Short-circuits on the first true. |
-| `all(Function(T) -> bool)` | `bool` | Short-circuits on the first false. |
-| `find(Function(T) -> bool)` | `Option<T>` | First matching element, short-circuiting. |
+| `any(Function(T) -> boolean)` | `boolean` | Short-circuits on the first true. |
+| `all(Function(T) -> boolean)` | `boolean` | Short-circuits on the first false. |
+| `find(Function(T) -> boolean)` | `Option<T>` | First matching element, short-circuiting. |
 | `for_each(Function(T) -> void)` | `void` | Call per element. |
 | `fold(init, Function(A, T) -> A)` | `A` | Left fold with an explicit initial value; `reduce` is an alias with the same signature. |
 
@@ -219,11 +219,11 @@ adapter does not write back to the original variable, unlike direct
 
 ```freya run
 private function main() -> void:
-    print([1, 2, 3, 4].filter(anonymous function (x: integer) -> bool => x % 2 == 0).collect()[1])
+    print([1, 2, 3, 4].filter(anonymous function (x: integer) -> boolean => x % 2 == 0).collect()[1])
     print((0..10).skip(8).count())
-    print([5, 6, 7].find(anonymous function (x: integer) -> bool => x > 5).unwrap_or(0))
-    print([1, 2, 3].any(anonymous function (x: integer) -> bool => x == 2))
-    print([1, 2, 3].all(anonymous function (x: integer) -> bool => x > 0))
+    print([5, 6, 7].find(anonymous function (x: integer) -> boolean => x > 5).unwrap_or(0))
+    print([1, 2, 3].any(anonymous function (x: integer) -> boolean => x == 2))
+    print([1, 2, 3].all(anonymous function (x: integer) -> boolean => x > 0))
 end
 // output:
 // 4
@@ -254,14 +254,14 @@ end
 
 | Method | Type | Semantics |
 | --- | --- | --- |
-| `future.is_done()` | `bool` | Completed, failed, or cancelled. |
-| `task.is_done()` | `bool` | As `future.is_done()`. |
-| `task.cancel()` | `bool` | Requests cooperative cancellation; `false` when already done or already requested. |
-| `channel.send(value)` | `bool` | Deep-copies the value into the queue, blocking while a bounded queue is full or, on a rendezvous channel, until a receiver takes it; `false` when closed. |
+| `future.is_done()` | `boolean` | Completed, failed, or cancelled. |
+| `task.is_done()` | `boolean` | As `future.is_done()`. |
+| `task.cancel()` | `boolean` | Requests cooperative cancellation; `false` when already done or already requested. |
+| `channel.send(value)` | `boolean` | Deep-copies the value into the queue, blocking while a bounded queue is full or, on a rendezvous channel, until a receiver takes it; `false` when closed. |
 | `channel.recv()` | `Option<T>` | Blocks for the next message; `None` when closed and drained. |
 | `channel.try_recv()` | `Option<T>` | Never blocks; `None` when empty or closed and drained. |
 | `channel.close()` | `void` | Closes the channel and wakes every waiter; queued messages still drain. |
-| `channel.is_closed()` | `bool` | Whether `close` has run. |
+| `channel.is_closed()` | `boolean` | Whether `close` has run. |
 | `handle.join()` | `Result<T, string>` | Waits for the thread; `Err` carries its error, a second join, or its `exit` code. |
 
 See [Async and await](../guide/async.md) and

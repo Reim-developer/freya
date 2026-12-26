@@ -1,7 +1,7 @@
 #include "checker/internal.h"
 
 /* Call argument resolution: named arguments, literal defaults, and
-   variadic packing for named functions and impl methods.
+   variadic packing for named functions and implement methods.
  *
  * Normalization rewrites a checked call into positional form:
  * expr->args becomes the fixed arguments in parameter order (named
@@ -284,8 +284,8 @@ static const StdSignature STD_SIGNATURES[] = {
      {0, 0, 0}, 1, "reflect", "reflect::type_name<T>"},
     {"reflect_get_field", FREYA_STD_REFLECT_GET_FIELD, 2,
      {0, FREYA_TYPE_STRING, 0}, 1, "reflect", "reflect::get_field<T>"},
-    {"reflect_call_dyn", FREYA_STD_REFLECT_CALL_DYN, 3,
-     {0, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY}, 1, "reflect", "reflect::call_dyn<T>"},
+    {"reflect_call_dynamic", FREYA_STD_REFLECT_CALL_DYNAMIC, 3,
+     {0, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY}, 1, "reflect", "reflect::call_dynamic<T>"},
     {"reflect_to_json", FREYA_STD_REFLECT_TO_JSON, 1, {0, 0, 0}, 1, "reflect", "reflect::to_json<T>"},
     {"reflect_from_json", FREYA_STD_REFLECT_FROM_JSON, 1,
      {FREYA_TYPE_ENUM, 0, 0}, 0, "reflect", "reflect::from_json<T>"},
@@ -373,52 +373,52 @@ static const StdSignature STD_SIGNATURES[] = {
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "https", "https::get_ca_async"},
     {"http_request", FREYA_STD_HTTP_REQUEST, 21,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY,
-      FREYA_TYPE_STRING, FREYA_TYPE_INTEGER, FREYA_TYPE_BOOL,
+      FREYA_TYPE_STRING, FREYA_TYPE_INTEGER, FREYA_TYPE_BOOLEAN,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INTEGER,
+      FREYA_TYPE_STRING, FREYA_TYPE_BOOLEAN, FREYA_TYPE_INTEGER,
       FREYA_TYPE_INTEGER, FREYA_TYPE_INTEGER, FREYA_TYPE_STRING,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL},
+      FREYA_TYPE_BOOLEAN, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOLEAN},
      0, "https", "https::request"},
     {"async_http_request", FREYA_STD_ASYNC_HTTP_REQUEST, 21,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY,
-      FREYA_TYPE_STRING, FREYA_TYPE_INTEGER, FREYA_TYPE_BOOL,
+      FREYA_TYPE_STRING, FREYA_TYPE_INTEGER, FREYA_TYPE_BOOLEAN,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INTEGER,
+      FREYA_TYPE_STRING, FREYA_TYPE_BOOLEAN, FREYA_TYPE_INTEGER,
       FREYA_TYPE_INTEGER, FREYA_TYPE_INTEGER, FREYA_TYPE_STRING,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL},
+      FREYA_TYPE_BOOLEAN, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOLEAN},
      0, "https", "https::request_async"},
     {"http_request_full", FREYA_STD_HTTP_REQUEST_FULL, 21,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY,
-      FREYA_TYPE_STRING, FREYA_TYPE_INTEGER, FREYA_TYPE_BOOL,
+      FREYA_TYPE_STRING, FREYA_TYPE_INTEGER, FREYA_TYPE_BOOLEAN,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INTEGER,
+      FREYA_TYPE_STRING, FREYA_TYPE_BOOLEAN, FREYA_TYPE_INTEGER,
       FREYA_TYPE_INTEGER, FREYA_TYPE_INTEGER, FREYA_TYPE_STRING,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL},
+      FREYA_TYPE_BOOLEAN, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOLEAN},
      0, "https", "https::request_full"},
     {"async_http_request_full", FREYA_STD_ASYNC_HTTP_REQUEST_FULL, 21,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY,
-      FREYA_TYPE_STRING, FREYA_TYPE_INTEGER, FREYA_TYPE_BOOL,
+      FREYA_TYPE_STRING, FREYA_TYPE_INTEGER, FREYA_TYPE_BOOLEAN,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INTEGER,
+      FREYA_TYPE_STRING, FREYA_TYPE_BOOLEAN, FREYA_TYPE_INTEGER,
       FREYA_TYPE_INTEGER, FREYA_TYPE_INTEGER, FREYA_TYPE_STRING,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL},
+      FREYA_TYPE_BOOLEAN, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOLEAN},
      0, "https", "https::request_full_async"},
     /* Child-process Command: argv, stdin data and its piped
        flag, env overrides, env removals, env_clear, cwd, then
        timeout_ms and capture for the synchronous form. The
        typed surface is std/process. */
     {"process_command", FREYA_STD_PROCESS_COMMAND, 9,
-     {FREYA_TYPE_ARRAY, FREYA_TYPE_STRING, FREYA_TYPE_BOOL,
-      FREYA_TYPE_ARRAY, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL,
-      FREYA_TYPE_STRING, FREYA_TYPE_INTEGER, FREYA_TYPE_BOOL},
+     {FREYA_TYPE_ARRAY, FREYA_TYPE_STRING, FREYA_TYPE_BOOLEAN,
+      FREYA_TYPE_ARRAY, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOLEAN,
+      FREYA_TYPE_STRING, FREYA_TYPE_INTEGER, FREYA_TYPE_BOOLEAN},
      0, "process", "process::command"},
     {"process_spawn", FREYA_STD_PROCESS_SPAWN, 7,
-     {FREYA_TYPE_ARRAY, FREYA_TYPE_STRING, FREYA_TYPE_BOOL,
-      FREYA_TYPE_ARRAY, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL,
+     {FREYA_TYPE_ARRAY, FREYA_TYPE_STRING, FREYA_TYPE_BOOLEAN,
+      FREYA_TYPE_ARRAY, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOLEAN,
       FREYA_TYPE_STRING},
      0, "process", "process::command"},
     {"process_wait", FREYA_STD_PROCESS_WAIT, 2,
@@ -429,8 +429,8 @@ static const StdSignature STD_SIGNATURES[] = {
     {"process_id", FREYA_STD_PROCESS_ID, 1,
      {FREYA_TYPE_INTEGER, 0, 0}, 0, "process", "process::Child::id"},
     {"process_spawn_piped", FREYA_STD_PROCESS_SPAWN_PIPED, 7,
-     {FREYA_TYPE_ARRAY, FREYA_TYPE_STRING, FREYA_TYPE_BOOL,
-      FREYA_TYPE_ARRAY, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL,
+     {FREYA_TYPE_ARRAY, FREYA_TYPE_STRING, FREYA_TYPE_BOOLEAN,
+      FREYA_TYPE_ARRAY, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOLEAN,
       FREYA_TYPE_STRING},
      0, "process", "process::command"},
     {"process_write_stdin", FREYA_STD_PROCESS_WRITE_STDIN, 3,
@@ -537,7 +537,7 @@ static FreyaType *std_http_full_type(FreyaChecker *checker,
     return type;
 }
 
-/* Result<(integer, integer, string, string, bool), string>: one
+/* Result<(integer, integer, string, string, boolean), string>: one
    finished child as typed values (status, signal, stdout,
    stderr, timed_out). */
 static FreyaType *std_process_tuple_type(FreyaChecker *checker,
@@ -567,14 +567,14 @@ static FreyaType *std_process_output_type(FreyaChecker *checker,
                                           FreyaSpan span) {
     static const FreyaTypeKind fields[5] = {
         FREYA_TYPE_INTEGER, FREYA_TYPE_INTEGER, FREYA_TYPE_STRING,
-        FREYA_TYPE_STRING, FREYA_TYPE_BOOL};
+        FREYA_TYPE_STRING, FREYA_TYPE_BOOLEAN};
     return std_process_tuple_type(checker, span, fields, 5);
 }
 
 static FreyaType *std_process_pipe_read_type(FreyaChecker *checker,
                                              FreyaSpan span) {
     static const FreyaTypeKind fields[3] = {
-        FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_BOOL};
+        FREYA_TYPE_STRING, FREYA_TYPE_BOOLEAN, FREYA_TYPE_BOOLEAN};
     return std_process_tuple_type(checker, span, fields, 3);
 }
 
@@ -750,7 +750,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                 signature->id == FREYA_STD_REFLECT_FROM_JSON) {
                 param->struct_name = "JsonValue";
             }
-            if (signature->id == FREYA_STD_REFLECT_CALL_DYN && i == 2) {
+            if (signature->id == FREYA_STD_REFLECT_CALL_DYNAMIC && i == 2) {
                 param->elem = freya_checker_make_type(
                     checker, FREYA_TYPE_ENUM, expr->span);
                 param->elem->struct_name = "JsonValue";
@@ -796,7 +796,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         return freya_checker_make_type(checker, FREYA_TYPE_INTEGER,
                                        expr->span);
     case FREYA_STD_FS_EXISTS:
-        return freya_checker_make_type(checker, FREYA_TYPE_BOOL,
+        return freya_checker_make_type(checker, FREYA_TYPE_BOOLEAN,
                                        expr->span);
     case FREYA_STD_FS_READ_DIR: {
         FreyaType *type =
@@ -878,7 +878,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                              FREYA_TYPE_STRING, expr->span);
     case FREYA_STD_FS_IS_DIR:
     case FREYA_STD_FS_GLOB_MATCH:
-        return freya_checker_make_type(checker, FREYA_TYPE_BOOL,
+        return freya_checker_make_type(checker, FREYA_TYPE_BOOLEAN,
                                        expr->span);
     case FREYA_STD_ENV_SET:
     case FREYA_STD_TCP_CLOSE:
@@ -931,7 +931,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         return freya_checker_make_type(checker, FREYA_TYPE_STRING,
                                        expr->span);
     case FREYA_STD_REFLECT_GET_FIELD:
-    case FREYA_STD_REFLECT_CALL_DYN:
+    case FREYA_STD_REFLECT_CALL_DYNAMIC:
     case FREYA_STD_REFLECT_TO_JSON: {
         FreyaType *type =
             freya_checker_make_type(checker, FREYA_TYPE_ENUM, expr->span);
@@ -1208,7 +1208,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         type = freya_checker_make_type(checker, FREYA_TYPE_FUTURE,
                                        expr->span);
         type->elem =
-            freya_checker_make_type(checker, FREYA_TYPE_BOOL,
+            freya_checker_make_type(checker, FREYA_TYPE_BOOLEAN,
                                     expr->span);
         return type;
     }
@@ -1270,7 +1270,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         return freya_checker_make_type(checker, FREYA_TYPE_FLOAT,
                                        expr->span);
     case FREYA_STD_FFI_IS_NULL:
-        return freya_checker_make_type(checker, FREYA_TYPE_BOOL,
+        return freya_checker_make_type(checker, FREYA_TYPE_BOOLEAN,
                                        expr->span);
     case FREYA_STD_FFI_CALLBACK: {
         FreyaType *type;

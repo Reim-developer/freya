@@ -126,9 +126,9 @@ static void compile_pattern_test(Compiler *compiler,
                           freya_value_u64(pattern->uint_value), span);
             freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INTEGER, span);
             break;
-        case FREYA_TYPE_CHAR:
+        case FREYA_TYPE_CHARACTER:
             freya_compiler_emit_constant(compiler,
-                          freya_value_char((uint32_t)pattern->integer_value),
+                          freya_value_character((uint32_t)pattern->integer_value),
                           span);
             freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INTEGER, span);
             break;
@@ -140,10 +140,10 @@ static void compile_pattern_test(Compiler *compiler,
                           span);
             freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INTEGER, span);
             break;
-        case FREYA_TYPE_BOOL:
-            freya_compiler_emit_constant(compiler, freya_value_bool(pattern->bool_value),
+        case FREYA_TYPE_BOOLEAN:
+            freya_compiler_emit_constant(compiler, freya_value_boolean(pattern->boolean_value),
                           span);
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_BOOL, span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_BOOLEAN, span);
             break;
         case FREYA_TYPE_STRING:
             freya_compiler_emit_constant(

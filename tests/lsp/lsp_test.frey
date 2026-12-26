@@ -24,7 +24,7 @@ import std::time from std as time
 private function lib_text() -> string:
 	return "// Adds two numbers.\n" + "public function add(left: integer, right: integer) -> integer:\n" +
 		"\treturn left + right\nend\n\n" +
-		"public struct Point:\n\tpublic x: integer\n\tpublic y: integer\nend\n\n" + "impl Point:\n" +
+		"public struct Point:\n\tpublic x: integer\n\tpublic y: integer\nend\n\n" + "implement Point:\n" +
 		"\tpublic function norm2(self: Point) -> integer:\n" +
 		"\t\treturn self.x * self.x + self.y * self.y\n\tend\nend\n\n" +
 		"public enum Shape:\n\tCircle(float)\n\tSquare(float)\nend\n\n" +
@@ -81,7 +81,7 @@ private class Suite:
 		self.caps = JsonValue::Null
 		self.lib_now = lib_text()
 	end
-	public function check(mutable variable self: Self, name: string, condition: bool,
+	public function check(mutable variable self: Self, name: string, condition: boolean,
 		detail: string) -> void:
 		mutable variable shown: string = detail
 		if not condition:
@@ -308,7 +308,7 @@ private function phase_protocol(mutable variable s: Suite) -> Suite:
 		client::obj(["general", "textDocument"],
 		[client::obj(["positionEncodings"], [JsonValue::Array([JsonValue::String("utf-16")])]),
 		client::obj(["documentSymbol"],
-		[client::obj(["hierarchicalDocumentSymbolSupport"], [JsonValue::Bool(true)])])])])
+		[client::obj(["hierarchicalDocumentSymbolSupport"], [JsonValue::Boolean(true)])])])])
 	variable initialized: JsonValue =
 		client::jget(s.request_id("initialize", init_params, JsonValue::String("init-1")), "result")
 	s.check("serverInfo names freya-lsp",
@@ -319,12 +319,12 @@ private function phase_protocol(mutable variable s: Suite) -> Suite:
 		client::jnum(client::jget(client::jget(s.caps, "textDocumentSync"), "change")) == 2.0,
 		json::stringify(s.caps))
 	s.check("rename prepare advertised",
-		client::jbool(client::jget(client::jget(s.caps, "renameProvider"), "prepareProvider")),
+		client::jboolean(client::jget(client::jget(s.caps, "renameProvider"), "prepareProvider")),
 		json::stringify(s.caps))
 	s.check("semantic tokens full advertised",
-		client::jbool(client::jget(client::jget(s.caps, "semanticTokensProvider"), "full")),
+		client::jboolean(client::jget(client::jget(s.caps, "semanticTokensProvider"), "full")),
 		json::stringify(s.caps))
-	s.check("inlay hints advertised", client::jbool(client::jget(s.caps, "inlayHintProvider")),
+	s.check("inlay hints advertised", client::jboolean(client::jget(s.caps, "inlayHintProvider")),
 		json::stringify(s.caps))
 	s.notify("initialized", empty_params())
 	variable unknown: JsonValue = s.request_full("textDocument/frobnicate", empty_params())
@@ -408,7 +408,7 @@ private function phase_semantic(mutable variable s: Suite) -> Suite:
 			s.request("textDocument/references",
 			client::obj(["textDocument", "position", "context"],
 			[td(s.lib_uri), client::at_json(lib_text(), "add(", 0, 1),
-			client::obj(["includeDeclaration"], [JsonValue::Bool(true)])]))
+			client::obj(["includeDeclaration"], [JsonValue::Boolean(true)])]))
 		if client::jlen(references) >= 3:
 			break
 		end
@@ -418,7 +418,7 @@ private function phase_semantic(mutable variable s: Suite) -> Suite:
 		s.request("textDocument/references",
 		client::obj(["textDocument", "position", "context"],
 		[td(s.lib_uri), client::at_json(lib_text(), "render(", 0, 1),
-		client::obj(["includeDeclaration"], [JsonValue::Bool(true)])]))
+		client::obj(["includeDeclaration"], [JsonValue::Boolean(true)])]))
 	s.check("references overload set spans declarations and call",
 		client::sorted_join(client::fields_of(render_references, "uri")) ==
 		client::sorted_join([s.lib_uri, s.lib_uri, s.main_uri]), json::stringify(render_references))
@@ -615,10 +615,10 @@ private function did_change(mutable variable s: Suite, uri: string, version: int
 	return s
 end
 
-private function range_json(start_line: integer, start_char: integer, end_line: integer,
-	end_char: integer) -> JsonValue:
+private function range_json(start_line: integer, start_character: integer, end_line: integer,
+	end_character: integer) -> JsonValue:
 	return client::obj(["start", "end"],
-		[client::position_json(start_line, start_char), client::position_json(end_line, end_char)])
+		[client::position_json(start_line, start_character), client::position_json(end_line, end_character)])
 end
 
 // Diagnostics, did-you-mean code action, incremental fix,
@@ -661,7 +661,7 @@ private function phase_diagnostics(mutable variable s: Suite) -> Suite:
 	return s
 end
 
-private function any_title_contains(actions: JsonValue, needle: string) -> bool:
+private function any_title_contains(actions: JsonValue, needle: string) -> boolean:
 	for title: string in client::fields_of(actions, "title"):
 		if title.contains(needle):
 			return true
@@ -768,7 +768,7 @@ private function phase_captures(mutable variable s: Suite) -> Suite:
 		client::obj(["textDocument", "options"],
 		[td(ugly_uri),
 		client::obj(["tabSize", "insertSpaces"],
-		[JsonValue::Number(4.0), JsonValue::Bool(false)])]))
+		[JsonValue::Number(4.0), JsonValue::Boolean(false)])]))
 	s.check("formatting indents body", client::jlen(edits) > 0 and
 		client::jstr(client::jget(client::jat(edits, 0), "newText")).contains("\tprint(1)"),
 		json::stringify(edits))
@@ -1093,7 +1093,7 @@ private function run_hostile(program: string, root: string) -> hippo::Outcome:
 end
 
 private function hostile_status(program: string, root: string, payload: string,
-	close_stdin: bool) -> integer:
+	close_stdin: boolean) -> integer:
 	match client::spawn_client(program, ["--stdio"], root):
 		Some(conn):
 			mutable variable live: client::Client = conn

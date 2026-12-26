@@ -57,7 +57,7 @@ flags `is_public`, `is_static`, `is_property`, `is_property_setter`,
 `is_constructor`, `mutable_self`, `has_default`, and `annotations`. A
 property getter keeps the property name; a setter is named
 `$set$<property>`, which source code cannot spell. For a struct or
-class, trait implementation methods, including default methods the impl
+class, trait implementation methods, including default methods the implement
 does not override, are part of its method list. For a trait, only its
 own methods are listed; `method` walks supertraits.
 
@@ -74,9 +74,9 @@ Freya: `reflect::to_json<Config>(config)`.
 | `field(info: TypeInfo, name: string) -> Option<FieldInfo>` | Field by name, or `None`. |
 | `variant(info: TypeInfo, name: string) -> Option<VariantInfo>` | Enum variant by name, or `None`. |
 | `method(info: TypeInfo, name: string) -> Option<MethodInfo>` | Method by name, walking supertraits for trait types, or `None`. |
-| `type_name<T>(value: T) -> string` | Declared type name of a value. A `dyn` value reports its concrete type; a generic instantiation reports `Box<integer>`; scalars report `integer`, `string`, and so on; arrays, tuples, maps, and sets report `array`, `tuple`, `Map`, and `Set`. |
-| `get_field<T>(value: T, name: string) -> Result<JsonValue, string>` | Public field of a struct or class value by name, converted to `JsonValue`. Private fields, unknown fields, `dyn` values, and non-struct values are `Err`. |
-| `call_dyn<T>(value: T, name: string, args: JsonValue[]) -> Result<JsonValue, string>` | Trait or supertrait method of a `dyn` value by name. Arguments convert from `JsonValue` by the registry signature; a `mutable variable self` method writes back into the `dyn` value; the return converts to `JsonValue`. Unknown methods, wrong argument counts, and shape mismatches are `Err`. |
+| `type_name<T>(value: T) -> string` | Declared type name of a value. A `dynamic` value reports its concrete type; a generic instantiation reports `Box<integer>`; scalars report `integer`, `string`, and so on; arrays, tuples, maps, and sets report `array`, `tuple`, `Map`, and `Set`. |
+| `get_field<T>(value: T, name: string) -> Result<JsonValue, string>` | Public field of a struct or class value by name, converted to `JsonValue`. Private fields, unknown fields, `dynamic` values, and non-struct values are `Err`. |
+| `call_dynamic<T>(value: T, name: string, args: JsonValue[]) -> Result<JsonValue, string>` | Trait or supertrait method of a `dynamic` value by name. Arguments convert from `JsonValue` by the registry signature; a `mutable variable self` method writes back into the `dynamic` value; the return converts to `JsonValue`. Unknown methods, wrong argument counts, and shape mismatches are `Err`. |
 | `to_json<T>(value: T) -> Result<JsonValue, string>` | Serialize by reflection (below). |
 | `from_json<T>(value: JsonValue) -> Result<T, string>` | Deserialize by reflection (below). |
 
@@ -87,9 +87,9 @@ Freya: `reflect::to_json<Config>(config)`.
 - `integer`, `i32`, `u32`, `u64`, `float`, and `f32` become numbers
   (JSON numbers are `float`, so integers above 2^53 lose
   precision); a non-finite float is `Err`.
-- `bool` becomes a boolean; `char` and `string` become strings;
+- `boolean` becomes a boolean; `character` and `string` become strings;
   `void` becomes null; a range becomes
-  `{"start": n, "end": n, "inclusive": bool}`.
+  `{"start": n, "end": n, "inclusive": boolean}`.
 - Arrays, tuples, and sets become arrays, in order.
 - A `Map<string, V>` becomes an object in insertion order; any
   other map is `Err`.
@@ -98,18 +98,18 @@ Freya: `reflect::to_json<Config>(config)`.
 - An enum becomes `{"variant": name, "payload": value}`, with
   `payload` omitted for a unit variant. `Option` is the
   exception: `None` is null and `Some` is its payload.
-- A `dyn` value serializes its concrete value.
+- A `dynamic` value serializes its concrete value.
 - Function, iterator, and cell values are `Err`. Nesting deeper
   than 128, which includes cyclic values, is `Err`.
 
 `from_json<T>` is the inverse, checked against `T`: numbers must
-be integral and in range for integer types, a `char` is a
+be integral and in range for integer types, a `character` is a
 one-character string, tuples require exact length, struct and
 class objects require exactly the declared public fields, enum
 objects require a declared variant, and `Option` accepts null
 or a payload. A class with private fields cannot be
 deserialized, because reflection will not invent private state;
-neither can `dyn`, function, iterator, or type-parameter types,
+neither can `dynamic`, function, iterator, or type-parameter types,
 whose concrete form JSON alone does not name. Every mismatch is
 an `Err` naming the expected form.
 

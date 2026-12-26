@@ -16,7 +16,7 @@
 
 enum {
     JSON_NULL = 0,
-    JSON_BOOL = 1,
+    JSON_BOOLEAN = 1,
     JSON_NUMBER = 2,
     JSON_STRING = 3,
     JSON_ARRAY = 4,
@@ -52,8 +52,8 @@ static FreyaValue json_string_value(FreyaVm *vm, const char *text) {
     return json_value(vm, JSON_STRING, json_string(text));
 }
 
-static FreyaValue json_bool_value(FreyaVm *vm, int flag) {
-    return json_value(vm, JSON_BOOL, freya_value_bool(flag));
+static FreyaValue json_boolean_value(FreyaVm *vm, int flag) {
+    return json_value(vm, JSON_BOOLEAN, freya_value_boolean(flag));
 }
 
 static void json_object_put(FreyaVm *vm, FreyaValue *map,
@@ -157,8 +157,8 @@ static FreyaValue annotations_json(
                                    freya_value_float(
                                        arg->float_value));
                 break;
-            case FREYA_ANNOTATION_CONST_BOOL:
-                value = json_bool_value(vm, arg->bool_value);
+            case FREYA_ANNOTATION_CONST_BOOLEAN:
+                value = json_boolean_value(vm, arg->boolean_value);
                 break;
             default:
                 value = json_null(vm);
@@ -183,7 +183,7 @@ static FreyaValue type_info_json(FreyaVm *vm,
     json_object_put(vm, &map, "name", json_string_value(vm, type->name));
     json_object_put(vm, &map, "kind", json_string_value(vm, type->kind));
     json_object_put(vm, &map, "is_public",
-                    json_bool_value(vm, type->is_pub));
+                    json_boolean_value(vm, type->is_pub));
     json_object_put(vm, &map, "type_params",
                     string_array_json(vm, type->type_params,
                                       type->type_param_count));
@@ -195,7 +195,7 @@ static FreyaValue type_info_json(FreyaVm *vm,
                         json_string_value(vm,
                                           type->fields[i].type_name));
         json_object_put(vm, &field, "is_public",
-                        json_bool_value(vm, type->fields[i].is_pub));
+                        json_boolean_value(vm, type->fields[i].is_pub));
         json_object_put(
             vm, &field, "annotations",
             annotations_json(vm, type->fields[i].annotations,
@@ -223,19 +223,19 @@ static FreyaValue type_info_json(FreyaVm *vm,
                         json_string_value(vm,
                                           method->return_type_name));
         json_object_put(vm, &entry, "is_public",
-                        json_bool_value(vm, method->is_pub));
+                        json_boolean_value(vm, method->is_pub));
         json_object_put(vm, &entry, "is_static",
-                        json_bool_value(vm, method->is_static));
+                        json_boolean_value(vm, method->is_static));
         json_object_put(vm, &entry, "is_property",
-                        json_bool_value(vm, method->is_property));
+                        json_boolean_value(vm, method->is_property));
         json_object_put(vm, &entry, "is_property_setter",
-                        json_bool_value(vm, method->is_property_setter));
+                        json_boolean_value(vm, method->is_property_setter));
         json_object_put(vm, &entry, "is_constructor",
-                        json_bool_value(vm, method->is_constructor));
+                        json_boolean_value(vm, method->is_constructor));
         json_object_put(vm, &entry, "mutable_self",
-                        json_bool_value(vm, method->mutable_self));
+                        json_boolean_value(vm, method->mutable_self));
         json_object_put(vm, &entry, "has_default",
-                        json_bool_value(vm, method->has_default));
+                        json_boolean_value(vm, method->has_default));
         json_object_put(
             vm, &entry, "annotations",
             annotations_json(vm, method->annotations,
@@ -284,8 +284,8 @@ static const char *value_type_name(const FreyaValue *value,
     case FREYA_TYPE_U32: snprintf(buffer, size, "u32"); break;
     case FREYA_TYPE_U64: snprintf(buffer, size, "u64"); break;
     case FREYA_TYPE_F32: snprintf(buffer, size, "f32"); break;
-    case FREYA_TYPE_CHAR: snprintf(buffer, size, "char"); break;
-    case FREYA_TYPE_BOOL: snprintf(buffer, size, "bool"); break;
+    case FREYA_TYPE_CHARACTER: snprintf(buffer, size, "character"); break;
+    case FREYA_TYPE_BOOLEAN: snprintf(buffer, size, "boolean"); break;
     case FREYA_TYPE_STRING: snprintf(buffer, size, "string"); break;
     case FREYA_TYPE_ARRAY: snprintf(buffer, size, "array"); break;
     case FREYA_TYPE_STRUCT:
@@ -300,7 +300,7 @@ static const char *value_type_name(const FreyaValue *value,
     case FREYA_TYPE_ITERATOR: snprintf(buffer, size, "Iterator"); break;
     case FREYA_TYPE_MAP: snprintf(buffer, size, "Map"); break;
     case FREYA_TYPE_SET: snprintf(buffer, size, "Set"); break;
-    case FREYA_TYPE_DYN:
+    case FREYA_TYPE_DYNAMIC:
         /* Concrete type name recorded at coercion. */
         snprintf(buffer, size, "%s",
                  value->array->items[2].string->data);
@@ -336,8 +336,8 @@ static int value_to_json(FreyaVm *vm, const FreyaValue *value,
     case FREYA_TYPE_VOID:
         *out = json_null(vm);
         return 1;
-    case FREYA_TYPE_BOOL:
-        *out = json_bool_value(vm, value->bool_value);
+    case FREYA_TYPE_BOOLEAN:
+        *out = json_boolean_value(vm, value->boolean_value);
         return 1;
     case FREYA_TYPE_INTEGER:
     case FREYA_TYPE_I32:
@@ -359,7 +359,7 @@ static int value_to_json(FreyaVm *vm, const FreyaValue *value,
         *out = json_value(vm, JSON_NUMBER,
                           freya_value_float(value->float_value));
         return 1;
-    case FREYA_TYPE_CHAR: {
+    case FREYA_TYPE_CHARACTER: {
         char encoded[4];
         size_t length = freya_utf8_encode(
             (uint32_t)value->integer_value, encoded);
@@ -384,7 +384,7 @@ static int value_to_json(FreyaVm *vm, const FreyaValue *value,
                                    freya_value_float(
                                        (double)value->range_end)));
         json_object_put(vm, &map, "inclusive",
-                        json_bool_value(vm, value->range_inclusive));
+                        json_boolean_value(vm, value->range_inclusive));
         *out = json_value(vm, JSON_OBJECT, map);
         return 1;
     }
@@ -503,7 +503,7 @@ static int value_to_json(FreyaVm *vm, const FreyaValue *value,
         *out = json_value(vm, JSON_ARRAY, array);
         return 1;
     }
-    case FREYA_TYPE_DYN:
+    case FREYA_TYPE_DYNAMIC:
         return value_to_json(vm, &value->array->items[0], depth + 1,
                              out, error_out);
     default:
@@ -594,9 +594,9 @@ static int json_to_value(FreyaVm *vm,
         if (!json_is(json, JSON_NULL)) return shape_fail(error_out, "null");
         *out = freya_value_void();
         return 1;
-    case FREYA_TYPE_BOOL:
-        if (!json_is(json, JSON_BOOL)) return shape_fail(error_out, "bool");
-        *out = freya_value_bool(json->enum_payload->bool_value);
+    case FREYA_TYPE_BOOLEAN:
+        if (!json_is(json, JSON_BOOLEAN)) return shape_fail(error_out, "boolean");
+        *out = freya_value_boolean(json->enum_payload->boolean_value);
         return 1;
     case FREYA_TYPE_INTEGER:
     case FREYA_TYPE_I32:
@@ -646,7 +646,7 @@ static int json_to_value(FreyaVm *vm,
                          (float)json->enum_payload->float_value)
                    : freya_value_float(json->enum_payload->float_value);
         return 1;
-    case FREYA_TYPE_CHAR: {
+    case FREYA_TYPE_CHARACTER: {
         uint32_t codepoint = 0;
         size_t step;
         if (!json_is(json, JSON_STRING)) {
@@ -659,7 +659,7 @@ static int json_to_value(FreyaVm *vm,
             step != json->enum_payload->string->length) {
             return shape_fail(error_out, "one-character string");
         }
-        *out = freya_value_char(codepoint);
+        *out = freya_value_character(codepoint);
         return 1;
     }
     case FREYA_TYPE_STRING:
@@ -676,14 +676,14 @@ static int json_to_value(FreyaVm *vm,
         if (start == NULL || end == NULL || inclusive == NULL ||
             !json_is(start, JSON_NUMBER) ||
             !json_is(end, JSON_NUMBER) ||
-            !json_is(inclusive, JSON_BOOL)) {
+            !json_is(inclusive, JSON_BOOLEAN)) {
             return shape_fail(error_out,
                               "range object {start, end, inclusive}");
         }
         *out = freya_value_range(
             (int64_t)start->enum_payload->float_value,
             (int64_t)end->enum_payload->float_value,
-            inclusive->enum_payload->bool_value);
+            inclusive->enum_payload->boolean_value);
         return 1;
     }
     case FREYA_TYPE_ARRAY: {
@@ -951,7 +951,7 @@ static int json_to_value(FreyaVm *vm,
     }
     default:
         return json_fail(error_out,
-                         "dyn, function, iterator, and type "
+                         "dynamic, function, iterator, and type "
                          "parameter values cannot be deserialized "
                          "by reflection");
     }
@@ -1033,10 +1033,10 @@ static void descriptor_free(FreyaReflectDescriptor *descriptor) {
     memset(descriptor, 0, sizeof *descriptor);
 }
 
-/* Descriptor from a rendered type name, for converting dyn call
+/* Descriptor from a rendered type name, for converting dynamic call
    arguments by the registry signature. Handles the names
    freya_type_name produces: scalars, string, Name<args>, Name[],
-   Map<K, V>, Set<T>, Option<T>, dyn Trait, (tuple), Function(...) -> T
+   Map<K, V>, Set<T>, Option<T>, dynamic Trait, (tuple), Function(...) -> T
    (rejected later), Iterator<T> (rejected later). The name buffer
    is copied into malloc memory owned by the descriptor tree root
    through name_storage. */
@@ -1114,17 +1114,17 @@ static int descriptor_from_name(TypeNameParser *parser,
         {"void", FREYA_TYPE_VOID},   {"integer", FREYA_TYPE_INTEGER},
         {"float", FREYA_TYPE_FLOAT}, {"i32", FREYA_TYPE_I32},
         {"u32", FREYA_TYPE_U32},     {"u64", FREYA_TYPE_U64},
-        {"f32", FREYA_TYPE_F32},     {"char", FREYA_TYPE_CHAR},
-        {"bool", FREYA_TYPE_BOOL},   {"string", FREYA_TYPE_STRING},
+        {"f32", FREYA_TYPE_F32},     {"character", FREYA_TYPE_CHARACTER},
+        {"boolean", FREYA_TYPE_BOOLEAN},   {"string", FREYA_TYPE_STRING},
         {"range", FREYA_TYPE_RANGE},
     };
     size_t i;
     memset(out, 0, sizeof *out);
     parser_skip(parser);
-    if (strncmp(parser->text + parser->pos, "dyn ", 4) == 0) {
+    if (strncmp(parser->text + parser->pos, "dynamic ", 4) == 0) {
         parser->pos += 4;
         if (!descriptor_from_name(parser, out)) return 0;
-        out->kind = FREYA_TYPE_DYN;
+        out->kind = FREYA_TYPE_DYNAMIC;
         return 1;
     }
     if (parser->text[parser->pos] == '(') {
@@ -1239,14 +1239,14 @@ static int descriptor_parse(FreyaVm *vm, const char *name,
 
 /* Flattened trait methods in vtable order: supertrait methods
    first (closure order), then the trait's own. Mirrors the
-   checker's dyn method flattening. */
+   checker's dynamic method flattening. */
 typedef struct {
     const FreyaReflectMethod *method;
     size_t slot;
-} DynMethodEntry;
+} DynamicMethodEntry;
 
-static size_t dyn_methods(FreyaVm *vm, const FreyaReflectType *trait,
-                          DynMethodEntry *entries, size_t capacity,
+static size_t dynamic_methods(FreyaVm *vm, const FreyaReflectType *trait,
+                          DynamicMethodEntry *entries, size_t capacity,
                           size_t slot, int depth) {
     size_t i;
     if (trait == NULL || depth > 64) return slot;
@@ -1257,7 +1257,7 @@ static size_t dyn_methods(FreyaVm *vm, const FreyaReflectType *trait,
                                       : (size_t)(angle - super_name);
         const FreyaReflectType *super =
             reflect_lookup(vm, super_name, length);
-        slot = dyn_methods(vm, super, entries, capacity, slot,
+        slot = dynamic_methods(vm, super, entries, capacity, slot,
                            depth + 1);
     }
     for (i = 0; i < trait->method_count; i++) {
@@ -1284,38 +1284,38 @@ static size_t dyn_methods(FreyaVm *vm, const FreyaReflectType *trait,
     return slot;
 }
 
-static FreyaValue reflect_call_dyn(FreyaVm *vm, FreyaValue dyn,
+static FreyaValue reflect_call_dynamic(FreyaVm *vm, FreyaValue dynamic,
                                    FreyaValue name_value,
                                    FreyaValue args_json,
                                    size_t enum_index, FreyaSpan span) {
     const FreyaReflectType *trait;
-    DynMethodEntry entries[256];
+    DynamicMethodEntry entries[256];
     size_t count;
     size_t i;
-    const DynMethodEntry *found = NULL;
+    const DynamicMethodEntry *found = NULL;
     FreyaValue *call_args = NULL;
     FreyaValue result;
     FreyaValue converted;
     FreyaValue error;
-    if (dyn.kind != FREYA_TYPE_DYN) {
-        freya_value_release(dyn);
+    if (dynamic.kind != FREYA_TYPE_DYNAMIC) {
+        freya_value_release(dynamic);
         freya_value_release(name_value);
         freya_value_release(args_json);
         return result_error(vm, enum_index,
-                            "reflect_call_dyn expects a dyn trait "
+                            "reflect_call_dynamic expects a dynamic trait "
                             "object as its first argument");
     }
-    trait = reflect_lookup(vm, dyn.array->items[1].string->data,
-                           dyn.array->items[1].string->length);
+    trait = reflect_lookup(vm, dynamic.array->items[1].string->data,
+                           dynamic.array->items[1].string->length);
     if (trait == NULL) {
-        freya_value_release(dyn);
+        freya_value_release(dynamic);
         freya_value_release(name_value);
         freya_value_release(args_json);
         return result_error(vm, enum_index,
-                            "dyn trait is not in the reflection "
+                            "dynamic trait is not in the reflection "
                             "registry");
     }
-    count = dyn_methods(vm, trait, entries, 256, 0, 0);
+    count = dynamic_methods(vm, trait, entries, 256, 0, 0);
     if (count > 256) count = 256;
     for (i = 0; i < count; i++) {
         if (strlen(entries[i].method->name) ==
@@ -1332,7 +1332,7 @@ static FreyaValue reflect_call_dyn(FreyaVm *vm, FreyaValue dyn,
                  "trait %s has no method '%.*s' to call by name",
                  trait->name, (int)name_value.string->length,
                  name_value.string->data);
-        freya_value_release(dyn);
+        freya_value_release(dynamic);
         freya_value_release(name_value);
         freya_value_release(args_json);
         return result_error(vm, enum_index, buffer);
@@ -1343,7 +1343,7 @@ static FreyaValue reflect_call_dyn(FreyaVm *vm, FreyaValue dyn,
                  "method '%s' expects %zu argument(s), found %zu",
                  found->method->name, found->method->param_count,
                  args_json.array->length);
-        freya_value_release(dyn);
+        freya_value_release(dynamic);
         freya_value_release(name_value);
         freya_value_release(args_json);
         return result_error(vm, enum_index, buffer);
@@ -1366,7 +1366,7 @@ static FreyaValue reflect_call_dyn(FreyaVm *vm, FreyaValue dyn,
             size_t j;
             for (j = 0; j < i; j++) freya_value_release(call_args[j]);
             free(call_args);
-            freya_value_release(dyn);
+            freya_value_release(dynamic);
             freya_value_release(name_value);
             freya_value_release(args_json);
             return result_errorf(
@@ -1385,7 +1385,7 @@ static FreyaValue reflect_call_dyn(FreyaVm *vm, FreyaValue dyn,
             size_t j;
             for (j = 0; j < i; j++) freya_value_release(call_args[j]);
             free(call_args);
-            freya_value_release(dyn);
+            freya_value_release(dynamic);
             freya_value_release(name_value);
             freya_value_release(args_json);
             result = result_json(vm, enum_index, 0, error);
@@ -1394,14 +1394,14 @@ static FreyaValue reflect_call_dyn(FreyaVm *vm, FreyaValue dyn,
     }
     freya_value_release(name_value);
     freya_value_release(args_json);
-    result = freya_vm_dyn_call_value(vm, dyn, found->slot, call_args,
+    result = freya_vm_dynamic_call_value(vm, dynamic, found->slot, call_args,
                                      found->method->param_count,
                                      found->method->mutable_self, span);
     free(call_args);
     if (vm->failed) {
         freya_value_release(result);
         return result_error(vm, enum_index,
-                            "dyn method call failed");
+                            "dynamic method call failed");
     }
     if (!value_to_json(vm, &result, 0, &converted, &error)) {
         freya_value_release(result);
@@ -1449,11 +1449,11 @@ FreyaValue freya_vm_reflect_call(FreyaVm *vm, FreyaStdFn id,
         const FreyaIrStructDecl *decl;
         FreyaValue converted;
         FreyaValue error;
-        if (value.kind == FREYA_TYPE_DYN) {
+        if (value.kind == FREYA_TYPE_DYNAMIC) {
             freya_value_release(value);
             freya_value_release(name);
             return result_error(vm, enum_index,
-                                "dyn values expose trait methods "
+                                "dynamic values expose trait methods "
                                 "only; fields are not reflected");
         }
         if (value.kind != FREYA_TYPE_STRUCT) {
@@ -1506,8 +1506,8 @@ FreyaValue freya_vm_reflect_call(FreyaVm *vm, FreyaStdFn id,
             return result_error(vm, enum_index, buffer);
         }
     }
-    case FREYA_STD_REFLECT_CALL_DYN:
-        return reflect_call_dyn(vm, args[0], args[1], args[2],
+    case FREYA_STD_REFLECT_CALL_DYNAMIC:
+        return reflect_call_dynamic(vm, args[0], args[1], args[2],
                                 enum_index, span);
     case FREYA_STD_REFLECT_TO_JSON: {
         FreyaValue converted;

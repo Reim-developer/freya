@@ -54,13 +54,13 @@ The exact rules, chapter by chapter.
 - [Statements](reference/statements.md) - bindings, assignment,
   loops, match statements, return, and yield.
 - [Declarations](reference/declarations.md) - program structure,
-  functions, structs, enums, impl blocks, and patterns.
+  functions, structs, enums, implement blocks, and patterns.
 - [Generics](reference/generics.md) - explicit type arguments,
   checking, monomorphization, and limits.
 - [Traits](reference/traits.md) - declaring and implementing
   traits, supertraits, trait objects, and the iterator protocol.
 - [Classes](reference/classes.md) - class sugar over struct and
-  impl: visibility, constructors, static methods, and properties.
+  implement: visibility, constructors, static methods, and properties.
 - [Modules](reference/modules.md) - import rules, use, and
   re-export.
 - [Memory and sharing](reference/memory.md) - copy and share rules,

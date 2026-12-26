@@ -451,15 +451,15 @@ int freya_vm_scalar_equal(const FreyaValue *left,
     case FREYA_TYPE_INTEGER:
     case FREYA_TYPE_I32:
     case FREYA_TYPE_U32:
-    case FREYA_TYPE_CHAR:
+    case FREYA_TYPE_CHARACTER:
         return left->integer_value == right->integer_value;
     case FREYA_TYPE_U64:
         return left->uint_value == right->uint_value;
     case FREYA_TYPE_FLOAT:
     case FREYA_TYPE_F32:
         return left->float_value == right->float_value;
-    case FREYA_TYPE_BOOL:
-        return left->bool_value == right->bool_value;
+    case FREYA_TYPE_BOOLEAN:
+        return left->boolean_value == right->boolean_value;
     case FREYA_TYPE_STRING:
         return freya_vm_string_compare(left, right) == 0;
     case FREYA_TYPE_RANGE:
@@ -507,7 +507,7 @@ void freya_vm_op_comparison(FreyaVm *vm, FreyaOpcode opcode) {
                       : !equal;
         freya_value_release(left);
         freya_value_release(right);
-        freya_vm_push(vm, freya_value_bool(outcome));
+        freya_vm_push(vm, freya_value_boolean(outcome));
         return;
     }
     if (opcode == FREYA_OPCODE_EQ_STRING ||
@@ -527,10 +527,10 @@ void freya_vm_op_comparison(FreyaVm *vm, FreyaOpcode opcode) {
         case FREYA_OPCODE_GT_STRING: outcome = comparison > 0; break;
         default: outcome = comparison >= 0; break;
         }
-    } else if (opcode == FREYA_OPCODE_EQ_BOOL ||
-               opcode == FREYA_OPCODE_NE_BOOL) {
-        int equal = left.bool_value == right.bool_value;
-        outcome = opcode == FREYA_OPCODE_EQ_BOOL ? equal : !equal;
+    } else if (opcode == FREYA_OPCODE_EQ_BOOLEAN ||
+               opcode == FREYA_OPCODE_NE_BOOLEAN) {
+        int equal = left.boolean_value == right.boolean_value;
+        outcome = opcode == FREYA_OPCODE_EQ_BOOLEAN ? equal : !equal;
     } else if (opcode == FREYA_OPCODE_EQ_FLOAT ||
                opcode == FREYA_OPCODE_NE_FLOAT ||
                opcode == FREYA_OPCODE_LT_FLOAT ||
@@ -575,7 +575,7 @@ void freya_vm_op_comparison(FreyaVm *vm, FreyaOpcode opcode) {
         default: outcome = comparison >= 0; break;
         }
     }
-    freya_vm_push(vm, freya_value_bool(outcome));
+    freya_vm_push(vm, freya_value_boolean(outcome));
 }
 
 void freya_vm_op_build_array(FreyaVm *vm, uint16_t count) {
@@ -619,9 +619,9 @@ void freya_vm_op_index_load(FreyaVm *vm, FreyaSpan span) {
                 return;
             }
             if (base.kind == FREYA_TYPE_STRING) {
-                /* Codepoint indexing: s[i] is the i-th char. This
+                /* Codepoint indexing: s[i] is the i-th character. This
                    scans from the start, so it is O(n); iteration
-                   and chars() are the linear paths. */
+                   and characters() are the linear paths. */
                 size_t offset = index.integer_value < 0
                                     ? (size_t)-1
                                     : freya_utf8_offset(
@@ -647,7 +647,7 @@ void freya_vm_op_index_load(FreyaVm *vm, FreyaSpan span) {
                                       base.string->length - offset,
                                       &codepoint);
                     freya_value_release(base);
-                    freya_vm_push(vm, freya_value_char(codepoint));
+                    freya_vm_push(vm, freya_value_character(codepoint));
                 }
                 return;
             }
@@ -752,7 +752,7 @@ void freya_vm_op_contains(FreyaVm *vm, FreyaOpcode opcode) {
     }
     freya_value_release(left);
     freya_value_release(right);
-    freya_vm_push(vm, freya_value_bool(found));
+    freya_vm_push(vm, freya_value_boolean(found));
 }
 
 void freya_vm_op_slice(FreyaVm *vm, uint8_t flags, FreyaSpan span,
@@ -839,5 +839,5 @@ void freya_vm_op_collection_compare(FreyaVm *vm, FreyaOpcode opcode) {
                       : freya_vm_collection_contains(&right, &left);
     freya_value_release(left);
     freya_value_release(right);
-    freya_vm_push(vm, freya_value_bool(outcome));
+    freya_vm_push(vm, freya_value_boolean(outcome));
 }

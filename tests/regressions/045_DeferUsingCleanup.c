@@ -13,7 +13,7 @@ static const char *cleanup_source =
     "private struct Res:\n"
     "\tpublic name: string\n"
     "end\n"
-    "impl Res:\n"
+    "implement Res:\n"
     "\tpublic function close(mutable variable self: Res) -> void:\n"
     "\t\tprint(\"close \" + self.name)\n"
     "\tend\n"

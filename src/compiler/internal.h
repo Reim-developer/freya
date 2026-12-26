@@ -108,7 +108,7 @@ typedef struct {
 } PathStep;
 
 /* Controlled reflection registry snapshot. Taken before
-   monomorphization clears trait/impl declarations; generic
+   monomorphization clears trait/implement declarations; generic
    instantiations are appended after monomorphization from the
    cloned struct/enum declarations. All strings and arrays are
    arena-owned and outlive the compiled program. */

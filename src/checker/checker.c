@@ -461,8 +461,8 @@ const char *freya_checker_suggest_candidate(
 const char *freya_checker_suggest_type(FreyaChecker *checker,
                                        const char *name) {
     static const char *const BUILTINS[] = {
-        "integer", "float", "i32", "u32", "u64", "f32", "char",
-        "bool", "string", "void", "Option", "Result", "Map",
+        "integer", "float", "i32", "u32", "u64", "f32", "character",
+        "boolean", "string", "void", "Option", "Result", "Map",
         "Set", "Future", "Task", "Channel", "JoinHandle",
         "Callback", "Iterator", "Function",
     };
@@ -785,7 +785,7 @@ int freya_checker_field_accessible(const FreyaChecker *checker,
 }
 
 int freya_checker_method_accessible(const FreyaChecker *checker,
-                                    const FreyaImplDecl *impl,
+                                    const FreyaImplementDecl *implement,
                                     const FreyaFunction *method,
                                     const char *receiver_name) {
     if (method->is_pub) {
@@ -795,7 +795,7 @@ int freya_checker_method_accessible(const FreyaChecker *checker,
         return freya_checker_member_accessible(checker, receiver_name,
                                                method->is_pub);
     }
-    return same_module(impl->file != NULL ? impl->file : method->file,
+    return same_module(implement->file != NULL ? implement->file : method->file,
                        checker->current_file);
 }
 
@@ -841,7 +841,7 @@ int freya_checker_is_builtin_name(const char *name) {
            strcmp(name, "sqrt") == 0 || strcmp(name, "floor") == 0 ||
            strcmp(name, "ceil") == 0 || strcmp(name, "pow") == 0 || strcmp(name, "i32") == 0 ||
            strcmp(name, "u32") == 0 || strcmp(name, "u64") == 0 ||
-           strcmp(name, "f32") == 0 || strcmp(name, "char") == 0;
+           strcmp(name, "f32") == 0 || strcmp(name, "character") == 0;
 }
 
 const FreyaConstDecl *freya_checker_find_const(const FreyaChecker *checker,
@@ -942,7 +942,7 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
     }
     if ((type->kind == FREYA_TYPE_STRUCT ||
          type->kind == FREYA_TYPE_ENUM ||
-         type->kind == FREYA_TYPE_DYN ||
+         type->kind == FREYA_TYPE_DYNAMIC ||
          type->kind == FREYA_TYPE_PARAM) &&
         type->struct_name != NULL &&
         strcmp(type->struct_name, "Function") == 0) {
@@ -1008,15 +1008,15 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
                 checker, type->span, FREYA_DIAG_FFI_SIGNATURE,
                 "Callback signature %s has no C ABI mapping; "
                 "parameters and result must be integer, i32, u32, "
-                "u64, float, f32, bool, char, string, ptr, or "
+                "u64, float, f32, boolean, character, string, ptr, or "
                 "void (result only), at most 6 parameters",
                 freya_type_name(type->elem, name_buffer,
                                 sizeof name_buffer));
         }
         return;
     }
-    if (type->kind == FREYA_TYPE_DYN) {
-        freya_checker_validate_dyn_type(checker, type);
+    if (type->kind == FREYA_TYPE_DYNAMIC) {
+        freya_checker_validate_dynamic_type(checker, type);
         return;
     }
     if (type->kind == FREYA_TYPE_MAP ||
@@ -1046,8 +1046,8 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
                 freya_checker_diag(
                     checker, key->span, FREYA_DIAG_TYPE_BOUND,
                     "type %s is not hashable and cannot be a %s; "
-                    "hashable types are integer, i32, u32, u64, bool, "
-                    "char, string, range, tuples of hashable types, "
+                    "hashable types are integer, i32, u32, u64, boolean, "
+                    "character, string, range, tuples of hashable types, "
                     "enums with hashable payloads, and type "
                     "parameters bounded by Hash",
                     freya_type_name(key, name_buffer,
@@ -1197,9 +1197,9 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
                                                       : type->struct_name) ||
             (type->struct_name != NULL &&
              (strcmp(type->struct_name, "void") == 0 ||
-              strcmp(type->struct_name, "bool") == 0 ||
+              strcmp(type->struct_name, "boolean") == 0 ||
               strcmp(type->struct_name, "string") == 0 ||
-              strcmp(type->struct_name, "char") == 0))) {
+              strcmp(type->struct_name, "character") == 0))) {
             freya_checker_diag(checker, type->span,
                 FREYA_DIAG_TYPE_ARGUMENT_COUNT, "'%s' is not a generic type",
                  type->struct_name);
@@ -1213,7 +1213,7 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
                 freya_checker_diag(
                     checker, type->span, FREYA_DIAG_TYPE_BOUND,
                     "'%s' is a trait, not a type; use it as a bound, "
-                    "as in <T: %s>, as a trait object, as in dyn %s, "
+                    "as in <T: %s>, as a trait object, as in dynamic %s, "
                     "or a concrete implementing type",
                     type->struct_name, type->struct_name,
                     type->struct_name);

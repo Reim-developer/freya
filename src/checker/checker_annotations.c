@@ -56,7 +56,7 @@ static const char *const_kind_name(FreyaAnnotationConstKind kind) {
     case FREYA_ANNOTATION_CONST_STRING: return "string";
     case FREYA_ANNOTATION_CONST_INTEGER: return "integer";
     case FREYA_ANNOTATION_CONST_FLOAT: return "float";
-    case FREYA_ANNOTATION_CONST_BOOL: return "bool";
+    case FREYA_ANNOTATION_CONST_BOOLEAN: return "boolean";
     case FREYA_ANNOTATION_CONST_NAME: return "name";
     }
     return "value";
@@ -74,8 +74,8 @@ static int const_kind_matches(const char *type_name,
         return kind == FREYA_ANNOTATION_CONST_FLOAT ||
                kind == FREYA_ANNOTATION_CONST_INTEGER;
     }
-    if (strcmp(type_name, "bool") == 0) {
-        return kind == FREYA_ANNOTATION_CONST_BOOL;
+    if (strcmp(type_name, "boolean") == 0) {
+        return kind == FREYA_ANNOTATION_CONST_BOOLEAN;
     }
     if (strcmp(type_name, "name") == 0) {
         return kind == FREYA_ANNOTATION_CONST_NAME;
@@ -88,7 +88,7 @@ static int param_type_known(const char *type_name) {
            (strcmp(type_name, "string") == 0 ||
             strcmp(type_name, "integer") == 0 ||
             strcmp(type_name, "float") == 0 ||
-            strcmp(type_name, "bool") == 0 ||
+            strcmp(type_name, "boolean") == 0 ||
             strcmp(type_name, "name") == 0);
 }
 
@@ -675,10 +675,10 @@ static void validate_decl(FreyaChecker *checker,
                 checker, param->span, FREYA_DIAG_ANNOTATION_INVALID,
                 "unknown annotation parameter type",
                 "parameter types are string, integer, float, "
-                "bool, and name",
+                "boolean, and name",
                 "annotation '%s' parameter '%s' has unknown "
                 "type '%s': expected string, integer, float, "
-                "bool, or name",
+                "boolean, or name",
                 short_name(decl->name), param->name,
                 param->type_name != NULL ? param->type_name
                                          : "?");
@@ -751,14 +751,14 @@ void freya_checker_validate_annotations(FreyaChecker *checker) {
                 &program->functions, i),
             0);
     }
-    for (i = 0; i < program->impls.count; i++) {
-        const FreyaImplDecl *impl =
-            (const FreyaImplDecl *)freya_vec_get(&program->impls, i);
-        for (j = 0; j < impl->methods.count; j++) {
+    for (i = 0; i < program->implement_blocks.count; i++) {
+        const FreyaImplementDecl *implement =
+            (const FreyaImplementDecl *)freya_vec_get(&program->implement_blocks, i);
+        for (j = 0; j < implement->methods.count; j++) {
             validate_function_annotations(
                 checker,
                 (const FreyaFunction *)freya_vec_get(
-                    &impl->methods, j),
+                    &implement->methods, j),
                 1);
         }
     }

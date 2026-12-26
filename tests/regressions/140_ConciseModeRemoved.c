@@ -137,7 +137,7 @@ void test_regression_140_concise_mode_removed(void) {
         "\tprint(inc(2))\n"
         "\tprint(xs.map(anonymous function (x: integer) -> integer "
         "=> x + 1).filter(anonymous function (x: integer) -> "
-        "bool => x > 0).sum())\n"
+        "boolean => x > 0).sum())\n"
         "\tprint(8 >> 1)\n"
         "\tprint(5 ^ 3)\n"
         "\tprint(total!(1, 2, 3))\n"

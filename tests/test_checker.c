@@ -95,14 +95,14 @@ static void test_argument_count_and_type(void) {
         "argument type mismatch");
 }
 
-static void test_condition_must_be_bool(void) {
+static void test_condition_must_be_boolean(void) {
     expect_type_error(
         "private function main() -> void:\n"
         "\tif 1:\n"
         "\t\tprint(1)\n"
         "\tend\n"
         "end\n",
-        "must be bool");
+        "must be boolean");
 }
 
 static void test_break_outside_loop(void) {
@@ -189,7 +189,7 @@ int main(void) {
     RUN_TEST(test_void_return_value);
     RUN_TEST(test_unknown_variable_and_function);
     RUN_TEST(test_argument_count_and_type);
-    RUN_TEST(test_condition_must_be_bool);
+    RUN_TEST(test_condition_must_be_boolean);
     RUN_TEST(test_break_outside_loop);
     RUN_TEST(test_no_main);
     RUN_TEST(test_constructor_fields);

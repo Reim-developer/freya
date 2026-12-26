@@ -186,7 +186,7 @@ static void reflect_annotations(FreyaArena *arena,
                         : reflect_strdup(arena, value->text);
                 entry->args[p].integer_value = value->integer_value;
                 entry->args[p].float_value = value->float_value;
-                entry->args[p].bool_value = value->bool_value;
+                entry->args[p].boolean_value = value->boolean_value;
             }
         }
     }
@@ -315,19 +315,19 @@ static const char *reflect_bound_name(FreyaArena *arena,
     return reflect_strdup(arena, buffer);
 }
 
-static const char *reflect_impl_trait_name(FreyaArena *arena,
-                                           const FreyaImplDecl *impl) {
+static const char *reflect_implement_trait_name(FreyaArena *arena,
+                                           const FreyaImplementDecl *implement) {
     char buffer[512];
     size_t used;
     size_t i;
-    snprintf(buffer, sizeof buffer, "%s", impl->trait_name);
-    if (impl->trait_args.count > 0) {
+    snprintf(buffer, sizeof buffer, "%s", implement->trait_name);
+    if (implement->trait_args.count > 0) {
         used = strlen(buffer);
         snprintf(buffer + used, sizeof buffer - used, "<");
-        for (i = 0; i < impl->trait_args.count; i++) {
+        for (i = 0; i < implement->trait_args.count; i++) {
             char inner[128];
             freya_type_name(
-                *(FreyaType *const *)freya_vec_get(&impl->trait_args, i),
+                *(FreyaType *const *)freya_vec_get(&implement->trait_args, i),
                 inner, sizeof inner);
             used = strlen(buffer);
             if (used + 1 < sizeof buffer) {
@@ -445,39 +445,39 @@ void freya_compiler_reflect_snapshot(FreyaArena *arena, FreyaProgram *program,
                                                1));
         }
     }
-    /* Methods and implemented traits from impl blocks, in impl
-       declaration order. Default trait methods an impl does not
+    /* Methods and implemented traits from implement blocks, in implement
+       declaration order. Default trait methods an implement does not
        override are included with the trait as declaring trait. */
-    for (i = 0; i < program->impls.count; i++) {
-        const FreyaImplDecl *impl =
-            (const FreyaImplDecl *)freya_vec_get(&program->impls, i);
-        const char *receiver = impl->receiver == NULL
+    for (i = 0; i < program->implement_blocks.count; i++) {
+        const FreyaImplementDecl *implement =
+            (const FreyaImplementDecl *)freya_vec_get(&program->implement_blocks, i);
+        const char *receiver = implement->receiver == NULL
                                    ? NULL
-                                   : impl->receiver->struct_name;
+                                   : implement->receiver->struct_name;
         FreyaReflectType *type;
         if (receiver == NULL) continue;
         type = reflect_find(registry, receiver);
         if (type == NULL) continue;
-        if (impl->trait_name != NULL) {
+        if (implement->trait_name != NULL) {
             reflect_push_string(arena, &type->implemented_traits,
                                 &type->implemented_trait_count,
-                                reflect_impl_trait_name(arena, impl));
+                                reflect_implement_trait_name(arena, implement));
         }
-        for (j = 0; j < impl->methods.count; j++) {
+        for (j = 0; j < implement->methods.count; j++) {
             const FreyaFunction *method =
-                (const FreyaFunction *)freya_vec_get(&impl->methods, j);
+                (const FreyaFunction *)freya_vec_get(&implement->methods, j);
             int is_pub = method->is_pub;
             reflect_push_method(
                 arena, type,
-                reflect_method(arena, program, method, impl->trait_name, is_pub));
+                reflect_method(arena, program, method, implement->trait_name, is_pub));
         }
-        if (impl->trait_name != NULL) {
+        if (implement->trait_name != NULL) {
             const FreyaTraitDecl *trait = NULL;
             for (j = 0; j < program->traits.count; j++) {
                 const FreyaTraitDecl *candidate =
                     (const FreyaTraitDecl *)freya_vec_get(
                         &program->traits, j);
-                if (strcmp(candidate->name, impl->trait_name) == 0) {
+                if (strcmp(candidate->name, implement->trait_name) == 0) {
                     trait = candidate;
                     break;
                 }
@@ -489,10 +489,10 @@ void freya_compiler_reflect_snapshot(FreyaArena *arena, FreyaProgram *program,
                             &trait->methods, j);
                     int overridden = 0;
                     if (!method->has_body) continue;
-                    for (k = 0; k < impl->methods.count; k++) {
+                    for (k = 0; k < implement->methods.count; k++) {
                         const FreyaFunction *own =
                             (const FreyaFunction *)freya_vec_get(
-                                &impl->methods, k);
+                                &implement->methods, k);
                         if (strcmp(own->name, method->name) == 0) {
                             overridden = 1;
                             break;

@@ -594,7 +594,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
     case FREYA_STD_REFLECT_TYPE_INFO:
     case FREYA_STD_REFLECT_TYPE_NAME:
     case FREYA_STD_REFLECT_GET_FIELD:
-    case FREYA_STD_REFLECT_CALL_DYN:
+    case FREYA_STD_REFLECT_CALL_DYNAMIC:
     case FREYA_STD_REFLECT_TO_JSON:
     case FREYA_STD_REFLECT_FROM_JSON:
         freya_vm_push(vm, freya_vm_reflect_call(vm, id, args, argc,
@@ -1007,7 +1007,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
             break;
         }
         path = path_copy(&args[0]);
-        freya_vm_push(vm, freya_value_bool(
+        freya_vm_push(vm, freya_value_boolean(
                               path != NULL &&
                               stat(path, &info) == 0));
         free(path);
@@ -1171,7 +1171,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         path = path_copy(&args[0]);
         if (id == FREYA_STD_FS_IS_DIR) {
             struct stat info;
-            freya_vm_push(vm, freya_value_bool(
+            freya_vm_push(vm, freya_value_boolean(
                                   path != NULL &&
                                   stat(path, &info) == 0 &&
                                   S_ISDIR(info.st_mode)));
@@ -1618,7 +1618,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                 aux.array->items[arg_index] = args[arg_index];
             }
             if (full) {
-                aux.array->items[argc] = freya_value_bool(1);
+                aux.array->items[argc] = freya_value_boolean(1);
             }
         } else {
             aux = freya_value_array(2);
@@ -1693,7 +1693,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                                     args[1].string->length);
         freya_value_release(args[0]);
         freya_value_release(args[1]);
-        freya_vm_push(vm, freya_value_bool(matched));
+        freya_vm_push(vm, freya_value_boolean(matched));
         break;
     }
     default:

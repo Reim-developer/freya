@@ -4,12 +4,12 @@
 import std::iter from std as iter
 
 test "take_while":
-	assert_eq(iter::take_while<integer>((0..100).map(anonymous function (x: integer) -> integer => x), anonymous function (x: integer) -> bool => x < 4).sum(),
+	assert_eq(iter::take_while<integer>((0..100).map(anonymous function (x: integer) -> integer => x), anonymous function (x: integer) -> boolean => x < 4).sum(),
 		6)
 end
 
 test "drop_while":
-	assert_eq(iter::drop_while<integer>([1, 2, 9, 1].map(anonymous function (x: integer) -> integer => x), anonymous function (x: integer) -> bool => x < 5)
+	assert_eq(iter::drop_while<integer>([1, 2, 9, 1].map(anonymous function (x: integer) -> integer => x), anonymous function (x: integer) -> boolean => x < 5)
 		.sum(), 10)
 end
 
@@ -47,6 +47,6 @@ test "unique":
 end
 
 test "partition":
-	variable parts: (integer[], integer[]) = iter::partition<integer>([1, 2, 3, 4], anonymous function (x: integer) -> bool => x % 2 == 0)
+	variable parts: (integer[], integer[]) = iter::partition<integer>([1, 2, 3, 4], anonymous function (x: integer) -> boolean => x % 2 == 0)
 	assert_eq(len(parts.0) * 10 + len(parts.1), 22)
 end

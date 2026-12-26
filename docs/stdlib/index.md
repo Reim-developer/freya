@@ -76,7 +76,7 @@ through the tree declared in `build.frey`; see
 | [std/iter](iter.md) | Generator helpers and array chunking, windows, uniqueness, partition |
 | [std/json](json.md) | `parse` and `stringify` over `JsonValue`, accessors and builders |
 | [HTTP and HTTPS](https.md) | Verified HTTPS over mbedTLS, explicit redirect and proxy policy, async fetch |
-| [std/reflect](reflect.md) | Controlled reflection: type registry, lookup by name, dyn calls, JSON serialization |
+| [std/reflect](reflect.md) | Controlled reflection: type registry, lookup by name, dynamic calls, JSON serialization |
 | [std/path](path.md) | Lexical path utilities; no function touches the filesystem |
 | [std/random](random.md) | Seeded generator: `seed`, `integer`, shuffle, choice, sample, boolean |
 | [std/time](time.md) | Wall clock, sleep, duration formatting, elapsed time |

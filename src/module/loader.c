@@ -6,7 +6,7 @@
 /* Stamps the defining file on every declaration that carries
    one, so diagnostics in a merged module point at the file
    the declaration was written in, not the module primary.
-   Trait and impl methods carry their own file field. */
+   Trait and implement methods carry their own file field. */
 static void stamp_vec_files(FreyaVec *vec, size_t file_offset,
                             const char *path) {
     size_t i;
@@ -30,8 +30,8 @@ static void stamp_program_files(FreyaProgram *program,
          offsetof(FreyaEnumDecl, file)},
         {offsetof(FreyaProgram, traits),
          offsetof(FreyaTraitDecl, file)},
-        {offsetof(FreyaProgram, impls),
-         offsetof(FreyaImplDecl, file)},
+        {offsetof(FreyaProgram, implement_blocks),
+         offsetof(FreyaImplementDecl, file)},
         {offsetof(FreyaProgram, aliases),
          offsetof(FreyaAliasDecl, file)},
         {offsetof(FreyaProgram, constants),
@@ -60,10 +60,10 @@ static void stamp_program_files(FreyaProgram *program,
         stamp_vec_files(&decl->methods,
                         offsetof(FreyaFunction, file), path);
     }
-    for (i = 0; i < program->impls.count; i++) {
-        FreyaImplDecl *impl =
-            (FreyaImplDecl *)freya_vec_get(&program->impls, i);
-        stamp_vec_files(&impl->methods,
+    for (i = 0; i < program->implement_blocks.count; i++) {
+        FreyaImplementDecl *implement =
+            (FreyaImplementDecl *)freya_vec_get(&program->implement_blocks, i);
+        stamp_vec_files(&implement->methods,
                         offsetof(FreyaFunction, file), path);
     }
 }
@@ -269,7 +269,7 @@ static void merge_program(Loader *loader, FreyaProgram *into,
          (long)offsetof(FreyaStructDecl, is_builtin)},
         {offsetof(FreyaProgram, enums),
          (long)offsetof(FreyaEnumDecl, is_builtin)},
-        {offsetof(FreyaProgram, impls), -1},
+        {offsetof(FreyaProgram, implement_blocks), -1},
         {offsetof(FreyaProgram, traits),
          (long)offsetof(FreyaTraitDecl, is_builtin)},
         {offsetof(FreyaProgram, aliases), -1},
@@ -290,7 +290,7 @@ static void merge_program(Loader *loader, FreyaProgram *into,
     }
 }
 
-/* Marks every function a module defines (free functions, impl
+/* Marks every function a module defines (free functions, implement
    methods, trait default methods) as standard library code, so
    the checker lets it call the hidden std.* primitives. */
 static void stamp_stdlib_functions(FreyaProgram *program) {
@@ -300,11 +300,11 @@ static void stamp_stdlib_functions(FreyaProgram *program) {
         ((FreyaFunction *)freya_vec_get(&program->functions, i))
             ->in_stdlib_module = 1;
     }
-    for (i = 0; i < program->impls.count; i++) {
-        FreyaImplDecl *impl =
-            (FreyaImplDecl *)freya_vec_get(&program->impls, i);
-        for (j = 0; j < impl->methods.count; j++) {
-            ((FreyaFunction *)freya_vec_get(&impl->methods, j))
+    for (i = 0; i < program->implement_blocks.count; i++) {
+        FreyaImplementDecl *implement =
+            (FreyaImplementDecl *)freya_vec_get(&program->implement_blocks, i);
+        for (j = 0; j < implement->methods.count; j++) {
+            ((FreyaFunction *)freya_vec_get(&implement->methods, j))
                 ->in_stdlib_module = 1;
         }
     }

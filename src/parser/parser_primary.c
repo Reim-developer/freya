@@ -575,14 +575,14 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
     case FREYA_TOK_TRUE:
     case FREYA_TOK_FALSE:
         advance(parser);
-        expr = freya_parser_new_expr(parser, FREYA_EXPR_BOOL, token->span);
-        expr->bool_value = token->kind == FREYA_TOK_TRUE;
+        expr = freya_parser_new_expr(parser, FREYA_EXPR_BOOLEAN, token->span);
+        expr->boolean_value = token->kind == FREYA_TOK_TRUE;
         return expr;
-    case FREYA_TOK_CHAR:
+    case FREYA_TOK_CHARACTER:
         advance(parser);
         expr = freya_parser_new_expr(parser, FREYA_EXPR_INTEGER, token->span);
         expr->integer_value = token->integer_value;
-        expr->literal_kind = FREYA_TYPE_CHAR;
+        expr->literal_kind = FREYA_TYPE_CHARACTER;
         return expr;
     case FREYA_TOK_STRING:
         advance(parser);

@@ -23,7 +23,7 @@ void test_regression_043_parser_error_recovery(void) {
         "private struct S:\n"
         "\ta integer\n"
         "\tpublic b: integer\n"
-        "\tc bool\n"
+        "\tc boolean\n"
         "end\n"
         "private function main() -> void:\n"
         "\tvariable x: integer = * 1\n"

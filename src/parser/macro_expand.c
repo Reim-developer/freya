@@ -660,16 +660,16 @@ static void merge_generated_items(Expand *expand,
                        *(FreyaEnumDecl *)freya_vec_get(
                            &generated->enums, i));
     }
-    for (i = 0; i < generated->impls.count; i++) {
-        FreyaImplDecl *impl = (FreyaImplDecl *)freya_vec_get(
-            &generated->impls, i);
-        for (j = 0; j < impl->methods.count; j++) {
+    for (i = 0; i < generated->implement_blocks.count; i++) {
+        FreyaImplementDecl *implement = (FreyaImplementDecl *)freya_vec_get(
+            &generated->implement_blocks, i);
+        for (j = 0; j < implement->methods.count; j++) {
             FreyaFunction *method = (FreyaFunction *)freya_vec_get(
-                &impl->methods, j);
+                &implement->methods, j);
             freya_macro_apply_hygiene(expand, origin, NULL, &method->body);
         }
-        FREYA_VEC_PUSH(expand->arena, &program->impls, FreyaImplDecl,
-                       *impl);
+        FREYA_VEC_PUSH(expand->arena, &program->implement_blocks, FreyaImplementDecl,
+                       *implement);
     }
     for (i = 0; i < generated->traits.count; i++) {
         FREYA_VEC_PUSH(expand->arena, &program->traits,
@@ -805,15 +805,15 @@ int freya_expand_macros_with(FreyaArena *arena, FreyaProgram *program,
             expand_type(&expand, &variant->payload, 0, -1);
         }
     }
-    for (i = 0; i < program->impls.count && !expand.failed; i++) {
-        FreyaImplDecl *impl =
-            (FreyaImplDecl *)freya_vec_get(&program->impls, i);
-        expand_type(&expand, &impl->receiver, 0, -1);
-        for (j = 0; j < impl->trait_args.count && !expand.failed;
+    for (i = 0; i < program->implement_blocks.count && !expand.failed; i++) {
+        FreyaImplementDecl *implement =
+            (FreyaImplementDecl *)freya_vec_get(&program->implement_blocks, i);
+        expand_type(&expand, &implement->receiver, 0, -1);
+        for (j = 0; j < implement->trait_args.count && !expand.failed;
              j++) {
             expand_type(&expand,
                         (FreyaType **)freya_vec_get(
-                            &impl->trait_args, j),
+                            &implement->trait_args, j),
                         0, -1);
         }
     }
@@ -823,14 +823,14 @@ int freya_expand_macros_with(FreyaArena *arena, FreyaProgram *program,
             &expand,
             (FreyaFunction *)freya_vec_get(&program->functions, i));
     }
-    for (i = 0; i < program->impls.count && !expand.failed; i++) {
-        FreyaImplDecl *impl =
-            (FreyaImplDecl *)freya_vec_get(&program->impls, i);
-        for (j = 0; j < impl->methods.count && !expand.failed;
+    for (i = 0; i < program->implement_blocks.count && !expand.failed; i++) {
+        FreyaImplementDecl *implement =
+            (FreyaImplementDecl *)freya_vec_get(&program->implement_blocks, i);
+        for (j = 0; j < implement->methods.count && !expand.failed;
              j++) {
             expand_function(
                 &expand,
-                (FreyaFunction *)freya_vec_get(&impl->methods, j));
+                (FreyaFunction *)freya_vec_get(&implement->methods, j));
         }
     }
     for (i = 0; i < program->traits.count && !expand.failed; i++) {

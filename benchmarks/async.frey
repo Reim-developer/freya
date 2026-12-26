@@ -5,7 +5,7 @@ import std::async from std as async
 
 private async function worker(channel: Channel<integer>, value: integer) -> Future<void>:
 	await async::yield_now()
-	variable sent: bool = await async::send<integer>(channel, value)
+	variable sent: boolean = await async::send<integer>(channel, value)
 	if not sent:
 		print("send failed")
 	end

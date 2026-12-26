@@ -13,7 +13,7 @@ import std::ffi from std as ffi
 | Function | Type | Semantics |
 | --- | --- | --- |
 | `null()` | `ptr` | The null pointer. Needs no `unsafe`. |
-| `is_null(p)` | `bool` | Whether `p` is null. Needs no `unsafe`. |
+| `is_null(p)` | `boolean` | Whether `p` is null. Needs no `unsafe`. |
 | `alloc(bytes)` | `ptr` | Zeroed owned memory, 1 byte to 256 MiB; other sizes are runtime errors. Requires `unsafe`. |
 | `free(p)` | `void` | Releases `alloc` memory. Requires `unsafe`. |
 | `ptr_add(p, offset)` | `ptr` | Byte offset from `p`; a null base is a runtime error. Requires `unsafe`. |

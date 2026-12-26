@@ -89,7 +89,7 @@ static void test_file_error_is_result(void) {
 
 static void test_exit_code_and_divergence(void) {
     RunResult result = run_source(
-        "private function pick(flag: bool) -> integer:\n"
+        "private function pick(flag: boolean) -> integer:\n"
         "\tif flag:\n"
         "\t\texit(3)\n"
         "\tend\n"

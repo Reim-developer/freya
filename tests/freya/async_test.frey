@@ -6,7 +6,7 @@ import std::async from std as async
 test "async sleep yield recv send":
 	variable run: Function() -> Future<integer> = async anonymous function () -> Future<integer>:
 		variable channel: Channel<integer> = new Channel<integer>(1)
-		variable sent: bool = await async::send<integer>(channel, 41)
+		variable sent: boolean = await async::send<integer>(channel, 41)
 		await async::sleep(1)
 		await async::yield_now()
 		variable value: Option<integer> = await async::recv<integer>(channel)

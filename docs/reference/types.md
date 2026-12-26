@@ -34,7 +34,7 @@ being written out:
 type       = base-type { "[" "]" } ;
 tuple-type = "(" type "," [ type { "," type } [ "," ] ] ")" ;
 base-type  = "void" | "integer" | "float" | "i32" | "u32" | "u64"
-           | "f32" | "char" | "bool" | "string" | "range"
+           | "f32" | "character" | "boolean" | "string" | "range"
            | ident [ type-args ]
            | ident "." ident [ type-args ]
            | "Function" "(" [ type { "," type } ] ")" "->" type
@@ -47,15 +47,15 @@ base-type  = "void" | "integer" | "float" | "i32" | "u32" | "u64"
            | "ptr"
            | "Map" "<" type "," type ">"
            | "Set" "<" type ">"
-           | "dyn" ident [ "." ident ] [ type-args ]
+           | "dynamic" ident [ "." ident ] [ type-args ]
            | "(" type ")"
            | tuple-type ;
 type-args  = "<" type { "," type } ">" ;
 ```
 
-`dyn Trait` is a trait object type, optionally module-qualified and with
-trait type arguments, as in `dyn Show`, `dyn show.Show`, and `dyn
-Iterator<integer>`; see [Traits](traits.md#trait-objects-dyn-trait).
+`dynamic Trait` is a trait object type, optionally module-qualified and with
+trait type arguments, as in `dynamic Show`, `dynamic show.Show`, and `dynamic
+Iterator<integer>`; see [Traits](traits.md#trait-objects-dynamic-trait).
 `Function(A) -> B` is a type only, and `Function` is reserved in type
 position: a bare `Function`, a generic `Function<T>`, and a user type
 named `Function` are errors. The value form is `anonymous function
@@ -101,7 +101,7 @@ assignable only to the same parameter and return types; there
 is no subtyping between function types. Function values have no
 equality and cannot be `Map` keys or `Set` elements. Capture
 rules for the value forms are stated in
-[Declarations](declarations.md#impl-blocks-and-methods).
+[Declarations](declarations.md#implement-blocks-and-methods).
 
 ## Numeric types
 
@@ -144,12 +144,12 @@ prints with 9 significant digits and `float` with 15, in both
 
 Strings are always valid UTF-8, and `len` counts codepoints, not
 bytes and not grapheme clusters: a combining sequence counts each
-scalar. A `char` is one scalar value. `integer(c)` is the codepoint and
-`char(n)` builds a char from an `integer`, a runtime error when `n` is
-not a scalar value. `string + char` and `char + string`
+scalar. A `character` is one scalar value. `integer(c)` is the codepoint and
+`character(n)` builds a character from an `integer`, a runtime error when `n` is
+not a scalar value. `string + character` and `character + string`
 concatenate. Byte access is explicit: `s.byte_len()` counts bytes,
 `s.bytes()` is the byte values as `integer[]`, `s.byte_at(i)` is one
-byte bounds-checked, `s.chars()` is the `char[]` of codepoints, and
+byte bounds-checked, `s.characters()` is the `character[]` of codepoints, and
 `strings::from_bytes(bytes)` validates and returns
 `Result<string, string>`.
 
@@ -160,7 +160,7 @@ private function main() -> void:
     variable greeting: string = "hello"
     print(len(greeting))
     print(greeting.byte_len())
-    print(greeting.chars()[0])
+    print(greeting.characters()[0])
     print(strings::from_bytes([104, 105]).unwrap_or("?"))
     print(strings::from_bytes([255]).is_err())
 end
@@ -180,7 +180,7 @@ UTF-8 there is a runtime error naming the source.
 ## Composite types
 
 - Arrays `T[]` are shared references.
-- Structs, classes, and enums copy by value. A `dyn Trait` value
+- Structs, classes, and enums copy by value. A `dynamic Trait` value
   is a shared heap object: copying it aliases the same concrete
   value; see [Memory and sharing](memory.md). A struct must declare
   at least one field and must not contain itself by value, directly or
@@ -192,7 +192,7 @@ UTF-8 there is a runtime error naming the source.
   tuple indexing.
 - `Map<K, V>` and `Set<T>` are shared mutable references with
   insertion-order iteration. Hashable key and element types are
-  `integer`, `i32`, `u32`, `u64`, `bool`, `char`, `string`, `range`,
+  `integer`, `i32`, `u32`, `u64`, `boolean`, `character`, `string`, `range`,
   tuples of hashable types, enums whose payloads are all hashable,
   and type parameters bounded by `Hash`. Any other key type,
   including `float`, arrays, maps, sets, structs, and functions, is
@@ -225,7 +225,7 @@ UTF-8 there is a runtime error naming the source.
 ## Equality and comparison
 
 Equality requires two values of the same type where the type is a
-scalar (`integer`, `i32`, `u32`, `u64`, `float`, `f32`, `bool`,
+scalar (`integer`, `i32`, `u32`, `u64`, `float`, `f32`, `boolean`,
 `string`), a `range`, a tuple whose elements all support equality,
 or an enum whose variant payloads are all scalar. Arrays and
 structs have no equality. Maps and sets compare order-insensitively
@@ -234,9 +234,9 @@ explicit structural comparison and is wider; see
 [Builtins](builtins.md#assertions).
 
 Comparison requires two operands of the same numeric type, or two
-strings, or two chars by codepoint. String comparison is byte-wise
+strings, or two characters by codepoint. String comparison is byte-wise
 lexicographic, which orders by codepoint for UTF-8. Struct and enum
-receivers compare through an `Ord` impl; see [Traits](traits.md).
+receivers compare through an `Ord` implement; see [Traits](traits.md).
 
 ---
 

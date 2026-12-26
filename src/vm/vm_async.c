@@ -564,7 +564,7 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
             }
         }
         future_complete(vm, future,
-                        freya_value_bool(sent == 1));
+                        freya_value_boolean(sent == 1));
         future.array->items[FUT_AUX] = freya_value_void();
         freya_value_release(aux);
         return 1;

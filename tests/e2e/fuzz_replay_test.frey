@@ -47,13 +47,13 @@ private function main() -> integer:
 end
 
 private function colon_index(pair: string) -> integer:
-	variable chars: char[] = pair.chars()
+	variable characters: character[] = pair.characters()
 	mutable variable i: integer = 0
-	while i < len(chars):
-		if chars[i] == ':':
+	while i < len(characters):
+		if characters[i] == ':':
 			return i
 		end
 		i += 1
 	end
-	return len(chars)
+	return len(characters)
 end

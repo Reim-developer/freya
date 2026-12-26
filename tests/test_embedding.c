@@ -773,7 +773,7 @@ static void test_embed_load_file_and_eval_kinds(void) {
     got = fread(buffer, 1, sizeof buffer - 1, capture);
     buffer[got] = '\0';
     TEST_ASSERT_EQUAL_STRING("42\n", buffer);
-    /* Eval checks integer, float, bool, string, then void, in
+    /* Eval checks integer, float, boolean, string, then void, in
        that order; the kind of the result is the proof. */
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
@@ -790,8 +790,8 @@ static void test_embed_load_file_and_eval_kinds(void) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_eval(vm, "triple(2) == 6", &result, NULL));
-    TEST_ASSERT_EQUAL_INT(FREYA_EMBED_BOOL, result.kind);
-    TEST_ASSERT_TRUE(result.bool_value);
+    TEST_ASSERT_EQUAL_INT(FREYA_EMBED_BOOLEAN, result.kind);
+    TEST_ASSERT_TRUE(result.boolean_value);
     freya_embed_value_free(&result);
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
@@ -944,7 +944,7 @@ static void test_embed_value_tree_kinds(void) {
     TEST_ASSERT_EQUAL_INT64(1, result.integer_value);
     TEST_ASSERT_EQUAL_UINT(1, result.count);
     TEST_ASSERT_EQUAL_INT64(4, result.items[0].integer_value);
-    TEST_ASSERT_TRUE(result.bool_value);
+    TEST_ASSERT_TRUE(result.boolean_value);
     freya_embed_value_free(&result);
     {
         FreyaEmbedValue *pair_items =

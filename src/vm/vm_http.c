@@ -79,12 +79,12 @@ int freya_http_request_from_values(FreyaValue *args, size_t argc,
         out->body_length = args[3].string->length;
     }
     out->max_redirects = args[4].integer_value;
-    out->allow_https_downgrade = args[5].bool_value;
+    out->allow_https_downgrade = args[5].boolean_value;
     out->ca_pem = freya_net_string_copy(args[6]);
     out->proxy_url = freya_net_string_copy(args[7]);
     out->proxy_username = freya_net_string_copy(args[8]);
     out->proxy_password = freya_net_string_copy(args[9]);
-    out->use_env_proxy = args[10].bool_value;
+    out->use_env_proxy = args[10].boolean_value;
     out->connect_timeout_ms = args[11].integer_value;
     out->read_timeout_ms = args[12].integer_value;
     out->total_timeout_ms = args[13].integer_value;
@@ -92,12 +92,12 @@ int freya_http_request_from_values(FreyaValue *args, size_t argc,
     out->accept_encoding = freya_net_string_copy(args[15]);
     out->client_cert_pem = freya_net_string_copy(args[16]);
     out->client_key_pem = freya_net_string_copy(args[17]);
-    out->use_cookie_jar = args[18].bool_value;
+    out->use_cookie_jar = args[18].boolean_value;
     if (!copy_string_array(args[19], &out->cookie_jar,
                            &out->cookie_jar_count, error_out)) {
         goto fail;
     }
-    out->allow_ntlm_proxy_auth = args[20].bool_value;
+    out->allow_ntlm_proxy_auth = args[20].boolean_value;
     if (out->method == NULL || out->url == NULL ||
         out->body == NULL || version == NULL ||
         out->ca_pem == NULL ||

@@ -126,7 +126,7 @@ variable` receiver. See [Memory and sharing](memory.md).
 
 ## Conditionals and loops
 
-`if`/`elif`/`else` conditions must be `bool`. `while` repeats while
+`if`/`elif`/`else` conditions must be `boolean`. `while` repeats while
 its condition holds. `break` and `continue` apply to the innermost
 loop.
 
@@ -196,7 +196,7 @@ elsewhere. At least one case is required, at most one
 
 A receive case `case value = channel.recv():` binds
 `Option<T>`; a send case `case ok = channel.send(item):`
-binds `bool`. The binding is immutable, scoped to its arm,
+binds `boolean`. The binding is immutable, scoped to its arm,
 and may be omitted or written `_ =`. Channel expressions,
 send values, and `after` durations (an `integer` count of
 milliseconds; negative is a runtime error) are evaluated
@@ -268,7 +268,7 @@ private struct Connection:
     public name: string
 end
 
-impl Connection:
+implement Connection:
     public function close(mutable variable self: Connection) -> void:
         print("closed " + self.name)
     end

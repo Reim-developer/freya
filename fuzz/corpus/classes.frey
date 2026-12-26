@@ -1,7 +1,7 @@
-// Classes are syntax sugar over a struct and its inherent impl:
+// Classes are syntax sugar over a struct and its inherent implement:
 // private fields by default, a constructor, static methods, and
 // properties. Class values are struct values, so they copy by
-// value; trait objects (dyn) are the shared, dispatched form.
+// value; trait objects (dynamic) are the shared, dispatched form.
 // Run with: freya run examples/classes.frey
 
 private trait Show:
@@ -30,7 +30,7 @@ private class Counter:
 	end
 end
 
-impl Show for Counter:
+implement Show for Counter:
 	public function show(self: Counter) -> string:
 		return self.name
 	end
@@ -51,7 +51,7 @@ private function main() -> void:
 	counter.doubled = 50
 	print(counter.get())
 	print(Counter::starting_at(3).get())
-	variable shown: dyn Show = counter
+	variable shown: dynamic Show = counter
 	print(shown.show())
 	variable boxed: Box<integer> = new Box<integer>(7)
 	print(boxed.get())

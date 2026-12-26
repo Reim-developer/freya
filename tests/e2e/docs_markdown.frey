@@ -44,7 +44,7 @@ public struct Example:
 	public group: string
 	public file: string
 	public source: string
-	public has_output: bool
+	public has_output: boolean
 	public output: string[]
 	public error: string
 	public contains: string[]
@@ -135,7 +135,7 @@ public function anchors(text: string) -> string[]:
 	mutable variable result: string[] = []
 	mutable variable bases: string[] = []
 	mutable variable counts: integer[] = []
-	mutable variable in_fence: bool = false
+	mutable variable in_fence: boolean = false
 	for line: string in strings::lines(text):
 		if line.starts_with("```"):
 			in_fence = not in_fence
@@ -165,7 +165,7 @@ public function anchors(text: string) -> string[]:
 	return result
 end
 
-private function is_mode(mode: string) -> bool:
+private function is_mode(mode: string) -> boolean:
 	variable modes: string[] = ["run", "check", "compile-error", "runtime-error",
 		"test", "file"]
 	return modes.contains(mode)
@@ -174,14 +174,14 @@ end
 // Repo prose uses ASCII quotes and hyphens. One issue per
 // forbidden character present on the line.
 private function prose_issues(rel: string, number: integer, line: string) -> string[]:
-	variable chars: string[] = ["\u{2018}", "\u{2019}", "\u{201c}", "\u{201d}",
+	variable characters: string[] = ["\u{2018}", "\u{2019}", "\u{201c}", "\u{201d}",
 		"\u{2013}", "\u{2014}", "\u{2026}"]
 	variable names: string[] = ["left single quote", "right single quote",
 		"left double quote", "right double quote", "en dash", "em dash",
 		"ellipsis character"]
 	mutable variable issues: string[] = []
-	for i: integer in 0..len(chars):
-		if line.contains(chars[i]):
+	for i: integer in 0..len(characters):
+		if line.contains(characters[i]):
 			variable name: string = names[i]
 			issues.push("{rel}:{number}: non-ASCII {name} in repo prose")
 		end
@@ -232,7 +232,7 @@ end
 
 private function slug(heading: string) -> string:
 	mutable variable result: string = ""
-	for c: char in heading.trim().chars():
+	for c: character in heading.trim().characters():
 		if c >= 'a' and c <= 'z' or c >= '0' and c <= '9' or c == '_' or c == '-':
 			result += "{c}"
 		elif c >= 'A' and c <= 'Z':
@@ -271,8 +271,8 @@ private function make_example(where: string, info: string[],
 	end
 	mutable variable source_lines: string[] = []
 	mutable variable output: string[] = []
-	mutable variable has_output: bool = false
-	mutable variable in_output: bool = false
+	mutable variable has_output: boolean = false
+	mutable variable in_output: boolean = false
 	mutable variable error: string = ""
 	mutable variable contains: string[] = []
 	for line: string in body:
@@ -316,7 +316,7 @@ private function make_example(where: string, info: string[],
 end
 
 private function validate(mode: string, group: string, file: string,
-	source: string, has_output: bool, error: string,
+	source: string, has_output: boolean, error: string,
 	contains: string[]) -> string[]:
 	mutable variable issues: string[] = []
 	if mode == "run" and not has_output:

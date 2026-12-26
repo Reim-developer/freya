@@ -25,8 +25,8 @@ static void print_constant(const FreyaValue *value, FILE *out) {
     case FREYA_TYPE_FLOAT:
         fprintf(out, "%.15g", value->float_value);
         break;
-    case FREYA_TYPE_BOOL:
-        fputs(value->bool_value ? "true" : "false", out);
+    case FREYA_TYPE_BOOLEAN:
+        fputs(value->boolean_value ? "true" : "false", out);
         break;
     case FREYA_TYPE_STRING: {
         size_t i;
@@ -71,7 +71,7 @@ static const char *builtin_name(uint8_t builtin) {
     case FREYA_BUILTIN_U32: return "u32";
     case FREYA_BUILTIN_U64: return "u64";
     case FREYA_BUILTIN_F32: return "f32";
-    case FREYA_BUILTIN_CHAR: return "char";
+    case FREYA_BUILTIN_CHARACTER: return "character";
     case FREYA_BUILTIN_ASSERT_EQ: return "assert_eq";
     case FREYA_BUILTIN_ASSERT_NE: return "assert_ne";
     case FREYA_BUILTIN_ASSERT_TRUE: return "assert_true";
@@ -155,7 +155,7 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                     "read_text_file", "write_text_file",
                     "reflect_type_names", "reflect_type_info",
                     "reflect_type_name", "reflect_get_field",
-                    "reflect_call_dyn", "reflect_to_json",
+                    "reflect_call_dynamic", "reflect_to_json",
                     "reflect_from_json"};
                 unsigned id = chunk->code[offset];
                 fprintf(out, " std.%s/%u enum=%u",
@@ -232,7 +232,7 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                 fputc(']', out);
                 break;
             }
-            case FREYA_OPCODE_MAKE_DYN: {
+            case FREYA_OPCODE_MAKE_DYNAMIC: {
                 uint16_t count = peek_u16(chunk, offset + 1);
                 size_t i;
                 fprintf(out, " mode=%u vtable=[", chunk->code[offset]);
@@ -243,7 +243,7 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                 fputc(']', out);
                 break;
             }
-            case FREYA_OPCODE_CALL_DYN:
+            case FREYA_OPCODE_CALL_DYNAMIC:
                 fprintf(out, " slot=%u argc=%u mutable_self=%u",
                         peek_u16(chunk, offset),
                         peek_u16(chunk, offset + 2),

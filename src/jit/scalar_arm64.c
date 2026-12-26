@@ -103,9 +103,9 @@ static void emit_result(Gen *gen, const FreyaChunk *chunk, size_t *ip,
 static int integer_compare_cond(FreyaOpcode opcode) {
     switch (opcode) {
     case FREYA_OPCODE_EQ_INTEGER:
-    case FREYA_OPCODE_EQ_BOOL: return FREYA_A64_EQ;
+    case FREYA_OPCODE_EQ_BOOLEAN: return FREYA_A64_EQ;
     case FREYA_OPCODE_NE_INTEGER:
-    case FREYA_OPCODE_NE_BOOL: return FREYA_A64_NE;
+    case FREYA_OPCODE_NE_BOOLEAN: return FREYA_A64_NE;
     case FREYA_OPCODE_LT_INTEGER: return FREYA_A64_LT;
     case FREYA_OPCODE_LE_INTEGER: return FREYA_A64_LE;
     case FREYA_OPCODE_GT_INTEGER: return FREYA_A64_GT;
@@ -141,16 +141,16 @@ static int try_const_fusion(Gen *gen, const FreyaChunk *chunk,
     size_t op_offset = *ip;
     FreyaOpcode opcode;
     if ((constant.kind != FREYA_TYPE_INTEGER &&
-         constant.kind != FREYA_TYPE_BOOL) ||
+         constant.kind != FREYA_TYPE_BOOLEAN) ||
         bits < INT32_MIN || bits > INT32_MAX ||
         *ip >= chunk->count || is_target[*ip]) {
         return 0;
     }
     opcode = (FreyaOpcode)chunk->code[*ip];
     if (freya_jit_is_integer_compare(opcode) &&
-        ((constant.kind == FREYA_TYPE_BOOL) ==
-         (opcode == FREYA_OPCODE_EQ_BOOL ||
-          opcode == FREYA_OPCODE_NE_BOOL))) {
+        ((constant.kind == FREYA_TYPE_BOOLEAN) ==
+         (opcode == FREYA_OPCODE_EQ_BOOLEAN ||
+          opcode == FREYA_OPCODE_NE_BOOLEAN))) {
         consume_next(gen, chunk, ip);
         pop_reg(gen, 9);
         emit_cmp_const(gen, 9, bits);
@@ -733,8 +733,8 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
         case FREYA_OPCODE_LE_INTEGER:
         case FREYA_OPCODE_GT_INTEGER:
         case FREYA_OPCODE_GE_INTEGER:
-        case FREYA_OPCODE_EQ_BOOL:
-        case FREYA_OPCODE_NE_BOOL: {
+        case FREYA_OPCODE_EQ_BOOLEAN:
+        case FREYA_OPCODE_NE_BOOLEAN: {
             pop_reg(&gen, 10);
             pop_reg(&gen, 9);
             freya_a64_cmp_reg(&gen, 9, 10);

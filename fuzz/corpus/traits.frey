@@ -1,6 +1,6 @@
-// Traits, supertraits, generic bounds, trait objects (dyn), and
+// Traits, supertraits, generic bounds, trait objects (dynamic), and
 // operator overloading through the builtin Add, Eq, and Ord
-// traits. Bounded dispatch is static; dyn dispatch goes through a
+// traits. Bounded dispatch is static; dynamic dispatch goes through a
 // vtable at runtime.
 // Run with: freya run examples/traits.frey
 
@@ -16,25 +16,25 @@ private struct Vec:
 	public y: integer
 end
 
-impl Show for Vec:
+implement Show for Vec:
 	public function show(self: Vec) -> string:
 		return "vec"
 	end
 end
 
-impl Add for Vec:
+implement Add for Vec:
 	public function add(self: Vec, other: Vec) -> Vec:
 		return new Vec(x: self.x + other.x, y: self.y + other.y)
 	end
 end
 
-impl Eq for Vec:
-	public function eq(self: Vec, other: Vec) -> bool:
+implement Eq for Vec:
+	public function eq(self: Vec, other: Vec) -> boolean:
 		return self.x == other.x and self.y == other.y
 	end
 end
 
-impl Ord for Vec:
+implement Ord for Vec:
 	public function cmp(self: Vec, other: Vec) -> integer:
 		if self.x != other.x:
 			return self.x < other.x ? -1 : 1
@@ -47,7 +47,7 @@ private struct Countdown:
 	public current: integer
 end
 
-impl Iterator<integer> for Countdown:
+implement Iterator<integer> for Countdown:
 	public function next(mutable variable self: Countdown) -> Option<integer>:
 		if self.current <= 0:
 			return None
@@ -70,7 +70,7 @@ private trait Named: Show:
 	public function name(self: Self) -> string
 end
 
-impl Named for Vec:
+implement Named for Vec:
 	public function name(self: Vec) -> string:
 		return "vec"
 	end
@@ -96,12 +96,12 @@ private function main() -> void:
 	print(a.x)
 	mutable variable countdown: Countdown = new Countdown(current: 3)
 	print(drain<Countdown>(countdown))
-	variable shapes: dyn Show[] = [new Vec(x: 0, y: 0)]
+	variable shapes: dynamic Show[] = [new Vec(x: 0, y: 0)]
 	print(shapes[0].label())
-	variable named: dyn Named = new Vec(x: 1, y: 1)
+	variable named: dynamic Named = new Vec(x: 1, y: 1)
 	print(named.name())
-	variable shown: dyn Show = named
+	variable shown: dynamic Show = named
 	print(shown.show())
-	mutable variable dyn_it: dyn Iterator<integer> = new Countdown(current: 2)
-	print(drain<dyn Iterator<integer>>(dyn_it))
+	mutable variable dynamic_it: dynamic Iterator<integer> = new Countdown(current: 2)
+	print(drain<dynamic Iterator<integer>>(dynamic_it))
 end

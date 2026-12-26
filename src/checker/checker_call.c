@@ -44,7 +44,7 @@ static void reset_type_spans(FreyaType *type, FreyaSpan span) {
     }
 }
 /* Types assert_eq/assert_ne compare structurally: scalars,
-   strings, chars, ranges, and arrays, tuples, enums, structs,
+   strings, characters, ranges, and arrays, tuples, enums, structs,
    maps, and sets built from them. This is wider than ==, which
    has no array or struct form; the assertion is the explicit
    structural comparison. Function, iterator, void, and bare type
@@ -57,9 +57,9 @@ static int assertable_type(FreyaChecker *checker, const FreyaType *type,
     size_t i;
     if (type->kind == FREYA_TYPE_ERROR ||
         freya_kind_is_numeric(type->kind) ||
-        type->kind == FREYA_TYPE_BOOL ||
+        type->kind == FREYA_TYPE_BOOLEAN ||
         type->kind == FREYA_TYPE_STRING ||
-        type->kind == FREYA_TYPE_CHAR || type->kind == FREYA_TYPE_PTR ||
+        type->kind == FREYA_TYPE_CHARACTER || type->kind == FREYA_TYPE_PTR ||
         type->kind == FREYA_TYPE_RANGE) {
         return 1;
     }
@@ -294,9 +294,9 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
         arg_type = freya_checker_check_expr(
             checker, *(FreyaExpr **)freya_vec_get(&expr->args, 0), NULL);
         if (!freya_kind_is_numeric(arg_type->kind) &&
-            arg_type->kind != FREYA_TYPE_BOOL &&
+            arg_type->kind != FREYA_TYPE_BOOLEAN &&
             arg_type->kind != FREYA_TYPE_STRING &&
-            arg_type->kind != FREYA_TYPE_CHAR &&
+            arg_type->kind != FREYA_TYPE_CHARACTER &&
             arg_type->kind != FREYA_TYPE_ERROR) {
             char name_buffer[160];
             freya_checker_diag(checker, expr->span,
@@ -333,7 +333,7 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
     if (strcmp(name, "integer") == 0 || strcmp(name, "float") == 0 ||
         strcmp(name, "i32") == 0 || strcmp(name, "u32") == 0 ||
         strcmp(name, "u64") == 0 || strcmp(name, "f32") == 0 ||
-        strcmp(name, "char") == 0) {
+        strcmp(name, "character") == 0) {
         FreyaType *arg_type;
         FreyaTypeKind target = strcmp(name, "integer") == 0   ? FREYA_TYPE_INTEGER
                                : strcmp(name, "float") == 0
@@ -341,8 +341,8 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
                                : strcmp(name, "i32") == 0 ? FREYA_TYPE_I32
                                : strcmp(name, "u32") == 0 ? FREYA_TYPE_U32
                                : strcmp(name, "u64") == 0 ? FREYA_TYPE_U64
-                               : strcmp(name, "char") == 0
-                                   ? FREYA_TYPE_CHAR
+                               : strcmp(name, "character") == 0
+                                   ? FREYA_TYPE_CHARACTER
                                    : FREYA_TYPE_F32;
         if (expr->args.count != 1) {
             freya_checker_diag(checker, expr->span,
@@ -354,8 +354,8 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
             checker, *(FreyaExpr **)freya_vec_get(&expr->args, 0), NULL);
         if ((!freya_kind_is_numeric(arg_type->kind) &&
              !(target == FREYA_TYPE_INTEGER &&
-               arg_type->kind == FREYA_TYPE_CHAR) &&
-             !(target == FREYA_TYPE_CHAR &&
+               arg_type->kind == FREYA_TYPE_CHARACTER) &&
+             !(target == FREYA_TYPE_CHARACTER &&
                arg_type->kind == FREYA_TYPE_INTEGER)) &&
             arg_type->kind != FREYA_TYPE_ERROR) {
             char name_buffer[160];
@@ -376,10 +376,10 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
         }
         condition = freya_checker_check_expr(
             checker, *(FreyaExpr **)freya_vec_get(&expr->args, 0), NULL);
-        if (condition->kind != FREYA_TYPE_BOOL &&
+        if (condition->kind != FREYA_TYPE_BOOLEAN &&
             condition->kind != FREYA_TYPE_ERROR) {
             freya_checker_diag(checker, expr->span, FREYA_DIAG_TYPE_MISMATCH,
-                 "assert condition must be bool");
+                 "assert condition must be boolean");
         }
         if (expr->args.count == 2) {
             FreyaType *message = freya_checker_check_expr(
@@ -453,10 +453,10 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
         }
         condition = freya_checker_check_expr(
             checker, *(FreyaExpr **)freya_vec_get(&expr->args, 0), NULL);
-        if (condition->kind != FREYA_TYPE_BOOL &&
+        if (condition->kind != FREYA_TYPE_BOOLEAN &&
             condition->kind != FREYA_TYPE_ERROR) {
             freya_checker_diag(checker, expr->span, FREYA_DIAG_TYPE_MISMATCH,
-                 "%s condition must be bool", name);
+                 "%s condition must be boolean", name);
         }
         if (expr->args.count == 2) {
             FreyaType *message = freya_checker_check_expr(
@@ -692,7 +692,7 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
                             "variadic argument to '%s' has type "
                             "%s, which has no C ABI mapping; use "
                             "integer, i32, u32, u64, float, f32, "
-                            "bool, char, string, or ptr",
+                            "boolean, character, string, or ptr",
                             name,
                             freya_type_name(actual, name_buffer,
                                             sizeof name_buffer));

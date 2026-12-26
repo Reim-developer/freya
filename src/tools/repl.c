@@ -192,7 +192,7 @@ static int is_declaration_start(FreyaTokenKind kind) {
     case FREYA_TOK_STRUCT:
     case FREYA_TOK_ENUM:
     case FREYA_TOK_TRAIT:
-    case FREYA_TOK_IMPL:
+    case FREYA_TOK_IMPLEMENT:
     case FREYA_TOK_IMPORT:
     case FREYA_TOK_USE:
     case FREYA_TOK_CONST:

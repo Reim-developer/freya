@@ -2,7 +2,7 @@
 // Import with: import std::iter from std as iter
 
 // Yields elements while the predicate holds, then stops.
-public generator function take_while<T>(mutable variable source: Iterator<T>, keep: Function(T) -> bool) -> Iterator<T>:
+public generator function take_while<T>(mutable variable source: Iterator<T>, keep: Function(T) -> boolean) -> Iterator<T>:
 	for value: T in source:
 		if not keep(value):
 			return
@@ -12,8 +12,8 @@ public generator function take_while<T>(mutable variable source: Iterator<T>, ke
 end
 
 // Skips elements while the predicate holds, then yields the rest.
-public generator function drop_while<T>(mutable variable source: Iterator<T>, skip: Function(T) -> bool) -> Iterator<T>:
-	mutable variable dropping: bool = true
+public generator function drop_while<T>(mutable variable source: Iterator<T>, skip: Function(T) -> boolean) -> Iterator<T>:
+	mutable variable dropping: boolean = true
 	for value: T in source:
 		if dropping and skip(value):
 			continue
@@ -107,7 +107,7 @@ public function unique<T: Hash>(xs: T[]) -> T[]:
 end
 
 // Splits into (matching, not matching), order preserved in both.
-public function partition<T>(xs: T[], keep: Function(T) -> bool) -> (T[], T[]):
+public function partition<T>(xs: T[], keep: Function(T) -> boolean) -> (T[], T[]):
 	mutable variable yes: T[] = []
 	mutable variable no: T[] = []
 	for x: T in xs:

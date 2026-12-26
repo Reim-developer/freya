@@ -82,10 +82,10 @@ static void emit_type_tokens(Emit *emit, const FreyaType *type,
         }
         emit_punct(emit, FREYA_TOK_RPAREN, span, origin);
         break;
-    case FREYA_TYPE_DYN:
+    case FREYA_TYPE_DYNAMIC:
     default:
-        if (type->kind == FREYA_TYPE_DYN) {
-            emit_ident(emit, "dyn", span, origin);
+        if (type->kind == FREYA_TYPE_DYNAMIC) {
+            emit_ident(emit, "dynamic", span, origin);
         }
         if (type->module_alias != NULL) {
             emit_ident(emit, type->module_alias, span, origin);
@@ -208,7 +208,7 @@ static int fragment_arg_valid(Expand *expand, const char *kind_name,
                (arg.tokens[0].kind == FREYA_TOK_INTEGER ||
                 arg.tokens[0].kind == FREYA_TOK_FLOAT ||
                 arg.tokens[0].kind == FREYA_TOK_STRING ||
-                arg.tokens[0].kind == FREYA_TOK_CHAR ||
+                arg.tokens[0].kind == FREYA_TOK_CHARACTER ||
                 arg.tokens[0].kind == FREYA_TOK_TRUE ||
                 arg.tokens[0].kind == FREYA_TOK_FALSE);
     case FRAG_TT:

@@ -92,7 +92,7 @@ public class Builder:
 		self.declare_module(path, files, false)
 	end
 	private function declare_module(self: Self, path: string, files: string[],
-			is_public: bool) -> void:
+			is_public: boolean) -> void:
 		assert(len(path) > 0, "module declaration names no path")
 		assert(len(files) > 0, "module '" + path + "' declares no files")
 		assert(self.module_entries.get(path).is_none(), "module '" + path +

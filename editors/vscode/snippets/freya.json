@@ -66,16 +66,16 @@
     "description": "If statement",
     "prefix": "if"
   },
-  "Impl": {
+  "Implement": {
     "body": [
-      "impl ${1:Type}:",
+      "implement ${1:Type}:",
       "\tpublic function ${2:method}(self: $1) -> ${3:void}:",
       "\t\t$0",
       "\tend",
       "end"
     ],
-    "description": "Inherent impl block",
-    "prefix": "impl"
+    "description": "Inherent implement block",
+    "prefix": "implement"
   },
   "Import": {
     "body": [

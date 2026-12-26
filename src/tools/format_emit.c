@@ -313,7 +313,7 @@ static int has_unmatched_ternary(const FreyaToken *tokens,
 
 /* Tentative generic depth at the end of a partial statement,
    counting only angle brackets that are surely generic: after
-   impl, after a declaration name, after a capitalized type name,
+   implement, after a declaration name, after a capitalized type name,
    or a closed generic argument list. A comparison in a default
    value or guard must not count, or its colon would read as a
    bound colon instead of a block colon. */
@@ -330,7 +330,7 @@ static int tentative_generic_depth(const FreyaToken *tokens,
     for (i = 0; i < count; i++) {
         if (tokens[i].kind == FREYA_TOK_LT && i > 0) {
             int generic = 0;
-            if (tokens[i - 1].kind == FREYA_TOK_IMPL) {
+            if (tokens[i - 1].kind == FREYA_TOK_IMPLEMENT) {
                 generic = 1;
             } else if (tokens[i - 1].kind == FREYA_TOK_IDENT &&
                        i >= 2 &&
@@ -466,7 +466,7 @@ int freya_format_is_block_colon(const FreyaToken *tokens, size_t count,
     }
     if (first == FREYA_TOK_FUNCTION || first == FREYA_TOK_STRUCT ||
         first == FREYA_TOK_ENUM || first == FREYA_TOK_TRAIT ||
-        first == FREYA_TOK_IMPL ||
+        first == FREYA_TOK_IMPLEMENT ||
         freya_format_ident_is(&tokens[head], "class") ||
         freya_format_ident_is(&tokens[head], "property") ||
         freya_format_ident_is(&tokens[head], "constructor") ||
@@ -586,13 +586,13 @@ static void emit_line(FreyaFormatBuffer *out, const char *source,
     freya_format_buffer_append_tabs(out, indent);
     for (i = start; i < end; i++) {
         if (i > start && layout->space_before[i]) {
-            freya_format_buffer_append_char(out, ' ');
+            freya_format_buffer_append_character(out, ' ');
         }
         if (stmt->tokens[i].kind == FREYA_TOK_INTERP_MID ||
             stmt->tokens[i].kind == FREYA_TOK_INTERP_END) {
             /* The resume chunk's span starts after the closing
                brace of the interpolation. */
-            freya_format_buffer_append_char(out, '}');
+            freya_format_buffer_append_character(out, '}');
         }
         freya_format_buffer_append(out, source + stmt->tokens[i].span.offset,
                       stmt->tokens[i].span.length);
@@ -601,7 +601,7 @@ static void emit_line(FreyaFormatBuffer *out, const char *source,
         freya_format_buffer_append(out, "  ", 2);
         freya_format_buffer_append(out, trailing->comment, trailing->comment_length);
     }
-    freya_format_buffer_append_char(out, '\n');
+    freya_format_buffer_append_character(out, '\n');
 }
 
 static int continuation_indent(const FreyaFormatStatement *stmt, size_t start,
@@ -676,7 +676,7 @@ static void emit_segment(FreyaFormatBuffer *out, const char *source,
         /* Unreachable in collected statements; keep the comment. */
         freya_format_buffer_append_tabs(out, stmt_indent + 1);
         freya_format_buffer_append(out, trailing->comment, trailing->comment_length);
-        freya_format_buffer_append_char(out, '\n');
+        freya_format_buffer_append_character(out, '\n');
     }
 }
 
@@ -713,9 +713,9 @@ void freya_format_emit_statement(FreyaFormatBuffer *out, const char *source,
                 freya_format_buffer_append_tabs(out, stmt_indent + 1);
                 freya_format_buffer_append(out, event->comment,
                               event->comment_length);
-                freya_format_buffer_append_char(out, '\n');
+                freya_format_buffer_append_character(out, '\n');
             } else {
-                freya_format_buffer_append_char(out, '\n');
+                freya_format_buffer_append_character(out, '\n');
             }
         }
         segment_start = event->token_pos;

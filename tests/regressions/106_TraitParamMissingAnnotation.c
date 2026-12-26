@@ -12,10 +12,10 @@
    signature validation dereferenced it. show(self) crashed
    in the first-parameter self: Self check itself;
    show(selfdivelf) and show(self: Self, x) crashed when an
-   impl's signature comparison substituted the NULL trait
+   implement's signature comparison substituted the NULL trait
    parameter type (found by the libFuzzer front-end smoke
    mutating examples/classes.frey); and a later untyped
-   parameter with no impl was silently accepted. Trait
+   parameter with no implement was silently accepted. Trait
    parameters now get the function-parameter treatment:
    the first parameter is diagnosed by the self: Self
    check, later parameters are E0408 missing annotations,
@@ -44,8 +44,8 @@ void test_regression_106_trait_param_missing_annotation(
         "end\n",
         "must be self: Self");
 
-    /* Misnamed untyped first parameter with an impl: the
-       impl signature comparison substitutes trait
+    /* Misnamed untyped first parameter with an implement: the
+       implement signature comparison substitutes trait
        parameter types and must not dereference NULL. */
     expect_error_contains(
         "private trait Show:\n"
@@ -57,7 +57,7 @@ void test_regression_106_trait_param_missing_annotation(
         "\t\tself.name = name\n"
         "\tend\n"
         "end\n"
-        "impl Show for Counter:\n"
+        "implement Show for Counter:\n"
         "\tpublic function show(self: Counter) -> string:\n"
         "\t\treturn self.name\n"
         "\tend\n"
@@ -68,7 +68,7 @@ void test_regression_106_trait_param_missing_annotation(
         "must be self: Self");
 
     /* A later untyped parameter is a missing annotation,
-       with or without an impl to compare against. */
+       with or without an implement to compare against. */
     expect_error_contains(
         "private trait Show:\n"
         "\tpublic function show(self: Self, x) -> string\n"
@@ -85,7 +85,7 @@ void test_regression_106_trait_param_missing_annotation(
         "\tpublic constructor():\n"
         "\tend\n"
         "end\n"
-        "impl Show for Counter:\n"
+        "implement Show for Counter:\n"
         "\tpublic function show(self: Counter, "
         "x: string) -> string:\n"
         "\t\treturn x\n"
@@ -107,7 +107,7 @@ void test_regression_106_trait_param_missing_annotation(
             "\tpublic constructor():\n"
             "\tend\n"
             "end\n"
-            "impl Show for Counter:\n"
+            "implement Show for Counter:\n"
             "\tpublic function show(self: Counter, "
             "x: string) -> string:\n"
             "\t\treturn x\n"
@@ -115,7 +115,7 @@ void test_regression_106_trait_param_missing_annotation(
             "end\n"
             "private function main() -> void:\n"
             "\tvariable counter: Counter = new Counter()\n"
-            "\tvariable shown: dyn Show = counter\n"
+            "\tvariable shown: dynamic Show = counter\n"
             "\tprint(shown.show(\"hi\"))\n"
             "end\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,

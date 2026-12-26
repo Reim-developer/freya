@@ -9,7 +9,7 @@
 
 /* JSON in std: json.parse(text) -> Result<JsonValue, string> and
    json.stringify(value) -> string over the builtin JsonValue
-   enum (Null, Bool, Number(float), String, Array, Object with a
+   enum (Null, Boolean, Number(float), String, Array, Object with a
    Map<string, JsonValue> payload, insertion-ordered).
 
    Parsing and writing are yyjson (a Bzlmod dependency, never
@@ -45,7 +45,7 @@
 
 enum {
     JSON_NULL = 0,
-    JSON_BOOL = 1,
+    JSON_BOOLEAN = 1,
     JSON_NUMBER = 2,
     JSON_STRING = 3,
     JSON_ARRAY = 4,
@@ -121,8 +121,8 @@ static FreyaValue convert_value(const FreyaIrEnumDecl *decl,
         return json_value(decl, JSON_NULL, freya_value_void());
     }
     if (yyjson_is_bool(value)) {
-        return json_value(decl, JSON_BOOL,
-                          freya_value_bool(yyjson_get_bool(value)));
+        return json_value(decl, JSON_BOOLEAN,
+                          freya_value_boolean(yyjson_get_bool(value)));
     }
     if (yyjson_is_num(value)) {
         double number = yyjson_get_num(value);
@@ -252,8 +252,8 @@ static yyjson_mut_val *build_value(FreyaVm *vm, yyjson_mut_doc *doc,
     switch (value->enum_variant) {
     case JSON_NULL:
         return yyjson_mut_null(doc);
-    case JSON_BOOL:
-        return yyjson_mut_bool(doc, payload->bool_value != 0);
+    case JSON_BOOLEAN:
+        return yyjson_mut_bool(doc, payload->boolean_value != 0);
     case JSON_NUMBER: {
         char number[64];
         if (!isfinite(payload->float_value)) {

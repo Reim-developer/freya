@@ -9,7 +9,7 @@
 
 /* C ABI mapping for extern signatures. Scalars map to the C
    types of the same width (integer is int64_t, float is double,
-   bool is _Bool, char is uint32_t), string is a borrowed
+   boolean is _Bool, character is uint32_t), string is a borrowed
    NUL-terminated const char*, ptr is void*, and a callback
    Function type is a C function pointer whose parameters
    and result are integer-class, string, or ptr
@@ -52,8 +52,8 @@ int freya_checker_extern_type_ok(const FreyaType *type, int is_return) {
     case FREYA_TYPE_U64:
     case FREYA_TYPE_FLOAT:
     case FREYA_TYPE_F32:
-    case FREYA_TYPE_BOOL:
-    case FREYA_TYPE_CHAR:
+    case FREYA_TYPE_BOOLEAN:
+    case FREYA_TYPE_CHARACTER:
     case FREYA_TYPE_STRING:
     case FREYA_TYPE_PTR:
         return 1;
@@ -234,7 +234,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                     checker, param->span, FREYA_DIAG_FFI_SIGNATURE,
                     "extern parameter '%s' has type %s, which has "
                     "no C ABI mapping; use integer, i32, u32, u64, "
-                    "float, f32, bool, char, string, ptr, a "
+                    "float, f32, boolean, character, string, ptr, a "
                     "repr(c) struct of at most 16 bytes, or a "
                     "callback Function type",
                     param->name,
@@ -249,7 +249,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                 checker, function->span, FREYA_DIAG_FFI_SIGNATURE,
                 "extern function '%s' returns %s, which has no C "
                 "ABI mapping; use void, integer, i32, u32, u64, float, "
-                "f32, bool, char, string, ptr, or a repr(c) "
+                "f32, boolean, character, string, ptr, or a repr(c) "
                 "struct of at most 16 bytes",
                 function->name,
                 freya_type_name(function->return_type, name_buffer,
@@ -359,8 +359,8 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                 literal_kind = value->literal_kind;
             } else if (value->kind == FREYA_EXPR_FLOAT) {
                 literal_kind = value->literal_kind;
-            } else if (value->kind == FREYA_EXPR_BOOL) {
-                literal_kind = FREYA_TYPE_BOOL;
+            } else if (value->kind == FREYA_EXPR_BOOLEAN) {
+                literal_kind = FREYA_TYPE_BOOLEAN;
             } else if (value->kind == FREYA_EXPR_STRING) {
                 literal_kind = FREYA_TYPE_STRING;
             } else if (value->kind == FREYA_EXPR_ARRAY_LITERAL &&
@@ -383,7 +383,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                 freya_checker_diag(
                     checker, value->span, FREYA_DIAG_TYPE_MISMATCH,
                     "default value for parameter '%s' must be a "
-                    "literal (numeric, bool, string, or [])",
+                    "literal (numeric, boolean, string, or [])",
                     param->name);
             } else if (param->type->kind != literal_kind) {
                 char name_buffer[160];

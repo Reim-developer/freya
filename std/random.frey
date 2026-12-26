@@ -38,7 +38,7 @@ public function sample<T>(xs: T[], k: integer) -> T[]:
 	return copy[0..count]
 end
 
-public function boolean() -> bool:
+public function boolean() -> boolean:
 	return builtin::random_integer(0, 1) == 1
 end
 

@@ -80,10 +80,10 @@ reserved keywords: they declare visibility and cannot name a
 variable, parameter, field, function, or type. The removed `pub`
 spelling is reserved only so it can be diagnosed with a migration
 suggestion. The words `class`, `static`, `property`,
-`constructor`, and `dyn` are contextual. `class` is special
+`constructor`, and `dynamic` are contextual. `class` is special
 only in declaration position, `static`, `property`, and
 `constructor` only
-where a class member is expected, and `dyn` only in type position
+where a class member is expected, and `dynamic` only in type position
 before a trait name; elsewhere each remains an ordinary identifier,
 so existing identifiers with those names keep working. See
 [Classes](classes.md) and [Traits](traits.md).
@@ -119,9 +119,9 @@ String literals are double-quoted and support the escapes `\n`,
 `\t`, `\r`, `\\`, `\"`, `\'`, `\0`, and `\u{...}` with a hex Unicode
 scalar value; surrogates and values above U+10FFFF are diagnostics.
 A literal newline of any form (LF, CRLF, or CR) cannot appear in a
-string or `char` literal, and a backslash at the end of a line is
+string or `character` literal, and a backslash at the end of a line is
 not a line continuation; write `\n` or `\r` for those characters
-as data. A `char` literal is single-quoted and holds exactly one
+as data. A `character` literal is single-quoted and holds exactly one
 scalar value: `'a'`, `'\n'`, `'\u{1F600}'`. Boolean literals are
 `true` and `false`.
 
@@ -135,7 +135,7 @@ optional format spec follows the expression: `{expr:width}`,
 `{expr:width.precision}`, or `{expr:.precision}`. Width pads with
 spaces on the left to that many codepoints. Precision is decimal
 places for `float` and `f32`, and a maximum codepoint count for
-`string` and `char`; precision on other types is a type error.
+`string` and `character`; precision on other types is a type error.
 Width and precision are at most 1000.
 
 ```freya run

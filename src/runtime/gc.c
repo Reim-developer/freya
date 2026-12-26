@@ -84,14 +84,14 @@ static void visit_value_edges(const FreyaValue *value, EdgeVisit visit,
 }
 
 /* The element loop inlines the common cases: kinds up to STRING
-   (void, the numerics, char, bool, and string itself) hold no
+   (void, the numerics, character, boolean, and string itself) hold no
    array edge, so a map of strings to ints or a JSON array of
    numbers walks with one comparison per element instead of a
    recursive call per element. Only array-like elements and the
    struct/tuple/enum containers that can hide an array reach the
    callback path. */
 _Static_assert(FREYA_TYPE_VOID < FREYA_TYPE_STRING &&
-                   FREYA_TYPE_BOOL < FREYA_TYPE_STRING &&
+                   FREYA_TYPE_BOOLEAN < FREYA_TYPE_STRING &&
                    FREYA_TYPE_STRING < FREYA_TYPE_ARRAY,
                "scalar kinds must sort below STRING");
 static void visit_array_edges(FreyaArray *array, EdgeVisit visit,

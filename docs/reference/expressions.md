@@ -26,7 +26,7 @@ postfix     = primary { "(" [ args ] ")" | "[" expr "]"
               | "." ident [ type-args ] "(" [ args ] ")"
               | "?" } ;
 primary     = integer-literal | float-literal | string-literal
-            | char-literal | "true" | "false" | ident
+            | character-literal | "true" | "false" | ident
             | "new" ident { "::" ident } [ type-args ]
               "(" [ args ] ")"
             | ident "." ident [ type-args ]
@@ -109,7 +109,7 @@ is 4, `2 ** -2` is allowed for float, and `2 ** 3 ** 2` is
 `2 ** (3 ** 2)`. `and`, `or`, and the conditional short-circuit:
 only the selected branch of `cond ? a : b` evaluates. The
 conditional branches must have the same type and the condition must
-be `bool`. In a context already ending with a colon, the
+be `boolean`. In a context already ending with a colon, the
 conditional colon is consumed first: `if cond ? a : b:` needs both
 colons.
 
@@ -133,7 +133,7 @@ end
 
 - Arithmetic `+ - * / ** div` requires two operands of the same
   numeric type. `+` also concatenates two strings and a string with
-  a char; `*` repeats a string by an `integer`, in either order. A
+  a character; `*` repeats a string by an `integer`, in either order. A
   negative repeat count is a runtime error, as is a result over
   64 MiB. `%` requires two integers of the same type.
 - Bitwise `& | ^ ~` and shifts `<< >>` require integer operands of
@@ -153,12 +153,12 @@ end
   ordinary identifier outside infix position, and has no
   compound-assignment form; write `x = x div 2`. `%` is the truncating
   remainder: `-7 % 2` is -1. A zero divisor is a runtime error.
-- `and`, `or`, and `not` require `bool` operands. Conditions must
-  be `bool`.
+- `and`, `or`, and `not` require `boolean` operands. Conditions must
+  be `boolean`.
 - `in` tests membership: element in array (the element type must
-  match and support equality), substring or `char` in string (the
+  match and support equality), substring or `character` in string (the
   empty substring is always found), `integer` in range, key in map, and
-  element in set. `not in` negates. The result is `bool`.
+  element in set. `not in` negates. The result is `boolean`.
 - `start..end` is a `range` value (end exclusive) and `start..=end`
   includes the end. Bounds are `integer`. `len(range)` is the element
   count, zero for an empty range, saturating at the maximum `integer`.
@@ -188,8 +188,8 @@ end
 ## Indexing and slicing
 
 Array indexing is bounds-checked. String indexing `s[i]` returns
-the `char` at codepoint `i`, bounds-checked; indexing scans from
-the start, so it is O(n), while iteration and `chars()` are linear.
+the `character` at codepoint `i`, bounds-checked; indexing scans from
+the start, so it is O(n), while iteration and `characters()` are linear.
 Map indexing `m[key]` returns the value and is a runtime error when
 the key is absent; `get` is the explicit optional form.
 
@@ -223,7 +223,7 @@ index expressions exactly once, left to right, then the right-hand
 side, then loads the current target value, applies the operator,
 and stores through the same path.
 
-Named arguments require a named function or an impl method, whose
+Named arguments require a named function or an implement method, whose
 parameter names are known. Builtins, core methods, enum variants,
 function fields, and function values reject named arguments; pass
 positionally. A parameter may declare a literal default; defaults

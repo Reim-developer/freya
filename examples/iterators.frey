@@ -12,7 +12,7 @@ private struct Counter:
 	public limit: integer
 end
 
-impl Iterator<integer> for Counter:
+implement Iterator<integer> for Counter:
 	public function next(mutable variable self: Counter) -> Option<integer>:
 		if self.current >= self.limit:
 			return None
@@ -38,7 +38,7 @@ private function main() -> void:
 	for x: integer in [10, 20, 30]:
 		print(x)
 	end
-	for c: char in "ab":
+	for c: character in "ab":
 		print(c)
 	end
 	for i: integer in 0..3:

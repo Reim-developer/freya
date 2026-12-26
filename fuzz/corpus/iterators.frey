@@ -12,7 +12,7 @@ private struct Counter:
 	public limit: integer
 end
 
-impl Iterator<integer> for Counter:
+implement Iterator<integer> for Counter:
 	public function next(mutable variable self: Counter) -> Option<integer>:
 		if self.current >= self.limit:
 			return None

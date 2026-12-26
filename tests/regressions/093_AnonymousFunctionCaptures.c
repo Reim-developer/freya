@@ -92,7 +92,7 @@ void test_regression_093_anonymous_function_captures(void) {
         "private struct Counter:\n"
         "\tpublic base: integer\n"
         "end\n"
-        "impl Counter:\n"
+        "implement Counter:\n"
         "\tpublic function adder(self: Counter) -> Function(integer) -> integer:\n"
         "\t\treturn anonymous function [capture self] "
         "(x: integer) -> integer => x + self.base\n"

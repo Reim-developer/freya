@@ -781,10 +781,10 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
             freya_vm_push(vm, freya_value_void());
             break;
         case FREYA_OPCODE_TRUE:
-            freya_vm_push(vm, freya_value_bool(1));
+            freya_vm_push(vm, freya_value_boolean(1));
             break;
         case FREYA_OPCODE_FALSE:
-            freya_vm_push(vm, freya_value_bool(0));
+            freya_vm_push(vm, freya_value_boolean(0));
             break;
         case FREYA_OPCODE_LOAD_LOCAL: {
             uint16_t slot = freya_vm_read_u16(chunk, &frame->ip);
@@ -879,7 +879,7 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
             break;
         case FREYA_OPCODE_CONTAINS_INTEGER:
         case FREYA_OPCODE_CONTAINS_FLOAT:
-        case FREYA_OPCODE_CONTAINS_BOOL:
+        case FREYA_OPCODE_CONTAINS_BOOLEAN:
         case FREYA_OPCODE_CONTAINS_STRING:
         case FREYA_OPCODE_CONTAINS_ENUM:
         case FREYA_OPCODE_CONTAINS_RANGE:
@@ -910,7 +910,7 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
             } else if (opcode == FREYA_OPCODE_RANGE_END) {
                 freya_vm_push(vm, freya_value_integer(range.range_end));
             } else {
-                freya_vm_push(vm, freya_value_bool(range.range_inclusive));
+                freya_vm_push(vm, freya_value_boolean(range.range_inclusive));
             }
             break;
         }
@@ -962,7 +962,7 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
         }
         case FREYA_OPCODE_NOT: {
             FreyaValue operand = freya_vm_pop(vm);
-            freya_vm_push(vm, freya_value_bool(!operand.bool_value));
+            freya_vm_push(vm, freya_value_boolean(!operand.boolean_value));
             break;
         }
         case FREYA_OPCODE_EQ_INTEGER:
@@ -977,8 +977,8 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
         case FREYA_OPCODE_LE_FLOAT:
         case FREYA_OPCODE_GT_FLOAT:
         case FREYA_OPCODE_GE_FLOAT:
-        case FREYA_OPCODE_EQ_BOOL:
-        case FREYA_OPCODE_NE_BOOL:
+        case FREYA_OPCODE_EQ_BOOLEAN:
+        case FREYA_OPCODE_NE_BOOLEAN:
         case FREYA_OPCODE_EQ_STRING:
         case FREYA_OPCODE_NE_STRING:
         case FREYA_OPCODE_LT_STRING:
@@ -1002,7 +1002,7 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
         case FREYA_OPCODE_JUMP_IF_FALSE: {
             int32_t jump = read_i32(chunk, &frame->ip);
             FreyaValue condition = freya_vm_pop(vm);
-            if (!condition.bool_value) {
+            if (!condition.boolean_value) {
                 frame->ip = (size_t)((int64_t)frame->ip + jump);
                 freya_vm_osr_back_edge(vm, jump);
             }
@@ -1010,7 +1010,7 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
         }
         case FREYA_OPCODE_JUMP_IF_FALSE_KEEP: {
             int32_t jump = read_i32(chunk, &frame->ip);
-            if (!vm->stack[vm->stack_count - 1].bool_value) {
+            if (!vm->stack[vm->stack_count - 1].boolean_value) {
                 frame->ip = (size_t)((int64_t)frame->ip + jump);
                 freya_vm_osr_back_edge(vm, jump);
             }
@@ -1018,7 +1018,7 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
         }
         case FREYA_OPCODE_JUMP_IF_TRUE_KEEP: {
             int32_t jump = read_i32(chunk, &frame->ip);
-            if (vm->stack[vm->stack_count - 1].bool_value) {
+            if (vm->stack[vm->stack_count - 1].boolean_value) {
                 frame->ip = (size_t)((int64_t)frame->ip + jump);
                 freya_vm_osr_back_edge(vm, jump);
             }
@@ -1066,18 +1066,18 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
                                       writeback, aux, span);
             break;
         }
-        case FREYA_OPCODE_MAKE_DYN: {
+        case FREYA_OPCODE_MAKE_DYNAMIC: {
             uint8_t mode = chunk->code[frame->ip++];
             uint16_t count = freya_vm_read_u16(chunk, &frame->ip);
-            freya_vm_make_dyn(vm, mode, chunk, frame->ip, count);
+            freya_vm_make_dynamic(vm, mode, chunk, frame->ip, count);
             frame->ip += (size_t)count * 2;
             break;
         }
-        case FREYA_OPCODE_CALL_DYN: {
+        case FREYA_OPCODE_CALL_DYNAMIC: {
             uint16_t slot = freya_vm_read_u16(chunk, &frame->ip);
             uint16_t argc = freya_vm_read_u16(chunk, &frame->ip);
             uint8_t mutable_self = chunk->code[frame->ip++];
-            freya_vm_call_dyn(vm, slot, argc, mutable_self, span);
+            freya_vm_call_dynamic(vm, slot, argc, mutable_self, span);
             break;
         }
         case FREYA_OPCODE_CALL_STD: {
@@ -1089,8 +1089,8 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
         }
         case FREYA_OPCODE_TO_STRING_INTEGER:
         case FREYA_OPCODE_TO_STRING_FLOAT:
-        case FREYA_OPCODE_TO_STRING_BOOL:
-        case FREYA_OPCODE_TO_STRING_CHAR:
+        case FREYA_OPCODE_TO_STRING_BOOLEAN:
+        case FREYA_OPCODE_TO_STRING_CHARACTER:
             freya_vm_to_string(vm, opcode);
             break;
         case FREYA_OPCODE_BUILD_COLLECTION: {
@@ -1117,7 +1117,7 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
                 self_value = self_value.array->items[0];
             }
             /* The writeback target can be a heap slot (iterator or
-               dyn state, a cell): store the copy before releasing
+               dynamic state, a cell): store the copy before releasing
                the old value, which can collect synchronously. */
             if (frame->writeback_value != NULL) {
                 FreyaValue self_copy = freya_value_retain(self_value);

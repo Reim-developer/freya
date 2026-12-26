@@ -328,8 +328,8 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                                 freya_vec_init(&call->interp_parts,
                                                sizeof(FreyaInterpPart));
                                 freya_vec_init(
-                                    &call->dyn_vtable,
-                                    sizeof(FreyaDynVtableEntry));
+                                    &call->dynamic_vtable,
+                                    sizeof(FreyaDynamicVtableEntry));
                                 call->core_method = -1;
                                 call->variant_index = (size_t)-1;
                                 FREYA_VEC_PUSH(checker->arena,
@@ -395,10 +395,10 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                         checker, target_type, trait_name, method_name,
                         &tmatch)) {
                     stmt->trait_name = trait_name;
-                    if (tmatch.impl != NULL) {
+                    if (tmatch.implement != NULL) {
                         char receiver_name[512];
                         char buffer[768];
-                        freya_type_mangled_name(tmatch.impl->receiver,
+                        freya_type_mangled_name(tmatch.implement->receiver,
                                                 receiver_name,
                                                 sizeof receiver_name);
                         snprintf(buffer, sizeof buffer, "%s.%s.%s",
@@ -407,7 +407,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                         stmt->resolved_name = freya_arena_strdup(
                             checker->arena, buffer);
                         stmt->type_args.count = 0;
-                        if (tmatch.impl->type_params.count > 0) {
+                        if (tmatch.implement->type_params.count > 0) {
                             size_t k;
                             for (k = 0;
                                  k < target_type->type_args.count; k++) {
@@ -532,7 +532,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                         }
                         arm->binding_type =
                             freya_checker_make_type(
-                                checker, FREYA_TYPE_BOOL,
+                                checker, FREYA_TYPE_BOOLEAN,
                                 arm->span);
                     }
                 }
@@ -625,11 +625,11 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             if (branch->condition != NULL) {
                 FreyaType *condition =
                     freya_checker_check_expr(checker, branch->condition, NULL);
-                if (condition->kind != FREYA_TYPE_BOOL &&
+                if (condition->kind != FREYA_TYPE_BOOLEAN &&
                     condition->kind != FREYA_TYPE_ERROR) {
                     freya_checker_diag(checker, branch->condition->span,
                         FREYA_DIAG_TYPE_MISMATCH,
-                         "if condition must be bool");
+                         "if condition must be boolean");
                 }
             } else {
                 has_else = 1;
@@ -646,11 +646,11 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
     case FREYA_STMT_WHILE: {
         FreyaType *condition = freya_checker_check_expr(checker, stmt->expr, NULL);
         size_t mark;
-        if (condition->kind != FREYA_TYPE_BOOL &&
+        if (condition->kind != FREYA_TYPE_BOOLEAN &&
             condition->kind != FREYA_TYPE_ERROR) {
             freya_checker_diag(checker, stmt->expr->span,
                 FREYA_DIAG_TYPE_MISMATCH,
-                 "while condition must be bool");
+                 "while condition must be boolean");
         }
         mark = freya_checker_scope_enter(checker);
         checker->loop_depth++;
@@ -673,7 +673,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             elem = iterable->elem;
         } else if (iterable->kind == FREYA_TYPE_STRING) {
             stmt->iterable_kind = FREYA_ITERABLE_STRING;
-            elem = freya_checker_make_type(checker, FREYA_TYPE_CHAR, stmt->span);
+            elem = freya_checker_make_type(checker, FREYA_TYPE_CHARACTER, stmt->span);
         } else if (iterable->kind == FREYA_TYPE_MAP &&
                    iterable->type_args.count == 2) {
             FreyaType *tuple = freya_checker_make_type(
@@ -697,10 +697,10 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
         } else if (iterable->kind == FREYA_TYPE_ITERATOR) {
             stmt->iterable_kind = FREYA_ITERABLE_ADAPTER;
             elem = iterable->elem;
-        } else if (iterable->kind == FREYA_TYPE_DYN &&
-                   freya_checker_dyn_iterator_elem(
-                       checker, iterable, &elem, &stmt->dyn_slot)) {
-            stmt->iterable_kind = FREYA_ITERABLE_DYN;
+        } else if (iterable->kind == FREYA_TYPE_DYNAMIC &&
+                   freya_checker_dynamic_iterator_elem(
+                       checker, iterable, &elem, &stmt->dynamic_slot)) {
+            stmt->iterable_kind = FREYA_ITERABLE_DYNAMIC;
             if (stmt->expr->kind == FREYA_EXPR_NAME) {
                 const FreyaCheckerSymbol *symbol =
                     freya_checker_lookup_symbol(checker,
@@ -723,7 +723,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                 char name_buffer[160];
                 freya_checker_diag(
                     checker, stmt->expr->span, FREYA_DIAG_TYPE_BOUND,
-                    "type %s is not iterable: it has no impl of "
+                    "type %s is not iterable: it has no implement of "
                     "trait Iterator<Item>%s",
                     freya_type_name(iterable, name_buffer,
                                     sizeof name_buffer),
@@ -737,10 +737,10 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                     elem = *(FreyaType **)freya_vec_get(
                         &tmatch.trait_args, 0);
                 }
-                if (tmatch.impl != NULL) {
+                if (tmatch.implement != NULL) {
                     char receiver_name[512];
                     char buffer[768];
-                    freya_type_mangled_name(tmatch.impl->receiver,
+                    freya_type_mangled_name(tmatch.implement->receiver,
                                             receiver_name,
                                             sizeof receiver_name);
                     snprintf(buffer, sizeof buffer,
@@ -748,7 +748,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                     stmt->resolved_name =
                         freya_arena_strdup(checker->arena, buffer);
                     stmt->type_args.count = 0;
-                    if (tmatch.impl->type_params.count > 0) {
+                    if (tmatch.implement->type_params.count > 0) {
                         size_t k;
                         for (k = 0; k < iterable->type_args.count; k++) {
                             FREYA_VEC_PUSH(
@@ -758,7 +758,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                                     &iterable->type_args, k));
                         }
                         freya_checker_check_bounds(
-                            checker, &tmatch.impl->type_params,
+                            checker, &tmatch.implement->type_params,
                             &stmt->type_args, stmt->expr->span,
                             receiver_name);
                     }

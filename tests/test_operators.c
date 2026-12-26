@@ -143,7 +143,7 @@ static void test_ternary_short_circuit(void) {
     expect_error("private function main() -> void:\n"
                  "\tprint(1 ? 2 : 3)\n"
                  "end\n",
-                 "conditional condition must be bool");
+                 "conditional condition must be boolean");
 }
 
 static void test_membership(void) {

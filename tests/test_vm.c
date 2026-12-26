@@ -121,7 +121,7 @@ static void test_integer_division_and_modulo(void) {
 
 static void test_short_circuit(void) {
     expect_output(
-        "private function boom() -> bool:\n"
+        "private function boom() -> boolean:\n"
         "\tprint(\"boom\")\n"
         "\treturn true\n"
         "end\n"

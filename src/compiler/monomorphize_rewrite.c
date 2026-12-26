@@ -5,7 +5,7 @@
 
 /* Rewriting concrete generic uses to their instantiations:
    type references request the instantiation they name,
-   calls and constructions follow, and trait and dyn
+   calls and constructions follow, and trait and dynamic
    dispatch resolve against the concrete receiver. */
 
 static void rewrite_type(Mono *mono, FreyaType *type, const char *file) {
@@ -60,7 +60,7 @@ static void rewrite_type(Mono *mono, FreyaType *type, const char *file) {
 /* Parses a mangled type name produced by freya_type_mangled_name
    back into a type. Monomorphization rewrites generic type names
    to their mangled form and clears type_args, so trait dispatch
-   resolution on a substituted receiver recovers the impl type
+   resolution on a substituted receiver recovers the implement type
    arguments from the name. Returns NULL on malformed input. */
 static FreyaType *parse_mangled_type(Mono *mono, const char **cursor) {
     FreyaType *type;
@@ -148,8 +148,8 @@ static FreyaType *parse_mangled_type(Mono *mono, const char **cursor) {
             type->kind = FREYA_TYPE_INTEGER;
         } else if (strcmp(name, "float") == 0) {
             type->kind = FREYA_TYPE_FLOAT;
-        } else if (strcmp(name, "bool") == 0) {
-            type->kind = FREYA_TYPE_BOOL;
+        } else if (strcmp(name, "boolean") == 0) {
+            type->kind = FREYA_TYPE_BOOLEAN;
         } else if (strcmp(name, "string") == 0) {
             type->kind = FREYA_TYPE_STRING;
         } else if (strcmp(name, "void") == 0) {
@@ -164,10 +164,10 @@ static FreyaType *parse_mangled_type(Mono *mono, const char **cursor) {
             type->kind = FREYA_TYPE_U64;
         } else if (strcmp(name, "f32") == 0) {
             type->kind = FREYA_TYPE_F32;
-        } else if (strcmp(name, "char") == 0) {
-            type->kind = FREYA_TYPE_CHAR;
-        } else if (strcmp(name, "dyn") == 0) {
-            type->kind = FREYA_TYPE_DYN;
+        } else if (strcmp(name, "character") == 0) {
+            type->kind = FREYA_TYPE_CHARACTER;
+        } else if (strcmp(name, "dynamic") == 0) {
+            type->kind = FREYA_TYPE_DYNAMIC;
         } else if (strcmp(name, "Map") == 0) {
             type->kind = FREYA_TYPE_MAP;
             type->struct_name = "Map";
@@ -201,9 +201,9 @@ static FreyaType *parse_mangled_type(Mono *mono, const char **cursor) {
             }
             (*cursor)++;
         }
-        if (type->kind == FREYA_TYPE_DYN &&
+        if (type->kind == FREYA_TYPE_DYNAMIC &&
             type->type_args.count == 1) {
-            /* dyn<Trait<args>>: the single parsed argument is the
+            /* dynamic<Trait<args>>: the single parsed argument is the
                trait reference itself. */
             FreyaType *trait_ref =
                 *(FreyaType **)freya_vec_get(&type->type_args, 0);
@@ -243,9 +243,9 @@ static void resolve_trait_dispatch(Mono *mono, const char *trait_name,
         receiver->struct_name == NULL) {
         return;
     }
-    for (i = 0; i < mono->impls.count; i++) {
-        const FreyaImplDecl *impl =
-            (const FreyaImplDecl *)freya_vec_get(&mono->impls, i);
+    for (i = 0; i < mono->implement_blocks.count; i++) {
+        const FreyaImplementDecl *implement =
+            (const FreyaImplementDecl *)freya_vec_get(&mono->implement_blocks, i);
         char receiver_name[512];
         char buffer[768];
         {
@@ -255,23 +255,23 @@ static void resolve_trait_dispatch(Mono *mono, const char *trait_name,
             size_t base_length =
                 lt == NULL ? strlen(receiver->struct_name)
                            : (size_t)(lt - receiver->struct_name);
-            if (impl->trait_name == NULL ||
-                strcmp(impl->trait_name, trait_name) != 0 ||
-                impl->receiver->kind != receiver->kind ||
-                impl->receiver->struct_name == NULL ||
-                strlen(impl->receiver->struct_name) != base_length ||
-                strncmp(impl->receiver->struct_name,
+            if (implement->trait_name == NULL ||
+                strcmp(implement->trait_name, trait_name) != 0 ||
+                implement->receiver->kind != receiver->kind ||
+                implement->receiver->struct_name == NULL ||
+                strlen(implement->receiver->struct_name) != base_length ||
+                strncmp(implement->receiver->struct_name,
                         receiver->struct_name, base_length) != 0) {
                 continue;
             }
         }
-        freya_type_mangled_name(impl->receiver, receiver_name,
+        freya_type_mangled_name(implement->receiver, receiver_name,
                                 sizeof receiver_name);
         snprintf(buffer, sizeof buffer, "%s.%s.%s", receiver_name,
                  trait_name, method_name);
         *resolved_name = freya_arena_strdup(mono->arena, buffer);
         type_args->count = 0;
-        if (impl->type_params.count > 0) {
+        if (implement->type_params.count > 0) {
             if (receiver->type_args.count > 0) {
                 for (j = 0; j < receiver->type_args.count; j++) {
                     FREYA_VEC_PUSH(mono->arena, type_args, FreyaType *,
@@ -313,13 +313,13 @@ static const char *operator_method_name(FreyaOp op) {
     }
 }
 
-/* Vtable slot of a trait method in a dyn type, mirroring the
+/* Vtable slot of a trait method in a dynamic type, mirroring the
    checker's flattening: supertrait methods first in declaration
    order (transitively, deduplicated by trait name), then the
    trait's own methods. Returns -1 when absent. Needed when an
-   abstract receiver is instantiated with a dyn type, so dispatch
+   abstract receiver is instantiated with a dynamic type, so dispatch
    recorded as trait dispatch becomes a vtable call. */
-static int dyn_slot_walk(Mono *mono, const char *trait_name,
+static int dynamic_slot_walk(Mono *mono, const char *trait_name,
                          const char *declaring, const char *method,
                          const char **seen, size_t *seen_count,
                          int *slot, int *mutable_self_out, int depth) {
@@ -356,7 +356,7 @@ static int dyn_slot_walk(Mono *mono, const char *trait_name,
         if (*seen_count < 64) {
             seen[(*seen_count)++] = super->trait_name;
         }
-        if (dyn_slot_walk(mono, super->trait_name, declaring, method,
+        if (dynamic_slot_walk(mono, super->trait_name, declaring, method,
                           seen, seen_count, slot, mutable_self_out,
                           depth + 1)) {
             return 1;
@@ -379,7 +379,7 @@ static int dyn_slot_walk(Mono *mono, const char *trait_name,
     return 0;
 }
 
-static int dyn_method_slot(Mono *mono, const char *dyn_trait,
+static int dynamic_method_slot(Mono *mono, const char *dynamic_trait,
                            const char *declaring, const char *method,
                            int *mutable_self_out) {
     const char *seen[64];
@@ -388,7 +388,7 @@ static int dyn_method_slot(Mono *mono, const char *dyn_trait,
     if (mutable_self_out != NULL) {
         *mutable_self_out = 0;
     }
-    if (!dyn_slot_walk(mono, dyn_trait, declaring, method, seen,
+    if (!dynamic_slot_walk(mono, dynamic_trait, declaring, method, seen,
                        &seen_count, &slot, mutable_self_out, 0)) {
         return -1;
     }
@@ -400,16 +400,16 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
     if (expr == NULL) {
         return;
     }
-    if (expr->kind == FREYA_EXPR_DYN_COERCE) {
+    if (expr->kind == FREYA_EXPR_DYNAMIC_COERCE) {
         size_t k;
         rewrite_type(mono, expr->type, file);
         rewrite_expr(mono, expr->left, file);
-        for (k = 0; k < expr->dyn_vtable.count; k++) {
-            FreyaDynVtableEntry *entry =
-                (FreyaDynVtableEntry *)freya_vec_get(&expr->dyn_vtable,
+        for (k = 0; k < expr->dynamic_vtable.count; k++) {
+            FreyaDynamicVtableEntry *entry =
+                (FreyaDynamicVtableEntry *)freya_vec_get(&expr->dynamic_vtable,
                                                      k);
             size_t a;
-            if (expr->dyn_mode == FREYA_DYN_ABSTRACT &&
+            if (expr->dynamic_mode == FREYA_DYNAMIC_ABSTRACT &&
                 entry->name != NULL) {
                 const char *resolved = NULL;
                 resolve_trait_dispatch(mono, entry->trait_name,
@@ -440,7 +440,7 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
                 }
             }
         }
-        if (expr->dyn_mode == FREYA_DYN_ITERATOR &&
+        if (expr->dynamic_mode == FREYA_DYNAMIC_ITERATOR &&
             expr->type != NULL && expr->type->type_args.count == 1) {
             /* The Option<T> the iterator next returns. */
             size_t index = 0;
@@ -462,10 +462,10 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
                       ? expr->text
                       : operator_method_name(expr->op);
         if (expr->left->type != NULL &&
-            expr->left->type->kind == FREYA_TYPE_DYN &&
+            expr->left->type->kind == FREYA_TYPE_DYNAMIC &&
             method_name != NULL) {
             int mutable_self = 0;
-            int slot = dyn_method_slot(mono,
+            int slot = dynamic_method_slot(mono,
                                        expr->left->type->struct_name,
                                        expr->trait_name, method_name,
                                        &mutable_self);
@@ -644,12 +644,12 @@ static void rewrite_stmt(Mono *mono, FreyaStmt *stmt, const char *file) {
     if (stmt->trait_name != NULL && stmt->kind == FREYA_STMT_FOR &&
         stmt->expr != NULL) {
         if (stmt->expr->type != NULL &&
-            stmt->expr->type->kind == FREYA_TYPE_DYN) {
-            int slot = dyn_method_slot(mono,
+            stmt->expr->type->kind == FREYA_TYPE_DYNAMIC) {
+            int slot = dynamic_method_slot(mono,
                                        stmt->expr->type->struct_name,
                                        "Iterator", "next", NULL);
-            stmt->iterable_kind = FREYA_ITERABLE_DYN;
-            stmt->dyn_slot = slot >= 0 ? (size_t)slot : 0;
+            stmt->iterable_kind = FREYA_ITERABLE_DYNAMIC;
+            stmt->dynamic_slot = slot >= 0 ? (size_t)slot : 0;
             stmt->type_args.count = 0;
         } else {
             resolve_trait_dispatch(mono, stmt->trait_name, "next",

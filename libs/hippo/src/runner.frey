@@ -12,7 +12,7 @@
 import hippo::assert from hippo as assert
 
 private struct Selection:
-	private list_only: bool
+	private list_only: boolean
 	private filter: string
 	private shard_index: integer
 	private shard_count: integer
@@ -75,7 +75,7 @@ private function parse_shard(selection: Selection, text: string) -> Selection:
 end
 
 private function selected(selection: Selection, suite_name: string, test_name: string,
-	position: integer) -> bool:
+	position: integer) -> boolean:
 	if selection.filter != "" and not "{suite_name}::{test_name}".contains(selection.filter):
 		return false
 	end
@@ -98,7 +98,7 @@ public function run_suites(suites: Suite[], args: string[]) -> integer:
 	mutable variable selected_tests: integer = 0
 	mutable variable total: assert::Outcome = assert::outcome_new()
 	for current: Suite in suites:
-		mutable variable suite_selected: bool = false
+		mutable variable suite_selected: boolean = false
 		for case: TestCase in current.tests:
 			if selected(selection, current.name, case.name, position):
 				suite_selected = true

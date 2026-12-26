@@ -34,7 +34,7 @@
  * and Windows, two paths.
  *
  * Scalar path: functions whose signature and body stay inside the
- * scalar subset (integer/float/bool/void, typed arithmetic, jumps, calls
+ * scalar subset (integer/float/boolean/void, typed arithmetic, jumps, calls
  * to scalar-signature functions) compile to native code over 8-byte
  * scalar slots. Eligible frames hold only scalars, so they contain
  * no heap references and need no GC roots by construction.
@@ -42,7 +42,7 @@
  * General path: every other function compiles whole, whatever its
  * signature and body: strings, arrays, structs, tuples, enums,
  * maps, sets, closures and cells, method and core-method calls,
- * iterator adapters, builtins, std calls, sized numerics, char,
+ * iterator adapters, builtins, std calls, sized numerics, character,
  * ranges, slicing, membership, exponent, floor division, and string
  * interpolation. The native frame holds FreyaValue locals and
  * operand-stack slots in a heap buffer that is also the VM value

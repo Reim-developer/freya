@@ -71,7 +71,7 @@ static void test_threshold_and_no_jit(void) {
     expect_differential(source);
 }
 
-static void test_loops_float_bool_differential(void) {
+static void test_loops_float_boolean_differential(void) {
     expect_differential(
         "private function score(n: integer) -> float:\n"
         "\tmutable variable total: float = 0.0\n"
@@ -168,13 +168,13 @@ static void test_direct_scalar_calls(void) {
         "\tend\n"
         "\treturn down(n - 1) + 1\n"
         "end\n"
-        "private function even(n: integer) -> bool:\n"
+        "private function even(n: integer) -> boolean:\n"
         "\tif n == 0:\n"
         "\t\treturn true\n"
         "\tend\n"
         "\treturn odd(n - 1)\n"
         "end\n"
-        "private function odd(n: integer) -> bool:\n"
+        "private function odd(n: integer) -> boolean:\n"
         "\tif n == 0:\n"
         "\t\treturn false\n"
         "\tend\n"
@@ -780,7 +780,7 @@ static void test_heap_methods_writeback(void) {
         "private struct Counter:\n"
         "\tpublic value: integer\n"
         "end\n"
-        "impl Counter:\n"
+        "implement Counter:\n"
         "\tpublic function bump(mutable variable self: Counter, by: integer) -> integer:\n"
         "\t\tself.value = self.value + by\n"
         "\t\treturn self.value\n"
@@ -803,7 +803,7 @@ static void test_heap_adapters_core_methods(void) {
     expect_heap_differential(
         "private function pipeline(values: integer[]) -> integer:\n"
         "\treturn values.map(anonymous function (x: integer) -> integer => x * x)\n"
-        "\t\t.filter(anonymous function (x: integer) -> bool => x % 2 == 0)\n"
+        "\t\t.filter(anonymous function (x: integer) -> boolean => x % 2 == 0)\n"
         "\t\t.fold(0, anonymous function (acc: integer, x: integer) -> integer => acc + x)\n"
         "end\n"
         "private function main() -> void:\n"
@@ -841,10 +841,10 @@ static void test_heap_builtins_std_json(void) {
         "end\n");
 }
 
-static void test_heap_sized_char_range_slice(void) {
+static void test_heap_sized_character_range_slice(void) {
     expect_heap_differential(
         "private function mix(a: i32, b: u64) -> string:\n"
-        "\tvariable c: char = \"x\"[0]\n"
+        "\tvariable c: character = \"x\"[0]\n"
         "\tvariable r: range = 2..5\n"
         "\tmutable variable total: u64 = b + 1u64\n"
         "\tfor i: integer in r:\n"
@@ -1216,7 +1216,7 @@ int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_fib_differential_and_compiled);
     RUN_TEST(test_threshold_and_no_jit);
-    RUN_TEST(test_loops_float_bool_differential);
+    RUN_TEST(test_loops_float_boolean_differential);
     RUN_TEST(test_integer_div_mod_neg_differential);
     RUN_TEST(test_overflow_error_differential);
     RUN_TEST(test_div_zero_error_differential);
@@ -1237,7 +1237,7 @@ int main(void) {
     RUN_TEST(test_heap_methods_writeback);
     RUN_TEST(test_heap_adapters_core_methods);
     RUN_TEST(test_heap_builtins_std_json);
-    RUN_TEST(test_heap_sized_char_range_slice);
+    RUN_TEST(test_heap_sized_character_range_slice);
     RUN_TEST(test_heap_generator_callee);
     RUN_TEST(test_heap_error_differential);
     RUN_TEST(test_jit_gc_cycle_churn);

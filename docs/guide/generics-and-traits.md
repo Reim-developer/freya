@@ -2,7 +2,7 @@
 
 ## Generic functions and structs
 
-A function, struct, enum, impl, or trait may declare type
+A function, struct, enum, implement, or trait may declare type
 parameters in angle brackets. Type arguments are always explicit at
 call, construction, and annotation sites; there is no inference to
 guess what was meant.
@@ -51,15 +51,15 @@ end
 ## Traits
 
 A trait declares method signatures, required or with a default
-body. An `impl Trait for Type` block provides the required
+body. An `implement Trait for Type` block provides the required
 methods. Bounds are written `T: Show` and combined with `+`.
 Dispatch on a bounded `T` is static: a method call resolves at
-monomorphization to the concrete impl. Dynamic dispatch is also
-available through an explicit trait object type, `dyn Show`; a
+monomorphization to the concrete implement. Dynamic dispatch is also
+available through an explicit trait object type, `dynamic Show`; a
 trait name alone is not a type. See
-[Trait objects](../reference/traits.md#trait-objects-dyn-trait).
-Classes are sugar over a struct and its inherent impl, and class
-values coerce to `dyn Trait` like struct values; see
+[Trait objects](../reference/traits.md#trait-objects-dynamic-trait).
+Classes are sugar over a struct and its inherent implement, and class
+values coerce to `dynamic Trait` like struct values; see
 [Classes](../reference/classes.md).
 
 ```freya run
@@ -75,7 +75,7 @@ private struct Vec:
     public y: integer
 end
 
-impl Show for Vec:
+implement Show for Vec:
     public function show(self: Vec) -> string:
         return "vec"
     end
@@ -99,7 +99,7 @@ as in `trait Named: Show + Eq:`; a bound on `Named` then implies
 each supertrait, and implementing `Named` requires implementing
 every supertrait for the same receiver. See
 [Supertraits](../reference/traits.md#supertraits). There is at most
-one impl of a given trait per receiver type in the whole program,
+one implement of a given trait per receiver type in the whole program,
 and no orphan rule.
 
 ## Operator traits
@@ -116,14 +116,14 @@ private struct Vec:
     public y: integer
 end
 
-impl Add for Vec:
+implement Add for Vec:
     public function add(self: Vec, other: Vec) -> Vec:
         return new Vec(x: self.x + other.x, y: self.y + other.y)
     end
 end
 
-impl Eq for Vec:
-    public function eq(self: Vec, other: Vec) -> bool:
+implement Eq for Vec:
+    public function eq(self: Vec, other: Vec) -> boolean:
         return self.x == other.x and self.y == other.y
     end
 end
@@ -147,20 +147,20 @@ end
 
 `Ord` provides `<`, `<=`, `>`, and `>=` through a `cmp` method
 returning negative, zero, or positive. Compound assignments
-`+=`, `-=`, `*=`, `/=`, and `%=` follow the same impls. `++` and
+`+=`, `-=`, `*=`, `/=`, and `%=` follow the same implement blocks. `++` and
 `--` are not overloaded.
 
 ## Generic methods
 
 Methods may declare their own type parameters, written after the
-method name at the call site. Impl parameters come first:
+method name at the call site. Implement parameters come first:
 
 ```freya run
 private struct Repeat:
     public value: integer
 end
 
-impl Repeat:
+implement Repeat:
     public function peek<T>(self: Repeat, fallback: T) -> T:
         return fallback
     end

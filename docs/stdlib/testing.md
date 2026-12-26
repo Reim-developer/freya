@@ -19,9 +19,9 @@ expected and actual values when the check does not hold.
 | --- | --- |
 | `assert_eq_integer(actual: integer, expected: integer, label: string) -> void` | Fails unless the integers are equal. |
 | `assert_eq_string(actual: string, expected: string, label: string) -> void` | Fails unless the strings are equal. |
-| `assert_eq_bool(actual: bool, expected: bool, label: string) -> void` | Fails unless the booleans are equal. |
-| `assert_true(condition: bool, label: string) -> void` | Fails unless the condition holds. Note the label parameter: this shadows nothing, because the builtin `assert_true` takes an optional message instead. |
-| `assert_false(condition: bool, label: string) -> void` | Fails unless the condition does not hold. |
+| `assert_eq_boolean(actual: boolean, expected: boolean, label: string) -> void` | Fails unless the booleans are equal. |
+| `assert_true(condition: boolean, label: string) -> void` | Fails unless the condition holds. Note the label parameter: this shadows nothing, because the builtin `assert_true` takes an optional message instead. |
+| `assert_false(condition: boolean, label: string) -> void` | Fails unless the condition does not hold. |
 
 ## Harness
 
@@ -29,7 +29,7 @@ expected and actual values when the check does not hold.
 only failures; `summary` prints the totals and returns the exit code
 `main` should return (0 when everything passed). Construct with
 `harness_new() -> Harness`. Methods: `check(mutable variable self,
-label: string, condition: bool) -> void`, `check_eq_integer(mutable
+label: string, condition: boolean) -> void`, `check_eq_integer(mutable
 variable self, label: string, actual: integer, expected: integer) ->
 void`, `check_eq_string(mutable variable self, label: string, actual:
 string, expected: string) -> void`, and `summary(self) -> integer`. The

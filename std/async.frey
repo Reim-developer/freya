@@ -24,6 +24,6 @@ end
 // Completes with true once the value is queued or taken,
 // parking while a bounded channel is full or a rendezvous
 // channel has no receiver; false when the channel is closed.
-public async function send<T>(channel: Channel<T>, value: T) -> Future<bool>:
+public async function send<T>(channel: Channel<T>, value: T) -> Future<boolean>:
 	return await builtin::async_send(channel, value)
 end

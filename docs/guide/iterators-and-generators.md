@@ -5,14 +5,14 @@
 A type is iterable when it implements the builtin trait `Iterator<T>`: a
 `next` method taking `mutable variable self` and returning `Option<T>`,
 where `None` ends iteration. An inherent `next` method alone does not
-make a type iterable; the trait impl is the explicit opt-in.
+make a type iterable; the trait implement is the explicit opt-in.
 
 ```freya run
 private struct Countdown:
     public current: integer
 end
 
-impl Iterator<integer> for Countdown:
+implement Iterator<integer> for Countdown:
     public function next(mutable variable self: Countdown) -> Option<integer>:
         if self.current <= 0:
             return None
@@ -56,7 +56,7 @@ private function main() -> void:
     variable values: integer[] = [1, 2, 3, 4, 5, 6]
     print(values
         .map(anonymous function (x: integer) -> integer => x * x)
-        .filter(anonymous function (x: integer) -> bool => x % 2 == 0)
+        .filter(anonymous function (x: integer) -> boolean => x % 2 == 0)
         .sum())
     print((0..100).take(4).fold(0, anonymous function (acc: integer, x: integer) -> integer => acc + x))
     for pair: Pair<integer, string> in ["a", "b"].enumerate():

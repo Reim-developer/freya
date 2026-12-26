@@ -7,7 +7,7 @@
 /* UTF-8 helpers shared by the lexer, checker, VM, and stdlib.
    Freya strings are always valid UTF-8: every value entering the
    program is validated, so decode functions may assume validity.
-   A char is one Unicode scalar value (a codepoint, not a grapheme
+   A character is one Unicode scalar value (a codepoint, not a grapheme
    cluster). */
 
 static inline int freya_utf8_is_scalar(uint32_t codepoint) {

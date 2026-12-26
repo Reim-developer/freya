@@ -36,7 +36,7 @@ end
 
 // Whether the path exists.
 @inline
-public function exists(path: string) -> bool:
+public function exists(path: string) -> boolean:
 	return builtin::fs_exists(path)
 end
 
@@ -96,7 +96,7 @@ public function rename(from: string, to: string) -> Result<integer, string>:
 end
 
 // Whether the path exists and is a directory.
-public function is_dir(path: string) -> bool:
+public function is_dir(path: string) -> boolean:
 	return builtin::fs_is_dir(path)
 end
 
@@ -160,8 +160,8 @@ end
 // of nothing but stars from being rescanned per name.
 private function glob_normalize(pattern: string) -> string:
 	mutable variable out: string = ""
-	mutable variable previous_star: bool = false
-	for ch: char in pattern.chars():
+	mutable variable previous_star: boolean = false
+	for ch: character in pattern.characters():
 		if ch == '*':
 			if not previous_star:
 				out = "{out}*"

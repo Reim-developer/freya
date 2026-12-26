@@ -309,7 +309,7 @@ static void test_template_typed_parameter_types(void) {
         "private template id_integer(x: integer) -> integer:\n"
         "\treturn x\n"
         "end\n"
-        "private template id_bool(x: bool) -> bool:\n"
+        "private template id_boolean(x: boolean) -> boolean:\n"
         "\treturn x\n"
         "end\n"
         "private template id_string(x: string) -> string:\n"
@@ -341,7 +341,7 @@ static void test_template_typed_parameter_types(void) {
         "end\n"
         "private function main() -> void:\n"
         "\tprint(id_integer!(7))\n"
-        "\tprint(id_bool!(true))\n"
+        "\tprint(id_boolean!(true))\n"
         "\tprint(id_string!(\"hi\"))\n"
         "\tprint(id_float!(1.5))\n"
         "\tprint(id_array!([20, 22]))\n"
@@ -424,7 +424,7 @@ static void test_ast_node_shapes(void) {
         "integer:42:0\n"
         "float:1.5:0\n"
         "string:hi:0\n"
-        "bool:true:0\n"
+        "boolean:true:0\n"
         "ident:value:0\n"
         "binary:+:2\n"
         "binary:div:2\n"
@@ -483,7 +483,7 @@ static void test_ast_constructors_evaluate(void) {
         "\t\tast_unary(\"~\", ast_integer(5)),\n"
         "\t\tast_index(ast_array([ast_integer(10), "
         "ast_integer(20)]), ast_integer(1)),\n"
-        "\t\tast_node(\"ternary\", \"\", [ast_bool(true), "
+        "\t\tast_node(\"ternary\", \"\", [ast_boolean(true), "
         "ast_integer(1), ast_integer(2)]),\n"
         "\t\tast_binary(\"*\", ast_node(\"group\", \"\", [\n"
         "\t\t\tast_binary(\"+\", ast_integer(1), ast_integer(2))]),\n"
@@ -512,7 +512,7 @@ static void test_ast_constructors_evaluate(void) {
         "\tprint(5 not in [1, 2])\n"
         "end\n",
         "7\n3\n-5\n-6\n20\n1\n30\n3\n3\n42\ntrue\n");
-    /* The not-in operator and the bool spelling through
+    /* The not-in operator and the boolean spelling through
        constructed nodes, and a string node whose text
        needs escaping in source but is a value here. */
     expect_output(
@@ -521,7 +521,7 @@ static void test_ast_constructors_evaluate(void) {
         "\t\tast_array([ast_integer(1), ast_integer(2)]))\n"
         "end\n"
         "private macro truthy(node: ast) -> ast:\n"
-        "\treturn ast_node(\"bool\", \"yes\", [])\n"
+        "\treturn ast_node(\"boolean\", \"yes\", [])\n"
         "end\n"
         "private macro text(node: ast) -> ast:\n"
         "\treturn ast_string(\"a\\\"b\\\\c\\nd\")\n"
@@ -656,7 +656,7 @@ static void test_ast_malformed_nodes(void) {
         {"return ast_node(\"field\", \"x\", "
          "[ast_integer(1), ast_integer(2)])",
          "needs 1 children, found 2"},
-        {"return ast_node(\"ternary\", \"\", [ast_bool(true)])",
+        {"return ast_node(\"ternary\", \"\", [ast_boolean(true)])",
          "needs 3 children, found 1"},
         {"return ast_node(\"integer\", \"12x\", [])",
          "invalid integer literal '12x'"},

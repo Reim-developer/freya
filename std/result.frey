@@ -34,7 +34,7 @@ public function unwrap_or_else<T, E>(value: Result<T, E>, fallback: Function(E) 
 	end
 end
 
-public function is_ok_and<T, E>(value: Result<T, E>, check: Function(T) -> bool) -> bool:
+public function is_ok_and<T, E>(value: Result<T, E>, check: Function(T) -> boolean) -> boolean:
 	match value:
 		Ok(inner):
 			return check(inner)

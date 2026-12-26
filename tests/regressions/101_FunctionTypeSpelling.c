@@ -95,7 +95,7 @@ void test_regression_101_function_type_spelling(void) {
         "end\n",
         "the 'fn' function type spelling was removed");
     /* Function is reserved in type position: bare, generic,
-       qualified, and dyn uses do not resolve to a user type,
+       qualified, and dynamic uses do not resolve to a user type,
        and no declaration may take the name. */
     expect_error(
         "private function main() -> void:\n"
@@ -111,7 +111,7 @@ void test_regression_101_function_type_spelling(void) {
         "'Function' is reserved for the function type");
     expect_error(
         "private function main() -> void:\n"
-        "\tvariable f: dyn Function = 1\n"
+        "\tvariable f: dynamic Function = 1\n"
         "\tprint(f)\n"
         "end\n",
         "'Function' is reserved for the function type");

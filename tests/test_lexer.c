@@ -229,7 +229,7 @@ static void test_string_literal_newline_rejected(void) {
     }
 }
 
-static void test_char_literal_newline_rejected(void) {
+static void test_character_literal_newline_rejected(void) {
     size_t form;
     for (form = 0; form < 3; form++) {
         char source[64];
@@ -239,7 +239,7 @@ static void test_char_literal_newline_rejected(void) {
         lex(source, arena, &diags);
         TEST_ASSERT_TRUE(freya_diag_has_errors(&diags));
         TEST_ASSERT_EQUAL_STRING(
-            "char literal must contain exactly one character",
+            "character literal must contain exactly one character",
             diag_at(&diags, 0)->message);
         TEST_ASSERT_EQUAL_UINT(1, diag_at(&diags, 0)->span.line);
         TEST_ASSERT_EQUAL_UINT(1, diag_at(&diags, 0)->span.column);
@@ -275,7 +275,7 @@ static void test_backslash_newline_is_not_a_continuation(void) {
         TEST_ASSERT_EQUAL_UINT(1, diags.items.count);
         TEST_ASSERT_EQUAL_STRING(
             "a newline cannot follow a backslash in a string or "
-            "char literal; use \\n or \\r",
+            "character literal; use \\n or \\r",
             diag_at(&diags, 0)->message);
         TEST_ASSERT_EQUAL_UINT(1, diag_at(&diags, 0)->span.line);
         TEST_ASSERT_EQUAL_UINT(3, diag_at(&diags, 0)->span.column);
@@ -374,7 +374,7 @@ int main(void) {
     RUN_TEST(test_blank_lines_count_each_break);
     RUN_TEST(test_comment_ends_at_any_newline);
     RUN_TEST(test_string_literal_newline_rejected);
-    RUN_TEST(test_char_literal_newline_rejected);
+    RUN_TEST(test_character_literal_newline_rejected);
     RUN_TEST(test_newline_escapes_are_data);
     RUN_TEST(test_backslash_newline_is_not_a_continuation);
     RUN_TEST(test_invalid_utf8_line_after_newlines);

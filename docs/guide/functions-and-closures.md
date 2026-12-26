@@ -96,7 +96,7 @@ private struct Vec:
     public x: integer
 end
 
-impl Show for Vec:
+implement Show for Vec:
     public function show(self: Vec) -> string:
         return "vec"
     end
@@ -114,8 +114,8 @@ private overload function describe(value: Vec) -> string:
     return "concrete vec"
 end
 
-private overload function describe(value: dyn Show) -> string:
-    return "dyn {value.show()}"
+private overload function describe(value: dynamic Show) -> string:
+    return "dynamic {value.show()}"
 end
 
 private function main() -> void:
@@ -123,7 +123,7 @@ private function main() -> void:
     print(render(value: "freya"))
     variable v: Vec = new Vec(x: 1)
     print(describe(v))
-    variable shown: dyn Show = v
+    variable shown: dynamic Show = v
     print(describe(shown))
     variable render_integer: Function(integer) -> string = render
     print(render_integer(1))
@@ -132,13 +132,13 @@ end
 // integer 42
 // string freya
 // concrete vec
-// dyn vec
+// dynamic vec
 // integer 1
 ```
 
 A call resolves by the exact argument types; resolution never
 converts between numeric types. The one implicit conversion is
-coercion to `dyn Trait`, and an exact concrete member beats a
+coercion to `dynamic Trait`, and an exact concrete member beats a
 member that needs that coercion, as `describe(v)` shows. When
 two members apply only through different coercions, the call
 is ambiguous and the error lists the candidates. Named
@@ -193,7 +193,7 @@ end
 
 The parameter list may be empty or hold several types, and the
 return type may be `void`: `Function() -> integer`,
-`Function(integer, string) -> bool`, and `Function(integer) -> void` are
+`Function(integer, string) -> boolean`, and `Function(integer) -> void` are
 all function types. A function type may also return a function
 type, as in `Function() -> Function(integer) -> integer`, and may appear
 wherever a type may: a parameter, a return type, a struct field,

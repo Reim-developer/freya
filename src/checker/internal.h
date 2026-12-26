@@ -93,8 +93,8 @@ typedef struct {
     FreyaCheckOptions options;
     /* Class body context: the internal name of the class whose
        body is being checked, or NULL. Only code in that context
-       may touch private members of that class; trait impls and
-       separate inherent impls do not gain private access. */
+       may touch private members of that class; trait implement_blocks and
+       separate inherent implement_blocks do not gain private access. */
     const char *current_class_name;
     int current_is_constructor;
     /* Defining module path of the function being checked, or
@@ -320,7 +320,7 @@ FreyaType *freya_checker_check_function_ref(FreyaChecker *checker,
    function-as-value selection. */
 typedef struct {
     FreyaFunction *function;
-    const FreyaImplDecl *impl; /* NULL for a free function */
+    const FreyaImplementDecl *implement; /* NULL for a free function */
 } FreyaOverloadCandidate;
 
 const char *freya_checker_function_display_name(
@@ -403,15 +403,15 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
                                   int allow_callback);
 
 typedef struct {
-    const FreyaImplDecl *impl;
+    const FreyaImplementDecl *implement;
     const FreyaFunction *method;
 } FreyaMethodMatch;
 
 typedef struct {
     const FreyaTraitDecl *trait;
-    const FreyaImplDecl *impl; /* NULL abstract or primitive */
+    const FreyaImplementDecl *implement; /* NULL abstract or primitive */
     const FreyaFunction *method;      /* trait signature */
-    const FreyaFunction *impl_method; /* NULL default or abstract */
+    const FreyaFunction *implement_method; /* NULL default or abstract */
     FreyaVec trait_args; /* FreyaType*, substituted for the receiver */
 } FreyaTraitMethodMatch;
 
@@ -433,10 +433,10 @@ int freya_checker_type_is_hashable(FreyaChecker *checker,
 int freya_checker_type_satisfies(FreyaChecker *checker,
                                  const FreyaType *type,
                                  const FreyaBound *bound);
-const FreyaImplDecl *freya_checker_find_trait_impl(
+const FreyaImplementDecl *freya_checker_find_trait_implement(
     FreyaChecker *checker, const FreyaType *receiver,
     const char *trait_name, FreyaVec *trait_args_out,
-    FreyaVec *impl_args_out);
+    FreyaVec *implement_args_out);
 int freya_checker_find_trait_method_in(FreyaChecker *checker,
                                        const FreyaType *receiver,
                                        const char *trait_name,
@@ -469,8 +469,8 @@ void freya_checker_trait_supertrait_bounds(FreyaChecker *checker,
                                            FreyaVec *out);
 void freya_checker_validate_supertraits(FreyaChecker *checker,
                                         const FreyaTraitDecl *trait);
-void freya_checker_check_impl_supertraits(FreyaChecker *checker,
-                                          const FreyaImplDecl *impl,
+void freya_checker_check_implement_supertraits(FreyaChecker *checker,
+                                          const FreyaImplementDecl *implement,
                                           const FreyaTraitDecl *trait);
 int freya_checker_operator_trait(FreyaOp op, const char **trait_out,
                                  const char **method_out);
@@ -478,35 +478,35 @@ FreyaType *freya_checker_check_trait_method_call(
     FreyaChecker *checker, FreyaExpr *expr, FreyaType *receiver,
     const FreyaTraitMethodMatch *match);
 
-/* One flattened dyn vtable method: supertrait methods first in
+/* One flattened dynamic vtable method: supertrait methods first in
    supertrait declaration order, then the trait's own methods.
-   trait_args are the declaring trait's arguments for this dyn
+   trait_args are the declaring trait's arguments for this dynamic
    type. */
 typedef struct {
     const FreyaTraitDecl *trait;
     const FreyaFunction *method;
     FreyaVec trait_args; /* FreyaType* */
-} FreyaDynMethod;
+} FreyaDynamicMethod;
 
-void freya_checker_dyn_methods(FreyaChecker *checker,
+void freya_checker_dynamic_methods(FreyaChecker *checker,
                                const FreyaTraitDecl *trait,
                                const FreyaVec *args, FreyaVec *out);
-void freya_checker_validate_dyn_type(FreyaChecker *checker,
+void freya_checker_validate_dynamic_type(FreyaChecker *checker,
                                      FreyaType *type);
-/* Wraps expr in a dyn coercion when expected is a dyn type the
+/* Wraps expr in a dynamic coercion when expected is a dynamic type the
    actual type coerces to; diagnoses a failed coercion with the
    reason. Returns the resulting type. */
-FreyaType *freya_checker_maybe_coerce_dyn(FreyaChecker *checker,
+FreyaType *freya_checker_maybe_coerce_dynamic(FreyaChecker *checker,
                                           FreyaExpr *expr,
                                           FreyaType *expected,
                                           FreyaType *actual);
-int freya_checker_check_dyn_method_call(FreyaChecker *checker,
+int freya_checker_check_dynamic_method_call(FreyaChecker *checker,
                                         FreyaExpr *expr,
                                         FreyaType *receiver,
                                         FreyaType **result_out);
-/* When type is dyn Iterator<T> (or a dyn trait extending it),
+/* When type is dynamic Iterator<T> (or a dynamic trait extending it),
    returns the element type and the vtable slot of next. */
-int freya_checker_dyn_iterator_elem(FreyaChecker *checker,
+int freya_checker_dynamic_iterator_elem(FreyaChecker *checker,
                                     const FreyaType *type,
                                     FreyaType **elem_out,
                                     size_t *slot_out);
@@ -530,7 +530,7 @@ int freya_checker_field_accessible(const FreyaChecker *checker,
                                    const FreyaStructDecl *decl,
                                    int is_pub);
 int freya_checker_method_accessible(const FreyaChecker *checker,
-                                    const FreyaImplDecl *impl,
+                                    const FreyaImplementDecl *implement,
                                     const FreyaFunction *method,
                                     const char *receiver_name);
 /* Annotations (checker_annotations.c): whole-program

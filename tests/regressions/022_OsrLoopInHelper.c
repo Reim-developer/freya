@@ -140,7 +140,7 @@ void test_regression_022_osr_loop_in_helper(void) {
         "private struct Counter:\n"
         "\tpublic current: integer\n"
         "end\n"
-        "impl Counter:\n"
+        "implement Counter:\n"
         "\tpublic function advance_many(mutable variable self: Counter, n: integer) -> integer:\n"
         "\t\tfor i: integer in 0..n:\n"
         "\t\t\tself.current += 1\n"

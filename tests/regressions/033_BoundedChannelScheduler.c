@@ -25,7 +25,7 @@ static double run_senders(int count, RunResult *result) {
              "private async function worker(channel: Channel<integer>, "
              "value: integer) -> Future<void>:\n"
              "\tawait async::yield_now()\n"
-             "\tvariable sent: bool = "
+             "\tvariable sent: boolean = "
              "await async::send<integer>(channel, value)\n"
              "end\n"
              "private async function run() -> Future<integer>:\n"

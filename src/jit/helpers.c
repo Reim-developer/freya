@@ -157,7 +157,7 @@ int freya_jit_op_binary(FreyaJitContext *context, FreyaJitFrame *frame,
         break;
     case FREYA_OPCODE_CONTAINS_INTEGER:
     case FREYA_OPCODE_CONTAINS_FLOAT:
-    case FREYA_OPCODE_CONTAINS_BOOL:
+    case FREYA_OPCODE_CONTAINS_BOOLEAN:
     case FREYA_OPCODE_CONTAINS_STRING:
     case FREYA_OPCODE_CONTAINS_ENUM:
     case FREYA_OPCODE_CONTAINS_RANGE:
@@ -216,8 +216,8 @@ int freya_jit_op_unary(FreyaJitContext *context, FreyaJitFrame *frame,
     }
     case FREYA_OPCODE_TO_STRING_INTEGER:
     case FREYA_OPCODE_TO_STRING_FLOAT:
-    case FREYA_OPCODE_TO_STRING_BOOL:
-    case FREYA_OPCODE_TO_STRING_CHAR:
+    case FREYA_OPCODE_TO_STRING_BOOLEAN:
+    case FREYA_OPCODE_TO_STRING_CHARACTER:
         freya_vm_to_string(vm, opcode);
         break;
     case FREYA_OPCODE_FORMAT_VALUE:
@@ -249,8 +249,8 @@ int freya_jit_op_unary(FreyaJitContext *context, FreyaJitFrame *frame,
     case FREYA_OPCODE_MAKE_CLOSURE:
         freya_vm_make_closure(vm, first, second);
         break;
-    case FREYA_OPCODE_CALL_DYN:
-        freya_vm_call_dyn(vm, first, second, (uint8_t)third, span);
+    case FREYA_OPCODE_CALL_DYNAMIC:
+        freya_vm_call_dynamic(vm, first, second, (uint8_t)third, span);
         break;
     default:
         freya_vm_runtime_error(vm, span,
@@ -296,8 +296,8 @@ int freya_jit_op_build(FreyaJitContext *context, FreyaJitFrame *frame,
         freya_vm_op_store_path(vm, 0, chunk, (size_t)offset + 5, first,
                                second, span);
         break;
-    case FREYA_OPCODE_MAKE_DYN:
-        freya_vm_make_dyn(vm, (uint8_t)first, chunk,
+    case FREYA_OPCODE_MAKE_DYNAMIC:
+        freya_vm_make_dynamic(vm, (uint8_t)first, chunk,
                           (size_t)offset + 4, second);
         break;
     default:

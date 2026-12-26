@@ -80,7 +80,7 @@ static const char *LIB =
     "\tpublic y: integer\n"
     "end\n"
     "\n"
-    "impl Point:\n"
+    "implement Point:\n"
     "\tpublic function norm2(self: Point) -> integer:\n"
     "\t\treturn self.x * self.x + self.y * self.y\n"
     "\tend\n"
@@ -112,7 +112,7 @@ static bool write_file(const std::string &path, const char *text) {
 
 /* A second session over one document that walks every
    declaration and expression form the analysis layer
-   distinguishes -- enum, trait and impl, generics,
+   distinguishes -- enum, trait and implement, generics,
    closures, match patterns, select, generators, macros,
    interpolation -- plus the protocol edges the first
    session does not reach: incremental edits, watched
@@ -139,7 +139,7 @@ static const char *RICH =
     "\tpublic y: integer\n"
     "end\n"
     "\n"
-    "impl Show for Vec:\n"
+    "implement Show for Vec:\n"
     "\tpublic function show(self: Vec) -> string:\n"
     "\t\treturn \"vec {self.x},{self.y}\"\n"
     "\tend\n"

@@ -12,7 +12,7 @@ void walkType(Builder &builder, const FreyaType *type,
     }
     if ((type->kind == FREYA_TYPE_STRUCT ||
          type->kind == FREYA_TYPE_ENUM ||
-         type->kind == FREYA_TYPE_DYN ||
+         type->kind == FREYA_TYPE_DYNAMIC ||
          type->kind == FREYA_TYPE_PARAM) &&
         type->struct_name != nullptr) {
         std::string name = type->struct_name;
@@ -88,15 +88,15 @@ std::string inferType(Builder &builder, const FreyaExpr *expr,
     }
     switch (expr->kind) {
     case FREYA_EXPR_INTEGER:
-        return expr->literal_kind == FREYA_TYPE_CHAR ? "char"
+        return expr->literal_kind == FREYA_TYPE_CHARACTER ? "character"
                : expr->literal_kind == FREYA_TYPE_I32 ? "i32"
                : expr->literal_kind == FREYA_TYPE_U32 ? "u32"
                : expr->literal_kind == FREYA_TYPE_U64 ? "u64"
                                                       : "integer";
     case FREYA_EXPR_FLOAT:
         return expr->literal_kind == FREYA_TYPE_F32 ? "f32" : "float";
-    case FREYA_EXPR_BOOL:
-        return "bool";
+    case FREYA_EXPR_BOOLEAN:
+        return "boolean";
     case FREYA_EXPR_STRING:
     case FREYA_EXPR_INTERPOLATE:
         return "string";
@@ -169,7 +169,7 @@ std::string inferType(Builder &builder, const FreyaExpr *expr,
             expr->op == FREYA_OP_GT || expr->op == FREYA_OP_GE ||
             expr->op == FREYA_OP_AND || expr->op == FREYA_OP_OR ||
             expr->op == FREYA_OP_IN || expr->op == FREYA_OP_NOT_IN) {
-            return "bool";
+            return "boolean";
         }
         std::string left = inferType(builder, expr->left, scope);
         if (!left.empty()) {
@@ -179,7 +179,7 @@ std::string inferType(Builder &builder, const FreyaExpr *expr,
     }
     case FREYA_EXPR_UNARY:
         if (expr->op == FREYA_OP_NOT) {
-            return "bool";
+            return "boolean";
         }
         return inferType(builder, expr->left, scope);
     case FREYA_EXPR_TERNARY: {
@@ -729,7 +729,7 @@ void walkStmt(Builder &builder, const FreyaStmt *stmt,
                 typeName = iterable.substr(0, iterable.size() - 2);
                 inferred = true;
             } else if (iterable == "string") {
-                typeName = "char";
+                typeName = "character";
                 inferred = true;
             }
         }

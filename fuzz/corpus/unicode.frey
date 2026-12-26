@@ -1,5 +1,5 @@
 // Unicode strings: len, indexing, slicing, and iteration count
-// codepoints; byte access is explicit. A char is one scalar value.
+// codepoints; byte access is explicit. A character is one scalar value.
 // Expected output:
 // 6
 // 10

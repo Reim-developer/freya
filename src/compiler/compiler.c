@@ -496,11 +496,11 @@ void freya_compiler_emit_zero_value(Compiler *compiler, const FreyaIrType *type,
     case FREYA_TYPE_F32:
         freya_compiler_emit_constant(compiler, freya_value_f32(0.0f), span);
         break;
-    case FREYA_TYPE_CHAR:
-        freya_compiler_emit_constant(compiler, freya_value_char(0), span);
+    case FREYA_TYPE_CHARACTER:
+        freya_compiler_emit_constant(compiler, freya_value_character(0), span);
         break;
-    case FREYA_TYPE_BOOL:
-        freya_compiler_emit_constant(compiler, freya_value_bool(0), span);
+    case FREYA_TYPE_BOOLEAN:
+        freya_compiler_emit_constant(compiler, freya_value_boolean(0), span);
         break;
     case FREYA_TYPE_STRING:
         freya_compiler_emit_constant(compiler, freya_value_string("", 0), span);
@@ -717,7 +717,7 @@ FreyaCompiledProgram *freya_compile_with_options(
        monomorphized AST once and verify the invariants before
        any bytecode is emitted. The reflection snapshot above
        reads declarations before monomorphization clears the
-       trait and impl tables it records. */
+       trait and implement tables it records. */
     freya_ir_lower_program(arena, ast, &ir);
     if (!freya_ir_verify(arena, &ir, diags)) {
         return NULL;

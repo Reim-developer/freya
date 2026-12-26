@@ -27,8 +27,8 @@ std::string renderType(const FreyaType *type) {
     case FREYA_TYPE_U32: return "u32";
     case FREYA_TYPE_U64: return "u64";
     case FREYA_TYPE_F32: return "f32";
-    case FREYA_TYPE_CHAR: return "char";
-    case FREYA_TYPE_BOOL: return "bool";
+    case FREYA_TYPE_CHARACTER: return "character";
+    case FREYA_TYPE_BOOLEAN: return "boolean";
     case FREYA_TYPE_STRING: return "string";
     case FREYA_TYPE_RANGE: return "range";
     case FREYA_TYPE_PTR: return "ptr";
@@ -59,8 +59,8 @@ std::string renderType(const FreyaType *type) {
         return "Map" + renderTypeList(type->type_args, "<", ">");
     case FREYA_TYPE_SET:
         return "Set" + renderTypeList(type->type_args, "<", ">");
-    case FREYA_TYPE_DYN: {
-        std::string result = "dyn ";
+    case FREYA_TYPE_DYNAMIC: {
+        std::string result = "dynamic ";
         if (type->module_alias != nullptr) {
             result += type->module_alias;
             result += "::";
@@ -104,7 +104,7 @@ std::string baseTypeName(const FreyaType *type) {
     }
     if (type->kind == FREYA_TYPE_STRUCT ||
         type->kind == FREYA_TYPE_ENUM ||
-        type->kind == FREYA_TYPE_DYN) {
+        type->kind == FREYA_TYPE_DYNAMIC) {
         return textOf(type->struct_name);
     }
     return "";
@@ -120,7 +120,7 @@ std::string baseTypeNameOfRendered(const std::string &rendered) {
     if (colon != std::string::npos) {
         name = name.substr(colon + 2);
     }
-    if (name.starts_with("dyn ")) {
+    if (name.starts_with("dynamic ")) {
         name = name.substr(4);
     }
     return name;

@@ -25,7 +25,7 @@
 
 static int scalar_kind(FreyaTypeKind kind) {
     return kind == FREYA_TYPE_INTEGER || kind == FREYA_TYPE_FLOAT ||
-           kind == FREYA_TYPE_BOOL || kind == FREYA_TYPE_VOID;
+           kind == FREYA_TYPE_BOOLEAN || kind == FREYA_TYPE_VOID;
 }
 
 int freya_jit_scalar_signature(const FreyaCompiledFunction *function) {
@@ -84,7 +84,7 @@ static int builtin_argc_ok(uint8_t builtin, uint8_t argc) {
     case FREYA_BUILTIN_U32:
     case FREYA_BUILTIN_U64:
     case FREYA_BUILTIN_F32:
-    case FREYA_BUILTIN_CHAR:
+    case FREYA_BUILTIN_CHARACTER:
         return argc == 1;
     }
     return 0;
@@ -101,7 +101,7 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_ENV_OS:
     case FREYA_STD_ENV_ARCH:
         return argc == 0;
-    case FREYA_STD_REFLECT_CALL_DYN:
+    case FREYA_STD_REFLECT_CALL_DYNAMIC:
     case FREYA_STD_TLS_LISTEN:
     case FREYA_STD_PROCESS_WRITE_STDIN:
         return argc == 3;
@@ -299,8 +299,8 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         case FREYA_OPCODE_LE_FLOAT:
         case FREYA_OPCODE_GT_FLOAT:
         case FREYA_OPCODE_GE_FLOAT:
-        case FREYA_OPCODE_EQ_BOOL:
-        case FREYA_OPCODE_NE_BOOL:
+        case FREYA_OPCODE_EQ_BOOLEAN:
+        case FREYA_OPCODE_NE_BOOLEAN:
         case FREYA_OPCODE_BIT_AND_INTEGER:
         case FREYA_OPCODE_BIT_OR_INTEGER:
         case FREYA_OPCODE_BIT_XOR_INTEGER:
@@ -328,7 +328,7 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         kind = chunk->constants[index].kind;
         if (analyze->scalar_only &&
             kind != FREYA_TYPE_INTEGER && kind != FREYA_TYPE_FLOAT &&
-            kind != FREYA_TYPE_BOOL) {
+            kind != FREYA_TYPE_BOOLEAN) {
             return 0;
         }
         if (!valid_kind(kind, 1)) {
@@ -398,8 +398,8 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
     case FREYA_OPCODE_LE_FLOAT:
     case FREYA_OPCODE_GT_FLOAT:
     case FREYA_OPCODE_GE_FLOAT:
-    case FREYA_OPCODE_EQ_BOOL:
-    case FREYA_OPCODE_NE_BOOL:
+    case FREYA_OPCODE_EQ_BOOLEAN:
+    case FREYA_OPCODE_NE_BOOLEAN:
     case FREYA_OPCODE_EQ_STRING:
     case FREYA_OPCODE_NE_STRING:
     case FREYA_OPCODE_LT_STRING:
@@ -418,7 +418,7 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
     case FREYA_OPCODE_REPEAT_STRING:
     case FREYA_OPCODE_CONTAINS_INTEGER:
     case FREYA_OPCODE_CONTAINS_FLOAT:
-    case FREYA_OPCODE_CONTAINS_BOOL:
+    case FREYA_OPCODE_CONTAINS_BOOLEAN:
     case FREYA_OPCODE_CONTAINS_STRING:
     case FREYA_OPCODE_CONTAINS_ENUM:
     case FREYA_OPCODE_CONTAINS_RANGE:
@@ -450,8 +450,8 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
     case FREYA_OPCODE_MAKE_CELL:
     case FREYA_OPCODE_TO_STRING_INTEGER:
     case FREYA_OPCODE_TO_STRING_FLOAT:
-    case FREYA_OPCODE_TO_STRING_BOOL:
-    case FREYA_OPCODE_TO_STRING_CHAR:
+    case FREYA_OPCODE_TO_STRING_BOOLEAN:
+    case FREYA_OPCODE_TO_STRING_CHARACTER:
     case FREYA_OPCODE_FORMAT_VALUE:
     case FREYA_OPCODE_FIELD_LOAD:
     case FREYA_OPCODE_BUILD_ENUM:
@@ -582,7 +582,7 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
     case FREYA_OPCODE_MAKE_ITERATOR: {
         uint8_t kind = chunk->code[offset + 1];
         uint16_t aux = freya_jit_read_u16(chunk, offset + 2);
-        if (kind > FREYA_ITER_SOURCE_DYN ||
+        if (kind > FREYA_ITER_SOURCE_DYNAMIC ||
             (kind == FREYA_ITER_SOURCE_USER &&
              aux >= program->function_count)) {
             return 0;
@@ -637,15 +637,15 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         delta = 1 - (long)argc;
         break;
     }
-    case FREYA_OPCODE_MAKE_DYN: {
+    case FREYA_OPCODE_MAKE_DYNAMIC: {
         uint8_t mode = chunk->code[offset + 1];
         uint16_t count = freya_jit_read_u16(chunk, offset + 2);
         size_t i;
-        if (mode > FREYA_DYN_ITERATOR || count > 1024) {
+        if (mode > FREYA_DYNAMIC_ITERATOR || count > 1024) {
             return 0;
         }
-        if (mode != FREYA_DYN_UPCAST &&
-            mode != FREYA_DYN_ITERATOR) {
+        if (mode != FREYA_DYNAMIC_UPCAST &&
+            mode != FREYA_DYNAMIC_ITERATOR) {
             for (i = 0; i < count; i++) {
                 if (freya_jit_read_u16(chunk,
                                        offset + 4 + i * 2) >=
@@ -654,17 +654,17 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
                 }
             }
         }
-        if (mode == FREYA_DYN_ITERATOR &&
+        if (mode == FREYA_DYNAMIC_ITERATOR &&
             (count != 1 ||
              freya_jit_read_u16(chunk, offset + 4) >=
                  program->enum_count)) {
             return 0;
         }
-        need = mode == FREYA_DYN_UPCAST ? 2 : 3;
+        need = mode == FREYA_DYNAMIC_UPCAST ? 2 : 3;
         delta = 1 - need;
         break;
     }
-    case FREYA_OPCODE_CALL_DYN: {
+    case FREYA_OPCODE_CALL_DYNAMIC: {
         uint16_t argc = freya_jit_read_u16(chunk, offset + 3);
         if (argc > 1024 || chunk->code[offset + 5] > 1) {
             return 0;

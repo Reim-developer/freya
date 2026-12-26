@@ -336,8 +336,8 @@ static Serial *serialize_value(SerializeState *state, FreyaValue value,
     case FREYA_TYPE_INTEGER:
     case FREYA_TYPE_I32:
     case FREYA_TYPE_U32:
-    case FREYA_TYPE_CHAR:
-    case FREYA_TYPE_BOOL:
+    case FREYA_TYPE_CHARACTER:
+    case FREYA_TYPE_BOOLEAN:
         node = serial_new(value.kind);
         node->integer_value = value.integer_value;
         return node;
@@ -418,7 +418,7 @@ static Serial *serialize_value(SerializeState *state, FreyaValue value,
     case FREYA_TYPE_CELL:
     case FREYA_TYPE_MAP:
     case FREYA_TYPE_SET:
-    case FREYA_TYPE_DYN: {
+    case FREYA_TYPE_DYNAMIC: {
         /* Memoize by heap address so sharing and cycles inside
            the copied graph survive the crossing. */
         for (i = 0; i < state->count; i++) {
@@ -454,8 +454,8 @@ static Serial *serialize_value(SerializeState *state, FreyaValue value,
                           flat == FREYA_TYPE_U64 ||
                           flat == FREYA_TYPE_FLOAT ||
                           flat == FREYA_TYPE_F32 ||
-                          flat == FREYA_TYPE_BOOL ||
-                          flat == FREYA_TYPE_CHAR;
+                          flat == FREYA_TYPE_BOOLEAN ||
+                          flat == FREYA_TYPE_CHARACTER;
             if (flat_ok) {
                 size_t k;
                 for (k = 1; k < node->length; k++) {
@@ -477,8 +477,8 @@ static Serial *serialize_value(SerializeState *state, FreyaValue value,
                                sizeof slots[k]);
                     } else if (flat == FREYA_TYPE_U64) {
                         slots[k] = item.uint_value;
-                    } else if (flat == FREYA_TYPE_BOOL) {
-                        slots[k] = (uint64_t)item.bool_value;
+                    } else if (flat == FREYA_TYPE_BOOLEAN) {
+                        slots[k] = (uint64_t)item.boolean_value;
                     } else {
                         slots[k] = (uint64_t)item.integer_value;
                     }
@@ -562,7 +562,7 @@ static FreyaValue materialize_value(MaterializeState *state,
     case FREYA_TYPE_CELL:
     case FREYA_TYPE_MAP:
     case FREYA_TYPE_SET:
-    case FREYA_TYPE_DYN:
+    case FREYA_TYPE_DYNAMIC:
         value = freya_value_heap(node->kind, node->length);
         if (node->id > state->count) {
             if (node->id > state->capacity) {
@@ -593,8 +593,8 @@ static FreyaValue materialize_value(MaterializeState *state,
                            sizeof item.float_value);
                 } else if (item.kind == FREYA_TYPE_U64) {
                     item.uint_value = slots[i];
-                } else if (item.kind == FREYA_TYPE_BOOL) {
-                    item.bool_value = (int)slots[i];
+                } else if (item.kind == FREYA_TYPE_BOOLEAN) {
+                    item.boolean_value = (int)slots[i];
                 } else {
                     item.integer_value = (int64_t)slots[i];
                 }
@@ -619,8 +619,8 @@ static FreyaValue materialize_value(MaterializeState *state,
         return freya_value_u64(node->uint_value);
     case FREYA_TYPE_PTR:
         return freya_value_ptr((void *)(uintptr_t)node->uint_value);
-    case FREYA_TYPE_BOOL:
-        return freya_value_bool((int)node->integer_value);
+    case FREYA_TYPE_BOOLEAN:
+        return freya_value_boolean((int)node->integer_value);
     case FREYA_TYPE_VOID:
         return freya_value_void();
     default: {
@@ -1279,7 +1279,7 @@ int freya_vm_select_try(FreyaVm *vm, void *handle,
         select->pending = NULL;
         select->cases[select->committed].node = NULL;
         *result_out = select_result(select->committed,
-                                    freya_value_bool(sent == 1));
+                                    freya_value_boolean(sent == 1));
         return 1;
     }
     for (k = 0; k < select->count; k++) {
@@ -1351,12 +1351,12 @@ int freya_vm_select_try(FreyaVm *vm, void *handle,
             if (outcome == 1) {
                 freya_vm_reactor_signal();
                 *result_out =
-                    select_result(i, freya_value_bool(1));
+                    select_result(i, freya_value_boolean(1));
                 return 1;
             }
             if (outcome == -1) {
                 *result_out =
-                    select_result(i, freya_value_bool(0));
+                    select_result(i, freya_value_boolean(0));
                 return 1;
             }
             if (outcome == 2) {

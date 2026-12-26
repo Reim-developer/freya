@@ -62,8 +62,8 @@ static void compile_assign(Compiler *compiler, FreyaIrStmt *stmt) {
         freya_compiler_emit_load_local(compiler, rhs_slot, stmt->span);
         if (stmt->op == FREYA_OP_ADD &&
             stmt->target->type->kind == FREYA_TYPE_STRING &&
-            stmt->expr->type->kind == FREYA_TYPE_CHAR) {
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_TO_STRING_CHAR, stmt->span);
+            stmt->expr->type->kind == FREYA_TYPE_CHARACTER) {
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_TO_STRING_CHARACTER, stmt->span);
         }
         if (stmt->trait_name != NULL &&
             freya_compiler_is_user_type(stmt->target->type)) {
@@ -433,9 +433,9 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
                locals below, keeping the loop JIT-eligible. */
             iterable_slot = (size_t)-1;
         } else if (stmt->iterable_kind == FREYA_ITERABLE_ADAPTER ||
-                   stmt->iterable_kind == FREYA_ITERABLE_DYN) {
-            if (stmt->iterable_kind == FREYA_ITERABLE_DYN) {
-                stmt->expr->variant_index = stmt->dyn_slot;
+                   stmt->iterable_kind == FREYA_ITERABLE_DYNAMIC) {
+            if (stmt->iterable_kind == FREYA_ITERABLE_DYNAMIC) {
+                stmt->expr->variant_index = stmt->dynamic_slot;
                 freya_compiler_compile_iterable(compiler, stmt->expr, stmt->expr);
             } else {
                 freya_compiler_compile_expr(compiler, stmt->expr);
@@ -645,7 +645,7 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
                 freya_compiler_emit_op(compiler, FREYA_OPCODE_POP, stmt->span);
             }
         } else if (stmt->iterable_kind == FREYA_ITERABLE_ADAPTER ||
-                   stmt->iterable_kind == FREYA_ITERABLE_DYN ||
+                   stmt->iterable_kind == FREYA_ITERABLE_DYNAMIC ||
                    stmt->iterable_kind == FREYA_ITERABLE_STRING) {
             size_t option_slot;
             int option_index = freya_compiler_find_enum_index(

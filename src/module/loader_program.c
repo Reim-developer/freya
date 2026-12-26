@@ -78,7 +78,7 @@ static int load_program_common(FreyaArena *arena,
     freya_vec_init(&program_out->functions, sizeof(FreyaFunction));
     freya_vec_init(&program_out->structs, sizeof(FreyaStructDecl));
     freya_vec_init(&program_out->enums, sizeof(FreyaEnumDecl));
-    freya_vec_init(&program_out->impls, sizeof(FreyaImplDecl));
+    freya_vec_init(&program_out->implement_blocks, sizeof(FreyaImplementDecl));
     freya_vec_init(&program_out->traits, sizeof(FreyaTraitDecl));
     freya_vec_init(&program_out->aliases, sizeof(FreyaAliasDecl));
     freya_vec_init(&program_out->constants, sizeof(FreyaConstDecl));
@@ -439,26 +439,26 @@ static int load_program_common(FreyaArena *arena,
                 freya_loader_rewrite_function_body(&rewrite, method);
             }
         }
-        for (j = 0; j < module->program.impls.count; j++) {
-            FreyaImplDecl *impl = (FreyaImplDecl *)freya_vec_get(
-                &module->program.impls, j);
+        for (j = 0; j < module->program.implement_blocks.count; j++) {
+            FreyaImplementDecl *implement = (FreyaImplementDecl *)freya_vec_get(
+                &module->program.implement_blocks, j);
             size_t k;
-            rewrite.type_params = &impl->type_params;
+            rewrite.type_params = &implement->type_params;
             rewrite.extra_type_params = NULL;
-            freya_loader_rewrite_bounds(&rewrite, &impl->type_params);
-            freya_loader_rewrite_trait_ref(&rewrite, &impl->trait_name,
-                              &impl->trait_module_alias);
-            for (k = 0; k < impl->trait_args.count; k++) {
+            freya_loader_rewrite_bounds(&rewrite, &implement->type_params);
+            freya_loader_rewrite_trait_ref(&rewrite, &implement->trait_name,
+                              &implement->trait_module_alias);
+            for (k = 0; k < implement->trait_args.count; k++) {
                 freya_loader_rewrite_type(&rewrite,
                              *(FreyaType **)freya_vec_get(
-                                 &impl->trait_args, k));
+                                 &implement->trait_args, k));
             }
-            freya_loader_rewrite_type(&rewrite, impl->receiver);
-            for (k = 0; k < impl->methods.count; k++) {
+            freya_loader_rewrite_type(&rewrite, implement->receiver);
+            for (k = 0; k < implement->methods.count; k++) {
                 FreyaFunction *method = (FreyaFunction *)freya_vec_get(
-                    &impl->methods, k);
+                    &implement->methods, k);
                 rewrite.type_params = &method->type_params;
-                rewrite.extra_type_params = &impl->type_params;
+                rewrite.extra_type_params = &implement->type_params;
                 freya_loader_rewrite_bounds(&rewrite, &method->type_params);
                 freya_loader_rewrite_function_body(&rewrite, method);
             }
@@ -553,21 +553,21 @@ static int load_program_common(FreyaArena *arena,
             FREYA_VEC_PUSH(arena, &program_out->traits, FreyaTraitDecl,
                            *decl);
         }
-        for (j = 0; j < module->program.impls.count; j++) {
-            FreyaImplDecl *impl = (FreyaImplDecl *)freya_vec_get(
-                &module->program.impls, j);
+        for (j = 0; j < module->program.implement_blocks.count; j++) {
+            FreyaImplementDecl *implement = (FreyaImplementDecl *)freya_vec_get(
+                &module->program.implement_blocks, j);
             size_t k;
-            if (impl->file == NULL) impl->file = module->path;
-            for (k = 0; k < impl->methods.count; k++) {
+            if (implement->file == NULL) implement->file = module->path;
+            for (k = 0; k < implement->methods.count; k++) {
                 FreyaFunction *method =
-                    (FreyaFunction *)freya_vec_get(&impl->methods, k);
+                    (FreyaFunction *)freya_vec_get(&implement->methods, k);
                 if (method->file == NULL) {
                     method->file = module->path;
                 }
                 method->module_name = module->qualifier;
             }
-            FREYA_VEC_PUSH(arena, &program_out->impls, FreyaImplDecl,
-                           *impl);
+            FREYA_VEC_PUSH(arena, &program_out->implement_blocks, FreyaImplementDecl,
+                           *implement);
         }
         for (j = 0; j < module->program.functions.count; j++) {
             FreyaFunction *function = (FreyaFunction *)freya_vec_get(

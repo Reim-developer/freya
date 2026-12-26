@@ -32,8 +32,8 @@ public function jnum(value: JsonValue) -> float:
 	return json::as_number(value).unwrap_or(0.0)
 end
 
-public function jbool(value: JsonValue) -> bool:
-	return json::as_bool(value).unwrap_or(false)
+public function jboolean(value: JsonValue) -> boolean:
+	return json::as_boolean(value).unwrap_or(false)
 end
 
 public function jarr(value: JsonValue) -> JsonValue[]:
@@ -52,21 +52,21 @@ public function jlen(value: JsonValue) -> integer:
 	return len(jarr(value))
 end
 
-public function jnull(value: JsonValue) -> bool:
+public function jnull(value: JsonValue) -> boolean:
 	return json::is_null(value)
 end
 
 // Whether the value is an array at all: an empty result
 // and a dead server both read as length zero through jlen,
 // and only this tells them apart.
-public function jis_array(value: JsonValue) -> bool:
+public function jis_array(value: JsonValue) -> boolean:
 	return json::as_array(value).is_some()
 end
 
 // Whether an object carries a field, present-but-null
 // included: a hover result of null is an answer, a missing
 // result is a failed request.
-public function jhas(value: JsonValue, field: string) -> bool:
+public function jhas(value: JsonValue, field: string) -> boolean:
 	return json::get(value, field).is_some()
 end
 
@@ -80,7 +80,7 @@ public function fields_of(items: JsonValue, field: string) -> string[]:
 	return out
 end
 
-public function contains_str(items: string[], needle: string) -> bool:
+public function contains_str(items: string[], needle: string) -> boolean:
 	for item: string in items:
 		if item == needle:
 			return true
@@ -186,7 +186,7 @@ end
 
 // Writes a fixture file, creating parents. False is a
 // harness failure the suite checks by name.
-public function write_file(file: string, content: string) -> bool:
+public function write_file(file: string, content: string) -> boolean:
 	variable made: Result<integer, string> = fs::mkdir_all(path::dirname(file))
 	variable written: Result<integer, string> = fs::write(file, content)
 	return made.is_ok() and written.is_ok()
@@ -199,7 +199,7 @@ public class Client:
 	private buffer: string
 	private notifications: JsonValue[]
 	private next_id: integer
-	private dead: bool
+	private dead: boolean
 	private failure_reason: string
 	private failure_detail: string
 	private last_seen: string
@@ -432,7 +432,7 @@ public class Client:
 				queued = queued + " | " + describe(note)
 			end
 			self.failure_detail = self.failure_reason + "; queued:" + queued + "; buffer " +
-				"{len(self.buffer)} chars; last seen:" + self.last_seen + "; server stderr: " + self
+				"{len(self.buffer)} characters; last seen:" + self.last_seen + "; server stderr: " + self
 				.stderr_tail()
 		end
 		return self.failure_detail
@@ -460,7 +460,7 @@ private function describe(message: JsonValue) -> string:
 	return "response id=" + json::stringify(jget(message, "id"))
 end
 
-private function notification_matches(message: JsonValue, method: string, uri: string) -> bool:
+private function notification_matches(message: JsonValue, method: string, uri: string) -> boolean:
 	if jstr(jget(message, "method")) != method:
 		return false
 	end

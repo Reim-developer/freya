@@ -477,7 +477,7 @@ static const FreyaDiagCodeInfo DIAG_CODES[] = {
      "match the type arguments the declaration declares"},
     {FREYA_DIAG_TYPE_BOUND, "E0404", "trait bound not satisfied",
      "bound not satisfied",
-     "use a type that satisfies the bound, or add the missing impl"},
+     "use a type that satisfies the bound, or add the missing implement"},
     {FREYA_DIAG_TYPE_OPERATOR, "E0405", "operator not defined for these operands",
      "invalid operands",
      "use operands the operator is defined for; Freya never converts implicitly"},

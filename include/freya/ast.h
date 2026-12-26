@@ -17,7 +17,7 @@ extern "C" {
  *   parser.c            parse_primary / parse_expr produce it
  *   loader.c            rewrite_expr (name qualification)
  *   checker_expr.c      check_expr_inner (typing, annotation)
- *   checker_core.c, checker_dyn.c, checker_traits.c
+ *   checker_core.c, checker_dynamic.c, checker_traits.c
  *                       method-call and operator dispatch
  *   monomorphize.c      clone_expr and rewrite_expr
  *   compiler.c          compile_expr (bytecode emission)
@@ -109,7 +109,7 @@ char *freya_type_mangled_name(const FreyaType *type, char *buffer,
 typedef enum {
     FREYA_EXPR_INTEGER,
     FREYA_EXPR_FLOAT,
-    FREYA_EXPR_BOOL,
+    FREYA_EXPR_BOOLEAN,
     FREYA_EXPR_STRING,
     FREYA_EXPR_NAME,
     FREYA_EXPR_UNARY,
@@ -132,8 +132,8 @@ typedef enum {
     FREYA_EXPR_INTERPOLATE, /* parts in interp_parts, exprs in args */
     FREYA_EXPR_COLLECTION_LITERAL, /* Map<K, V> { k: v } or Set<T> { x };
                                      entries flattened in args */
-    FREYA_EXPR_DYN_COERCE, /* checker-inserted coercion to dyn Trait;
-                             operand in left, vtable in dyn_vtable */
+    FREYA_EXPR_DYNAMIC_COERCE, /* checker-inserted coercion to dynamic Trait;
+                             operand in left, vtable in dynamic_vtable */
     FREYA_EXPR_AWAIT,     /* operand Future<T>/Task<T> in left */
     FREYA_EXPR_UNSAFE,    /* unsafe boundary marker, operand in left */
     FREYA_EXPR_MACRO_CALL /* name/module_alias + macro_tokens;
@@ -198,7 +198,7 @@ typedef enum {
     FREYA_STD_REFLECT_TYPE_INFO,
     FREYA_STD_REFLECT_TYPE_NAME,
     FREYA_STD_REFLECT_GET_FIELD,
-    FREYA_STD_REFLECT_CALL_DYN,
+    FREYA_STD_REFLECT_CALL_DYNAMIC,
     FREYA_STD_REFLECT_TO_JSON,
     FREYA_STD_REFLECT_FROM_JSON,
     /* Async runtime, threads, channels, and the FFI pointer
@@ -458,7 +458,7 @@ typedef enum {
     FREYA_PATTERN_WILDCARD,
     FREYA_PATTERN_BINDING, /* binds the matched value */
     FREYA_PATTERN_NAME, /* unresolved: variant or binding, by type */
-    FREYA_PATTERN_LITERAL, /* integer, float, bool, or string literal */
+    FREYA_PATTERN_LITERAL, /* integer, float, boolean, or string literal */
     FREYA_PATTERN_RANGE, /* integer range, either end optional */
     FREYA_PATTERN_VARIANT, /* enum variant, optional payload pattern */
     FREYA_PATTERN_STRUCT, /* struct field patterns, optional rest */
@@ -488,7 +488,7 @@ struct FreyaPattern {
     int64_t integer_value; /* LITERAL integer */
     uint64_t uint_value; /* LITERAL u64 / literal magnitude */
     double float_value; /* LITERAL float */
-    int bool_value; /* LITERAL bool */
+    int boolean_value; /* LITERAL boolean */
     const char *text; /* LITERAL string bytes, may contain NUL */
     size_t text_length;
     int has_lo; /* RANGE */
@@ -516,26 +516,26 @@ typedef struct {
     FreyaVec body; /* FreyaStmt* for match statement arm */
 } FreyaMatchArm;
 
-/* One vtable entry of a dyn coercion. In concrete mode name is
-   the lowered impl function (Receiver.Trait.method) and type_args
+/* One vtable entry of a dynamic coercion. In concrete mode name is
+   the lowered implement function (Receiver.Trait.method) and type_args
    its instantiation arguments. In abstract mode (coercing a
    bounded type parameter) name is the method name and trait_name
    the declaring trait; the monomorphizer resolves both. In
-   dyn-to-dyn mode slot is the entry index in the source vtable. */
+   dynamic-to-dynamic mode slot is the entry index in the source vtable. */
 typedef struct {
     const char *name;
     const char *trait_name;
     FreyaVec type_args; /* FreyaType* */
     int slot;
-} FreyaDynVtableEntry;
+} FreyaDynamicVtableEntry;
 
-/* How a dyn coercion builds its vtable. */
+/* How a dynamic coercion builds its vtable. */
 enum {
-    FREYA_DYN_CONCRETE = 0, /* struct/enum value, function entries */
-    FREYA_DYN_ABSTRACT = 1, /* bounded parameter, resolved by mono */
-    FREYA_DYN_UPCAST = 2,   /* dyn Sub to dyn Super, slot entries */
-    FREYA_DYN_ITERATOR = 3  /* Iterator<T> or iterable value coerced
-                               to dyn Iterator<T>; the single entry
+    FREYA_DYNAMIC_CONCRETE = 0, /* struct/enum value, function entries */
+    FREYA_DYNAMIC_ABSTRACT = 1, /* bounded parameter, resolved by mono */
+    FREYA_DYNAMIC_UPCAST = 2,   /* dynamic Sub to dynamic Super, slot entries */
+    FREYA_DYNAMIC_ITERATOR = 3  /* Iterator<T> or iterable value coerced
+                               to dynamic Iterator<T>; the single entry
                                is the Option<T> enum index */
 };
 
@@ -567,7 +567,7 @@ struct FreyaExpr {
     uint64_t uint_value; /* u64 literal, or magnitude for INT64_MIN */
     FreyaTypeKind literal_kind; /* INTEGER/FLOAT expr suffix kind */
     double float_value;
-    int bool_value;
+    int boolean_value;
     const char *text; /* string literal, name, field name, struct name */
     const char *module_alias; /* qualifier on calls and constructions */
     FreyaVec type_args; /* FreyaType* for generic calls and literals */
@@ -598,8 +598,8 @@ struct FreyaExpr {
                                iterator adapter next); resolved_name
                                is NULL while the receiver is abstract */
     FreyaVec interp_parts; /* FreyaInterpPart, args.count + 1 entries */
-    FreyaVec dyn_vtable; /* FreyaDynVtableEntry, DYN_COERCE only */
-    int dyn_mode;        /* FREYA_DYN_* for DYN_COERCE */
+    FreyaVec dynamic_vtable; /* FreyaDynamicVtableEntry, DYNAMIC_COERCE only */
+    int dynamic_mode;        /* FREYA_DYNAMIC_* for DYNAMIC_COERCE */
     int is_constructor_construction; /* class init desugaring: omitted
                                    fields take their zero value */
     FreyaType *reflect_type; /* reflect.from_json<T>: the T */
@@ -625,7 +625,7 @@ typedef enum {
     FREYA_ITERABLE_RANGE,
     FREYA_ITERABLE_USER,
     FREYA_ITERABLE_ADAPTER,
-    FREYA_ITERABLE_DYN /* dyn Iterator<T>: next through the vtable */
+    FREYA_ITERABLE_DYNAMIC /* dynamic Iterator<T>: next through the vtable */
 } FreyaIterableKind;
 
 typedef enum {
@@ -656,7 +656,7 @@ typedef struct {
    SEND also carries the value expression, AFTER carries the
    millisecond duration expression in value, and DEFAULT
    carries neither. Binding is the optional result name (NULL
-   discards): Option<T> for RECV, bool for SEND. */
+   discards): Option<T> for RECV, boolean for SEND. */
 typedef enum {
     FREYA_SELECT_RECV,
     FREYA_SELECT_SEND,
@@ -703,7 +703,7 @@ struct FreyaStmt {
                                   operator function for compound assign */
     const char *trait_name; /* checker: trait dispatch pending or done */
     FreyaVec bindings; /* FreyaBinding for destructuring variable */
-    size_t dyn_slot;   /* vtable slot of next for a dyn iterator */
+    size_t dynamic_slot;   /* vtable slot of next for a dynamic iterator */
     const char *macro_module_alias; /* MACRO_CALL qualifier */
     const void *macro_tokens;       /* FreyaToken array */
     size_t macro_token_count;
@@ -712,7 +712,7 @@ struct FreyaStmt {
 /* Annotations: compile-time metadata written @name or
    @name(args) before a declaration, or grouped in one
    @annotations[ ... ] block. Arguments are constants only
-   (string, integer, float, bool, or a bare name for an enum-like
+   (string, integer, float, boolean, or a bare name for an enum-like
    value) and may be named; an annotation never runs code.
    Builtins (deprecated, must_use, inline, noinline) are
    enforced by the checker, the JIT, and the JIT.
@@ -724,7 +724,7 @@ typedef enum {
     FREYA_ANNOTATION_CONST_STRING,
     FREYA_ANNOTATION_CONST_INTEGER,
     FREYA_ANNOTATION_CONST_FLOAT,
-    FREYA_ANNOTATION_CONST_BOOL,
+    FREYA_ANNOTATION_CONST_BOOLEAN,
     FREYA_ANNOTATION_CONST_NAME /* bare identifier value */
 } FreyaAnnotationConstKind;
 
@@ -736,7 +736,7 @@ typedef struct {
     size_t text_length;
     int64_t integer_value;
     double float_value;
-    int bool_value;
+    int boolean_value;
 } FreyaAnnotationArg;
 
 typedef struct {
@@ -762,7 +762,7 @@ enum {
 typedef struct {
     const char *name;
     FreyaSpan span;
-    const char *type_name; /* string, integer, float, bool, or name */
+    const char *type_name; /* string, integer, float, boolean, or name */
     int has_default;
     FreyaAnnotationArg default_value;
 } FreyaAnnotationParam;
@@ -835,7 +835,7 @@ struct FreyaFunction {
                                       '-> type' written */
     int body_checked; /* checker: body already checked */
     FreyaVec body; /* FreyaStmt* */
-    int is_method; /* lowered impl method: self writes back */
+    int is_method; /* lowered implement method: self writes back */
     int is_lambda;
     int is_generator; /* generator function/lambda: yield, Iterator<T> */
     int is_async; /* async function/lambda: await, Future<T> */
@@ -868,7 +868,7 @@ struct FreyaFunction {
     int is_teardown;
     /* Class sugar: a method declared in a class body. is_pub is
        then member visibility (private by default); methods in a
-       separate impl block are not class members and gain no
+       separate implement block are not class members and gain no
        private access. A constructor is a static method named
        new; a property setter is named $set$<property>. */
     int is_class_member;
@@ -951,12 +951,12 @@ typedef struct {
     const char *file;
     FreyaVec type_params; /* FreyaTypeParam */
     FreyaVec methods;     /* FreyaFunction */
-    const char *trait_name; /* NULL for an inherent impl */
+    const char *trait_name; /* NULL for an inherent implement */
     const char *trait_module_alias;
-    FreyaVec trait_args; /* FreyaType* for impl Iterator<integer> for T */
-    int is_class_body; /* inherent impl desugared from a class body;
+    FreyaVec trait_args; /* FreyaType* for implement Iterator<integer> for T */
+    int is_class_body; /* inherent implement desugared from a class body;
                           only its methods see private members */
-} FreyaImplDecl;
+} FreyaImplementDecl;
 
 typedef struct {
     const char *name;
@@ -966,8 +966,8 @@ typedef struct {
     const char *file;
     FreyaVec type_params; /* FreyaTypeParam */
     /* Supertraits as written: trait Named: Show + Eq. A bound on
-       this trait implies each supertrait, and an impl of this
-       trait requires an impl of each supertrait for the same
+       this trait implies each supertrait, and an implement of this
+       trait requires an implement of each supertrait for the same
        receiver. */
     FreyaVec supertraits; /* FreyaBound */
     FreyaVec methods;     /* FreyaFunction; has_body = default method */
@@ -1125,7 +1125,7 @@ typedef struct {
     FreyaVec functions; /* FreyaFunction */
     FreyaVec structs;   /* FreyaStructDecl */
     FreyaVec enums;     /* FreyaEnumDecl */
-    FreyaVec impls;     /* FreyaImplDecl */
+    FreyaVec implement_blocks;     /* FreyaImplementDecl */
     FreyaVec traits;    /* FreyaTraitDecl */
     FreyaVec aliases;   /* FreyaAliasDecl */
     FreyaVec constants; /* FreyaConstDecl */

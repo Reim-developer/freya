@@ -32,7 +32,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     freya_vec_init(&result.program.functions, sizeof(FreyaFunction));
     freya_vec_init(&result.program.structs, sizeof(FreyaStructDecl));
     freya_vec_init(&result.program.enums, sizeof(FreyaEnumDecl));
-    freya_vec_init(&result.program.impls, sizeof(FreyaImplDecl));
+    freya_vec_init(&result.program.implement_blocks, sizeof(FreyaImplementDecl));
     freya_vec_init(&result.program.traits, sizeof(FreyaTraitDecl));
     freya_vec_init(&result.program.aliases, sizeof(FreyaAliasDecl));
     freya_vec_init(&result.program.constants, sizeof(FreyaConstDecl));
@@ -120,12 +120,12 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     }
     {
         /* Builtin JsonValue for json::parse/json::stringify:
-           Null | Bool(bool) | Number(float) | String(string) |
+           Null | Boolean(boolean) | Number(float) | String(string) |
            Array(JsonValue[]) | Object(Map<string, JsonValue>).
            Non-generic and recursive through heap payloads. */
         FreyaEnumDecl json;
         static const char *const names[6] = {
-            "Null", "Bool", "Number", "String", "Array", "Object"};
+            "Null", "Boolean", "Number", "String", "Array", "Object"};
         size_t i;
         memset(&json, 0, sizeof json);
         json.name = "JsonValue"; json.is_pub = 1; json.is_builtin = 1;
@@ -137,7 +137,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             variant.name = names[i];
             variant.span = freya_span_make(0, 0, 1, 1);
             if (i == 1) {
-                variant.payload = freya_parser_new_type(&parser, FREYA_TYPE_BOOL,
+                variant.payload = freya_parser_new_type(&parser, FREYA_TYPE_BOOLEAN,
                                            variant.span);
             } else if (i == 2) {
                 variant.payload = freya_parser_new_type(&parser, FREYA_TYPE_FLOAT,
@@ -232,9 +232,9 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                         strcmp(peek(&parser)->text, "template") == 0 ||
                         strcmp(peek(&parser)->text, "macro") == 0)) {
                 what = "macro declaration";
-            } else if (check(&parser, FREYA_TOK_IMPL)) {
+            } else if (check(&parser, FREYA_TOK_IMPLEMENT)) {
                 no_visibility =
-                    "an impl block declares no visibility; its "
+                    "an implement block declares no visibility; its "
                     "methods declare 'public' or 'private'";
             } else if (check(&parser, FREYA_TOK_IMPORT)) {
                 no_visibility =
@@ -359,8 +359,8 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             freya_parser_parse_class(&parser, &result.program, is_pub);
         } else if (check(&parser, FREYA_TOK_ENUM)) {
             freya_parser_parse_enum(&parser, &result.program, is_pub);
-        } else if (check(&parser, FREYA_TOK_IMPL)) {
-            freya_parser_parse_impl(&parser, &result.program);
+        } else if (check(&parser, FREYA_TOK_IMPLEMENT)) {
+            freya_parser_parse_implement(&parser, &result.program);
         } else if (check(&parser, FREYA_TOK_TRAIT)) {
             freya_parser_parse_trait(&parser, &result.program, is_pub);
         } else if (check(&parser, FREYA_TOK_TYPE)) {
@@ -409,7 +409,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                         FREYA_DIAG_PARSE_EXPECTED,
                     "expected a declaration", NULL,
                     "expected an import, uses, use, function, host function, struct, class, enum, trait, type, const, test, setup, teardown, macro, template, or "
-                    "impl declaration, found %s",
+                    "implement declaration, found %s",
                     freya_token_kind_name(peek(&parser)->kind));
             }
             advance(&parser);

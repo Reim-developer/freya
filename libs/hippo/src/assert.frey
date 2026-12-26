@@ -14,7 +14,7 @@ public function outcome_new() -> Outcome:
 	return new Outcome(checks: 0, failures: [])
 end
 
-impl Outcome:
+implement Outcome:
 	public function absorb(mutable variable self: Outcome, other: Outcome) -> void:
 		self.checks += other.checks
 		mutable variable failures: string[] = self.failures
@@ -23,7 +23,7 @@ impl Outcome:
 		end
 		self.failures = failures
 	end
-	public function passed(self: Outcome) -> bool:
+	public function passed(self: Outcome) -> boolean:
 		return len(self.failures) == 0
 	end
 end
@@ -35,7 +35,7 @@ public class Context:
 	end
 	// Records one named check. detail is shown only on
 	// failure, so put the observed values there.
-	public function check(mutable variable self: Self, name: string, condition: bool,
+	public function check(mutable variable self: Self, name: string, condition: boolean,
 		detail: string) -> void:
 		self.recorded.checks += 1
 		if not condition:
@@ -61,8 +61,8 @@ public class Context:
 		expected: string) -> void:
 		self.check(name, actual == expected, "expected \"{expected}\", got \"{actual}\"")
 	end
-	public function eq_bool(mutable variable self: Self, name: string, actual: bool,
-		expected: bool) -> void:
+	public function eq_boolean(mutable variable self: Self, name: string, actual: boolean,
+		expected: boolean) -> void:
 		self.check(name, actual == expected, "expected {expected}, got {actual}")
 	end
 	public function contains(mutable variable self: Self, name: string, haystack: string,

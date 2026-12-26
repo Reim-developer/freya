@@ -21,7 +21,7 @@ declaration = visibility ( function | generator-function
             | host-function | macro-decl
             | struct | class | enum | trait | alias | const
             | annotation )
-            | impl | visibility use ;
+            | implement | visibility use ;
 use         = "use" ident "::"
               ( ident [ "as" ident ] | "*" ) ;
 test-block  = "test" string-literal [ "skip" ] ":" block "end"
@@ -66,7 +66,7 @@ trait       = "trait" ident [ type-params ]
               { trait-method } "end" ;
 trait-method = "public" "function" ident "(" params ")"
               "->" type ( newline | ":" block "end" ) ;
-impl        = "impl" [ type-params ]
+implement        = "implement" [ type-params ]
               ( type | trait-bound "for" type ) ":"
               { visibility function } "end" ;
 ```
@@ -90,12 +90,12 @@ order within their module.
 Visibility is explicit everywhere a declaration can be reached
 from outside its smallest enclosing scope: every top-level
 declaration, `use` binding, struct and class field, class
-method, property, static method and constructor, and impl
+method, property, static method and constructor, and implement
 method is declared `public` or `private`. There is no default;
 omitting the keyword is an error naming the two choices, and
 the removed `pub` spelling is diagnosed with a suggestion to
-write `public`. `import`, `impl`, and test blocks carry no
-visibility of their own: an impl block's methods declare
+write `public`. `import`, `implement`, and test blocks carry no
+visibility of their own: an implement block's methods declare
 theirs, and a trait method is always `public`, because a trait
 is a public contract; a `private` trait method or
 trait-implementation method is an error.
@@ -105,7 +105,7 @@ top-level declaration, `private use` binding, or `uses` binding
 is visible only in its module; `public` exports a declaration
 to importing modules, and `public use` re-exports it (see
 [Modules](modules.md)). A
-private struct field or inherent impl method is accessible
+private struct field or inherent implement method is accessible
 only from the module that declares it, so a struct with a
 private field is constructed inside that module, behind a
 public function when other modules need values. A private
@@ -117,7 +117,7 @@ enum or annotation declaration.
 ## Functions
 
 A parameter may declare a literal default: `name: string =
-"world"`. Defaults are literals only (`integer`, `float`, `bool`,
+"world"`. Defaults are literals only (`integer`, `float`, `boolean`,
 `string`, with a leading `-` on numbers), matching constants.
 Parameters with defaults must come after every required parameter.
 The last parameter may be variadic: `values: integer...` collects the
@@ -133,7 +133,7 @@ An async function is declared `async function`, must return
 creates a future and runs no body code. An async anonymous
 function is `async anonymous function [capture name] (params) -> Future<T>`
 with an expression body after `=>` or a block body, and methods in
-impl, class, and trait declarations may be async, capturing
+implement, class, and trait declarations may be async, capturing
 `self` by value at the call. See
 [Async and await](../guide/async.md).
 
@@ -179,7 +179,7 @@ generator used as a value has the ordinary function type
 ### Overloading
 
 An overload set is two or more free functions, class methods,
-or inherent impl methods that share one name, one visibility,
+or inherent implement methods that share one name, one visibility,
 and one module, each declared with the `overload` marker
 after the visibility (and after `static` for a static
 method) and before the optional `async` or `generator`
@@ -204,7 +204,7 @@ methods, trait-implementation methods, host functions, and
 A call selects the member whose parameter types match the
 argument types exactly. Resolution performs no implicit
 numeric conversion. The one implicit conversion is coercion
-of an argument to a `dyn Trait` parameter; a member matching
+of an argument to a `dynamic Trait` parameter; a member matching
 exactly beats a member needing a coercion, and a call where
 two members apply only through different coercions, or where
 no member is strictly more specific than another applicable
@@ -268,24 +268,24 @@ constructs the aliased type. See
 [Types](types.md#type-aliases) for the full statement, and
 [Types](types.md#function-types) for the `Function(A) -> B`
 type an alias commonly names. A constant has an
-`integer`, `float`, `bool`, or `string` type and a literal value (a
+`integer`, `float`, `boolean`, or `string` type and a literal value (a
 leading `-` is allowed on numeric literals); it is read like an
 immutable variable and cannot be assigned or captured mutably.
 
-## Impl blocks and methods
+## Implement blocks and methods
 
-An `impl` block declares methods for a struct or enum receiver type. A
+An `implement` block declares methods for a struct or enum receiver type. A
 method's first parameter is named `self` and has the receiver type.
 `self` is an immutable copy; `mutable variable self` is a mutable copy
 that is written back to the receiver variable when the method returns,
 so a `mutable variable self` method must be called on a mutable
 variable, not a temporary or an immutable `variable` binding. Method
 calls are `counter.next()`; generic methods take explicit type
-arguments, impl parameters first: `repeat.peek<string, integer>(7)`.
+arguments, implement parameters first: `repeat.peek<string, integer>(7)`.
 
-Impl blocks are not exported as declarations; methods travel with
+Implement blocks are not exported as declarations; methods travel with
 the receiver type, so a `public struct` iterator can be used by
-importing modules. Method resolution order is inherent impl method,
+importing modules. Method resolution order is inherent implement method,
 then trait method, then core method, then a struct field holding a
 function value, which is called with method-call syntax:
 `holder.callback(1)`. If two traits provide the same method name
@@ -331,7 +331,7 @@ scrutinee of any type. Patterns nest:
   no type arguments; the scrutinee type determines the
   instantiation, and module structs qualify as
   `shapes::Point { .. }`.
-- Literal patterns for `integer`, `float`, `bool`, and `string`,
+- Literal patterns for `integer`, `float`, `boolean`, and `string`,
   including negative numbers and suffixed literals for every sized
   type, matched by equality. `-0.0` matches `0.0`, and no literal
   matches NaN.
@@ -350,7 +350,7 @@ scrutinee of any type. Patterns nest:
 
 An arm may carry a guard: `pattern if condition => value` or
 `pattern if condition:` in statement form. The guard is checked
-with the pattern bindings in scope and must be `bool`; it runs only
+with the pattern bindings in scope and must be `boolean`; it runs only
 after the pattern matches, and a false guard falls through to the
 next arm. A guarded arm contributes no coverage to exhaustiveness.
 

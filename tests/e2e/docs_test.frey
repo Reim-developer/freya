@@ -91,7 +91,7 @@ private class Docs:
 		variable h: harness::Harness = self.h
 		return h.finish("docs", PIN_TOTAL)
 	end
-	private function check(mutable variable self: Self, name: string, condition: bool,
+	private function check(mutable variable self: Self, name: string, condition: boolean,
 		detail: string) -> void:
 		mutable variable h: harness::Harness = self.h
 		h.check(name, condition, detail)
@@ -184,7 +184,7 @@ private class Docs:
 		variable page_path: string = "{self.root}/{rel}"
 		variable resolved: string = path_part == "" ? page_path :
 			path::join(path::dirname(page_path), path_part)
-		variable exists: bool = path_part == "" or fs::exists(resolved)
+		variable exists: boolean = path_part == "" or fs::exists(resolved)
 		variable line: integer = link.line
 		self.check("{rel}:{line}", exists, "dead link '{target}'")
 		if exists and anchor != "" and path::extension(resolved) == "md":

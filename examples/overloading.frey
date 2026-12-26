@@ -1,7 +1,7 @@
 // Explicit function overloading: every member of a set
 // carries the overload marker, and a call resolves by the
 // exact argument types. An exact concrete member beats an
-// implicit coercion to dyn Trait, named arguments select
+// implicit coercion to dynamic Trait, named arguments select
 // by the member's parameter names, and a function value is
 // selected by its expected Function type.
 
@@ -13,7 +13,7 @@ private struct Vec:
 	public x: integer
 end
 
-impl Show for Vec:
+implement Show for Vec:
 	public function show(self: Vec) -> string:
 		return "vec"
 	end
@@ -31,8 +31,8 @@ private overload function describe(value: Vec) -> string:
 	return "concrete vec"
 end
 
-private overload function describe(value: dyn Show) -> string:
-	return "dyn {value.show()}"
+private overload function describe(value: dynamic Show) -> string:
+	return "dynamic {value.show()}"
 end
 
 private class Counter:
@@ -59,7 +59,7 @@ private function main() -> void:
 	print(render(value: "freya"))
 	variable v: Vec = new Vec(x: 1)
 	print(describe(v))
-	variable shown: dyn Show = v
+	variable shown: dynamic Show = v
 	print(describe(shown))
 	variable counter: Counter = new Counter(10)
 	print(counter.add(5))
