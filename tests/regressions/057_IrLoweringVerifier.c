@@ -36,16 +36,16 @@ void test_regression_057_ir_lowering_verifier(void) {
     const char *source =
         "import std::math from std as math\n"
         "private struct Point:\n"
-        "\tpublic x: int\n"
-        "\tpublic y: int\n"
+        "\tpublic x: integer\n"
+        "\tpublic y: integer\n"
         "end\n"
         "private enum Shape:\n"
         "\tCircle(float)\n"
         "\tUnit\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar p: Point = Point { x: math::gcd(48, 36), y: 2 }\n"
-        "\tvar s: Shape = Shape::Circle(1.5)\n"
+        "\tvariable p: Point = Point { x: math::gcd(48, 36), y: 2 }\n"
+        "\tvariable s: Shape = Shape::Circle(1.5)\n"
         "\tprint(p.x)\n"
         "end\n";
     FreyaArena *arena = freya_arena_new();

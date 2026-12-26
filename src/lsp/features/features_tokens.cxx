@@ -401,8 +401,8 @@ JsonBuilder::Value Features::codeActions(
         }
         if (diagnostic.message.find("'let' keyword was removed") !=
             std::string::npos) {
-            addAction("Change 'let' to 'var'", "quickfix",
-                      diagnostic.range, "var");
+            addAction("Change 'let' to 'variable'", "quickfix",
+                      diagnostic.range, "variable");
             continue;
         }
         if (diagnostic.message.find(
@@ -431,14 +431,14 @@ JsonBuilder::Value Features::codeActions(
             std::string name = wordAt(
                 snapshot->text(), diagnostic.range.offset, word);
             if (!name.empty()) {
-                std::string needle = "var " + name;
+                std::string needle = "variable " + name;
                 std::size_t at = snapshot->text().find(needle);
                 if (at != std::string::npos &&
                     (at == 0 ||
                      snapshot->text().compare(
                          at >= 8 ? at - 8 : 0, 8, "mutable ") != 0)) {
                     addAction("Declare '" + name +
-                                  "' as 'mutable var'",
+                                  "' as 'mutable variable'",
                               "quickfix", {at, 0}, "mutable ");
                 }
             }

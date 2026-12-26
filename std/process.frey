@@ -29,7 +29,7 @@
 // yourself, or do not put it in the string at all. Prefer
 // Command, whose argv needs no quoting.
 @must_use
-public function run_shell(command: string) -> Result<int, string>:
+public function run_shell(command: string) -> Result<integer, string>:
 	return builtin::process_run(command)
 end
 
@@ -38,8 +38,8 @@ end
 // timed out. stdout and stderr are empty when the streams
 // were inherited instead of captured.
 public struct Output:
-	public status: int
-	public signal: int
+	public status: integer
+	public signal: integer
 	public stdout: string
 	public stderr: string
 	public timed_out: bool
@@ -61,7 +61,7 @@ private function pipe_read_from(raw: (string, bool, bool)) -> PipeRead:
 	return PipeRead { data: raw.0, eof: raw.1, timed_out: raw.2 }
 end
 
-private function output_from(raw: (int, int, string, string, bool)) -> Output:
+private function output_from(raw: (integer, integer, string, string, bool)) -> Output:
 	return Output { status: raw.0, signal: raw.1, stdout: raw.2, stderr: raw.3, timed_out: raw.4 }
 end
 
@@ -77,7 +77,7 @@ public class Command:
 	private env_removals: string[]
 	private env_cleared: bool
 	private working_dir: string
-	private timeout: int
+	private timeout: integer
 	public constructor(program: string):
 		self.program = program
 		self.arguments = []
@@ -90,14 +90,14 @@ public class Command:
 		self.timeout = 0
 	end
 	// Appends one argument.
-	public function arg(mutable var self: Self, argument: string) -> void:
-		mutable var arguments: string[] = self.arguments
+	public function arg(mutable variable self: Self, argument: string) -> void:
+		mutable variable arguments: string[] = self.arguments
 		arguments.push(argument)
 		self.arguments = arguments
 	end
 	// Appends several arguments.
-	public function args(mutable var self: Self, arguments: string[]) -> void:
-		mutable var collected: string[] = self.arguments
+	public function args(mutable variable self: Self, arguments: string[]) -> void:
+		mutable variable collected: string[] = self.arguments
 		for argument: string in arguments:
 			collected.push(argument)
 		end
@@ -105,40 +105,40 @@ public class Command:
 	end
 	// Pipes text to the child's stdin and closes it. Without
 	// this, stdin is the null device.
-	public function stdin_data(mutable var self: Self, text: string) -> void:
+	public function stdin_data(mutable variable self: Self, text: string) -> void:
 		self.stdin_text = text
 		self.stdin_piped = true
 	end
 	// Sets one environment variable for the child, overriding
 	// any inherited value of the same name.
-	public function env(mutable var self: Self, name: string, value: string) -> void:
-		mutable var pairs: string[] = self.env_pairs
+	public function env(mutable variable self: Self, name: string, value: string) -> void:
+		mutable variable pairs: string[] = self.env_pairs
 		pairs.push("{name}={value}")
 		self.env_pairs = pairs
 	end
 	// Removes one variable from the child's environment.
-	public function env_remove(mutable var self: Self, name: string) -> void:
-		mutable var removals: string[] = self.env_removals
+	public function env_remove(mutable variable self: Self, name: string) -> void:
+		mutable variable removals: string[] = self.env_removals
 		removals.push(name)
 		self.env_removals = removals
 	end
 	// Starts from an empty environment instead of inheriting.
 	// Explicit env entries still apply.
-	public function env_clear(mutable var self: Self) -> void:
+	public function env_clear(mutable variable self: Self) -> void:
 		self.env_cleared = true
 	end
 	// Runs the child in dir instead of the current directory.
-	public function current_dir(mutable var self: Self, dir: string) -> void:
+	public function current_dir(mutable variable self: Self, dir: string) -> void:
 		self.working_dir = dir
 	end
 	// Bounds the whole run; on expiry the child is killed and
 	// the Output reports timed_out. Zero, the default, is no
 	// deadline. A negative value is an Err at run time.
-	public function timeout_ms(mutable var self: Self, milliseconds: int) -> void:
+	public function timeout_ms(mutable variable self: Self, milliseconds: integer) -> void:
 		self.timeout = milliseconds
 	end
 	private function argv(self: Self) -> string[]:
-		mutable var argv: string[] = [self.program]
+		mutable variable argv: string[] = [self.program]
 		for argument: string in self.arguments:
 			argv.push(argument)
 		end
@@ -221,11 +221,11 @@ end
 // class values, so a copy names the same child; waiting twice
 // is an Err, never a crash.
 public class Child:
-	private handle: int
+	private handle: integer
 	// The handle is opaque: obtain children from spawn.
-	private constructor(handle: int)
+	private constructor(handle: integer)
 	// The operating-system process id, or 0 once waited on.
-	public function id(self: Self) -> int:
+	public function id(self: Self) -> integer:
 		return builtin::process_id(self.handle)
 	end
 	// Writes text to a spawn_piped child's stdin, waiting at
@@ -235,7 +235,7 @@ public class Child:
 	// timeout expired; write the remainder again to finish.
 	// Writing after close_stdin, or to a child that has
 	// exited, is Err.
-	public function write_stdin(self: Self, text: string, timeout_ms: int) -> Result<int, string>:
+	public function write_stdin(self: Self, text: string, timeout_ms: integer) -> Result<integer, string>:
 		return builtin::process_write_stdin(self.handle, text, timeout_ms)
 	end
 	// Reads up to max_bytes from a spawn_piped child's
@@ -245,8 +245,8 @@ public class Child:
 	// into its buffer meanwhile, so a child filling stderr
 	// cannot deadlock a stdout read; unread buffered output
 	// is bounded at 64 MiB per stream.
-	public function read_stdout(self: Self, max_bytes: int,
-		timeout_ms: int) -> Result<PipeRead, string>:
+	public function read_stdout(self: Self, max_bytes: integer,
+		timeout_ms: integer) -> Result<PipeRead, string>:
 		match builtin::process_read_pipe(self.handle, 0, max_bytes, timeout_ms):
 			Ok(raw):
 				return Ok(pipe_read_from(raw))
@@ -258,8 +258,8 @@ public class Child:
 	end
 	// Reads up to max_bytes from a spawn_piped child's
 	// stderr; the read_stdout contract, streams swapped.
-	public function read_stderr(self: Self, max_bytes: int,
-		timeout_ms: int) -> Result<PipeRead, string>:
+	public function read_stderr(self: Self, max_bytes: integer,
+		timeout_ms: integer) -> Result<PipeRead, string>:
 		match builtin::process_read_pipe(self.handle, 1, max_bytes, timeout_ms):
 			Ok(raw):
 				return Ok(pipe_read_from(raw))
@@ -273,11 +273,11 @@ public class Child:
 	// to end of file can finish. Closing twice is Ok; the
 	// streams stay readable and wait still collects the
 	// exit.
-	public function close_stdin(self: Self) -> Result<int, string>:
+	public function close_stdin(self: Self) -> Result<integer, string>:
 		return builtin::process_close_stdin(self.handle)
 	end
 	// Kills the child. The exit is still collected with wait.
-	public function kill(self: Self) -> Result<int, string>:
+	public function kill(self: Self) -> Result<integer, string>:
 		return builtin::process_kill(self.handle)
 	end
 	// Waits without a deadline and collects the captured
@@ -289,7 +289,7 @@ public class Child:
 	end
 	// Waits at most milliseconds (0 is no deadline); on expiry
 	// the child is killed and the Output reports timed_out.
-	public function wait_timeout(self: Self, milliseconds: int) -> Result<Output, string>:
+	public function wait_timeout(self: Self, milliseconds: integer) -> Result<Output, string>:
 		if milliseconds < 0:
 			return Err("process::command timeout_ms must not be negative")
 		end

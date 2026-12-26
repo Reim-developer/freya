@@ -4,7 +4,7 @@
 
 import std::random from std as random
 
-private function clamp(value: int, low: int, high: int) -> int:
+private function clamp(value: integer, low: integer, high: integer) -> integer:
 	if value < low:
 		return low
 	end
@@ -36,7 +36,7 @@ test "clamp above range":
 end
 
 test "seeded random is reproducible":
-	assert_true(random::int(0, 1000000) >= 0)
+	assert_true(random::integer(0, 1000000) >= 0)
 end
 
 test "not yet" skip:

@@ -9,7 +9,7 @@
 
 void test_regression_096_extern_missing_param_type(void) {
     RunResult result = run_source(
-        "private unsafe extern function f(x) -> int from \"c\" "
+        "private unsafe extern function f(x) -> integer from \"c\" "
         "symbol \"f\"\n"
         "private function main() -> void:\n"
         "\tprint(1)\n"

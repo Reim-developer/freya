@@ -93,7 +93,7 @@ void test_regression_120_fmt_doc_parse_refusal(void) {
     char content[4096];
     const char *invalid =
         "private function main() -> void:\n"
-        "\tvar x: int = = 3\n"
+        "\tvariable x: integer = = 3\n"
         "end\n";
 
     /* Syntax error: fmt refuses, file untouched. */
@@ -128,7 +128,7 @@ void test_regression_120_fmt_doc_parse_refusal(void) {
        the gate, not the checker. Formatting is idempotent
        and --check then passes. */
     write_fixture("private function main() -> void:\n"
-                  "var x: int = \"three\"\n"
+                  "variable x: integer = \"three\"\n"
                   "print(x)\n"
                   "end\n");
     TEST_ASSERT_EQUAL_INT(0, run_tool("fmt", out, sizeof out, err,
@@ -136,7 +136,7 @@ void test_regression_120_fmt_doc_parse_refusal(void) {
     read_fixture(content, sizeof content);
     TEST_ASSERT_EQUAL_STRING(
         "private function main() -> void:\n"
-        "\tvar x: int = \"three\"\n"
+        "\tvariable x: integer = \"three\"\n"
         "\tprint(x)\n"
         "end\n",
         content);
@@ -147,14 +147,14 @@ void test_regression_120_fmt_doc_parse_refusal(void) {
     read_fixture(content, sizeof content);
     TEST_ASSERT_EQUAL_STRING(
         "private function main() -> void:\n"
-        "\tvar x: int = \"three\"\n"
+        "\tvariable x: integer = \"three\"\n"
         "\tprint(x)\n"
         "end\n",
         content);
 
     /* A valid file still documents. */
     write_fixture("// Adds one.\n"
-                  "public function add_one(x: int) -> int:\n"
+                  "public function add_one(x: integer) -> integer:\n"
                   "\treturn x + 1\n"
                   "end\n");
     TEST_ASSERT_EQUAL_INT(0, run_tool("doc", out, sizeof out, err,

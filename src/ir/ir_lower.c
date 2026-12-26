@@ -37,7 +37,7 @@ static void lower_type_vec(Lower *lower, const FreyaVec *from,
 
 
 /* Monomorphization rewrites a generic struct/enum type to its
-   mangled name (Result<int,string>) and clears type_args; the
+   mangled name (Result<integer,string>) and clears type_args; the
    stale vec buffer was the only place the arguments survived,
    and the compiler reads them through it. The IR makes the
    arguments explicit again by parsing them back out of the
@@ -70,7 +70,7 @@ static const struct {
     const char *name;
     FreyaTypeKind kind;
 } PRIMITIVE_TYPES[] = {
-    {"void", FREYA_TYPE_VOID},   {"int", FREYA_TYPE_INT},
+    {"void", FREYA_TYPE_VOID},   {"integer", FREYA_TYPE_INTEGER},
     {"float", FREYA_TYPE_FLOAT}, {"i32", FREYA_TYPE_I32},
     {"u32", FREYA_TYPE_U32},     {"u64", FREYA_TYPE_U64},
     {"f32", FREYA_TYPE_F32},     {"char", FREYA_TYPE_CHAR},
@@ -321,7 +321,7 @@ static FreyaIrPattern *lower_pattern(Lower *lower,
     out->qualifier = pattern->qualifier;
     out->module_alias = pattern->module_alias;
     out->literal_kind = pattern->literal_kind;
-    out->int_value = pattern->int_value;
+    out->integer_value = pattern->integer_value;
     out->uint_value = pattern->uint_value;
     out->float_value = pattern->float_value;
     out->bool_value = pattern->bool_value;
@@ -382,7 +382,7 @@ static FreyaIrExpr *lower_expr(Lower *lower, const FreyaExpr *expr) {
     }
     out = freya_ir_expr_new(lower->arena, expr->kind, expr->span);
     out->type = lower_type(lower, expr->type);
-    out->int_value = expr->int_value;
+    out->integer_value = expr->integer_value;
     out->uint_value = expr->uint_value;
     out->literal_kind = expr->literal_kind;
     out->float_value = expr->float_value;

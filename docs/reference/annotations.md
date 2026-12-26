@@ -2,7 +2,7 @@
 
 An annotation is compile-time metadata written before a
 declaration. Annotations never run code: their arguments are
-constants only (string, int, float, bool, or a bare name for an
+constants only (string, integer, float, bool, or a bare name for an
 enum-like value), positional or named. Builtin annotations are
 enforced by the checker, the JIT, and the C++ code generator;
 custom annotations are declared explicitly with their targets,
@@ -18,12 +18,12 @@ follow `public` or `private`.
 ```freya check
 @must_use
 @inline
-private function answer() -> int:
+private function answer() -> integer:
     return 42
 end
 
 @annotations[inline, must_use(reason = "use the value")]
-private function other() -> int:
+private function other() -> integer:
     return 1
 end
 ```
@@ -33,7 +33,7 @@ enums, traits, type aliases, constants, fields, enum variants,
 and parameters. An annotation before anything else (an import,
 a `use`, an `impl`, a test block) is a syntax error. A
 parameter annotation precedes the parameter:
-`function f(@tag mutable var value: int) -> void:`.
+`function f(@tag mutable variable value: integer) -> void:`.
 
 ## Builtin annotations
 
@@ -104,13 +104,13 @@ import std::reflect from std as reflect
 
 public annotation Route(target = [type, method], retention = runtime, repeatable = true):
     path: string
-    priority: int = 0
+    priority: integer = 0
 end
 
 @Route(path = "/api")
 private class Server:
-    public port: int
-    public constructor(port: int):
+    public port: integer
+    public constructor(port: integer):
         self.port = port
     end
 end
@@ -141,8 +141,8 @@ end
   reflection registry (below).
 - `repeatable` is `true` or `false`. A non-repeatable
   annotation applied twice to one declaration is an error.
-- Parameter types are `string`, `int`, `float`, `bool`, and
-  `name` (a bare enum-like name). An `int` constant is
+- Parameter types are `string`, `integer`, `float`, `bool`, and
+  `name` (a bare enum-like name). An `integer` constant is
   accepted for a `float` parameter.
 
 A `public` annotation may be used from another module as
@@ -166,7 +166,7 @@ option in a declaration.
 ```freya compile-error
 @must_use
 private struct Point:
-    public x: int
+    public x: integer
 end
 
 private function main() -> void:

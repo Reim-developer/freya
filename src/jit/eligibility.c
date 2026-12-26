@@ -24,7 +24,7 @@
  * bytecode would fault as a runtime error. */
 
 static int scalar_kind(FreyaTypeKind kind) {
-    return kind == FREYA_TYPE_INT || kind == FREYA_TYPE_FLOAT ||
+    return kind == FREYA_TYPE_INTEGER || kind == FREYA_TYPE_FLOAT ||
            kind == FREYA_TYPE_BOOL || kind == FREYA_TYPE_VOID;
 }
 
@@ -65,17 +65,17 @@ static int builtin_argc_ok(uint8_t builtin, uint8_t argc) {
     case FREYA_BUILTIN_ASSERT_EQ:
     case FREYA_BUILTIN_ASSERT_NE:
         return argc == 2 || argc == 3;
-    case FREYA_BUILTIN_MIN_INT:
+    case FREYA_BUILTIN_MIN_INTEGER:
     case FREYA_BUILTIN_MIN_FLOAT:
-    case FREYA_BUILTIN_MAX_INT:
+    case FREYA_BUILTIN_MAX_INTEGER:
     case FREYA_BUILTIN_MAX_FLOAT:
     case FREYA_BUILTIN_POW_FLOAT:
         return argc == 2;
     case FREYA_BUILTIN_PRINT:
     case FREYA_BUILTIN_LEN:
-    case FREYA_BUILTIN_INT:
+    case FREYA_BUILTIN_INTEGER:
     case FREYA_BUILTIN_FLOAT:
-    case FREYA_BUILTIN_ABS_INT:
+    case FREYA_BUILTIN_ABS_INTEGER:
     case FREYA_BUILTIN_ABS_FLOAT:
     case FREYA_BUILTIN_SQRT:
     case FREYA_BUILTIN_FLOOR:
@@ -127,9 +127,9 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_WRITE_TEXT_FILE:
     case FREYA_STD_ASYNC_SEND:
     case FREYA_STD_ASYNC_WRITE_FILE:
-    case FREYA_STD_RANDOM_INT:
+    case FREYA_STD_RANDOM_INTEGER:
     case FREYA_STD_FFI_PTR_ADD:
-    case FREYA_STD_FFI_WRITE_INT:
+    case FREYA_STD_FFI_WRITE_INTEGER:
     case FREYA_STD_FFI_WRITE_FLOAT:
     case FREYA_STD_FFI_WRITE_BYTE:
     case FREYA_STD_ENV_SET:
@@ -173,7 +173,7 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_ASYNC_READ_FILE:
     case FREYA_STD_FFI_ALLOC:
     case FREYA_STD_FFI_FREE:
-    case FREYA_STD_FFI_READ_INT:
+    case FREYA_STD_FFI_READ_INTEGER:
     case FREYA_STD_FFI_READ_FLOAT:
     case FREYA_STD_FFI_READ_BYTE:
     case FREYA_STD_FFI_IS_NULL:
@@ -223,7 +223,7 @@ static int core_method_aux_ok(const FreyaCompiledProgram *program,
     case FREYA_CORE_RESULT_MAP:
     case FREYA_CORE_ARRAY_POP:
     case FREYA_CORE_ARRAY_REMOVE:
-    case FREYA_CORE_STRING_PARSE_INT:
+    case FREYA_CORE_STRING_PARSE_INTEGER:
     case FREYA_CORE_STRING_PARSE_FLOAT:
     case FREYA_CORE_STRING_PARSE_I32:
     case FREYA_CORE_STRING_PARSE_U32:
@@ -236,8 +236,8 @@ static int core_method_aux_ok(const FreyaCompiledProgram *program,
     case FREYA_CORE_CHANNEL_TRY_RECV:
     case FREYA_CORE_JOIN_HANDLE_JOIN:
         return aux < program->enum_count;
-    case FREYA_CORE_ITER_SUM_INT:
-        return aux == FREYA_TYPE_INT || aux == FREYA_TYPE_I32 ||
+    case FREYA_CORE_ITER_SUM_INTEGER:
+        return aux == FREYA_TYPE_INTEGER || aux == FREYA_TYPE_I32 ||
                aux == FREYA_TYPE_U32 || aux == FREYA_TYPE_U64;
     case FREYA_CORE_ITER_SUM_FLOAT:
         return aux == FREYA_TYPE_FLOAT || aux == FREYA_TYPE_F32;
@@ -275,24 +275,24 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         case FREYA_OPCODE_INC_LOCAL:
         case FREYA_OPCODE_POP:
         case FREYA_OPCODE_DUP:
-        case FREYA_OPCODE_ADD_INT:
-        case FREYA_OPCODE_SUB_INT:
-        case FREYA_OPCODE_MUL_INT:
-        case FREYA_OPCODE_DIV_INT:
-        case FREYA_OPCODE_MOD_INT:
+        case FREYA_OPCODE_ADD_INTEGER:
+        case FREYA_OPCODE_SUB_INTEGER:
+        case FREYA_OPCODE_MUL_INTEGER:
+        case FREYA_OPCODE_DIV_INTEGER:
+        case FREYA_OPCODE_MOD_INTEGER:
         case FREYA_OPCODE_ADD_FLOAT:
         case FREYA_OPCODE_SUB_FLOAT:
         case FREYA_OPCODE_MUL_FLOAT:
         case FREYA_OPCODE_DIV_FLOAT:
-        case FREYA_OPCODE_NEG_INT:
+        case FREYA_OPCODE_NEG_INTEGER:
         case FREYA_OPCODE_NEG_FLOAT:
         case FREYA_OPCODE_NOT:
-        case FREYA_OPCODE_EQ_INT:
-        case FREYA_OPCODE_NE_INT:
-        case FREYA_OPCODE_LT_INT:
-        case FREYA_OPCODE_LE_INT:
-        case FREYA_OPCODE_GT_INT:
-        case FREYA_OPCODE_GE_INT:
+        case FREYA_OPCODE_EQ_INTEGER:
+        case FREYA_OPCODE_NE_INTEGER:
+        case FREYA_OPCODE_LT_INTEGER:
+        case FREYA_OPCODE_LE_INTEGER:
+        case FREYA_OPCODE_GT_INTEGER:
+        case FREYA_OPCODE_GE_INTEGER:
         case FREYA_OPCODE_EQ_FLOAT:
         case FREYA_OPCODE_NE_FLOAT:
         case FREYA_OPCODE_LT_FLOAT:
@@ -301,12 +301,12 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         case FREYA_OPCODE_GE_FLOAT:
         case FREYA_OPCODE_EQ_BOOL:
         case FREYA_OPCODE_NE_BOOL:
-        case FREYA_OPCODE_BIT_AND_INT:
-        case FREYA_OPCODE_BIT_OR_INT:
-        case FREYA_OPCODE_BIT_XOR_INT:
-        case FREYA_OPCODE_BIT_NOT_INT:
-        case FREYA_OPCODE_SHL_INT:
-        case FREYA_OPCODE_SHR_INT:
+        case FREYA_OPCODE_BIT_AND_INTEGER:
+        case FREYA_OPCODE_BIT_OR_INTEGER:
+        case FREYA_OPCODE_BIT_XOR_INTEGER:
+        case FREYA_OPCODE_BIT_NOT_INTEGER:
+        case FREYA_OPCODE_SHL_INTEGER:
+        case FREYA_OPCODE_SHR_INTEGER:
         case FREYA_OPCODE_JUMP:
         case FREYA_OPCODE_JUMP_IF_FALSE:
         case FREYA_OPCODE_JUMP_IF_FALSE_KEEP:
@@ -327,7 +327,7 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         }
         kind = chunk->constants[index].kind;
         if (analyze->scalar_only &&
-            kind != FREYA_TYPE_INT && kind != FREYA_TYPE_FLOAT &&
+            kind != FREYA_TYPE_INTEGER && kind != FREYA_TYPE_FLOAT &&
             kind != FREYA_TYPE_BOOL) {
             return 0;
         }
@@ -376,22 +376,22 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         need = 1;
         delta = opcode == FREYA_OPCODE_DUP ? 1 : 0;
         break;
-    case FREYA_OPCODE_ADD_INT:
-    case FREYA_OPCODE_SUB_INT:
-    case FREYA_OPCODE_MUL_INT:
-    case FREYA_OPCODE_DIV_INT:
-    case FREYA_OPCODE_MOD_INT:
+    case FREYA_OPCODE_ADD_INTEGER:
+    case FREYA_OPCODE_SUB_INTEGER:
+    case FREYA_OPCODE_MUL_INTEGER:
+    case FREYA_OPCODE_DIV_INTEGER:
+    case FREYA_OPCODE_MOD_INTEGER:
     case FREYA_OPCODE_ADD_FLOAT:
     case FREYA_OPCODE_SUB_FLOAT:
     case FREYA_OPCODE_MUL_FLOAT:
     case FREYA_OPCODE_DIV_FLOAT:
     case FREYA_OPCODE_CONCAT:
-    case FREYA_OPCODE_EQ_INT:
-    case FREYA_OPCODE_NE_INT:
-    case FREYA_OPCODE_LT_INT:
-    case FREYA_OPCODE_LE_INT:
-    case FREYA_OPCODE_GT_INT:
-    case FREYA_OPCODE_GE_INT:
+    case FREYA_OPCODE_EQ_INTEGER:
+    case FREYA_OPCODE_NE_INTEGER:
+    case FREYA_OPCODE_LT_INTEGER:
+    case FREYA_OPCODE_LE_INTEGER:
+    case FREYA_OPCODE_GT_INTEGER:
+    case FREYA_OPCODE_GE_INTEGER:
     case FREYA_OPCODE_EQ_FLOAT:
     case FREYA_OPCODE_NE_FLOAT:
     case FREYA_OPCODE_LT_FLOAT:
@@ -406,17 +406,17 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
     case FREYA_OPCODE_LE_STRING:
     case FREYA_OPCODE_GT_STRING:
     case FREYA_OPCODE_GE_STRING:
-    case FREYA_OPCODE_BIT_AND_INT:
-    case FREYA_OPCODE_BIT_OR_INT:
-    case FREYA_OPCODE_BIT_XOR_INT:
-    case FREYA_OPCODE_SHL_INT:
-    case FREYA_OPCODE_SHR_INT:
-    case FREYA_OPCODE_POW_INT:
+    case FREYA_OPCODE_BIT_AND_INTEGER:
+    case FREYA_OPCODE_BIT_OR_INTEGER:
+    case FREYA_OPCODE_BIT_XOR_INTEGER:
+    case FREYA_OPCODE_SHL_INTEGER:
+    case FREYA_OPCODE_SHR_INTEGER:
+    case FREYA_OPCODE_POW_INTEGER:
     case FREYA_OPCODE_POW_FLOAT:
-    case FREYA_OPCODE_FLOOR_DIV_INT:
+    case FREYA_OPCODE_FLOOR_DIV_INTEGER:
     case FREYA_OPCODE_FLOOR_DIV_FLOAT:
     case FREYA_OPCODE_REPEAT_STRING:
-    case FREYA_OPCODE_CONTAINS_INT:
+    case FREYA_OPCODE_CONTAINS_INTEGER:
     case FREYA_OPCODE_CONTAINS_FLOAT:
     case FREYA_OPCODE_CONTAINS_BOOL:
     case FREYA_OPCODE_CONTAINS_STRING:
@@ -438,17 +438,17 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         need = 2;
         delta = -1;
         break;
-    case FREYA_OPCODE_NEG_INT:
+    case FREYA_OPCODE_NEG_INTEGER:
     case FREYA_OPCODE_NEG_FLOAT:
     case FREYA_OPCODE_NOT:
-    case FREYA_OPCODE_BIT_NOT_INT:
+    case FREYA_OPCODE_BIT_NOT_INTEGER:
     case FREYA_OPCODE_ENUM_TAG:
     case FREYA_OPCODE_ENUM_PAYLOAD:
     case FREYA_OPCODE_RANGE_START:
     case FREYA_OPCODE_RANGE_END:
     case FREYA_OPCODE_RANGE_INCLUSIVE:
     case FREYA_OPCODE_MAKE_CELL:
-    case FREYA_OPCODE_TO_STRING_INT:
+    case FREYA_OPCODE_TO_STRING_INTEGER:
     case FREYA_OPCODE_TO_STRING_FLOAT:
     case FREYA_OPCODE_TO_STRING_BOOL:
     case FREYA_OPCODE_TO_STRING_CHAR:

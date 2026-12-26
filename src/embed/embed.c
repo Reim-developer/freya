@@ -205,7 +205,7 @@ static const FreyaIrStructDecl *find_struct_decl(
     }
     /* A substituted generic type may carry the bare
        declaration name with concrete type arguments where the
-       monomorphized declaration is named Box<int>. */
+       monomorphized declaration is named Box<integer>. */
     if (type->type_args.count == 0) return NULL;
     freya_ir_type_mangled_name(type, mangled, sizeof mangled);
     for (i = 0; i < compiled->struct_count; i++) {
@@ -254,19 +254,19 @@ static int embed_to_value(FreyaEmbedVm *vm,
     case FREYA_TYPE_VOID:
         *out = freya_value_void();
         return 1;
-    case FREYA_TYPE_INT:
+    case FREYA_TYPE_INTEGER:
     case FREYA_TYPE_I32:
     case FREYA_TYPE_U32:
     case FREYA_TYPE_CHAR:
-        if (embed->kind != FREYA_EMBED_INT) break;
-        *out = type->kind == FREYA_TYPE_INT
-                   ? freya_value_int(embed->int_value)
-                   : freya_value_sized_int(type->kind,
-                                           embed->int_value);
+        if (embed->kind != FREYA_EMBED_INTEGER) break;
+        *out = type->kind == FREYA_TYPE_INTEGER
+                   ? freya_value_integer(embed->integer_value)
+                   : freya_value_sized_integer(type->kind,
+                                           embed->integer_value);
         return 1;
     case FREYA_TYPE_U64:
-        if (embed->kind != FREYA_EMBED_INT) break;
-        *out = freya_value_u64((uint64_t)embed->int_value);
+        if (embed->kind != FREYA_EMBED_INTEGER) break;
+        *out = freya_value_u64((uint64_t)embed->integer_value);
         return 1;
     case FREYA_TYPE_FLOAT:
         if (embed->kind != FREYA_EMBED_FLOAT) break;
@@ -451,17 +451,17 @@ static int embed_to_value(FreyaEmbedVm *vm,
     case FREYA_TYPE_RANGE:
         if (embed->kind != FREYA_EMBED_RANGE ||
             embed->count != 1 || embed->items == NULL ||
-            embed->items[0].kind != FREYA_EMBED_INT) {
+            embed->items[0].kind != FREYA_EMBED_INTEGER) {
             break;
         }
-        *out = freya_value_range(embed->int_value,
-                                 embed->items[0].int_value,
+        *out = freya_value_range(embed->integer_value,
+                                 embed->items[0].integer_value,
                                  embed->bool_value != 0);
         return 1;
     case FREYA_TYPE_PTR:
         if (embed->kind != FREYA_EMBED_PTR) break;
         *out = freya_value_ptr(
-            (void *)(uintptr_t)embed->int_value);
+            (void *)(uintptr_t)embed->integer_value);
         return 1;
     default:
         break;
@@ -482,14 +482,14 @@ static int value_to_embed(FreyaEmbedVm *vm, FreyaValue value,
     switch (value.kind) {
     case FREYA_TYPE_VOID:
         return 1;
-    case FREYA_TYPE_INT:
+    case FREYA_TYPE_INTEGER:
     case FREYA_TYPE_I32:
     case FREYA_TYPE_U32:
     case FREYA_TYPE_CHAR:
-        *out = freya_embed_int(value.int_value);
+        *out = freya_embed_integer(value.integer_value);
         return 1;
     case FREYA_TYPE_U64:
-        *out = freya_embed_int((int64_t)value.uint_value);
+        *out = freya_embed_integer((int64_t)value.uint_value);
         return 1;
     case FREYA_TYPE_FLOAT:
     case FREYA_TYPE_F32:
@@ -670,8 +670,8 @@ FreyaEmbedStatus freya_embed_register_native_typed(
 
 static FreyaTypeKind embed_kind_to_type(FreyaEmbedKind kind) {
     switch (kind) {
-    case FREYA_EMBED_INT:
-        return FREYA_TYPE_INT;
+    case FREYA_EMBED_INTEGER:
+        return FREYA_TYPE_INTEGER;
     case FREYA_EMBED_FLOAT:
         return FREYA_TYPE_FLOAT;
     case FREYA_EMBED_BOOL:
@@ -1355,8 +1355,8 @@ FreyaEmbedStatus freya_embed_run_main(FreyaEmbedVm *vm,
     if (status != FREYA_EMBED_OK) {
         return status;
     }
-    if (result.kind == FREYA_TYPE_INT && exit_code_out != NULL) {
-        *exit_code_out = (int)result.int_value;
+    if (result.kind == FREYA_TYPE_INTEGER && exit_code_out != NULL) {
+        *exit_code_out = (int)result.integer_value;
     }
     freya_value_release(result);
     return FREYA_EMBED_OK;
@@ -1366,7 +1366,7 @@ FreyaEmbedStatus freya_embed_eval(FreyaEmbedVm *vm,
                                   const char *expression,
                                   FreyaEmbedValue *result_out,
                                   int *exit_code_out) {
-    static const char *const type_names[5] = {"int", "float",
+    static const char *const type_names[5] = {"integer", "float",
                                               "bool", "string",
                                               "void"};
     size_t attempt;
@@ -1433,6 +1433,6 @@ FreyaEmbedStatus freya_embed_eval(FreyaEmbedVm *vm,
             return convert_result(vm, result, result_out);
         }
     }
-    return set_error(vm, "expression does not check as int, "
+    return set_error(vm, "expression does not check as integer, "
                          "float, bool, string, or void");
 }

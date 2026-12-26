@@ -4,15 +4,15 @@
 
 ```text
 block      = { statement } ;
-statement  = var | assign | compound | incdec | expr-stmt
+statement  = variable | assign | compound | incdec | expr-stmt
            | if | while | for | match-stmt | select
            | "break" | "continue" | return | yield
            | defer | using ;
 defer      = "defer" expr ;
 using      = "using" ident ":" type "=" expr ":" block "end" ;
 yield      = "yield" expr ;
-var        = [ "mutable" ] "var" ident ":" type "=" expr
-           | [ "mutable" ] "var" "(" bindings ")" "=" expr ;
+variable        = [ "mutable" ] "variable" ident ":" type "=" expr
+           | [ "mutable" ] "variable" "(" bindings ")" "=" expr ;
 bindings   = binding { "," binding } [ "," ] ;
 binding    = ident ":" type | "_" ;
 assign     = target "=" expr ;
@@ -25,7 +25,7 @@ if         = "if" expr ":" block
              { "elif" expr ":" block }
              [ "else" ":" block ] "end" ;
 while      = "while" expr ":" block "end" ;
-for        = "for" [ "mutable" "var" ] ident ":" type "in" expr
+for        = "for" [ "mutable" "variable" ] ident ":" type "in" expr
              ":" block "end" ;
 match-stmt = "match" expr ":"
              { pattern ":" block "end" } "end" ;
@@ -46,42 +46,40 @@ declarations, plus test blocks.
 
 ## Bindings
 
-`var` declares an immutable variable; `mutable var` declares a
-mutable one. There is no `let` keyword: writing `let` is diagnosed
-with a suggestion to write `var` or `mutable var`. Loop variables
-are immutable unless declared `for mutable var name: type in ...:`,
+`variable` declares an immutable variable; `mutable variable` declares a
+mutable one. There is no `let` keyword: writing `let` is diagnosed with
+a suggestion to write `variable` or `mutable variable`. Loop variables
+are immutable unless declared `for mutable variable name: type in ...:`,
 match bindings are immutable, and parameters are immutable unless
-declared `mutable var`. A `mutable var` parameter is a mutable
-local copy. Assignment requires the target to start from a
-`mutable var` variable; assigning to an immutable `var` is
-diagnosed with a suggestion to declare it `mutable var`.
-Type annotations are required: omitting one
-is diagnosed at the binding name with the expected annotation and,
-when the initializer type is known, a concrete suggested type.
-Strings are immutable: there is no assignment through a string
-index.
+declared `mutable variable`. A `mutable variable` parameter is a mutable
+local copy. Assignment requires the target to start from a mutable
+variable; assigning to an immutable variable is diagnosed with a
+suggestion to declare it `mutable variable`. Type annotations are
+required: omitting one is diagnosed at the binding name with the
+expected annotation and, when the initializer type is known, a concrete
+suggested type. Strings are immutable: there is no assignment through a
+string index.
 
-Destructuring binds every tuple element at once:
-`var (q: int, r: int) = divmod(17, 5)`. Binding types are required
-and must match the element types; the binding count must equal the
-tuple arity. `_` discards an element and needs no type. Plain `var`
-destructuring makes every named binding immutable; `mutable var`
-destructuring makes every named binding mutable. Destructuring is
-not nested: a binding is a name, not a pattern. The initializer
-evaluates once, before any binding is declared, so bindings cannot
-refer to each other.
+Destructuring binds every tuple element at once: `variable (q: integer,
+r: integer) = divmod(17, 5)`. Binding types are required and must match
+the element types; the binding count must equal the tuple arity. `_`
+discards an element and needs no type. Plain `variable` destructuring
+makes every named binding immutable; `mutable variable` destructuring
+makes every named binding mutable. Destructuring is not nested: a
+binding is a name, not a pattern. The initializer evaluates once, before
+any binding is declared, so bindings cannot refer to each other.
 
 ```freya run
-private function divmod(a: int, b: int) -> (int, int):
+private function divmod(a: integer, b: integer) -> (integer, integer):
     return (a / b, a % b)
 end
 
 private function main() -> void:
-    mutable var (q: int, r: int) = divmod(17, 5)
+    mutable variable (q: integer, r: integer) = divmod(17, 5)
     q += 1
     print(q)
     print(r)
-    var (_, only: int) = divmod(20, 6)
+    variable (_, only: integer) = divmod(20, 6)
     print(only)
 end
 // output:
@@ -97,20 +95,20 @@ left to right. Compound assignment evaluates target index
 expressions exactly once, left to right, then the right-hand side,
 then loads the current target value, applies the operator, and
 stores through the same path. `++` and `--` are statements only, in
-prefix or postfix form, and step an `int` or `float` target by one;
+prefix or postfix form, and step an `integer` or `float` target by one;
 they are not expressions and produce no value, so there is no
 pre/post value distinction. Assignment through a struct field or
-tuple index requires a `mutable var` root.
+tuple index requires a `mutable variable` root.
 
 ```freya run
 private function main() -> void:
-    mutable var total: int = 10
+    mutable variable total: integer = 10
     total += 5
     total <<= 2
     total++
     ++total
     print(total)
-    mutable var pair: (int, string) = (1, "a")
+    mutable variable pair: (integer, string) = (1, "a")
     pair.0 += 41
     print(pair.0)
 end
@@ -120,11 +118,11 @@ end
 ```
 
 Mutating array methods (`push`, `pop`, `insert`, `remove`, `sort`,
-`reverse`) require a mutable variable receiver and write the
-result back to it, so other aliases of the old array do not
-observe the mutation (copy-on-write: in-place growth only when
-the receiver is provably unaliased). Map and set mutation is in place and needs no
-`mutable var` receiver. See [Memory and sharing](memory.md).
+`reverse`) require a mutable variable receiver and write the result back
+to it, so other aliases of the old array do not observe the mutation
+(copy-on-write: in-place growth only when the receiver is provably
+unaliased). Map and set mutation is in place and needs no `mutable
+variable` receiver. See [Memory and sharing](memory.md).
 
 ## Conditionals and loops
 
@@ -135,7 +133,7 @@ loop.
 The `for` loop iterates arrays, strings, ranges, maps, sets,
 `Iterator<T>` values (including generators), and user iterators
 implementing `Iterator<T>`. The declared loop variable type must
-equal the element type. `for i: int in 0..10:` binds `i` to 0
+equal the element type. `for i: integer in 0..10:` binds `i` to 0
 through 9, and `0..=10` includes 10. Range bounds are evaluated
 once, before the first iteration.
 
@@ -151,8 +149,8 @@ advances in place; a temporary iterator is owned by the loop.
 
 ```freya run
 private function main() -> void:
-    mutable var xs: int[] = [1, 2, 3]
-    for x: int in xs:
+    mutable variable xs: integer[] = [1, 2, 3]
+    for x: integer in xs:
         if x == 1:
             xs[1] = 20
         end
@@ -173,7 +171,7 @@ returns on every path only when every arm returns.
 
 ```freya run
 private function main() -> void:
-    var maybe: Option<int> = Some(41)
+    variable maybe: Option<integer> = Some(41)
     match maybe:
         Some(value):
             print(value + 1)
@@ -200,7 +198,7 @@ A receive case `case value = channel.recv():` binds
 `Option<T>`; a send case `case ok = channel.send(item):`
 binds `bool`. The binding is immutable, scoped to its arm,
 and may be omitted or written `_ =`. Channel expressions,
-send values, and `after` durations (an `int` count of
+send values, and `after` durations (an `integer` count of
 milliseconds; negative is a runtime error) are evaluated
 once, in source order, before waiting. Several `after`
 cases are allowed; the earliest deadline wins.
@@ -230,7 +228,7 @@ when every arm returns.
 
 ```freya run
 private function main() -> void:
-    var ch: Channel<int> = Channel<int>::unbounded()
+    variable ch: Channel<integer> = Channel<integer>::unbounded()
     ch.close()
     select:
         case value = ch.recv():
@@ -271,7 +269,7 @@ private struct Connection:
 end
 
 impl Connection:
-    public function close(mutable var self: Connection) -> void:
+    public function close(mutable variable self: Connection) -> void:
         print("closed " + self.name)
     end
 end

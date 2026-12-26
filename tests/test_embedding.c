@@ -33,8 +33,8 @@ static int native_add(void *userdata, const FreyaEmbedValue *args,
     if (argc != 2) {
         return 1;
     }
-    *result_out = freya_embed_int(args[0].int_value +
-                                  args[1].int_value);
+    *result_out = freya_embed_integer(args[0].integer_value +
+                                  args[1].integer_value);
     return 0;
 }
 
@@ -51,20 +51,20 @@ static int native_fail(void *userdata, const FreyaEmbedValue *args,
 
 static void test_call_and_native(void) {
     FreyaEmbedVm *vm = freya_embed_create(NULL);
-    FreyaEmbedKind params[2] = {FREYA_EMBED_INT, FREYA_EMBED_INT};
-    FreyaEmbedValue args[1] = {freya_embed_int(20)};
+    FreyaEmbedKind params[2] = {FREYA_EMBED_INTEGER, FREYA_EMBED_INTEGER};
+    FreyaEmbedValue args[1] = {freya_embed_integer(20)};
     FreyaEmbedValue result;
     TEST_ASSERT_NOT_NULL(vm);
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native(vm, "host_add", params, 2,
-                                    FREYA_EMBED_INT, native_add,
+                                    FREYA_EMBED_INTEGER, native_add,
                                     NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "test.frey",
-            "private function compute(x: int) -> int:\n"
+            "private function compute(x: integer) -> integer:\n"
             "\treturn host_add(x, 22)\n"
             "end\n"
             "private function greet() -> string:\n"
@@ -73,8 +73,8 @@ static void test_call_and_native(void) {
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
                           freya_embed_call(vm, "compute", args, 1,
                                            &result, NULL));
-    TEST_ASSERT_EQUAL_INT(FREYA_EMBED_INT, result.kind);
-    TEST_ASSERT_EQUAL_INT64(42, result.int_value);
+    TEST_ASSERT_EQUAL_INT(FREYA_EMBED_INTEGER, result.kind);
+    TEST_ASSERT_EQUAL_INT64(42, result.integer_value);
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
                           freya_embed_call(vm, "greet", NULL, 0,
                                            &result, NULL));
@@ -83,7 +83,7 @@ static void test_call_and_native(void) {
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
                           freya_embed_eval(vm, "compute(1)",
                                            &result, NULL));
-    TEST_ASSERT_EQUAL_INT64(23, result.int_value);
+    TEST_ASSERT_EQUAL_INT64(23, result.integer_value);
     freya_embed_destroy(vm);
 }
 
@@ -93,15 +93,15 @@ static void test_errors_are_values(void) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_ERROR,
         freya_embed_load_source(vm, "bad.frey",
-                                "private function f() -> int:\n"
+                                "private function f() -> integer:\n"
                                 "\treturn \"no\"\n"
                                 "end\n"));
     TEST_ASSERT_NOT_EQUAL(0, freya_embed_last_error(vm)[0]);
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_load_source(vm, "ok.frey",
-                                "private function boom() -> int:\n"
-                                "\tvar xs: int[] = [1]\n"
+                                "private function boom() -> integer:\n"
+                                "\tvariable xs: integer[] = [1]\n"
                                 "\treturn xs[9]\n"
                                 "end\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_ERROR,
@@ -121,12 +121,12 @@ static void test_native_error_propagates(void) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native(vm, "host_fail", NULL, 0,
-                                    FREYA_EMBED_INT, native_fail,
+                                    FREYA_EMBED_INTEGER, native_fail,
                                     NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_load_source(vm, "t.frey",
-                                "private function f() -> int:\n"
+                                "private function f() -> integer:\n"
                                 "\treturn host_fail()\n"
                                 "end\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_ERROR,
@@ -152,7 +152,7 @@ static void test_capability_sandbox(void) {
             "private function read_it() -> Result<string, string>:\n"
             "\treturn fs::read(\"secret.txt\")\n"
             "end\n"
-            "private function pure() -> int:\n"
+            "private function pure() -> integer:\n"
             "\treturn 7\n"
             "end\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_ERROR,
@@ -164,7 +164,7 @@ static void test_capability_sandbox(void) {
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
                           freya_embed_call(vm, "pure", NULL, 0,
                                            &result, NULL));
-    TEST_ASSERT_EQUAL_INT64(7, result.int_value);
+    TEST_ASSERT_EQUAL_INT64(7, result.integer_value);
     freya_embed_destroy(vm);
 }
 
@@ -180,8 +180,8 @@ static void test_instruction_budget(void) {
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "t.frey",
-            "private function spin() -> int:\n"
-            "\tmutable var total: int = 0\n"
+            "private function spin() -> integer:\n"
+            "\tmutable variable total: integer = 0\n"
             "\twhile true:\n"
             "\t\ttotal += 1\n"
             "\tend\n"
@@ -207,14 +207,14 @@ static void test_memory_cap_recovers(void) {
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "t.frey",
-            "private function grow() -> int:\n"
-            "\tmutable var xs: string[] = []\n"
-            "\tfor i: int in 0..100000:\n"
+            "private function grow() -> integer:\n"
+            "\tmutable variable xs: string[] = []\n"
+            "\tfor i: integer in 0..100000:\n"
             "\t\txs.push(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\")\n"
             "\tend\n"
             "\treturn len(xs)\n"
             "end\n"
-            "private function pure() -> int:\n"
+            "private function pure() -> integer:\n"
             "\treturn 1\n"
             "end\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_ERROR,
@@ -226,7 +226,7 @@ static void test_memory_cap_recovers(void) {
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
                           freya_embed_call(vm, "pure", NULL, 0,
                                            &result, NULL));
-    TEST_ASSERT_EQUAL_INT64(1, result.int_value);
+    TEST_ASSERT_EQUAL_INT64(1, result.integer_value);
     freya_embed_destroy(vm);
 }
 
@@ -262,9 +262,9 @@ static int host_sum(void *userdata, const FreyaEmbedValue *args,
         return 1;
     }
     for (i = 0; i < args[0].count; i++) {
-        total += args[0].items[i].int_value;
+        total += args[0].items[i].integer_value;
     }
-    *result_out = freya_embed_int(total);
+    *result_out = freya_embed_integer(total);
     return 0;
 }
 
@@ -277,24 +277,24 @@ static void test_value_trees_and_typed_native(void) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native_typed(
-            vm, "host_sum", "Function(int[]) -> int", host_sum, NULL));
+            vm, "host_sum", "Function(integer[]) -> integer", host_sum, NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "t.frey",
             "private struct Point:\n"
-            "\tpublic x: int\n"
-            "\tpublic y: int\n"
+            "\tpublic x: integer\n"
+            "\tpublic y: integer\n"
             "end\n"
-            "private function make(xs: int[]) -> Point:\n"
+            "private function make(xs: integer[]) -> Point:\n"
             "\treturn Point { x: host_sum(xs), y: len(xs) }\n"
             "end\n"
-            "private function tally() -> Map<string, int>:\n"
-            "\treturn Map<string, int> { \"a\": 1, \"b\": 2 }\n"
+            "private function tally() -> Map<string, integer>:\n"
+            "\treturn Map<string, integer> { \"a\": 1, \"b\": 2 }\n"
             "end\n"));
-    items[0] = freya_embed_int(10);
-    items[1] = freya_embed_int(20);
-    items[2] = freya_embed_int(12);
+    items[0] = freya_embed_integer(10);
+    items[1] = freya_embed_integer(20);
+    items[2] = freya_embed_integer(12);
     arg = freya_embed_array(items, 3);
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
                           freya_embed_call(vm, "make", &arg, 1,
@@ -302,8 +302,8 @@ static void test_value_trees_and_typed_native(void) {
     freya_embed_value_free(&arg);
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_STRUCT, result.kind);
     TEST_ASSERT_EQUAL_STRING("Point", result.type_name);
-    TEST_ASSERT_EQUAL_INT64(42, result.items[0].int_value);
-    TEST_ASSERT_EQUAL_INT64(3, result.items[1].int_value);
+    TEST_ASSERT_EQUAL_INT64(42, result.items[0].integer_value);
+    TEST_ASSERT_EQUAL_INT64(3, result.items[1].integer_value);
     freya_embed_value_free(&result);
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
                           freya_embed_call(vm, "tally", NULL, 0,
@@ -324,7 +324,7 @@ static int native_identity(void *userdata,
     (void)error;
     (void)error_capacity;
     if (argc != 1) return 1;
-    *result_out = freya_embed_int(args[0].int_value);
+    *result_out = freya_embed_integer(args[0].integer_value);
     return 0;
 }
 
@@ -336,46 +336,46 @@ static int native_identity(void *userdata,
    disturbing the indices of registered natives beside it. */
 static void test_declared_host_functions(void) {
     FreyaEmbedVm *vm = freya_embed_create(NULL);
-    FreyaEmbedKind params[2] = {FREYA_EMBED_INT, FREYA_EMBED_INT};
-    FreyaEmbedValue args[1] = {freya_embed_int(20)};
+    FreyaEmbedKind params[2] = {FREYA_EMBED_INTEGER, FREYA_EMBED_INTEGER};
+    FreyaEmbedValue args[1] = {freya_embed_integer(20)};
     FreyaEmbedValue result;
     TEST_ASSERT_NOT_NULL(vm);
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native(vm, "host_add", params, 2,
-                                    FREYA_EMBED_INT, native_add,
+                                    FREYA_EMBED_INTEGER, native_add,
                                     NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native_typed(
-            vm, "host_sum", "Function(int[]) -> int", host_sum, NULL));
+            vm, "host_sum", "Function(integer[]) -> integer", host_sum, NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native_typed(
-            vm, "host_count", "Function(int) -> int", native_identity,
+            vm, "host_count", "Function(integer) -> integer", native_identity,
             NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "declared.frey",
-            "private type Count = int\n"
+            "private type Count = integer\n"
             "private host function host_count(x: Count) -> Count\n"
 
-            "private host function host_missing(x: int) -> int\n"
-            "private host function host_add(x: int, y: int) -> int\n"
-            "private host function host_sum(xs: int[]) -> int\n"
-            "private function compute(x: int) -> int:\n"
-            "\tvar add: Function(int, int) -> int = host_add\n"
+            "private host function host_missing(x: integer) -> integer\n"
+            "private host function host_add(x: integer, y: integer) -> integer\n"
+            "private host function host_sum(xs: integer[]) -> integer\n"
+            "private function compute(x: integer) -> integer:\n"
+            "\tvariable add: Function(integer, integer) -> integer = host_add\n"
             "\treturn add(x, 22) + host_sum([1, 2, 3]) - 6"
             " + host_count(0)\n"
             "end\n"
-            "private function missing(x: int) -> int:\n"
+            "private function missing(x: integer) -> integer:\n"
             "\treturn host_missing(x)\n"
             "end\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
                           freya_embed_call(vm, "compute", args, 1,
                                            &result, NULL));
-    TEST_ASSERT_EQUAL_INT64(42, result.int_value);
+    TEST_ASSERT_EQUAL_INT64(42, result.integer_value);
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_ERROR,
                           freya_embed_call(vm, "missing", args, 1,
                                            &result, NULL));
@@ -400,8 +400,8 @@ static int native_shift(void *userdata,
     }
     fields = (FreyaEmbedValue *)calloc(2, sizeof *fields);
     names = (const char **)calloc(2, sizeof *names);
-    fields[0] = freya_embed_int(args[0].items[0].int_value + 10);
-    fields[1] = freya_embed_int(args[0].items[1].int_value + 20);
+    fields[0] = freya_embed_integer(args[0].items[0].integer_value + 10);
+    fields[1] = freya_embed_integer(args[0].items[1].integer_value + 20);
     names[0] = "x";
     names[1] = "y";
     *result_out =
@@ -429,8 +429,8 @@ static void test_imported_declared_host_function(void) {
     lib = fopen(lib_path, "wb");
     TEST_ASSERT_NOT_NULL(lib);
     fputs("public struct Point:\n"
-          "\tpublic x: int\n"
-          "\tpublic y: int\n"
+          "\tpublic x: integer\n"
+          "\tpublic y: integer\n"
           "end\n"
           "\n"
           "public host function host_shift(p: Point) -> Point\n"
@@ -446,7 +446,7 @@ static void test_imported_declared_host_function(void) {
           "public function targets(b: build::Builder) -> "
           "build::Graph:\n"
           "\tb.crate(\"lib\", root: \"lib.frey\")\n"
-          "\tvar app: build::Target = b.freya_test(\"app\", "
+          "\tvariable app: build::Target = b.freya_test(\"app\", "
           "entry: \"main.frey\")\n"
           "\treturn b.graph([app])\nend\n",
           build);
@@ -463,15 +463,15 @@ static void test_imported_declared_host_function(void) {
         freya_embed_load_source(
             vm, "test_host_decl_tmp/main.frey",
             "import lib from lib\n"
-            "private function compute() -> int:\n"
-            "\tvar p: lib::Point = lib::shifted()\n"
-            "\tvar q: lib::Point = lib::host_shift(p)\n"
+            "private function compute() -> integer:\n"
+            "\tvariable p: lib::Point = lib::shifted()\n"
+            "\tvariable q: lib::Point = lib::host_shift(p)\n"
             "\treturn q.x + q.y\n"
             "end\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
                           freya_embed_call(vm, "compute", NULL, 0,
                                            &result, NULL));
-    TEST_ASSERT_EQUAL_INT64(63, result.int_value);
+    TEST_ASSERT_EQUAL_INT64(63, result.integer_value);
     freya_embed_destroy(vm);
     remove(lib_path);
     remove(build_path);
@@ -481,36 +481,36 @@ static void test_imported_declared_host_function(void) {
 static void test_declared_host_signature_mismatch(void) {
     static const char *const sources[] = {
         /* Return kind differs from the scalar registration. */
-        "private host function host_add(x: int, y: int) -> string\n"
+        "private host function host_add(x: integer, y: integer) -> string\n"
         "private function f() -> string:\n"
         "\treturn host_add(1, 2)\n"
         "end\n",
         /* Arity differs from the scalar registration. */
-        "private host function host_add(x: int) -> int\n"
-        "private function f() -> int:\n"
+        "private host function host_add(x: integer) -> integer\n"
+        "private function f() -> integer:\n"
         "\treturn host_add(1)\n"
         "end\n",
         /* Parameter type differs from the typed registration. */
-        "private host function host_sum(xs: string[]) -> int\n"
-        "private function f() -> int:\n"
+        "private host function host_sum(xs: string[]) -> integer\n"
+        "private function f() -> integer:\n"
         "\treturn host_sum([\"a\"])\n"
         "end\n",
     };
     size_t i;
     for (i = 0; i < sizeof sources / sizeof sources[0]; i++) {
         FreyaEmbedVm *vm = freya_embed_create(NULL);
-        FreyaEmbedKind params[2] = {FREYA_EMBED_INT,
-                                    FREYA_EMBED_INT};
+        FreyaEmbedKind params[2] = {FREYA_EMBED_INTEGER,
+                                    FREYA_EMBED_INTEGER};
         TEST_ASSERT_NOT_NULL(vm);
         TEST_ASSERT_EQUAL_INT(
             FREYA_EMBED_OK,
             freya_embed_register_native(vm, "host_add", params,
-                                        2, FREYA_EMBED_INT,
+                                        2, FREYA_EMBED_INTEGER,
                                         native_add, NULL));
         TEST_ASSERT_EQUAL_INT(
             FREYA_EMBED_OK,
             freya_embed_register_native_typed(
-                vm, "host_sum", "Function(int[]) -> int", host_sum,
+                vm, "host_sum", "Function(integer[]) -> integer", host_sum,
                 NULL));
         TEST_ASSERT_EQUAL_INT(
             FREYA_EMBED_ERROR,
@@ -530,7 +530,7 @@ static void test_declared_host_signature_mismatch(void) {
    freya_embed_last_error. */
 static void test_embed_null_and_registration_edges(void) {
     FreyaEmbedVm *vm;
-    FreyaEmbedKind params[1] = {FREYA_EMBED_INT};
+    FreyaEmbedKind params[1] = {FREYA_EMBED_INTEGER};
     FreyaEmbedValue result;
     int exit_code = -1;
     TEST_ASSERT_EQUAL_STRING("", freya_embed_last_error(NULL));
@@ -541,7 +541,7 @@ static void test_embed_null_and_registration_edges(void) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_ERROR,
         freya_embed_register_native(NULL, "f", params, 1,
-                                    FREYA_EMBED_INT,
+                                    FREYA_EMBED_INTEGER,
                                     native_identity, NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_ERROR,
@@ -562,38 +562,38 @@ static void test_embed_null_and_registration_edges(void) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_ERROR,
         freya_embed_register_native(vm, NULL, params, 1,
-                                    FREYA_EMBED_INT,
+                                    FREYA_EMBED_INTEGER,
                                     native_identity, NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_ERROR,
         freya_embed_register_native(vm, "f", params, 1,
-                                    FREYA_EMBED_INT, NULL, NULL));
+                                    FREYA_EMBED_INTEGER, NULL, NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_ERROR,
         freya_embed_register_native(vm, "f", params, 17,
-                                    FREYA_EMBED_INT,
+                                    FREYA_EMBED_INTEGER,
                                     native_identity, NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native(vm, "ident", params, 1,
-                                    FREYA_EMBED_INT,
+                                    FREYA_EMBED_INTEGER,
                                     native_identity, NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_ERROR,
         freya_embed_register_native(vm, "ident", params, 1,
-                                    FREYA_EMBED_INT,
+                                    FREYA_EMBED_INTEGER,
                                     native_identity, NULL));
     TEST_ASSERT_NOT_NULL(strstr(freya_embed_last_error(vm),
                                 "already registered"));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native_typed(
-            vm, "typed_ident", "Function(int) -> int",
+            vm, "typed_ident", "Function(integer) -> integer",
             native_identity, NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_ERROR,
         freya_embed_register_native_typed(
-            vm, "typed_ident", "Function(int) -> int",
+            vm, "typed_ident", "Function(integer) -> integer",
             native_identity, NULL));
     TEST_ASSERT_NOT_NULL(strstr(freya_embed_last_error(vm),
                                 "already registered"));
@@ -611,9 +611,9 @@ static void test_embed_null_and_registration_edges(void) {
             FREYA_EMBED_ERROR,
             freya_embed_load_source(
                 bad, "t.frey",
-                "private host function broken(x: int) -> "
-                "int\n"
-                "private function f(x: int) -> int:\n"
+                "private host function broken(x: integer) -> "
+                "integer\n"
+                "private function f(x: integer) -> integer:\n"
                 "\treturn broken(x)\n"
                 "end\n"));
         TEST_ASSERT_NOT_NULL(strstr(
@@ -632,13 +632,13 @@ static void test_embed_null_and_registration_edges(void) {
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "t.frey",
-            "private function f(x: int) -> int:\n"
+            "private function f(x: integer) -> integer:\n"
             "\treturn ident(x) + 1\n"
             "end\n"));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_ERROR,
         freya_embed_register_native(vm, "late", params, 1,
-                                    FREYA_EMBED_INT,
+                                    FREYA_EMBED_INTEGER,
                                     native_identity, NULL));
     TEST_ASSERT_NOT_NULL(strstr(freya_embed_last_error(vm),
                                 "before loading source"));
@@ -647,7 +647,7 @@ static void test_embed_null_and_registration_edges(void) {
 
 static void test_embed_call_edges(void) {
     FreyaEmbedVm *vm = freya_embed_create(NULL);
-    FreyaEmbedValue arg = freya_embed_int(41);
+    FreyaEmbedValue arg = freya_embed_integer(41);
     FreyaEmbedValue wrong = freya_embed_string("nope");
     FreyaEmbedValue result;
     int exit_code = -1;
@@ -656,24 +656,24 @@ static void test_embed_call_edges(void) {
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "t.frey",
-            "private function f(x: int) -> int:\n"
+            "private function f(x: integer) -> integer:\n"
             "\treturn x + 1\n"
             "end\n"
-            "private async function fetch(x: int) -> "
-            "Future<int>:\n"
+            "private async function fetch(x: integer) -> "
+            "Future<integer>:\n"
             "\treturn x\n"
             "end\n"
             "private generator function gen() -> "
-            "Iterator<int>:\n"
+            "Iterator<integer>:\n"
             "\tyield 1\n"
             "end\n"
-            "private function boom() -> int:\n"
+            "private function boom() -> integer:\n"
             "\treturn 1 / 0\n"
             "end\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
                           freya_embed_call(vm, "f", &arg, 1,
                                            &result, NULL));
-    TEST_ASSERT_EQUAL_INT64(42, result.int_value);
+    TEST_ASSERT_EQUAL_INT64(42, result.integer_value);
     freya_embed_value_free(&result);
     /* A NULL result_out still runs the call. */
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
@@ -722,7 +722,7 @@ static void test_embed_call_edges(void) {
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "t.frey",
-            "private function main() -> int:\n"
+            "private function main() -> integer:\n"
             "\treturn 7\n"
             "end\n"));
     TEST_ASSERT_EQUAL_INT(
@@ -744,7 +744,7 @@ static void test_embed_load_file_and_eval_kinds(void) {
     char buffer[256];
     size_t got;
     TEST_ASSERT_NOT_NULL(file);
-    fputs("private function triple(x: int) -> int:\n"
+    fputs("private function triple(x: integer) -> integer:\n"
           "\treturn x * 3\n"
           "end\n"
           "private function main() -> void:\n"
@@ -773,13 +773,13 @@ static void test_embed_load_file_and_eval_kinds(void) {
     got = fread(buffer, 1, sizeof buffer - 1, capture);
     buffer[got] = '\0';
     TEST_ASSERT_EQUAL_STRING("42\n", buffer);
-    /* Eval checks int, float, bool, string, then void, in
+    /* Eval checks integer, float, bool, string, then void, in
        that order; the kind of the result is the proof. */
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_eval(vm, "triple(14)", &result, NULL));
-    TEST_ASSERT_EQUAL_INT(FREYA_EMBED_INT, result.kind);
-    TEST_ASSERT_EQUAL_INT64(42, result.int_value);
+    TEST_ASSERT_EQUAL_INT(FREYA_EMBED_INTEGER, result.kind);
+    TEST_ASSERT_EQUAL_INT64(42, result.integer_value);
     freya_embed_value_free(&result);
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
@@ -852,7 +852,7 @@ static void test_embed_value_tree_kinds(void) {
             "\tCircle(float)\n"
             "\tPoint\n"
             "end\n"
-            "private function area(shape: Shape) -> int:\n"
+            "private function area(shape: Shape) -> integer:\n"
             "\tmatch shape:\n"
             "\t\tCircle(r):\n"
             "\t\t\treturn r > 1.5 ? 4 : 1\n"
@@ -865,20 +865,20 @@ static void test_embed_value_tree_kinds(void) {
             "private function make_shape() -> Shape:\n"
             "\treturn Shape::Circle(3.0)\n"
             "end\n"
-            "private function set_sum(xs: Set<int>) -> "
-            "int:\n"
-            "\tmutable var total: int = 0\n"
-            "\tfor x: int in xs:\n"
+            "private function set_sum(xs: Set<integer>) -> "
+            "integer:\n"
+            "\tmutable variable total: integer = 0\n"
+            "\tfor x: integer in xs:\n"
             "\t\ttotal += x\n"
             "\tend\n"
             "\treturn total\n"
             "end\n"
-            "private function make_set() -> Set<int>:\n"
-            "\treturn Set<int> { 4, 5, 6 }\n"
+            "private function make_set() -> Set<integer>:\n"
+            "\treturn Set<integer> { 4, 5, 6 }\n"
             "end\n"
-            "private function range_sum(r: range) -> int:\n"
-            "\tmutable var total: int = 0\n"
-            "\tfor x: int in r:\n"
+            "private function range_sum(r: range) -> integer:\n"
+            "\tmutable variable total: integer = 0\n"
+            "\tfor x: integer in r:\n"
             "\t\ttotal += x\n"
             "\tend\n"
             "\treturn total\n"
@@ -886,20 +886,20 @@ static void test_embed_value_tree_kinds(void) {
             "private function make_range() -> range:\n"
             "\treturn 1..=4\n"
             "end\n"
-            "private function pair_sum(p: (int, int)) -> "
-            "int:\n"
+            "private function pair_sum(p: (integer, integer)) -> "
+            "integer:\n"
             "\treturn p.0 + p.1\n"
             "end\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
                           freya_embed_call(vm, "area", &shape,
                                            1, &result, NULL));
-    TEST_ASSERT_EQUAL_INT64(4, result.int_value);
+    TEST_ASSERT_EQUAL_INT64(4, result.integer_value);
     freya_embed_value_free(&result);
     freya_embed_value_free(&shape);
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
                           freya_embed_call(vm, "area", &point,
                                            1, &result, NULL));
-    TEST_ASSERT_EQUAL_INT64(0, result.int_value);
+    TEST_ASSERT_EQUAL_INT64(0, result.integer_value);
     freya_embed_value_free(&result);
     freya_embed_value_free(&point);
     TEST_ASSERT_EQUAL_INT(
@@ -912,14 +912,14 @@ static void test_embed_value_tree_kinds(void) {
     TEST_ASSERT_EQUAL_UINT(1, result.count);
     TEST_ASSERT_TRUE(result.items[0].float_value == 3.0);
     freya_embed_value_free(&result);
-    set_items[0] = freya_embed_int(1);
-    set_items[1] = freya_embed_int(2);
-    set_items[2] = freya_embed_int(3);
+    set_items[0] = freya_embed_integer(1);
+    set_items[1] = freya_embed_integer(2);
+    set_items[2] = freya_embed_integer(3);
     set = freya_embed_set(set_items, 3);
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
                           freya_embed_call(vm, "set_sum", &set,
                                            1, &result, NULL));
-    TEST_ASSERT_EQUAL_INT64(6, result.int_value);
+    TEST_ASSERT_EQUAL_INT64(6, result.integer_value);
     freya_embed_value_free(&result);
     freya_embed_value_free(&set);
     TEST_ASSERT_EQUAL_INT(
@@ -933,7 +933,7 @@ static void test_embed_value_tree_kinds(void) {
         FREYA_EMBED_OK,
         freya_embed_call(vm, "range_sum", &range, 1, &result,
                          NULL));
-    TEST_ASSERT_EQUAL_INT64(14, result.int_value);
+    TEST_ASSERT_EQUAL_INT64(14, result.integer_value);
     freya_embed_value_free(&result);
     freya_embed_value_free(&range);
     TEST_ASSERT_EQUAL_INT(
@@ -941,23 +941,23 @@ static void test_embed_value_tree_kinds(void) {
         freya_embed_call(vm, "make_range", NULL, 0, &result,
                          NULL));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_RANGE, result.kind);
-    TEST_ASSERT_EQUAL_INT64(1, result.int_value);
+    TEST_ASSERT_EQUAL_INT64(1, result.integer_value);
     TEST_ASSERT_EQUAL_UINT(1, result.count);
-    TEST_ASSERT_EQUAL_INT64(4, result.items[0].int_value);
+    TEST_ASSERT_EQUAL_INT64(4, result.items[0].integer_value);
     TEST_ASSERT_TRUE(result.bool_value);
     freya_embed_value_free(&result);
     {
         FreyaEmbedValue *pair_items =
             (FreyaEmbedValue *)calloc(2, sizeof *pair_items);
         FreyaEmbedValue pair;
-        pair_items[0] = freya_embed_int(20);
-        pair_items[1] = freya_embed_int(22);
+        pair_items[0] = freya_embed_integer(20);
+        pair_items[1] = freya_embed_integer(22);
         pair = freya_embed_tuple(pair_items, 2);
         TEST_ASSERT_EQUAL_INT(
             FREYA_EMBED_OK,
             freya_embed_call(vm, "pair_sum", &pair, 1,
                              &result, NULL));
-        TEST_ASSERT_EQUAL_INT64(42, result.int_value);
+        TEST_ASSERT_EQUAL_INT64(42, result.integer_value);
         freya_embed_value_free(&result);
         freya_embed_value_free(&pair);
     }
@@ -968,10 +968,10 @@ static void test_embed_value_tree_kinds(void) {
         freya_embed_load_source(
             vm, "t.frey",
             "private struct Point:\n"
-            "\tpublic x: int\n"
-            "\tpublic y: int\n"
+            "\tpublic x: integer\n"
+            "\tpublic y: integer\n"
             "end\n"
-            "private function sum(p: Point) -> int:\n"
+            "private function sum(p: Point) -> integer:\n"
             "\treturn p.x + p.y\n"
             "end\n"));
     {
@@ -979,8 +979,8 @@ static void test_embed_value_tree_kinds(void) {
             (FreyaEmbedValue *)calloc(2, sizeof *fields);
         const char *names[2] = {"x", "z"};
         FreyaEmbedValue partial;
-        fields[0] = freya_embed_int(1);
-        fields[1] = freya_embed_int(2);
+        fields[0] = freya_embed_integer(1);
+        fields[1] = freya_embed_integer(2);
         partial = freya_embed_struct("Point", names, fields,
                                      2);
         TEST_ASSERT_EQUAL_INT(

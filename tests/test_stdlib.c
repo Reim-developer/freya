@@ -44,12 +44,12 @@ static void test_random_deterministic(void) {
         "import std::random from std as random\n"
         "private function main() -> void:\n"
         "\trandom::seed(42)\n"
-        "\tprint(random::int(1, 100))\n"
-        "\tprint(random::int(1, 100))\n"
+        "\tprint(random::integer(1, 100))\n"
+        "\tprint(random::integer(1, 100))\n"
         "\trandom::seed(42)\n"
-        "\tprint(random::int(1, 100))\n"
-        "\tprint(random::int(1, 100))\n"
-        "\tprint(random::int(7, 7))\n"
+        "\tprint(random::integer(1, 100))\n"
+        "\tprint(random::integer(1, 100))\n"
+        "\tprint(random::integer(7, 7))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     /* Same seed, same sequence; exact values pin the algorithm. */
@@ -60,7 +60,7 @@ static void test_time_and_sleep(void) {
     RunResult result = run_source(
         "import std::time from std as time\n"
         "private function main() -> void:\n"
-        "\tvar start: float = time::now()\n"
+        "\tvariable start: float = time::now()\n"
         "\ttime::sleep_ms(1)\n"
         "\tprint(time::now() >= start)\n"
         "\tprint(start > 1000000000.0)\n"
@@ -89,7 +89,7 @@ static void test_file_error_is_result(void) {
 
 static void test_exit_code_and_divergence(void) {
     RunResult result = run_source(
-        "private function pick(flag: bool) -> int:\n"
+        "private function pick(flag: bool) -> integer:\n"
         "\tif flag:\n"
         "\t\texit(3)\n"
         "\tend\n"
@@ -128,9 +128,9 @@ static void test_text_file_functions_jit_and_vm_agree(void) {
        exist, so every call is an Err on every platform. */
     const char *source =
         "import std::fs from std as fs\n"
-        "private function probe() -> int:\n"
-        "\tmutable var total: int = 0\n"
-        "\tfor i: int in 0..200:\n"
+        "private function probe() -> integer:\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tfor i: integer in 0..200:\n"
         "\t\tif fs::read_text(\"/nonexistent/freya-text\").is_err():\n"
         "\t\t\ttotal += 1\n"
         "\t\tend\n"

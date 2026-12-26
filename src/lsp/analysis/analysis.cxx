@@ -35,7 +35,7 @@ TokenClass tokenClass(FreyaTokenKind kind) {
     switch (kind) {
     case FREYA_TOK_IDENT:
         return TokenClass::Identifier;
-    case FREYA_TOK_INT:
+    case FREYA_TOK_INTEGER:
     case FREYA_TOK_FLOAT:
     case FREYA_TOK_CHAR:
         return TokenClass::Number;
@@ -65,8 +65,8 @@ std::string annotationArgText(const FreyaAnnotationArg *arg) {
                       arg->text_length);
         result += "\"";
         break;
-    case FREYA_ANNOTATION_CONST_INT:
-        result += std::to_string(arg->int_value);
+    case FREYA_ANNOTATION_CONST_INTEGER:
+        result += std::to_string(arg->integer_value);
         break;
     case FREYA_ANNOTATION_CONST_FLOAT:
         result += std::to_string(arg->float_value);
@@ -147,7 +147,7 @@ std::string functionDetail(const FreyaFunction *fn,
             }
             first = false;
             if (param->is_mutable) {
-                result += "mutable var ";
+                result += "mutable variable ";
             }
             result += textOf(param->name);
             result += ": ";
@@ -209,7 +209,7 @@ std::string functionDetail(const FreyaFunction *fn,
         }
         first = false;
         if (param->is_mutable) {
-            result += "mutable var ";
+            result += "mutable variable ";
         }
         result += textOf(param->name);
         result += ": ";

@@ -113,19 +113,19 @@ void test_regression_109_import_forms(void) {
                "\"lib/core/net.frey\"])\n"
                "\tb.public_module(\"core::net::http\", files: ["
                "\"lib/core/net/http.frey\"])\n"
-               "\tvar app: build::Target = b.freya_test("
+               "\tvariable app: build::Target = b.freya_test("
                "\"app\", entry: \"src/main.frey\")\n"
                "\treturn b.graph([app])\n"
                "end\n");
     test_write_file_in(work_dir, "lib/core.frey",
-               "public const ANSWER: int = 42\n"
-               "public function answer() -> int:\n"
+               "public const ANSWER: integer = 42\n"
+               "public function answer() -> integer:\n"
                "\treturn ANSWER\n"
                "end\n");
     test_write_file_in(work_dir, "lib/core/net.frey",
-               "public const NET: int = 7\n");
+               "public const NET: integer = 7\n");
     test_write_file_in(work_dir, "lib/core/net/http.frey",
-               "public function status() -> int:\n"
+               "public function status() -> integer:\n"
                "\treturn 200\n"
                "end\n");
 

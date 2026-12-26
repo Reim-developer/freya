@@ -18,7 +18,7 @@
 
 static inline size_t freya_c_scalar_size(FreyaTypeKind kind) {
     switch (kind) {
-    case FREYA_TYPE_INT:
+    case FREYA_TYPE_INTEGER:
     case FREYA_TYPE_U64:
     case FREYA_TYPE_FLOAT:
     case FREYA_TYPE_PTR:

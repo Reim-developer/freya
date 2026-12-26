@@ -4,22 +4,21 @@
 
 Structs, classes, enums, and tuples copy by value on assignment,
 argument passing, and return: a class value is a struct value, so
-mutating a copy through a `mutable var self` method or a property setter
-does not affect the original, apart from shared fields inside it.
-Scalars are values. Arrays, strings, maps, sets, trait objects
-(`dyn Trait`), closure environments, iterator adapter and
-generator state, and captured `mutable var` cells are shared references:
-assigning one binds another name to the same heap value. Copying a
-`dyn` value aliases the same concrete value, so a `mutable var self` trait
-method call through one alias is visible through every alias; this
-is the shared, dynamically dispatched form of a struct or class
-value. See [Classes](classes.md) and
-[Traits](traits.md#trait-objects-dyn-trait).
+mutating a copy through a `mutable variable self` method or a property
+setter does not affect the original, apart from shared fields inside it.
+Scalars are values. Arrays, strings, maps, sets, trait objects (`dyn
+Trait`), closure environments, iterator adapter and generator state, and
+captured `mutable variable` cells are shared references: assigning one
+binds another name to the same heap value. Copying a `dyn` value aliases
+the same concrete value, so a `mutable variable self` trait method call
+through one alias is visible through every alias; this is the shared,
+dynamically dispatched form of a struct or class value. See
+[Classes](classes.md) and [Traits](traits.md#trait-objects-dyn-trait).
 
 Mutation rules differ by type, and the difference is explicit:
 
 - Array mutating methods (`push`, `pop`, `insert`, `remove`,
-  `sort`, `reverse`) require a `var` receiver and write the
+  `sort`, `reverse`) require a `variable` receiver and write the
   result back to it. Other aliases of the old array do not
   observe the mutation: growth is copy-on-write, mutating in
   place only when the receiver is provably unaliased, so
@@ -27,26 +26,27 @@ Mutation rules differ by type, and the difference is explicit:
   instead of copying per step. Element assignment `xs[i] = value` writes
   through the shared array and aliases do observe it.
 - Map and set methods (`insert`, `remove`, `add`, `clear`) mutate
-  in place. Aliases observe the change and no `var` receiver is
+  in place. Aliases observe the change and no `variable` receiver is
   required.
-- A `mutable var self` method mutates a copy and writes it back to the
-  receiver variable on return. Through a `dyn` value the write-back
-  lands in the shared concrete value, so every alias observes it.
-- A captured `mutable var` is a shared cell; a captured immutable binding
-  is a copy made at closure creation (for heap values, a retained
-  reference to the same array or string).
+- - A `mutable variable self` method mutates a copy and writes it back
+  to the receiver variable on return. Through a `dyn` value the
+  write-back lands in the shared concrete value, so every alias observes
+  it.
+- - A captured `mutable variable` is a shared cell; a captured immutable
+  binding is a copy made at closure creation (for heap values, a
+  retained reference to the same array or string).
 
 ```freya run
 private function main() -> void:
-    mutable var xs: int[] = [1, 2]
-    var alias: int[] = xs
+    mutable variable xs: integer[] = [1, 2]
+    variable alias: integer[] = xs
     xs[0] = 10
     print(alias[0])
     xs.push(3)
     print(len(xs))
     print(len(alias))
-    var scores: Map<string, int> = Map<string, int> { "a": 1 }
-    var same: Map<string, int> = scores
+    variable scores: Map<string, integer> = Map<string, integer> { "a": 1 }
+    variable same: Map<string, integer> = scores
     scores.insert("b", 2)
     print(len(same))
 end
@@ -82,13 +82,13 @@ correctness.
 ```freya run
 private struct Node:
     public items: Node[]
-    public value: int
+    public value: integer
 end
 
 private function main() -> void:
-    mutable var total: int = 0
-    for i: int in 0..1000:
-        mutable var nodes: Node[] = [Node { items: [], value: i }]
+    mutable variable total: integer = 0
+    for i: integer in 0..1000:
+        mutable variable nodes: Node[] = [Node { items: [], value: i }]
         nodes[0].items = nodes
         total += nodes[0].items[0].value
     end

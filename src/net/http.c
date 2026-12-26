@@ -236,7 +236,7 @@ static void fetch_once(const FreyaHttpRequest *request,
                         freya_http_buf_append_text(&buf, "]");
                     }
                     freya_http_buf_append_text(&buf, ":");
-                    freya_http_buf_append_int(&buf, url->port);
+                    freya_http_buf_append_integer(&buf, url->port);
                     uri = buf.failed ? NULL : buf.data;
                     if (buf.failed) {
                         free(buf.data);
@@ -656,7 +656,7 @@ void freya_http_request_execute(const FreyaHttpRequest *request,
             freya_http_hop_free(&hop);
             memset(&message, 0, sizeof message);
             freya_http_buf_append_text(&message, "too many redirects (max ");
-            freya_http_buf_append_int(&message, request->max_redirects);
+            freya_http_buf_append_integer(&message, request->max_redirects);
             freya_http_buf_append_text(&message, ")");
             result->error = message.failed
                                 ? freya_http_dup_error("out of memory")

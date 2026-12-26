@@ -12,10 +12,10 @@ public class TempDir:
 	public constructor(path: string):
 		self.path = path
 	end
-	public function write(self: Self, name: string, content: string) -> Result<int, string>:
+	public function write(self: Self, name: string, content: string) -> Result<integer, string>:
 		return fs::write("{self.path}/{name}", content)
 	end
-	public function write_bytes(self: Self, name: string, bytes: int[]) -> Result<int, string>:
+	public function write_bytes(self: Self, name: string, bytes: integer[]) -> Result<integer, string>:
 		return fs::write_bytes("{self.path}/{name}", bytes)
 	end
 	public function read(self: Self, name: string) -> Result<string, string>:
@@ -29,7 +29,7 @@ public class TempDir:
 	end
 	// Removes the tree. A missing tree is Ok, so teardown
 	// may call it unconditionally.
-	public function cleanup(self: Self) -> Result<int, string>:
+	public function cleanup(self: Self) -> Result<integer, string>:
 		return fs::remove_all(self.path)
 	end
 end

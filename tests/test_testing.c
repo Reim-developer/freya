@@ -119,7 +119,7 @@ static void test_blocks_run_without_main(void) {
     char output[1024];
     char diagnostics[1024];
     size_t count = run_tests(
-        "private function double(n: int) -> int:\n"
+        "private function double(n: integer) -> integer:\n"
         "\treturn n * 2\n"
         "end\n"
         "test \"doubles\":\n"
@@ -147,7 +147,7 @@ static void test_failure_is_isolated_and_located(void) {
     char output[1024];
     char diagnostics[2048];
     size_t count = run_tests(
-        "private function check_positive(n: int) -> void:\n"
+        "private function check_positive(n: integer) -> void:\n"
         "\tassert_eq(n, 1)\n"
         "end\n"
         "test \"fails in helper\":\n"
@@ -193,10 +193,10 @@ static void test_setup_and_teardown(void) {
         "\tprint(\"teardown\")\n"
         "end\n"
         "test \"seeded\":\n"
-        "\tprint(random::int(0, 1000000))\n"
+        "\tprint(random::integer(0, 1000000))\n"
         "end\n"
         "test \"seeded again\":\n"
-        "\tprint(random::int(0, 1000000))\n"
+        "\tprint(random::integer(0, 1000000))\n"
         "end\n",
         statuses, 4, output, sizeof output, diagnostics,
         sizeof diagnostics);
@@ -260,7 +260,7 @@ static void test_recursion_limit_does_not_abort_suite(void) {
     char output[1024];
     char diagnostics[1024];
     size_t count = run_tests(
-        "private function f(n: int) -> int:\n"
+        "private function f(n: integer) -> integer:\n"
         "\treturn f(n + 1)\n"
         "end\n"
         "test \"infinite recursion\":\n"
@@ -300,18 +300,18 @@ static void test_exit_in_test_is_isolated(void) {
 static void test_assert_eq_structural_values(void) {
     RunResult result = run_source(
         "private struct Point:\n"
-        "\tpublic x: int\n"
-        "\tpublic y: int\n"
+        "\tpublic x: integer\n"
+        "\tpublic y: integer\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar nested: int[][] = [[1], [2, 3]]\n"
+        "\tvariable nested: integer[][] = [[1], [2, 3]]\n"
         "\tassert_eq(nested, [[1], [2, 3]])\n"
         "\tassert_eq(Point { x: 1, y: 2 }, Point { x: 1, y: 2 })\n"
         "\tassert_eq((1, \"a\"), (1, \"a\"))\n"
         "\tassert_eq(Some([1]), Some([1]))\n"
-        "\tassert_eq(Map<string, int[]> { \"a\": [1] },\n"
-        "\t\tMap<string, int[]> { \"a\": [1] })\n"
-        "\tassert_eq(Set<int> { 2, 1 }, Set<int> { 1, 2 })\n"
+        "\tassert_eq(Map<string, integer[]> { \"a\": [1] },\n"
+        "\t\tMap<string, integer[]> { \"a\": [1] })\n"
+        "\tassert_eq(Set<integer> { 2, 1 }, Set<integer> { 1, 2 })\n"
         "\tassert_eq(1..5, 1..5)\n"
         "\tassert_ne(Point { x: 1, y: 2 }, Point { x: 1, y: 3 })\n"
         "\tprint(\"ok\")\n"
@@ -324,8 +324,8 @@ static void test_assert_eq_structural_values(void) {
 static void test_assert_eq_failure_message_formats_values(void) {
     RunResult result = run_source(
         "private struct Point:\n"
-        "\tpublic x: int\n"
-        "\tpublic y: int\n"
+        "\tpublic x: integer\n"
+        "\tpublic y: integer\n"
         "end\n"
         "private function main() -> void:\n"
         "\tassert_eq(Point { x: 1, y: 2 }, Point { x: 1, y: 3 },\n"
@@ -370,7 +370,7 @@ static void test_assert_type_errors(void) {
         strstr(result.diagnostics, "assert_eq requires"));
     result = run_source(
         "private function main() -> void:\n"
-        "\tvar f: Function(int) -> int = anonymous function (x: int) -> int => x\n"
+        "\tvariable f: Function(integer) -> integer = anonymous function (x: integer) -> integer => x\n"
         "\tassert_eq(f, f)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -384,7 +384,7 @@ static void test_assert_type_errors(void) {
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "assert_true condition"));
     result = run_source(
-        "private function assert_eq(a: int, b: int) -> void:\n"
+        "private function assert_eq(a: integer, b: integer) -> void:\n"
         "end\n"
         "private function main() -> void:\n"
         "end\n");
@@ -398,7 +398,7 @@ static void test_blocks_ignored_by_ordinary_run(void) {
         "\tprint(\"main\")\n"
         "end\n"
         "test \"broken and failing\":\n"
-        "\tvar x: int = \"nope\"\n"
+        "\tvariable x: integer = \"nope\"\n"
         "\tassert_eq(1, 2)\n"
         "end\n"
         "setup:\n"
@@ -417,13 +417,13 @@ static void test_test_mode_diagnostics(void) {
     /* Type error inside a test is reported, not a crash. */
     count = run_tests(
         "test \"broken\":\n"
-        "\tvar x: int = \"nope\"\n"
+        "\tvariable x: integer = \"nope\"\n"
         "end\n",
         statuses, 2, output, sizeof output, diagnostics,
         sizeof diagnostics);
     TEST_ASSERT_EQUAL_UINT((size_t)-1, count);
     TEST_ASSERT_NOT_NULL(
-        strstr(diagnostics, "expected int, found string"));
+        strstr(diagnostics, "expected integer, found string"));
     /* Duplicate test names in one file. */
     count = run_tests(
         "test \"same\":\n"
@@ -469,9 +469,9 @@ static void test_test_mode_diagnostics(void) {
 
 static void test_identifiers_stay_ordinary(void) {
     RunResult result = run_source(
-        "private function test(n: int) -> int:\n"
-        "\tvar setup: int = n + 1\n"
-        "\tvar skip: int = setup + 1\n"
+        "private function test(n: integer) -> integer:\n"
+        "\tvariable setup: integer = n + 1\n"
+        "\tvariable skip: integer = setup + 1\n"
         "\treturn skip\n"
         "end\n"
         "private function main() -> void:\n"
@@ -491,7 +491,7 @@ static void test_generic_code_from_tests(void) {
         "\treturn value\n"
         "end\n"
         "test \"generic\":\n"
-        "\tassert_eq(identity<int>(42), 42)\n"
+        "\tassert_eq(identity<integer>(42), 42)\n"
         "\tassert_eq(identity<string>(\"x\"), \"x\")\n"
         "end\n",
         statuses, 2, output, sizeof output, diagnostics,

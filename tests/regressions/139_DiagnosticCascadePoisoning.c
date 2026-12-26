@@ -5,7 +5,7 @@
 
 /* Regression: one wrong type-argument count produced four
    diagnostics, the last two leaking the unresolved
-   parameter name as a real type ("expected T, found int",
+   parameter name as a real type ("expected T, found integer",
    "print cannot print a value of type T"). A type whose
    arguments cannot be resolved now becomes the error type
    at the root diagnostic, so downstream field access,
@@ -45,22 +45,22 @@ void test_regression_139_diagnostic_cascade_poisoning(void) {
         "\tEmpty\n"
         "end\n"
         "private struct Plain:\n"
-        "\tpublic x: int\n"
+        "\tpublic x: integer\n"
         "end\n"
         "private function identity<T>(value: T) -> T:\n"
         "\treturn value\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar b: Box<int, string> = "
-        "new Box<int, string>(1)\n"
+        "\tvariable b: Box<integer, string> = "
+        "new Box<integer, string>(1)\n"
         "\tprint(b.value)\n"
-        "\tvar a: Cell<int, string> = "
-        "new Cell<int, string>(1)\n"
+        "\tvariable a: Cell<integer, string> = "
+        "new Cell<integer, string>(1)\n"
         "\tprint(a.get())\n"
-        "\tvar w: Wrap<int, string> = "
-        "Wrap<int, string>::Full(1)\n"
-        "\tprint(identity<int, string>(1))\n"
-        "\tvar p: Plain<int> = new Plain<int>(x: 41)\n"
+        "\tvariable w: Wrap<integer, string> = "
+        "Wrap<integer, string>::Full(1)\n"
+        "\tprint(identity<integer, string>(1))\n"
+        "\tvariable p: Plain<integer> = new Plain<integer>(x: 41)\n"
         "\tprint(p.x + 1)\n"
         "\tprint(builtin::read_file(\"x\"))\n"
         "end\n");

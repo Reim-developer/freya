@@ -12,28 +12,28 @@
 void test_regression_093_anonymous_function_captures(void) {
     /* Declared captures in argument, return, array, struct
        field, ternary, match arm, and immediately-called
-       positions; var by value, mutable var by shared cell. */
+       positions; variable by value, mutable variable by shared cell. */
     expect_output(
         "private struct Box:\n"
-        "\tpublic f: Function(int) -> int\n"
+        "\tpublic f: Function(integer) -> integer\n"
         "end\n"
-        "private function make(total: int) -> Function(int) -> int:\n"
+        "private function make(total: integer) -> Function(integer) -> integer:\n"
         "\treturn anonymous function [capture total] "
-        "(x: int) -> int => x + total\n"
+        "(x: integer) -> integer => x + total\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar total: int = 40\n"
-        "\tmutable var count: int = 0\n"
-        "\tvar bump: Function() -> int = anonymous function "
-        "[capture count] () -> int:\n"
+        "\tvariable total: integer = 40\n"
+        "\tmutable variable count: integer = 0\n"
+        "\tvariable bump: Function() -> integer = anonymous function "
+        "[capture count] () -> integer:\n"
         "\t\tcount += 1\n"
         "\t\treturn count\n"
         "\tend\n"
-        "\tvar boxes: Box[] = [Box { f: make(total) }]\n"
-        "\tvar picked: Function(int) -> int = true ? boxes[0].f : "
-        "anonymous function (x: int) -> int => x\n"
-        "\tvar matched: int = match Some(1) { Some(n) => "
-        "(anonymous function [capture total] (x: int) -> int "
+        "\tvariable boxes: Box[] = [Box { f: make(total) }]\n"
+        "\tvariable picked: Function(integer) -> integer = true ? boxes[0].f : "
+        "anonymous function (x: integer) -> integer => x\n"
+        "\tvariable matched: integer = match Some(1) { Some(n) => "
+        "(anonymous function [capture total] (x: integer) -> integer "
         "=> x + total)(n), None => 0 }\n"
         "\tprint(picked(2))\n"
         "\tprint(matched)\n"
@@ -48,14 +48,14 @@ void test_regression_093_anonymous_function_captures(void) {
     /* [auto capture] captures every used free variable, and
        only those: a global function needs no capture. */
     expect_output(
-        "private function twice(n: int) -> int:\n"
+        "private function twice(n: integer) -> integer:\n"
         "\treturn n * 2\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar total: int = 40\n"
-        "\tmutable var count: int = 1\n"
-        "\tvar f: Function(int) -> int = anonymous function "
-        "[auto capture] (x: int) -> int => "
+        "\tvariable total: integer = 40\n"
+        "\tmutable variable count: integer = 1\n"
+        "\tvariable f: Function(integer) -> integer = anonymous function "
+        "[auto capture] (x: integer) -> integer => "
         "twice(x) + total + count\n"
         "\tcount = 2\n"
         "\tprint(f(0))\n"
@@ -67,19 +67,19 @@ void test_regression_093_anonymous_function_captures(void) {
        capture the same way. */
     expect_output(
         "private function main() -> void:\n"
-        "\tvar total: int = 40\n"
-        "\tvar outer: Function() -> Function(int) -> int = anonymous "
-        "function [capture total] () -> Function(int) -> int => "
-        "anonymous function [capture total] (x: int) -> int "
+        "\tvariable total: integer = 40\n"
+        "\tvariable outer: Function() -> Function(integer) -> integer = anonymous "
+        "function [capture total] () -> Function(integer) -> integer => "
+        "anonymous function [capture total] (x: integer) -> integer "
         "=> x + total\n"
         "\tprint(outer()(2))\n"
-        "\tvar f: Function(int) -> Future<int> = async anonymous "
-        "function [capture total] (x: int) -> Future<int> "
+        "\tvariable f: Function(integer) -> Future<integer> = async anonymous "
+        "function [capture total] (x: integer) -> Future<integer> "
         "=> x + total\n"
         "\tprint(block_on(f(2)))\n"
-        "\tvar g: Function(int) -> Iterator<int> = generator "
-        "anonymous function [capture total] (n: int) -> "
-        "Iterator<int>:\n"
+        "\tvariable g: Function(integer) -> Iterator<integer> = generator "
+        "anonymous function [capture total] (n: integer) -> "
+        "Iterator<integer>:\n"
         "\t\tyield total + n\n"
         "\t\tyield total + n + 1\n"
         "\tend\n"
@@ -90,16 +90,16 @@ void test_regression_093_anonymous_function_captures(void) {
     /* self is captured explicitly inside a method. */
     expect_output(
         "private struct Counter:\n"
-        "\tpublic base: int\n"
+        "\tpublic base: integer\n"
         "end\n"
         "impl Counter:\n"
-        "\tpublic function adder(self: Counter) -> Function(int) -> int:\n"
+        "\tpublic function adder(self: Counter) -> Function(integer) -> integer:\n"
         "\t\treturn anonymous function [capture self] "
-        "(x: int) -> int => x + self.base\n"
+        "(x: integer) -> integer => x + self.base\n"
         "\tend\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar c: Counter = Counter { base: 40 }\n"
+        "\tvariable c: Counter = Counter { base: 40 }\n"
         "\tprint(c.adder()(2))\n"
         "end\n",
         "42\n");
@@ -107,11 +107,11 @@ void test_regression_093_anonymous_function_captures(void) {
     /* A snapshot capture crosses to a worker thread. */
     expect_output(
         "private function main() -> void:\n"
-        "\tmutable var count: int = 40\n"
-        "\tvar count_snapshot: int = count\n"
-        "\tvar handle: JoinHandle<int> = thread_spawn("
+        "\tmutable variable count: integer = 40\n"
+        "\tvariable count_snapshot: integer = count\n"
+        "\tvariable handle: JoinHandle<integer> = thread_spawn("
         "anonymous function [capture count_snapshot] "
-        "() -> int => count_snapshot + 2)\n"
+        "() -> integer => count_snapshot + 2)\n"
         "\tprint(handle.join().unwrap_or(-1))\n"
         "end\n",
         "42\n");
@@ -120,15 +120,15 @@ void test_regression_093_anonymous_function_captures(void) {
        hygienic binding it names, not the call site's. */
     expect_output(
         "private macro_rules! with_total:\n"
-        "\t($e:expr) => { (anonymous function () -> int:\n"
-        "\t\tvar total: int = 40\n"
-        "\t\tvar f: Function(int) -> int = anonymous function "
-        "[capture total] (x: int) -> int => x + total\n"
+        "\t($e:expr) => { (anonymous function () -> integer:\n"
+        "\t\tvariable total: integer = 40\n"
+        "\t\tvariable f: Function(integer) -> integer = anonymous function "
+        "[capture total] (x: integer) -> integer => x + total\n"
         "\t\treturn f($e)\n"
         "\tend)() }\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar total: int = 1\n"
+        "\tvariable total: integer = 1\n"
         "\tprint(with_total!(2))\n"
         "\tprint(total)\n"
         "end\n",
@@ -139,61 +139,61 @@ void test_regression_093_anonymous_function_captures(void) {
        exact list to write. */
     expect_error(
         "private function main() -> void:\n"
-        "\tvar total: int = 40\n"
-        "\tvar f: Function(int) -> int = anonymous function "
-        "(x: int) -> int => x + total\n"
+        "\tvariable total: integer = 40\n"
+        "\tvariable f: Function(integer) -> integer = anonymous function "
+        "(x: integer) -> integer => x + total\n"
         "\tprint(f(2))\n"
         "end\n",
         "error[E1401]: the anonymous function captures "
         "'total' without declaring it in the capture list");
     expect_error(
         "private function main() -> void:\n"
-        "\tvar total: int = 40\n"
-        "\tvar f: Function(int) -> int = anonymous function "
-        "[capture total] (x: int) -> int => x + 1\n"
+        "\tvariable total: integer = 40\n"
+        "\tvariable f: Function(integer) -> integer = anonymous function "
+        "[capture total] (x: integer) -> integer => x + 1\n"
         "\tprint(f(2))\n"
         "end\n",
         "error[E1402]: capture 'total' is never used in "
         "the body");
     expect_error(
         "private function main() -> void:\n"
-        "\tvar total: int = 40\n"
-        "\tvar f: Function(int) -> int = anonymous function "
-        "[capture total, total] (x: int) -> int => x + total\n"
+        "\tvariable total: integer = 40\n"
+        "\tvariable f: Function(integer) -> integer = anonymous function "
+        "[capture total, total] (x: integer) -> integer => x + total\n"
         "\tprint(f(2))\n"
         "end\n",
         "error[E1402]: capture 'total' is declared twice");
     expect_error(
         "private function main() -> void:\n"
-        "\tvar total: int = 40\n"
-        "\tvar f: Function(int) -> int = anonymous function "
-        "[capture totl] (x: int) -> int => x + total\n"
+        "\tvariable total: integer = 40\n"
+        "\tvariable f: Function(integer) -> integer = anonymous function "
+        "[capture totl] (x: integer) -> integer => x + total\n"
         "\tprint(f(2))\n"
         "end\n",
         "did you mean '[capture total]'?");
     expect_error(
-        "private function helper() -> int:\n"
+        "private function helper() -> integer:\n"
         "\treturn 1\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar f: Function() -> int = anonymous function "
-        "[capture helper] () -> int => helper()\n"
+        "\tvariable f: Function() -> integer = anonymous function "
+        "[capture helper] () -> integer => helper()\n"
         "\tprint(f())\n"
         "end\n",
         "error[E1402]: capture 'helper' does not name a "
         "local binding");
     expect_error(
         "private function main() -> void:\n"
-        "\tvar f: Function() -> int = anonymous function "
-        "[capture self] () -> int => 1\n"
+        "\tvariable f: Function() -> integer = anonymous function "
+        "[capture self] () -> integer => 1\n"
         "\tprint(f())\n"
         "end\n",
         "error[E1402]: capture 'self' has no binding here");
     expect_error(
         "private function main() -> void:\n"
-        "\tvar total: int = 40\n"
-        "\tvar f: Function(int) -> int = anonymous function "
-        "[capture total] (total: int) -> int => total + 1\n"
+        "\tvariable total: integer = 40\n"
+        "\tvariable f: Function(integer) -> integer = anonymous function "
+        "[capture total] (total: integer) -> integer => total + 1\n"
         "\tprint(f(2))\n"
         "end\n",
         "error[E1402]: capture 'total' conflicts with the "
@@ -203,10 +203,10 @@ void test_regression_093_anonymous_function_captures(void) {
        is diagnosed at the enclosing function. */
     expect_error(
         "private function main() -> void:\n"
-        "\tvar total: int = 40\n"
-        "\tvar outer: Function() -> Function(int) -> int = anonymous "
-        "function () -> Function(int) -> int => anonymous "
-        "function [capture total] (x: int) -> int => "
+        "\tvariable total: integer = 40\n"
+        "\tvariable outer: Function() -> Function(integer) -> integer = anonymous "
+        "function () -> Function(integer) -> integer => anonymous "
+        "function [capture total] (x: integer) -> integer => "
         "x + total\n"
         "\tprint(outer()(2))\n"
         "end\n",
@@ -218,8 +218,8 @@ void test_regression_093_anonymous_function_captures(void) {
        lists are all diagnosed. */
     expect_error(
         "private function main() -> void:\n"
-        "\tvar total: int = 40\n"
-        "\tvar f: Function(int) -> int = fn(x: int) -> int => "
+        "\tvariable total: integer = 40\n"
+        "\tvariable f: Function(integer) -> integer = fn(x: integer) -> integer => "
         "x + total\n"
         "\tprint(f(2))\n"
         "end\n",
@@ -227,13 +227,13 @@ void test_regression_093_anonymous_function_captures(void) {
         "was removed");
     expect_error(
         "private function main() -> void:\n"
-        "\tvar f: Function(int) -> int = \\x -> x + 1\n"
+        "\tvariable f: Function(integer) -> integer = \\x -> x + 1\n"
         "\tprint(f(2))\n"
         "end\n",
         "unexpected character '\\'");
     expect_error(
         "private function main() -> void:\n"
-        "\tvar f: Function(int) -> int = anonymous function <T> "
+        "\tvariable f: Function(integer) -> integer = anonymous function <T> "
         "(x: T) -> T => x\n"
         "\tprint(f(2))\n"
         "end\n",
@@ -241,29 +241,29 @@ void test_regression_093_anonymous_function_captures(void) {
         "parameters");
     expect_error(
         "private function main() -> void:\n"
-        "\tvar total: int = 40\n"
-        "\tvar f: Function(int) -> int = anonymous function "
-        "[total] (x: int) -> int => x + total\n"
+        "\tvariable total: integer = 40\n"
+        "\tvariable f: Function(integer) -> integer = anonymous function "
+        "[total] (x: integer) -> integer => x + total\n"
         "\tprint(f(2))\n"
         "end\n",
         "expected 'capture' or 'auto capture' in the "
         "capture list");
     expect_error(
         "private function main() -> void:\n"
-        "\tmutable var count: int = 1\n"
-        "\tvar f: Function() -> int = anonymous function "
-        "[capture mutable count] () -> int => count\n"
+        "\tmutable variable count: integer = 1\n"
+        "\tvariable f: Function() -> integer = anonymous function "
+        "[capture mutable count] () -> integer => count\n"
         "\tprint(f())\n"
         "end\n",
         "the capture list names bindings only");
 
-    /* A mutable var capture passed directly to thread_spawn
+    /* A mutable variable capture passed directly to thread_spawn
        is diagnosed instead of silently detaching the cell. */
     expect_error(
         "private function main() -> void:\n"
-        "\tmutable var count: int = 40\n"
-        "\tvar handle: JoinHandle<int> = thread_spawn("
-        "anonymous function [capture count] () -> int "
+        "\tmutable variable count: integer = 40\n"
+        "\tvariable handle: JoinHandle<integer> = thread_spawn("
+        "anonymous function [capture count] () -> integer "
         "=> count + 2)\n"
         "\tprint(handle.join().unwrap_or(-1))\n"
         "end\n",

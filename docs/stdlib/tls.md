@@ -31,12 +31,12 @@ import std::tls from std as tls
 | Function | Type | Semantics |
 | --- | --- | --- |
 | `tls::TlsListener::bind(port, cert_pem, key_pem)` | `Result<tls::TlsListener, string>` | Listens on `port` on all interfaces, presenting the PEM chain `cert_pem` (leaf first, then intermediates) with the matching unencrypted PEM key `key_pem`. Empty text is `Err`: the certificate is always explicit. Port 0 asks the system for a free port; read it back with `local_port`. |
-| `listener.local_port()` | `Result<int, string>` | The port the listener is bound to: the assigned port when `bind` asked for port 0. |
+| `listener.local_port()` | `Result<integer, string>` | The port the listener is bound to: the assigned port when `bind` asked for port 0. |
 | `listener.accept()` | `Result<tls::TlsStream, string>` | The next connection; blocks until one arrives. The handshake is not done here. |
 | `stream.read(max)` | `Result<string, string>` | Up to `max` bytes; empty at end of stream. The first read or write completes the handshake. Inactivity over 30 seconds is an `Err`. |
-| `stream.write(text)` | `Result<int, string>` | Writes all of `text` or fails; `Ok` is the byte count. |
-| `stream.read_bytes(max)` | `Result<int[], string>` | Up to `max` bytes as values 0..255; empty at end of stream. The byte form of `read`, for binary protocols. Like `read`, the first call completes the handshake. |
-| `stream.write_bytes(bytes)` | `Result<int, string>` | Sends byte values 0..255; `Ok` is the count sent. Every value is validated before sending, so an out-of-range value is `Err` and sends nothing. Like `write`, the first call completes the handshake. |
+| `stream.write(text)` | `Result<integer, string>` | Writes all of `text` or fails; `Ok` is the byte count. |
+| `stream.read_bytes(max)` | `Result<integer[], string>` | Up to `max` bytes as values 0..255; empty at end of stream. The byte form of `read`, for binary protocols. Like `read`, the first call completes the handshake. |
+| `stream.write_bytes(bytes)` | `Result<integer, string>` | Sends byte values 0..255; `Ok` is the count sent. Every value is validated before sending, so an out-of-range value is `Err` and sends nothing. Like `write`, the first call completes the handshake. |
 | `stream.close()` | `void` | Sends `close_notify` when the handshake completed, then closes gracefully as `std/tcp` does; closing twice is a no-op. |
 | `listener.close()` | `void` | Closes the listener; closing twice is a no-op. Accepted streams keep serving. |
 
@@ -54,14 +54,14 @@ is ever answered in plaintext on a TLS listener.
 import std::fs from std as fs
 import std::tls from std as tls
 
-private function serve_once(port: int) -> Result<string, string>:
-    var cert_pem: string = fs::read("cert.pem")?
-    var key_pem: string = fs::read("key.pem")?
-    var listener: tls::TlsListener =
+private function serve_once(port: integer) -> Result<string, string>:
+    variable cert_pem: string = fs::read("cert.pem")?
+    variable key_pem: string = fs::read("key.pem")?
+    variable listener: tls::TlsListener =
         tls::TlsListener::bind(port, cert_pem, key_pem)?
-    var stream: tls::TlsStream = listener.accept()?
-    var request: string = stream.read(8192)?
-    var sent: int = stream.write("hello over tls")?
+    variable stream: tls::TlsStream = listener.accept()?
+    variable request: string = stream.read(8192)?
+    variable sent: integer = stream.write("hello over tls")?
     print(sent)
     stream.close()
     listener.close()

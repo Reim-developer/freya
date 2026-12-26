@@ -165,14 +165,14 @@ static const char *APP_DEPS =
     "import std::deps from std as deps\n"
     "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
     "\td.package(\"app\", version: \"0.1.0\")\n"
-    "\tvar wrapper: deps::Dependency = d.path(\"wrapper\", \"../wrapper\")\n"
+    "\tvariable wrapper: deps::Dependency = d.path(\"wrapper\", \"../wrapper\")\n"
     "\treturn d.manifest([wrapper])\n"
     "end\n";
 static const char *WRAPPER_DEPS =
     "import std::deps from std as deps\n"
     "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
     "\td.package(\"wrapper\", version: \"0.1.0\")\n"
-    "\tvar greeter: deps::Dependency = d.path(\"greeter\", \"../" HOSTILE_DIR "\")\n"
+    "\tvariable greeter: deps::Dependency = d.path(\"greeter\", \"../" HOSTILE_DIR "\")\n"
     "\treturn d.manifest([greeter])\n"
     "end\n";
 #else
@@ -183,14 +183,14 @@ static const char *APP_DEPS =
     "import std::deps from std as deps\n"
     "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
     "\td.package(\"app\", version: \"0.1.0\")\n"
-    "\tvar wrapper: deps::Dependency = d.path(\"wrapper\", \"../wrapper\")\n"
+    "\tvariable wrapper: deps::Dependency = d.path(\"wrapper\", \"../wrapper\")\n"
     "\treturn d.manifest([wrapper])\n"
     "end\n";
 static const char *WRAPPER_DEPS =
     "import std::deps from std as deps\n"
     "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
     "\td.package(\"wrapper\", version: \"0.1.0\")\n"
-    "\tvar greeter: deps::Dependency = d.path(\"greeter\", \"../greeter "
+    "\tvariable greeter: deps::Dependency = d.path(\"greeter\", \"../greeter "
     "dir\\\";touch pwned;echo \\\" '$(touch pwned2)' "
     "`touch pwned3` & dépôt-日本語\")\n"
     "\treturn d.manifest([greeter])\n"
@@ -207,7 +207,7 @@ static const char *GREETER_DEPS =
 static const char *BUILD_FILE =
     "import std::build from std as build\n"
     "public function targets(b: build::Builder) -> build::Graph:\n"
-    "\tvar app: build::Target = b.freya_test(\"app\", "
+    "\tvariable app: build::Target = b.freya_test(\"app\", "
     "entry: \"src/main.frey\")\n"
     "\treturn b.graph([app])\n"
     "end\n";
@@ -277,7 +277,7 @@ void test_regression_088_pkg_hostile_paths(void) {
     TEST_ASSERT_TRUE(write_text("wrapper/deps.frey", WRAPPER_DEPS));
     TEST_ASSERT_TRUE(write_text(
         "wrapper/mod.frey",
-        "public function wrap() -> int:\n\treturn 1\nend\n"));
+        "public function wrap() -> integer:\n\treturn 1\nend\n"));
 #if defined(_WIN32)
     _putenv_s("FREYA_PACKAGES", "../store");
 #else

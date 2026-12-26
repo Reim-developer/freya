@@ -7,8 +7,8 @@ void tearDown(void) {}
 static void test_scalars_and_expressions(void) {
     RunResult result = run_source(
         "private function main() -> void:\n"
-        "\tvar name: string = \"freya\"\n"
-        "\tvar n: int = 42\n"
+        "\tvariable name: string = \"freya\"\n"
+        "\tvariable n: integer = 42\n"
         "\tprint(\"hello, {name}! n={n + 1} pi={3.5} ok={true}\")\n"
         "\tprint(\"{name} {name}\")\n"
         "end\n");
@@ -33,10 +33,10 @@ static void test_literal_braces(void) {
 static void test_nested_and_braced_expressions(void) {
     RunResult result = run_source(
         "private struct Point:\n"
-        "\tpublic x: int\n"
+        "\tpublic x: integer\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar n: int = 42\n"
+        "\tvariable n: integer = 42\n"
         "\tprint(\"nested {\"inner {n}\"} done\")\n"
         "\tprint(\"x={Point { x: 7 }.x}\")\n"
         "\tprint(\"{len(\"abc\")}\")\n"
@@ -48,7 +48,7 @@ static void test_nested_and_braced_expressions(void) {
 
 static void test_evaluation_order(void) {
     RunResult result = run_source(
-        "private function trace(value: int) -> int:\n"
+        "private function trace(value: integer) -> integer:\n"
         "\tprint(value)\n"
         "\treturn value\n"
         "end\n"

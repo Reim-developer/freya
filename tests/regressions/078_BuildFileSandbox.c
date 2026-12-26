@@ -92,7 +92,7 @@ void test_regression_078_build_file_sandbox(void) {
     test_make_dir_in(work_dir, "src");
     test_make_dir_in(work_dir, "lib");
     test_write_file_in(work_dir, "lib/core.frey",
-               "public function answer() -> int:\n"
+               "public function answer() -> integer:\n"
                "\treturn 42\n"
                "end\n");
     test_write_file_in(work_dir, "src/main.frey",
@@ -108,7 +108,7 @@ void test_regression_078_build_file_sandbox(void) {
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
-        "\tvar tests: build::Target = b.freya_test("
+        "\tvariable tests: build::Target = b.freya_test("
         "\"core-tests\", entry: \"src/main.frey\")\n"
         "\treturn b.graph([tests])\n"
         "end\n");
@@ -135,7 +135,7 @@ void test_regression_078_build_file_sandbox(void) {
         "import std::fs from std as fs\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
-        "\tvar app: build::Target = b.freya_test("
+        "\tvariable app: build::Target = b.freya_test("
         "\"app\", entry: \"src/main.frey\")\n"
         "\treturn b.graph([app])\n"
         "end\n",
@@ -144,8 +144,8 @@ void test_regression_078_build_file_sandbox(void) {
         "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
-        "\tvar home: string = env(\"HOME\").unwrap_or(\"\")\n"
-        "\tvar app: build::Target = b.freya_test(home, "
+        "\tvariable home: string = env(\"HOME\").unwrap_or(\"\")\n"
+        "\tvariable app: build::Target = b.freya_test(home, "
         "entry: \"src/main.frey\")\n"
         "\treturn b.graph([app])\n"
         "end\n",
@@ -155,7 +155,7 @@ void test_regression_078_build_file_sandbox(void) {
         "private host function steal() -> string\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
-        "\tvar app: build::Target = b.freya_test("
+        "\tvariable app: build::Target = b.freya_test("
         "\"app\", entry: \"src/main.frey\")\n"
         "\treturn b.graph([app])\n"
         "end\n",
@@ -166,7 +166,7 @@ void test_regression_078_build_file_sandbox(void) {
         "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
-        "\tvar app: build::Target = b.freya_test("
+        "\tvariable app: build::Target = b.freya_test("
         "\"app\", entry: \"src/*.frey\")\n"
         "\treturn b.graph([app])\n"
         "end\n",
@@ -175,7 +175,7 @@ void test_regression_078_build_file_sandbox(void) {
         "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
-        "\tvar app: build::Target = b.freya_test("
+        "\tvariable app: build::Target = b.freya_test("
         "\"app\", entry: \"../outside.frey\")\n"
         "\treturn b.graph([app])\n"
         "end\n",
@@ -184,9 +184,9 @@ void test_regression_078_build_file_sandbox(void) {
         "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
-        "\tvar a: build::Target = b.freya_test("
+        "\tvariable a: build::Target = b.freya_test("
         "\"app\", entry: \"src/main.frey\")\n"
-        "\tvar c: build::Target = b.freya_test("
+        "\tvariable c: build::Target = b.freya_test("
         "\"app\", entry: \"lib/core.frey\")\n"
         "\treturn b.graph([a, c])\n"
         "end\n",

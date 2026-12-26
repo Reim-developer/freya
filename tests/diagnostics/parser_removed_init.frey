@@ -1,6 +1,6 @@
 private class Box:
-	private value: int
-	private init(value: int)
+	private value: integer
+	private init(value: integer)
 end
 private function main() -> void:
 	print(1)

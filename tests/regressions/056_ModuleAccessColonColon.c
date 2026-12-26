@@ -18,10 +18,10 @@ void test_regression_056_module_access_colon_colon(void) {
         "private function main() -> void:\n"
         "\tprint(math::gcd(48, 36))\n"
         "\tprint(greatest(48, 36))\n"
-        "\tmutable var heap: collections::Heap<int> =\n"
-        "\t\tcollections::heap_new<int>()\n"
-        "\theap.push<int>(7)\n"
-        "\tprint(heap.pop<int>().unwrap_or(0))\n"
+        "\tmutable variable heap: collections::Heap<integer> =\n"
+        "\t\tcollections::heap_new<integer>()\n"
+        "\theap.push<integer>(7)\n"
+        "\tprint(heap.pop<integer>().unwrap_or(0))\n"
         "\tprint(env(\"FREYA_REGRESSION_UNSET\").is_none())\n"
         "\tprint(len(args()))\n"
         "end\n");
@@ -56,7 +56,7 @@ void test_regression_056_module_access_colon_colon(void) {
     result = run_source(
         "import std::math from std as math\n"
         "private function main() -> void:\n"
-        "\tvar value: math.Box<int> = math::Box<int> { value: 1 }\n"
+        "\tvariable value: math.Box<integer> = math::Box<integer> { value: 1 }\n"
         "\tprint(value.value)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

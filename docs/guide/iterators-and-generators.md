@@ -2,31 +2,30 @@
 
 ## The iterator protocol
 
-A type is iterable when it implements the builtin trait
-`Iterator<T>`: a `next` method taking `mutable var self` and returning
-`Option<T>`, where `None` ends iteration. An inherent `next` method
-alone does not make a type iterable; the trait impl is the explicit
-opt-in.
+A type is iterable when it implements the builtin trait `Iterator<T>`: a
+`next` method taking `mutable variable self` and returning `Option<T>`,
+where `None` ends iteration. An inherent `next` method alone does not
+make a type iterable; the trait impl is the explicit opt-in.
 
 ```freya run
 private struct Countdown:
-    public current: int
+    public current: integer
 end
 
-impl Iterator<int> for Countdown:
-    public function next(mutable var self: Countdown) -> Option<int>:
+impl Iterator<integer> for Countdown:
+    public function next(mutable variable self: Countdown) -> Option<integer>:
         if self.current <= 0:
             return None
         end
-        var value: int = self.current
+        variable value: integer = self.current
         self.current -= 1
         return Some(value)
     end
 end
 
 private function main() -> void:
-    mutable var countdown: Countdown = Countdown { current: 3 }
-    for n: int in countdown:
+    mutable variable countdown: Countdown = Countdown { current: 3 }
+    for n: integer in countdown:
         print(n)
     end
     print(countdown.current)
@@ -38,10 +37,10 @@ end
 // 0
 ```
 
-A named iterator variable advances in place through `mutable var self`
-write-back, so after the loop it holds its final state. Generic
-code can bound a parameter by the protocol:
-`function drain<I: Iterator<int>>(mutable var it: I) -> int:`.
+A named iterator variable advances in place through `mutable variable
+self` write-back, so after the loop it holds its final state. Generic
+code can bound a parameter by the protocol: `function drain<I:
+Iterator<integer>>(mutable variable it: I) -> integer:`.
 
 ## Lazy adapters
 
@@ -54,13 +53,13 @@ terminal operation (`collect`, `count`, `sum`, `any`, `all`,
 
 ```freya run
 private function main() -> void:
-    var values: int[] = [1, 2, 3, 4, 5, 6]
+    variable values: integer[] = [1, 2, 3, 4, 5, 6]
     print(values
-        .map(anonymous function (x: int) -> int => x * x)
-        .filter(anonymous function (x: int) -> bool => x % 2 == 0)
+        .map(anonymous function (x: integer) -> integer => x * x)
+        .filter(anonymous function (x: integer) -> bool => x % 2 == 0)
         .sum())
-    print((0..100).take(4).fold(0, anonymous function (acc: int, x: int) -> int => acc + x))
-    for pair: Pair<int, string> in ["a", "b"].enumerate():
+    print((0..100).take(4).fold(0, anonymous function (acc: integer, x: integer) -> integer => acc + x))
+    for pair: Pair<integer, string> in ["a", "b"].enumerate():
         print(pair.first)
         print(pair.second)
     end
@@ -92,26 +91,26 @@ Calling one runs no body code; it returns a lazy `Iterator<T>` that
 composes with `for` and every adapter.
 
 ```freya run
-private generator function fibonacci() -> Iterator<int>:
-    mutable var a: int = 0
-    mutable var b: int = 1
+private generator function fibonacci() -> Iterator<integer>:
+    mutable variable a: integer = 0
+    mutable variable b: integer = 1
     while true:
         yield a
-        var next: int = a + b
+        variable next: integer = a + b
         a = b
         b = next
     end
 end
 
-private generator function squares(limit: int) -> Iterator<int>:
-    for i: int in 0..limit:
+private generator function squares(limit: integer) -> Iterator<integer>:
+    for i: integer in 0..limit:
         yield i * i
     end
 end
 
 private function main() -> void:
     print(fibonacci().take(7).sum())
-    for x: int in squares(4):
+    for x: integer in squares(4):
         print(x)
     end
 end

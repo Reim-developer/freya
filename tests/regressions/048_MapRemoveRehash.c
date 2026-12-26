@@ -11,8 +11,8 @@
 void test_regression_048_map_remove_rehash(void) {
     RunResult result = run_source(
         "private function main() -> void:\n"
-        "\tmutable var scores: Map<string, int> = Map<string, int> {}\n"
-        "\tmutable var i: int = 0\n"
+        "\tmutable variable scores: Map<string, integer> = Map<string, integer> {}\n"
+        "\tmutable variable i: integer = 0\n"
         "\twhile i < 500:\n"
         "\t\tscores.insert(\"key{i}\", i)\n"
         "\t\ti = i + 1\n"
@@ -24,7 +24,7 @@ void test_regression_048_map_remove_rehash(void) {
         "\t\tend\n"
         "\t\ti = i + 1\n"
         "\tend\n"
-        "\tmutable var total: int = 0\n"
+        "\tmutable variable total: integer = 0\n"
         "\ti = 0\n"
         "\twhile i < 500:\n"
         "\t\ttotal = total + scores.get(\"key{i}\").unwrap_or(-1)\n"

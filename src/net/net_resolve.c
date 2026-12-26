@@ -29,7 +29,7 @@
  * Sockets are small integer handles into a process table;
  * closing twice is a no-op and a stale handle is an Err, never
  * a crash. The table is process-wide (not per VM) because a
- * handle is just an int in Freya code and may be passed between
+ * handle is just an integer in Freya code and may be passed between
  * VMs, including VMs on other threads: the canonical server
  * shape binds a listener, accepts on a spawned thread, and
  * connects from the main thread, so table operations are

@@ -7,7 +7,7 @@ private macro_rules! sum:
 	($first:expr $(, $rest:expr)*) => { $first + sum!($($rest),*) }
 end
 
-private template twice(x: int) -> int:
+private template twice(x: integer) -> integer:
 	return x + x
 end
 
@@ -20,7 +20,7 @@ private macro doubled(node: ast) -> ast:
 end
 
 private template make_getter(name: ident, value: expr):
-	private function name() -> int:
+	private function name() -> integer:
 		return value
 	end
 end

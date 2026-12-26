@@ -5,14 +5,14 @@
    method calls through the vtable.
 
    A dyn value is a shared heap object (like an array): copying a
-   dyn value aliases the same concrete value, so a mutable var self method
+   dyn value aliases the same concrete value, so a mutable variable self method
    call through one alias is visible through every alias. This is
    the one place class/struct copy semantics do not apply, and it
    is what makes cycles through a dyn value collectable by the
    ordinary cycle collector.
 
    Object safety: a trait is dyn-able when every method in its
-   supertrait closure takes self or mutable var self and mentions Self
+   supertrait closure takes self or mutable variable self and mentions Self
    nowhere else -- not in another parameter and not in the return
    type. That excludes Add/Eq/Ord/Neg and friends, whose signatures
    are about a second value of the same unknown concrete type.
@@ -500,7 +500,7 @@ int freya_checker_check_dyn_method_call(FreyaChecker *checker,
                 if (expr->left->kind != FREYA_EXPR_NAME) {
                     freya_checker_diag(
                         checker, expr->span, FREYA_DIAG_MUTABILITY_RECEIVER,
-                        "method '%s' takes mutable var self and must be "
+                        "method '%s' takes mutable variable self and must be "
                         "called on a mutable variable",
                         expr->text);
                 } else {
@@ -511,7 +511,7 @@ int freya_checker_check_dyn_method_call(FreyaChecker *checker,
                     if (symbol != NULL && !symbol->mutable) {
                         freya_checker_diag_immutable(
                             checker, expr->span, expr->left->text,
-                            "method '%s' takes mutable var self but "
+                            "method '%s' takes mutable variable self but "
                             "'%s' is immutable",
                             expr->text, expr->left->text);
                     }

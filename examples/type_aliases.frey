@@ -1,31 +1,31 @@
 // Type aliases name another type without creating a new one:
 // an alias and its target are interchangeable, aliases may
 // chain, and an alias may name a Function type or a struct.
-private type Scores = int[]
-private type IntFn = Function(int) -> int
-private type Transform = IntFn
+private type Scores = integer[]
+private type IntegerFunction = Function(integer) -> integer
+private type Transform = IntegerFunction
 
 private struct Point:
-	public x: int
-	public y: int
+	public x: integer
+	public y: integer
 end
 
 private type Location = Point
 
-private function apply(f: Transform, value: int) -> int:
+private function apply(f: Transform, value: integer) -> integer:
 	return f(value)
 end
 
 private function main() -> void:
-	var scores: Scores = [10, 20, 30]
-	var raw: int[] = scores
-	var again: Scores = raw
+	variable scores: Scores = [10, 20, 30]
+	variable raw: integer[] = scores
+	variable again: Scores = raw
 	print(again.sum())
-	var total: int = 40
-	var add_total: IntFn = anonymous function [capture total] (x: int) -> int => x + total
-	var plain: Function(int) -> int = add_total
+	variable total: integer = 40
+	variable add_total: IntegerFunction = anonymous function [capture total] (x: integer) -> integer => x + total
+	variable plain: Function(integer) -> integer = add_total
 	print(apply(plain, 2))
-	var here: Location = new Location(3, 4)
-	var point: Point = here
+	variable here: Location = new Location(3, 4)
+	variable point: Point = here
 	print(point.x + point.y)
 end

@@ -21,7 +21,7 @@ std::string renderType(const FreyaType *type) {
     }
     switch (type->kind) {
     case FREYA_TYPE_VOID: return "void";
-    case FREYA_TYPE_INT: return "int";
+    case FREYA_TYPE_INTEGER: return "integer";
     case FREYA_TYPE_FLOAT: return "float";
     case FREYA_TYPE_I32: return "i32";
     case FREYA_TYPE_U32: return "u32";
@@ -97,7 +97,7 @@ std::string renderType(const FreyaType *type) {
 }
 
 /* Base type name without arguments or qualifiers, for member
-   lookup: "containers::Box<int>" -> "Box", "int[]" -> "". */
+   lookup: "containers::Box<integer>" -> "Box", "integer[]" -> "". */
 std::string baseTypeName(const FreyaType *type) {
     if (type == nullptr) {
         return "";

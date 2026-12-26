@@ -205,7 +205,7 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
         return freya_checker_check_std_call(checker, expr, expected);
     }
     /* A name bound in scope is a value call whatever its
-       type: a local int named like a function is not
+       type: a local integer named like a function is not
        callable (E0503), never an unknown function with
        itself as the did-you-mean. Only an unbound name
        falls through to function and builtin resolution. */
@@ -312,7 +312,7 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
             freya_checker_diag(checker, expr->span,
                 FREYA_DIAG_ARG_COUNT, "len expects 1 argument, found %zu",
                  expr->args.count);
-            return freya_checker_make_type(checker, FREYA_TYPE_INT, expr->span);
+            return freya_checker_make_type(checker, FREYA_TYPE_INTEGER, expr->span);
         }
         arg_type = freya_checker_check_expr(
             checker, *(FreyaExpr **)freya_vec_get(&expr->args, 0), NULL);
@@ -328,14 +328,14 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
                  "found %s",
                  freya_type_name(arg_type, name_buffer, sizeof name_buffer));
         }
-        return freya_checker_make_type(checker, FREYA_TYPE_INT, expr->span);
+        return freya_checker_make_type(checker, FREYA_TYPE_INTEGER, expr->span);
     }
-    if (strcmp(name, "int") == 0 || strcmp(name, "float") == 0 ||
+    if (strcmp(name, "integer") == 0 || strcmp(name, "float") == 0 ||
         strcmp(name, "i32") == 0 || strcmp(name, "u32") == 0 ||
         strcmp(name, "u64") == 0 || strcmp(name, "f32") == 0 ||
         strcmp(name, "char") == 0) {
         FreyaType *arg_type;
-        FreyaTypeKind target = strcmp(name, "int") == 0   ? FREYA_TYPE_INT
+        FreyaTypeKind target = strcmp(name, "integer") == 0   ? FREYA_TYPE_INTEGER
                                : strcmp(name, "float") == 0
                                    ? FREYA_TYPE_FLOAT
                                : strcmp(name, "i32") == 0 ? FREYA_TYPE_I32
@@ -353,10 +353,10 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
         arg_type = freya_checker_check_expr(
             checker, *(FreyaExpr **)freya_vec_get(&expr->args, 0), NULL);
         if ((!freya_kind_is_numeric(arg_type->kind) &&
-             !(target == FREYA_TYPE_INT &&
+             !(target == FREYA_TYPE_INTEGER &&
                arg_type->kind == FREYA_TYPE_CHAR) &&
              !(target == FREYA_TYPE_CHAR &&
-               arg_type->kind == FREYA_TYPE_INT)) &&
+               arg_type->kind == FREYA_TYPE_INTEGER)) &&
             arg_type->kind != FREYA_TYPE_ERROR) {
             char name_buffer[160];
             freya_checker_diag(checker, expr->span,
@@ -651,7 +651,7 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
                at the boundary). Named arguments have no C
                meaning here. */
             size_t fixed = function->params.count;
-            size_t int_count = 0;
+            size_t integer_count = 0;
             size_t float_count = 0;
             freya_checker_reject_named_args(checker, expr,
                                             "an extern function");
@@ -691,7 +691,7 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
                             checker, arg->span, FREYA_DIAG_FFI_SIGNATURE,
                             "variadic argument to '%s' has type "
                             "%s, which has no C ABI mapping; use "
-                            "int, i32, u32, u64, float, f32, "
+                            "integer, i32, u32, u64, float, f32, "
                             "bool, char, string, or ptr",
                             name,
                             freya_type_name(actual, name_buffer,
@@ -702,17 +702,17 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
                     actual->kind == FREYA_TYPE_F32) {
                     float_count++;
                 } else {
-                    int_count++;
+                    integer_count++;
                 }
             }
-            if (int_count > 12 || float_count > 8) {
+            if (integer_count > 12 || float_count > 8) {
                 freya_checker_diag(
                     checker, expr->span, FREYA_DIAG_FFI_SIGNATURE,
                     "extern call to '%s' has %zu integer-class "
                     "and %zu float-class arguments; the FFI "
                     "supports at most 12 integer-class "
                     "and 8 float-class",
-                    name, int_count, float_count);
+                    name, integer_count, float_count);
             }
         } else {
             freya_checker_normalize_args(checker, expr,

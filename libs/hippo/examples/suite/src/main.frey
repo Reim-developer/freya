@@ -31,9 +31,9 @@ private function setup() -> string:
 end
 
 private function teardown() -> void:
-	var dir: string = env("HIPPO_EXAMPLE_DIR").unwrap_or("")
+	variable dir: string = env("HIPPO_EXAMPLE_DIR").unwrap_or("")
 	if dir != "":
-		var removed: Result<int, string> = fs::remove_all(dir)
+		variable removed: Result<integer, string> = fs::remove_all(dir)
 		if removed.is_err():
 			print("teardown: could not remove {dir}")
 		end
@@ -41,8 +41,8 @@ private function teardown() -> void:
 end
 
 private function arithmetic() -> hippo::Outcome:
-	mutable var ctx: hippo::Context = hippo::context()
-	ctx.eq_int("addition", 1 + 2, 3)
+	mutable variable ctx: hippo::Context = hippo::context()
+	ctx.eq_integer("addition", 1 + 2, 3)
 	ctx.eq_string("concatenation", "hip" + "po", "hippo")
 	ctx.contains("substring", "hippopotamus", "popo")
 	ctx.eq_bytes("bytes", [104, 105], [104, 105])
@@ -50,8 +50,8 @@ private function arithmetic() -> hippo::Outcome:
 end
 
 private function fixture_files() -> hippo::Outcome:
-	mutable var ctx: hippo::Context = hippo::context()
-	var dir: string = env("HIPPO_EXAMPLE_DIR").unwrap_or("")
+	mutable variable ctx: hippo::Context = hippo::context()
+	variable dir: string = env("HIPPO_EXAMPLE_DIR").unwrap_or("")
 	ctx.check("fixture directory set", dir != "", "setup did not run")
 	match fs::read("{dir}/greeting.txt"):
 		Ok(content):
@@ -63,7 +63,7 @@ private function fixture_files() -> hippo::Outcome:
 	end
 	match fs::glob(dir, "*.txt"):
 		Ok(names):
-			ctx.eq_int("glob finds the greeting", len(names), 1)
+			ctx.eq_integer("glob finds the greeting", len(names), 1)
 		end
 		Err(message):
 			ctx.check("glob runs", false, message)
@@ -72,7 +72,7 @@ private function fixture_files() -> hippo::Outcome:
 	return ctx.outcome()
 end
 
-private function main() -> int:
+private function main() -> integer:
 	return hippo::run_main([hippo::suite_with_fixture("example", setup, teardown,
 		[hippo::test_case("arithmetic", arithmetic),
 		hippo::test_case("fixture files", fixture_files),]),])

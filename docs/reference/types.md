@@ -11,16 +11,16 @@ execution; any type error prevents the program from running.
 These are the only places a type is taken from context instead of
 being written out:
 
-- Enum variant construction: the type arguments come from an
-  annotated context of the same enum type (annotation, parameter,
-  return, or field), so `var x: Option<int> = None` and a `Result`
-  return of `Ok(value)` or `Err(error)` need no type arguments. A
-  variant of a one-parameter enum whose payload is exactly that
-  parameter also infers it from the payload, as `Some(value)` does
-  with no context. Otherwise the type arguments are explicit, as in
-  `None<int>()` and `Ok<int, string>(1)`; without a context and
-  without explicit type arguments, `None`, `Ok`, and `Err` are type
-  errors, because the missing type argument cannot be inferred.
+- - Enum variant construction: the type arguments come from an annotated
+  context of the same enum type (annotation, parameter, return, or
+  field), so `variable x: Option<integer> = None` and a `Result` return
+  of `Ok(value)` or `Err(error)` need no type arguments. A variant of a
+  one-parameter enum whose payload is exactly that parameter also infers
+  it from the payload, as `Some(value)` does with no context. Otherwise
+  the type arguments are explicit, as in `None<integer>()` and
+  `Ok<integer, string>(1)`; without a context and without explicit type
+  arguments, `None`, `Ok`, and `Err` are type errors, because the
+  missing type argument cannot be inferred.
 - Array literals: the element type comes from the annotation
   context or from the first element. An empty array literal
   requires an annotation context.
@@ -33,7 +33,7 @@ being written out:
 ```text
 type       = base-type { "[" "]" } ;
 tuple-type = "(" type "," [ type { "," type } [ "," ] ] ")" ;
-base-type  = "void" | "int" | "float" | "i32" | "u32" | "u64"
+base-type  = "void" | "integer" | "float" | "i32" | "u32" | "u64"
            | "f32" | "char" | "bool" | "string" | "range"
            | ident [ type-args ]
            | ident "." ident [ type-args ]
@@ -53,20 +53,18 @@ base-type  = "void" | "int" | "float" | "i32" | "u32" | "u64"
 type-args  = "<" type { "," type } ">" ;
 ```
 
-`dyn Trait` is a trait object type, optionally module-qualified
-and with trait type arguments, as in `dyn Show`, `dyn show.Show`,
-and `dyn Iterator<int>`; see
-[Traits](traits.md#trait-objects-dyn-trait).
-`Function(A) -> B` is a type only, and `Function` is
-reserved in type position: a bare `Function`, a generic
-`Function<T>`, and a user type named `Function` are errors.
-The value form is
-`anonymous function [capture name] (x: A) -> B => ...`.
-An array of functions needs parentheses, `(Function(int) -> int)[]`,
-because `Function(int) -> int[]` is a function returning an array. A
-tuple type `(A, B)` has at least one element; a one-element tuple
-is `(A,)`. There is no zero-element tuple: `void` is that type.
-`void` is a real type, valid only as a function return type.
+`dyn Trait` is a trait object type, optionally module-qualified and with
+trait type arguments, as in `dyn Show`, `dyn show.Show`, and `dyn
+Iterator<integer>`; see [Traits](traits.md#trait-objects-dyn-trait).
+`Function(A) -> B` is a type only, and `Function` is reserved in type
+position: a bare `Function`, a generic `Function<T>`, and a user type
+named `Function` are errors. The value form is `anonymous function
+[capture name] (x: A) -> B => ...`. An array of functions needs
+parentheses, `(Function(integer) -> integer)[]`, because
+`Function(integer) -> integer[]` is a function returning an array. A
+tuple type `(A, B)` has at least one element; a one-element tuple is
+`(A,)`. There is no zero-element tuple: `void` is that type. `void` is a
+real type, valid only as a function return type.
 
 ## Type aliases
 
@@ -107,9 +105,9 @@ rules for the value forms are stated in
 
 ## Numeric types
 
-Numeric types are `int` (signed 64-bit), `i32`, `u32`, `u64`,
+Numeric types are `integer` (signed 64-bit), `i32`, `u32`, `u64`,
 `float` (IEEE 754 binary64), and `f32` (binary32). There is no
-implicit numeric conversion, between `int` and `float` or between
+implicit numeric conversion, between `integer` and `float` or between
 sized types: `1 + 2.5`, `1i32 + 1`, and `1f32 + 1.0` are type
 errors.
 
@@ -120,7 +118,7 @@ end
 // error: no implicit conversion
 ```
 
-Conversions are explicit builtin calls: `int(x)`, `i32(x)`,
+Conversions are explicit builtin calls: `integer(x)`, `i32(x)`,
 `u32(x)`, `u64(x)`, `float(x)`, and `f32(x)` accept any numeric
 `x`. Integer targets are range-checked at runtime: an out-of-range
 value, NaN, or an infinity is a runtime error, never a wrap or a
@@ -128,7 +126,7 @@ saturation. Float to integer truncates toward zero. `f32(x)` rounds
 to the nearest binary32 value.
 
 Integer arithmetic is checked for every integer type, including
-`int`: overflow in `+`, `-`, `*`, `**`, negation, `abs`, and the
+`integer`: overflow in `+`, `-`, `*`, `**`, negation, `abs`, and the
 minimum divided by `-1` is a runtime error, as are division or
 modulo by zero. The explicit wrapping forms are the core methods
 `wrapping_add(other)`, `wrapping_sub(other)`, and
@@ -146,11 +144,11 @@ prints with 9 significant digits and `float` with 15, in both
 
 Strings are always valid UTF-8, and `len` counts codepoints, not
 bytes and not grapheme clusters: a combining sequence counts each
-scalar. A `char` is one scalar value. `int(c)` is the codepoint and
-`char(n)` builds a char from an `int`, a runtime error when `n` is
+scalar. A `char` is one scalar value. `integer(c)` is the codepoint and
+`char(n)` builds a char from an `integer`, a runtime error when `n` is
 not a scalar value. `string + char` and `char + string`
 concatenate. Byte access is explicit: `s.byte_len()` counts bytes,
-`s.bytes()` is the byte values as `int[]`, `s.byte_at(i)` is one
+`s.bytes()` is the byte values as `integer[]`, `s.byte_at(i)` is one
 byte bounds-checked, `s.chars()` is the `char[]` of codepoints, and
 `strings::from_bytes(bytes)` validates and returns
 `Result<string, string>`.
@@ -159,7 +157,7 @@ byte bounds-checked, `s.chars()` is the `char[]` of codepoints, and
 import std::strings from std as strings
 
 private function main() -> void:
-    var greeting: string = "hello"
+    variable greeting: string = "hello"
     print(len(greeting))
     print(greeting.byte_len())
     print(greeting.chars()[0])
@@ -194,7 +192,7 @@ UTF-8 there is a runtime error naming the source.
   tuple indexing.
 - `Map<K, V>` and `Set<T>` are shared mutable references with
   insertion-order iteration. Hashable key and element types are
-  `int`, `i32`, `u32`, `u64`, `bool`, `char`, `string`, `range`,
+  `integer`, `i32`, `u32`, `u64`, `bool`, `char`, `string`, `range`,
   tuples of hashable types, enums whose payloads are all hashable,
   and type parameters bounded by `Hash`. Any other key type,
   including `float`, arrays, maps, sets, structs, and functions, is
@@ -227,7 +225,7 @@ UTF-8 there is a runtime error naming the source.
 ## Equality and comparison
 
 Equality requires two values of the same type where the type is a
-scalar (`int`, `i32`, `u32`, `u64`, `float`, `f32`, `bool`,
+scalar (`integer`, `i32`, `u32`, `u64`, `float`, `f32`, `bool`,
 `string`), a `range`, a tuple whose elements all support equality,
 or an enum whose variant payloads are all scalar. Arrays and
 structs have no equality. Maps and sets compare order-insensitively

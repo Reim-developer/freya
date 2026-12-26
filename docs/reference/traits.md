@@ -2,16 +2,16 @@
 
 ## Declaring traits
 
-A trait declares method signatures whose first parameter is
-`self: Self` or `mutable var self: Self`. A signature without a body is a
-required method; a method with a body is a default method that an
-impl may override. Default methods are checked once against `Self`
-bounded by the trait itself, so they may call other methods of the
-same trait on `self` but not inherent methods of any concrete type.
-A trait may declare type parameters (`trait Convert<T>:`) and may
-be empty (a marker trait). Trait methods declare no type parameters
-of their own, and neither trait signatures nor trait impl methods
-take default or variadic parameters.
+A trait declares method signatures whose first parameter is `self: Self`
+or `mutable variable self: Self`. A signature without a body is a
+required method; a method with a body is a default method that an impl
+may override. Default methods are checked once against `Self` bounded by
+the trait itself, so they may call other methods of the same trait on
+`self` but not inherent methods of any concrete type. A trait may
+declare type parameters (`trait Convert<T>:`) and may be empty (a marker
+trait). Trait methods declare no type parameters of their own, and
+neither trait signatures nor trait impl methods take default or variadic
+parameters.
 
 ```freya run
 private trait Show:
@@ -22,8 +22,8 @@ private trait Show:
 end
 
 private struct Vec:
-    public x: int
-    public y: int
+    public x: integer
+    public y: integer
 end
 
 impl Show for Vec:
@@ -54,7 +54,7 @@ parameters by the impl trait arguments) and no method the trait
 does not declare. There is at most one impl of a given trait per
 receiver declaration, even with different trait arguments: a second
 impl is a duplicate-impl error, so a type cannot implement
-`Iterator<int>` and `Iterator<string>` at once. There is no orphan
+`Iterator<integer>` and `Iterator<string>` at once. There is no orphan
 rule: an impl may live in any module, and the duplicate check is
 program-wide. A trait impl for a primitive type is an error;
 primitives already implement the builtin traits below.
@@ -65,7 +65,7 @@ naming the type and the bound.
 
 Dispatch on a bounded `T` is static: a method call resolves at
 monomorphization to the concrete impl. A trait name alone is not a
-type (`var x: Show` is a type error); dynamic dispatch uses an
+type (`variable x: Show` is a type error); dynamic dispatch uses an
 explicit trait object type, `dyn Show`, covered in
 [Trait objects](#trait-objects-dyn-trait).
 
@@ -139,19 +139,18 @@ including a generator `Iterator<T>`. Containers are invariant:
 `Vec[]` does not coerce to `dyn Show[]`; write the elements where
 `dyn Show` is expected. A `dyn Iterator<T>` is itself iterable and
 takes iterator adapters, and a trait object satisfies its own
-trait bound, so `dyn Iterator<int>` can instantiate
-`I: Iterator<int>`.
+trait bound, so `dyn Iterator<integer>` can instantiate
+`I: Iterator<integer>`.
 
-Only trait methods are accessible through a `dyn` value; field
-access is an error. A `mutable var self` method still requires a mutable
+Only trait methods are accessible through a `dyn` value; field access is
+an error. A `mutable variable self` method still requires a mutable
 variable receiver.
 
-A `dyn` value is a shared heap object, like an array: copying it
-aliases the same concrete value, so a `mutable var self` call through one
-alias is visible through every alias. This is the one place the
-struct copy semantics do not apply; it is also what makes cycles
-through a `dyn` value collectable by the ordinary cycle
-collector.
+A `dyn` value is a shared heap object, like an array: copying it aliases
+the same concrete value, so a `mutable variable self` call through one
+alias is visible through every alias. This is the one place the struct
+copy semantics do not apply; it is also what makes cycles through a
+`dyn` value collectable by the ordinary cycle collector.
 
 Object safety: a trait can be used with `dyn` only when every
 method in its supertrait closure mentions `Self` solely as the
@@ -173,7 +172,7 @@ private struct Tag:
 end
 
 private struct Counter:
-    public n: int
+    public n: integer
 end
 
 impl Show for Tag:
@@ -189,7 +188,7 @@ impl Show for Counter:
 end
 
 private function main() -> void:
-    var items: dyn Show[] = [Tag { text: "a" }, Counter { n: 2 }]
+    variable items: dyn Show[] = [Tag { text: "a" }, Counter { n: 2 }]
     for item: dyn Show in items:
         print(item.show())
     end
@@ -202,13 +201,13 @@ end
 ## Builtin traits
 
 The builtin traits are `Add`, `Sub`, `Mul`, `Div`, `Mod`
-(`add`/`sub`/`mul`/`div`/`mod(self, other) -> Self`), `Neg`
-(`neg(self) -> Self`), `Eq` (`eq(self, other) -> bool`), `Ord`
-(`cmp(self, other) -> int`, returning negative, zero, or positive),
-`Iterator<Item>` (`next(mutable var self) -> Option<Item>`), and `Hash`, a
-marker bound for map keys and set elements whose `hash` method is
-not callable and which cannot be implemented. Their names are
-reserved and cannot be redeclared.
+(`add`/`sub`/`mul`/`div`/`mod(self, other) -> Self`), `Neg` (`neg(self)
+-> Self`), `Eq` (`eq(self, other) -> bool`), `Ord` (`cmp(self, other) ->
+integer`, returning negative, zero, or positive), `Iterator<Item>`
+(`next(mutable variable self) -> Option<Item>`), and `Hash`, a marker
+bound for map keys and set elements whose `hash` method is not callable
+and which cannot be implemented. Their names are reserved and cannot be
+redeclared.
 
 Implementing them overloads the operators `+ - * / %`, unary `-`,
 `==` and `!=` (through `Eq`), `< <= > >=` (through `Ord.cmp`
@@ -221,20 +220,20 @@ operators apply only to struct, enum, and abstract receivers, so an
 equality.
 
 Primitive types implement the builtin traits as builtin impls:
-`int` and `float` implement `Add`, `Sub`, `Mul`, `Div`, `Neg`,
-`Eq`, and `Ord`, and `int` also `Mod`; `string` implements `Add`,
+`integer` and `float` implement `Add`, `Sub`, `Mul`, `Div`, `Neg`,
+`Eq`, and `Ord`, and `integer` also `Mod`; `string` implements `Add`,
 `Eq`, and `Ord`; `bool` and `range` implement `Eq`. So
-`total<int>(2, 3)` satisfies a `T: Add` bound, and the trait
+`total<integer>(2, 3)` satisfies a `T: Add` bound, and the trait
 methods are callable directly: `5.add(2)`, `5.cmp(3)`.
 
 ```freya run
 private struct Vec:
-    public x: int
-    public y: int
+    public x: integer
+    public y: integer
 end
 
 impl Ord for Vec:
-    public function cmp(self: Vec, other: Vec) -> int:
+    public function cmp(self: Vec, other: Vec) -> integer:
         if self.x != other.x:
             return self.x < other.x ? -1 : 1
         end
@@ -243,8 +242,8 @@ impl Ord for Vec:
 end
 
 private function main() -> void:
-    var a: Vec = Vec { x: 1, y: 2 }
-    var b: Vec = Vec { x: 3, y: 4 }
+    variable a: Vec = Vec { x: 1, y: 2 }
+    variable b: Vec = Vec { x: 3, y: 4 }
     print(a < b)
     print(a.cmp(b))
     print(5.add(2))

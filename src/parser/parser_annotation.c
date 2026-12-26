@@ -10,12 +10,12 @@
  *                        replacement = "g")
  *   @must_use
  *   @annotations[inline, Route(path = "/health")]
- *   public function f() -> int: ... end
+ *   public function f() -> integer: ... end
  *
  *   public annotation Route(target = [function, method],
  *                        retention = runtime, repeatable = true):
  *       path: string
- *       priority: int = 0
+ *       priority: integer = 0
  *   end
  *
  * Arguments are constants only; anything else is a syntax
@@ -69,22 +69,22 @@ static void parse_const(Parser *parser, FreyaAnnotationArg *arg) {
         arg->kind = FREYA_ANNOTATION_CONST_STRING;
         arg->text = token->text;
         arg->text_length = token->text_length;
-    } else if (check(parser, FREYA_TOK_INT)) {
+    } else if (check(parser, FREYA_TOK_INTEGER)) {
         advance(parser);
-        arg->kind = FREYA_ANNOTATION_CONST_INT;
-        arg->int_value = token->int_value;
+        arg->kind = FREYA_ANNOTATION_CONST_INTEGER;
+        arg->integer_value = token->integer_value;
     } else if (check(parser, FREYA_TOK_FLOAT)) {
         advance(parser);
         arg->kind = FREYA_ANNOTATION_CONST_FLOAT;
         arg->float_value = token->float_value;
     } else if (check(parser, FREYA_TOK_MINUS) &&
-               (peek_at(parser, 1)->kind == FREYA_TOK_INT ||
+               (peek_at(parser, 1)->kind == FREYA_TOK_INTEGER ||
                 peek_at(parser, 1)->kind == FREYA_TOK_FLOAT)) {
         advance(parser); /* - */
         token = advance(parser);
-        if (token->kind == FREYA_TOK_INT) {
-            arg->kind = FREYA_ANNOTATION_CONST_INT;
-            arg->int_value = -token->int_value;
+        if (token->kind == FREYA_TOK_INTEGER) {
+            arg->kind = FREYA_ANNOTATION_CONST_INTEGER;
+            arg->integer_value = -token->integer_value;
         } else {
             arg->kind = FREYA_ANNOTATION_CONST_FLOAT;
             arg->float_value = -token->float_value;
@@ -472,7 +472,7 @@ void freya_parser_parse_annotation_decl(Parser *parser,
         param.type_name = freya_parser_expect(
                               parser, FREYA_TOK_IDENT,
                               "an annotation parameter type "
-                              "(string, int, float, bool, or name)")
+                              "(string, integer, float, bool, or name)")
                               ->text;
         if (match(parser, FREYA_TOK_ASSIGN)) {
             skip_newlines(parser);

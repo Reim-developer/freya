@@ -9,7 +9,7 @@
 void test_regression_042_caret_diagnostics(void) {
     RunResult result = run_source(
         "private function main() -> void:\n"
-        "\tmutable var count: int = 1\n"
+        "\tmutable variable count: integer = 1\n"
         "\tprint(cuont)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -27,10 +27,10 @@ void test_regression_042_caret_diagnostics(void) {
     /* Unknown types and std functions suggest too. */
     result = run_source(
         "private struct Point:\n"
-        "\tpublic x: int\n"
+        "\tpublic x: integer\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable var q: Ponit = Point { x: 1 }\n"
+        "\tmutable variable q: Ponit = Point { x: 1 }\n"
         "\tprint(builtin::https_gett(\"x\"))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

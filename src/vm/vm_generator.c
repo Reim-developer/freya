@@ -95,17 +95,17 @@ void freya_vm_make_generator(FreyaVm *vm, size_t index, size_t argc,
                 closure_env->array->items[i + 1]);
         }
     }
-    state.array->items[0] = freya_value_int(FREYA_ITER_GENERATOR);
+    state.array->items[0] = freya_value_integer(FREYA_ITER_GENERATOR);
     state.array->items[GEN_STACK] = stack;
     state.array->items[GEN_STACK_COUNT] =
-        freya_value_int((int64_t)function->max_locals);
-    state.array->items[GEN_FUNCTION] = freya_value_int((int64_t)index);
-    state.array->items[GEN_IP] = freya_value_int(0);
-    state.array->items[GEN_STATE] = freya_value_int(GEN_SUSPENDED);
+        freya_value_integer((int64_t)function->max_locals);
+    state.array->items[GEN_FUNCTION] = freya_value_integer((int64_t)index);
+    state.array->items[GEN_IP] = freya_value_integer(0);
+    state.array->items[GEN_STATE] = freya_value_integer(GEN_SUSPENDED);
     state.array->items[GEN_PROGRAM] =
-        freya_value_int((int64_t)(uintptr_t)vm->program);
+        freya_value_integer((int64_t)(uintptr_t)vm->program);
     state.array->items[GEN_TAG] =
-        freya_value_int(FREYA_GENERATOR_STATE_TAG);
+        freya_value_integer(FREYA_GENERATOR_STATE_TAG);
     freya_vm_push(vm, state);
 }
 
@@ -136,10 +136,10 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
     if (vm->failed) {
         return 0;
     }
-    if (state->items[GEN_STATE].int_value == GEN_DONE) {
+    if (state->items[GEN_STATE].integer_value == GEN_DONE) {
         return 0;
     }
-    if (state->items[GEN_STATE].int_value == GEN_RUNNING) {
+    if (state->items[GEN_STATE].integer_value == GEN_RUNNING) {
         freya_vm_runtime_error(
             vm, span, FREYA_DIAG_RUNTIME_CONCURRENCY,
             "generator is already running; a generator cannot pull "
@@ -189,7 +189,7 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
        array shell is released with its items cleared, so ownership
        of every value transfers exactly once. */
     stack_array = state->items[GEN_STACK];
-    count = (size_t)state->items[GEN_STACK_COUNT].int_value;
+    count = (size_t)state->items[GEN_STACK_COUNT].integer_value;
     capacity = count < 256 ? 256 : count;
     buffer = (FreyaValue *)freya_vm_xrealloc(
         NULL, capacity * sizeof *buffer);
@@ -200,15 +200,15 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
     memset(stack_array.array->items, 0, count * sizeof *buffer);
     state->items[GEN_STACK] = freya_value_void();
     freya_value_release(stack_array);
-    state->items[GEN_STATE] = freya_value_int(GEN_RUNNING);
+    state->items[GEN_STATE] = freya_value_integer(GEN_RUNNING);
 
     vm->stack = buffer;
     vm->stack_count = count;
     vm->stack_capacity = capacity;
     vm->frames[0].function =
         &vm->program
-             ->functions[(size_t)state->items[GEN_FUNCTION].int_value];
-    vm->frames[0].ip = (size_t)state->items[GEN_IP].int_value;
+             ->functions[(size_t)state->items[GEN_FUNCTION].integer_value];
+    vm->frames[0].ip = (size_t)state->items[GEN_IP].integer_value;
     vm->frames[0].base = 0;
     vm->frames[0].writeback_slot = (size_t)-1;
     vm->frames[0].writeback_value = NULL;
@@ -217,7 +217,7 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
     vm->suspended = 0;
     vm->yield_value = freya_value_void();
 
-    function_index = (size_t)state->items[GEN_FUNCTION].int_value;
+    function_index = (size_t)state->items[GEN_FUNCTION].integer_value;
     vm->call_counts[function_index]++;
     freya_vm_maybe_compile(vm, function_index);
     if (vm->options.jit != NULL &&
@@ -254,7 +254,7 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
         jit_frame.yield_value = freya_value_void();
         jit_frame.count_ptr = &vm->stack_count;
         jit_frame.resume_offset =
-            (size_t)state->items[GEN_IP].int_value;
+            (size_t)state->items[GEN_IP].integer_value;
         if (vm->stats != NULL) {
             vm->stats->jit_calls++;
         }
@@ -287,10 +287,10 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
                vm->stack_count * sizeof *suspended_stack.array->items);
         state->items[GEN_STACK] = suspended_stack;
         state->items[GEN_STACK_COUNT] =
-            freya_value_int((int64_t)vm->stack_count);
+            freya_value_integer((int64_t)vm->stack_count);
         state->items[GEN_IP] =
-            freya_value_int((int64_t)vm->frames[0].ip);
-        state->items[GEN_STATE] = freya_value_int(GEN_SUSPENDED);
+            freya_value_integer((int64_t)vm->frames[0].ip);
+        state->items[GEN_STATE] = freya_value_integer(GEN_SUSPENDED);
         state->items[GEN_DEFERS] = freya_vm_defers_pack(vm);
         *out = vm->yield_value;
         vm->yield_value = freya_value_void();
@@ -314,8 +314,8 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
             freya_value_release(vm->result);
         }
         state->items[GEN_STACK] = freya_value_void();
-        state->items[GEN_STACK_COUNT] = freya_value_int(0);
-        state->items[GEN_STATE] = freya_value_int(GEN_DONE);
+        state->items[GEN_STACK_COUNT] = freya_value_integer(0);
+        state->items[GEN_STATE] = freya_value_integer(GEN_DONE);
     }
 
     free(vm->stack);

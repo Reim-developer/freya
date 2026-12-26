@@ -7,7 +7,7 @@
 void test_regression_001_assign_to_temporary(void) {
     RunResult result = run_source(
         "private struct P:\n"
-        "\tpublic x: int\n"
+        "\tpublic x: integer\n"
         "end\n"
         "private function make() -> P:\n"
         "\treturn P { x: 1 }\n"

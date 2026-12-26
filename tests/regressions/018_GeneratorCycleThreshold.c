@@ -14,10 +14,10 @@ void test_regression_018_generator_cycle_threshold(void) {
     const char *source =
         "private struct Node:\n"
         "\tpublic items: Node[]\n"
-        "\tpublic value: int\n"
+        "\tpublic value: integer\n"
         "end\n"
-        "private generator function live_cycle() -> Iterator<int>:\n"
-        "\tmutable var nodes: Node[] = [Node { items: [], value: 7 }]\n"
+        "private generator function live_cycle() -> Iterator<integer>:\n"
+        "\tmutable variable nodes: Node[] = [Node { items: [], value: 7 }]\n"
         "\tnodes[0].items = nodes\n"
         "\tyield nodes[0].items[0].value\n"
         "\tnodes[0].items = []\n"

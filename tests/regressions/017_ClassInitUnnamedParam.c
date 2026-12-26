@@ -8,8 +8,8 @@
 void test_regression_017_class_init_unnamed_param(void) {
     RunResult result = run_source(
         "private class Counter:\n"
-        "\tprivate n: int\n"
-        "\tpublic constructor(: int):\n"
+        "\tprivate n: integer\n"
+        "\tpublic constructor(: integer):\n"
         "\t\tself.n = 1\n"
         "\tend\n"
         "end\n"

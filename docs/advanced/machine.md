@@ -19,9 +19,9 @@ vector setup costs more than it saves.
 
 | Pattern | Lowering | Minimum length |
 | --- | --- | --- |
-| `i64_contains` | array `contains` over `int` | 16 (AVX2), 8 (baseline) |
+| `i64_contains` | array `contains` over `integer` | 16 (AVX2), 8 (baseline) |
 | `f64_contains` | array `contains` over `float` | 16 (AVX2), 8 (baseline) |
-| `i64_sum_bounded` | iterator `sum` over an `int` array | 16 (AVX2), 8 (baseline) |
+| `i64_sum_bounded` | iterator `sum` over an `integer` array | 16 (AVX2), 8 (baseline) |
 | `ascii_case` | string `upper` / `lower` | 32 |
 | `find_pair` | substring search candidate filter | 32 |
 

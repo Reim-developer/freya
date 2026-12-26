@@ -53,7 +53,7 @@ void freya_macro_tv_kind(TokenVec *vec, FreyaTokenKind kind,
                          FreyaSpan span);
 void freya_macro_tv_string(TokenVec *vec, const char *text,
                            size_t length, FreyaSpan span);
-void freya_macro_tv_int(TokenVec *vec, int64_t value,
+void freya_macro_tv_integer(TokenVec *vec, int64_t value,
                         FreyaSpan span);
 
 /* Spelling of one token, for token Ast nodes. The spelling

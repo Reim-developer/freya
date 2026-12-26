@@ -14,23 +14,23 @@
 void test_regression_021_jit_loop_in_main(void) {
     const char *loop =
         "private function main() -> void:\n"
-        "\tmutable var total: int = 0\n"
-        "\tfor i: int in 0..100000:\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tfor i: integer in 0..100000:\n"
         "\t\ttotal += i % 7\n"
         "\tend\n"
         "\tprint(total)\n"
         "end\n";
     const char *error =
         "private function main() -> void:\n"
-        "\tmutable var total: int = 0\n"
-        "\tfor i: int in 0..10:\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tfor i: integer in 0..10:\n"
         "\t\ttotal += 10 / (3 - i)\n"
         "\tend\n"
         "\tprint(total)\n"
         "end\n";
     const char *recursion =
         "private function main() -> void:\n"
-        "\tfor i: int in 0..1:\n"
+        "\tfor i: integer in 0..1:\n"
         "\t\tmain()\n"
         "\tend\n"
         "end\n";

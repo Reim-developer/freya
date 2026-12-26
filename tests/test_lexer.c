@@ -31,11 +31,11 @@ static void test_range_lexes_as_dotdot(void) {
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
     FreyaLexResult result = lex("0..10", arena, &diags);
-    TEST_ASSERT_EQUAL_INT(FREYA_TOK_INT,
+    TEST_ASSERT_EQUAL_INT(FREYA_TOK_INTEGER,
                           ((FreyaToken *)freya_vec_get(&result.tokens, 0))->kind);
     TEST_ASSERT_EQUAL_INT(FREYA_TOK_DOTDOT,
                           ((FreyaToken *)freya_vec_get(&result.tokens, 1))->kind);
-    TEST_ASSERT_EQUAL_INT(FREYA_TOK_INT,
+    TEST_ASSERT_EQUAL_INT(FREYA_TOK_INTEGER,
                           ((FreyaToken *)freya_vec_get(&result.tokens, 2))->kind);
     freya_arena_free(arena);
 }
@@ -117,16 +117,16 @@ static void test_newline_forms_lex_identically(void) {
         const FreyaToken *newline;
         const FreyaToken *second;
         const FreyaToken *eof;
-        snprintf(source, sizeof source, "var x = 1%slet y = 2%s",
+        snprintf(source, sizeof source, "variable x = 1%slet y = 2%s",
                  eol, eol);
         result = lex(source, arena, &diags);
         TEST_ASSERT_FALSE(freya_diag_has_errors(&diags));
-        /* var x = 1 NEWLINE var y = 2 NEWLINE EOF */
+        /* variable x = 1 NEWLINE let y = 2 NEWLINE EOF */
         TEST_ASSERT_EQUAL_UINT(11, result.tokens.count);
         newline = token_at(&result, 4);
         TEST_ASSERT_EQUAL_INT(FREYA_TOK_NEWLINE, newline->kind);
         TEST_ASSERT_EQUAL_UINT(1, newline->span.line);
-        TEST_ASSERT_EQUAL_UINT(10, newline->span.column);
+        TEST_ASSERT_EQUAL_UINT(15, newline->span.column);
         TEST_ASSERT_EQUAL_UINT(strlen(eol), newline->span.length);
         second = token_at(&result, 5);
         TEST_ASSERT_EQUAL_INT(FREYA_TOK_LET, second->kind);
@@ -144,7 +144,7 @@ static void test_mixed_newline_forms(void) {
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
     FreyaLexResult result =
-        lex("var a = 1\r\nvar b = 2\rlet c = 3\nvar d = 4", arena,
+        lex("variable a = 1\r\nvariable b = 2\rlet c = 3\nvariable d = 4", arena,
             &diags);
     TEST_ASSERT_FALSE(freya_diag_has_errors(&diags));
     TEST_ASSERT_EQUAL_UINT(2, token_at(&result, 5)->span.line);
@@ -153,7 +153,7 @@ static void test_mixed_newline_forms(void) {
     /* Final line without a newline: EOF stays on line 4. */
     TEST_ASSERT_EQUAL_INT(FREYA_TOK_EOF, token_at(&result, 19)->kind);
     TEST_ASSERT_EQUAL_UINT(4, token_at(&result, 19)->span.line);
-    TEST_ASSERT_EQUAL_UINT(10, token_at(&result, 19)->span.column);
+    TEST_ASSERT_EQUAL_UINT(15, token_at(&result, 19)->span.column);
     freya_arena_free(arena);
 }
 
@@ -256,9 +256,9 @@ static void test_newline_escapes_are_data(void) {
     TEST_ASSERT_EQUAL_CHAR('\n', token_at(&result, 0)->text[1]);
     TEST_ASSERT_EQUAL_CHAR('\r', token_at(&result, 0)->text[3]);
     result = lex("'\\n'", arena, &diags);
-    TEST_ASSERT_EQUAL_INT(10, (int)token_at(&result, 0)->int_value);
+    TEST_ASSERT_EQUAL_INT(10, (int)token_at(&result, 0)->integer_value);
     result = lex("'\\r'", arena, &diags);
-    TEST_ASSERT_EQUAL_INT(13, (int)token_at(&result, 0)->int_value);
+    TEST_ASSERT_EQUAL_INT(13, (int)token_at(&result, 0)->integer_value);
     freya_arena_free(arena);
 }
 
@@ -282,7 +282,7 @@ static void test_backslash_newline_is_not_a_continuation(void) {
         TEST_ASSERT_EQUAL_UINT(1 + strlen(NEWLINE_FORMS[form]),
                                diag_at(&diags, 0)->span.length);
         /* Recovery inserts nothing and counts the line, so the
-           string holds "ab" and var is on line 2. */
+           string holds "ab" and variable is on line 2. */
         TEST_ASSERT_EQUAL_UINT(2, token_at(&result, 0)->text_length);
         TEST_ASSERT_EQUAL_STRING("ab", token_at(&result, 0)->text);
         TEST_ASSERT_EQUAL_UINT(2, token_at(&result, 1)->span.line);
@@ -295,11 +295,11 @@ static void test_invalid_utf8_line_after_newlines(void) {
         const char *source;
         size_t line;
     } cases[] = {
-        {"var x = 1\n\xff", 2},
-        {"var x = 1\r\n\xff", 2},
-        {"var x = 1\r\xff", 2},
-        {"var x = 1\r\n\r\xff", 3},
-        {"var x = 1\n\r\n\xff", 3},
+        {"variable x = 1\n\xff", 2},
+        {"variable x = 1\r\n\xff", 2},
+        {"variable x = 1\r\xff", 2},
+        {"variable x = 1\r\n\r\xff", 3},
+        {"variable x = 1\n\r\n\xff", 3},
     };
     size_t i;
     for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {

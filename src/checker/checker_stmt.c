@@ -62,7 +62,7 @@ static FreyaType *check_target(FreyaChecker *checker, FreyaExpr *target) {
 static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
     size_t i;
     switch (stmt->kind) {
-    case FREYA_STMT_VAR: {
+    case FREYA_STMT_VARIABLE: {
         FreyaType *actual;
         if (stmt->bindings.count > 0) {
             FreyaType *expected = NULL;
@@ -167,7 +167,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                 char prefix[224];
                 snprintf(what, sizeof what, "variable '%s'",
                          stmt->name);
-                snprintf(prefix, sizeof prefix, "%svar %s",
+                snprintf(prefix, sizeof prefix, "%svariable %s",
                          stmt->is_mutable ? "mutable " : "",
                          stmt->name);
                 freya_checker_diag_missing_annotation(
@@ -369,10 +369,10 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
         if (stmt->is_compound) {
             /* ++/-- on a float target steps by 1.0. */
             if ((stmt->op == FREYA_OP_ADD || stmt->op == FREYA_OP_SUB) &&
-                stmt->expr->kind == FREYA_EXPR_INT &&
-                stmt->expr->int_value == 1 &&
+                stmt->expr->kind == FREYA_EXPR_INTEGER &&
+                stmt->expr->integer_value == 1 &&
                 freya_kind_is_numeric(target_type->kind) &&
-                target_type->kind != FREYA_TYPE_INT) {
+                target_type->kind != FREYA_TYPE_INTEGER) {
                 if (freya_kind_is_float(target_type->kind)) {
                     stmt->expr->kind = FREYA_EXPR_FLOAT;
                     stmt->expr->float_value = 1.0;
@@ -474,12 +474,12 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             } else if (arm->kind == FREYA_SELECT_AFTER) {
                 FreyaType *duration = freya_checker_check_expr(
                     checker, arm->value, NULL);
-                if (duration->kind != FREYA_TYPE_INT &&
+                if (duration->kind != FREYA_TYPE_INTEGER &&
                     duration->kind != FREYA_TYPE_ERROR) {
                     freya_checker_diag(
                         checker, arm->value->span,
                         FREYA_DIAG_TYPE_MISMATCH,
-                        "after duration must be int milliseconds");
+                        "after duration must be integer milliseconds");
                 }
             } else {
                 FreyaType *channel = freya_checker_check_expr(
@@ -595,7 +595,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                                       "resource type mismatch");
         }
         mark = freya_checker_scope_enter(checker);
-        /* Mutable so close may take mutable var self. */
+        /* Mutable so close may take mutable variable self. */
         freya_checker_declare_symbol_flag(
             checker, stmt->name, stmt->declared, 1, stmt->span,
             &stmt->is_captured);
@@ -693,7 +693,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                                                 0);
         } else if (iterable->kind == FREYA_TYPE_RANGE) {
             stmt->iterable_kind = FREYA_ITERABLE_RANGE;
-            elem = freya_checker_make_type(checker, FREYA_TYPE_INT, stmt->span);
+            elem = freya_checker_make_type(checker, FREYA_TYPE_INTEGER, stmt->span);
         } else if (iterable->kind == FREYA_TYPE_ITERATOR) {
             stmt->iterable_kind = FREYA_ITERABLE_ADAPTER;
             elem = iterable->elem;
@@ -710,7 +710,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                     freya_checker_diag_immutable(
                         checker, stmt->expr->span, stmt->expr->text,
                         "iterator '%s' is immutable but its next "
-                        "method takes mutable var self",
+                        "method takes mutable variable self",
                         stmt->expr->text);
                 }
             }
@@ -763,7 +763,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                             receiver_name);
                     }
                 }
-                /* next takes mutable var self: a named iterator must be
+                /* next takes mutable variable self: a named iterator must be
                    mutable so it advances in place; a temporary is
                    owned by the loop. */
                 if (stmt->expr->kind == FREYA_EXPR_NAME) {
@@ -776,7 +776,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                             checker, stmt->expr->span,
                             stmt->expr->text,
                             "iterator '%s' is immutable but its next "
-                            "method takes mutable var self",
+                            "method takes mutable variable self",
                             stmt->expr->text);
                     }
                 }
@@ -801,7 +801,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                 snprintf(what, sizeof what, "loop variable '%s'",
                          stmt->name);
                 snprintf(prefix, sizeof prefix, "for %s%s",
-                         stmt->is_mutable ? "mutable var " : "",
+                         stmt->is_mutable ? "mutable variable " : "",
                          stmt->name);
                 freya_checker_diag_missing_annotation(
                     checker, stmt->name_span, what, elem, prefix,

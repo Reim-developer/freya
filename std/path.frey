@@ -3,10 +3,10 @@
 // "/". These functions never touch the filesystem.
 // Import with: import std::path from std as path
 
-private function last_separator(text: string) -> int:
-	mutable var found: int = -1
-	var chars: char[] = text.chars()
-	for i: int in 0..len(chars):
+private function last_separator(text: string) -> integer:
+	mutable variable found: integer = -1
+	variable chars: char[] = text.chars()
+	for i: integer in 0..len(chars):
 		if chars[i] == '/' or chars[i] == '\\':
 			found = i
 		end
@@ -17,11 +17,11 @@ end
 // Final component: basename("a/b/c.txt") is "c.txt". A trailing
 // separator is ignored; the root has an empty basename.
 public function basename(path: string) -> string:
-	mutable var text: string = path
+	mutable variable text: string = path
 	while len(text) > 1 and (text.ends_with("/") or text.ends_with("\\")):
 		text = text[0..len(text) - 1]
 	end
-	var at: int = last_separator(text)
+	variable at: integer = last_separator(text)
 	if at < 0:
 		return text
 	end
@@ -31,11 +31,11 @@ end
 // Everything before the final component: dirname("a/b") is "a",
 // dirname("b") is ".", dirname("/b") is "/".
 public function dirname(path: string) -> string:
-	mutable var text: string = path
+	mutable variable text: string = path
 	while len(text) > 1 and (text.ends_with("/") or text.ends_with("\\")):
 		text = text[0..len(text) - 1]
 	end
-	var at: int = last_separator(text)
+	variable at: integer = last_separator(text)
 	if at < 0:
 		return "."
 	end
@@ -48,10 +48,10 @@ end
 // Extension without the dot, or "" when there is none. A leading
 // dot in the basename does not start an extension.
 public function extension(path: string) -> string:
-	var base: string = basename(path)
-	mutable var found: int = -1
-	var chars: char[] = base.chars()
-	for i: int in 1..len(chars):
+	variable base: string = basename(path)
+	mutable variable found: integer = -1
+	variable chars: char[] = base.chars()
+	for i: integer in 1..len(chars):
 		if chars[i] == '.':
 			found = i
 		end
@@ -64,8 +64,8 @@ end
 
 // Basename without its extension.
 public function stem(path: string) -> string:
-	var base: string = basename(path)
-	var ext: string = extension(path)
+	variable base: string = basename(path)
+	variable ext: string = extension(path)
 	if len(ext) == 0:
 		return base
 	end
@@ -77,9 +77,9 @@ public function is_absolute(path: string) -> bool:
 		return true
 	end
 	// Windows drive form "C:/..." or "C:\\...".
-	var chars: char[] = path.chars()
+	variable chars: char[] = path.chars()
 	if len(chars) >= 3 and chars[1] == ':' and (chars[2] == '/' or chars[2] == '\\'):
-		var letter: char = chars[0]
+		variable letter: char = chars[0]
 		return (letter >= 'a' and letter <= 'z') or (letter >= 'A' and letter <= 'Z')
 	end
 	return false
@@ -103,15 +103,15 @@ end
 // preceding normal component and is kept only when it would
 // escape a relative path::The result uses "/".
 public function normalize(path: string) -> string:
-	var absolute: bool = is_absolute(path)
-	mutable var parts: string[] = []
+	variable absolute: bool = is_absolute(path)
+	mutable variable parts: string[] = []
 	for part: string in path.replace("\\", "/").split("/"):
 		if len(part) == 0 or part == ".":
 			continue
 		end
 		if part == "..":
 			if len(parts) > 0 and parts[len(parts) - 1] != "..":
-				var dropped: Option<string> = parts.pop()
+				variable dropped: Option<string> = parts.pop()
 				assert(dropped.is_some())
 			elif not absolute:
 				parts.push(part)
@@ -120,7 +120,7 @@ public function normalize(path: string) -> string:
 			parts.push(part)
 		end
 	end
-	var joined: string = parts.join("/")
+	variable joined: string = parts.join("/")
 	if absolute:
 		return "/" + joined
 	end

@@ -305,7 +305,7 @@ int freya_http_open_connection(const FreyaHttpRequest *request,
                 freya_http_buf_append_text(&connect_request, "]");
             }
             freya_http_buf_append_text(&connect_request, ":");
-            freya_http_buf_append_int(&connect_request,
+            freya_http_buf_append_integer(&connect_request,
                                       target->port);
             freya_http_buf_append_text(
                 &connect_request, " HTTP/1.1\r\nHost: ");
@@ -318,7 +318,7 @@ int freya_http_open_connection(const FreyaHttpRequest *request,
                 freya_http_buf_append_text(&connect_request, "]");
             }
             freya_http_buf_append_text(&connect_request, ":");
-            freya_http_buf_append_int(&connect_request,
+            freya_http_buf_append_integer(&connect_request,
                                       target->port);
             freya_http_buf_append_text(&connect_request, "\r\n");
             if (auth != NULL) {
@@ -373,7 +373,7 @@ int freya_http_open_connection(const FreyaHttpRequest *request,
                 freya_http_buf_append_text(
                     &message,
                     "proxy CONNECT failed with status ");
-                freya_http_buf_append_int(&message, status);
+                freya_http_buf_append_integer(&message, status);
                 *error_out = message.failed
                                  ? freya_http_dup_error(
                                        "out of memory")
@@ -469,7 +469,7 @@ char *freya_http_build_request(const FreyaHttpRequest *request,
     }
     if (url->port_explicit) {
         freya_http_buf_append_text(&buf, ":");
-        freya_http_buf_append_int(&buf, url->port);
+        freya_http_buf_append_integer(&buf, url->port);
     }
     freya_http_buf_append_text(&buf, "\r\n");
     if (!freya_http_headers_has(headers, "accept")) {
@@ -497,7 +497,7 @@ char *freya_http_build_request(const FreyaHttpRequest *request,
         freya_http_text_equal_ci(method, "PUT") ||
         freya_http_text_equal_ci(method, "PATCH")) {
         freya_http_buf_append_text(&buf, "Content-Length: ");
-        freya_http_buf_append_int(&buf, (long long)body_length);
+        freya_http_buf_append_integer(&buf, (long long)body_length);
         freya_http_buf_append_text(&buf, "\r\n");
     }
     freya_http_buf_append_text(

@@ -14,7 +14,7 @@ At compile time the program's struct, class, enum, and trait
 declarations are snapshotted into a registry. Ordering is
 deterministic: declaration order within each kind (structs and
 classes, then enums, then traits), with generic instantiations
-such as `Box<int>` appended in monomorphization order. Registry
+such as `Box<integer>` appended in monomorphization order. Registry
 names are the declared name for entry-module types, the qualified
 `module::Name` for imported types, and the instantiation name for
 generic instantiations. Lookup accepts an exact registry name or
@@ -39,29 +39,27 @@ and builtin annotations never appear. See
 and `annotations`.
 A generic declaration reflects its parameter types (`Box` has a
 field of type `T`); an instantiation reflects concrete types
-(`Box<int>` has a field of type `int`). Cyclic types are flat
+(`Box<integer>` has a field of type `integer`). Cyclic types are flat
 registry entries that name each other; lookup never expands
 recursively.
 
-`FieldInfo` carries `name`, `type_name`, `is_public`, and
-`annotations`. `VariantInfo` carries `name`,
-`payload_type_name` (`None` for a unit variant), and
-`annotations`. `AnnotationInfo` carries `name` (the registry
-name, qualified for imported annotations) and `arguments`, a
-`Map<string, JsonValue>` with declared defaults materialized
-for omitted arguments. Integer arguments are JSON numbers, so
-integers above 2^53 lose precision. `MethodInfo` carries `name`, `signature`
-(rendered `name(param: Type, ...) -> Return`, prefixed with
-`mutable var self` for a mutating receiver), `declaring_trait` (`None`
-for inherent and class-body methods), `param_type_names`,
-`return_type_name`, and the flags `is_public`, `is_static`,
-`is_property`, `is_property_setter`, `is_constructor`,
-`mutable_self`, `has_default`, and `annotations`. A property getter keeps the
-property name; a setter is named `$set$<property>`, which source
-code cannot spell. For a struct or class, trait implementation
-methods, including default methods the impl does not override,
-are part of its method list. For a trait, only its own methods
-are listed; `method` walks supertraits.
+`FieldInfo` carries `name`, `type_name`, `is_public`, and `annotations`.
+`VariantInfo` carries `name`, `payload_type_name` (`None` for a unit
+variant), and `annotations`. `AnnotationInfo` carries `name` (the
+registry name, qualified for imported annotations) and `arguments`, a
+`Map<string, JsonValue>` with declared defaults materialized for omitted
+arguments. Integer arguments are JSON numbers, so integers above 2^53
+lose precision. `MethodInfo` carries `name`, `signature` (rendered
+`name(param: Type, ...) -> Return`, prefixed with `mutable variable
+self` for a mutating receiver), `declaring_trait` (`None` for inherent
+and class-body methods), `param_type_names`, `return_type_name`, and the
+flags `is_public`, `is_static`, `is_property`, `is_property_setter`,
+`is_constructor`, `mutable_self`, `has_default`, and `annotations`. A
+property getter keeps the property name; a setter is named
+`$set$<property>`, which source code cannot spell. For a struct or
+class, trait implementation methods, including default methods the impl
+does not override, are part of its method list. For a trait, only its
+own methods are listed; `method` walks supertraits.
 
 ## Functions
 
@@ -76,9 +74,9 @@ Freya: `reflect::to_json<Config>(config)`.
 | `field(info: TypeInfo, name: string) -> Option<FieldInfo>` | Field by name, or `None`. |
 | `variant(info: TypeInfo, name: string) -> Option<VariantInfo>` | Enum variant by name, or `None`. |
 | `method(info: TypeInfo, name: string) -> Option<MethodInfo>` | Method by name, walking supertraits for trait types, or `None`. |
-| `type_name<T>(value: T) -> string` | Declared type name of a value. A `dyn` value reports its concrete type; a generic instantiation reports `Box<int>`; scalars report `int`, `string`, and so on; arrays, tuples, maps, and sets report `array`, `tuple`, `Map`, and `Set`. |
+| `type_name<T>(value: T) -> string` | Declared type name of a value. A `dyn` value reports its concrete type; a generic instantiation reports `Box<integer>`; scalars report `integer`, `string`, and so on; arrays, tuples, maps, and sets report `array`, `tuple`, `Map`, and `Set`. |
 | `get_field<T>(value: T, name: string) -> Result<JsonValue, string>` | Public field of a struct or class value by name, converted to `JsonValue`. Private fields, unknown fields, `dyn` values, and non-struct values are `Err`. |
-| `call_dyn<T>(value: T, name: string, args: JsonValue[]) -> Result<JsonValue, string>` | Trait or supertrait method of a `dyn` value by name. Arguments convert from `JsonValue` by the registry signature; a `mutable var self` method writes back into the `dyn` value; the return converts to `JsonValue`. Unknown methods, wrong argument counts, and shape mismatches are `Err`. |
+| `call_dyn<T>(value: T, name: string, args: JsonValue[]) -> Result<JsonValue, string>` | Trait or supertrait method of a `dyn` value by name. Arguments convert from `JsonValue` by the registry signature; a `mutable variable self` method writes back into the `dyn` value; the return converts to `JsonValue`. Unknown methods, wrong argument counts, and shape mismatches are `Err`. |
 | `to_json<T>(value: T) -> Result<JsonValue, string>` | Serialize by reflection (below). |
 | `from_json<T>(value: JsonValue) -> Result<T, string>` | Deserialize by reflection (below). |
 
@@ -86,7 +84,7 @@ Freya: `reflect::to_json<Config>(config)`.
 
 `to_json` converts a value to `JsonValue`:
 
-- `int`, `i32`, `u32`, `u64`, `float`, and `f32` become numbers
+- `integer`, `i32`, `u32`, `u64`, `float`, and `f32` become numbers
   (JSON numbers are `float`, so integers above 2^53 lose
   precision); a non-finite float is `Err`.
 - `bool` becomes a boolean; `char` and `string` become strings;
@@ -122,7 +120,7 @@ import std::reflect from std as reflect
 
 private struct Config:
     public host: string
-    public port: int
+    public port: integer
 end
 
 private function main() -> void:
@@ -136,7 +134,7 @@ private function main() -> void:
         end
     end
     print(reflect::type_info("Nope").is_none())
-    var config: Config = Config { host: "localhost", port: 8080 }
+    variable config: Config = Config { host: "localhost", port: 8080 }
     match reflect::to_json<Config>(config):
         Ok(value):
             print(json::stringify(value))

@@ -103,7 +103,7 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
     }
     switch (type->kind) {
     case FREYA_TYPE_VOID: snprintf(buffer, size, "void"); break;
-    case FREYA_TYPE_INT: snprintf(buffer, size, "int"); break;
+    case FREYA_TYPE_INTEGER: snprintf(buffer, size, "integer"); break;
     case FREYA_TYPE_FLOAT: snprintf(buffer, size, "float"); break;
     case FREYA_TYPE_I32: snprintf(buffer, size, "i32"); break;
     case FREYA_TYPE_U32: snprintf(buffer, size, "u32"); break;
@@ -233,7 +233,7 @@ char *freya_type_mangled_name(const FreyaType *type, char *buffer,
     size_t i;
     switch (type->kind) {
     case FREYA_TYPE_VOID: snprintf(buffer, size, "void"); break;
-    case FREYA_TYPE_INT: snprintf(buffer, size, "int"); break;
+    case FREYA_TYPE_INTEGER: snprintf(buffer, size, "integer"); break;
     case FREYA_TYPE_FLOAT: snprintf(buffer, size, "float"); break;
     case FREYA_TYPE_I32: snprintf(buffer, size, "i32"); break;
     case FREYA_TYPE_U32: snprintf(buffer, size, "u32"); break;

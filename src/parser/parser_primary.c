@@ -267,8 +267,8 @@ static void parse_capture_list(Parser *parser,
                     "'mutable' in the capture list",
                     "write '[capture count]'; whether the capture "
                     "shares a cell comes from the binding, so a "
-                    "'mutable var' is captured by reference and a "
-                    "'var' by value",
+                    "'mutable variable' is captured by reference and a "
+                    "'variable' by value",
                     "the capture list names bindings only; "
                     "'mutable' belongs on the declaration");
                 advance(parser); /* mutable */
@@ -323,7 +323,7 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
             "generic anonymous function",
             "declare a named generic function and use it as a "
             "value with explicit type arguments, as in "
-            "'identity<int>', or write the concrete parameter "
+            "'identity<integer>', or write the concrete parameter "
             "types here",
             "an anonymous function cannot declare type "
             "parameters; its type 'Function(T) -> U' is always "
@@ -420,7 +420,7 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
 /* One format-spec number from digit text, clamped to INT_MAX.
    The checker rejects width and precision above 1000, so clamping
    preserves the diagnostic for every out-of-range value instead
-   of overflowing int the way atoi did. */
+   of overflowing integer the way atoi did. */
 static int parse_format_number(const char *text) {
     char *end = NULL;
     long value;
@@ -446,9 +446,9 @@ static void error_removed_fn_literal(Parser *parser, FreyaSpan span,
     char help[256];
     snprintf(help, sizeof help,
              "write '%sanonymous function [capture name] "
-             "(x: int) -> int => x + 1', naming every captured "
+             "(x: integer) -> integer => x + 1', naming every captured "
              "binding, or '[auto capture]' for all of them; "
-             "'Function(int) -> int' is the type",
+             "'Function(integer) -> integer' is the type",
              prefix);
     freya_parser_error_ex(
         parser, span,
@@ -484,7 +484,7 @@ static FreyaExpr *parse_anonymous_function(Parser *parser,
     {
         char help[192];
         snprintf(help, sizeof help,
-                 "write '%sanonymous function (x: int) -> int "
+                 "write '%sanonymous function (x: integer) -> integer "
                  "=> x + 1'",
                  prefix);
         freya_parser_error_ex(
@@ -505,7 +505,7 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
             !check(parser, FREYA_TOK_NEWLINE)) {
             advance(parser); /* guarantee recovery makes progress */
         }
-        return freya_parser_new_expr(parser, FREYA_EXPR_INT, token->span);
+        return freya_parser_new_expr(parser, FREYA_EXPR_INTEGER, token->span);
     }
     if (token->kind == FREYA_TOK_IDENT &&
         strcmp(token->text, "anonymous") == 0 &&
@@ -528,7 +528,7 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
                 "write 'new Point(10, 20)'",
                 "expected a type name after 'new', found an "
                 "expression");
-            return freya_parser_new_expr(parser, FREYA_EXPR_INT,
+            return freya_parser_new_expr(parser, FREYA_EXPR_INTEGER,
                                          token->span);
         }
         type_name = advance(parser);
@@ -606,10 +606,10 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
     case FREYA_TOK_MATCH:
         advance(parser);
         return freya_parser_parse_match_expr(parser, token->span);
-    case FREYA_TOK_INT:
+    case FREYA_TOK_INTEGER:
         advance(parser);
-        expr = freya_parser_new_expr(parser, FREYA_EXPR_INT, token->span);
-        expr->int_value = token->int_value;
+        expr = freya_parser_new_expr(parser, FREYA_EXPR_INTEGER, token->span);
+        expr->integer_value = token->integer_value;
         expr->uint_value = token->uint_value;
         expr->literal_kind = token->literal_kind;
         return expr;
@@ -627,8 +627,8 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
         return expr;
     case FREYA_TOK_CHAR:
         advance(parser);
-        expr = freya_parser_new_expr(parser, FREYA_EXPR_INT, token->span);
-        expr->int_value = token->int_value;
+        expr = freya_parser_new_expr(parser, FREYA_EXPR_INTEGER, token->span);
+        expr->integer_value = token->integer_value;
         expr->literal_kind = FREYA_TYPE_CHAR;
         return expr;
     case FREYA_TOK_STRING:
@@ -674,19 +674,19 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
                     spec->format_precision =
                         dot == NULL ? -1
                                     : parse_format_number(dot + 1);
-                } else if (check(parser, FREYA_TOK_INT) &&
+                } else if (check(parser, FREYA_TOK_INTEGER) &&
                            peek(parser)->literal_kind ==
-                               FREYA_TYPE_INT) {
+                               FREYA_TYPE_INTEGER) {
                     spec->format_width =
-                        clamp_format_value(advance(parser)->int_value);
+                        clamp_format_value(advance(parser)->integer_value);
                 }
                 if (spec->format_precision < 0 &&
                     match(parser, FREYA_TOK_DOT)) {
-                    if (check(parser, FREYA_TOK_INT) &&
+                    if (check(parser, FREYA_TOK_INTEGER) &&
                         peek(parser)->literal_kind ==
-                            FREYA_TYPE_INT) {
+                            FREYA_TYPE_INTEGER) {
                         spec->format_precision = clamp_format_value(
-                            advance(parser)->int_value);
+                            advance(parser)->integer_value);
                     } else {
                         freya_parser_error_at(parser, peek(parser)->span,
                             FREYA_DIAG_PARSE_FORMAT_SPEC,
@@ -841,7 +841,7 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
             !check(parser, FREYA_TOK_NEWLINE)) {
             advance(parser);
         }
-        return freya_parser_new_expr(parser, FREYA_EXPR_INT, token->span);
+        return freya_parser_new_expr(parser, FREYA_EXPR_INTEGER, token->span);
     }
 }
 

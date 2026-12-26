@@ -56,7 +56,7 @@ static void test_empty_program(void) {
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "no main"));
 }
 
-static void test_huge_int_literal(void) {
+static void test_huge_integer_literal(void) {
     RunResult result = run_source(
         "private function main() -> void:\n"
         "\tprint(99999999999999999999999999)\n"
@@ -67,13 +67,13 @@ static void test_huge_int_literal(void) {
 static void test_malformed_match_pattern(void) {
     RunResult result = run_source(
         "private function main() -> void:\n"
-        "\tvar x: Option<int> = Some(1)\n"
+        "\tvariable x: Option<integer> = Some(1)\n"
         "\tprint(match x { Some((n, m) => 1, _ => 0 })\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     result = run_source(
         "private function main() -> void:\n"
-        "\tvar x: Option<int> = Some(1)\n"
+        "\tvariable x: Option<integer> = Some(1)\n"
         "\tprint(match x { => 1, _ => 0 })\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -143,8 +143,8 @@ static void test_lexer_hostile(void) {
     /* A huge identifier is one token, not a crash. */
     {
         char *source = repeat_join(
-            "private function main() -> void:\n\tvar ", "a", 100000,
-            ": int = 1\n\tprint(1)\nend\n");
+            "private function main() -> void:\n\tvariable ", "a", 100000,
+            ": integer = 1\n\tprint(1)\nend\n");
         expect_accepted(source, "1\n");
         free(source);
     }
@@ -196,7 +196,7 @@ static void test_parser_hostile(void) {
     {
         char *source = repeat_join(
             "private function main() -> void:\n"
-            "\tvar xs: int[][] = [[1]]\n\tprint(xs",
+            "\tvariable xs: integer[][] = [[1]]\n\tprint(xs",
             "[0]", 5000, ")\nend\n");
         expect_rejected(source);
         free(source);
@@ -211,7 +211,7 @@ static void test_parser_hostile(void) {
     }
     {
         char *source = repeat_join(
-            "private function main() -> void:\n\tvar x: int = ", "[",
+            "private function main() -> void:\n\tvariable x: integer = ", "[",
             5000, "1\nend\n");
         expect_rejected(source);
         free(source);
@@ -219,7 +219,7 @@ static void test_parser_hostile(void) {
     {
         char *source = repeat_join(
             "private function f(x: ", "Option<", 2000,
-            "int>) -> void:\nend\n"
+            "integer>) -> void:\nend\n"
             "private function main() -> void:\n\tprint(1)\nend\n");
         expect_rejected(source);
         free(source);
@@ -227,7 +227,7 @@ static void test_parser_hostile(void) {
     /* Many arguments and parameters. */
     {
         char *source = repeat_join(
-            "private function f(a: int) -> int:\n\treturn a\nend\n"
+            "private function f(a: integer) -> integer:\n\treturn a\nend\n"
             "private function main() -> void:\n\tprint(f(1",
             ", 1", 5000, "))\nend\n");
         expect_rejected(source);
@@ -256,25 +256,25 @@ static void test_checker_hostile(void) {
     expect_rejected(
         "private struct Wrap<T>:\n\tpublic inner: Wrap<Wrap<T>>\nend\n"
         "private function main() -> void:\n"
-        "\tvar w: Wrap<int> = Wrap<int> { inner: 1 }\n"
+        "\tvariable w: Wrap<integer> = Wrap<integer> { inner: 1 }\n"
         "end\n");
     /* Duplicate declarations and shadowing a builtin. */
-    expect_rejected("private function f() -> int:\n\treturn 1\nend\n"
-                    "private function f() -> int:\n\treturn 2\nend\n"
+    expect_rejected("private function f() -> integer:\n\treturn 1\nend\n"
+                    "private function f() -> integer:\n\treturn 2\nend\n"
                     "private function main() -> void:\n\tprint(f())\nend\n");
     /* Calling a non-function, indexing a scalar, and a
        method that does not exist. */
     expect_rejected("private function main() -> void:\n"
-                    "\tvar x: int = 1\n\tprint(x())\nend\n");
+                    "\tvariable x: integer = 1\n\tprint(x())\nend\n");
     expect_rejected("private function main() -> void:\n"
-                    "\tvar x: int = 1\n\tprint(x[0])\nend\n");
+                    "\tvariable x: integer = 1\n\tprint(x[0])\nend\n");
     expect_rejected("private function main() -> void:\n"
                     "\tprint([1, 2].frobnicate())\nend\n");
 }
 
 static void test_vm_resource_bounds(void) {
     /* Recursion hits the frame limit, not the C stack. */
-    expect_rejected("private function f(n: int) -> int:\n"
+    expect_rejected("private function f(n: integer) -> integer:\n"
                     "\treturn f(n + 1)\nend\n"
                     "private function main() -> void:\n"
                     "\tprint(f(0))\nend\n");
@@ -282,8 +282,8 @@ static void test_vm_resource_bounds(void) {
        same frame limit. */
     expect_rejected(
         "private function main() -> void:\n"
-        "\tmutable var f: Function(int) -> int = anonymous function "
-        "[capture f] (n: int) -> int => f(n + 1)\n"
+        "\tmutable variable f: Function(integer) -> integer = anonymous function "
+        "[capture f] (n: integer) -> integer => f(n + 1)\n"
         "\tprint(f(0))\nend\n");
     /* String repeat past the 64 MiB cap, and negative. */
     expect_rejected("private function main() -> void:\n"
@@ -292,12 +292,12 @@ static void test_vm_resource_bounds(void) {
                     "\tprint(\"x\" * -1)\nend\n");
     /* Bounds: index, slice, map key, shift, exponent. */
     expect_rejected("private function main() -> void:\n"
-                    "\tvar xs: int[] = [1]\n\tprint(xs[5])\nend\n");
+                    "\tvariable xs: integer[] = [1]\n\tprint(xs[5])\nend\n");
     expect_rejected("private function main() -> void:\n"
                     "\tprint(\"abc\"[1..9])\nend\n");
     expect_rejected("private function main() -> void:\n"
-                    "\tvar m: Map<string, int> = "
-                    "Map<string, int> {}\n"
+                    "\tvariable m: Map<string, integer> = "
+                    "Map<string, integer> {}\n"
                     "\tprint(m[\"absent\"])\nend\n");
     expect_rejected("private function main() -> void:\n"
                     "\tprint(1 << 64)\nend\n");
@@ -315,8 +315,8 @@ static void test_vm_resource_bounds(void) {
        recursing forever (depth-capped). */
     expect_accepted(
         "private function main() -> void:\n"
-        "\tmutable var xs: int[][] = []\n"
-        "\tvar cell: int[] = [1]\n"
+        "\tmutable variable xs: integer[][] = []\n"
+        "\tvariable cell: integer[] = [1]\n"
         "\txs.push(cell)\n"
         "\tprint(len(xs))\n"
         "end\n",
@@ -343,10 +343,10 @@ static void test_std_hostile(void) {
         "\tprint(json::parse(\"\").is_err())\n"
         "end\n",
         "true\ntrue\ntrue\n");
-    /* random::int with min > max is a runtime error. */
+    /* random::integer with min > max is a runtime error. */
     expect_rejected("import std::random from std as random\n"
                     "private function main() -> void:\n"
-                    "\tprint(random::int(10, 1))\nend\n");
+                    "\tprint(random::integer(10, 1))\nend\n");
     /* Importing a module that does not exist, and a path
        traversal spelling of a std module. */
     expect_rejected("import std::does_not_exist from std as nope\n"
@@ -358,7 +358,7 @@ static void test_std_hostile(void) {
     /* The hidden primitive boundary: builtin:: outside
        std is refused at check time. */
     expect_rejected("private function main() -> void:\n"
-                    "\tprint(builtin::random_int(0, 1))\nend\n");
+                    "\tprint(builtin::random_integer(0, 1))\nend\n");
 }
 
 
@@ -377,14 +377,14 @@ static void expect_runtime_error(const char *source,
 static void test_vm_error_diagnostics(void) {
     expect_runtime_error(
         "private function main() -> void:\n"
-        "\tvar xs: int[] = [1, 2]\n"
+        "\tvariable xs: integer[] = [1, 2]\n"
         "\tprint(xs[5])\n"
         "end\n",
         "error[E1002]: array index 5 is out of bounds for "
         "length 2");
     expect_runtime_error(
         "private function main() -> void:\n"
-        "\tvar xs: int[] = [1, 2]\n"
+        "\tvariable xs: integer[] = [1, 2]\n"
         "\tprint(xs[-1])\n"
         "end\n",
         "out of bounds");
@@ -405,13 +405,13 @@ static void test_vm_error_diagnostics(void) {
         "error[E");
     expect_runtime_error(
         "private function main() -> void:\n"
-        "\tvar x: Option<int> = None\n"
+        "\tvariable x: Option<integer> = None\n"
         "\tprint(x.unwrap())\n"
         "end\n",
         "error[E");
     expect_runtime_error(
         "private function main() -> void:\n"
-        "\tvar m: Map<string, int> = Map<string, int> {}\n"
+        "\tvariable m: Map<string, integer> = Map<string, integer> {}\n"
         "\tprint(m[\"absent\"])\n"
         "end\n",
         "error[E");
@@ -425,7 +425,7 @@ static void test_vm_error_diagnostics(void) {
     {
         RunResult result = run_source(
             "private function main() -> void:\n"
-            "\tvar xs: int[] = [1]\n"
+            "\tvariable xs: integer[] = [1]\n"
             "\tprint(xs[3])\n"
             "end\n");
         TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -511,7 +511,7 @@ int main(void) {
     RUN_TEST(test_deep_nesting_rejected);
     RUN_TEST(test_garbage_bytes);
     RUN_TEST(test_empty_program);
-    RUN_TEST(test_huge_int_literal);
+    RUN_TEST(test_huge_integer_literal);
     RUN_TEST(test_malformed_match_pattern);
     RUN_TEST(test_lexer_hostile);
     RUN_TEST(test_parser_hostile);

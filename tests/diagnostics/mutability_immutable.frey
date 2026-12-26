@@ -1,5 +1,5 @@
 private function main() -> void:
-    var x: int = 1
+    variable x: integer = 1
     x = 2
     print(x)
 end

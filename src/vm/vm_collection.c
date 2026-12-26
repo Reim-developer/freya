@@ -9,7 +9,7 @@
      [0] entries: an array holding the live entries in insertion
          order (map: interleaved key/value pairs; set: elements),
          with capacity at least the live count
-     [1] buckets: an int array, power-of-two length, holding a
+     [1] buckets: an integer array, power-of-two length, holding a
          packed slot (low 32 hash bits in the high word, entry
          position + 1 in the low word), or 0 for an empty bucket;
          linear probing resolves collisions. The cached hash
@@ -17,7 +17,7 @@
          most equality checks. Positions fit 32 bits: a
          collection with 2^32 entries needs over 128 GiB of
          entries and buckets, past any allocation that succeeds.
-     [2] count: the live entry count as an int
+     [2] count: the live entry count as an integer
 
    Because the outer value and both inner arrays are ordinary heap
    values, reference counting and the cycle collector cover cycles
@@ -125,14 +125,14 @@ static uint64_t hash_value(const FreyaValue *value) {
         hash = hash_mix(hash ^ hash_value(value->enum_payload));
         break;
     default:
-        hash ^= (uint64_t)value->int_value;
+        hash ^= (uint64_t)value->integer_value;
         break;
     }
     return hash_mix(hash);
 }
 
 static size_t collection_count(const FreyaValue *collection) {
-    return (size_t)collection->array->items[COLLECTION_COUNT].int_value;
+    return (size_t)collection->array->items[COLLECTION_COUNT].integer_value;
 }
 
 static FreyaValue *collection_entries(const FreyaValue *collection) {
@@ -154,7 +154,7 @@ static size_t collection_find_hash(const FreyaValue *collection,
     size_t at = (size_t)hash & mask;
     size_t stride = entry_stride(collection);
     for (;;) {
-        int64_t slot = buckets.array->items[at].int_value;
+        int64_t slot = buckets.array->items[at].integer_value;
         size_t position;
         if (slot == 0) return (size_t)-1;
         position = (size_t)(uint32_t)slot - 1;
@@ -177,10 +177,10 @@ static void buckets_insert_hash(FreyaValue *buckets, size_t position,
                                 uint64_t hash) {
     size_t mask = buckets->array->length - 1;
     size_t at = (size_t)hash & mask;
-    while (buckets->array->items[at].int_value != 0) {
+    while (buckets->array->items[at].integer_value != 0) {
         at = (at + 1) & mask;
     }
-    buckets->array->items[at] = freya_value_int(
+    buckets->array->items[at] = freya_value_integer(
         (int64_t)(((uint64_t)(uint32_t)hash << 32) |
                   (uint32_t)(position + 1)));
 }
@@ -197,11 +197,11 @@ static void collection_rehash(FreyaValue *collection,
     FreyaValue old = collection->array->items[COLLECTION_BUCKETS];
     size_t i;
     for (i = 0; i < bucket_count; i++) {
-        buckets.array->items[i] = freya_value_int(0);
+        buckets.array->items[i] = freya_value_integer(0);
     }
     collection->array->items[COLLECTION_BUCKETS] = buckets;
     for (i = 0; i < old.array->length; i++) {
-        int64_t slot = old.array->items[i].int_value;
+        int64_t slot = old.array->items[i].integer_value;
         size_t position;
         if (slot == 0 || removed_position == (size_t)-2) continue;
         position = (size_t)(uint32_t)slot - 1;
@@ -241,9 +241,9 @@ static FreyaValue collection_new_sized(FreyaTypeKind kind,
         freya_value_array(bucket_count);
     for (i = 0; i < bucket_count; i++) {
         collection.array->items[COLLECTION_BUCKETS]
-            .array->items[i] = freya_value_int(0);
+            .array->items[i] = freya_value_integer(0);
     }
-    collection.array->items[COLLECTION_COUNT] = freya_value_int(0);
+    collection.array->items[COLLECTION_COUNT] = freya_value_integer(0);
     return collection;
 }
 
@@ -312,7 +312,7 @@ static FreyaValue collection_insert(FreyaValue *collection,
     }
     collection->array->items[COLLECTION_ENTRIES].array->length =
         (count + 1) * stride;
-    collection->array->items[COLLECTION_COUNT].int_value =
+    collection->array->items[COLLECTION_COUNT].integer_value =
         (int64_t)count + 1;
     buckets_insert_hash(&collection->array->items[COLLECTION_BUCKETS],
                         count, hash);
@@ -351,7 +351,7 @@ static FreyaValue collection_remove(FreyaValue *collection,
                0, stride * sizeof *collection_entries(collection));
         collection->array->items[COLLECTION_ENTRIES].array->length =
             (count - 1) * stride;
-        collection->array->items[COLLECTION_COUNT].int_value =
+        collection->array->items[COLLECTION_COUNT].integer_value =
             (int64_t)count - 1;
         freya_value_release(removed_key);
     }
@@ -450,14 +450,14 @@ static void map_key_text(const FreyaValue *key, char *buffer,
         }
         break;
     }
-    case FREYA_TYPE_INT:
+    case FREYA_TYPE_INTEGER:
     case FREYA_TYPE_I32:
         snprintf(buffer, capacity, "%lld",
-                 (long long)key->int_value);
+                 (long long)key->integer_value);
         break;
     case FREYA_TYPE_U32:
         snprintf(buffer, capacity, "%llu",
-                 (unsigned long long)(uint32_t)key->int_value);
+                 (unsigned long long)(uint32_t)key->integer_value);
         break;
     case FREYA_TYPE_U64:
         snprintf(buffer, capacity, "%llu",
@@ -468,13 +468,13 @@ static void map_key_text(const FreyaValue *key, char *buffer,
                  key->bool_value ? "true" : "false");
         break;
     case FREYA_TYPE_CHAR:
-        if (key->int_value >= 0x20 && key->int_value < 0x7f &&
-            key->int_value != '\'' && key->int_value != '\\') {
+        if (key->integer_value >= 0x20 && key->integer_value < 0x7f &&
+            key->integer_value != '\'' && key->integer_value != '\\') {
             snprintf(buffer, capacity, "'%c'",
-                     (char)key->int_value);
+                     (char)key->integer_value);
         } else {
             snprintf(buffer, capacity, "char(%lld)",
-                     (long long)key->int_value);
+                     (long long)key->integer_value);
         }
         break;
     case FREYA_TYPE_FLOAT:
@@ -649,7 +649,7 @@ int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
            stale-edge reason as collection_remove: a cycle through
            this collection must not lose a live member to a slot
            that no longer owns it. */
-        receiver.array->items[COLLECTION_COUNT].int_value = 0;
+        receiver.array->items[COLLECTION_COUNT].integer_value = 0;
         receiver.array->items[COLLECTION_ENTRIES].array->length = 0;
         for (i = 0; i < count * stride; i++) {
             FreyaValue old = collection_entries(&receiver)[i];

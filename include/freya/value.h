@@ -29,7 +29,7 @@
  *   array and retains every field; releasing a struct releases every
  *   field and frees the field array. A struct value therefore owns
  *   its field array exclusively.
- * - Scalars (int, float, bool, void) own nothing; retain and release
+ * - Scalars (integer, float, bool, void) own nothing; retain and release
  *   are no-ops for them.
  * - Reference cycles are collected automatically by the cycle
  *   collector in freya/gc.h (Bacon-Rajan trial deletion) on top of
@@ -70,7 +70,7 @@ typedef struct FreyaArray FreyaArray;
 typedef struct FreyaValue {
     FreyaTypeKind kind;
     union {
-        int64_t int_value;
+        int64_t integer_value;
         uint64_t uint_value; /* u64 */
         double float_value;
         int bool_value;
@@ -136,10 +136,10 @@ static inline FreyaValue freya_value_void(void) {
     value.kind = FREYA_TYPE_VOID;
     return value;
 }
-static inline FreyaValue freya_value_int(int64_t number) {
+static inline FreyaValue freya_value_integer(int64_t number) {
     FreyaValue value = freya_value_void();
-    value.kind = FREYA_TYPE_INT;
-    value.int_value = number;
+    value.kind = FREYA_TYPE_INTEGER;
+    value.integer_value = number;
     return value;
 }
 static inline FreyaValue freya_value_float(double number) {
@@ -154,13 +154,13 @@ static inline FreyaValue freya_value_bool(int boolean) {
     value.bool_value = boolean;
     return value;
 }
-/* Sized numerics: i32/u32 share int_value (u32 zero-extended),
+/* Sized numerics: i32/u32 share integer_value (u32 zero-extended),
    u64 uses uint_value, f32 stores the exact float in float_value. */
-static inline FreyaValue freya_value_sized_int(FreyaTypeKind kind,
+static inline FreyaValue freya_value_sized_integer(FreyaTypeKind kind,
                                                int64_t number) {
     FreyaValue value = freya_value_void();
     value.kind = kind;
-    value.int_value = number;
+    value.integer_value = number;
     return value;
 }
 static inline FreyaValue freya_value_u64(uint64_t number) {
@@ -178,7 +178,7 @@ static inline FreyaValue freya_value_f32(float number) {
 static inline FreyaValue freya_value_char(uint32_t codepoint) {
     FreyaValue value = freya_value_void();
     value.kind = FREYA_TYPE_CHAR;
-    value.int_value = (int64_t)codepoint;
+    value.integer_value = (int64_t)codepoint;
     return value;
 }
 

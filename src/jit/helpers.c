@@ -127,19 +127,19 @@ int freya_jit_op_binary(FreyaJitContext *context, FreyaJitFrame *frame,
         return -1;
     }
     switch (opcode) {
-    case FREYA_OPCODE_ADD_INT:
-    case FREYA_OPCODE_SUB_INT:
-    case FREYA_OPCODE_MUL_INT:
-    case FREYA_OPCODE_DIV_INT:
-    case FREYA_OPCODE_MOD_INT:
-    case FREYA_OPCODE_BIT_AND_INT:
-    case FREYA_OPCODE_BIT_OR_INT:
-    case FREYA_OPCODE_BIT_XOR_INT:
-    case FREYA_OPCODE_SHL_INT:
-    case FREYA_OPCODE_SHR_INT:
-    case FREYA_OPCODE_POW_INT:
-    case FREYA_OPCODE_FLOOR_DIV_INT:
-        freya_vm_op_int_arithmetic(vm, opcode, span);
+    case FREYA_OPCODE_ADD_INTEGER:
+    case FREYA_OPCODE_SUB_INTEGER:
+    case FREYA_OPCODE_MUL_INTEGER:
+    case FREYA_OPCODE_DIV_INTEGER:
+    case FREYA_OPCODE_MOD_INTEGER:
+    case FREYA_OPCODE_BIT_AND_INTEGER:
+    case FREYA_OPCODE_BIT_OR_INTEGER:
+    case FREYA_OPCODE_BIT_XOR_INTEGER:
+    case FREYA_OPCODE_SHL_INTEGER:
+    case FREYA_OPCODE_SHR_INTEGER:
+    case FREYA_OPCODE_POW_INTEGER:
+    case FREYA_OPCODE_FLOOR_DIV_INTEGER:
+        freya_vm_op_integer_arithmetic(vm, opcode, span);
         break;
     case FREYA_OPCODE_ADD_FLOAT:
     case FREYA_OPCODE_SUB_FLOAT:
@@ -155,7 +155,7 @@ int freya_jit_op_binary(FreyaJitContext *context, FreyaJitFrame *frame,
     case FREYA_OPCODE_REPEAT_STRING:
         freya_vm_op_repeat_string(vm, span);
         break;
-    case FREYA_OPCODE_CONTAINS_INT:
+    case FREYA_OPCODE_CONTAINS_INTEGER:
     case FREYA_OPCODE_CONTAINS_FLOAT:
     case FREYA_OPCODE_CONTAINS_BOOL:
     case FREYA_OPCODE_CONTAINS_STRING:
@@ -194,9 +194,9 @@ int freya_jit_op_unary(FreyaJitContext *context, FreyaJitFrame *frame,
         return -1;
     }
     switch (opcode) {
-    case FREYA_OPCODE_NEG_INT:
-    case FREYA_OPCODE_BIT_NOT_INT:
-        freya_vm_op_int_arithmetic(vm, opcode, span);
+    case FREYA_OPCODE_NEG_INTEGER:
+    case FREYA_OPCODE_BIT_NOT_INTEGER:
+        freya_vm_op_integer_arithmetic(vm, opcode, span);
         break;
     case FREYA_OPCODE_NEG_FLOAT:
         freya_vm_op_float_arithmetic(vm, opcode, span);
@@ -214,7 +214,7 @@ int freya_jit_op_unary(FreyaJitContext *context, FreyaJitFrame *frame,
         freya_vm_push(vm, cell);
         break;
     }
-    case FREYA_OPCODE_TO_STRING_INT:
+    case FREYA_OPCODE_TO_STRING_INTEGER:
     case FREYA_OPCODE_TO_STRING_FLOAT:
     case FREYA_OPCODE_TO_STRING_BOOL:
     case FREYA_OPCODE_TO_STRING_CHAR:
@@ -373,7 +373,7 @@ int freya_jit_op_core_method(FreyaJitContext *context,
     return helper_finish(vm, frame);
 }
 
-/* Return: copy self back for a var-self method, move the return
+/* Return: copy self back for a variable-self method, move the return
    value into the frame result, and release every local and operand
    temporary below it (the ? early return fires mid-expression).
    Mirrors the VM RETURN handler with base 0. */
@@ -445,7 +445,7 @@ int freya_jit_op_await(FreyaJitContext *context, FreyaJitFrame *frame,
         return -1;
     }
     future = freya_vm_pop(vm);
-    state = future.array->items[0].int_value;
+    state = future.array->items[0].integer_value;
     if (state == 3) {
         freya_vm_push(vm,
                       freya_value_retain(future.array->items[5]));
@@ -495,7 +495,7 @@ void freya_jit_enum_tag(FreyaValue *sp) {
     FreyaValue value = sp[-1];
     int64_t tag = (int64_t)value.enum_variant;
     freya_value_release(value);
-    sp[-1] = freya_value_int(tag);
+    sp[-1] = freya_value_integer(tag);
 }
 
 void freya_jit_enum_payload(FreyaValue *sp) {
@@ -552,7 +552,7 @@ void freya_jit_concat(FreyaValue *sp) {
 void freya_jit_concat_storeback(FreyaValue *sp, FreyaValue *target) {
     /* Mirror of the VM CONCAT store-back peek (vm.c): when the
        left string's only owners are the store target local (or
-       its captured mutable-var cell slot) and the operand
+       its captured mutable-variable cell slot) and the operand
        temporary (refcount 2), no alias can observe an in-place
        append, so release the local's reference first and let
        the append grow geometrically. Any alias -- a second

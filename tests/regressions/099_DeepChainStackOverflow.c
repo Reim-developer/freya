@@ -54,7 +54,7 @@ void test_regression_099_deep_chain_stack_overflow(void) {
     /* Postfix chains build the same left spine. */
     source = repeat_join(
         "private function main() -> void:\n"
-        "\tvar xs: int[][] = [[1]]\n\tprint(xs",
+        "\tvariable xs: integer[][] = [[1]]\n\tprint(xs",
         "[0]", 5000, ")\nend\n");
     result = run_source(source);
     TEST_ASSERT_EQUAL_INT(1, result.status);

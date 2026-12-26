@@ -16,7 +16,7 @@
    past the limit before the stack accumulates. Array
    suffixes are the one iterative form that grows the tree,
    so they check the invariant explicitly per suffix; without
-   that, int followed by 20000 [] built a 20000-deep type
+   that, integer followed by 20000 [] built a 20000-deep type
    iteratively and the recursive macro-expansion and checker
    type walks overflowed the stack on it. */
 static FreyaType *parse_type_depth(Parser *parser, int *depth_out);
@@ -55,9 +55,9 @@ static FreyaType *parse_array_suffix(Parser *parser,
 }
 
 /* The function type Function(A, B) -> C, after the name. The
-   return type is a full type, so Function(int) -> int[] returns
+   return type is a full type, so Function(integer) -> integer[] returns
    an array and an array of functions is parenthesized:
-   (Function(int) -> int)[]. */
+   (Function(integer) -> integer)[]. */
 static FreyaType *parse_function_type(Parser *parser,
                                       FreyaSpan span,
                                       int *depth_out) {
@@ -113,7 +113,7 @@ static FreyaType *error_reserved_function(Parser *parser,
         parser, span, FREYA_DIAG_PARSE_INVALID_DECLARATION,
         "reserved type name 'Function'",
         "write the function type with its parameter and return "
-        "types, as in 'Function(int) -> int', and name a user "
+        "types, as in 'Function(integer) -> integer', and name a user "
         "type something else",
         "'Function' is reserved for the function type "
         "Function(A) -> B and cannot name another type");
@@ -249,7 +249,7 @@ static FreyaType *parse_type_depth(Parser *parser, int *depth_out) {
         freya_parser_error_ex(
             parser, span, FREYA_DIAG_PARSE_REMOVED_SPELLING,
             "removed 'fn' type spelling",
-            "write 'Function(int) -> int' for the function type",
+            "write 'Function(integer) -> integer' for the function type",
             "the 'fn' function type spelling was removed; the "
             "type is spelled 'Function(A) -> B'");
         return parse_function_type(parser, span, depth_out);
@@ -631,7 +631,7 @@ void freya_parser_parse_type_params(Parser *parser, FreyaVec *out) {
         param.span = name->span;
         freya_vec_init(&param.bounds, sizeof(FreyaBound));
         if (match(parser, FREYA_TOK_COLON)) {
-            /* Bounds: T: Show + Iterator<int> */
+            /* Bounds: T: Show + Iterator<integer> */
             skip_newlines(parser);
             for (;;) {
                 FreyaBound bound;

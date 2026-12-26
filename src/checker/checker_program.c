@@ -407,13 +407,13 @@ static void validate_constants(FreyaChecker *checker) {
                  "constants must have a numeric, bool, char, or "
                  "string type");
         }
-        if (!((decl->value->kind == FREYA_EXPR_INT ||
+        if (!((decl->value->kind == FREYA_EXPR_INTEGER ||
                decl->value->kind == FREYA_EXPR_FLOAT ||
                decl->value->kind == FREYA_EXPR_BOOL ||
                decl->value->kind == FREYA_EXPR_STRING) ||
               (decl->value->kind == FREYA_EXPR_UNARY &&
                decl->value->op == FREYA_OP_NEG &&
-               (decl->value->left->kind == FREYA_EXPR_INT ||
+               (decl->value->left->kind == FREYA_EXPR_INTEGER ||
                 decl->value->left->kind == FREYA_EXPR_FLOAT)))) {
             freya_checker_diag(checker, decl->value->span,
                 FREYA_DIAG_TYPE_MISMATCH,
@@ -549,7 +549,7 @@ static void validate_traits(FreyaChecker *checker) {
                             snprintf(prefix, sizeof prefix,
                                      "%s%s",
                                      param->is_mutable
-                                         ? "mutable var "
+                                         ? "mutable variable "
                                          : "",
                                      param->name);
                             freya_checker_diag_missing_annotation(
@@ -560,15 +560,15 @@ static void validate_traits(FreyaChecker *checker) {
                                 checker, param->span,
                                 FREYA_DIAG_TYPE_MISSING_ANNOTATION,
                                 "missing type annotation",
-                                "annotate it, as in 'name: int'",
+                                "annotate it, as in 'name: integer'",
                                 "cannot infer the type of "
                                 "parameter '%s'; annotate it, as "
-                                "in '%s: int'",
+                                "in '%s: integer'",
                                 param->name, param->name);
                         }
                     }
                     param->type = freya_checker_make_type(
-                        checker, FREYA_TYPE_INT, param->span);
+                        checker, FREYA_TYPE_INTEGER, param->span);
                 }
                 freya_checker_validate_type(checker, param->type, 0,
                                             "a parameter");
@@ -587,7 +587,7 @@ static void validate_traits(FreyaChecker *checker) {
                     freya_checker_diag(checker, param->span,
                         FREYA_DIAG_TYPE_MISMATCH,
                          "the first parameter of trait method '%s' "
-                         "must be self: Self (or mutable var self: Self)",
+                         "must be self: Self (or mutable variable self: Self)",
                          method->name);
                 }
             }
@@ -771,7 +771,7 @@ static void validate_impls(FreyaChecker *checker) {
                         checker, method->span, FREYA_DIAG_TYPE_MISMATCH,
                         "static method '%s' must not declare its own "
                         "type parameters; the class type parameters "
-                        "are supplied as in new Point<int>(...)",
+                        "are supplied as in new Point<integer>(...)",
                         method->name, method->name);
                 }
                 for (k = 0; k < method->params.count; k++) {
@@ -872,7 +872,7 @@ static void validate_impls(FreyaChecker *checker) {
                         freya_checker_diag(
                             checker, value->span, FREYA_DIAG_TYPE_MISMATCH,
                             "property '%s' setter value cannot be "
-                            "mutable var, variadic, or have a default",
+                            "mutable variable, variadic, or have a default",
                             prop);
                     }
                 }
@@ -1180,7 +1180,7 @@ static void validate_main(FreyaChecker *checker) {
             FREYA_DIAG_NAME_UNKNOWN_FUNCTION,
             "missing entry point",
             "declare 'private function main() -> void:' or "
-            "'private function main() -> int:'",
+            "'private function main() -> integer:'",
             "program has no main function");
     } else {
         checker->diags->current_file = main_function->file;
@@ -1190,7 +1190,7 @@ static void validate_main(FreyaChecker *checker) {
                 FREYA_DIAG_TYPE_MISMATCH, "invalid main signature",
                 "remove the type parameters: declare "
                 "'private function main() -> void:' or "
-                "'private function main() -> int:'",
+                "'private function main() -> integer:'",
                 "main must not be generic");
         }
         if (main_function->params.count != 0) {
@@ -1199,7 +1199,7 @@ static void validate_main(FreyaChecker *checker) {
                 FREYA_DIAG_TYPE_MISMATCH, "invalid main signature",
                 "remove the parameters: declare 'private "
                 "function main() -> void:' or 'private "
-                "function main() -> int:' and read program "
+                "function main() -> integer:' and read program "
                 "arguments with args()",
                 "main must take no parameters");
         }
@@ -1231,13 +1231,13 @@ static void validate_main(FreyaChecker *checker) {
                 "main cannot be an extern or host function");
         }
         if (main_function->return_type->kind != FREYA_TYPE_VOID &&
-            main_function->return_type->kind != FREYA_TYPE_INT) {
+            main_function->return_type->kind != FREYA_TYPE_INTEGER) {
             freya_checker_diag_ex(
                 checker, main_function->span,
                 FREYA_DIAG_TYPE_MISMATCH, "invalid main signature",
-                "change the return type to void, or to int "
+                "change the return type to void, or to integer "
                 "for a process exit code",
-                "main must return void or int");
+                "main must return void or integer");
         }
     }
 }

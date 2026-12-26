@@ -1,5 +1,5 @@
 // A private module of the core crate: only core modules
 // may import core::helper.
-public function bonus() -> int:
+public function bonus() -> integer:
 	return 1
 end

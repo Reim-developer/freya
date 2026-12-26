@@ -7,38 +7,38 @@ import e2e from e2e as harness
 import std::path from std as path
 import std::process from std as process
 
-private function main() -> int:
-	mutable var h: harness::Harness = harness::harness_new()
-	var work: string = h.temp_dir("build-forms")
+private function main() -> integer:
+	mutable variable h: harness::Harness = harness::harness_new()
+	variable work: string = h.temp_dir("build-forms")
 	h.write(path::join(work, "hello.frey"), "private function main() -> void:\n\tprint(1)\nend\n")
-	var cpp_target: process::Output =
+	variable cpp_target: process::Output =
 		h.run_full(["build", "--target", "cpp", "hello.frey"], [], "", false, work, 30000)
 	h.check("build --target cpp is an unknown target", cpp_target.status == 2 and cpp_target.stderr
 		.contains("unknown target 'cpp'") and not h.exists(path::join(work, "hello.cpp")) and not h
 		.exists(path::join(work, "hello-cpp")),
 		"rc={cpp_target.status} err={cpp_target.stderr}")
-	var cpp_equals: process::Output =
+	variable cpp_equals: process::Output =
 		h.run_full(["build", "--target=cpp", "hello.frey"], [], "", false, work, 30000)
 	h.check("build --target=cpp is an unknown target", cpp_equals.status == 2 and cpp_equals.stderr
 		.contains("unknown target 'cpp'"),
 		"rc={cpp_equals.status} err={cpp_equals.stderr}")
-	var triple: process::Output =
+	variable triple: process::Output =
 		h.run_full(["build", "--target-triple", "x86_64-unknown-linux-gnu"], [], "", false, work,
 		30000)
 	h.check("build --target-triple is an unknown option", triple.status == 2 and triple.stderr
 		.contains("unknown option '--target-triple'"),
 		"rc={triple.status} err={triple.stderr}")
-	var backend: process::Output =
+	variable backend: process::Output =
 		h.run_full(["build", "--backend", "cmake"], [], "", false, work, 30000)
 	h.check("build --backend is an unknown option", backend.status == 2 and backend.stderr
 		.contains("unknown option '--backend'"),
 		"rc={backend.status} err={backend.stderr}")
-	var kind: process::Output =
+	variable kind: process::Output =
 		h.run_full(["build", "--kind", "library", "hello.frey"], [], "", false, work, 30000)
 	h.check("build --kind is an unknown option", kind.status == 2 and kind.stderr
 		.contains("unknown option '--kind'"),
 		"rc={kind.status} err={kind.stderr}")
-	var missing: process::Output = h.run_full(["build"], [], "", false, work, 30000)
+	variable missing: process::Output = h.run_full(["build"], [], "", false, work, 30000)
 	h.check("build without build.frey is refused", missing.status == 2 and missing.stderr
 		.contains("build.frey is required"),
 		"rc={missing.status} err={missing.stderr}")
@@ -46,32 +46,32 @@ private function main() -> int:
 	return h.finish("build", 13)
 end
 
-private function declared_project(mutable var h: harness::Harness, work: string) -> harness::Harness:
-	var project: string = path::join(work, "project")
+private function declared_project(mutable variable h: harness::Harness, work: string) -> harness::Harness:
+	variable project: string = path::join(work, "project")
 	h.write(path::join(project, "lib/core.frey"),
-		"public function answer() -> int:\n\treturn 42\nend\n")
+		"public function answer() -> integer:\n\treturn 42\nend\n")
 	h.write(path::join(project, "src/main.frey"),
 		"import core from core\nprivate function main() -> void:\n\tprint(core::answer())\nend\n")
 	h.write(path::join(project, "tests/core_test.frey"),
 		"import core from core\ntest \"answer\":\n\tassert_eq(core::answer(), 42)\nend\n")
 	h.write(path::join(project, "build.frey"),
-		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.crate(\"core\", root: \"lib/core.frey\")\n\tvar tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n\treturn b.graph([tests])\nend\n")
-	var built: process::Output = h.run_long(["build"], project)
+		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.crate(\"core\", root: \"lib/core.frey\")\n\tvariable tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n\treturn b.graph([tests])\nend\n")
+	variable built: process::Output = h.run_long(["build"], project)
 	h.check("build checks declared test targets", built.status == 0 and built.stdout
 		.contains("checked core-tests (tests/core_test.frey)") and not h
 		.exists(path::join(project, "build")),
 		"rc={built.status} out={built.stdout} err={built.stderr}")
-	var selected: process::Output = h.run_long(["build", "core-tests"], project)
+	variable selected: process::Output = h.run_long(["build", "core-tests"], project)
 	h.check("build checks the selected target", selected.status == 0 and selected.stdout
 		.contains("checked core-tests"),
 		"rc={selected.status} out={selected.stdout} err={selected.stderr}")
-	var unknown: process::Output = h.run_long(["build", "missing"], project)
+	variable unknown: process::Output = h.run_long(["build", "missing"], project)
 	h.check("build unknown declared target", unknown.status == 1 and unknown.stderr
 		.contains("not declared"), "rc={unknown.status} err={unknown.stderr}")
-	var ran: process::Output = h.run_long(["run", "src/main.frey"], project)
+	variable ran: process::Output = h.run_long(["run", "src/main.frey"], project)
 	h.check("declared project runs on the VM", ran.status == 0 and ran.stdout == "42\n",
 		"rc={ran.status} out={ran.stdout} err={ran.stderr}")
-	var by_file: process::Output =
+	variable by_file: process::Output =
 		h.run_full(["build", "--file", path::join(project, "build.frey")], [], "", false, work,
 		30000)
 	h.check("build --file names the build file", by_file.status == 0 and by_file.stdout
@@ -79,15 +79,15 @@ private function declared_project(mutable var h: harness::Harness, work: string)
 		"rc={by_file.status} out={by_file.stdout} err={by_file.stderr}")
 	h.write(path::join(project, "tests/core_test.frey"),
 		"test \"broken\":\n\tassert_eq(1, \"one\")\nend\n")
-	var broken: process::Output = h.run_long(["build"], project)
+	variable broken: process::Output = h.run_long(["build"], project)
 	h.check("build checks test blocks", broken.status == 1,
 		"rc={broken.status} err={broken.stderr}")
-	var tree_only: string = path::join(work, "tree-only")
+	variable tree_only: string = path::join(work, "tree-only")
 	h.write(path::join(tree_only, "lib/core.frey"),
-		"public function answer() -> int:\n\treturn 42\nend\n")
+		"public function answer() -> integer:\n\treturn 42\nend\n")
 	h.write(path::join(tree_only, "build.frey"),
 		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.crate(\"core\", root: \"lib/core.frey\")\n\treturn b.graph([])\nend\n")
-	var tree_built: process::Output = h.run_long(["build"], tree_only)
+	variable tree_built: process::Output = h.run_long(["build"], tree_only)
 	h.check("build checks a module-tree-only project", tree_built.status == 0 and tree_built.stdout
 		.contains("declares no test targets"),
 		"rc={tree_built.status} out={tree_built.stdout} err={tree_built.stderr}")

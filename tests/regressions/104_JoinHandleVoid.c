@@ -9,7 +9,7 @@
    are exercised on the same path. */
 void test_regression_104_join_handle_void(void) {
     const char *source =
-        "private function work(n: int) -> void:\n"
+        "private function work(n: integer) -> void:\n"
         "\tprint(n)\n"
         "\tprint(\"hippo\".starts_with(\"hip\"))\n"
         "\tprint(\"hippo\".starts_with(\"ppo\"))\n"
@@ -19,8 +19,8 @@ void test_regression_104_join_handle_void(void) {
         "\tprint(\"hi\".ends_with(\"hippo\"))\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar n: int = 42\n"
-        "\tvar handle: JoinHandle<void> = thread_spawn("
+        "\tvariable n: integer = 42\n"
+        "\tvariable handle: JoinHandle<void> = thread_spawn("
         "anonymous function [capture n]() -> void:\n"
         "\t\twork(n)\n"
         "\tend)\n"

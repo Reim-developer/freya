@@ -21,8 +21,8 @@ private function wrap<T>(value: T) -> Box<T>:
 end
 
 private function main() -> void:
-    var boxed: Box<Box<int>> = wrap<Box<int>>(Box<int> { value: 42 })
-    print(identity<int>(boxed.value.value))
+    variable boxed: Box<Box<integer>> = wrap<Box<integer>>(Box<integer> { value: 42 })
+    print(identity<integer>(boxed.value.value))
     print(identity<string>("freya"))
 end
 // output:
@@ -71,8 +71,8 @@ private trait Show:
 end
 
 private struct Vec:
-    public x: int
-    public y: int
+    public x: integer
+    public y: integer
 end
 
 impl Show for Vec:
@@ -108,12 +108,12 @@ The builtin traits `Add`, `Sub`, `Mul`, `Div`, `Mod`, `Neg`, `Eq`,
 and `Ord` overload operators for struct and enum receivers.
 `Iterator<Item>` is the iteration protocol and `Hash` bounds map
 keys and set elements. Primitive types already implement the
-builtin traits, so generic code works over `int` and `string` too.
+builtin traits, so generic code works over `integer` and `string` too.
 
 ```freya run
 private struct Vec:
-    public x: int
-    public y: int
+    public x: integer
+    public y: integer
 end
 
 impl Add for Vec:
@@ -133,10 +133,10 @@ private function total<T: Add>(a: T, b: T) -> T:
 end
 
 private function main() -> void:
-    var a: Vec = Vec { x: 1, y: 2 }
-    var b: Vec = Vec { x: 3, y: 4 }
+    variable a: Vec = Vec { x: 1, y: 2 }
+    variable b: Vec = Vec { x: 3, y: 4 }
     print(total<Vec>(a, b).x)
-    print(total<int>(2, 3))
+    print(total<integer>(2, 3))
     print(a == Vec { x: 1, y: 2 })
 end
 // output:
@@ -157,7 +157,7 @@ method name at the call site. Impl parameters come first:
 
 ```freya run
 private struct Repeat:
-    public value: int
+    public value: integer
 end
 
 impl Repeat:
@@ -167,7 +167,7 @@ impl Repeat:
 end
 
 private function main() -> void:
-    var repeat: Repeat = Repeat { value: 1 }
+    variable repeat: Repeat = Repeat { value: 1 }
     print(repeat.peek<string>("fallback"))
     print(repeat.value)
 end
@@ -177,7 +177,7 @@ end
 ```
 
 Standard library containers use this form throughout: a heap is
-pushed with `heap.push<int>(3)`, never `heap.push(3)`.
+pushed with `heap.push<integer>(3)`, never `heap.push(3)`.
 
 ---
 

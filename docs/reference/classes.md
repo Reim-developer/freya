@@ -12,34 +12,34 @@ whose values alias like arrays.
 
 ```freya run
 private class Counter:
-    private n: int
+    private n: integer
     public name: string
     public constructor(name: string):
         self.n = 10
     end
-    public function get(self: Self) -> int:
+    public function get(self: Self) -> integer:
         return self.n
     end
-    public property doubled: int:
+    public property doubled: integer:
         return self.n * 2
     end
-    public property doubled set(value: int):
+    public property doubled set(value: integer):
         self.n = value / 2
     end
-    public static function starting_at(n: int) -> Self:
-        mutable var counter: Counter = new Counter("seed")
+    public static function starting_at(n: integer) -> Self:
+        mutable variable counter: Counter = new Counter("seed")
         counter.doubled = n * 2
         return counter
     end
 end
 
 private function main() -> void:
-    mutable var counter: Counter = new Counter("main")
+    mutable variable counter: Counter = new Counter("main")
     print(counter.get())
     counter.doubled = 50
     print(counter.get())
     print(Counter::starting_at(3).get())
-    mutable var copy: Counter = counter
+    mutable variable copy: Counter = counter
     copy.doubled = 2
     print(counter.get())
     print(copy.get())
@@ -63,9 +63,9 @@ inherent impl, the class body:
   `new Counter(...)`; the removed `Counter::new(...)` and
   `init(...)` spellings are diagnosed with a suggestion to
   write the current form;
-- a property getter is an inherent method named for the property,
-  and a setter is a `mutable var self` method with an internal name that
-  source code cannot spell;
+- - a property getter is an inherent method named for the property, and
+  a setter is a `mutable variable self` method with an internal name
+  that source code cannot spell;
 - a static method is an inherent method with no `self`, called
   `Counter::starting_at(...)`.
 
@@ -75,7 +75,7 @@ existing identifiers with those names keep working elsewhere. In a
 member signature or field type, `Self` means the class type applied
 to its type parameters, as in `Box<T>`. A class may be generic,
 with bounds on its type parameters exactly as on a struct; static
-calls supply the class arguments, as in `new Box<int>(7)`, and a
+calls supply the class arguments, as in `new Box<integer>(7)`, and a
 method call on a generic receiver takes the impl parameters from
 the receiver type unless the method declares its own.
 
@@ -110,12 +110,12 @@ name them outside the class body.
 
 ```freya compile-error
 private class Point:
-    private x: int
-    public constructor(x: int)
+    private x: integer
+    public constructor(x: integer)
 end
 
 private function main() -> void:
-    var point: Point = new Point(1)
+    variable point: Point = new Point(1)
     print(point.x)
 end
 // error: field 'x' of class 'Point' is private
@@ -149,7 +149,7 @@ body and a constructor or a static factory method is the
 explicit form. Structs use the same constructor syntax:
 `new Point(10, 20)` and `new Point(y: 20, x: 10)` build the same
 value as the struct literal. Generic construction supplies the
-class arguments, as in `new Box<int>(7)`. Declaring the
+class arguments, as in `new Box<integer>(7)`. Declaring the
 constructor twice, or a static method
 named `new` beside it, is a duplicate-method error.
 
@@ -162,8 +162,8 @@ diagnosed with the correct form.
 
 A property getter is read as `value.doubled`, without parentheses.
 A setter is written `value.doubled = 50` and desugars to a
-`mutable var self` method call, so the receiver must be a mutable
-variable, exactly as for a `mutable var self` method; a nested field
+`mutable variable self` method call, so the receiver must be a mutable
+variable, exactly as for a `mutable variable self` method; a nested field
 receiver is rejected for the same reason. A getter without a
 setter is read-only, a setter without a getter is write-only, and
 a getter/setter pair must agree on the property type. A property

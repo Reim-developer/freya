@@ -634,7 +634,7 @@ char **freya_http_cookie_jar_entries(FreyaCookieJar *jar,
         freya_http_buf_append_text(&buf, cookie->path);
         if (cookie->expires != 0) {
             freya_http_buf_append_text(&buf, "; Expires=");
-            freya_http_buf_append_int(&buf,
+            freya_http_buf_append_integer(&buf,
                                       (long long)cookie->expires);
         }
         if (cookie->secure) {

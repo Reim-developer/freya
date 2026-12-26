@@ -3,15 +3,15 @@
 
 import std::async from std as async
 
-private async function fetch(x: int) -> Future<int>:
+private async function fetch(x: integer) -> Future<integer>:
 	await async::sleep(1)
 	return x * 2
 end
 
-private async function both() -> Future<int>:
-	var a: int = await fetch(21)
-	var task: Task<int> = spawn(fetch(100))
-	var b: int = await task
+private async function both() -> Future<integer>:
+	variable a: integer = await fetch(21)
+	variable task: Task<integer> = spawn(fetch(100))
+	variable b: integer = await task
 	return a + b
 end
 

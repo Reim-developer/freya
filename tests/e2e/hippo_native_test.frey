@@ -11,25 +11,25 @@ import e2e from e2e as harness
 import std::path from std as path
 import std::process from std as process
 
-private function main() -> int:
-	mutable var h: harness::Harness = harness::harness_new()
-	var root: string = h.temp_dir("hippo-native")
-	var tests_run: process::Output = h.run_full(
+private function main() -> integer:
+	mutable variable h: harness::Harness = harness::harness_new()
+	variable root: string = h.temp_dir("hippo-native")
+	variable tests_run: process::Output = h.run_full(
 		["test", path::join(h.subject, "tests/hippo_test.frey")],
 		["FREYA_TEST_BINARY={h.binary}"], "", false, root, 300000)
 	h.check("hippo tests pass",
 		tests_run.status == 0 and
 		tests_run.stdout.contains("5 passed, 0 failed, 0 skipped"),
 		"rc={tests_run.status} out={tests_run.stdout} err={tests_run.stderr}")
-	var package: string = path::join(root, "hippo")
+	variable package: string = path::join(root, "hippo")
 	h.copy_tree(h.subject, package)
-	var example: string = path::join(package, "examples/suite")
-	var packages: string = path::join(root, "FreyaPackages")
-	var env_pairs: string[] = [
+	variable example: string = path::join(package, "examples/suite")
+	variable packages: string = path::join(root, "FreyaPackages")
+	variable env_pairs: string[] = [
 		"FREYA_TEST_BINARY={h.binary}",
 		"FREYA_PACKAGES={packages}",
 	]
-	var installed: process::Output = h.run_full(["pkg", "install"],
+	variable installed: process::Output = h.run_full(["pkg", "install"],
 		env_pairs, "", false, example, 300000)
 	h.check("example installs by path",
 		installed.status == 0 and
@@ -37,32 +37,32 @@ private function main() -> int:
 		"rc={installed.status} out={installed.stdout} err={installed.stderr}")
 	h.check("no vendor directory",
 		not h.exists(path::join(example, "vendor")), example)
-	var extras: string[] = [
+	variable extras: string[] = [
 		"",
 		"-- --list",
 		"-- --filter fixture",
 		"-- --shard 2/2",
 		"-- --bogus",
 	]
-	var expected: string[] = [
+	variable expected: string[] = [
 		"hippo: 7/7 checks passed, 0 failed, 2 tests selected",
 		"2 tests listed",
 		"hippo: 3/3 checks passed, 0 failed, 1 tests selected",
 		"hippo: 3/3 checks passed, 0 failed, 1 tests selected",
 		"hippo: unknown argument --bogus",
 	]
-	mutable var i: int = 0
+	mutable variable i: integer = 0
 	while i < len(extras):
-		mutable var argv: string[] = ["run", "src/main.frey"]
+		mutable variable argv: string[] = ["run", "src/main.frey"]
 		if extras[i] != "":
 			for part: string in extras[i].split(" "):
 				argv.push(part)
 			end
 		end
-		var ran: process::Output =
+		variable ran: process::Output =
 			h.run_full(argv, env_pairs, "", false, example, 300000)
-		var want: int = extras[i].contains("--bogus") ? 2 : 0
-		var label: string = extras[i] == "" ? "full" : extras[i]
+		variable want: integer = extras[i].contains("--bogus") ? 2 : 0
+		variable label: string = extras[i] == "" ? "full" : extras[i]
 		h.check("example {label}",
 			ran.status == want and ran.stdout.contains(expected[i]),
 			"rc={ran.status} want={want} out={ran.stdout} err={ran.stderr}")

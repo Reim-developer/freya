@@ -13,7 +13,7 @@ public function clamp<T: Ord>(value: T, low: T, high: T) -> T:
 end
 
 @inline
-public function sign(value: int) -> int:
+public function sign(value: integer) -> integer:
 	if value > 0:
 		return 1
 	end
@@ -24,11 +24,11 @@ public function sign(value: int) -> int:
 end
 
 // Greatest common divisor of the absolute values. gcd(0, 0) is 0.
-public function gcd(a: int, b: int) -> int:
-	mutable var x: int = abs(a)
-	mutable var y: int = abs(b)
+public function gcd(a: integer, b: integer) -> integer:
+	mutable variable x: integer = abs(a)
+	mutable variable y: integer = abs(b)
 	while y != 0:
-		var rest: int = x % y
+		variable rest: integer = x % y
 		x = y
 		y = rest
 	end
@@ -36,8 +36,8 @@ public function gcd(a: int, b: int) -> int:
 end
 
 // Least common multiple; 0 when either input is 0. Overflow of
-// the result is a runtime error, like all int arithmetic.
-public function lcm(a: int, b: int) -> int:
+// the result is a runtime error, like all integer arithmetic.
+public function lcm(a: integer, b: integer) -> integer:
 	if a == 0 or b == 0:
 		return 0
 	end
@@ -46,11 +46,11 @@ end
 
 // Integer power by squaring. A negative exponent is a runtime
 // error through the checked arithmetic of the loop guard below.
-public function pow_int(base: int, exponent: int) -> int:
-	assert(exponent >= 0, "pow_int exponent is negative")
-	mutable var result: int = 1
-	mutable var factor: int = base
-	mutable var left: int = exponent
+public function pow_integer(base: integer, exponent: integer) -> integer:
+	assert(exponent >= 0, "pow_integer exponent is negative")
+	mutable variable result: integer = 1
+	mutable variable factor: integer = base
+	mutable variable left: integer = exponent
 	while left > 0:
 		if left % 2 == 1:
 			result *= factor
@@ -63,23 +63,23 @@ public function pow_int(base: int, exponent: int) -> int:
 	return result
 end
 
-public function factorial(n: int) -> int:
+public function factorial(n: integer) -> integer:
 	assert(n >= 0, "factorial of a negative number")
-	mutable var result: int = 1
-	for i: int in 2..=n:
+	mutable variable result: integer = 1
+	for i: integer in 2..=n:
 		result *= i
 	end
 	return result
 end
 
-public function is_prime(n: int) -> bool:
+public function is_prime(n: integer) -> bool:
 	if n < 2:
 		return false
 	end
 	if n % 2 == 0:
 		return n == 2
 	end
-	mutable var divisor: int = 3
+	mutable variable divisor: integer = 3
 	while divisor <= n / divisor:
 		if n % divisor == 0:
 			return false
@@ -91,7 +91,7 @@ end
 
 // 1 + 2 + ... + n for n >= 0, computed in O(1).
 @inline
-public function sum_to(n: int) -> int:
+public function sum_to(n: integer) -> integer:
 	assert(n >= 0, "sum_to of a negative number")
 	return n * (n + 1) / 2
 end
@@ -102,7 +102,7 @@ public function lerp(a: float, b: float, t: float) -> float:
 	return a + (b - a) * t
 end
 
-public function average(xs: int[]) -> Option<float>:
+public function average(xs: integer[]) -> Option<float>:
 	if len(xs) == 0:
 		return None
 	end
@@ -111,13 +111,13 @@ end
 
 // Median of a copy; the input order is preserved. For an even
 // count the mean of the two middle values is returned.
-public function median(xs: int[]) -> Option<float>:
+public function median(xs: integer[]) -> Option<float>:
 	if len(xs) == 0:
 		return None
 	end
-	mutable var sorted: int[] = xs
-	var ordered: int[] = sorted.sort()
-	var middle: int = len(ordered) / 2
+	mutable variable sorted: integer[] = xs
+	variable ordered: integer[] = sorted.sort()
+	variable middle: integer = len(ordered) / 2
 	if len(ordered) % 2 == 1:
 		return Some(float(ordered[middle]))
 	end

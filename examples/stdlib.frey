@@ -6,7 +6,7 @@ import std::random from std as random
 
 private function main() -> void:
 	random::seed(42)
-	print(random::int(1, 100))
+	print(random::integer(1, 100))
 	print(len(args()))
 	match env("FREYA_EXAMPLE_UNSET"):
 		Some(value):

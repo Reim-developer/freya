@@ -19,12 +19,12 @@ import std::async from std as async
 ```freya run
 import std::async from std as async
 
-private async function run() -> Future<int>:
-    var channel: Channel<int> = Channel<int>::unbounded()
+private async function run() -> Future<integer>:
+    variable channel: Channel<integer> = Channel<integer>::unbounded()
     channel.send(41)
     await async::sleep(1)
     await async::yield_now()
-    var value: Option<int> = await async::recv<int>(channel)
+    variable value: Option<integer> = await async::recv<integer>(channel)
     return value.unwrap_or(0) + 1
 end
 

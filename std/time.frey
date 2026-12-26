@@ -2,17 +2,17 @@
 // The clock and sleep are native; formatting is Freya.
 // Import with: import std::time from std as time
 
-private function two_digits(value: int) -> string:
+private function two_digits(value: integer) -> string:
 	return value < 10 ? "0{value}" : "{value}"
 end
 
 // "1h 02m 03s", "2m 05s", or "7s" for a non-negative duration.
 // A negative duration formats as "0s".
-public function format_duration_ms(ms: int) -> string:
-	var total_seconds: int = max(ms, 0) / 1000
-	var hours: int = total_seconds / 3600
-	var minutes: int = (total_seconds % 3600) / 60
-	var seconds: int = total_seconds % 60
+public function format_duration_ms(ms: integer) -> string:
+	variable total_seconds: integer = max(ms, 0) / 1000
+	variable hours: integer = total_seconds / 3600
+	variable minutes: integer = (total_seconds % 3600) / 60
+	variable seconds: integer = total_seconds % 60
 	if hours > 0:
 		return "{hours}h {two_digits(minutes)}m {two_digits(seconds)}s"
 	end
@@ -23,8 +23,8 @@ public function format_duration_ms(ms: int) -> string:
 end
 
 // Milliseconds elapsed since a now() reading.
-public function elapsed_ms(since: float) -> int:
-	return int((builtin::time_now() - since) * 1000.0)
+public function elapsed_ms(since: float) -> integer:
+	return integer((builtin::time_now() - since) * 1000.0)
 end
 
 // Seconds since the Unix epoch, wall clock.
@@ -34,6 +34,6 @@ end
 
 // Sleeps at least ms milliseconds. A negative duration is a
 // runtime error.
-public function sleep_ms(ms: int) -> void:
+public function sleep_ms(ms: integer) -> void:
 	builtin::sleep_ms(ms)
 end

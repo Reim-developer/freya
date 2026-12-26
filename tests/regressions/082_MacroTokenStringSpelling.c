@@ -14,7 +14,7 @@ void test_regression_082_macro_token_string_spelling(void) {
         "\treturn node\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar f: Function() -> string ="
+        "\tvariable f: Function() -> string ="
         " identity!(anonymous function () -> string => \"a{{b\\u{1}c\")\n"
         "\tprint(len(f()))\n"
         "\tprint(f())\n"

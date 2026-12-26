@@ -8,7 +8,7 @@
    both for every declared function and method. */
 
 /* C ABI mapping for extern signatures. Scalars map to the C
-   types of the same width (int is int64_t, float is double,
+   types of the same width (integer is int64_t, float is double,
    bool is _Bool, char is uint32_t), string is a borrowed
    NUL-terminated const char*, ptr is void*, and a callback
    Function type is a C function pointer whose parameters
@@ -46,7 +46,7 @@ int freya_checker_extern_type_ok(const FreyaType *type, int is_return) {
         return 0;
     }
     switch (type->kind) {
-    case FREYA_TYPE_INT:
+    case FREYA_TYPE_INTEGER:
     case FREYA_TYPE_I32:
     case FREYA_TYPE_U32:
     case FREYA_TYPE_U64:
@@ -123,7 +123,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
             char help[768];
             snprintf(help, sizeof help,
                      "write '%s type:' after the parameter list, "
-                     "as in 'function %s(...) -> int:'; return "
+                     "as in 'function %s(...) -> integer:'; return "
                      "annotations are required",
                      prefix,
                      function->name == NULL ? "name"
@@ -192,7 +192,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
         }
         {
             size_t float_params = 0;
-            size_t int_params = 0;
+            size_t integer_params = 0;
             for (e = 0; e < function->params.count; e++) {
                 const FreyaParam *param =
                     (const FreyaParam *)freya_vec_get(
@@ -202,17 +202,17 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                      param->type->kind == FREYA_TYPE_F32)) {
                     float_params++;
                 } else {
-                    int_params++;
+                    integer_params++;
                 }
             }
-            if (float_params > 8 || int_params > 12) {
+            if (float_params > 8 || integer_params > 12) {
                 freya_checker_diag(
                     checker, function->span, FREYA_DIAG_FFI_SIGNATURE,
                     "extern function '%s' has %zu integer-class "
                     "and %zu float-class parameters; the FFI "
                     "supports at most 12 integer-class "
                     "and 8 float-class",
-                    function->name, int_params, float_params);
+                    function->name, integer_params, float_params);
             }
         }
         for (e = 0; e < function->params.count; e++) {
@@ -223,7 +223,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                 freya_checker_diag(
                     checker, param->span, FREYA_DIAG_FFI_SIGNATURE,
                     "extern parameter '%s' cannot be variadic, "
-                    "defaulted, or mutable var; write a trailing ... for "
+                    "defaulted, or mutable variable; write a trailing ... for "
                     "a variadic C function",
                     param->name);
             }
@@ -233,7 +233,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                 freya_checker_diag(
                     checker, param->span, FREYA_DIAG_FFI_SIGNATURE,
                     "extern parameter '%s' has type %s, which has "
-                    "no C ABI mapping; use int, i32, u32, u64, "
+                    "no C ABI mapping; use integer, i32, u32, u64, "
                     "float, f32, bool, char, string, ptr, a "
                     "repr(c) struct of at most 16 bytes, or a "
                     "callback Function type",
@@ -248,7 +248,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
             freya_checker_diag(
                 checker, function->span, FREYA_DIAG_FFI_SIGNATURE,
                 "extern function '%s' returns %s, which has no C "
-                "ABI mapping; use void, int, i32, u32, u64, float, "
+                "ABI mapping; use void, integer, i32, u32, u64, float, "
                 "f32, bool, char, string, ptr, or a repr(c) "
                 "struct of at most 16 bytes",
                 function->name,
@@ -285,7 +285,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                 freya_checker_diag(
                     checker, param->span, FREYA_DIAG_FFI_SIGNATURE,
                     "host parameter '%s' cannot be variadic, "
-                    "defaulted, or mutable var; the host callback "
+                    "defaulted, or mutable variable; the host callback "
                     "receives exactly the declared parameters",
                     param->name);
             }
@@ -334,7 +334,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                 snprintf(what, sizeof what, "parameter '%s'",
                          param->name);
                 snprintf(prefix, sizeof prefix, "%s%s",
-                         param->is_mutable ? "mutable var " : "",
+                         param->is_mutable ? "mutable variable " : "",
                          param->name);
                 freya_checker_diag_missing_annotation(
                     checker, param->span, what, NULL, prefix, "");
@@ -343,19 +343,19 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                     checker, param->span,
                         FREYA_DIAG_TYPE_MISSING_ANNOTATION,
                         "missing type annotation",
-                    "annotate it, as in 'name: int'",
+                    "annotate it, as in 'name: integer'",
                     "cannot infer the type of parameter '%s'; "
-                    "annotate it, as in '%s: int'",
+                    "annotate it, as in '%s: integer'",
                     param->name, param->name);
             }
             param->type = freya_checker_make_type(
-                checker, FREYA_TYPE_INT, param->span);
+                checker, FREYA_TYPE_INTEGER, param->span);
         }
         freya_checker_validate_type(checker, param->type, 0, "a parameter");
         if (param->default_value != NULL) {
             FreyaExpr *value = param->default_value;
             FreyaTypeKind literal_kind = FREYA_TYPE_ERROR;
-            if (value->kind == FREYA_EXPR_INT) {
+            if (value->kind == FREYA_EXPR_INTEGER) {
                 literal_kind = value->literal_kind;
             } else if (value->kind == FREYA_EXPR_FLOAT) {
                 literal_kind = value->literal_kind;
@@ -372,8 +372,8 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                 literal_kind = FREYA_TYPE_ARRAY;
             } else if (value->kind == FREYA_EXPR_UNARY &&
                        value->op == FREYA_OP_NEG &&
-                       value->left->kind == FREYA_EXPR_INT) {
-                literal_kind = FREYA_TYPE_INT;
+                       value->left->kind == FREYA_EXPR_INTEGER) {
+                literal_kind = FREYA_TYPE_INTEGER;
             } else if (value->kind == FREYA_EXPR_UNARY &&
                        value->op == FREYA_OP_NEG &&
                        value->left->kind == FREYA_EXPR_FLOAT) {

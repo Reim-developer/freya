@@ -1,4 +1,4 @@
-private function add(a: int, b: int) -> int:
+private function add(a: integer, b: integer) -> integer:
     return a + b
 end
 private function main() -> void:

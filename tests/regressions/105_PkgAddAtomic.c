@@ -98,7 +98,7 @@ static const char *BUILD_FILE =
     "\n"
     "public function targets(b: build::Builder) -> "
     "build::Graph:\n"
-    "\tvar app: build::Target = b.freya_test(\"app\", "
+    "\tvariable app: build::Target = b.freya_test(\"app\", "
     "entry: \"src/main.frey\")\n"
     "\treturn b.graph([app])\n"
     "end\n";

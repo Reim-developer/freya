@@ -7,12 +7,12 @@
 void test_regression_011_function_field_call(void) {
     RunResult result = run_source(
         "private struct Holder:\n"
-        "\tpublic callback: Function(int) -> int\n"
+        "\tpublic callback: Function(integer) -> integer\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar fns: (Function(int) -> int)[] = "
-        "[anonymous function (x: int) -> int => x + 1]\n"
-        "\tvar holder: Holder = Holder { callback: fns[0] }\n"
+        "\tvariable fns: (Function(integer) -> integer)[] = "
+        "[anonymous function (x: integer) -> integer => x + 1]\n"
+        "\tvariable holder: Holder = Holder { callback: fns[0] }\n"
         "\tprint(holder.callback(41))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status, result.diagnostics);

@@ -1,6 +1,6 @@
 import std::fs from std as fs
 import std::build from std as build
 public function targets(b: build::Builder) -> build::Graph:
-	var present: bool = fs::exists("/etc/passwd")
+	variable present: bool = fs::exists("/etc/passwd")
 	return b.graph([])
 end

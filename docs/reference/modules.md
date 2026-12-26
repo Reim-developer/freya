@@ -39,10 +39,10 @@ Then `main.frey` imports the crate by name:
 import containers from containers
 
 private function main() -> void:
-    var boxed: containers::Box<containers::Box<int>> =
-        containers::wrap<containers::Box<int>>(
-            containers::Box<int> { value: 42 })
-    print(containers::identity<int>(boxed.value.value))
+    variable boxed: containers::Box<containers::Box<integer>> =
+        containers::wrap<containers::Box<integer>>(
+            containers::Box<integer> { value: 42 })
+    print(containers::identity<integer>(boxed.value.value))
 end
 // output:
 // 42
@@ -106,9 +106,9 @@ end
   the full path (`std::build::Builder`), the alias
   (`build::Builder`), or the single declaration a `uses`
   binding names (`Builder`). The same qualification works in
-  every position: `math::add(1, 2)`, `math::Box<int>`,
-  `math::Box<int> { value: 1 }`, `new math::Counter("main")`,
-  `math::LIMIT`, `var f: math::IntFn = math::double`,
+  every position: `math::add(1, 2)`, `math::Box<integer>`,
+  `math::Box<integer> { value: 1 }`, `new math::Counter("main")`,
+  `math::LIMIT`, `variable f: math::IntegerFunction = math::double`,
   `math::Shape::Circle(2.0)` as a value and as a pattern, a
   trait bound, and a macro invocation `math::name!(...)`.
   Unqualified imported names do not leak into the importing
@@ -259,9 +259,9 @@ written `use`.
 This example is four files. `lib.frey` defines the declarations:
 
 ```freya file group=reference-reexport file=lib.frey
-public const ANSWER: int = 42
+public const ANSWER: integer = 42
 
-public function add(a: int, b: int) -> int:
+public function add(a: integer, b: integer) -> integer:
     return a + b
 end
 ```

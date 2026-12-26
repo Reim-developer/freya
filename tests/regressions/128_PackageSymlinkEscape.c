@@ -111,7 +111,7 @@ static const char *APP_DEPS =
     "public function manifest(d: deps::Deps) -> "
     "deps::Manifest:\n"
     "\td.package(\"app\", version: \"0.1.0\")\n"
-    "\tvar greeter: deps::Dependency = "
+    "\tvariable greeter: deps::Dependency = "
     "d.registry(\"greeter\", \"0.1.0\")\n"
     "\treturn d.manifest([greeter])\n"
     "end\n";
@@ -121,7 +121,7 @@ static const char *APP_BUILD =
     "\n"
     "public function targets(b: build::Builder) -> "
     "build::Graph:\n"
-    "\tvar app: build::Target = b.freya_test(\"app\", "
+    "\tvariable app: build::Target = b.freya_test(\"app\", "
     "entry: \"src/main.frey\")\n"
     "\treturn b.graph([app])\n"
     "end\n";

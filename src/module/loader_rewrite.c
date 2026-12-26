@@ -1135,7 +1135,7 @@ static void rewrite_stmt(Rewrite *rewrite, FreyaStmt *stmt) {
     for (i = 0; i < stmt->type_args.count; i++) {
         freya_loader_rewrite_type(rewrite, *(FreyaType **)freya_vec_get(&stmt->type_args, i));
     }
-    if (stmt->kind == FREYA_STMT_VAR) {
+    if (stmt->kind == FREYA_STMT_VARIABLE) {
         if (stmt->bindings.count > 0) {
             freya_loader_rewrite_expr(rewrite, stmt->expr);
             for (i = 0; i < stmt->bindings.count; i++) {

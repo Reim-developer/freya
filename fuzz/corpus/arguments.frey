@@ -2,9 +2,9 @@ private function greet(name: string = "world", punct: string = "!") -> string:
 	return "hello, " + name + punct
 end
 
-private function sum(values: int...) -> int:
-	mutable var total: int = 0
-	for v: int in values:
+private function sum(values: integer...) -> integer:
+	mutable variable total: integer = 0
+	for v: integer in values:
 		total += v
 	end
 	return total

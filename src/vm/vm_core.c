@@ -87,7 +87,7 @@ static FreyaValue array_copy(FreyaValue source, size_t length) {
    is indistinguishable exactly when no alias can observe it:
    either the receiver temporary is the sole owner (refcount 1),
    or the only other owner is the writeback local itself (or its
-   captured mutable-var cell slot) holding this same array (refcount 2).
+   captured mutable-variable cell slot) holding this same array (refcount 2).
    Any alias, iterator source, cell, element, or closure capture
    of the array itself adds a reference and forces the copy.
    Returns the writeback slot (cell-aware) or NULL. The pointer
@@ -146,8 +146,8 @@ static int natural_compare(const FreyaValue *left, const FreyaValue *right) {
         return left->uint_value < right->uint_value ? -1
                : left->uint_value > right->uint_value ? 1 : 0;
     }
-    return left->int_value < right->int_value ? -1
-           : left->int_value > right->int_value ? 1 : 0;
+    return left->integer_value < right->integer_value ? -1
+           : left->integer_value > right->integer_value ? 1 : 0;
 }
 
 /* Stable merge sort; comparator closures run synchronously.
@@ -180,8 +180,8 @@ static inline int sort_compare(FreyaVm *vm, const FreyaValue *left,
     args[1] = freya_value_retain(*right);
     verdict = freya_vm_call_closure_sync(vm, *comparator, args, 2, span);
     order = vm->failed ? 0
-                       : (verdict.int_value < 0 ? -1
-                          : verdict.int_value > 0 ? 1 : 0);
+                       : (verdict.integer_value < 0 ? -1
+                          : verdict.integer_value > 0 ? 1 : 0);
     freya_value_release(verdict);
     return order;
 }
@@ -309,8 +309,8 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
     case FREYA_CORE_ITER_ENUMERATE: {
         FreyaValue state = freya_vm_make_iterator_state(FREYA_ITER_ENUMERATE, 4);
         state.array->items[1] = receiver;
-        state.array->items[2] = freya_value_int(0);
-        state.array->items[3] = freya_value_int(aux);
+        state.array->items[2] = freya_value_integer(0);
+        state.array->items[3] = freya_value_integer(aux);
         freya_vm_cap_roots_pop(vm, argc);
         freya_vm_push(vm, state);
         return;
@@ -319,7 +319,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         FreyaValue state = freya_vm_make_iterator_state(FREYA_ITER_ZIP, 4);
         state.array->items[1] = receiver;
         state.array->items[2] = args[1];
-        state.array->items[3] = freya_value_int(aux);
+        state.array->items[3] = freya_value_integer(aux);
         freya_vm_cap_roots_pop(vm, argc);
         freya_vm_push(vm, state);
         return;
@@ -352,10 +352,10 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             freya_value_release(element);
             count++;
         }
-        result = freya_value_int(count);
+        result = freya_value_integer(count);
         break;
     }
-    case FREYA_CORE_ITER_SUM_INT: {
+    case FREYA_CORE_ITER_SUM_INTEGER: {
         FreyaValue element;
         FreyaTypeKind kind = (FreyaTypeKind)aux;
         int64_t sum = 0;
@@ -372,7 +372,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
                 usum = next;
             } else {
                 int64_t next;
-                if (freya_add_overflows(sum, element.int_value,
+                if (freya_add_overflows(sum, element.integer_value,
                                         &next) ||
                     (kind == FREYA_TYPE_I32 &&
                      (next < INT32_MIN || next > INT32_MAX)) ||
@@ -388,7 +388,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         }
         result = kind == FREYA_TYPE_U64
                      ? freya_value_u64(usum)
-                     : freya_value_sized_int(kind, sum);
+                     : freya_value_sized_integer(kind, sum);
         break;
     }
     case FREYA_CORE_ITER_SUM_FLOAT: {
@@ -628,7 +628,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         }
         break;
     case FREYA_CORE_ARRAY_INSERT: {
-        int64_t index = args[1].int_value;
+        int64_t index = args[1].integer_value;
         size_t at;
         FreyaValue grown;
         if (index < 0 || (uint64_t)index > receiver.array->length) {
@@ -666,7 +666,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         break;
     }
     case FREYA_CORE_ARRAY_REMOVE: {
-        int64_t index = args[1].int_value;
+        int64_t index = args[1].integer_value;
         size_t at;
         FreyaValue shrunk;
         size_t write = 0;
@@ -919,19 +919,19 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         break;
     }
     case FREYA_CORE_STRING_BYTE_LEN:
-        result = freya_value_int((int64_t)receiver.string->length);
+        result = freya_value_integer((int64_t)receiver.string->length);
         break;
     case FREYA_CORE_STRING_BYTES: {
         size_t length = receiver.string->length;
         result = freya_value_array(length);
         for (i = 0; i < length; i++) {
-            result.array->items[i] = freya_value_int(
+            result.array->items[i] = freya_value_integer(
                 (unsigned char)receiver.string->data[i]);
         }
         break;
     }
     case FREYA_CORE_STRING_BYTE_AT: {
-        int64_t index = args[1].int_value;
+        int64_t index = args[1].integer_value;
         if (index < 0 || (uint64_t)index >= receiver.string->length) {
             char message[128];
             snprintf(message, sizeof message,
@@ -942,7 +942,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
                 FREYA_DIAG_RUNTIME_BOUNDS, message);
             result = freya_value_void();
         } else {
-            result = freya_value_int(
+            result = freya_value_integer(
                 (unsigned char)receiver.string->data[index]);
         }
         break;
@@ -960,7 +960,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         }
         break;
     }
-    case FREYA_CORE_STRING_PARSE_INT:
+    case FREYA_CORE_STRING_PARSE_INTEGER:
     case FREYA_CORE_STRING_PARSE_I32:
     case FREYA_CORE_STRING_PARSE_U32:
     case FREYA_CORE_STRING_PARSE_U64: {
@@ -972,12 +972,12 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         const char *reason = NULL;
         char reason_buffer[128];
         FreyaTypeKind target =
-            method == FREYA_CORE_STRING_PARSE_INT   ? FREYA_TYPE_INT
+            method == FREYA_CORE_STRING_PARSE_INTEGER   ? FREYA_TYPE_INTEGER
             : method == FREYA_CORE_STRING_PARSE_I32 ? FREYA_TYPE_I32
             : method == FREYA_CORE_STRING_PARSE_U32 ? FREYA_TYPE_U32
                                                     : FREYA_TYPE_U64;
         const char *target_name =
-            target == FREYA_TYPE_INT   ? "int"
+            target == FREYA_TYPE_INTEGER   ? "integer"
             : target == FREYA_TYPE_I32 ? "i32"
             : target == FREYA_TYPE_U32 ? "u32"
                                        : "u64";
@@ -1052,7 +1052,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         }
         if (reason != NULL) {
             result = parse_error_value(vm->program->enums[aux],
-                                       "int", data, length,
+                                       "integer", data, length,
                                        reason);
         } else if (target == FREYA_TYPE_U64) {
             result = freya_value_enum(vm->program->enums[aux], 0,
@@ -1065,7 +1065,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
                                  : (int64_t)value;
             result = freya_value_enum(
                 vm->program->enums[aux], 0,
-                freya_value_sized_int(target, number));
+                freya_value_sized_integer(target, number));
         }
         break;
     }
@@ -1195,15 +1195,15 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
                                     receiver.kind == FREYA_TYPE_U32
                                 ? UINT64_C(0xFFFFFFFF)
                                 : UINT64_MAX;
-            uint64_t a = (uint64_t)receiver.int_value & mask;
-            uint64_t b = (uint64_t)args[1].int_value & mask;
+            uint64_t a = (uint64_t)receiver.integer_value & mask;
+            uint64_t b = (uint64_t)args[1].integer_value & mask;
             uint64_t bits = (method == FREYA_CORE_WRAPPING_ADD
                                  ? a + b
                                  : method == FREYA_CORE_WRAPPING_SUB
                                        ? a - b
                                        : a * b) &
                             mask;
-            result = freya_value_sized_int(
+            result = freya_value_sized_integer(
                 receiver.kind,
                 receiver.kind == FREYA_TYPE_I32
                     ? (int64_t)(int32_t)(uint32_t)bits

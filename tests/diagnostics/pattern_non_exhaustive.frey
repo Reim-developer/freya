@@ -3,7 +3,7 @@ private enum Shape:
     Square(float)
 end
 private function main() -> void:
-    var s: Shape = Shape::Circle(1.0)
+    variable s: Shape = Shape::Circle(1.0)
     match s:
         Shape::Circle(r):
             print(r)

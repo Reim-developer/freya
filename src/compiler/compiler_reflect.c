@@ -184,7 +184,7 @@ static void reflect_annotations(FreyaArena *arena,
                     value->text == NULL
                         ? NULL
                         : reflect_strdup(arena, value->text);
-                entry->args[p].int_value = value->int_value;
+                entry->args[p].integer_value = value->integer_value;
                 entry->args[p].float_value = value->float_value;
                 entry->args[p].bool_value = value->bool_value;
             }
@@ -242,7 +242,7 @@ static FreyaReflectMethod reflect_method(FreyaArena *arena,
     method.return_type_name =
         reflect_type_name(arena, function->return_type);
     snprintf(signature, sizeof signature, "%s%s(",
-             method.mutable_self ? "mutable var self " : "",
+             method.mutable_self ? "mutable variable self " : "",
              method.name);
     for (i = first; i < function->params.count; i++) {
         const FreyaParam *param =
@@ -511,7 +511,7 @@ void freya_compiler_reflect_snapshot(FreyaArena *arena, FreyaProgram *program,
 }
 
 /* After monomorphization, append generic instantiations that the
-   snapshot does not already name (Box<int>, Option<string>, ...),
+   snapshot does not already name (Box<integer>, Option<string>, ...),
    with concrete field and variant payload types. Methods of an
    instantiation are the declaration's methods; type_info on the
    generic declaration carries them with parameter types. */

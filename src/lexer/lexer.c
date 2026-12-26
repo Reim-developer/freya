@@ -89,7 +89,7 @@ static const Keyword KEYWORDS[] = {
     {"pub", 3, FREYA_TOK_PUB},           {"public", 6, FREYA_TOK_PUBLIC},
     {"private", 7, FREYA_TOK_PRIVATE},   {"import", 6, FREYA_TOK_IMPORT},
     {"as", 2, FREYA_TOK_AS},
-    {"let", 3, FREYA_TOK_LET},           {"var", 3, FREYA_TOK_VAR},
+    {"let", 3, FREYA_TOK_LET},           {"variable", 8, FREYA_TOK_VARIABLE},
     {"if", 2, FREYA_TOK_IF},             {"elif", 4, FREYA_TOK_ELIF},
     {"else", 4, FREYA_TOK_ELSE},         {"while", 5, FREYA_TOK_WHILE},
     {"for", 3, FREYA_TOK_FOR},           {"in", 2, FREYA_TOK_IN},
@@ -273,7 +273,7 @@ static void lex_number(Lexer *lx) {
     }
     digits_end = lx->pos;
     memset(&token, 0, sizeof token);
-    token.literal_kind = is_float ? FREYA_TYPE_FLOAT : FREYA_TYPE_INT;
+    token.literal_kind = is_float ? FREYA_TYPE_FLOAT : FREYA_TYPE_INTEGER;
     /* Optional type suffix, written adjacent: 1i32, 1u32, 1u64,
        1.5f32, 2f32. Any other adjacent identifier characters are an
        invalid suffix, never a separate name. */
@@ -333,7 +333,7 @@ static void lex_number(Lexer *lx) {
         uint64_t value = 0;
         size_t i;
         int overflow = 0;
-        token.kind = FREYA_TOK_INT;
+        token.kind = FREYA_TOK_INTEGER;
         for (i = start; i < digits_end; i++) {
             unsigned digit = (unsigned)(lx->source[i] - '0');
             if (value > (UINT64_MAX - digit) / 10) {
@@ -344,7 +344,7 @@ static void lex_number(Lexer *lx) {
         }
         token.uint_value = value;
         if (overflow ||
-            (token.literal_kind == FREYA_TYPE_INT &&
+            (token.literal_kind == FREYA_TYPE_INTEGER &&
              value > (uint64_t)INT64_MAX + 1) ||
             (token.literal_kind == FREYA_TYPE_I32 &&
              value > (uint64_t)INT32_MAX + 1) ||
@@ -356,7 +356,7 @@ static void lex_number(Lexer *lx) {
             value = 0;
             token.uint_value = 0;
         }
-        token.int_value = value > (uint64_t)INT64_MAX
+        token.integer_value = value > (uint64_t)INT64_MAX
                               ? INT64_MIN
                               : (int64_t)value;
     }
@@ -518,7 +518,7 @@ static void lex_char(Lexer *lx) {
     memset(&token, 0, sizeof token);
     token.kind = FREYA_TOK_CHAR;
     token.span = span_at(lx, start, lx->pos - start);
-    token.int_value = (int64_t)codepoint;
+    token.integer_value = (int64_t)codepoint;
     token.literal_kind = FREYA_TYPE_CHAR;
     FREYA_VEC_PUSH(lx->arena, &lx->tokens, FreyaToken, token);
 }
@@ -891,7 +891,7 @@ const char *freya_token_kind_name(FreyaTokenKind kind) {
         "end of file", "newline", "identifier", "integer", "float",
         "string", "char literal", "function", "struct", "enum", "match",
         "impl", "pub", "public", "private", "import", "as", "let",
-        "var", "if", "elif", "else", "while",
+        "variable", "if", "elif", "else", "while",
         "for", "in", "break", "continue", "return",
         "end", "true", "false", "and", "or",
         "not", "fn", "type", "const", "trait", "yield", "generator", "async",

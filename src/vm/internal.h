@@ -360,7 +360,7 @@ void freya_vm_call_value(FreyaVm *vm, uint16_t argc, FreyaSpan span);
    dispatch decodes from bytecode; JIT helpers pass baked operands.
    Each consumes its operands exactly once and pushes its result,
    void on a recorded error. */
-void freya_vm_op_int_arithmetic(FreyaVm *vm, FreyaOpcode opcode,
+void freya_vm_op_integer_arithmetic(FreyaVm *vm, FreyaOpcode opcode,
                                 FreyaSpan span);
 void freya_vm_op_float_arithmetic(FreyaVm *vm, FreyaOpcode opcode,
                                   FreyaSpan span);

@@ -10,10 +10,10 @@ detaches the thread. A thread calling `exit(code)` joins as
 
 ```freya run
 private function main() -> void:
-    var ch: Channel<int> = Channel<int>::unbounded()
-    var handle: JoinHandle<int> = thread_spawn(anonymous function [capture ch] () -> int:
-        mutable var total: int = 0
-        for i: int in 0..5:
+    variable ch: Channel<integer> = Channel<integer>::unbounded()
+    variable handle: JoinHandle<integer> = thread_spawn(anonymous function [capture ch] () -> integer:
+        mutable variable total: integer = 0
+        for i: integer in 0..5:
             match ch.recv():
                 Some(v):
                     total += v
@@ -25,7 +25,7 @@ private function main() -> void:
         end
         return total
     end)
-    for i: int in 1..6:
+    for i: integer in 1..6:
         ch.send(i * 10)
     end
     match handle.join():
@@ -54,12 +54,12 @@ array cannot touch the sender's copy. Data races on Freya
 values are therefore impossible by construction; there is no
 shared mutable state to lock.
 
-A `mutable var` capture is a shared cell, and a shared cell
+A `mutable variable` capture is a shared cell, and a shared cell
 cannot cross to the worker heap: deep-copying it would
 silently detach the sharing. A literal closure passed
-directly to `thread_spawn` that captures a `mutable var` is
+directly to `thread_spawn` that captures a `mutable variable` is
 therefore a compile error. Capture a snapshot instead --
-`var count_snapshot: int = count`, then
+`variable count_snapshot: integer = count`, then
 `[capture count_snapshot]` -- or send updates over a channel.
 A closure value stored in a variable first and then spawned
 is deep-copied with its environment, cell included, so the
@@ -110,7 +110,7 @@ and `await async::send(channel, value)` wait without blocking
 the event loop, including on a rendezvous channel.
 
 A `using` binding scopes the close, not the workers:
-`using jobs: Channel<int> = new Channel<int>(0):` closes the
+`using jobs: Channel<integer> = new Channel<integer>(0):` closes the
 channel when the block exits, on every exit path, and
 receivers drain what is queued before reporting `None`.
 Joining worker threads spawned inside the block is still the
@@ -119,7 +119,7 @@ automatic join is a separate facility, not part of `using`.
 
 ```freya run
 private function main() -> void:
-    var ch: Channel<int> = new Channel<int>(2)
+    variable ch: Channel<integer> = new Channel<integer>(2)
     print(ch.try_recv().is_some())
     print(ch.send(7))
     print(ch.recv().unwrap_or(-1))
@@ -150,8 +150,8 @@ so a busy first case cannot starve the rest.
 
 ```freya run
 private function main() -> void:
-    var jobs: Channel<int> = new Channel<int>(1)
-    var results: Channel<int> = new Channel<int>(1)
+    variable jobs: Channel<integer> = new Channel<integer>(1)
+    variable results: Channel<integer> = new Channel<integer>(1)
     print(jobs.send(20))
     select:
         case value = jobs.recv():

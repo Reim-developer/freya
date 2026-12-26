@@ -102,12 +102,12 @@ void test_regression_081_deps_file_sandbox(void) {
        source kind, in declaration order. */
     result = analyze(
         DEPS_HEAD
-        "\tvar greeter: deps::Dependency = d.path("
+        "\tvariable greeter: deps::Dependency = d.path("
         "\"greeter\", \"../greeter\")\n"
-        "\tvar helper: deps::Dependency = d.git("
+        "\tvariable helper: deps::Dependency = d.git("
         "\"helper\", \"https://example.com/helper.git\", "
         "tag: \"hippo/v1.0.0\", subdir: \"libs/hippo\")\n"
-        "\tvar json: deps::Dependency = d.registry("
+        "\tvariable json: deps::Dependency = d.registry("
         "\"json\", \"^1.2.0\")\n"
         "\treturn d.manifest([greeter, helper, json])\n"
         "end\n");
@@ -167,7 +167,7 @@ void test_regression_081_deps_file_sandbox(void) {
         "import std::deps from std as deps\n"
         "public function manifest(d: deps::Deps) -> "
         "deps::Manifest:\n"
-        "\tvar home: string = env(\"HOME\")"
+        "\tvariable home: string = env(\"HOME\")"
         ".unwrap_or(\"\")\n"
         "\td.package(home, version: \"0.1.0\")\n"
         "\treturn d.manifest([])\n"
@@ -188,15 +188,15 @@ void test_regression_081_deps_file_sandbox(void) {
        malformed version and constraint, both a tag and
        a rev, and a literal carrying a second source. */
     expect_analysis_error(DEPS_HEAD
-                 "\tvar a: deps::Dependency = d.path("
+                 "\tvariable a: deps::Dependency = d.path("
                  "\"greeter\", \"../greeter\")\n"
-                 "\tvar b: deps::Dependency = d.registry("
+                 "\tvariable b: deps::Dependency = d.registry("
                  "\"greeter\", \"*\")\n"
                  "\treturn d.manifest([a, b])\n"
                  "end\n",
                  "duplicate dependency");
     expect_analysis_error(DEPS_HEAD
-                 "\tvar a: deps::Dependency = d.path("
+                 "\tvariable a: deps::Dependency = d.path("
                  "\"app\", \"../app\")\n"
                  "\treturn d.manifest([a])\n"
                  "end\n",
@@ -217,13 +217,13 @@ void test_regression_081_deps_file_sandbox(void) {
         "end\n",
         "not a dotted numeric version");
     expect_analysis_error(DEPS_HEAD
-                 "\tvar a: deps::Dependency = d.registry("
+                 "\tvariable a: deps::Dependency = d.registry("
                  "\"json\", \"newest\")\n"
                  "\treturn d.manifest([a])\n"
                  "end\n",
                  "not a version constraint");
     expect_analysis_error(DEPS_HEAD
-                 "\tvar a: deps::Dependency = d.git("
+                 "\tvariable a: deps::Dependency = d.git("
                  "\"helper\", \"https://example.com/h.git\", "
                  "tag: \"v1\", rev: \"abc\")\n"
                  "\treturn d.manifest([a])\n"
@@ -278,7 +278,7 @@ void test_regression_081_deps_file_sandbox(void) {
                     : hostile_subdirs[at];
             snprintf(source, sizeof source,
                      DEPS_HEAD
-                     "\tvar a: deps::Dependency = d.git("
+                     "\tvariable a: deps::Dependency = d.git("
                      "\"hippo\", "
                      "\"https://example.com/freya.git\", "
                      "subdir: \"%s\")\n"

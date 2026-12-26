@@ -234,7 +234,7 @@ static int space_between(const FreyaToken *tokens, size_t count,
            quantifier, and takes spaces. */
         if (at + 1 < count) {
             FreyaTokenKind next = tokens[at + 1].kind;
-            if (next == FREYA_TOK_IDENT || next == FREYA_TOK_INT ||
+            if (next == FREYA_TOK_IDENT || next == FREYA_TOK_INTEGER ||
                 next == FREYA_TOK_FLOAT ||
                 next == FREYA_TOK_STRING ||
                 next == FREYA_TOK_LPAREN ||
@@ -280,7 +280,7 @@ static int space_between(const FreyaToken *tokens, size_t count,
         return cur != FREYA_TOK_RBRACE;
     }
     /* The parameter list of an anonymous function keeps its
-       space after the capture list: [capture total] (x: int).
+       space after the capture list: [capture total] (x: integer).
        The matching '[' follows the 'function' keyword. */
     if (cur == FREYA_TOK_LPAREN && prev == FREYA_TOK_RBRACKET) {
         int open = layout->match_open[at - 1];
@@ -599,7 +599,7 @@ size_t freya_format_segment_width(const FreyaFormatLayout *layout, size_t start,
 static int can_end_operand(FreyaTokenKind kind) {
     switch (kind) {
     case FREYA_TOK_IDENT:
-    case FREYA_TOK_INT:
+    case FREYA_TOK_INTEGER:
     case FREYA_TOK_FLOAT:
     case FREYA_TOK_STRING:
     case FREYA_TOK_CHAR:
@@ -693,7 +693,7 @@ static int dot_break_allowed(const FreyaToken *tokens, size_t count,
     FreyaTokenKind prev = tokens[at - 1].kind;
     if (prev == FREYA_TOK_RPAREN || prev == FREYA_TOK_RBRACKET ||
         prev == FREYA_TOK_RBRACE || prev == FREYA_TOK_STRING ||
-        prev == FREYA_TOK_INTERP_END || prev == FREYA_TOK_INT ||
+        prev == FREYA_TOK_INTERP_END || prev == FREYA_TOK_INTEGER ||
         prev == FREYA_TOK_FLOAT || prev == FREYA_TOK_CHAR ||
         prev == FREYA_TOK_QUESTION || prev == FREYA_TOK_PLUSPLUS ||
         prev == FREYA_TOK_MINUSMINUS || prev == FREYA_TOK_TRUE ||
@@ -709,7 +709,7 @@ static int dot_break_allowed(const FreyaToken *tokens, size_t count,
     if (at + 1 >= count) {
         return 0;
     }
-    if (tokens[at + 1].kind == FREYA_TOK_INT) {
+    if (tokens[at + 1].kind == FREYA_TOK_INTEGER) {
         return 1; /* tuple index: pair.0 */
     }
     if (tokens[at + 1].kind != FREYA_TOK_IDENT) {
@@ -736,7 +736,7 @@ static int dot_break_allowed(const FreyaToken *tokens, size_t count,
     if (at + 2 < count &&
         (tokens[at + 2].kind == FREYA_TOK_LT ||
          tokens[at + 2].kind == FREYA_TOK_DOT)) {
-        return 1; /* generic literal or call: mod.Box<int> { ... } */
+        return 1; /* generic literal or call: mod.Box<integer> { ... } */
     }
     return 0;
 }

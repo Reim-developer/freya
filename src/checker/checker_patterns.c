@@ -285,14 +285,14 @@ static void validate_pattern(FreyaChecker *checker, FreyaPattern *pattern,
                             : type->kind == FREYA_TYPE_U32
                                 ? (int64_t)UINT32_MAX
                                 : INT64_MAX;
-        if ((type->kind != FREYA_TYPE_INT &&
+        if ((type->kind != FREYA_TYPE_INTEGER &&
              type->kind != FREYA_TYPE_I32 &&
              type->kind != FREYA_TYPE_U32) ||
             pattern->literal_kind != type->kind) {
             char name_buffer[160];
             freya_checker_diag(
                 checker, pattern->span, FREYA_DIAG_PATTERN_INVALID,
-                "range pattern requires an int, i32, or u32 value "
+                "range pattern requires an integer, i32, or u32 value "
                 "with bounds of the same type, found %s",
                 freya_type_name(type, name_buffer, sizeof name_buffer));
             break;
@@ -568,10 +568,10 @@ static Matrix default_matrix(Usefulness *ctx, FreyaPattern **rows,
     return out;
 }
 
-static int int_pattern_contains(const FreyaPattern *pattern, int64_t value) {
+static int integer_pattern_contains(const FreyaPattern *pattern, int64_t value) {
     const FreyaPattern *inner = unwrap_pattern(pattern);
     if (inner->kind == FREYA_PATTERN_LITERAL) {
-        return inner->int_value == value;
+        return inner->integer_value == value;
     }
     if (inner->kind == FREYA_PATTERN_RANGE) {
         if (inner->has_lo && value < inner->lo) {
@@ -586,12 +586,12 @@ static int int_pattern_contains(const FreyaPattern *pattern, int64_t value) {
     return is_wildcard(pattern);
 }
 
-/* Specializes an int column to one representative value, or a
+/* Specializes an integer column to one representative value, or a
    string/float column to one literal (case_pattern NULL means any
    other value). The column is dropped. */
 static Matrix specialize_value(Usefulness *ctx, FreyaPattern **rows,
-                               size_t nrows, size_t ncols, int is_int,
-                               int64_t int_value,
+                               size_t nrows, size_t ncols, int is_integer,
+                               int64_t integer_value,
                                const FreyaPattern *case_pattern) {
     Matrix out;
     size_t r;
@@ -603,8 +603,8 @@ static Matrix specialize_value(Usefulness *ctx, FreyaPattern **rows,
         int keep;
         if (is_wildcard(first)) {
             keep = 1;
-        } else if (is_int) {
-            keep = int_pattern_contains(first, int_value);
+        } else if (is_integer) {
+            keep = integer_pattern_contains(first, integer_value);
         } else if (case_pattern == NULL ||
                    inner->kind != FREYA_PATTERN_LITERAL) {
             keep = 0;
@@ -615,7 +615,7 @@ static Matrix specialize_value(Usefulness *ctx, FreyaPattern **rows,
         } else if (inner->literal_kind == FREYA_TYPE_U64) {
             keep = inner->uint_value == case_pattern->uint_value;
         } else if (inner->literal_kind == FREYA_TYPE_CHAR) {
-            keep = inner->int_value == case_pattern->int_value;
+            keep = inner->integer_value == case_pattern->integer_value;
         } else {
             keep = inner->float_value == case_pattern->float_value;
         }
@@ -632,9 +632,9 @@ static Matrix specialize_value(Usefulness *ctx, FreyaPattern **rows,
     return out;
 }
 
-/* Representative int values partitioning the domain by every
+/* Representative integer values partitioning the domain by every
    interval endpoint in the column. */
-static size_t int_representatives(Usefulness *ctx, FreyaPattern **rows,
+static size_t integer_representatives(Usefulness *ctx, FreyaPattern **rows,
                                   size_t nrows, size_t ncols,
                                   const FreyaPattern *query,
                                   FreyaTypeKind domain, int64_t **out) {
@@ -657,7 +657,7 @@ static size_t int_representatives(Usefulness *ctx, FreyaPattern **rows,
             continue;
         }
         if (pattern->kind == FREYA_PATTERN_LITERAL) {
-            lo = hi = pattern->int_value;
+            lo = hi = pattern->integer_value;
         } else if (pattern->kind == FREYA_PATTERN_RANGE) {
             lo = pattern->has_lo ? pattern->lo
                  : domain == FREYA_TYPE_I32 ? INT32_MIN
@@ -805,8 +805,8 @@ static char *literal_witness(Usefulness *ctx,
         snprintf(buffer, sizeof buffer, "%g", pattern->float_value);
     } else if (pattern->literal_kind == FREYA_TYPE_CHAR) {
         snprintf(buffer, sizeof buffer, "'%c'",
-                 pattern->int_value >= 32 && pattern->int_value < 127
-                     ? (char)pattern->int_value
+                 pattern->integer_value >= 32 && pattern->integer_value < 127
+                     ? (char)pattern->integer_value
                      : '?');
     } else if (pattern->literal_kind == FREYA_TYPE_U64) {
         snprintf(buffer, sizeof buffer, "%llu",
@@ -816,7 +816,7 @@ static char *literal_witness(Usefulness *ctx,
                  pattern->bool_value ? "true" : "false");
     } else {
         snprintf(buffer, sizeof buffer, "%lld",
-                 (long long)pattern->int_value);
+                 (long long)pattern->integer_value);
     }
     return witness_string(ctx, buffer);
 }
@@ -840,17 +840,17 @@ static int useful(Usefulness *ctx, FreyaPattern **rows, size_t nrows,
     first = query[0];
     type = types[0];
     if (!is_wildcard(first)) {
-        if (type->kind == FREYA_TYPE_INT ||
+        if (type->kind == FREYA_TYPE_INTEGER ||
             type->kind == FREYA_TYPE_I32 ||
             type->kind == FREYA_TYPE_U32) {
             int64_t *reps;
             size_t rep_count =
-                int_representatives(ctx, rows, nrows, ncols, first,
+                integer_representatives(ctx, rows, nrows, ncols, first,
                                     type->kind, &reps);
             for (i = 0; i < rep_count; i++) {
                 Matrix spec;
                 int result;
-                if (!int_pattern_contains(first, reps[i])) {
+                if (!integer_pattern_contains(first, reps[i])) {
                     continue;
                 }
                 spec = specialize_value(ctx, rows, nrows, ncols, 1,
@@ -923,12 +923,12 @@ static int useful(Usefulness *ctx, FreyaPattern **rows, size_t nrows,
         }
     }
     /* Wildcard query: split by the constructors present. */
-    if (type->kind == FREYA_TYPE_INT ||
+    if (type->kind == FREYA_TYPE_INTEGER ||
             type->kind == FREYA_TYPE_I32 ||
             type->kind == FREYA_TYPE_U32) {
         int64_t *reps;
         size_t rep_count =
-            int_representatives(ctx, rows, nrows, ncols, NULL,
+            integer_representatives(ctx, rows, nrows, ncols, NULL,
                                     type->kind, &reps);
         for (i = 0; i < rep_count; i++) {
             Matrix spec = specialize_value(ctx, rows, nrows, ncols, 1,
@@ -977,7 +977,7 @@ static int useful(Usefulness *ctx, FreyaPattern **rows, size_t nrows,
                          (type->kind == FREYA_TYPE_U64 &&
                           other->uint_value == inner->uint_value) ||
                          (type->kind == FREYA_TYPE_CHAR &&
-                          other->int_value == inner->int_value))) {
+                          other->integer_value == inner->integer_value))) {
                         duplicate = 1;
                     }
                 }

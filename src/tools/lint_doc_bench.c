@@ -14,7 +14,7 @@
 
 /* lint, doc, and bench commands.
    lint: checker diagnostics plus style warnings (trailing
-   whitespace, lines over 100 columns, unused var bindings
+   whitespace, lines over 100 columns, unused variable bindings
    named once). doc: Markdown API reference from public
    declarations and their preceding // comments. bench: run
    main repeatedly and report wall time per run. */

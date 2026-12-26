@@ -52,7 +52,7 @@ inline const std::vector<std::string> &keywords() {
         "or", "private", "property", "public", "return", "self",
         "static", "struct",
         "trait",
-        "true", "type", "unsafe", "use", "using", "var",
+        "true", "type", "unsafe", "use", "using", "variable",
         "while", "yield",
     };
     return words;
@@ -66,8 +66,8 @@ struct Builtin {
 inline const std::vector<Builtin> &builtins() {
     static const std::vector<Builtin> items = {
         {"print", "function print(value) -> void"},
-        {"len", "function len(value) -> int"},
-        {"int", "function int(value) -> int"},
+        {"len", "function len(value) -> integer"},
+        {"integer", "function integer(value) -> integer"},
         {"i32", "function i32(value) -> i32"},
         {"u32", "function u32(value) -> u32"},
         {"u64", "function u64(value) -> u64"},
@@ -89,10 +89,10 @@ inline const std::vector<Builtin> &builtins() {
          "function assert_false(condition: bool) -> void"},
         {"args", "function args() -> string[]"},
         {"env", "function env(name: string) -> Option<string>"},
-        {"exit", "function exit(code: int) -> void"},
+        {"exit", "function exit(code: integer) -> void"},
         {"block_on", "function block_on(future: Future<T>) -> T"},
         {"spawn", "function spawn(future: Future<T>) -> Task<T>"},
-        {"Channel", "new Channel<T>(capacity: int) -> Channel<T>; Channel<T>::unbounded() -> Channel<T>"},
+        {"Channel", "new Channel<T>(capacity: integer) -> Channel<T>; Channel<T>::unbounded() -> Channel<T>"},
         {"thread_spawn",
          "function thread_spawn(work: Function() -> T) -> JoinHandle<T>"},
     };
@@ -113,7 +113,7 @@ inline const std::vector<Builtin> &builtinAnnotations() {
 
 inline const std::vector<std::string> &builtinTypes() {
     static const std::vector<std::string> types = {
-        "bool", "char", "f32", "float", "i32", "int", "ptr",
+        "bool", "char", "f32", "float", "i32", "integer", "ptr",
         "range", "string", "u32", "u64", "void", "Option",
         "Result", "Map", "Set", "Iterator", "Future", "Task",
         "Channel", "JoinHandle", "Callback", "Pair", "Function",

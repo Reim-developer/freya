@@ -1,4 +1,4 @@
-private function f(n: int) -> int:
+private function f(n: integer) -> integer:
 	return f(n + 1)
 end
 private function main() -> void:

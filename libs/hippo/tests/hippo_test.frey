@@ -6,21 +6,21 @@
 import hippo from hippo
 
 private function passing() -> hippo::Outcome:
-	mutable var ctx: hippo::Context = hippo::context()
-	ctx.eq_int("one", 1, 1)
+	mutable variable ctx: hippo::Context = hippo::context()
+	ctx.eq_integer("one", 1, 1)
 	ctx.contains("text", "hippo", "ipp")
 	return ctx.outcome()
 end
 
 private function failing() -> hippo::Outcome:
-	mutable var ctx: hippo::Context = hippo::context()
-	ctx.eq_int("two", 2, 3)
+	mutable variable ctx: hippo::Context = hippo::context()
+	ctx.eq_integer("two", 2, 3)
 	ctx.check("truth", false, "detail here")
 	return ctx.outcome()
 end
 
 test "context records every failure":
-	var outcome: hippo::Outcome = failing()
+	variable outcome: hippo::Outcome = failing()
 	assert_eq(outcome.checks, 2)
 	assert_eq(len(outcome.failures), 2)
 	assert_true(outcome.failures[0].contains("expected 3, got 2"))
@@ -35,7 +35,7 @@ test "bytes message names the first difference":
 end
 
 test "runner filters lists shards and reports":
-	var suites: hippo::Suite[] =
+	variable suites: hippo::Suite[] =
 		[hippo::suite("demo",
 		[hippo::test_case("passing", passing), hippo::test_case("failing", failing),]),]
 	assert_eq(hippo::run_suites(suites, ["--list"]), 0)
@@ -48,7 +48,7 @@ test "runner filters lists shards and reports":
 end
 
 test "fixture setup and teardown run":
-	mutable var ctx: hippo::Context = hippo::context()
+	mutable variable ctx: hippo::Context = hippo::context()
 	match hippo::temp_dir("hippo-test"):
 		Ok(dir):
 			assert_true(dir.write("a.txt", "a").is_ok())
@@ -67,11 +67,11 @@ test "fixture setup and teardown run":
 end
 
 test "process runs the freya binary":
-	var binary: string = env("FREYA_TEST_BINARY").unwrap_or("")
+	variable binary: string = env("FREYA_TEST_BINARY").unwrap_or("")
 	if binary == "":
 		return
 	end
-	mutable var spec: hippo::Spec = hippo::spec(binary, ["--version"])
+	mutable variable spec: hippo::Spec = hippo::spec(binary, ["--version"])
 	spec.timeout_ms = 30000
 	match hippo::run(spec):
 		Ok(ran):

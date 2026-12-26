@@ -71,7 +71,7 @@ static int write_text(const char *path, const char *text) {
 static const char *BUILD_FILE =
     "import std::build from std as build\n"
     "public function targets(b: build::Builder) -> build::Graph:\n"
-    "\tvar app: build::Target = b.freya_test(\"app\", "
+    "\tvariable app: build::Target = b.freya_test(\"app\", "
     "entry: \"src/main.frey\")\n"
     "\treturn b.graph([app])\n"
     "end\n";
@@ -113,7 +113,7 @@ void test_regression_098_pkg_git_shell_injection(void) {
         "import std::deps from std as deps\n"
         "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
-        "\tvar evil: deps::Dependency = d.git(\"evil\", "
+        "\tvariable evil: deps::Dependency = d.git(\"evil\", "
         "\"$(touch pwned)\")\n"
         "\treturn d.manifest([evil])\n"
         "end\n",
@@ -123,7 +123,7 @@ void test_regression_098_pkg_git_shell_injection(void) {
         "import std::deps from std as deps\n"
         "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
-        "\tvar evil: deps::Dependency = d.git(\"evil\", "
+        "\tvariable evil: deps::Dependency = d.git(\"evil\", "
         "\"x\\\"; touch pwned2; echo \\\"\")\n"
         "\treturn d.manifest([evil])\n"
         "end\n",
@@ -133,7 +133,7 @@ void test_regression_098_pkg_git_shell_injection(void) {
         "import std::deps from std as deps\n"
         "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
-        "\tvar evil: deps::Dependency = d.git(\"evil\", "
+        "\tvariable evil: deps::Dependency = d.git(\"evil\", "
         "\"--upload-pack=touch pwned3\")\n"
         "\treturn d.manifest([evil])\n"
         "end\n",
@@ -146,7 +146,7 @@ void test_regression_098_pkg_git_shell_injection(void) {
         "import std::deps from std as deps\n"
         "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
-        "\tvar evil: deps::Dependency = d.git(\"evil\", "
+        "\tvariable evil: deps::Dependency = d.git(\"evil\", "
         "\"./no-such-repo\", rev: \"$(touch pwned4)\")\n"
         "\treturn d.manifest([evil])\n"
         "end\n",

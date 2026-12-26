@@ -29,7 +29,7 @@ diagnostic at its opening span. There is no `#` comment.
 private function main() -> void:
     // A line comment runs to the end of the line.
     /* A block comment /* nests */ like this. */
-    var total: int = 1 +
+    variable total: integer = 1 +
         2
     print(total)
 end
@@ -40,21 +40,21 @@ end
 ## Identifiers and keywords
 
 An identifier is a name for a variable, parameter, field, function,
-type, or module (an `as` alias, or one segment of a bound full
-module path). Identifiers are ASCII-only: an ASCII letter or `_`
-followed by ASCII letters, digits, and `_`. A non-ASCII character
-in code is one `E0101` diagnostic per identifier run, naming the
-character and its codepoint; non-ASCII text belongs in a string or
-comment, where UTF-8 is ordinary text. Source files are UTF-8;
-invalid UTF-8 is a single `E0105` diagnostic. The words `test`, `setup`, `teardown`, and
-`skip` are recognized only in test-block position and remain
-ordinary identifiers elsewhere, so `function test(n: int) -> int:`
-and `var skip: int = 1` keep working. The words `generator` and
-`yield` are reserved, as are `async`, `await`, `extern`, and
-`unsafe`. `macro_rules` is contextual: it introduces a macro
-declaration only in declaration position before `!`, and remains
-an ordinary identifier elsewhere. The `$` token and the `!`
-token appear only in macro declarations and invocations.
+type, or module (an `as` alias, or one segment of a bound full module
+path). Identifiers are ASCII-only: an ASCII letter or `_` followed by
+ASCII letters, digits, and `_`. A non-ASCII character in code is one
+`E0101` diagnostic per identifier run, naming the character and its
+codepoint; non-ASCII text belongs in a string or comment, where UTF-8 is
+ordinary text. Source files are UTF-8; invalid UTF-8 is a single `E0105`
+diagnostic. The words `test`, `setup`, `teardown`, and `skip` are
+recognized only in test-block position and remain ordinary identifiers
+elsewhere, so `function test(n: integer) -> integer:` and `variable
+skip: integer = 1` keep working. The words `generator` and `yield` are
+reserved, as are `async`, `await`, `extern`, and `unsafe`. `macro_rules`
+is contextual: it introduces a macro declaration only in declaration
+position before `!`, and remains an ordinary identifier elsewhere. The
+`$` token and the `!` token appear only in macro declarations and
+invocations.
 
 The names `Option`, `Result`, `Pair`, `Iterator`, `Map`, `Set`,
 `JsonValue`, `Some`, `None`, `Ok`, and `Err` are reserved for the
@@ -66,11 +66,12 @@ declaration position before `function`, and remains an ordinary
 identifier elsewhere, so a variable or field named `host` keeps
 working.
 
-`new` and `mutable` are reserved keywords: `new` introduces a
-constructor expression (`new Point(10, 20)`) and `mutable` only
-appears in `mutable var`. `let` is reserved only so the removed
-spelling can be diagnosed with a migration suggestion; it does
-not declare a binding.
+`new`, `mutable`, and `variable` are reserved keywords: `new`
+introduces a constructor expression (`new Point(10, 20)`), and
+`mutable` and `variable` introduce binding declarations. The
+names `var` and `int` are ordinary identifiers. `let` is reserved
+only so the removed spelling can be diagnosed with a migration
+suggestion; it does not declare a binding.
 
 `use` is a reserved keyword: it introduces a use binding or a
 re-export (see [Modules](modules.md)) and cannot name a variable,
@@ -91,8 +92,8 @@ so existing identifiers with those names keep working. See
 
 Integer literals are decimal. A sized literal carries an adjacent
 suffix: `42i32`, `42u32`, `42u64`, `1.5f32`, `2f32`. A plain literal
-is always `int` or `float`, even where a sized type is annotated,
-so `var x: i32 = 1` is a type error and `var x: i32 = 1i32` is
+is always `integer` or `float`, even where a sized type is annotated,
+so `variable x: i32 = 1` is a type error and `variable x: i32 = 1i32` is
 required. Any other adjacent suffix is a diagnostic. A suffixed
 literal outside its type range is a diagnostic, except the signed
 minima written with a leading `-`: `-2147483648i32` and
@@ -100,8 +101,8 @@ minima written with a leading `-`: `-2147483648i32` and
 
 ```freya run
 private function main() -> void:
-    var answer: i32 = 40i32 + 2i32
-    var biggest: u64 = 18446744073709551615u64
+    variable answer: i32 = 40i32 + 2i32
+    variable biggest: u64 = 18446744073709551615u64
     print(answer)
     print(biggest)
     print(biggest.wrapping_add(1u64))
@@ -139,8 +140,8 @@ Width and precision are at most 1000.
 
 ```freya run
 private function main() -> void:
-    var name: string = "freya"
-    var n: int = 42
+    variable name: string = "freya"
+    variable n: integer = 42
     print("hello, {name}! n={n + 1}")
     print("{{literal} brace")
     print("{42:5}|{3.14159:.2}")

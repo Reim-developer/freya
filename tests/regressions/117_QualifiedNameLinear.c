@@ -62,7 +62,7 @@ void test_regression_117_qualified_name_linear(void) {
 
     /* Type qualifier: the audited form. */
     source = repeat_join("public function f(x: ", "a::", 60000,
-                         "T) -> int:\n\treturn 1\nend\n"
+                         "T) -> integer:\n\treturn 1\nend\n"
                          "private function main() -> void:\n"
                          "\tprint(1)\nend\n");
     start = clock();
@@ -86,7 +86,7 @@ void test_regression_117_qualified_name_linear(void) {
     /* Pattern qualifier chain. */
     source = repeat_join(
         "private function main() -> void:\n"
-        "\tvar x: int = 1\n\tmatch x:\n\t\t",
+        "\tvariable x: integer = 1\n\tmatch x:\n\t\t",
         "a::", 60000,
         "V:\n\t\t\tprint(1)\n\t\t_:\n\t\t\tprint(0)\n\tend\nend\n");
     start = clock();
@@ -97,7 +97,7 @@ void test_regression_117_qualified_name_linear(void) {
 
     /* Trait bound qualifier chain. */
     source = repeat_join("private function f<T: ", "a::", 60000,
-                         "Trait>(x: T) -> int:\n\treturn 1\nend\n"
+                         "Trait>(x: T) -> integer:\n\treturn 1\nend\n"
                          "private function main() -> void:\n"
                          "\tprint(1)\nend\n");
     start = clock();

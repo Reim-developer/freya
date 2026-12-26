@@ -8,23 +8,23 @@ setup:
 end
 
 test "shuffle is permutation":
-	mutable var deck: int[] = [1, 2, 3, 4, 5]
-	random::shuffle<int>(deck)
-	mutable var deck_sorted: int[] = deck
-	var deck_ordered: int[] = deck_sorted.sort()
+	mutable variable deck: integer[] = [1, 2, 3, 4, 5]
+	random::shuffle<integer>(deck)
+	mutable variable deck_sorted: integer[] = deck
+	variable deck_ordered: integer[] = deck_sorted.sort()
 	assert_eq(deck_ordered, [1, 2, 3, 4, 5])
 end
 
 test "sample size":
-	assert_eq(len(random::sample<int>([1, 2, 3], 10)), 3)
+	assert_eq(len(random::sample<integer>([1, 2, 3], 10)), 3)
 end
 
 test "choice empty":
-	assert_true(random::choice<int>([]).is_none())
+	assert_true(random::choice<integer>([]).is_none())
 end
 
-test "random int seeded":
+test "random integer seeded":
 	random::seed(42)
-	assert_eq(random::int(1, 100), 1)
-	assert_eq(random::int(1, 100), 99)
+	assert_eq(random::integer(1, 100), 1)
+	assert_eq(random::integer(1, 100), 99)
 end

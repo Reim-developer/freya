@@ -11,7 +11,7 @@ typedef enum {
     FREYA_TOK_EOF,
     FREYA_TOK_NEWLINE,
     FREYA_TOK_IDENT,
-    FREYA_TOK_INT,
+    FREYA_TOK_INTEGER,
     FREYA_TOK_FLOAT,
     FREYA_TOK_STRING,
     FREYA_TOK_CHAR,
@@ -27,7 +27,7 @@ typedef enum {
     FREYA_TOK_IMPORT,
     FREYA_TOK_AS,
     FREYA_TOK_LET,
-    FREYA_TOK_VAR,
+    FREYA_TOK_VARIABLE,
     FREYA_TOK_IF,
     FREYA_TOK_ELIF,
     FREYA_TOK_ELSE,
@@ -121,7 +121,7 @@ typedef struct {
     FreyaSpan span;
     const char *text; /* identifier or decoded string literal */
     size_t text_length;
-    int64_t int_value;
+    int64_t integer_value;
     uint64_t uint_value;
     FreyaTypeKind literal_kind; /* suffix kind for numeric literals */
     double float_value;

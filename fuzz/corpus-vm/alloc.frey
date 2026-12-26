@@ -1,6 +1,6 @@
 private function main() -> void:
-	mutable var xs: string[] = []
-	mutable var i: int = 0
+	mutable variable xs: string[] = []
+	mutable variable i: integer = 0
 	while i < 10000:
 		xs.push("x" * 1000)
 		i += 1

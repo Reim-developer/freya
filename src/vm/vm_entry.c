@@ -133,7 +133,7 @@ static void vm_init(FreyaVm *vm, FreyaArena *arena,
 }
 
 /* Runs one zero-argument entry function (main, a test, setup, or
-   teardown). Returns its int result (0 for void), the exit
+   teardown). Returns its integer result (0 for void), the exit
    code, or 1 on a runtime error (diagnostic appended). Failure
    state is cleared before returning, so a following entry in the
    same VM (teardown after a failing test) runs and reports its
@@ -183,8 +183,8 @@ static int vm_run_entry(FreyaVm *vm, size_t index, int is_main) {
         freya_value_release(vm->result);
         status = vm->exited ? vm->exit_code : 1;
     } else {
-        status = vm->result.kind == FREYA_TYPE_INT
-                     ? (int)vm->result.int_value
+        status = vm->result.kind == FREYA_TYPE_INTEGER
+                     ? (int)vm->result.integer_value
                      : 0;
         freya_value_release(vm->result);
     }
@@ -192,7 +192,7 @@ static int vm_run_entry(FreyaVm *vm, size_t index, int is_main) {
        before the phase ends, so cleanup timing and failure
        belong to this entry, not a later test phase or process
        shutdown. A cleanup failure or exit overrides a
-       successful entry (including an int result); after a
+       successful entry (including an integer result); after a
        failed or exited entry it is suppressed. */
     {
         int entry_failed = vm->failed;
@@ -542,7 +542,7 @@ int freya_vm_call_closure(FreyaArena *arena,
                        "thread entry is not a closure");
         return 1;
     }
-    index = (size_t)closure.array->items[0].int_value;
+    index = (size_t)closure.array->items[0].integer_value;
     vm_init(&vm, arena, program, diags, out, options, NULL);
     if (!freya_vm_enter_function(&vm, index, 0, &closure, (size_t)-1,
                                  NULL, freya_span_make(0, 0, 1, 1))) {

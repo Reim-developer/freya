@@ -12,7 +12,7 @@
    whole binary before the fix. */
 void test_regression_016_jit_entry_under_ubsan(void) {
     RunResult scalar = run_source_options(
-        "private function fib(n: int) -> int:\n"
+        "private function fib(n: integer) -> integer:\n"
         "\tif n < 2:\n"
         "\t\treturn n\n"
         "\tend\n"
@@ -24,7 +24,7 @@ void test_regression_016_jit_entry_under_ubsan(void) {
         1, 1);
     RunResult general = run_source_options(
         "private function shout(words: string[]) -> string:\n"
-        "\tmutable var joined: string = \"\"\n"
+        "\tmutable variable joined: string = \"\"\n"
         "\tfor word: string in words:\n"
         "\t\tjoined = joined + word + \"!\"\n"
         "\tend\n"

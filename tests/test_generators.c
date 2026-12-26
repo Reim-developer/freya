@@ -17,8 +17,8 @@ static void expect_no_leak(const char *source, const char *expected) {
 }
 
 static const char *COUNT_UP =
-    "private generator function count_up(limit: int) -> Iterator<int>:\n"
-    "\tmutable var i: int = 0\n"
+    "private generator function count_up(limit: integer) -> Iterator<integer>:\n"
+    "\tmutable variable i: integer = 0\n"
     "\twhile i < limit:\n"
     "\t\tyield i\n"
     "\t\ti += 1\n"
@@ -30,10 +30,10 @@ static void test_basic_and_exhaustion(void) {
     snprintf(source, sizeof source,
              "%s"
              "private function main() -> void:\n"
-             "\tfor x: int in count_up(3):\n"
+             "\tfor x: integer in count_up(3):\n"
              "\t\tprint(x)\n"
              "\tend\n"
-             "\tvar g: Iterator<int> = count_up(2)\n"
+             "\tvariable g: Iterator<integer> = count_up(2)\n"
              "\tprint(g.sum())\n"
              /* Use after exhaustion stays exhausted. */
              "\tprint(g.count())\n"
@@ -46,14 +46,14 @@ static void test_basic_and_exhaustion(void) {
 static void test_body_is_lazy(void) {
     /* Creating a generator runs no body code; each pull resumes. */
     expect_output(
-        "private generator function traced() -> Iterator<int>:\n"
+        "private generator function traced() -> Iterator<integer>:\n"
         "\tprint(\"start\")\n"
         "\tyield 1\n"
         "\tprint(\"middle\")\n"
         "\tyield 2\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar g: Iterator<int> = traced()\n"
+        "\tvariable g: Iterator<integer> = traced()\n"
         "\tprint(\"created\")\n"
         "\tprint(g.take(1).sum())\n"
         "\tprint(g.sum())\n"
@@ -63,8 +63,8 @@ static void test_body_is_lazy(void) {
 
 static void test_infinite_take_and_alias(void) {
     expect_no_leak(
-        "private generator function naturals() -> Iterator<int>:\n"
-        "\tmutable var i: int = 0\n"
+        "private generator function naturals() -> Iterator<integer>:\n"
+        "\tmutable variable i: integer = 0\n"
         "\twhile true:\n"
         "\t\tyield i\n"
         "\t\ti += 1\n"
@@ -72,9 +72,9 @@ static void test_infinite_take_and_alias(void) {
         "end\n"
         "private function main() -> void:\n"
         "\tprint(naturals().take(4).sum())\n"
-        "\tvar g: Iterator<int> = naturals()\n"
-        "\tvar h: Iterator<int> = g\n"
-        "\tfor x: int in g:\n"
+        "\tvariable g: Iterator<integer> = naturals()\n"
+        "\tvariable h: Iterator<integer> = g\n"
+        "\tfor x: integer in g:\n"
         "\t\tif x >= 2:\n"
         "\t\t\tbreak\n"
         "\t\tend\n"
@@ -87,17 +87,17 @@ static void test_infinite_take_and_alias(void) {
 
 static void test_nested_calls_closures_adapters(void) {
     expect_no_leak(
-        "private generator function inner(n: int) -> Iterator<int>:\n"
-        "\tfor i: int in 0..n:\n"
+        "private generator function inner(n: integer) -> Iterator<integer>:\n"
+        "\tfor i: integer in 0..n:\n"
         "\t\tyield i * 10\n"
         "\tend\n"
         "end\n"
-        "private function double(x: int) -> int:\n"
+        "private function double(x: integer) -> integer:\n"
         "\treturn x * 2\n"
         "end\n"
-        "private generator function outer() -> Iterator<int>:\n"
-        "\tvar add: Function(int) -> int = anonymous function (x: int) -> int => x + 1\n"
-        "\tfor v: int in inner(3).map(add):\n"
+        "private generator function outer() -> Iterator<integer>:\n"
+        "\tvariable add: Function(integer) -> integer = anonymous function (x: integer) -> integer => x + 1\n"
+        "\tfor v: integer in inner(3).map(add):\n"
         "\t\tyield double(v)\n"
         "\tend\n"
         "\tyield inner(2).sum()\n"
@@ -105,7 +105,7 @@ static void test_nested_calls_closures_adapters(void) {
         "private function main() -> void:\n"
         "\tprint(outer().sum())\n"
         "\tprint(outer().enumerate()"
-        ".map(anonymous function (p: Pair<int, int>) -> int => p.first + p.second)"
+        ".map(anonymous function (p: Pair<integer, integer>) -> integer => p.first + p.second)"
         ".sum())\n"
         "end\n",
         "76\n82\n");
@@ -113,18 +113,18 @@ static void test_nested_calls_closures_adapters(void) {
 
 static void test_generic_defaults_variadic_value(void) {
     expect_no_leak(
-        "private generator function repeat<T>(value: T, n: int) "
+        "private generator function repeat<T>(value: T, n: integer) "
         "-> Iterator<T>:\n"
-        "\tmutable var i: int = 0\n"
+        "\tmutable variable i: integer = 0\n"
         "\twhile i < n:\n"
         "\t\tyield value\n"
         "\t\ti += 1\n"
         "\tend\n"
         "end\n"
-        "private generator function seeded(start: int = 5, rest: int...) "
-        "-> Iterator<int>:\n"
+        "private generator function seeded(start: integer = 5, rest: integer...) "
+        "-> Iterator<integer>:\n"
         "\tyield start\n"
-        "\tfor v: int in rest:\n"
+        "\tfor v: integer in rest:\n"
         "\t\tyield v\n"
         "\tend\n"
         "end\n"
@@ -133,7 +133,7 @@ static void test_generic_defaults_variadic_value(void) {
         "\tprint(seeded().sum())\n"
         "\tprint(seeded(1, 2, 3).sum())\n"
         "\tprint(seeded(start: 10).sum())\n"
-        "\tvar f: Function(int, int[]) -> Iterator<int> = seeded\n"
+        "\tvariable f: Function(integer, integer[]) -> Iterator<integer> = seeded\n"
         "\tprint(f(7, [8]).sum())\n"
         "end\n",
         "ab-ab-ab\n5\n6\n10\n15\n");
@@ -142,10 +142,10 @@ static void test_generic_defaults_variadic_value(void) {
 static void test_generator_lambda_captures(void) {
     expect_no_leak(
         "private function main() -> void:\n"
-        "\tmutable var base: int = 100\n"
-        "\tvar g: Function(int) -> Iterator<int> = generator anonymous function [capture base] (n: int) "
-        "-> Iterator<int>:\n"
-        "\t\tfor i: int in 0..n:\n"
+        "\tmutable variable base: integer = 100\n"
+        "\tvariable g: Function(integer) -> Iterator<integer> = generator anonymous function [capture base] (n: integer) "
+        "-> Iterator<integer>:\n"
+        "\t\tfor i: integer in 0..n:\n"
         "\t\t\tbase += 1\n"
         "\t\t\tyield base + i\n"
         "\t\tend\n"
@@ -161,8 +161,8 @@ static void test_drop_releases_suspended_locals(void) {
        locals are released deterministically, not leaked. */
     expect_no_leak(
         "private generator function words() -> Iterator<string>:\n"
-        "\tvar held: string[] = [\"a\" + \"b\", \"c\" + \"d\"]\n"
-        "\tmutable var i: int = 0\n"
+        "\tvariable held: string[] = [\"a\" + \"b\", \"c\" + \"d\"]\n"
+        "\tmutable variable i: integer = 0\n"
         "\twhile true:\n"
         "\t\tyield held[0] + held[1]\n"
         "\t\ti += 1\n"
@@ -183,20 +183,20 @@ static void test_cycle_through_generator_locals(void) {
        the last external reference drops, the cycle is collected. */
     expect_no_leak(
         "private function main() -> void:\n"
-        "\tmutable var holder: Iterator<int> = "
-        "[0].map(anonymous function (x: int) -> int => x)\n"
-        "\tvar make: Function() -> Iterator<int> = generator anonymous function [capture holder] () "
-        "-> Iterator<int>:\n"
-        "\t\tvar cycle: Iterator<int>[] = [holder]\n"
+        "\tmutable variable holder: Iterator<integer> = "
+        "[0].map(anonymous function (x: integer) -> integer => x)\n"
+        "\tvariable make: Function() -> Iterator<integer> = generator anonymous function [capture holder] () "
+        "-> Iterator<integer>:\n"
+        "\t\tvariable cycle: Iterator<integer>[] = [holder]\n"
         "\t\tyield len(cycle)\n"
         "\t\tyield 99\n"
         "\tend\n"
         "\tholder = make()\n"
         "\tprint(holder.take(1).sum())\n"
-        "\tholder = [0].map(anonymous function (x: int) -> int => x)\n"
-        "\tmutable var i: int = 0\n"
+        "\tholder = [0].map(anonymous function (x: integer) -> integer => x)\n"
+        "\tmutable variable i: integer = 0\n"
         "\twhile i < 20000:\n"
-        "\t\tvar s: string = \"churn\" + \"x\"\n"
+        "\t\tvariable s: string = \"churn\" + \"x\"\n"
         "\t\ti += len(s)\n"
         "\tend\n"
         "\tprint(i)\n"
@@ -206,14 +206,14 @@ static void test_cycle_through_generator_locals(void) {
 
 static void test_error_inside_propagates(void) {
     RunResult result = run_source(
-        "private generator function bad() -> Iterator<int>:\n"
+        "private generator function bad() -> Iterator<integer>:\n"
         "\tyield 1\n"
-        "\tvar xs: int[] = [1]\n"
+        "\tvariable xs: integer[] = [1]\n"
         "\tprint(xs[5])\n"
         "\tyield 2\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tfor x: int in bad():\n"
+        "\tfor x: integer in bad():\n"
         "\t\tprint(x)\n"
         "\tend\n"
         "end\n");
@@ -230,16 +230,16 @@ static void test_error_inside_propagates(void) {
 static void test_reentrant_pull_is_error(void) {
     RunResult result = run_source(
         "private function main() -> void:\n"
-        "\tmutable var holder: Iterator<int> = "
-        "[0].map(anonymous function (x: int) -> int => x)\n"
-        "\tvar selfish: Function() -> Iterator<int> = generator anonymous function [capture holder] () "
-        "-> Iterator<int>:\n"
+        "\tmutable variable holder: Iterator<integer> = "
+        "[0].map(anonymous function (x: integer) -> integer => x)\n"
+        "\tvariable selfish: Function() -> Iterator<integer> = generator anonymous function [capture holder] () "
+        "-> Iterator<integer>:\n"
         "\t\tyield 1\n"
         "\t\tprint(holder.sum())\n"
         "\t\tyield 2\n"
         "\tend\n"
         "\tholder = selfish()\n"
-        "\tfor x: int in holder:\n"
+        "\tfor x: integer in holder:\n"
         "\t\tprint(x)\n"
         "\tend\n"
         "end\n");
@@ -252,8 +252,8 @@ static void test_reentrant_pull_is_error(void) {
 
 static void test_exit_inside_generator(void) {
     RunResult result = run_source(
-        "private generator function g() -> Iterator<int>:\n"
-        "\tvar held: string = \"held\" + \"!\"\n"
+        "private generator function g() -> Iterator<integer>:\n"
+        "\tvariable held: string = \"held\" + \"!\"\n"
         "\tyield len(held)\n"
         "\texit(3)\n"
         "\tyield 2\n"
@@ -270,8 +270,8 @@ static void test_hostile_declarations(void) {
                  "\tyield 1\n"
                  "end\n",
                  "yield outside a generator");
-    expect_error("private generator function g() -> Iterator<int>:\n"
-                 "\tvar f: Function() -> int = anonymous function () -> int:\n"
+    expect_error("private generator function g() -> Iterator<integer>:\n"
+                 "\tvariable f: Function() -> integer = anonymous function () -> integer:\n"
                  "\t\tyield 1\n"
                  "\t\treturn 2\n"
                  "\tend\n"
@@ -281,40 +281,40 @@ static void test_hostile_declarations(void) {
                  "\tprint(g().sum())\n"
                  "end\n",
                  "yield outside a generator");
-    expect_error("private generator function g() -> Iterator<int>:\n"
+    expect_error("private generator function g() -> Iterator<integer>:\n"
                  "\tyield \"no\"\n"
                  "end\n"
                  "private function main() -> void:\n"
                  "\tprint(g().sum())\n"
                  "end\n",
-                 "yield type mismatch: expected int, found string");
-    expect_error("private generator function g() -> Iterator<int>:\n"
+                 "yield type mismatch: expected integer, found string");
+    expect_error("private generator function g() -> Iterator<integer>:\n"
                  "\treturn 3\n"
                  "end\n"
                  "private function main() -> void:\n"
                  "\tprint(g().sum())\n"
                  "end\n",
                  "a generator cannot return a value");
-    expect_error("private generator function g() -> int:\n"
+    expect_error("private generator function g() -> integer:\n"
                  "\tyield 1\n"
                  "end\n"
                  "private function main() -> void:\n"
                  "\tprint(1)\n"
                  "end\n",
                  "must return Iterator<T>");
-    expect_error("private generator function main() -> Iterator<int>:\n"
+    expect_error("private generator function main() -> Iterator<integer>:\n"
                  "\tyield 1\n"
                  "end\n",
                  "main cannot be a generator");
     expect_error("private function main() -> void:\n"
-                 "\tvar g: Function() -> Iterator<int> = generator anonymous function () "
-                 "-> Iterator<int> => [1].map(anonymous function (x: int) -> int => x)\n"
+                 "\tvariable g: Function() -> Iterator<integer> = generator anonymous function () "
+                 "-> Iterator<integer> => [1].map(anonymous function (x: integer) -> integer => x)\n"
                  "\tprint(g().sum())\n"
                  "end\n",
                  "generator anonymous function must use a block body");
     /* ? has no Option/Result return to propagate through. */
-    expect_error("private generator function g() -> Iterator<int>:\n"
-                 "\tvar maybe: Option<int> = Some(1)\n"
+    expect_error("private generator function g() -> Iterator<integer>:\n"
+                 "\tvariable maybe: Option<integer> = Some(1)\n"
                  "\tyield maybe?\n"
                  "end\n"
                  "private function main() -> void:\n"
@@ -322,8 +322,8 @@ static void test_hostile_declarations(void) {
                  "end\n",
                  "requires the enclosing function to return");
     /* Yield is a statement, not an expression. */
-    expect_error("private generator function g() -> Iterator<int>:\n"
-                 "\tvar x: int = yield 1\n"
+    expect_error("private generator function g() -> Iterator<integer>:\n"
+                 "\tvariable x: integer = yield 1\n"
                  "\tyield x\n"
                  "end\n"
                  "private function main() -> void:\n"
@@ -334,7 +334,7 @@ static void test_hostile_declarations(void) {
 
 static void test_bare_return_and_match_yield(void) {
     expect_output(
-        "private generator function g() -> Iterator<int>:\n"
+        "private generator function g() -> Iterator<integer>:\n"
         "\tmatch 2:\n"
         "\t\t2:\n"
         "\t\t\tyield 20\n"
@@ -374,9 +374,9 @@ static void test_jit_generator_state_machine(void) {
        closures, adapters, and an infinite generator with take,
        all resumed natively after every yield. */
     expect_jit_differential(
-        "private generator function inner(n: int) -> Iterator<string>:\n"
-        "\tvar held: string[] = [\"a\" + \"b\", \"c\"]\n"
-        "\tmutable var i: int = 0\n"
+        "private generator function inner(n: integer) -> Iterator<string>:\n"
+        "\tvariable held: string[] = [\"a\" + \"b\", \"c\"]\n"
+        "\tmutable variable i: integer = 0\n"
         "\twhile true:\n"
         "\t\tyield held[0] + \"{i}\"\n"
         "\t\ti += 1\n"
@@ -385,8 +385,8 @@ static void test_jit_generator_state_machine(void) {
         "\t\tend\n"
         "\tend\n"
         "end\n"
-        "private generator function outer() -> Iterator<int>:\n"
-        "\tmutable var total: int = 0\n"
+        "private generator function outer() -> Iterator<integer>:\n"
+        "\tmutable variable total: integer = 0\n"
         "\tfor s: string in inner(100):\n"
         "\t\ttotal += len(s)\n"
         "\t\tyield total\n"
@@ -398,10 +398,10 @@ static void test_jit_generator_state_machine(void) {
         "end\n");
     expect_jit_differential(
         "private function main() -> void:\n"
-        "\tmutable var base: int = 10\n"
-        "\tvar g: Function(int) -> Iterator<int> = generator anonymous function [capture base] (n: int) "
-        "-> Iterator<int>:\n"
-        "\t\tfor i: int in 0..n:\n"
+        "\tmutable variable base: integer = 10\n"
+        "\tvariable g: Function(integer) -> Iterator<integer> = generator anonymous function [capture base] (n: integer) "
+        "-> Iterator<integer>:\n"
+        "\t\tfor i: integer in 0..n:\n"
         "\t\t\tbase += 1\n"
         "\t\t\tyield base * 100 + i\n"
         "\t\tend\n"
@@ -416,20 +416,20 @@ static void test_jit_generator_errors_and_reentrancy(void) {
        after a yield, and a reentrant pull of a running native
        generator all match the VM exactly. */
     expect_jit_differential(
-        "private generator function bad() -> Iterator<int>:\n"
+        "private generator function bad() -> Iterator<integer>:\n"
         "\tyield 1\n"
-        "\tmutable var big: int = 9223372036854775807\n"
+        "\tmutable variable big: integer = 9223372036854775807\n"
         "\tyield big + 1\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tfor x: int in bad():\n"
+        "\tfor x: integer in bad():\n"
         "\t\tprint(x)\n"
         "\tend\n"
         "end\n");
     expect_jit_differential(
-        "private generator function bad() -> Iterator<int>:\n"
+        "private generator function bad() -> Iterator<integer>:\n"
         "\tyield 1\n"
-        "\tvar xs: int[] = [1]\n"
+        "\tvariable xs: integer[] = [1]\n"
         "\tyield xs[9]\n"
         "end\n"
         "private function main() -> void:\n"
@@ -437,16 +437,16 @@ static void test_jit_generator_errors_and_reentrancy(void) {
         "end\n");
     expect_jit_differential(
         "private function main() -> void:\n"
-        "\tmutable var holder: Iterator<int> = "
-        "[0].map(anonymous function (x: int) -> int => x)\n"
-        "\tvar selfish: Function() -> Iterator<int> = generator anonymous function [capture holder] () "
-        "-> Iterator<int>:\n"
+        "\tmutable variable holder: Iterator<integer> = "
+        "[0].map(anonymous function (x: integer) -> integer => x)\n"
+        "\tvariable selfish: Function() -> Iterator<integer> = generator anonymous function [capture holder] () "
+        "-> Iterator<integer>:\n"
         "\t\tyield 1\n"
         "\t\tprint(holder.sum())\n"
         "\t\tyield 2\n"
         "\tend\n"
         "\tholder = selfish()\n"
-        "\tfor x: int in holder:\n"
+        "\tfor x: integer in holder:\n"
         "\t\tprint(x)\n"
         "\tend\n"
         "end\n");
@@ -458,16 +458,16 @@ static void test_jit_generator_gc_drop_and_cycle(void) {
        it after take() releases them deterministically. */
     const char *words =
         "private generator function words() -> Iterator<string>:\n"
-        "\tvar held: string[] = [\"x\" + \"y\"]\n"
+        "\tvariable held: string[] = [\"x\" + \"y\"]\n"
         "\twhile true:\n"
         "\t\tyield held[0]\n"
         "\tend\n"
         "end\n"
         "private function main() -> void:\n"
         "\tprint(words().take(3).collect().join(\",\"))\n"
-        "\tmutable var i: int = 0\n"
+        "\tmutable variable i: integer = 0\n"
         "\twhile i < 5000:\n"
-        "\t\tvar s: string = \"churn\" + \"x\"\n"
+        "\t\tvariable s: string = \"churn\" + \"x\"\n"
         "\t\ti += len(s)\n"
         "\tend\n"
         "\tprint(i)\n"
@@ -476,20 +476,20 @@ static void test_jit_generator_gc_drop_and_cycle(void) {
        collected after the last external reference drops. */
     const char *cycle =
         "private function main() -> void:\n"
-        "\tmutable var holder: Iterator<int> = "
-        "[0].map(anonymous function (x: int) -> int => x)\n"
-        "\tvar make: Function() -> Iterator<int> = generator anonymous function [capture holder] () "
-        "-> Iterator<int>:\n"
-        "\t\tvar cycle: Iterator<int>[] = [holder]\n"
+        "\tmutable variable holder: Iterator<integer> = "
+        "[0].map(anonymous function (x: integer) -> integer => x)\n"
+        "\tvariable make: Function() -> Iterator<integer> = generator anonymous function [capture holder] () "
+        "-> Iterator<integer>:\n"
+        "\t\tvariable cycle: Iterator<integer>[] = [holder]\n"
         "\t\tyield len(cycle)\n"
         "\t\tyield 99\n"
         "\tend\n"
         "\tholder = make()\n"
         "\tprint(holder.take(1).sum())\n"
-        "\tholder = [0].map(anonymous function (x: int) -> int => x)\n"
-        "\tmutable var i: int = 0\n"
+        "\tholder = [0].map(anonymous function (x: integer) -> integer => x)\n"
+        "\tmutable variable i: integer = 0\n"
         "\twhile i < 20000:\n"
-        "\t\tvar s: string = \"churn\" + \"x\"\n"
+        "\t\tvariable s: string = \"churn\" + \"x\"\n"
         "\t\ti += len(s)\n"
         "\tend\n"
         "\tprint(i)\n"
@@ -525,9 +525,9 @@ static void test_jit_generator_compiles_mid_life(void) {
     /* Pulls count toward the threshold: the first pulls run on
        the VM, then the suspended state resumes natively. */
     const char *source =
-        "private generator function count_up(limit: int) "
-        "-> Iterator<int>:\n"
-        "\tmutable var i: int = 0\n"
+        "private generator function count_up(limit: integer) "
+        "-> Iterator<integer>:\n"
+        "\tmutable variable i: integer = 0\n"
         "\twhile i < limit:\n"
         "\t\tyield i * i\n"
         "\t\ti += 1\n"
@@ -549,19 +549,19 @@ static void test_jit_differential(void) {
     /* The generator body and a hot scalar callee both compile
        natively, with identical observable behavior. */
     const char *source =
-        "private function hot(n: int) -> int:\n"
-        "\tmutable var total: int = 0\n"
-        "\tfor i: int in 0..n:\n"
+        "private function hot(n: integer) -> integer:\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tfor i: integer in 0..n:\n"
         "\t\ttotal += i\n"
         "\tend\n"
         "\treturn total\n"
         "end\n"
-        "private generator function mixed() -> Iterator<int>:\n"
+        "private generator function mixed() -> Iterator<integer>:\n"
         "\tyield hot(10)\n"
         "\tyield hot(100)\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable var i: int = 0\n"
+        "\tmutable variable i: integer = 0\n"
         "\twhile i < 300:\n"
         "\t\thot(10)\n"
         "\t\ti += 1\n"

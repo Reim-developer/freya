@@ -314,7 +314,7 @@ static void test_run_check_disasm_bench(void) {
         write_fixture(once_path,
                       "import std::fs from std as fs\n"
                       "private function main() -> void:\n"
-                      "\tvar written: Result<int, string> = "
+                      "\tvariable written: Result<integer, string> = "
                       "fs::write(\"test_cli_bench_once.frey\", "
                       "\"not freya at all\")\n"
                       "\tprint(written.unwrap_or(-1) > 0)\n"
@@ -368,7 +368,7 @@ static void test_run_program_args_and_errors(void) {
     }
     write_fixture(path,
                   "private function main() -> void:\n"
-                  "\tvar x: int = \"nope\"\n"
+                  "\tvariable x: integer = \"nope\"\n"
                   "\tprint(x)\n"
                   "end\n");
     {
@@ -399,7 +399,7 @@ static void test_run_program_args_and_errors(void) {
     remove(path);
     /* No main: check refuses, naming the missing entry. */
     write_fixture(path,
-                  "public function f() -> int:\n"
+                  "public function f() -> integer:\n"
                   "\treturn 1\n"
                   "end\n");
     {
@@ -523,7 +523,7 @@ static void test_lint_and_doc_commands(void) {
     /* A checker error fails the lint on stderr. */
     write_fixture(path,
                   "private function main() -> void:\n"
-                  "\tvar x: int = \"nope\"\n"
+                  "\tvariable x: integer = \"nope\"\n"
                   "\tprint(x)\n"
                   "end\n");
     {
@@ -549,18 +549,18 @@ static void test_lint_and_doc_commands(void) {
     write_fixture(path,
                   "// Adds two numbers.\n"
                   "// Exactly.\n"
-                  "public function add(left: int, "
-                  "right: int) -> int:\n"
+                  "public function add(left: integer, "
+                  "right: integer) -> integer:\n"
                   "\treturn left + right\n"
                   "end\n"
                   "\n"
-                  "private function helper() -> int:\n"
+                  "private function helper() -> integer:\n"
                   "\treturn 0\n"
                   "end\n"
                   "\n"
                   "// A point.\n"
                   "public struct Point:\n"
-                  "\tpublic x: int\n"
+                  "\tpublic x: integer\n"
                   "end\n");
     {
         char *argv[] = {(char *)"freya", (char *)"doc",
@@ -570,8 +570,8 @@ static void test_lint_and_doc_commands(void) {
         TEST_ASSERT_NOT_NULL(strstr(result.out, "# test_cli_"));
         TEST_ASSERT_NOT_NULL(strstr(
             result.out,
-            "## `public function add(left: int, "
-            "right: int) -> int:`"));
+            "## `public function add(left: integer, "
+            "right: integer) -> integer:`"));
         TEST_ASSERT_NOT_NULL(
             strstr(result.out, "Adds two numbers."));
         TEST_ASSERT_NOT_NULL(strstr(result.out, "Exactly."));
@@ -627,7 +627,7 @@ static void test_test_command(void) {
     const char *path = "test_cli_suite_test.frey";
     CliResult result;
     write_fixture(path,
-                  "private function double(n: int) -> int:\n"
+                  "private function double(n: integer) -> integer:\n"
                   "\treturn n * 2\n"
                   "end\n"
                   "test \"doubles\":\n"
@@ -715,7 +715,7 @@ static void test_repl_debug_lsp_dispatch(void) {
     CliResult result;
     {
         char *argv[] = {(char *)"freya", (char *)"repl", NULL};
-        result = run_cli(argv, "var x: int = 40\nx + 2\n");
+        result = run_cli(argv, "variable x: integer = 40\nx + 2\n");
         TEST_ASSERT_EQUAL_INT(0, result.status);
         TEST_ASSERT_NOT_NULL(strstr(result.out, "42\n"));
     }
@@ -1075,7 +1075,7 @@ static void test_declared_project_and_pkg(void) {
                   "import std::build from std as build\n\n"
                   "public function targets(b: build::Builder) "
                   "-> build::Graph:\n"
-                  "\tvar app: build::Target = "
+                  "\tvariable app: build::Target = "
                   "b.freya_test(\"app\", "
                   "entry: \"src/main.frey\")\n"
                   "\treturn b.graph([app])\nend\n");

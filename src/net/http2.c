@@ -318,7 +318,7 @@ void freya_http2_fetch(Conn *conn, FreyaHttpTls *origin_tls,
     }
     if (url->port_explicit) {
         freya_http_buf_append_text(&authority, ":");
-        freya_http_buf_append_int(&authority, url->port);
+        freya_http_buf_append_integer(&authority, url->port);
     }
     if (authority.failed) {
         free(authority.data);

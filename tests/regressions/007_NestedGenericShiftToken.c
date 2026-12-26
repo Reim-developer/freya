@@ -2,7 +2,7 @@
 #include "unity.h"
 
 /* Regression: the shift token >> broke nested generic types such as
-   Box<Box<int>> because the lexer produced one >> token where the
+   Box<Box<integer>> because the lexer produced one >> token where the
    parser expected two closing angle brackets. */
 void test_regression_007_nested_generic_shift_token(void) {
     RunResult result = run_source(
@@ -13,8 +13,8 @@ void test_regression_007_nested_generic_shift_token(void) {
         "\treturn Box<T> { value: value }\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvar boxed: Box<Box<int>> = wrap<Box<int>>(\n"
-        "\t\tBox<int> { value: 42 })\n"
+        "\tvariable boxed: Box<Box<integer>> = wrap<Box<integer>>(\n"
+        "\t\tBox<integer> { value: 42 })\n"
         "\tprint(boxed.value.value)\n"
         "\tprint(256 >> 2)\n"
         "end\n");

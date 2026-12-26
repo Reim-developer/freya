@@ -43,9 +43,9 @@ static void describe_value(FILE *out, const FreyaValue *value,
     case FREYA_TYPE_VOID:
         fputs("void", out);
         break;
-    case FREYA_TYPE_INT:
+    case FREYA_TYPE_INTEGER:
     case FREYA_TYPE_I32:
-        fprintf(out, "%lld", (long long)value->int_value);
+        fprintf(out, "%lld", (long long)value->integer_value);
         break;
     case FREYA_TYPE_U32:
     case FREYA_TYPE_U64:
@@ -59,7 +59,7 @@ static void describe_value(FILE *out, const FreyaValue *value,
         fputs(value->bool_value ? "true" : "false", out);
         break;
     case FREYA_TYPE_CHAR:
-        fprintf(out, "'%c'", (int)value->int_value);
+        fprintf(out, "'%c'", (int)value->integer_value);
         break;
     case FREYA_TYPE_STRING:
         fprintf(out, "\"%.*s\"", (int)value->string->length,

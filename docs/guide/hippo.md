@@ -22,7 +22,7 @@ import std::deps from std as deps
 
 public function manifest(d: deps::Deps) -> deps::Manifest:
     d.package("app", version: "0.1.0")
-    var hippo: deps::Dependency = d.git("hippo",
+    variable hippo: deps::Dependency = d.git("hippo",
         "https://github.com/Reim-developer/freya.git",
         rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
         subdir: "libs/hippo")
@@ -54,15 +54,15 @@ not just the first.
 import hippo from hippo
 
 private function adds() -> hippo::Outcome:
-    mutable var ctx: hippo::Context = hippo::context()
-    ctx.eq_int("addition", 1 + 2, 3)
+    mutable variable ctx: hippo::Context = hippo::context()
+    ctx.eq_integer("addition", 1 + 2, 3)
     ctx.eq_string("concatenation", "hip" + "po", "hippo")
     ctx.contains("substring", "hippopotamus", "popo")
     ctx.eq_bytes("bytes", [104, 105], [104, 105])
     return ctx.outcome()
 end
 
-private function main() -> int:
+private function main() -> integer:
     return hippo::run_main([
         hippo::suite("example", [
             hippo::test_case("adds", adds),
@@ -73,7 +73,7 @@ end
 
 `Context` checks are `check(name, condition, detail)`,
 `check_message(name, message)` (the empty string
-passes), `eq_int`, `eq_string`, `eq_bool`, `contains`,
+passes), `eq_integer`, `eq_string`, `eq_bool`, `contains`,
 `not_contains`, `starts_with`, and `eq_bytes`, which
 names the first differing offset. A failure prints as
 `FAIL <suite>::<test>: <check>: <detail>` with the
@@ -100,8 +100,8 @@ working directory, and a timeout that kills.
 import hippo from hippo
 
 private function version() -> hippo::Outcome:
-    mutable var ctx: hippo::Context = hippo::context()
-    mutable var spec: hippo::Spec = hippo::spec("freya", ["--version"])
+    mutable variable ctx: hippo::Context = hippo::context()
+    mutable variable spec: hippo::Spec = hippo::spec("freya", ["--version"])
     spec.timeout_ms = 30000
     match hippo::run(spec):
         Ok(ran):

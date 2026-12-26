@@ -9,7 +9,7 @@
 void test_regression_024_core_method_routing(void) {
     RunResult result = run_source(
         "private function main() -> void:\n"
-        "\tvar ch: Channel<int> = Channel<int>::unbounded()\n"
+        "\tvariable ch: Channel<integer> = Channel<integer>::unbounded()\n"
         "\tprint(ch.send(7))\n"
         "\tmatch ch.recv():\n"
         "\t\tSome(v):\n"

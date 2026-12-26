@@ -76,8 +76,8 @@ void test_regression_058_machine_simd_kernels(void) {
     {
         RunResult result = run_source(
             "private function main() -> void:\n"
-            "\tmutable var xs: int[] = []\n"
-            "\tfor i: int in 0..100:\n"
+            "\tmutable variable xs: integer[] = []\n"
+            "\tfor i: integer in 0..100:\n"
             "\t\txs.push(i)\n"
             "\tend\n"
             "\tprint(xs.sum())\n"

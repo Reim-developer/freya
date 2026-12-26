@@ -197,7 +197,7 @@ int freya_http_socks5_connect(Conn *conn, const FreyaUrl *target,
                                        reasons[reply[1] - 1]);
         } else {
             freya_http_buf_append_text(&message, "reply code ");
-            freya_http_buf_append_int(&message, reply[1]);
+            freya_http_buf_append_integer(&message, reply[1]);
         }
         *error_out = message.failed
                          ? freya_http_dup_error("out of memory")

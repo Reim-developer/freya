@@ -4,12 +4,12 @@
 import std::async from std as async
 
 test "async sleep yield recv send":
-	var run: Function() -> Future<int> = async anonymous function () -> Future<int>:
-		var channel: Channel<int> = new Channel<int>(1)
-		var sent: bool = await async::send<int>(channel, 41)
+	variable run: Function() -> Future<integer> = async anonymous function () -> Future<integer>:
+		variable channel: Channel<integer> = new Channel<integer>(1)
+		variable sent: bool = await async::send<integer>(channel, 41)
 		await async::sleep(1)
 		await async::yield_now()
-		var value: Option<int> = await async::recv<int>(channel)
+		variable value: Option<integer> = await async::recv<integer>(channel)
 		return sent ? value.unwrap_or(0) + 1 : 0
 	end
 	assert_eq(block_on(run()), 42)

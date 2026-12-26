@@ -5,8 +5,8 @@ import std::reflect from std as reflect
 import std::json from std as json
 
 private struct ReflectPoint:
-	public x: int
-	public y: int
+	public x: integer
+	public y: integer
 end
 
 test "reflect type_info":
@@ -26,7 +26,7 @@ test "reflect type_info":
 end
 
 test "reflect json round trip":
-	var point: ReflectPoint = ReflectPoint { x: 1, y: 2 }
+	variable point: ReflectPoint = ReflectPoint { x: 1, y: 2 }
 	match reflect::to_json<ReflectPoint>(point):
 		Ok(value):
 			assert_eq(json::stringify(value), "{{\"x\":1,\"y\":2}")
@@ -46,7 +46,7 @@ test "reflect json round trip":
 end
 
 test "reflect type_name and get_field":
-	var point: ReflectPoint = ReflectPoint { x: 3, y: 4 }
+	variable point: ReflectPoint = ReflectPoint { x: 3, y: 4 }
 	assert_eq(reflect::type_name<ReflectPoint>(point), "ReflectPoint")
 	match reflect::get_field<ReflectPoint>(point, "x"):
 		Ok(value):
@@ -61,19 +61,19 @@ end
 
 test "reflect native stub":
 	assert_true(reflect::type_names().contains("ReflectPoint"))
-	assert_eq(reflect::type_name<int>(1), "int")
+	assert_eq(reflect::type_name<integer>(1), "integer")
 end
 
 public annotation StdRoute(target = [type, field], retention = runtime, repeatable = true):
 	path: string
-	priority: int = 3
+	priority: integer = 3
 end
 
 @annotations[StdRoute(path = "/point")]
 private struct AnnotatedPoint:
 	@StdRoute(path = "/x", priority = 1)
-	public x: int
-	public y: int
+	public x: integer
+	public y: integer
 end
 
 test "reflect runtime annotations":

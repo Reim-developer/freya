@@ -17,26 +17,26 @@ import e2e from e2e as harness
 import std::path from std as path
 import std::process from std as process
 
-private function main() -> int:
-	mutable var h: harness::Harness = harness::harness_new()
-	var expected_seeds: int[] = [28, 4, 4, 6, 4]
-	var work: string = h.temp_dir("fuzz-replay")
-	mutable var index: int = 0
+private function main() -> integer:
+	mutable variable h: harness::Harness = harness::harness_new()
+	variable expected_seeds: integer[] = [28, 4, 4, 6, 4]
+	variable work: string = h.temp_dir("fuzz-replay")
+	mutable variable index: integer = 0
 	for pair: string in args():
-		var at: int = colon_index(pair)
-		var binary: string = h.resolve(pair[0..at])
-		var corpus_name: string = pair[at + 1..len(pair)]
-		var corpus: string = h.resolve(corpus_name)
-		mutable var files: string[] = []
+		variable at: integer = colon_index(pair)
+		variable binary: string = h.resolve(pair[0..at])
+		variable corpus_name: string = pair[at + 1..len(pair)]
+		variable corpus: string = h.resolve(corpus_name)
+		mutable variable files: string[] = []
 		for name: string in h.list_dir(corpus):
-			var file: string = path::join(corpus, name)
+			variable file: string = path::join(corpus, name)
 			if not h.is_dir(file):
 				files.push(file)
 			end
 		end
-		var ran: process::Output =
+		variable ran: process::Output =
 			h.run_program_full(binary, files, [], [], work, 300000)
-		var expected: int = index < len(expected_seeds) ?
+		variable expected: integer = index < len(expected_seeds) ?
 			expected_seeds[index] : -1
 		h.check("{path::basename(binary)} replays {corpus_name}",
 			len(files) == expected and ran.status == 0,
@@ -46,9 +46,9 @@ private function main() -> int:
 	return h.finish("fuzz_replay", 5)
 end
 
-private function colon_index(pair: string) -> int:
-	var chars: char[] = pair.chars()
-	mutable var i: int = 0
+private function colon_index(pair: string) -> integer:
+	variable chars: char[] = pair.chars()
+	mutable variable i: integer = 0
 	while i < len(chars):
 		if chars[i] == ':':
 			return i

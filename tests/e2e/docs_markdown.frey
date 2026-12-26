@@ -20,7 +20,7 @@
 //                                  none)
 //
 //     ```freya compile-error       must fail checking; the
-//     // error: expected int       required diagnostic
+//     // error: expected integer       required diagnostic
 //     ```                          substring is given by a
 //                                  "// error:" line
 //
@@ -55,7 +55,7 @@ public struct Example:
 end
 
 public struct Link:
-	public line: int
+	public line: integer
 	public target: string
 end
 
@@ -76,11 +76,11 @@ private const MODES: string =
 // Parses one Markdown page. rel is the repo-relative path
 // used in issue spellings.
 public function parse_page(rel: string, text: string) -> Page:
-	var lines: string[] = strings::lines(text)
-	mutable var page: Page = Page { examples: [], links: [], prose_issues: [],
+	variable lines: string[] = strings::lines(text)
+	mutable variable page: Page = Page { examples: [], links: [], prose_issues: [],
 		parse_issues: [] }
-	mutable var prose: string[] = []
-	mutable var number: int = 0
+	mutable variable prose: string[] = []
+	mutable variable number: integer = 0
 	for line: string in lines:
 		number += 1
 		for issue: string in prose_issues(rel, number, line):
@@ -88,16 +88,16 @@ public function parse_page(rel: string, text: string) -> Page:
 		end
 	end
 	page.prose_issues = prose
-	mutable var examples: Example[] = []
-	mutable var links: Link[] = []
-	mutable var parse_issues: string[] = []
-	mutable var index: int = 0
+	mutable variable examples: Example[] = []
+	mutable variable links: Link[] = []
+	mutable variable parse_issues: string[] = []
+	mutable variable index: integer = 0
 	while index < len(lines):
-		var line: string = lines[index]
+		variable line: string = lines[index]
 		if line.starts_with("```"):
-			var info: string[] = strings::words(line[3..])
-			var start: int = index + 1
-			mutable var body: string[] = []
+			variable info: string[] = strings::words(line[3..])
+			variable start: integer = index + 1
+			mutable variable body: string[] = []
 			index += 1
 			while index < len(lines) and not lines[index].starts_with("```"):
 				body.push(lines[index])
@@ -107,7 +107,7 @@ public function parse_page(rel: string, text: string) -> Page:
 				parse_issues.push("{rel}:{start}: unclosed fence")
 			end
 			if len(info) > 0 and info[0] == "freya":
-				var where: string = "{rel}:{start}"
+				variable where: string = "{rel}:{start}"
 				if len(info) < 2 or not is_mode(info[1]):
 					parse_issues.push("{where}: freya block must declare a mode: {MODES}")
 				else:
@@ -132,19 +132,19 @@ end
 // and repeated headings gain -1, -2, ... suffixes.
 // Headings inside fenced blocks do not count.
 public function anchors(text: string) -> string[]:
-	mutable var result: string[] = []
-	mutable var bases: string[] = []
-	mutable var counts: int[] = []
-	mutable var in_fence: bool = false
+	mutable variable result: string[] = []
+	mutable variable bases: string[] = []
+	mutable variable counts: integer[] = []
+	mutable variable in_fence: bool = false
 	for line: string in strings::lines(text):
 		if line.starts_with("```"):
 			in_fence = not in_fence
 		elif not in_fence:
-			var heading: string = heading_text(line)
+			variable heading: string = heading_text(line)
 			if heading != "":
-				var base: string = slug(heading)
-				mutable var seen: int = 0
-				mutable var at: int = 0
+				variable base: string = slug(heading)
+				mutable variable seen: integer = 0
+				mutable variable at: integer = 0
 				while at < len(bases):
 					if bases[at] == base:
 						seen = counts[at]
@@ -166,23 +166,23 @@ public function anchors(text: string) -> string[]:
 end
 
 private function is_mode(mode: string) -> bool:
-	var modes: string[] = ["run", "check", "compile-error", "runtime-error",
+	variable modes: string[] = ["run", "check", "compile-error", "runtime-error",
 		"test", "file"]
 	return modes.contains(mode)
 end
 
 // Repo prose uses ASCII quotes and hyphens. One issue per
 // forbidden character present on the line.
-private function prose_issues(rel: string, number: int, line: string) -> string[]:
-	var chars: string[] = ["\u{2018}", "\u{2019}", "\u{201c}", "\u{201d}",
+private function prose_issues(rel: string, number: integer, line: string) -> string[]:
+	variable chars: string[] = ["\u{2018}", "\u{2019}", "\u{201c}", "\u{201d}",
 		"\u{2013}", "\u{2014}", "\u{2026}"]
-	var names: string[] = ["left single quote", "right single quote",
+	variable names: string[] = ["left single quote", "right single quote",
 		"left double quote", "right double quote", "en dash", "em dash",
 		"ellipsis character"]
-	mutable var issues: string[] = []
-	for i: int in 0..len(chars):
+	mutable variable issues: string[] = []
+	for i: integer in 0..len(chars):
 		if line.contains(chars[i]):
-			var name: string = names[i]
+			variable name: string = names[i]
 			issues.push("{rel}:{number}: non-ASCII {name} in repo prose")
 		end
 	end
@@ -192,11 +192,11 @@ end
 // Link targets on one non-fence line: the "(target)" of
 // every "](target)" whose target holds no whitespace.
 private function link_targets(line: string) -> string[]:
-	mutable var targets: string[] = []
-	mutable var i: int = 0
+	mutable variable targets: string[] = []
+	mutable variable i: integer = 0
 	while i + 1 < len(line):
 		if line[i..i + 2] == "](":
-			mutable var j: int = i + 2
+			mutable variable j: integer = i + 2
 			while j < len(line) and line[j..j + 1] != ")" and
 				line[j..j + 1] != " " and line[j..j + 1] != "\t":
 				j += 1
@@ -216,14 +216,14 @@ end
 // "Title"), or "" when the line is not a heading. One to
 // six "#" followed by whitespace; seven is not a heading.
 private function heading_text(line: string) -> string:
-	mutable var hashes: int = 0
+	mutable variable hashes: integer = 0
 	while hashes < len(line) and line[hashes..hashes + 1] == "#":
 		hashes += 1
 	end
 	if hashes < 1 or hashes > 6 or hashes >= len(line):
 		return ""
 	end
-	var next: string = line[hashes..hashes + 1]
+	variable next: string = line[hashes..hashes + 1]
 	if next != " " and next != "\t":
 		return ""
 	end
@@ -231,7 +231,7 @@ private function heading_text(line: string) -> string:
 end
 
 private function slug(heading: string) -> string:
-	mutable var result: string = ""
+	mutable variable result: string = ""
 	for c: char in heading.trim().chars():
 		if c >= 'a' and c <= 'z' or c >= '0' and c <= '9' or c == '_' or c == '-':
 			result += "{c}"
@@ -250,13 +250,13 @@ end
 // declaration is validated against its mode.
 private function make_example(where: string, info: string[],
 	body: string[]) -> Example:
-	var mode: string = info[1]
-	mutable var group: string = ""
-	mutable var file: string = ""
-	mutable var issues: string[] = []
-	for at_token: int in 2..len(info):
-		var token: string = info[at_token]
-		var at: int = index_of(token, "=")
+	variable mode: string = info[1]
+	mutable variable group: string = ""
+	mutable variable file: string = ""
+	mutable variable issues: string[] = []
+	for at_token: integer in 2..len(info):
+		variable token: string = info[at_token]
+		variable at: integer = index_of(token, "=")
 		if at < 0:
 			issues.push("unknown option '{token}'")
 		elif token[0..at] == "group":
@@ -269,12 +269,12 @@ private function make_example(where: string, info: string[],
 		// and a misspelled one still fails validation
 		// below for want of the real option.
 	end
-	mutable var source_lines: string[] = []
-	mutable var output: string[] = []
-	mutable var has_output: bool = false
-	mutable var in_output: bool = false
-	mutable var error: string = ""
-	mutable var contains: string[] = []
+	mutable variable source_lines: string[] = []
+	mutable variable output: string[] = []
+	mutable variable has_output: bool = false
+	mutable variable in_output: bool = false
+	mutable variable error: string = ""
+	mutable variable contains: string[] = []
 	for line: string in body:
 		if line == "// output:":
 			if has_output:
@@ -305,7 +305,7 @@ private function make_example(where: string, info: string[],
 			source_lines.push(line)
 		end
 	end
-	var source: string = source_lines.join("\n") + "\n"
+	variable source: string = source_lines.join("\n") + "\n"
 	for issue: string in validate(mode, group, file, source, has_output, error,
 		contains):
 		issues.push(issue)
@@ -318,7 +318,7 @@ end
 private function validate(mode: string, group: string, file: string,
 	source: string, has_output: bool, error: string,
 	contains: string[]) -> string[]:
-	mutable var issues: string[] = []
+	mutable variable issues: string[] = []
 	if mode == "run" and not has_output:
 		issues.push("run example needs a // output: section")
 	end
@@ -350,8 +350,8 @@ private function validate(mode: string, group: string, file: string,
 	return issues
 end
 
-private function index_of(text: string, needle: string) -> int:
-	mutable var i: int = 0
+private function index_of(text: string, needle: string) -> integer:
+	mutable variable i: integer = 0
 	while i + len(needle) <= len(text):
 		if text[i..i + len(needle)] == needle:
 			return i

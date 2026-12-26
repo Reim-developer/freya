@@ -4,7 +4,7 @@
 import std::math from std as math
 
 test "clamp":
-	assert_eq(math::clamp<int>(10, 0, 5), 5)
+	assert_eq(math::clamp<integer>(10, 0, 5), 5)
 end
 
 test "gcd":
@@ -15,8 +15,8 @@ test "lcm":
 	assert_eq(math::lcm(4, 6), 12)
 end
 
-test "pow_int":
-	assert_eq(math::pow_int(2, 10), 1024)
+test "pow_integer":
+	assert_eq(math::pow_integer(2, 10), 1024)
 end
 
 test "factorial":

@@ -10,7 +10,7 @@
    byte-identical text. */
 
 static const char *const EXPR_KIND_NAMES[] = {
-    "int", "float", "bool", "string", "name", "unary", "binary",
+    "integer", "float", "bool", "string", "name", "unary", "binary",
     "call", "index", "field", "array", "struct", "ternary",
     "slice", "range", "variant", "match", "method_call",
     "lambda", "function_ref", "tuple", "try", "interpolate",
@@ -18,7 +18,7 @@ static const char *const EXPR_KIND_NAMES[] = {
 };
 
 static const char *const STMT_KIND_NAMES[] = {
-    "var", "assign", "expr", "if", "while", "for",
+    "variable", "assign", "expr", "if", "while", "for",
     "break", "continue", "return", "match", "yield", "defer",
     "using", "select", "macro_call",
 };
@@ -104,7 +104,7 @@ static void print_stmt(FILE *out, const FreyaIrStmt *stmt, int depth) {
     }
     print_indent(out, depth);
     fprintf(out, "%s", STMT_KIND_NAMES[stmt->kind]);
-    if (stmt->kind == FREYA_STMT_VAR && stmt->is_mutable) {
+    if (stmt->kind == FREYA_STMT_VARIABLE && stmt->is_mutable) {
         fputs(" mutable", out);
     }
     if (stmt->name != NULL) {

@@ -3,7 +3,7 @@
 A function, struct, enum, impl, method, or trait may declare type
 parameters in angle brackets after its name. Multiple type
 parameters are supported, as in `struct Duo<A, B>:`. Type arguments
-may nest: `Box<Box<int>>`, `identity<int[]>`, `Box<T>[]`.
+may nest: `Box<Box<integer>>`, `identity<integer[]>`, `Box<T>[]`.
 
 ```freya run
 private struct Duo<A, B>:
@@ -16,9 +16,9 @@ private function identity<T>(value: T) -> T:
 end
 
 private function main() -> void:
-    var pair: Duo<string, int> = Duo<string, int> { first: "freya", second: 7 }
+    variable pair: Duo<string, integer> = Duo<string, integer> { first: "freya", second: 7 }
     print(pair.first)
-    print(identity<int>(pair.second))
+    print(identity<integer>(pair.second))
 end
 // output:
 // freya
@@ -32,7 +32,7 @@ annotation sites. There is no type argument inference: omitting the
 type arguments of a generic function or struct is a type error, and
 supplying type arguments to a non-generic declaration is a type
 error. A generic function used as a value requires explicit type
-arguments: `identity<int>`.
+arguments: `identity<integer>`.
 
 ```freya compile-error
 private function identity<T>(value: T) -> T:
@@ -46,9 +46,9 @@ end
 ```
 
 Generic methods take explicit type arguments at the call site, impl
-parameters first: `heap.push<int>(3)`, `repeat.peek<string, int>(7)`.
-The exceptions to explicit type arguments are stated once in
-[Types](types.md#inference-exceptions).
+parameters first: `heap.push<integer>(3)`, `repeat.peek<string,
+integer>(7)`. The exceptions to explicit type arguments are stated once
+in [Types](types.md#inference-exceptions).
 
 ## Checking generic declarations
 
@@ -60,7 +60,7 @@ field access, indexing, `print`, `len`, and numeric conversion on a
 bare `T` are type errors unless a trait bound grants the operation;
 see [Traits](traits.md). Operations also become available on
 concrete instantiations through ordinary typed code, for example by
-passing `Box<int>` to a function that reads its `int` field.
+passing `Box<integer>` to a function that reads its `integer` field.
 
 A type parameter must not be declared twice, and must not shadow a
 builtin type, a struct type, or an enum type. `main` must not be
@@ -69,7 +69,7 @@ rules: `enum Outcome<T>:`, `impl<T> Repeat<T>:`.
 
 Bounds are written `T: Show`, combined with `+`
 (`T: Show + Add`), and may name a module trait (`T: show.Show`) or
-a generic trait (`I: Iterator<int>`). Bounds are allowed on
+a generic trait (`I: Iterator<integer>`). Bounds are allowed on
 function, struct, enum, impl, method, and trait type parameters. A
 bound is checked at every instantiation site: a generic call, a
 struct literal, an enum variant, a method call, and a type
@@ -87,7 +87,7 @@ private function largest<T: Ord>(a: T, b: T) -> T:
 end
 
 private function main() -> void:
-    print(largest<int>(3, 7))
+    print(largest<integer>(3, 7))
     print(largest<string>("a", "b"))
 end
 ```
@@ -96,8 +96,8 @@ end
 
 Generic functions and structs are compiled by monomorphization:
 each distinct concrete instantiation becomes its own function or
-struct layout, named for example `identity<int>` or
-`math::Box<Box<int>>` in `freya disasm` output. Instantiations are
+struct layout, named for example `identity<integer>` or
+`math::Box<Box<integer>>` in `freya disasm` output. Instantiations are
 deduplicated across call sites and across modules. Dispatch on a
 bounded type parameter is static. Dynamic dispatch uses the
 explicit trait object type `dyn Trait`, specified in
@@ -108,7 +108,7 @@ impl and coerce to `dyn Trait` like struct values.
 Instantiation is bounded so that recursive generic expansion cannot
 hang or crash the compiler: at most 512 distinct instantiations per
 program, and type nesting depth at most 32. A definition such as
-`function f<T>(value: T) -> int:` calling `f<Box<T>>` exceeds the
+`function f<T>(value: T) -> integer:` calling `f<Box<T>>` exceeds the
 depth limit and is a compile-time error.
 
 Memory behavior is identical for generic containers: reference

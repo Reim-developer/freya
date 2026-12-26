@@ -19,9 +19,9 @@ private trait Tagged: Named:
 end
 
 private class Item:
-	public id: int
+	public id: integer
 	private secret: string
-	public constructor(id: int, secret: string)
+	public constructor(id: integer, secret: string)
 	public function label(self: Self) -> string:
 		return self.secret
 	end
@@ -38,7 +38,7 @@ end
 
 private struct Config:
 	public host: string
-	public port: int
+	public port: integer
 	public tags: string[]
 end
 
@@ -59,7 +59,7 @@ private function main() -> void:
 		end
 	end
 	print(reflect::type_info("Nope").is_none())
-	var item: Item = new Item(1, "s3cret")
+	variable item: Item = new Item(1, "s3cret")
 	print(reflect::type_name<Item>(item))
 	match reflect::get_field<Item>(item, "secret"):
 		Ok(value):
@@ -69,7 +69,7 @@ private function main() -> void:
 			print(message)
 		end
 	end
-	mutable var shown: dyn Tagged = item
+	mutable variable shown: dyn Tagged = item
 	match reflect::call_dyn<dyn Tagged>(shown, "tag", []):
 		Ok(value):
 			print(json::stringify(value))
@@ -78,7 +78,7 @@ private function main() -> void:
 			print(message)
 		end
 	end
-	var config: Config = Config { host: "localhost", port: 8080, tags: ["a", "b"] }
+	variable config: Config = Config { host: "localhost", port: 8080, tags: ["a", "b"] }
 	match reflect::to_json<Config>(config):
 		Ok(value):
 			print(json::stringify(value))

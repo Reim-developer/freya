@@ -262,11 +262,11 @@ static const StdSignature STD_SIGNATURES[] = {
     {"args", FREYA_STD_ARGS, 0, {0, 0, 0}, 0, NULL, NULL},
     {"env", FREYA_STD_ENV, 1, {FREYA_TYPE_STRING, 0, 0}, 0, NULL, NULL},
     {"time_now", FREYA_STD_TIME_NOW, 0, {0, 0, 0}, 0, "time", "time::now"},
-    {"sleep_ms", FREYA_STD_SLEEP_MS, 1, {FREYA_TYPE_INT, 0, 0}, 0, "time", "time::sleep_ms"},
-    {"random_seed", FREYA_STD_RANDOM_SEED, 1, {FREYA_TYPE_INT, 0, 0}, 0, "random", "random::seed"},
-    {"random_int", FREYA_STD_RANDOM_INT, 2,
-     {FREYA_TYPE_INT, FREYA_TYPE_INT, 0}, 0, "random", "random::int"},
-    {"exit", FREYA_STD_EXIT, 1, {FREYA_TYPE_INT, 0, 0}, 0, NULL, NULL},
+    {"sleep_ms", FREYA_STD_SLEEP_MS, 1, {FREYA_TYPE_INTEGER, 0, 0}, 0, "time", "time::sleep_ms"},
+    {"random_seed", FREYA_STD_RANDOM_SEED, 1, {FREYA_TYPE_INTEGER, 0, 0}, 0, "random", "random::seed"},
+    {"random_integer", FREYA_STD_RANDOM_INTEGER, 2,
+     {FREYA_TYPE_INTEGER, FREYA_TYPE_INTEGER, 0}, 0, "random", "random::integer"},
+    {"exit", FREYA_STD_EXIT, 1, {FREYA_TYPE_INTEGER, 0, 0}, 0, NULL, NULL},
     {"string_from_bytes", FREYA_STD_STRING_FROM_BYTES, 1,
      {FREYA_TYPE_ARRAY, 0, 0}, 0, "strings", "strings::from_bytes"},
     {"json_parse", FREYA_STD_JSON_PARSE, 1, {FREYA_TYPE_STRING, 0, 0}, 0, "json", "json::parse"},
@@ -289,11 +289,11 @@ static const StdSignature STD_SIGNATURES[] = {
     {"reflect_to_json", FREYA_STD_REFLECT_TO_JSON, 1, {0, 0, 0}, 1, "reflect", "reflect::to_json<T>"},
     {"reflect_from_json", FREYA_STD_REFLECT_FROM_JSON, 1,
      {FREYA_TYPE_ENUM, 0, 0}, 0, "reflect", "reflect::from_json<T>"},
-    {"async_sleep", FREYA_STD_ASYNC_SLEEP, 1, {FREYA_TYPE_INT, 0, 0}, 0, "async", "async::sleep"},
+    {"async_sleep", FREYA_STD_ASYNC_SLEEP, 1, {FREYA_TYPE_INTEGER, 0, 0}, 0, "async", "async::sleep"},
     {"async_yield", FREYA_STD_ASYNC_YIELD, 0, {0, 0, 0}, 0, "async", "async::yield_now"},
     {"spawn", FREYA_STD_SPAWN, 1, {0, 0, 0}, 1, NULL, NULL},
     {"block_on", FREYA_STD_BLOCK_ON, 1, {0, 0, 0}, 1, NULL, NULL},
-    {"channel", FREYA_STD_CHANNEL, 1, {FREYA_TYPE_INT, 0, 0}, 0, NULL, NULL},
+    {"channel", FREYA_STD_CHANNEL, 1, {FREYA_TYPE_INTEGER, 0, 0}, 0, NULL, NULL},
     {"channel_unbounded", FREYA_STD_CHANNEL_UNBOUNDED, 0, {0, 0, 0}, 0, NULL, NULL},
     {"thread_spawn", FREYA_STD_THREAD_SPAWN, 1, {0, 0, 0}, 1, NULL, NULL},
     {"async_recv", FREYA_STD_ASYNC_RECV, 1, {0, 0, 0}, 1, "async", "async::recv<T>"},
@@ -303,13 +303,13 @@ static const StdSignature STD_SIGNATURES[] = {
     {"async_write_file", FREYA_STD_ASYNC_WRITE_FILE, 2,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "fs", "fs::write_async"},
     {"ffi_null", FREYA_STD_FFI_NULL, 0, {0, 0, 0}, 0, "ffi", "ffi::null"},
-    {"ffi_alloc", FREYA_STD_FFI_ALLOC, 1, {FREYA_TYPE_INT, 0, 0}, 0, "ffi", "ffi::alloc"},
+    {"ffi_alloc", FREYA_STD_FFI_ALLOC, 1, {FREYA_TYPE_INTEGER, 0, 0}, 0, "ffi", "ffi::alloc"},
     {"ffi_free", FREYA_STD_FFI_FREE, 1, {FREYA_TYPE_PTR, 0, 0}, 0, "ffi", "ffi::free"},
     {"ffi_ptr_add", FREYA_STD_FFI_PTR_ADD, 2,
-     {FREYA_TYPE_PTR, FREYA_TYPE_INT, 0}, 0, "ffi", "ffi::ptr_add"},
-    {"ffi_read_int", FREYA_STD_FFI_READ_INT, 1, {FREYA_TYPE_PTR, 0, 0}, 0, "ffi", "ffi::read_int"},
-    {"ffi_write_int", FREYA_STD_FFI_WRITE_INT, 2,
-     {FREYA_TYPE_PTR, FREYA_TYPE_INT, 0}, 0, "ffi", "ffi::write_int"},
+     {FREYA_TYPE_PTR, FREYA_TYPE_INTEGER, 0}, 0, "ffi", "ffi::ptr_add"},
+    {"ffi_read_integer", FREYA_STD_FFI_READ_INTEGER, 1, {FREYA_TYPE_PTR, 0, 0}, 0, "ffi", "ffi::read_integer"},
+    {"ffi_write_integer", FREYA_STD_FFI_WRITE_INTEGER, 2,
+     {FREYA_TYPE_PTR, FREYA_TYPE_INTEGER, 0}, 0, "ffi", "ffi::write_integer"},
     {"ffi_read_float", FREYA_STD_FFI_READ_FLOAT, 1,
      {FREYA_TYPE_PTR, 0, 0}, 0, "ffi", "ffi::read_float"},
     {"ffi_write_float", FREYA_STD_FFI_WRITE_FLOAT, 2,
@@ -317,7 +317,7 @@ static const StdSignature STD_SIGNATURES[] = {
     {"ffi_read_byte", FREYA_STD_FFI_READ_BYTE, 1,
      {FREYA_TYPE_PTR, 0, 0}, 0, "ffi", "ffi::read_byte"},
     {"ffi_write_byte", FREYA_STD_FFI_WRITE_BYTE, 2,
-     {FREYA_TYPE_PTR, FREYA_TYPE_INT, 0}, 0, "ffi", "ffi::write_byte"},
+     {FREYA_TYPE_PTR, FREYA_TYPE_INTEGER, 0}, 0, "ffi", "ffi::write_byte"},
     {"ffi_is_null", FREYA_STD_FFI_IS_NULL, 1, {FREYA_TYPE_PTR, 0, 0}, 0, "ffi", "ffi::is_null"},
     {"ffi_callback", FREYA_STD_FFI_CALLBACK, 1, {0, 0, 0}, 1, "ffi", "ffi::callback<F>"},
     {"fs_exists", FREYA_STD_FS_EXISTS, 1, {FREYA_TYPE_STRING, 0, 0}, 0, "fs", "fs::exists"},
@@ -333,31 +333,31 @@ static const StdSignature STD_SIGNATURES[] = {
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "crypto", "crypto::hmac_sha256"},
     {"crypto_sha256_file", FREYA_STD_CRYPTO_SHA256_FILE, 1,
      {FREYA_TYPE_STRING, 0, 0}, 0, "crypto", "crypto::sha256_file"},
-    {"random_bytes", FREYA_STD_RANDOM_BYTES, 1, {FREYA_TYPE_INT, 0, 0}, 0, "crypto", "crypto::random_bytes"},
+    {"random_bytes", FREYA_STD_RANDOM_BYTES, 1, {FREYA_TYPE_INTEGER, 0, 0}, 0, "crypto", "crypto::random_bytes"},
     {"tcp_connect", FREYA_STD_TCP_CONNECT, 2,
-     {FREYA_TYPE_STRING, FREYA_TYPE_INT, 0}, 0, "tcp", "tcp::TcpStream::connect"},
-    {"tcp_listen", FREYA_STD_TCP_LISTEN, 1, {FREYA_TYPE_INT, 0, 0}, 0, "tcp", "tcp::TcpListener::bind"},
-    {"tcp_accept", FREYA_STD_TCP_ACCEPT, 1, {FREYA_TYPE_INT, 0, 0}, 0, "tcp", "listener::accept"},
+     {FREYA_TYPE_STRING, FREYA_TYPE_INTEGER, 0}, 0, "tcp", "tcp::TcpStream::connect"},
+    {"tcp_listen", FREYA_STD_TCP_LISTEN, 1, {FREYA_TYPE_INTEGER, 0, 0}, 0, "tcp", "tcp::TcpListener::bind"},
+    {"tcp_accept", FREYA_STD_TCP_ACCEPT, 1, {FREYA_TYPE_INTEGER, 0, 0}, 0, "tcp", "listener::accept"},
     {"tcp_read", FREYA_STD_TCP_READ, 2,
-     {FREYA_TYPE_INT, FREYA_TYPE_INT, 0}, 0, "tcp", "stream::read"},
+     {FREYA_TYPE_INTEGER, FREYA_TYPE_INTEGER, 0}, 0, "tcp", "stream::read"},
     {"tcp_write", FREYA_STD_TCP_WRITE, 2,
-     {FREYA_TYPE_INT, FREYA_TYPE_STRING, 0}, 0, "tcp", "stream::write"},
-    {"tcp_close", FREYA_STD_TCP_CLOSE, 1, {FREYA_TYPE_INT, 0, 0}, 0, "tcp", "stream::close"},
+     {FREYA_TYPE_INTEGER, FREYA_TYPE_STRING, 0}, 0, "tcp", "stream::write"},
+    {"tcp_close", FREYA_STD_TCP_CLOSE, 1, {FREYA_TYPE_INTEGER, 0, 0}, 0, "tcp", "stream::close"},
     {"tls_listen", FREYA_STD_TLS_LISTEN, 3,
-     {FREYA_TYPE_INT, FREYA_TYPE_STRING, FREYA_TYPE_STRING}, 0, "tls",
+     {FREYA_TYPE_INTEGER, FREYA_TYPE_STRING, FREYA_TYPE_STRING}, 0, "tls",
      "tls::TlsListener::bind"},
-    {"tls_accept", FREYA_STD_TLS_ACCEPT, 1, {FREYA_TYPE_INT, 0, 0}, 0, "tls",
+    {"tls_accept", FREYA_STD_TLS_ACCEPT, 1, {FREYA_TYPE_INTEGER, 0, 0}, 0, "tls",
      "listener::accept"},
     {"tls_read", FREYA_STD_TLS_READ, 2,
-     {FREYA_TYPE_INT, FREYA_TYPE_INT, 0}, 0, "tls", "stream::read"},
+     {FREYA_TYPE_INTEGER, FREYA_TYPE_INTEGER, 0}, 0, "tls", "stream::read"},
     {"tls_write", FREYA_STD_TLS_WRITE, 2,
-     {FREYA_TYPE_INT, FREYA_TYPE_STRING, 0}, 0, "tls", "stream::write"},
-    {"tls_close", FREYA_STD_TLS_CLOSE, 1, {FREYA_TYPE_INT, 0, 0}, 0, "tls",
+     {FREYA_TYPE_INTEGER, FREYA_TYPE_STRING, 0}, 0, "tls", "stream::write"},
+    {"tls_close", FREYA_STD_TLS_CLOSE, 1, {FREYA_TYPE_INTEGER, 0, 0}, 0, "tls",
      "stream::close"},
     {"tcp_local_port", FREYA_STD_TCP_LOCAL_PORT, 1,
-     {FREYA_TYPE_INT, 0, 0}, 0, "tcp", "listener::local_port"},
+     {FREYA_TYPE_INTEGER, 0, 0}, 0, "tcp", "listener::local_port"},
     {"tls_local_port", FREYA_STD_TLS_LOCAL_PORT, 1,
-     {FREYA_TYPE_INT, 0, 0}, 0, "tls", "listener::local_port"},
+     {FREYA_TYPE_INTEGER, 0, 0}, 0, "tls", "listener::local_port"},
     {"http_get", FREYA_STD_HTTP_GET, 1, {FREYA_TYPE_STRING, 0, 0}, 0, "https", "https::get_any_scheme"},
     {"string_reverse", FREYA_STD_STRING_REVERSE, 1,
      {FREYA_TYPE_STRING, 0, 0}, 0, "strings", "strings::reverse"},
@@ -373,37 +373,37 @@ static const StdSignature STD_SIGNATURES[] = {
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "https", "https::get_ca_async"},
     {"http_request", FREYA_STD_HTTP_REQUEST, 21,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY,
-      FREYA_TYPE_STRING, FREYA_TYPE_INT, FREYA_TYPE_BOOL,
+      FREYA_TYPE_STRING, FREYA_TYPE_INTEGER, FREYA_TYPE_BOOL,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INT,
-      FREYA_TYPE_INT, FREYA_TYPE_INT, FREYA_TYPE_STRING,
+      FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INTEGER,
+      FREYA_TYPE_INTEGER, FREYA_TYPE_INTEGER, FREYA_TYPE_STRING,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
       FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL},
      0, "https", "https::request"},
     {"async_http_request", FREYA_STD_ASYNC_HTTP_REQUEST, 21,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY,
-      FREYA_TYPE_STRING, FREYA_TYPE_INT, FREYA_TYPE_BOOL,
+      FREYA_TYPE_STRING, FREYA_TYPE_INTEGER, FREYA_TYPE_BOOL,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INT,
-      FREYA_TYPE_INT, FREYA_TYPE_INT, FREYA_TYPE_STRING,
+      FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INTEGER,
+      FREYA_TYPE_INTEGER, FREYA_TYPE_INTEGER, FREYA_TYPE_STRING,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
       FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL},
      0, "https", "https::request_async"},
     {"http_request_full", FREYA_STD_HTTP_REQUEST_FULL, 21,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY,
-      FREYA_TYPE_STRING, FREYA_TYPE_INT, FREYA_TYPE_BOOL,
+      FREYA_TYPE_STRING, FREYA_TYPE_INTEGER, FREYA_TYPE_BOOL,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INT,
-      FREYA_TYPE_INT, FREYA_TYPE_INT, FREYA_TYPE_STRING,
+      FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INTEGER,
+      FREYA_TYPE_INTEGER, FREYA_TYPE_INTEGER, FREYA_TYPE_STRING,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
       FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL},
      0, "https", "https::request_full"},
     {"async_http_request_full", FREYA_STD_ASYNC_HTTP_REQUEST_FULL, 21,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY,
-      FREYA_TYPE_STRING, FREYA_TYPE_INT, FREYA_TYPE_BOOL,
+      FREYA_TYPE_STRING, FREYA_TYPE_INTEGER, FREYA_TYPE_BOOL,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INT,
-      FREYA_TYPE_INT, FREYA_TYPE_INT, FREYA_TYPE_STRING,
+      FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INTEGER,
+      FREYA_TYPE_INTEGER, FREYA_TYPE_INTEGER, FREYA_TYPE_STRING,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
       FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL},
      0, "https", "https::request_full_async"},
@@ -414,7 +414,7 @@ static const StdSignature STD_SIGNATURES[] = {
     {"process_command", FREYA_STD_PROCESS_COMMAND, 9,
      {FREYA_TYPE_ARRAY, FREYA_TYPE_STRING, FREYA_TYPE_BOOL,
       FREYA_TYPE_ARRAY, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL,
-      FREYA_TYPE_STRING, FREYA_TYPE_INT, FREYA_TYPE_BOOL},
+      FREYA_TYPE_STRING, FREYA_TYPE_INTEGER, FREYA_TYPE_BOOL},
      0, "process", "process::command"},
     {"process_spawn", FREYA_STD_PROCESS_SPAWN, 7,
      {FREYA_TYPE_ARRAY, FREYA_TYPE_STRING, FREYA_TYPE_BOOL,
@@ -422,26 +422,26 @@ static const StdSignature STD_SIGNATURES[] = {
       FREYA_TYPE_STRING},
      0, "process", "process::command"},
     {"process_wait", FREYA_STD_PROCESS_WAIT, 2,
-     {FREYA_TYPE_INT, FREYA_TYPE_INT, 0}, 0, "process",
+     {FREYA_TYPE_INTEGER, FREYA_TYPE_INTEGER, 0}, 0, "process",
      "process::Child::wait"},
     {"process_kill", FREYA_STD_PROCESS_KILL, 1,
-     {FREYA_TYPE_INT, 0, 0}, 0, "process", "process::Child::kill"},
+     {FREYA_TYPE_INTEGER, 0, 0}, 0, "process", "process::Child::kill"},
     {"process_id", FREYA_STD_PROCESS_ID, 1,
-     {FREYA_TYPE_INT, 0, 0}, 0, "process", "process::Child::id"},
+     {FREYA_TYPE_INTEGER, 0, 0}, 0, "process", "process::Child::id"},
     {"process_spawn_piped", FREYA_STD_PROCESS_SPAWN_PIPED, 7,
      {FREYA_TYPE_ARRAY, FREYA_TYPE_STRING, FREYA_TYPE_BOOL,
       FREYA_TYPE_ARRAY, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL,
       FREYA_TYPE_STRING},
      0, "process", "process::command"},
     {"process_write_stdin", FREYA_STD_PROCESS_WRITE_STDIN, 3,
-     {FREYA_TYPE_INT, FREYA_TYPE_STRING, FREYA_TYPE_INT, 0}, 0,
+     {FREYA_TYPE_INTEGER, FREYA_TYPE_STRING, FREYA_TYPE_INTEGER, 0}, 0,
      "process", "process::Child::write_stdin"},
     {"process_read_pipe", FREYA_STD_PROCESS_READ_PIPE, 4,
-     {FREYA_TYPE_INT, FREYA_TYPE_INT, FREYA_TYPE_INT,
-      FREYA_TYPE_INT},
+     {FREYA_TYPE_INTEGER, FREYA_TYPE_INTEGER, FREYA_TYPE_INTEGER,
+      FREYA_TYPE_INTEGER},
      0, "process", "process::Child::read_stdout"},
     {"process_close_stdin", FREYA_STD_PROCESS_CLOSE_STDIN, 1,
-     {FREYA_TYPE_INT, 0, 0}, 0, "process",
+     {FREYA_TYPE_INTEGER, 0, 0}, 0, "process",
      "process::Child::close_stdin"},
     {"fs_read_bytes", FREYA_STD_FS_READ_BYTES, 1,
      {FREYA_TYPE_STRING, 0, 0}, 0, "fs", "fs::read_bytes"},
@@ -460,22 +460,22 @@ static const StdSignature STD_SIGNATURES[] = {
     {"fs_modified_ms", FREYA_STD_FS_MODIFIED_MS, 1,
      {FREYA_TYPE_STRING, 0, 0}, 0, "fs", "fs::modified_ms"},
     {"fs_set_modified_ms", FREYA_STD_FS_SET_MODIFIED_MS, 2,
-     {FREYA_TYPE_STRING, FREYA_TYPE_INT, 0}, 0, "fs",
+     {FREYA_TYPE_STRING, FREYA_TYPE_INTEGER, 0}, 0, "fs",
      "fs::set_modified_ms"},
     {"env_os", FREYA_STD_ENV_OS, 0, {0, 0, 0}, 0, "env", "env::os"},
     {"env_arch", FREYA_STD_ENV_ARCH, 0, {0, 0, 0}, 0, "env",
      "env::arch"},
     {"tcp_read_bytes", FREYA_STD_TCP_READ_BYTES, 2,
-     {FREYA_TYPE_INT, FREYA_TYPE_INT, 0}, 0, "tcp",
+     {FREYA_TYPE_INTEGER, FREYA_TYPE_INTEGER, 0}, 0, "tcp",
      "stream::read_bytes"},
     {"tcp_write_bytes", FREYA_STD_TCP_WRITE_BYTES, 2,
-     {FREYA_TYPE_INT, FREYA_TYPE_ARRAY, 0}, 0, "tcp",
+     {FREYA_TYPE_INTEGER, FREYA_TYPE_ARRAY, 0}, 0, "tcp",
      "stream::write_bytes"},
     {"tls_read_bytes", FREYA_STD_TLS_READ_BYTES, 2,
-     {FREYA_TYPE_INT, FREYA_TYPE_INT, 0}, 0, "tls",
+     {FREYA_TYPE_INTEGER, FREYA_TYPE_INTEGER, 0}, 0, "tls",
      "stream::read_bytes"},
     {"tls_write_bytes", FREYA_STD_TLS_WRITE_BYTES, 2,
-     {FREYA_TYPE_INT, FREYA_TYPE_ARRAY, 0}, 0, "tls",
+     {FREYA_TYPE_INTEGER, FREYA_TYPE_ARRAY, 0}, 0, "tls",
      "stream::write_bytes"},
     {"fs_glob_match", FREYA_STD_FS_GLOB_MATCH, 2,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "fs",
@@ -497,7 +497,7 @@ static FreyaType *std_enum_type(FreyaChecker *checker, const char *name,
     return type;
 }
 
-/* Result<(int, string[], string), string>: the full HTTP
+/* Result<(integer, string[], string), string>: the full HTTP
    response as typed values (status, header lines, body). */
 static FreyaType *std_http_full_type(FreyaChecker *checker,
                                      FreyaSpan span) {
@@ -511,7 +511,7 @@ static FreyaType *std_http_full_type(FreyaChecker *checker,
     headers->elem =
         freya_checker_make_type(checker, FREYA_TYPE_STRING, span);
     FREYA_VEC_PUSH(checker->arena, &tuple->params, FreyaType *,
-                   freya_checker_make_type(checker, FREYA_TYPE_INT,
+                   freya_checker_make_type(checker, FREYA_TYPE_INTEGER,
                                            span));
     FREYA_VEC_PUSH(checker->arena, &tuple->params, FreyaType *,
                    headers);
@@ -537,7 +537,7 @@ static FreyaType *std_http_full_type(FreyaChecker *checker,
     return type;
 }
 
-/* Result<(int, int, string, string, bool), string>: one
+/* Result<(integer, integer, string, string, bool), string>: one
    finished child as typed values (status, signal, stdout,
    stderr, timed_out). */
 static FreyaType *std_process_tuple_type(FreyaChecker *checker,
@@ -566,7 +566,7 @@ static FreyaType *std_process_tuple_type(FreyaChecker *checker,
 static FreyaType *std_process_output_type(FreyaChecker *checker,
                                           FreyaSpan span) {
     static const FreyaTypeKind fields[5] = {
-        FREYA_TYPE_INT, FREYA_TYPE_INT, FREYA_TYPE_STRING,
+        FREYA_TYPE_INTEGER, FREYA_TYPE_INTEGER, FREYA_TYPE_STRING,
         FREYA_TYPE_STRING, FREYA_TYPE_BOOL};
     return std_process_tuple_type(checker, span, fields, 5);
 }
@@ -728,7 +728,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                   signature->id == FREYA_STD_TLS_WRITE_BYTES) &&
                  i == 1)) {
                 param->elem = freya_checker_make_type(
-                    checker, FREYA_TYPE_INT, expr->span);
+                    checker, FREYA_TYPE_INTEGER, expr->span);
             }
             if ((signature->id == FREYA_STD_PROCESS_COMMAND ||
                  signature->id == FREYA_STD_PROCESS_SPAWN ||
@@ -790,10 +790,10 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
     case FREYA_STD_TLS_WRITE:
     case FREYA_STD_TCP_LOCAL_PORT:
     case FREYA_STD_TLS_LOCAL_PORT:
-        return std_enum_type(checker, "Result", FREYA_TYPE_INT,
+        return std_enum_type(checker, "Result", FREYA_TYPE_INTEGER,
                              FREYA_TYPE_STRING, expr->span);
     case FREYA_STD_STRING_COUNT:
-        return freya_checker_make_type(checker, FREYA_TYPE_INT,
+        return freya_checker_make_type(checker, FREYA_TYPE_INTEGER,
                                        expr->span);
     case FREYA_STD_FS_EXISTS:
         return freya_checker_make_type(checker, FREYA_TYPE_BOOL,
@@ -842,12 +842,12 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
     case FREYA_STD_PROCESS_WRITE_STDIN:
     case FREYA_STD_PROCESS_CLOSE_STDIN:
     case FREYA_STD_PROCESS_KILL:
-        return std_enum_type(checker, "Result", FREYA_TYPE_INT,
+        return std_enum_type(checker, "Result", FREYA_TYPE_INTEGER,
                              FREYA_TYPE_STRING, expr->span);
     case FREYA_STD_PROCESS_READ_PIPE:
         return std_process_pipe_read_type(checker, expr->span);
     case FREYA_STD_PROCESS_ID:
-        return freya_checker_make_type(checker, FREYA_TYPE_INT,
+        return freya_checker_make_type(checker, FREYA_TYPE_INTEGER,
                                        expr->span);
     case FREYA_STD_TCP_READ_BYTES:
     case FREYA_STD_TLS_READ_BYTES:
@@ -860,7 +860,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                                     expr->span);
         type->struct_name = "Result";
         array->elem = freya_checker_make_type(
-            checker, FREYA_TYPE_INT, expr->span);
+            checker, FREYA_TYPE_INTEGER, expr->span);
         FREYA_VEC_PUSH(checker->arena, &type->type_args, FreyaType *,
                        array);
         FREYA_VEC_PUSH(checker->arena, &type->type_args, FreyaType *,
@@ -874,7 +874,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
     case FREYA_STD_FS_MKDIR_ALL:
     case FREYA_STD_FS_MODIFIED_MS:
     case FREYA_STD_FS_SET_MODIFIED_MS:
-        return std_enum_type(checker, "Result", FREYA_TYPE_INT,
+        return std_enum_type(checker, "Result", FREYA_TYPE_INTEGER,
                              FREYA_TYPE_STRING, expr->span);
     case FREYA_STD_FS_IS_DIR:
     case FREYA_STD_FS_GLOB_MATCH:
@@ -978,8 +978,8 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
     case FREYA_STD_TIME_NOW:
         return freya_checker_make_type(checker, FREYA_TYPE_FLOAT,
                                        expr->span);
-    case FREYA_STD_RANDOM_INT:
-        return freya_checker_make_type(checker, FREYA_TYPE_INT, expr->span);
+    case FREYA_STD_RANDOM_INTEGER:
+        return freya_checker_make_type(checker, FREYA_TYPE_INTEGER, expr->span);
     case FREYA_STD_EXIT:
         return expected != NULL
                    ? freya_checker_clone_type(checker, expected)
@@ -1046,7 +1046,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                 FREYA_DIAG_TYPE_ARGUMENT_COUNT,
                 "channel construction expects exactly one "
                 "element type argument, as in "
-                "new Channel<int>(16)");
+                "new Channel<integer>(16)");
             type->elem =
                 freya_checker_error_type(checker, expr->span);
         } else {
@@ -1099,7 +1099,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             }
         }
         if (expr->args.count == 1) {
-            /* A literal closure capturing a mutable var holds
+            /* A literal closure capturing a mutable variable holds
                a shared cell, and a shared cell cannot cross
                to the worker heap: deep-copying it would
                silently detach the sharing. Indirect closures
@@ -1120,7 +1120,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                         char help[384];
                         snprintf(
                             help, sizeof help,
-                            "capture a snapshot instead: 'var "
+                            "capture a snapshot instead: 'variable "
                             "%s_snapshot: %s = %s' before the "
                             "spawn, then '[capture "
                             "%s_snapshot]', or send updates "
@@ -1215,7 +1215,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
     case FREYA_STD_ASYNC_WRITE_FILE: {
         FreyaType *type = freya_checker_make_type(
             checker, FREYA_TYPE_FUTURE, expr->span);
-        type->elem = std_enum_type(checker, "Result", FREYA_TYPE_INT,
+        type->elem = std_enum_type(checker, "Result", FREYA_TYPE_INTEGER,
                                    FREYA_TYPE_STRING, expr->span);
         return type;
     }
@@ -1248,7 +1248,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         }
         return freya_checker_make_type(checker, FREYA_TYPE_PTR,
                                        expr->span);
-    case FREYA_STD_FFI_READ_INT:
+    case FREYA_STD_FFI_READ_INTEGER:
     case FREYA_STD_FFI_READ_BYTE:
         if (!checker->in_unsafe) {
             freya_checker_diag(
@@ -1257,7 +1257,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                 "inside an unsafe expression",
                 signature->public_call);
         }
-        return freya_checker_make_type(checker, FREYA_TYPE_INT,
+        return freya_checker_make_type(checker, FREYA_TYPE_INTEGER,
                                        expr->span);
     case FREYA_STD_FFI_READ_FLOAT:
         if (!checker->in_unsafe) {
@@ -1303,7 +1303,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         return type;
     }
     case FREYA_STD_FFI_FREE:
-    case FREYA_STD_FFI_WRITE_INT:
+    case FREYA_STD_FFI_WRITE_INTEGER:
     case FREYA_STD_FFI_WRITE_FLOAT:
     case FREYA_STD_FFI_WRITE_BYTE:
         if (!checker->in_unsafe) {

@@ -119,7 +119,7 @@ private function member(fields: Map<string, JsonValue>, name: string) -> JsonVal
 end
 
 private function string_list(value: JsonValue) -> string[]:
-	mutable var result: string[] = []
+	mutable variable result: string[] = []
 	for item: JsonValue in as_array(value):
 		result.push(as_string(item))
 	end
@@ -127,9 +127,9 @@ private function string_list(value: JsonValue) -> string[]:
 end
 
 private function annotation_list(value: JsonValue) -> AnnotationInfo[]:
-	mutable var result: AnnotationInfo[] = []
+	mutable variable result: AnnotationInfo[] = []
 	for item: JsonValue in as_array(value):
-		var entry: Map<string, JsonValue> = as_object(item)
+		variable entry: Map<string, JsonValue> = as_object(item)
 		result.push(AnnotationInfo { name: as_string(member(entry, "name")),
 			arguments: as_object(member(entry, "arguments")) })
 	end
@@ -140,7 +140,7 @@ end
 // declaration order. The name is the registry name ("Route"
 // or "mod.Route"); a unique unqualified suffix also matches.
 public function annotations(info: TypeInfo, name: string) -> AnnotationInfo[]:
-	mutable var result: AnnotationInfo[] = []
+	mutable variable result: AnnotationInfo[] = []
 	for entry: AnnotationInfo in info.annotations:
 		if entry.name == name or entry.name.ends_with("." + name):
 			result.push(entry)
@@ -155,28 +155,28 @@ public function type_names() -> string[]:
 end
 
 // Registry entry for a declared type, by exact registry name
-// ("Point", "mod.Box", "Box<int>") or by a unique unqualified
+// ("Point", "mod.Box", "Box<integer>") or by a unique unqualified
 // name. Unknown or ambiguous names return None.
 @must_use
 public function type_info(name: string) -> Option<TypeInfo>:
-	var raw: JsonValue = builtin::reflect_type_info(name)
+	variable raw: JsonValue = builtin::reflect_type_info(name)
 	match raw:
 		JsonValue::Null:
 			return None
 		end
 		_:
-			var fields: Map<string, JsonValue> = as_object(raw)
-			mutable var field_infos: FieldInfo[] = []
+			variable fields: Map<string, JsonValue> = as_object(raw)
+			mutable variable field_infos: FieldInfo[] = []
 			for item: JsonValue in as_array(member(fields, "fields")):
-				var entry: Map<string, JsonValue> = as_object(item)
+				variable entry: Map<string, JsonValue> = as_object(item)
 				field_infos.push(FieldInfo { name: as_string(member(entry, "name")),
 					type_name: as_string(member(entry, "type_name")),
 					is_public: as_bool(member(entry, "is_public")),
 					annotations: annotation_list(member(entry, "annotations")) })
 			end
-			mutable var method_infos: MethodInfo[] = []
+			mutable variable method_infos: MethodInfo[] = []
 			for item: JsonValue in as_array(member(fields, "methods")):
-				var entry: Map<string, JsonValue> = as_object(item)
+				variable entry: Map<string, JsonValue> = as_object(item)
 				method_infos.push(MethodInfo { name: as_string(member(entry, "name")),
 					signature: as_string(member(entry, "signature")),
 					declaring_trait: as_option_string(member(entry, "declaring_trait")),
@@ -191,9 +191,9 @@ public function type_info(name: string) -> Option<TypeInfo>:
 					has_default: as_bool(member(entry, "has_default")),
 					annotations: annotation_list(member(entry, "annotations")) })
 			end
-			mutable var variant_infos: VariantInfo[] = []
+			mutable variable variant_infos: VariantInfo[] = []
 			for item: JsonValue in as_array(member(fields, "variants")):
-				var entry: Map<string, JsonValue> = as_object(item)
+				variable entry: Map<string, JsonValue> = as_object(item)
 				variant_infos.push(VariantInfo { name: as_string(member(entry, "name")),
 					payload_type_name: as_option_string(member(entry, "payload_type_name")),
 					annotations: annotation_list(member(entry, "annotations")) })
@@ -258,7 +258,7 @@ public function method(info: TypeInfo, name: string) -> Option<MethodInfo>:
 end
 
 // Declared type name of a value. A dyn value reports its concrete
-// type; a generic instantiation reports "Box<int>".
+// type; a generic instantiation reports "Box<integer>".
 public function type_name<T>(value: T) -> string:
 	return builtin::reflect_type_name(value)
 end
@@ -272,7 +272,7 @@ public function get_field<T>(value: T, name: string) -> Result<JsonValue, string
 end
 
 // Trait method of a dyn value by name, with JsonValue arguments
-// converted by the registry signature. A mutable var self method writes
+// converted by the registry signature. A mutable variable self method writes
 // back into the dyn value. Unknown methods and argument shape
 // mismatches are Err values.
 @must_use

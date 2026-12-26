@@ -5,11 +5,11 @@
 import containers from containers
 
 private function main() -> void:
-	var boxed: containers::Box<containers::Box<int>> =
-		containers::wrap<containers::Box<int>>(containers::Box<int> { value: 42 })
-	print(containers::identity<int>(boxed.value.value))
-	var pair: containers::Duo<string, int> =
-		containers::Duo<string, int> { first: "freya", second: 7 }
+	variable boxed: containers::Box<containers::Box<integer>> =
+		containers::wrap<containers::Box<integer>>(containers::Box<integer> { value: 42 })
+	print(containers::identity<integer>(boxed.value.value))
+	variable pair: containers::Duo<string, integer> =
+		containers::Duo<string, integer> { first: "freya", second: 7 }
 	print(pair.first)
 	print(pair.second)
 end

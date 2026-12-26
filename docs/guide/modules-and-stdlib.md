@@ -22,13 +22,13 @@ This example is three files. First `math.frey`, the root of
 the `math` crate:
 
 ```freya file group=guide-modules file=math.frey
-public const ANSWER: int = 42
+public const ANSWER: integer = 42
 
-public function add(a: int, b: int) -> int:
+public function add(a: integer, b: integer) -> integer:
     return a + b
 end
 
-private function hidden() -> int:
+private function hidden() -> integer:
     return 0
 end
 ```
@@ -99,7 +99,7 @@ import std::random from std as random
 
 private function main() -> void:
     random::seed(42)
-    print(random::int(1, 100))
+    print(random::integer(1, 100))
     print(len(args()))
     match env("FREYA_EXAMPLE_UNSET"):
         Some(value):
@@ -137,11 +137,11 @@ import std::iter from std as iter
 import std::path from std as path
 
 private function main() -> void:
-    mutable var heap: collections::Heap<int> = collections::heap_new<int>()
-    for n: int in [5, 1, 9, 3]:
-        heap.push<int>(n)
+    mutable variable heap: collections::Heap<integer> = collections::heap_new<integer>()
+    for n: integer in [5, 1, 9, 3]:
+        heap.push<integer>(n)
     end
-    print(heap.pop<int>().unwrap_or(0))
+    print(heap.pop<integer>().unwrap_or(0))
     print(strings::pad_left("42", 5, "0"))
     print(math::gcd(48, 36))
     print(iter::range_step(0, 10, 3).sum())
@@ -174,7 +174,7 @@ preserves object insertion order.
 import std::json from std as json
 
 private function main() -> void:
-    var text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
+    variable text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
     match json::parse(text):
         Ok(value):
             print(json::stringify(value))

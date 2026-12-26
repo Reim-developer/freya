@@ -10,7 +10,7 @@ private trait Show:
 end
 
 private struct Vec:
-	public x: int
+	public x: integer
 end
 
 impl Show for Vec:
@@ -19,8 +19,8 @@ impl Show for Vec:
 	end
 end
 
-private overload function render(value: int) -> string:
-	return "int {value}"
+private overload function render(value: integer) -> string:
+	return "integer {value}"
 end
 
 private overload function render(value: string) -> string:
@@ -36,20 +36,20 @@ private overload function describe(value: dyn Show) -> string:
 end
 
 private class Counter:
-	private n: int
-	public constructor(n: int):
+	private n: integer
+	public constructor(n: integer):
 		self.n = n
 	end
-	public overload function add(self: Self, value: int) -> int:
+	public overload function add(self: Self, value: integer) -> integer:
 		return self.n + value
 	end
-	public overload function add(self: Self, value: string) -> int:
+	public overload function add(self: Self, value: string) -> integer:
 		return self.n + len(value)
 	end
-	public static overload function make(value: int) -> int:
+	public static overload function make(value: integer) -> integer:
 		return value
 	end
-	public static overload function make(value: string) -> int:
+	public static overload function make(value: string) -> integer:
 		return len(value)
 	end
 end
@@ -57,15 +57,15 @@ end
 private function main() -> void:
 	print(render(42))
 	print(render(value: "freya"))
-	var v: Vec = Vec { x: 1 }
+	variable v: Vec = Vec { x: 1 }
 	print(describe(v))
-	var shown: dyn Show = v
+	variable shown: dyn Show = v
 	print(describe(shown))
-	var counter: Counter = new Counter(10)
+	variable counter: Counter = new Counter(10)
 	print(counter.add(5))
 	print(counter.add("abc"))
 	print(Counter::make(7))
 	print(Counter::make("abcd"))
-	var render_int: Function(int) -> string = render
-	print(render_int(1))
+	variable render_integer: Function(integer) -> string = render
+	print(render_integer(1))
 end

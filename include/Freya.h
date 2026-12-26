@@ -27,7 +27,7 @@
  * see the guide. Distinct VMs on distinct threads are
  * independent.
  *
- * Values crossing the boundary are trees: void, int, float,
+ * Values crossing the boundary are trees: void, integer, float,
  * bool, string, array, map, struct, tuple, enum (including
  * Option and Result), set, range, and ptr. Constructors
  * allocate an owned tree; release it with
@@ -96,7 +96,7 @@ typedef enum {
 
 typedef enum {
     FREYA_EMBED_VOID = 0,
-    FREYA_EMBED_INT,
+    FREYA_EMBED_INTEGER,
     FREYA_EMBED_FLOAT,
     FREYA_EMBED_BOOL,
     FREYA_EMBED_STRING,
@@ -110,17 +110,17 @@ typedef enum {
     FREYA_EMBED_ENUM,
     /* items holds the elements, in insertion order. */
     FREYA_EMBED_SET,
-    /* int_value is the start, items[0] is an int end, count
+    /* integer_value is the start, items[0] is an integer end, count
        is 1, and bool_value is the inclusive flag. */
     FREYA_EMBED_RANGE,
-    /* int_value holds the address bits. */
+    /* integer_value holds the address bits. */
     FREYA_EMBED_PTR
 } FreyaEmbedKind;
 
 typedef struct FreyaEmbedValue FreyaEmbedValue;
 struct FreyaEmbedValue {
     FreyaEmbedKind kind;
-    int64_t int_value;
+    int64_t integer_value;
     double float_value;
     int bool_value;
     const char *string_value; /* owned copy in a constructed
@@ -136,7 +136,7 @@ struct FreyaEmbedValue {
 static inline FreyaEmbedValue freya_embed_void(void) {
     FreyaEmbedValue value;
     value.kind = FREYA_EMBED_VOID;
-    value.int_value = 0;
+    value.integer_value = 0;
     value.float_value = 0;
     value.bool_value = 0;
     value.string_value = NULL;
@@ -148,10 +148,10 @@ static inline FreyaEmbedValue freya_embed_void(void) {
     return value;
 }
 
-static inline FreyaEmbedValue freya_embed_int(int64_t number) {
+static inline FreyaEmbedValue freya_embed_integer(int64_t number) {
     FreyaEmbedValue value = freya_embed_void();
-    value.kind = FREYA_EMBED_INT;
-    value.int_value = number;
+    value.kind = FREYA_EMBED_INTEGER;
+    value.integer_value = number;
     return value;
 }
 
@@ -265,12 +265,12 @@ static inline FreyaEmbedValue freya_embed_range(
     int64_t start, int64_t end, int inclusive) {
     FreyaEmbedValue value = freya_embed_void();
     value.kind = FREYA_EMBED_RANGE;
-    value.int_value = start;
+    value.integer_value = start;
     value.bool_value = inclusive != 0;
     value.items =
         (FreyaEmbedValue *)malloc(sizeof *value.items);
     if (value.items != NULL) {
-        value.items[0] = freya_embed_int(end);
+        value.items[0] = freya_embed_integer(end);
         value.count = 1;
     }
     return value;
@@ -279,7 +279,7 @@ static inline FreyaEmbedValue freya_embed_range(
 static inline FreyaEmbedValue freya_embed_ptr(void *pointer) {
     FreyaEmbedValue value = freya_embed_void();
     value.kind = FREYA_EMBED_PTR;
-    value.int_value = (int64_t)(uintptr_t)pointer;
+    value.integer_value = (int64_t)(uintptr_t)pointer;
     return value;
 }
 
@@ -350,7 +350,7 @@ FREYA_API void freya_embed_destroy(FreyaEmbedVm *vm);
    the declared scalar signature; calls are type-checked like
    Freya functions. Register before loading source. Source may
    declare the same boundary explicitly, as in
-   host function host_add(x: int, y: int) -> int: a
+   host function host_add(x: integer, y: integer) -> integer: a
    declaration of the registered name with a matching
    signature is satisfied by the registration, and a
    declaration whose signature differs is an error when the
@@ -364,7 +364,7 @@ FREYA_API FreyaEmbedStatus freya_embed_register_native(
     void *userdata);
 
 /* Registers a native function with a full Freya signature,
-   for example "Function(int[], Map<string, int>) -> Point". Types
+   for example "Function(integer[], Map<string, integer>) -> Point". Types
    are checked like Freya declarations, and values cross as
    trees. Register before loading source. */
 FREYA_API FreyaEmbedStatus freya_embed_register_native_typed(
@@ -400,7 +400,7 @@ FREYA_API FreyaEmbedStatus freya_embed_run_main(FreyaEmbedVm *vm,
 
 /* Evaluates one expression against the loaded program and its
    native functions. The expression
-   is type-checked as int, float, bool, string, then void, in
+   is type-checked as integer, float, bool, string, then void, in
    that order; the first type it checks as is the result kind.
    Only the evaluation runs, exactly once. */
 FREYA_API FreyaEmbedStatus freya_embed_eval(FreyaEmbedVm *vm,

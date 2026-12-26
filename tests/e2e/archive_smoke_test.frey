@@ -25,24 +25,24 @@ import std::fs from std as fs
 import std::path from std as path
 import std::process from std as process
 
-private function main() -> int:
-	mutable var h: harness::Harness = harness::harness_new()
-	var exe_name: string = h.is_windows() ? "freya.exe" : "freya"
-	var lsp_name: string = h.is_windows() ? "freya-lsp.exe" : "freya-lsp"
-	var first: (harness::Harness, int, string, string) =
+private function main() -> integer:
+	mutable variable h: harness::Harness = harness::harness_new()
+	variable exe_name: string = h.is_windows() ? "freya.exe" : "freya"
+	variable lsp_name: string = h.is_windows() ? "freya-lsp.exe" : "freya-lsp"
+	variable first: (harness::Harness, integer, string, string) =
 		extract_archive(h, "archive-extract")
 	h = first.0
-	var root: string = first.2
-	var archive_exe: string = root == "" ? "" :
+	variable root: string = first.2
+	variable archive_exe: string = root == "" ? "" :
 		path::join(root, "bin/{exe_name}")
-	mutable var shape: bool = first.1 == 0 and root != "" and
+	mutable variable shape: bool = first.1 == 0 and root != "" and
 		h.exists(archive_exe) and
 		h.exists(path::join(root, "bin/{lsp_name}")) and
 		h.is_dir(path::join(root, "share/freya/std"))
 	if h.exists(archive_exe):
 		shape = shape and make_executable(h, archive_exe)
 	end
-	var shape_detail: string =
+	variable shape_detail: string =
 		"tar rc={first.1} err={first.3} root={root}"
 	h.check("archive layout shape", shape, shape_detail)
 	if h.exists(archive_exe):
@@ -56,17 +56,17 @@ private function main() -> int:
 	// copy: the sanitizer executable exceeds the fs
 	// byte-array size cap, and rename keeps the execute bit
 	// tar preserved.
-	var second: (harness::Harness, int, string, string) =
+	variable second: (harness::Harness, integer, string, string) =
 		extract_archive(h, "msi-extract")
 	h = second.0
-	var staging: string = second.2
-	var msi_root: string = h.temp_dir("msi-layout")
-	var msi_exe: string = path::join(msi_root, exe_name)
-	mutable var assembled: bool = staging != "" and
+	variable staging: string = second.2
+	variable msi_root: string = h.temp_dir("msi-layout")
+	variable msi_exe: string = path::join(msi_root, exe_name)
+	mutable variable assembled: bool = staging != "" and
 		rename_ok(path::join(staging, "bin/{exe_name}"), msi_exe) and
 		rename_ok(path::join(staging, "share"),
 			path::join(msi_root, "share"))
-	var dll: string = staging == "" ? "" :
+	variable dll: string = staging == "" ? "" :
 		path::join(staging, "bin/libfreya.dll")
 	if assembled and h.exists(dll):
 		assembled = rename_ok(dll, path::join(msi_root, "libfreya.dll"))
@@ -87,18 +87,18 @@ end
 // returns the tar status, the single extracted root (""
 // when the archive does not hold exactly one), and tar's
 // stderr for the failure detail.
-private function extract_archive(mutable var h: harness::Harness,
-	label: string) -> (harness::Harness, int, string, string):
-	var extract: string = h.temp_dir(label)
-	var extracted: process::Output = h.run_program_full(tar_program(h),
+private function extract_archive(mutable variable h: harness::Harness,
+	label: string) -> (harness::Harness, integer, string, string):
+	variable extract: string = h.temp_dir(label)
+	variable extracted: process::Output = h.run_program_full(tar_program(h),
 		["-xzf", h.subject, "-C", extract], [], [], "", 180000)
-	mutable var roots: string[] = []
+	mutable variable roots: string[] = []
 	for name: string in h.list_dir(extract):
 		if h.is_dir(path::join(extract, name)):
 			roots.push(name)
 		end
 	end
-	var root: string = len(roots) == 1 ?
+	variable root: string = len(roots) == 1 ?
 		path::join(extract, roots[0]) : ""
 	return (h, extracted.status, root, extracted.stderr)
 end
@@ -112,36 +112,36 @@ end
 // six checks in all. A failed `freya new` records the build
 // check as failed instead of skipping it, so the pinned
 // total holds on every path.
-private function smoke_layout(mutable var h: harness::Harness, label: string,
+private function smoke_layout(mutable variable h: harness::Harness, label: string,
 	exe: string) -> harness::Harness:
-	var program: string =
+	variable program: string =
 		"import std::strings from std as strings\n" +
 		"import std::random from std as random\n" +
 		"\n" +
 		"private function main() -> void:\n" +
 		"\trandom::seed(7)\n" +
 		"\tprint(strings::capitalize(\"freya\"))\n" +
-		"\tprint(random::int(1, 1))\n" +
+		"\tprint(random::integer(1, 1))\n" +
 		"end\n"
 	for env_label: string in ["unset", "empty"]:
-		var env_pairs: string[] = env_label == "empty" ?
+		variable env_pairs: string[] = env_label == "empty" ?
 			["FREYA_STD="] : []
-		var env_removals: string[] = env_label == "unset" ?
+		variable env_removals: string[] = env_label == "unset" ?
 			["FREYA_STD"] : []
-		var project: string = h.temp_dir("{label}-{env_label}")
+		variable project: string = h.temp_dir("{label}-{env_label}")
 		h.write(path::join(project, "main.frey"), program)
-		var ran: process::Output = h.run_program_full(exe,
+		variable ran: process::Output = h.run_program_full(exe,
 			["run", "main.frey"], env_pairs, env_removals, project, 180000)
 		h.check("{label} std import (FREYA_STD {env_label})",
 			ran.status == 0 and ran.stdout == "Freya\n1\n",
 			"rc={ran.status} out={ran.stdout} err={ran.stderr}")
-		var created: process::Output = h.run_program_full(exe,
+		variable created: process::Output = h.run_program_full(exe,
 			["new", "app"], env_pairs, env_removals, project, 180000)
 		h.check("{label} freya new (FREYA_STD {env_label})",
 			created.status == 0,
 			"rc={created.status} err={created.stderr}")
 		if created.status == 0:
-			var built: process::Output = h.run_program_full(exe,
+			variable built: process::Output = h.run_program_full(exe,
 				["build"], env_pairs, env_removals,
 				path::join(project, "app"), 180000)
 			h.check("{label} freya build (FREYA_STD {env_label})",
@@ -158,7 +158,7 @@ end
 // The six checks of a layout whose executable never
 // materialized, recorded as failures so the pinned total
 // holds and the shape check above carries the cause.
-private function skipped_layout(mutable var h: harness::Harness,
+private function skipped_layout(mutable variable h: harness::Harness,
 	label: string, cause: string) -> harness::Harness:
 	for env_label: string in ["unset", "empty"]:
 		for step: string in ["std import", "freya new", "freya build"]:
@@ -188,9 +188,9 @@ end
 // as given. Elsewhere the PATH tar is the platform tar.
 private function tar_program(h: harness::Harness) -> string:
 	if h.is_windows():
-		var system_root: string = env("SystemRoot").unwrap_or("")
+		variable system_root: string = env("SystemRoot").unwrap_or("")
 		if system_root != "":
-			var candidate: string =
+			variable candidate: string =
 				path::join(system_root, "System32/tar.exe")
 			if h.exists(candidate):
 				return candidate

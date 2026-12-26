@@ -4,11 +4,11 @@
 // Run with: freya run examples/patterns.frey
 
 private struct Point:
-	public x: int
-	public y: int
+	public x: integer
+	public y: integer
 end
 
-private function classify(value: Option<Option<int>>) -> string:
+private function classify(value: Option<Option<integer>>) -> string:
 	return match value { Some(Some(0)) => "zero", Some(Some(n)) if n > 10 => "big", Some(Some(n)) =>
 		"small", Some(None) => "inner none", None => "none" }
 end
@@ -19,15 +19,15 @@ private function main() -> void:
 	print(classify(Some(Some(3))))
 	print(classify(Some(None)))
 	print(classify(None))
-	var pair: (int, string) = (42, "freya")
+	variable pair: (integer, string) = (42, "freya")
 	print(match pair { (0, _) => "zero", (n, "freya") => "named", _ => "other" })
-	var point: Point = Point { x: 0, y: 7 }
+	variable point: Point = Point { x: 0, y: 7 }
 	print(match point { Point { x: 0, y } => y, Point { x, .. } => x })
 	print(match 5 { 0 => "zero", 1..5 => "low", 5..=10 => "mid", _ => "high" })
 	print(match -3 { ..0 => "negative", 0 => "zero", _ => "positive" })
 	print(match "freya" { "freya" => 1, other => 2 })
 	print(match true { true => "yes", false => "no" })
-	var whole: Option<int> = Some(9)
+	variable whole: Option<integer> = Some(9)
 	print(match whole { value @ Some(n) => n + value.unwrap_or(0), None => 0 })
 	match point:
 		Point { x: 0, y } if y > 5:

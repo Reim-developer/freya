@@ -18,27 +18,23 @@ main.frey:3:8: error[E0301]: unknown variable 'cuont'
   = help: did you mean 'count'?
 ```
 
-Every diagnostic is structured at its call site: the code,
-caret label, help line, and expected/found values are chosen
-where the error is known, never guessed from the message
-text. Codes are stable and grouped by class: `E01xx` lexer,
-`E02xx` parser, `E03xx` names, `E04xx` types, `E05xx`
-arguments, `E06xx` mutability, `E07xx` privacy, `E08xx`
-constructors, `E09xx` modules, `E10xx` runtime, `E11xx`
-build, `E12xx` macros and compile-time evaluation, `E13xx`
-code generation, `E14xx` captures, `E15xx` FFI and unsafe,
-`E16xx` concurrency, `E17xx` patterns, `E18xx` generics,
-and `E19xx` tools, `E20xx` annotations. Every diagnostic carries a caret span
-with a label and a `= help:` line; type, annotation, and
-syntax mismatches also carry structured `= expected:` and
-`= found:` lines. Did-you-mean suggestions cover unknown
-variables, functions, types, struct fields, enum variants,
-and `std.` functions when a close name exists. Tabs in the
-source line expand to four-column tab stops so the carets
-align, and a very long line is windowed around the span
-instead of printed whole. The language server publishes the
-same code, label, expected, found, and help for each
-diagnostic.
+Every diagnostic is structured at its call site: the code, caret label,
+help line, and expected/found values are chosen where the error is
+known, never guessed from the message text. Codes are stable and grouped
+by class: `E01xx` lexer, `E02xx` parser, `E03xx` names, `E04xx` types,
+`E05xx` arguments, `E06xx` mutability, `E07xx` privacy, `E08xx`
+constructors, `E09xx` modules, `E10xx` runtime, `E11xx` build, `E12xx`
+macros and compile-time evaluation, `E13xx` code generation, `E14xx`
+captures, `E15xx` FFI and unsafe, `E16xx` concurrency, `E17xx` patterns,
+`E18xx` generics, and `E19xx` tools, `E20xx` annotations. Every
+diagnostic carries a caret span with a label and a `= help:` line; type,
+annotation, and syntax mismatches also carry structured `= expected:`
+and `= found:` lines. Did-you-mean suggestions cover unknown variables,
+functions, types, struct fields, enum variants, and `std.` functions
+when a close name exists. Tabs in the source line expand to four-column
+tab stops so the carets align, and a very long line is windowed around
+the span instead of printed whole. The language server publishes the
+same code, label, expected, found, and help for each diagnostic.
 
 ## Error index
 
@@ -153,10 +149,10 @@ file's path and location.
 ```freya compile-error
 private function main() -> void:
     print("before")
-    var count: int = "three"
+    variable count: integer = "three"
     print(count)
 end
-// error: expected int, found string
+// error: expected integer, found string
 ```
 
 Exhaustiveness failures name a witness pattern, bound violations
@@ -184,7 +180,7 @@ machine. The conditions are:
   minimum divided by `-1`, for every integer type. The explicit
   wrapping methods are the alternative; see [Types](types.md).
 - Division or modulo by zero, including float division by zero and
-  floor division by zero. A negative `int` exponent.
+  floor division by zero. A negative `integer` exponent.
 - An out-of-range shift count, an out-of-bounds array, string, or
   map index, and out-of-range slice bounds. Slice bounds are never
   clamped.
@@ -195,14 +191,14 @@ machine. The conditions are:
   the given message. A failed assertion, at the assertion location.
 - Exceeding 256 nested calls. Generator nesting counts toward the
   same limit.
-- `time::sleep_ms` with a negative duration, `random::int` with
+- `time::sleep_ms` with a negative duration, `random::integer` with
   `min > max`, invalid UTF-8 from `io::read_line`, `env`, or
   `args`, and stringifying a non-finite JSON number or nesting
   deeper than 128.
 
 ```freya runtime-error
 private function main() -> void:
-    var biggest: int = 9223372036854775807
+    variable biggest: integer = 9223372036854775807
     print(biggest + 1)
 end
 // error: overflow

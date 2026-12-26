@@ -11,7 +11,7 @@
 //                   "lib/core/net/http.frey"])
 //       b.module("core::helper",
 //           files: ["lib/core/helper.frey"])
-//       var tests = b.freya_test("core-tests",
+//       variable tests = b.freya_test("core-tests",
 //           entry: "tests/core_test.frey")
 //       return b.graph([tests])
 //   end
@@ -54,14 +54,14 @@ end
 // a construction surface: a build file receives a
 // Builder, it does not make one.
 public class Builder:
-	private declared: Map<string, int>
+	private declared: Map<string, integer>
 	// Declared tree entries by module path, in declaration
 	// order: a map is a shared mutable reference, so
 	// declaring a module records it through the immutable
 	// builder handle a build file receives.
 	private module_entries: Map<string, string>
 	private constructor():
-		self.declared = Map<string, int> {}
+		self.declared = Map<string, integer> {}
 		self.module_entries = Map<string, string> {}
 	end
 	// Declares a crate: the root of one module tree. The
@@ -97,12 +97,12 @@ public class Builder:
 		assert(len(files) > 0, "module '" + path + "' declares no files")
 		assert(self.module_entries.get(path).is_none(), "module '" + path +
 			"' is declared twice in the tree")
-		mutable var entry: string = (is_public ? "public" : "mod") + "\t" + path
+		mutable variable entry: string = (is_public ? "public" : "mod") + "\t" + path
 		for file: string in files:
 			assert(len(file) > 0, "module '" + path + "' declares an empty file name")
 			entry = entry + "\t" + file
 		end
-		var entries: Map<string, string> = self.module_entries
+		variable entries: Map<string, string> = self.module_entries
 		entries.insert(path, entry)
 	end
 	// Declares a test target: an entry module whose test
@@ -119,7 +119,7 @@ public class Builder:
 	// that declares only a module tree returns an empty
 	// list.
 	public function graph(self: Self, targets: Target[]) -> Graph:
-		mutable var seen: Map<string, int> = Map<string, int> {}
+		mutable variable seen: Map<string, integer> = Map<string, integer> {}
 		for target: Target in targets:
 			assert(self.declared.get(target.name).is_some(),
 				"target '" + target.name + "' was not declared through the builder")
@@ -135,7 +135,7 @@ public class Builder:
 		assert(len(target.name) > 0, "build target declares no name")
 		assert(self.declared.get(target.name).is_none(),
 			"duplicate build target '" + target.name + "'")
-		var declared: Map<string, int> = self.declared
+		variable declared: Map<string, integer> = self.declared
 		declared.insert(target.name, 1)
 		return target
 	end

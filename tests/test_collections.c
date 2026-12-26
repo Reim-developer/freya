@@ -9,7 +9,7 @@ void tearDown(void) {}
 static void test_map_basics_and_order(void) {
     expect_output(
         "private function main() -> void:\n"
-        "\tvar m: Map<string, int> = Map<string, int> "
+        "\tvariable m: Map<string, integer> = Map<string, integer> "
         "{ \"b\": 2, \"a\": 1 }\n"
         "\tprint(len(m))\n"
         "\tprint(m.is_empty())\n"
@@ -21,7 +21,7 @@ static void test_map_basics_and_order(void) {
         "\tprint(\"a\" in m)\n"
         "\tprint(m.insert(\"c\", 3).is_none())\n"
         "\tprint(m.insert(\"a\", 10).unwrap_or(0))\n"
-        "\tfor entry: (string, int) in m:\n"
+        "\tfor entry: (string, integer) in m:\n"
         "\t\tprint(entry.0)\n"
         "\t\tprint(entry.1)\n"
         "\tend\n"
@@ -40,7 +40,7 @@ static void test_map_basics_and_order(void) {
         "2\nfalse\n1\ntrue\n2\ntrue\nfalse\ntrue\ntrue\n1\n"
         "b\n2\na\n10\nc\n3\nb\n10\n3\n2\ntrue\na\nb\n0\ntrue\n");
     expect_error("private function main() -> void:\n"
-                 "\tvar m: Map<string, int> = Map<string, int> {}\n"
+                 "\tvariable m: Map<string, integer> = Map<string, integer> {}\n"
                  "\tprint(m[\"missing\"])\nend\n",
                  "map key \"missing\" is not present");
 }
@@ -48,18 +48,18 @@ static void test_map_basics_and_order(void) {
 static void test_set_basics_and_equality(void) {
     expect_output(
         "private function main() -> void:\n"
-        "\tvar s: Set<int> = Set<int> { 3, 1, 3 }\n"
+        "\tvariable s: Set<integer> = Set<integer> { 3, 1, 3 }\n"
         "\tprint(len(s))\n"
         "\tprint(s.add(2))\n"
         "\tprint(s.add(2))\n"
         "\tprint(s.contains(1))\n"
         "\tprint(4 in s)\n"
-        "\tfor x: int in s:\n"
+        "\tfor x: integer in s:\n"
         "\t\tprint(x)\n"
         "\tend\n"
         "\tprint(s.elements()[0])\n"
-        "\tprint(s == Set<int> { 1, 2, 3 })\n"
-        "\tprint(s != Set<int> { 1, 2 })\n"
+        "\tprint(s == Set<integer> { 1, 2, 3 })\n"
+        "\tprint(s != Set<integer> { 1, 2 })\n"
         "\tprint(s.remove(3))\n"
         "\tprint(s.remove(3))\n"
         "\tprint(len(s))\n"
@@ -68,9 +68,9 @@ static void test_set_basics_and_equality(void) {
         "true\nfalse\n2\n");
     expect_output(
         "private function main() -> void:\n"
-        "\tvar a: Map<string, int> = Map<string, int> "
+        "\tvariable a: Map<string, integer> = Map<string, integer> "
         "{ \"x\": 1, \"y\": 2 }\n"
-        "\tvar b: Map<string, int> = Map<string, int> "
+        "\tvariable b: Map<string, integer> = Map<string, integer> "
         "{ \"y\": 2, \"x\": 1 }\n"
         "\tprint(a == b)\n"
         "\tb.insert(\"x\", 9)\n"
@@ -82,11 +82,11 @@ static void test_set_basics_and_equality(void) {
 static void test_aliasing_and_snapshot(void) {
     expect_output(
         "private function main() -> void:\n"
-        "\tvar m: Map<string, int> = Map<string, int> { \"a\": 1 }\n"
-        "\tvar alias: Map<string, int> = m\n"
+        "\tvariable m: Map<string, integer> = Map<string, integer> { \"a\": 1 }\n"
+        "\tvariable alias: Map<string, integer> = m\n"
         "\talias.insert(\"b\", 2)\n"
         "\tprint(len(m))\n"
-        "\tfor entry: (string, int) in m:\n"
+        "\tfor entry: (string, integer) in m:\n"
         "\t\tm.insert(\"c\", 3)\n"
         "\t\tprint(entry.0)\n"
         "\tend\n"
@@ -99,8 +99,8 @@ static void test_aliasing_and_snapshot(void) {
 static void test_growth_and_key_types(void) {
     expect_output(
         "private function main() -> void:\n"
-        "\tvar m: Map<int, int> = Map<int, int> {}\n"
-        "\tmutable var i: int = 0\n"
+        "\tvariable m: Map<integer, integer> = Map<integer, integer> {}\n"
+        "\tmutable variable i: integer = 0\n"
         "\twhile i < 1000:\n"
         "\t\tm.insert(i, i * 2)\n"
         "\t\ti = i + 1\n"
@@ -110,13 +110,13 @@ static void test_growth_and_key_types(void) {
         "\tprint(m.get(500).unwrap_or(0))\n"
         "\tprint(m.keys()[0])\n"
         "\tprint(m.keys()[999])\n"
-        "\tvar t: Map<(int, string), bool> = "
-        "Map<(int, string), bool> { (1, \"a\"): true }\n"
+        "\tvariable t: Map<(integer, string), bool> = "
+        "Map<(integer, string), bool> { (1, \"a\"): true }\n"
         "\tprint(t.get((1, \"a\")).unwrap_or(false))\n"
-        "\tvar o: Map<Option<int>, string> = "
-        "Map<Option<int>, string> { Some(1): \"one\", None: \"none\" }\n"
+        "\tvariable o: Map<Option<integer>, string> = "
+        "Map<Option<integer>, string> { Some(1): \"one\", None: \"none\" }\n"
         "\tprint(o.get(None).unwrap_or(\"?\"))\n"
-        "\tvar c: Set<char> = Set<char> { 'x', 'y' }\n"
+        "\tvariable c: Set<char> = Set<char> { 'x', 'y' }\n"
         "\tprint('x' in c)\n"
         "end\n",
         "1000\n1998\n1000\n0\n999\ntrue\nnone\ntrue\n");
@@ -124,29 +124,29 @@ static void test_growth_and_key_types(void) {
 
 static void test_unhashable_keys_rejected(void) {
     expect_error("private function main() -> void:\n"
-                 "\tvar m: Map<float, int> = Map<float, int> {}\n"
+                 "\tvariable m: Map<float, integer> = Map<float, integer> {}\n"
                  "end\n",
                  "not hashable");
     expect_error("private function main() -> void:\n"
-                 "\tvar m: Map<int[], int> = Map<int[], int> {}\n"
+                 "\tvariable m: Map<integer[], integer> = Map<integer[], integer> {}\n"
                  "end\n",
                  "not hashable");
-    expect_error("private struct Point:\n\tpublic x: int\nend\n"
+    expect_error("private struct Point:\n\tpublic x: integer\nend\n"
                  "private function main() -> void:\n"
-                 "\tvar m: Map<Point, int> = Map<Point, int> {}\n"
+                 "\tvariable m: Map<Point, integer> = Map<Point, integer> {}\n"
                  "end\n",
                  "not hashable");
     expect_error("private function main() -> void:\n"
-                 "\tvar s: Set<Map<string, int>> = "
-                 "Set<Map<string, int>> {}\nend\n",
+                 "\tvariable s: Set<Map<string, integer>> = "
+                 "Set<Map<string, integer>> {}\nend\n",
                  "not hashable");
     expect_error(
-        "private function first_key<T>(m: Map<T, int>) -> int:\n"
+        "private function first_key<T>(m: Map<T, integer>) -> integer:\n"
         "\treturn len(m)\nend\n"
         "private function main() -> void:\n\tprint(1)\nend\n",
         "not hashable");
     expect_error(
-        "private struct Point:\n\tpublic x: int\nend\n"
+        "private struct Point:\n\tpublic x: integer\nend\n"
         "impl Hash for Point:\n"
         "\tpublic function hash(self: Point) -> u64:\n"
         "\t\treturn 0u64\n\tend\nend\n"
@@ -156,10 +156,10 @@ static void test_unhashable_keys_rejected(void) {
 
 static void test_hash_bound_generic(void) {
     expect_output(
-        "private function count_keys<T: Hash>(m: Map<T, int>) -> int:\n"
+        "private function count_keys<T: Hash>(m: Map<T, integer>) -> integer:\n"
         "\treturn len(m)\nend\n"
         "private function main() -> void:\n"
-        "\tprint(count_keys<string>(Map<string, int> "
+        "\tprint(count_keys<string>(Map<string, integer> "
         "{ \"a\": 1 }))\n"
         "end\n",
         "1\n");
@@ -173,9 +173,9 @@ static void test_map_cycle_churn_collected(void) {
         "\tpublic kids: Map<string, Node>\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable var i: int = 0\n"
+        "\tmutable variable i: integer = 0\n"
         "\twhile i < 2000:\n"
-        "\t\tvar node: Node = Node { kids: Map<string, Node> {} }\n"
+        "\t\tvariable node: Node = Node { kids: Map<string, Node> {} }\n"
         "\t\tnode.kids.insert(\"self\", node)\n"
         "\t\ti = i + 1\n"
         "\tend\n"
@@ -194,12 +194,12 @@ static void test_map_cycle_churn_collected(void) {
 static void test_adapters_over_collections(void) {
     expect_output(
         "private function main() -> void:\n"
-        "\tvar m: Map<string, int> = Map<string, int> "
+        "\tvariable m: Map<string, integer> = Map<string, integer> "
         "{ \"a\": 1, \"b\": 2 }\n"
         "\tprint(m.count())\n"
-        "\tprint(m.map(anonymous function (e: (string, int)) -> int => e.1).sum())\n"
-        "\tvar s: Set<int> = Set<int> { 1, 2, 3 }\n"
-        "\tprint(s.filter(anonymous function (x: int) -> bool => x > 1).sum())\n"
+        "\tprint(m.map(anonymous function (e: (string, integer)) -> integer => e.1).sum())\n"
+        "\tvariable s: Set<integer> = Set<integer> { 1, 2, 3 }\n"
+        "\tprint(s.filter(anonymous function (x: integer) -> bool => x > 1).sum())\n"
         "end\n",
         "2\n3\n5\n");
 }

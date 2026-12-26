@@ -65,7 +65,7 @@ void freya_http_buf_append_text(StrBuf *buf, const char *text) {
     freya_http_buf_append(buf, text, strlen(text));
 }
 
-void freya_http_buf_append_int(StrBuf *buf, long long value) {
+void freya_http_buf_append_integer(StrBuf *buf, long long value) {
     char digits[32];
     snprintf(digits, sizeof digits, "%lld", value);
     freya_http_buf_append_text(buf, digits);
@@ -283,7 +283,7 @@ void freya_http_buf_append_authority(StrBuf *buf, const FreyaUrl *url,
     }
     if (always_port || url->port_explicit) {
         freya_http_buf_append_text(buf, ":");
-        freya_http_buf_append_int(buf, url->port);
+        freya_http_buf_append_integer(buf, url->port);
     }
 }
 
@@ -326,7 +326,7 @@ char *freya_http_loop_key(const char *method, const FreyaUrl *url) {
         freya_http_buf_append(&buf, &lowered, 1);
     }
     freya_http_buf_append_text(&buf, ":");
-    freya_http_buf_append_int(&buf, url->port);
+    freya_http_buf_append_integer(&buf, url->port);
     freya_http_buf_append_text(&buf, url->path);
     if (buf.failed) {
         free(buf.data);

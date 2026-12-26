@@ -1,5 +1,5 @@
 private function main() -> void:
-    var total: int = 1
-    var f: Function() -> int = anonymous function [capture] () -> int => total
+    variable total: integer = 1
+    variable f: Function() -> integer = anonymous function [capture] () -> integer => total
     print(f())
 end

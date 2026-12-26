@@ -2,7 +2,7 @@
 import std::json from std as json
 
 private function main() -> void:
-	var text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
+	variable text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
 	match json::parse(text):
 		Ok(value):
 			print(json::stringify(value))

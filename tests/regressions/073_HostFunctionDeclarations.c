@@ -15,7 +15,7 @@
    the call site in the VM, with and without the JIT. */
 
 static const char *host_program =
-    "private host function host_add(x: int, y: int) -> int\n"
+    "private host function host_add(x: integer, y: integer) -> integer\n"
     "\n"
     "private function main() -> void:\n"
     "\tprint(\"before\")\n"
@@ -42,51 +42,51 @@ void test_regression_073_host_function_declarations(void) {
          "\tprint(1)\n"
          "end\n",
          "host function 'f' cannot be generic"},
-        {"private host function f(x: int = 1) -> int\n"
+        {"private host function f(x: integer = 1) -> integer\n"
          "private function main() -> void:\n"
          "\tprint(f())\n"
          "end\n",
          "host parameter 'x' cannot be variadic, defaulted, "
-         "or mutable var"},
-        {"private host function f(xs: int...) -> int\n"
+         "or mutable variable"},
+        {"private host function f(xs: integer...) -> integer\n"
          "private function main() -> void:\n"
          "\tprint(f(1))\n"
          "end\n",
          "host parameter 'xs' cannot be variadic, defaulted, "
-         "or mutable var"},
-        {"private host function f(mutable var x: int) -> int\n"
+         "or mutable variable"},
+        {"private host function f(mutable variable x: integer) -> integer\n"
          "private function main() -> void:\n"
-         "\tmutable var y: int = 1\n"
+         "\tmutable variable y: integer = 1\n"
          "\tprint(f(y))\n"
          "end\n",
          "host parameter 'x' cannot be variadic, defaulted, "
-         "or mutable var"},
-        {"private host function f(x: int) -> int\n"
-         "private host function f(x: int) -> int\n"
+         "or mutable variable"},
+        {"private host function f(x: integer) -> integer\n"
+         "private host function f(x: integer) -> integer\n"
          "private function main() -> void:\n"
          "\tprint(f(1))\n"
          "end\n",
          "function 'f' is already declared"},
         {"private host function main() -> void\n",
          "main cannot be an extern or host function"},
-        {"private host function f(x: int) -> int:\n"
+        {"private host function f(x: integer) -> integer:\n"
          "\treturn x\n"
          "end\n"
          "private function main() -> void:\n"
          "\tprint(f(1))\n"
          "end\n",
          "expected a declaration"},
-        {"private unsafe host function f(x: int) -> int\n"
+        {"private unsafe host function f(x: integer) -> integer\n"
          "private function main() -> void:\n"
          "\tprint(unsafe f(1))\n"
          "end\n",
          "'function' or 'extern function' after 'unsafe'"},
-        {"private host function f(x: Nope) -> int\n"
+        {"private host function f(x: Nope) -> integer\n"
          "private function main() -> void:\n"
          "\tprint(f(1))\n"
          "end\n",
          "unknown type 'Nope'"},
-        {"private host function f(x: int) -> string\n"
+        {"private host function f(x: integer) -> string\n"
          "private function main() -> void:\n"
          "\tprint(f(1) + 1)\n"
          "end\n",
@@ -110,9 +110,9 @@ void test_regression_073_host_function_declarations(void) {
        registered one: the VM reports the call through the
        value at that call site. */
     result = run_source(
-        "private host function host_add(x: int, y: int) -> int\n"
+        "private host function host_add(x: integer, y: integer) -> integer\n"
         "private function main() -> void:\n"
-        "\tvar f: Function(int, int) -> int = host_add\n"
+        "\tvariable f: Function(integer, integer) -> integer = host_add\n"
         "\tprint(f(20, 22))\n"
         "end\n");
     TEST_ASSERT_NOT_EQUAL_INT(0, result.status);
@@ -129,8 +129,8 @@ void test_regression_073_host_function_declarations(void) {
         "end\n"
         "\n"
         "private function main() -> void:\n"
-        "\tvar host: int = 41\n"
-        "\tvar config: Config = Config { host: \"example\" }\n"
+        "\tvariable host: integer = 41\n"
+        "\tvariable config: Config = Config { host: \"example\" }\n"
         "\tprint(host + 1)\n"
         "\tprint(config.host)\n"
         "end\n");
@@ -146,7 +146,7 @@ void test_regression_073_host_function_declarations(void) {
        form is silent: only reachable declarations are
        diagnosed, exactly as for a registered native. */
     result = run_source(
-        "private host function host_wait(ch: Channel<int>) -> int\n"
+        "private host function host_wait(ch: Channel<integer>) -> integer\n"
         "private function main() -> void:\n"
         "\tprint(42)\n"
         "end\n");

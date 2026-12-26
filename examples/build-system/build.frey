@@ -9,7 +9,7 @@ import std::build from std as build
 
 public function targets(b: build::Builder) -> build::Graph:
 	b.crate("core", root: "lib/core.frey")
-	var tests: build::Target =
+	variable tests: build::Target =
 		b.freya_test("core-tests", entry: "tests/core_test.frey")
 	return b.graph([tests])
 end

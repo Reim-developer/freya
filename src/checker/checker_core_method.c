@@ -60,7 +60,7 @@ int freya_checker_iterable_elem(FreyaChecker *checker, FreyaExpr *expr,
         return 1;
     }
     if (receiver->kind == FREYA_TYPE_RANGE) {
-        *elem_out = make_kind(checker, FREYA_TYPE_INT, expr->span);
+        *elem_out = make_kind(checker, FREYA_TYPE_INTEGER, expr->span);
         return 1;
     }
     if (receiver->kind == FREYA_TYPE_DYN) {
@@ -208,7 +208,7 @@ static int check_iterator_method(FreyaChecker *checker, FreyaExpr *expr,
                                  FreyaType **result_out) {
     const char *name = expr->text;
     FreyaType *bool_type = make_kind(checker, FREYA_TYPE_BOOL, expr->span);
-    FreyaType *int_type = make_kind(checker, FREYA_TYPE_INT, expr->span);
+    FreyaType *integer_type = make_kind(checker, FREYA_TYPE_INTEGER, expr->span);
     FreyaType *void_type = make_kind(checker, FREYA_TYPE_VOID, expr->span);
     if (strcmp(name, "map") == 0) {
         FreyaType *closure;
@@ -230,7 +230,7 @@ static int check_iterator_method(FreyaChecker *checker, FreyaExpr *expr,
     }
     if (strcmp(name, "take") == 0 || strcmp(name, "skip") == 0) {
         if (!arity(checker, expr, 1)) return 1;
-        arg_type(checker, expr, 0, int_type);
+        arg_type(checker, expr, 0, integer_type);
         expr->core_method = strcmp(name, "take") == 0 ? FREYA_CORE_ITER_TAKE
                                                        : FREYA_CORE_ITER_SKIP;
         *result_out = freya_checker_iterator_of(checker, elem, expr->span);
@@ -241,7 +241,7 @@ static int check_iterator_method(FreyaChecker *checker, FreyaExpr *expr,
         expr->core_method = FREYA_CORE_ITER_ENUMERATE;
         *result_out = freya_checker_iterator_of(
             checker,
-            freya_checker_pair_of(checker, int_type, elem,
+            freya_checker_pair_of(checker, integer_type, elem,
                                   expr->span),
             expr->span);
         return 1;
@@ -275,7 +275,7 @@ static int check_iterator_method(FreyaChecker *checker, FreyaExpr *expr,
     if (strcmp(name, "count") == 0) {
         if (!arity(checker, expr, 0)) return 1;
         expr->core_method = FREYA_CORE_ITER_COUNT;
-        *result_out = int_type;
+        *result_out = integer_type;
         return 1;
     }
     if (strcmp(name, "sum") == 0) {
@@ -286,7 +286,7 @@ static int check_iterator_method(FreyaChecker *checker, FreyaExpr *expr,
         }
         expr->core_method = freya_kind_is_float(elem->kind)
                                 ? FREYA_CORE_ITER_SUM_FLOAT
-                                : FREYA_CORE_ITER_SUM_INT;
+                                : FREYA_CORE_ITER_SUM_INTEGER;
         *result_out = elem;
         return 1;
     }
@@ -356,7 +356,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
                                     FreyaType **result_out) {
     const char *name = expr->text;
     FreyaType *bool_type = make_kind(checker, FREYA_TYPE_BOOL, expr->span);
-    FreyaType *int_type = make_kind(checker, FREYA_TYPE_INT, expr->span);
+    FreyaType *integer_type = make_kind(checker, FREYA_TYPE_INTEGER, expr->span);
     FreyaType *string_type = make_kind(checker, FREYA_TYPE_STRING, expr->span);
     FreyaType *void_type = make_kind(checker, FREYA_TYPE_VOID, expr->span);
     FreyaType *elem = NULL;
@@ -543,7 +543,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
         if (strcmp(name, "insert") == 0) {
             mutable_receiver(checker, expr);
             if (!arity(checker, expr, 2)) return 1;
-            arg_type(checker, expr, 0, int_type);
+            arg_type(checker, expr, 0, integer_type);
             arg_type(checker, expr, 1, inner);
             expr->core_method = FREYA_CORE_ARRAY_INSERT;
             *result_out = void_type;
@@ -552,7 +552,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
         if (strcmp(name, "remove") == 0) {
             mutable_receiver(checker, expr);
             if (!arity(checker, expr, 1)) return 1;
-            arg_type(checker, expr, 0, int_type);
+            arg_type(checker, expr, 0, integer_type);
             expr->core_method = FREYA_CORE_ARRAY_REMOVE;
             *result_out = freya_checker_option_of(checker, inner, expr->span);
             return 1;
@@ -590,11 +590,11 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
                     !freya_type_equal(
                         *(FreyaType **)freya_vec_get(&closure->params, 1),
                         inner) ||
-                    closure->return_type->kind != FREYA_TYPE_INT) {
+                    closure->return_type->kind != FREYA_TYPE_INTEGER) {
                     freya_checker_diag(checker, expr->span,
                         FREYA_DIAG_TYPE_MISMATCH,
                                        "sort comparator must be "
-                                       "Function(element, element) -> int");
+                                       "Function(element, element) -> integer");
                 }
             } else {
                 arity(checker, expr, 1);
@@ -669,23 +669,23 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
         if (strcmp(name, "byte_len") == 0) {
             if (!arity(checker, expr, 0)) return 1;
             expr->core_method = FREYA_CORE_STRING_BYTE_LEN;
-            *result_out = make_kind(checker, FREYA_TYPE_INT, expr->span);
+            *result_out = make_kind(checker, FREYA_TYPE_INTEGER, expr->span);
             return 1;
         }
         if (strcmp(name, "bytes") == 0) {
             if (!arity(checker, expr, 0)) return 1;
             expr->core_method = FREYA_CORE_STRING_BYTES;
             *result_out = freya_checker_array_of(
-                checker, make_kind(checker, FREYA_TYPE_INT, expr->span),
+                checker, make_kind(checker, FREYA_TYPE_INTEGER, expr->span),
                 expr->span);
             return 1;
         }
         if (strcmp(name, "byte_at") == 0) {
             if (!arity(checker, expr, 1)) return 1;
             arg_type(checker, expr, 0,
-                     make_kind(checker, FREYA_TYPE_INT, expr->span));
+                     make_kind(checker, FREYA_TYPE_INTEGER, expr->span));
             expr->core_method = FREYA_CORE_STRING_BYTE_AT;
-            *result_out = make_kind(checker, FREYA_TYPE_INT, expr->span);
+            *result_out = make_kind(checker, FREYA_TYPE_INTEGER, expr->span);
             return 1;
         }
         if (strcmp(name, "chars") == 0) {
@@ -696,14 +696,14 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
                 expr->span);
             return 1;
         }
-        if (strcmp(name, "parse_int") == 0 ||
+        if (strcmp(name, "parse_integer") == 0 ||
             strcmp(name, "parse_float") == 0 ||
             strcmp(name, "parse_i32") == 0 ||
             strcmp(name, "parse_u32") == 0 ||
             strcmp(name, "parse_u64") == 0 ||
             strcmp(name, "parse_f32") == 0) {
             FreyaTypeKind target =
-                strcmp(name, "parse_int") == 0     ? FREYA_TYPE_INT
+                strcmp(name, "parse_integer") == 0     ? FREYA_TYPE_INTEGER
                 : strcmp(name, "parse_float") == 0 ? FREYA_TYPE_FLOAT
                 : strcmp(name, "parse_i32") == 0   ? FREYA_TYPE_I32
                 : strcmp(name, "parse_u32") == 0   ? FREYA_TYPE_U32
@@ -711,7 +711,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
                                                    : FREYA_TYPE_F32;
             if (!arity(checker, expr, 0)) return 1;
             expr->core_method =
-                target == FREYA_TYPE_INT     ? FREYA_CORE_STRING_PARSE_INT
+                target == FREYA_TYPE_INTEGER     ? FREYA_CORE_STRING_PARSE_INTEGER
                 : target == FREYA_TYPE_FLOAT ? FREYA_CORE_STRING_PARSE_FLOAT
                 : target == FREYA_TYPE_I32   ? FREYA_CORE_STRING_PARSE_I32
                 : target == FREYA_TYPE_U32   ? FREYA_CORE_STRING_PARSE_U32

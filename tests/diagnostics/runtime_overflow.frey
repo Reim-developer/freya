@@ -1,4 +1,4 @@
 private function main() -> void:
-    var biggest: int = 9223372036854775807
+    variable biggest: integer = 9223372036854775807
     print(biggest + 1)
 end

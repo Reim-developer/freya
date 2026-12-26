@@ -6,9 +6,9 @@ import std::fs from std as fs
 import std::path from std as path
 import std::process from std as process
 
-private function main() -> int:
-	mutable var h: harness::Harness = harness::harness_new()
-	var work: string = h.temp_dir("build-system")
+private function main() -> integer:
+	mutable variable h: harness::Harness = harness::harness_new()
+	variable work: string = h.temp_dir("build-system")
 	h = declared_project(h, work)
 	h = scaffold_and_deps(h, work)
 	h = git_subdir_checks(h, work)
@@ -18,45 +18,45 @@ end
 // Sandboxed analysis and the declared graph check: the
 // project checks, runs on the VM, and hostile build files
 // are analysis errors through the real binary.
-private function declared_project(mutable var h: harness::Harness, work: string) -> harness::Harness:
-	var project: string = path::join(work, "project")
+private function declared_project(mutable variable h: harness::Harness, work: string) -> harness::Harness:
+	variable project: string = path::join(work, "project")
 	h.write(path::join(project, "lib/core.frey"),
-		"public function answer() -> int:\n\treturn 42\nend\n")
+		"public function answer() -> integer:\n\treturn 42\nend\n")
 	h.write(path::join(project, "src/main.frey"),
 		"import core from core\nprivate function main() -> void:\n\tprint(core::answer())\nend\n")
 	h.write(path::join(project, "tests/core_test.frey"),
 		"import core from core\ntest \"answer\":\n\tassert_eq(core::answer(), 42)\nend\n")
 	h.write(path::join(project, "build.frey"),
-		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.crate(\"core\", root: \"lib/core.frey\")\n\tvar tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n\treturn b.graph([tests])\nend\n")
-	var built: process::Output = h.run_long(["build"], project)
+		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.crate(\"core\", root: \"lib/core.frey\")\n\tvariable tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n\treturn b.graph([tests])\nend\n")
+	variable built: process::Output = h.run_long(["build"], project)
 	h.check("build.frey checks the declared graph", built.status == 0 and built.stdout
 		.contains("checked core-tests (tests/core_test.frey)") and not h
 		.exists(path::join(project, "build")),
 		"rc={built.status} out={built.stdout} err={built.stderr}")
-	var ran: process::Output = h.run_long(["run", "src/main.frey"], project)
+	variable ran: process::Output = h.run_long(["run", "src/main.frey"], project)
 	h.check("build.frey project runs on the VM", ran.status == 0 and ran.stdout == "42\n",
 		"rc={ran.status} out={ran.stdout} err={ran.stderr}")
-	var unknown: process::Output = h.run_long(["build", "missing"], project)
+	variable unknown: process::Output = h.run_long(["build", "missing"], project)
 	h.check("build.frey unknown target", unknown.status == 1 and unknown.stderr
 		.contains("not declared"), "rc={unknown.status} err={unknown.stderr}")
 	// Hostile build files: environment and filesystem access
 	// during analysis, glob and escaping paths, and
 	// duplicate targets.
-	var hostile_names: string[] =
+	variable hostile_names: string[] =
 		["env read", "fs import", "glob entry", "escaping entry", "duplicate target"]
-	var hostile_sources: string[] =
-		["import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvar home: string = env(\"HOME\").unwrap_or(\"\")\n\tvar tests: build::Target = b.freya_test(home, entry: \"tests/core_test.frey\")\n\treturn b.graph([tests])\nend\n",
-		"import std::build from std as build\nimport std::fs from std as fs\npublic function targets(b: build::Builder) -> build::Graph:\n\tvar tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n\treturn b.graph([tests])\nend\n",
-		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvar tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/*.frey\")\n\treturn b.graph([tests])\nend\n",
-		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvar tests: build::Target = b.freya_test(\"core-tests\", entry: \"../outside.frey\")\n\treturn b.graph([tests])\nend\n",
-		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvar a: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n\tvar c: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n\treturn b.graph([a, c])\nend\n"]
-	var hostile_needles: string[] =
+	variable hostile_sources: string[] =
+		["import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvariable home: string = env(\"HOME\").unwrap_or(\"\")\n\tvariable tests: build::Target = b.freya_test(home, entry: \"tests/core_test.frey\")\n\treturn b.graph([tests])\nend\n",
+		"import std::build from std as build\nimport std::fs from std as fs\npublic function targets(b: build::Builder) -> build::Graph:\n\tvariable tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n\treturn b.graph([tests])\nend\n",
+		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvariable tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/*.frey\")\n\treturn b.graph([tests])\nend\n",
+		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvariable tests: build::Target = b.freya_test(\"core-tests\", entry: \"../outside.frey\")\n\treturn b.graph([tests])\nend\n",
+		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvariable a: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n\tvariable c: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n\treturn b.graph([a, c])\nend\n"]
+	variable hostile_needles: string[] =
 		["capability", "not allowed in a build file", "glob", "escapes the project root",
 		"duplicate build target"]
-	mutable var i: int = 0
+	mutable variable i: integer = 0
 	while i < len(hostile_names):
 		h.write(path::join(project, "build.frey"), hostile_sources[i])
-		var hostile: process::Output = h.run_long(["build"], project)
+		variable hostile: process::Output = h.run_long(["build"], project)
 		h.check("build.frey hostile {hostile_names[i]}", hostile.status == 1 and hostile.stderr
 			.contains(hostile_needles[i]), "rc={hostile.status} err={hostile.stderr}")
 		i += 1
@@ -76,14 +76,14 @@ end
 // crate name with no crate declaration in build.frey.
 // A stale lock and a
 // hostile deps file are refused.
-private function scaffold_and_deps(mutable var h: harness::Harness, work: string) -> harness::Harness:
-	var scaffold: string = path::join(work, "scaffold")
-	var made: Result<int, string> = fs::mkdir_all(scaffold)
-	var pkg_init: process::Output = h.run_long(["pkg", "init"], scaffold)
+private function scaffold_and_deps(mutable variable h: harness::Harness, work: string) -> harness::Harness:
+	variable scaffold: string = path::join(work, "scaffold")
+	variable made: Result<integer, string> = fs::mkdir_all(scaffold)
+	variable pkg_init: process::Output = h.run_long(["pkg", "init"], scaffold)
 	h.check("pkg init removed with migration", made.is_ok() and pkg_init.status == 2 and pkg_init
 		.stderr.contains("freya new") and not h.exists(path::join(scaffold, "deps.frey")) and not h
 		.exists(path::join(scaffold, "build.frey")), "rc={pkg_init.status} err={pkg_init.stderr}")
-	var created: process::Output = h.run_long(["new"], scaffold)
+	variable created: process::Output = h.run_long(["new"], scaffold)
 	h.check("freya new bare standard project", created.status == 0 and h
 		.exists(path::join(scaffold, "deps.frey")) and h.read(path::join(scaffold, "deps.frey"))
 		.contains("d.package(\"app\"") and not h.exists(path::join(scaffold, "freya.toml")) and h
@@ -92,38 +92,38 @@ private function scaffold_and_deps(mutable var h: harness::Harness, work: string
 		.exists(path::join(scaffold, "tests/app_test.frey")) and h
 		.read(path::join(scaffold, "build.frey")).contains("freya_test"),
 		"rc={created.status} out={created.stdout} err={created.stderr}")
-	var recreated: process::Output = h.run_long(["new"], scaffold)
+	variable recreated: process::Output = h.run_long(["new"], scaffold)
 	h.check("freya new bare refuses existing project", recreated.status == 1 and recreated.stderr
 		.contains("already exists"), "rc={recreated.status} err={recreated.stderr}")
-	var scaffold_build: process::Output = h.run_long(["build"], scaffold)
+	variable scaffold_build: process::Output = h.run_long(["build"], scaffold)
 	h.check("freya new bare project checks", scaffold_build.status == 0 and scaffold_build.stdout
 		.contains("checked app-tests"),
 		"rc={scaffold_build.status} err={scaffold_build.stderr}")
-	var scaffold_run: process::Output = h.run_long(["run", "src/main.frey"], scaffold)
+	variable scaffold_run: process::Output = h.run_long(["run", "src/main.frey"], scaffold)
 	h.check("freya new bare project runs", scaffold_run.status == 0 and
 		scaffold_run.stdout == "hello, freya\n",
 		"rc={scaffold_run.status} out={scaffold_run.stdout}")
-	var scaffold_tests: process::Output = h.run_long(["test"], scaffold)
+	variable scaffold_tests: process::Output = h.run_long(["test"], scaffold)
 	h.check("freya new bare project tests run", scaffold_tests.status == 0 and scaffold_tests.stdout
 		.contains("tests/app_test.frey::arithmetic ... ok") and scaffold_tests.stdout
 		.contains("1 passed, 0 failed, 0 skipped"),
 		"rc={scaffold_tests.status} out={scaffold_tests.stdout} err={scaffold_tests.stderr}")
-	var legacy: string = path::join(work, "legacy")
+	variable legacy: string = path::join(work, "legacy")
 	h.write(path::join(legacy, "freya.toml"),
 		"[package]\nname = \"legacy\"\nversion = \"0.1.0\"\n\n[dependencies]\n")
-	var legacy_build: process::Output = h.run_long(["build"], legacy)
+	variable legacy_build: process::Output = h.run_long(["build"], legacy)
 	h.check("build without build.frey refused", legacy_build.status == 2 and legacy_build.stderr
 		.contains("build.frey is required"), "rc={legacy_build.status} err={legacy_build.stderr}")
-	var legacy_install: process::Output = h.run_long(["pkg", "install"], legacy)
+	variable legacy_install: process::Output = h.run_long(["pkg", "install"], legacy)
 	h.check("pkg install with freya.toml refused", legacy_install.status == 2 and legacy_install
 		.stderr.contains("freya.toml is not read"),
 		"rc={legacy_install.status} err={legacy_install.stderr}")
-	var greeter: string = path::join(work, "greeter")
+	variable greeter: string = path::join(work, "greeter")
 	h.write(path::join(greeter, "deps.frey"),
 		"import std::deps from std as deps\n\npublic function manifest(d: deps::Deps) -> deps::Manifest:\n\td.package(\"greeter\", version: \"0.2.0\")\n\treturn d.manifest([])\nend\n")
 	h.write(path::join(greeter, "mod.frey"),
 		"public function greet() -> string:\n\treturn \"hi\"\nend\n")
-	var added: process::Output =
+	variable added: process::Output =
 		h.run_long(["pkg", "add", "greeter", "--path", "../greeter"], scaffold)
 	h.check("pkg add records deps.frey dependency", added.status == 0 and h
 		.read(path::join(scaffold, "deps.frey")).contains("d.path(\"greeter\", \"../greeter\")") and
@@ -135,54 +135,54 @@ private function scaffold_and_deps(mutable var h: harness::Harness, work: string
 		"import std::build from std as build\n\npublic function targets(b: build::Builder) -> build::Graph:\n\treturn b.graph([])\nend\n")
 	h.write(path::join(scaffold, "src/main.frey"),
 		"import greeter from greeter as g\n\nprivate function main() -> void:\n\tprint(g::greet())\nend\n")
-	var path_build: process::Output = h.run_long(["build"], scaffold)
+	variable path_build: process::Output = h.run_long(["build"], scaffold)
 	h.check("build imports path dependency", path_build.status == 0,
 		"rc={path_build.status} err={path_build.stderr}")
-	var path_run: process::Output = h.run_long(["run", "src/main.frey"], scaffold)
+	variable path_run: process::Output = h.run_long(["run", "src/main.frey"], scaffold)
 	h.check("path dependency runs", path_run.status == 0 and path_run.stdout == "hi\n",
 		"rc={path_run.status} out={path_run.stdout}")
 	h.write(path::join(scaffold, "freya.lock"), "# Generated by freya pkg install. Do not edit.\n")
-	var stale_lock: process::Output = h.run_long(["build"], scaffold)
+	variable stale_lock: process::Output = h.run_long(["build"], scaffold)
 	h.check("build with stale lock refused", stale_lock.status == 1 and stale_lock.stderr
 		.contains("not in freya.lock"), "rc={stale_lock.status} err={stale_lock.stderr}")
-	var relocked: process::Output = h.run_long(["pkg", "install"], scaffold)
+	variable relocked: process::Output = h.run_long(["pkg", "install"], scaffold)
 	h.check("pkg install relocks", relocked.status == 0 and h
 		.read(path::join(scaffold, "freya.lock")).contains("greeter\t0.2.0"),
 		"rc={relocked.status} err={relocked.stderr}")
-	var hostile_deps: string = path::join(work, "hostile-deps")
+	variable hostile_deps: string = path::join(work, "hostile-deps")
 	h.write(path::join(hostile_deps, "deps.frey"),
 		"import std::deps from std as deps\nimport std::fs from std as fs\npublic function manifest(d: deps::Deps) -> deps::Manifest:\n\td.package(\"hostile\", version: \"0.1.0\")\n\treturn d.manifest([])\nend\n")
 	h.write(path::join(hostile_deps, "build.frey"),
 		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\treturn b.graph([])\nend\n")
 	h.write(path::join(hostile_deps, "main.frey"), "private function main() -> void:\n\tprint(1)\nend\n")
-	var hostile_install: process::Output = h.run_long(["pkg", "install"], hostile_deps)
+	variable hostile_install: process::Output = h.run_long(["pkg", "install"], hostile_deps)
 	h.check("hostile deps.frey refused", hostile_install.status == 1 and hostile_install.stderr
 		.contains("not allowed in a deps file"),
 		"rc={hostile_install.status} err={hostile_install.stderr}")
-	var fresh_created: process::Output = h.run_long(["new", "fresh"], work)
+	variable fresh_created: process::Output = h.run_long(["new", "fresh"], work)
 	h.check("freya new scaffolds standard project", fresh_created.status == 0 and h
 		.exists(path::join(work, "fresh/deps.frey")) and h
 		.exists(path::join(work, "fresh/build.frey")) and h
 		.exists(path::join(work, "fresh/src/main.frey")) and h
 		.exists(path::join(work, "fresh/tests/fresh_test.frey")),
 		"rc={fresh_created.status} err={fresh_created.stderr}")
-	var fresh_again: process::Output = h.run_long(["new", "fresh"], work)
+	variable fresh_again: process::Output = h.run_long(["new", "fresh"], work)
 	h.check("freya new refuses existing directory", fresh_again.status == 1 and fresh_again.stderr
 		.contains("already exists"), "rc={fresh_again.status} err={fresh_again.stderr}")
-	var extra_args: process::Output = h.run_long(["new", "a", "b"], work)
+	variable extra_args: process::Output = h.run_long(["new", "a", "b"], work)
 	h.check("freya new refuses extra arguments", extra_args.status == 2 and extra_args.stderr
 		.contains("usage: freya new [name]") and not h.exists(path::join(work, "a")),
 		"rc={extra_args.status} err={extra_args.stderr}")
-	var option_name: process::Output = h.run_long(["new", "--bogus"], work)
+	variable option_name: process::Output = h.run_long(["new", "--bogus"], work)
 	h.check("freya new refuses option name", option_name.status == 2 and option_name.stderr
 		.contains("unknown option '--bogus'") and not h.exists(path::join(work, "--bogus")),
 		"rc={option_name.status} err={option_name.stderr}")
-	var fresh_build: process::Output =
+	variable fresh_build: process::Output =
 		h.run_long(["build"], path::join(work, "fresh"))
 	h.check("freya new project checks", fresh_build.status == 0 and fresh_build.stdout
 		.contains("checked fresh-tests"),
 		"rc={fresh_build.status} err={fresh_build.stderr}")
-	var doctor: process::Output = h.run_long(["doctor"], work)
+	variable doctor: process::Output = h.run_long(["doctor"], work)
 	h.check("freya doctor reports the install", doctor.stdout.contains("standard library: ok") and
 		doctor.stdout.contains("doctor: ready"),
 		"rc={doctor.status} out={doctor.stdout}")
@@ -203,16 +203,16 @@ end
 // though the store holds the package. The symlinked case
 // needs a POSIX symlink, so Windows runs one check fewer
 // and the pin says so.
-private function git_subdir_checks(mutable var h: harness::Harness, work: string) -> harness::Harness:
-	var store: string = env("FREYA_PACKAGES").unwrap_or("")
-	var upstream: string = path::join(work, "upstream")
+private function git_subdir_checks(mutable variable h: harness::Harness, work: string) -> harness::Harness:
+	variable store: string = env("FREYA_PACKAGES").unwrap_or("")
+	variable upstream: string = path::join(work, "upstream")
 	// Dependency sources reject backslashes; the forward-slash
 	// spelling of a Windows path clones the same repository.
-	var upstream_url: string = upstream.replace("\\", "/")
+	variable upstream_url: string = upstream.replace("\\", "/")
 	write_greeter(h, upstream, "0.1.0")
 	h.write(path::join(upstream, "outside.txt"), "not part of the package\n")
 	if not h.is_windows():
-		var linked: process::Output = h.run_program("ln",
+		variable linked: process::Output = h.run_program("ln",
 			["-s", path::join(upstream, "packages/greeter"),
 			path::join(upstream, "packages/link")])
 		if linked.status != 0:
@@ -220,28 +220,28 @@ private function git_subdir_checks(mutable var h: harness::Harness, work: string
 			exit(2)
 		end
 	end
-	var git_steps: string[][] = [["init", "-b", "main"],
+	variable git_steps: string[][] = [["init", "-b", "main"],
 		["config", "user.email", "e2e@example.com"],
 		["config", "user.name", "Freya E2E"], ["add", "-A"],
 		["commit", "-m", "greeter 0.1.0"], ["tag", "greeter/v0.1.0"]]
 	for step: string[] in git_steps:
-		var git_result: process::Output = h.run_program_in("git", step, upstream)
+		variable git_result: process::Output = h.run_program_in("git", step, upstream)
 		h.check("git subdir fixture {step[0]} {step[1]}", git_result.status == 0,
 			"rc={git_result.status} err={git_result.stderr}")
 	end
 	write_greeter(h, upstream, "0.2.0")
-	var git_steps_v2: string[][] = [["add", "-A"],
+	variable git_steps_v2: string[][] = [["add", "-A"],
 		["commit", "-m", "greeter 0.2.0"], ["tag", "greeter/v0.2.0"]]
 	for step: string[] in git_steps_v2:
-		var git_result: process::Output = h.run_program_in("git", step, upstream)
+		variable git_result: process::Output = h.run_program_in("git", step, upstream)
 		h.check("git subdir fixture v2 {step[0]} {step[1]}",
 			git_result.status == 0,
 			"rc={git_result.status} err={git_result.stderr}")
 	end
-	var consumer: string = path::join(work, "greeter-consumer")
-	var added: process::Output =
+	variable consumer: string = path::join(work, "greeter-consumer")
+	variable added: process::Output =
 		greeter_consumer(h, consumer, upstream_url, "greeter/v0.1.0")
-	var entry_v1: string = path::join(store, "greeter@0.1.0")
+	variable entry_v1: string = path::join(store, "greeter@0.1.0")
 	h.check("pkg add git subdir installs only the package", added.status == 0 and h
 		.read(path::join(consumer, "deps.frey")).contains("subdir: \"packages/greeter\"") and h
 		.read(path::join(consumer, "freya.lock")).contains("#subdir=packages/greeter") and h
@@ -254,19 +254,19 @@ private function git_subdir_checks(mutable var h: harness::Harness, work: string
 		.exists(path::join(entry_v1, "packages")) and not h
 		.exists(path::join(consumer, "vendor")),
 		"rc={added.status} out={added.stdout} err={added.stderr}")
-	var built: process::Output = h.run_long(["build"], consumer)
+	variable built: process::Output = h.run_long(["build"], consumer)
 	h.check("git subdir dependency checks", built.status == 0,
 		"rc={built.status} err={built.stderr}")
-	var consumer_run: process::Output = h.run_long(["run", "src/main.frey"], consumer)
+	variable consumer_run: process::Output = h.run_long(["run", "src/main.frey"], consumer)
 	h.check("git subdir dependency runs",
 		consumer_run.status == 0 and consumer_run.stdout == "hello, greeter 0.1.0\n",
 		"rc={consumer_run.status} out={consumer_run.stdout}")
-	var consumer2: string = path::join(work, "greeter-consumer-v2")
-	var added_v2: process::Output =
+	variable consumer2: string = path::join(work, "greeter-consumer-v2")
+	variable added_v2: process::Output =
 		greeter_consumer(h, consumer2, upstream_url, "greeter/v0.2.0")
-	var entry_v2: string = path::join(store, "greeter@0.2.0")
-	var ran_v2: process::Output = h.run_long(["run", "src/main.frey"], consumer2)
-	var ran_v1: process::Output = h.run_long(["run", "src/main.frey"], consumer)
+	variable entry_v2: string = path::join(store, "greeter@0.2.0")
+	variable ran_v2: process::Output = h.run_long(["run", "src/main.frey"], consumer2)
+	variable ran_v1: process::Output = h.run_long(["run", "src/main.frey"], consumer)
 	h.check("two versions coexist in the store", added_v2.status == 0 and h
 		.exists(path::join(entry_v1, "mod.frey")) and h
 		.exists(path::join(entry_v2, "mod.frey")) and ran_v2.status == 0 and
@@ -274,46 +274,46 @@ private function git_subdir_checks(mutable var h: harness::Harness, work: string
 		ran_v1.stdout == "hello, greeter 0.1.0\n" and not h
 		.exists(path::join(consumer2, "vendor")),
 		"rc={added_v2.status} v1={ran_v1.stdout} v2={ran_v2.stdout} err={added_v2.stderr}")
-	var undeclared: string = path::join(work, "greeter-undeclared")
+	variable undeclared: string = path::join(work, "greeter-undeclared")
 	h.write(path::join(undeclared, "deps.frey"),
 		"import std::deps from std as deps\n\npublic function manifest(d: deps::Deps) -> deps::Manifest:\n\td.package(\"undeclared\", version: \"0.1.0\")\n\treturn d.manifest([])\nend\n")
 	h.write(path::join(undeclared, "build.frey"), consumer_build_file())
 	h.write(path::join(undeclared, "src/main.frey"), consumer_main_file())
-	var undeclared_run: process::Output =
+	variable undeclared_run: process::Output =
 		h.run_long(["run", "src/main.frey"], undeclared)
 	h.check("undeclared import refused though store holds it",
 		undeclared_run.status != 0 and
 		undeclared_run.stderr.contains("unknown crate 'greeter'"),
 		"rc={undeclared_run.status} err={undeclared_run.stderr}")
-	var tampered: string = path::join(entry_v1, "mod.frey")
-	var original: string = h.read(tampered)
+	variable tampered: string = path::join(entry_v1, "mod.frey")
+	variable original: string = h.read(tampered)
 	set_writable(h, tampered, true)
 	h.write(tampered, original + "// tampered\n")
-	var tamper_install: process::Output = h.run_long(["pkg", "install"], consumer)
+	variable tamper_install: process::Output = h.run_long(["pkg", "install"], consumer)
 	h.check("tampered store entry is a hash mismatch",
 		tamper_install.status != 0 and
 		tamper_install.stderr.contains("hash mismatch for greeter 0.1.0"),
 		"rc={tamper_install.status} err={tamper_install.stderr}")
 	h.write(tampered, original)
 	set_writable(h, tampered, false)
-	var restored: process::Output = h.run_long(["pkg", "install"], consumer)
+	variable restored: process::Output = h.run_long(["pkg", "install"], consumer)
 	h.check("restored store entry installs clean", restored.status == 0,
 		"rc={restored.status} err={restored.stderr}")
-	var labels: string[] = ["hostile", "absolute", "missing", "symlinked"]
-	var subdirs: string[] = ["../outside", "/etc", "packages/nope", "packages/link"]
-	var needles: string[] = ["not a valid package subdirectory",
+	variable labels: string[] = ["hostile", "absolute", "missing", "symlinked"]
+	variable subdirs: string[] = ["../outside", "/etc", "packages/nope", "packages/link"]
+	variable needles: string[] = ["not a valid package subdirectory",
 		"not a valid package subdirectory", "does not exist", "symbolic link"]
-	mutable var i: int = 0
+	mutable variable i: integer = 0
 	while i < len(labels):
 		if labels[i] != "symlinked" or not h.is_windows():
-			var refused: string = path::join(work, "greeter-{labels[i]}")
+			variable refused: string = path::join(work, "greeter-{labels[i]}")
 			h.write(path::join(refused, "deps.frey"),
-				"import std::deps from std as deps\n\npublic function manifest(d: deps::Deps) -> deps::Manifest:\n\td.package(\"refused\", version: \"0.1.0\")\n\tvar greeter: deps::Dependency = d.git(\"greeter\", " +
+				"import std::deps from std as deps\n\npublic function manifest(d: deps::Deps) -> deps::Manifest:\n\td.package(\"refused\", version: \"0.1.0\")\n\tvariable greeter: deps::Dependency = d.git(\"greeter\", " +
 				harness::string_literal(upstream_url) + ", subdir: " +
 				harness::string_literal(subdirs[i]) +
 				")\n\treturn d.manifest([greeter])\nend\n")
 			h.write(path::join(refused, "build.frey"), consumer_build_file())
-			var refused_run: process::Output = h.run_long(["pkg", "install"], refused)
+			variable refused_run: process::Output = h.run_long(["pkg", "install"], refused)
 			h.check("git subdir {labels[i]} refused", refused_run.status != 0 and refused_run
 				.stderr.contains(needles[i]) and not h
 				.exists(path::join(refused, "vendor")),
@@ -355,7 +355,7 @@ end
 // the read-only state.
 private function set_writable(h: harness::Harness, file: string,
 	writable: bool) -> void:
-	mutable var ran: process::Output = h.run_program("chmod",
+	mutable variable ran: process::Output = h.run_program("chmod",
 		[writable ? "644" : "444", file])
 	if h.is_windows():
 		ran = h.run_program("attrib", [writable ? "-R" : "+R", file])

@@ -16,7 +16,7 @@
 void freya_vm_make_closure(FreyaVm *vm, uint16_t index,
                            uint16_t captures) {
     FreyaValue closure = freya_value_heap(FREYA_TYPE_FUNCTION, captures + 1);
-    closure.array->items[0] = freya_value_int(index);
+    closure.array->items[0] = freya_value_integer(index);
     memcpy(closure.array->items + 1,
            vm->stack + vm->stack_count - captures,
            captures * sizeof *closure.array->items);
@@ -26,7 +26,7 @@ void freya_vm_make_closure(FreyaVm *vm, uint16_t index,
 
 void freya_vm_call_value(FreyaVm *vm, uint16_t argc, FreyaSpan span) {
     FreyaValue closure = vm->stack[vm->stack_count - argc - 1];
-    size_t index = (size_t)closure.array->items[0].int_value;
+    size_t index = (size_t)closure.array->items[0].integer_value;
     size_t i;
     /* Move args down over the callee slot, then enter the frame.
        The closure value is released after its captures are retained
@@ -47,7 +47,7 @@ void freya_vm_call_value(FreyaVm *vm, uint16_t argc, FreyaSpan span) {
 
 FreyaValue freya_vm_make_iterator_state(FreyaIteratorKind kind, size_t slots) {
     FreyaValue state = freya_value_heap(FREYA_TYPE_ITERATOR, slots);
-    state.array->items[0] = freya_value_int(kind);
+    state.array->items[0] = freya_value_integer(kind);
     return state;
 }
 
@@ -56,17 +56,17 @@ void freya_vm_make_iterator(FreyaVm *vm, uint8_t kind, uint16_t aux) {
     FreyaValue state = freya_vm_make_iterator_state((FreyaIteratorKind)kind, 4);
     state.array->items[1] = source;
     if (kind == FREYA_ITER_SOURCE_ARRAY) {
-        state.array->items[2] = freya_value_int(0);
-        state.array->items[3] = freya_value_int((int64_t)source.array->length);
+        state.array->items[2] = freya_value_integer(0);
+        state.array->items[3] = freya_value_integer((int64_t)source.array->length);
     } else if (kind == FREYA_ITER_SOURCE_STRING) {
-        state.array->items[2] = freya_value_int(0);
-        state.array->items[3] = freya_value_int((int64_t)source.string->length);
+        state.array->items[2] = freya_value_integer(0);
+        state.array->items[3] = freya_value_integer((int64_t)source.string->length);
     } else if (kind == FREYA_ITER_SOURCE_RANGE) {
-        state.array->items[2] = freya_value_int(source.range_start);
-        state.array->items[3] = freya_value_int(0);
+        state.array->items[2] = freya_value_integer(source.range_start);
+        state.array->items[3] = freya_value_integer(0);
     } else {
         state.array->items[2] = freya_value_void();
-        state.array->items[3] = freya_value_int(aux);
+        state.array->items[3] = freya_value_integer(aux);
     }
     freya_vm_push(vm, state);
 }
@@ -78,23 +78,23 @@ int freya_vm_iter_next_raw(FreyaVm *vm, FreyaValue iterator, FreyaSpan span,
                          FreyaValue *out) {
     FreyaArray *state = iterator.array;
     FreyaIteratorKind kind =
-        (FreyaIteratorKind)state->items[0].int_value;
+        (FreyaIteratorKind)state->items[0].integer_value;
     if (vm->failed) return 0;
     switch (kind) {
     case FREYA_ITER_SOURCE_ARRAY: {
-        int64_t index = state->items[2].int_value;
-        int64_t length = state->items[3].int_value;
+        int64_t index = state->items[2].integer_value;
+        int64_t length = state->items[3].integer_value;
         FreyaValue source = state->items[1];
         if (index >= length || index >= (int64_t)source.array->length) {
             return 0;
         }
         *out = freya_value_retain(source.array->items[index]);
-        state->items[2].int_value = index + 1;
+        state->items[2].integer_value = index + 1;
         return 1;
     }
     case FREYA_ITER_SOURCE_STRING: {
-        int64_t index = state->items[2].int_value;
-        int64_t length = state->items[3].int_value;
+        int64_t index = state->items[2].integer_value;
+        int64_t length = state->items[3].integer_value;
         FreyaValue source = state->items[1];
         if (index >= length || index >= (int64_t)source.string->length) {
             return 0;
@@ -105,28 +105,28 @@ int freya_vm_iter_next_raw(FreyaVm *vm, FreyaValue iterator, FreyaSpan span,
                 source.string->data + index,
                 source.string->length - (size_t)index, &codepoint);
             *out = freya_value_char(codepoint);
-            state->items[2].int_value = index + (int64_t)step;
+            state->items[2].integer_value = index + (int64_t)step;
         }
         return 1;
     }
     case FREYA_ITER_SOURCE_RANGE: {
         FreyaValue source = state->items[1];
-        int64_t current = state->items[2].int_value;
-        int done = state->items[3].int_value != 0;
+        int64_t current = state->items[2].integer_value;
+        int done = state->items[3].integer_value != 0;
         if (done || current > source.range_end ||
             (current == source.range_end && !source.range_inclusive)) {
             return 0;
         }
-        *out = freya_value_int(current);
+        *out = freya_value_integer(current);
         if (current == INT64_MAX) {
-            state->items[3].int_value = 1;
+            state->items[3].integer_value = 1;
         } else {
-            state->items[2].int_value = current + 1;
+            state->items[2].integer_value = current + 1;
         }
         return 1;
     }
     case FREYA_ITER_SOURCE_USER: {
-        size_t index = (size_t)state->items[3].int_value;
+        size_t index = (size_t)state->items[3].integer_value;
         FreyaValue self = freya_value_retain(state->items[1]);
         FreyaValue result = freya_vm_call_sync(
             vm, index, &self, 1, NULL, &state->items[1], span);
@@ -144,8 +144,8 @@ int freya_vm_iter_next_raw(FreyaVm *vm, FreyaValue iterator, FreyaSpan span,
     }
     case FREYA_ITER_SOURCE_DYN: {
         /* Pull next through the dyn vtable; the dyn value in the
-           state is mutated in place for mutable var self. */
-        size_t slot = (size_t)state->items[3].int_value;
+           state is mutated in place for mutable variable self. */
+        size_t slot = (size_t)state->items[3].integer_value;
         FreyaValue dyn = freya_value_retain(state->items[1]);
         FreyaValue result = freya_vm_dyn_call_value(
             vm, dyn, slot, NULL, 0, 1, span);
@@ -191,42 +191,42 @@ int freya_vm_iter_next_raw(FreyaVm *vm, FreyaValue iterator, FreyaSpan span,
         return 0;
     }
     case FREYA_ITER_TAKE: {
-        if (state->items[2].int_value <= 0) return 0;
+        if (state->items[2].integer_value <= 0) return 0;
         if (!freya_vm_iter_next_raw(vm, state->items[1], span, out)) {
-            state->items[2].int_value = 0;
+            state->items[2].integer_value = 0;
             return 0;
         }
-        state->items[2].int_value--;
+        state->items[2].integer_value--;
         return 1;
     }
     case FREYA_ITER_SKIP: {
         FreyaValue skipped;
-        while (state->items[2].int_value > 0) {
+        while (state->items[2].integer_value > 0) {
             if (!freya_vm_iter_next_raw(vm, state->items[1], span, &skipped)) {
-                state->items[2].int_value = 0;
+                state->items[2].integer_value = 0;
                 return 0;
             }
             freya_value_release(skipped);
-            state->items[2].int_value--;
+            state->items[2].integer_value--;
         }
         return freya_vm_iter_next_raw(vm, state->items[1], span, out);
     }
     case FREYA_ITER_ENUMERATE: {
         FreyaValue element;
-        size_t pair_index = (size_t)state->items[3].int_value;
+        size_t pair_index = (size_t)state->items[3].integer_value;
         FreyaValue pair;
         if (!freya_vm_iter_next_raw(vm, state->items[1], span, &element)) return 0;
         pair = freya_value_struct(vm->program->structs[pair_index]);
-        pair.struct_fields[0] = freya_value_int(state->items[2].int_value);
+        pair.struct_fields[0] = freya_value_integer(state->items[2].integer_value);
         pair.struct_fields[1] = element;
-        state->items[2].int_value++;
+        state->items[2].integer_value++;
         *out = pair;
         return 1;
     }
     case FREYA_ITER_ZIP: {
         FreyaValue left;
         FreyaValue right;
-        size_t pair_index = (size_t)state->items[3].int_value;
+        size_t pair_index = (size_t)state->items[3].integer_value;
         FreyaValue pair;
         if (!freya_vm_iter_next_raw(vm, state->items[1], span, &left)) return 0;
         if (!freya_vm_iter_next_raw(vm, state->items[2], span, &right)) {
@@ -282,7 +282,7 @@ void freya_vm_make_dyn(FreyaVm *vm, uint8_t mode,
         dyn.array->items[1] = trait_name;
         dyn.array->items[2] = concrete_name;
         for (i = 0; i < count; i++) {
-            dyn.array->items[3 + i] = freya_value_int(
+            dyn.array->items[3 + i] = freya_value_integer(
                 freya_bytecode_read_u16(chunk,
                                         entries_offset + i * 2));
         }
@@ -301,7 +301,7 @@ FreyaValue freya_vm_dyn_call_value(FreyaVm *vm, FreyaValue dyn,
         /* dyn Iterator<T> built from an iterable value: next pulls
            the iterator state directly. */
         size_t enum_index =
-            (size_t)dyn.array->items[3 + slot].int_value;
+            (size_t)dyn.array->items[3 + slot].integer_value;
         FreyaValue element;
         for (i = 0; i < argc; i++) {
             freya_value_release(args[i]);
@@ -316,7 +316,7 @@ FreyaValue freya_vm_dyn_call_value(FreyaVm *vm, FreyaValue dyn,
         return result;
     }
     {
-        size_t index = (size_t)dyn.array->items[3 + slot].int_value;
+        size_t index = (size_t)dyn.array->items[3 + slot].integer_value;
         FreyaValue *call_args = (FreyaValue *)freya_vm_xrealloc(
             NULL, (argc + 1) * sizeof *call_args);
         call_args[0] = freya_value_retain(concrete);
@@ -324,7 +324,7 @@ FreyaValue freya_vm_dyn_call_value(FreyaVm *vm, FreyaValue dyn,
             call_args[i + 1] = args[i];
         }
         /* The owned dyn reference keeps the heap object alive for
-           the mutable var self write-back into items[0] across the call,
+           the mutable variable self write-back into items[0] across the call,
            including reentrant mutation through an alias. */
         result = freya_vm_call_sync(
             vm, index, call_args, argc + 1, NULL,

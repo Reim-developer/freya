@@ -15,7 +15,7 @@
    each helper is called once, so at the default threshold a
    compiled function can only have come from the back edge.
    Output, diagnostics (including error spans after the tier-up),
-   the recursion limit, var-self writeback, and the live-object
+   the recursion limit, variable-self writeback, and the live-object
    count under aggressive collection agree with --no-jit. */
 
 static void expect_osr(const char *source, const char *output) {
@@ -52,12 +52,12 @@ static void expect_osr_error(const char *source, const char *needle) {
 }
 
 void test_regression_022_osr_loop_in_helper(void) {
-    /* Scalar path: int and float locals, nested loops, and a
+    /* Scalar path: integer and float locals, nested loops, and a
        while loop with a short-circuit condition. */
     expect_osr(
-        "private function helper() -> int:\n"
-        "\tmutable var total: int = 0\n"
-        "\tfor i: int in 0..100000:\n"
+        "private function helper() -> integer:\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tfor i: integer in 0..100000:\n"
         "\t\ttotal += i % 7\n"
         "\tend\n"
         "\treturn total\n"
@@ -68,8 +68,8 @@ void test_regression_022_osr_loop_in_helper(void) {
         "299995\n");
     expect_osr(
         "private function helper() -> float:\n"
-        "\tmutable var total: float = 0.0\n"
-        "\tmutable var i: int = 0\n"
+        "\tmutable variable total: float = 0.0\n"
+        "\tmutable variable i: integer = 0\n"
         "\twhile i < 10000 and total < 100000.0:\n"
         "\t\ttotal += 0.5\n"
         "\t\ti += 1\n"
@@ -81,10 +81,10 @@ void test_regression_022_osr_loop_in_helper(void) {
         "end\n",
         "5000\n");
     expect_osr(
-        "private function helper() -> int:\n"
-        "\tmutable var total: int = 0\n"
-        "\tfor i: int in 0..200:\n"
-        "\t\tfor j: int in 0..200:\n"
+        "private function helper() -> integer:\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tfor i: integer in 0..200:\n"
+        "\t\tfor j: integer in 0..200:\n"
         "\t\t\ttotal += (i + j) % 3\n"
         "\t\tend\n"
         "\tend\n"
@@ -99,20 +99,20 @@ void test_regression_022_osr_loop_in_helper(void) {
        struct) live across the transfer. */
     expect_osr(
         "private enum Shape:\n"
-        "\tCircle(int)\n"
-        "\tSquare(int)\n"
+        "\tCircle(integer)\n"
+        "\tSquare(integer)\n"
         "end\n"
         "private struct Bag:\n"
         "\tpublic name: string\n"
-        "\tpublic count: int\n"
+        "\tpublic count: integer\n"
         "end\n"
-        "private function helper() -> int:\n"
-        "\tmutable var bag: Bag = Bag { name: \"\", count: 0 }\n"
-        "\tmutable var items: int[] = []\n"
-        "\tmutable var counts: Map<string, int> = Map<string, int> { \"k\": 0 }\n"
-        "\tmutable var total: int = 0\n"
-        "\tfor i: int in 0..20000:\n"
-        "\t\tvar shape: Shape = i % 2 == 0 ? Shape::Circle(i % 5) : Shape::Square(i % 3)\n"
+        "private function helper() -> integer:\n"
+        "\tmutable variable bag: Bag = Bag { name: \"\", count: 0 }\n"
+        "\tmutable variable items: integer[] = []\n"
+        "\tmutable variable counts: Map<string, integer> = Map<string, integer> { \"k\": 0 }\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tfor i: integer in 0..20000:\n"
+        "\t\tvariable shape: Shape = i % 2 == 0 ? Shape::Circle(i % 5) : Shape::Square(i % 3)\n"
         "\t\ttotal += match shape { Circle(r) => r, Square(s) => s }\n"
         "\t\titems.push(i % 13)\n"
         "\t\tif len(items) > 64:\n"
@@ -134,22 +134,22 @@ void test_regression_022_osr_loop_in_helper(void) {
         "end\n",
         "209653\n");
 
-    /* A var-self method whose loop tiers up still writes the
+    /* A variable-self method whose loop tiers up still writes the
        mutated receiver back on return. */
     expect_osr(
         "private struct Counter:\n"
-        "\tpublic current: int\n"
+        "\tpublic current: integer\n"
         "end\n"
         "impl Counter:\n"
-        "\tpublic function advance_many(mutable var self: Counter, n: int) -> int:\n"
-        "\t\tfor i: int in 0..n:\n"
+        "\tpublic function advance_many(mutable variable self: Counter, n: integer) -> integer:\n"
+        "\t\tfor i: integer in 0..n:\n"
         "\t\t\tself.current += 1\n"
         "\t\tend\n"
         "\t\treturn self.current\n"
         "\tend\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable var counter: Counter = Counter { current: 0 }\n"
+        "\tmutable variable counter: Counter = Counter { current: 0 }\n"
         "\tprint(counter.advance_many(50000))\n"
         "\tprint(counter.current)\n"
         "end\n",
@@ -159,9 +159,9 @@ void test_regression_022_osr_loop_in_helper(void) {
        as the VM, on both paths. The faulting iteration is well
        past the back-edge threshold. */
     expect_osr_error(
-        "private function helper() -> int:\n"
-        "\tmutable var total: int = 0\n"
-        "\tfor i: int in 0..1000:\n"
+        "private function helper() -> integer:\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tfor i: integer in 0..1000:\n"
         "\t\ttotal += 10 / (100 - i)\n"
         "\tend\n"
         "\treturn total\n"
@@ -171,10 +171,10 @@ void test_regression_022_osr_loop_in_helper(void) {
         "end\n",
         "division by zero");
     expect_osr_error(
-        "private function helper() -> int:\n"
-        "\tmutable var xs: int[] = [1, 2, 3]\n"
-        "\tmutable var total: int = 0\n"
-        "\tfor i: int in 0..1000:\n"
+        "private function helper() -> integer:\n"
+        "\tmutable variable xs: integer[] = [1, 2, 3]\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tfor i: integer in 0..1000:\n"
         "\t\ttotal += xs[(i / 50) % 4]\n"
         "\tend\n"
         "\treturn total\n"
@@ -187,9 +187,9 @@ void test_regression_022_osr_loop_in_helper(void) {
     /* The shared recursion limit still applies when the looping
        frame tiers up and then recurses natively. */
     expect_osr_error(
-        "private function helper(n: int) -> int:\n"
-        "\tmutable var total: int = 0\n"
-        "\tfor i: int in 0..100:\n"
+        "private function helper(n: integer) -> integer:\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tfor i: integer in 0..100:\n"
         "\t\ttotal += i\n"
         "\tend\n"
         "\treturn total + helper(n + 1)\n"
@@ -207,14 +207,14 @@ void test_regression_022_osr_loop_in_helper(void) {
         const char *source =
             "private struct Node:\n"
             "\tpublic items: Node[]\n"
-            "\tpublic value: int\n"
+            "\tpublic value: integer\n"
             "end\n"
-            "private function helper() -> int:\n"
-            "\tmutable var keep: Node[] = [Node { items: [], value: 7 }]\n"
+            "private function helper() -> integer:\n"
+            "\tmutable variable keep: Node[] = [Node { items: [], value: 7 }]\n"
             "\tkeep[0].items = keep\n"
-            "\tmutable var total: int = 0\n"
-            "\tfor i: int in 0..5000:\n"
-            "\t\tmutable var nodes: Node[] = [Node { items: [], value: i }]\n"
+            "\tmutable variable total: integer = 0\n"
+            "\tfor i: integer in 0..5000:\n"
+            "\t\tmutable variable nodes: Node[] = [Node { items: [], value: i }]\n"
             "\t\tnodes[0].items = nodes\n"
             "\t\ttotal += nodes[0].items[0].value\n"
             "\tend\n"

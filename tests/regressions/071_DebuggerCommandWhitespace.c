@@ -23,8 +23,8 @@ static void run_debugger(const char *commands, char *buffer,
     size_t got;
     TEST_ASSERT_NOT_NULL(fixture);
     fputs("private function main() -> void:\n"
-          "\tmutable var total: int = 40\n"
-          "\tmutable var answer: int = total + 2\n"
+          "\tmutable variable total: integer = 40\n"
+          "\tmutable variable answer: integer = total + 2\n"
           "\tprint(answer)\n"
           "end\n",
           fixture);

@@ -16,11 +16,11 @@ void test_regression_015_long_witness(void) {
     for (i = 0; i < 80; i++) {
         used += (size_t)snprintf(
             source + used, sizeof source - used,
-            "\tpublic field_number_%03d_with_a_long_name: int\n", i);
+            "\tpublic field_number_%03d_with_a_long_name: integer\n", i);
     }
     used += (size_t)snprintf(source + used, sizeof source - used,
                              "end\nprivate function main() -> void:\n"
-                             "\tvar b: Big = Big { ");
+                             "\tvariable b: Big = Big { ");
     for (i = 0; i < 80; i++) {
         used += (size_t)snprintf(
             source + used, sizeof source - used,

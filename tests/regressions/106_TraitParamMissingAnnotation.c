@@ -114,8 +114,8 @@ void test_regression_106_trait_param_missing_annotation(
             "\tend\n"
             "end\n"
             "private function main() -> void:\n"
-            "\tvar counter: Counter = new Counter()\n"
-            "\tvar shown: dyn Show = counter\n"
+            "\tvariable counter: Counter = new Counter()\n"
+            "\tvariable shown: dyn Show = counter\n"
             "\tprint(shown.show(\"hi\"))\n"
             "end\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,

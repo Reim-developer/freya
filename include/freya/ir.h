@@ -91,7 +91,7 @@ struct FreyaIrPattern {
                               the internal qualified name after loading */
     const char *module_alias;
     FreyaTypeKind literal_kind; /* LITERAL */
-    int64_t int_value; /* LITERAL int */
+    int64_t integer_value; /* LITERAL integer */
     uint64_t uint_value; /* LITERAL u64 / literal magnitude */
     double float_value; /* LITERAL float */
     int bool_value; /* LITERAL bool */
@@ -154,9 +154,9 @@ struct FreyaIrExpr {
     FreyaExprKind kind;
     FreyaSpan span;
     FreyaIrType *type; /* filled by the checker */
-    int64_t int_value;
+    int64_t integer_value;
     uint64_t uint_value; /* u64 literal, or magnitude for INT64_MIN */
-    FreyaTypeKind literal_kind; /* INT/FLOAT expr suffix kind */
+    FreyaTypeKind literal_kind; /* INTEGER/FLOAT expr suffix kind */
     double float_value;
     int bool_value;
     const char *text; /* string literal, name, field name, struct name */
@@ -222,9 +222,9 @@ typedef struct {
 struct FreyaIrStmt {
     FreyaStmtKind kind;
     FreyaSpan span;
-    const char *name;     /* var/for/using variable name */
-    FreyaIrType *declared;  /* var/for/using annotation */
-    int is_mutable;       /* mutable var binding */
+    const char *name;     /* variable/for/using variable name */
+    FreyaIrType *declared;  /* variable/for/using annotation */
+    int is_mutable;       /* mutable variable binding */
     FreyaIrExpr *expr;      /* initializer, condition, value, return value */
     FreyaIrExpr *target;    /* assignment target */
     FreyaIrExpr *range_end; /* for loop upper bound */
@@ -236,12 +236,12 @@ struct FreyaIrStmt {
     FreyaOp op;           /* compound assignment operator */
     int is_compound;
     int iterable_kind;    /* FreyaIterableKind, filled by checker */
-    int is_captured;      /* mutable var captured by a lambda:
+    int is_captured;      /* mutable variable captured by a lambda:
                              cell storage */
     const char *resolved_name; /* iterator next function, or trait
                                   operator function for compound assign */
     const char *trait_name; /* checker: trait dispatch pending or done */
-    FreyaVec bindings; /* FreyaIrBinding for destructuring var */
+    FreyaVec bindings; /* FreyaIrBinding for destructuring variable */
     size_t dyn_slot;   /* vtable slot of next for a dyn iterator */
 };
 
@@ -255,7 +255,7 @@ typedef struct {
     int is_variadic; /* last parameter, collects trailing arguments */
 } FreyaIrParam;
 
-/* One trait bound on a type parameter: T: Show, T: Iterator<int>.
+/* One trait bound on a type parameter: T: Show, T: Iterator<integer>.
    trait_name is the internal qualified name after loading. */
 typedef struct {
     const char *trait_name;
@@ -377,7 +377,7 @@ typedef struct {
     FreyaVec methods;     /* FreyaIrFunction */
     const char *trait_name; /* NULL for an inherent impl */
     const char *trait_module_alias;
-    FreyaVec trait_args; /* FreyaIrType* for impl Iterator<int> for T */
+    FreyaVec trait_args; /* FreyaIrType* for impl Iterator<integer> for T */
     int is_class_body; /* inherent impl desugared from a class body;
                           only its methods see private members */
 } FreyaIrImplDecl;

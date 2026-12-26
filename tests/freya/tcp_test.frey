@@ -3,24 +3,24 @@
 // or the whole suite: freya test tests/freya
 import std::tcp from std as tcp
 
-private function bind_ephemeral() -> (tcp::TcpListener, int):
+private function bind_ephemeral() -> (tcp::TcpListener, integer):
 	// Port 0 plus local_port: a guessed fixed port in
 	// the ephemeral range can already be another
 	// process's assigned port.
-	var listener: tcp::TcpListener =
+	variable listener: tcp::TcpListener =
 		tcp::TcpListener::bind(0).expect("bind tcp port 0")
-	var port: int = listener.local_port().expect("tcp local port")
+	variable port: integer = listener.local_port().expect("tcp local port")
 	assert_true(port > 0)
 	return (listener, port)
 end
 
 test "tcp loopback":
-	var bound: (tcp::TcpListener, int) = bind_ephemeral()
-	var listener: tcp::TcpListener = bound.0
-	var handle: JoinHandle<string> = thread_spawn(anonymous function [capture listener] () -> string:
+	variable bound: (tcp::TcpListener, integer) = bind_ephemeral()
+	variable listener: tcp::TcpListener = bound.0
+	variable handle: JoinHandle<string> = thread_spawn(anonymous function [capture listener] () -> string:
 		match listener.accept():
 			Ok(stream):
-				var text: string = stream.read(64).unwrap_or("?")
+				variable text: string = stream.read(64).unwrap_or("?")
 				stream.write(text + "!")
 				stream.close()
 				return text
@@ -30,7 +30,7 @@ test "tcp loopback":
 			end
 		end
 	end)
-	var stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", bound.1).expect("connect")
+	variable stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", bound.1).expect("connect")
 	assert_true(stream.write("ping").is_ok())
 	assert_eq(stream.read(64).unwrap_or("?"), "ping!")
 	stream.close()
@@ -51,14 +51,14 @@ test "tcp byte loopback":
 	// bytes UTF-8 text cannot spell; an out-of-range value
 	// is Err and sends nothing, so the stream stays in sync
 	// for the next write.
-	var bound: (tcp::TcpListener, int) = bind_ephemeral()
-	var listener: tcp::TcpListener = bound.0
-	var handle: JoinHandle<int[]> = thread_spawn(anonymous function [capture listener] () -> int[]:
+	variable bound: (tcp::TcpListener, integer) = bind_ephemeral()
+	variable listener: tcp::TcpListener = bound.0
+	variable handle: JoinHandle<integer[]> = thread_spawn(anonymous function [capture listener] () -> integer[]:
 		match listener.accept():
 			Ok(stream):
-				var bytes: int[] = stream.read_bytes(64).unwrap_or([])
+				variable bytes: integer[] = stream.read_bytes(64).unwrap_or([])
 				stream.write_bytes(bytes)
-				var second: int[] = stream.read_bytes(64).unwrap_or([])
+				variable second: integer[] = stream.read_bytes(64).unwrap_or([])
 				stream.write_bytes(second)
 				stream.close()
 				return bytes
@@ -68,7 +68,7 @@ test "tcp byte loopback":
 			end
 		end
 	end)
-	var stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", bound.1).expect("connect")
+	variable stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", bound.1).expect("connect")
 	assert_eq(stream.write_bytes([0, 255, 104, 105]).unwrap_or(-1), 4)
 	assert_eq(stream.read_bytes(64).unwrap_or([]), [0, 255, 104, 105])
 	assert_true(stream.write_bytes([256]).is_err())

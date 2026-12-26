@@ -1,27 +1,27 @@
-// Anonymous functions declare their captures. A captured var is
-// copied by value; a captured mutable var shares one cell, so a
+// Anonymous functions declare their captures. A captured variable is
+// copied by value; a captured mutable variable shares one cell, so a
 // counter keeps its state between calls.
-private function make_counter(start: int) -> Function() -> int:
-	mutable var count: int = start
-	return anonymous function [capture count] () -> int:
+private function make_counter(start: integer) -> Function() -> integer:
+	mutable variable count: integer = start
+	return anonymous function [capture count] () -> integer:
 		count += 1
 		return count
 	end
 end
 
-private function apply(f: Function(int) -> int, value: int) -> int:
+private function apply(f: Function(integer) -> integer, value: integer) -> integer:
 	return f(value)
 end
 
 private function main() -> void:
-	var counter: Function() -> int = make_counter(40)
+	variable counter: Function() -> integer = make_counter(40)
 	print(counter())
 	print(counter())
-	print(apply(anonymous function (x: int) -> int => x * x, 6))
-	var total: int = 40
-	print(apply(anonymous function [capture total] (x: int) -> int => x + total, 2))
-	print(apply(anonymous function [auto capture] (x: int) -> int => x + total, 1))
-	mutable var fact: Function(int) -> int = anonymous function [capture fact] (n: int) -> int => n <=
+	print(apply(anonymous function (x: integer) -> integer => x * x, 6))
+	variable total: integer = 40
+	print(apply(anonymous function [capture total] (x: integer) -> integer => x + total, 2))
+	print(apply(anonymous function [auto capture] (x: integer) -> integer => x + total, 1))
+	mutable variable fact: Function(integer) -> integer = anonymous function [capture fact] (n: integer) -> integer => n <=
 		1 ? 1 : n * fact(n - 1)
 	print(fact(5))
 end

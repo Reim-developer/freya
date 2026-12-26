@@ -10,7 +10,7 @@ void tearDown(void) {}
 
 static void test_fib_recursion(void) {
     expect_output(
-        "private function fib(n: int) -> int:\n"
+        "private function fib(n: integer) -> integer:\n"
         "\tif n < 2:\n"
         "\t\treturn n\n"
         "\tend\n"
@@ -25,8 +25,8 @@ static void test_fib_recursion(void) {
 static void test_loops_break_continue(void) {
     expect_output(
         "private function main() -> void:\n"
-        "\tmutable var total: int = 0\n"
-        "\tfor i: int in 0..10:\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tfor i: integer in 0..10:\n"
         "\t\tif i == 3:\n"
         "\t\t\tcontinue\n"
         "\t\tend\n"
@@ -36,7 +36,7 @@ static void test_loops_break_continue(void) {
         "\t\ttotal = total + i\n"
         "\tend\n"
         "\tprint(total)\n"
-        "\tmutable var n: int = 0\n"
+        "\tmutable variable n: integer = 0\n"
         "\twhile n < 3:\n"
         "\t\tn = n + 1\n"
         "\tend\n"
@@ -48,11 +48,11 @@ static void test_loops_break_continue(void) {
 static void test_arrays_and_len(void) {
     expect_output(
         "private function main() -> void:\n"
-        "\tmutable var xs: int[] = [10, 20, 30]\n"
+        "\tmutable variable xs: integer[] = [10, 20, 30]\n"
         "\txs[1] = 99\n"
         "\tprint(len(xs))\n"
         "\tprint(xs[0] + xs[1] + xs[2])\n"
-        "\tvar empty: string[] = []\n"
+        "\tvariable empty: string[] = []\n"
         "\tprint(len(empty))\n"
         "end\n",
         "3\n139\n0\n");
@@ -61,8 +61,8 @@ static void test_arrays_and_len(void) {
 static void test_array_reference_semantics(void) {
     expect_output(
         "private function main() -> void:\n"
-        "\tmutable var a: int[] = [1, 2]\n"
-        "\tmutable var b: int[] = a\n"
+        "\tmutable variable a: integer[] = [1, 2]\n"
+        "\tmutable variable b: integer[] = a\n"
         "\tb[0] = 42\n"
         "\tprint(a[0])\n"
         "end\n",
@@ -72,12 +72,12 @@ static void test_array_reference_semantics(void) {
 static void test_struct_value_semantics(void) {
     expect_output(
         "private struct Point:\n"
-        "\tpublic x: int\n"
-        "\tpublic y: int\n"
+        "\tpublic x: integer\n"
+        "\tpublic y: integer\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable var a: Point = Point { x: 1, y: 2 }\n"
-        "\tmutable var b: Point = a\n"
+        "\tmutable variable a: Point = Point { x: 1, y: 2 }\n"
+        "\tmutable variable b: Point = a\n"
         "\tb.x = 42\n"
         "\tprint(a.x)\n"
         "\tprint(b.x + b.y)\n"
@@ -88,7 +88,7 @@ static void test_struct_value_semantics(void) {
 static void test_strings(void) {
     expect_output(
         "private function main() -> void:\n"
-        "\tvar s: string = \"fre\" + \"ya\"\n"
+        "\tvariable s: string = \"fre\" + \"ya\"\n"
         "\tprint(s)\n"
         "\tprint(len(s))\n"
         "\tprint(s == \"freya\")\n"
@@ -102,13 +102,13 @@ static void test_float_and_conversion(void) {
         "private function main() -> void:\n"
         "\tprint(1.5 + 2.25)\n"
         "\tprint(float(3))\n"
-        "\tprint(int(3.99))\n"
-        "\tprint(int(-3.99))\n"
+        "\tprint(integer(3.99))\n"
+        "\tprint(integer(-3.99))\n"
         "end\n",
         "3.75\n3\n3\n-3\n");
 }
 
-static void test_int_division_and_modulo(void) {
+static void test_integer_division_and_modulo(void) {
     expect_output(
         "private function main() -> void:\n"
         "\tprint(7 / 2)\n"
@@ -134,7 +134,7 @@ static void test_short_circuit(void) {
 
 static void test_elif_else(void) {
     expect_output(
-        "private function grade(n: int) -> string:\n"
+        "private function grade(n: integer) -> string:\n"
         "\tif n >= 90:\n"
         "\t\treturn \"A\"\n"
         "\telif n >= 50:\n"
@@ -151,9 +151,9 @@ static void test_elif_else(void) {
         "A\nB\nC\n");
 }
 
-static void test_main_int_exit_status(void) {
+static void test_main_integer_exit_status(void) {
     RunResult result = run_source(
-        "private function main() -> int:\n"
+        "private function main() -> integer:\n"
         "\treturn 7\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(7, result.status);
@@ -172,7 +172,7 @@ static void test_division_by_zero(void) {
 static void test_index_out_of_bounds(void) {
     RunResult result = run_source(
         "private function main() -> void:\n"
-        "\tvar xs: int[] = [1, 2]\n"
+        "\tvariable xs: integer[] = [1, 2]\n"
         "\tprint(xs[5])\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -181,7 +181,7 @@ static void test_index_out_of_bounds(void) {
 
 static void test_recursion_limit(void) {
     RunResult result = run_source(
-        "private function f(n: int) -> int:\n"
+        "private function f(n: integer) -> integer:\n"
         "\treturn f(n + 1)\n"
         "end\n"
         "private function main() -> void:\n"
@@ -194,7 +194,7 @@ static void test_recursion_limit(void) {
 static void test_integer_overflow(void) {
     RunResult result = run_source(
         "private function main() -> void:\n"
-        "\tvar big: int = 9223372036854775807\n"
+        "\tvariable big: integer = 9223372036854775807\n"
         "\tprint(big + 1)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -204,9 +204,9 @@ static void test_integer_overflow(void) {
 static void test_nested_loops_break_continue(void) {
     expect_output(
         "private function main() -> void:\n"
-        "\tmutable var total: int = 0\n"
-        "\tfor i: int in 0..5:\n"
-        "\t\tfor j: int in 0..5:\n"
+        "\tmutable variable total: integer = 0\n"
+        "\tfor i: integer in 0..5:\n"
+        "\t\tfor j: integer in 0..5:\n"
         "\t\t\tif j == 2:\n"
         "\t\t\t\tcontinue\n"
         "\t\t\tend\n"
@@ -217,7 +217,7 @@ static void test_nested_loops_break_continue(void) {
         "\t\tend\n"
         "\tend\n"
         "\tprint(total)\n"
-        "\tmutable var n: int = 0\n"
+        "\tmutable variable n: integer = 0\n"
         "\twhile n < 10:\n"
         "\t\tn = n + 1\n"
         "\t\tif n % 2 == 0:\n"
@@ -236,18 +236,18 @@ static void test_nested_loops_break_continue(void) {
 static void test_assignment_paths(void) {
     expect_output(
         "private struct Inner:\n"
-        "\tpublic value: int\n"
+        "\tpublic value: integer\n"
         "end\n"
         "private struct Outer:\n"
         "\tpublic items: Inner[]\n"
         "\tpublic name: string\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable var outer: Outer = Outer { items: [Inner { value: 1 },"
+        "\tmutable variable outer: Outer = Outer { items: [Inner { value: 1 },"
         " Inner { value: 2 }], name: \"a\" }\n"
         "\touter.items[1].value = 42\n"
         "\touter.name = \"b\" + \"c\"\n"
-        "\tmutable var grid: int[][] = [[1, 2], [3, 4]]\n"
+        "\tmutable variable grid: integer[][] = [[1, 2], [3, 4]]\n"
         "\tgrid[1][0] = 99\n"
         "\tprint(outer.items[0].value + outer.items[1].value)\n"
         "\tprint(outer.name)\n"
@@ -261,17 +261,17 @@ static void test_evaluation_order_preserved(void) {
        struct literal fields in source order. */
     expect_output(
         "private struct Duo:\n"
-        "\tpublic a: int\n"
-        "\tpublic b: int\n"
+        "\tpublic a: integer\n"
+        "\tpublic b: integer\n"
         "end\n"
-        "private function trace(n: int) -> int:\n"
+        "private function trace(n: integer) -> integer:\n"
         "\tprint(n)\n"
         "\treturn n\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable var xs: int[] = [0, 0]\n"
+        "\tmutable variable xs: integer[] = [0, 0]\n"
         "\txs[trace(1)] = trace(2)\n"
-        "\tvar pair: Duo = Duo { b: trace(3), a: trace(4) }\n"
+        "\tvariable pair: Duo = Duo { b: trace(3), a: trace(4) }\n"
         "\tprint(xs[1] + pair.a + pair.b)\n"
         "end\n",
         "2\n1\n3\n4\n9\n");
@@ -280,13 +280,13 @@ static void test_evaluation_order_preserved(void) {
 static void test_shadowing_and_slot_reuse(void) {
     expect_output(
         "private function main() -> void:\n"
-        "\tmutable var x: int = 1\n"
+        "\tmutable variable x: integer = 1\n"
         "\tif true:\n"
-        "\t\tvar x: string = \"inner\"\n"
+        "\t\tvariable x: string = \"inner\"\n"
         "\t\tprint(x)\n"
         "\tend\n"
         "\tif true:\n"
-        "\t\tvar y: string[] = [\"a\", \"b\"]\n"
+        "\t\tvariable y: string[] = [\"a\", \"b\"]\n"
         "\t\tprint(y[1])\n"
         "\tend\n"
         "\tprint(x)\n"
@@ -296,7 +296,7 @@ static void test_shadowing_and_slot_reuse(void) {
 
 static void test_error_location_from_line_table(void) {
     RunResult result = run_source(
-        "private function boom(xs: int[]) -> int:\n"
+        "private function boom(xs: integer[]) -> integer:\n"
         "\treturn xs[10]\n"
         "end\n"
         "private function main() -> void:\n"
@@ -338,7 +338,7 @@ static void test_disasm_golden(void) {
         "function main/0 locals=0:\n"
         "  0000 CONST                0 ; 1 ; line 2\n"
         "  0003 CONST                1 ; 2 ; line 2\n"
-        "  0006 ADD_INT              ; line 2\n"
+        "  0006 ADD_INTEGER          ; line 2\n"
         "  0007 CALL_BUILTIN         print/1 ; line 2\n"
         "  0010 POP                  ; line 2\n"
         "  0011 VOID                 ; line 1\n"
@@ -356,13 +356,13 @@ static void test_gc_aggressive_collection_under_vm(void) {
     RunResult result = run_source(
         "private struct Node:\n"
         "\tpublic items: Node[]\n"
-        "\tpublic value: int\n"
+        "\tpublic value: integer\n"
         "end\n"
-        "private function total(nodes: Node[]) -> int:\n"
+        "private function total(nodes: Node[]) -> integer:\n"
         "\treturn nodes[0].value + nodes[0].items[0].value\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable var keep: Node[] = [Node { items: [], value: 5 }]\n"
+        "\tmutable variable keep: Node[] = [Node { items: [], value: 5 }]\n"
         "\tkeep[0].items = keep\n"
         "\tprint(total(keep) + total([keep][0]))\n"
         "end\n");
@@ -381,10 +381,10 @@ int main(void) {
     RUN_TEST(test_struct_value_semantics);
     RUN_TEST(test_strings);
     RUN_TEST(test_float_and_conversion);
-    RUN_TEST(test_int_division_and_modulo);
+    RUN_TEST(test_integer_division_and_modulo);
     RUN_TEST(test_short_circuit);
     RUN_TEST(test_elif_else);
-    RUN_TEST(test_main_int_exit_status);
+    RUN_TEST(test_main_integer_exit_status);
     RUN_TEST(test_division_by_zero);
     RUN_TEST(test_index_out_of_bounds);
     RUN_TEST(test_recursion_limit);

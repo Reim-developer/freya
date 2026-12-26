@@ -17,14 +17,14 @@ import std::deps from std as deps
 
 public function manifest(d: deps::Deps) -> deps::Manifest:
     d.package("app", version: "0.1.0")
-    var greeter: deps::Dependency = d.path("greeter", "../greeter")
-    var helper: deps::Dependency = d.git("helper",
+    variable greeter: deps::Dependency = d.path("greeter", "../greeter")
+    variable helper: deps::Dependency = d.git("helper",
         "https://example.com/helper.git", tag: "v1.0.0")
-    var hippo: deps::Dependency = d.git("hippo",
+    variable hippo: deps::Dependency = d.git("hippo",
         "https://github.com/Reim-developer/freya.git",
         rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
         subdir: "libs/hippo")
-    var json: deps::Dependency = d.registry("json", "^1.2.0")
+    variable json: deps::Dependency = d.registry("json", "^1.2.0")
     return d.manifest([greeter, helper, hippo, json])
 end
 ```

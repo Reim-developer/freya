@@ -1,14 +1,14 @@
 {
   "Anonymous function": {
     "body": [
-      "anonymous function [capture ${1:name}] (${2:x}: ${3:int}) -> ${4:int} => $0"
+      "anonymous function [capture ${1:name}] (${2:x}: ${3:integer}) -> ${4:integer} => $0"
     ],
     "description": "Anonymous function with explicit captures",
     "prefix": "anonymous"
   },
   "Channel": {
     "body": [
-      "var ${1:channel}: Channel<${2:int}> = new Channel<$2>(${3:0})"
+      "variable ${1:channel}: Channel<${2:integer}> = new Channel<$2>(${3:0})"
     ],
     "description": "Channel with explicit capacity (0 is rendezvous)",
     "prefix": "channel"
@@ -16,7 +16,7 @@
   "Class": {
     "body": [
       "private class ${1:Name}:",
-      "\tprivate ${2:field}: ${3:int}",
+      "\tprivate ${2:field}: ${3:integer}",
       "\tpublic constructor($2: $3)",
       "\tend"
     ],
@@ -26,7 +26,7 @@
   "Enum": {
     "body": [
       "private enum ${1:Name}:",
-      "\t${2:Variant}(${3:int})",
+      "\t${2:Variant}(${3:integer})",
       "end"
     ],
     "description": "Enum declaration",
@@ -34,7 +34,7 @@
   },
   "For": {
     "body": [
-      "for ${1:i}: int in ${2:0}..${3:10}:",
+      "for ${1:i}: integer in ${2:0}..${3:10}:",
       "\t$0",
       "end"
     ],
@@ -52,7 +52,7 @@
   },
   "Function type": {
     "body": [
-      "Function(${1:int}) -> ${2:int}"
+      "Function(${1:integer}) -> ${2:integer}"
     ],
     "description": "Function type",
     "prefix": "Function"
@@ -133,7 +133,7 @@
   "Struct": {
     "body": [
       "private struct ${1:Name}:",
-      "\tpublic ${2:field}: ${3:int}",
+      "\tpublic ${2:field}: ${3:integer}",
       "end"
     ],
     "description": "Struct declaration",

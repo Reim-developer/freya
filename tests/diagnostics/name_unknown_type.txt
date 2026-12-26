@@ -1,6 +1,6 @@
 exit: 1
-name_unknown_type.frey:2:12: error[E0303]: unknown type 'integr'
+name_unknown_type.frey:2:17: error[E0303]: unknown type 'integr'
   |
-2 |     var x: integr = 1
-  |            ^^^^^^ unknown type
-  = help: check the spelling, or declare or import the type before using it
+2 |     variable x: integr = 1
+  |                 ^^^^^^ unknown type
+  = help: did you mean 'integer'?

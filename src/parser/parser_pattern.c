@@ -22,25 +22,25 @@ FreyaPattern *freya_parser_new_pattern(Parser *parser,
 }
 
 
-/* Like parse_pattern_int, also reporting the literal suffix kind
+/* Like parse_pattern_integer, also reporting the literal suffix kind
    and u64 magnitude. Range bounds use it so 1i32..5i32 is i32. */
-static int parse_pattern_int_kind(Parser *parser, int64_t *out,
+static int parse_pattern_integer_kind(Parser *parser, int64_t *out,
                                   uint64_t *uint_out,
                                   FreyaTypeKind *kind_out) {
     int negative = 0;
     const FreyaToken *token;
     if (check(parser, FREYA_TOK_MINUS) &&
-        peek_at(parser, 1)->kind == FREYA_TOK_INT) {
+        peek_at(parser, 1)->kind == FREYA_TOK_INTEGER) {
         advance(parser);
         negative = 1;
     }
-    if (!check(parser, FREYA_TOK_INT)) {
+    if (!check(parser, FREYA_TOK_INTEGER)) {
         return 0;
     }
     token = advance(parser);
     *kind_out = token->literal_kind;
     *uint_out = token->uint_value;
-    *out = token->int_value;
+    *out = token->integer_value;
     if (negative && *out != INT64_MIN) {
         *out = -*out;
     }
@@ -138,11 +138,11 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
     }
     parser->depth++;
     switch (token->kind) {
-    case FREYA_TOK_INT: {
+    case FREYA_TOK_INTEGER: {
         int64_t value;
         uint64_t uint_value;
         FreyaTypeKind kind;
-        parse_pattern_int_kind(parser, &value, &uint_value, &kind);
+        parse_pattern_integer_kind(parser, &value, &uint_value, &kind);
         if (check(parser, FREYA_TOK_DOTDOT) ||
             check(parser, FREYA_TOK_DOTDOTEQ)) {
             uint64_t hi_uint;
@@ -154,7 +154,7 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
             pattern->lo = value;
             pattern->inclusive =
                 advance(parser)->kind == FREYA_TOK_DOTDOTEQ;
-            pattern->has_hi = parse_pattern_int_kind(
+            pattern->has_hi = parse_pattern_integer_kind(
                 parser, &pattern->hi, &hi_uint, &hi_kind);
             if (pattern->has_hi && hi_kind != kind) {
                 freya_parser_error_at(parser, token->span,
@@ -171,7 +171,7 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
         }
         pattern = freya_parser_new_pattern(parser, FREYA_PATTERN_LITERAL, token->span);
         pattern->literal_kind = kind;
-        pattern->int_value = value;
+        pattern->integer_value = value;
         pattern->uint_value = uint_value;
         break;
     }
@@ -192,7 +192,7 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
         advance(parser);
         pattern = freya_parser_new_pattern(parser, FREYA_PATTERN_LITERAL, token->span);
         pattern->literal_kind = FREYA_TYPE_CHAR;
-        pattern->int_value = token->int_value;
+        pattern->integer_value = token->integer_value;
         break;
     case FREYA_TOK_STRING:
         advance(parser);
@@ -203,11 +203,11 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
         break;
     case FREYA_TOK_MINUS: {
         const FreyaToken *next = peek_at(parser, 1);
-        if (next->kind == FREYA_TOK_INT) {
+        if (next->kind == FREYA_TOK_INTEGER) {
             int64_t value = 0;
             uint64_t uint_value = 0;
-            FreyaTypeKind kind = FREYA_TYPE_INT;
-            parse_pattern_int_kind(parser, &value, &uint_value, &kind);
+            FreyaTypeKind kind = FREYA_TYPE_INTEGER;
+            parse_pattern_integer_kind(parser, &value, &uint_value, &kind);
             if (check(parser, FREYA_TOK_DOTDOT) ||
                 check(parser, FREYA_TOK_DOTDOTEQ)) {
                 uint64_t hi_uint;
@@ -219,7 +219,7 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
                 pattern->lo = value;
                 pattern->inclusive =
                     advance(parser)->kind == FREYA_TOK_DOTDOTEQ;
-                pattern->has_hi = parse_pattern_int_kind(
+                pattern->has_hi = parse_pattern_integer_kind(
                     parser, &pattern->hi, &hi_uint, &hi_kind);
                 if (pattern->has_hi && hi_kind != kind) {
                     freya_parser_error_at(parser, token->span,
@@ -238,7 +238,7 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
             pattern = freya_parser_new_pattern(parser, FREYA_PATTERN_LITERAL,
                                   token->span);
             pattern->literal_kind = kind;
-            pattern->int_value = value;
+            pattern->integer_value = value;
             pattern->uint_value = uint_value;
             break;
         }
@@ -264,7 +264,7 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
         pattern->inclusive = advance(parser)->kind == FREYA_TOK_DOTDOTEQ;
         {
             uint64_t hi_uint;
-            pattern->has_hi = parse_pattern_int_kind(
+            pattern->has_hi = parse_pattern_integer_kind(
                 parser, &pattern->hi, &hi_uint, &pattern->literal_kind);
         }
         if (!pattern->has_hi) {

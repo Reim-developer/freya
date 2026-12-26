@@ -54,7 +54,7 @@ static const char *target_name(int bit) {
 static const char *const_kind_name(FreyaAnnotationConstKind kind) {
     switch (kind) {
     case FREYA_ANNOTATION_CONST_STRING: return "string";
-    case FREYA_ANNOTATION_CONST_INT: return "int";
+    case FREYA_ANNOTATION_CONST_INTEGER: return "integer";
     case FREYA_ANNOTATION_CONST_FLOAT: return "float";
     case FREYA_ANNOTATION_CONST_BOOL: return "bool";
     case FREYA_ANNOTATION_CONST_NAME: return "name";
@@ -67,12 +67,12 @@ static int const_kind_matches(const char *type_name,
     if (strcmp(type_name, "string") == 0) {
         return kind == FREYA_ANNOTATION_CONST_STRING;
     }
-    if (strcmp(type_name, "int") == 0) {
-        return kind == FREYA_ANNOTATION_CONST_INT;
+    if (strcmp(type_name, "integer") == 0) {
+        return kind == FREYA_ANNOTATION_CONST_INTEGER;
     }
     if (strcmp(type_name, "float") == 0) {
         return kind == FREYA_ANNOTATION_CONST_FLOAT ||
-               kind == FREYA_ANNOTATION_CONST_INT;
+               kind == FREYA_ANNOTATION_CONST_INTEGER;
     }
     if (strcmp(type_name, "bool") == 0) {
         return kind == FREYA_ANNOTATION_CONST_BOOL;
@@ -86,7 +86,7 @@ static int const_kind_matches(const char *type_name,
 static int param_type_known(const char *type_name) {
     return type_name != NULL &&
            (strcmp(type_name, "string") == 0 ||
-            strcmp(type_name, "int") == 0 ||
+            strcmp(type_name, "integer") == 0 ||
             strcmp(type_name, "float") == 0 ||
             strcmp(type_name, "bool") == 0 ||
             strcmp(type_name, "name") == 0);
@@ -674,10 +674,10 @@ static void validate_decl(FreyaChecker *checker,
             freya_checker_diag_ex(
                 checker, param->span, FREYA_DIAG_ANNOTATION_INVALID,
                 "unknown annotation parameter type",
-                "parameter types are string, int, float, "
+                "parameter types are string, integer, float, "
                 "bool, and name",
                 "annotation '%s' parameter '%s' has unknown "
-                "type '%s': expected string, int, float, "
+                "type '%s': expected string, integer, float, "
                 "bool, or name",
                 short_name(decl->name), param->name,
                 param->type_name != NULL ? param->type_name
@@ -970,7 +970,7 @@ void freya_checker_annotation_discarded(FreyaChecker *checker,
                                      "must_use");
     reason = freya_annotation_string_arg(must_use, "reason", 0);
     snprintf(help, sizeof help,
-             "bind the result with 'var', return it, or pass "
+             "bind the result with 'variable', return it, or pass "
              "it on; discarding it is almost certainly a bug");
     if (reason != NULL) {
         freya_diag_add_ex(

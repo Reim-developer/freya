@@ -251,7 +251,7 @@ typedef struct {
 
 /* Executes main() on the stack VM, with hot scalar functions
    running as baseline-JIT native code when enabled. Returns the
-   process exit status: main's int result, 0 for void main, or 1
+   process exit status: main's integer result, 0 for void main, or 1
    on a runtime error (diagnostic appended to diags). Stats may be
    NULL. */
 int freya_vm_run_with_options(FreyaArena *arena,

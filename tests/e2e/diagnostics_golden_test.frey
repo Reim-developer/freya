@@ -13,27 +13,27 @@ import std::fs from std as fs
 import std::path from std as path
 import std::process from std as process
 
-private function main() -> int:
-	mutable var h: harness::Harness = harness::harness_new()
+private function main() -> integer:
+	mutable variable h: harness::Harness = harness::harness_new()
 	for name: string in h.list_dir(h.subject):
 		if not name.ends_with(".frey"):
 			continue
 		end
-		var case_file: string = path::join(h.subject, name)
-		var snapshot_name: string = "{path::stem(name)}.txt"
-		var snapshot_file: string = path::join(h.subject, snapshot_name)
-		var snapshot_exists: bool = h.exists(snapshot_file)
-		var ran: process::Output =
+		variable case_file: string = path::join(h.subject, name)
+		variable snapshot_name: string = "{path::stem(name)}.txt"
+		variable snapshot_file: string = path::join(h.subject, snapshot_name)
+		variable snapshot_exists: bool = h.exists(snapshot_file)
+		variable ran: process::Output =
 			h.run_full(["run", case_file], [], "", false, "", 60000)
-		mutable var rendered: string =
+		mutable variable rendered: string =
 			ran.stderr.replace("\r\n", "\n").replace("\r", "\n")
 		rendered = rendered.replace(case_file, name)
 		rendered = rendered.replace(case_file.replace("\\", "/"), name)
 		rendered = rendered.replace(case_file.replace("/", "\\"), name)
-		var actual: string = "exit: {ran.status}\n{rendered}"
-		var expected: string = snapshot_exists ?
+		variable actual: string = "exit: {ran.status}\n{rendered}"
+		variable expected: string = snapshot_exists ?
 			fs::read_text(snapshot_file).unwrap_or("") : ""
-		var detail: string = snapshot_exists ?
+		variable detail: string = snapshot_exists ?
 			"--- expected ---\n{expected}--- actual ---\n{actual}" :
 			"missing snapshot {snapshot_name}"
 		h.check(name, snapshot_exists and actual == expected, detail)

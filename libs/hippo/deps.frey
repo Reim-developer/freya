@@ -2,7 +2,7 @@
 // beyond the standard library; consumers depend on it as
 // a git dependency naming this directory explicitly:
 //
-//   var hippo: deps::Dependency = d.git("hippo",
+//   variable hippo: deps::Dependency = d.git("hippo",
 //       "https://github.com/Reim-developer/freya.git",
 //       rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
 //       subdir: "libs/hippo")

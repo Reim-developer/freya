@@ -1,4 +1,4 @@
-private function fib(n: int) -> int:
+private function fib(n: integer) -> integer:
 	if n < 2:
 		return n
 	end

@@ -48,7 +48,7 @@ static const FreyaParam *param_at(const FreyaFunction *function,
                                              index);
 }
 
-/* "render(value: int) -> string" for candidate listings. The
+/* "render(value: integer) -> string" for candidate listings. The
    receiver self parameter is not shown for methods. */
 static const char *signature_text(FreyaChecker *checker,
                                   const FreyaFunction *function,
@@ -700,7 +700,7 @@ static int dyn_coercible(FreyaChecker *checker,
         } else if (actual->kind == FREYA_TYPE_STRING) {
             return want->kind == FREYA_TYPE_CHAR;
         } else if (actual->kind == FREYA_TYPE_RANGE) {
-            return want->kind == FREYA_TYPE_INT;
+            return want->kind == FREYA_TYPE_INTEGER;
         } else if (actual->kind == FREYA_TYPE_SET &&
                    actual->type_args.count == 1) {
             elem = *(FreyaType *const *)freya_vec_get(

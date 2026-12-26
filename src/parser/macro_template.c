@@ -92,7 +92,7 @@ static void emit_type_tokens(Emit *emit, const FreyaType *type,
             emit_punct(emit, FREYA_TOK_DOT, span, origin);
         }
         emit_ident(emit,
-                   type->struct_name == NULL ? "int"
+                   type->struct_name == NULL ? "integer"
                                              : type->struct_name,
                    span, origin);
         if (type->type_args.count > 0) {
@@ -205,7 +205,7 @@ static int fragment_arg_valid(Expand *expand, const char *kind_name,
                arg.tokens[0].kind == FREYA_TOK_IDENT;
     case FRAG_LITERAL:
         return arg.count == 1 &&
-               (arg.tokens[0].kind == FREYA_TOK_INT ||
+               (arg.tokens[0].kind == FREYA_TOK_INTEGER ||
                 arg.tokens[0].kind == FREYA_TOK_FLOAT ||
                 arg.tokens[0].kind == FREYA_TOK_STRING ||
                 arg.tokens[0].kind == FREYA_TOK_CHAR ||
@@ -358,7 +358,7 @@ int freya_macro_expand_template(Expand *expand,
     {
         const FreyaToken *body = (const FreyaToken *)decl->body;
         for (i = 0; i + 1 < decl->body_count; i++) {
-            if ((body[i].kind == FREYA_TOK_VAR ||
+            if ((body[i].kind == FREYA_TOK_VARIABLE ||
                  body[i].kind == FREYA_TOK_MUTABLE ||
                  body[i].kind == FREYA_TOK_FOR) &&
                 body[i + 1].kind == FREYA_TOK_IDENT) {
@@ -479,7 +479,7 @@ int freya_macro_expand_template(Expand *expand,
     }
     if (context == MACRO_CTX_STMT && has_typed) {
         /* Statement template with typed parameters: bind each
-           once with a hygienic var, then splice the body so
+           once with a hygienic variable, then splice the body so
            return, break, and continue keep caller meaning. */
         for (i = 0; i < decl->params.count; i++) {
             const FreyaMacroParam *param =
@@ -490,7 +490,7 @@ int freya_macro_expand_template(Expand *expand,
             if (param->fragment_kind != NULL) {
                 continue;
             }
-            emit_punct(emit, FREYA_TOK_VAR, span, origin);
+            emit_punct(emit, FREYA_TOK_VARIABLE, span, origin);
             emit_ident(emit, param->name, span, origin);
             emit_punct(emit, FREYA_TOK_COLON, span, origin);
             emit_type_tokens(emit, param->type, span, origin);

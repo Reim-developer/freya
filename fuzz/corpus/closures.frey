@@ -1,23 +1,23 @@
-// Closures capture immutable bindings by value and var bindings
+// Closures capture immutable bindings by value and variable bindings
 // through a shared cell, so a counter keeps its state between calls.
-private function make_counter(start: int) -> Function() -> int:
-	mutable var count: int = start
-	return anonymous function [capture count] () -> int:
+private function make_counter(start: integer) -> Function() -> integer:
+	mutable variable count: integer = start
+	return anonymous function [capture count] () -> integer:
 		count += 1
 		return count
 	end
 end
 
-private function apply(f: Function(int) -> int, value: int) -> int:
+private function apply(f: Function(integer) -> integer, value: integer) -> integer:
 	return f(value)
 end
 
 private function main() -> void:
-	var counter: Function() -> int = make_counter(40)
+	variable counter: Function() -> integer = make_counter(40)
 	print(counter())
 	print(counter())
-	print(apply(anonymous function (x: int) -> int => x * x, 6))
-	mutable var fact: Function(int) -> int = anonymous function [capture fact] (n: int) -> int =>
+	print(apply(anonymous function (x: integer) -> integer => x * x, 6))
+	mutable variable fact: Function(integer) -> integer = anonymous function [capture fact] (n: integer) -> integer =>
 		n <= 1 ? 1 : n * fact(n - 1)
 	print(fact(5))
 end

@@ -9,14 +9,14 @@
 import e2e from e2e as harness
 import std::process from std as process
 
-private function main() -> int:
-	mutable var h: harness::Harness = harness::harness_new()
-	mutable var argv: string[] = ["test"]
+private function main() -> integer:
+	mutable variable h: harness::Harness = harness::harness_new()
+	mutable variable argv: string[] = ["test"]
 	for program: string in args():
 		argv.push(h.resolve(program))
 	end
-	var foreign: string = h.temp_dir("std-native")
-	var ran: process::Output = h.run_full(argv,
+	variable foreign: string = h.temp_dir("std-native")
+	variable ran: process::Output = h.run_full(argv,
 		["FREYA_TEST_BINARY={h.binary}"], "", false, foreign, 120000)
 	h.check("std native tests exit cleanly",
 		len(argv) > 1 and ran.status == 0,

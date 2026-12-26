@@ -4,14 +4,14 @@
 
 import std::ffi from std as ffi
 
-private unsafe extern function labs(x: int) -> int from "c" symbol "labs"
+private unsafe extern function labs(x: integer) -> integer from "c" symbol "labs"
 private unsafe extern function c_strlen(s: string) -> u64 from "c" symbol "strlen"
 
 private function main() -> void:
 	print(unsafe labs(-42))
 	print(unsafe c_strlen("hello"))
-	var p: ptr = unsafe ffi::alloc(8)
-	unsafe ffi::write_int(p, 1234)
-	print(unsafe ffi::read_int(p))
+	variable p: ptr = unsafe ffi::alloc(8)
+	unsafe ffi::write_integer(p, 1234)
+	print(unsafe ffi::read_integer(p))
 	unsafe ffi::free(p)
 end

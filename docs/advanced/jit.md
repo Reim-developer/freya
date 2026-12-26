@@ -104,25 +104,25 @@ A function compiles whole, or not at all; there is no partial
 native execution and no deoptimization.
 
 The scalar path compiles functions whose parameters and return
-type are `int`, `float`, `bool`, or `void` and whose body stays
+type are `integer`, `float`, `bool`, or `void` and whose body stays
 inside scalar bytecode (scalar constants, local load/store/release,
-increment, pop, duplicate, typed int/float arithmetic, bitwise and
-shift operations, negation, logical not, typed int/float/bool
+increment, pop, duplicate, typed integer/float arithmetic, bitwise and
+shift operations, negation, logical not, typed integer/float/bool
 comparison, jumps including short-circuit forms, calls to
 scalar-signature functions, and return). Native frames hold 8-byte
 scalar slots and no heap references.
 
-The general path compiles every other function, including
-generator bodies, whatever its signature and body: strings and interpolation, arrays, structs,
-tuples, enums including `Option`, `Result`, and `?` propagation,
-maps and sets, closures and captured `mutable var` cells, method calls
-with `mutable var self` writeback, iterator adapters, core methods,
-builtins, std calls including JSON, sized numeric types (`i32`,
-`u32`, `u64`, `f32`), `char`, ranges as values, slicing,
-membership, exponent, and floor division. Default, named, and
+The general path compiles every other function, including generator
+bodies, whatever its signature and body: strings and interpolation,
+arrays, structs, tuples, enums including `Option`, `Result`, and `?`
+propagation, maps and sets, closures and captured `mutable variable`
+cells, method calls with `mutable variable self` writeback, iterator
+adapters, core methods, builtins, std calls including JSON, sized
+numeric types (`i32`, `u32`, `u64`, `f32`), `char`, ranges as values,
+slicing, membership, exponent, and floor division. Default, named, and
 variadic arguments compile to ordinary positional calls and do not
-affect eligibility. Monomorphized generic instantiations compile
-like any other function.
+affect eligibility. Monomorphized generic instantiations compile like
+any other function.
 
 Generator bodies compile on the general path as native state
 machines. Pulls count toward the compilation threshold, so a
@@ -158,10 +158,10 @@ reloads its base and top pointers after every helper call.
 
 Simple operations are emitted natively: constant retain, local
 load/store/release (including cell dereference), pop, duplicate,
-`int`/`float`/`bool` arithmetic and comparison with the same
+`integer`/`float`/`bool` arithmetic and comparison with the same
 overflow, division-by-zero, and shift checks as the VM, jumps,
 range construction, and range parts. Sized-numeric operations
-take the same native sequences when the operands are plain `int`
+take the same native sequences when the operands are plain `integer`
 or `float` and otherwise call the shared handler. Complex
 opcodes call per-category runtime helpers with their operands
 baked into the native code as immediates; the helpers run the
@@ -173,7 +173,7 @@ Calls cross the boundary in both directions: native code calls
 scalar, general, VM, closure, method, and generator callees, and
 VM code, adapters, and core methods call native functions, under
 one shared limit of 256 nested calls. Mutating-receiver and
-`mutable var self` writeback copy the updated value back into the
+`mutable variable self` writeback copy the updated value back into the
 caller's slot exactly as on the VM.
 
 ## Ownership and garbage collection
@@ -231,14 +231,14 @@ Scalar path:
 General path:
 
 - The same peephole fusions apply where the operand is a plain
-  `int`: constant-operand operations and comparisons operate on
+  `integer`: constant-operand operations and comparisons operate on
   the stack-top payload, comparisons branch directly, and a
-  load-constant-update-store sequence updates a plain `int`
+  load-constant-update-store sequence updates a plain `integer`
   local in place. Each fused sequence checks the operand kind
   at runtime and jumps to the unfused instruction when the check
   fails, so sized numerics and every other kind keep the shared
   helper semantics and diagnostics.
-- Array indexing has a native fast path for an in-bounds `int`
+- Array indexing has a native fast path for an in-bounds `integer`
   index whose element is not a struct, tuple, or enum, when
   releasing the base array cannot free it and the array is
   already a buffered purple cycle-collector root. In that state

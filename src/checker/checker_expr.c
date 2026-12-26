@@ -13,12 +13,12 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
     FreyaType *result;
     size_t i;
     switch (expr->kind) {
-    case FREYA_EXPR_INT:
-        if ((expr->literal_kind == FREYA_TYPE_INT &&
-             expr->int_value >= 0 &&
+    case FREYA_EXPR_INTEGER:
+        if ((expr->literal_kind == FREYA_TYPE_INTEGER &&
+             expr->integer_value >= 0 &&
              expr->uint_value > (uint64_t)INT64_MAX) ||
             (expr->literal_kind == FREYA_TYPE_I32 &&
-             expr->int_value > INT32_MAX)) {
+             expr->integer_value > INT32_MAX)) {
             freya_checker_diag(
                 checker, expr->span, FREYA_DIAG_TYPE_INVALID,
                 "integer literal is too large for its type; the "
@@ -26,7 +26,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         }
         result = freya_checker_make_type(
             checker,
-            expr->literal_kind == FREYA_TYPE_VOID ? FREYA_TYPE_INT
+            expr->literal_kind == FREYA_TYPE_VOID ? FREYA_TYPE_INTEGER
                                                   : expr->literal_kind,
             expr->span);
         break;
@@ -170,7 +170,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                         checker, expr->span, FREYA_DIAG_TYPE_OPERATOR,
                         expr->op == FREYA_OP_NEG
                             ? "unary - requires a signed numeric operand "
-                              "(int, i32, float, or f32), or a Neg impl "
+                              "(integer, i32, float, or f32), or a Neg impl "
                               "for a user type; unsigned values have "
                               "no negation"
                             : "unary + requires a numeric operand");
@@ -213,11 +213,11 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
             }
             result = *(FreyaType **)freya_vec_get(&base->type_args, 1);
         } else {
-            if (index->kind != FREYA_TYPE_INT &&
+            if (index->kind != FREYA_TYPE_INTEGER &&
                 index->kind != FREYA_TYPE_ERROR) {
                 freya_checker_diag(checker, expr->right->span,
                     FREYA_DIAG_TYPE_MISMATCH,
-                     "index must be int");
+                     "index must be integer");
             }
             if (base->kind == FREYA_TYPE_ARRAY) {
                 result = base->elem;
@@ -716,12 +716,12 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
     case FREYA_EXPR_RANGE: {
         FreyaType *start = freya_checker_check_expr(checker, expr->left, NULL);
         FreyaType *end = freya_checker_check_expr(checker, expr->right, NULL);
-        if ((start->kind != FREYA_TYPE_INT &&
+        if ((start->kind != FREYA_TYPE_INTEGER &&
              start->kind != FREYA_TYPE_ERROR) ||
-            (end->kind != FREYA_TYPE_INT &&
+            (end->kind != FREYA_TYPE_INTEGER &&
              end->kind != FREYA_TYPE_ERROR)) {
             freya_checker_diag(checker, expr->span,
-                FREYA_DIAG_TYPE_BOUND, "range bounds must be int");
+                FREYA_DIAG_TYPE_BOUND, "range bounds must be integer");
         }
         result = freya_checker_make_type(checker, FREYA_TYPE_RANGE, expr->span);
         break;
@@ -732,18 +732,18 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
             FreyaType *bound = freya_checker_check_expr(
                 checker, *(FreyaExpr **)freya_vec_get(&expr->args, 0),
                 NULL);
-            if (bound->kind != FREYA_TYPE_INT &&
+            if (bound->kind != FREYA_TYPE_INTEGER &&
                 bound->kind != FREYA_TYPE_ERROR) {
                 freya_checker_diag(checker, expr->span,
-                    FREYA_DIAG_TYPE_BOUND, "slice bounds must be int");
+                    FREYA_DIAG_TYPE_BOUND, "slice bounds must be integer");
             }
         }
         if (expr->has_end) {
             FreyaType *bound = freya_checker_check_expr(checker, expr->right, NULL);
-            if (bound->kind != FREYA_TYPE_INT &&
+            if (bound->kind != FREYA_TYPE_INTEGER &&
                 bound->kind != FREYA_TYPE_ERROR) {
                 freya_checker_diag(checker, expr->span,
-                    FREYA_DIAG_TYPE_BOUND, "slice bounds must be int");
+                    FREYA_DIAG_TYPE_BOUND, "slice bounds must be integer");
             }
         }
         if (base->kind == FREYA_TYPE_ARRAY ||
@@ -959,8 +959,8 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
 
 /* Every checked expression passes the dyn coercion boundary: when
    the expected type is a trait object and the value coerces, the
-   expression is wrapped in place. This one boundary covers var
-   and var initializers, assignments, returns, call arguments,
+   expression is wrapped in place. This one boundary covers variable
+   and variable initializers, assignments, returns, call arguments,
    struct fields, array and tuple elements, ternary branches,
    match arms, and enum payloads, because all of them thread an
    expected type through here. */

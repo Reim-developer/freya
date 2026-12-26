@@ -75,8 +75,8 @@ static FreyaValue output_value(FreyaVm *vm, size_t enum_index,
             "process::command captured output is not valid UTF-8");
     }
     tuple = freya_value_tuple(5);
-    tuple.tuple_fields[0] = freya_value_int(output->status);
-    tuple.tuple_fields[1] = freya_value_int(output->signal);
+    tuple.tuple_fields[0] = freya_value_integer(output->status);
+    tuple.tuple_fields[1] = freya_value_integer(output->signal);
     tuple.tuple_fields[2] = freya_value_string(output->stdout_data,
                                                output->stdout_length);
     tuple.tuple_fields[3] = freya_value_string(output->stderr_data,
@@ -92,9 +92,9 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
     FreyaValue result;
     size_t i;
     if (id == FREYA_STD_PROCESS_ID) {
-        int64_t pid = freya_command_id(args[0].int_value);
+        int64_t pid = freya_command_id(args[0].integer_value);
         freya_value_release(args[0]);
-        return freya_value_int(pid);
+        return freya_value_integer(pid);
     }
     if (!freya_vm_has_capability(vm, FREYA_CAP_FILE, span,
                                  "process::command")) {
@@ -105,8 +105,8 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
     }
     if (id == FREYA_STD_PROCESS_WAIT) {
         FreyaCommandOutput output;
-        int ok = freya_command_wait(args[0].int_value,
-                                    args[1].int_value, &output);
+        int ok = freya_command_wait(args[0].integer_value,
+                                    args[1].integer_value, &output);
         freya_value_release(args[0]);
         freya_value_release(args[1]);
         if (!ok) {
@@ -123,8 +123,8 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
         char *error = NULL;
         int64_t written = 0;
         int ok = freya_command_write_stdin(
-            args[0].int_value, args[1].string->data,
-            args[1].string->length, args[2].int_value, &written,
+            args[0].integer_value, args[1].string->data,
+            args[1].string->length, args[2].integer_value, &written,
             &error);
         freya_value_release(args[0]);
         freya_value_release(args[1]);
@@ -138,13 +138,13 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
             return result;
         }
         return freya_vm_result_value(vm, enum_index, 1,
-                                     freya_value_int(written));
+                                     freya_value_integer(written));
     }
     if (id == FREYA_STD_PROCESS_READ_PIPE) {
         FreyaPipeRead pipe_read;
         int ok = freya_command_read_pipe(
-            args[0].int_value, (int)args[1].int_value,
-            args[2].int_value, args[3].int_value, &pipe_read);
+            args[0].integer_value, (int)args[1].integer_value,
+            args[2].integer_value, args[3].integer_value, &pipe_read);
         FreyaValue tuple;
         freya_value_release(args[0]);
         freya_value_release(args[1]);
@@ -170,7 +170,7 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
     }
     if (id == FREYA_STD_PROCESS_CLOSE_STDIN) {
         char *error = NULL;
-        int ok = freya_command_close_stdin(args[0].int_value,
+        int ok = freya_command_close_stdin(args[0].integer_value,
                                            &error);
         freya_value_release(args[0]);
         if (!ok) {
@@ -182,11 +182,11 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
             return result;
         }
         return freya_vm_result_value(vm, enum_index, 1,
-                                     freya_value_int(0));
+                                     freya_value_integer(0));
     }
     if (id == FREYA_STD_PROCESS_KILL) {
         char *error = NULL;
-        int ok = freya_command_kill(args[0].int_value, &error);
+        int ok = freya_command_kill(args[0].integer_value, &error);
         freya_value_release(args[0]);
         if (!ok) {
             result = process_err(vm, enum_index,
@@ -196,7 +196,7 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
             return result;
         }
         return freya_vm_result_value(vm, enum_index, 1,
-                                     freya_value_int(0));
+                                     freya_value_integer(0));
     }
     /* Spawn and synchronous command share the spec shape; the
        synchronous form adds timeout_ms and capture. */
@@ -233,7 +233,7 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
             if (id == FREYA_STD_PROCESS_COMMAND) {
                 FreyaCommandOutput output;
                 int ok;
-                spec.timeout_ms = args[7].int_value;
+                spec.timeout_ms = args[7].integer_value;
                 spec.capture = args[8].bool_value;
                 ok = freya_command_run(&spec, &output);
                 if (!ok) {
@@ -251,7 +251,7 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
                 char *error = NULL;
                 if (freya_command_spawn(&spec, &handle, &error)) {
                     result = freya_vm_result_value(
-                        vm, enum_index, 1, freya_value_int(handle));
+                        vm, enum_index, 1, freya_value_integer(handle));
                 } else {
                     result = process_err(
                         vm, enum_index,

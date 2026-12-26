@@ -5,12 +5,12 @@ import std::https from std as https
 import std::json from std as json
 
 test "https session defaults and json helpers":
-	mutable var session: https::Session = https::session(headers: ["X-App: test"], total_timeout_ms: 5000)
+	mutable variable session: https::Session = https::session(headers: ["X-App: test"], total_timeout_ms: 5000)
 	assert_eq(session.max_redirects, 10)
 	assert_eq(session.total_timeout_ms, 5000)
 	assert_eq(len(session.cookies), 0)
 	assert_eq(len(session.headers), 1)
-	var response: https::HttpResponse =
+	variable response: https::HttpResponse =
 		https::HttpResponse { status: 200, headers: [], body: "{{\"answer\":42}", cookies: [],
 		version: "HTTP/2" }
 	assert_true(https::ok(response))
@@ -19,7 +19,7 @@ test "https session defaults and json helpers":
 end
 
 test "https response header helpers":
-	var response: https::HttpResponse =
+	variable response: https::HttpResponse =
 		https::HttpResponse { status: 404,
 		headers: ["X-Tag: one", "Content-Type: text/plain", "X-Tag: two"], body: "missing",
 		cookies: [], version: "HTTP/1.1" }

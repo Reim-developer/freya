@@ -129,16 +129,16 @@ static int generator_finalizer_candidate(FreyaArray *array) {
     FreyaValue stack;
     FreyaValue defers;
     if (array->length != FREYA_GEN_SLOTS ||
-        array->items[FREYA_GEN_SLOT_KIND].kind != FREYA_TYPE_INT ||
-        array->items[FREYA_GEN_SLOT_KIND].int_value !=
+        array->items[FREYA_GEN_SLOT_KIND].kind != FREYA_TYPE_INTEGER ||
+        array->items[FREYA_GEN_SLOT_KIND].integer_value !=
             FREYA_GENERATOR_ITERATOR_KIND ||
-        array->items[FREYA_GEN_SLOT_STATE].kind != FREYA_TYPE_INT ||
-        array->items[FREYA_GEN_SLOT_STATE].int_value != 0 ||
-        array->items[FREYA_GEN_SLOT_TAG].kind != FREYA_TYPE_INT ||
-        array->items[FREYA_GEN_SLOT_TAG].int_value !=
+        array->items[FREYA_GEN_SLOT_STATE].kind != FREYA_TYPE_INTEGER ||
+        array->items[FREYA_GEN_SLOT_STATE].integer_value != 0 ||
+        array->items[FREYA_GEN_SLOT_TAG].kind != FREYA_TYPE_INTEGER ||
+        array->items[FREYA_GEN_SLOT_TAG].integer_value !=
             FREYA_GENERATOR_STATE_TAG ||
-        array->items[FREYA_GEN_SLOT_PROGRAM].kind != FREYA_TYPE_INT ||
-        array->items[FREYA_GEN_SLOT_PROGRAM].int_value == 0) {
+        array->items[FREYA_GEN_SLOT_PROGRAM].kind != FREYA_TYPE_INTEGER ||
+        array->items[FREYA_GEN_SLOT_PROGRAM].integer_value == 0) {
         return 0;
     }
     stack = array->items[FREYA_GEN_SLOT_STACK];
@@ -154,22 +154,22 @@ static int future_finalizer_candidate(FreyaArray *array) {
     FreyaValue defers;
     int64_t state;
     if (array->length != FREYA_FUT_SLOTS ||
-        array->items[FREYA_FUT_SLOT_STATE].kind != FREYA_TYPE_INT ||
+        array->items[FREYA_FUT_SLOT_STATE].kind != FREYA_TYPE_INTEGER ||
         array->items[FREYA_FUT_SLOT_PRIMITIVE].kind !=
-            FREYA_TYPE_INT ||
-        array->items[FREYA_FUT_SLOT_PRIMITIVE].int_value != 0 ||
+            FREYA_TYPE_INTEGER ||
+        array->items[FREYA_FUT_SLOT_PRIMITIVE].integer_value != 0 ||
         array->items[FREYA_FUT_SLOT_FUNCTION].kind !=
-            FREYA_TYPE_INT ||
-        array->items[FREYA_FUT_SLOT_FUNCTION].int_value < 0 ||
-        array->items[FREYA_FUT_SLOT_TAG].kind != FREYA_TYPE_INT ||
-        array->items[FREYA_FUT_SLOT_TAG].int_value !=
+            FREYA_TYPE_INTEGER ||
+        array->items[FREYA_FUT_SLOT_FUNCTION].integer_value < 0 ||
+        array->items[FREYA_FUT_SLOT_TAG].kind != FREYA_TYPE_INTEGER ||
+        array->items[FREYA_FUT_SLOT_TAG].integer_value !=
             FREYA_FUTURE_STATE_TAG ||
         array->items[FREYA_FUT_SLOT_PROGRAM].kind !=
-            FREYA_TYPE_INT ||
-        array->items[FREYA_FUT_SLOT_PROGRAM].int_value == 0) {
+            FREYA_TYPE_INTEGER ||
+        array->items[FREYA_FUT_SLOT_PROGRAM].integer_value == 0) {
         return 0;
     }
-    state = array->items[FREYA_FUT_SLOT_STATE].int_value;
+    state = array->items[FREYA_FUT_SLOT_STATE].integer_value;
     if (state != 0 && state != 2) {
         return 0; /* pending or waiting only */
     }
@@ -198,19 +198,19 @@ static FreyaGeneratorFinalizer enqueue_generator_finalizer(
         record.stack = array->items[FREYA_FUT_SLOT_STACK];
         record.stack_count =
             (size_t)array->items[FREYA_FUT_SLOT_STACK_COUNT]
-                .int_value;
+                .integer_value;
         record.waiting = array->items[FREYA_FUT_SLOT_WAITING_ON];
         record.defers = array->items[FREYA_FUT_SLOT_DEFERS];
         record.program = (const void *)(uintptr_t)
-            array->items[FREYA_FUT_SLOT_PROGRAM].int_value;
+            array->items[FREYA_FUT_SLOT_PROGRAM].integer_value;
     } else {
         record.stack = array->items[FREYA_GEN_SLOT_STACK];
         record.stack_count =
             (size_t)array->items[FREYA_GEN_SLOT_STACK_COUNT]
-                .int_value;
+                .integer_value;
         record.defers = array->items[FREYA_GEN_SLOT_DEFERS];
         record.program = (const void *)(uintptr_t)
-            array->items[FREYA_GEN_SLOT_PROGRAM].int_value;
+            array->items[FREYA_GEN_SLOT_PROGRAM].integer_value;
     }
     if (retain) {
         /* Cycle extraction: the queue takes a new reference to
@@ -229,16 +229,16 @@ static FreyaGeneratorFinalizer enqueue_generator_finalizer(
     if (is_future) {
         array->items[FREYA_FUT_SLOT_STACK] = freya_value_void();
         array->items[FREYA_FUT_SLOT_STACK_COUNT] =
-            freya_value_int(0);
-        array->items[FREYA_FUT_SLOT_STATE] = freya_value_int(5);
+            freya_value_integer(0);
+        array->items[FREYA_FUT_SLOT_STATE] = freya_value_integer(5);
         array->items[FREYA_FUT_SLOT_WAITING_ON] =
             freya_value_void();
         array->items[FREYA_FUT_SLOT_DEFERS] = freya_value_void();
     } else {
         array->items[FREYA_GEN_SLOT_STACK] = freya_value_void();
         array->items[FREYA_GEN_SLOT_STACK_COUNT] =
-            freya_value_int(0);
-        array->items[FREYA_GEN_SLOT_STATE] = freya_value_int(2);
+            freya_value_integer(0);
+        array->items[FREYA_GEN_SLOT_STATE] = freya_value_integer(2);
         array->items[FREYA_GEN_SLOT_DEFERS] = freya_value_void();
     }
     array->gc_color = FREYA_GC_BLACK;

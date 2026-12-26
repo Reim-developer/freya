@@ -158,7 +158,7 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
                         freya_checker_diag(
                             checker, expr->span,
                             FREYA_DIAG_MUTABILITY_RECEIVER,
-                            "method '%s' takes mutable var self "
+                            "method '%s' takes mutable variable self "
                             "and must be called on a mutable "
                             "variable",
                             expr->text);
@@ -171,7 +171,7 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
                             freya_checker_diag_immutable(
                                 checker, expr->span,
                                 expr->left->text,
-                                "method '%s' takes mutable var "
+                                "method '%s' takes mutable variable "
                                 "self but '%s' is immutable",
                                 expr->text, expr->left->text);
                         }
@@ -344,7 +344,7 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
         match.method->type_params.count == 0 &&
         receiver->type_args.count == match.impl->type_params.count) {
         /* The receiver type already fixes the impl parameters, as
-           in Box<int>.get(); explicit arguments remain available
+           in Box<integer>.get(); explicit arguments remain available
            and are required when the method adds its own. */
         size_t k;
         for (k = 0; k < receiver->type_args.count; k++) {
@@ -375,7 +375,7 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
                                    &expr->type_args, expr->span,
                                    expr->text);
     }
-    /* A mutable var self receiver writes back, so the receiver must be a
+    /* A mutable variable self receiver writes back, so the receiver must be a
        mutable variable. */
     if (match.method->params.count > 0) {
         const FreyaParam *self_param =
@@ -384,7 +384,7 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
             if (expr->left->kind != FREYA_EXPR_NAME) {
                 freya_checker_diag(checker, expr->span,
                     FREYA_DIAG_MUTABILITY_RECEIVER,
-                     "method '%s' takes mutable var self and must be called "
+                     "method '%s' takes mutable variable self and must be called "
                      "on a mutable variable",
                      expr->text);
             } else {
@@ -394,7 +394,7 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
                 if (symbol != NULL && !symbol->mutable) {
                     freya_checker_diag_immutable(
                         checker, expr->span, expr->left->text,
-                        "method '%s' takes mutable var self but '%s' "
+                        "method '%s' takes mutable variable self but '%s' "
                         "is immutable",
                         expr->text, expr->left->text);
                 }
