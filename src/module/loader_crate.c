@@ -1,4 +1,5 @@
 #include "module/loader_internal.h"
+#include "core/util.h"
 
 #include "freya/package_store.h"
 
@@ -1543,8 +1544,9 @@ int freya_loader_load_crate_import(Loader *loader,
             if (strstr(decl->path, "::") != NULL) {
                 continue;
             }
-            distance = freya_loader_edit_distance(crate_name,
-                                                  decl->path);
+            distance = freya_edit_distance_below(
+                crate_name, strlen(crate_name), decl->path,
+                suggestion_distance);
             if (distance > 0 &&
                 distance < suggestion_distance) {
                 suggestion_distance = distance;

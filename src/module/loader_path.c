@@ -672,36 +672,6 @@ static const char *build_searched_note(Loader *loader,
     return buffer;
 }
 
-size_t freya_loader_edit_distance(const char *a, const char *b) {
-    size_t la = strlen(a);
-    size_t lb = strlen(b);
-    size_t previous[128];
-    size_t current[128];
-    size_t i;
-    size_t j;
-    if (la > 127 || lb > 127) {
-        return 128;
-    }
-    for (j = 0; j <= lb; j++) {
-        previous[j] = j;
-    }
-    for (i = 1; i <= la; i++) {
-        current[0] = i;
-        for (j = 1; j <= lb; j++) {
-            size_t best = previous[j] + 1;
-            if (current[j - 1] + 1 < best) {
-                best = current[j - 1] + 1;
-            }
-            if (previous[j - 1] + (a[i - 1] != b[j - 1]) < best) {
-                best = previous[j - 1] + (a[i - 1] != b[j - 1]);
-            }
-            current[j] = best;
-        }
-        memcpy(previous, current, (lb + 1) * sizeof *previous);
-    }
-    return previous[lb];
-}
-
 static int compare_names(const void *a, const void *b) {
     return strcmp(*(const char *const *)a,
                   *(const char *const *)b);
@@ -790,7 +760,8 @@ static const char *std_module_suggestion(Loader *loader,
         if (strcmp(candidate, wanted) == 0) {
             continue; /* never suggest what was written */
         }
-        distance = freya_loader_edit_distance(wanted, candidate);
+        distance = freya_edit_distance_below(
+            wanted, wanted_length, candidate, best_distance);
         if (distance > 0 && distance < best_distance) {
             best_distance = distance;
             best = freya_arena_strdup(loader->arena, candidate);

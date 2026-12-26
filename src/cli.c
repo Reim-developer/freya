@@ -1,5 +1,6 @@
 #include <stdarg.h>
 #include "core/alloc.h"
+#include "core/util.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -238,39 +239,6 @@ static int is_help_arg(const char *arg) {
            strcmp(arg, "-h") == 0;
 }
 
-/* Levenshtein distance, bounded: a name longer than the
-   cap is never a suggestion candidate or input. */
-static int edit_distance(const char *a, const char *b) {
-    size_t la = strlen(a);
-    size_t lb = strlen(b);
-    int prev[65];
-    int cur[65];
-    size_t i;
-    size_t j;
-    if (la > 64 || lb > 64) {
-        return 1000;
-    }
-    for (j = 0; j <= lb; j++) {
-        prev[j] = (int)j;
-    }
-    for (i = 1; i <= la; i++) {
-        cur[0] = (int)i;
-        for (j = 1; j <= lb; j++) {
-            int cost = a[i - 1] == b[j - 1] ? 0 : 1;
-            int best = prev[j] + 1;
-            if (cur[j - 1] + 1 < best) {
-                best = cur[j - 1] + 1;
-            }
-            if (prev[j - 1] + cost < best) {
-                best = prev[j - 1] + cost;
-            }
-            cur[j] = best;
-        }
-        memcpy(prev, cur, (lb + 1) * sizeof prev[0]);
-    }
-    return prev[lb];
-}
-
 /* The closest candidate to input, or NULL. A suggestion
    must differ from the input and lie within the same
    bound the checker uses: distance below min(len, 3). */
@@ -278,22 +246,20 @@ static const char *suggest_from(
     const char *input, const char *const *candidates,
     size_t count) {
     size_t length = strlen(input);
-    size_t threshold = length < 3 ? length : 3;
+    size_t best_distance = length < 3 ? length : 3;
     const char *best = NULL;
-    int best_distance = 1000;
     size_t i;
-    if (threshold == 0) {
+    if (best_distance == 0) {
         return NULL;
     }
     for (i = 0; i < count; i++) {
-        int distance;
+        size_t distance;
         if (strcmp(input, candidates[i]) == 0) {
             continue;
         }
-        distance = edit_distance(input, candidates[i]);
-        if (distance > 0 &&
-            (size_t)distance < threshold &&
-            distance < best_distance) {
+        distance = freya_edit_distance_below(
+            input, length, candidates[i], best_distance);
+        if (distance > 0 && distance < best_distance) {
             best = candidates[i];
             best_distance = distance;
         }

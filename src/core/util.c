@@ -134,3 +134,81 @@ char *freya_percent_decode(const char *value, size_t length) {
     result[written] = '\0';
     return result;
 }
+
+size_t freya_edit_distance_below(const char *a, size_t la,
+                                const char *b, size_t limit) {
+    size_t lb = strlen(b);
+    size_t previous[128];
+    size_t current[128];
+    size_t i;
+    size_t j;
+    if (limit == 0 || la > 127 || lb > 127) {
+        return limit == 0 ? 1 : limit;
+    }
+    if ((la > lb ? la - lb : lb - la) >= limit) {
+        return limit;
+    }
+    /* No distance between names this short exceeds 127, so a
+       larger limit is exact with the cap clamped to 128; the
+       clamp also keeps the band arithmetic below from
+       overflowing on a huge limit. */
+    if (limit > 128) {
+        limit = 128;
+    }
+    while (la > 0 && lb > 0 && a[0] == b[0]) {
+        a++;
+        b++;
+        la--;
+        lb--;
+    }
+    while (la > 0 && lb > 0 && a[la - 1] == b[lb - 1]) {
+        la--;
+        lb--;
+    }
+    if (la == 0) {
+        return lb;
+    }
+    if (lb == 0) {
+        return la;
+    }
+    for (j = 0; j <= lb; j++) {
+        previous[j] = j < limit ? j : limit;
+    }
+    for (i = 1; i <= la; i++) {
+        size_t row_min = limit;
+        size_t j_first = i + 1 > limit ? i + 1 - limit : 1;
+        size_t j_last = i + limit - 1 < lb ? i + limit - 1 : lb;
+        current[0] = i < limit ? i : limit;
+        if (current[0] < row_min) {
+            row_min = current[0];
+        }
+        for (j = 1; j < j_first; j++) {
+            current[j] = limit;
+        }
+        for (j = j_first; j <= j_last; j++) {
+            size_t cost = a[i - 1] == b[j - 1] ? 0 : 1;
+            size_t best = previous[j] + 1;
+            if (current[j - 1] + 1 < best) {
+                best = current[j - 1] + 1;
+            }
+            if (previous[j - 1] + cost < best) {
+                best = previous[j - 1] + cost;
+            }
+            if (best > limit) {
+                best = limit;
+            }
+            current[j] = best;
+            if (best < row_min) {
+                row_min = best;
+            }
+        }
+        for (j = j_last + 1; j <= lb; j++) {
+            current[j] = limit;
+        }
+        if (row_min >= limit) {
+            return limit;
+        }
+        memcpy(previous, current, (lb + 1) * sizeof *previous);
+    }
+    return previous[lb];
+}
