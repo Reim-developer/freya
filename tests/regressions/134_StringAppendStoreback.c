@@ -22,7 +22,7 @@
 void test_regression_134_string_append_storeback(void) {
     const char *source =
         "private function boom() -> Result<string, string>:\n"
-        "\treturn Err(\"nope\")\n"
+        "\treturn Failure(\"nope\")\n"
         "end\n"
         "private function main() -> void:\n"
         "\tmutable variable s: string = \"a\"\n"
@@ -65,10 +65,10 @@ void test_regression_134_string_append_storeback(void) {
         "\tmutable variable e: string = \"keep\"\n"
         "\tvariable outcome: Result<string, string> = boom()\n"
         "\tmatch outcome:\n"
-        "\t\tOk(value):\n"
+        "\t\tcase Success(value):\n"
         "\t\t\te += value\n"
         "\t\tend\n"
-        "\t\tErr(message):\n"
+        "\t\tcase Failure(message):\n"
         "\t\t\tprint(message)\n"
         "\t\tend\n"
         "\tend\n"

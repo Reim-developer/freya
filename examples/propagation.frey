@@ -1,5 +1,5 @@
-// Error propagation: ? unwraps a Result or returns the Failure
-// from the enclosing function unchanged.
+// Error propagation: otherwise error takes the Success value
+// or returns the Failure from the enclosing function unchanged.
 // Run with: freya run examples/propagation.frey
 
 private function parse_positive(text: string) -> Result<integer, string>:

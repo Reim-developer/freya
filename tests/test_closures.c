@@ -84,7 +84,7 @@ static void test_escaping_and_storage(void) {
         "\tvariable maybe: MaybeFn = MaybeFn::SomeFn(adders[0])\n"
         "\tprint(adders[0](41))\n"
         "\tprint(holder.callback(32))\n"
-        "\tprint(match maybe { SomeFn(f) => f(0), NoFn => -1 })\n"
+        "\tprint(match maybe { case SomeFn(f) => f(0), case NoFn => -1 })\n"
         "end\n",
         "42\n42\n1\n");
 }

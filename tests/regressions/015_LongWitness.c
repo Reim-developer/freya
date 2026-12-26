@@ -29,7 +29,7 @@ void test_regression_015_long_witness(void) {
     }
     snprintf(source + used, sizeof source - used,
              ")\n"
-             "\tprint(match b { Big { "
+             "\tprint(match b { case Big { "
              "field_number_000_with_a_long_name: 0, .. } => 1 })\n"
              "end\n");
     result = run_source(source);

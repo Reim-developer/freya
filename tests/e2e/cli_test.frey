@@ -20,11 +20,11 @@ private function stdlib_io(mutable variable h: harness::Harness) -> harness::Har
 	variable dir: string = h.temp_dir("stdlib")
 	variable data_path: string = path::join(dir, "data.txt")
 	variable source: string =
-		"import std::fs from std as fs\nimport std::io from std as io\nprivate function main() -> void:\n\tprint(len(args()))\n\tprint(args()[0])\n\tmatch env(\"FREYA_E2E_ENV\"):\n\t\tSome(value):\n\t\t\tprint(value)\n\t\tend\n\t\tNone:\n\t\t\tprint(\"missing\")\n\t\tend\n\tend\n\tmatch io::read_line():\n\t\tSome(line):\n\t\t\tprint(line)\n\t\tend\n\t\tNone:\n\t\t\tprint(\"eof\")\n\t\tend\n\tend\n\tmatch fs::write(" +
+		"import std::fs from std as fs\nimport std::io from std as io\nprivate function main() -> void:\n\tprint(len(args()))\n\tprint(args()[0])\n\tmatch env(\"FREYA_E2E_ENV\"):\n\t\tcase Some(value):\n\t\t\tprint(value)\n\t\tend\n\t\tcase None:\n\t\t\tprint(\"missing\")\n\t\tend\n\tend\n\tmatch io::read_line():\n\t\tcase Some(line):\n\t\t\tprint(line)\n\t\tend\n\t\tcase None:\n\t\t\tprint(\"eof\")\n\t\tend\n\tend\n\tmatch fs::write(" +
 		harness::string_literal(data_path) +
-		", \"payload\\n\"):\n\t\tOk(n):\n\t\t\tprint(n)\n\t\tend\n\t\tErr(message):\n\t\t\tprint(message)\n\t\tend\n\tend\n\tmatch fs::read(" +
+		", \"payload\\n\"):\n\t\tcase Success(n):\n\t\t\tprint(n)\n\t\tend\n\t\tcase Failure(message):\n\t\t\tprint(message)\n\t\tend\n\tend\n\tmatch fs::read(" +
 		harness::string_literal(data_path) +
-		"):\n\t\tOk(content):\n\t\t\tprint(content)\n\t\tend\n\t\tErr(message):\n\t\t\tprint(message)\n\t\tend\n\tend\n\tmatch fs::read(\"/nonexistent/freya-e2e\"):\n\t\tOk(content):\n\t\t\tprint(content)\n\t\tend\n\t\tErr(message):\n\t\t\tprint(message)\n\t\tend\n\tend\nend\n"
+		"):\n\t\tcase Success(content):\n\t\t\tprint(content)\n\t\tend\n\t\tcase Failure(message):\n\t\t\tprint(message)\n\t\tend\n\tend\n\tmatch fs::read(\"/nonexistent/freya-e2e\"):\n\t\tcase Success(content):\n\t\t\tprint(content)\n\t\tend\n\t\tcase Failure(message):\n\t\t\tprint(message)\n\t\tend\n\tend\nend\n"
 	variable file: string = path::join(dir, "main.frey")
 	h.write(file, source)
 	variable ran: process::Output =

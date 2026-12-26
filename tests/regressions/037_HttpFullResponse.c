@@ -8,7 +8,7 @@
 /* Regression: the HTTP result exposed only the body, so a
    caller could not see the status or response headers at
    all. https::request_full returns them as typed values,
-   duplicates preserved, and a 404 is Ok. */
+   duplicates preserved, and a 404 is Success. */
 void test_regression_037_http_full_response(void) {
     RegressionServer server;
     const char *responses[1];
@@ -25,7 +25,7 @@ void test_regression_037_http_full_response(void) {
              "\tmatch https::request_full(\"GET\", "
              "\"http://127.0.0.1:%d/x\", [], \"\", 10, false, \"\", "
              "\"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-             "\t\tOk(parts):\n"
+             "\t\tcase Success(parts):\n"
              "\t\t\tvariable status: integer = parts.status\n"
              "\t\t\tvariable headers: string[] = parts.headers\n"
              "\t\t\tvariable body: string = parts.body\n"
@@ -37,7 +37,7 @@ void test_regression_037_http_full_response(void) {
              "\t\t\tprint(headers[1])\n"
              "\t\t\tprint(body)\n"
              "\t\tend\n"
-             "\t\tErr(message):\n"
+             "\t\tcase Failure(message):\n"
              "\t\t\tprint(message)\n"
              "\t\tend\n"
              "\tend\n"

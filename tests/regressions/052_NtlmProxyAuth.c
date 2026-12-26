@@ -533,10 +533,10 @@ static void run_ntlm_case(int mode, const char *target_url,
              "proxy_username: \"Domain\\\\User\", "
              "proxy_password: \"Password\", "
              "allow_ntlm_proxy_auth: %s):\n"
-             "\t\tOk(body):\n"
+             "\t\tcase Success(body):\n"
              "\t\t\tprint(body)\n"
              "\t\tend\n"
-             "\t\tErr(message):\n"
+             "\t\tcase Failure(message):\n"
              "\t\t\tprint(message)\n"
              "\t\tend\n"
              "\tend\n"
@@ -599,12 +599,12 @@ void test_regression_052_ntlm_proxy_auth(void) {
         "private function main() -> void:\n"
         "\tprint(https::request(\"GET\", \"http://example.com/\", "
         "[], proxy_url: \"http://127.0.0.1:8080\", "
-        "allow_ntlm_proxy_auth: true).is_err())\n"
+        "allow_ntlm_proxy_auth: true).is_failure())\n"
         "\tprint(https::request(\"GET\", \"http://example.com/\", "
         "[], proxy_url: \"socks5://127.0.0.1:1080\", "
         "proxy_username: \"Domain\\\\User\", "
         "proxy_password: \"Password\", "
-        "allow_ntlm_proxy_auth: true).is_err())\n"
+        "allow_ntlm_proxy_auth: true).is_failure())\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);

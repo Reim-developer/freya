@@ -125,13 +125,18 @@ void test_regression_123_diagnostic_cap(void) {
     TEST_ASSERT_TRUE(freya_diag_has_errors(&diags));
     freya_arena_free(arena);
 
-    /* Warnings have their own budget: 40 discarded must_use
-       results cap at 32 plus a warning summary, and the
-       error after them is still reported. */
+    /* Warnings have their own budget: 40 discarded
+       @must_use results cap at 32 plus a warning summary,
+       and the error after them is still reported. The
+       annotated function returns a plain integer: a
+       discarded Result is the must-use error instead. */
     source = repeat_join(
-        "import std::process from std as process\n"
+        "@must_use\n"
+        "private function counted() -> integer:\n"
+        "\treturn 1\n"
+        "end\n"
         "private function main() -> void:\n",
-        "\tprocess::run_shell(\"true\")\n", 40,
+        "\tcounted()\n", 40,
         "\tprint(unknown_variable_xyz)\n"
         "end\n");
     arena = check_source(source, &diags);

@@ -55,7 +55,7 @@ void test_regression_038_no_proxy_ipv6_cidr(void) {
                  "\tprint(https::request(\"GET\", "
                  "\"http://127.0.0.1:%d/\", [], \"\", 10, false, "
                  "\"\", \"\", \"\", \"\", true, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
-                 ".unwrap_or(\"ERR\"))\n"
+                 ".value_or(\"ERR\"))\n"
                  "\tenv::set(\"HTTP_PROXY\", \"\")\n"
                  "\tenv::set(\"http_proxy\", \"\")\n"
                  "\tenv::set(\"NO_PROXY\", \"\")\n"
