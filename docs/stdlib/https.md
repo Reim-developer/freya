@@ -92,8 +92,9 @@ no flag to disable it. The trust roots are, in order:
    store, `/etc/ssl/cert.pem` on macOS, and the usual CA bundle
    paths on Linux.
 
-When no roots can be loaded the request is `Err`; it never falls
-back to an unverified connection. The hostname is checked
+When no platform roots are installed the handshake rejects
+every certificate; the request is `Err` and never falls back
+to an unverified connection. The hostname is checked
 against the certificate and sent as SNI, and TLS 1.2 is the
 minimum version. Through a proxy tunnel the origin certificate
 is still verified against the origin host, never the proxy; an
