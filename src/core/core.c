@@ -2,6 +2,7 @@
 
 #include "core/alloc.h"
 #include "core/util.h"
+#include "core/utf8.h"
 
 #include <errno.h>
 #include <stdarg.h>
@@ -1016,11 +1017,13 @@ static const FreyaDiagSource *diag_source_for(
 }
 
 /* Visual width of the byte range [start, end) of one source
-   line: tabs advance to the next multiple-of-four column and
-   every UTF-8 codepoint counts one column. Wide codepoints
-   therefore undercount, which only shifts the caret on lines
-   mixing them before the span; the span itself is exact in
-   bytes and the header column stays the byte column. */
+   line: tabs advance to the next multiple-of-four column,
+   control bytes count one column (diag_print_line renders
+   them as '?'), and every other codepoint counts its
+   terminal cell width, so wide codepoints count two and
+   combining marks and format controls count zero. An invalid
+   byte counts one column. The span itself is exact in bytes
+   and the header column stays the byte column. */
 static size_t diag_visual_width(const char *line, size_t start,
                                 size_t end) {
     size_t width = 0;
@@ -1030,11 +1033,21 @@ static size_t diag_visual_width(const char *line, size_t start,
         if (c == '\t') {
             width += 4 - (width % 4);
             i++;
-        } else if ((c & 0xC0) == 0x80) {
-            i++; /* continuation byte: same codepoint */
-        } else {
+        } else if (c < 0x20 || c == 0x7F) {
             width++;
             i++;
+        } else {
+            uint32_t codepoint = 0;
+            size_t step =
+                freya_utf8_decode(line + i, end - i, &codepoint);
+            if (step == 0) {
+                width++;
+                i++;
+            } else {
+                width +=
+                    (size_t)freya_utf8_char_width(codepoint);
+                i += step;
+            }
         }
     }
     return width;
@@ -1150,13 +1163,24 @@ static void diag_print_line(DiagOut *out, const char *line,
             size_t run = i;
             while (run < end) {
                 unsigned char rc = (unsigned char)line[run];
+                uint32_t codepoint = 0;
+                size_t step;
                 if (rc == '\t' || rc < 0x20 || rc == 0x7F) {
                     break;
                 }
-                if ((rc & 0xC0) != 0x80) {
+                step = freya_utf8_decode(line + run, end - run,
+                                         &codepoint);
+                if (step == 0) {
                     width++;
+                    run++;
+                } else {
+                    /* Same cell width diag_visual_width
+                       measures, so a tab after wide text
+                       expands to the column the caret uses. */
+                    width += (size_t)freya_utf8_char_width(
+                        codepoint);
+                    run += step;
                 }
-                run++;
             }
             diag_out_append(out, line + i, run - i);
             i = run;

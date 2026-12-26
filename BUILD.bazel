@@ -289,7 +289,10 @@ cc_library(
         "@platforms//os:windows": [],
         "//conditions:default": ["-lm"],
     }),
-    deps = [":freya_core_asm"],
+    deps = [
+        ":freya_core_asm",
+        "@utf8proc//:utf8proc",
+    ],
 )
 
 cc_library(

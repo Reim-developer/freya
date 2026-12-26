@@ -14,7 +14,7 @@ import std::strings from std as strings
 | `center(text: string, width: integer, pad: string) -> string` | Centers text in `width` codepoints; the extra codepoint of an odd margin goes on the right. |
 | `lines(text: string) -> string[]` | Splits into lines on `"\n"`, stripping a trailing `"\r"` from each. A trailing newline does not produce a final empty line. The empty string yields an empty array. |
 | `words(text: string) -> string[]` | Splits on runs of whitespace (space, tab, newline, carriage return), dropping empty parts. |
-| `capitalize(text: string) -> string` | Uppercases the first codepoint, leaving the rest unchanged. |
+| `capitalize(text: string) -> string` | Uppercases the first codepoint (full mapping, so it may expand, as sharp s to `SS`), leaving the rest unchanged. |
 | `reverse(text: string) -> string` | Reverses by codepoint, not by byte. |
 | `count_occurrences(text: string, needle: string) -> integer` | Non-overlapping occurrences of `needle`. An empty needle counts 0. |
 | `strip_prefix(text: string, prefix: string) -> Option<string>` | The remainder when `text` starts with `prefix`, else `None`. |

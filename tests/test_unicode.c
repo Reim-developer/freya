@@ -141,12 +141,70 @@ static void test_adapters_over_string(void) {
         "3\n294\n\xc3\xa9\n");
 }
 
+static void test_full_unicode_case_mapping(void) {
+    /* Full Default Case Conversion: length-changing mappings,
+       final sigma, scripts beyond the old ASCII/Latin-1/Greek/
+       Cyrillic tables, and no locale tailoring. */
+    expect_output(
+        "private function main() -> void:\n"
+        "\tprint(\"stra\\u{DF}e\".upper())\n"
+        "\tprint(\"\\u{130}I\\u{131}i\".lower())\n"
+        "\tprint(\"\\u{130}I\\u{131}i\".upper())\n"
+        "\tprint(\"\\u{39F}\\u{3A3} \\u{3A3}\\u{3A3} "
+        "\\u{39F}\\u{3A3}\\u{391} \\u{3A3}\".lower())\n"
+        "\tprint(\"\\u{FB00}\\u{1F0}\\u{149}\\u{587}"
+        "\\u{390}\\u{1F88}\".upper())\n"
+        "\tprint(\"\\u{1C5}\\u{1C4}\\u{1C6}\".lower())\n"
+        "\tprint(\"\\u{1C5}\\u{1C4}\\u{1C6}\".upper())\n"
+        "\tprint(\"\\u{13A0}\\u{AB70}\".lower())\n"
+        "\tprint(\"\\u{13A0}\\u{AB70}\".upper())\n"
+        "\tprint(\"\\u{FB00}\\u{DF}\".lower())\n"
+        "\tprint(\"\\u{B5}\\u{212A}\\u{212B}\".upper())\n"
+        "\tprint(\"\\u{B5}\\u{212A}\\u{212B}\".lower())\n"
+        "\tprint(\"\".upper())\n"
+        "\tprint(len(\"\".lower()))\n"
+        "end\n",
+        "STRASSE\n"
+        "i\xcc\x87i\xc4\xb1i\n"
+        "\xc4\xb0III\n"
+        "\xce\xbf\xcf\x82 \xcf\x83\xcf\x82 "
+        "\xce\xbf\xcf\x83\xce\xb1 \xcf\x83\n"
+        "FFJ\xcc\x8c\xca\xbcN\xd4\xb5\xd5\x92"
+        "\xce\x99\xcc\x88\xcc\x81\xe1\xbc\x88\xce\x99\n"
+        "\xc7\x86\xc7\x86\xc7\x86\n"
+        "\xc7\x84\xc7\x84\xc7\x84\n"
+        "\xea\xad\xb0\xea\xad\xb0\n"
+        "\xe1\x8e\xa0\xe1\x8e\xa0\n"
+        "\xef\xac\x80\xc3\x9f\n"
+        "\xce\x9c\xe2\x84\xaa\xe2\x84\xab\n"
+        "\xc2\xb5k\xc3\xa5\n"
+        "\n0\n");
+}
+
+static void test_trim_unicode_whitespace(void) {
+    /* trim removes the whole White_Space set, U+0085 included,
+       and nothing else: zero width space and BOM stay. */
+    expect_output(
+        "private function main() -> void:\n"
+        "\tprint(len(\"\\u{85}hi\\u{85}\".trim()))\n"
+        "\tprint(len(\"\\u{200B}hi\\u{200B}\".trim()))\n"
+        "\tprint(len(\"\\u{FEFF}hi\".trim()))\n"
+        "\tprint(\"\\u{A0}hi\\u{3000}\".trim())\n"
+        "\tprint(\"\\u{2028}hi\\u{2029}\".trim())\n"
+        "\tprint(\"\\u{2007}hi\\u{202F}\".trim())\n"
+        "\tprint(len(\" \\t\\n\\r\\u{B}\\u{C}\".trim()))\n"
+        "end\n",
+        "2\n4\n3\nhi\nhi\nhi\n0\n");
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_codepoint_semantics);
     RUN_TEST(test_character_type);
     RUN_TEST(test_invalid_utf8_explicit);
     RUN_TEST(test_string_methods_unicode);
+    RUN_TEST(test_full_unicode_case_mapping);
+    RUN_TEST(test_trim_unicode_whitespace);
     RUN_TEST(test_interpolation_format_specs);
     RUN_TEST(test_adapters_over_string);
     return UNITY_END();

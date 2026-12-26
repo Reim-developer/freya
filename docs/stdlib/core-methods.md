@@ -88,10 +88,10 @@ Codepoint semantics throughout.
 | Method | Meaning |
 | --- | --- |
 | `split(separator) -> string[]` | Split on a separator. Splitting on an empty separator yields one-codepoint strings, and the empty string split on an empty separator yields an empty array; otherwise empty parts are kept, so `"".split(",")` is one empty string. |
-| `trim() -> string` | Remove Unicode whitespace: ASCII whitespace, U+00A0, U+1680, U+2000..U+200A, U+2028, U+2029, U+202F, U+205F, and U+3000. |
+| `trim() -> string` | Remove Unicode whitespace (the White_Space property): U+0009..U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000..U+200A, U+2028, U+2029, U+202F, U+205F, and U+3000. |
 | `starts_with(prefix)`, `ends_with(suffix)`, `contains(needle)` | `boolean` tests. |
 | `replace(old, new) -> string` | Replace occurrences. Replacing an empty needle returns the original string. |
-| `upper()`, `lower()` | Simple one-to-one case mapping for ASCII, Latin-1, Greek, and Cyrillic. This is not full case folding, so mappings that change the codepoint count (such as sharp s to SS) and locale rules are not applied. |
+| `upper()`, `lower()` | Full Unicode case mapping (the locale-independent Default Case Conversion, Unicode 18.0.0 via utf8proc). Mappings may change the codepoint count: sharp s uppercases to `SS`, U+0130 lowercases to `i` plus combining dot above, and word-final sigma lowercases to the final form. Locale rules (such as Turkish dotted I) are not applied, so `I` lowercases to `i`. |
 | `byte_len() -> integer`, `bytes() -> integer[]`, `byte_at(index) -> integer`, `characters() -> character[]` | Explicit byte and codepoint access. |
 | `parse_integer() -> Result<integer, string>` | Strict whole-string parse. |
 | `parse_i32()`, `parse_u32()`, `parse_u64()` | Sized integer parses returning `Result`. |

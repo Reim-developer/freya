@@ -210,6 +210,8 @@
     "https://bcr.bazel.build/modules/toml.bzl/0.4.1/MODULE.bazel": "6bc0b938f03ade8d58c2fca0ad5c3fa12b4764e1e1927ad50b0c860286db2167",
     "https://bcr.bazel.build/modules/toml.bzl/0.4.1/source.json": "86a90afd8b43c9b69ad31f5c03998c3adcf4b08175e621addb93e3a38eec538b",
     "https://bcr.bazel.build/modules/upb/0.0.0-20220923-a547704/MODULE.bazel": "7298990c00040a0e2f121f6c32544bab27d4452f80d9ce51349b1a28f3005c43",
+    "https://bcr.bazel.build/modules/utf8proc/2.12.0/MODULE.bazel": "a8ed3c4c344d0ab3ca9e68bcb1c6e6ce11cb3c6247ccd27bcd23cc73d5dee57f",
+    "https://bcr.bazel.build/modules/utf8proc/2.12.0/source.json": "1678aa45e1fddfed005076cac44d9550c9a2244554f26dc3cc50452e2b754313",
     "https://bcr.bazel.build/modules/yyjson/0.10.0/MODULE.bazel": "3f6f9f06c0384fefb155498262129a22fd070f32eb96412c10f3ef53bef0725b",
     "https://bcr.bazel.build/modules/yyjson/0.10.0/source.json": "ef5a837d87b789a5efb4f4d12d8dcca4e7c51eba52db0e8ea40a52285c08f3e2",
     "https://bcr.bazel.build/modules/zlib/1.2.11/MODULE.bazel": "07b389abc85fdbca459b69e2ec656ae5622873af3f845e1c9d80fe179f3effa0",

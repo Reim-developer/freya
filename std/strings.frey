@@ -78,7 +78,8 @@ public function words(text: string) -> string[]:
 	return result
 end
 
-// Uppercases the first codepoint, leaving the rest unchanged.
+// Uppercases the first codepoint (full mapping, so it may
+// expand, as sharp s to SS), leaving the rest unchanged.
 public function capitalize(text: string) -> string:
 	if len(text) == 0:
 		return text

@@ -9,8 +9,10 @@ targets, yyjson for the native JSON parser/stringifier behind
 std/json, mbedtls for TLS behind std/https and the
 SHA-256/HMAC/random_bytes primitives behind std/crypto,
 nghttp2 for HTTP/2 framing
-and HPACK, and zlib and brotli for HTTP content-encoding. TLS, cryptography,
-HTTP/2, and compression are never hand-rolled. The zig toolchains are not registered here, so ordinary
+and HPACK, zlib and brotli for HTTP content-encoding, and
+utf8proc for Unicode case mapping, whitespace categories, and
+character width. TLS, cryptography, HTTP/2, compression, and
+Unicode case/width tables are never hand-rolled. The zig toolchains are not registered here, so ordinary
 builds always use the host compiler (GCC, Clang, or MSVC); cross
 builds opt in explicitly with --extra_toolchains and --platforms,
 as documented in CONTRIBUTING.md.
@@ -27,6 +29,7 @@ bazel_dep(name = "mbedtls", version = "3.6.8.bcr.1")
 bazel_dep(name = "nghttp2", version = "1.71.0")
 bazel_dep(name = "zlib", version = "1.4")
 bazel_dep(name = "brotli", version = "1.2.1")
+bazel_dep(name = "utf8proc", version = "2.12.0")
 bazel_dep(name = "rules_cc", version = "0.2.31")
 bazel_dep(name = "rules_pkg", version = "1.4.0")
 bazel_dep(name = "rules_python", version = "2.5.2")
