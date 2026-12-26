@@ -14,12 +14,12 @@ being written out:
 - - Enum variant construction: the type arguments come from an annotated
   context of the same enum type (annotation, parameter, return, or
   field), so `variable x: Option<integer> = None` and a `Result` return
-  of `Ok(value)` or `Err(error)` need no type arguments. A variant of a
+  of `Success(value)` or `Failure(error)` need no type arguments. A variant of a
   one-parameter enum whose payload is exactly that parameter also infers
   it from the payload, as `Some(value)` does with no context. Otherwise
   the type arguments are explicit, as in `None<integer>()` and
-  `Ok<integer, string>(1)`; without a context and without explicit type
-  arguments, `None`, `Ok`, and `Err` are type errors, because the
+  `Success<integer, string>(1)`; without a context and without explicit type
+  arguments, `None`, `Success`, and `Failure` are type errors, because the
   missing type argument cannot be inferred.
 - Array literals: the element type comes from the annotation
   context or from the first element. An empty array literal
@@ -161,8 +161,8 @@ private function main() -> void:
     print(len(greeting))
     print(greeting.byte_len())
     print(greeting.characters()[0])
-    print(strings::from_bytes([104, 105]).unwrap_or("?"))
-    print(strings::from_bytes([255]).is_err())
+    print(strings::from_bytes([104, 105]).value_or("?"))
+    print(strings::from_bytes([255]).is_failure())
 end
 // output:
 // 5
@@ -173,7 +173,7 @@ end
 ```
 
 Invalid UTF-8 never enters a string silently. `fs::read`
-returns an `Err` for invalid file content; `io::read_line`,
+returns a `Failure` for invalid file content; `io::read_line`,
 `env`, and `args` have no `Result` channel, so invalid
 UTF-8 there is a runtime error naming the source.
 

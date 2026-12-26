@@ -33,7 +33,7 @@ typedef int StallSocket;
    is gone with the hand-rolled client. What must still hold
    is the observable contract: connection establishment is
    bounded by the connect and total budgets and a timeout is
-   Err naming the deadline. A server that accepts and then
+   Failure naming the deadline. A server that accepts and then
    never speaks stalls the TLS handshake, which is part of
    connection establishment. */
 typedef struct {
@@ -161,10 +161,10 @@ void test_regression_051_dns_resolution_timeout(void) {
              "\"https://127.0.0.1:%d/\", [], "
              "connect_timeout_ms: 300, "
              "read_timeout_ms: 30000):\n"
-             "\t\tOk(body):\n"
+             "\t\tcase Success(body):\n"
              "\t\t\tprint(body)\n"
              "\t\tend\n"
-             "\t\tErr(message):\n"
+             "\t\tcase Failure(message):\n"
              "\t\t\tprint(message)\n"
              "\t\tend\n"
              "\tend\n"
@@ -191,10 +191,10 @@ void test_regression_051_dns_resolution_timeout(void) {
              "connect_timeout_ms: 30000, "
              "read_timeout_ms: 30000, "
              "total_timeout_ms: 300):\n"
-             "\t\tOk(body):\n"
+             "\t\tcase Success(body):\n"
              "\t\t\tprint(body)\n"
              "\t\tend\n"
-             "\t\tErr(message):\n"
+             "\t\tcase Failure(message):\n"
              "\t\t\tprint(message)\n"
              "\t\tend\n"
              "\tend\n"

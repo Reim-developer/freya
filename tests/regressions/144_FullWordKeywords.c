@@ -93,7 +93,7 @@ void test_regression_144_full_word_keywords(void) {
         "\tprint(b.show())\n"
         "\tmutable variable it: dynamic Iterator<integer> ="
         " new Countdown(n: 2)\n"
-        "\tprint(it.next().unwrap_or(0))\n"
+        "\tprint(it.next().value_or(0))\n"
         "\tvariable letter: character = 'a'\n"
         "\tprint(letter)\n"
         "\tprint(character(98))\n"

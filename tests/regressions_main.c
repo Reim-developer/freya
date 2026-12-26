@@ -131,6 +131,7 @@ void test_regression_143_variable_integer_new_construction(void);
 void test_regression_144_full_word_keywords(void);
 void test_regression_145_class_generator_without_function(void);
 void test_regression_146_unicode_case_mapping(void);
+void test_regression_147_explicit_error_handling(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -264,5 +265,6 @@ int main(void) {
     RUN_TEST(test_regression_144_full_word_keywords);
     RUN_TEST(test_regression_145_class_generator_without_function);
     RUN_TEST(test_regression_146_unicode_case_mapping);
+    RUN_TEST(test_regression_147_explicit_error_handling);
     return UNITY_END();
 }

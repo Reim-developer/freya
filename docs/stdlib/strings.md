@@ -21,7 +21,7 @@ import std::strings from std as strings
 | `strip_suffix(text: string, suffix: string) -> Option<string>` | The remainder when `text` ends with `suffix`, else `None`. |
 | `is_blank(text: string) -> boolean` | Whether the trimmed string is empty. |
 | `truncate(text: string, width: integer) -> string` | Truncates to at most `width` codepoints, ending with `"..."` when truncation happened and width leaves room for it. A non-positive width yields `""`. |
-| `from_bytes(bytes: integer[]) -> Result<string, string>` | Validates byte values 0..255 as UTF-8. Invalid input is `Err("invalid UTF-8")`. |
+| `from_bytes(bytes: integer[]) -> Result<string, string>` | Validates byte values 0..255 as UTF-8. Invalid input is `Failure("invalid UTF-8")`. |
 
 Core string methods (`split`, `trim`, `upper`, `replace`, parsing,
 and the rest) are in [Core methods](core-methods.md#strings).
@@ -38,8 +38,8 @@ private function main() -> void:
     print(strings::capitalize("freya"))
     print(strings::reverse("abc"))
     print(strings::count_occurrences("aaa", "aa"))
-    print(strings::strip_prefix("freya-lang", "freya-").unwrap_or("?"))
-    print(strings::strip_suffix("file.frey", ".frey").unwrap_or("?"))
+    print(strings::strip_prefix("freya-lang", "freya-").value_or("?"))
+    print(strings::strip_suffix("file.frey", ".frey").value_or("?"))
     print(strings::is_blank("   "))
     print(strings::truncate("hello world", 8))
 end

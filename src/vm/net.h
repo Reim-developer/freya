@@ -14,7 +14,7 @@
  * owned Result value, or void after recording a capability
  * error. Callers must not release the args again. */
 
-/* Err variant of the Result enum at enum_index. */
+/* Failure variant of the Result enum at enum_index. */
 FreyaValue freya_net_err(FreyaVm *vm, size_t enum_index,
                          const char *message);
 
@@ -33,9 +33,9 @@ int freya_http_request_from_values(FreyaValue *args, size_t argc,
                                    const char **error_out);
 
 /* Converts a finished result into the Freya Result value:
-   Ok(body), or Ok((status, headers, body, cookies, version))
+   Success(body), or Success((status, headers, body, cookies, version))
    when full is set (https.request_full), and
-   Err(message) on failure. Consumes the result fields
+   Failure(message) on failure. Consumes the result fields
    either way. */
 FreyaValue freya_http_result_value(FreyaVm *vm, size_t enum_index,
                                    FreyaHttpResult *result,

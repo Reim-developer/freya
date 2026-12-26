@@ -1817,7 +1817,7 @@ static void test_https_get_ca_verified(void) {
              "\tvariable ca: string = \"%s\"\n"
              "\tprint(https::get_ca("
              "\"https://localhost:%d/hello?x=1\", ca)"
-             ".unwrap_or(\"ERR\"))\n"
+             ".value_or(\"ERR\"))\n"
              "end\n",
              ca, running.server.port);
     result = run_source(source);
@@ -1840,10 +1840,10 @@ static void test_https_wrong_ca_rejected(void) {
              "\tvariable ca: string = \"%s\"\n"
              "\tmatch https::get_ca("
              "\"https://localhost:%d/\", ca):\n"
-             "\t\tOk(body):\n"
+             "\t\tcase Success(body):\n"
              "\t\t\tprint(\"unexpected ok\")\n"
              "\t\tend\n"
-             "\t\tErr(message):\n"
+             "\t\tcase Failure(message):\n"
              "\t\t\tprint(message.contains(\"verification\"))\n"
              "\t\tend\n"
              "\tend\n"
@@ -1868,9 +1868,9 @@ static void test_https_system_roots_reject_test_ca(void) {
              "import std::https from std as https\n"
              "private function main() -> void:\n"
              "\tprint(https::get("
-             "\"https://localhost:%d/\").is_err())\n"
+             "\"https://localhost:%d/\").is_failure())\n"
              "\tprint(https::get_any_scheme("
-             "\"https://localhost:%d/\").is_err())\n"
+             "\"https://localhost:%d/\").is_failure())\n"
              "end\n",
              running.server.port, running.server.port);
     result = run_source(source);
@@ -1892,7 +1892,7 @@ static void test_async_https_get_ca(void) {
              "\tvariable result: Result<string, string> = await "
              "https::get_ca_async("
              "\"https://127.0.0.1:%d/async\", ca)\n"
-             "\treturn result.unwrap_or(\"ERR\")\n"
+             "\treturn result.value_or(\"ERR\")\n"
              "end\n"
              "private function main() -> void:\n"
              "\tprint(block_on(fetch(\"%s\")))\n"
@@ -1915,9 +1915,9 @@ static void test_http_chunked_and_content_length(void) {
              "import std::https from std as https\n"
              "private function main() -> void:\n"
              "\tprint(https::get_any_scheme("
-             "\"http://127.0.0.1:%d/a\").unwrap_or(\"ERR\"))\n"
+             "\"http://127.0.0.1:%d/a\").value_or(\"ERR\"))\n"
              "\tprint(https::get_any_scheme("
-             "\"http://127.0.0.1:%d/b\").unwrap_or(\"ERR\"))\n"
+             "\"http://127.0.0.1:%d/b\").value_or(\"ERR\"))\n"
              "end\n",
              running.server.port, running.server.port);
     result = run_source(source);
@@ -1932,16 +1932,16 @@ static void test_url_rejections(void) {
     RunResult result = run_source(
         "import std::https from std as https\n"
         "private function main() -> void:\n"
-        "\tprint(https::get(\"http://localhost/\").is_err())\n"
-        "\tprint(https::get_any_scheme(\"ftp://localhost/\").is_err())\n"
+        "\tprint(https::get(\"http://localhost/\").is_failure())\n"
+        "\tprint(https::get_any_scheme(\"ftp://localhost/\").is_failure())\n"
         "\tprint(https::get_any_scheme("
-        "\"http://user@localhost/\").is_err())\n"
+        "\"http://user@localhost/\").is_failure())\n"
         "\tprint(https::get_any_scheme("
-        "\"http://localhost:99999/\").is_err())\n"
+        "\"http://localhost:99999/\").is_failure())\n"
         "\tprint(https::get_any_scheme("
-        "\"http://local host/\").is_err())\n"
+        "\"http://local host/\").is_failure())\n"
         "\tprint(https::get_ca("
-        "\"https://localhost/\", \"not a pem\").is_err())\n"
+        "\"https://localhost/\", \"not a pem\").is_failure())\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
@@ -1979,10 +1979,10 @@ static RunResult run_redirect(const char *method, const char *path,
              "\tmatch https::request(\"%s\", "
              "\"http://127.0.0.1:%d%s\", %s, \"%s\", %d, false, "
              "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-             "\t\tOk(body):\n"
+             "\t\tcase Success(body):\n"
              "\t\t\tprint(body)\n"
              "\t\tend\n"
-             "\t\tErr(message):\n"
+             "\t\tcase Failure(message):\n"
              "\t\t\tprint(\"ERR:\" + message)\n"
              "\t\tend\n"
              "\tend\n"
@@ -2023,7 +2023,7 @@ static void test_redirect_chain_relative_and_absolute(void) {
              "\tprint(https::request(\"GET\", "
              "\"http://127.0.0.1:%d/a/b/start\", [], \"\", 10, "
              "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
-             ".unwrap_or(\"ERR\"))\n"
+             ".value_or(\"ERR\"))\n"
              "end\n",
              running.server.port);
     result = run_source(source);
@@ -2135,7 +2135,7 @@ static void test_redirect_cross_host_strips_credentials(void) {
              "[\"Authorization: Bearer secret\", "
              "\"Cookie: session=abc\", \"X-Test: yes\"], \"\", 10, "
              "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
-             ".unwrap_or(\"ERR\"))\n"
+             ".value_or(\"ERR\"))\n"
              "end\n",
              running.server.port);
     result = run_source(source);
@@ -2173,10 +2173,10 @@ static void test_redirect_loop_too_many_and_zero(void) {
                  "\tmatch https::request(\"GET\", "
                  "\"http://127.0.0.1:%d/loop\", [], \"\", 2, "
                  "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-                 "\t\tOk(body):\n"
+                 "\t\tcase Success(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tend\n"
-                 "\t\tErr(message):\n"
+                 "\t\tcase Failure(message):\n"
                  "\t\t\tprint(message.contains(\"too many redirects\"))\n"
                  "\t\tend\n"
                  "\tend\n"
@@ -2205,10 +2205,10 @@ static void test_redirect_loop_too_many_and_zero(void) {
                  "\tmatch https::request(\"GET\", "
                  "\"http://127.0.0.1:%d/a\", [], \"\", 1, false, "
                  "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-                 "\t\tOk(body):\n"
+                 "\t\tcase Success(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tend\n"
-                 "\t\tErr(message):\n"
+                 "\t\tcase Failure(message):\n"
                  "\t\t\tprint(message.contains("
                  "\"too many redirects\"))\n"
                  "\t\tend\n"
@@ -2235,7 +2235,7 @@ static void test_redirect_loop_too_many_and_zero(void) {
                  "\tprint(https::request(\"GET\", "
                  "\"http://127.0.0.1:%d/a\", [], \"\", 0, false, "
                  "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
-                 ".unwrap_or(\"ERR\"))\n"
+                 ".value_or(\"ERR\"))\n"
                  "end\n",
                  running.server.port);
         result = run_source(source);
@@ -2260,10 +2260,10 @@ static void test_redirect_loop_too_many_and_zero(void) {
                  "\tmatch https::request(\"GET\", "
                  "\"http://127.0.0.1:%d/a\", [], \"\", 10, "
                  "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-                 "\t\tOk(body):\n"
+                 "\t\tcase Success(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tend\n"
-                 "\t\tErr(message):\n"
+                 "\t\tcase Failure(message):\n"
                  "\t\t\tprint(message.contains(\"non-http(s)\"))\n"
                  "\t\tend\n"
                  "\tend\n"
@@ -2276,7 +2276,7 @@ static void test_redirect_loop_too_many_and_zero(void) {
 }
 
 static void test_redirect_downgrade_policy(void) {
-    /* Default: https to http is Err. Opt-in: followed. */
+    /* Default: https to http is Failure. Opt-in: followed. */
     int allow;
     for (allow = 0; allow <= 1; allow++) {
         RunningServer plain;
@@ -2310,10 +2310,10 @@ static void test_redirect_downgrade_policy(void) {
                  "\tmatch https::request(\"GET\", "
                  "\"https://localhost:%d/start\", [], \"\", 10, %s, "
                  "ca, \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-                 "\t\tOk(body):\n"
+                 "\t\tcase Success(body):\n"
                  "\t\t\tprint(body)\n"
                  "\t\tend\n"
-                 "\t\tErr(message):\n"
+                 "\t\tcase Failure(message):\n"
                  "\t\t\tprint(message.contains(\"downgrade\"))\n"
                  "\t\tend\n"
                  "\tend\n"
@@ -2356,7 +2356,7 @@ static void test_proxy_plain_and_auth(void) {
              "\tprint(https::request(\"GET\", "
              "\"http://example.invalid:8080/path?q=1\", [], \"\", "
              "10, false, \"\", \"http://127.0.0.1:%d\", \"alice\", "
-             "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
+             "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).value_or(\"ERR\"))\n"
              "end\n",
              proxy.server.port);
     result = run_source(source);
@@ -2395,10 +2395,10 @@ static void test_proxy_auth_failure_407(void) {
                  "\"http://example.invalid/\", [], \"\", 10, false, "
                  "\"\", \"http://127.0.0.1:%d\", \"alice\", "
                  "\"wrong\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-                 "\t\tOk(body):\n"
+                 "\t\tcase Success(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tend\n"
-                 "\t\tErr(message):\n"
+                 "\t\tcase Failure(message):\n"
                  "\t\t\tprint(message.contains(\"407\"))\n"
                  "\t\tend\n"
                  "\tend\n"
@@ -2426,10 +2426,10 @@ static void test_proxy_auth_failure_407(void) {
                  "\"https://example.invalid/\", [], \"\", 10, "
                  "false, \"\", \"http://127.0.0.1:%d\", \"\", \"\", "
                  "false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-                 "\t\tOk(body):\n"
+                 "\t\tcase Success(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tend\n"
-                 "\t\tErr(message):\n"
+                 "\t\tcase Failure(message):\n"
                  "\t\t\tprint(message.contains(\"407\"))\n"
                  "\t\tend\n"
                  "\tend\n"
@@ -2458,7 +2458,7 @@ static void test_proxy_connect_tls_tunnel(void) {
              "\tprint(https::request(\"GET\", "
              "\"https://localhost:%d/hello\", [], \"\", 10, false, "
              "ca, \"http://127.0.0.1:%d\", \"alice\", \"secret\", "
-             "false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
+             "false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).value_or(\"ERR\"))\n"
              "end\n",
              ca, origin.server.port, proxy.server.port);
     result = run_source(source);
@@ -2530,7 +2530,7 @@ static void test_proxy_env_opt_in_and_no_proxy(void) {
                  "\tprint(https::request(\"GET\", "
                  "\"http://127.0.0.1:%d/\", [], \"\", 10, false, "
                  "\"\", \"\", \"\", \"\", %s, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
-                 ".unwrap_or(\"ERR\"))\n"
+                 ".value_or(\"ERR\"))\n"
                  "\tenv::set(\"HTTP_PROXY\", \"\")\n"
                  "\tenv::set(\"http_proxy\", \"\")\n"
                  "\tenv::set(\"NO_PROXY\", \"\")\n"
@@ -2574,12 +2574,12 @@ static void test_async_http_request_redirect(void) {
              "https::request_async(\"GET\", "
              "\"http://127.0.0.1:%d/start\", [], \"\", 10, false, "
              "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])\n"
-             "\treturn result.unwrap_or(\"ERR\")\n"
+             "\treturn result.value_or(\"ERR\")\n"
              "end\n"
              "private function main() -> void:\n"
              "\tprint(block_on(fetch()))\n"
              "\tprint(https::get(\"http://example.com/\")"
-             ".is_err())\n"
+             ".is_failure())\n"
              "end\n",
              running.server.port);
     result = run_source(source);
@@ -2595,39 +2595,39 @@ static void test_http_request_validation(void) {
         "private function main() -> void:\n"
         "\tprint(https::request(\"BAD METHOD\", "
         "\"http://127.0.0.1/\", [], \"\", 10, false, \"\", \"\", "
-        "\"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_err())\n"
+        "\"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_failure())\n"
         "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", "
         "[\"Host: evil\"], \"\", 10, false, \"\", \"\", \"\", \"\", "
-        "false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_err())\n"
+        "false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_failure())\n"
         "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", "
         "[\"Proxy-Authorization: Basic x\"], \"\", 10, false, "
-        "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_err())\n"
+        "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_failure())\n"
         "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", "
         "[], \"\", -1, false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
-        ".is_err())\n"
+        ".is_failure())\n"
         "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", "
         "[], \"\", 101, false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
-        ".is_err())\n"
+        ".is_failure())\n"
         "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", "
         "[], \"\", 10, false, \"\", "
         "\"http://user:pass@127.0.0.1:8080\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
-        ".is_err())\n"
+        ".is_failure())\n"
         "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", "
         "[], \"\", 10, false, \"\", \"gopher://127.0.0.1:70\", "
-        "\"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_err())\n"
+        "\"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_failure())\n"
         "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", "
         "[], \"\", 10, false, \"\", "
         "\"socks5://user:pass@127.0.0.1:1080\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
-        ".is_err())\n"
+        ".is_failure())\n"
         "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", "
         "[], \"\", 10, false, \"\", \"socks5h://127.0.0.1/path\", "
-        "\"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_err())\n"
+        "\"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_failure())\n"
         "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", "
         "[], \"\", 10, false, \"\", \"http://127.0.0.1:8080\", "
-        "\"\", \"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_err())\n"
+        "\"\", \"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_failure())\n"
         "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", "
         "[], \"\", 10, false, \"\", \"127.0.0.1:8080\", \"\", "
-        "\"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_err())\n"
+        "\"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_failure())\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
@@ -2653,7 +2653,7 @@ static void test_content_length_last_header(void) {
              "import std::https from std as https\n"
              "private function main() -> void:\n"
              "\tprint(https::get_any_scheme(\"http://127.0.0.1:%d/\")"
-             ".unwrap_or(\"ERR\"))\n"
+             ".value_or(\"ERR\"))\n"
              "end\n",
              running.server.port);
     result = run_source(source);
@@ -2683,7 +2683,7 @@ static void test_explicit_proxy_precedence(void) {
              "\tprint(https::request(\"GET\", "
              "\"http://example.invalid/\", [], \"\", 10, "
              "false, \"\", \"http://127.0.0.1:%d\", \"\", "
-             "\"\", true, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
+             "\"\", true, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).value_or(\"ERR\"))\n"
              "\tenv::set(\"NO_PROXY\", \"\")\n"
              "\tenv::set(\"no_proxy\", \"\")\n"
              "end\n",
@@ -2711,10 +2711,10 @@ static void test_env_proxy_userinfo_rejected(void) {
         "\tmatch https::request(\"GET\", "
         "\"http://127.0.0.1/\", [], \"\", 10, false, \"\", \"\", "
         "\"\", \"\", true, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-        "\t\tOk(body):\n"
+        "\t\tcase Success(body):\n"
         "\t\t\tprint(\"unexpected ok\")\n"
         "\t\tend\n"
-        "\t\tErr(message):\n"
+        "\t\tcase Failure(message):\n"
         "\t\t\tprint(message.contains(\"explicitly\"))\n"
         "\t\tend\n"
         "\tend\n"
@@ -2729,7 +2729,7 @@ static void test_env_proxy_userinfo_rejected(void) {
 static void test_http_request_full_native(void) {
     /* Status, duplicate headers in wire order, and body as
        typed values from the native full forms, sync and
-       async; a 404 is Ok. The typed HttpResponse surface
+       async; a 404 is Success. The typed HttpResponse surface
        over the same values is covered in https_test.frey,
        because run_source does not load std imports. */
     RunningServer running;
@@ -2748,7 +2748,7 @@ static void test_http_request_full_native(void) {
              "\tmatch await https::request_full_async(\"GET\", "
              "\"http://127.0.0.1:%d/x\", [], \"\", 10, false, \"\", "
              "\"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-             "\t\tOk(parts):\n"
+             "\t\tcase Success(parts):\n"
              "\t\t\tvariable status: integer = parts.status\n"
              "\t\t\tvariable headers: string[] = parts.headers\n"
              "\t\t\tvariable body: string = parts.body\n"
@@ -2756,7 +2756,7 @@ static void test_http_request_full_native(void) {
              "\t\t\tvariable version: string = parts.version\n"
              "\t\t\treturn \"{status}:{body}\"\n"
              "\t\tend\n"
-             "\t\tErr(message):\n"
+             "\t\tcase Failure(message):\n"
              "\t\t\treturn message\n"
              "\t\tend\n"
              "\tend\n"
@@ -2765,7 +2765,7 @@ static void test_http_request_full_native(void) {
              "\tmatch https::request_full(\"GET\", "
              "\"http://127.0.0.1:%d/x\", [], \"\", 10, false, \"\", "
              "\"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-             "\t\tOk(parts):\n"
+             "\t\tcase Success(parts):\n"
              "\t\t\tvariable status: integer = parts.status\n"
              "\t\t\tvariable headers: string[] = parts.headers\n"
              "\t\t\tvariable body: string = parts.body\n"
@@ -2777,7 +2777,7 @@ static void test_http_request_full_native(void) {
              "\t\t\tprint(headers[2])\n"
              "\t\t\tprint(body)\n"
              "\t\tend\n"
-             "\t\tErr(message):\n"
+             "\t\tcase Failure(message):\n"
              "\t\t\tprint(message)\n"
              "\t\tend\n"
              "\tend\n"
@@ -2820,7 +2820,7 @@ static void test_socks5h_remote_dns_auth(void) {
              "\tprint(https::request(\"GET\", "
              "\"http://example.invalid/path\", [], \"\", 10, false, "
              "\"\", \"socks5h://127.0.0.1:%d\", \"alice\", "
-             "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
+             "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).value_or(\"ERR\"))\n"
              "end\n",
              proxy.server.port);
     result = run_source(source);
@@ -2864,7 +2864,7 @@ static void test_socks5_local_dns_tls(void) {
              "\tprint(https::request(\"GET\", "
              "\"https://localhost:%d/hello\", [], \"\", 10, false, "
              "ca, \"socks5://127.0.0.1:%d\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
-             ".unwrap_or(\"ERR\"))\n"
+             ".value_or(\"ERR\"))\n"
              "end\n",
              ca, origin.server.port, proxy.server.port);
     result = run_source(source);
@@ -2896,7 +2896,7 @@ static void test_socks5_local_dns_tls(void) {
 
 static void test_socks5_auth_failures(void) {
     /* No credentials but the proxy demands auth; wrong
-       password; CONNECT refused. Each is Err with the
+       password; CONNECT refused. Each is Failure with the
        reason named, never a silent downgrade. */
     static const struct {
         int method_reply;
@@ -2924,10 +2924,10 @@ static void test_socks5_auth_failures(void) {
                  "\"http://example.invalid/\", [], \"\", 10, false, "
                  "\"\", \"socks5h://127.0.0.1:%d\", \"%s\", \"%s\", "
                  "false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-                 "\t\tOk(body):\n"
+                 "\t\tcase Success(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tend\n"
-                 "\t\tErr(message):\n"
+                 "\t\tcase Failure(message):\n"
                  "\t\t\tprint(message.contains(\"%s\"))\n"
                  "\t\tend\n"
                  "\tend\n"
@@ -2962,7 +2962,7 @@ static void test_https_proxy_absolute_and_connect(void) {
                  "\tprint(https::request(\"GET\", "
                  "\"http://example.invalid/path\", [], \"\", 10, "
                  "false, ca, \"https://localhost:%d\", \"alice\", "
-                 "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
+                 "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).value_or(\"ERR\"))\n"
                  "end\n",
                  ca, proxy.server.port);
         result = run_source(source);
@@ -2992,7 +2992,7 @@ static void test_https_proxy_absolute_and_connect(void) {
                  "\tprint(https::request(\"GET\", "
                  "\"https://localhost:%d/hello\", [], \"\", 10, "
                  "false, ca, \"https://localhost:%d\", \"alice\", "
-                 "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
+                 "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).value_or(\"ERR\"))\n"
                  "end\n",
                  ca, origin.server.port, proxy.server.port);
         result = run_source(source);
@@ -3058,7 +3058,7 @@ static void test_proxy_digest_auth(void) {
                  "\tprint(https::request(\"GET\", "
                  "\"http://example.invalid/path\", [], \"\", 10, "
                  "false, \"\", \"http://127.0.0.1:%d\", \"alice\", "
-                 "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
+                 "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).value_or(\"ERR\"))\n"
                  "end\n",
                  proxy.server.port);
         result = run_source(source);
@@ -3124,10 +3124,10 @@ static void test_proxy_digest_auth(void) {
                  "\"https://example.invalid/\", [], \"\", 10, "
                  "false, \"\", \"http://127.0.0.1:%d\", \"alice\", "
                  "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-                 "\t\tOk(body):\n"
+                 "\t\tcase Success(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tend\n"
-                 "\t\tErr(message):\n"
+                 "\t\tcase Failure(message):\n"
                  "\t\t\tprint(message.contains(\"407\"))\n"
                  "\t\tend\n"
                  "\tend\n"
@@ -3192,7 +3192,7 @@ static void test_no_proxy_ipv6_and_all_proxy(void) {
                  "\tenv::set(\"no_proxy\", \"%s\")\n"
                  "\tprint(https::request(\"GET\", "
                  "\"http://[::1]:%d/\", [], \"\", 10, false, \"\", "
-                 "\"\", \"\", \"\", true, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
+                 "\"\", \"\", \"\", true, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).value_or(\"ERR\"))\n"
                  "\tenv::set(\"HTTP_PROXY\", \"\")\n"
                  "\tenv::set(\"http_proxy\", \"\")\n"
                  "\tenv::set(\"NO_PROXY\", \"\")\n"
@@ -3255,7 +3255,7 @@ static void test_no_proxy_ipv6_and_all_proxy(void) {
                  "\tprint(https::request(\"GET\", "
                  "\"http://example.invalid/\", [], \"\", 10, false, "
                  "\"\", \"\", \"\", \"\", true, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
-                 ".unwrap_or(\"ERR\"))\n"
+                 ".value_or(\"ERR\"))\n"
                  "\tenv::set(\"ALL_PROXY\", \"\")\n"
                  "\tenv::set(\"all_proxy\", \"\")\n"
                  "end\n",
@@ -3295,10 +3295,10 @@ static void test_http_timeouts(void) {
              "\"http://127.0.0.1:%d/\", [], \"\", 0, false, \"\", "
              "\"\", \"\", \"\", false, 5000, 200, 0, \"auto\", \"\", "
              "\"\", \"\", false, []):\n"
-             "\t\tOk(body):\n"
+             "\t\tcase Success(body):\n"
              "\t\t\tprint(body)\n"
              "\t\tend\n"
-             "\t\tErr(message):\n"
+             "\t\tcase Failure(message):\n"
              "\t\t\tprint(\"ERR:\" + message)\n"
              "\t\tend\n"
              "\tend\n"
@@ -3328,10 +3328,10 @@ static void test_http_timeouts(void) {
              "\"http://127.0.0.1:%d/\", [], \"\", 0, false, \"\", "
              "\"\", \"\", \"\", false, 5000, 5000, 300, \"auto\", "
              "\"\", \"\", \"\", false, []):\n"
-             "\t\tOk(body):\n"
+             "\t\tcase Success(body):\n"
              "\t\t\tprint(body)\n"
              "\t\tend\n"
-             "\t\tErr(message):\n"
+             "\t\tcase Failure(message):\n"
              "\t\t\tprint(\"ERR:\" + message)\n"
              "\t\tend\n"
              "\tend\n"
@@ -3424,10 +3424,10 @@ static RunResult run_encoded(const char *coding,
              "\"http://127.0.0.1:%d/\", [], \"\", 0, false, \"\", "
              "\"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"%s\", "
              "\"\", \"\", false, []):\n"
-             "\t\tOk(body):\n"
+             "\t\tcase Success(body):\n"
              "\t\t\tprint(body)\n"
              "\t\tend\n"
-             "\t\tErr(message):\n"
+             "\t\tcase Failure(message):\n"
              "\t\t\tprint(\"ERR:\" + message)\n"
              "\t\tend\n"
              "\tend\n"
@@ -3505,7 +3505,7 @@ static void test_http_cookie_jar(void) {
              "\"http://127.0.0.1:%d/start\", [], \"\", 10, false, "
              "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", "
              "\"\", \"\", true, []):\n"
-             "\t\tOk(parts):\n"
+             "\t\tcase Success(parts):\n"
              "\t\t\tvariable status: integer = parts.status\n"
              "\t\t\tvariable headers: string[] = parts.headers\n"
              "\t\t\tvariable body: string = parts.body\n"
@@ -3516,7 +3516,7 @@ static void test_http_cookie_jar(void) {
              "\t\t\t\tprint(entry)\n"
              "\t\t\tend\n"
              "\t\tend\n"
-             "\t\tErr(message):\n"
+             "\t\tcase Failure(message):\n"
              "\t\t\tprint(\"ERR:\" + message)\n"
              "\t\tend\n"
              "\tend\n"
@@ -3560,7 +3560,7 @@ static void test_http_cookie_jar(void) {
             "\"secret=1; Domain=127.0.0.1; Path=/; Secure\", "
             "\"stale=1; Domain=127.0.0.1; Path=/; "
             "Expires=1000000000\""
-            "]).unwrap_or(\"ERR\"))\n"
+            "]).value_or(\"ERR\"))\n"
             "end\n",
             running.server.port);
         result = run_source(source);
@@ -3609,10 +3609,10 @@ static RunResult run_mtls(const char *client_pem,
              "\"https://localhost:%d/\", [], \"\", 0, false, ca, "
              "\"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", "
              "cert, key, false, []):\n"
-             "\t\tOk(body):\n"
+             "\t\tcase Success(body):\n"
              "\t\t\tprint(body)\n"
              "\t\tend\n"
-             "\t\tErr(message):\n"
+             "\t\tcase Failure(message):\n"
              "\t\t\tprint(\"ERR:\" + message)\n"
              "\t\tend\n"
              "\tend\n"
@@ -3663,7 +3663,7 @@ static void test_http2_h2c_and_alpn(void) {
              "[\"X-Test: yes\"], \"payload\", 0, false, \"\", "
              "\"\", \"\", \"\", false, 0, 0, 0, \"2\", \"\", "
              "\"\", \"\", true, []):\n"
-             "\t\tOk(parts):\n"
+             "\t\tcase Success(parts):\n"
              "\t\t\tvariable status: integer = parts.status\n"
              "\t\t\tvariable headers: string[] = parts.headers\n"
              "\t\t\tvariable body: string = parts.body\n"
@@ -3675,7 +3675,7 @@ static void test_http2_h2c_and_alpn(void) {
              "\t\t\t\tprint(entry)\n"
              "\t\t\tend\n"
              "\t\tend\n"
-             "\t\tErr(message):\n"
+             "\t\tcase Failure(message):\n"
              "\t\t\tprint(\"ERR:\" + message)\n"
              "\t\tend\n"
              "\tend\n"
@@ -3710,7 +3710,7 @@ static void test_http2_h2c_and_alpn(void) {
                  "\"https://localhost:%d/\", [], \"\", 0, false, "
                  "ca, \"\", \"\", \"\", false, 0, 0, 0, \"2\", "
                  "\"\", \"\", \"\", false, [])"
-                 ".unwrap_or(\"ERR\"))\n"
+                 ".value_or(\"ERR\"))\n"
                  "end\n",
                  ca, running.server.port);
         result = run_source(source);
@@ -3731,7 +3731,7 @@ static void test_http2_h2c_and_alpn(void) {
                  "\"https://localhost:%d/\", [], \"\", 0, false, "
                  "ca, \"\", \"\", \"\", false, 0, 0, 0, \"auto\", "
                  "\"\", \"\", \"\", false, []):\n"
-                 "\t\tOk(parts):\n"
+                 "\t\tcase Success(parts):\n"
                  "\t\t\tvariable status: integer = parts.status\n"
                  "\t\t\tvariable headers: string[] = parts.headers\n"
                  "\t\t\tvariable body: string = parts.body\n"
@@ -3740,7 +3740,7 @@ static void test_http2_h2c_and_alpn(void) {
                  "\t\t\tprint(version)\n"
                  "\t\t\tprint(body)\n"
                  "\t\tend\n"
-                 "\t\tErr(message):\n"
+                 "\t\tcase Failure(message):\n"
                  "\t\t\tprint(\"ERR:\" + message)\n"
                  "\t\tend\n"
                  "\tend\n"

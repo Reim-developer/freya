@@ -67,6 +67,7 @@ typedef struct {
     int block_depth;
     int pending_gt; /* second '>' of a '>>' split in type arguments */
     int no_range; /* slice bounds: .. separates the bounds */
+    int allow_otherwise; /* next parse_expr may end in otherwise */
     size_t test_count; /* internal names for test/setup/teardown */
     FreyaVec pending_annotations; /* FreyaAnnotation parsed before
                                      the next declaration, which
@@ -333,6 +334,10 @@ FreyaExpr *freya_parser_parse_enum_variant_tail(
 FreyaExpr *freya_parser_parse_match_expr(Parser *parser,
                                          FreyaSpan span);
 FreyaExpr *freya_parser_parse_expr(Parser *parser);
+/* An expression position that may end in 'otherwise error' or
+   'otherwise absent': a whole initializer, assignment, return,
+   condition, iterable, arm value, or expression statement. */
+FreyaExpr *freya_parser_parse_expr_otherwise(Parser *parser);
 FreyaExpr *freya_parser_parse_binary(Parser *parser,
                                      int min_precedence);
 FreyaExpr *freya_parser_parse_conditional_no_range(Parser *parser);

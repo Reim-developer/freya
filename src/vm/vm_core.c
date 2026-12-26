@@ -11,7 +11,7 @@
 /* Core methods on builtin types: arrays, strings, maps, sets,
    options, results, and iterator adapters. */
 
-/* Bounded echo of a parse input for its Err text: the first
+/* Bounded echo of a parse input for its Failure text: the first
    32 bytes, quoted, with control bytes, quotes, and
    backslashes escaped and a byte count when truncated, so
    a hostile megabyte input cannot flood the message.
@@ -483,32 +483,10 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
     case FREYA_CORE_OPTION_IS_NONE:
         result = freya_value_boolean(receiver.enum_variant != 0);
         break;
-    case FREYA_CORE_OPTION_UNWRAP_OR:
+    case FREYA_CORE_OPTION_VALUE_OR:
         result = receiver.enum_variant == 0
                      ? freya_value_retain(*receiver.enum_payload)
                      : freya_value_retain(args[1]);
-        break;
-    case FREYA_CORE_OPTION_EXPECT:
-        if (receiver.enum_variant != 0) {
-            char message[512];
-            size_t length = args[1].string->length;
-            if (length >= sizeof message) length = sizeof message - 1;
-            memcpy(message, args[1].string->data, length);
-            message[length] = '\0';
-            /* The headline is the user's message; label and
-               help name the actual failure, not a generic
-               assertion. */
-            freya_vm_runtime_error_ex(
-                vm, span, FREYA_DIAG_RUNTIME_ASSERTION,
-                "expect called on None",
-                "handle the None case with match or "
-                "unwrap_or, or provide a value before "
-                "calling expect",
-                message);
-            result = freya_value_void();
-        } else {
-            result = freya_value_retain(*receiver.enum_payload);
-        }
         break;
     case FREYA_CORE_OPTION_MAP:
         if (receiver.enum_variant != 0) {
@@ -528,35 +506,16 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             result = freya_vm_call_closure_sync(vm, args[1], &element, 1, span);
         }
         break;
-    case FREYA_CORE_RESULT_IS_OK:
+    case FREYA_CORE_RESULT_IS_SUCCESS:
         result = freya_value_boolean(receiver.enum_variant == 0);
         break;
-    case FREYA_CORE_RESULT_IS_ERR:
+    case FREYA_CORE_RESULT_IS_FAILURE:
         result = freya_value_boolean(receiver.enum_variant != 0);
         break;
-    case FREYA_CORE_RESULT_UNWRAP_OR:
+    case FREYA_CORE_RESULT_VALUE_OR:
         result = receiver.enum_variant == 0
                      ? freya_value_retain(*receiver.enum_payload)
                      : freya_value_retain(args[1]);
-        break;
-    case FREYA_CORE_RESULT_EXPECT:
-        if (receiver.enum_variant != 0) {
-            char message[512];
-            size_t length = args[1].string->length;
-            if (length >= sizeof message) length = sizeof message - 1;
-            memcpy(message, args[1].string->data, length);
-            message[length] = '\0';
-            freya_vm_runtime_error_ex(
-                vm, span, FREYA_DIAG_RUNTIME_ASSERTION,
-                "expect called on Err",
-                "handle the Err case with match or "
-                "unwrap_or, or propagate it with ? instead "
-                "of calling expect",
-                message);
-            result = freya_value_void();
-        } else {
-            result = freya_value_retain(*receiver.enum_payload);
-        }
         break;
     case FREYA_CORE_RESULT_MAP:
         if (receiver.enum_variant != 0) {
@@ -987,7 +946,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
            and may contain NUL bytes, the sign rules differ per
            target kind (-0 is accepted for unsigned, other
            negatives are not), and each kind has its own range.
-           No single strto* call expresses that. The Err names
+           No single strto* call expresses that. The Failure names
            the input (bounded) and the reason class: empty,
            sign with no digits, the unexpected byte and its
            offset, or out of range for the target. */
@@ -1085,7 +1044,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
                                                   : "float";
         /* The decimal grammar: strtod
            alone would also take hexadecimal floats and
-           inf/nan, which the language rejects. The Err
+           inf/nan, which the language rejects. The Failure
            names the input (bounded) and the reason class. */
         if (length == 0) {
             reason = "input is empty";

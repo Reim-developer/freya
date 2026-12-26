@@ -317,7 +317,7 @@ static void test_run_check_disasm_bench(void) {
                       "\tvariable written: Result<integer, string> = "
                       "fs::write(\"test_cli_bench_once.frey\", "
                       "\"not freya at all\")\n"
-                      "\tprint(written.unwrap_or(-1) > 0)\n"
+                      "\tprint(written.value_or(-1) > 0)\n"
                       "\tprint(\"bench-once\")\n"
                       "end\n");
         result = run_cli(argv, NULL);

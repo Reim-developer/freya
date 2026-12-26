@@ -50,35 +50,35 @@ end
 test "fixture setup and teardown run":
 	mutable variable ctx: hippo::Context = hippo::context()
 	match hippo::temp_dir("hippo-test"):
-		Ok(dir):
-			assert_true(dir.write("a.txt", "a").is_ok())
-			assert_true(dir.write_bytes("b.bin", [0, 255]).is_ok())
-			assert_eq(dir.read("a.txt").unwrap_or("?"), "a")
+		case Success(dir):
+			assert_true(dir.write("a.txt", "a").is_success())
+			assert_true(dir.write_bytes("b.bin", [0, 255]).is_success())
+			assert_eq(dir.read("a.txt").value_or("?"), "a")
 			ctx.check_message("files differ",
 				hippo::files_message(dir.join("a.txt"), dir.join("b.bin")))
 			assert_eq(len(ctx.outcome().failures), 1)
-			assert_true(dir.cleanup().is_ok())
+			assert_true(dir.cleanup().is_success())
 			assert_false(dir.exists("a.txt"))
 		end
-		Err(message):
+		case Failure(message):
 			assert_eq(message, "")
 		end
 	end
 end
 
 test "process runs the freya binary":
-	variable binary: string = env("FREYA_TEST_BINARY").unwrap_or("")
+	variable binary: string = env("FREYA_TEST_BINARY").value_or("")
 	if binary == "":
 		return
 	end
 	mutable variable spec: hippo::Spec = hippo::spec(binary, ["--version"])
 	spec.timeout_ms = 30000
 	match hippo::run(spec):
-		Ok(ran):
+		case Success(ran):
 			assert_eq(hippo::expect_status(ran, 0), "")
 			assert_eq(hippo::expect_stdout_contains(ran, "freya"), "")
 		end
-		Err(message):
+		case Failure(message):
 			assert_eq(message, "")
 		end
 	end

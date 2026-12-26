@@ -11,7 +11,7 @@ end
 // SHA-256 digest of a file's exact bytes as lowercase hex,
 // streamed so the file is never materialized: hashing through
 // fs::read_bytes would build an integer per byte. An unreadable
-// file is Err, never a digest of a prefix.
+// file is Failure, never a digest of a prefix.
 public function sha256_file(path: string) -> Result<string, string>:
 	return builtin::crypto_sha256_file(path)
 end

@@ -2,9 +2,9 @@
 #include "../test_util.h"
 
 /* Regression: joining a JoinHandle<void> demanded a copy of
-   the void Ok payload. Hippo's per-connection thread is the
+   the void Success payload. Hippo's per-connection thread is the
    natural shape: a void worker, joined for its completion.
-   The Ok payload is the unit value and needs no copy. The
+   The Success payload is the unit value and needs no copy. The
    string prefix/suffix methods Hippo's request parser uses
    are exercised on the same path. */
 void test_regression_104_join_handle_void(void) {
@@ -25,10 +25,10 @@ void test_regression_104_join_handle_void(void) {
         "\t\twork(n)\n"
         "\tend)\n"
         "\tmatch handle.join():\n"
-        "\t\tOk(done):\n"
+        "\t\tcase Success(done):\n"
         "\t\t\tprint(\"joined\")\n"
         "\t\tend\n"
-        "\t\tErr(message):\n"
+        "\t\tcase Failure(message):\n"
         "\t\t\tprint(message)\n"
         "\t\tend\n"
         "\tend\n"

@@ -9,10 +9,10 @@ private function main() -> void:
 	print(random::integer(1, 100))
 	print(len(args()))
 	match env("FREYA_EXAMPLE_UNSET"):
-		Some(value):
+		case Some(value):
 			print(value)
 		end
-		None:
+		case None:
 			print("unset")
 		end
 	end

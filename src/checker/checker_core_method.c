@@ -417,17 +417,10 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             *result_out = boolean_type;
             return 1;
         }
-        if (strcmp(name, "unwrap_or") == 0) {
+        if (strcmp(name, "value_or") == 0) {
             if (!arity(checker, expr, 1)) return 1;
             arg_type(checker, expr, 0, inner);
-            expr->core_method = FREYA_CORE_OPTION_UNWRAP_OR;
-            *result_out = inner;
-            return 1;
-        }
-        if (strcmp(name, "expect") == 0) {
-            if (!arity(checker, expr, 1)) return 1;
-            arg_type(checker, expr, 0, string_type);
-            expr->core_method = FREYA_CORE_OPTION_EXPECT;
+            expr->core_method = FREYA_CORE_OPTION_VALUE_OR;
             *result_out = inner;
             return 1;
         }
@@ -465,25 +458,18 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
     if (is_enum_named(receiver, "Result") && receiver->type_args.count == 2) {
         FreyaType *inner = *(FreyaType **)freya_vec_get(&receiver->type_args, 0);
         FreyaType *error = *(FreyaType **)freya_vec_get(&receiver->type_args, 1);
-        if (strcmp(name, "is_ok") == 0 || strcmp(name, "is_err") == 0) {
+        if (strcmp(name, "is_success") == 0 || strcmp(name, "is_failure") == 0) {
             if (!arity(checker, expr, 0)) return 1;
-            expr->core_method = strcmp(name, "is_ok") == 0
-                                    ? FREYA_CORE_RESULT_IS_OK
-                                    : FREYA_CORE_RESULT_IS_ERR;
+            expr->core_method = strcmp(name, "is_success") == 0
+                                    ? FREYA_CORE_RESULT_IS_SUCCESS
+                                    : FREYA_CORE_RESULT_IS_FAILURE;
             *result_out = boolean_type;
             return 1;
         }
-        if (strcmp(name, "unwrap_or") == 0) {
+        if (strcmp(name, "value_or") == 0) {
             if (!arity(checker, expr, 1)) return 1;
             arg_type(checker, expr, 0, inner);
-            expr->core_method = FREYA_CORE_RESULT_UNWRAP_OR;
-            *result_out = inner;
-            return 1;
-        }
-        if (strcmp(name, "expect") == 0) {
-            if (!arity(checker, expr, 1)) return 1;
-            arg_type(checker, expr, 0, string_type);
-            expr->core_method = FREYA_CORE_RESULT_EXPECT;
+            expr->core_method = FREYA_CORE_RESULT_VALUE_OR;
             *result_out = inner;
             return 1;
         }

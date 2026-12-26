@@ -14,7 +14,7 @@ private function main() -> void:
 		end
 		i = 0
 		while i < 5000:
-			total = total + scores.get("key{i}").unwrap_or(0)
+			total = total + scores.get("key{i}").value_or(0)
 			i = i + 7
 		end
 		variable sorted: integer[] = values.sort()

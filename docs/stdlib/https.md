@@ -26,13 +26,13 @@ import std::https from std as https
 | Function | Type | Semantics |
 | --- | --- | --- |
 | `https::get_any_scheme(url)` | `Result<string, string>` | GET an `http://` or `https://` URL. Redirects are not followed and the connection is always direct. |
-| `https::get(url)` | `Result<string, string>` | GET an `https://` URL; an `http://` URL is `Err`. Redirects are not followed. |
+| `https::get(url)` | `Result<string, string>` | GET an `https://` URL; an `http://` URL is `Failure`. Redirects are not followed. |
 | `https::get_ca(url, ca_pem)` | `Result<string, string>` | GET an `https://` URL verified against an explicit CA bundle in PEM form. |
 | `https::get_async(url)` | `Future<Result<string, string>>` | Async form of `https::get`; the fetch runs off the event loop. |
 | `https::get_ca_async(url, ca_pem)` | `Future<Result<string, string>>` | Async form of `https::get_ca`. |
 | `https::request(method, url, headers, body = "", max_redirects = 10, ...)` | `Result<string, string>` | One request with explicit redirect and proxy policy; every policy argument has a name and a default, listed below. |
 | `https::request_async(method, url, headers, ...)` | `Future<Result<string, string>>` | Async form of `https::request` with the same arguments; the whole redirect chain runs off the event loop. |
-| `https::request_full(method, url, headers, ...)` | `Result<https::HttpResponse, string>` | The same arguments as `https::request`; `Ok` carries `status`, `headers`, `body`, `cookies`, and `version` as typed fields. |
+| `https::request_full(method, url, headers, ...)` | `Result<https::HttpResponse, string>` | The same arguments as `https::request`; `Success` carries `status`, `headers`, `body`, `cookies`, and `version` as typed fields. |
 | `https::request_full_async(method, url, headers, ...)` | `Future<Result<https::HttpResponse, string>>` | Async form of `https::request_full`. |
 | `https::get_follow(url, max_redirects = 10, ...)` | `Result<string, string>` | GET with the redirect and proxy policy of `https::request`. |
 | `https::get_follow_async(url, ...)` | `Future<Result<string, string>>` | Async form of `https::get_follow`. |
@@ -61,13 +61,13 @@ negotiates, and a plain `http://` hop speaks HTTP/1.1.
 `"1.1"` offers only `http/1.1`. `"2"` requires HTTP/2: over
 `https://` the server must negotiate `h2` through ALPN, and
 over plain `http://` the client speaks h2c with prior
-knowledge; a server that cannot do either is `Err`, never a
+knowledge; a server that cannot do either is `Failure`, never a
 silent downgrade. Over `https://` the mismatch is reported
 after the transfer, so the request may already have been
-sent when the `Err` is returned. Through a `CONNECT` or SOCKS tunnel the
+sent when the `Failure` is returned. Through a `CONNECT` or SOCKS tunnel the
 same rules apply inside the tunnel. A plain HTTP proxy
 speaks HTTP/1.1 absolute-form, so `"2"` for an `http://`
-target through one is `Err`; `auto` uses HTTP/1.1 there.
+target through one is `Failure`; `auto` uses HTTP/1.1 there.
 The negotiated version is the `version` field of the full
 response: `"HTTP/2"` or the HTTP/1.x status-line version.
 Redirect, cookie, and content-encoding policy apply
@@ -93,19 +93,19 @@ no flag to disable it. The trust roots are, in order:
    paths on Linux.
 
 When no platform roots are installed the handshake rejects
-every certificate; the request is `Err` and never falls back
+every certificate; the request is `Failure` and never falls back
 to an unverified connection. The hostname is checked
 against the certificate and sent as SNI, and TLS 1.2 is the
 minimum version. Through a proxy tunnel the origin certificate
 is still verified against the origin host, never the proxy; an
 `https://` proxy's own certificate is verified against the
-proxy host. A verification failure is `Err`.
+proxy host. A verification failure is `Failure`.
 
 Mutual TLS is explicit: `client_cert_pem` and
 `client_key_pem` present a client certificate to the origin.
 Both must be given together, a malformed certificate or key
-is `Err`, and naming a client certificate for a plain
-`http://` hop is `Err` rather than silently ignoring it. The
+is `Failure`, and naming a client certificate for a plain
+`http://` hop is `Failure` rather than silently ignoring it. The
 certificate is presented only to the origin, never to a
 proxy, so the credential cannot leak to an intermediary.
 
@@ -113,7 +113,7 @@ proxy, so the credential cannot leak to an intermediary.
 
 - URLs must start with `http://` or `https://`; the scheme
   matches case-insensitively. Userinfo, whitespace and control
-  bytes, an empty host, and a port outside 1..65535 are `Err`.
+  bytes, an empty host, and a port outside 1..65535 are `Failure`.
   IPv6 literal hosts use brackets, as in
   `https://[::1]:8443/`. A fragment is dropped; the query
   string is sent.
@@ -121,21 +121,21 @@ proxy, so the credential cannot leak to an intermediary.
   `"Name: value"` lines in a `string[]`; pass `[]` for none.
   The client owns `Host`, `Content-Length`, `Connection`,
   `Transfer-Encoding`, `Proxy-Authorization`, and
-  `Proxy-Connection`: setting one is `Err`, so a caller header
+  `Proxy-Connection`: setting one is `Failure`, so a caller header
   cannot duplicate framing or credentials. At most 128 headers
   are accepted.
 - The body is sent as bytes with a `Content-Length` the client
-  computes; a body over 64 MiB is `Err`.
-- A final response body is `Ok` whatever the status, including
+  computes; a body over 64 MiB is `Failure`.
+- A final response body is `Success` whatever the status, including
   404 and a 3xx that is not followed. `https::request`
   returns the body alone; `https::request_full` also returns
   the final status and the final response headers as
   `"Name: value"` lines in wire order, duplicates preserved.
   Transport failures, policy rejections, and malformed
-  responses are `Err`.
+  responses are `Failure`.
 - Chunked transfer encoding is decoded and `Content-Length` is
   honored. Interim 1xx responses are skipped, at most 16
-  before the final response; a peer sending more is `Err`
+  before the final response; a peer sending more is `Failure`
   ("too many interim responses"), so an endless
   `100 Continue` flood cannot hold a request open. `HEAD`,
   204, and 304 responses have an empty body. The response is capped at
@@ -150,21 +150,21 @@ proxy, so the credential cannot leak to an intermediary.
   locally starts that connection's budget, the connect wait
   gets whatever remains, and the total deadline caps
   resolution when it expires first. The read timeout never
-  bounds resolution. A timeout is `Err` naming which
+  bounds resolution. A timeout is `Failure` naming which
   deadline fired: `dns resolution timeout exceeded` when the
   connect budget expires during resolution, `connect timeout
   exceeded` while connecting, `read timeout exceeded` on
   inactivity, and `total timeout exceeded` at the total
   deadline in any phase. Values are capped at 600000
   milliseconds.
-- A peer that aborts mid-handshake or mid-response is `Err`,
+- A peer that aborts mid-handshake or mid-response is `Failure`,
   never a process exit.
 - Content encoding is explicit: `accept_encoding` lists the
   codings the caller accepts (`gzip`, `deflate`, `br`), the
   client sends it as `Accept-Encoding` and returns the body
   decoded through zlib and brotli. A coding outside the list,
   an unknown coding, and a corrupt or truncated body are
-  `Err`; the decoded body is capped at 64 MiB like a plain
+  `Failure`; the decoded body is capped at 64 MiB like a plain
   one. An empty `accept_encoding` sends no header and rejects
   an encoded response. A caller `Accept-Encoding` header
   overrides the argument on the wire, and decoding follows
@@ -186,9 +186,9 @@ from every response, so a login flow is:
 ```text
 mutable variable session: https::Session = https::session()
 variable login: https::HttpResponse =
-    session.post_json(url, credentials).unwrap()
+    session.post_json(url, credentials) otherwise error
 variable page: https::HttpResponse =
-    session.get(account_url).unwrap()
+    session.get(account_url) otherwise error
 ```
 
 Methods are `get`, `head`, `delete`, `post`, `put`,
@@ -212,7 +212,7 @@ Cookies are explicit opt-in. With `use_cookie_jar` set, the
 `request_full` returns the updated jar in the response
 `cookies` field; the caller owns persistence, and nothing is
 stored between requests implicitly. Passing entries without
-the opt-in is `Err`.
+the opt-in is `Failure`.
 
 One entry is one string in `Set-Cookie` shape:
 `name=value; Domain=example.com; Path=/app; Expires=1893456000;
@@ -239,14 +239,14 @@ jar cookies, never replaced.
 responses that carry a `Location` header, up to
 `max_redirects` hops. The budget must be between 0 and 100.
 A budget of 0 disables following: the 3xx body is returned
-like any other. Exceeding a positive budget is `Err`. Other
+like any other. Exceeding a positive budget is `Failure`. Other
 3xx statuses, and a redirect status without `Location`, are
 final responses.
 
 - Relative `Location` values resolve against the current URL
   per RFC 3986, including scheme-relative `//host/path`,
   absolute-path, query-only, and dot-segment forms. A redirect
-  to a scheme other than `http` or `https` is `Err`.
+  to a scheme other than `http` or `https` is `Failure`.
 - Method rewriting is libcurl's: 303 turns `POST` and `PUT`
   into `GET` and drops the body; 301 and 302 turn `POST`
   into `GET` and drop the body; 307 and 308 preserve the
@@ -257,12 +257,12 @@ final responses.
 - When a redirect changes the host, caller `Authorization`
   and `Cookie` headers are stripped before the next hop.
   Other headers are kept.
-- An `https://` to `http://` redirect is `Err` unless
+- An `https://` to `http://` redirect is `Failure` unless
   `allow_https_downgrade` is `true`. The downgrade is never
   silent.
 - Redirect loops are not detected separately: a loop
   follows until the redirect budget is spent, then the
-  request is `Err` ("too many redirects").
+  request is `Failure` ("too many redirects").
 
 ## Proxy policy
 
@@ -278,7 +278,7 @@ and the environment is not consulted.
   for remote resolution. The DNS choice is the caller's; there
   is no defaulting between `socks5://` and `socks5h://`. A
   missing port means 8080 for `http://`, 443 for `https://`,
-  and 1080 for SOCKS. A path or query is `Err`, as is any
+  and 1080 for SOCKS. A path or query is `Failure`, as is any
   other scheme.
 - For an HTTP or HTTPS proxy, an `http://` target goes to the
   proxy in absolute form and an `https://` target opens a
@@ -289,8 +289,8 @@ and the environment is not consulted.
   matching still applies per hop inside libcurl.
 - Proxy credentials are explicit: `proxy_username` and
   `proxy_password`, never userinfo in `proxy_url` (which is
-  `Err`) and never inside a tunnel where the origin could see
-  them. A password without a username is `Err`. For an HTTP
+  `Failure`) and never inside a tunnel where the origin could see
+  them. A password without a username is `Failure`. For an HTTP
   or HTTPS proxy no credential is sent preemptively: when
   the proxy answers 407, libcurl answers the challenge,
   Digest before Basic (MD5, MD5-sess, SHA-256, and
@@ -311,8 +311,8 @@ and the environment is not consulted.
   which libcurl has no option to refuse. The opt-in
   requires proxy credentials and an
   `http://` or `https://` proxy; naming it for a SOCKS5
-  proxy or without credentials is `Err`. Without the opt-in
-  an NTLM-only proxy is `Err` ("proxy authentication
+  proxy or without credentials is `Failure`. Without the opt-in
+  an NTLM-only proxy is `Failure` ("proxy authentication
   required (407)"), as is a proxy that still answers 407
   after authentication. For SOCKS5 the
   credentials are the RFC 1929 username/password
@@ -326,7 +326,7 @@ and the environment is not consulted.
   is unset, with the uppercase name checked first and an empty
   value treated as unset. Values may carry any of the four
   proxy schemes or be bare `host:port`, which means a plain
-  HTTP proxy. A value with userinfo is `Err`, for the same
+  HTTP proxy. A value with userinfo is `Failure`, for the same
   reason as `proxy_url`: credentials are passed explicitly,
   and the explicit credential arguments also apply to an
   environment-selected proxy. An explicit `proxy_url` wins over
@@ -353,17 +353,17 @@ import std::https from std as https
 private async function fetch(url: string) -> Future<string>:
     variable result: Result<string, string> =
         await https::get_follow_async(url)
-    return result.unwrap_or("fetch failed")
+    return result.value_or("fetch failed")
 end
 
 private function main() -> void:
     print(https::DEFAULT_MAX_REDIRECTS)
-    print(https::get("http://example.com/").is_err())
-    print(https::get_any_scheme("ftp://example.com/").is_err())
+    print(https::get("http://example.com/").is_failure())
+    print(https::get_any_scheme("ftp://example.com/").is_failure())
     print(https::request("GET", "http://example.com/", [],
-        max_redirects: -1).is_err())
+        max_redirects: -1).is_failure())
     print(https::request_full("GET", "http://example.com/", [],
-        proxy_url: "gopher://127.0.0.1:70").is_err())
+        proxy_url: "gopher://127.0.0.1:70").is_failure())
 end
 // output:
 // 10

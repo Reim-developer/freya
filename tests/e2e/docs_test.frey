@@ -114,14 +114,14 @@ private class Docs:
 		end
 		mutable variable docs: string[] = []
 		match fs::walk_files("{self.root}/docs", 16):
-			Ok(found):
+			case Success(found):
 				for file: string in found:
 					if file.ends_with(".md"):
 						docs.push(file[len(self.root) + 1..])
 					end
 				end
 			end
-			Err(message):
+			case Failure(message):
 				self.check("walk docs", false, message)
 			end
 		end
@@ -138,7 +138,7 @@ private class Docs:
 		examples: markdown::Example[]) -> markdown::Example[]:
 		mutable variable all: markdown::Example[] = examples
 		match fs::read("{self.root}/{rel}"):
-			Ok(text):
+			case Success(text):
 				mutable variable rels: string[] = self.page_rels
 				rels.push(rel)
 				self.page_rels = rels
@@ -164,7 +164,7 @@ private class Docs:
 					self.check_link(rel, link)
 				end
 			end
-			Err(message):
+			case Failure(message):
 				self.check("read {rel}", false, message)
 			end
 		end
@@ -200,7 +200,7 @@ private class Docs:
 				return self.cache_anchors[i]
 			end
 		end
-		variable found: string[] = markdown::anchors(fs::read(file).unwrap_or(""))
+		variable found: string[] = markdown::anchors(fs::read(file).value_or(""))
 		mutable variable paths: string[] = self.cache_paths
 		paths.push(file)
 		self.cache_paths = paths

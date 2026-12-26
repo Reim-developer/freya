@@ -75,8 +75,8 @@ Freya: `reflect::to_json<Config>(config)`.
 | `variant(info: TypeInfo, name: string) -> Option<VariantInfo>` | Enum variant by name, or `None`. |
 | `method(info: TypeInfo, name: string) -> Option<MethodInfo>` | Method by name, walking supertraits for trait types, or `None`. |
 | `type_name<T>(value: T) -> string` | Declared type name of a value. A `dynamic` value reports its concrete type; a generic instantiation reports `Box<integer>`; scalars report `integer`, `string`, and so on; arrays, tuples, maps, and sets report `array`, `tuple`, `Map`, and `Set`. |
-| `get_field<T>(value: T, name: string) -> Result<JsonValue, string>` | Public field of a struct or class value by name, converted to `JsonValue`. Private fields, unknown fields, `dynamic` values, and non-struct values are `Err`. |
-| `call_dynamic<T>(value: T, name: string, args: JsonValue[]) -> Result<JsonValue, string>` | Trait or supertrait method of a `dynamic` value by name. Arguments convert from `JsonValue` by the registry signature; a `mutable variable self` method writes back into the `dynamic` value; the return converts to `JsonValue`. Unknown methods, wrong argument counts, and shape mismatches are `Err`. |
+| `get_field<T>(value: T, name: string) -> Result<JsonValue, string>` | Public field of a struct or class value by name, converted to `JsonValue`. Private fields, unknown fields, `dynamic` values, and non-struct values are `Failure`. |
+| `call_dynamic<T>(value: T, name: string, args: JsonValue[]) -> Result<JsonValue, string>` | Trait or supertrait method of a `dynamic` value by name. Arguments convert from `JsonValue` by the registry signature; a `mutable variable self` method writes back into the `dynamic` value; the return converts to `JsonValue`. Unknown methods, wrong argument counts, and shape mismatches are `Failure`. |
 | `to_json<T>(value: T) -> Result<JsonValue, string>` | Serialize by reflection (below). |
 | `from_json<T>(value: JsonValue) -> Result<T, string>` | Deserialize by reflection (below). |
 
@@ -86,21 +86,21 @@ Freya: `reflect::to_json<Config>(config)`.
 
 - `integer`, `i32`, `u32`, `u64`, `float`, and `f32` become numbers
   (JSON numbers are `float`, so integers above 2^53 lose
-  precision); a non-finite float is `Err`.
+  precision); a non-finite float is `Failure`.
 - `boolean` becomes a boolean; `character` and `string` become strings;
   `void` becomes null; a range becomes
   `{"start": n, "end": n, "inclusive": boolean}`.
 - Arrays, tuples, and sets become arrays, in order.
 - A `Map<string, V>` becomes an object in insertion order; any
-  other map is `Err`.
+  other map is `Failure`.
 - A struct or class becomes an object of its public fields, in
   declaration order. Private class fields are excluded.
 - An enum becomes `{"variant": name, "payload": value}`, with
   `payload` omitted for a unit variant. `Option` is the
   exception: `None` is null and `Some` is its payload.
 - A `dynamic` value serializes its concrete value.
-- Function, iterator, and cell values are `Err`. Nesting deeper
-  than 128, which includes cyclic values, is `Err`.
+- Function, iterator, and cell values are `Failure`. Nesting deeper
+  than 128, which includes cyclic values, is `Failure`.
 
 `from_json<T>` is the inverse, checked against `T`: numbers must
 be integral and in range for integer types, a `character` is a
@@ -111,7 +111,7 @@ or a payload. A class with private fields cannot be
 deserialized, because reflection will not invent private state;
 neither can `dynamic`, function, iterator, or type-parameter types,
 whose concrete form JSON alone does not name. Every mismatch is
-an `Err` naming the expected form.
+a `Failure` naming the expected form.
 
 ```freya run
 import std::json from std as json
@@ -125,29 +125,29 @@ end
 
 private function main() -> void:
     match reflect::type_info("Config"):
-        Some(info):
+        case Some(info):
             print(info.kind)
             print(len(info.fields))
         end
-        None:
+        case None:
             print("missing")
         end
     end
     print(reflect::type_info("Nope").is_none())
     variable config: Config = new Config(host: "localhost", port: 8080)
     match reflect::to_json<Config>(config):
-        Ok(value):
+        case Success(value):
             print(json::stringify(value))
             match reflect::from_json<Config>(value):
-                Ok(back):
+                case Success(back):
                     print(back.port)
                 end
-                Err(message):
+                case Failure(message):
                     print(message)
                 end
             end
         end
-        Err(message):
+        case Failure(message):
             print(message)
         end
     end

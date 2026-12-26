@@ -21,7 +21,7 @@ private function main() -> void:
     mutable variable heap: collections::Heap<integer> = collections::heap_new<integer>()
     heap.push<integer>(3)
     heap.push<integer>(9)
-    print(heap.pop<integer>().unwrap_or(0))
+    print(heap.pop<integer>().value_or(0))
 end
 // output:
 // 9

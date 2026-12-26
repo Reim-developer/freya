@@ -144,7 +144,7 @@ void test_regression_078_build_file_sandbox(void) {
         "import std::build from std as build\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
-        "\tvariable home: string = env(\"HOME\").unwrap_or(\"\")\n"
+        "\tvariable home: string = env(\"HOME\").value_or(\"\")\n"
         "\tvariable app: build::Target = b.freya_test(home, "
         "entry: \"src/main.frey\")\n"
         "\treturn b.graph([app])\n"

@@ -32,9 +32,9 @@ void test_regression_093_anonymous_function_captures(void) {
         "\tvariable boxes: Box[] = [new Box(f: make(total))]\n"
         "\tvariable picked: Function(integer) -> integer = true ? boxes[0].f : "
         "anonymous function (x: integer) -> integer => x\n"
-        "\tvariable matched: integer = match Some(1) { Some(n) => "
+        "\tvariable matched: integer = match Some(1) { case Some(n) => "
         "(anonymous function [capture total] (x: integer) -> integer "
-        "=> x + total)(n), None => 0 }\n"
+        "=> x + total)(n), case None => 0 }\n"
         "\tprint(picked(2))\n"
         "\tprint(matched)\n"
         "\tprint(bump())\n"
@@ -112,7 +112,7 @@ void test_regression_093_anonymous_function_captures(void) {
         "\tvariable handle: JoinHandle<integer> = thread_spawn("
         "anonymous function [capture count_snapshot] "
         "() -> integer => count_snapshot + 2)\n"
-        "\tprint(handle.join().unwrap_or(-1))\n"
+        "\tprint(handle.join().value_or(-1))\n"
         "end\n",
         "42\n");
 
@@ -265,7 +265,7 @@ void test_regression_093_anonymous_function_captures(void) {
         "\tvariable handle: JoinHandle<integer> = thread_spawn("
         "anonymous function [capture count] () -> integer "
         "=> count + 2)\n"
-        "\tprint(handle.join().unwrap_or(-1))\n"
+        "\tprint(handle.join().value_or(-1))\n"
         "end\n",
         "error[E1402]: thread_spawn capture of mutable "
         "'count' shares one cell");

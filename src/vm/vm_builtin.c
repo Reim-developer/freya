@@ -615,6 +615,43 @@ void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
         freya_vm_push(vm, freya_value_void());
         break;
     }
+    case FREYA_BUILTIN_PANIC: {
+        /* panic(value) is the manual failure path; the
+           two-argument form is the compiler's void-boundary
+           'otherwise', carrying its headline as a string
+           constant before the error value. A void value means
+           the absent case, which carries nothing. */
+        AssertDisplay display;
+        char headline[320];
+        const FreyaValue *value = argc == 2 ? &args[1] : &args[0];
+        memset(&display, 0, sizeof display);
+        if (value->kind != FREYA_TYPE_VOID) {
+            display_value(&display, value, 0);
+        }
+        if (argc == 2) {
+            char prefix[96];
+            size_t length = args[0].string->length;
+            if (length >= sizeof prefix) length = sizeof prefix - 1;
+            memcpy(prefix, args[0].string->data, length);
+            prefix[length] = '\0';
+            if (display.length > 0) {
+                snprintf(headline, sizeof headline, "%s: %s",
+                         prefix, display.buffer);
+            } else {
+                snprintf(headline, sizeof headline, "%s", prefix);
+            }
+        } else if (display.length > 0) {
+            snprintf(headline, sizeof headline, "panic: %s",
+                     display.buffer);
+        } else {
+            snprintf(headline, sizeof headline, "panic");
+        }
+        freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_FAILURE,
+                               headline);
+        for (i = 0; i < argc; i++) freya_value_release(args[i]);
+        freya_vm_push(vm, freya_value_void());
+        break;
+    }
     case FREYA_BUILTIN_ABS_INTEGER:
         if (args[0].kind == FREYA_TYPE_U64) {
             freya_vm_push(vm, args[0]);

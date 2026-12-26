@@ -104,13 +104,13 @@ private function version() -> hippo::Outcome:
     mutable variable spec: hippo::Spec = hippo::spec("freya", ["--version"])
     spec.timeout_ms = 30000
     match hippo::run(spec):
-        Ok(ran):
+        case Success(ran):
             ctx.check_message("exit status",
                 hippo::expect_status(ran, 0))
             ctx.check_message("version banner",
                 hippo::expect_stdout_contains(ran, "freya"))
         end
-        Err(message):
+        case Failure(message):
             ctx.check("spawn", false, message)
         end
     end

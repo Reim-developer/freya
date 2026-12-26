@@ -13,28 +13,28 @@ import std::fs from std as fs
 
 private function setup() -> string:
 	match hippo::temp_dir("hippo-example"):
-		Ok(dir):
+		case Success(dir):
 			env::set("HIPPO_EXAMPLE_DIR", dir.path)
 			match dir.write("greeting.txt", "hello, hippo\n"):
-				Ok(_):
+				case Success(_):
 					return ""
 				end
-				Err(message):
+				case Failure(message):
 					return message
 				end
 			end
 		end
-		Err(message):
+		case Failure(message):
 			return message
 		end
 	end
 end
 
 private function teardown() -> void:
-	variable dir: string = env("HIPPO_EXAMPLE_DIR").unwrap_or("")
+	variable dir: string = env("HIPPO_EXAMPLE_DIR").value_or("")
 	if dir != "":
 		variable removed: Result<integer, string> = fs::remove_all(dir)
-		if removed.is_err():
+		if removed.is_failure():
 			print("teardown: could not remove {dir}")
 		end
 	end
@@ -51,21 +51,21 @@ end
 
 private function fixture_files() -> hippo::Outcome:
 	mutable variable ctx: hippo::Context = hippo::context()
-	variable dir: string = env("HIPPO_EXAMPLE_DIR").unwrap_or("")
+	variable dir: string = env("HIPPO_EXAMPLE_DIR").value_or("")
 	ctx.check("fixture directory set", dir != "", "setup did not run")
 	match fs::read("{dir}/greeting.txt"):
-		Ok(content):
+		case Success(content):
 			ctx.eq_string("greeting file", content, "hello, hippo\n")
 		end
-		Err(message):
+		case Failure(message):
 			ctx.check("greeting readable", false, message)
 		end
 	end
 	match fs::glob(dir, "*.txt"):
-		Ok(names):
+		case Success(names):
 			ctx.eq_integer("glob finds the greeting", len(names), 1)
 		end
-		Err(message):
+		case Failure(message):
 			ctx.check("glob runs", false, message)
 		end
 	end

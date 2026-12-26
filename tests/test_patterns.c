@@ -8,11 +8,11 @@ static void test_nested_variant_and_guard(void) {
     expect_output(
         "private function classify(value: Option<Option<integer>>) -> string:\n"
         "\treturn match value {\n"
-        "\t\tSome(Some(0)) => \"zero\",\n"
-        "\t\tSome(Some(n)) if n > 10 => \"big\",\n"
-        "\t\tSome(Some(n)) => \"small\",\n"
-        "\t\tSome(None) => \"inner none\",\n"
-        "\t\tNone => \"none\"\n"
+        "\t\tcase Some(Some(0)) => \"zero\",\n"
+        "\t\tcase Some(Some(n)) if n > 10 => \"big\",\n"
+        "\t\tcase Some(Some(n)) => \"small\",\n"
+        "\t\tcase Some(None) => \"inner none\",\n"
+        "\t\tcase None => \"none\"\n"
         "\t}\n"
         "end\n"
         "private function main() -> void:\n"
@@ -33,17 +33,17 @@ static void test_tuple_and_struct_patterns(void) {
         "end\n"
         "private function main() -> void:\n"
         "\tvariable pair: (integer, string) = (42, \"freya\")\n"
-        "\tprint(match pair { (0, _) => \"zero\", "
-        "(n, \"freya\") => \"named\", _ => \"other\" })\n"
+        "\tprint(match pair { case (0, _) => \"zero\", "
+        "case (n, \"freya\") => \"named\", case _ => \"other\" })\n"
         "\tvariable nested: ((integer, integer), integer) = ((1, 2), 3)\n"
-        "\tprint(match nested { ((a, b), c) => a + b + c })\n"
+        "\tprint(match nested { case ((a, b), c) => a + b + c })\n"
         "\tvariable point: Point = new Point(x: 0, y: 7)\n"
-        "\tprint(match point { Point { x: 0, y } => y, "
-        "Point { x, .. } => x })\n"
+        "\tprint(match point { case Point { x: 0, y } => y, "
+        "case Point { x, .. } => x })\n"
         "\tvariable other: Point = new Point(x: 5, y: 7)\n"
-        "\tprint(match other { Point { x: 0, y } => y, "
-        "Point { x, .. } => x })\n"
-        "\tprint(match point { Point { x, y } => x + y })\n"
+        "\tprint(match other { case Point { x: 0, y } => y, "
+        "case Point { x, .. } => x })\n"
+        "\tprint(match point { case Point { x, y } => x + y })\n"
         "end\n",
         "named\n6\n7\n5\n7\n");
 }
@@ -51,16 +51,16 @@ static void test_tuple_and_struct_patterns(void) {
 static void test_literal_and_range_patterns(void) {
     expect_output(
         "private function main() -> void:\n"
-        "\tprint(match 5 { 0 => \"zero\", 1..5 => \"low\", "
-        "5..=10 => \"mid\", _ => \"high\" })\n"
-        "\tprint(match -3 { ..0 => \"negative\", 0 => \"zero\", "
-        "_ => \"positive\" })\n"
-        "\tprint(match 100 { ..=10 => \"small\", 11.. => \"big\" })\n"
-        "\tprint(match \"freya\" { \"freya\" => 1, other => 2 })\n"
-        "\tprint(match \"other\" { \"freya\" => 1, other => 2 })\n"
-        "\tprint(match true { true => \"yes\", false => \"no\" })\n"
-        "\tprint(match 2.5 { 2.5 => \"two half\", _ => \"other\" })\n"
-        "\tprint(match -2.5 { -2.5 => \"negative\", _ => \"other\" })\n"
+        "\tprint(match 5 { case 0 => \"zero\", case 1..5 => \"low\", "
+        "case 5..=10 => \"mid\", case _ => \"high\" })\n"
+        "\tprint(match -3 { case ..0 => \"negative\", case 0 => \"zero\", "
+        "case _ => \"positive\" })\n"
+        "\tprint(match 100 { case ..=10 => \"small\", case 11.. => \"big\" })\n"
+        "\tprint(match \"freya\" { case \"freya\" => 1, case other => 2 })\n"
+        "\tprint(match \"other\" { case \"freya\" => 1, case other => 2 })\n"
+        "\tprint(match true { case true => \"yes\", case false => \"no\" })\n"
+        "\tprint(match 2.5 { case 2.5 => \"two half\", case _ => \"other\" })\n"
+        "\tprint(match -2.5 { case -2.5 => \"negative\", case _ => \"other\" })\n"
         "end\n",
         "mid\nnegative\nbig\n1\n2\nyes\ntwo half\nnegative\n");
 }
@@ -69,11 +69,11 @@ static void test_binding_and_at_patterns(void) {
     expect_output(
         "private function main() -> void:\n"
         "\tvariable whole: Option<integer> = Some(9)\n"
-        "\tprint(match whole { value @ Some(n) => "
-        "n + value.unwrap_or(0), None => 0 })\n"
-        "\tprint(match 7 { n => n * 2 })\n"
+        "\tprint(match whole { case value @ Some(n) => "
+        "n + value.value_or(0), case None => 0 })\n"
+        "\tprint(match 7 { case n => n * 2 })\n"
         "\tvariable values: integer[] = [1, 2, 3]\n"
-        "\tprint(match values { xs => len(xs) })\n"
+        "\tprint(match values { case xs => len(xs) })\n"
         "end\n",
         "18\n14\n3\n");
 }
@@ -86,13 +86,13 @@ static void test_match_statement_guard_and_return(void) {
         "end\n"
         "private function describe(point: Point) -> string:\n"
         "\tmatch point:\n"
-        "\t\tPoint { x: 0, y } if y > 5:\n"
+        "\t\tcase Point { x: 0, y } if y > 5:\n"
         "\t\t\treturn \"guarded\"\n"
         "\t\tend\n"
-        "\t\tPoint { x: 0, .. }:\n"
+        "\t\tcase Point { x: 0, .. }:\n"
         "\t\t\treturn \"axis\"\n"
         "\t\tend\n"
-        "\t\t_:\n"
+        "\t\tcase _:\n"
         "\t\t\treturn \"other\"\n"
         "\t\tend\n"
         "\tend\n"
@@ -113,9 +113,9 @@ static void test_guard_fallthrough_releases_bindings(void) {
         "\twhile i < 1000:\n"
         "\t\tvariable value: Option<string> = Some(\"freya\")\n"
         "\t\ttotal += match value {\n"
-        "\t\t\tSome(text) if len(text) > 100 => 1,\n"
-        "\t\t\tSome(text) => len(text),\n"
-        "\t\t\tNone => 0\n"
+        "\t\t\tcase Some(text) if len(text) > 100 => 1,\n"
+        "\t\t\tcase Some(text) => len(text),\n"
+        "\t\t\tcase None => 0\n"
         "\t\t}\n"
         "\t\ti += 1\n"
         "\tend\n"
@@ -129,24 +129,24 @@ static void test_non_exhaustive_nested(void) {
     expect_error(
         "private function main() -> void:\n"
         "\tvariable value: Option<Option<integer>> = Some(None)\n"
-        "\tprint(match value { Some(Some(n)) => n, None => 0 })\n"
+        "\tprint(match value { case Some(Some(n)) => n, case None => 0 })\n"
         "end\n",
         "not exhaustive: pattern `Some(None)`");
     expect_error(
         "private function main() -> void:\n"
-        "\tprint(match 5 { 0 => 1, 1..10 => 2 })\n"
+        "\tprint(match 5 { case 0 => 1, case 1..10 => 2 })\n"
         "end\n",
         "not exhaustive");
     expect_error(
         "private function main() -> void:\n"
-        "\tprint(match true { true => 1 })\n"
+        "\tprint(match true { case true => 1 })\n"
         "end\n",
         "not exhaustive: pattern `false`");
     /* A guard does not contribute coverage. */
     expect_error(
         "private function main() -> void:\n"
         "\tvariable value: Option<integer> = Some(1)\n"
-        "\tprint(match value { Some(n) if n > 0 => n, None => 0 })\n"
+        "\tprint(match value { case Some(n) if n > 0 => n, case None => 0 })\n"
         "end\n",
         "not exhaustive");
 }
@@ -154,26 +154,26 @@ static void test_non_exhaustive_nested(void) {
 static void test_unreachable_arms(void) {
     expect_error(
         "private function main() -> void:\n"
-        "\tprint(match 5 { _ => 1, 5 => 2 })\n"
+        "\tprint(match 5 { case _ => 1, case 5 => 2 })\n"
         "end\n",
         "unreachable");
     expect_error(
         "private function main() -> void:\n"
-        "\tprint(match 5 { 0..10 => 1, 3..5 => 2, _ => 0 })\n"
+        "\tprint(match 5 { case 0..10 => 1, case 3..5 => 2, case _ => 0 })\n"
         "end\n",
         "unreachable");
     expect_error(
         "private function main() -> void:\n"
         "\tvariable value: Option<integer> = Some(1)\n"
-        "\tprint(match value { Some(_) => 1, Some(0) => 2, "
-        "None => 0 })\n"
+        "\tprint(match value { case Some(_) => 1, case Some(0) => 2, "
+        "case None => 0 })\n"
         "end\n",
         "unreachable");
     /* A guarded arm covered by earlier unguarded arms is still
        unreachable. */
     expect_error(
         "private function main() -> void:\n"
-        "\tprint(match 5 { _ => 1, n if n > 0 => 2 })\n"
+        "\tprint(match 5 { case _ => 1, case n if n > 0 => 2 })\n"
         "end\n",
         "unreachable");
 }
@@ -181,7 +181,7 @@ static void test_unreachable_arms(void) {
 static void test_guard_type_error(void) {
     expect_error(
         "private function main() -> void:\n"
-        "\tprint(match 5 { n if n => 1, _ => 0 })\n"
+        "\tprint(match 5 { case n if n => 1, case _ => 0 })\n"
         "end\n",
         "match guard must be boolean");
 }
@@ -194,7 +194,7 @@ static void test_pattern_errors(void) {
         "end\n"
         "private function main() -> void:\n"
         "\tvariable point: Point = new Point(x: 1, y: 2)\n"
-        "\tprint(match point { Point { x } => x })\n"
+        "\tprint(match point { case Point { x } => x })\n"
         "end\n",
         "does not match field 'y'");
     expect_error(
@@ -203,53 +203,53 @@ static void test_pattern_errors(void) {
         "end\n"
         "private function main() -> void:\n"
         "\tvariable point: Point = new Point(x: 1)\n"
-        "\tprint(match point { Point { z, .. } => 1, _ => 0 })\n"
+        "\tprint(match point { case Point { z, .. } => 1, case _ => 0 })\n"
         "end\n",
         "has no field 'z'");
     expect_error(
         "private function main() -> void:\n"
         "\tvariable pair: (integer, integer) = (1, 2)\n"
-        "\tprint(match pair { (a, b, c) => a, _ => 0 })\n"
+        "\tprint(match pair { case (a, b, c) => a, case _ => 0 })\n"
         "end\n",
         "tuple pattern has 3 element(s)");
     expect_error(
         "private function main() -> void:\n"
-        "\tprint(match 5 { 5..5 => 1, _ => 0 })\n"
+        "\tprint(match 5 { case 5..5 => 1, case _ => 0 })\n"
         "end\n",
         "range pattern is empty");
     expect_error(
         "private function main() -> void:\n"
         "\tvariable value: Option<integer> = Some(1)\n"
-        "\tprint(match value { 42 => 1, _ => 0 })\n"
+        "\tprint(match value { case 42 => 1, case _ => 0 })\n"
         "end\n",
         "literal pattern does not match");
     expect_error(
         "private function main() -> void:\n"
         "\tvariable pair: (integer, integer) = (1, 2)\n"
-        "\tprint(match pair { (n, n) => n })\n"
+        "\tprint(match pair { case (n, n) => n })\n"
         "end\n",
         "already declared");
     expect_error(
         "private function main() -> void:\n"
         "\tvariable value: Option<integer> = Some(1)\n"
-        "\tprint(match value { Some(n) => n, Missing => 0, "
-        "_ => 1 })\n"
+        "\tprint(match value { case Some(n) => n, case Missing => 0, "
+        "case _ => 1 })\n"
         "end\n",
         "unreachable");
 }
 
 static void test_generic_match(void) {
     expect_output(
-        "private function unwrap_or<T>(value: Option<T>, fallback: T) -> T:\n"
-        "\treturn match value { Some(inner) => inner, "
-        "None => fallback }\n"
+        "private function value_or<T>(value: Option<T>, fallback: T) -> T:\n"
+        "\treturn match value { case Some(inner) => inner, "
+        "case None => fallback }\n"
         "end\n"
         "private function describe<T>(value: T) -> string:\n"
-        "\treturn match value { _ => \"anything\" }\n"
+        "\treturn match value { case _ => \"anything\" }\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tprint(unwrap_or<string>(Some(\"freya\"), \"none\"))\n"
-        "\tprint(unwrap_or<integer>(None, 42))\n"
+        "\tprint(value_or<string>(Some(\"freya\"), \"none\"))\n"
+        "\tprint(value_or<integer>(None, 42))\n"
         "\tprint(describe<integer>(1))\n"
         "end\n",
         "freya\n42\nanything\n");

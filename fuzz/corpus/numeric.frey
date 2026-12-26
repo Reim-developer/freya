@@ -14,5 +14,5 @@ private function main() -> void:
 	print(biggest)
 	print(biggest.wrapping_add(1u64))
 	print(0.1f32 + 0.2f32)
-	print("42".parse_u32().unwrap_or(0u32))
+	print("42".parse_u32().value_or(0u32))
 end

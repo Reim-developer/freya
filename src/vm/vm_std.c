@@ -89,7 +89,7 @@ static FreyaValue error_string(const char *path, size_t path_length,
     return value;
 }
 
-/* Err value naming the path and the OS reason, the shape
+/* Failure value naming the path and the OS reason, the shape
    fs::read already used; saved_errno is captured by the
    caller immediately after the failing call, before any
    cleanup can replace it. A zero saved_errno means the
@@ -276,7 +276,7 @@ static FreyaValue std_read_file(FreyaVm *vm, size_t enum_index,
     fclose(file);
     if (!freya_utf8_is_valid(buffer, length)) {
         /* Strings are always valid UTF-8; invalid file content is
-           an Err, never a lossy conversion. */
+           a Failure, never a lossy conversion. */
         result = freya_vm_result_value(
             vm, enum_index, 0,
             error_string(path, strlen(path), "invalid UTF-8"));
@@ -361,7 +361,7 @@ static FreyaValue std_write_file(FreyaVm *vm, size_t enum_index,
         freya_value_release(content);
         return result;
     }
-    /* Ok is the byte count on disk, after any translation. */
+    /* Success is the byte count on disk, after any translation. */
     result = freya_vm_result_value(vm, enum_index, 1,
                           freya_value_integer((int64_t)length));
     free(expanded);
@@ -501,7 +501,7 @@ static int fs_mkdir_all_path(const char *path) {
 
 #if defined(_WIN32)
 /* The Win32 file-time calls report through GetLastError,
-   not errno; map the common codes so the Err text names
+   not errno; map the common codes so the Failure text names
    the same reason strerror would on POSIX. */
 static void fs_win32_errno(void) {
     DWORD error = GetLastError();
@@ -1376,14 +1376,14 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
     }
     case FREYA_STD_PROCESS_RUN: {
         /* The same status convention as Command's Output:
-           Ok is the shell's exit code, or -1 when a signal
+           Success is the shell's exit code, or -1 when a signal
            killed the shell (the signal number itself needs
            Command). The raw system() wait status never
-           leaks: exit 3 was Ok(768) and SIGSEGV was Ok(11).
-           Err is only for a shell that cannot start, or a
+           leaks: exit 3 was Success(768) and SIGSEGV was Success(11).
+           Failure is only for a shell that cannot start, or a
            command string whose embedded NUL byte would
            silently truncate it. A missing command is the
-           shell's own exit code (127 on POSIX), not Err. */
+           shell's own exit code (127 on POSIX), not Failure. */
         char *command;
         int status;
         int saved_errno;

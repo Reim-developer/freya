@@ -66,8 +66,8 @@ private function parse_shard(selection: Selection, text: string) -> Selection:
 		result.error = "shard must be <k>/<n>, got {text}"
 		return result
 	end
-	result.shard_index = parts[0].parse_integer().unwrap_or(0)
-	result.shard_count = parts[1].parse_integer().unwrap_or(0)
+	result.shard_index = parts[0].parse_integer().value_or(0)
+	result.shard_count = parts[1].parse_integer().value_or(0)
 	if result.shard_count < 1 or result.shard_index < 1 or result.shard_index > result.shard_count:
 		result.error = "shard must satisfy 1 <= k <= n, got {text}"
 	end

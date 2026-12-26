@@ -358,7 +358,7 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
         }
         skip_newlines(parser);
         parser->depth++;
-        stmt->expr = freya_parser_parse_expr(parser);
+        stmt->expr = freya_parser_parse_expr_otherwise(parser);
         parser->depth--;
         FREYA_VEC_PUSH(parser->arena, &function->body, FreyaStmt *, stmt);
     } else {
@@ -729,13 +729,13 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
         advance(parser);
         if (strcmp(token->text, "Some") == 0 ||
             strcmp(token->text, "None") == 0 ||
-            strcmp(token->text, "Ok") == 0 ||
-            strcmp(token->text, "Err") == 0) {
+            strcmp(token->text, "Success") == 0 ||
+            strcmp(token->text, "Failure") == 0) {
             expr = freya_parser_new_expr(parser, FREYA_EXPR_ENUM_VARIANT, token->span);
             expr->text = token->text;
             expr->resolved_name =
-                (strcmp(token->text, "Ok") == 0 ||
-                 strcmp(token->text, "Err") == 0)
+                (strcmp(token->text, "Success") == 0 ||
+                 strcmp(token->text, "Failure") == 0)
                     ? "Result"
                     : "Option";
             if (check(parser, FREYA_TOK_LT)) {

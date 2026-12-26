@@ -93,44 +93,32 @@ void test_regression_132_diagnostic_labels(void) {
     TEST_ASSERT_NULL(
         strstr(result.diagnostics, "change the annotation"));
 
-    /* ? in a void function. */
-    expect_diag(
+    /* otherwise absent in a void function is the panic
+       boundary: the runtime error names the absent value. */
+    result = run_source(
         "private function value() -> Option<integer>:\n"
         "\treturn None\n"
         "end\n"
         "\n"
         "private function main() -> void:\n"
-        "\tvariable n: integer = value()?\n"
+        "\tvariable n: integer = value() otherwise absent\n"
         "\tprint(n)\n"
-        "end\n",
-        "cannot propagate None here");
-    expect_diag(
-        "private function value() -> Option<integer>:\n"
-        "\treturn None\n"
-        "end\n"
-        "\n"
-        "private function main() -> void:\n"
-        "\tvariable n: integer = value()?\n"
-        "\tprint(n)\n"
-        "end\n",
-        "handle the None case with match, unwrap_or, or "
-        "expect instead of ?");
+        "end\n");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(
+        strstr(result.diagnostics, "unhandled absent value"));
 
-    /* expect on None: user headline, expect label/help. */
+    /* expect is removed: plain unknown-method error, no
+       migration hint. */
     result = run_source(
         "private function main() -> void:\n"
         "\tvariable v: Option<integer> = None\n"
         "\tprint(v.expect(\"need a value\"))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL(strstr(
-        result.diagnostics, "error[E1003]: need a value"));
     TEST_ASSERT_NOT_NULL(
-        strstr(result.diagnostics, "expect called on None"));
-    TEST_ASSERT_NULL(
-        strstr(result.diagnostics, "assertion failed"));
-    TEST_ASSERT_NULL(strstr(result.diagnostics,
-                            "asserted condition"));
+        strstr(result.diagnostics, "has no method 'expect'"));
+    TEST_ASSERT_NULL(strstr(result.diagnostics, "value_or"));
 
     /* Missing map key names the key. */
     result = run_source(

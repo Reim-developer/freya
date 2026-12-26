@@ -27,7 +27,7 @@ void test_regression_048_map_remove_rehash(void) {
         "\tmutable variable total: integer = 0\n"
         "\ti = 0\n"
         "\twhile i < 500:\n"
-        "\t\ttotal = total + scores.get(\"key{i}\").unwrap_or(-1)\n"
+        "\t\ttotal = total + scores.get(\"key{i}\").value_or(-1)\n"
         "\t\ti = i + 1\n"
         "\tend\n"
         "\tprint(total)\n"
@@ -36,7 +36,7 @@ void test_regression_048_map_remove_rehash(void) {
         "\tprint(len(scores))\n"
         "\tprint(scores.get(\"key1\").is_none())\n"
         "\tscores.insert(\"key1\", 7)\n"
-        "\tprint(scores.get(\"key1\").unwrap_or(0))\n"
+        "\tprint(scores.get(\"key1\").value_or(0))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);

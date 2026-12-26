@@ -789,9 +789,12 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
              decl->name, decl->type_params.count, expr->type_args.count);
     }
     for (i = 0; i < expr->type_args.count; i++) {
-        freya_checker_validate_type(checker,
-                      *(FreyaType **)freya_vec_get(&expr->type_args, i), 0,
-                      "a type argument");
+        freya_checker_validate_type(
+            checker,
+            *(FreyaType **)freya_vec_get(&expr->type_args, i),
+            decl->is_builtin && i == 0 &&
+                strcmp(decl->name, "Result") == 0,
+            "a type argument");
     }
     if (expr->type_args.count == decl->type_params.count) {
         freya_checker_check_bounds(checker, &decl->type_params,
@@ -879,7 +882,14 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
             payload =
                 freya_checker_error_type(checker, expr->span);
         }
-        if (expr->args.count != 1) {
+        if (expr->args.count == 0 && payload->kind == FREYA_TYPE_VOID) {
+            /* A void payload is written with no argument:
+               Success() is the Result<void, E> success value,
+               as None is the absent Option value. A void
+               expression argument is also accepted, so generic
+               code constructing Success(value) keeps working
+               when the success type is void. */
+        } else if (expr->args.count != 1) {
             freya_checker_diag(checker, expr->span, FREYA_DIAG_ARG_COUNT,
                  "variant '%s' takes one payload argument, found %zu",
                  expr->text, expr->args.count);

@@ -110,7 +110,7 @@
   "Match": {
     "body": [
       "match ${1:value}:",
-      "\t${2:Pattern} => $0",
+      "\tcase ${2:Pattern} => $0",
       "end"
     ],
     "description": "Match statement",

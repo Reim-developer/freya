@@ -102,10 +102,10 @@ private function main() -> void:
     print(random::integer(1, 100))
     print(len(args()))
     match env("FREYA_EXAMPLE_UNSET"):
-        Some(value):
+        case Some(value):
             print(value)
         end
-        None:
+        case None:
             print("unset")
         end
     end
@@ -141,7 +141,7 @@ private function main() -> void:
     for n: integer in [5, 1, 9, 3]:
         heap.push<integer>(n)
     end
-    print(heap.pop<integer>().unwrap_or(0))
+    print(heap.pop<integer>().value_or(0))
     print(strings::pad_left("42", 5, "0"))
     print(math::gcd(48, 36))
     print(iter::range_step(0, 10, 3).sum())
@@ -176,11 +176,11 @@ import std::json from std as json
 private function main() -> void:
     variable text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
     match json::parse(text):
-        Ok(value):
+        case Success(value):
             print(json::stringify(value))
-            print(json::string_field(value, "name").unwrap_or("?"))
+            print(json::string_field(value, "name").value_or("?"))
         end
-        Err(message):
+        case Failure(message):
             print(message)
         end
     end

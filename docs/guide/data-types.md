@@ -138,14 +138,14 @@ private enum Shape:
 end
 
 private function area(shape: Shape) -> float:
-    return match shape { Circle(radius) => radius * radius, Point => 0.0 }
+    return match shape { case Circle(radius) => radius * radius, case Point => 0.0 }
 end
 
 private function main() -> void:
     print(area(Shape::Circle(2.0)))
     print(area(Shape::Point))
     variable maybe: Option<integer> = Some(41)
-    print(maybe.unwrap_or(0) + 1)
+    print(maybe.value_or(0) + 1)
 end
 // output:
 // 4
@@ -170,11 +170,11 @@ end
 
 private function classify(value: Option<Option<integer>>) -> string:
     return match value {
-        Some(Some(0)) => "zero",
-        Some(Some(n)) if n > 10 => "big",
-        Some(Some(n)) => "small",
-        Some(None) => "inner none",
-        None => "none"
+        case Some(Some(0)) => "zero",
+        case Some(Some(n)) if n > 10 => "big",
+        case Some(Some(n)) => "small",
+        case Some(None) => "inner none",
+        case None => "none"
     }
 end
 
@@ -183,8 +183,8 @@ private function main() -> void:
     print(classify(Some(Some(20))))
     print(classify(None))
     variable point: Point = new Point(x: 0, y: 7)
-    print(match point { Point { x: 0, y } => y, Point { x, .. } => x })
-    print(match 5 { 0 => "zero", 1..5 => "low", 5..=10 => "mid", _ => "high" })
+    print(match point { case Point { x: 0, y } => y, case Point { x, .. } => x })
+    print(match 5 { case 0 => "zero", case 1..5 => "low", case 5..=10 => "mid", case _ => "high" })
 end
 // output:
 // zero
@@ -202,7 +202,7 @@ Forgetting a case is caught before the program runs:
 
 ```freya compile-error
 private function describe(value: Option<integer>) -> string:
-    return match value { Some(n) => "some" }
+    return match value { case Some(n) => "some" }
 end
 // error: not exhaustive
 ```
@@ -223,7 +223,7 @@ private function main() -> void:
     end
     variable seen: Set<integer> = Set<integer> { 1, 2, 3 }
     print(2 in seen)
-    print(scores.get("b").unwrap_or(0) + 1)
+    print(scores.get("b").value_or(0) + 1)
     print(scores.get("missing").is_none())
 end
 // output:

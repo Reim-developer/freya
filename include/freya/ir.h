@@ -181,8 +181,10 @@ struct FreyaIrExpr {
     FreyaVec arg_names; /* const char* parallel to args, NULL positional */
     int pack_variadic; /* checker: pack trailing args into an array */
     size_t variadic_count; /* trailing args to pack when pack_variadic */
-    FreyaIrType *try_return; /* checker: enclosing return type for ? */
-    int try_is_result;
+    FreyaIrType *otherwise_return;
+    int otherwise_is_result;
+    int otherwise_absent;
+    int otherwise_boundary;
     FreyaStdFn std_id; /* CALL: core stdlib function, or NONE */
     const char *trait_name; /* checker: trait dispatch (method call,
                                binary/unary operator overload, or

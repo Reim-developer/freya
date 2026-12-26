@@ -234,25 +234,28 @@ itself through an array is allowed.
 
 An enum variant carries zero or one payload value. Construction is
 qualified: `Shape::Circle(1.5)`, `Shape::Point`,
-`Outcome<integer>::Ok(7)`, and across modules
+`Outcome<integer>::Success(7)`, and across modules
 `shapes::Shape::Circle(1.5)` for a `public enum`. Generic type
 arguments are explicit, apart from the inference exceptions in
 [Types](types.md#inference-exceptions).
 
 `Option<T>` is builtin with variants `Some(T)` and `None`, and
-`Result<T, E>` is builtin with variants `Ok(T)` and `Err(E)`.
-Construction is `Some(value)`, `None`, `Ok(value)`, and
-`Err(error)`, or with explicit type arguments: `Some<integer>(1)`,
-`None<integer>()`, `Ok<integer, string>(1)`. When the type arguments may
+`Result<T, E>` is builtin with variants `Success(T)` and `Failure(E)`.
+Construction is `Some(value)`, `None`, `Success(value)`, and
+`Failure(error)`, or with explicit type arguments: `Some<integer>(1)`,
+`None<integer>()`, `Success<integer, string>(1)`. The void success
+of a `Result<void, E>` is `Success()`, and `Error` is a free type
+name: a user-defined struct or class named `Error` works as the
+error type in `Result<void, Error>`. When the type arguments may
 instead come from context or from the payload is one of the
 inference exceptions stated in
 [Types](types.md#inference-exceptions).
 
 ```freya run
 private function main() -> void:
-    print(Some<integer>(41).unwrap_or(0) + 1)
-    print(None<integer>().unwrap_or(7))
-    print(Ok<integer, string>(3).unwrap_or(0))
+    print(Some<integer>(41).value_or(0) + 1)
+    print(None<integer>().value_or(7))
+    print(Success<integer, string>(3).value_or(0))
 end
 // output:
 // 42
@@ -364,9 +367,9 @@ it is an unreachable-arm type error, whether or not it has a guard.
 ```freya run
 private function main() -> void:
     variable whole: Option<integer> = Some(9)
-    print(match whole { value @ Some(n) => n + value.unwrap_or(0), None => 0 })
-    print(match -3 { ..0 => "negative", 0 => "zero", _ => "positive" })
-    print(match "freya" { "freya" => 1, other => 2 })
+    print(match whole { case value @ Some(n) => n + value.value_or(0), case None => 0 })
+    print(match -3 { case ..0 => "negative", case 0 => "zero", case _ => "positive" })
+    print(match "freya" { case "freya" => 1, case other => 2 })
 end
 // output:
 // 18
