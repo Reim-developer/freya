@@ -1,0 +1,23 @@
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -140,6 +140,20 @@ cc_library(
+             "src/unix/random-getrandom.c",
+             "src/unix/random-sysctl-linux.c",
+         ],
++        # Freya: the BCR overlay has no FreeBSD branch, so a
++        # FreeBSD build selected no platform sources at all
++        # and failed to link. These are exactly the sources
++        # upstream CMakeLists.txt adds for FreeBSD
++        # (freebsd.c, posix-hrtime.c, bsd-proctitle.c,
++        # bsd-ifaddrs.c, kqueue.c, random-getrandom.c).
++        "@platforms//os:freebsd": [
++            "src/unix/bsd-ifaddrs.c",
++            "src/unix/bsd-proctitle.c",
++            "src/unix/freebsd.c",
++            "src/unix/kqueue.c",
++            "src/unix/posix-hrtime.c",
++            "src/unix/random-getrandom.c",
++        ],
+         "//conditions:default": [],
+     }),
+     hdrs = glob(["include/**/*.h"]),

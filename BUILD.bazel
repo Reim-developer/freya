@@ -1191,6 +1191,7 @@ UNITY_TESTS = [
     "test_macros",
     "test_json",
     "test_lexer",
+    "test_libuv",
     "test_modules",
     "test_numeric",
     "test_operators",
@@ -1228,7 +1229,9 @@ UNITY_TESTS = [
                 "@mbedtls",
                 "@nghttp2//:nghttp2",
                 "@zlib//:zlib",
-            ] if test_name == "test_https" else []
+            ] if test_name == "test_https" else (
+                ["@libuv//:libuv"] if test_name == "test_libuv" else []
+            )
         ),
     )
     for test_name in UNITY_TESTS

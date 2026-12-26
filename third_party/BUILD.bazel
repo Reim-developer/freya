@@ -1,1 +1,4 @@
-exports_files(["curl-http-only.patch"])
+exports_files([
+    "curl-http-only.patch",
+    "libuv-freebsd.patch",
+])

@@ -88,6 +88,8 @@
     "https://bcr.bazel.build/modules/libpfm/4.11.0.bcr.1/MODULE.bazel": "e5362dadc90aab6724c83a2cc1e67cbed9c89a05d97fb1f90053c8deb1e445c8",
     "https://bcr.bazel.build/modules/libpfm/4.11.0.bcr.1/source.json": "0646414d9037f8aad148781dd760bec90b0b25ac12fda5e03f8aadbd6b9c61e6",
     "https://bcr.bazel.build/modules/libpfm/4.11.0/MODULE.bazel": "45061ff025b301940f1e30d2c16bea596c25b176c8b6b3087e92615adbd52902",
+    "https://bcr.bazel.build/modules/libuv/1.48.0.bcr.2/MODULE.bazel": "f2f7f1a7306459cf5c443dc7f01fec603c50e1eee6313fcba43398541e6dc6a4",
+    "https://bcr.bazel.build/modules/libuv/1.48.0.bcr.2/source.json": "2fe37f7816b3441eb4f2251d1d05b27ec9b22df6c88d2d9fc68e37dabd054c66",
     "https://bcr.bazel.build/modules/mbedtls/3.6.7/MODULE.bazel": "93022414b1cbf149efc1c904a16d6b18b03a73ee0e01518404cceeb780d22a41",
     "https://bcr.bazel.build/modules/mbedtls/3.6.8.bcr.1/MODULE.bazel": "0c7b02465a3ecf5383b70a6c4ef5369f788a882cde469662c6bfa21c07f2c9e0",
     "https://bcr.bazel.build/modules/mbedtls/3.6.8.bcr.1/source.json": "abea00290880b0aeb2bdf2ec5e89615a137d8e59f44ad09f79a7b096758e5fbc",
