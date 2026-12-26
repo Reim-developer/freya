@@ -472,7 +472,6 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
                     freya_checker_resolve_overload(
                         checker, expr, &overload_candidates,
                         expr->text);
-                FreyaExpr *name_expr;
                 if (chosen == NULL) {
                     return freya_checker_error_type(checker,
                                                     expr->span);
