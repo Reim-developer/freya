@@ -7,10 +7,10 @@
    freya_checker_check_enum_variant. */
 
 /* Whether a field omitted from a constructor takes a defined
-   zero value: numeric/bool/char zero, empty string/array/map/set,
+   zero value: numeric/boolean/character zero, empty string/array/map/set,
    0..0 range, tuple of zeros, struct of zeros, Option None, and
    an enum whose first variant is unit or carries a zero payload.
-   dyn, function, Iterator, Result, and bare type parameter fields
+   dynamic, function, Iterator, Result, and bare type parameter fields
    have no zero; the constructor must take a matching parameter.
    Recursive declarations terminate through the seen list: a type
    already being expanded is not zeroable by recursion alone,
@@ -28,8 +28,8 @@ int freya_checker_type_has_zero(FreyaChecker *checker, const FreyaType *type,
     case FREYA_TYPE_U32:
     case FREYA_TYPE_U64:
     case FREYA_TYPE_F32:
-    case FREYA_TYPE_CHAR:
-    case FREYA_TYPE_BOOL:
+    case FREYA_TYPE_CHARACTER:
+    case FREYA_TYPE_BOOLEAN:
     case FREYA_TYPE_STRING:
     case FREYA_TYPE_ARRAY:
     case FREYA_TYPE_MAP:
@@ -135,19 +135,19 @@ static int class_has_constructor(FreyaChecker *checker,
                                  const char *class_name) {
     size_t i;
     size_t j;
-    for (i = 0; i < checker->program->impls.count; i++) {
-        const FreyaImplDecl *impl =
-            (const FreyaImplDecl *)freya_vec_get(
-                &checker->program->impls, i);
-        if (!impl->is_class_body ||
-            impl->receiver->struct_name == NULL ||
-            strcmp(impl->receiver->struct_name, class_name) != 0) {
+    for (i = 0; i < checker->program->implement_blocks.count; i++) {
+        const FreyaImplementDecl *implement =
+            (const FreyaImplementDecl *)freya_vec_get(
+                &checker->program->implement_blocks, i);
+        if (!implement->is_class_body ||
+            implement->receiver->struct_name == NULL ||
+            strcmp(implement->receiver->struct_name, class_name) != 0) {
             continue;
         }
-        for (j = 0; j < impl->methods.count; j++) {
+        for (j = 0; j < implement->methods.count; j++) {
             const FreyaFunction *method =
                 (const FreyaFunction *)freya_vec_get(
-                    &impl->methods, j);
+                    &implement->methods, j);
             if (method->is_constructor) {
                 return 1;
             }
@@ -318,8 +318,8 @@ static FreyaType *check_channel_construction(
     freya_vec_init(&name_expr->arg_names, sizeof(const char *));
     freya_vec_init(&name_expr->interp_parts,
                    sizeof(FreyaInterpPart));
-    freya_vec_init(&name_expr->dyn_vtable,
-                   sizeof(FreyaDynVtableEntry));
+    freya_vec_init(&name_expr->dynamic_vtable,
+                   sizeof(FreyaDynamicVtableEntry));
     expr->kind = FREYA_EXPR_CALL;
     expr->left = name_expr;
     expr->module_alias = "builtin";
@@ -475,10 +475,10 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
                     return freya_checker_error_type(checker,
                                                     expr->span);
                 }
-                match.impl = chosen->impl;
+                match.implement = chosen->implement;
                 match.method = chosen->function;
                 if (!freya_checker_method_accessible(
-                        checker, match.impl, match.method,
+                        checker, match.implement, match.method,
                         class_decl->name)) {
                     freya_checker_diag_private_member(
                         checker, expr->span, "static method",
@@ -512,8 +512,8 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
                                sizeof(const char *));
                 freya_vec_init(&name_expr->interp_parts,
                                sizeof(FreyaInterpPart));
-                freya_vec_init(&name_expr->dyn_vtable,
-                               sizeof(FreyaDynVtableEntry));
+                freya_vec_init(&name_expr->dynamic_vtable,
+                               sizeof(FreyaDynamicVtableEntry));
                 name_expr->core_method = -1;
                 name_expr->variant_index = (size_t)-1;
                 expr->kind = FREYA_EXPR_CALL;
@@ -572,7 +572,7 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
             }
             return freya_checker_error_type(checker, expr->span);
         }
-        if (!freya_checker_method_accessible(checker, match.impl,
+        if (!freya_checker_method_accessible(checker, match.implement,
                                              match.method,
                                              class_decl->name) &&
             !(is_constructor && checker->in_stdlib_module &&
@@ -628,8 +628,8 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
         freya_vec_init(&name_expr->arg_names, sizeof(const char *));
         freya_vec_init(&name_expr->interp_parts,
                        sizeof(FreyaInterpPart));
-        freya_vec_init(&name_expr->dyn_vtable,
-                       sizeof(FreyaDynVtableEntry));
+        freya_vec_init(&name_expr->dynamic_vtable,
+                       sizeof(FreyaDynamicVtableEntry));
         name_expr->core_method = -1;
         name_expr->variant_index = (size_t)-1;
         expr->kind = FREYA_EXPR_CALL;

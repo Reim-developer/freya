@@ -44,9 +44,9 @@ private function main() -> integer:
 		path::join(h.subject, ".github/workflows/release.yml")
 	variable nightly_file: string =
 		path::join(h.subject, ".github/workflows/nightly.yml")
-	variable release_exists: bool =
+	variable release_exists: boolean =
 		h.exists(release_file) and not h.is_dir(release_file)
-	variable nightly_exists: bool =
+	variable nightly_exists: boolean =
 		h.exists(nightly_file) and not h.is_dir(nightly_file)
 	h.check(".github/workflows/release.yml exists", release_exists,
 		release_file)
@@ -179,7 +179,7 @@ private function checksum_checks(mutable variable h: harness::Harness,
 	h.check("a tampered artifact fails CHECKSUMS.txt verification",
 		tampered.status != 0,
 		"status {tampered.status} stdout {tampered.stdout}")
-	mutable variable scattered: bool = false
+	mutable variable scattered: boolean = false
 	for name: string in h.list_dir(dir):
 		if name.ends_with(".sha256"):
 			scattered = true

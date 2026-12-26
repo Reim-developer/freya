@@ -42,7 +42,7 @@ public struct Output:
 	public signal: integer
 	public stdout: string
 	public stderr: string
-	public timed_out: bool
+	public timed_out: boolean
 end
 
 // One incremental pipe read from read_stdout or read_stderr.
@@ -53,15 +53,15 @@ end
 // accumulate before decoding.
 public struct PipeRead:
 	public data: string
-	public eof: bool
-	public timed_out: bool
+	public eof: boolean
+	public timed_out: boolean
 end
 
-private function pipe_read_from(raw: (string, bool, bool)) -> PipeRead:
+private function pipe_read_from(raw: (string, boolean, boolean)) -> PipeRead:
 	return new PipeRead(data: raw.0, eof: raw.1, timed_out: raw.2)
 end
 
-private function output_from(raw: (integer, integer, string, string, bool)) -> Output:
+private function output_from(raw: (integer, integer, string, string, boolean)) -> Output:
 	return new Output(status: raw.0, signal: raw.1, stdout: raw.2, stderr: raw.3, timed_out: raw.4)
 end
 
@@ -72,10 +72,10 @@ public class Command:
 	private program: string
 	private arguments: string[]
 	private stdin_text: string
-	private stdin_piped: bool
+	private stdin_piped: boolean
 	private env_pairs: string[]
 	private env_removals: string[]
-	private env_cleared: bool
+	private env_cleared: boolean
 	private working_dir: string
 	private timeout: integer
 	public constructor(program: string):

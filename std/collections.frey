@@ -52,11 +52,11 @@ public function heap_new<T: Ord>() -> Heap<T>:
 	return new Heap<T>(items: [])
 end
 
-impl<T: Ord> Heap<T>:
+implement<T: Ord> Heap<T>:
 	public function size(self: Heap<T>) -> integer:
 		return len(self.items)
 	end
-	public function is_empty(self: Heap<T>) -> bool:
+	public function is_empty(self: Heap<T>) -> boolean:
 		return len(self.items) == 0
 	end
 	public function peek(self: Heap<T>) -> Option<T>:
@@ -128,11 +128,11 @@ public function deque_new<T>() -> Deque<T>:
 	return new Deque<T>(items: [], head: 0)
 end
 
-impl<T> Deque<T>:
+implement<T> Deque<T>:
 	public function size(self: Deque<T>) -> integer:
 		return len(self.items) - self.head
 	end
-	public function is_empty(self: Deque<T>) -> bool:
+	public function is_empty(self: Deque<T>) -> boolean:
 		return len(self.items) == self.head
 	end
 	public function push_back(mutable variable self: Deque<T>, value: T) -> void:

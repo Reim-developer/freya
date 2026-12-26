@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- The trait implementation keyword is `implement`
+  (`implement Show for Vec:`, inherent `implement Counter:`,
+  generic `implement<T> Show for Box<T>:`), the trait object
+  type is `dynamic Trait`, and the boolean and character
+  types are `boolean` and `character`, with conversion
+  `character(n)` and the string method `characters()`
+  returning `character[]`. The old spellings `impl`, `dyn`,
+  `bool`, and `char` are plain errors with no migration
+  hint and are ordinary identifiers again. Type-derived
+  public names follow: `testing::assert_eq_boolean`, Hippo
+  `Context.eq_boolean`, `json::as_boolean`,
+  `reflect::call_dynamic`, the `JsonValue::Boolean` variant,
+  and the C embedding `freya_embed_boolean`,
+  `FREYA_EMBED_BOOLEAN`,
+  `boolean_value`, `freya_value_boolean`, and
+  `freya_value_character`.
+
 - The binding keyword is `variable` and the 64-bit integer
   type is `integer`: `mutable variable`, `mutable variable
   self`, destructuring, for bindings, and parameters use the

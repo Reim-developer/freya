@@ -20,7 +20,7 @@ end
 public struct FieldInfo:
 	public name: string
 	public type_name: string
-	public is_public: bool
+	public is_public: boolean
 	public annotations: AnnotationInfo[]
 end
 
@@ -30,13 +30,13 @@ public struct MethodInfo:
 	public declaring_trait: Option<string>
 	public param_type_names: string[]
 	public return_type_name: string
-	public is_public: bool
-	public is_static: bool
-	public is_property: bool
-	public is_property_setter: bool
-	public is_constructor: bool
-	public mutable_self: bool
-	public has_default: bool
+	public is_public: boolean
+	public is_static: boolean
+	public is_property: boolean
+	public is_property_setter: boolean
+	public is_constructor: boolean
+	public mutable_self: boolean
+	public has_default: boolean
 	public annotations: AnnotationInfo[]
 end
 
@@ -49,7 +49,7 @@ end
 public struct TypeInfo:
 	public name: string
 	public kind: string
-	public is_public: bool
+	public is_public: boolean
 	public type_params: string[]
 	public fields: FieldInfo[]
 	public methods: MethodInfo[]
@@ -92,9 +92,9 @@ private function as_string(value: JsonValue) -> string:
 	end
 end
 
-private function as_bool(value: JsonValue) -> bool:
+private function as_boolean(value: JsonValue) -> boolean:
 	match value:
-		JsonValue::Bool(flag):
+		JsonValue::Boolean(flag):
 			return flag
 		end
 		_:
@@ -171,7 +171,7 @@ public function type_info(name: string) -> Option<TypeInfo>:
 				variable entry: Map<string, JsonValue> = as_object(item)
 				field_infos.push(new FieldInfo( name: as_string(member(entry, "name")),
 					type_name: as_string(member(entry, "type_name")),
-					is_public: as_bool(member(entry, "is_public")),
+					is_public: as_boolean(member(entry, "is_public")),
 					annotations: annotation_list(member(entry, "annotations")) ))
 			end
 			mutable variable method_infos: MethodInfo[] = []
@@ -182,13 +182,13 @@ public function type_info(name: string) -> Option<TypeInfo>:
 					declaring_trait: as_option_string(member(entry, "declaring_trait")),
 					param_type_names: string_list(member(entry, "param_type_names")),
 					return_type_name: as_string(member(entry, "return_type_name")),
-					is_public: as_bool(member(entry, "is_public")),
-					is_static: as_bool(member(entry, "is_static")),
-					is_property: as_bool(member(entry, "is_property")),
-					is_property_setter: as_bool(member(entry, "is_property_setter")),
-					is_constructor: as_bool(member(entry, "is_constructor")),
-					mutable_self: as_bool(member(entry, "mutable_self")),
-					has_default: as_bool(member(entry, "has_default")),
+					is_public: as_boolean(member(entry, "is_public")),
+					is_static: as_boolean(member(entry, "is_static")),
+					is_property: as_boolean(member(entry, "is_property")),
+					is_property_setter: as_boolean(member(entry, "is_property_setter")),
+					is_constructor: as_boolean(member(entry, "is_constructor")),
+					mutable_self: as_boolean(member(entry, "mutable_self")),
+					has_default: as_boolean(member(entry, "has_default")),
 					annotations: annotation_list(member(entry, "annotations")) ))
 			end
 			mutable variable variant_infos: VariantInfo[] = []
@@ -199,7 +199,7 @@ public function type_info(name: string) -> Option<TypeInfo>:
 					annotations: annotation_list(member(entry, "annotations")) ))
 			end
 			return Some(new TypeInfo( name: as_string(member(fields, "name")),
-				kind: as_string(member(fields, "kind")), is_public: as_bool(member(fields, "is_public")),
+				kind: as_string(member(fields, "kind")), is_public: as_boolean(member(fields, "is_public")),
 				type_params: string_list(member(fields, "type_params")), fields: field_infos,
 				methods: method_infos, variants: variant_infos,
 				supertraits: string_list(member(fields, "supertraits")),
@@ -257,27 +257,27 @@ public function method(info: TypeInfo, name: string) -> Option<MethodInfo>:
 	return None
 end
 
-// Declared type name of a value. A dyn value reports its concrete
+// Declared type name of a value. A dynamic value reports its concrete
 // type; a generic instantiation reports "Box<integer>".
 public function type_name<T>(value: T) -> string:
 	return builtin::reflect_type_name(value)
 end
 
 // Public field of a struct or class value by name, as JsonValue.
-// Private class fields, unknown fields, dyn values, and
+// Private class fields, unknown fields, dynamic values, and
 // non-struct values are Err values, never crashes.
 @must_use
 public function get_field<T>(value: T, name: string) -> Result<JsonValue, string>:
 	return builtin::reflect_get_field(value, name)
 end
 
-// Trait method of a dyn value by name, with JsonValue arguments
+// Trait method of a dynamic value by name, with JsonValue arguments
 // converted by the registry signature. A mutable variable self method writes
-// back into the dyn value. Unknown methods and argument shape
+// back into the dynamic value. Unknown methods and argument shape
 // mismatches are Err values.
 @must_use
-public function call_dyn<T>(value: T, name: string, args: JsonValue[]) -> Result<JsonValue, string>:
-	return builtin::reflect_call_dyn(value, name, args)
+public function call_dynamic<T>(value: T, name: string, args: JsonValue[]) -> Result<JsonValue, string>:
+	return builtin::reflect_call_dynamic(value, name, args)
 end
 
 // Serialize a value to JsonValue by reflection. Struct and class
@@ -293,7 +293,7 @@ end
 
 // Deserialize a JsonValue into T by reflection, the inverse of
 // to_json. A class with private fields cannot be deserialized,
-// and neither can dyn, function, or iterator types; shape
+// and neither can dynamic, function, or iterator types; shape
 // mismatches are Err values naming the expected form.
 @must_use
 public function from_json<T>(value: JsonValue) -> Result<T, string>:

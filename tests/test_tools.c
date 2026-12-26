@@ -171,7 +171,7 @@ static void test_format_reflow_joins_split_lines(void) {
         "\t\tthird_value\n"
         "\tprint(values\n"
         "\t\t.map(anonymous function (x: integer) -> integer => x * x)\n"
-        "\t\t.filter(anonymous function (x: integer) -> bool => x % 2 == 0)\n"
+        "\t\t.filter(anonymous function (x: integer) -> boolean => x % 2 == 0)\n"
         "\t\t.sum())\n"
         "\tmutable variable xs: integer[] = [1,\n"
         "\t\t2, 3]\n"
@@ -180,7 +180,7 @@ static void test_format_reflow_joins_split_lines(void) {
         "private function main() -> void:\n"
         "\tmutable variable total: integer = first_value + second_value + third_value\n"
         "\tprint(values.map(anonymous function (x: integer) -> integer => x * x)\n"
-        "\t\t.filter(anonymous function (x: integer) -> bool => x % 2 == 0).sum())\n"
+        "\t\t.filter(anonymous function (x: integer) -> boolean => x % 2 == 0).sum())\n"
         "\tmutable variable xs: integer[] = [1, 2, 3]\n"
         "\tprint(total + xs[0])\n"
         "end\n");
@@ -213,7 +213,7 @@ static void test_format_reflow_wraps_call_args_and_chain(void) {
         "second_argument, third_argument, fourth_argument, "
         "fifth_argument))\n"
         "\tprint(source_values.map(anonymous function (x: integer) -> integer => x * x)"
-        ".filter(anonymous function (x: integer) -> bool => x % 2 == 0)"
+        ".filter(anonymous function (x: integer) -> boolean => x % 2 == 0)"
         ".fold(0, anonymous function (acc: integer, x: integer) -> integer => acc + x))\n"
         "end\n",
         "private function main() -> void:\n"
@@ -221,7 +221,7 @@ static void test_format_reflow_wraps_call_args_and_chain(void) {
         "second_argument, third_argument, fourth_argument,\n"
         "\t\tfifth_argument))\n"
         "\tprint(source_values.map(anonymous function (x: integer) -> integer => x * x)\n"
-        "\t\t.filter(anonymous function (x: integer) -> bool => x % 2 == 0)\n"
+        "\t\t.filter(anonymous function (x: integer) -> boolean => x % 2 == 0)\n"
         "\t\t.fold(0, anonymous function (acc: integer, x: integer) -> integer => acc + x))\n"
         "end\n");
 }
@@ -319,7 +319,7 @@ static void test_format_reflow_idempotent(void) {
         "gamma_value div partial\n"
         "print(source_values\n"
         ".map(anonymous function (x: integer) -> integer => x * x)\n"
-        ".filter(anonymous function (x: integer) -> bool => x % 2 == 0).sum())\n"
+        ".filter(anonymous function (x: integer) -> boolean => x % 2 == 0).sum())\n"
         "mutable variable combined: integer = alpha_value + beta_value + "
         "gamma_value + delta_value + epsilon_value + zeta_value + "
         "eta_value\n"
@@ -352,7 +352,7 @@ static void test_format_reflow_preserves_behavior(void) {
         "second_argument_value, third_argument_value, "
         "fourth_argument_value)\n"
         "\tprint(total + values.map(anonymous function (x: integer) -> integer => x * x)"
-        ".filter(anonymous function (x: integer) -> bool => x % 2 == 0).sum())\n"
+        ".filter(anonymous function (x: integer) -> boolean => x % 2 == 0).sum())\n"
         "end\n";
     char *formatted = format(source);
     RunResult before = run_source(source);

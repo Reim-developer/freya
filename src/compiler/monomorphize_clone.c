@@ -112,28 +112,28 @@ FreyaExpr *freya_mono_clone_expr(Mono *mono, const FreyaExpr *expr,
     freya_vec_init(&result->captures, sizeof(FreyaCapture));
     freya_vec_init(&result->arg_names, sizeof(const char *));
     freya_vec_init(&result->interp_parts, sizeof(FreyaInterpPart));
-    freya_vec_init(&result->dyn_vtable, sizeof(FreyaDynVtableEntry));
-    for (i = 0; i < expr->dyn_vtable.count; i++) {
-        FreyaDynVtableEntry entry = *(FreyaDynVtableEntry *)freya_vec_get(
-            &expr->dyn_vtable, i);
+    freya_vec_init(&result->dynamic_vtable, sizeof(FreyaDynamicVtableEntry));
+    for (i = 0; i < expr->dynamic_vtable.count; i++) {
+        FreyaDynamicVtableEntry entry = *(FreyaDynamicVtableEntry *)freya_vec_get(
+            &expr->dynamic_vtable, i);
         size_t j;
         freya_vec_init(&entry.type_args, sizeof(FreyaType *));
-        for (j = 0; j < ((FreyaDynVtableEntry *)freya_vec_get(
-                             &expr->dyn_vtable, i))
+        for (j = 0; j < ((FreyaDynamicVtableEntry *)freya_vec_get(
+                             &expr->dynamic_vtable, i))
                             ->type_args.count;
              j++) {
             FREYA_VEC_PUSH(
                 mono->arena, &entry.type_args, FreyaType *,
                 freya_mono_clone_type(mono,
                            *(FreyaType **)freya_vec_get(
-                               &((FreyaDynVtableEntry *)freya_vec_get(
-                                     &expr->dyn_vtable, i))
+                               &((FreyaDynamicVtableEntry *)freya_vec_get(
+                                     &expr->dynamic_vtable, i))
                                     ->type_args,
                                j),
                            params, args));
         }
-        FREYA_VEC_PUSH(mono->arena, &result->dyn_vtable,
-                       FreyaDynVtableEntry, entry);
+        FREYA_VEC_PUSH(mono->arena, &result->dynamic_vtable,
+                       FreyaDynamicVtableEntry, entry);
     }
     for (i = 0; i < expr->arg_names.count; i++) {
         FREYA_VEC_PUSH(mono->arena, &result->arg_names, const char *,

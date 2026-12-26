@@ -14,15 +14,15 @@ public function assert_eq_string(actual: string, expected: string, label: string
 	assert(actual == expected, "{label}: expected \"{expected}\", got \"{actual}\"")
 end
 
-public function assert_eq_bool(actual: bool, expected: bool, label: string) -> void:
+public function assert_eq_boolean(actual: boolean, expected: boolean, label: string) -> void:
 	assert(actual == expected, "{label}: expected {expected}, got {actual}")
 end
 
-public function assert_true(condition: bool, label: string) -> void:
+public function assert_true(condition: boolean, label: string) -> void:
 	assert(condition, label)
 end
 
-public function assert_false(condition: bool, label: string) -> void:
+public function assert_false(condition: boolean, label: string) -> void:
 	assert(not condition, label)
 end
 
@@ -38,8 +38,8 @@ public function harness_new() -> Harness:
 	return new Harness(passed: 0, failed: 0)
 end
 
-impl Harness:
-	public function check(mutable variable self: Harness, label: string, condition: bool) -> void:
+implement Harness:
+	public function check(mutable variable self: Harness, label: string, condition: boolean) -> void:
 		if condition:
 			self.passed += 1
 		else:

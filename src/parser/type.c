@@ -54,7 +54,7 @@ int freya_type_equal(const FreyaType *a, const FreyaType *b) {
         return 1;
     }
     if (a->kind == FREYA_TYPE_STRUCT || a->kind == FREYA_TYPE_ENUM ||
-        a->kind == FREYA_TYPE_DYN) {
+        a->kind == FREYA_TYPE_DYNAMIC) {
         if (a->struct_name == NULL || b->struct_name == NULL ||
             strcmp(a->struct_name, b->struct_name) != 0 ||
             a->type_args.count != b->type_args.count) {
@@ -109,8 +109,8 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
     case FREYA_TYPE_U32: snprintf(buffer, size, "u32"); break;
     case FREYA_TYPE_U64: snprintf(buffer, size, "u64"); break;
     case FREYA_TYPE_F32: snprintf(buffer, size, "f32"); break;
-    case FREYA_TYPE_CHAR: snprintf(buffer, size, "char"); break;
-    case FREYA_TYPE_BOOL: snprintf(buffer, size, "bool"); break;
+    case FREYA_TYPE_CHARACTER: snprintf(buffer, size, "character"); break;
+    case FREYA_TYPE_BOOLEAN: snprintf(buffer, size, "boolean"); break;
     case FREYA_TYPE_STRING: snprintf(buffer, size, "string"); break;
     case FREYA_TYPE_RANGE: snprintf(buffer, size, "range"); break;
     case FREYA_TYPE_ITERATOR:
@@ -165,7 +165,7 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
     case FREYA_TYPE_SET:
     case FREYA_TYPE_STRUCT:
     case FREYA_TYPE_ENUM:
-    case FREYA_TYPE_DYN: {
+    case FREYA_TYPE_DYNAMIC: {
         size_t used;
         size_t i;
         {
@@ -173,8 +173,8 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
             freya_display_qualified_name(type->struct_name,
                                          display,
                                          sizeof display);
-            if (type->kind == FREYA_TYPE_DYN) {
-                snprintf(buffer, size, "dyn %s%s%s",
+            if (type->kind == FREYA_TYPE_DYNAMIC) {
+                snprintf(buffer, size, "dynamic %s%s%s",
                          type->module_alias == NULL
                              ? ""
                              : type->module_alias,
@@ -239,8 +239,8 @@ char *freya_type_mangled_name(const FreyaType *type, char *buffer,
     case FREYA_TYPE_U32: snprintf(buffer, size, "u32"); break;
     case FREYA_TYPE_U64: snprintf(buffer, size, "u64"); break;
     case FREYA_TYPE_F32: snprintf(buffer, size, "f32"); break;
-    case FREYA_TYPE_CHAR: snprintf(buffer, size, "char"); break;
-    case FREYA_TYPE_BOOL: snprintf(buffer, size, "bool"); break;
+    case FREYA_TYPE_CHARACTER: snprintf(buffer, size, "character"); break;
+    case FREYA_TYPE_BOOLEAN: snprintf(buffer, size, "boolean"); break;
     case FREYA_TYPE_STRING: snprintf(buffer, size, "string"); break;
     case FREYA_TYPE_RANGE: snprintf(buffer, size, "range"); break;
     case FREYA_TYPE_ARRAY: {
@@ -294,10 +294,10 @@ char *freya_type_mangled_name(const FreyaType *type, char *buffer,
         if (used + 1 < size) snprintf(buffer+used, size-used, ")->%s", inner);
         break;
     }
-    case FREYA_TYPE_DYN: {
+    case FREYA_TYPE_DYNAMIC: {
         char inner[256];
         size_t j;
-        snprintf(buffer, size, "dyn<%s%s%s",
+        snprintf(buffer, size, "dynamic<%s%s%s",
                  type->module_alias == NULL ? "" : type->module_alias,
                  type->module_alias == NULL ? "" : ".",
                  type->struct_name == NULL ? "?" : type->struct_name);

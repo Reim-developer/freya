@@ -72,7 +72,7 @@ public function factorial(n: integer) -> integer:
 	return result
 end
 
-public function is_prime(n: integer) -> bool:
+public function is_prime(n: integer) -> boolean:
 	if n < 2:
 		return false
 	end

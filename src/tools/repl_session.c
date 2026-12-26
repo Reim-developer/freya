@@ -318,8 +318,8 @@ static size_t map_index(const size_t *map, size_t count, size_t index) {
    otherwise (0 when the method ignores it, which remaps to the
    same declaration the fresh compilation meant); CALL_STD an
    enum index, or a reflection descriptor index for
-   reflect_from_json; MAKE_DYN vtable entries that are function
-   indices, enum indices for a dyn Iterator, or slots for an
+   reflect_from_json; MAKE_DYNAMIC vtable entries that are function
+   indices, enum indices for a dynamic Iterator, or slots for an
    upcast. Everything else is a local slot, a field, a count, or
    a constant index within the copied chunk. */
 static void remap_range(uint8_t *code, const FreyaChunk *chunk,
@@ -389,16 +389,16 @@ static void remap_range(uint8_t *code, const FreyaChunk *chunk,
             }
             break;
         }
-        case FREYA_OPCODE_MAKE_DYN: {
+        case FREYA_OPCODE_MAKE_DYNAMIC: {
             uint8_t mode = code[offset + 1];
             uint16_t count = read_u16_at(code, offset + 2);
             uint16_t i;
-            if (mode == FREYA_DYN_UPCAST) {
+            if (mode == FREYA_DYNAMIC_UPCAST) {
                 break;
             }
             for (i = 0; i < count; i++) {
                 size_t at = offset + 4 + (size_t)i * 2;
-                if (mode == FREYA_DYN_ITERATOR) {
+                if (mode == FREYA_DYNAMIC_ITERATOR) {
                     write_u16_at(code, at,
                                  map_index(remap->enums,
                                            remap->enum_count,
@@ -478,13 +478,13 @@ static void scan_refs(const FreyaChunk *chunk, size_t start, size_t end,
                          stack_capacity);
             }
             break;
-        case FREYA_OPCODE_MAKE_DYN: {
+        case FREYA_OPCODE_MAKE_DYNAMIC: {
             uint8_t mode = chunk->code[offset + 1];
             uint16_t count =
                 freya_bytecode_read_u16(chunk, offset + 2);
             uint16_t k;
-            if (mode != FREYA_DYN_UPCAST &&
-                mode != FREYA_DYN_ITERATOR) {
+            if (mode != FREYA_DYNAMIC_UPCAST &&
+                mode != FREYA_DYNAMIC_ITERATOR) {
                 for (k = 0; k < count; k++) {
                     mark_ref(freya_bytecode_read_u16(
                                  chunk, offset + 4 + (size_t)k * 2),

@@ -1,6 +1,6 @@
 # Generics
 
-A function, struct, enum, impl, method, or trait may declare type
+A function, struct, enum, implement, method, or trait may declare type
 parameters in angle brackets after its name. Multiple type
 parameters are supported, as in `struct Duo<A, B>:`. Type arguments
 may nest: `Box<Box<integer>>`, `identity<integer[]>`, `Box<T>[]`.
@@ -45,7 +45,7 @@ end
 // error: type argument
 ```
 
-Generic methods take explicit type arguments at the call site, impl
+Generic methods take explicit type arguments at the call site, implement
 parameters first: `heap.push<integer>(3)`, `repeat.peek<string,
 integer>(7)`. The exceptions to explicit type arguments are stated once
 in [Types](types.md#inference-exceptions).
@@ -64,13 +64,13 @@ passing `Box<integer>` to a function that reads its `integer` field.
 
 A type parameter must not be declared twice, and must not shadow a
 builtin type, a struct type, or an enum type. `main` must not be
-generic. Generic enums and generic impl blocks follow the same
-rules: `enum Outcome<T>:`, `impl<T> Repeat<T>:`.
+generic. Generic enums and generic implement blocks follow the same
+rules: `enum Outcome<T>:`, `implement<T> Repeat<T>:`.
 
 Bounds are written `T: Show`, combined with `+`
 (`T: Show + Add`), and may name a module trait (`T: show.Show`) or
 a generic trait (`I: Iterator<integer>`). Bounds are allowed on
-function, struct, enum, impl, method, and trait type parameters. A
+function, struct, enum, implement, method, and trait type parameters. A
 bound is checked at every instantiation site: a generic call, a
 construction, an enum variant, a method call, and a type
 annotation naming a bounded struct or enum. An abstract parameter
@@ -100,10 +100,10 @@ struct layout, named for example `identity<integer>` or
 `math::Box<Box<integer>>` in `freya disasm` output. Instantiations are
 deduplicated across call sites and across modules. Dispatch on a
 bounded type parameter is static. Dynamic dispatch uses the
-explicit trait object type `dyn Trait`, specified in
-[Traits](traits.md#trait-objects-dyn-trait); classes, specified in
+explicit trait object type `dynamic Trait`, specified in
+[Traits](traits.md#trait-objects-dynamic-trait); classes, specified in
 [Classes](classes.md), are sugar over a struct and its inherent
-impl and coerce to `dyn Trait` like struct values.
+implement and coerce to `dynamic Trait` like struct values.
 
 Instantiation is bounded so that recursive generic expansion cannot
 hang or crash the compiler: at most 512 distinct instantiations per

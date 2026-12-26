@@ -185,13 +185,13 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
     case FREYA_TOK_FALSE:
         advance(parser);
         pattern = freya_parser_new_pattern(parser, FREYA_PATTERN_LITERAL, token->span);
-        pattern->literal_kind = FREYA_TYPE_BOOL;
-        pattern->bool_value = token->kind == FREYA_TOK_TRUE;
+        pattern->literal_kind = FREYA_TYPE_BOOLEAN;
+        pattern->boolean_value = token->kind == FREYA_TOK_TRUE;
         break;
-    case FREYA_TOK_CHAR:
+    case FREYA_TOK_CHARACTER:
         advance(parser);
         pattern = freya_parser_new_pattern(parser, FREYA_PATTERN_LITERAL, token->span);
-        pattern->literal_kind = FREYA_TYPE_CHAR;
+        pattern->literal_kind = FREYA_TYPE_CHARACTER;
         pattern->integer_value = token->integer_value;
         break;
     case FREYA_TOK_STRING:

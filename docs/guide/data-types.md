@@ -30,7 +30,7 @@ end
 // 10
 ```
 
-Methods live in `impl` blocks. The first parameter is `self`; a `mutable
+Methods live in `implement` blocks. The first parameter is `self`; a `mutable
 variable self` method writes its mutated copy back to the receiver
 variable when it returns, so it must be called on a mutable variable.
 
@@ -40,7 +40,7 @@ private struct Counter:
     public limit: integer
 end
 
-impl Counter:
+implement Counter:
     public function advance(mutable variable self: Counter) -> integer:
         variable value: integer = self.current
         self.current += 1
@@ -237,7 +237,7 @@ end
 
 Indexing a map with an absent key is a runtime error; `get` is the
 explicit optional form. Key types must be hashable: scalars,
-strings, chars, ranges, tuples of hashable types, and enums with
+strings, characters, ranges, tuples of hashable types, and enums with
 hashable payloads. `float` keys are a type error, because NaN
 cannot be a key.
 

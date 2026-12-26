@@ -17,7 +17,7 @@ import std::random from std as random
 | `shuffle<T>(mutable variable xs: T[]) -> void` | Fisher-Yates shuffle in place; the caller observes the new order through the shared array. |
 | `choice<T>(xs: T[]) -> Option<T>` | A uniformly chosen element, or `None` for an empty array. |
 | `sample<T>(xs: T[], k: integer) -> T[]` | `k` distinct elements in random order. `k` is clamped to the array length; a non-positive `k` yields an empty array. The input array is not modified. |
-| `boolean() -> bool` | A uniformly chosen boolean. |
+| `boolean() -> boolean` | A uniformly chosen boolean. |
 
 ```freya run
 import std::random from std as random
@@ -33,7 +33,7 @@ private function main() -> void:
     print(len(random::sample<integer>([1, 2, 3], 10)))
     print(len(random::sample<integer>([1, 2, 3], 0)))
     random::seed(42)
-    variable first: bool = random::boolean()
+    variable first: boolean = random::boolean()
     random::seed(42)
     print(first == random::boolean())
 end

@@ -185,12 +185,12 @@ interface PlatformPaths {
 
 function platformPaths(platform: NodeJS.Platform): PlatformPaths {
     const win32 = platform === "win32";
-    const impl = win32 ? path.win32 : path.posix;
+    const implement = win32 ? path.win32 : path.posix;
     const exe = win32 ? ".exe" : "";
     return {
-        join: (...parts) => impl.join(...parts),
-        dirname: (candidate) => impl.dirname(candidate),
-        basename: (candidate) => impl.basename(candidate),
+        join: (...parts) => implement.join(...parts),
+        dirname: (candidate) => implement.dirname(candidate),
+        basename: (candidate) => implement.basename(candidate),
         delimiter: win32 ? ";" : ":",
         exe,
         lspName: `freya-lsp${exe}`,

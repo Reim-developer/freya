@@ -3,7 +3,7 @@
 /* Builtin core methods and iterator adapters: the receiver
    methods the language defines on arrays, strings, maps,
    iterators, Option, and Result, checked by core method id
-   shape rather than by impl lookup. Method dispatch enters
+   shape rather than by implement lookup. Method dispatch enters
    through freya_checker_check_core_method in
    checker_method.c. */
 
@@ -19,13 +19,13 @@ static int scalar_equality(FreyaType *type) {
         return 1;
     }
     return freya_kind_is_numeric(type->kind) ||
-           type->kind == FREYA_TYPE_BOOL || type->kind == FREYA_TYPE_STRING ||
-           type->kind == FREYA_TYPE_CHAR ||
+           type->kind == FREYA_TYPE_BOOLEAN || type->kind == FREYA_TYPE_STRING ||
+           type->kind == FREYA_TYPE_CHARACTER ||
            type->kind == FREYA_TYPE_RANGE || type->kind == FREYA_TYPE_ENUM;
 }
 
 /* Element type of an iterable receiver. For a user iterator (an
-   Iterator<Item> impl, or an abstract parameter bounded by one)
+   Iterator<Item> implement, or an abstract parameter bounded by one)
    this also records the next method on expr for the compiler. */
 int freya_checker_iterable_elem(FreyaChecker *checker, FreyaExpr *expr,
                                 FreyaType *receiver, FreyaType **elem_out) {
@@ -37,7 +37,7 @@ int freya_checker_iterable_elem(FreyaChecker *checker, FreyaExpr *expr,
         return 1;
     }
     if (receiver->kind == FREYA_TYPE_STRING) {
-        *elem_out = make_kind(checker, FREYA_TYPE_CHAR, expr->span);
+        *elem_out = make_kind(checker, FREYA_TYPE_CHARACTER, expr->span);
         return 1;
     }
     if (receiver->kind == FREYA_TYPE_MAP &&
@@ -63,8 +63,8 @@ int freya_checker_iterable_elem(FreyaChecker *checker, FreyaExpr *expr,
         *elem_out = make_kind(checker, FREYA_TYPE_INTEGER, expr->span);
         return 1;
     }
-    if (receiver->kind == FREYA_TYPE_DYN) {
-        return freya_checker_dyn_iterator_elem(
+    if (receiver->kind == FREYA_TYPE_DYNAMIC) {
+        return freya_checker_dynamic_iterator_elem(
             checker, receiver, elem_out, &expr->variant_index);
     }
     if (!freya_checker_find_trait_method_in(checker, receiver,
@@ -74,16 +74,16 @@ int freya_checker_iterable_elem(FreyaChecker *checker, FreyaExpr *expr,
         return 0;
     }
     expr->trait_name = "Iterator";
-    if (tmatch.impl != NULL) {
+    if (tmatch.implement != NULL) {
         char receiver_name[512];
         char buffer[768];
-        freya_type_mangled_name(tmatch.impl->receiver, receiver_name,
+        freya_type_mangled_name(tmatch.implement->receiver, receiver_name,
                                 sizeof receiver_name);
         snprintf(buffer, sizeof buffer, "%s.Iterator.next",
                  receiver_name);
         expr->resolved_name = freya_arena_strdup(checker->arena, buffer);
         expr->type_args.count = 0;
-        if (tmatch.impl->type_params.count > 0) {
+        if (tmatch.implement->type_params.count > 0) {
             for (i = 0; i < receiver->type_args.count; i++) {
                 FREYA_VEC_PUSH(
                     checker->arena, &expr->type_args, FreyaType *,
@@ -91,7 +91,7 @@ int freya_checker_iterable_elem(FreyaChecker *checker, FreyaExpr *expr,
                                                  i));
             }
             freya_checker_check_bounds(checker,
-                                       &tmatch.impl->type_params,
+                                       &tmatch.implement->type_params,
                                        &expr->type_args, expr->span,
                                        receiver_name);
         }
@@ -207,7 +207,7 @@ static int check_iterator_method(FreyaChecker *checker, FreyaExpr *expr,
                                  FreyaType *receiver, FreyaType *elem,
                                  FreyaType **result_out) {
     const char *name = expr->text;
-    FreyaType *bool_type = make_kind(checker, FREYA_TYPE_BOOL, expr->span);
+    FreyaType *boolean_type = make_kind(checker, FREYA_TYPE_BOOLEAN, expr->span);
     FreyaType *integer_type = make_kind(checker, FREYA_TYPE_INTEGER, expr->span);
     FreyaType *void_type = make_kind(checker, FREYA_TYPE_VOID, expr->span);
     if (strcmp(name, "map") == 0) {
@@ -223,7 +223,7 @@ static int check_iterator_method(FreyaChecker *checker, FreyaExpr *expr,
     }
     if (strcmp(name, "filter") == 0) {
         if (!arity(checker, expr, 1)) return 1;
-        closure_arg(checker, expr, elem, bool_type, "filter");
+        closure_arg(checker, expr, elem, boolean_type, "filter");
         expr->core_method = FREYA_CORE_ITER_FILTER;
         *result_out = freya_checker_iterator_of(checker, elem, expr->span);
         return 1;
@@ -292,15 +292,15 @@ static int check_iterator_method(FreyaChecker *checker, FreyaExpr *expr,
     }
     if (strcmp(name, "any") == 0 || strcmp(name, "all") == 0) {
         if (!arity(checker, expr, 1)) return 1;
-        closure_arg(checker, expr, elem, bool_type, name);
+        closure_arg(checker, expr, elem, boolean_type, name);
         expr->core_method =
             strcmp(name, "any") == 0 ? FREYA_CORE_ITER_ANY : FREYA_CORE_ITER_ALL;
-        *result_out = bool_type;
+        *result_out = boolean_type;
         return 1;
     }
     if (strcmp(name, "find") == 0) {
         if (!arity(checker, expr, 1)) return 1;
-        closure_arg(checker, expr, elem, bool_type, "find");
+        closure_arg(checker, expr, elem, boolean_type, "find");
         expr->core_method = FREYA_CORE_ITER_FIND;
         *result_out = freya_checker_option_of(checker, elem, expr->span);
         return 1;
@@ -355,7 +355,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
                                     FreyaType *receiver,
                                     FreyaType **result_out) {
     const char *name = expr->text;
-    FreyaType *bool_type = make_kind(checker, FREYA_TYPE_BOOL, expr->span);
+    FreyaType *boolean_type = make_kind(checker, FREYA_TYPE_BOOLEAN, expr->span);
     FreyaType *integer_type = make_kind(checker, FREYA_TYPE_INTEGER, expr->span);
     FreyaType *string_type = make_kind(checker, FREYA_TYPE_STRING, expr->span);
     FreyaType *void_type = make_kind(checker, FREYA_TYPE_VOID, expr->span);
@@ -389,7 +389,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             expr->core_method = strcmp(name, "release") == 0
                                     ? FREYA_CORE_CALLBACK_RELEASE
                                     : FREYA_CORE_CALLBACK_IS_RELEASED;
-            *result_out = bool_type;
+            *result_out = boolean_type;
             return 1;
         }
         if (strcmp(name, "ptr") == 0) {
@@ -414,7 +414,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             expr->core_method = strcmp(name, "is_some") == 0
                                     ? FREYA_CORE_OPTION_IS_SOME
                                     : FREYA_CORE_OPTION_IS_NONE;
-            *result_out = bool_type;
+            *result_out = boolean_type;
             return 1;
         }
         if (strcmp(name, "unwrap_or") == 0) {
@@ -470,7 +470,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             expr->core_method = strcmp(name, "is_ok") == 0
                                     ? FREYA_CORE_RESULT_IS_OK
                                     : FREYA_CORE_RESULT_IS_ERR;
-            *result_out = bool_type;
+            *result_out = boolean_type;
             return 1;
         }
         if (strcmp(name, "unwrap_or") == 0) {
@@ -566,7 +566,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             }
             arg_type(checker, expr, 0, inner);
             expr->core_method = FREYA_CORE_ARRAY_CONTAINS;
-            *result_out = bool_type;
+            *result_out = boolean_type;
             return 1;
         }
         if (strcmp(name, "sort") == 0) {
@@ -574,11 +574,11 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             if (expr->args.count == 0) {
                 if (!freya_kind_is_numeric(inner->kind) &&
                     inner->kind != FREYA_TYPE_STRING &&
-                    inner->kind != FREYA_TYPE_CHAR) {
+                    inner->kind != FREYA_TYPE_CHARACTER) {
                     freya_checker_diag(checker, expr->span,
                         FREYA_DIAG_TYPE_REQUIREMENT,
                                        "sort without a comparator requires "
-                                       "numeric, char, or string elements");
+                                       "numeric, character, or string elements");
                 }
             } else if (expr->args.count == 1) {
                 FreyaType *closure = arg_type(checker, expr, 0, NULL);
@@ -655,7 +655,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
                                     : strcmp(name, "ends_with") == 0
                                           ? FREYA_CORE_STRING_ENDS_WITH
                                           : FREYA_CORE_STRING_CONTAINS;
-            *result_out = bool_type;
+            *result_out = boolean_type;
             return 1;
         }
         if (strcmp(name, "replace") == 0) {
@@ -688,11 +688,11 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             *result_out = make_kind(checker, FREYA_TYPE_INTEGER, expr->span);
             return 1;
         }
-        if (strcmp(name, "chars") == 0) {
+        if (strcmp(name, "characters") == 0) {
             if (!arity(checker, expr, 0)) return 1;
             expr->core_method = FREYA_CORE_STRING_CHARS;
             *result_out = freya_checker_array_of(
-                checker, make_kind(checker, FREYA_TYPE_CHAR, expr->span),
+                checker, make_kind(checker, FREYA_TYPE_CHARACTER, expr->span),
                 expr->span);
             return 1;
         }
@@ -758,7 +758,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             if (!arity(checker, expr, 1)) return 1;
             arg_type(checker, expr, 0, key);
             expr->core_method = FREYA_CORE_MAP_CONTAINS;
-            *result_out = bool_type;
+            *result_out = boolean_type;
             return 1;
         }
         if (strcmp(name, "keys") == 0) {
@@ -788,7 +788,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
         if (strcmp(name, "is_empty") == 0) {
             if (!arity(checker, expr, 0)) return 1;
             expr->core_method = FREYA_CORE_COLLECTION_IS_EMPTY;
-            *result_out = bool_type;
+            *result_out = boolean_type;
             return 1;
         }
         if (strcmp(name, "clear") == 0) {
@@ -807,21 +807,21 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             if (!arity(checker, expr, 1)) return 1;
             arg_type(checker, expr, 0, element);
             expr->core_method = FREYA_CORE_SET_ADD;
-            *result_out = bool_type;
+            *result_out = boolean_type;
             return 1;
         }
         if (strcmp(name, "remove") == 0) {
             if (!arity(checker, expr, 1)) return 1;
             arg_type(checker, expr, 0, element);
             expr->core_method = FREYA_CORE_SET_REMOVE;
-            *result_out = bool_type;
+            *result_out = boolean_type;
             return 1;
         }
         if (strcmp(name, "contains") == 0) {
             if (!arity(checker, expr, 1)) return 1;
             arg_type(checker, expr, 0, element);
             expr->core_method = FREYA_CORE_SET_CONTAINS;
-            *result_out = bool_type;
+            *result_out = boolean_type;
             return 1;
         }
         if (strcmp(name, "elements") == 0) {
@@ -833,7 +833,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
         if (strcmp(name, "is_empty") == 0) {
             if (!arity(checker, expr, 0)) return 1;
             expr->core_method = FREYA_CORE_COLLECTION_IS_EMPTY;
-            *result_out = bool_type;
+            *result_out = boolean_type;
             return 1;
         }
         if (strcmp(name, "clear") == 0) {
@@ -848,13 +848,13 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
         if (strcmp(name, "cancel") == 0) {
             if (!arity(checker, expr, 0)) return 1;
             expr->core_method = FREYA_CORE_TASK_CANCEL;
-            *result_out = bool_type;
+            *result_out = boolean_type;
             return 1;
         }
         if (strcmp(name, "is_done") == 0) {
             if (!arity(checker, expr, 0)) return 1;
             expr->core_method = FREYA_CORE_TASK_IS_DONE;
-            *result_out = bool_type;
+            *result_out = boolean_type;
             return 1;
         }
         return 0;
@@ -863,7 +863,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
         if (strcmp(name, "is_done") == 0) {
             if (!arity(checker, expr, 0)) return 1;
             expr->core_method = FREYA_CORE_FUTURE_IS_DONE;
-            *result_out = bool_type;
+            *result_out = boolean_type;
             return 1;
         }
         return 0;
@@ -885,7 +885,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             }
             arg_type(checker, expr, 0, inner);
             expr->core_method = FREYA_CORE_CHANNEL_SEND;
-            *result_out = bool_type;
+            *result_out = boolean_type;
             return 1;
         }
         if (strcmp(name, "recv") == 0) {
@@ -909,7 +909,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
         if (strcmp(name, "is_closed") == 0) {
             if (!arity(checker, expr, 0)) return 1;
             expr->core_method = FREYA_CORE_CHANNEL_IS_CLOSED;
-            *result_out = bool_type;
+            *result_out = boolean_type;
             return 1;
         }
         return 0;

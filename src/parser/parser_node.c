@@ -119,7 +119,7 @@ FreyaExpr *freya_parser_new_expr(Parser *parser, FreyaExprKind kind,
     freya_vec_init(&expr->captures, sizeof(FreyaCapture));
     freya_vec_init(&expr->arg_names, sizeof(const char *));
     freya_vec_init(&expr->interp_parts, sizeof(FreyaInterpPart));
-    freya_vec_init(&expr->dyn_vtable, sizeof(FreyaDynVtableEntry));
+    freya_vec_init(&expr->dynamic_vtable, sizeof(FreyaDynamicVtableEntry));
     expr->core_method = -1;
     expr->variant_index = (size_t)-1;
     return expr;
@@ -347,11 +347,11 @@ typedef struct {
    the two directions cannot drift. */
 static const NamedType BUILTIN_TYPES[] = {
     {"void", FREYA_TYPE_VOID},     {"integer", FREYA_TYPE_INTEGER},
-    {"float", FREYA_TYPE_FLOAT},   {"bool", FREYA_TYPE_BOOL},
+    {"float", FREYA_TYPE_FLOAT},   {"boolean", FREYA_TYPE_BOOLEAN},
     {"string", FREYA_TYPE_STRING}, {"range", FREYA_TYPE_RANGE},
     {"i32", FREYA_TYPE_I32},       {"u32", FREYA_TYPE_U32},
     {"u64", FREYA_TYPE_U64},       {"f32", FREYA_TYPE_F32},
-    {"char", FREYA_TYPE_CHAR},     {"ptr", FREYA_TYPE_PTR},
+    {"character", FREYA_TYPE_CHARACTER},     {"ptr", FREYA_TYPE_PTR},
 };
 
 /* Generic wrappers carrying one element type: Iterator<T>

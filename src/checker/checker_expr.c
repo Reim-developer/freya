@@ -5,9 +5,9 @@
    calls in checker_call.c, methods in checker_method.c, and
    statements in checker_stmt.c. */
 
-/* Finds an impl method for a receiver type. A generic impl matches
+/* Finds an implement method for a receiver type. A generic implement matches
    a concrete receiver of the same declaration; the caller supplies
-   explicit type arguments for impl plus method parameters. */
+   explicit type arguments for implement plus method parameters. */
 static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                                    FreyaType *expected) {
     FreyaType *result;
@@ -37,8 +37,8 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                                                   : expr->literal_kind,
             expr->span);
         break;
-    case FREYA_EXPR_BOOL:
-        result = freya_checker_make_type(checker, FREYA_TYPE_BOOL, expr->span);
+    case FREYA_EXPR_BOOLEAN:
+        result = freya_checker_make_type(checker, FREYA_TYPE_BOOLEAN, expr->span);
         break;
     case FREYA_EXPR_STRING:
         result = freya_checker_make_type(checker, FREYA_TYPE_STRING, expr->span);
@@ -133,12 +133,12 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
     case FREYA_EXPR_UNARY: {
         FreyaType *operand = freya_checker_check_expr(checker, expr->left, NULL);
         if (expr->op == FREYA_OP_NOT) {
-            if (operand->kind != FREYA_TYPE_BOOL &&
+            if (operand->kind != FREYA_TYPE_BOOLEAN &&
                 operand->kind != FREYA_TYPE_ERROR) {
                 freya_checker_diag(checker, expr->span,
-                    FREYA_DIAG_TYPE_OPERATOR, "not requires a bool operand");
+                    FREYA_DIAG_TYPE_OPERATOR, "not requires a boolean operand");
             }
-            result = freya_checker_make_type(checker, FREYA_TYPE_BOOL, expr->span);
+            result = freya_checker_make_type(checker, FREYA_TYPE_BOOLEAN, expr->span);
         } else if (expr->op == FREYA_OP_BIT_NOT) {
             if (!freya_kind_is_integer(operand->kind) &&
                 operand->kind != FREYA_TYPE_ERROR) {
@@ -170,7 +170,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                         checker, expr->span, FREYA_DIAG_TYPE_OPERATOR,
                         expr->op == FREYA_OP_NEG
                             ? "unary - requires a signed numeric operand "
-                              "(integer, i32, float, or f32), or a Neg impl "
+                              "(integer, i32, float, or f32), or a Neg implement "
                               "for a user type; unsigned values have "
                               "no negation"
                             : "unary + requires a numeric operand");
@@ -222,7 +222,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
             if (base->kind == FREYA_TYPE_ARRAY) {
                 result = base->elem;
             } else if (base->kind == FREYA_TYPE_STRING) {
-                result = freya_checker_make_type(checker, FREYA_TYPE_CHAR, expr->span);
+                result = freya_checker_make_type(checker, FREYA_TYPE_CHARACTER, expr->span);
             } else {
                 if (base->kind != FREYA_TYPE_ERROR) {
                     char name_buffer[160];
@@ -386,12 +386,12 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                         expr->text);
                 }
             }
-        } else if (base->kind == FREYA_TYPE_DYN) {
+        } else if (base->kind == FREYA_TYPE_DYNAMIC) {
             char name_buffer[160];
             freya_checker_diag(
                 checker, expr->span, FREYA_DIAG_NAME_UNKNOWN_MEMBER,
                 "trait object %s has no field '%s'; only trait "
-                "methods are accessible through a dyn value",
+                "methods are accessible through a dynamic value",
                 freya_type_name(base, name_buffer, sizeof name_buffer),
                 expr->text == NULL ? "?" : expr->text);
         } else if (base->kind != FREYA_TYPE_ERROR) {
@@ -680,11 +680,11 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         FreyaType *condition = freya_checker_check_expr(checker, expr->left, NULL);
         FreyaType *then_type;
         FreyaType *else_type;
-        if (condition->kind != FREYA_TYPE_BOOL &&
+        if (condition->kind != FREYA_TYPE_BOOLEAN &&
             condition->kind != FREYA_TYPE_ERROR) {
             freya_checker_diag(checker, expr->left->span,
                 FREYA_DIAG_TYPE_MISMATCH,
-                 "conditional condition must be bool");
+                 "conditional condition must be boolean");
         }
         then_type = freya_checker_check_expr(
             checker, *(FreyaExpr **)freya_vec_get(&expr->args, 0),
@@ -880,15 +880,15 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
             FreyaType *inner_type =
                 freya_checker_check_expr(checker, inner, NULL);
             if (!freya_kind_is_numeric(inner_type->kind) &&
-                inner_type->kind != FREYA_TYPE_BOOL &&
+                inner_type->kind != FREYA_TYPE_BOOLEAN &&
                 inner_type->kind != FREYA_TYPE_STRING &&
-                inner_type->kind != FREYA_TYPE_CHAR &&
+                inner_type->kind != FREYA_TYPE_CHARACTER &&
                 inner_type->kind != FREYA_TYPE_ERROR) {
                 char name_buffer[160];
                 freya_checker_diag(
                     checker, inner->span, FREYA_DIAG_TYPE_INVALID,
                     "cannot interpolate a value of type %s; only "
-                    "numeric, bool, char, and string values "
+                    "numeric, boolean, character, and string values "
                     "interpolate",
                     freya_type_name(inner_type, name_buffer,
                                     sizeof name_buffer));
@@ -902,12 +902,12 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
             if (part->format_precision >= 0 &&
                 !freya_kind_is_float(inner_type->kind) &&
                 inner_type->kind != FREYA_TYPE_STRING &&
-                inner_type->kind != FREYA_TYPE_CHAR &&
+                inner_type->kind != FREYA_TYPE_CHARACTER &&
                 inner_type->kind != FREYA_TYPE_ERROR) {
                 freya_checker_diag(
                     checker, inner->span, FREYA_DIAG_TYPE_INVALID,
                     "format precision applies to float, f32, string, "
-                    "and char values");
+                    "and character values");
             }
         }
         result = freya_checker_make_type(checker, FREYA_TYPE_STRING,
@@ -943,7 +943,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
     return result;
 }
 
-/* Every checked expression passes the dyn coercion boundary: when
+/* Every checked expression passes the dynamic coercion boundary: when
    the expected type is a trait object and the value coerces, the
    expression is wrapped in place. This one boundary covers variable
    and variable initializers, assignments, returns, call arguments,
@@ -966,7 +966,7 @@ FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
     }
     checker->ast_depth++;
     result = check_expr_inner(checker, expr, expected);
-    result = freya_checker_maybe_coerce_dyn(checker, expr, expected,
+    result = freya_checker_maybe_coerce_dynamic(checker, expr, expected,
                                             result);
     checker->ast_depth--;
     expr->type = result;

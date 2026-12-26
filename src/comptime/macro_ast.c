@@ -80,10 +80,10 @@ static FreyaValue expr_ast_value(FreyaArena *arena,
                          freya_value_array(0),
                          (int64_t)expr->span.line,
                          (int64_t)expr->span.column, 0);
-    case FREYA_EXPR_BOOL:
-        return ast_value(decl, "bool",
-                         expr->bool_value ? "true" : "false",
-                         expr->bool_value ? 4 : 5,
+    case FREYA_EXPR_BOOLEAN:
+        return ast_value(decl, "boolean",
+                         expr->boolean_value ? "true" : "false",
+                         expr->boolean_value ? 4 : 5,
                          freya_value_array(0),
                          (int64_t)expr->span.line,
                          (int64_t)expr->span.column, 0);
@@ -407,14 +407,14 @@ void freya_macro_emit_ast_value(AstEmit *emit, TokenVec *out,
         token = freya_macro_make_token(FREYA_TOK_STRING, copy, span);
         token.text_length = text_length;
         freya_macro_tv_push(out, token);
-    } else if (string_is(kind, kind_length, "bool")) {
+    } else if (string_is(kind, kind_length, "boolean")) {
         freya_macro_tv_kind(out,
                 string_is(text, text_length, "true")
                     ? FREYA_TOK_TRUE
                     : FREYA_TOK_FALSE,
                 span);
-    } else if (string_is(kind, kind_length, "char")) {
-        FreyaToken token = freya_macro_make_token(FREYA_TOK_CHAR, NULL, span);
+    } else if (string_is(kind, kind_length, "character")) {
+        FreyaToken token = freya_macro_make_token(FREYA_TOK_CHARACTER, NULL, span);
         token.integer_value =
             text_length > 0 ? (unsigned char)text[0] : 0;
         freya_macro_tv_push(out, token);

@@ -33,9 +33,9 @@
      their kind requires; the error kind remains only as a
      generic-template placeholder.
    - Every declaration family is walked: structs, enums,
-     aliases, impls, traits, bounds, captures, and bindings.
+     aliases, implement_blocks, traits, bounds, captures, and bindings.
    - Parallel vectors stay parallel (interpolation parts,
-     argument names, variadic packs), a dyn coercion carries
+     argument names, variadic packs), a dynamic coercion carries
      a non-empty vtable, and operator, std, and core method
      ids are in range. Name patterns are resolved.
 
@@ -94,7 +94,7 @@ struct FreyaIrPattern {
     int64_t integer_value; /* LITERAL integer */
     uint64_t uint_value; /* LITERAL u64 / literal magnitude */
     double float_value; /* LITERAL float */
-    int bool_value; /* LITERAL bool */
+    int boolean_value; /* LITERAL boolean */
     const char *text; /* LITERAL string bytes, may contain NUL */
     size_t text_length;
     int has_lo; /* RANGE */
@@ -118,18 +118,18 @@ typedef struct {
     FreyaVec body; /* FreyaIrStmt* for match statement arm */
 } FreyaIrMatchArm;
 
-/* One vtable entry of a dyn coercion. In concrete mode name is
-   the lowered impl function (Receiver.Trait.method) and type_args
+/* One vtable entry of a dynamic coercion. In concrete mode name is
+   the lowered implement function (Receiver.Trait.method) and type_args
    its instantiation arguments. In abstract mode (coercing a
    bounded type parameter) name is the method name and trait_name
    the declaring trait; the monomorphizer resolves both. In
-   dyn-to-dyn mode slot is the entry index in the source vtable. */
+   dynamic-to-dynamic mode slot is the entry index in the source vtable. */
 typedef struct {
     const char *name;
     const char *trait_name;
     FreyaVec type_args; /* FreyaIrType* */
     int slot;
-} FreyaIrDynVtableEntry;
+} FreyaIrDynamicVtableEntry;
 
 
 typedef struct {
@@ -158,7 +158,7 @@ struct FreyaIrExpr {
     uint64_t uint_value; /* u64 literal, or magnitude for INT64_MIN */
     FreyaTypeKind literal_kind; /* INTEGER/FLOAT expr suffix kind */
     double float_value;
-    int bool_value;
+    int boolean_value;
     const char *text; /* string literal, name, field name, struct name */
     const char *module_alias; /* qualifier on calls and constructions */
     FreyaVec type_args; /* FreyaIrType* for generic calls and literals */
@@ -189,8 +189,8 @@ struct FreyaIrExpr {
                                iterator adapter next); resolved_name
                                is NULL while the receiver is abstract */
     FreyaVec interp_parts; /* FreyaIrInterpPart, args.count + 1 entries */
-    FreyaVec dyn_vtable; /* FreyaIrDynVtableEntry, DYN_COERCE only */
-    int dyn_mode;        /* FREYA_DYN_* for DYN_COERCE */
+    FreyaVec dynamic_vtable; /* FreyaIrDynamicVtableEntry, DYNAMIC_COERCE only */
+    int dynamic_mode;        /* FREYA_DYNAMIC_* for DYNAMIC_COERCE */
     int is_constructor_construction; /* class init desugaring: omitted
                                    fields take their zero value */
     FreyaIrType *reflect_type; /* reflect.from_json<T>: the T */
@@ -242,7 +242,7 @@ struct FreyaIrStmt {
                                   operator function for compound assign */
     const char *trait_name; /* checker: trait dispatch pending or done */
     FreyaVec bindings; /* FreyaIrBinding for destructuring variable */
-    size_t dyn_slot;   /* vtable slot of next for a dyn iterator */
+    size_t dynamic_slot;   /* vtable slot of next for a dynamic iterator */
 };
 
 typedef struct {
@@ -281,7 +281,7 @@ struct FreyaIrFunction {
     FreyaIrType *return_type;
     FreyaVec body; /* FreyaIrStmt* */
     int inline_hint; /* @inline 1, @noinline -1, neither 0 */
-    int is_method; /* lowered impl method: self writes back */
+    int is_method; /* lowered implement method: self writes back */
     int is_lambda;
     int is_generator; /* generator function/lambda: yield, Iterator<T> */
     int is_async; /* async function/lambda: await, Future<T> */
@@ -311,7 +311,7 @@ struct FreyaIrFunction {
     int is_teardown;
     /* Class sugar: a method declared in a class body. is_pub is
        then member visibility (private by default); methods in a
-       separate impl block are not class members and gain no
+       separate implement block are not class members and gain no
        private access. A constructor is a static method named
        new; a property setter is named $set$<property>. */
     int is_class_member;
@@ -375,12 +375,12 @@ typedef struct {
     const char *file;
     FreyaVec type_params; /* FreyaIrTypeParam */
     FreyaVec methods;     /* FreyaIrFunction */
-    const char *trait_name; /* NULL for an inherent impl */
+    const char *trait_name; /* NULL for an inherent implement */
     const char *trait_module_alias;
-    FreyaVec trait_args; /* FreyaIrType* for impl Iterator<integer> for T */
-    int is_class_body; /* inherent impl desugared from a class body;
+    FreyaVec trait_args; /* FreyaIrType* for implement Iterator<integer> for T */
+    int is_class_body; /* inherent implement desugared from a class body;
                           only its methods see private members */
-} FreyaIrImplDecl;
+} FreyaIrImplementDecl;
 
 typedef struct {
     const char *name;
@@ -390,8 +390,8 @@ typedef struct {
     const char *file;
     FreyaVec type_params; /* FreyaIrTypeParam */
     /* Supertraits as written: trait Named: Show + Eq. A bound on
-       this trait implies each supertrait, and an impl of this
-       trait requires an impl of each supertrait for the same
+       this trait implies each supertrait, and an implement of this
+       trait requires an implement of each supertrait for the same
        receiver. */
     FreyaVec supertraits; /* FreyaIrBound */
     FreyaVec methods;     /* FreyaIrFunction; has_body = default method */
@@ -418,7 +418,7 @@ typedef struct {
     FreyaVec functions; /* FreyaIrFunction */
     FreyaVec structs;   /* FreyaIrStructDecl */
     FreyaVec enums;     /* FreyaIrEnumDecl */
-    FreyaVec impls;     /* FreyaIrImplDecl */
+    FreyaVec implement_blocks;     /* FreyaIrImplementDecl */
     FreyaVec traits;    /* FreyaIrTraitDecl */
     FreyaVec aliases;   /* FreyaIrAliasDecl */
     FreyaVec constants; /* FreyaIrConstDecl */

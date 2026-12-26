@@ -14,10 +14,10 @@ static void test_codepoint_semantics(void) {
         "\tprint(s[5])\n"
         "\tprint(s[1..3])\n"
         "\tprint(s[..2])\n"
-        "\tfor c: char in s:\n"
+        "\tfor c: character in s:\n"
         "\t\tprint(c)\n"
         "\tend\n"
-        "\tprint(s.chars()[5])\n"
+        "\tprint(s.characters()[5])\n"
         "\tprint(s.bytes()[1])\n"
         "\tprint(s.byte_at(0))\n"
         "end\n",
@@ -32,14 +32,14 @@ static void test_codepoint_semantics(void) {
                  "byte index 2 is out of bounds");
 }
 
-static void test_char_type(void) {
+static void test_character_type(void) {
     expect_output(
         "private function main() -> void:\n"
-        "\tvariable a: char = 'a'\n"
+        "\tvariable a: character = 'a'\n"
         "\tprint(a)\n"
         "\tprint('\\u{1F600}')\n"
         "\tprint(integer(a))\n"
-        "\tprint(char(233))\n"
+        "\tprint(character(233))\n"
         "\tprint('a' < 'b')\n"
         "\tprint('a' == 'a')\n"
         "\tprint(\"x\" + 'y' + \"z\")\n"
@@ -61,17 +61,17 @@ static void test_char_type(void) {
     expect_error("private function main() -> void:\n\tprint('ab')\nend\n",
                  "exactly one character");
     expect_error("private function main() -> void:\n\tprint('')\nend\n",
-                 "empty char literal");
+                 "empty character literal");
     expect_error("private function main() -> void:\n"
                  "\tprint('\\u{D800}')\nend\n",
                  "surrogate");
     expect_error("private function main() -> void:\n"
                  "\tprint(\"\\u{110000}\")\nend\n",
                  "above U+10FFFF");
-    expect_error("private function main() -> void:\n\tprint(char(-1))\nend\n",
+    expect_error("private function main() -> void:\n\tprint(character(-1))\nend\n",
                  "Unicode scalar");
     expect_error("private function main() -> void:\n"
-                 "\tprint(char(55296))\nend\n",
+                 "\tprint(character(55296))\nend\n",
                  "Unicode scalar");
 }
 
@@ -135,7 +135,7 @@ static void test_adapters_over_string(void) {
     expect_output(
         "private function main() -> void:\n"
         "\tprint(\"a\xc3\xa9" "b\".count())\n"
-        "\tprint(\"abc\".map(anonymous function (c: char) -> integer => integer(c)).sum())\n"
+        "\tprint(\"abc\".map(anonymous function (c: character) -> integer => integer(c)).sum())\n"
         "\tprint(\"h\xc3\xa9" "\".collect()[1])\n"
         "end\n",
         "3\n294\n\xc3\xa9\n");
@@ -144,7 +144,7 @@ static void test_adapters_over_string(void) {
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_codepoint_semantics);
-    RUN_TEST(test_char_type);
+    RUN_TEST(test_character_type);
     RUN_TEST(test_invalid_utf8_explicit);
     RUN_TEST(test_string_methods_unicode);
     RUN_TEST(test_interpolation_format_specs);

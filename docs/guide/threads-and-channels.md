@@ -141,7 +141,7 @@ end
 exactly one arm: the first communication case that can
 proceed, an `after(milliseconds)` timeout, or `default` when
 no communication case is ready. A receive case binds
-`Option<T>`, a send case binds the `bool` result, and either
+`Option<T>`, a send case binds the `boolean` result, and either
 binding may be omitted or written `_ =` to discard it. Case
 operands are evaluated once, in source order, before waiting.
 When several communication cases are ready, the choice

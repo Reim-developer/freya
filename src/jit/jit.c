@@ -15,7 +15,7 @@
    bytecode instruction maps to a fixed native sequence, so the
    emitter stays small and auditable. The three hottest locals
  * live in r13/r14/r15 for the whole frame. Locals and stack slots are
-   8-byte scalar bit patterns (integer, double bits, bool).
+   8-byte scalar bit patterns (integer, double bits, boolean).
  *
  * Calling conventions: System V (Linux, macOS) passes the context
    in rdi and the argument array in rsi; Windows x64 passes them
@@ -34,8 +34,8 @@ int64_t freya_jit_value_bits(FreyaValue value) {
     case FREYA_TYPE_FLOAT:
         memcpy(&bits, &value.float_value, sizeof bits);
         return bits;
-    case FREYA_TYPE_BOOL:
-        return value.bool_value ? 1 : 0;
+    case FREYA_TYPE_BOOLEAN:
+        return value.boolean_value ? 1 : 0;
     default:
         return 0;
     }
@@ -49,8 +49,8 @@ FreyaValue freya_jit_bits_value(FreyaTypeKind kind, int64_t bits) {
     case FREYA_TYPE_FLOAT:
         memcpy(&number, &bits, sizeof number);
         return freya_value_float(number);
-    case FREYA_TYPE_BOOL:
-        return freya_value_bool(bits != 0);
+    case FREYA_TYPE_BOOLEAN:
+        return freya_value_boolean(bits != 0);
     default:
         return freya_value_void();
     }
@@ -204,16 +204,16 @@ static int try_const_fusion(FreyaJitEmit *gen,
     size_t op_offset = *ip;
     FreyaOpcode opcode;
     if ((constant.kind != FREYA_TYPE_INTEGER &&
-         constant.kind != FREYA_TYPE_BOOL) ||
+         constant.kind != FREYA_TYPE_BOOLEAN) ||
         bits < INT32_MIN || bits > INT32_MAX ||
         *ip >= chunk->count || is_target[*ip]) {
         return 0;
     }
     opcode = (FreyaOpcode)chunk->code[*ip];
     if (freya_jit_is_integer_compare(opcode) &&
-        ((constant.kind == FREYA_TYPE_BOOL) ==
-         (opcode == FREYA_OPCODE_EQ_BOOL ||
-          opcode == FREYA_OPCODE_NE_BOOL))) {
+        ((constant.kind == FREYA_TYPE_BOOLEAN) ==
+         (opcode == FREYA_OPCODE_EQ_BOOLEAN ||
+          opcode == FREYA_OPCODE_NE_BOOLEAN))) {
         consume_next(gen, chunk, ip);
         pop_rax(gen);
         FREYA_JIT_EMIT(gen, 0x48, 0x3d);           /* cmp rax, imm32 */
@@ -828,8 +828,8 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
         case FREYA_OPCODE_LE_INTEGER:
         case FREYA_OPCODE_GT_INTEGER:
         case FREYA_OPCODE_GE_INTEGER:
-        case FREYA_OPCODE_EQ_BOOL:
-        case FREYA_OPCODE_NE_BOOL: {
+        case FREYA_OPCODE_EQ_BOOLEAN:
+        case FREYA_OPCODE_NE_BOOLEAN: {
             pop_rcx(&gen);
             pop_rax(&gen);
             FREYA_JIT_EMIT(&gen, 0x48, 0x39, 0xc8);     /* cmp rax, rcx */

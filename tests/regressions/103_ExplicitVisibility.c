@@ -26,7 +26,7 @@
    the removed spellings are caret diagnostics naming the
    migration. 'private' is the smallest enclosing scope: the
    declaring module for top-level declarations, struct
-   fields, and inherent impl methods, and the class body for
+   fields, and inherent implement methods, and the class body for
    class members. A trait is a public contract, so trait and
    trait-implementation methods must be public. */
 
@@ -121,7 +121,7 @@ void test_regression_103_explicit_visibility(void) {
         "public function make_point(x: integer, y: integer) -> Point:\n"
         "\treturn new Point(x: x, y: y)\n"
         "end\n"
-        "impl Point:\n"
+        "implement Point:\n"
         "\tprivate function secret(self: Point) -> integer:\n"
         "\t\treturn self.y\n"
         "\tend\n"
@@ -193,7 +193,7 @@ void test_regression_103_explicit_visibility(void) {
         "private struct Point:\n"
         "\tpublic x: integer\n"
         "end\n"
-        "impl Point:\n"
+        "implement Point:\n"
         "\tfunction get(self: Point) -> integer:\n"
         "\t\treturn self.x\n"
         "\tend\n"
@@ -201,7 +201,7 @@ void test_regression_103_explicit_visibility(void) {
         "private function main() -> void:\n"
         "\tprint(1)\n"
         "end\n",
-        "an impl method must declare");
+        "an implement method must declare");
     expect_error_contains(
         "import std::math from std as math\n"
         "use math::gcd\n"
@@ -210,12 +210,12 @@ void test_regression_103_explicit_visibility(void) {
         "end\n",
         "a use binding must declare");
     expect_error_contains(
-        "public impl Point:\n"
+        "public implement Point:\n"
         "end\n"
         "private function main() -> void:\n"
         "\tprint(1)\n"
         "end\n",
-        "an impl block declares no visibility");
+        "an implement block declares no visibility");
     expect_error_contains(
         "public private function main() -> void:\n"
         "\tprint(1)\n"
@@ -275,7 +275,7 @@ void test_regression_103_explicit_visibility(void) {
         "private struct Item:\n"
         "\tpublic id: integer\n"
         "end\n"
-        "impl Named for Item:\n"
+        "implement Named for Item:\n"
         "\tprivate function name(self: Item) -> string:\n"
         "\t\treturn \"item\"\n"
         "\tend\n"
@@ -304,7 +304,7 @@ void test_regression_103_explicit_visibility(void) {
         "\tpublic x: integer\n"
         "\tprivate y: integer\n"
         "end\n"
-        "impl Point:\n"
+        "implement Point:\n"
         "\tprivate function secret(self: Point) -> integer:\n"
         "\t\treturn self.y\n"
         "\tend\n"
@@ -325,7 +325,7 @@ void test_regression_103_explicit_visibility(void) {
         "private");
 
     /* Cross-module: a private struct field, a private
-       inherent impl method, a private constructor, and a
+       inherent implement method, a private constructor, and a
        private top-level function are all refused, while the
        public surface of the same module works. */
 #if defined(_WIN32)

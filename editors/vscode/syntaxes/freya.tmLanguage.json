@@ -135,7 +135,7 @@
         {
           "captures": {
             "1": {
-              "name": "keyword.declaration.impl.freya"
+              "name": "keyword.declaration.implement.freya"
             },
             "2": {
               "name": "entity.name.type.trait.freya"
@@ -147,7 +147,7 @@
               "name": "entity.name.type.freya"
             }
           },
-          "match": "\\b(impl)\\s+(?:([A-Z][A-Za-z0-9_]*)\\s+(for)\\s+)?([A-Z][A-Za-z0-9_]*)"
+          "match": "\\b(implement)\\s+(?:([A-Z][A-Za-z0-9_]*)\\s+(for)\\s+)?([A-Z][A-Za-z0-9_]*)"
         },
         {
           "captures": {
@@ -256,7 +256,7 @@
           "name": "keyword.control.flow.freya"
         },
         {
-          "match": "\\b(function|struct|enum|impl|trait|class|type|const|variable|mutable|new|generator|async|extern|unsafe|using|use|public|private|host|static|overload|property|constructor)\\b",
+          "match": "\\b(function|struct|enum|implement|trait|class|type|const|variable|mutable|new|generator|async|extern|unsafe|using|use|public|private|host|static|overload|property|constructor)\\b",
           "name": "keyword.declaration.freya"
         },
         {
@@ -268,7 +268,7 @@
           "name": "variable.language.self.freya"
         },
         {
-          "match": "\\b(print|println|len|push|pop|assert|panic|exit|range|map|filter|fold|sum|str|integer|float|bool|char|type_of|input)\\b(?=\\s*\\()",
+          "match": "\\b(print|println|len|push|pop|assert|panic|exit|range|map|filter|fold|sum|str|integer|float|boolean|character|type_of|input)\\b(?=\\s*\\()",
           "name": "support.function.builtin.freya"
         }
       ]
@@ -371,7 +371,7 @@
     "types": {
       "patterns": [
         {
-          "match": "\\b(integer|float|bool|string|char|void|i8|i16|i32|i64|u8|u16|u32|u64|f32|f64|byte|dyn)\\b",
+          "match": "\\b(integer|float|boolean|string|character|void|i8|i16|i32|i64|u8|u16|u32|u64|f32|f64|byte|dynamic)\\b",
           "name": "support.type.builtin.freya"
         },
         {

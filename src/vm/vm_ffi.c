@@ -297,11 +297,11 @@ static FreyaFfiSlot callback_invoke(size_t slot_index,
         case FREYA_TYPE_U64:
             args[i] = freya_value_u64((uint64_t)raw);
             break;
-        case FREYA_TYPE_BOOL:
-            args[i] = freya_value_bool(raw != 0);
+        case FREYA_TYPE_BOOLEAN:
+            args[i] = freya_value_boolean(raw != 0);
             break;
-        case FREYA_TYPE_CHAR:
-            args[i] = freya_value_char((uint32_t)raw);
+        case FREYA_TYPE_CHARACTER:
+            args[i] = freya_value_character((uint32_t)raw);
             break;
         case FREYA_TYPE_STRING: {
             const char *text = (const char *)(uintptr_t)raw;
@@ -389,11 +389,11 @@ static FreyaFfiSlot callback_invoke(size_t slot_index,
         out.i = (int64_t)result.uint_value;
         freya_value_release(result);
         return out;
-    case FREYA_TYPE_BOOL:
-        out.i = result.bool_value ? 1 : 0;
+    case FREYA_TYPE_BOOLEAN:
+        out.i = result.boolean_value ? 1 : 0;
         freya_value_release(result);
         return out;
-    case FREYA_TYPE_CHAR:
+    case FREYA_TYPE_CHARACTER:
         out.i = (int64_t)(uint32_t)result.integer_value;
         freya_value_release(result);
         return out;
@@ -661,11 +661,11 @@ FreyaValue freya_vm_callback_method(FreyaVm *vm, int method,
     (void)span;
     if (receiver.kind != FREYA_TYPE_CALLBACK ||
         receiver.array->length < 1) {
-        return freya_value_bool(0);
+        return freya_value_boolean(0);
     }
     slot_index = (size_t)receiver.array->items[0].integer_value;
     if (slot_index >= FREYA_FFI_CALLBACK_SLOTS) {
-        return freya_value_bool(method != FREYA_CORE_CALLBACK_PTR);
+        return freya_value_boolean(method != FREYA_CORE_CALLBACK_PTR);
     }
     switch (method) {
     case FREYA_CORE_CALLBACK_RELEASE: {
@@ -673,10 +673,10 @@ FreyaValue freya_vm_callback_method(FreyaVm *vm, int method,
         if (was) {
             callback_slot_free(slot_index);
         }
-        return freya_value_bool(was);
+        return freya_value_boolean(was);
     }
     case FREYA_CORE_CALLBACK_IS_RELEASED:
-        return freya_value_bool(!callback_slots[slot_index].in_use);
+        return freya_value_boolean(!callback_slots[slot_index].in_use);
     case FREYA_CORE_CALLBACK_PTR:
         if (!callback_slots[slot_index].in_use) {
             return freya_value_ptr(NULL);
@@ -740,7 +740,7 @@ static void ffi_write_scalar(unsigned char *buffer, FreyaTypeKind kind,
         break;
     }
     case FREYA_TYPE_U32:
-    case FREYA_TYPE_CHAR: {
+    case FREYA_TYPE_CHARACTER: {
         uint32_t v = (uint32_t)value.integer_value;
         memcpy(buffer, &v, sizeof v);
         break;
@@ -755,8 +755,8 @@ static void ffi_write_scalar(unsigned char *buffer, FreyaTypeKind kind,
         memcpy(buffer, &v, sizeof v);
         break;
     }
-    case FREYA_TYPE_BOOL:
-        buffer[0] = value.bool_value ? 1 : 0;
+    case FREYA_TYPE_BOOLEAN:
+        buffer[0] = value.boolean_value ? 1 : 0;
         break;
     case FREYA_TYPE_PTR: {
         void *v = freya_value_as_ptr(value);
@@ -791,10 +791,10 @@ static FreyaValue ffi_read_scalar(const unsigned char *buffer,
         memcpy(&v, buffer, sizeof v);
         return freya_value_sized_integer(FREYA_TYPE_U32, (int64_t)v);
     }
-    case FREYA_TYPE_CHAR: {
+    case FREYA_TYPE_CHARACTER: {
         uint32_t v;
         memcpy(&v, buffer, sizeof v);
-        return freya_value_char(v);
+        return freya_value_character(v);
     }
     case FREYA_TYPE_FLOAT: {
         double v;
@@ -806,8 +806,8 @@ static FreyaValue ffi_read_scalar(const unsigned char *buffer,
         memcpy(&v, buffer, sizeof v);
         return freya_value_f32(v);
     }
-    case FREYA_TYPE_BOOL:
-        return freya_value_bool(buffer[0] != 0);
+    case FREYA_TYPE_BOOLEAN:
+        return freya_value_boolean(buffer[0] != 0);
     case FREYA_TYPE_PTR: {
         void *v;
         memcpy(&v, buffer, sizeof v);
@@ -1069,11 +1069,11 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
             pattern[slot_count] = 'I';
             slots[slot_count].i = (int64_t)args[i].uint_value;
             break;
-        case FREYA_TYPE_BOOL:
+        case FREYA_TYPE_BOOLEAN:
             pattern[slot_count] = 'I';
-            slots[slot_count].i = args[i].bool_value ? 1 : 0;
+            slots[slot_count].i = args[i].boolean_value ? 1 : 0;
             break;
-        case FREYA_TYPE_CHAR:
+        case FREYA_TYPE_CHARACTER:
             pattern[slot_count] = 'I';
             slots[slot_count].i = (int64_t)(uint32_t)args[i].integer_value;
             break;
@@ -1274,11 +1274,11 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
     case FREYA_TYPE_U64:
         freya_vm_push(vm, freya_value_u64((uint64_t)result_slots[0].i));
         break;
-    case FREYA_TYPE_BOOL:
-        freya_vm_push(vm, freya_value_bool(result_slots[0].i != 0));
+    case FREYA_TYPE_BOOLEAN:
+        freya_vm_push(vm, freya_value_boolean(result_slots[0].i != 0));
         break;
-    case FREYA_TYPE_CHAR:
-        freya_vm_push(vm, freya_value_char((uint32_t)result_slots[0].i));
+    case FREYA_TYPE_CHARACTER:
+        freya_vm_push(vm, freya_value_character((uint32_t)result_slots[0].i));
         break;
     case FREYA_TYPE_FLOAT:
         freya_vm_push(vm, freya_value_float(result_slots[0].d));
@@ -1432,7 +1432,7 @@ FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
         return handle;
     }
     case FREYA_STD_FFI_IS_NULL:
-        return freya_value_bool(freya_value_as_ptr(args[0]) == NULL);
+        return freya_value_boolean(freya_value_as_ptr(args[0]) == NULL);
     default:
         break;
     }

@@ -65,7 +65,7 @@ static void test_default_and_variadic_and_method(void) {
         "private struct Acc:\n"
         "\tpublic base: integer\n"
         "end\n"
-        "impl Acc:\n"
+        "implement Acc:\n"
         "\tpublic function add(self: Acc, factor: integer = 1, "
         "values: integer...) -> integer:\n"
         "\t\tmutable variable total: integer = self.base\n"

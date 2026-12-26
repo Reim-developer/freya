@@ -104,7 +104,7 @@ int freya_vm_iter_next_raw(FreyaVm *vm, FreyaValue iterator, FreyaSpan span,
             size_t step = freya_utf8_decode(
                 source.string->data + index,
                 source.string->length - (size_t)index, &codepoint);
-            *out = freya_value_char(codepoint);
+            *out = freya_value_character(codepoint);
             state->items[2].integer_value = index + (int64_t)step;
         }
         return 1;
@@ -142,13 +142,13 @@ int freya_vm_iter_next_raw(FreyaVm *vm, FreyaValue iterator, FreyaSpan span,
         freya_value_release(result);
         return 1;
     }
-    case FREYA_ITER_SOURCE_DYN: {
-        /* Pull next through the dyn vtable; the dyn value in the
+    case FREYA_ITER_SOURCE_DYNAMIC: {
+        /* Pull next through the dynamic vtable; the dynamic value in the
            state is mutated in place for mutable variable self. */
         size_t slot = (size_t)state->items[3].integer_value;
-        FreyaValue dyn = freya_value_retain(state->items[1]);
-        FreyaValue result = freya_vm_dyn_call_value(
-            vm, dyn, slot, NULL, 0, 1, span);
+        FreyaValue dynamic = freya_value_retain(state->items[1]);
+        FreyaValue result = freya_vm_dynamic_call_value(
+            vm, dynamic, slot, NULL, 0, 1, span);
         if (vm->failed) {
             freya_value_release(result);
             return 0;
@@ -176,7 +176,7 @@ int freya_vm_iter_next_raw(FreyaVm *vm, FreyaValue iterator, FreyaSpan span,
             FreyaValue copy = freya_value_retain(element);
             FreyaValue verdict = freya_vm_call_closure_sync(
                 vm, state->items[2], &copy, 1, span);
-            int keep = !vm->failed && verdict.bool_value;
+            int keep = !vm->failed && verdict.boolean_value;
             freya_value_release(verdict);
             if (vm->failed) {
                 freya_value_release(element);
@@ -255,53 +255,53 @@ void freya_vm_iter_next_op(FreyaVm *vm, uint16_t enum_index,
     freya_value_release(iterator);
 }
 
-void freya_vm_make_dyn(FreyaVm *vm, uint8_t mode,
+void freya_vm_make_dynamic(FreyaVm *vm, uint8_t mode,
                        const FreyaChunk *chunk, size_t entries_offset,
                        uint16_t count) {
-    FreyaValue dyn = freya_value_heap(FREYA_TYPE_DYN, 3 + count);
+    FreyaValue dynamic = freya_value_heap(FREYA_TYPE_DYNAMIC, 3 + count);
     size_t i;
-    if (mode == FREYA_DYN_UPCAST) {
+    if (mode == FREYA_DYNAMIC_UPCAST) {
         FreyaValue source = freya_vm_pop(vm);
         FreyaValue trait_name = freya_vm_pop(vm);
-        dyn.array->items[0] =
+        dynamic.array->items[0] =
             freya_value_retain(source.array->items[0]);
-        dyn.array->items[1] = trait_name;
-        dyn.array->items[2] =
+        dynamic.array->items[1] = trait_name;
+        dynamic.array->items[2] =
             freya_value_retain(source.array->items[2]);
         for (i = 0; i < count; i++) {
             uint16_t slot = freya_bytecode_read_u16(
                 chunk, entries_offset + i * 2);
-            dyn.array->items[3 + i] = source.array->items[3 + slot];
+            dynamic.array->items[3 + i] = source.array->items[3 + slot];
         }
         freya_value_release(source);
     } else {
         FreyaValue value = freya_vm_pop(vm);
         FreyaValue concrete_name = freya_vm_pop(vm);
         FreyaValue trait_name = freya_vm_pop(vm);
-        dyn.array->items[0] = value;
-        dyn.array->items[1] = trait_name;
-        dyn.array->items[2] = concrete_name;
+        dynamic.array->items[0] = value;
+        dynamic.array->items[1] = trait_name;
+        dynamic.array->items[2] = concrete_name;
         for (i = 0; i < count; i++) {
-            dyn.array->items[3 + i] = freya_value_integer(
+            dynamic.array->items[3 + i] = freya_value_integer(
                 freya_bytecode_read_u16(chunk,
                                         entries_offset + i * 2));
         }
     }
-    freya_vm_push(vm, dyn);
+    freya_vm_push(vm, dynamic);
 }
 
-FreyaValue freya_vm_dyn_call_value(FreyaVm *vm, FreyaValue dyn,
+FreyaValue freya_vm_dynamic_call_value(FreyaVm *vm, FreyaValue dynamic,
                                    size_t slot, FreyaValue *args,
                                    size_t argc, int mutable_self,
                                    FreyaSpan span) {
-    FreyaValue concrete = dyn.array->items[0];
+    FreyaValue concrete = dynamic.array->items[0];
     FreyaValue result;
     size_t i;
     if (concrete.kind == FREYA_TYPE_ITERATOR) {
-        /* dyn Iterator<T> built from an iterable value: next pulls
+        /* dynamic Iterator<T> built from an iterable value: next pulls
            the iterator state directly. */
         size_t enum_index =
-            (size_t)dyn.array->items[3 + slot].integer_value;
+            (size_t)dynamic.array->items[3 + slot].integer_value;
         FreyaValue element;
         for (i = 0; i < argc; i++) {
             freya_value_release(args[i]);
@@ -312,33 +312,33 @@ FreyaValue freya_vm_dyn_call_value(FreyaVm *vm, FreyaValue dyn,
             result = freya_vm_option_value(vm, enum_index, 0,
                                   freya_value_void());
         }
-        freya_value_release(dyn);
+        freya_value_release(dynamic);
         return result;
     }
     {
-        size_t index = (size_t)dyn.array->items[3 + slot].integer_value;
+        size_t index = (size_t)dynamic.array->items[3 + slot].integer_value;
         FreyaValue *call_args = (FreyaValue *)freya_vm_xrealloc(
             NULL, (argc + 1) * sizeof *call_args);
         call_args[0] = freya_value_retain(concrete);
         for (i = 0; i < argc; i++) {
             call_args[i + 1] = args[i];
         }
-        /* The owned dyn reference keeps the heap object alive for
+        /* The owned dynamic reference keeps the heap object alive for
            the mutable variable self write-back into items[0] across the call,
            including reentrant mutation through an alias. */
         result = freya_vm_call_sync(
             vm, index, call_args, argc + 1, NULL,
-            mutable_self ? &dyn.array->items[0] : NULL, span);
+            mutable_self ? &dynamic.array->items[0] : NULL, span);
         free(call_args);
     }
-    freya_value_release(dyn);
+    freya_value_release(dynamic);
     return result;
 }
 
-void freya_vm_call_dyn(FreyaVm *vm, uint16_t slot, uint16_t argc,
+void freya_vm_call_dynamic(FreyaVm *vm, uint16_t slot, uint16_t argc,
                        uint8_t mutable_self, FreyaSpan span) {
     FreyaValue *args = NULL;
-    FreyaValue dyn;
+    FreyaValue dynamic;
     size_t i;
     if (argc > 0) {
         args = (FreyaValue *)freya_vm_xrealloc(
@@ -347,8 +347,8 @@ void freya_vm_call_dyn(FreyaVm *vm, uint16_t slot, uint16_t argc,
             args[argc - 1 - i] = freya_vm_pop(vm);
         }
     }
-    dyn = freya_vm_pop(vm);
-    freya_vm_push(vm, freya_vm_dyn_call_value(vm, dyn, slot, args,
+    dynamic = freya_vm_pop(vm);
+    freya_vm_push(vm, freya_vm_dynamic_call_value(vm, dynamic, slot, args,
                                               argc, mutable_self, span));
     free(args);
 }

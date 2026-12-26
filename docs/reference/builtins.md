@@ -7,7 +7,7 @@ arguments are not accepted for builtins; pass positionally.
 
 | Builtin | Type | Semantics |
 | --- | --- | --- |
-| `print(value)` | `void` | One numeric, `bool`, `char`, or `string` value, written followed by one LF byte. No newline translation happens on any platform: a string containing CRLF prints those exact bytes, and the line terminator is LF even on Windows. `bool` prints as `true` or `false`; `float` prints with 15 significant digits, so `3.0` prints as `3`; `f32` prints with 9. |
+| `print(value)` | `void` | One numeric, `boolean`, `character`, or `string` value, written followed by one LF byte. No newline translation happens on any platform: a string containing CRLF prints those exact bytes, and the line terminator is LF even on Windows. `boolean` prints as `true` or `false`; `float` prints with 15 significant digits, so `3.0` prints as `3`; `f32` prints with 9. |
 | `len(value)` | `integer` | Codepoint count of a string, element count of an array, map, or set, or element count of a range (zero for an empty range, saturating at the maximum `integer`). |
 
 ```freya run
@@ -31,7 +31,7 @@ end
 `integer(x)`, `i32(x)`, `u32(x)`, `u64(x)`, `float(x)`, and `f32(x)`
 accept any numeric `x`. Integer targets are range-checked at
 runtime; float to integer truncates toward zero. `integer(c)` is the
-codepoint of a `char`, and `char(n)` builds a char from an `integer`, a
+codepoint of a `character`, and `character(n)` builds a character from an `integer`, a
 runtime error when `n` is not a Unicode scalar value. See
 [Types](types.md#numeric-types).
 
@@ -78,7 +78,7 @@ Assertions are builtins, usable in any code, not only in tests:
 | `assert_false(condition)` / `assert_false(condition, message)` | Fail when the condition is true. |
 
 `assert_eq` and `assert_ne` compare structurally: scalars,
-strings, chars, ranges, and arrays, tuples, enums, structs, maps,
+strings, characters, ranges, and arrays, tuples, enums, structs, maps,
 and sets built from them. This is wider than `==`, which has no
 array or struct form; the assertion is the explicit structural
 comparison, and map and set comparison is order-insensitive like

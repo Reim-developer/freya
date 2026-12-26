@@ -12,7 +12,7 @@ end
 
 // Whether p is null. Needs no unsafe.
 @inline
-public function is_null(p: ptr) -> bool:
+public function is_null(p: ptr) -> boolean:
 	return builtin::ffi_is_null(p)
 end
 

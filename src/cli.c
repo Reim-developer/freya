@@ -330,7 +330,7 @@ static int usage_error(const char *name, const char *format,
 
 /* Loads the entry module and its imports, then type-checks.
    Returns 0 and fills program/arena on success. */
-static int load_program_impl(const char *path, int require_main,
+static int load_program_implement(const char *path, int require_main,
                              FreyaArena **arena_out,
                              FreyaProgram *program_out,
                              FreyaDiagList *diags_out) {
@@ -372,7 +372,7 @@ int freya_cli_load_program_with_main(const char *path,
                                      int require_main,
                                      FreyaArena **arena_out,
                                      FreyaProgram *program_out) {
-    return load_program_impl(path, require_main, arena_out,
+    return load_program_implement(path, require_main, arena_out,
                              program_out, NULL);
 }
 
@@ -380,7 +380,7 @@ int freya_cli_load_program_diags(const char *path,
                                  FreyaArena **arena_out,
                                  FreyaProgram *program_out,
                                  FreyaDiagList *diags_out) {
-    return load_program_impl(path, 1, arena_out, program_out,
+    return load_program_implement(path, 1, arena_out, program_out,
                              diags_out);
 }
 

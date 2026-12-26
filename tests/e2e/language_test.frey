@@ -134,7 +134,7 @@ private function modules(mutable variable h: harness::Harness) -> harness::Harne
 	// private enums do not.
 	variable enum_iterator: process::Output =
 		h.module_program(["shapes.frey", "main.frey"],
-		["public enum Shape:\n\tCircle(float)\n\tPoint\nend\npublic struct Counter:\n\tpublic current: integer\n\tpublic limit: integer\nend\nimpl Iterator<integer> for Counter:\n\tpublic function next(mutable variable self: Counter) -> Option<integer>:\n\t\tif self.current >= self.limit:\n\t\t\treturn None\n\t\tend\n\t\tvariable value: integer = self.current\n\t\tself.current += 1\n\t\treturn Some(value)\n\tend\nend\n",
+		["public enum Shape:\n\tCircle(float)\n\tPoint\nend\npublic struct Counter:\n\tpublic current: integer\n\tpublic limit: integer\nend\nimplement Iterator<integer> for Counter:\n\tpublic function next(mutable variable self: Counter) -> Option<integer>:\n\t\tif self.current >= self.limit:\n\t\t\treturn None\n\t\tend\n\t\tvariable value: integer = self.current\n\t\tself.current += 1\n\t\treturn Some(value)\n\tend\nend\n",
 		"import shapes from shapes\nprivate function main() -> void:\n\tvariable shape: shapes::Shape = shapes::Shape::Circle(3.0)\n\tprint(match shape {{ shapes::Shape::Circle(r) => r, shapes::Shape::Point => 0.0 })\n\tmutable variable counter: shapes::Counter = new shapes::Counter(current: 0, limit: 2)\n\tfor n: integer in counter:\n\t\tprint(n)\n\tend\nend\n"],
 		"main.frey", "run")
 	h.check("module enum and iterator", enum_iterator.status == 0 and enum_iterator.stdout ==
@@ -146,7 +146,7 @@ private function modules(mutable variable h: harness::Harness) -> harness::Harne
 	variable module_trait: process::Output =
 		h.module_program(["show.frey", "main.frey"],
 		["public trait Show:\n\tpublic function show(self: Self) -> string\n\tpublic function label(self: Self) -> string:\n\t\treturn \"[\" + self.show() + \"]\"\n\tend\nend\n",
-		"import show from show\nprivate struct Vec:\n\tpublic x: integer\nend\nimpl show::Show for Vec:\n\tpublic function show(self: Vec) -> string:\n\t\treturn \"vec\"\n\tend\nend\nprivate function describe<T: show::Show>(value: T) -> string:\n\treturn value.label()\nend\nprivate function main() -> void:\n\tprint(describe<Vec>(new Vec(x: 1)))\nend\n"],
+		"import show from show\nprivate struct Vec:\n\tpublic x: integer\nend\nimplement show::Show for Vec:\n\tpublic function show(self: Vec) -> string:\n\t\treturn \"vec\"\n\tend\nend\nprivate function describe<T: show::Show>(value: T) -> string:\n\treturn value.label()\nend\nprivate function main() -> void:\n\tprint(describe<Vec>(new Vec(x: 1)))\nend\n"],
 		"main.frey", "run")
 	h.check("module trait", module_trait.status == 0 and module_trait.stdout == "[vec]\n",
 		"rc={module_trait.status} out={module_trait.stdout} err={module_trait.stderr}")
@@ -183,19 +183,19 @@ end
 private function traits(mutable variable h: harness::Harness) -> harness::Harness:
 	// Supertraits: a bound implies supertrait methods and
 	// bounds, a default method calls a supertrait method, and
-	// a missing supertrait impl or a supertrait cycle is
+	// a missing supertrait implement or a supertrait cycle is
 	// diagnosed.
 	variable supertrait: process::Output =
 		h
-		.program("private trait Show:\n\tpublic function show(self: Self) -> string\nend\nprivate trait Named: Show:\n\tpublic function name(self: Self) -> string\n\tpublic function describe(self: Self) -> string:\n\t\treturn self.name() + \"=\" + self.show()\n\tend\nend\nprivate struct Tag:\n\tprivate text: string\nend\nimpl Show for Tag:\n\tpublic function show(self: Tag) -> string:\n\t\treturn self.text\n\tend\nend\nimpl Named for Tag:\n\tpublic function name(self: Tag) -> string:\n\t\treturn \"tag\"\n\tend\nend\nprivate function render<T: Named>(value: T) -> string:\n\treturn value.describe() + \" \" + value.show()\nend\nprivate function main() -> void:\n\tprint(render<Tag>(new Tag(text: \"x\")))\nend\n",
+		.program("private trait Show:\n\tpublic function show(self: Self) -> string\nend\nprivate trait Named: Show:\n\tpublic function name(self: Self) -> string\n\tpublic function describe(self: Self) -> string:\n\t\treturn self.name() + \"=\" + self.show()\n\tend\nend\nprivate struct Tag:\n\tprivate text: string\nend\nimplement Show for Tag:\n\tpublic function show(self: Tag) -> string:\n\t\treturn self.text\n\tend\nend\nimplement Named for Tag:\n\tpublic function name(self: Tag) -> string:\n\t\treturn \"tag\"\n\tend\nend\nprivate function render<T: Named>(value: T) -> string:\n\treturn value.describe() + \" \" + value.show()\nend\nprivate function main() -> void:\n\tprint(render<Tag>(new Tag(text: \"x\")))\nend\n",
 		"run")
 	h.check("supertrait bound and default", supertrait.status == 0 and supertrait.stdout ==
 		"tag=x x\n", "rc={supertrait.status} out={supertrait.stdout} err={supertrait.stderr}")
 	variable missing: process::Output =
 		h
-		.program("private trait Show:\n\tpublic function show(self: Self) -> string\nend\nprivate trait Named: Show:\n\tpublic function name(self: Self) -> string\nend\nprivate struct Tag:\n\tprivate text: string\nend\nimpl Named for Tag:\n\tpublic function name(self: Tag) -> string:\n\t\treturn \"tag\"\n\tend\nend\nprivate function main() -> void:\n\tprint(\"hi\")\nend\n",
+		.program("private trait Show:\n\tpublic function show(self: Self) -> string\nend\nprivate trait Named: Show:\n\tpublic function name(self: Self) -> string\nend\nprivate struct Tag:\n\tprivate text: string\nend\nimplement Named for Tag:\n\tpublic function name(self: Tag) -> string:\n\t\treturn \"tag\"\n\tend\nend\nprivate function main() -> void:\n\tprint(\"hi\")\nend\n",
 		"check")
-	h.check("missing supertrait impl diagnosed", missing.status == 1 and missing.stderr
+	h.check("missing supertrait implement diagnosed", missing.status == 1 and missing.stderr
 		.contains("requires Tag to implement supertrait Show"),
 		"rc={missing.status} err={missing.stderr}")
 	variable cycle: process::Output =
@@ -205,26 +205,26 @@ private function traits(mutable variable h: harness::Harness) -> harness::Harnes
 	h.check("supertrait cycle diagnosed", cycle.status == 1 and cycle.stderr
 		.contains("is its own supertrait"), "rc={cycle.status} err={cycle.stderr}")
 	// Trait objects: coercion into arrays and returns,
-	// supertrait upcast, dyn Iterator from a user iterator and
+	// supertrait upcast, dynamic Iterator from a user iterator and
 	// from a generator, mutable variable self aliasing, and hostile
-	// missing-impl / non-object-safe / field-access
-	// diagnostics. The differential below also runs the dyn
+	// missing-implement / non-object-safe / field-access
+	// diagnostics. The differential below also runs the dynamic
 	// program under JIT and --no-jit.
-	variable dyn_run: process::Output = h.program(DYN_SOURCE, "run")
-	h.check("dyn coercion upcast and iterator", dyn_run.status == 0 and dyn_run.stdout ==
-		"a\nb\n2\n1\n2\n", "rc={dyn_run.status} out={dyn_run.stdout} err={dyn_run.stderr}")
-	variable dyn_missing: process::Output =
+	variable dynamic_run: process::Output = h.program(DYNAMIC_SOURCE, "run")
+	h.check("dynamic coercion upcast and iterator", dynamic_run.status == 0 and dynamic_run.stdout ==
+		"a\nb\n2\n1\n2\n", "rc={dynamic_run.status} out={dynamic_run.stdout} err={dynamic_run.stderr}")
+	variable dynamic_missing: process::Output =
 		h
-		.program("private trait Show:\n\tpublic function show(self: Self) -> string\nend\nprivate struct Tag:\n\tprivate text: string\nend\nprivate function main() -> void:\n\tvariable x: dyn Show = new Tag(text: \"a\")\n\tprint(x.show())\nend\n",
+		.program("private trait Show:\n\tpublic function show(self: Self) -> string\nend\nprivate struct Tag:\n\tprivate text: string\nend\nprivate function main() -> void:\n\tvariable x: dynamic Show = new Tag(text: \"a\")\n\tprint(x.show())\nend\n",
 		"check")
-	h.check("dyn missing impl diagnosed", dyn_missing.status == 1 and dyn_missing.stderr
+	h.check("dynamic missing implement diagnosed", dynamic_missing.status == 1 and dynamic_missing.stderr
 		.contains("does not implement trait Show"),
-		"rc={dyn_missing.status} err={dyn_missing.stderr}")
-	variable dyn_unsafe: process::Output =
-		h.program("private function main() -> void:\n\tvariable x: dyn Eq = 3\n\tprint(\"hi\")\nend\n", "check")
-	h.check("dyn non-object-safe diagnosed", dyn_unsafe.status == 1 and dyn_unsafe.stderr
-		.contains("dyn Eq is not allowed") and dyn_unsafe.stderr.contains("object-safe"),
-		"rc={dyn_unsafe.status} err={dyn_unsafe.stderr}")
+		"rc={dynamic_missing.status} err={dynamic_missing.stderr}")
+	variable dynamic_unsafe: process::Output =
+		h.program("private function main() -> void:\n\tvariable x: dynamic Eq = 3\n\tprint(\"hi\")\nend\n", "check")
+	h.check("dynamic non-object-safe diagnosed", dynamic_unsafe.status == 1 and dynamic_unsafe.stderr
+		.contains("dynamic Eq is not allowed") and dynamic_unsafe.stderr.contains("object-safe"),
+		"rc={dynamic_unsafe.status} err={dynamic_unsafe.stderr}")
 	return h
 
 end
@@ -251,7 +251,7 @@ private function classes(mutable variable h: harness::Harness) -> harness::Harne
 		"private class P:\n\tpublic x: integer\n\tpublic constructor(x: integer)\n\tpublic static function zero() -> Self:\n\t\treturn new P(0)\n\tend\nend\nprivate function main() -> void:\n\tvariable p: P = new P(1)\n\tprint(p.zero())\nend\n",
 		"private class P:\n\tprivate x: integer\n\tpublic constructor(x: integer)\n\tpublic property doubled: integer:\n\t\treturn self.x * 2\n\tend\nend\nprivate function main() -> void:\n\tmutable variable p: P = new P(1)\n\tp.doubled = 4\nend\n",
 		"private class P:\n\tprivate x: integer\n\tpublic constructor(x: integer)\n\tpublic property doubled: integer:\n\t\treturn self.x * 2\n\tend\n\tpublic property doubled set(value: integer):\n\t\tself.x = value\n\tend\nend\nprivate function main() -> void:\n\tmutable variable p: P = new P(1)\n\tp.doubled += 4\nend\n",
-		"private trait Show:\n\tpublic function show(self: Self) -> string\nend\nprivate class P:\n\tprivate s: dyn Show\n\tpublic constructor()\nend\nprivate function main() -> void:\n\tprint(1)\nend\n",
+		"private trait Show:\n\tpublic function show(self: Self) -> string\nend\nprivate class P:\n\tprivate s: dynamic Show\n\tpublic constructor()\nend\nprivate function main() -> void:\n\tprint(1)\nend\n",
 	]
 	variable needles: string[] =
 		["field 'x' of class 'P' is private", "method 'hidden' of class 'P' is private",
@@ -269,14 +269,14 @@ private function classes(mutable variable h: harness::Harness) -> harness::Harne
 end
 
 // Controlled reflection: registry lookup, generic
-// declaration and instantiation, cyclic types, dyn concrete
+// declaration and instantiation, cyclic types, dynamic concrete
 // name and call by name (with argument conversion and
 // mutable variable self write-back), private field denial and
 // serialization exclusion, and hostile unknown names and
 // shape mismatches as Err/None values.
 private function reflection(mutable variable h: harness::Harness) -> harness::Harness:
 	variable reflected: process::Output = h.program(REFLECT_SOURCE, "run")
-	h.check("reflection registry dyn private hostile", reflected.status == 0 and reflected.stdout ==
+	h.check("reflection registry dynamic private hostile", reflected.status == 0 and reflected.stdout ==
 		"true\nT\nBox<integer>\ninteger\n2\nfield 'secret' of class Counter is private; reflection does not bypass visibility\ntype Counter has no field 'nope'\n{{\"n\":1}\nCounter\n6\n7\ntrait Bump has no method 'nope' to call by name\nJSON value does not match the reflected type: expected object\nJSON value does not match the reflected type: expected object\n",
 		"rc={reflected.status} out={reflected.stdout} err={reflected.stderr}")
 	return h
@@ -285,14 +285,14 @@ end
 
 private function differentials(mutable variable h: harness::Harness) -> harness::Harness:
 	h.differential("fib", h.read(path::join(h.subject, "fib.frey")))
-	h.differential("dyn trait objects", DYN_SOURCE)
+	h.differential("dynamic trait objects", DYNAMIC_SOURCE)
 	h.differential("classes", CLASS_SOURCE)
 	h.differential("reflection", REFLECT_SOURCE)
-	// Hot dyn dispatch: the loop body crosses the JIT
-	// threshold, so the general path compiles MAKE_DYN and
-	// CALL_DYN through helpers.
-	h.differential("dyn hot loop",
-		"private trait Bump:\n\tpublic function bump(mutable variable self: Self) -> integer\nend\nprivate struct Counter:\n\tprivate n: integer\nend\nimpl Bump for Counter:\n\tpublic function bump(mutable variable self: Counter) -> integer:\n\t\tself.n += 1\n\t\treturn self.n\n\tend\nend\nprivate function main() -> void:\n\tmutable variable total: integer = 0\n\tfor i: integer in 0..5000:\n\t\tmutable variable c: dyn Bump = new Counter(n: i)\n\t\ttotal += c.bump()\n\tend\n\tprint(total)\nend\n")
+	// Hot dynamic dispatch: the loop body crosses the JIT
+	// threshold, so the general path compiles MAKE_DYNAMIC and
+	// CALL_DYNAMIC through helpers.
+	h.differential("dynamic hot loop",
+		"private trait Bump:\n\tpublic function bump(mutable variable self: Self) -> integer\nend\nprivate struct Counter:\n\tprivate n: integer\nend\nimplement Bump for Counter:\n\tpublic function bump(mutable variable self: Counter) -> integer:\n\t\tself.n += 1\n\t\treturn self.n\n\tend\nend\nprivate function main() -> void:\n\tmutable variable total: integer = 0\n\tfor i: integer in 0..5000:\n\t\tmutable variable c: dynamic Bump = new Counter(n: i)\n\t\ttotal += c.bump()\n\tend\n\tprint(total)\nend\n")
 	h.differential("overflow",
 		"private function boom(n: integer) -> integer:\n\treturn n + 1\nend\nprivate function main() -> void:\n\tmutable variable total: integer = 0\n\tfor i: integer in 0..200:\n\t\ttotal = total + boom(i)\n\tend\n\tprint(boom(9223372036854775807))\nend\n")
 	h.differential("div zero",
@@ -318,9 +318,9 @@ private function differentials(mutable variable h: harness::Harness) -> harness:
 	return h
 end
 
-private const DYN_SOURCE: string =
-	"private trait Show:\n\tpublic function show(self: Self) -> string\nend\nprivate trait Named: Show:\n\tpublic function name(self: Self) -> string\nend\nprivate struct Tag:\n\tprivate text: string\nend\nimpl Show for Tag:\n\tpublic function show(self: Tag) -> string:\n\t\treturn self.text\n\tend\nend\nimpl Named for Tag:\n\tpublic function name(self: Tag) -> string:\n\t\treturn \"tag\"\n\tend\nend\nprivate struct Countdown:\n\tprivate n: integer\nend\nimpl Iterator<integer> for Countdown:\n\tpublic function next(mutable variable self: Countdown) -> Option<integer>:\n\t\tif self.n <= 0:\n\t\t\treturn None\n\t\tend\n\t\tvariable v: integer = self.n\n\t\tself.n -= 1\n\t\treturn Some(v)\n\tend\nend\nprivate generator function gen() -> Iterator<integer>:\n\tyield 10\n\tyield 20\nend\nprivate function main() -> void:\n\tvariable items: dyn Show[] = [new Tag(text: \"a\")]\n\tprint(items[0].show())\n\tvariable named: dyn Named = new Tag(text: \"b\")\n\tvariable up: dyn Show = named\n\tprint(up.show())\n\tmutable variable it: dyn Iterator<integer> = new Countdown(n: 2)\n\tfor n: integer in it:\n\t\tprint(n)\n\tend\n\tmutable variable g: dyn Iterator<integer> = gen()\n\tprint(len(g.collect()))\nend\n"
+private const DYNAMIC_SOURCE: string =
+	"private trait Show:\n\tpublic function show(self: Self) -> string\nend\nprivate trait Named: Show:\n\tpublic function name(self: Self) -> string\nend\nprivate struct Tag:\n\tprivate text: string\nend\nimplement Show for Tag:\n\tpublic function show(self: Tag) -> string:\n\t\treturn self.text\n\tend\nend\nimplement Named for Tag:\n\tpublic function name(self: Tag) -> string:\n\t\treturn \"tag\"\n\tend\nend\nprivate struct Countdown:\n\tprivate n: integer\nend\nimplement Iterator<integer> for Countdown:\n\tpublic function next(mutable variable self: Countdown) -> Option<integer>:\n\t\tif self.n <= 0:\n\t\t\treturn None\n\t\tend\n\t\tvariable v: integer = self.n\n\t\tself.n -= 1\n\t\treturn Some(v)\n\tend\nend\nprivate generator function gen() -> Iterator<integer>:\n\tyield 10\n\tyield 20\nend\nprivate function main() -> void:\n\tvariable items: dynamic Show[] = [new Tag(text: \"a\")]\n\tprint(items[0].show())\n\tvariable named: dynamic Named = new Tag(text: \"b\")\n\tvariable up: dynamic Show = named\n\tprint(up.show())\n\tmutable variable it: dynamic Iterator<integer> = new Countdown(n: 2)\n\tfor n: integer in it:\n\t\tprint(n)\n\tend\n\tmutable variable g: dynamic Iterator<integer> = gen()\n\tprint(len(g.collect()))\nend\n"
 private const CLASS_SOURCE: string =
 	"private class Counter:\n\tprivate n: integer\n\tpublic name: string\n\tpublic constructor(name: string):\n\t\tself.n = 10\n\tend\n\tpublic function get(self: Self) -> integer:\n\t\treturn self.n\n\tend\n\tpublic property doubled: integer:\n\t\treturn self.n * 2\n\tend\n\tpublic property doubled set(value: integer):\n\t\tself.n = value / 2\n\tend\n\tpublic static function starting_at(n: integer) -> Self:\n\t\tmutable variable c: Counter = new Counter(\"seed\")\n\t\tc.doubled = n * 2\n\t\treturn c\n\tend\nend\nprivate class Box<T>:\n\tprivate value: T\n\tpublic constructor(value: T)\n\tpublic function get(self: Self) -> T:\n\t\treturn self.value\n\tend\nend\nprivate function main() -> void:\n\tmutable variable c: Counter = new Counter(\"main\")\n\tprint(c.get())\n\tc.doubled = 50\n\tprint(c.get())\n\tprint(Counter::starting_at(3).get())\n\tprint(new Box<integer>(7).get())\n\tmutable variable copy: Counter = c\n\tcopy.doubled = 2\n\tprint(c.get())\n\tprint(copy.get())\nend\n"
 private const REFLECT_SOURCE: string =
-	"import std::json from std as json\nimport std::reflect from std as reflect\nprivate trait Bump:\n\tpublic function bump(mutable variable self: Self, by: integer) -> integer\nend\nprivate class Counter:\n\tpublic n: integer\n\tprivate secret: integer\n\tpublic constructor(n: integer, secret: integer)\nend\nimpl Bump for Counter:\n\tpublic function bump(mutable variable self: Counter, by: integer) -> integer:\n\t\tself.n += by\n\t\treturn self.n\n\tend\nend\nprivate struct Box<T>:\n\tprivate value: T\nend\nprivate struct Node:\n\tprivate value: integer\n\tprivate next: Option<Node[]>\nend\nprivate function main() -> void:\n\tprint(reflect::type_info(\"Nope\").is_none())\n\tmatch reflect::type_info(\"Box\"):\n\t\tSome(info):\n\t\t\tprint(reflect::field(info, \"value\").map(anonymous function (f: reflect::FieldInfo) -> string => f.type_name).unwrap_or(\"?\"))\n\t\tend\n\t\tNone:\n\t\t\tprint(\"missing\")\n\t\tend\n\tend\n\tvariable boxed: Box<integer> = new Box<integer>(value: 7)\n\tprint(reflect::type_name<Box<integer>>(boxed))\n\tmatch reflect::type_info(\"Box<integer>\"):\n\t\tSome(info):\n\t\t\tprint(reflect::field(info, \"value\").map(anonymous function (f: reflect::FieldInfo) -> string => f.type_name).unwrap_or(\"?\"))\n\t\tend\n\t\tNone:\n\t\t\tprint(\"missing\")\n\t\tend\n\tend\n\tmatch reflect::type_info(\"Node\"):\n\t\tSome(info):\n\t\t\tprint(len(info.fields))\n\t\tend\n\t\tNone:\n\t\t\tprint(\"missing\")\n\t\tend\n\tend\n\tmutable variable counter: Counter = new Counter(1, 9)\n\tmatch reflect::get_field<Counter>(counter, \"secret\"):\n\t\tOk(v):\n\t\t\tprint(json::stringify(v))\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmatch reflect::get_field<Counter>(counter, \"nope\"):\n\t\tOk(v):\n\t\t\tprint(json::stringify(v))\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmatch reflect::to_json<Counter>(counter):\n\t\tOk(v):\n\t\t\tprint(json::stringify(v))\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmutable variable dyn_counter: dyn Bump = counter\n\tprint(reflect::type_name<dyn Bump>(dyn_counter))\n\tmatch reflect::call_dyn<dyn Bump>(dyn_counter, \"bump\", [JsonValue::Number(5.0)]):\n\t\tOk(v):\n\t\t\tprint(json::stringify(v))\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmatch reflect::call_dyn<dyn Bump>(dyn_counter, \"bump\", [JsonValue::Number(1.0)]):\n\t\tOk(v):\n\t\t\tprint(json::stringify(v))\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmatch reflect::call_dyn<dyn Bump>(dyn_counter, \"nope\", []):\n\t\tOk(v):\n\t\t\tprint(json::stringify(v))\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmatch reflect::from_json<Box<integer>>(JsonValue::Number(1.0)):\n\t\tOk(v):\n\t\t\tprint(v.value)\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmatch reflect::from_json<Counter>(JsonValue::Null):\n\t\tOk(v):\n\t\t\tprint(v.n)\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\nend\n"
+	"import std::json from std as json\nimport std::reflect from std as reflect\nprivate trait Bump:\n\tpublic function bump(mutable variable self: Self, by: integer) -> integer\nend\nprivate class Counter:\n\tpublic n: integer\n\tprivate secret: integer\n\tpublic constructor(n: integer, secret: integer)\nend\nimplement Bump for Counter:\n\tpublic function bump(mutable variable self: Counter, by: integer) -> integer:\n\t\tself.n += by\n\t\treturn self.n\n\tend\nend\nprivate struct Box<T>:\n\tprivate value: T\nend\nprivate struct Node:\n\tprivate value: integer\n\tprivate next: Option<Node[]>\nend\nprivate function main() -> void:\n\tprint(reflect::type_info(\"Nope\").is_none())\n\tmatch reflect::type_info(\"Box\"):\n\t\tSome(info):\n\t\t\tprint(reflect::field(info, \"value\").map(anonymous function (f: reflect::FieldInfo) -> string => f.type_name).unwrap_or(\"?\"))\n\t\tend\n\t\tNone:\n\t\t\tprint(\"missing\")\n\t\tend\n\tend\n\tvariable boxed: Box<integer> = new Box<integer>(value: 7)\n\tprint(reflect::type_name<Box<integer>>(boxed))\n\tmatch reflect::type_info(\"Box<integer>\"):\n\t\tSome(info):\n\t\t\tprint(reflect::field(info, \"value\").map(anonymous function (f: reflect::FieldInfo) -> string => f.type_name).unwrap_or(\"?\"))\n\t\tend\n\t\tNone:\n\t\t\tprint(\"missing\")\n\t\tend\n\tend\n\tmatch reflect::type_info(\"Node\"):\n\t\tSome(info):\n\t\t\tprint(len(info.fields))\n\t\tend\n\t\tNone:\n\t\t\tprint(\"missing\")\n\t\tend\n\tend\n\tmutable variable counter: Counter = new Counter(1, 9)\n\tmatch reflect::get_field<Counter>(counter, \"secret\"):\n\t\tOk(v):\n\t\t\tprint(json::stringify(v))\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmatch reflect::get_field<Counter>(counter, \"nope\"):\n\t\tOk(v):\n\t\t\tprint(json::stringify(v))\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmatch reflect::to_json<Counter>(counter):\n\t\tOk(v):\n\t\t\tprint(json::stringify(v))\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmutable variable dynamic_counter: dynamic Bump = counter\n\tprint(reflect::type_name<dynamic Bump>(dynamic_counter))\n\tmatch reflect::call_dynamic<dynamic Bump>(dynamic_counter, \"bump\", [JsonValue::Number(5.0)]):\n\t\tOk(v):\n\t\t\tprint(json::stringify(v))\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmatch reflect::call_dynamic<dynamic Bump>(dynamic_counter, \"bump\", [JsonValue::Number(1.0)]):\n\t\tOk(v):\n\t\t\tprint(json::stringify(v))\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmatch reflect::call_dynamic<dynamic Bump>(dynamic_counter, \"nope\", []):\n\t\tOk(v):\n\t\t\tprint(json::stringify(v))\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmatch reflect::from_json<Box<integer>>(JsonValue::Number(1.0)):\n\t\tOk(v):\n\t\t\tprint(v.value)\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\n\tmatch reflect::from_json<Counter>(JsonValue::Null):\n\t\tOk(v):\n\t\t\tprint(v.n)\n\t\tend\n\t\tErr(m):\n\t\t\tprint(m)\n\t\tend\n\tend\nend\n"

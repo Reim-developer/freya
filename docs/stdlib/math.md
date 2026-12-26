@@ -14,7 +14,7 @@ import std::math from std as math
 | `lcm(a: integer, b: integer) -> integer` | Least common multiple; 0 when either input is 0. Overflow of the result is a runtime error, like all `integer` arithmetic. |
 | `pow_integer(base: integer, exponent: integer) -> integer` | Integer power by squaring. A negative exponent fails an assertion; overflow is a runtime error. |
 | `factorial(n: integer) -> integer` | `n!`. A negative `n` fails an assertion; overflow is a runtime error. |
-| `is_prime(n: integer) -> bool` | Trial division up to the square root. |
+| `is_prime(n: integer) -> boolean` | Trial division up to the square root. |
 | `sum_to(n: integer) -> integer` | `1 + 2 + ... + n` for `n >= 0`, computed in O(1). A negative `n` fails an assertion. |
 | `lerp(a: float, b: float, t: float) -> float` | Linear interpolation; `t` is not clamped. |
 | `average(xs: integer[]) -> Option<float>` | Mean, or `None` for an empty array. |

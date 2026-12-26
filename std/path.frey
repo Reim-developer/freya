@@ -5,9 +5,9 @@
 
 private function last_separator(text: string) -> integer:
 	mutable variable found: integer = -1
-	variable chars: char[] = text.chars()
-	for i: integer in 0..len(chars):
-		if chars[i] == '/' or chars[i] == '\\':
+	variable characters: character[] = text.characters()
+	for i: integer in 0..len(characters):
+		if characters[i] == '/' or characters[i] == '\\':
 			found = i
 		end
 	end
@@ -50,9 +50,9 @@ end
 public function extension(path: string) -> string:
 	variable base: string = basename(path)
 	mutable variable found: integer = -1
-	variable chars: char[] = base.chars()
-	for i: integer in 1..len(chars):
-		if chars[i] == '.':
+	variable characters: character[] = base.characters()
+	for i: integer in 1..len(characters):
+		if characters[i] == '.':
 			found = i
 		end
 	end
@@ -72,14 +72,14 @@ public function stem(path: string) -> string:
 	return base[0..len(base) - len(ext) - 1]
 end
 
-public function is_absolute(path: string) -> bool:
+public function is_absolute(path: string) -> boolean:
 	if path.starts_with("/") or path.starts_with("\\"):
 		return true
 	end
 	// Windows drive form "C:/..." or "C:\\...".
-	variable chars: char[] = path.chars()
-	if len(chars) >= 3 and chars[1] == ':' and (chars[2] == '/' or chars[2] == '\\'):
-		variable letter: char = chars[0]
+	variable characters: character[] = path.characters()
+	if len(characters) >= 3 and characters[1] == ':' and (characters[2] == '/' or characters[2] == '\\'):
+		variable letter: character = characters[0]
 		return (letter >= 'a' and letter <= 'z') or (letter >= 'A' and letter <= 'Z')
 	end
 	return false
@@ -103,7 +103,7 @@ end
 // preceding normal component and is kept only when it would
 // escape a relative path::The result uses "/".
 public function normalize(path: string) -> string:
-	variable absolute: bool = is_absolute(path)
+	variable absolute: boolean = is_absolute(path)
 	mutable variable parts: string[] = []
 	for part: string in path.replace("\\", "/").split("/"):
 		if len(part) == 0 or part == ".":

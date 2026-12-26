@@ -73,7 +73,7 @@ end
 
 `Context` checks are `check(name, condition, detail)`,
 `check_message(name, message)` (the empty string
-passes), `eq_integer`, `eq_string`, `eq_bool`, `contains`,
+passes), `eq_integer`, `eq_string`, `eq_boolean`, `contains`,
 `not_contains`, `starts_with`, and `eq_bytes`, which
 names the first differing offset. A failure prints as
 `FAIL <suite>::<test>: <check>: <detail>` with the

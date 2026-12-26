@@ -228,7 +228,7 @@ test "spawn_piped writes then reads interactively":
 			assert_true(running.close_stdin().is_ok())
 			assert_true(running.write_stdin("late\n", 1000).is_err())
 			mutable variable rest: string = ""
-			mutable variable at_eof: bool = false
+			mutable variable at_eof: boolean = false
 			while not at_eof:
 				match running.read_stdout(65536, 5000):
 					Ok(chunk):

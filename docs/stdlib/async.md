@@ -14,7 +14,7 @@ import std::async from std as async
 | `sleep(ms)` | `Future<void>` | Timer future; completes after at least `ms` milliseconds on the event loop. A negative duration is a runtime error. |
 | `yield_now()` | `Future<void>` | Completes on the next poll, requeueing the caller behind other runnable tasks. |
 | `recv<T>(channel)` | `Future<Option<T>>` | Completes with the next message, or `None` when closed and drained, without blocking the loop. |
-| `send<T>(channel, value)` | `Future<bool>` | Completes with `true` once the value is queued or taken, parking while a bounded channel is full or a rendezvous channel has no receiver; `false` when the channel is closed. |
+| `send<T>(channel, value)` | `Future<boolean>` | Completes with `true` once the value is queued or taken, parking while a bounded channel is full or a rendezvous channel has no receiver; `false` when the channel is closed. |
 
 ```freya run
 import std::async from std as async

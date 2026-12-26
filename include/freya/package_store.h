@@ -35,8 +35,8 @@ extern "C" {
  * tree hash records a link by its target spelling and
  * would otherwise pin the spelling while the loader
  * executed mutable content outside the locked tree.
- * A contained relative symlink (mod.frey -> impl.frey,
- * sub/mod.frey -> ../impl.frey) is ordinary content.
+ * A contained relative symlink (mod.frey -> implement.frey,
+ * sub/mod.frey -> ../implement.frey) is ordinary content.
  * The store is never scanned by name: an undeclared import
  * is an error even when the store already holds the
  * package. Path dependencies declared by the consumer

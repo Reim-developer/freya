@@ -26,9 +26,9 @@ static inline size_t freya_c_scalar_size(FreyaTypeKind kind) {
     case FREYA_TYPE_I32:
     case FREYA_TYPE_U32:
     case FREYA_TYPE_F32:
-    case FREYA_TYPE_CHAR:
+    case FREYA_TYPE_CHARACTER:
         return 4;
-    case FREYA_TYPE_BOOL:
+    case FREYA_TYPE_BOOLEAN:
         return 1;
     default:
         return 0;

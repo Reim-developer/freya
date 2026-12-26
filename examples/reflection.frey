@@ -27,13 +27,13 @@ private class Item:
 	end
 end
 
-impl Named for Item:
+implement Named for Item:
 	public function name(self: Item) -> string:
 		return "item"
 	end
 end
 
-impl Tagged for Item:
+implement Tagged for Item:
 end
 
 private struct Config:
@@ -48,7 +48,7 @@ private function main() -> void:
 			print(info.kind)
 			print(len(info.fields))
 			print(reflect::field(info, "secret")
-				.map(anonymous function (f: reflect::FieldInfo) -> bool => f.is_public)
+				.map(anonymous function (f: reflect::FieldInfo) -> boolean => f.is_public)
 				.unwrap_or(true))
 			print(reflect::method(info, "tag")
 				.map(anonymous function (m: reflect::MethodInfo) -> string => m.declaring_trait
@@ -69,8 +69,8 @@ private function main() -> void:
 			print(message)
 		end
 	end
-	mutable variable shown: dyn Tagged = item
-	match reflect::call_dyn<dyn Tagged>(shown, "tag", []):
+	mutable variable shown: dynamic Tagged = item
+	match reflect::call_dynamic<dynamic Tagged>(shown, "tag", []):
 		Ok(value):
 			print(json::stringify(value))
 		end

@@ -326,23 +326,23 @@ FreyaValue freya_vm_reflect_call(FreyaVm *vm, FreyaStdFn id,
                                 FreyaValue *args, size_t argc,
                                 size_t enum_index, FreyaSpan span);
 void freya_vm_make_iterator(FreyaVm *vm, uint8_t kind, uint16_t aux);
-/* Trait objects. Layout of a dyn heap value:
+/* Trait objects. Layout of a dynamic heap value:
      [0] concrete value (owned)
      [1] trait name string
      [2] concrete type name string
-     [3..] vtable: function indexes, or for a dyn Iterator built
+     [3..] vtable: function indexes, or for a dynamic Iterator built
            from an iterable value the Option<T> enum index
-   MAKE_DYN modes mirror FREYA_DYN_* in ast.h. Stack in:
+   MAKE_DYNAMIC modes mirror FREYA_DYNAMIC_* in ast.h. Stack in:
    concrete/abstract/iterator: trait name, concrete name, value;
-   upcast: trait name, source dyn. CALL_DYN stack in: dyn, args.
+   upcast: trait name, source dynamic. CALL_DYNAMIC stack in: dynamic, args.
    Both consume their operands once and push one result. */
-void freya_vm_make_dyn(FreyaVm *vm, uint8_t mode, const FreyaChunk *chunk,
+void freya_vm_make_dynamic(FreyaVm *vm, uint8_t mode, const FreyaChunk *chunk,
                        size_t entries_offset, uint16_t count);
-void freya_vm_call_dyn(FreyaVm *vm, uint16_t slot, uint16_t argc,
+void freya_vm_call_dynamic(FreyaVm *vm, uint16_t slot, uint16_t argc,
                        uint8_t mutable_self, FreyaSpan span);
-/* Calls a dyn method by vtable slot on an owned dyn value with
+/* Calls a dynamic method by vtable slot on an owned dynamic value with
    owned args; result owned. Used by reflection by-name calls. */
-FreyaValue freya_vm_dyn_call_value(FreyaVm *vm, FreyaValue dyn,
+FreyaValue freya_vm_dynamic_call_value(FreyaVm *vm, FreyaValue dynamic,
                                    size_t slot, FreyaValue *args,
                                    size_t argc, int mutable_self,
                                    FreyaSpan span);

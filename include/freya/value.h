@@ -29,7 +29,7 @@
  *   array and retains every field; releasing a struct releases every
  *   field and frees the field array. A struct value therefore owns
  *   its field array exclusively.
- * - Scalars (integer, float, bool, void) own nothing; retain and release
+ * - Scalars (integer, float, boolean, void) own nothing; retain and release
  *   are no-ops for them.
  * - Reference cycles are collected automatically by the cycle
  *   collector in freya/gc.h (Bacon-Rajan trial deletion) on top of
@@ -73,7 +73,7 @@ typedef struct FreyaValue {
         int64_t integer_value;
         uint64_t uint_value; /* u64 */
         double float_value;
-        int bool_value;
+        int boolean_value;
         FreyaString *string;
         FreyaArray *array;
         struct {
@@ -148,10 +148,10 @@ static inline FreyaValue freya_value_float(double number) {
     value.float_value = number;
     return value;
 }
-static inline FreyaValue freya_value_bool(int boolean) {
+static inline FreyaValue freya_value_boolean(int boolean) {
     FreyaValue value = freya_value_void();
-    value.kind = FREYA_TYPE_BOOL;
-    value.bool_value = boolean;
+    value.kind = FREYA_TYPE_BOOLEAN;
+    value.boolean_value = boolean;
     return value;
 }
 /* Sized numerics: i32/u32 share integer_value (u32 zero-extended),
@@ -175,9 +175,9 @@ static inline FreyaValue freya_value_f32(float number) {
     value.float_value = (double)number;
     return value;
 }
-static inline FreyaValue freya_value_char(uint32_t codepoint) {
+static inline FreyaValue freya_value_character(uint32_t codepoint) {
     FreyaValue value = freya_value_void();
-    value.kind = FREYA_TYPE_CHAR;
+    value.kind = FREYA_TYPE_CHARACTER;
     value.integer_value = (int64_t)codepoint;
     return value;
 }
@@ -263,7 +263,7 @@ static inline int freya_value_is_array_like(FreyaTypeKind kind) {
                           (1u << FREYA_TYPE_CELL) |
                           (1u << FREYA_TYPE_MAP) |
                           (1u << FREYA_TYPE_SET) |
-                          (1u << FREYA_TYPE_DYN) |
+                          (1u << FREYA_TYPE_DYNAMIC) |
                           (1u << FREYA_TYPE_FUTURE) |
                           (1u << FREYA_TYPE_TASK) |
                           (1u << FREYA_TYPE_CHANNEL) |

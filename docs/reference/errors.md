@@ -187,7 +187,7 @@ machine. The conditions are:
   clamped.
 - A negative string repeat count, or a repeat result over 64 MiB.
 - A numeric conversion out of range, or of NaN or an infinity to an
-  integer target. `char(n)` where `n` is not a Unicode scalar.
+  integer target. `character(n)` where `n` is not a Unicode scalar.
 - `sqrt` of a negative value. `expect` on `None` or `Err`, carrying
   the given message. A failed assertion, at the assertion location.
 - Exceeding 256 nested calls. Generator nesting counts toward the
@@ -228,9 +228,9 @@ changing the error. See [std/fs](../stdlib/fs.md) and
 
 ## Dynamic dispatch, classes, and tools
 
-Trait objects (`dyn Trait`) and supertraits are part of the
+Trait objects (`dynamic Trait`) and supertraits are part of the
 language; see [Traits](traits.md). Classes are syntax sugar over a
-struct and its inherent impl, with no class inheritance; see
+struct and its inherent implement, with no class inheritance; see
 [Classes](classes.md). The formatter, REPL, and debugger ship as
 the `freya fmt`, `freya repl`, and `freya debug` commands; see the
 [Command line reference](../cli.md).

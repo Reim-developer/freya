@@ -42,7 +42,7 @@ public class Harness:
 	// Records one named check. The shard total is pinned in
 	// finish, so a moved or dropped check cannot pass
 	// silently.
-	public function check(mutable variable self: Self, name: string, condition: bool,
+	public function check(mutable variable self: Self, name: string, condition: boolean,
 		detail: string) -> void:
 		mutable variable context: hippo::Context = self.context
 		context.check(name, condition, detail)
@@ -99,14 +99,14 @@ public class Harness:
 		return self.run_full(arguments, [], "", false, cwd, 600000)
 	end
 	public function run_full(self: Self, arguments: string[], env_pairs: string[], stdin_text: string,
-		stdin_piped: bool, cwd: string, timeout_ms: integer) -> process::Output:
+		stdin_piped: boolean, cwd: string, timeout_ms: integer) -> process::Output:
 		return self.run_env(arguments, env_pairs, [], stdin_text, stdin_piped, cwd, timeout_ms)
 	end
 	// run_full with explicit environment removals, for checks
 	// that a missing variable fails open rather than leaking
 	// in from the launcher environment.
 	public function run_env(self: Self, arguments: string[], env_pairs: string[],
-		env_removals: string[], stdin_text: string, stdin_piped: bool, cwd: string,
+		env_removals: string[], stdin_text: string, stdin_piped: boolean, cwd: string,
 		timeout_ms: integer) -> process::Output:
 		mutable variable cmd: process::Command = process::command(self.binary)
 		cmd.args(arguments)
@@ -226,10 +226,10 @@ public class Harness:
 	end
 
 	// Whether a path exists / is a directory.
-	public function exists(self: Self, file: string) -> bool:
+	public function exists(self: Self, file: string) -> boolean:
 		return fs::exists(file)
 	end
-	public function is_dir(self: Self, file: string) -> bool:
+	public function is_dir(self: Self, file: string) -> boolean:
 		return fs::is_dir(file)
 	end
 	// Removes a file or tree; a missing path is fine. A real
@@ -273,7 +273,7 @@ public class Harness:
 	end
 	// The shipped binary name decides the platform artifact
 	// spelling: freya.exe on Windows, freya elsewhere.
-	public function is_windows(self: Self) -> bool:
+	public function is_windows(self: Self) -> boolean:
 		return self.binary.ends_with(".exe") or env("OS").unwrap_or("") == "Windows_NT"
 	end
 	// Reports the shard through the Hippo runner and

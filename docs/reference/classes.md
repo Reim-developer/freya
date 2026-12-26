@@ -1,13 +1,13 @@
 # Classes
 
-A class is syntax sugar over a struct and its inherent impl. It is
+A class is syntax sugar over a struct and its inherent implement. It is
 not a second abstraction system and there is no class inheritance:
 composition uses fields, and polymorphism uses traits and trait
 objects ([Traits](traits.md)). A class value is a struct value. It
 copies by value on assignment, argument passing, and return, its
 fields are retained and released with the ordinary struct rules,
 and cycles through it are collected by the ordinary cycle
-collector. The shared, dynamically dispatched form is `dyn Trait`,
+collector. The shared, dynamically dispatched form is `dynamic Trait`,
 whose values alias like arrays.
 
 ```freya run
@@ -55,10 +55,10 @@ end
 ## Desugaring
 
 The declaration above desugars to a struct declaration plus one
-inherent impl, the class body:
+inherent implement, the class body:
 
 - each field is a struct field carrying member visibility;
-- each method is an inherent impl method;
+- each method is an inherent implement method;
 - `constructor` declares the constructor, called
   `new Counter(...)`; the removed `Counter::new(...)` and
   `init(...)` spellings are diagnosed with a suggestion to
@@ -76,13 +76,13 @@ member signature or field type, `Self` means the class type applied
 to its type parameters, as in `Box<T>`. A class may be generic,
 with bounds on its type parameters exactly as on a struct; static
 calls supply the class arguments, as in `new Box<integer>(7)`, and a
-method call on a generic receiver takes the impl parameters from
+method call on a generic receiver takes the implement parameters from
 the receiver type unless the method declares its own.
 
 There are no generator methods, constants, or nested declarations
 in a class body. A class implements traits with ordinary
-`impl Trait for Counter:` blocks, and a class value coerces to
-`dyn Trait` exactly like a struct value.
+`implement Trait for Counter:` blocks, and a class value coerces to
+`dynamic Trait` exactly like a struct value.
 
 ## Visibility
 
@@ -90,12 +90,12 @@ Every field, method, property, static method, and constructor
 declares its visibility explicitly: `public` or `private`, with
 no default. A private class member is accessible only from
 inside the same class body, including its constructor, static
-methods, properties, and closures written there. A trait impl
-for the class and a separate inherent impl do not gain private
+methods, properties, and closures written there. A trait implement
+for the class and a separate inherent implement do not gain private
 access; they see the public surface only. A private constructor
 is callable only inside the class body, which is the
 factory-only form. The same explicit rule covers struct fields
-and inherent impl methods, whose private scope is the declaring
+and inherent implement methods, whose private scope is the declaring
 module instead of a class body; see
 [Declarations](declarations.md#visibility).
 
@@ -133,10 +133,10 @@ and may be named at the call site, like any function; a variadic
 parameter cannot match a field.
 
 A field with no matching parameter takes its zero value: numeric,
-bool, and char zero, the empty string, an empty array, map, or set,
+boolean, and character zero, the empty string, an empty array, map, or set,
 the range `0..0`, a tuple or struct of zero values, `None` for an
 `Option`, and the first variant of an enum when it is a unit
-variant or carries a zero payload. A `dyn`, function, `Iterator`,
+variant or carries a zero payload. A `dynamic`, function, `Iterator`,
 `Result`, or bare type-parameter field has no zero value; the
 constructor must take a matching parameter for it. That is
 diagnosed at the constructor, naming the field.

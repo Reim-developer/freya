@@ -20,7 +20,7 @@ import std::collections from std as collections
 `heap_new<T: Ord>() -> Heap<T>`. Methods take explicit type
 arguments: `push<T>(value: T) -> void` and `pop<T>() -> Option<T>`
 are O(log n); `peek<T>() -> Option<T>` is O(1);
-`size<T>() -> integer` and `is_empty<T>() -> bool` report occupancy.
+`size<T>() -> integer` and `is_empty<T>() -> boolean` report occupancy.
 `pop` and `peek` on an empty heap return `None`. `push` and `pop`
 are `mutable variable self` methods, so the heap variable must be
 declared `mutable variable`.
@@ -33,7 +33,7 @@ offset. Construct with `deque_new<T>() -> Deque<T>`. Methods:
 `pop_front<T>() -> Option<T>`, `pop_back<T>() -> Option<T>`,
 `peek_front<T>() -> Option<T>`, `peek_back<T>() -> Option<T>`,
 `to_array<T>() -> T[]`, `clear<T>()`, `size<T>() -> integer`, and
-`is_empty<T>() -> bool`. `push_back`, `pop_front`, and `pop_back`
+`is_empty<T>() -> boolean`. `push_back`, `pop_front`, and `pop_back`
 are amortized O(1); `push_front` is O(n). The backing array
 compacts when the dead prefix grows past half of it.
 

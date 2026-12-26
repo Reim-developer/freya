@@ -92,8 +92,8 @@ static void parse_const(Parser *parser, FreyaAnnotationArg *arg) {
     } else if (check(parser, FREYA_TOK_TRUE) ||
                check(parser, FREYA_TOK_FALSE)) {
         advance(parser);
-        arg->kind = FREYA_ANNOTATION_CONST_BOOL;
-        arg->bool_value = token->kind == FREYA_TOK_TRUE;
+        arg->kind = FREYA_ANNOTATION_CONST_BOOLEAN;
+        arg->boolean_value = token->kind == FREYA_TOK_TRUE;
     } else if (check(parser, FREYA_TOK_IDENT)) {
         arg->kind = FREYA_ANNOTATION_CONST_NAME;
         arg->text = parse_qualified_name(
@@ -102,10 +102,10 @@ static void parse_const(Parser *parser, FreyaAnnotationArg *arg) {
     } else {
         annotation_error(
             parser, token->span, "annotation argument must be constant",
-            "write a string, number, bool, or bare name; "
+            "write a string, number, boolean, or bare name; "
             "annotation arguments never run code",
             "annotation argument must be a constant: expected a "
-            "string, number, bool, or name, found %s",
+            "string, number, boolean, or name, found %s",
             freya_token_kind_name(token->kind));
         advance(parser);
         arg->kind = FREYA_ANNOTATION_CONST_NAME;
@@ -147,7 +147,7 @@ static void parse_args(Parser *parser, FreyaVec *args) {
         annotation_error(
             parser, peek(parser)->span,
             "annotation argument must be constant",
-            "write a string, number, bool, or bare name; "
+            "write a string, number, boolean, or bare name; "
             "annotation arguments never run code",
             "annotation argument must be a constant: expected "
             "')' after the annotation arguments, found %s",
@@ -472,7 +472,7 @@ void freya_parser_parse_annotation_decl(Parser *parser,
         param.type_name = freya_parser_expect(
                               parser, FREYA_TOK_IDENT,
                               "an annotation parameter type "
-                              "(string, integer, float, bool, or name)")
+                              "(string, integer, float, boolean, or name)")
                               ->text;
         if (match(parser, FREYA_TOK_ASSIGN)) {
             skip_newlines(parser);

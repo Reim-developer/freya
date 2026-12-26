@@ -15,32 +15,32 @@ static const char *VEC =
     "\tpublic x: integer\n"
     "\tpublic y: integer\n"
     "end\n"
-    "impl Show for Vec:\n"
+    "implement Show for Vec:\n"
     "\tpublic function show(self: Vec) -> string:\n"
     "\t\treturn \"vec\"\n"
     "\tend\n"
     "end\n"
-    "impl Add for Vec:\n"
+    "implement Add for Vec:\n"
     "\tpublic function add(self: Vec, other: Vec) -> Vec:\n"
     "\t\treturn new Vec(x: self.x + other.x, y: self.y + other.y)\n"
     "\tend\n"
     "end\n"
-    "impl Sub for Vec:\n"
+    "implement Sub for Vec:\n"
     "\tpublic function sub(self: Vec, other: Vec) -> Vec:\n"
     "\t\treturn new Vec(x: self.x - other.x, y: self.y - other.y)\n"
     "\tend\n"
     "end\n"
-    "impl Neg for Vec:\n"
+    "implement Neg for Vec:\n"
     "\tpublic function neg(self: Vec) -> Vec:\n"
     "\t\treturn new Vec(x: -self.x, y: -self.y)\n"
     "\tend\n"
     "end\n"
-    "impl Eq for Vec:\n"
-    "\tpublic function eq(self: Vec, other: Vec) -> bool:\n"
+    "implement Eq for Vec:\n"
+    "\tpublic function eq(self: Vec, other: Vec) -> boolean:\n"
     "\t\treturn self.x == other.x and self.y == other.y\n"
     "\tend\n"
     "end\n"
-    "impl Ord for Vec:\n"
+    "implement Ord for Vec:\n"
     "\tpublic function cmp(self: Vec, other: Vec) -> integer:\n"
     "\t\tif self.x != other.x:\n"
     "\t\t\treturn self.x < other.x ? -1 : 1\n"
@@ -104,7 +104,7 @@ static void test_multiple_bounds_and_marker(void) {
              "%s"
              "private trait Marker:\n"
              "end\n"
-             "impl Marker for Vec:\n"
+             "implement Marker for Vec:\n"
              "end\n"
              "private function both<T: Show + Add + Marker>(a: T, b: T) -> "
              "string:\n"
@@ -132,17 +132,17 @@ static void test_generic_trait_and_struct_bounds(void) {
         "private struct Vec:\n"
         "\tpublic x: integer\n"
         "end\n"
-        "impl Show for Vec:\n"
+        "implement Show for Vec:\n"
         "\tpublic function show(self: Vec) -> string:\n"
         "\t\treturn \"vec\"\n"
         "\tend\n"
         "end\n"
-        "impl<T: Show> Show for Box<T>:\n"
+        "implement<T: Show> Show for Box<T>:\n"
         "\tpublic function show(self: Box<T>) -> string:\n"
         "\t\treturn \"box:\" + self.value.show()\n"
         "\tend\n"
         "end\n"
-        "impl Convert<string> for Vec:\n"
+        "implement Convert<string> for Vec:\n"
         "\tpublic function convert(self: Vec) -> string:\n"
         "\t\treturn self.show()\n"
         "\tend\n"
@@ -167,7 +167,7 @@ static void test_iterator_trait_bound(void) {
         "\tpublic current: integer\n"
         "\tpublic limit: integer\n"
         "end\n"
-        "impl Iterator<integer> for Counter:\n"
+        "implement Iterator<integer> for Counter:\n"
         "\tpublic function next(mutable variable self: Counter) -> Option<integer>:\n"
         "\t\tif self.current >= self.limit:\n"
         "\t\t\treturn None\n"
@@ -207,12 +207,12 @@ static void test_inherent_method_wins_and_ambiguity(void) {
         "private struct S:\n"
         "\tpublic x: integer\n"
         "end\n"
-        "impl A for S:\n"
+        "implement A for S:\n"
         "\tpublic function name(self: S) -> string:\n"
         "\t\treturn \"trait\"\n"
         "\tend\n"
         "end\n"
-        "impl S:\n"
+        "implement S:\n"
         "\tpublic function name(self: S) -> string:\n"
         "\t\treturn \"inherent\"\n"
         "\tend\n"
@@ -231,12 +231,12 @@ static void test_inherent_method_wins_and_ambiguity(void) {
         "private struct S:\n"
         "\tpublic x: integer\n"
         "end\n"
-        "impl A for S:\n"
+        "implement A for S:\n"
         "\tpublic function name(self: S) -> string:\n"
         "\t\treturn \"a\"\n"
         "\tend\n"
         "end\n"
-        "impl B for S:\n"
+        "implement B for S:\n"
         "\tpublic function name(self: S) -> string:\n"
         "\t\treturn \"b\"\n"
         "\tend\n"
@@ -260,9 +260,9 @@ static void test_default_method_override(void) {
         "private struct B:\n"
         "\tpublic x: integer\n"
         "end\n"
-        "impl Greeter for A:\n"
+        "implement Greeter for A:\n"
         "end\n"
-        "impl Greeter for B:\n"
+        "implement Greeter for B:\n"
         "\tpublic function greet(self: B) -> string:\n"
         "\t\treturn \"hi\"\n"
         "\tend\n"
@@ -323,7 +323,7 @@ static void test_bound_violations(void) {
         "is a trait, not a type");
 }
 
-static void test_impl_errors(void) {
+static void test_implement_errors(void) {
     expect_error(
         "private trait Show:\n"
         "\tpublic function show(self: Self) -> string\n"
@@ -332,7 +332,7 @@ static void test_impl_errors(void) {
         "private struct S:\n"
         "\tpublic x: integer\n"
         "end\n"
-        "impl Show for S:\n"
+        "implement Show for S:\n"
         "\tpublic function show(self: S) -> string:\n"
         "\t\treturn \"s\"\n"
         "\tend\n"
@@ -348,12 +348,12 @@ static void test_impl_errors(void) {
         "private struct S:\n"
         "\tpublic x: integer\n"
         "end\n"
-        "impl Show for S:\n"
+        "implement Show for S:\n"
         "\tpublic function show(self: S) -> string:\n"
         "\t\treturn \"s\"\n"
         "\tend\n"
         "end\n"
-        "impl Show for S:\n"
+        "implement Show for S:\n"
         "\tpublic function show(self: S) -> string:\n"
         "\t\treturn \"s2\"\n"
         "\tend\n"
@@ -361,7 +361,7 @@ static void test_impl_errors(void) {
         "private function main() -> void:\n"
         "\tprint(1)\n"
         "end\n",
-        "duplicate impl of trait 'Show'");
+        "duplicate implement of trait 'Show'");
     expect_error(
         "private trait Show:\n"
         "\tpublic function show(self: Self) -> string\n"
@@ -369,7 +369,7 @@ static void test_impl_errors(void) {
         "private struct S:\n"
         "\tpublic x: integer\n"
         "end\n"
-        "impl Show for S:\n"
+        "implement Show for S:\n"
         "\tpublic function show(self: S) -> integer:\n"
         "\t\treturn 1\n"
         "\tend\n"
@@ -385,7 +385,7 @@ static void test_impl_errors(void) {
         "private struct S:\n"
         "\tpublic x: integer\n"
         "end\n"
-        "impl Show for S:\n"
+        "implement Show for S:\n"
         "\tpublic function show(self: S) -> string:\n"
         "\t\treturn \"s\"\n"
         "\tend\n"
@@ -398,7 +398,7 @@ static void test_impl_errors(void) {
         "end\n",
         "is not declared in trait 'Show'");
     expect_error(
-        "impl Add for integer:\n"
+        "implement Add for integer:\n"
         "\tpublic function add(self: integer, other: integer) -> integer:\n"
         "\t\treturn self + other\n"
         "\tend\n"
@@ -406,7 +406,7 @@ static void test_impl_errors(void) {
         "private function main() -> void:\n"
         "\tprint(1)\n"
         "end\n",
-        "impl receiver must be a struct or enum type");
+        "implement receiver must be a struct or enum type");
 }
 
 static void test_mutable_variable_self_trait_bound(void) {
@@ -417,7 +417,7 @@ static void test_mutable_variable_self_trait_bound(void) {
         "private struct Clock:\n"
         "\tpublic n: integer\n"
         "end\n"
-        "impl Tick for Clock:\n"
+        "implement Tick for Clock:\n"
         "\tpublic function tick(mutable variable self: Clock) -> integer:\n"
         "\t\tself.n += 1\n"
         "\t\treturn self.n\n"
@@ -439,7 +439,7 @@ static void test_mutable_variable_self_trait_bound(void) {
         "private struct Clock:\n"
         "\tpublic n: integer\n"
         "end\n"
-        "impl Tick for Clock:\n"
+        "implement Tick for Clock:\n"
         "\tpublic function tick(mutable variable self: Clock) -> integer:\n"
         "\t\tself.n += 1\n"
         "\t\treturn self.n\n"
@@ -462,7 +462,7 @@ int main(void) {
     RUN_TEST(test_inherent_method_wins_and_ambiguity);
     RUN_TEST(test_default_method_override);
     RUN_TEST(test_bound_violations);
-    RUN_TEST(test_impl_errors);
+    RUN_TEST(test_implement_errors);
     RUN_TEST(test_mutable_variable_self_trait_bound);
     return UNITY_END();
 }

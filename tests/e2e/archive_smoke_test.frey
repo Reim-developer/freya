@@ -35,7 +35,7 @@ private function main() -> integer:
 	variable root: string = first.2
 	variable archive_exe: string = root == "" ? "" :
 		path::join(root, "bin/{exe_name}")
-	mutable variable shape: bool = first.1 == 0 and root != "" and
+	mutable variable shape: boolean = first.1 == 0 and root != "" and
 		h.exists(archive_exe) and
 		h.exists(path::join(root, "bin/{lsp_name}")) and
 		h.is_dir(path::join(root, "share/freya/std"))
@@ -62,7 +62,7 @@ private function main() -> integer:
 	variable staging: string = second.2
 	variable msi_root: string = h.temp_dir("msi-layout")
 	variable msi_exe: string = path::join(msi_root, exe_name)
-	mutable variable assembled: bool = staging != "" and
+	mutable variable assembled: boolean = staging != "" and
 		rename_ok(path::join(staging, "bin/{exe_name}"), msi_exe) and
 		rename_ok(path::join(staging, "share"),
 			path::join(msi_root, "share"))
@@ -103,7 +103,7 @@ private function extract_archive(mutable variable h: harness::Harness,
 	return (h, extracted.status, root, extracted.stderr)
 end
 
-private function rename_ok(from_file: string, to_file: string) -> bool:
+private function rename_ok(from_file: string, to_file: string) -> boolean:
 	return not fs::rename(from_file, to_file).is_err()
 end
 
@@ -173,7 +173,7 @@ end
 // bit on POSIX (tar preserves it, a byte copy does not);
 // Windows has no such bit. std/fs has no chmod, so the host
 // chmod is the explicit tool, as tar is for extraction.
-private function make_executable(h: harness::Harness, file: string) -> bool:
+private function make_executable(h: harness::Harness, file: string) -> boolean:
 	if h.is_windows():
 		return true
 	end

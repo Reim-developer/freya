@@ -132,7 +132,7 @@ void test_regression_118_parser_nesting_depth(void) {
        operators in return position, 65 power terms, 64
        parenthesized, function, or array type levels. */
     expect_runs(repeat_join(
-                    "private function f() -> bool:\n\treturn ",
+                    "private function f() -> boolean:\n\treturn ",
                     "not ", 64,
                     "true\nend\n"
                     "private function main() -> void:\n"

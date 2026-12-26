@@ -26,12 +26,12 @@ FreyaOpcode freya_compiler_binary_opcode(FreyaOp op, const FreyaIrType *left_typ
     FreyaTypeKind kind = left_type->kind;
     int is_float = freya_kind_is_float(kind);
     int is_string = kind == FREYA_TYPE_STRING;
-    int is_bool = kind == FREYA_TYPE_BOOL;
+    int is_boolean = kind == FREYA_TYPE_BOOLEAN;
     switch (op) {
     case FREYA_OP_ADD:
-        return (is_string || kind == FREYA_TYPE_CHAR) &&
+        return (is_string || kind == FREYA_TYPE_CHARACTER) &&
                        (right_type->kind == FREYA_TYPE_STRING ||
-                        right_type->kind == FREYA_TYPE_CHAR)
+                        right_type->kind == FREYA_TYPE_CHARACTER)
                    ? FREYA_OPCODE_CONCAT
                          : is_float ? FREYA_OPCODE_ADD_FLOAT : FREYA_OPCODE_ADD_INTEGER;
     case FREYA_OP_SUB:
@@ -78,7 +78,7 @@ FreyaOpcode freya_compiler_binary_opcode(FreyaOp op, const FreyaIrType *left_typ
         switch (right_type->elem->kind) {
         case FREYA_TYPE_TUPLE: return FREYA_OPCODE_CONTAINS_TUPLE;
         case FREYA_TYPE_FLOAT: return FREYA_OPCODE_CONTAINS_FLOAT;
-        case FREYA_TYPE_BOOL: return FREYA_OPCODE_CONTAINS_BOOL;
+        case FREYA_TYPE_BOOLEAN: return FREYA_OPCODE_CONTAINS_BOOLEAN;
         case FREYA_TYPE_STRING: return FREYA_OPCODE_CONTAINS_STRING;
         case FREYA_TYPE_ENUM: return FREYA_OPCODE_CONTAINS_ENUM;
         case FREYA_TYPE_RANGE: return FREYA_OPCODE_CONTAINS_RANGE;
@@ -89,7 +89,7 @@ FreyaOpcode freya_compiler_binary_opcode(FreyaOp op, const FreyaIrType *left_typ
                    ? FREYA_OPCODE_EQ_COLLECTION
                    : is_string ? FREYA_OPCODE_EQ_STRING
                          : is_float ? FREYA_OPCODE_EQ_FLOAT
-                                    : is_bool ? FREYA_OPCODE_EQ_BOOL
+                                    : is_boolean ? FREYA_OPCODE_EQ_BOOLEAN
                                     : kind == FREYA_TYPE_ENUM
                                           ? FREYA_OPCODE_EQ_ENUM
                                     : kind == FREYA_TYPE_RANGE
@@ -102,7 +102,7 @@ FreyaOpcode freya_compiler_binary_opcode(FreyaOp op, const FreyaIrType *left_typ
                    ? FREYA_OPCODE_EQ_COLLECTION
                    : is_string ? FREYA_OPCODE_NE_STRING
                          : is_float ? FREYA_OPCODE_NE_FLOAT
-                                    : is_bool ? FREYA_OPCODE_NE_BOOL
+                                    : is_boolean ? FREYA_OPCODE_NE_BOOLEAN
                                     : kind == FREYA_TYPE_ENUM
                                           ? FREYA_OPCODE_NE_ENUM
                                     : kind == FREYA_TYPE_RANGE
@@ -140,12 +140,12 @@ void freya_compiler_compile_iterable(Compiler *compiler, FreyaIrExpr *expr,
         freya_compiler_compile_expr(compiler, expr);
         return;
     }
-    if (type->kind == FREYA_TYPE_DYN) {
-        /* dyn Iterator<T>: the iterator state pulls next through
+    if (type->kind == FREYA_TYPE_DYNAMIC) {
+        /* dynamic Iterator<T>: the iterator state pulls next through
            the vtable slot the checker recorded. */
         freya_compiler_compile_expr(compiler, expr);
         freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_ITERATOR, expr->span);
-        freya_compiler_emit_byte(compiler, (uint8_t)FREYA_ITER_SOURCE_DYN, expr->span);
+        freya_compiler_emit_byte(compiler, (uint8_t)FREYA_ITER_SOURCE_DYNAMIC, expr->span);
         freya_compiler_emit_u16(compiler, owner->variant_index, expr->span);
         return;
     }
@@ -328,7 +328,7 @@ static void compile_call(Compiler *compiler, FreyaIrExpr *expr) {
         else if (strcmp(name, "u32") == 0) builtin = FREYA_BUILTIN_U32;
         else if (strcmp(name, "u64") == 0) builtin = FREYA_BUILTIN_U64;
         else if (strcmp(name, "f32") == 0) builtin = FREYA_BUILTIN_F32;
-        else if (strcmp(name, "char") == 0) builtin = FREYA_BUILTIN_CHAR;
+        else if (strcmp(name, "character") == 0) builtin = FREYA_BUILTIN_CHARACTER;
         else if (strcmp(name, "assert") == 0) builtin = FREYA_BUILTIN_ASSERT;
         else if (strcmp(name, "assert_eq") == 0) builtin = FREYA_BUILTIN_ASSERT_EQ;
         else if (strcmp(name, "assert_ne") == 0) builtin = FREYA_BUILTIN_ASSERT_NE;
@@ -398,8 +398,8 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
     switch (expr->kind) {
     case FREYA_EXPR_INTEGER:
         freya_compiler_emit_constant(compiler,
-                      expr->literal_kind == FREYA_TYPE_CHAR
-                          ? freya_value_char((uint32_t)expr->integer_value)
+                      expr->literal_kind == FREYA_TYPE_CHARACTER
+                          ? freya_value_character((uint32_t)expr->integer_value)
                           : expr->literal_kind == FREYA_TYPE_U64
                           ? freya_value_u64(expr->uint_value)
                           : freya_value_sized_integer(
@@ -416,8 +416,8 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
                           : freya_value_float(expr->float_value),
                       expr->span);
         break;
-    case FREYA_EXPR_BOOL:
-        freya_compiler_emit_op(compiler, expr->bool_value ? FREYA_OPCODE_TRUE : FREYA_OPCODE_FALSE,
+    case FREYA_EXPR_BOOLEAN:
+        freya_compiler_emit_op(compiler, expr->boolean_value ? FREYA_OPCODE_TRUE : FREYA_OPCODE_FALSE,
                 expr->span);
         break;
     case FREYA_EXPR_STRING:
@@ -534,19 +534,19 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
             break;
         }
         freya_compiler_compile_expr(compiler, expr->left);
-        if (expr->left->type->kind == FREYA_TYPE_CHAR &&
+        if (expr->left->type->kind == FREYA_TYPE_CHARACTER &&
             ((expr->op == FREYA_OP_ADD &&
               expr->right->type->kind == FREYA_TYPE_STRING) ||
              ((expr->op == FREYA_OP_IN ||
                expr->op == FREYA_OP_NOT_IN) &&
               expr->right->type->kind == FREYA_TYPE_STRING))) {
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_TO_STRING_CHAR, expr->span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_TO_STRING_CHARACTER, expr->span);
         }
         freya_compiler_compile_expr(compiler, expr->right);
-        if (expr->right->type->kind == FREYA_TYPE_CHAR &&
+        if (expr->right->type->kind == FREYA_TYPE_CHARACTER &&
             expr->op == FREYA_OP_ADD &&
             expr->left->type->kind == FREYA_TYPE_STRING) {
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_TO_STRING_CHAR, expr->span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_TO_STRING_CHARACTER, expr->span);
         }
         if (expr->trait_name != NULL && freya_compiler_is_user_type(expr->left->type)) {
             freya_compiler_emit_trait_call(compiler, expr->resolved_name, 2, expr->span);
@@ -799,11 +799,11 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
                 } else if (freya_kind_is_float(inner->type->kind)) {
                     freya_compiler_emit_op(compiler, FREYA_OPCODE_TO_STRING_FLOAT,
                             expr->span);
-                } else if (inner->type->kind == FREYA_TYPE_BOOL) {
-                    freya_compiler_emit_op(compiler, FREYA_OPCODE_TO_STRING_BOOL,
+                } else if (inner->type->kind == FREYA_TYPE_BOOLEAN) {
+                    freya_compiler_emit_op(compiler, FREYA_OPCODE_TO_STRING_BOOLEAN,
                             expr->span);
-                } else if (inner->type->kind == FREYA_TYPE_CHAR) {
-                    freya_compiler_emit_op(compiler, FREYA_OPCODE_TO_STRING_CHAR,
+                } else if (inner->type->kind == FREYA_TYPE_CHARACTER) {
+                    freya_compiler_emit_op(compiler, FREYA_OPCODE_TO_STRING_CHARACTER,
                             expr->span);
                 }
             }
@@ -888,15 +888,15 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
         freya_compiler_scope_leave(compiler, mark, expr->span);
         break;
     }
-    case FREYA_EXPR_DYN_COERCE: {
+    case FREYA_EXPR_DYNAMIC_COERCE: {
         size_t k;
         freya_compiler_emit_constant(compiler,
                       freya_value_string(expr->trait_name,
                                          strlen(expr->trait_name)),
                       expr->span);
-        if (expr->dyn_mode != FREYA_DYN_UPCAST) {
+        if (expr->dynamic_mode != FREYA_DYNAMIC_UPCAST) {
             char concrete[512];
-            if (expr->dyn_mode == FREYA_DYN_ITERATOR) {
+            if (expr->dynamic_mode == FREYA_DYNAMIC_ITERATOR) {
                 char elem[256];
                 freya_ir_type_mangled_name(
                     *(FreyaIrType **)freya_vec_get(
@@ -913,23 +913,23 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
                                              strlen(concrete)),
                           expr->span);
         }
-        if (expr->dyn_mode == FREYA_DYN_ITERATOR &&
+        if (expr->dynamic_mode == FREYA_DYNAMIC_ITERATOR &&
             expr->left->type->kind != FREYA_TYPE_ITERATOR) {
             freya_compiler_compile_iterable(compiler, expr->left, expr->left);
         } else {
             freya_compiler_compile_expr(compiler, expr->left);
         }
-        freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_DYN, expr->span);
-        freya_compiler_emit_byte(compiler, (uint8_t)expr->dyn_mode, expr->span);
-        freya_compiler_emit_u16(compiler, expr->dyn_vtable.count, expr->span);
-        for (k = 0; k < expr->dyn_vtable.count; k++) {
-            FreyaIrDynVtableEntry *entry =
-                (FreyaIrDynVtableEntry *)freya_vec_get(&expr->dyn_vtable,
+        freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_DYNAMIC, expr->span);
+        freya_compiler_emit_byte(compiler, (uint8_t)expr->dynamic_mode, expr->span);
+        freya_compiler_emit_u16(compiler, expr->dynamic_vtable.count, expr->span);
+        for (k = 0; k < expr->dynamic_vtable.count; k++) {
+            FreyaIrDynamicVtableEntry *entry =
+                (FreyaIrDynamicVtableEntry *)freya_vec_get(&expr->dynamic_vtable,
                                                      k);
             size_t value = 0;
-            if (expr->dyn_mode == FREYA_DYN_UPCAST) {
+            if (expr->dynamic_mode == FREYA_DYNAMIC_UPCAST) {
                 value = entry->slot >= 0 ? (size_t)entry->slot : 0;
-            } else if (expr->dyn_mode == FREYA_DYN_ITERATOR) {
+            } else if (expr->dynamic_mode == FREYA_DYNAMIC_ITERATOR) {
                 char buffer[512];
                 FreyaIrType option_type;
                 memset(&option_type, 0, sizeof option_type);
@@ -960,7 +960,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
                 if (found < 0) {
                     freya_compiler_error(compiler, expr->span,
                         FREYA_DIAG_COMPILER_INTERNAL,
-                                  "unknown trait method for dyn "
+                                  "unknown trait method for dynamic "
                                   "vtable");
                 }
             }
@@ -971,7 +971,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
     case FREYA_EXPR_METHOD_CALL: {
         int index;
         if (expr->left->type != NULL &&
-            expr->left->type->kind == FREYA_TYPE_DYN &&
+            expr->left->type->kind == FREYA_TYPE_DYNAMIC &&
             expr->core_method < 0) {
             freya_compiler_compile_expr(compiler, expr->left);
             for (i = 0; i < expr->args.count; i++) {
@@ -979,7 +979,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
                              *(FreyaIrExpr **)freya_vec_get(&expr->args,
                                                           i));
             }
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_CALL_DYN, expr->span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_CALL_DYNAMIC, expr->span);
             freya_compiler_emit_u16(compiler, expr->variant_index, expr->span);
             freya_compiler_emit_u16(compiler, expr->args.count, expr->span);
             freya_compiler_emit_byte(compiler, expr->inclusive ? 1 : 0, expr->span);

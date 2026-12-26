@@ -46,7 +46,7 @@ inline const std::vector<std::string> &keywords() {
         "await", "break", "class",
         "const", "continue", "defer", "elif", "else", "end",
         "enum", "extern", "false", "for", "function",
-        "generator", "host", "if", "impl", "import", "in",
+        "generator", "host", "if", "implement", "import", "in",
         "constructor", "macro", "match", "mutable", "new", "not",
         "overload",
         "or", "private", "property", "public", "return", "self",
@@ -73,7 +73,7 @@ inline const std::vector<Builtin> &builtins() {
         {"u64", "function u64(value) -> u64"},
         {"float", "function float(value) -> float"},
         {"f32", "function f32(value) -> f32"},
-        {"char", "function char(value) -> char"},
+        {"character", "function character(value) -> character"},
         {"abs", "function abs(value) -> value"},
         {"min", "function min(a, b) -> value"},
         {"max", "function max(a, b) -> value"},
@@ -81,12 +81,12 @@ inline const std::vector<Builtin> &builtins() {
         {"floor", "function floor(value: float) -> float"},
         {"ceil", "function ceil(value: float) -> float"},
         {"pow", "function pow(base: float, exponent: float) -> float"},
-        {"assert", "function assert(condition: bool) -> void"},
+        {"assert", "function assert(condition: boolean) -> void"},
         {"assert_eq", "function assert_eq(actual, expected) -> void"},
         {"assert_ne", "function assert_ne(actual, expected) -> void"},
-        {"assert_true", "function assert_true(condition: bool) -> void"},
+        {"assert_true", "function assert_true(condition: boolean) -> void"},
         {"assert_false",
-         "function assert_false(condition: bool) -> void"},
+         "function assert_false(condition: boolean) -> void"},
         {"args", "function args() -> string[]"},
         {"env", "function env(name: string) -> Option<string>"},
         {"exit", "function exit(code: integer) -> void"},
@@ -113,7 +113,7 @@ inline const std::vector<Builtin> &builtinAnnotations() {
 
 inline const std::vector<std::string> &builtinTypes() {
     static const std::vector<std::string> types = {
-        "bool", "char", "f32", "float", "i32", "integer", "ptr",
+        "boolean", "character", "f32", "float", "i32", "integer", "ptr",
         "range", "string", "u32", "u64", "void", "Option",
         "Result", "Map", "Set", "Iterator", "Future", "Task",
         "Channel", "JoinHandle", "Callback", "Pair", "Function",
@@ -140,7 +140,7 @@ inline std::string baseOf(const std::string &rendered) {
     if (colon != std::string::npos) {
         name = name.substr(colon + 2);
     }
-    if (name.starts_with("dyn ")) {
+    if (name.starts_with("dynamic ")) {
         name = name.substr(4);
     }
     return name;

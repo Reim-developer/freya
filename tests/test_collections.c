@@ -110,13 +110,13 @@ static void test_growth_and_key_types(void) {
         "\tprint(m.get(500).unwrap_or(0))\n"
         "\tprint(m.keys()[0])\n"
         "\tprint(m.keys()[999])\n"
-        "\tvariable t: Map<(integer, string), bool> = "
-        "Map<(integer, string), bool> { (1, \"a\"): true }\n"
+        "\tvariable t: Map<(integer, string), boolean> = "
+        "Map<(integer, string), boolean> { (1, \"a\"): true }\n"
         "\tprint(t.get((1, \"a\")).unwrap_or(false))\n"
         "\tvariable o: Map<Option<integer>, string> = "
         "Map<Option<integer>, string> { Some(1): \"one\", None: \"none\" }\n"
         "\tprint(o.get(None).unwrap_or(\"?\"))\n"
-        "\tvariable c: Set<char> = Set<char> { 'x', 'y' }\n"
+        "\tvariable c: Set<character> = Set<character> { 'x', 'y' }\n"
         "\tprint('x' in c)\n"
         "end\n",
         "1000\n1998\n1000\n0\n999\ntrue\nnone\ntrue\n");
@@ -147,7 +147,7 @@ static void test_unhashable_keys_rejected(void) {
         "not hashable");
     expect_error(
         "private struct Point:\n\tpublic x: integer\nend\n"
-        "impl Hash for Point:\n"
+        "implement Hash for Point:\n"
         "\tpublic function hash(self: Point) -> u64:\n"
         "\t\treturn 0u64\n\tend\nend\n"
         "private function main() -> void:\n\tprint(1)\nend\n",
@@ -199,7 +199,7 @@ static void test_adapters_over_collections(void) {
         "\tprint(m.count())\n"
         "\tprint(m.map(anonymous function (e: (string, integer)) -> integer => e.1).sum())\n"
         "\tvariable s: Set<integer> = Set<integer> { 1, 2, 3 }\n"
-        "\tprint(s.filter(anonymous function (x: integer) -> bool => x > 1).sum())\n"
+        "\tprint(s.filter(anonymous function (x: integer) -> boolean => x > 1).sum())\n"
         "end\n",
         "2\n3\n5\n");
 }

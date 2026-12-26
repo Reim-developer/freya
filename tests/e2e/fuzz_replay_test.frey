@@ -19,7 +19,7 @@ import std::process from std as process
 
 private function main() -> integer:
 	mutable variable h: harness::Harness = harness::harness_new()
-	variable expected_seeds: integer[] = [28, 4, 4, 6, 4]
+	variable expected_seeds: integer[] = [29, 4, 4, 6, 4]
 	variable work: string = h.temp_dir("fuzz-replay")
 	mutable variable index: integer = 0
 	for pair: string in args():
@@ -47,13 +47,13 @@ private function main() -> integer:
 end
 
 private function colon_index(pair: string) -> integer:
-	variable chars: char[] = pair.chars()
+	variable characters: character[] = pair.characters()
 	mutable variable i: integer = 0
-	while i < len(chars):
-		if chars[i] == ':':
+	while i < len(characters):
+		if characters[i] == ':':
 			return i
 		end
 		i += 1
 	end
-	return len(chars)
+	return len(characters)
 end

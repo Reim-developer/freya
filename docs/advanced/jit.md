@@ -104,10 +104,10 @@ A function compiles whole, or not at all; there is no partial
 native execution and no deoptimization.
 
 The scalar path compiles functions whose parameters and return
-type are `integer`, `float`, `bool`, or `void` and whose body stays
+type are `integer`, `float`, `boolean`, or `void` and whose body stays
 inside scalar bytecode (scalar constants, local load/store/release,
 increment, pop, duplicate, typed integer/float arithmetic, bitwise and
-shift operations, negation, logical not, typed integer/float/bool
+shift operations, negation, logical not, typed integer/float/boolean
 comparison, jumps including short-circuit forms, calls to
 scalar-signature functions, and return). Native frames hold 8-byte
 scalar slots and no heap references.
@@ -118,7 +118,7 @@ arrays, structs, tuples, enums including `Option`, `Result`, and `?`
 propagation, maps and sets, closures and captured `mutable variable`
 cells, method calls with `mutable variable self` writeback, iterator
 adapters, core methods, builtins, std calls including JSON, sized
-numeric types (`i32`, `u32`, `u64`, `f32`), `char`, ranges as values,
+numeric types (`i32`, `u32`, `u64`, `f32`), `character`, ranges as values,
 slicing, membership, exponent, and floor division. Default, named, and
 variadic arguments compile to ordinary positional calls and do not
 affect eligibility. Monomorphized generic instantiations compile like
@@ -158,7 +158,7 @@ reloads its base and top pointers after every helper call.
 
 Simple operations are emitted natively: constant retain, local
 load/store/release (including cell dereference), pop, duplicate,
-`integer`/`float`/`bool` arithmetic and comparison with the same
+`integer`/`float`/`boolean` arithmetic and comparison with the same
 overflow, division-by-zero, and shift checks as the VM, jumps,
 range construction, and range parts. Sized-numeric operations
 take the same native sequences when the operands are plain `integer`

@@ -14,7 +14,7 @@ import std::path from std as path
 | `dirname(path: string) -> string` | Everything before the final component: `dirname("a/b")` is `"a"`, `dirname("b")` is `"."`, `dirname("/b")` is `"/"`. |
 | `extension(path: string) -> string` | Extension without the dot, or `""` when there is none. A leading dot in the basename does not start an extension. |
 | `stem(path: string) -> string` | Basename without its extension. |
-| `is_absolute(path: string) -> bool` | Whether the path starts with a separator or a Windows drive form such as `C:/...`. |
+| `is_absolute(path: string) -> boolean` | Whether the path starts with a separator or a Windows drive form such as `C:/...`. |
 | `join(left: string, right: string) -> string` | Joins with `/`. An absolute right side replaces the left; an empty side yields the other. |
 | `normalize(path: string) -> string` | Lexical normalization: `.` components drop, `..` cancels a preceding normal component and is kept only when it would escape a relative path. The result uses `/`; an empty relative result is `"."`. |
 

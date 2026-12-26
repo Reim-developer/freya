@@ -24,7 +24,7 @@ test "json from_strings":
 end
 
 test "json from_pairs":
-	assert_eq(json::stringify(json::from_pairs(["k"], [JsonValue::Bool(true)])), "{{\"k\":true}")
+	assert_eq(json::stringify(json::from_pairs(["k"], [JsonValue::Boolean(true)])), "{{\"k\":true}")
 end
 
 test "json is_null":

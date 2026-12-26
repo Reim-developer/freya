@@ -384,7 +384,7 @@ static int is_wildcard(const FreyaPattern *pattern) {
 }
 
 /* Constructor arity and argument types for one constructor of a
-   column type. For enums ctor is the variant index; for bool it is
+   column type. For enums ctor is the variant index; for boolean it is
    0 or 1; tuple and struct have the single constructor 0. */
 static size_t ctor_arity(Usefulness *ctx, FreyaType *type, size_t ctor,
                          FreyaType **arg_types) {
@@ -440,7 +440,7 @@ static size_t ctor_count(Usefulness *ctx, FreyaType *type) {
             freya_checker_find_enum(ctx->checker, type->struct_name);
         return decl == NULL ? 0 : decl->variants.count;
     }
-    case FREYA_TYPE_BOOL:
+    case FREYA_TYPE_BOOLEAN:
         return 2;
     default:
         return 1;
@@ -455,7 +455,7 @@ static size_t pattern_ctor(const FreyaPattern *pattern) {
     case FREYA_PATTERN_VARIANT:
         return inner->variant_index;
     case FREYA_PATTERN_LITERAL:
-        return inner->bool_value ? 1 : 0;
+        return inner->boolean_value ? 1 : 0;
     case FREYA_PATTERN_STRUCT:
     case FREYA_PATTERN_TUPLE:
         return 0;
@@ -614,7 +614,7 @@ static Matrix specialize_value(Usefulness *ctx, FreyaPattern **rows,
                           inner->text_length) == 0;
         } else if (inner->literal_kind == FREYA_TYPE_U64) {
             keep = inner->uint_value == case_pattern->uint_value;
-        } else if (inner->literal_kind == FREYA_TYPE_CHAR) {
+        } else if (inner->literal_kind == FREYA_TYPE_CHARACTER) {
             keep = inner->integer_value == case_pattern->integer_value;
         } else {
             keep = inner->float_value == case_pattern->float_value;
@@ -747,7 +747,7 @@ static char *ctor_witness(Usefulness *ctx, FreyaType *type, size_t ctor,
         }
         break;
     }
-    case FREYA_TYPE_BOOL:
+    case FREYA_TYPE_BOOLEAN:
         snprintf(buffer, sizeof buffer, "%s", ctor ? "true" : "false");
         break;
     case FREYA_TYPE_TUPLE:
@@ -803,7 +803,7 @@ static char *literal_witness(Usefulness *ctx,
     } else if (pattern->literal_kind == FREYA_TYPE_FLOAT ||
                pattern->literal_kind == FREYA_TYPE_F32) {
         snprintf(buffer, sizeof buffer, "%g", pattern->float_value);
-    } else if (pattern->literal_kind == FREYA_TYPE_CHAR) {
+    } else if (pattern->literal_kind == FREYA_TYPE_CHARACTER) {
         snprintf(buffer, sizeof buffer, "'%c'",
                  pattern->integer_value >= 32 && pattern->integer_value < 127
                      ? (char)pattern->integer_value
@@ -811,9 +811,9 @@ static char *literal_witness(Usefulness *ctx,
     } else if (pattern->literal_kind == FREYA_TYPE_U64) {
         snprintf(buffer, sizeof buffer, "%llu",
                  (unsigned long long)pattern->uint_value);
-    } else if (pattern->literal_kind == FREYA_TYPE_BOOL) {
+    } else if (pattern->literal_kind == FREYA_TYPE_BOOLEAN) {
         snprintf(buffer, sizeof buffer, "%s",
-                 pattern->bool_value ? "true" : "false");
+                 pattern->boolean_value ? "true" : "false");
     } else {
         snprintf(buffer, sizeof buffer, "%lld",
                  (long long)pattern->integer_value);
@@ -871,7 +871,7 @@ static int useful(Usefulness *ctx, FreyaPattern **rows, size_t nrows,
             type->kind == FREYA_TYPE_FLOAT ||
             type->kind == FREYA_TYPE_F32 ||
             type->kind == FREYA_TYPE_U64 ||
-            type->kind == FREYA_TYPE_CHAR) {
+            type->kind == FREYA_TYPE_CHARACTER) {
             const FreyaPattern *inner = unwrap_pattern(first);
             Matrix spec = specialize_value(ctx, rows, nrows, ncols, 0, 0,
                                            inner);
@@ -949,7 +949,7 @@ static int useful(Usefulness *ctx, FreyaPattern **rows, size_t nrows,
         type->kind == FREYA_TYPE_FLOAT ||
         type->kind == FREYA_TYPE_F32 ||
         type->kind == FREYA_TYPE_U64 ||
-            type->kind == FREYA_TYPE_CHAR) {
+            type->kind == FREYA_TYPE_CHARACTER) {
         size_t r;
         for (r = 0; r <= nrows; r++) {
             const FreyaPattern *case_pattern = NULL;
@@ -976,7 +976,7 @@ static int useful(Usefulness *ctx, FreyaPattern **rows, size_t nrows,
                           other->float_value == inner->float_value) ||
                          (type->kind == FREYA_TYPE_U64 &&
                           other->uint_value == inner->uint_value) ||
-                         (type->kind == FREYA_TYPE_CHAR &&
+                         (type->kind == FREYA_TYPE_CHARACTER &&
                           other->integer_value == inner->integer_value))) {
                         duplicate = 1;
                     }
@@ -1111,12 +1111,12 @@ FreyaType *freya_checker_check_match_arms(FreyaChecker *checker,
         if (arm->guard != NULL) {
             FreyaType *guard_type =
                 freya_checker_check_expr(checker, arm->guard, NULL);
-            if (guard_type->kind != FREYA_TYPE_BOOL &&
+            if (guard_type->kind != FREYA_TYPE_BOOLEAN &&
                 guard_type->kind != FREYA_TYPE_ERROR) {
                 char name_buffer[160];
                 freya_checker_diag(checker, arm->guard->span,
                     FREYA_DIAG_PATTERN_INVALID,
-                                   "match guard must be bool, found %s",
+                                   "match guard must be boolean, found %s",
                                    freya_type_name(guard_type, name_buffer,
                                                    sizeof name_buffer));
             }

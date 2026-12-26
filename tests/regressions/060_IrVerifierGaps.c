@@ -5,11 +5,11 @@
 
 #include "freya/ir.h"
 
-/* Regression: the IR verifier walked only functions, impls,
+/* Regression: the IR verifier walked only functions, implement_blocks,
    traits, and constants, and within expressions only the
    macro, qualifier, type, variant, and std-id invariants.
    Struct, enum, and alias declarations, bounds, captures,
-   bindings, parallel argument vectors, dyn vtables, id
+   bindings, parallel argument vectors, dynamic vtables, id
    ranges, and host or extern shape reached the compiler
    unchecked, so a lowering bug in any of them became
    undefined behavior instead of a diagnostic. */
@@ -128,7 +128,7 @@ void test_regression_060_ir_verifier_gaps(void) {
         EXPECT_REJECTED(program, "unresolved module qualifier");
         EXPECT_REJECTED(program, "alias declaration");
     }
-    /* Parallel vectors out of step, an empty dyn vtable, and
+    /* Parallel vectors out of step, an empty dynamic vtable, and
        an out-of-range core method id. */
     {
         FreyaIrProgram program;
@@ -137,7 +137,7 @@ void test_regression_060_ir_verifier_gaps(void) {
             typed_expr(arena, FREYA_EXPR_INTERPOLATE);
         FreyaIrExpr *call = typed_expr(arena, FREYA_EXPR_CALL);
         FreyaIrExpr *coerce =
-            typed_expr(arena, FREYA_EXPR_DYN_COERCE);
+            typed_expr(arena, FREYA_EXPR_DYNAMIC_COERCE);
         FreyaIrExpr *method =
             typed_expr(arena, FREYA_EXPR_METHOD_CALL);
         FreyaIrInterpPart part;

@@ -263,14 +263,14 @@ static FreyaType *parse_type_depth(Parser *parser, int *depth_out) {
         return error_reserved_function(parser, span, depth_out);
     }
     if (check(parser, FREYA_TOK_IDENT) &&
-        strcmp(peek(parser)->text, "dyn") == 0 &&
+        strcmp(peek(parser)->text, "dynamic") == 0 &&
         peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
-        /* Trait object type: dyn Trait, dyn module::Trait<args>.
-           dyn is contextual in type position, so a type named dyn
+        /* Trait object type: dynamic Trait, dynamic module::Trait<args>.
+           dynamic is contextual in type position, so a type named dynamic
            still parses when no trait name follows. */
-        FreyaSpan span = advance(parser)->span; /* dyn */
+        FreyaSpan span = advance(parser)->span; /* dynamic */
         const FreyaToken *trait = advance(parser);
-        FreyaType *type = freya_parser_new_type(parser, FREYA_TYPE_DYN, span);
+        FreyaType *type = freya_parser_new_type(parser, FREYA_TYPE_DYNAMIC, span);
         FreyaQualifiedName qualified;
         size_t count;
         freya_parser_qualified_init(&qualified);
@@ -562,7 +562,7 @@ int freya_parser_try_parse_type_args(Parser *parser, FreyaVec *out) {
 
 /* Parses a trait reference: Name, alias::Name, the full path
    std::iter::Iterator, or Name<type, ...>. Used for type
-   parameter bounds and trait impl headers. */
+   parameter bounds and trait implement headers. */
 void freya_parser_parse_trait_ref(Parser *parser, FreyaBound *bound) {
     const FreyaToken *name =
         freya_parser_expect(parser, FREYA_TOK_IDENT, "a trait name");

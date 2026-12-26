@@ -37,7 +37,7 @@ TokenClass tokenClass(FreyaTokenKind kind) {
         return TokenClass::Identifier;
     case FREYA_TOK_INTEGER:
     case FREYA_TOK_FLOAT:
-    case FREYA_TOK_CHAR:
+    case FREYA_TOK_CHARACTER:
         return TokenClass::Number;
     case FREYA_TOK_STRING:
     case FREYA_TOK_INTERP_START:
@@ -71,8 +71,8 @@ std::string annotationArgText(const FreyaAnnotationArg *arg) {
     case FREYA_ANNOTATION_CONST_FLOAT:
         result += std::to_string(arg->float_value);
         break;
-    case FREYA_ANNOTATION_CONST_BOOL:
-        result += arg->bool_value ? "true" : "false";
+    case FREYA_ANNOTATION_CONST_BOOLEAN:
+        result += arg->boolean_value ? "true" : "false";
         break;
     case FREYA_ANNOTATION_CONST_NAME:
         result.append(arg->text == nullptr ? "" : arg->text,
@@ -591,25 +591,25 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
             bodies.push_back({fn, symbol.name});
         }
     }
-    for (std::size_t i = 0; i < program.impls.count; i++) {
-        const FreyaImplDecl *impl =
-            vecAt<FreyaImplDecl>(program.impls, i);
-        std::string receiver = baseTypeName(impl->receiver);
+    for (std::size_t i = 0; i < program.implement_blocks.count; i++) {
+        const FreyaImplementDecl *implement =
+            vecAt<FreyaImplementDecl>(program.implement_blocks, i);
+        std::string receiver = baseTypeName(implement->receiver);
         if (receiver.empty()) {
-            receiver = renderType(impl->receiver);
+            receiver = renderType(implement->receiver);
         }
-        walkType(builder, impl->receiver, 0);
-        if (impl->trait_name != nullptr) {
+        walkType(builder, implement->receiver, 0);
+        if (implement->trait_name != nullptr) {
             builder.addReference(
-                textOf(impl->trait_name),
-                builder.findName(impl->span.offset,
-                                 textOf(impl->trait_name)),
+                textOf(implement->trait_name),
+                builder.findName(implement->span.offset,
+                                 textOf(implement->trait_name)),
                 ReferenceRole::Type,
-                textOf(impl->trait_module_alias), 0);
+                textOf(implement->trait_module_alias), 0);
         }
-        for (std::size_t j = 0; j < impl->methods.count; j++) {
+        for (std::size_t j = 0; j < implement->methods.count; j++) {
             const FreyaFunction *fn =
-                vecAt<FreyaFunction>(impl->methods, j);
+                vecAt<FreyaFunction>(implement->methods, j);
             file.symbols.push_back(functionSymbol(
                 builder, fn, SymbolKind::Method, receiver, receiver));
             bodies.push_back({fn, receiver});
@@ -819,7 +819,7 @@ std::shared_ptr<const ParsedAst> ParsedAst::build(
                every token except string literals, whose text
                is decoded. */
             if (token->kind == FREYA_TOK_STRING ||
-                token->kind == FREYA_TOK_CHAR ||
+                token->kind == FREYA_TOK_CHARACTER ||
                 token->kind == FREYA_TOK_INTERP_START ||
                 token->kind == FREYA_TOK_INTERP_MID ||
                 token->kind == FREYA_TOK_INTERP_END) {

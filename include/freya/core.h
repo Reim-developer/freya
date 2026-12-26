@@ -86,8 +86,8 @@ typedef enum {
     FREYA_TYPE_U32,
     FREYA_TYPE_U64,
     FREYA_TYPE_F32,
-    FREYA_TYPE_CHAR, /* one Unicode scalar value, in integer_value */
-    FREYA_TYPE_BOOL,
+    FREYA_TYPE_CHARACTER, /* one Unicode scalar value, in integer_value */
+    FREYA_TYPE_BOOLEAN,
     FREYA_TYPE_STRING,
     FREYA_TYPE_ARRAY,
     FREYA_TYPE_STRUCT,
@@ -98,10 +98,10 @@ typedef enum {
     FREYA_TYPE_ITERATOR,
     FREYA_TYPE_MAP, /* type_args: key, value */
     FREYA_TYPE_SET, /* type_args: element */
-    /* Trait object: dyn Trait<...>. struct_name is the trait name,
+    /* Trait object: dynamic Trait<...>. struct_name is the trait name,
        type_args the trait arguments. The runtime value is a shared
        heap object holding the concrete value and its vtable. */
-    FREYA_TYPE_DYN,
+    FREYA_TYPE_DYNAMIC,
     FREYA_TYPE_CELL,
     /* Async task state: Future<T> is a heap value holding a
        suspended async frame or a ready result; Task<T> is a

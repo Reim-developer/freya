@@ -463,17 +463,17 @@ static void map_key_text(const FreyaValue *key, char *buffer,
         snprintf(buffer, capacity, "%llu",
                  (unsigned long long)key->uint_value);
         break;
-    case FREYA_TYPE_BOOL:
+    case FREYA_TYPE_BOOLEAN:
         snprintf(buffer, capacity, "%s",
-                 key->bool_value ? "true" : "false");
+                 key->boolean_value ? "true" : "false");
         break;
-    case FREYA_TYPE_CHAR:
+    case FREYA_TYPE_CHARACTER:
         if (key->integer_value >= 0x20 && key->integer_value < 0x7f &&
             key->integer_value != '\'' && key->integer_value != '\\') {
             snprintf(buffer, capacity, "'%c'",
                      (char)key->integer_value);
         } else {
-            snprintf(buffer, capacity, "char(%lld)",
+            snprintf(buffer, capacity, "character(%lld)",
                      (long long)key->integer_value);
         }
         break;
@@ -599,7 +599,7 @@ int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
     }
     case FREYA_CORE_MAP_CONTAINS:
     case FREYA_CORE_SET_CONTAINS:
-        *result_out = freya_value_bool(
+        *result_out = freya_value_boolean(
             collection_find(&receiver, &args[1]) != (size_t)-1);
         break;
     case FREYA_CORE_MAP_KEYS:
@@ -630,7 +630,7 @@ int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
             &receiver, args[1], freya_value_void(), &existed);
         args[1] = freya_value_void();
         freya_value_release(previous);
-        *result_out = freya_value_bool(!existed);
+        *result_out = freya_value_boolean(!existed);
         break;
     }
     case FREYA_CORE_SET_REMOVE: {
@@ -638,11 +638,11 @@ int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
         FreyaValue previous =
             collection_remove(&receiver, &args[1], &existed);
         freya_value_release(previous);
-        *result_out = freya_value_bool(existed);
+        *result_out = freya_value_boolean(existed);
         break;
     }
     case FREYA_CORE_COLLECTION_IS_EMPTY:
-        *result_out = freya_value_bool(count == 0);
+        *result_out = freya_value_boolean(count == 0);
         break;
     case FREYA_CORE_COLLECTION_CLEAR:
         /* Void each entry slot before releasing it, for the same

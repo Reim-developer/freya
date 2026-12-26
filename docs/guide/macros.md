@@ -130,7 +130,7 @@ limit is a diagnostic at the invocation, never a hung build.
 `children: Ast[]`, `line: integer`, `col: integer`, and
 `origin: integer`. An argument that parses as a supported
 expression arrives structured - kinds include `integer`, `float`,
-`string`, `bool`, `ident`, `binary`, `unary`, `call`,
+`string`, `boolean`, `ident`, `binary`, `unary`, `call`,
 `method`, `field`, `index`, `array`, `tuple`, `range`,
 `ternary`, `struct`, `try`, `await`, and `unsafe` - and any
 other argument arrives as a `tokens` node whose children are
@@ -140,7 +140,7 @@ module-qualified with a dot when written qualified and
 carrying explicit type arguments in angle brackets, and its
 children are `field_init` nodes for named arguments and
 plain expression nodes for positional ones. The constructors
-`ast_ident`, `ast_integer`, `ast_string`, `ast_bool`,
+`ast_ident`, `ast_integer`, `ast_string`, `ast_boolean`,
 `ast_binary`, `ast_unary`, `ast_call`, `ast_field`,
 `ast_index`, `ast_array`, `ast_block`, `ast_items`,
 `ast_tokens`, `ast_token`, `ast_join`, and `ast_node` build

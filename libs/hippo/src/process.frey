@@ -11,7 +11,7 @@ public struct Ran:
 	public signal: integer
 	public stdout: string
 	public stderr: string
-	public timed_out: bool
+	public timed_out: boolean
 end
 
 // One explicit child specification. Empty cwd inherits
@@ -23,7 +23,7 @@ public struct Spec:
 	public args: string[]
 	public cwd: string
 	public env: string[]
-	public clear_env: bool
+	public clear_env: boolean
 	public stdin: string
 	public timeout_ms: integer
 end
@@ -64,9 +64,9 @@ public function run(spec: Spec) -> Result<Ran, string>:
 end
 
 private function pair_index(pair: string) -> integer:
-	variable chars: char[] = pair.chars()
-	for i: integer in 0..len(chars):
-		if chars[i] == '=':
+	variable characters: character[] = pair.characters()
+	for i: integer in 0..len(characters):
+		if characters[i] == '=':
 			return i
 		end
 	end

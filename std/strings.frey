@@ -62,7 +62,7 @@ end
 public function words(text: string) -> string[]:
 	mutable variable result: string[] = []
 	mutable variable current: string = ""
-	for c: char in text.chars():
+	for c: character in text.characters():
 		if c == ' ' or c == '\t' or c == '\n' or c == '\r':
 			if len(current) > 0:
 				result.push(current)
@@ -111,7 +111,7 @@ public function strip_suffix(text: string, suffix: string) -> Option<string>:
 	return None
 end
 
-public function is_blank(text: string) -> bool:
+public function is_blank(text: string) -> boolean:
 	return len(text.trim()) == 0
 end
 

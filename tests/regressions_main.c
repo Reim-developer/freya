@@ -126,6 +126,8 @@ void test_regression_140_concise_mode_removed(void);
 void test_regression_141_function_overloading(void);
 void test_regression_142_build_target_removed(void);
 void test_regression_143_variable_integer_new_construction(void);
+void test_regression_144_full_word_keywords(void);
+void test_regression_145_class_generator_without_function(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -252,5 +254,7 @@ int main(void) {
     RUN_TEST(test_regression_141_function_overloading);
     RUN_TEST(test_regression_142_build_target_removed);
     RUN_TEST(test_regression_143_variable_integer_new_construction);
+    RUN_TEST(test_regression_144_full_word_keywords);
+    RUN_TEST(test_regression_145_class_generator_without_function);
     return UNITY_END();
 }

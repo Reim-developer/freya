@@ -11,7 +11,7 @@
                             substitution
      monomorphize_rewrite.c rewriting concrete uses to their
                             instantiations, trait dispatch, and
-                            dyn slots
+                            dynamic slots
    Cross-unit functions carry a freya_mono_ prefix so no
    generic names leak into the static library symbol table. */
 
@@ -31,7 +31,7 @@ typedef struct {
     FreyaVec queue;     /* Request */
     FreyaVec requested; /* const char* mangled names */
     FreyaVec pending_lambdas; /* FreyaFunction */
-    FreyaVec impls; /* FreyaImplDecl copy, for trait dispatch */
+    FreyaVec implement_blocks; /* FreyaImplementDecl copy, for trait dispatch */
     size_t lambda_count;
     int failed;
 } Mono;

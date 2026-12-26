@@ -24,9 +24,9 @@ public function as_number(value: JsonValue) -> Option<float>:
 	end
 end
 
-public function as_bool(value: JsonValue) -> Option<bool>:
+public function as_boolean(value: JsonValue) -> Option<boolean>:
 	match value:
-		JsonValue::Bool(flag):
+		JsonValue::Boolean(flag):
 			return Some(flag)
 		end
 		_:
@@ -58,7 +58,7 @@ public function as_object(value: JsonValue) -> Option<Map<string, JsonValue>>:
 end
 
 @inline
-public function is_null(value: JsonValue) -> bool:
+public function is_null(value: JsonValue) -> boolean:
 	match value:
 		JsonValue::Null:
 			return true

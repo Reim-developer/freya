@@ -57,7 +57,7 @@ void freya_macro_tv_integer(TokenVec *vec, int64_t value, FreyaSpan span) {
 }
 
 /* Spelling of one token, for token Ast nodes. Strings and
-   chars are re-quoted with escapes so the spelling lexes back
+   characters are re-quoted with escapes so the spelling lexes back
    to the same literal. The buffer is arena-owned. */
 const char *freya_macro_token_spelling(FreyaArena *arena,
                                   const FreyaToken *token) {
@@ -131,7 +131,7 @@ const char *freya_macro_token_spelling(FreyaArena *arena,
         out[used] = '\0';
         return out;
     }
-    case FREYA_TOK_CHAR:
+    case FREYA_TOK_CHARACTER:
         if (token->integer_value >= 0x20 && token->integer_value < 0x7F &&
             token->integer_value != '\'' && token->integer_value != '\\') {
             snprintf(buffer, sizeof buffer, "'%c'",
@@ -151,7 +151,7 @@ const char *freya_macro_token_spelling(FreyaArena *arena,
         } spellings[] = {
             {FREYA_TOK_NEWLINE, "\n"}, {FREYA_TOK_FUNCTION, "function"},
             {FREYA_TOK_STRUCT, "struct"}, {FREYA_TOK_ENUM, "enum"},
-            {FREYA_TOK_MATCH, "match"}, {FREYA_TOK_IMPL, "impl"},
+            {FREYA_TOK_MATCH, "match"}, {FREYA_TOK_IMPLEMENT, "implement"},
             {FREYA_TOK_PUB, "pub"}, {FREYA_TOK_PUBLIC, "public"},
             {FREYA_TOK_PRIVATE, "private"}, {FREYA_TOK_IMPORT, "import"},
             {FREYA_TOK_AS, "as"}, {FREYA_TOK_LET, "let"},
@@ -272,8 +272,8 @@ const char *FREYA_MACRO_AST_PRELUDE =
     "private function ast_string(value: string) -> Ast:\n"
     "\treturn ast_node(\"string\", value, [])\n"
     "end\n"
-    "private function ast_bool(value: bool) -> Ast:\n"
-    "\treturn ast_node(\"bool\", value ? \"true\" : \"false\", [])\n"
+    "private function ast_boolean(value: boolean) -> Ast:\n"
+    "\treturn ast_node(\"boolean\", value ? \"true\" : \"false\", [])\n"
     "end\n"
     "private function ast_binary(op: string, left: Ast, right: Ast) -> Ast:\n"
     "\treturn ast_node(\"binary\", op, [left, right])\n"
@@ -368,7 +368,7 @@ int freya_macro_expr_supported(const FreyaExpr *expr) {
     switch (expr->kind) {
     case FREYA_EXPR_INTEGER:
     case FREYA_EXPR_FLOAT:
-    case FREYA_EXPR_BOOL:
+    case FREYA_EXPR_BOOLEAN:
     case FREYA_EXPR_STRING:
     case FREYA_EXPR_NAME:
         return 1;
@@ -493,10 +493,10 @@ void freya_macro_emit_expr_ast(QuoteEmit *quote, TokenVec *out,
         emit_ast_node(quote, out, "float", buffer, strlen(buffer),
                       expr->span, NULL, 0, NULL);
         break;
-    case FREYA_EXPR_BOOL:
-        emit_ast_node(quote, out, "bool",
-                      expr->bool_value ? "true" : "false",
-                      expr->bool_value ? 4 : 5, expr->span, NULL, 0,
+    case FREYA_EXPR_BOOLEAN:
+        emit_ast_node(quote, out, "boolean",
+                      expr->boolean_value ? "true" : "false",
+                      expr->boolean_value ? 4 : 5, expr->span, NULL, 0,
                       NULL);
         break;
     case FREYA_EXPR_STRING:

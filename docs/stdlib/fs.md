@@ -15,7 +15,7 @@ import std::fs from std as fs
 | `read_text(path)` | `Result<string, string>` | Like `read`, then CRLF and CR line endings are normalized to LF. The only newline translation on read, explicit in the name. |
 | `write(path, content)` | `Result<integer, string>` | Creates or truncates and writes the exact string bytes; `Ok` is bytes written. |
 | `write_text(path, content)` | `Result<integer, string>` | Like `write`, but LF line endings are written as CRLF, the Windows text convention, on every platform. An existing CRLF stays one CRLF and a lone CR is written as data. `Ok` is the byte count on disk, after translation. |
-| `exists(path)` | `bool` | Whether the path exists. |
+| `exists(path)` | `boolean` | Whether the path exists. |
 | `remove(path)` | `Result<integer, string>` | Removes a file or empty directory. |
 | `mkdir(path)` | `Result<integer, string>` | Creates one directory; the parent must already exist. |
 | `read_dir(path)` | `Result<string[], string>` | Entry names, excluding dot entries. |
@@ -23,7 +23,7 @@ import std::fs from std as fs
 | `write_bytes(path, bytes)` | `Result<integer, string>` | Creates or truncates and writes byte values 0..255; a value outside that range is `Err`. |
 | `remove_all(path)` | `Result<integer, string>` | Removes a file or a directory tree. A missing path is `Ok`. |
 | `rename(from, to)` | `Result<integer, string>` | Renames a file or directory, with platform rename semantics for an existing target. |
-| `is_dir(path)` | `bool` | Whether the path exists and is a directory. |
+| `is_dir(path)` | `boolean` | Whether the path exists and is a directory. |
 | `mkdir_all(path)` | `Result<integer, string>` | Creates a directory and every missing parent. An existing directory is `Ok`. |
 | `modified_ms(path)` | `Result<integer, string>` | Modification time in milliseconds since the Unix epoch. |
 | `set_modified_ms(path, milliseconds)` | `Result<integer, string>` | Sets the modification time. |

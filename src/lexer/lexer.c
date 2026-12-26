@@ -25,10 +25,10 @@ typedef struct {
    one FREYA_TOK_NEWLINE token whose span covers the whole
    sequence, so the same program lexes identically whatever line
    endings its file carries, including mixed endings. A literal
-   newline of any form inside a string or char literal is an
+   newline of any form inside a string or character literal is an
    error; the escapes \n and \r are the way to write those
    characters as data. */
-static int is_newline_char(char c) {
+static int is_newline_character(char c) {
     return c == '\n' || c == '\r';
 }
 
@@ -85,7 +85,7 @@ typedef struct {
 static const Keyword KEYWORDS[] = {
     {"function", 8, FREYA_TOK_FUNCTION}, {"struct", 6, FREYA_TOK_STRUCT},
     {"enum", 4, FREYA_TOK_ENUM}, {"match", 5, FREYA_TOK_MATCH},
-    {"impl", 4, FREYA_TOK_IMPL},
+    {"implement", 9, FREYA_TOK_IMPLEMENT},
     {"pub", 3, FREYA_TOK_PUB},           {"public", 6, FREYA_TOK_PUBLIC},
     {"private", 7, FREYA_TOK_PRIVATE},   {"import", 6, FREYA_TOK_IMPORT},
     {"as", 2, FREYA_TOK_AS},
@@ -429,7 +429,7 @@ static int32_t lex_unicode_escape(Lexer *lx, size_t escape_offset) {
     return (int32_t)codepoint;
 }
 
-/* One escape after a backslash, shared by string and char literals.
+/* One escape after a backslash, shared by string and character literals.
    lx->pos is at the escape letter. Returns the codepoint, or -1
    after a diagnostic, in which case the caller inserts nothing.
    Invalid escapes are diagnostics. */
@@ -447,7 +447,7 @@ static int32_t lex_escape(Lexer *lx, size_t escape_offset) {
     case '0': lx->pos++; return 0;
     case 'u': return lex_unicode_escape(lx, escape_offset);
     default:
-        if (is_newline_char(c)) {
+        if (is_newline_character(c)) {
             /* Recovery consumes the whole sequence and counts the
                line, so later diagnostics stay on the right line. */
             freya_diag_add(lx->arena, lx->diags,
@@ -455,7 +455,7 @@ static int32_t lex_escape(Lexer *lx, size_t escape_offset) {
                                    1 + newline_length(lx, lx->pos)),
                                        FREYA_DIAG_LEX_INVALID_LITERAL,
                            "a newline cannot follow a backslash in a "
-                           "string or char literal; use \\n or \\r");
+                           "string or character literal; use \\n or \\r");
             advance_newline(lx);
             return -1;
         }
@@ -468,8 +468,8 @@ static int32_t lex_escape(Lexer *lx, size_t escape_offset) {
     }
 }
 
-/* Char literal: 'a', '\n', '\u{1F600}'. Exactly one scalar value. */
-static void lex_char(Lexer *lx) {
+/* Character literal: 'a', '\n', '\u{1F600}'. Exactly one scalar value. */
+static void lex_character(Lexer *lx) {
     size_t start = lx->pos;
     uint32_t codepoint = 0;
     FreyaToken token;
@@ -477,7 +477,7 @@ static void lex_char(Lexer *lx) {
     if (lx->pos < lx->length && lx->source[lx->pos] == '\'') {
         freya_diag_add(lx->arena, lx->diags, span_at(lx, start, 2),
             FREYA_DIAG_LEX_INVALID_LITERAL,
-                       "empty char literal");
+                       "empty character literal");
         lx->pos++;
     } else if (lx->pos < lx->length && lx->source[lx->pos] == '\\') {
         size_t escape_offset = lx->pos;
@@ -487,14 +487,14 @@ static void lex_char(Lexer *lx) {
         if (escaped >= 0) {
             codepoint = (uint32_t)escaped;
         }
-    } else if (lx->pos < lx->length && !is_newline_char(lx->source[lx->pos])) {
+    } else if (lx->pos < lx->length && !is_newline_character(lx->source[lx->pos])) {
         size_t step = freya_utf8_decode(lx->source + lx->pos,
                                         lx->length - lx->pos,
                                         &codepoint);
         if (step == 0) {
             freya_diag_add(lx->arena, lx->diags, span_at(lx, lx->pos, 1),
                 FREYA_DIAG_LEX_SOURCE_ENCODING,
-                           "invalid UTF-8 in char literal");
+                           "invalid UTF-8 in character literal");
             lx->pos++;
         } else {
             lx->pos += step;
@@ -505,10 +505,10 @@ static void lex_char(Lexer *lx) {
     } else {
         freya_diag_add(lx->arena, lx->diags, span_at(lx, start, 1),
             FREYA_DIAG_LEX_INVALID_LITERAL,
-                       "char literal must contain exactly one "
+                       "character literal must contain exactly one "
                        "character");
         while (lx->pos < lx->length && lx->source[lx->pos] != '\'' &&
-               !is_newline_char(lx->source[lx->pos])) {
+               !is_newline_character(lx->source[lx->pos])) {
             lx->pos++;
         }
         if (lx->pos < lx->length && lx->source[lx->pos] == '\'') {
@@ -516,10 +516,10 @@ static void lex_char(Lexer *lx) {
         }
     }
     memset(&token, 0, sizeof token);
-    token.kind = FREYA_TOK_CHAR;
+    token.kind = FREYA_TOK_CHARACTER;
     token.span = span_at(lx, start, lx->pos - start);
     token.integer_value = (int64_t)codepoint;
-    token.literal_kind = FREYA_TYPE_CHAR;
+    token.literal_kind = FREYA_TYPE_CHARACTER;
     FREYA_VEC_PUSH(lx->arena, &lx->tokens, FreyaToken, token);
 }
 
@@ -540,7 +540,7 @@ static void lex_string_chunk(Lexer *lx, int resume) {
             closed = 1;
             break;
         }
-        if (is_newline_char(c)) {
+        if (is_newline_character(c)) {
             break;
         }
         if (c == '{') {
@@ -593,7 +593,7 @@ static void lex_string_chunk(Lexer *lx, int resume) {
             while (lx->pos < lx->length) {
                 char next = lx->source[lx->pos];
                 if (next == '"' || next == '{' || next == '\\' ||
-                    is_newline_char(next)) {
+                    is_newline_character(next)) {
                     break;
                 }
                 lx->pos++;
@@ -688,7 +688,7 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
         size_t line_start = 0;
         size_t i;
         for (i = 0; i < bad_offset; i++) {
-            if (is_newline_char(source[i])) {
+            if (is_newline_character(source[i])) {
                 /* CRLF is one line break, not two. */
                 if (source[i] == '\r' && i + 1 < bad_offset &&
                     source[i + 1] == '\n') {
@@ -720,7 +720,7 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
             /* Line comment: runs to the newline, which remains a
                statement terminator token. */
             while (lx.pos < lx.length &&
-                   !is_newline_char(lx.source[lx.pos])) {
+                   !is_newline_character(lx.source[lx.pos])) {
                 lx.pos++;
             }
             continue;
@@ -754,7 +754,7 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
                     if (depth == 0) {
                         break;
                     }
-                } else if (is_newline_char(lx.source[lx.pos])) {
+                } else if (is_newline_character(lx.source[lx.pos])) {
                     saw_newline = 1;
                     advance_newline(&lx);
                 } else {
@@ -780,7 +780,7 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
             }
             continue;
         }
-        if (is_newline_char((char)c)) {
+        if (is_newline_character((char)c)) {
             push_token(&lx, FREYA_TOK_NEWLINE, lx.pos,
                        newline_length(&lx, lx.pos));
             advance_newline(&lx);
@@ -799,7 +799,7 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
             continue;
         }
         if (c == '\'') {
-            lex_char(&lx);
+            lex_character(&lx);
             continue;
         }
         if (lx.interp_count > 0 && c == '{') {
@@ -889,8 +889,8 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
 const char *freya_token_kind_name(FreyaTokenKind kind) {
     static const char *const NAMES[] = {
         "end of file", "newline", "identifier", "integer", "float",
-        "string", "char literal", "function", "struct", "enum", "match",
-        "impl", "pub", "public", "private", "import", "as", "let",
+        "string", "character literal", "function", "struct", "enum", "match",
+        "implement", "pub", "public", "private", "import", "as", "let",
         "variable", "if", "elif", "else", "while",
         "for", "in", "break", "continue", "return",
         "end", "true", "false", "and", "or",

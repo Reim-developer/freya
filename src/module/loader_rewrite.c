@@ -572,7 +572,7 @@ void freya_loader_rewrite_type(Rewrite *rewrite, FreyaType *type) {
                      *(FreyaType **)freya_vec_get(&type->params, i));
     }
     freya_loader_rewrite_type(rewrite, type->return_type);
-    if (type->kind == FREYA_TYPE_DYN) {
+    if (type->kind == FREYA_TYPE_DYNAMIC) {
         /* The trait name qualifies like a bound trait reference. */
         freya_loader_rewrite_trait_ref(rewrite, &type->struct_name,
                           &type->module_alias);
@@ -645,7 +645,7 @@ void freya_loader_rewrite_type(Rewrite *rewrite, FreyaType *type) {
     }
 }
 
-/* Qualifies a trait reference (bound or impl header) to the
+/* Qualifies a trait reference (bound or implement header) to the
    internal name of its declaration. Builtin traits keep their bare
    name; an unknown name is left for the checker to diagnose. */
 void freya_loader_rewrite_trait_ref(Rewrite *rewrite, const char **name,
@@ -837,8 +837,8 @@ static void rewrite_module_member(Rewrite *rewrite, FreyaExpr *expr,
                        sizeof(const char *));
         freya_vec_init(&name_expr->interp_parts,
                        sizeof(FreyaInterpPart));
-        freya_vec_init(&name_expr->dyn_vtable,
-                       sizeof(FreyaDynVtableEntry));
+        freya_vec_init(&name_expr->dynamic_vtable,
+                       sizeof(FreyaDynamicVtableEntry));
         name_expr->core_method = -1;
         name_expr->variant_index = (size_t)-1;
         expr->kind = FREYA_EXPR_CALL;
@@ -1030,8 +1030,8 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
                            sizeof(const char *));
             freya_vec_init(&name_expr->interp_parts,
                            sizeof(FreyaInterpPart));
-            freya_vec_init(&name_expr->dyn_vtable,
-                           sizeof(FreyaDynVtableEntry));
+            freya_vec_init(&name_expr->dynamic_vtable,
+                           sizeof(FreyaDynamicVtableEntry));
             name_expr->core_method = -1;
             name_expr->variant_index = (size_t)-1;
             expr->kind = FREYA_EXPR_CALL;
@@ -1299,13 +1299,13 @@ void freya_loader_rewrite_program_annotations(Loader *loader,
             loader, module,
             (FreyaFunction *)freya_vec_get(&program->functions, i));
     }
-    for (i = 0; i < program->impls.count; i++) {
-        FreyaImplDecl *impl =
-            (FreyaImplDecl *)freya_vec_get(&program->impls, i);
-        for (j = 0; j < impl->methods.count; j++) {
+    for (i = 0; i < program->implement_blocks.count; i++) {
+        FreyaImplementDecl *implement =
+            (FreyaImplementDecl *)freya_vec_get(&program->implement_blocks, i);
+        for (j = 0; j < implement->methods.count; j++) {
             rewrite_function_annotations(
                 loader, module,
-                (FreyaFunction *)freya_vec_get(&impl->methods, j));
+                (FreyaFunction *)freya_vec_get(&implement->methods, j));
         }
     }
     for (i = 0; i < program->traits.count; i++) {

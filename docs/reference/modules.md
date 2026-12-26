@@ -98,7 +98,7 @@ end
   `public trait`; the `private` forms are visible only in
   their module. A `public class` exports the class type; its
   members keep their own explicit visibility (see
-  [Classes](classes.md#visibility)). Impl blocks are not
+  [Classes](classes.md#visibility)). Implement blocks are not
   exported as declarations; methods travel with the receiver
   type, so a `public struct` iterator can be used by importing
   modules.

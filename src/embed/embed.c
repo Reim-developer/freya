@@ -257,7 +257,7 @@ static int embed_to_value(FreyaEmbedVm *vm,
     case FREYA_TYPE_INTEGER:
     case FREYA_TYPE_I32:
     case FREYA_TYPE_U32:
-    case FREYA_TYPE_CHAR:
+    case FREYA_TYPE_CHARACTER:
         if (embed->kind != FREYA_EMBED_INTEGER) break;
         *out = type->kind == FREYA_TYPE_INTEGER
                    ? freya_value_integer(embed->integer_value)
@@ -276,9 +276,9 @@ static int embed_to_value(FreyaEmbedVm *vm,
         if (embed->kind != FREYA_EMBED_FLOAT) break;
         *out = freya_value_f32((float)embed->float_value);
         return 1;
-    case FREYA_TYPE_BOOL:
-        if (embed->kind != FREYA_EMBED_BOOL) break;
-        *out = freya_value_bool(embed->bool_value);
+    case FREYA_TYPE_BOOLEAN:
+        if (embed->kind != FREYA_EMBED_BOOLEAN) break;
+        *out = freya_value_boolean(embed->boolean_value);
         return 1;
     case FREYA_TYPE_STRING:
         if (embed->kind != FREYA_EMBED_STRING) break;
@@ -456,7 +456,7 @@ static int embed_to_value(FreyaEmbedVm *vm,
         }
         *out = freya_value_range(embed->integer_value,
                                  embed->items[0].integer_value,
-                                 embed->bool_value != 0);
+                                 embed->boolean_value != 0);
         return 1;
     case FREYA_TYPE_PTR:
         if (embed->kind != FREYA_EMBED_PTR) break;
@@ -485,7 +485,7 @@ static int value_to_embed(FreyaEmbedVm *vm, FreyaValue value,
     case FREYA_TYPE_INTEGER:
     case FREYA_TYPE_I32:
     case FREYA_TYPE_U32:
-    case FREYA_TYPE_CHAR:
+    case FREYA_TYPE_CHARACTER:
         *out = freya_embed_integer(value.integer_value);
         return 1;
     case FREYA_TYPE_U64:
@@ -495,8 +495,8 @@ static int value_to_embed(FreyaEmbedVm *vm, FreyaValue value,
     case FREYA_TYPE_F32:
         *out = freya_embed_float(value.float_value);
         return 1;
-    case FREYA_TYPE_BOOL:
-        *out = freya_embed_bool(value.bool_value);
+    case FREYA_TYPE_BOOLEAN:
+        *out = freya_embed_boolean(value.boolean_value);
         return 1;
     case FREYA_TYPE_STRING:
         *out = freya_embed_string(value.string->data);
@@ -674,8 +674,8 @@ static FreyaTypeKind embed_kind_to_type(FreyaEmbedKind kind) {
         return FREYA_TYPE_INTEGER;
     case FREYA_EMBED_FLOAT:
         return FREYA_TYPE_FLOAT;
-    case FREYA_EMBED_BOOL:
-        return FREYA_TYPE_BOOL;
+    case FREYA_EMBED_BOOLEAN:
+        return FREYA_TYPE_BOOLEAN;
     case FREYA_EMBED_STRING:
         return FREYA_TYPE_STRING;
     default:
@@ -799,7 +799,7 @@ static int host_type_equal(const FreyaProgram *program,
     }
     if (declared->kind == FREYA_TYPE_STRUCT ||
         declared->kind == FREYA_TYPE_ENUM ||
-        declared->kind == FREYA_TYPE_DYN ||
+        declared->kind == FREYA_TYPE_DYNAMIC ||
         declared->kind == FREYA_TYPE_PARAM) {
         return host_name_matches(declared->struct_name,
                                  registered->struct_name);
@@ -1367,7 +1367,7 @@ FreyaEmbedStatus freya_embed_eval(FreyaEmbedVm *vm,
                                   FreyaEmbedValue *result_out,
                                   int *exit_code_out) {
     static const char *const type_names[5] = {"integer", "float",
-                                              "bool", "string",
+                                              "boolean", "string",
                                               "void"};
     size_t attempt;
     if (vm == NULL || expression == NULL) {
@@ -1434,5 +1434,5 @@ FreyaEmbedStatus freya_embed_eval(FreyaEmbedVm *vm,
         }
     }
     return set_error(vm, "expression does not check as integer, "
-                         "float, bool, string, or void");
+                         "float, boolean, string, or void");
 }

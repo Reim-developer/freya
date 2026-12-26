@@ -354,7 +354,7 @@ end
 // file writable, edits it, then restores both content and
 // the read-only state.
 private function set_writable(h: harness::Harness, file: string,
-	writable: bool) -> void:
+	writable: boolean) -> void:
 	mutable variable ran: process::Output = h.run_program("chmod",
 		[writable ? "644" : "444", file])
 	if h.is_windows():

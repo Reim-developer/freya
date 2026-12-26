@@ -65,14 +65,14 @@
   },
   "indentationRules": {
     "decreaseIndentPattern": "^\\s*(end|elif|else)\\b",
-    "increaseIndentPattern": "^\\s*(function|struct|enum|impl|trait|class|match|if|elif|else|while|for|test|setup|teardown|generator|async|unsafe|defer|using)\\b.*:\\s*(//.*)?$"
+    "increaseIndentPattern": "^\\s*(function|struct|enum|implement|trait|class|match|if|elif|else|while|for|test|setup|teardown|generator|async|unsafe|defer|using)\\b.*:\\s*(//.*)?$"
   },
   "onEnterRules": [
     {
       "action": {
         "indent": "indent"
       },
-      "beforeText": "^\\s*(function|struct|enum|impl|trait|class|match|if|elif|else|while|for|test|setup|teardown)\\b.*:\\s*(//.*)?$"
+      "beforeText": "^\\s*(function|struct|enum|implement|trait|class|match|if|elif|else|while|for|test|setup|teardown)\\b.*:\\s*(//.*)?$"
     },
     {
       "action": {

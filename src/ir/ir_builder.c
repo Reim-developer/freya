@@ -38,7 +38,7 @@ FreyaIrExpr *freya_ir_expr_new(FreyaArena *arena, FreyaExprKind kind,
     freya_vec_init(&expr->captures, sizeof(FreyaIrCapture));
     freya_vec_init(&expr->arg_names, sizeof(const char *));
     freya_vec_init(&expr->interp_parts, sizeof(FreyaIrInterpPart));
-    freya_vec_init(&expr->dyn_vtable, sizeof(FreyaIrDynVtableEntry));
+    freya_vec_init(&expr->dynamic_vtable, sizeof(FreyaIrDynamicVtableEntry));
     return expr;
 }
 
@@ -75,7 +75,7 @@ void freya_ir_program_init(FreyaIrProgram *program) {
     freya_vec_init(&program->functions, sizeof(FreyaIrFunction));
     freya_vec_init(&program->structs, sizeof(FreyaIrStructDecl));
     freya_vec_init(&program->enums, sizeof(FreyaIrEnumDecl));
-    freya_vec_init(&program->impls, sizeof(FreyaIrImplDecl));
+    freya_vec_init(&program->implement_blocks, sizeof(FreyaIrImplementDecl));
     freya_vec_init(&program->traits, sizeof(FreyaIrTraitDecl));
     freya_vec_init(&program->aliases, sizeof(FreyaIrAliasDecl));
     freya_vec_init(&program->constants, sizeof(FreyaIrConstDecl));

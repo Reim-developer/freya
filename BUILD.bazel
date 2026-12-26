@@ -356,7 +356,7 @@ cc_library(
         "src/checker/checker_program.c",
         "src/checker/checker_stmt.c",
         "src/checker/checker_traits.c",
-        "src/checker/checker_dyn.c",
+        "src/checker/checker_dynamic.c",
     ],
     hdrs = [
         "include/freya/c_layout.h",
@@ -620,7 +620,7 @@ cc_library(
         "src/vm/vm_collection.c",
         "src/vm/vm_core.c",
         "src/vm/vm_entry.c",
-        "src/vm/vm_iter_dyn.c",
+        "src/vm/vm_iter_dynamic.c",
         "src/vm/vm_jit_tier.c",
         "src/vm/vm_ffi.c",
         "src/vm/vm_ffi_dispatch.inc",
@@ -775,7 +775,7 @@ cc_library(
 # stub in src/lsp/server/lsp_stub.c; every other platform builds
 # the real server.
 cc_library(
-    name = "freya_lsp_impl",
+    name = "freya_lsp_implement",
     srcs = [
         "src/lsp/analysis/analysis.cxx",
         "src/lsp/analysis/analysis_types.cxx",
@@ -843,7 +843,7 @@ alias(
     actual = select({
         "@platforms//cpu:armv7": ":freya_lsp_stub",
         "@platforms//cpu:riscv64": ":freya_lsp_stub",
-        "//conditions:default": ":freya_lsp_impl",
+        "//conditions:default": ":freya_lsp_implement",
     }),
 )
 
@@ -1099,7 +1099,7 @@ FUZZ_TARGETS = [
     ("fuzz_http", "fuzz/fuzz_http.c",
      "fuzz/corpus-http/*", [], False),
     ("fuzz_lsp", "fuzz/fuzz_lsp.cxx",
-     "fuzz/corpus-lsp/*.lsp", [":freya_lsp_impl"], True),
+     "fuzz/corpus-lsp/*.lsp", [":freya_lsp_implement"], True),
 ]
 
 [
@@ -1286,7 +1286,7 @@ cc_test(
     defines = DEFINES,
     linkopts = STACK_LINKOPTS,
     linkstatic = True,
-    deps = FREYA_LIBRARIES + [":freya_lsp_impl"],
+    deps = FREYA_LIBRARIES + [":freya_lsp_implement"],
 )
 
 # In-process CLI session over freya_cli_main: the same entry

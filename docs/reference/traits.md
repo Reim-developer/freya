@@ -4,13 +4,13 @@
 
 A trait declares method signatures whose first parameter is `self: Self`
 or `mutable variable self: Self`. A signature without a body is a
-required method; a method with a body is a default method that an impl
+required method; a method with a body is a default method that an implement
 may override. Default methods are checked once against `Self` bounded by
 the trait itself, so they may call other methods of the same trait on
 `self` but not inherent methods of any concrete type. A trait may
 declare type parameters (`trait Convert<T>:`) and may be empty (a marker
 trait). Trait methods declare no type parameters of their own, and
-neither trait signatures nor trait impl methods take default or variadic
+neither trait signatures nor trait implement methods take default or variadic
 parameters.
 
 ```freya run
@@ -26,7 +26,7 @@ private struct Vec:
     public y: integer
 end
 
-impl Show for Vec:
+implement Show for Vec:
     public function show(self: Vec) -> string:
         return "vec"
     end
@@ -45,18 +45,18 @@ end
 
 ## Implementing traits
 
-`impl Trait for Type:` implements a trait for a struct or enum
-receiver; `impl<T: Show> Show for Box<T>:` implements it
-generically, with the receiver applying the impl parameters in
-order. The impl must provide every required method with exactly the
+`implement Trait for Type:` implements a trait for a struct or enum
+receiver; `implement<T: Show> Show for Box<T>:` implements it
+generically, with the receiver applying the implement parameters in
+order. The implement must provide every required method with exactly the
 trait signature (with `Self` replaced by the receiver and trait
-parameters by the impl trait arguments) and no method the trait
-does not declare. There is at most one impl of a given trait per
+parameters by the implement trait arguments) and no method the trait
+does not declare. There is at most one implement of a given trait per
 receiver declaration, even with different trait arguments: a second
-impl is a duplicate-impl error, so a type cannot implement
+implement is a duplicate-implement error, so a type cannot implement
 `Iterator<integer>` and `Iterator<string>` at once. There is no orphan
-rule: an impl may live in any module, and the duplicate check is
-program-wide. A trait impl for a primitive type is an error;
+rule: an implement may live in any module, and the duplicate check is
+program-wide. A trait implement for a primitive type is an error;
 primitives already implement the builtin traits below.
 
 Bounds are checked at every instantiation site. Instantiating with
@@ -64,19 +64,19 @@ a type that does not implement the trait is a bound-violation error
 naming the type and the bound.
 
 Dispatch on a bounded `T` is static: a method call resolves at
-monomorphization to the concrete impl. A trait name alone is not a
+monomorphization to the concrete implement. A trait name alone is not a
 type (`variable x: Show` is a type error); dynamic dispatch uses an
-explicit trait object type, `dyn Show`, covered in
-[Trait objects](#trait-objects-dyn-trait).
+explicit trait object type, `dynamic Show`, covered in
+[Trait objects](#trait-objects-dynamic-trait).
 
 ## Supertraits
 
 `trait Named: Show + Eq:` declares supertraits. A bound on `Named`
 implies each supertrait: `T: Named` may call `Show` and `Eq`
 methods and satisfies a `Show` bound, with supertrait type
-arguments substituted (`trait Convert<T>: Iterator<T>:`). An impl
-of `Named` requires an impl of every supertrait for the same
-receiver; a missing supertrait impl is an error at the impl.
+arguments substituted (`trait Convert<T>: Iterator<T>:`). An implement
+of `Named` requires an implement of every supertrait for the same
+receiver; a missing supertrait implement is an error at the implement.
 Default methods of `Named` may call supertrait methods on `self`.
 Supertrait declarations must not cycle, and a method name provided
 by two different traits in the supertrait closure (or by the trait
@@ -100,13 +100,13 @@ private struct Tag:
     public text: string
 end
 
-impl Show for Tag:
+implement Show for Tag:
     public function show(self: Tag) -> string:
         return self.text
     end
 end
 
-impl Named for Tag:
+implement Named for Tag:
     public function name(self: Tag) -> string:
         return "tag"
     end
@@ -123,42 +123,42 @@ end
 // tag=x x
 ```
 
-## Trait objects: dyn Trait
+## Trait objects: dynamic Trait
 
-`dyn Show` is a trait object type: a concrete value plus a vtable
+`dynamic Show` is a trait object type: a concrete value plus a vtable
 of the trait's methods (supertrait methods first, in supertrait
 declaration order, then the trait's own). Coercion is implicit
-only where a `dyn` type is expected -- a declaration, assignment,
+only where a `dynamic` type is expected -- a declaration, assignment,
 return, argument, struct field, array or tuple element, ternary
 branch, match arm, or enum payload -- and the value must implement
-the trait; a missing impl is an error naming the type and trait.
-A bounded type parameter coerces (`T: Show` to `dyn Show`), a
-`dyn Named` coerces to `dyn Show` when `Show` is a supertrait of
-`Named`, and any iterable value coerces to `dyn Iterator<T>`,
+the trait; a missing implement is an error naming the type and trait.
+A bounded type parameter coerces (`T: Show` to `dynamic Show`), a
+`dynamic Named` coerces to `dynamic Show` when `Show` is a supertrait of
+`Named`, and any iterable value coerces to `dynamic Iterator<T>`,
 including a generator `Iterator<T>`. Containers are invariant:
-`Vec[]` does not coerce to `dyn Show[]`; write the elements where
-`dyn Show` is expected. A `dyn Iterator<T>` is itself iterable and
+`Vec[]` does not coerce to `dynamic Show[]`; write the elements where
+`dynamic Show` is expected. A `dynamic Iterator<T>` is itself iterable and
 takes iterator adapters, and a trait object satisfies its own
-trait bound, so `dyn Iterator<integer>` can instantiate
+trait bound, so `dynamic Iterator<integer>` can instantiate
 `I: Iterator<integer>`.
 
-Only trait methods are accessible through a `dyn` value; field access is
+Only trait methods are accessible through a `dynamic` value; field access is
 an error. A `mutable variable self` method still requires a mutable
 variable receiver.
 
-A `dyn` value is a shared heap object, like an array: copying it aliases
+A `dynamic` value is a shared heap object, like an array: copying it aliases
 the same concrete value, so a `mutable variable self` call through one
 alias is visible through every alias. This is the one place the struct
 copy semantics do not apply; it is also what makes cycles through a
-`dyn` value collectable by the ordinary cycle collector.
+`dynamic` value collectable by the ordinary cycle collector.
 
-Object safety: a trait can be used with `dyn` only when every
+Object safety: a trait can be used with `dynamic` only when every
 method in its supertrait closure mentions `Self` solely as the
 receiver. A method taking `Self` as another parameter or
 returning `Self` is diagnosed with the method and the reason,
 because the concrete type behind a trait object is unknown at the
 call site. That excludes `Add`, `Eq`, `Ord`, `Neg`, and the other
-operator traits. `dyn Hash` is excluded because the `hash` method
+operator traits. `dynamic Hash` is excluded because the `hash` method
 is not callable. A marker trait with no methods is allowed; its
 vtable is empty.
 
@@ -175,21 +175,21 @@ private struct Counter:
     public n: integer
 end
 
-impl Show for Tag:
+implement Show for Tag:
     public function show(self: Tag) -> string:
         return self.text
     end
 end
 
-impl Show for Counter:
+implement Show for Counter:
     public function show(self: Counter) -> string:
         return "counter"
     end
 end
 
 private function main() -> void:
-    variable items: dyn Show[] = [new Tag(text: "a"), new Counter(n: 2)]
-    for item: dyn Show in items:
+    variable items: dynamic Show[] = [new Tag(text: "a"), new Counter(n: 2)]
+    for item: dynamic Show in items:
         print(item.show())
     end
 end
@@ -202,7 +202,7 @@ end
 
 The builtin traits are `Add`, `Sub`, `Mul`, `Div`, `Mod`
 (`add`/`sub`/`mul`/`div`/`mod(self, other) -> Self`), `Neg` (`neg(self)
--> Self`), `Eq` (`eq(self, other) -> bool`), `Ord` (`cmp(self, other) ->
+-> Self`), `Eq` (`eq(self, other) -> boolean`), `Ord` (`cmp(self, other) ->
 integer`, returning negative, zero, or positive), `Iterator<Item>`
 (`next(mutable variable self) -> Option<Item>`), and `Hash`, a marker
 bound for map keys and set elements whose `hash` method is not callable
@@ -216,13 +216,13 @@ compared with zero), and the compound assignments
 bounded abstract receiver. `++` and `--` are not overloaded.
 Builtin scalar, string, and range semantics keep precedence: trait
 operators apply only to struct, enum, and abstract receivers, so an
-`Eq` impl on a scalar-payload enum replaces the builtin enum
+`Eq` implement on a scalar-payload enum replaces the builtin enum
 equality.
 
-Primitive types implement the builtin traits as builtin impls:
+Primitive types implement the builtin traits as builtin implement blocks:
 `integer` and `float` implement `Add`, `Sub`, `Mul`, `Div`, `Neg`,
 `Eq`, and `Ord`, and `integer` also `Mod`; `string` implements `Add`,
-`Eq`, and `Ord`; `bool` and `range` implement `Eq`. So
+`Eq`, and `Ord`; `boolean` and `range` implement `Eq`. So
 `total<integer>(2, 3)` satisfies a `T: Add` bound, and the trait
 methods are callable directly: `5.add(2)`, `5.cmp(3)`.
 
@@ -232,7 +232,7 @@ private struct Vec:
     public y: integer
 end
 
-impl Ord for Vec:
+implement Ord for Vec:
     public function cmp(self: Vec, other: Vec) -> integer:
         if self.x != other.x:
             return self.x < other.x ? -1 : 1

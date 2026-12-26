@@ -82,18 +82,18 @@ char *freya_format_source(FreyaArena *arena, const char *source,
             /* A standalone comment between statements. Trailing
                comments are consumed by their statement. */
             if (wrote && element->blank_before) {
-                freya_format_buffer_append_char(&out, '\n');
+                freya_format_buffer_append_character(&out, '\n');
             }
             freya_format_buffer_append_tabs(&out, (int)stack.count);
             freya_format_buffer_append(&out, element->comment,
                           element->comment_length);
-            freya_format_buffer_append_char(&out, '\n');
+            freya_format_buffer_append_character(&out, '\n');
             wrote = 1;
             at++;
             continue;
         }
         if (wrote && element->blank_before) {
-            freya_format_buffer_append_char(&out, '\n');
+            freya_format_buffer_append_character(&out, '\n');
         }
         memset(&stmt, 0, sizeof stmt);
         /* Collect one logical statement. */
@@ -216,7 +216,7 @@ char *freya_format_source(FreyaArena *arena, const char *source,
     free(elements.items);
     free(stack.items);
     if (out.count == 0) {
-        freya_format_buffer_append_char(&out, '\n');
+        freya_format_buffer_append_character(&out, '\n');
     }
     if (out.failed) {
         free(out.data);

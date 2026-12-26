@@ -414,7 +414,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         while (freya_vm_iter_next_raw(vm, receiver, span, &element)) {
             FreyaValue verdict =
                 freya_vm_call_closure_sync(vm, args[1], &element, 1, span);
-            int value = !vm->failed && verdict.bool_value;
+            int value = !vm->failed && verdict.boolean_value;
             freya_value_release(verdict);
             if (vm->failed) break;
             if (method == FREYA_CORE_ITER_ANY && value) {
@@ -426,7 +426,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
                 break;
             }
         }
-        result = freya_value_bool(outcome);
+        result = freya_value_boolean(outcome);
         break;
     }
     case FREYA_CORE_ITER_FIND: {
@@ -436,7 +436,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             FreyaValue copy = freya_value_retain(element);
             FreyaValue verdict =
                 freya_vm_call_closure_sync(vm, args[1], &copy, 1, span);
-            int value = !vm->failed && verdict.bool_value;
+            int value = !vm->failed && verdict.boolean_value;
             freya_value_release(verdict);
             if (vm->failed) {
                 freya_value_release(element);
@@ -478,10 +478,10 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         break;
     }
     case FREYA_CORE_OPTION_IS_SOME:
-        result = freya_value_bool(receiver.enum_variant == 0);
+        result = freya_value_boolean(receiver.enum_variant == 0);
         break;
     case FREYA_CORE_OPTION_IS_NONE:
-        result = freya_value_bool(receiver.enum_variant != 0);
+        result = freya_value_boolean(receiver.enum_variant != 0);
         break;
     case FREYA_CORE_OPTION_UNWRAP_OR:
         result = receiver.enum_variant == 0
@@ -529,10 +529,10 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         }
         break;
     case FREYA_CORE_RESULT_IS_OK:
-        result = freya_value_bool(receiver.enum_variant == 0);
+        result = freya_value_boolean(receiver.enum_variant == 0);
         break;
     case FREYA_CORE_RESULT_IS_ERR:
-        result = freya_value_bool(receiver.enum_variant != 0);
+        result = freya_value_boolean(receiver.enum_variant != 0);
         break;
     case FREYA_CORE_RESULT_UNWRAP_OR:
         result = receiver.enum_variant == 0
@@ -712,7 +712,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         for (i = 0; i < receiver.array->length && !found; i++) {
             found = freya_vm_scalar_equal(&args[1], &receiver.array->items[i]);
         }
-        result = freya_value_bool(found);
+        result = freya_value_boolean(found);
         break;
     }
     case FREYA_CORE_ARRAY_SORT: {
@@ -841,13 +841,13 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         break;
     }
     case FREYA_CORE_STRING_STARTS_WITH:
-        result = freya_value_bool(
+        result = freya_value_boolean(
             args[1].string->length <= receiver.string->length &&
             memcmp(receiver.string->data, args[1].string->data,
                    args[1].string->length) == 0);
         break;
     case FREYA_CORE_STRING_ENDS_WITH:
-        result = freya_value_bool(
+        result = freya_value_boolean(
             args[1].string->length <= receiver.string->length &&
             memcmp(receiver.string->data + receiver.string->length -
                        args[1].string->length,
@@ -855,7 +855,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         break;
     case FREYA_CORE_STRING_CONTAINS: {
         size_t at;
-        result = freya_value_bool(freya_vm_find_substring(
+        result = freya_value_boolean(freya_vm_find_substring(
             receiver.string->data, receiver.string->length,
             args[1].string->data, args[1].string->length, 0, &at));
         break;
@@ -956,7 +956,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         while (at < length) {
             uint32_t codepoint = 0;
             at += freya_utf8_decode(data + at, length - at, &codepoint);
-            result.array->items[index++] = freya_value_char(codepoint);
+            result.array->items[index++] = freya_value_character(codepoint);
         }
         break;
     }
@@ -1212,14 +1212,14 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         break;
     }
     case FREYA_CORE_TASK_CANCEL:
-        result = freya_value_bool(freya_vm_task_cancel(vm, receiver));
+        result = freya_value_boolean(freya_vm_task_cancel(vm, receiver));
         break;
     case FREYA_CORE_TASK_IS_DONE:
     case FREYA_CORE_FUTURE_IS_DONE:
-        result = freya_value_bool(freya_vm_future_is_done(receiver));
+        result = freya_value_boolean(freya_vm_future_is_done(receiver));
         break;
     case FREYA_CORE_CHANNEL_SEND:
-        result = freya_value_bool(
+        result = freya_value_boolean(
             freya_vm_channel_send(vm, receiver, args[1], span));
         break;
     case FREYA_CORE_CHANNEL_RECV:
@@ -1233,7 +1233,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         result = freya_value_void();
         break;
     case FREYA_CORE_CHANNEL_IS_CLOSED:
-        result = freya_value_bool(freya_vm_channel_is_closed(receiver));
+        result = freya_value_boolean(freya_vm_channel_is_closed(receiver));
         break;
     case FREYA_CORE_JOIN_HANDLE_JOIN:
         result = freya_vm_join_handle_join(vm, receiver, aux, span);

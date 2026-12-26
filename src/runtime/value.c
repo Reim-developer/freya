@@ -105,7 +105,7 @@ static size_t grown_capacity(size_t current, size_t needed) {
    churn loop creates and drops every iteration: enum payload
    slots, struct and tuple field arrays, array-like objects
    (arrays, maps, sets, iterator and generator state, cells,
-   closures, dyn values), and small strings. Freed storage goes
+   closures, dynamic values), and small strings. Freed storage goes
    to a bounded free list per size class and is reused by the
    next allocation of that class instead of returning to malloc;
    storage above the largest class, and overflow beyond a free

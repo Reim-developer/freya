@@ -38,13 +38,13 @@ static void test_option_propagation(void) {
 
 static void test_propagation_mid_expression(void) {
     RunResult result = run_source(
-        "private function maybe(flag: bool) -> Option<string>:\n"
+        "private function maybe(flag: boolean) -> Option<string>:\n"
         "\tif flag:\n"
         "\t\treturn Some(\"value\")\n"
         "\tend\n"
         "\treturn None\n"
         "end\n"
-        "private function join(flag: bool) -> Option<string>:\n"
+        "private function join(flag: boolean) -> Option<string>:\n"
         "\treturn Some(\"prefix-\" + maybe(flag)? + \"-suffix\")\n"
         "end\n"
         "private function main() -> void:\n"
@@ -76,7 +76,7 @@ static void test_propagation_method_writeback(void) {
         "private struct Counter:\n"
         "\tpublic current: integer\n"
         "end\n"
-        "impl Counter:\n"
+        "implement Counter:\n"
         "\tpublic function take(mutable variable self: Counter) -> Option<integer>:\n"
         "\t\tself.current += 1\n"
         "\t\tvariable value: Option<integer> = None\n"
@@ -96,7 +96,7 @@ static void test_propagation_method_writeback(void) {
 static void test_conditional_still_works(void) {
     RunResult result = run_source(
         "private function main() -> void:\n"
-        "\tvariable flag: bool = true\n"
+        "\tvariable flag: boolean = true\n"
         "\tprint(flag ? \"yes\" : \"no\")\n"
         "\tprint(1 < 2 ? 10 : 20)\n"
         "end\n");

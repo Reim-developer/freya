@@ -129,7 +129,7 @@ static int token_equal(const FreyaToken *a, const FreyaToken *b) {
         return a->text_length == b->text_length &&
                memcmp(a->text, b->text, a->text_length) == 0;
     case FREYA_TOK_INTEGER:
-    case FREYA_TOK_CHAR:
+    case FREYA_TOK_CHARACTER:
         return a->integer_value == b->integer_value &&
                a->literal_kind == b->literal_kind;
     case FREYA_TOK_FLOAT:
@@ -439,7 +439,7 @@ int freya_macro_match_seq(Matcher *matcher, const FreyaToken *pattern,
                          : input_kind == FREYA_TOK_INTEGER ||
                                input_kind == FREYA_TOK_FLOAT ||
                                input_kind == FREYA_TOK_STRING ||
-                               input_kind == FREYA_TOK_CHAR ||
+                               input_kind == FREYA_TOK_CHARACTER ||
                                input_kind == FREYA_TOK_TRUE ||
                                input_kind == FREYA_TOK_FALSE;
             }

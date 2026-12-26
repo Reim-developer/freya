@@ -10,8 +10,8 @@
 static int scalar_equality_type(FreyaChecker *checker, const FreyaType *type) {
     size_t i;
     if (freya_kind_is_numeric(type->kind) ||
-        type->kind == FREYA_TYPE_BOOL || type->kind == FREYA_TYPE_STRING ||
-        type->kind == FREYA_TYPE_CHAR ||
+        type->kind == FREYA_TYPE_BOOLEAN || type->kind == FREYA_TYPE_STRING ||
+        type->kind == FREYA_TYPE_CHARACTER ||
         type->kind == FREYA_TYPE_RANGE) {
         return 1;
     }
@@ -65,14 +65,14 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
     switch (op) {
     case FREYA_OP_AND:
     case FREYA_OP_OR:
-        if (left->kind != FREYA_TYPE_BOOL ||
-            right->kind != FREYA_TYPE_BOOL) {
+        if (left->kind != FREYA_TYPE_BOOLEAN ||
+            right->kind != FREYA_TYPE_BOOLEAN) {
             freya_checker_diag(checker, span, FREYA_DIAG_TYPE_OPERATOR,
-                 "logical operators require bool operands, found %s and %s",
+                 "logical operators require boolean operands, found %s and %s",
                  freya_type_name(left, left_name, sizeof left_name),
                  freya_type_name(right, right_name, sizeof right_name));
         }
-        return freya_checker_make_type(checker, FREYA_TYPE_BOOL, span);
+        return freya_checker_make_type(checker, FREYA_TYPE_BOOLEAN, span);
     case FREYA_OP_EQ:
     case FREYA_OP_NE:
         if (freya_type_equal(left, right) &&
@@ -85,7 +85,7 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
                   checker,
                   *(FreyaType **)freya_vec_get(&left->type_args,
                                                1))))) {
-            return freya_checker_make_type(checker, FREYA_TYPE_BOOL,
+            return freya_checker_make_type(checker, FREYA_TYPE_BOOLEAN,
                                            span);
         }
         if (!freya_type_equal(left, right) ||
@@ -96,7 +96,7 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
                  freya_type_name(left, left_name, sizeof left_name),
                  freya_type_name(right, right_name, sizeof right_name));
         }
-        return freya_checker_make_type(checker, FREYA_TYPE_BOOL, span);
+        return freya_checker_make_type(checker, FREYA_TYPE_BOOLEAN, span);
     case FREYA_OP_LT:
     case FREYA_OP_LE:
     case FREYA_OP_GT:
@@ -104,14 +104,14 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
         if (!freya_type_equal(left, right) ||
             (!freya_kind_is_numeric(left->kind) &&
              left->kind != FREYA_TYPE_STRING &&
-             left->kind != FREYA_TYPE_CHAR)) {
+             left->kind != FREYA_TYPE_CHARACTER)) {
             freya_checker_diag(checker, span, FREYA_DIAG_TYPE_OPERATOR,
                  "comparison requires two numeric operands of the "
                  "same type or two strings, found %s and %s",
                  freya_type_name(left, left_name, sizeof left_name),
                  freya_type_name(right, right_name, sizeof right_name));
         }
-        return freya_checker_make_type(checker, FREYA_TYPE_BOOL, span);
+        return freya_checker_make_type(checker, FREYA_TYPE_BOOLEAN, span);
     case FREYA_OP_IN:
     case FREYA_OP_NOT_IN:
         if (right->kind == FREYA_TYPE_ARRAY) {
@@ -126,10 +126,10 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
             }
         } else if (right->kind == FREYA_TYPE_STRING) {
             if (left->kind != FREYA_TYPE_STRING &&
-                left->kind != FREYA_TYPE_CHAR) {
+                left->kind != FREYA_TYPE_CHARACTER) {
                 freya_checker_diag(checker, span, FREYA_DIAG_TYPE_OPERATOR,
                      "membership in a string requires a string "
-                     "substring or a char, found %s",
+                     "substring or a character, found %s",
                      freya_type_name(left, left_name, sizeof left_name));
             }
         } else if (right->kind == FREYA_TYPE_MAP ||
@@ -159,7 +159,7 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
                  "or set on the right, found %s",
                  freya_type_name(right, right_name, sizeof right_name));
         }
-        return freya_checker_make_type(checker, FREYA_TYPE_BOOL, span);
+        return freya_checker_make_type(checker, FREYA_TYPE_BOOLEAN, span);
     case FREYA_OP_BIT_AND:
     case FREYA_OP_BIT_OR:
     case FREYA_OP_BIT_XOR:
@@ -189,9 +189,9 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
         return left;
     case FREYA_OP_ADD:
         if ((left->kind == FREYA_TYPE_STRING ||
-             left->kind == FREYA_TYPE_CHAR) &&
+             left->kind == FREYA_TYPE_CHARACTER) &&
             (right->kind == FREYA_TYPE_STRING ||
-             right->kind == FREYA_TYPE_CHAR) &&
+             right->kind == FREYA_TYPE_CHARACTER) &&
             (left->kind == FREYA_TYPE_STRING ||
              right->kind == FREYA_TYPE_STRING)) {
             return freya_checker_make_type(checker, FREYA_TYPE_STRING, span);
@@ -254,7 +254,7 @@ FreyaType *freya_checker_check_binary(FreyaChecker *checker, FreyaExpr *expr) {
     /* Operator overloading through the builtin traits. Builtin
        scalar/string/range semantics keep precedence because trait
        dispatch only applies to struct, enum, and abstract
-       receivers; an Eq impl on a scalar-payload enum therefore
+       receivers; an Eq implement on a scalar-payload enum therefore
        wins over builtin enum equality. */
     if ((left->kind == FREYA_TYPE_STRUCT ||
          left->kind == FREYA_TYPE_ENUM ||
@@ -269,7 +269,7 @@ FreyaType *freya_checker_check_binary(FreyaChecker *checker, FreyaExpr *expr) {
         if (expr->op == FREYA_OP_EQ || expr->op == FREYA_OP_NE ||
             expr->op == FREYA_OP_LT || expr->op == FREYA_OP_LE ||
             expr->op == FREYA_OP_GT || expr->op == FREYA_OP_GE) {
-            return freya_checker_make_type(checker, FREYA_TYPE_BOOL,
+            return freya_checker_make_type(checker, FREYA_TYPE_BOOLEAN,
                                            expr->span);
         }
         return left;

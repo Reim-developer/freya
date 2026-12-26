@@ -40,11 +40,11 @@
     X(NOT, NONE)                                                              \
     X(EQ_INTEGER, NONE)                                                           \
     X(EQ_FLOAT, NONE)                                                         \
-    X(EQ_BOOL, NONE)                                                          \
+    X(EQ_BOOLEAN, NONE)                                                          \
     X(EQ_STRING, NONE)                                                        \
     X(NE_INTEGER, NONE)                                                          \
     X(NE_FLOAT, NONE)                                                         \
-    X(NE_BOOL, NONE)                                                          \
+    X(NE_BOOLEAN, NONE)                                                          \
     X(NE_STRING, NONE)                                                        \
     X(LT_INTEGER, NONE)                                                          \
     X(LE_INTEGER, NONE)                                                          \
@@ -83,7 +83,7 @@
     X(REPEAT_STRING, NONE)                                                    \
     X(CONTAINS_INTEGER, NONE)                                                     \
     X(CONTAINS_FLOAT, NONE)                                                   \
-    X(CONTAINS_BOOL, NONE)                                                    \
+    X(CONTAINS_BOOLEAN, NONE)                                                    \
     X(CONTAINS_STRING, NONE)                                                  \
     X(CONTAINS_ENUM, NONE)                                                    \
     X(CONTAINS_RANGE, NONE)                                                   \
@@ -116,16 +116,16 @@
     X(CONTAINS_TUPLE, NONE)                                                   \
     X(TO_STRING_INTEGER, NONE)                                                    \
     X(TO_STRING_FLOAT, NONE)                                                  \
-    X(TO_STRING_BOOL, NONE)                                                   \
-    X(TO_STRING_CHAR, NONE)                                                   \
+    X(TO_STRING_BOOLEAN, NONE)                                                   \
+    X(TO_STRING_CHARACTER, NONE)                                                   \
     X(FORMAT_VALUE, FORMAT)                                                   \
     X(BUILD_COLLECTION, COLLECTION)                                           \
     X(EQ_COLLECTION, NONE)                                                    \
     X(CONTAINS_COLLECTION, NONE)                                              \
     X(CALL_STD, STD)                                                          \
     X(YIELD, NONE)                                                            \
-    X(MAKE_DYN, DYN)                                                          \
-    X(CALL_DYN, DYN_CALL)                                                     \
+    X(MAKE_DYNAMIC, DYNAMIC)                                                          \
+    X(CALL_DYNAMIC, DYNAMIC_CALL)                                                     \
     X(AWAIT, NONE)                                                            \
     X(DEFER_PUSH, U16)                                                       \
     X(DEFER_RUN, U16)
@@ -169,7 +169,7 @@ typedef enum {
     FREYA_BUILTIN_U32,
     FREYA_BUILTIN_U64,
     FREYA_BUILTIN_F32,
-    FREYA_BUILTIN_CHAR,
+    FREYA_BUILTIN_CHARACTER,
     FREYA_BUILTIN_ASSERT_EQ,
     FREYA_BUILTIN_ASSERT_NE,
     FREYA_BUILTIN_ASSERT_TRUE,
@@ -188,7 +188,7 @@ typedef enum {
     FREYA_ITER_ENUMERATE,
     FREYA_ITER_ZIP,
     FREYA_ITER_GENERATOR,
-    FREYA_ITER_SOURCE_DYN /* source is a dyn Iterator<T>, aux is the
+    FREYA_ITER_SOURCE_DYNAMIC /* source is a dynamic Iterator<T>, aux is the
                              vtable slot of next */
 } FreyaIteratorKind;
 
@@ -273,7 +273,7 @@ typedef struct {
     const char *text; /* string bytes or name text */
     int64_t integer_value;
     double float_value;
-    int bool_value;
+    int boolean_value;
 } FreyaReflectAnnotationArg;
 
 typedef struct {
@@ -337,7 +337,7 @@ typedef struct {
 
 /* Type descriptor for reflect.from_json<T>, built by the
    compiler from the checked T after monomorphization. Arena-owned;
-   name carries the declaration name for struct/enum/dyn/param. */
+   name carries the declaration name for struct/enum/dynamic/param. */
 typedef struct FreyaReflectDescriptor FreyaReflectDescriptor;
 struct FreyaReflectDescriptor {
     FreyaTypeKind kind;

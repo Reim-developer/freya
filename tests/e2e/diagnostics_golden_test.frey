@@ -22,7 +22,7 @@ private function main() -> integer:
 		variable case_file: string = path::join(h.subject, name)
 		variable snapshot_name: string = "{path::stem(name)}.txt"
 		variable snapshot_file: string = path::join(h.subject, snapshot_name)
-		variable snapshot_exists: bool = h.exists(snapshot_file)
+		variable snapshot_exists: boolean = h.exists(snapshot_file)
 		variable ran: process::Output =
 			h.run_full(["run", case_file], [], "", false, "", 60000)
 		mutable variable rendered: string =

@@ -247,7 +247,7 @@ void freya_parser_parse_enum(Parser *parser, FreyaProgram *program,
                              int is_pub);
 void freya_parser_parse_trait(Parser *parser, FreyaProgram *program,
                               int is_pub);
-void freya_parser_parse_impl(Parser *parser, FreyaProgram *program);
+void freya_parser_parse_implement(Parser *parser, FreyaProgram *program);
 void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
                               int is_pub);
 void freya_parser_parse_import(Parser *parser,

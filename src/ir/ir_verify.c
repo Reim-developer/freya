@@ -74,7 +74,7 @@ static void verify_type(Verify *verify, const FreyaIrType *type) {
     }
     if ((type->kind == FREYA_TYPE_STRUCT ||
          type->kind == FREYA_TYPE_ENUM ||
-         type->kind == FREYA_TYPE_DYN ||
+         type->kind == FREYA_TYPE_DYNAMIC ||
          type->kind == FREYA_TYPE_PARAM) &&
         type->struct_name == NULL) {
         verify_fail(verify, type->span,
@@ -264,25 +264,25 @@ static void verify_expr(Verify *verify, const FreyaIrExpr *expr) {
         verify_fail(verify, expr->span,
                     "variadic pack exceeds the argument count");
     }
-    if (expr->kind == FREYA_EXPR_DYN_COERCE) {
-        if (expr->dyn_mode < FREYA_DYN_CONCRETE ||
-            expr->dyn_mode > FREYA_DYN_ITERATOR) {
+    if (expr->kind == FREYA_EXPR_DYNAMIC_COERCE) {
+        if (expr->dynamic_mode < FREYA_DYNAMIC_CONCRETE ||
+            expr->dynamic_mode > FREYA_DYNAMIC_ITERATOR) {
             verify_fail(verify, expr->span,
-                        "dyn coercion mode is out of range");
+                        "dynamic coercion mode is out of range");
         }
-        if (expr->dyn_vtable.count == 0) {
+        if (expr->dynamic_vtable.count == 0) {
             verify_fail(verify, expr->span,
-                        "dyn coercion has an empty vtable");
+                        "dynamic coercion has an empty vtable");
         }
-        for (i = 0; i < expr->dyn_vtable.count; i++) {
-            const FreyaIrDynVtableEntry *entry =
-                (const FreyaIrDynVtableEntry *)freya_vec_get(
-                    &expr->dyn_vtable, i);
+        for (i = 0; i < expr->dynamic_vtable.count; i++) {
+            const FreyaIrDynamicVtableEntry *entry =
+                (const FreyaIrDynamicVtableEntry *)freya_vec_get(
+                    &expr->dynamic_vtable, i);
             verify_type_vec(verify, &entry->type_args);
         }
-    } else if (expr->dyn_vtable.count != 0) {
+    } else if (expr->dynamic_vtable.count != 0) {
         verify_fail(verify, expr->span,
-                    "dyn vtable on a non-coercion expression");
+                    "dynamic vtable on a non-coercion expression");
     }
     if (expr->kind == FREYA_EXPR_LAMBDA && expr->lambda == NULL) {
         verify_fail(verify, expr->span,
@@ -371,7 +371,7 @@ static void verify_stmt(Verify *verify, const FreyaIrStmt *stmt) {
     }
     if (stmt->kind == FREYA_STMT_FOR &&
         (stmt->iterable_kind < FREYA_ITERABLE_NONE ||
-         stmt->iterable_kind > FREYA_ITERABLE_DYN)) {
+         stmt->iterable_kind > FREYA_ITERABLE_DYNAMIC)) {
         verify_fail(verify, stmt->span,
                     "iterable kind is out of range");
     }
@@ -584,21 +584,21 @@ int freya_ir_verify(FreyaArena *arena, const FreyaIrProgram *program,
             }
         }
     }
-    for (i = 0; i < program->impls.count; i++) {
-        const FreyaIrImplDecl *impl =
-            (const FreyaIrImplDecl *)freya_vec_get(&program->impls, i);
+    for (i = 0; i < program->implement_blocks.count; i++) {
+        const FreyaIrImplementDecl *implement =
+            (const FreyaIrImplementDecl *)freya_vec_get(&program->implement_blocks, i);
         size_t j;
-        verify_type(&verify, impl->receiver);
-        verify_type_params(&verify, &impl->type_params);
-        verify_type_vec(&verify, &impl->trait_args);
-        if (impl->trait_module_alias != NULL) {
-            verify_fail(&verify, impl->span,
-                        "unresolved module qualifier on an impl");
+        verify_type(&verify, implement->receiver);
+        verify_type_params(&verify, &implement->type_params);
+        verify_type_vec(&verify, &implement->trait_args);
+        if (implement->trait_module_alias != NULL) {
+            verify_fail(&verify, implement->span,
+                        "unresolved module qualifier on an implement");
         }
-        for (j = 0; j < impl->methods.count; j++) {
+        for (j = 0; j < implement->methods.count; j++) {
             verify_function(
                 &verify,
-                (const FreyaIrFunction *)freya_vec_get(&impl->methods,
+                (const FreyaIrFunction *)freya_vec_get(&implement->methods,
                                                        j));
         }
     }

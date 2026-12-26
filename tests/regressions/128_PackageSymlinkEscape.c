@@ -342,10 +342,10 @@ void test_regression_128_package_symlink_escape(void) {
     TEST_ASSERT_EQUAL_INT(
         0, unlink("../registry/greeter/0.1.0/mod.frey"));
     TEST_ASSERT_TRUE(write_text(
-        "../registry/greeter/0.1.0/impl.frey",
+        "../registry/greeter/0.1.0/implement.frey",
         PACKAGE_SOURCE));
     TEST_ASSERT_EQUAL_INT(
-        0, symlink("impl.frey",
+        0, symlink("implement.frey",
                    "../registry/greeter/0.1.0/mod.frey"));
     TEST_ASSERT_EQUAL_INT(
         0, freya_pkg_command(3, install_argv, out, err));

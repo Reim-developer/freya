@@ -9,7 +9,7 @@ void test_regression_010_user_iterator_adapter(void) {
         "private struct Naturals:\n"
         "\tpublic current: integer\n"
         "end\n"
-        "impl Iterator<integer> for Naturals:\n"
+        "implement Iterator<integer> for Naturals:\n"
         "\tpublic function next(mutable variable self: Naturals) -> Option<integer>:\n"
         "\t\tvariable value: integer = self.current\n"
         "\t\tself.current += 1\n"

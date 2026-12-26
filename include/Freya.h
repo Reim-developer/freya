@@ -28,7 +28,7 @@
  * independent.
  *
  * Values crossing the boundary are trees: void, integer, float,
- * bool, string, array, map, struct, tuple, enum (including
+ * boolean, string, array, map, struct, tuple, enum (including
  * Option and Result), set, range, and ptr. Constructors
  * allocate an owned tree; release it with
  * freya_embed_value_free. Arguments are borrowed for the
@@ -98,7 +98,7 @@ typedef enum {
     FREYA_EMBED_VOID = 0,
     FREYA_EMBED_INTEGER,
     FREYA_EMBED_FLOAT,
-    FREYA_EMBED_BOOL,
+    FREYA_EMBED_BOOLEAN,
     FREYA_EMBED_STRING,
     FREYA_EMBED_ARRAY,
     FREYA_EMBED_MAP,
@@ -111,7 +111,7 @@ typedef enum {
     /* items holds the elements, in insertion order. */
     FREYA_EMBED_SET,
     /* integer_value is the start, items[0] is an integer end, count
-       is 1, and bool_value is the inclusive flag. */
+       is 1, and boolean_value is the inclusive flag. */
     FREYA_EMBED_RANGE,
     /* integer_value holds the address bits. */
     FREYA_EMBED_PTR
@@ -122,7 +122,7 @@ struct FreyaEmbedValue {
     FreyaEmbedKind kind;
     int64_t integer_value;
     double float_value;
-    int bool_value;
+    int boolean_value;
     const char *string_value; /* owned copy in a constructed
                                  tree; borrowed in callback args */
     FreyaEmbedValue *items;   /* array/tuple elements, struct
@@ -138,7 +138,7 @@ static inline FreyaEmbedValue freya_embed_void(void) {
     value.kind = FREYA_EMBED_VOID;
     value.integer_value = 0;
     value.float_value = 0;
-    value.bool_value = 0;
+    value.boolean_value = 0;
     value.string_value = NULL;
     value.items = NULL;
     value.keys = NULL;
@@ -162,10 +162,10 @@ static inline FreyaEmbedValue freya_embed_float(double number) {
     return value;
 }
 
-static inline FreyaEmbedValue freya_embed_bool(int boolean) {
+static inline FreyaEmbedValue freya_embed_boolean(int boolean) {
     FreyaEmbedValue value = freya_embed_void();
-    value.kind = FREYA_EMBED_BOOL;
-    value.bool_value = boolean != 0;
+    value.kind = FREYA_EMBED_BOOLEAN;
+    value.boolean_value = boolean != 0;
     return value;
 }
 
@@ -266,7 +266,7 @@ static inline FreyaEmbedValue freya_embed_range(
     FreyaEmbedValue value = freya_embed_void();
     value.kind = FREYA_EMBED_RANGE;
     value.integer_value = start;
-    value.bool_value = inclusive != 0;
+    value.boolean_value = inclusive != 0;
     value.items =
         (FreyaEmbedValue *)malloc(sizeof *value.items);
     if (value.items != NULL) {
@@ -400,7 +400,7 @@ FREYA_API FreyaEmbedStatus freya_embed_run_main(FreyaEmbedVm *vm,
 
 /* Evaluates one expression against the loaded program and its
    native functions. The expression
-   is type-checked as integer, float, bool, string, then void, in
+   is type-checked as integer, float, boolean, string, then void, in
    that order; the first type it checks as is the result kind.
    Only the evaluation runs, exactly once. */
 FREYA_API FreyaEmbedStatus freya_embed_eval(FreyaEmbedVm *vm,

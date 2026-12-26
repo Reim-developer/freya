@@ -96,7 +96,7 @@ JsonBuilder::Value Features::documentSymbols(
     for (const Symbol *root : roots) {
         json.push(result, build(root));
     }
-    /* Members whose container is an impl receiver declared
+    /* Members whose container is an implement receiver declared
        elsewhere still belong in the outline. */
     for (const Symbol *symbol : symbols) {
         if (symbol->container.empty()) {
@@ -236,7 +236,7 @@ const std::vector<std::string> &coreMethodsFor(
         "split", "trim", "starts_with", "ends_with", "contains",
         "replace", "upper", "lower", "parse_integer", "parse_float",
         "parse_i32", "parse_u32", "parse_u64", "parse_f32",
-        "byte_len", "bytes", "byte_at", "chars",
+        "byte_len", "bytes", "byte_at", "characters",
     };
     static const std::vector<std::string> arrayMethods = {
         "push", "pop", "insert", "remove", "contains", "sort",

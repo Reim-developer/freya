@@ -55,10 +55,10 @@ static void describe_value(FILE *out, const FreyaValue *value,
     case FREYA_TYPE_F32:
         fprintf(out, "%g", value->float_value);
         break;
-    case FREYA_TYPE_BOOL:
-        fputs(value->bool_value ? "true" : "false", out);
+    case FREYA_TYPE_BOOLEAN:
+        fputs(value->boolean_value ? "true" : "false", out);
         break;
-    case FREYA_TYPE_CHAR:
+    case FREYA_TYPE_CHARACTER:
         fprintf(out, "'%c'", (int)value->integer_value);
         break;
     case FREYA_TYPE_STRING:
@@ -69,7 +69,7 @@ static void describe_value(FILE *out, const FreyaValue *value,
     case FREYA_TYPE_MAP:
     case FREYA_TYPE_SET:
     case FREYA_TYPE_ITERATOR:
-    case FREYA_TYPE_DYN:
+    case FREYA_TYPE_DYNAMIC:
     case FREYA_TYPE_CELL:
         if (value->kind == FREYA_TYPE_CELL &&
             value->array->length > 0) {

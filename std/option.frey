@@ -30,7 +30,7 @@ public function flatten<T>(value: Option<Option<T>>) -> Option<T>:
 	end
 end
 
-public function filter<T>(value: Option<T>, keep: Function(T) -> bool) -> Option<T>:
+public function filter<T>(value: Option<T>, keep: Function(T) -> boolean) -> Option<T>:
 	match value:
 		Some(inner):
 			return keep(inner) ? Some(inner) : None
@@ -60,7 +60,7 @@ public function map_or<T, U>(value: Option<T>, fallback: U, f: Function(T) -> U)
 	end
 end
 
-public function contains<T: Eq>(value: Option<T>, target: T) -> bool:
+public function contains<T: Eq>(value: Option<T>, target: T) -> boolean:
 	match value:
 		Some(inner):
 			return inner == target

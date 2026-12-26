@@ -9,7 +9,7 @@
 
 /* Builtins and assertion failure reporting. */
 /* The one scalar formatting rule, shared by print and string
-   interpolation: integer decimal, float %.15g, bool true/false. */
+   interpolation: integer decimal, float %.15g, boolean true/false. */
 static void format_scalar(const FreyaValue *value, char *buffer,
                           size_t size) {
     switch (value->kind) {
@@ -28,10 +28,10 @@ static void format_scalar(const FreyaValue *value, char *buffer,
     case FREYA_TYPE_F32:
         snprintf(buffer, size, "%.9g", value->float_value);
         break;
-    case FREYA_TYPE_BOOL:
-        snprintf(buffer, size, "%s", value->bool_value ? "true" : "false");
+    case FREYA_TYPE_BOOLEAN:
+        snprintf(buffer, size, "%s", value->boolean_value ? "true" : "false");
         break;
-    case FREYA_TYPE_CHAR: {
+    case FREYA_TYPE_CHARACTER: {
         size_t length = freya_utf8_encode((uint32_t)value->integer_value,
                                           buffer);
         if (length < size) buffer[length] = '\0';
@@ -55,7 +55,7 @@ void freya_vm_to_string(FreyaVm *vm, FreyaOpcode opcode) {
 /* Interpolation format spec {expr:width.precision}: width pads
    with spaces on the left to that many codepoints; precision is
    decimal places for float and f32, and a maximum codepoint count
-   for string and char. The checker rejects other combinations. */
+   for string and character. The checker rejects other combinations. */
 void freya_vm_format_value(FreyaVm *vm, unsigned width,
                            unsigned precision_plus_one) {
     FreyaValue value = freya_vm_pop(vm);
@@ -84,7 +84,7 @@ void freya_vm_format_value(FreyaVm *vm, unsigned width,
         buffer = (char *)freya_vm_xrealloc(NULL, 64);
         format_scalar(&value, buffer, 64);
         length = strlen(buffer);
-        if (precision >= 0 && value.kind == FREYA_TYPE_CHAR &&
+        if (precision >= 0 && value.kind == FREYA_TYPE_CHARACTER &&
             precision == 0) {
             length = 0;
             buffer[0] = '\0';
@@ -249,7 +249,7 @@ static void display_value(AssertDisplay *display,
         display_text(display, "\"");
         return;
     }
-    case FREYA_TYPE_CHAR:
+    case FREYA_TYPE_CHARACTER:
         display_text(display, "'");
         format_scalar(value, scalar, sizeof scalar);
         display_text(display, scalar);
@@ -421,17 +421,17 @@ void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
         freya_vm_push(vm, freya_value_integer(length));
         break;
     }
-    case FREYA_BUILTIN_CHAR: {
+    case FREYA_BUILTIN_CHARACTER: {
         int64_t codepoint = args[0].integer_value;
         if (codepoint < 0 ||
             !freya_utf8_is_scalar((uint32_t)codepoint) ||
             codepoint > 0x10FFFF) {
             freya_vm_runtime_error(
                 vm, span, FREYA_DIAG_RUNTIME_CONVERSION,
-                "char codepoint must be a Unicode scalar value");
+                "character codepoint must be a Unicode scalar value");
             freya_vm_push(vm, freya_value_void());
         } else {
-            freya_vm_push(vm, freya_value_char((uint32_t)codepoint));
+            freya_vm_push(vm, freya_value_character((uint32_t)codepoint));
         }
         break;
     }
@@ -552,7 +552,7 @@ void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
         break;
     }
     case FREYA_BUILTIN_ASSERT:
-        if (!args[0].bool_value) {
+        if (!args[0].boolean_value) {
             if (argc == 2) {
                 char message[512];
                 size_t length = args[1].string->length;
@@ -601,8 +601,8 @@ void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
     case FREYA_BUILTIN_ASSERT_TRUE:
     case FREYA_BUILTIN_ASSERT_FALSE: {
         int failed = builtin == FREYA_BUILTIN_ASSERT_TRUE
-                         ? !args[0].bool_value
-                         : args[0].bool_value;
+                         ? !args[0].boolean_value
+                         : args[0].boolean_value;
         if (failed) {
             assert_failure(
                 vm, span,

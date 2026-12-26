@@ -119,7 +119,7 @@ static void test_operations_on_bare_type_parameter(void) {
                  "\tprint(add<integer>(1, 2))\n"
                  "end\n",
                  "found T and T");
-    expect_error("private function same<T>(a: T, b: T) -> bool:\n"
+    expect_error("private function same<T>(a: T, b: T) -> boolean:\n"
                  "\treturn a == b\n"
                  "end\n"
                  "private function main() -> void:\n"

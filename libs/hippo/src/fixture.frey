@@ -21,7 +21,7 @@ public class TempDir:
 	public function read(self: Self, name: string) -> Result<string, string>:
 		return fs::read("{self.path}/{name}")
 	end
-	public function exists(self: Self, name: string) -> bool:
+	public function exists(self: Self, name: string) -> boolean:
 		return fs::exists("{self.path}/{name}")
 	end
 	public function join(self: Self, name: string) -> string:

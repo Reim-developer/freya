@@ -6,7 +6,7 @@ private function main() -> void:
 	variable results: Channel<integer> = Channel<integer>::unbounded()
 	variable worker: JoinHandle<integer> = thread_spawn(anonymous function [capture jobs, results] () -> integer:
 		mutable variable total: integer = 0
-		mutable variable done: bool = false
+		mutable variable done: boolean = false
 		while done == false:
 			select:
 				case value = jobs.recv():

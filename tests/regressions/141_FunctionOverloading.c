@@ -4,7 +4,7 @@
 /* Regression: explicit function overloading. A set declares
    at least two marked members in one module with one
    visibility and distinct parameter types; resolution is by
-   exact argument types with dyn coercion as the only
+   exact argument types with dynamic coercion as the only
    implicit conversion, an exact member beating a coercion
    and two coercions ambiguous. Named arguments, method and
    static sets, async and generator members, deferred
@@ -24,7 +24,7 @@ void test_regression_141_function_overloading(void) {
         "private struct Vec:\n"
         "\tpublic x: integer\n"
         "end\n"
-        "impl Show for Vec:\n"
+        "implement Show for Vec:\n"
         "\tpublic function show(self: Vec) -> string:\n"
         "\t\treturn \"vec\"\n"
         "\tend\n"
@@ -38,8 +38,8 @@ void test_regression_141_function_overloading(void) {
         "private overload function describe(value: Vec) -> string:\n"
         "\treturn \"concrete\"\n"
         "end\n"
-        "private overload function describe(value: dyn Show) -> string:\n"
-        "\treturn \"dyn\"\n"
+        "private overload function describe(value: dynamic Show) -> string:\n"
+        "\treturn \"dynamic\"\n"
         "end\n"
         "private overload function pick(value: Option<integer>) -> string:\n"
         "\treturn \"option\"\n"
@@ -82,7 +82,7 @@ void test_regression_141_function_overloading(void) {
         "\tprint(render(value: \"x\"))\n"
         "\tvariable v: Vec = new Vec(x: 1)\n"
         "\tprint(describe(v))\n"
-        "\tvariable d: dyn Show = v\n"
+        "\tvariable d: dynamic Show = v\n"
         "\tprint(describe(d))\n"
         "\tprint(pick(None))\n"
         "\tprint(pick([]))\n"
@@ -110,7 +110,7 @@ void test_regression_141_function_overloading(void) {
         "end\n";
     vm = run_source_options(program, 0, 1);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, vm.status, vm.diagnostics);
-    TEST_ASSERT_EQUAL_STRING("integer\nstring\nconcrete\ndyn\noption\narray\n15\n13\n7\n4\n3\n4\n5\n3\ninteger\nstring\n2600\n", vm.output);
+    TEST_ASSERT_EQUAL_STRING("integer\nstring\nconcrete\ndynamic\noption\narray\n15\n13\n7\n4\n3\n4\n5\n3\ninteger\nstring\n2600\n", vm.output);
     jit = run_source_options(program, 1, 1);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, jit.status, jit.diagnostics);
     TEST_ASSERT_EQUAL_STRING(vm.output, jit.output);
@@ -140,7 +140,7 @@ void test_regression_141_function_overloading(void) {
         "private overload function f(x: string) -> integer:\n"
         "\treturn len(x)\n"
         "end\n"
-        "private overload function f(x: bool) -> integer:\n"
+        "private overload function f(x: boolean) -> integer:\n"
         "\treturn 1\n"
         "end\n"
         "private function main() -> void:\n"
@@ -221,7 +221,7 @@ void test_regression_141_function_overloading(void) {
         "private struct S:\n"
         "\tpublic x: integer\n"
         "end\n"
-        "impl Show for S:\n"
+        "implement Show for S:\n"
         "\tpublic overload function show(self: S) -> string:\n"
         "\t\treturn \"s\"\n"
         "\tend\n"
@@ -269,27 +269,27 @@ void test_regression_141_function_overloading(void) {
         "private struct S:\n"
         "\tpublic x: integer\n"
         "end\n"
-        "impl A for S:\n"
+        "implement A for S:\n"
         "\tpublic function a(self: S) -> string:\n"
         "\t\treturn \"a\"\n"
         "\tend\n"
         "end\n"
-        "impl B for S:\n"
+        "implement B for S:\n"
         "\tpublic function b(self: S) -> string:\n"
         "\t\treturn \"b\"\n"
         "\tend\n"
         "end\n"
-        "private overload function f(x: dyn A) -> string:\n"
+        "private overload function f(x: dynamic A) -> string:\n"
         "\treturn \"A\"\n"
         "end\n"
-        "private overload function f(x: dyn B) -> string:\n"
+        "private overload function f(x: dynamic B) -> string:\n"
         "\treturn \"B\"\n"
         "end\n"
         "private function main() -> void:\n"
         "\tvariable s: S = new S(x: 1)\n"
         "\tprint(f(s))\n"
         "end\n",
-        "more than one overload applies: f(x: dyn A)");
+        "more than one overload applies: f(x: dynamic A)");
     expect_error(
         "private overload function f(x: integer) -> integer:\n"
         "\treturn x\n"
@@ -298,7 +298,7 @@ void test_regression_141_function_overloading(void) {
         "\treturn len(x)\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvariable g: Function(bool) -> integer = f\n"
+        "\tvariable g: Function(boolean) -> integer = f\n"
         "\tprint(g(true))\n"
         "end\n",
         "no overload of 'f' has type");
@@ -306,7 +306,7 @@ void test_regression_141_function_overloading(void) {
         "private struct S:\n"
         "\tpublic x: integer\n"
         "end\n"
-        "impl S:\n"
+        "implement S:\n"
         "\tpublic overload function get(self: S, key: integer) -> integer:\n"
         "\t\treturn key\n"
         "\tend\n"
