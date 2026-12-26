@@ -69,14 +69,16 @@ static int ensure_curl(void) {
     int ready;
     freya_net_lock(&curl_init_lock);
     if (!curl_ready && !curl_failed) {
-        /* The BCR overlay defines Schannel alongside mbedTLS
-           on Windows; pin the backend so one TLS stack
-           serves every platform and PEM client certificates
-           and CA blobs behave identically everywhere. On a
-           single-backend build this is a no-op selection. */
-        (void)curl_global_sslset(CURLSSLBACKEND_MBEDTLS, NULL,
-                                 NULL);
-        if (curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK) {
+        /* Pin the backend so one TLS stack serves every
+           platform and PEM client certificates and CA blobs
+           behave identically everywhere. A backend that
+           cannot be selected is a setup failure, never a
+           silent switch to another TLS stack. */
+        if (curl_global_sslset(CURLSSLBACKEND_MBEDTLS, NULL,
+                               NULL) != CURLSSLSET_OK) {
+            curl_failed = 1;
+        } else if (curl_global_init(CURL_GLOBAL_DEFAULT) ==
+                   CURLE_OK) {
             curl_ready = 1;
         } else {
             curl_failed = 1;
