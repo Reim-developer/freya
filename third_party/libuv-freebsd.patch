@@ -1,6 +1,28 @@
 --- a/BUILD.bazel
 +++ b/BUILD.bazel
-@@ -140,6 +140,20 @@ cc_library(
+@@ -116,7 +116,6 @@ cc_library(
+             "src/unix/pipe.c",
+             "src/unix/poll.c",
+             "src/unix/process.c",
+-            "src/unix/proctitle.c",
+             "src/unix/random-devurandom.c",
+             "src/unix/signal.c",
+             "src/unix/stream.c",
+@@ -127,6 +126,7 @@ cc_library(
+         ],
+     }) + select({
+         "@platforms//os:macos": [
++            "src/unix/proctitle.c",
+             "src/unix/bsd-ifaddrs.c",
+             "src/unix/darwin.c",
+             "src/unix/darwin-proctitle.c",
+@@ -135,11 +135,28 @@ cc_library(
+             "src/unix/random-getentropy.c",
+         ],
+         "@platforms//os:linux": [
++            "src/unix/proctitle.c",
+             "src/unix/linux.c",
+             "src/unix/procfs-exepath.c",
              "src/unix/random-getrandom.c",
              "src/unix/random-sysctl-linux.c",
          ],
@@ -9,7 +31,9 @@
 +        # and failed to link. These are exactly the sources
 +        # upstream CMakeLists.txt adds for FreeBSD
 +        # (freebsd.c, posix-hrtime.c, bsd-proctitle.c,
-+        # bsd-ifaddrs.c, kqueue.c, random-getrandom.c).
++        # bsd-ifaddrs.c, kqueue.c, random-getrandom.c), and
++        # proctitle.c above moves to the macOS and Linux
++        # branches because bsd-proctitle.c replaces it.
 +        "@platforms//os:freebsd": [
 +            "src/unix/bsd-ifaddrs.c",
 +            "src/unix/bsd-proctitle.c",
