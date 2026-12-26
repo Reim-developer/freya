@@ -128,6 +128,7 @@ void test_regression_142_build_target_removed(void);
 void test_regression_143_variable_integer_new_construction(void);
 void test_regression_144_full_word_keywords(void);
 void test_regression_145_class_generator_without_function(void);
+void test_regression_146_unicode_case_mapping(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -256,5 +257,6 @@ int main(void) {
     RUN_TEST(test_regression_143_variable_integer_new_construction);
     RUN_TEST(test_regression_144_full_word_keywords);
     RUN_TEST(test_regression_145_class_generator_without_function);
+    RUN_TEST(test_regression_146_unicode_case_mapping);
     return UNITY_END();
 }

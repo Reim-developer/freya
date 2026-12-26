@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- String `upper()` and `lower()` are full Unicode case
+  mapping (Unicode 18.0.0, via utf8proc): sharp s uppercases
+  to `SS`, U+0130 lowercases to `i` plus combining dot
+  above, word-final sigma takes the final form, and scripts
+  beyond Latin-1, Greek, and Cyrillic map. `trim()` also
+  removes U+0085, completing the White_Space set. Diagnostic
+  carets align by terminal cell width, so wide characters
+  before a span no longer shift the caret.
+
 - The trait implementation keyword is `implement`
   (`implement Show for Vec:`, inherent `implement Counter:`,
   generic `implement<T> Show for Box<T>:`), the trait object

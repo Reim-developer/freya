@@ -23,3 +23,7 @@ https://zlib.net/
 
 This product includes Brotli, for HTTP content encoding.
 https://github.com/google/brotli
+
+This product includes utf8proc, for Unicode case mapping,
+whitespace categories, and character width.
+https://github.com/JuliaStrings/utf8proc

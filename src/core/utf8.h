@@ -123,60 +123,34 @@ size_t freya_utf8_offset(const char *data, size_t length,
 size_t freya_utf8_offset_fallback(const char *data, size_t length,
                                   size_t index);
 
-static inline int freya_utf8_is_space(uint32_t codepoint) {
-    return codepoint == ' ' || codepoint == '\t' ||
-           codepoint == '\n' || codepoint == '\r' ||
-           codepoint == '\v' || codepoint == '\f' ||
-           codepoint == 0x00A0 || codepoint == 0x1680 ||
-           (codepoint >= 0x2000 && codepoint <= 0x200A) ||
-           codepoint == 0x2028 || codepoint == 0x2029 ||
-           codepoint == 0x202F || codepoint == 0x205F ||
-           codepoint == 0x3000;
-}
+/* Unicode whitespace (the White_Space property): the Zs, Zl,
+   and Zp categories plus the ASCII controls U+0009..U+000D and
+   U+0085. Backed by utf8proc categories in utf8.c; the tables
+   are library-owned, never hand-rolled. */
+int freya_utf8_is_space(uint32_t codepoint);
 
-/* Simple one-to-one case mapping for ASCII, Latin-1, Greek, and
-   Cyrillic. This is not full Unicode case folding: mappings that
-   change the number of codepoints (such as sharp s to SS) and
-   locale-specific rules are not applied. */
-static inline uint32_t freya_utf8_to_upper(uint32_t codepoint) {
-    if (codepoint >= 'a' && codepoint <= 'z') return codepoint - 32;
-    if (codepoint >= 0x00E0 && codepoint <= 0x00FE &&
-        codepoint != 0x00F7) {
-        return codepoint - 32;
-    }
-    if (codepoint == 0x00FF) return 0x0178;
-    if (codepoint >= 0x03B1 && codepoint <= 0x03C1) {
-        return codepoint - 32;
-    }
-    if (codepoint == 0x03C2) return 0x03A3;
-    if (codepoint >= 0x03C3 && codepoint <= 0x03CB) {
-        return codepoint - 32;
-    }
-    if (codepoint >= 0x0430 && codepoint <= 0x044F) {
-        return codepoint - 32;
-    }
-    if (codepoint == 0x0451) return 0x0401;
-    return codepoint;
-}
+/* Terminal cell width of one codepoint (utf8proc_charwidth):
+   2 for wide (East Asian Wide/Fullwidth and most emoji), 0 for
+   combining marks, format controls, and other non-printables,
+   1 otherwise. */
+int freya_utf8_char_width(uint32_t codepoint);
 
-static inline uint32_t freya_utf8_to_lower(uint32_t codepoint) {
-    if (codepoint >= 'A' && codepoint <= 'Z') return codepoint + 32;
-    if (codepoint >= 0x00C0 && codepoint <= 0x00DE &&
-        codepoint != 0x00D7) {
-        return codepoint + 32;
-    }
-    if (codepoint == 0x0178) return 0x00FF;
-    if (codepoint >= 0x0391 && codepoint <= 0x03A1) {
-        return codepoint + 32;
-    }
-    if (codepoint >= 0x03A3 && codepoint <= 0x03AB) {
-        return codepoint + 32;
-    }
-    if (codepoint >= 0x0410 && codepoint <= 0x042F) {
-        return codepoint + 32;
-    }
-    if (codepoint == 0x0401) return 0x0451;
-    return codepoint;
-}
+/* Full Unicode case mapping (the Unicode Default Case
+   Conversion, locale-independent) of data[0..length): returns
+   a malloc'd buffer the caller frees, with the byte length in
+   *length_out. Mappings may change the codepoint count (sharp
+   s uppercases to "SS", U+0130 lowercases to "i" plus U+0307)
+   and lowercasing applies the Final_Sigma context rule.
+   Simple mappings, categories, and width come from utf8proc
+   (Unicode 18.0.0); utf8proc exposes no full upper/lower API
+   (only simple one-to-one mapping and case folding, which is
+   not lowercasing: it folds sharp s to "ss"), so the
+   unconditional multi-codepoint mappings are the
+   SpecialCasing.txt delta table in utf8.c. Input is valid
+   UTF-8 by the string invariant; an invalid byte is copied
+   verbatim so the function is total and never crashes on
+   hostile bytes. */
+char *freya_utf8_case_map(const char *data, size_t length,
+                          int upper, size_t *length_out);
 
 #endif

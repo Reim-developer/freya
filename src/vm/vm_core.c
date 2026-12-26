@@ -898,23 +898,25 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         const char *data = receiver.string->data;
         size_t length = receiver.string->length;
         char *buffer;
-        /* Every mapping in freya_utf8_to_upper/to_lower keeps
-           the encoded byte length, so the result is exactly as
-           long as the receiver. */
-        result = freya_value_string_buffer(length, &buffer);
-        if (!freya_ascii_case(data, buffer, length,
-                              method == FREYA_CORE_STRING_UPPER)) {
-            size_t at = 0;
-            while (at < length) {
-                uint32_t codepoint = 0;
-                size_t step =
-                    freya_utf8_decode(data + at, length - at, &codepoint);
-                uint32_t mapped = method == FREYA_CORE_STRING_UPPER
-                                      ? freya_utf8_to_upper(codepoint)
-                                      : freya_utf8_to_lower(codepoint);
-                freya_utf8_encode(mapped, buffer + at);
-                at += step;
-            }
+        int upper = method == FREYA_CORE_STRING_UPPER;
+        /* ASCII case mapping keeps the byte length and takes
+           the assembly kernel. Anything else takes the full
+           Unicode mapping, whose result may be longer or
+           shorter than the receiver (sharp s to SS, U+0130 to
+           i plus U+0307), so its buffer is sized after mapping
+           instead of allocating a same-length string first and
+           discarding it. */
+        if (freya_utf8_is_ascii(data, length)) {
+            result = freya_value_string_buffer(length, &buffer);
+            freya_ascii_case(data, buffer, length, upper);
+        } else {
+            size_t mapped_length = 0;
+            char *mapped = freya_utf8_case_map(data, length, upper,
+                                               &mapped_length);
+            result = freya_value_string_buffer(mapped_length,
+                                               &buffer);
+            memcpy(buffer, mapped, mapped_length);
+            free(mapped);
         }
         break;
     }
