@@ -90,7 +90,20 @@ JsonBuilder::Value Features::hover(
     auto occurrence = resolver.occurrenceAt(snapshot, offset);
     std::string markdown;
     if (!occurrence.declarations.empty()) {
+        /* An overload set hovers as the whole set: the
+           checker selects the member by argument types,
+           which a name occurrence alone does not fix. */
         markdown = hoverMarkdown(occurrence.declarations.front());
+        for (std::size_t i = 1; i < occurrence.declarations.size();
+             i++) {
+            const Symbol &decl = occurrence.declarations[i];
+            if (decl.name ==
+                    occurrence.declarations.front().name &&
+                decl.detail !=
+                    occurrence.declarations.front().detail) {
+                markdown += "\n\n" + hoverMarkdown(decl);
+            }
+        }
     } else if ([&] {
                    for (const Builtin &item :
                         builtinAnnotations()) {
@@ -170,12 +183,15 @@ JsonBuilder::Value Features::references(
     }
     const Symbol &decl = occurrence.declarations.front();
     if (includeDeclaration) {
-        auto file = index_.findByUri(decl.uri);
-        json.push(result,
-                  locationJson(json, decl.uri,
-                               file == nullptr ? snapshot->text()
-                                               : file->text(),
-                               decl.nameRange));
+        for (const Symbol &member : resolver.overloadSet(decl)) {
+            auto file = index_.findByUri(member.uri);
+            json.push(result,
+                      locationJson(json, member.uri,
+                                   file == nullptr
+                                       ? snapshot->text()
+                                       : file->text(),
+                                   member.nameRange));
+        }
     }
     for (const auto &[file, ref] : resolver.referencesTo(decl)) {
         json.push(result, locationJson(json, file->uri(),
@@ -205,8 +221,10 @@ JsonBuilder::Value Features::documentHighlight(
         json.add(item, "kind", json.integer(kind));
         json.push(result, item);
     };
-    if (decl.uri == snapshot->uri()) {
-        addHighlight(decl.nameRange, 3); /* Write */
+    for (const Symbol &member : resolver.overloadSet(decl)) {
+        if (member.uri == snapshot->uri()) {
+            addHighlight(member.nameRange, 3); /* Write */
+        }
     }
     for (const auto &[file, ref] : resolver.referencesTo(decl)) {
         if (file->uri() == snapshot->uri()) {
@@ -268,11 +286,14 @@ std::optional<std::string> Features::rename(
                               std::shared_ptr<const ParsedAst>,
                               ByteRange>>>
         byUri;
-    auto declFile = index_.findByUri(decl.uri);
-    if (declFile == nullptr) {
-        declFile = snapshot;
+    for (const Symbol &member : resolver.overloadSet(decl)) {
+        auto memberFile = index_.findByUri(member.uri);
+        if (memberFile == nullptr) {
+            memberFile = snapshot;
+        }
+        byUri[member.uri].emplace_back(memberFile,
+                                       member.nameRange);
     }
-    byUri[decl.uri].emplace_back(declFile, decl.nameRange);
     for (const auto &[file, ref] : resolver.referencesTo(decl)) {
         byUri[file->uri()].emplace_back(file, ref.range);
     }

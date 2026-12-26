@@ -48,6 +48,7 @@ inline const std::vector<std::string> &keywords() {
         "enum", "extern", "false", "for", "function",
         "generator", "host", "if", "impl", "import", "in",
         "constructor", "macro", "match", "mutable", "new", "not",
+        "overload",
         "or", "private", "property", "public", "return", "self",
         "static", "struct",
         "trait",
@@ -488,6 +489,33 @@ struct FeatureResolver {
         occurrence.name = wordAt(snapshot->text(), offset,
                                  occurrence.range);
         return occurrence;
+    }
+
+    /* Every member of decl's overload set across the index:
+       same name, kind, container, and static category. A
+       plain declaration is its own set of one. */
+    std::vector<Symbol> overloadSet(const Symbol &decl) {
+        std::vector<Symbol> result;
+        if (!decl.isOverload) {
+            result.push_back(decl);
+            return result;
+        }
+        for (const auto &file : index.allFiles()) {
+            for (const Symbol &symbol : file->file().symbols) {
+                if (symbol.isOverload &&
+                    symbol.name == decl.name &&
+                    symbol.kind == decl.kind &&
+                    symbol.container == decl.container &&
+                    symbol.isStatic == decl.isStatic &&
+                    symbol.scopeOffset == 0) {
+                    result.push_back(symbol);
+                }
+            }
+        }
+        if (result.empty()) {
+            result.push_back(decl);
+        }
+        return result;
     }
 
     static bool sameDecl(const Symbol &left, const Symbol &right) {

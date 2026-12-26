@@ -188,6 +188,15 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                 check(&parser, FREYA_TOK_ASYNC) ||
                 check(&parser, FREYA_TOK_UNSAFE) ||
                 (check(&parser, FREYA_TOK_IDENT) &&
+                 strcmp(peek(&parser)->text, "overload") == 0 &&
+                 (peek_at(&parser, 1)->kind == FREYA_TOK_FUNCTION ||
+                  peek_at(&parser, 1)->kind == FREYA_TOK_ASYNC ||
+                  peek_at(&parser, 1)->kind ==
+                      FREYA_TOK_GENERATOR ||
+                  peek_at(&parser, 1)->kind == FREYA_TOK_UNSAFE ||
+                  (peek_at(&parser, 1)->kind == FREYA_TOK_IDENT &&
+                   strcmp(peek_at(&parser, 1)->text, "host") == 0))) ||
+                (check(&parser, FREYA_TOK_IDENT) &&
                  ((strcmp(peek(&parser)->text, "host") == 0 &&
                    peek_at(&parser, 1)->kind ==
                        FREYA_TOK_FUNCTION) ||
@@ -262,6 +271,25 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                     no_visibility);
             }
         }
+        {
+            /* The contextual overload marker precedes the
+               optional async/generator/unsafe prefix:
+               public overload function render(value: int)
+               -> string: */
+            int is_overload = 0;
+            if (check(&parser, FREYA_TOK_IDENT) &&
+                strcmp(peek(&parser)->text, "overload") == 0 &&
+                (peek_at(&parser, 1)->kind == FREYA_TOK_FUNCTION ||
+                 peek_at(&parser, 1)->kind == FREYA_TOK_ASYNC ||
+                 peek_at(&parser, 1)->kind == FREYA_TOK_GENERATOR ||
+                 peek_at(&parser, 1)->kind == FREYA_TOK_UNSAFE ||
+                 (peek_at(&parser, 1)->kind == FREYA_TOK_IDENT &&
+                  strcmp(peek_at(&parser, 1)->text, "host") == 0 &&
+                  peek_at(&parser, 2)->kind ==
+                      FREYA_TOK_FUNCTION))) {
+                advance(&parser); /* overload */
+                is_overload = 1;
+            }
         if (check(&parser, FREYA_TOK_GENERATOR)) {
             advance(&parser);
             if (!check(&parser, FREYA_TOK_FUNCTION)) {
@@ -271,7 +299,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                          "function declaration");
             }
             freya_parser_parse_function_into(&parser, &result.program.functions,
-                                is_pub, 0, 1, 0, 0);
+                                is_pub, 0, 1, 0, 0, is_overload);
         } else if (check(&parser, FREYA_TOK_ASYNC)) {
             int is_unsafe = 0;
             advance(&parser);
@@ -285,17 +313,17 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                          "function declaration");
             }
             freya_parser_parse_function_into(&parser, &result.program.functions,
-                                is_pub, 0, 0, 1, is_unsafe);
+                                is_pub, 0, 0, 1, is_unsafe, is_overload);
         } else if (check(&parser, FREYA_TOK_UNSAFE) &&
                    peek_at(&parser, 1)->kind == FREYA_TOK_EXTERN) {
             freya_parser_parse_bodyless_function(&parser, &result.program,
-                                    is_pub, 0);
+                                    is_pub, 0, is_overload);
         } else if (check(&parser, FREYA_TOK_IDENT) &&
                    strcmp(peek(&parser)->text, "host") == 0 &&
                    peek_at(&parser, 1)->kind ==
                        FREYA_TOK_FUNCTION) {
             freya_parser_parse_bodyless_function(&parser, &result.program,
-                                    is_pub, 1);
+                                    is_pub, 1, is_overload);
         } else if (check(&parser, FREYA_TOK_UNSAFE)) {
             int is_async = 0;
             advance(&parser); /* unsafe */
@@ -309,10 +337,10 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                          "'unsafe' in a function declaration");
             }
             freya_parser_parse_function_into(&parser, &result.program.functions,
-                                is_pub, 0, 0, is_async, 1);
+                                is_pub, 0, 0, is_async, 1, is_overload);
         } else if (check(&parser, FREYA_TOK_FUNCTION)) {
             freya_parser_parse_function_into(&parser, &result.program.functions,
-                                is_pub, 0, 0, 0, 0);
+                                is_pub, 0, 0, 0, 0, is_overload);
         } else if (check(&parser, FREYA_TOK_STRUCT)) {
             freya_parser_parse_struct(&parser, &result.program, is_pub);
         } else if (check(&parser, FREYA_TOK_IDENT) &&
@@ -386,6 +414,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                     freya_token_kind_name(peek(&parser)->kind));
             }
             advance(&parser);
+        }
         }
         freya_parser_reject_pending_annotations(
             &parser, "this declaration");

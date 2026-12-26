@@ -354,6 +354,7 @@ cc_library(
         "src/checker/checker_function.c",
         "src/checker/checker_lambda.c",
         "src/checker/checker_method.c",
+        "src/checker/checker_overload.c",
         "src/checker/checker_patterns.c",
         "src/checker/checker_program.c",
         "src/checker/checker_stmt.c",

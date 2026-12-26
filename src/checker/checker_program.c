@@ -504,7 +504,7 @@ static void validate_traits(FreyaChecker *checker) {
             {
                 size_t dups = freya_checker_member_duplicates(
                     &method_seen, method_index, &decl->methods, j,
-                    method->name);
+                    method->is_overload ? NULL : method->name);
                 while (dups > 0) {
                     dups--;
                     freya_checker_diag(checker, method->span,
@@ -909,10 +909,18 @@ static void validate_impls(FreyaChecker *checker) {
                     }
                 }
                 if (trait_method == NULL) {
-                    freya_checker_diag(checker, method->span,
-                        FREYA_DIAG_NAME_UNKNOWN_MEMBER,
-                         "method '%s' is not declared in trait '%s'",
-                         method->name, trait->name);
+                    if (!method->is_overload) {
+                        freya_checker_diag(
+                            checker, method->span,
+                            FREYA_DIAG_NAME_UNKNOWN_MEMBER,
+                            "method '%s' is not declared in "
+                            "trait '%s'",
+                            method->name, trait->name);
+                    }
+                } else if (method->is_overload) {
+                    /* Diagnosed as an excluded overload form;
+                       signature conformance would only
+                       cascade. */
                 } else {
                     FreyaTraitMethodMatch match;
                     FreyaVec expected_params;
@@ -968,14 +976,27 @@ static void validate_impls(FreyaChecker *checker) {
                    own impl. Counting previous declarations in
                    declaration order emits the same diagnostics
                    as the pairwise scan over all impls. */
-                size_t dups =
-                    impl->trait_name == NULL
-                        ? freya_checker_seen_record(
-                              &inherent_seen,
-                              freya_checker_seen_key(checker->arena, receiver_names[i],
-                                       method->name, NULL))
-                        : freya_checker_seen_record(&impl_method_seen,
-                                      method->name);
+                size_t dups;
+                if (method->is_overload) {
+                    /* Set validation owns duplicate and mixed
+                       overload diagnostics. */
+                    dups = 0;
+                    if (impl->trait_name != NULL) {
+                        freya_checker_seen_record(
+                            &impl_method_seen, method->name);
+                    }
+                } else {
+                    dups =
+                        impl->trait_name == NULL
+                            ? freya_checker_seen_record(
+                                  &inherent_seen,
+                                  freya_checker_seen_key(
+                                      checker->arena,
+                                      receiver_names[i],
+                                      method->name, NULL))
+                            : freya_checker_seen_record(
+                                  &impl_method_seen, method->name);
+                }
                 while (dups > 0) {
                     dups--;
                     freya_checker_diag(checker, method->span,
@@ -1147,6 +1168,10 @@ static void validate_main(FreyaChecker *checker) {
     const FreyaFunction *main_function;
     checker->type_params = NULL;
     main_function = freya_checker_find_function(checker, "main");
+    if (main_function != NULL && main_function->is_overload) {
+        /* Already diagnosed: main cannot be overloaded. */
+        return;
+    }
     if (main_function == NULL && !checker->options.require_main) {
         /* freya test: no main required, and none is run. */
     } else if (main_function == NULL) {
@@ -1308,6 +1333,10 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
     freya_vec_init(&checker.symbols, sizeof(FreyaCheckerSymbol));
     freya_vec_init(&checker.lambdas, sizeof(FreyaExpr *));
     freya_vec_init(&checker.alias_stack, sizeof(const char *));
+    freya_vec_init(&checker.overload_functions,
+                   sizeof(FreyaFunction *));
+    freya_vec_init(&checker.overload_methods,
+                   sizeof(FreyaOverloadCandidate));
     freya_checker_build_indexes(&checker);
     assign_host_indices(program);
     freya_checker_validate_annotations(&checker);
@@ -1319,6 +1348,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
     validate_traits(&checker);
     validate_impls(&checker);
     validate_functions(&checker);
+    freya_checker_validate_overloads(&checker);
     validate_main(&checker);
     check_bodies(&checker);
     checker.type_params = NULL;

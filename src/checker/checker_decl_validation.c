@@ -204,6 +204,13 @@ void freya_checker_dup_collect(FreyaArena *arena, FreyaVec *events,
             (const FreyaFunction *)freya_vec_get(
                 &program->functions, at - 1);
         int keep = 1;
+        if (category == FREYA_CHECKER_DUP_NAME &&
+            (function->is_overload || other->is_overload)) {
+            /* Overload set members share the name by design;
+               set validation reports a mixed or duplicate
+               set. */
+            keep = 0;
+        }
         if (category == FREYA_CHECKER_DUP_HOST && function->name != NULL &&
             other->name != NULL &&
             strcmp(function->name, other->name) == 0) {

@@ -162,6 +162,9 @@ std::string functionDetail(const FreyaFunction *fn,
     if (fn->is_static && fn->is_class_member) {
         result += "static ";
     }
+    if (fn->is_overload) {
+        result += "overload ";
+    }
     if (fn->is_async) {
         result += "async ";
     }
@@ -245,6 +248,7 @@ Symbol functionSymbol(Builder &builder, const FreyaFunction *fn,
     symbol.isPublic = fn->is_pub != 0;
     symbol.isStatic = fn->is_static != 0;
     symbol.isAsync = fn->is_async != 0;
+    symbol.isOverload = fn->is_overload != 0;
     symbol.returnType = renderType(fn->return_type);
     for (std::size_t i = 0; i < fn->params.count; i++) {
         const FreyaParam *param = vecAt<FreyaParam>(fn->params, i);

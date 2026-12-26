@@ -462,6 +462,70 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
                 checker, &class_decl->type_params,
                 &expr->type_args, expr->span, class_decl->name);
         }
+        {
+            FreyaVec overload_candidates;
+            if (!is_constructor &&
+                freya_checker_method_overload_candidates(
+                    checker, receiver, expr->text, 1,
+                    &overload_candidates) > 0) {
+                const FreyaOverloadCandidate *chosen =
+                    freya_checker_resolve_overload(
+                        checker, expr, &overload_candidates,
+                        expr->text);
+                if (chosen == NULL) {
+                    return freya_checker_error_type(checker,
+                                                    expr->span);
+                }
+                match.impl = chosen->impl;
+                match.method = chosen->function;
+                if (!freya_checker_method_accessible(
+                        checker, match.impl, match.method,
+                        class_decl->name)) {
+                    freya_checker_diag_private_member(
+                        checker, expr->span, "static method",
+                        class_decl->name, expr->text,
+                        match.method->is_class_member);
+                }
+                freya_checker_method_signature(
+                    checker, &match, &params, &internal_name);
+                expr->callee_function = match.method;
+                freya_checker_annotation_use_site(
+                    checker, expr->span,
+                    &match.method->annotations, "method",
+                    expr->text, internal_name);
+                name_expr = (FreyaExpr *)freya_arena_alloc(
+                    checker->arena, sizeof *name_expr);
+                memset(name_expr, 0, sizeof *name_expr);
+                name_expr->kind = FREYA_EXPR_NAME;
+                name_expr->span = expr->span;
+                name_expr->text = internal_name;
+                freya_vec_init(&name_expr->args,
+                               sizeof(FreyaExpr *));
+                freya_vec_init(&name_expr->fields,
+                               sizeof(FreyaFieldInit));
+                freya_vec_init(&name_expr->type_args,
+                               sizeof(FreyaType *));
+                freya_vec_init(&name_expr->arms,
+                               sizeof(FreyaMatchArm));
+                freya_vec_init(&name_expr->captures,
+                               sizeof(FreyaCapture));
+                freya_vec_init(&name_expr->arg_names,
+                               sizeof(const char *));
+                freya_vec_init(&name_expr->interp_parts,
+                               sizeof(FreyaInterpPart));
+                freya_vec_init(&name_expr->dyn_vtable,
+                               sizeof(FreyaDynVtableEntry));
+                name_expr->core_method = -1;
+                name_expr->variant_index = (size_t)-1;
+                expr->kind = FREYA_EXPR_CALL;
+                expr->is_new_expr = 0;
+                expr->left = name_expr;
+                expr->module_alias = NULL;
+                expr->resolved_name = internal_name;
+                expr->type_args.count = 0;
+                return match.method->return_type;
+            }
+        }
         if (!freya_checker_find_method(checker, receiver, expr->text,
                                        &match)) {
             if (is_constructor &&

@@ -1,0 +1,71 @@
+// Explicit function overloading: every member of a set
+// carries the overload marker, and a call resolves by the
+// exact argument types. An exact concrete member beats an
+// implicit coercion to dyn Trait, named arguments select
+// by the member's parameter names, and a function value is
+// selected by its expected Function type.
+
+private trait Show:
+	public function show(self: Self) -> string
+end
+
+private struct Vec:
+	public x: int
+end
+
+impl Show for Vec:
+	public function show(self: Vec) -> string:
+		return "vec"
+	end
+end
+
+private overload function render(value: int) -> string:
+	return "int {value}"
+end
+
+private overload function render(value: string) -> string:
+	return "string {value}"
+end
+
+private overload function describe(value: Vec) -> string:
+	return "concrete vec"
+end
+
+private overload function describe(value: dyn Show) -> string:
+	return "dyn {value.show()}"
+end
+
+private class Counter:
+	private n: int
+	public constructor(n: int):
+		self.n = n
+	end
+	public overload function add(self: Self, value: int) -> int:
+		return self.n + value
+	end
+	public overload function add(self: Self, value: string) -> int:
+		return self.n + len(value)
+	end
+	public static overload function make(value: int) -> int:
+		return value
+	end
+	public static overload function make(value: string) -> int:
+		return len(value)
+	end
+end
+
+private function main() -> void:
+	print(render(42))
+	print(render(value: "freya"))
+	var v: Vec = Vec { x: 1 }
+	print(describe(v))
+	var shown: dyn Show = v
+	print(describe(shown))
+	var counter: Counter = new Counter(10)
+	print(counter.add(5))
+	print(counter.add("abc"))
+	print(Counter::make(7))
+	print(Counter::make("abcd"))
+	var render_int: Function(int) -> string = render
+	print(render_int(1))
+end

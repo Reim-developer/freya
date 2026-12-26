@@ -658,6 +658,21 @@ static const FreyaDiagCodeInfo DIAG_CODES[] = {
     {FREYA_DIAG_WARNING_TOO_MANY, "W2004", "too many warnings",
      "further warnings are suppressed",
      "fix the first reported warnings, then run again"},
+    {FREYA_DIAG_OVERLOAD_INVALID, "E2101",
+     "invalid overload declaration", "invalid overload set",
+     "declare at least two overload members with distinct "
+     "parameter types, one visibility, and one module, and "
+     "mark every member 'overload'"},
+    {FREYA_DIAG_OVERLOAD_AMBIGUOUS, "E2102",
+     "ambiguous overload call", "ambiguous overload",
+     "change an argument type so exactly one overload "
+     "member applies, or bind the member to an annotated "
+     "Function value first"},
+    {FREYA_DIAG_OVERLOAD_NO_MATCH, "E2103",
+     "no matching overload", "no matching overload",
+     "change the argument types to match one declared "
+     "overload member; overload resolution never converts "
+     "between numeric types"},
 };
 
 static const FreyaDiagCodeInfo *diag_code_info(FreyaDiagCode code) {

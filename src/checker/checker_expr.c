@@ -58,7 +58,8 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
             result = decl->type;
         } else if (freya_checker_find_function(checker, expr->text) != NULL) {
             expr->kind = FREYA_EXPR_FUNCTION_REF;
-            result = freya_checker_check_function_ref(checker, expr);
+            result = freya_checker_check_function_ref(
+                checker, expr, expected);
         } else {
             {
                 const char *suggestion =
@@ -126,7 +127,8 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         break;
     }
     case FREYA_EXPR_FUNCTION_REF:
-        result = freya_checker_check_function_ref(checker, expr);
+        result = freya_checker_check_function_ref(checker, expr,
+                                                  expected);
         break;
     case FREYA_EXPR_UNARY: {
         FreyaType *operand = freya_checker_check_expr(checker, expr->left, NULL);

@@ -523,6 +523,47 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
         return left;
     }
     {
+        FreyaVec overload_candidates;
+        if (freya_checker_overload_candidates(
+                checker, name, &overload_candidates) > 0) {
+            const FreyaOverloadCandidate *chosen;
+            const FreyaFunction *function;
+            if (expr->type_args.count > 0) {
+                freya_checker_diag(
+                    checker, expr->span,
+                    FREYA_DIAG_TYPE_ARGUMENT_COUNT,
+                    "overload set '%s' is not generic; remove "
+                    "the type arguments",
+                    name);
+            }
+            chosen = freya_checker_resolve_overload(
+                checker, expr, &overload_candidates, name);
+            if (chosen == NULL) {
+                return freya_checker_error_type(checker,
+                                                expr->span);
+            }
+            function = chosen->function;
+            expr->callee_function = function;
+            expr->left->text = function->name;
+            expr->resolved_name = function->name;
+            freya_checker_annotation_use_site(
+                checker, expr->span, &function->annotations,
+                "function", name, function->name);
+            if ((function->is_unsafe || function->is_extern) &&
+                !checker->in_unsafe) {
+                char display[192];
+                const char *shown = display_qualified_name(
+                    display, sizeof display, name);
+                freya_checker_diag(
+                    checker, expr->span,
+                    FREYA_DIAG_FFI_UNSAFE_REQUIRED,
+                    "call to unsafe function '%s' is outside "
+                    "an unsafe expression; write unsafe "
+                    "%s(...) at the unsafe boundary",
+                    shown, shown);
+            }
+            return function->return_type;
+        }
         const FreyaFunction *function = freya_checker_find_function(checker, name);
         if (function == NULL) {
             const char *suggestion =

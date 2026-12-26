@@ -76,9 +76,46 @@ FreyaType *freya_checker_function_type(FreyaChecker *checker,
 }
 
 FreyaType *freya_checker_check_function_ref(FreyaChecker *checker,
-                                            FreyaExpr *expr) {
-    const FreyaFunction *function =
-        freya_checker_find_function(checker, expr->text);
+                                            FreyaExpr *expr,
+                                            FreyaType *expected) {
+    const FreyaFunction *function;
+    FreyaVec overload_candidates;
+    if (expr->module_alias == NULL && expr->text != NULL &&
+        freya_checker_overload_candidates(
+            checker, expr->text, &overload_candidates) > 0) {
+        if (expr->type_args.count > 0) {
+            freya_checker_diag(
+                checker, expr->span,
+                FREYA_DIAG_TYPE_ARGUMENT_COUNT,
+                "overload set '%s' is not generic; remove the "
+                "type arguments",
+                expr->text);
+        }
+        function = freya_checker_select_overload_value(
+            checker, expr, &overload_candidates, expr->text,
+            expected);
+        if (function == NULL) {
+            return freya_checker_error_type(checker, expr->span);
+        }
+        freya_checker_annotation_use_site(
+            checker, expr->span, &function->annotations,
+            "function", expr->text, function->name);
+        if (function->is_extern || function->is_unsafe) {
+            freya_checker_diag(
+                checker, expr->span,
+                FREYA_DIAG_FFI_UNSAFE_REQUIRED,
+                "unsafe function '%s' cannot be used as a "
+                "value; call it directly inside an unsafe "
+                "expression",
+                expr->text);
+            return freya_checker_error_type(checker, expr->span);
+        }
+        expr->resolved_name = function->name;
+        expr->callee_function = function;
+        return freya_checker_function_type(checker, function,
+                                           NULL);
+    }
+    function = freya_checker_find_function(checker, expr->text);
     size_t i;
     if (expr->module_alias != NULL) {
         freya_checker_diag(checker, expr->span,

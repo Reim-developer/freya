@@ -885,6 +885,20 @@ struct FreyaFunction {
        through a std::<name> import. Only such functions may call
        the hidden std.* primitives. */
     int in_stdlib_module;
+    /* Explicit overloading: declared with the overload marker.
+       overload_name is the source (qualified) name shared by
+       every member of the set; the checker rewrites name to
+       the internal mangled name (source name plus parameter
+       types) once the set is validated, so every later phase
+       resolves a member by its unique internal name exactly
+       as it resolves a plain function. module_name is the
+       defining module qualifier stamped by the loader (NULL
+       in a single-module program): an overload set is
+       declared in one module and no other module extends
+       it. */
+    int is_overload;
+    const char *overload_name;
+    const char *module_name;
     FreyaVec annotations; /* FreyaAnnotation */
 };
 

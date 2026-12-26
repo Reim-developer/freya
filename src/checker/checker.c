@@ -720,8 +720,27 @@ const void *freya_checker_find_decl(const FreyaNameIndex *index,
 
 const FreyaFunction *freya_checker_find_function(const FreyaChecker *checker,
                                           const char *name) {
-    return (const FreyaFunction *)freya_checker_find_decl(
-        &checker->function_index, &checker->program->functions, name);
+    const FreyaFunction *found =
+        (const FreyaFunction *)freya_checker_find_decl(
+            &checker->function_index, &checker->program->functions,
+            name);
+    size_t i;
+    if (found != NULL || name == NULL) {
+        return found;
+    }
+    /* An overload set name resolves to its first member for
+       existence checks; call and value resolution select the
+       member through the overload candidate list. */
+    for (i = 0; i < checker->overload_functions.count; i++) {
+        const FreyaFunction *function =
+            *(FreyaFunction *const *)freya_vec_get(
+                &checker->overload_functions, i);
+        if (function->overload_name != NULL &&
+            strcmp(function->overload_name, name) == 0) {
+            return function;
+        }
+    }
+    return NULL;
 }
 
 const FreyaStructDecl *freya_checker_find_struct(const FreyaChecker *checker,
