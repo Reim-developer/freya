@@ -1,5 +1,5 @@
-// The build executor's data model and pure argv builders,
-// in concise mode. The C host supplies only the declared
+// The build executor's data model and pure argv builders.
+// The C host supplies only the declared
 // host functions below: hashing, file movement, and one
 // batch of explicit argv processes with captured logs and
 // fail-fast termination. No shell is involved at any
@@ -14,8 +14,6 @@
 // and the argv each builder returns is token-for-token the
 // argv the executor has always run, so action keys and
 // cache entries are unchanged.
-
-enable: concise;
 
 import std::build_executor_text from std as text
 
@@ -203,7 +201,7 @@ public function final_argv(config: Config, target: TargetInfo, artifact: string)
 		flatten([[cxx_program(config), "/nologo"], when_strings(config.hermetic, ["/Brepro"]),
 		link_profile_flags(target.profile), target.objects, support_fragment(config, target),
 		["/Fe" + artifact, "/link"], when_strings(target.profile == "debug", ["/DEBUG"]), target
-		.windows_libs.map(\library -> library + ".lib").collect()]), _ =>
+		.windows_libs.map(anonymous function (library: string) -> string => library + ".lib").collect()]), _ =>
 		flatten([[cxx_program(config)],
 		when_strings(config.triple != "-", ["--target=" + config.triple]),
 		when_strings(config.sysroot != "-", ["--sysroot=" + config.sysroot]), target.objects,
@@ -268,5 +266,5 @@ end
 
 public function is_hash(text: string) -> bool:
 	return len(text) == 64 and text.chars()
-		.all(\c -> (c >= '0' and c <= '9') or (c >= 'a' and c <= 'f'))
+		.all(anonymous function (c: char) -> bool => (c >= '0' and c <= '9') or (c >= 'a' and c <= 'f'))
 end

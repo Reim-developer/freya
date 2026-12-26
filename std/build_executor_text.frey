@@ -1,22 +1,16 @@
 // Text, path, and field helpers for the native build
-// executor (std/build_executor), in concise mode: pattern
-// equations, guards, pipelines, and comprehensions replace
-// the if/else chains an explicit spelling would need.
-// Everything here is pure; the manifest, state, and cache
-// field encodings are byte-for-byte the ones the executor
+// executor (std/build_executor). Everything here is pure;
+// the manifest, state, and cache field encodings are byte-for-byte the ones the executor
 // has always written, so existing state and cache entries
 // stay valid.
-
-enable: concise;
 
 // One percent-escape in a manifest or state field. The
 // empty string is not an escape: the caller keeps the '%'
 // itself, exactly as an unknown code was kept before.
-escape_of "09" = "\t"
-escape_of "0A" = "\n"
-escape_of "0D" = "\r"
-escape_of "25" = "%"
-escape_of _ = ""
+private function escape_of(code: string) -> string:
+	return match code { "09" => "\t", "0A" => "\n", "0D" => "\r",
+		"25" => "%", _ => "" }
+end
 
 public function decode_field(field: string) -> string:
 	mutable var result: string = ""
@@ -35,17 +29,30 @@ public function decode_field(field: string) -> string:
 	return result
 end
 
-public encode_field field = field.replace("%", "%25").replace("\t", "%09").replace("\n", "%0A")
-	.replace("\r", "%0D")
+public function encode_field(field: string) -> string:
+	return field.replace("%", "%25").replace("\t", "%09").replace("\n", "%0A")
+		.replace("\r", "%0D")
+end
 
-public split_fields line = line.split("\t").map(decode_field).collect()
+public function split_fields(line: string) -> string[]:
+	return line.split("\t").map(decode_field).collect()
+end
 
-public join_path left right
-| len(right) == 0 = left
-| right.starts_with("/") or right.starts_with("\\") = right
-| len(left) == 0 = right
-| left.ends_with("/") or left.ends_with("\\") = left + right
-| true = left + "/" + right
+public function join_path(left: string, right: string) -> string:
+	if len(right) == 0:
+		return left
+	end
+	if right.starts_with("/") or right.starts_with("\\"):
+		return right
+	end
+	if len(left) == 0:
+		return right
+	end
+	if left.ends_with("/") or left.ends_with("\\"):
+		return left + right
+	end
+	return left + "/" + right
+end
 
 // The index of the last path separator, or -1.
 private function last_separator(text: string) -> int:
@@ -73,11 +80,19 @@ public function stem_of(path: string) -> string:
 	return at < 0 ? base : base[0..at]
 end
 
-name_char c
-| (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') = true
-| true = "-_.".contains("{c}")
+private function name_char(c: char) -> bool:
+	if (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or
+			(c >= '0' and c <= '9'):
+		return true
+	end
+	return "-_.".contains("{c}")
+end
 
-public sanitize text = text.chars().map(\c -> name_char(c) ? "{c}" : "_").collect().join("")
+public function sanitize(text: string) -> string:
+	return text.chars()
+		.map(anonymous function (c: char) -> string => name_char(c) ? "{c}" : "_")
+		.collect().join("")
+end
 
 public function contains_string(values: string[], value: string) -> bool:
 	return values.contains(value)
@@ -128,7 +143,9 @@ private function escape_json(c: char) -> string:
 	return "{c}"
 end
 
-public json_escape text = text.chars().map(escape_json).collect().join("")
+public function json_escape(text: string) -> string:
+	return text.chars().map(escape_json).collect().join("")
+end
 
 public function json_string(text: string) -> string:
 	return "\"" + json_escape(text) + "\""

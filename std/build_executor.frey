@@ -17,8 +17,8 @@
 // jobs, and cross settings arrive in the manifest from
 // explicit CLI options.
 //
-// The executor is three concise-mode modules spread-
-// imported into one namespace: std/build_executor_text
+// The executor is three modules spread-imported into one
+// namespace: std/build_executor_text
 // (pure text and path helpers), std/build_executor_model
 // (the host surface, the data model, and the pure argv
 // builders), and this module (the stateful Executor).
@@ -76,8 +76,6 @@
 // trusting a byte, so a corrupted or stale cache entry is a
 // cache miss, never a stale success, and the rerun heals it.
 
-enable: concise;
-
 import std::build_executor_text from std as text
 import std::build_executor_model from std as model
 
@@ -85,14 +83,16 @@ private use text::*
 private use model::*
 
 // The name half of a NAME=value environment entry.
-env_name entry = entry.split("=")[0]
+private function env_name(entry: string) -> string:
+	return entry.split("=")[0]
+end
 
 // The first index of needle in content, or -1.
 private function find_substring(content: string, needle: string) -> int:
 	if len(needle) == 0 or len(needle) > len(content):
 		return -1
 	end
-	return (0..len(content) - len(needle) + 1).find(\at -> content[at..at + len(needle)] == needle)
+	return (0..len(content) - len(needle) + 1).find(anonymous function [capture content, needle] (at: int) -> bool => content[at..at + len(needle)] == needle)
 		.unwrap_or(-1)
 end
 
@@ -423,7 +423,7 @@ private class Executor:
 		action.argv =
 			compile_argv(self.config(), target, source, object_path, depfile, includes, defines)
 		var generated_headers: string[] = self.actions[target.codegen_action].outputs
-			.filter(\generated -> generated.ends_with(".hpp") or generated.ends_with(".h"))
+			.filter(anonymous function (generated: string) -> bool => generated.ends_with(".hpp") or generated.ends_with(".h"))
 			.collect()
 		action.inputs = generated_headers
 			.fold([source, join_path(dirname_of(source), "freya_runtime.hpp"),
@@ -474,13 +474,13 @@ private class Executor:
 	// action's declared entries winning by name. Every
 	// action is declared-environment; nothing inherits.
 	public function apply_hermetic_env(mutable var self: Self) -> void:
-		var base: string[] = build_host_hermetic_env().split("\n").filter(\line -> len(line) > 0)
+		var base: string[] = build_host_hermetic_env().split("\n").filter(anonymous function (line: string) -> bool => len(line) > 0)
 			.collect()
 		for at: int in 0..len(self.actions):
 			mutable var action: Action = self.actions[at]
 			var declared_names: string[] = action.env.map(env_name).collect()
 			action.env =
-				extend_strings(base.filter(\entry -> not declared_names.contains(env_name(entry)))
+				extend_strings(base.filter(anonymous function [capture declared_names] (entry: string) -> bool => not declared_names.contains(env_name(entry)))
 				.collect(), action.env)
 			action.env_mode = "declared"
 			self.update_action(at, action)
@@ -491,7 +491,7 @@ private class Executor:
 	// .pdb beside an object, the depfile beside it).
 	public function path_declared(self: Self, action: Action, candidate: string) -> bool:
 		return extend_strings(action.inputs, action.outputs)
-			.any(\path -> candidate == path or candidate.starts_with(path + "/") or candidate
+			.any(anonymous function [capture candidate] (path: string) -> bool => candidate == path or candidate.starts_with(path + "/") or candidate
 			.starts_with(path + ".") or path.starts_with(candidate + "/"))
 	end
 	public function verify_hermetic_token(self: Self, action: Action, token: string,
@@ -519,7 +519,7 @@ private class Executor:
 		if token.starts_with("/") and self.platform != "windows":
 			var system_prefixes: string[] =
 				["/usr/", "/lib/", "/lib64/", "/bin/", "/sbin/", "/etc/", "/dev/"]
-			if system_prefixes.any(\system -> token.starts_with(system)) or self
+			if system_prefixes.any(anonymous function [capture token] (system: string) -> bool => token.starts_with(system)) or self
 				.path_declared(action, token):
 				return true
 			end
@@ -627,7 +627,7 @@ private class Executor:
 					replaced = replaced.replace("@output{i}@", action.outputs[i])
 				end
 				var placeholders: string[] = ["@input", "@output", "@root", "@out", "@target"]
-				if placeholders.any(\mark -> replaced.contains(mark)):
+				if placeholders.any(anonymous function [capture replaced] (mark: string) -> bool => replaced.contains(mark)):
 					build_host_error("freya build: custom action " + action.target +
 						" argv token " + token + " names an unknown or out-of-range placeholder")
 					return false
@@ -641,7 +641,7 @@ private class Executor:
 	end
 	public function topo_order(mutable var self: Self) -> int[]:
 		mutable var order: int[] = []
-		mutable var marks: int[] = (0..len(self.actions)).map(\i -> 0).collect()
+		mutable var marks: int[] = (0..len(self.actions)).map(anonymous function (i: int) -> int => 0).collect()
 		for i: int in 0..len(self.actions):
 			if not self.visit_action(i, marks, order):
 				return []
@@ -738,29 +738,29 @@ private class Executor:
 			.freya_hash + "\t" + self.cxx_hash + "\t" + self.ar_hash]
 		lines =
 			extend_strings(lines, action.argv
-			.map(\token -> "argv\t" + normalize_text(config, token)).collect())
+			.map(anonymous function [capture config] (token: string) -> string => "argv\t" + normalize_text(config, token)).collect())
 		lines =
-			extend_strings(lines, action.env.map(\entry -> "env\t" + normalize_text(config, entry))
+			extend_strings(lines, action.env.map(anonymous function [capture config] (entry: string) -> string => "env\t" + normalize_text(config, entry))
 			.collect())
 		var inputs: string[] =
 			extra_inputs.fold(action.inputs,
 			anonymous function (all: string[], input: string) -> string[] =>
 			push_unique(all, input))
 		mutable var labels: string[] = inputs
-			.map(\input -> normalize_text(config, input) + "\t" + self.file_hash(input)).collect()
+			.map(anonymous function [capture config, self] (input: string) -> string => normalize_text(config, input) + "\t" + self.file_hash(input)).collect()
 		labels.sort()
-		lines = extend_strings(lines, labels.map(\label -> "input\t" + label).collect())
+		lines = extend_strings(lines, labels.map(anonymous function (label: string) -> string => "input\t" + label).collect())
 		lines =
 			extend_strings(lines, action.outputs
-			.map(\output -> "output\t" + normalize_text(config, output)).collect())
+			.map(anonymous function [capture config] (output: string) -> string => "output\t" + normalize_text(config, output)).collect())
 		return build_host_hash_text(lines.join("\n") + "\n")
 	end
 	public function output_hashes(self: Self, action: Action) -> string[]:
-		return action.outputs.map(\output -> self.file_hash(output)).collect()
+		return action.outputs.map(anonymous function [capture self] (output: string) -> string => self.file_hash(output)).collect()
 	end
 	public function outputs_match(self: Self, action: Action, hashes: string[]) -> bool:
 		return len(hashes) == len(action.outputs) and (0..len(action.outputs))
-			.all(\i -> len(hashes[i]) > 0 and self.file_hash(action.outputs[i]) == hashes[i])
+			.all(anonymous function [capture action, hashes, self] (i: int) -> bool => len(hashes[i]) > 0 and self.file_hash(action.outputs[i]) == hashes[i])
 	end
 	public function try_cache_restore(mutable var self: Self, action: Action, base_key: string,
 		dry_run: bool) -> bool:
@@ -926,7 +926,7 @@ private class Executor:
 	end
 	public function restore_remote_bundle(mutable var self: Self, action: Action, base_key: string,
 		body: string) -> bool:
-		var lines: string[] = body.split("\n").filter(\line -> len(line) > 0).collect()
+		var lines: string[] = body.split("\n").filter(anonymous function (line: string) -> bool => len(line) > 0).collect()
 		if len(lines) < 4 or lines[0] != "freya-remote-cache 1" or lines[1] != "key " + base_key or
 			not lines[2].starts_with("meta ") or not lines[len(lines) - 1].starts_with("sha256 "):
 			return self.remote_miss(action, "malformed bundle or wrong action key")
@@ -1172,7 +1172,7 @@ private class Executor:
 		end
 	end
 	public function write_compile_commands(self: Self) -> bool:
-		var content: string = "[\n" + self.compile_entries.map(\entry -> "  " + entry).collect()
+		var content: string = "[\n" + self.compile_entries.map(anonymous function (entry: string) -> string => "  " + entry).collect()
 			.join(",\n") + "\n]\n"
 		return build_host_write_text_atomic(join_path(self.out_dir, "compile_commands.json"),
 			content)
@@ -1185,7 +1185,7 @@ private class Executor:
 		for at: int in order:
 			mutable var action: Action = self.actions[at]
 			var upstream: bool = action.deps
-				.any(\dep -> self.actions[dep].will_run or self.actions[dep].may_run)
+				.any(anonymous function [capture self] (dep: int) -> bool => self.actions[dep].will_run or self.actions[dep].may_run)
 			var verdict: string = self.evaluate(at)
 			match verdict:
 				"fresh" if upstream:
@@ -1323,7 +1323,7 @@ private class Executor:
 				if action.done:
 					continue
 				end
-				if not action.deps.all(\dep -> self.actions[dep].done):
+				if not action.deps.all(anonymous function [capture self] (dep: int) -> bool => self.actions[dep].done):
 					continue
 				end
 				var verdict: string = self.evaluate(at)
