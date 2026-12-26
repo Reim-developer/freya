@@ -550,6 +550,7 @@ static int load_program_common(FreyaArena *arena,
                 if (method->file == NULL) {
                     method->file = module->path;
                 }
+                method->module_name = module->qualifier;
             }
             FREYA_VEC_PUSH(arena, &program_out->traits, FreyaTraitDecl,
                            *decl);
@@ -565,6 +566,7 @@ static int load_program_common(FreyaArena *arena,
                 if (method->file == NULL) {
                     method->file = module->path;
                 }
+                method->module_name = module->qualifier;
             }
             FREYA_VEC_PUSH(arena, &program_out->impls, FreyaImplDecl,
                            *impl);
@@ -575,6 +577,7 @@ static int load_program_common(FreyaArena *arena,
             function->name =
                 freya_loader_qualified_name(&loader, module, function->name);
             if (function->file == NULL) function->file = module->path;
+            function->module_name = module->qualifier;
             function->in_entry_module = i == 0;
             FREYA_VEC_PUSH(arena, &program_out->functions, FreyaFunction,
                            *function);

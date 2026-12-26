@@ -63,6 +63,10 @@ struct Symbol {
     bool isPublic = false;
     bool isStatic = false;
     bool isAsync = false;
+    /* One member of an explicit overload set: hover,
+       references, rename, and completion treat the set as
+       one name with several signatures. */
+    bool isOverload = false;
     bool isMutable = false;
     /* typeName came from the initializer, not an annotation:
        an inlay hint may show it, hover states it as inferred. */

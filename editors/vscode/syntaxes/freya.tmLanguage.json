@@ -256,7 +256,7 @@
           "name": "keyword.control.flow.freya"
         },
         {
-          "match": "\\b(function|struct|enum|impl|trait|class|type|const|var|mutable|new|generator|async|extern|unsafe|using|use|public|private|host|static|property|constructor)\\b",
+          "match": "\\b(function|struct|enum|impl|trait|class|type|const|var|mutable|new|generator|async|extern|unsafe|using|use|public|private|host|static|overload|property|constructor)\\b",
           "name": "keyword.declaration.freya"
         },
         {

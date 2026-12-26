@@ -203,7 +203,13 @@ static FreyaReflectMethod reflect_method(FreyaArena *arena,
     size_t i;
     size_t first = 0;
     memset(&method, 0, sizeof method);
-    method.name = reflect_strdup(arena, function->name);
+    /* An overload member reflects under its source name;
+       its parameter types distinguish it in the method
+       list. The mangled internal name never surfaces. */
+    method.name = reflect_strdup(
+        arena, function->overload_name != NULL
+                   ? function->overload_name
+                   : function->name);
     method.declaring_trait =
         declaring_trait == NULL ? NULL
                                 : reflect_strdup(arena, declaring_trait);
@@ -236,7 +242,8 @@ static FreyaReflectMethod reflect_method(FreyaArena *arena,
     method.return_type_name =
         reflect_type_name(arena, function->return_type);
     snprintf(signature, sizeof signature, "%s%s(",
-             method.mutable_self ? "mutable var self " : "", function->name);
+             method.mutable_self ? "mutable var self " : "",
+             method.name);
     for (i = first; i < function->params.count; i++) {
         const FreyaParam *param =
             (const FreyaParam *)freya_vec_get(&function->params, i);

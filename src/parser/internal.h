@@ -234,10 +234,11 @@ void freya_parser_parse_function_into(Parser *parser, FreyaVec *out,
                                       int is_pub,
                                       int allow_signature_only,
                                       int is_generator, int is_async,
-                                      int is_unsafe);
+                                      int is_unsafe, int is_overload);
 void freya_parser_parse_bodyless_function(Parser *parser,
                                           FreyaProgram *program,
-                                          int is_pub, int is_host);
+                                          int is_pub, int is_host,
+                                          int is_overload);
 void freya_parser_parse_struct(Parser *parser,
                                FreyaProgram *program, int is_pub);
 void freya_parser_parse_struct_repr(Parser *parser,

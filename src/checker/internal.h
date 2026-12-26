@@ -118,6 +118,12 @@ typedef struct {
     FreyaNameIndex const_index;
     FreyaNameIndex symbol_index;
     FreyaVec symbol_undo; /* FreyaCheckerSymbolUndo */
+    /* Overload set members collected by validation, so call
+       resolution scans sets rather than every declaration:
+       free members as FreyaFunction*, method members as
+       FreyaOverloadCandidate. */
+    FreyaVec overload_functions;
+    FreyaVec overload_methods;
     FreyaSuggestTrie function_trie;
     FreyaSuggestTrie type_trie;
     FreyaSuggestTrie symbol_trie;
@@ -306,7 +312,33 @@ void freya_checker_dup_collect(FreyaArena *arena, FreyaVec *events,
    the type may cross a thread boundary. JoinHandle and
    Channel cross by reference and are transferable. */
 const char *freya_checker_nontransferable_kind(const FreyaType *type);
-FreyaType *freya_checker_check_function_ref(FreyaChecker *checker, FreyaExpr *expr);
+FreyaType *freya_checker_check_function_ref(FreyaChecker *checker,
+                                            FreyaExpr *expr,
+                                            FreyaType *expected);
+/* Explicit overloading (checker_overload.c): set validation
+   and mangling, candidate collection, call resolution, and
+   function-as-value selection. */
+typedef struct {
+    FreyaFunction *function;
+    const FreyaImplDecl *impl; /* NULL for a free function */
+} FreyaOverloadCandidate;
+
+const char *freya_checker_function_display_name(
+    const FreyaFunction *function);
+void freya_checker_validate_overloads(FreyaChecker *checker);
+size_t freya_checker_overload_candidates(FreyaChecker *checker,
+                                         const char *name,
+                                         FreyaVec *out);
+size_t freya_checker_method_overload_candidates(
+    FreyaChecker *checker, const FreyaType *receiver,
+    const char *name, int is_static, FreyaVec *out);
+const FreyaOverloadCandidate *freya_checker_resolve_overload(
+    FreyaChecker *checker, FreyaExpr *expr,
+    const FreyaVec *candidates, const char *display_name);
+const FreyaFunction *freya_checker_select_overload_value(
+    FreyaChecker *checker, FreyaExpr *expr,
+    const FreyaVec *candidates, const char *display_name,
+    FreyaType *expected);
 int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
                                     FreyaType *receiver, FreyaType **result_out);
 int freya_checker_iterable_elem(FreyaChecker *checker, FreyaExpr *expr,

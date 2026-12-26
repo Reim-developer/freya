@@ -201,7 +201,18 @@ static void check_merge_duplicates(Loader *loader,
                     continue;
                 }
                 if (other_name != NULL &&
-                    strcmp(name, other_name) == 0) {
+                    strcmp(name, other_name) == 0 &&
+                    !(tables[t].offset ==
+                          offsetof(FreyaProgram, functions) &&
+                      (((const FreyaFunction *)decl)->is_overload ||
+                       ((const FreyaFunction *)candidate)
+                           ->is_overload))) {
+                    /* Overload members of one set may be
+                       declared across the files of one module;
+                       the checker validates the set as a
+                       whole, including a plain function
+                       sharing the name, which the checker
+                       reports as a mixed set. */
                     FreyaSpan span = *(const FreyaSpan *)(
                         (const char *)candidate +
                         sizeof(const char *));

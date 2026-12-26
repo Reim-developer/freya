@@ -81,7 +81,7 @@ static void parse_params_variadic(Parser *parser, FreyaVec *params,
 void freya_parser_parse_function_into(Parser *parser, FreyaVec *out,
                                 int is_pub, int allow_signature_only,
                                 int is_generator, int is_async,
-                                int is_unsafe) {
+                                int is_unsafe, int is_overload) {
     FreyaSpan span = advance(parser)->span; /* function */
     const FreyaToken *name =
         freya_parser_expect(parser, FREYA_TOK_IDENT, "a function name");
@@ -92,6 +92,7 @@ void freya_parser_parse_function_into(Parser *parser, FreyaVec *out,
     function.is_generator = is_generator;
     function.is_async = is_async;
     function.is_unsafe = is_unsafe;
+    function.is_overload = is_overload;
     freya_parser_parse_type_params(parser, &function.type_params);
     parse_params(parser, &function.params);
     if (check(parser, FREYA_TOK_COLON) ||
@@ -116,19 +117,41 @@ void freya_parser_parse_function_into(Parser *parser, FreyaVec *out,
     FREYA_VEC_PUSH(parser->arena, out, FreyaFunction, function);
 }
 
-/* One method declaration: an optional async prefix, then a
-   function. An async method returns Future<T> like an async
-   function; self is captured by value at the call, so the
-   future may outlive the receiver expression and mutations
-   of self inside the body do not write back to the caller. */
+/* The contextual overload marker: special only where a
+   function declaration is expected, so overload stays an
+   ordinary identifier everywhere else. */
+static int at_overload_marker(const Parser *parser) {
+    return check(parser, FREYA_TOK_IDENT) &&
+           strcmp(peek(parser)->text, "overload") == 0;
+}
+
+/* One method declaration: an optional overload marker, an
+   optional async or generator prefix, then a function. An
+   async method returns Future<T> like an async function;
+   self is captured by value at the call, so the future may
+   outlive the receiver expression and mutations of self
+   inside the body do not write back to the caller. */
 static int parse_method_into(Parser *parser, FreyaVec *out,
                              int is_pub, int allow_signature_only) {
-    int is_async = match(parser, FREYA_TOK_ASYNC);
+    int is_overload = 0;
+    int is_async = 0;
+    int is_generator = 0;
+    if (at_overload_marker(parser) &&
+        (peek_at(parser, 1)->kind == FREYA_TOK_FUNCTION ||
+         peek_at(parser, 1)->kind == FREYA_TOK_ASYNC ||
+         peek_at(parser, 1)->kind == FREYA_TOK_GENERATOR)) {
+        advance(parser); /* overload */
+        is_overload = 1;
+    }
+    is_async = match(parser, FREYA_TOK_ASYNC);
+    if (!is_async) {
+        is_generator = match(parser, FREYA_TOK_GENERATOR);
+    }
     if (!check(parser, FREYA_TOK_FUNCTION)) {
         return 0;
     }
     freya_parser_parse_function_into(parser, out, is_pub, allow_signature_only,
-                        0, is_async, 0);
+                        is_generator, is_async, 0, is_overload);
     return 1;
 }
 
@@ -146,7 +169,8 @@ static int parse_method_into(Parser *parser, FreyaVec *out,
    identifier everywhere else. */
 void freya_parser_parse_bodyless_function(Parser *parser,
                                     FreyaProgram *program,
-                                    int is_pub, int is_host) {
+                                    int is_pub, int is_host,
+                                    int is_overload) {
     FreyaSpan span = advance(parser)->span; /* unsafe or host */
     const FreyaToken *name;
     FreyaFunction function;
@@ -164,6 +188,7 @@ void freya_parser_parse_bodyless_function(Parser *parser,
     freya_parser_init_function(&function, name->text, span);
     freya_parser_take_annotations(parser, &function.annotations);
     function.is_pub = is_pub;
+    function.is_overload = is_overload;
     function.is_extern = !is_host;
     function.is_host = is_host;
     if (is_host) {
@@ -772,9 +797,32 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
             }
         }
         freya_parser_parse_annotations(parser);
+        if (member_is(parser, "overload") &&
+            ((strcmp(peek_at(parser, 1)->text, "constructor") == 0 &&
+              peek_at(parser, 2)->kind == FREYA_TOK_LPAREN) ||
+             (strcmp(peek_at(parser, 1)->text, "property") == 0 &&
+              peek_at(parser, 2)->kind == FREYA_TOK_IDENT))) {
+            /* Constructors and properties cannot be
+               overloaded; diagnose the marker and parse the
+               member as written so recovery does not
+               cascade. */
+            freya_parser_error_ex_recoverable(
+                parser, peek(parser)->span,
+                FREYA_DIAG_OVERLOAD_INVALID,
+                "constructors and properties cannot be "
+                "overloaded",
+                "declare one constructor, and give distinct "
+                "names to distinct properties",
+                "a constructor or property cannot carry the "
+                "'overload' marker");
+            advance(parser); /* overload */
+        }
         if (member_is(parser, "static") &&
             (peek_at(parser, 1)->kind == FREYA_TOK_FUNCTION ||
-             peek_at(parser, 1)->kind == FREYA_TOK_ASYNC)) {
+             peek_at(parser, 1)->kind == FREYA_TOK_ASYNC ||
+             peek_at(parser, 1)->kind == FREYA_TOK_GENERATOR ||
+             (peek_at(parser, 1)->kind == FREYA_TOK_IDENT &&
+              strcmp(peek_at(parser, 1)->text, "overload") == 0))) {
             advance(parser); /* static */
             parse_method_into(parser, &impl.methods, member_pub, 0);
             last_method(&impl.methods)->is_class_member = 1;
@@ -857,8 +905,15 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
             FREYA_VEC_PUSH(parser->arena, &impl.methods, FreyaFunction,
                            function);
         } else if (check(parser, FREYA_TOK_FUNCTION) ||
+                   check(parser, FREYA_TOK_GENERATOR) ||
                    (check(parser, FREYA_TOK_ASYNC) &&
-                    peek_at(parser, 1)->kind == FREYA_TOK_FUNCTION)) {
+                    peek_at(parser, 1)->kind == FREYA_TOK_FUNCTION) ||
+                   (member_is(parser, "overload") &&
+                    (peek_at(parser, 1)->kind ==
+                         FREYA_TOK_FUNCTION ||
+                     peek_at(parser, 1)->kind == FREYA_TOK_ASYNC ||
+                     peek_at(parser, 1)->kind ==
+                         FREYA_TOK_GENERATOR))) {
             parse_method_into(parser, &impl.methods, member_pub, 0);
             last_method(&impl.methods)->is_class_member = 1;
             rewrite_self_signature(parser, last_method(&impl.methods),

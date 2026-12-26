@@ -388,7 +388,11 @@ JsonBuilder::Value Features::completion(
         }
         for (const Symbol &symbol : snapshot->file().symbols) {
             if (symbol.kind == SymbolKind::Annotation &&
-                seen.insert(symbol.name).second) {
+                seen.insert(symbol.isOverload
+                                ? symbol.name + '\x1f' +
+                                      symbol.detail
+                                : symbol.name)
+                        .second) {
                 addItem(symbol.name, 7, symbol.detail,
                         symbol.documentation);
             }
@@ -397,7 +401,11 @@ JsonBuilder::Value Features::completion(
             for (const Symbol &symbol : file->file().symbols) {
                 if (symbol.kind == SymbolKind::Annotation &&
                     symbol.isPublic &&
-                    seen.insert(symbol.name).second) {
+                    seen.insert(symbol.isOverload
+                                ? symbol.name + '\x1f' +
+                                      symbol.detail
+                                : symbol.name)
+                        .second) {
                     addItem(symbol.name, 7, symbol.detail,
                             symbol.documentation);
                 }
@@ -418,7 +426,11 @@ JsonBuilder::Value Features::completion(
             for (const Symbol &symbol : target->file().symbols) {
                 if (symbol.scopeOffset == 0 &&
                     symbol.container.empty() && symbol.isPublic &&
-                    seen.insert(symbol.name).second) {
+                    seen.insert(symbol.isOverload
+                                ? symbol.name + '\x1f' +
+                                      symbol.detail
+                                : symbol.name)
+                        .second) {
                     addItem(symbol.name, completionKind(symbol.kind),
                             symbol.detail, symbol.documentation);
                 }
@@ -455,7 +467,11 @@ JsonBuilder::Value Features::completion(
                     for (const Symbol &symbol : file->file().symbols) {
                         if (symbol.container == container &&
                             symbol.scopeOffset == 0 &&
-                            seen.insert(symbol.name).second) {
+                            seen.insert(symbol.isOverload
+                                ? symbol.name + '\x1f' +
+                                      symbol.detail
+                                : symbol.name)
+                        .second) {
                             addItem(symbol.name,
                                     completionKind(symbol.kind),
                                     symbol.detail, symbol.documentation);
@@ -484,7 +500,11 @@ JsonBuilder::Value Features::completion(
             for (const Symbol &symbol : file->file().symbols) {
                 if (symbol.container == base &&
                     symbol.scopeOffset == 0 &&
-                    seen.insert(symbol.name).second) {
+                    seen.insert(symbol.isOverload
+                                ? symbol.name + '\x1f' +
+                                      symbol.detail
+                                : symbol.name)
+                        .second) {
                     addItem(symbol.name, completionKind(symbol.kind),
                             symbol.detail, symbol.documentation);
                 }
@@ -503,7 +523,11 @@ JsonBuilder::Value Features::completion(
             for (const Symbol &symbol : snapshot->file().symbols) {
                 if (!symbol.container.empty() &&
                     symbol.scopeOffset == 0 &&
-                    seen.insert(symbol.name).second) {
+                    seen.insert(symbol.isOverload
+                                ? symbol.name + '\x1f' +
+                                      symbol.detail
+                                : symbol.name)
+                        .second) {
                     addItem(symbol.name, completionKind(symbol.kind),
                             symbol.detail, symbol.documentation);
                 }
@@ -530,7 +554,11 @@ JsonBuilder::Value Features::completion(
             bool visible =
                 symbol.scopeOffset == 0 ||
                 symbol.nameRange.offset < offset;
-            if (visible && seen.insert(symbol.name).second) {
+            if (visible && seen.insert(symbol.isOverload
+                                ? symbol.name + '\x1f' +
+                                      symbol.detail
+                                : symbol.name)
+                        .second) {
                 addItem(symbol.name, completionKind(symbol.kind),
                         symbol.detail, symbol.documentation);
             }
@@ -591,7 +619,6 @@ JsonBuilder::Value Features::signatureHelp(
     if (declarations.empty()) {
         return json.null();
     }
-    const Symbol &decl = declarations.front();
     std::size_t active = 0;
     for (std::size_t i = 0; i < best->argumentRanges.size(); i++) {
         if (best->argumentRanges[i].offset <= offset) {
@@ -600,29 +627,35 @@ JsonBuilder::Value Features::signatureHelp(
     }
     JsonBuilder::Value result = json.object();
     JsonBuilder::Value signatures = json.array();
-    JsonBuilder::Value signature = json.object();
-    json.add(signature, "label", json.string(decl.detail));
-    if (!decl.documentation.empty()) {
-        JsonBuilder::Value docs = json.object();
-        json.add(docs, "kind", json.string("markdown"));
-        json.add(docs, "value", json.string(decl.documentation));
-        json.add(signature, "documentation", docs);
-    }
-    JsonBuilder::Value parameters = json.array();
-    for (std::size_t i = 0; i < decl.parameterNames.size(); i++) {
-        JsonBuilder::Value parameter = json.object();
-        std::string label = decl.parameterNames[i];
-        if (i < decl.parameterTypes.size() &&
-            !decl.parameterTypes[i].empty()) {
-            label += ": " + decl.parameterTypes[i];
+    /* An overload set offers every member signature; the
+       checker selects by argument types. */
+    for (const Symbol &decl : declarations) {
+        JsonBuilder::Value signature = json.object();
+        json.add(signature, "label", json.string(decl.detail));
+        if (!decl.documentation.empty()) {
+            JsonBuilder::Value docs = json.object();
+            json.add(docs, "kind", json.string("markdown"));
+            json.add(docs, "value",
+                     json.string(decl.documentation));
+            json.add(signature, "documentation", docs);
         }
-        json.add(parameter, "label", json.string(label));
-        json.push(parameters, parameter);
+        JsonBuilder::Value parameters = json.array();
+        for (std::size_t i = 0; i < decl.parameterNames.size();
+             i++) {
+            JsonBuilder::Value parameter = json.object();
+            std::string label = decl.parameterNames[i];
+            if (i < decl.parameterTypes.size() &&
+                !decl.parameterTypes[i].empty()) {
+                label += ": " + decl.parameterTypes[i];
+            }
+            json.add(parameter, "label", json.string(label));
+            json.push(parameters, parameter);
+        }
+        json.add(signature, "parameters", parameters);
+        json.add(signature, "activeParameter",
+                 json.integer(static_cast<std::int64_t>(active)));
+        json.push(signatures, signature);
     }
-    json.add(signature, "parameters", parameters);
-    json.add(signature, "activeParameter",
-             json.integer(static_cast<std::int64_t>(active)));
-    json.push(signatures, signature);
     json.add(result, "signatures", signatures);
     json.add(result, "activeSignature", json.integer(0));
     json.add(result, "activeParameter",

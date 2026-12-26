@@ -28,7 +28,9 @@ int freya_checker_find_method(FreyaChecker *checker, const FreyaType *receiver,
         for (j = 0; j < impl->methods.count; j++) {
             const FreyaFunction *method =
                 (const FreyaFunction *)freya_vec_get(&impl->methods, j);
-            if (strcmp(method->name, name) == 0) {
+            if (strcmp(method->name, name) == 0 ||
+                (method->overload_name != NULL &&
+                 strcmp(method->overload_name, name) == 0)) {
                 out->impl = impl;
                 out->method = method;
                 return 1;
@@ -113,6 +115,80 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
                 *(FreyaExpr **)freya_vec_get(&expr->args, i), NULL);
         }
         return freya_checker_error_type(checker, expr->span);
+    }
+    {
+        FreyaVec overload_candidates;
+        if (freya_checker_method_overload_candidates(
+                checker, receiver, expr->text, 0,
+                &overload_candidates) > 0) {
+            const FreyaOverloadCandidate *chosen;
+            FreyaMethodMatch chosen_match;
+            FreyaVec chosen_params;
+            const char *chosen_name = NULL;
+            if (expr->type_args.count > 0) {
+                freya_checker_diag(
+                    checker, expr->span,
+                    FREYA_DIAG_TYPE_ARGUMENT_COUNT,
+                    "overload set '%s' is not generic; remove "
+                    "the type arguments",
+                    expr->text);
+            }
+            chosen = freya_checker_resolve_overload(
+                checker, expr, &overload_candidates, expr->text);
+            if (chosen == NULL) {
+                return freya_checker_error_type(checker,
+                                                expr->span);
+            }
+            chosen_match.impl = chosen->impl;
+            chosen_match.method = chosen->function;
+            if (!freya_checker_method_accessible(
+                    checker, chosen->impl, chosen->function,
+                    receiver->struct_name)) {
+                freya_checker_diag_private_member(
+                    checker, expr->span, "method",
+                    receiver->struct_name, expr->text,
+                    chosen->function->is_class_member);
+            }
+            if (chosen->function->params.count > 0) {
+                const FreyaParam *self_param =
+                    (const FreyaParam *)freya_vec_get(
+                        &chosen->function->params, 0);
+                if (self_param->is_mutable) {
+                    if (expr->left->kind != FREYA_EXPR_NAME) {
+                        freya_checker_diag(
+                            checker, expr->span,
+                            FREYA_DIAG_MUTABILITY_RECEIVER,
+                            "method '%s' takes mutable var self "
+                            "and must be called on a mutable "
+                            "variable",
+                            expr->text);
+                    } else {
+                        const FreyaCheckerSymbol *symbol =
+                            freya_checker_lookup_symbol(
+                                checker, expr->left->text,
+                                expr->left->span);
+                        if (symbol != NULL && !symbol->mutable) {
+                            freya_checker_diag_immutable(
+                                checker, expr->span,
+                                expr->left->text,
+                                "method '%s' takes mutable var "
+                                "self but '%s' is immutable",
+                                expr->text, expr->left->text);
+                        }
+                    }
+                }
+            }
+            freya_checker_method_signature(
+                checker, &chosen_match, &chosen_params,
+                &chosen_name);
+            expr->resolved_name = chosen_name;
+            expr->callee_function = chosen->function;
+            freya_checker_annotation_use_site(
+                checker, expr->span,
+                &chosen->function->annotations, "method",
+                expr->text, chosen_name);
+            return chosen->function->return_type;
+        }
     }
     if (!freya_checker_find_method(checker, receiver, expr->text, &match)) {
         FreyaTraitMethodMatch tmatch;
