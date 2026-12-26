@@ -269,10 +269,6 @@ int freya_loader_resolve_std_path(Loader *loader, const char *rest,
 /* Sentence naming the FREYA_STD state ("", or that it is
    unset / empty-and-treated-as-unset). */
 const char *freya_loader_std_env_note(void);
-/* Levenshtein distance, capped by returning 128 when either
-   name exceeds 127 bytes; shared by the std-module and
-   declared-crate did-you-mean suggestions. */
-size_t freya_loader_edit_distance(const char *a, const char *b);
 int freya_loader_is_absolute_import(const char *path);
 const char *freya_loader_unique_qualifier(Loader *loader,
                                           const char *hint);

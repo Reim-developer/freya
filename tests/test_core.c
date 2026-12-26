@@ -1,4 +1,5 @@
 #include "core/bytes.h"
+#include "core/util.h"
 #include "core/utf8.h"
 #include "freya/value.h"
 #include "test_util.h"
@@ -439,10 +440,138 @@ static void test_arena_interner(void) {
     freya_arena_free(arena);
 }
 
+static void expect_edit_distance(const char *a, const char *b,
+                                 size_t limit, size_t expected) {
+    TEST_ASSERT_EQUAL_UINT(
+        expected,
+        freya_edit_distance_below(a, strlen(a), b, limit));
+}
+
+static void test_edit_distance_below(void) {
+    char left[129];
+    char right[129];
+    size_t limit;
+    int mask_a;
+    int mask_b;
+    int length_a;
+    int length_b;
+    int i;
+
+    /* Exact distances below the limit, including the empty
+       strings and a transposition (Levenshtein, not Damerau:
+       swapping neighbours costs two edits). */
+    expect_edit_distance("", "", 1, 0);
+    expect_edit_distance("", "abc", 4, 3);
+    expect_edit_distance("abc", "", 4, 3);
+    expect_edit_distance("same", "same", 1, 0);
+    expect_edit_distance("kitten", "sitting", 10, 3);
+    expect_edit_distance("flaw", "lawn", 10, 2);
+    expect_edit_distance("gumbo", "gambol", 10, 2);
+    expect_edit_distance("saturday", "sunday", 10, 3);
+    expect_edit_distance("ab", "ba", 10, 2);
+    expect_edit_distance("prefixXYZsuffix", "prefixABCsuffix",
+                         10, 3);
+    expect_edit_distance("check", "chek", 3, 1);
+    expect_edit_distance("count", "cuont", 3, 2);
+
+    /* The bound itself: a distance equal to the limit and a
+       distance past it both return the limit, so callers can
+       only learn "not below the limit"; one more of limit
+       makes the same distance exact again. Limit 0 is the
+       documented degenerate case. */
+    expect_edit_distance("abc", "xyz", 4, 3);
+    expect_edit_distance("abc", "xyz", 3, 3);
+    expect_edit_distance("abcd", "wxyz", 3, 3);
+    expect_edit_distance("abcd", "wxyz", 4, 4);
+    expect_edit_distance("abcd", "wxyz", 5, 4);
+    expect_edit_distance("abc", "abd", 1, 1);
+    expect_edit_distance("abc", "abc", 0, 1);
+    expect_edit_distance("", "a", 0, 1);
+
+    /* Bytes, not codepoints: the two UTF-8 bytes of e-acute
+       each cost an edit against a plain e, and an embedded
+       NUL inside a_length is an ordinary differing byte.
+       a_length, not the terminator, bounds the left side. */
+    expect_edit_distance("\xc3\xa9", "e", 10, 2);
+    expect_edit_distance("", "\xc3\xa9", 10, 2);
+    expect_edit_distance("caf\xc3\xa9", "cafe", 10, 2);
+    expect_edit_distance("\xc3\xa9", "\xc3\xa9", 1, 0);
+    TEST_ASSERT_EQUAL_UINT(
+        1, freya_edit_distance_below("a\0b", 3, "acb", 10));
+    TEST_ASSERT_EQUAL_UINT(
+        1, freya_edit_distance_below("abcXYZ", 3, "abd", 10));
+
+    /* Long names: 127 bytes still measure exactly, 128 bytes
+       on either side return the limit however close the
+       names are, and a limit far past any real distance
+       stays exact instead of overflowing the band. */
+    memset(left, 'a', 127);
+    left[127] = '\0';
+    memset(right, 'a', 127);
+    right[126] = 'b';
+    right[127] = '\0';
+    expect_edit_distance(left, right, 2, 1);
+    memset(left, 'a', 128);
+    left[128] = '\0';
+    expect_edit_distance(left, right, 2, 2);
+    expect_edit_distance(right, left, 2, 2);
+    expect_edit_distance(left, left, 1000, 1000);
+    memset(left, 'a', 100);
+    left[100] = '\0';
+    memset(right, 'b', 100);
+    right[100] = '\0';
+    expect_edit_distance(left, right, 101, 100);
+    expect_edit_distance(left, right, 100, 100);
+    expect_edit_distance(left, right, 99, 99);
+    expect_edit_distance("kitten", "sitting", 1000, 3);
+    TEST_ASSERT_EQUAL_UINT(
+        3, freya_edit_distance_below("kitten", 6, "sitting",
+                                     (size_t)-1));
+
+    /* Every pair over a two-letter alphabet up to length 6:
+       the bounded form is the exact distance capped at the
+       limit, and the exact distance is symmetric. This pins
+       the diagonal band and the prefix/suffix stripping
+       against the wide-limit form on all small shapes. */
+    for (length_a = 0; length_a <= 6; length_a++) {
+        for (mask_a = 0; mask_a < (1 << length_a); mask_a++) {
+            for (i = 0; i < length_a; i++) {
+                left[i] = (mask_a >> i) & 1 ? 'b' : 'a';
+            }
+            left[length_a] = '\0';
+            for (length_b = 0; length_b <= 6; length_b++) {
+                for (mask_b = 0; mask_b < (1 << length_b);
+                     mask_b++) {
+                    size_t exact;
+                    for (i = 0; i < length_b; i++) {
+                        right[i] =
+                            (mask_b >> i) & 1 ? 'b' : 'a';
+                    }
+                    right[length_b] = '\0';
+                    exact = freya_edit_distance_below(
+                        left, (size_t)length_a, right, 10);
+                    TEST_ASSERT_EQUAL_UINT(
+                        exact, freya_edit_distance_below(
+                                   right, (size_t)length_b, left,
+                                   10));
+                    for (limit = 1; limit <= 4; limit++) {
+                        TEST_ASSERT_EQUAL_UINT(
+                            exact < limit ? exact : limit,
+                            freya_edit_distance_below(
+                                left, (size_t)length_a, right,
+                                limit));
+                    }
+                }
+            }
+        }
+    }
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_vec_append);
     RUN_TEST(test_arena_interner);
+    RUN_TEST(test_edit_distance_below);
     RUN_TEST(test_utf8_count_kernel_differential);
     RUN_TEST(test_utf8_is_ascii_kernel_differential);
     RUN_TEST(test_utf8_offset_kernel_differential);

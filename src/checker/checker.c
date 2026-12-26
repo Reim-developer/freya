@@ -1,4 +1,5 @@
 #include "checker/internal.h"
+#include "core/util.h"
 #include "freya/c_layout.h"
 
 #include <limits.h>
@@ -19,89 +20,6 @@ FreyaType *freya_checker_error_type(FreyaChecker *checker, FreyaSpan span) {
     return freya_checker_make_type(checker, FREYA_TYPE_ERROR, span);
 }
 
-/* Edit distance from a to b when it is below limit, or a
-   value at least limit when it is not. Callers only ever ask
-   whether a candidate beats the best distance so far (at most
-   3), so the full quadratic DP table is wasted work: with
-   tens of thousands of long-named declarations and a file
-   full of unknown names, the unbounded table made suggestion
-   search the dominant cost of checking by orders of
-   magnitude. The bounded form prunes on length difference,
-   strips the common prefix and suffix (exact for Levenshtein
-   distance), and runs the DP only inside the diagonal band
-   a below-limit alignment can occupy. Names past 127 bytes
-   never suggest, as before. */
-static size_t edit_distance_below(const char *a, size_t la,
-                                  const char *b, size_t limit) {
-    size_t lb = strlen(b);
-    size_t previous[128];
-    size_t current[128];
-    size_t i;
-    size_t j;
-    if (limit == 0 || la > 127 || lb > 127) {
-        return limit == 0 ? 1 : limit;
-    }
-    if ((la > lb ? la - lb : lb - la) >= limit) {
-        return limit;
-    }
-    while (la > 0 && lb > 0 && a[0] == b[0]) {
-        a++;
-        b++;
-        la--;
-        lb--;
-    }
-    while (la > 0 && lb > 0 && a[la - 1] == b[lb - 1]) {
-        la--;
-        lb--;
-    }
-    if (la == 0) {
-        return lb;
-    }
-    if (lb == 0) {
-        return la;
-    }
-    for (j = 0; j <= lb; j++) {
-        previous[j] = j < limit ? j : limit;
-    }
-    for (i = 1; i <= la; i++) {
-        size_t row_min = limit;
-        size_t j_first = i + 1 > limit ? i + 1 - limit : 1;
-        size_t j_last = i + limit - 1 < lb ? i + limit - 1 : lb;
-        current[0] = i < limit ? i : limit;
-        if (current[0] < row_min) {
-            row_min = current[0];
-        }
-        for (j = 1; j < j_first; j++) {
-            current[j] = limit;
-        }
-        for (j = j_first; j <= j_last; j++) {
-            size_t cost = a[i - 1] == b[j - 1] ? 0 : 1;
-            size_t best = previous[j] + 1;
-            if (current[j - 1] + 1 < best) {
-                best = current[j - 1] + 1;
-            }
-            if (previous[j - 1] + cost < best) {
-                best = previous[j - 1] + cost;
-            }
-            if (best > limit) {
-                best = limit;
-            }
-            current[j] = best;
-            if (best < row_min) {
-                row_min = best;
-            }
-        }
-        for (j = j_last + 1; j <= lb; j++) {
-            current[j] = limit;
-        }
-        if (row_min >= limit) {
-            return limit;
-        }
-        memcpy(previous, current, (lb + 1) * sizeof *previous);
-    }
-    return previous[lb];
-}
-
 /* Scans one declaration list for a closer suggestion. Every
    list scanned here (symbols, functions, structs, enums,
    traits, aliases) carries the name as its first field. */
@@ -120,8 +38,8 @@ static void suggest_over(const FreyaVec *decls, const char *name,
                did-you-mean. */
             continue;
         }
-        distance = edit_distance_below(name, name_length, candidate,
-                                       *best_distance);
+        distance = freya_edit_distance_below(
+            name, name_length, candidate, *best_distance);
         if (distance < *best_distance) {
             *best_distance = distance;
             *best = candidate;
@@ -448,7 +366,7 @@ const char *freya_checker_suggest_candidate(
             strcmp(candidates[i], name) == 0) {
             continue;
         }
-        distance = edit_distance_below(name, name_length,
+        distance = freya_edit_distance_below(name, name_length,
                                        candidates[i], best_distance);
         if (distance < best_distance) {
             best_distance = distance;
@@ -479,7 +397,8 @@ const char *freya_checker_suggest_type(FreyaChecker *checker,
     }
     best_distance =
         best != NULL
-            ? edit_distance_below(name, name_length, best, threshold)
+            ? freya_edit_distance_below(name, name_length, best,
+                                        threshold)
             : threshold;
     total = checker->program->structs.count +
             checker->program->enums.count +

@@ -50,4 +50,21 @@ int freya_file_is_readable(const char *path);
    Encoders stay with their formats. */
 char *freya_percent_decode(const char *value, size_t length);
 
+/* Byte-wise Levenshtein edit distance between a[0..a_length)
+   and the NUL-terminated b, bounded by limit: the exact
+   distance when it is below limit, or limit when it is not.
+   Bytes are compared as bytes, never decoded, so a multibyte
+   UTF-8 character costs one edit per differing byte. A name
+   past 127 bytes on either side is never within reach and
+   returns limit; limit 0 returns 1. Callers that only ask
+   whether a candidate beats the best distance so far (the
+   did-you-mean searches in the CLI, the checker, and the
+   loader) pass that best distance as limit, so the search
+   prunes on length difference, strips the common prefix and
+   suffix (exact for Levenshtein distance), and runs the DP
+   only inside the diagonal band a below-limit alignment can
+   occupy. */
+size_t freya_edit_distance_below(const char *a, size_t a_length,
+                                 const char *b, size_t limit);
+
 #endif
