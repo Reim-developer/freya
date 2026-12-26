@@ -56,11 +56,10 @@ string>`, the byte count), and HTTP/HTTPS fetches
 `https::request_async(...)` with its explicit redirect and proxy policy,
 completing with `Result<string, string>`; see [HTTP and
 HTTPS](../stdlib/https.md)) are the readiness sources. The loop parks
-until a readiness signal or the nearest timer deadline, and file and
-HTTP work runs on a bounded worker pool, so the loop never blocks on it
-and no thread is spawned per request. A request cancelled while queued
-never starts; cancelling a running one completes its future and discards
-the result. Waiting costs no polling. An async anonymous function uses
+in the libuv reactor until a timer fires or a channel or worker wakes
+it, and file and HTTP work runs on worker threads, so the loop never
+blocks on it. Cancelling a running request completes its future and
+discards the result. Waiting costs no polling. An async anonymous function uses
 the same capture rules as any other: `async anonymous function [capture
 total] (x: integer) -> Future<integer> => x + total`, or the block form
 ending with `end`. The expression body may `await`; its value is the
