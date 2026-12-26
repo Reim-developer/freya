@@ -40,19 +40,17 @@ private function main() -> int:
 	h = classes(h)
 	h = reflection(h)
 	h = differentials(h)
-	return h.finish("language", 51)
+	return h.finish("language", 50)
 end
 
 // A declared host function type-checks from source alone.
 // Running it with no host registration is a runtime error at
-// the call site, with and without the JIT, and building the
-// C++ target generates the registration contract and slot
-// under the declared name.
+// the call site, with and without the JIT.
 private function host_declaration(mutable var h: harness::Harness) -> harness::Harness:
 	var dir: string = h.temp_dir("host")
 	h.write(path::join(dir, "lib.frey"), "public host function host_add(x: int, y: int) -> int\n")
 	h.write(path::join(dir, "build.frey"),
-		"import std::build from std as build\n\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.crate(\"lib\", root: \"lib.frey\")\n\tvar app: build::Target = b.freya_binary(\"app\", entry: \"main.frey\", srcs: [\"lib.frey\"])\n\treturn b.graph([app])\nend\n")
+		"import std::build from std as build\n\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.crate(\"lib\", root: \"lib.frey\")\n\treturn b.graph([])\nend\n")
 	h.write(path::join(dir, "main.frey"),
 		"import lib from lib\n\nprivate function main() -> void:\n\tprint(lib::host_add(20, 22))\nend\n")
 	var checked: process::Output = h.run(["check", path::join(dir, "main.frey")])
@@ -68,18 +66,11 @@ private function host_declaration(mutable var h: harness::Harness) -> harness::H
 		not no_jit.stderr.contains("lib.frey") and no_jit.stderr
 		.contains(":4:8: error[E1006]: host function is not registered"),
 		"rc={no_jit.status} out={no_jit.stdout} err={no_jit.stderr}")
-	var built: process::Output =
-		h.run(["build", "--target", "cpp", path::join(dir, "main.frey"), "--single-file", "-o",
-		path::join(dir, "main.cpp")])
-	var generated: string = h.read(path::join(dir, "main.cpp"))
-	h.check("host declaration builds cpp", built.status == 0 and
-		strings::count_occurrences(generated, "{{\"host_add\", nullptr, nullptr}") == 1 and
-		generated.contains("freya_cpp_register_host"), "rc={built.status} err={built.stderr}")
 	// The same registration name declared in two modules is a
 	// checker error: registration names are global.
 	h.write(path::join(dir, "other.frey"), "public host function host_add(x: int, y: int) -> int\n")
 	h.write(path::join(dir, "build.frey"),
-		"import std::build from std as build\n\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.crate(\"lib\", root: \"lib.frey\")\n\tb.crate(\"other\", root: \"other.frey\")\n\tvar app: build::Target = b.freya_binary(\"app\", entry: \"dup.frey\", srcs: [\"lib.frey\", \"other.frey\"])\n\treturn b.graph([app])\nend\n")
+		"import std::build from std as build\n\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.crate(\"lib\", root: \"lib.frey\")\n\tb.crate(\"other\", root: \"other.frey\")\n\treturn b.graph([])\nend\n")
 	h.write(path::join(dir, "dup.frey"),
 		"import lib from lib\nimport other from other\n\nprivate function main() -> void:\n\tprint(lib::host_add(1, 2) + other::host_add(3, 4))\nend\n")
 	var dup: process::Output = h.run(["check", path::join(dir, "dup.frey")])

@@ -299,7 +299,7 @@ void test_regression_112_package_hash_verify_on_load(void) {
         "\n"
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
-        "\tvar app: build::Target = b.freya_binary(\"app\", "
+        "\tvar app: build::Target = b.freya_test(\"app\", "
         "entry: \"src/main.frey\")\n"
         "\treturn b.graph([app])\n"
         "end\n"));

@@ -4,63 +4,34 @@
 
 #include "freya/gc.h"
 #include "unity.h"
-#include "cpp_program.h"
+#include "../test_util.h"
 
 /* Regression: dropping a suspended generator never ran its
-   deferred cleanups in the VM, while generated C++ destroyed
-   the coroutine frame and ran them. The generated side also
-   suppressed a cleanup error or exit on drop (the exception
-   was stored by the promise and never checked), aborted on a
-   generator in a reference cycle (the collector cleared the
-   defer closure environment before destroying the frame),
-   and segfaulted when cleanup resurrected the iterator.
-   Statement temporaries also lived until block exit in
-   generated code, rooting a dropped generator (and any cycle
-   through it) past its drop point. General JIT code queued
-   the cycle finalizer but did not drain it before later
-   helpers observed the program, so resurrection was invisible
-   until shutdown on JIT platforms.
-   Ordinary defer error/exit during unwinding aborted the
-   generated program instead of suppressing the cleanup
-   outcome. Both backends now run drop cleanups exactly once,
-   in local declaration order, with first-failure-wins
-   semantics, including through cycle collection and
-   resurrection, and a started pending task dropped at the
-   outermost block_on runs its cleanups as cancellation. */
+   deferred cleanups in the VM. Statement temporaries also
+   lived until block exit, rooting a dropped generator (and
+   any cycle through it) past its drop point. General JIT
+   code queued the cycle finalizer but did not drain it
+   before later helpers observed the program, so
+   resurrection was invisible until shutdown on JIT
+   platforms. Drop cleanups now run exactly once, in local
+   declaration order, with first-failure-wins semantics,
+   including through cycle collection and resurrection, and
+   a started pending task dropped at the outermost block_on
+   runs its cleanups as cancellation. */
 
 static void check_both(const char *tag, const char *source,
                        int expected_status,
                        const char *expected_output,
                        const char *expected_error) {
     RunResult result = run_source(source);
-    char *generated;
-    char *out = NULL;
-    char *err = NULL;
-    int status;
-
+    (void)tag;
     TEST_ASSERT_EQUAL_INT_MESSAGE(expected_status, result.status,
                                   result.diagnostics);
-    TEST_ASSERT_EQUAL_STRING_MESSAGE(expected_output, result.output,
-                                     "VM half");
+    TEST_ASSERT_EQUAL_STRING(expected_output, result.output);
     if (expected_error != NULL) {
         TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
                                     expected_error));
     }
-
-    generated = cpp_regression_generate(source);
-    status = cpp_regression_build_run(tag, generated, NULL,
-                                      &out, &err);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(expected_status, status, err);
-    TEST_ASSERT_EQUAL_STRING_MESSAGE(expected_output, out,
-                                     "generated half");
-    if (expected_error != NULL) {
-        TEST_ASSERT_NOT_NULL(strstr(err, expected_error));
-    } else {
-        TEST_ASSERT_EQUAL_STRING("", err);
-    }
-    free(generated);
-    free(out);
-    free(err);
 }
 
 void test_regression_067_generator_drop_defer(void) {

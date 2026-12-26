@@ -72,8 +72,8 @@ static int check_with_lib(const char *dir, const char *lib_source,
           "public function targets(b: build::Builder) -> "
           "build::Graph:\n"
           "\tb.crate(\"lib\", root: \"lib.frey\")\n"
-          "\tvar app: build::Target = b.freya_binary(\"app\", "
-          "entry: \"main.frey\", srcs: [\"lib.frey\"])\n"
+          "\tvar app: build::Target = b.freya_test(\"app\", "
+          "entry: \"main.frey\")\n"
           "\treturn b.graph([app])\nend\n",
           file);
     fclose(file);

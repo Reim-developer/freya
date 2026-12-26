@@ -339,8 +339,6 @@ static void test_declared_host_functions(void) {
     FreyaEmbedKind params[2] = {FREYA_EMBED_INT, FREYA_EMBED_INT};
     FreyaEmbedValue args[1] = {freya_embed_int(20)};
     FreyaEmbedValue result;
-    char *generated = NULL;
-    const char *slot;
     TEST_ASSERT_NOT_NULL(vm);
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
@@ -384,26 +382,6 @@ static void test_declared_host_functions(void) {
     TEST_ASSERT_NOT_NULL(strstr(freya_embed_last_error(vm),
                                 "host function is not "
                                 "registered"));
-    /* Generation from the same declarations emits one slot
-       per reachable host function, registered or not. */
-    TEST_ASSERT_EQUAL_INT(
-        FREYA_EMBED_OK,
-        freya_embed_generate_cpp(
-            vm, "declared.frey",
-            "private host function host_missing(x: int) -> int\n"
-            "private host function host_add(x: int, y: int) -> int\n"
-            "private function main() -> void:\n"
-            "\tprint(host_add(20, 22) + host_missing(0))\n"
-            "end\n",
-            &generated));
-    TEST_ASSERT_NOT_NULL(generated);
-    slot = strstr(generated, "{\"host_add\", nullptr, nullptr}");
-    TEST_ASSERT_NOT_NULL(slot);
-    TEST_ASSERT_NULL(strstr(slot + 1,
-                            "{\"host_add\", nullptr, nullptr}"));
-    TEST_ASSERT_NOT_NULL(strstr(
-        generated, "{\"host_missing\", nullptr, nullptr}"));
-    free(generated);
     freya_embed_destroy(vm);
 }
 
@@ -468,8 +446,8 @@ static void test_imported_declared_host_function(void) {
           "public function targets(b: build::Builder) -> "
           "build::Graph:\n"
           "\tb.crate(\"lib\", root: \"lib.frey\")\n"
-          "\tvar app: build::Target = b.freya_binary(\"app\", "
-          "entry: \"main.frey\", srcs: [\"lib.frey\"])\n"
+          "\tvar app: build::Target = b.freya_test(\"app\", "
+          "entry: \"main.frey\")\n"
           "\treturn b.graph([app])\nend\n",
           build);
     fclose(build);
@@ -523,7 +501,6 @@ static void test_declared_host_signature_mismatch(void) {
         FreyaEmbedVm *vm = freya_embed_create(NULL);
         FreyaEmbedKind params[2] = {FREYA_EMBED_INT,
                                     FREYA_EMBED_INT};
-        char *generated = NULL;
         TEST_ASSERT_NOT_NULL(vm);
         TEST_ASSERT_EQUAL_INT(
             FREYA_EMBED_OK,
@@ -543,16 +520,6 @@ static void test_declared_host_signature_mismatch(void) {
             freya_embed_last_error(vm),
             "declaration does not match the registered "
             "native signature"));
-        TEST_ASSERT_EQUAL_INT(
-            FREYA_EMBED_ERROR,
-            freya_embed_generate_cpp(
-                vm, "mismatch.frey",
-                "private host function host_add(x: int) -> int\n"
-                "private function main() -> void:\n"
-                "\tprint(host_add(1))\n"
-                "end\n",
-                &generated));
-        TEST_ASSERT_NULL(generated);
         freya_embed_destroy(vm);
     }
 }
@@ -565,7 +532,6 @@ static void test_embed_null_and_registration_edges(void) {
     FreyaEmbedVm *vm;
     FreyaEmbedKind params[1] = {FREYA_EMBED_INT};
     FreyaEmbedValue result;
-    char *generated = NULL;
     int exit_code = -1;
     TEST_ASSERT_EQUAL_STRING("", freya_embed_last_error(NULL));
     freya_embed_destroy(NULL);
@@ -590,11 +556,6 @@ static void test_embed_null_and_registration_edges(void) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_ERROR,
         freya_embed_eval(NULL, "1", &result, &exit_code));
-    TEST_ASSERT_EQUAL_INT(
-        FREYA_EMBED_ERROR,
-        freya_embed_generate_cpp(NULL, "t.frey", "",
-                                 &generated));
-    TEST_ASSERT_NULL(generated);
     vm = freya_embed_create(NULL);
     TEST_ASSERT_NOT_NULL(vm);
     TEST_ASSERT_EQUAL_STRING("", freya_embed_last_error(vm));
@@ -1033,84 +994,6 @@ static void test_embed_value_tree_kinds(void) {
     freya_embed_destroy(vm);
 }
 
-/* Generation reports whether the support archive must
-   travel with the generated file, and the archive bytes
-   are a real archive under the documented filename. */
-static void test_embed_generate_cpp_bundle_report(void) {
-    FreyaEmbedVm *vm = freya_embed_create(NULL);
-    char *generated = NULL;
-    int uses_bundle = -1;
-    size_t length;
-    unsigned char *bytes;
-    TEST_ASSERT_NOT_NULL(vm);
-    TEST_ASSERT_EQUAL_INT(
-        FREYA_EMBED_OK,
-        freya_embed_generate_cpp_ex(
-            vm, "plain.frey",
-            "private function main() -> void:\n"
-            "\tprint(42)\n"
-            "end\n",
-            &generated, &uses_bundle));
-    TEST_ASSERT_NOT_NULL(generated);
-    TEST_ASSERT_EQUAL_INT(0, uses_bundle);
-    TEST_ASSERT_NOT_NULL(strstr(generated, "main"));
-    free(generated);
-    generated = NULL;
-    TEST_ASSERT_EQUAL_INT(
-        FREYA_EMBED_OK,
-        freya_embed_generate_cpp_ex(
-            vm, "hash.frey",
-            "import std::crypto from std as crypto\n"
-            "private function main() -> void:\n"
-            "\tprint(crypto::sha256(\"freya\"))\n"
-            "end\n",
-            &generated, &uses_bundle));
-    TEST_ASSERT_NOT_NULL(generated);
-    TEST_ASSERT_EQUAL_INT(1, uses_bundle);
-    free(generated);
-    generated = NULL;
-    /* No main and broken source are generation errors
-       with no output handed back. */
-    TEST_ASSERT_EQUAL_INT(
-        FREYA_EMBED_ERROR,
-        freya_embed_generate_cpp_ex(
-            vm, "lib.frey",
-            "public function f() -> int:\n"
-            "\treturn 1\n"
-            "end\n",
-            &generated, &uses_bundle));
-    TEST_ASSERT_NULL(generated);
-    TEST_ASSERT_EQUAL_INT(0, uses_bundle);
-    TEST_ASSERT_EQUAL_INT(
-        FREYA_EMBED_ERROR,
-        freya_embed_generate_cpp(vm, "bad.frey",
-                                 "private function main(:\n",
-                                 &generated));
-    TEST_ASSERT_NULL(generated);
-    TEST_ASSERT_TRUE(freya_embed_last_error(vm)[0] != '\0');
-    /* The bundle itself. */
-    TEST_ASSERT_NOT_NULL(
-        strstr(freya_embed_cpp_support_bundle_filename(),
-               "freya_cpp_support_bundle"));
-    length = freya_embed_cpp_support_bundle_length();
-    TEST_ASSERT_TRUE(length > 1024);
-    TEST_ASSERT_EQUAL_INT(
-        FREYA_EMBED_ERROR,
-        freya_embed_cpp_support_bundle_copy(NULL, length));
-    bytes = (unsigned char *)malloc(length);
-    TEST_ASSERT_NOT_NULL(bytes);
-    TEST_ASSERT_EQUAL_INT(
-        FREYA_EMBED_ERROR,
-        freya_embed_cpp_support_bundle_copy(bytes,
-                                            length - 1));
-    TEST_ASSERT_EQUAL_INT(
-        FREYA_EMBED_OK,
-        freya_embed_cpp_support_bundle_copy(bytes, length));
-    TEST_ASSERT_EQUAL_MEMORY("!<arch>\n", bytes, 8);
-    free(bytes);
-    freya_embed_destroy(vm);
-}
-
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_call_and_native);
@@ -1128,6 +1011,5 @@ int main(void) {
     RUN_TEST(test_embed_call_edges);
     RUN_TEST(test_embed_load_file_and_eval_kinds);
     RUN_TEST(test_embed_value_tree_kinds);
-    RUN_TEST(test_embed_generate_cpp_bundle_report);
     return UNITY_END();
 }

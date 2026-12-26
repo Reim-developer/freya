@@ -1,49 +1,15 @@
 #include "../test_util.h"
 #include "unity.h"
 
-/* Regression: two pieces of std implementation were public
-   surface. The build-executor modules (1788 lines, 77
-   public functions) imported cleanly from user code with
-   no stability contract, and TcpStream/TcpListener/
-   TlsStream/TlsListener/Child exposed public
-   constructor(handle: int), so an arbitrary int could
-   alias a live socket or child despite the documented
-   "an arbitrary int is never a socket". The executor
-   modules are now confined like builtin:: primitives
-   (std-internal imports and the build host's own entry
-   load only), and the handle constructors are private,
-   reachable inside std where sibling classes build the
-   values their operations return. */
+/* Regression: TcpStream/TcpListener/TlsStream/TlsListener/
+   Child exposed public constructor(handle: int), so an
+   arbitrary int could alias a live socket or child despite
+   the documented "an arbitrary int is never a socket". The
+   handle constructors are private, reachable inside std
+   where sibling classes build the values their operations
+   return. */
 
 void test_regression_138_internal_std_surface(void) {
-    /* Executor modules: refused in both import spellings,
-       naming the public alternative. */
-    expect_error(
-        "import std::build_executor from std as executor\n"
-        "private function main() -> void:\n"
-        "\tprint(1)\n"
-        "end\n",
-        "'std::build_executor' is an internal "
-        "build-executor module and cannot be imported");
-    expect_error(
-        "import std::build_executor_model from std as model\n"
-        "private function main() -> void:\n"
-        "\tprint(1)\n"
-        "end\n",
-        "internal build-executor module");
-    expect_error(
-        "import std::build_executor_text from std as text\n"
-        "private function main() -> void:\n"
-        "\tprint(1)\n"
-        "end\n",
-        "std::build");
-    expect_error(
-        "uses execute from std::build_executor\n"
-        "private function main() -> void:\n"
-        "\tprint(1)\n"
-        "end\n",
-        "internal build-executor module");
-
     /* Raw-handle construction from user code: refused for
        every handle type. */
     expect_error(

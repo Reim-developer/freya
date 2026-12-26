@@ -113,10 +113,8 @@ void test_regression_109_import_forms(void) {
                "\"lib/core/net.frey\"])\n"
                "\tb.public_module(\"core::net::http\", files: ["
                "\"lib/core/net/http.frey\"])\n"
-               "\tvar app: build::Target = b.freya_binary("
-               "\"app\", entry: \"src/main.frey\", "
-               "srcs: [\"lib/core.frey\", \"lib/core/net.frey\", "
-               "\"lib/core/net/http.frey\"])\n"
+               "\tvar app: build::Target = b.freya_test("
+               "\"app\", entry: \"src/main.frey\")\n"
                "\treturn b.graph([app])\n"
                "end\n");
     test_write_file_in(work_dir, "lib/core.frey",

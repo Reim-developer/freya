@@ -190,7 +190,8 @@ static void test_help_version_and_usage_errors(void) {
         result = run_cli(argv, NULL);
         TEST_ASSERT_EQUAL_INT(0, result.status);
         TEST_ASSERT_NOT_NULL(strstr(result.out, "usage: freya run"));
-        TEST_ASSERT_NOT_NULL(strstr(result.out, "freya daemon"));
+        TEST_ASSERT_NULL(strstr(result.out, "freya daemon"));
+        TEST_ASSERT_NOT_NULL(strstr(result.out, "freya build [target]"));
         TEST_ASSERT_NOT_NULL(strstr(result.out, "freya pkg"));
         TEST_ASSERT_EQUAL_STRING("", result.err);
     }
@@ -599,9 +600,9 @@ static void test_doctor_command(void) {
                         (char *)"extra", NULL};
         expect_cli(argv, 2, NULL, "usage: freya doctor");
     }
-    /* The verdict depends on the machine, the report shape
-       does not: every probed role is named and the final
-       line agrees with the exit status. */
+    /* Doctor probes the standard library only: no
+       toolchain roles, and the final line agrees with the
+       exit status. */
     {
         char *argv[] = {(char *)"freya", (char *)"doctor",
                         NULL};
@@ -610,13 +611,11 @@ static void test_doctor_command(void) {
                          result.status == 1);
         TEST_ASSERT_NOT_NULL(
             strstr(result.out, "standard library:"));
-        TEST_ASSERT_NOT_NULL(strstr(result.out, "C++ compiler"));
-        TEST_ASSERT_NOT_NULL(strstr(result.out, "archiver"));
-        TEST_ASSERT_NOT_NULL(strstr(result.out, "CMake"));
-        TEST_ASSERT_NOT_NULL(strstr(result.out, "Bazel"));
+        TEST_ASSERT_NULL(strstr(result.out, "compiler"));
+        TEST_ASSERT_NULL(strstr(result.out, "archiver"));
         if (result.status == 0) {
             TEST_ASSERT_NOT_NULL(
-                strstr(result.out, "doctor: toolchains ready"));
+                strstr(result.out, "doctor: ready"));
         } else {
             TEST_ASSERT_NOT_NULL(strstr(
                 result.out, "required check(s) failed"));
@@ -817,86 +816,56 @@ static void remove_tree(const char *path) {
    ignored. */
 static void test_build_option_matrix(void) {
     static const struct {
-        char *argv[10];
+        char *argv[8];
         const char *needle;
     } cases[] = {
-        {{"freya", "build", "--backend", "make", NULL},
-         "unsupported backend 'make'"},
-        {{"freya", "build", "--profile", "fast", NULL},
-         "unsupported profile 'fast'"},
-        {{"freya", "build", "--kind", "shared", NULL},
-         "unsupported kind 'shared'"},
+        {{"freya", "build", "--target", "cpp", "x.frey", NULL},
+         "unknown target 'cpp'"},
+        {{"freya", "build", "--target=cpp", "x.frey", NULL},
+         "unknown target 'cpp'"},
+        {{"freya", "build", "--target", "rust", NULL},
+         "unknown target 'rust'"},
+        {{"freya", "build", "--target", NULL},
+         "--target expects a value"},
+        {{"freya", "build", "--target-triple",
+          "x86_64-unknown-linux-gnu", NULL},
+         "unknown option '--target-triple'"},
+        {{"freya", "build", "--kind", "library", NULL},
+         "unknown option '--kind'"},
+        {{"freya", "build", "--backend", "cmake", NULL},
+         "unknown option '--backend'"},
+        {{"freya", "build", "--profile", "release", NULL},
+         "unknown option '--profile'"},
         {{"freya", "build", "--toolchain", "clang", NULL},
-         "unsupported toolchain 'clang'"},
-        {{"freya", "build", "--jobs", "0", NULL},
-         "--jobs expects a positive integer, found '0'"},
-        {{"freya", "build", "--jobs=1025", NULL},
-         "--jobs expects a positive integer, found '1025'"},
-        {{"freya", "build", "--jobs", "many", NULL},
-         "--jobs expects a positive integer, found 'many'"},
-        {{"freya", "build", "-j", NULL},
-         "-j expects a value"},
-        {{"freya", "build", "-j0", NULL},
-         "-j expects a positive integer, found '0'"},
-        {{"freya", "build", "--daemon-idle-seconds", "0", NULL},
-         "--daemon-idle-seconds expects an integer in "
-         "1..86400, found '0'"},
-        {{"freya", "build", "--daemon", "--no-daemon", NULL},
-         "--daemon and --no-daemon conflict"},
+         "unknown option '--toolchain'"},
+        {{"freya", "build", "--cxx", "c++", NULL},
+         "unknown option '--cxx'"},
+        {{"freya", "build", "--sysroot", "/opt", NULL},
+         "unknown option '--sysroot'"},
+        {{"freya", "build", "--jobs", "2", NULL},
+         "unknown option '--jobs'"},
+        {{"freya", "build", "-j2", NULL},
+         "unknown option '-j2'"},
+        {{"freya", "build", "--daemon", NULL},
+         "unknown option '--daemon'"},
+        {{"freya", "build", "--hermetic", NULL},
+         "unknown option '--hermetic'"},
+        {{"freya", "build", "--remote-worker",
+          "127.0.0.1:4711", NULL},
+         "unknown option '--remote-worker'"},
+        {{"freya", "build", "--single-file", NULL},
+         "unknown option '--single-file'"},
+        {{"freya", "build", "-o", "x.out", NULL},
+         "unknown option '-o'"},
         {{"freya", "build", "--bogus", NULL},
          "unknown option '--bogus'"},
         {{"freya", "build", "one", "two", NULL},
-         "exactly one input file or target is expected"},
-        {{"freya", "build", "--backend", NULL},
-         "--backend expects a value"},
-        {{"freya", "build", "-o", NULL},
-         "-o expects a value"},
-        {{"freya", "build", "--single-file", NULL},
-         "belong to the --target cpp form"},
-        {{"freya", "build", "hello.frey", NULL},
-         "is a Freya module; build it with --target cpp"},
-        {{"freya", "build", "--generator", "Ninja", NULL},
-         "--generator only applies with --configure or "
-         "--build"},
-        {{"freya", "build", "--target", "rust", "x.frey", NULL},
-         "unsupported target 'rust'"},
-        {{"freya", "build", "--target", "cpp", NULL},
-         "--target cpp expects an input file"},
-        {{"freya", "build", "--target", "cpp", "x.frey",
-          "--file", "build.frey", NULL},
-         "--file names a build.frey graph and does not "
-         "combine with --target cpp"},
-        {{"freya", "build", "--target", "cpp", "x.frey",
-          "--daemon", NULL},
-         "belong to the build.frey form"},
-        {{"freya", "build", "--target", "cpp", "x.frey",
-          "--single-file", "--out-dir", "proj", NULL},
-         "--single-file takes only -o"},
-        {{"freya", "build", "--target", "cpp", "x.frey",
-          "-o", "x.cpp", NULL},
-         "-o names the single-file output and needs "
-         "--single-file"},
-        {{"freya", "build", "--target", "cpp", "x.frey",
-          "--generate-only", NULL},
-         "--generate-only writes the native backend's"},
-        {{"freya", "build", "--target", "cpp", "x.frey",
-          "--backend", "native", "--generate-only",
-          "--hermetic", NULL},
-         "--generate-only executes no actions"},
-        {{"freya", "build", "--target", "cpp", "x.frey",
-          "--backend", "native", "--configure", NULL},
-         "the native backend builds directly"},
-        {{"freya", "build", "--target", "cpp", "x.frey",
-          "--explain", NULL},
-         "--explain, --cache-dir, and toolchain options "
-         "need the native backend"},
-        {{"freya", "build", "--target", "cpp", "x.frey",
-          "--generator", "Ninja", NULL},
-         "--generator only applies with --configure or "
-         "--build"},
-        {{"freya", "build", "--target", "cpp", "x.frey",
-          "--backend", "bazel", "--configure", NULL},
-         "--configure runs the CMake configure step"},
+         "unexpected argument 'two'"},
+        {{"freya", "build", "--file", NULL},
+         "--file expects a value"},
+        {{"freya", "build", "--file", "a.frey", "--file",
+          "b.frey", NULL},
+         "--file is given more than once"},
     };
     size_t i;
     for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
@@ -906,188 +875,11 @@ static void test_build_option_matrix(void) {
         TEST_ASSERT_NOT_NULL_MESSAGE(
             strstr(result.err, cases[i].needle), result.err);
         TEST_ASSERT_NOT_NULL_MESSAGE(
-            strstr(result.err, "error[E"), result.err);
+            strstr(result.err, "error[E1902]"), result.err);
+        TEST_ASSERT_EQUAL_STRING("", result.out);
     }
 }
 
-static void test_build_cpp_forms(void) {
-    const char *dir = "test_cli_build_tmp";
-    char buffer[65536];
-    CliResult result;
-    remove_tree(dir);
-    TEST_ASSERT_EQUAL_INT(0, cli_mkdir(dir));
-    write_fixture("test_cli_build_tmp/hello.frey", HELLO);
-    /* Single file, explicit -o: one translation unit with
-       a main, and no project directory beside it. */
-    {
-        char *argv[] = {(char *)"freya", (char *)"build",
-                        (char *)"--target", (char *)"cpp",
-                        (char *)"test_cli_build_tmp/hello.frey",
-                        (char *)"--single-file", (char *)"-o",
-                        (char *)"test_cli_build_tmp/hello.cpp",
-                        NULL};
-        expect_cli(argv, 0, NULL, NULL);
-    }
-    read_fixture("test_cli_build_tmp/hello.cpp", buffer,
-                 sizeof buffer);
-    /* The embedded runtime puts the program body far into
-       the file; the header names the generator and the
-       runtime template it embedded. */
-    TEST_ASSERT_NOT_NULL(strstr(
-        buffer, "Generated by freya build --target cpp"));
-    TEST_ASSERT_NOT_NULL(
-        strstr(buffer, "freya_cpp_core.hpp"));
-    /* Single file, default output name beside the entry. */
-    remove("test_cli_build_tmp/hello.cpp");
-    {
-        char *argv[] = {(char *)"freya", (char *)"build",
-                        (char *)"--target=cpp",
-                        (char *)"test_cli_build_tmp/hello.frey",
-                        (char *)"--single-file", NULL};
-        expect_cli(argv, 0, NULL, NULL);
-    }
-    TEST_ASSERT_TRUE(file_exists("test_cli_build_tmp/hello.cpp"));
-    /* A program reaching the support primitives gets the
-       archive beside the generated file; naming the
-       archive itself as -o is refused. */
-    write_fixture("test_cli_build_tmp/hash.frey",
-                  "import std::crypto from std as crypto\n"
-                  "private function main() -> void:\n"
-                  "\tprint(crypto::sha256(\"freya\"))\n"
-                  "end\n");
-    {
-        char *argv[] = {(char *)"freya", (char *)"build",
-                        (char *)"--target", (char *)"cpp",
-                        (char *)"test_cli_build_tmp/hash.frey",
-                        (char *)"--single-file", (char *)"-o",
-                        (char *)"test_cli_build_tmp/hash.cpp",
-                        NULL};
-        expect_cli(argv, 0, NULL, NULL);
-    }
-    TEST_ASSERT_TRUE(
-        file_exists("test_cli_build_tmp/hash.cpp"));
-    TEST_ASSERT_TRUE(file_exists(
-        "test_cli_build_tmp/libfreya_cpp_support_bundle.a") ||
-        file_exists(
-            "test_cli_build_tmp/freya_cpp_support_bundle.lib"));
-    {
-        char *argv[] = {
-            (char *)"freya", (char *)"build",
-            (char *)"--target", (char *)"cpp",
-            (char *)"test_cli_build_tmp/hash.frey",
-            (char *)"--single-file", (char *)"-o",
-            (char *)"test_cli_build_tmp/"
-                    "libfreya_cpp_support_bundle.a",
-            NULL};
-        result = run_cli(argv, NULL);
-#if defined(_WIN32)
-        /* The archive name differs; the write itself is
-           the contract there. */
-        TEST_ASSERT_EQUAL_INT(0, result.status);
-#else
-        TEST_ASSERT_EQUAL_INT(2, result.status);
-        TEST_ASSERT_NOT_NULL(strstr(
-            result.err, "is the support archive path"));
-#endif
-    }
-    /* CMake project form: renders, reports, and the
-       generated project names the target. */
-    {
-        char *argv[] = {(char *)"freya", (char *)"build",
-                        (char *)"--target", (char *)"cpp",
-                        (char *)"test_cli_build_tmp/hello.frey",
-                        (char *)"--out-dir",
-                        (char *)"test_cli_build_tmp/proj",
-                        (char *)"--profile", (char *)"debug",
-                        NULL};
-        result = run_cli(argv, NULL);
-        TEST_ASSERT_EQUAL_INT(0, result.status);
-        TEST_ASSERT_NOT_NULL(strstr(
-            result.out,
-            "wrote test_cli_build_tmp/proj (cmake backend, "
-            "debug profile)"));
-    }
-    TEST_ASSERT_TRUE(file_exists(
-        "test_cli_build_tmp/proj/CMakeLists.txt"));
-    read_fixture("test_cli_build_tmp/proj/CMakeLists.txt",
-                 buffer, sizeof buffer);
-    TEST_ASSERT_NOT_NULL(strstr(buffer, "hello"));
-    /* Bazel project form renders a workspace instead. */
-    {
-        char *argv[] = {(char *)"freya", (char *)"build",
-                        (char *)"--target", (char *)"cpp",
-                        (char *)"test_cli_build_tmp/hello.frey",
-                        (char *)"--backend", (char *)"bazel",
-                        (char *)"--out-dir",
-                        (char *)"test_cli_build_tmp/proj-bazel",
-                        (char *)"--name", (char *)"greeting",
-                        NULL};
-        result = run_cli(argv, NULL);
-        TEST_ASSERT_EQUAL_INT(0, result.status);
-        TEST_ASSERT_NOT_NULL(
-            strstr(result.out, "(bazel backend,"));
-    }
-    TEST_ASSERT_TRUE(file_exists(
-        "test_cli_build_tmp/proj-bazel/BUILD.bazel") ||
-        file_exists("test_cli_build_tmp/proj-bazel/BUILD"));
-    /* Native generate-only writes sources, no CMake. */
-    {
-        char *argv[] = {(char *)"freya", (char *)"build",
-                        (char *)"--target", (char *)"cpp",
-                        (char *)"test_cli_build_tmp/hello.frey",
-                        (char *)"--backend", (char *)"native",
-                        (char *)"--generate-only",
-                        (char *)"--out-dir",
-                        (char *)"test_cli_build_tmp/native-gen",
-                        NULL};
-        expect_cli(argv, 0, NULL, NULL);
-    }
-    TEST_ASSERT_TRUE(file_exists(
-        "test_cli_build_tmp/native-gen/src/main.cpp"));
-    TEST_ASSERT_FALSE(file_exists(
-        "test_cli_build_tmp/native-gen/CMakeLists.txt"));
-    /* Library kind needs no main; binary kind does. */
-    write_fixture("test_cli_build_tmp/lib.frey",
-                  "public function answer() -> int:\n"
-                  "\treturn 42\n"
-                  "end\n");
-    {
-        char *argv[] = {(char *)"freya", (char *)"build",
-                        (char *)"--target", (char *)"cpp",
-                        (char *)"test_cli_build_tmp/lib.frey",
-                        (char *)"--kind", (char *)"library",
-                        (char *)"--out-dir",
-                        (char *)"test_cli_build_tmp/lib-proj",
-                        NULL};
-        expect_cli(argv, 0, "wrote", NULL);
-    }
-    {
-        char *argv[] = {(char *)"freya", (char *)"build",
-                        (char *)"--target", (char *)"cpp",
-                        (char *)"test_cli_build_tmp/lib.frey",
-                        (char *)"--out-dir",
-                        (char *)"test_cli_build_tmp/bin-proj",
-                        NULL};
-        result = run_cli(argv, NULL);
-        TEST_ASSERT_EQUAL_INT(1, result.status);
-        TEST_ASSERT_NOT_NULL(strstr(result.err, "main"));
-    }
-    /* Missing entry is the file error, status 2. */
-    {
-        char *argv[] = {(char *)"freya", (char *)"build",
-                        (char *)"--target", (char *)"cpp",
-                        (char *)"test_cli_build_tmp/absent.frey",
-                        (char *)"--single-file", NULL};
-        expect_cli(argv, 2, NULL, "error[E1102]: cannot read");
-    }
-    remove_tree(dir);
-}
-
-/* The declared project flow end to end in a scratch
-   directory: scaffold, explain, render both project
-   backends, refuse the combinations that do not apply,
-   add a path dependency, and run the scaffolded entry.
-   The working directory is restored whatever happens. */
 static void test_declared_project_and_pkg(void) {
     const char *dir = "test_cli_proj_tmp";
     char cwd[4096];
@@ -1167,45 +959,21 @@ static void test_declared_project_and_pkg(void) {
         TEST_ASSERT_EQUAL_INT(0, result.status);
         TEST_ASSERT_EQUAL_STRING("hello, freya\n", result.out);
     }
-    /* Explain renders nothing and names the plan. */
-    {
-        char *argv[] = {(char *)"freya", (char *)"build",
-                        (char *)"--explain", NULL};
-        result = run_cli(argv, NULL);
-        TEST_ASSERT_EQUAL_INT(0, result.status);
-        TEST_ASSERT_NOT_NULL(strstr(result.out, "backend cmake"));
-        TEST_ASSERT_NOT_NULL(strstr(result.out, "app"));
-        TEST_ASSERT_NOT_NULL(strstr(result.out, "would write"));
-    }
-    TEST_ASSERT_FALSE(file_exists("build/CMakeLists.txt"));
-    /* CMake render, then Bazel render, then the selected
-       target form and an unknown selected target. */
+    /* Build checks the declared graph and writes
+       nothing: no build directory, no artifact. */
     {
         char *argv[] = {(char *)"freya", (char *)"build", NULL};
         result = run_cli(argv, NULL);
-        TEST_ASSERT_EQUAL_INT(0, result.status);
-        TEST_ASSERT_NOT_NULL(strstr(result.out, "wrote"));
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                      result.err);
         TEST_ASSERT_NOT_NULL(
-            strstr(result.out, "(cmake backend,"));
+            strstr(result.out, "checked app-tests"));
     }
-    TEST_ASSERT_TRUE(file_exists("build/CMakeLists.txt"));
+    TEST_ASSERT_FALSE(file_exists("build"));
     {
         char *argv[] = {(char *)"freya", (char *)"build",
-                        (char *)"--backend", (char *)"bazel",
-                        (char *)"--out-dir",
-                        (char *)"build-bazel", NULL};
-        result = run_cli(argv, NULL);
-        TEST_ASSERT_EQUAL_INT(0, result.status);
-        TEST_ASSERT_NOT_NULL(
-            strstr(result.out, "(bazel backend,"));
-    }
-    TEST_ASSERT_TRUE(file_exists("build-bazel/BUILD.bazel") ||
-                     file_exists("build-bazel/BUILD"));
-    {
-        char *argv[] = {(char *)"freya", (char *)"build",
-                        (char *)"app", (char *)"--out-dir",
-                        (char *)"build-app", NULL};
-        expect_cli(argv, 0, "wrote", NULL);
+                        (char *)"app-tests", NULL};
+        expect_cli(argv, 0, "checked app-tests", NULL);
     }
     {
         char *argv[] = {(char *)"freya", (char *)"build",
@@ -1213,53 +981,14 @@ static void test_declared_project_and_pkg(void) {
         result = run_cli(argv, NULL);
         TEST_ASSERT_EQUAL_INT(1, result.status);
         TEST_ASSERT_NOT_NULL(strstr(result.err, "nosuch"));
-    }
-    /* Combinations the declared form refuses after
-       analysis: toolchain and cache options on the cmake
-       backend, configure on bazel, generator off cmake. */
-    {
-        char *argv[] = {(char *)"freya", (char *)"build",
-                        (char *)"--cxx", (char *)"c++", NULL};
-        expect_cli(argv, 2, NULL,
-                   "toolchain options need the native backend");
+        TEST_ASSERT_NOT_NULL(
+            strstr(result.err, "not declared"));
     }
     {
         char *argv[] = {(char *)"freya", (char *)"build",
-                        (char *)"--cache-dir", (char *)"cache",
+                        (char *)"--file", (char *)"build.frey",
                         NULL};
-        expect_cli(argv, 2, NULL,
-                   "--cache-dir needs the native backend");
-    }
-    {
-        char *argv[] = {(char *)"freya", (char *)"build",
-                        (char *)"--hermetic", NULL};
-        expect_cli(argv, 2, NULL,
-                   "hermetic execution, the remote cache, "
-                   "and the remote worker belong to the "
-                   "native backend");
-    }
-    {
-        char *argv[] = {(char *)"freya", (char *)"build",
-                        (char *)"--remote-worker",
-                        (char *)"127.0.0.1:4711", NULL};
-        expect_cli(argv, 2, NULL,
-                   "hermetic execution, the remote cache, "
-                   "and the remote worker belong to the "
-                   "native backend");
-    }
-    {
-        char *argv[] = {(char *)"freya", (char *)"build",
-                        (char *)"--backend", (char *)"bazel",
-                        (char *)"--configure", NULL};
-        expect_cli(argv, 2, NULL,
-                   "bazel has no configure step");
-    }
-    {
-        char *argv[] = {(char *)"freya", (char *)"build",
-                        (char *)"--backend", (char *)"native",
-                        (char *)"--configure", NULL};
-        expect_cli(argv, 2, NULL,
-                   "the native backend builds directly");
+        expect_cli(argv, 0, "checked app-tests", NULL);
     }
     /* pkg add a path dependency: recorded in deps.frey,
        locked in place with no vendor copy; adding it again
@@ -1347,7 +1076,7 @@ static void test_declared_project_and_pkg(void) {
                   "public function targets(b: build::Builder) "
                   "-> build::Graph:\n"
                   "\tvar app: build::Target = "
-                  "b.freya_binary(\"app\", "
+                  "b.freya_test(\"app\", "
                   "entry: \"src/main.frey\")\n"
                   "\treturn b.graph([app])\nend\n");
     write_fixture("src/main.frey",
@@ -1392,130 +1121,6 @@ static void test_declared_project_and_pkg(void) {
 #endif
 }
 
-static void test_daemon_command(void) {
-    const char *dir = "test_cli_daemon_tmp";
-    CliResult result;
-    remove_tree(dir);
-    TEST_ASSERT_EQUAL_INT(0, cli_mkdir(dir));
-    write_fixture("test_cli_daemon_tmp/build.frey",
-                  "import std::build from std as build\n\n"
-                  "public function targets(b: "
-                  "build::Builder) -> build::Graph:\n"
-                  "\tvar app: build::Target = "
-                  "b.freya_binary(\"app\", entry: "
-                  "\"main.frey\")\n"
-                  "\treturn b.graph([app])\n"
-                  "end\n");
-    /* No daemon: status is 1, stop is 0, both say so. */
-    {
-        char *argv[] = {(char *)"freya", (char *)"daemon",
-                        (char *)"status", (char *)"--file",
-                        (char *)"test_cli_daemon_tmp/build.frey",
-                        NULL};
-        result = run_cli(argv, NULL);
-        TEST_ASSERT_EQUAL_INT(1, result.status);
-        TEST_ASSERT_NOT_NULL(
-            strstr(result.out, "no build daemon running for "));
-        TEST_ASSERT_NOT_NULL(strstr(result.out, dir));
-    }
-    {
-        char *argv[] = {(char *)"freya", (char *)"daemon",
-                        (char *)"stop",
-                        (char *)"--file=test_cli_daemon_tmp/"
-                        "build.frey",
-                        NULL};
-        result = run_cli(argv, NULL);
-        TEST_ASSERT_EQUAL_INT(0, result.status);
-        TEST_ASSERT_NOT_NULL(
-            strstr(result.out, "no build daemon running"));
-    }
-    /* Stale state from a dead daemon is cleaned by the
-       status check, not reported as running. */
-    TEST_ASSERT_EQUAL_INT(
-        0, cli_mkdir("test_cli_daemon_tmp/.freya-daemon"));
-    write_fixture("test_cli_daemon_tmp/.freya-daemon/state",
-                  "port=1\n"
-                  "pid=999999\n"
-                  "token=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
-                  "version=0.0.0\n"
-                  "executable=/nonexistent/freya\n");
-    {
-        char *argv[] = {(char *)"freya", (char *)"daemon",
-                        (char *)"status", (char *)"--file",
-                        (char *)"test_cli_daemon_tmp/build.frey",
-                        NULL};
-        result = run_cli(argv, NULL);
-        TEST_ASSERT_EQUAL_INT(1, result.status);
-        TEST_ASSERT_NOT_NULL(
-            strstr(result.out, "no build daemon running"));
-    }
-    TEST_ASSERT_FALSE(
-        file_exists("test_cli_daemon_tmp/.freya-daemon/state"));
-    /* Malformed state is likewise absent, not a crash. */
-    write_fixture("test_cli_daemon_tmp/.freya-daemon/state",
-                  "not a state file\n\x01\x02 garbage\n");
-    {
-        char *argv[] = {(char *)"freya", (char *)"daemon",
-                        (char *)"stop", (char *)"--file",
-                        (char *)"test_cli_daemon_tmp/build.frey",
-                        NULL};
-        expect_cli(argv, 0, "no build daemon running", NULL);
-    }
-    remove_tree(dir);
-    {
-        char *argv[] = {(char *)"freya", (char *)"daemon",
-                        NULL};
-        expect_cli(argv, 2, NULL, "usage: freya");
-    }
-    {
-        char *argv[] = {(char *)"freya", (char *)"daemon",
-                        (char *)"bogus", NULL};
-        expect_cli(argv, 2, NULL,
-                   "unknown command 'bogus'; supported "
-                   "commands are 'stop' and 'status'");
-    }
-    {
-        char *argv[] = {(char *)"freya", (char *)"daemon",
-                        (char *)"status", (char *)"--bogus",
-                        NULL};
-        expect_cli(argv, 2, NULL,
-                   "freya daemon status: error[E1902]: "
-                   "unknown option '--bogus'");
-    }
-    {
-        char *argv[] = {(char *)"freya", (char *)"daemon",
-                        (char *)"serve", NULL};
-        expect_cli(argv, 2, NULL,
-                   "--root <dir> and an idle timeout of "
-                   "1..86400 seconds are expected");
-    }
-    {
-        char *argv[] = {(char *)"freya", (char *)"daemon",
-                        (char *)"serve", (char *)"--root",
-                        (char *)".", (char *)"--idle-seconds",
-                        (char *)"0", NULL};
-        expect_cli(argv, 2, NULL,
-                   "--idle-seconds expects an integer in "
-                   "1..86400, found '0'");
-    }
-    {
-        char *argv[] = {(char *)"freya", (char *)"daemon",
-                        (char *)"serve", (char *)"--bogus",
-                        NULL};
-        expect_cli(argv, 2, NULL,
-                   "freya daemon serve: error[E1902]: "
-                   "unknown option '--bogus'");
-    }
-}
-
-/* Dispatch, help, and usage-code contract: every command
-   is table-dispatched, an extra argument to a fixed-arity
-   command names that command (never "unknown command"),
-   --help works per command and in option positions
-   without swallowing program arguments, the same mistake
-   carries E1902 in every spelling, and cannot-read names
-   the operating-system reason. */
 static void test_cli_dispatch_errors(void) {
     CliResult result;
     {
@@ -1596,8 +1201,8 @@ static void test_cli_per_command_help(void) {
     CliResult result;
     static const char *const commands[] = {
         "run", "check", "disasm", "build", "test", "fmt",
-        "repl", "debug", "new", "doctor", "daemon",
-        "build-worker", "pkg", "lsp", "lint", "doc",
+        "repl", "debug", "new", "doctor", "pkg", "lsp",
+        "lint", "doc",
         "bench",
     };
     size_t i;
@@ -1631,12 +1236,6 @@ static void test_cli_per_command_help(void) {
         expect_cli(argv, 0, "usage: freya pkg", NULL);
     }
     {
-        char *argv[] = {(char *)"freya", (char *)"daemon",
-                        (char *)"status",
-                        (char *)"--help", NULL};
-        expect_cli(argv, 0, "usage: freya daemon", NULL);
-    }
-    {
         char *argv[] = {(char *)"freya", (char *)"fmt",
                         (char *)"--check",
                         (char *)"--help", NULL};
@@ -1644,7 +1243,6 @@ static void test_cli_per_command_help(void) {
     }
     {
         char *argv[] = {(char *)"freya", (char *)"build",
-                        (char *)"--jobs", (char *)"2",
                         (char *)"--help", NULL};
         expect_cli(argv, 0, "usage: freya build", NULL);
     }
@@ -1729,23 +1327,6 @@ static void test_cli_usage_codes_and_cannot_read(void) {
                    "freya fmt: error[E1102]: cannot read "
                    "'.': Is a directory");
     }
-    /* --jobs and -j are the same mistake, same code; an
-       unknown build option is never parsed as jobs. */
-    {
-        char *argv[] = {(char *)"freya", (char *)"build",
-                        (char *)"--jobs", (char *)"abc",
-                        NULL};
-        expect_cli(argv, 2, NULL,
-                   "error[E1902]: --jobs expects a "
-                   "positive integer, found 'abc'");
-    }
-    {
-        char *argv[] = {(char *)"freya", (char *)"build",
-                        (char *)"-j", (char *)"abc", NULL};
-        expect_cli(argv, 2, NULL,
-                   "error[E1902]: -j expects a positive "
-                   "integer, found 'abc'");
-    }
     {
         char *argv[] = {(char *)"freya", (char *)"build",
                         (char *)"--bogus", NULL};
@@ -1755,17 +1336,11 @@ static void test_cli_usage_codes_and_cannot_read(void) {
     }
     {
         char *argv[] = {(char *)"freya", (char *)"build",
-                        (char *)"--jobs", NULL};
-        expect_cli(argv, 2, NULL,
-                   "error[E1902]: --jobs expects a value");
-    }
-    {
-        char *argv[] = {(char *)"freya", (char *)"build",
                         (char *)"a.frey", (char *)"b.frey",
                         NULL};
         expect_cli(argv, 2, NULL,
-                   "error[E1902]: exactly one input file "
-                   "or target is expected");
+                   "error[E1902]: unexpected argument "
+                   "'b.frey'");
     }
     {
         char *argv[] = {(char *)"freya", (char *)"bench",
@@ -1779,8 +1354,7 @@ static void test_cli_usage_codes_and_cannot_read(void) {
         char *argv[] = {(char *)"freya", (char *)"daemon",
                         NULL};
         expect_cli(argv, 2, NULL,
-                   "error[E1902]: expected 'stop' or "
-                   "'status'");
+                   "error[E1902]: unknown command 'daemon'");
     }
     {
         char *argv[] = {(char *)"freya", (char *)"pkg",
@@ -1816,9 +1390,7 @@ int main(void) {
     RUN_TEST(test_test_command);
     RUN_TEST(test_repl_debug_lsp_dispatch);
     RUN_TEST(test_build_option_matrix);
-    RUN_TEST(test_build_cpp_forms);
     RUN_TEST(test_declared_project_and_pkg);
-    RUN_TEST(test_daemon_command);
     RUN_TEST(test_cli_dispatch_errors);
     RUN_TEST(test_cli_per_command_help);
     RUN_TEST(test_cli_usage_codes_and_cannot_read);

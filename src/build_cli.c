@@ -25,6 +25,7 @@ static void build_usage(FILE *out) {
 
 int freya_build_command(int argc, char **argv) {
     const char *file = "build.frey";
+    int file_explicit = 0;
     const char *selected = NULL;
     FreyaArena *arena;
     FreyaDeclaredGraph graph;
@@ -35,6 +36,13 @@ int freya_build_command(int argc, char **argv) {
     for (i = 2; i < argc; i++) {
         const char *arg = argv[i];
         if (strcmp(arg, "--file") == 0) {
+            if (file_explicit) {
+                fprintf(stderr,
+                        "freya build: error[E1902]: "
+                        "--file is given more than once\n");
+                build_usage(stderr);
+                return 2;
+            }
             if (i + 1 >= argc) {
                 fprintf(stderr,
                         "freya build: error[E1902]: "
@@ -43,8 +51,17 @@ int freya_build_command(int argc, char **argv) {
                 return 2;
             }
             file = argv[++i];
+            file_explicit = 1;
         } else if (strncmp(arg, "--file=", 7) == 0) {
+            if (file_explicit) {
+                fprintf(stderr,
+                        "freya build: error[E1902]: "
+                        "--file is given more than once\n");
+                build_usage(stderr);
+                return 2;
+            }
             file = arg + 7;
+            file_explicit = 1;
             if (file[0] == '\0') {
                 fprintf(stderr,
                         "freya build: error[E1902]: "
@@ -96,11 +113,25 @@ int freya_build_command(int argc, char **argv) {
     status = freya_analyze_build_file(arena, file, &graph,
                                       &diags);
     if (status != 0) {
-        if (status == 2) {
+        if (status == 2 && !file_explicit) {
+            fprintf(stderr,
+                    "freya build: error[E1102]: build.frey "
+                    "is required; add one declaring the "
+                    "project module tree and test targets "
+                    "(freya new scaffolds the standard "
+                    "project), or name another build file "
+                    "with --file\n");
+            freya_declared_graph_free(&graph);
+            freya_arena_free(arena);
+            return 2;
+        } else if (status == 2) {
             fprintf(stderr,
                     "freya build: error[E1102]: cannot "
                     "read '%s'\n",
                     file);
+            freya_declared_graph_free(&graph);
+            freya_arena_free(arena);
+            return 2;
         } else {
             freya_diag_print(&diags, file, stderr);
         }

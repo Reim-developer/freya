@@ -170,10 +170,17 @@ Index::reachablePaths(const std::string &forPath, bool &known) {
                     joinPath(projectRoot, target.entry));
             }
         }
-        for (std::size_t i = 0; i < graph.modules.count; i++) {
+        /* With no test target to root the tree, every
+           declared module file is a linkage root, so a
+           crate-only project still links. When targets
+           exist, their entries root the tree and an
+           unimported declared module stays detached. */
+        for (std::size_t i = 0;
+             graph.target_count == 0 &&
+             i < graph.modules.count;
+             i++) {
             /* "public\t<path>\t<file>..." or
-               "mod\t<path>\t<file>...": every declared
-               module file is a linkage root. */
+               "mod\t<path>\t<file>...". */
             std::string entry = graph.modules.items[i];
             std::size_t first = entry.find('\t');
             std::size_t second =

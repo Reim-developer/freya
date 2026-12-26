@@ -1,5 +1,4 @@
 #include "unity.h"
-#include "cpp_program.h"
 #include "../test_util.h"
 
 /* Regression: annotations were absent, so deprecation and
@@ -7,8 +6,8 @@
    had no spelling, and reflection carried no metadata. The
    enforceable v1 is @deprecated::warning (W2002 at the use
    site), @must_use (W2003 on a discarded result),
-   @inline/@noinline hints honored by the JIT inliner budgets
-   and the C++ code generator, the @annotations[...] block,
+   @inline/@noinline hints honored by the JIT inliner
+   budgets, the @annotations[...] block,
    and custom annotation declarations with explicit target,
    retention, and repeatability, whose runtime-retention
    instances appear in reflection. Reserved names are
@@ -208,7 +207,6 @@ void test_regression_100_annotations(void) {
         size_t i;
         int small_hint = 0;
         int big_hint = 0;
-        char *generated;
         freya_diag_init(&diags);
         freya_comptime_register();
         memset(&program, 0, sizeof program);
@@ -232,10 +230,6 @@ void test_regression_100_annotations(void) {
         TEST_ASSERT_EQUAL_INT(-1, big_hint);
         freya_compiled_program_free(compiled);
         freya_arena_free(arena);
-        generated = cpp_regression_generate(source);
-        TEST_ASSERT_NOT_NULL(strstr(generated, "inline "));
-        TEST_ASSERT_NOT_NULL(strstr(generated, "FRT_NOINLINE"));
-        free(generated);
     }
 
     /* Unknown, misapplied, reserved, and malformed annotations

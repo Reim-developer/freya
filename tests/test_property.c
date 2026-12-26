@@ -291,8 +291,8 @@ static void render_expr(const Expr *expr, char *buffer,
 }
 
 /* One generated case against the oracle, on the VM and with
-   the JIT forced on (threshold 0): the two backends must
-   agree with the oracle and therefore with each other. */
+   the JIT forced on (threshold 0): both must agree
+   with the oracle and therefore with each other. */
 static int expr_case_passes(Expr *expr) {
     static char source[8192];
     static char rendered[4096];

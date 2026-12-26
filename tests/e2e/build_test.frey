@@ -1,9 +1,9 @@
-// freya build forms: the default CMake project, the
-// explicit single-file form, backend/profile validation, and
-// regeneration writing only changed units with stamps a
-// second-granularity build tool can order.
+// freya build: the declared graph check. Build analyzes
+// build.frey, validates the module tree and package
+// locks, and checks the declared test targets; it
+// produces no artifact. Programs run with freya run.
+// Removed build forms are plain errors.
 import e2e from e2e as harness
-import std::fs from std as fs
 import std::path from std as path
 import std::process from std as process
 
@@ -11,144 +11,85 @@ private function main() -> int:
 	mutable var h: harness::Harness = harness::harness_new()
 	var work: string = h.temp_dir("build-forms")
 	h.write(path::join(work, "hello.frey"), "private function main() -> void:\n\tprint(1)\nend\n")
-	var project: process::Output =
+	var cpp_target: process::Output =
 		h.run_full(["build", "--target", "cpp", "hello.frey"], [], "", false, work, 30000)
-	h.check("build default project", project.status == 0 and h
-		.exists(path::join(work, "hello-cpp/CMakeLists.txt")) and h
-		.exists(path::join(work, "hello-cpp/src/freya_runtime.cpp")) and not h
-		.exists(path::join(work, "hello.cpp")), "rc={project.status} err={project.stderr}")
-	var single: process::Output =
-		h.run_full(["build", "--target", "cpp", "hello.frey", "--single-file"], [], "", false, work,
+	h.check("build --target cpp is an unknown target", cpp_target.status == 2 and cpp_target.stderr
+		.contains("unknown target 'cpp'") and not h.exists(path::join(work, "hello.cpp")) and not h
+		.exists(path::join(work, "hello-cpp")),
+		"rc={cpp_target.status} err={cpp_target.stderr}")
+	var cpp_equals: process::Output =
+		h.run_full(["build", "--target=cpp", "hello.frey"], [], "", false, work, 30000)
+	h.check("build --target=cpp is an unknown target", cpp_equals.status == 2 and cpp_equals.stderr
+		.contains("unknown target 'cpp'"),
+		"rc={cpp_equals.status} err={cpp_equals.stderr}")
+	var triple: process::Output =
+		h.run_full(["build", "--target-triple", "x86_64-unknown-linux-gnu"], [], "", false, work,
 		30000)
-	h.check("build single-file default output", single.status == 0 and h
-		.exists(path::join(work, "hello.cpp")), "rc={single.status} err={single.stderr}")
-	var output_flag: process::Output =
-		h.run_full(["build", "--target", "cpp", "hello.frey", "-o", "out.cpp"], [], "", false, work,
-		30000)
-	h.check("build -o needs --single-file", output_flag.status == 2 and output_flag.stderr
-		.contains("--single-file") and not h.exists(path::join(work, "out.cpp")),
-		"rc={output_flag.status} err={output_flag.stderr}")
-	var project_options: process::Output =
-		h.run_full(["build", "--target", "cpp", "hello.frey", "--single-file", "--out-dir", "proj"],
-		[], "", false, work, 30000)
-	h.check("build project options rejected single-file", project_options.status == 2 and not h
-		.exists(path::join(work, "proj")),
-		"rc={project_options.status} err={project_options.stderr}")
-	var native_gen: process::Output =
-		h.run_full(["build", "--target", "cpp", "hello.frey", "--backend", "native",
-		"--generate-only", "--out-dir", "native-gen"], [], "", false, work, 30000)
-	h.check("build native generate-only", native_gen.status == 0 and h
-		.exists(path::join(work, "native-gen/src/main.cpp")) and not h
-		.exists(path::join(work, "native-gen/CMakeLists.txt")),
-		"rc={native_gen.status} err={native_gen.stderr}")
-	var unknown_backend: process::Output =
-		h.run_full(["build", "--target", "cpp", "hello.frey", "--backend", "make"], [], "", false,
-		work, 30000)
-	h.check("build unknown backend rejected", unknown_backend.status == 2 and unknown_backend.stderr
-		.contains("unsupported backend"),
-		"rc={unknown_backend.status} err={unknown_backend.stderr}")
-	var unknown_profile: process::Output =
-		h.run_full(["build", "--target", "cpp", "hello.frey", "--profile", "fast"], [], "", false,
-		work, 30000)
-	h.check("build unknown profile rejected", unknown_profile.status == 2 and unknown_profile.stderr
-		.contains("unsupported profile"),
-		"rc={unknown_profile.status} err={unknown_profile.stderr}")
-	var bazel: process::Output =
-		h.run_full(["build", "--target", "cpp", "hello.frey", "--backend", "bazel", "--out-dir",
-		"bazel-proj", "--profile", "debug"], [], "", false, work, 30000)
-	h.check("build bazel project", bazel.status == 0 and h
-		.exists(path::join(work, "bazel-proj/BUILD.bazel")) and h
-		.exists(path::join(work, "bazel-proj/MODULE.bazel")) and not h
-		.exists(path::join(work, "bazel-proj/CMakeLists.txt")),
-		"rc={bazel.status} err={bazel.stderr}")
-	var generator_run: process::Output =
-		h.run_full(["build", "--target", "cpp", "hello.frey", "--generator", "Ninja"], [], "",
-		false, work, 30000)
-	h.check("build generator needs configure", generator_run.status == 2 and generator_run.stderr
-		.contains("--configure"), "rc={generator_run.status} err={generator_run.stderr}")
-	// Regeneration writes only changed files: an unchanged
-	// project keeps its timestamps.
-	var cmake_lists: string = path::join(work, "hello-cpp/CMakeLists.txt")
-	var stamp: int = fs::modified_ms(cmake_lists).unwrap_or(-1)
-	var regenerated: process::Output =
-		h.run_full(["build", "--target", "cpp", "hello.frey"], [], "", false, work, 30000)
-	h.check("build regeneration is a no-op write", regenerated.status == 0 and stamp >= 0 and
-		fs::modified_ms(cmake_lists).unwrap_or(-2) == stamp,
-		"rc={regenerated.status} err={regenerated.stderr}")
-	h = multi_module(h, work)
-	return h.finish("build", 15)
+	h.check("build --target-triple is an unknown option", triple.status == 2 and triple.stderr
+		.contains("unknown option '--target-triple'"),
+		"rc={triple.status} err={triple.stderr}")
+	var backend: process::Output =
+		h.run_full(["build", "--backend", "cmake"], [], "", false, work, 30000)
+	h.check("build --backend is an unknown option", backend.status == 2 and backend.stderr
+		.contains("unknown option '--backend'"),
+		"rc={backend.status} err={backend.stderr}")
+	var kind: process::Output =
+		h.run_full(["build", "--kind", "library", "hello.frey"], [], "", false, work, 30000)
+	h.check("build --kind is an unknown option", kind.status == 2 and kind.stderr
+		.contains("unknown option '--kind'"),
+		"rc={kind.status} err={kind.stderr}")
+	var missing: process::Output = h.run_full(["build"], [], "", false, work, 30000)
+	h.check("build without build.frey is refused", missing.status == 2 and missing.stderr
+		.contains("build.frey is required"),
+		"rc={missing.status} err={missing.stderr}")
+	h = declared_project(h, work)
+	return h.finish("build", 13)
 end
 
-// Editing one module rewrites only its unit: the other
-// module's content and timestamp are untouched, and the
-// changed unit is stamped at the next whole second. The
-// generated link rule depends on the generated sources
-// themselves, so a second-granularity build tool (the macOS
-// make) relinks against that stamp even when the recompiled
-// object shares the previous executable's second.
-private function multi_module(mutable var h: harness::Harness, work: string) -> harness::Harness:
-	h.write(path::join(work, "main.frey"),
-		"import mathx from mathx\nimport textx from textx\n\nprivate function main() -> void:\n\tprint(textx::label(mathx::square(9)))\nend\n")
-	h.write(path::join(work, "mathx.frey"),
-		"public function square(x: int) -> int:\n\treturn x * x\nend\n")
-	h.write(path::join(work, "textx.frey"),
-		"public function label(value: int) -> string:\n\treturn \"value={{" + "value}\"\nend\n")
-	h.write(path::join(work, "build.frey"),
-		"import std::build from std as build\n\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.crate(\"mathx\", root: \"mathx.frey\")\n\tb.crate(\"textx\", root: \"textx.frey\")\n\tvar app: build::Target = b.freya_binary(\"app\", entry: \"main.frey\", srcs: [\"mathx.frey\", \"textx.frey\"])\n\treturn b.graph([app])\nend\n")
-	var built: process::Output =
-		h.run_full(["build", "--target", "cpp", "main.frey", "--out-dir", "multi-cpp", "--name",
-		"app"], [], "", false, work, 30000)
-	var units: string[] = h.list_dir(path::join(work, "multi-cpp/src"))
-	var units_text: string = units.join(",")
-	var mathx_name: string = unit_named(units, "_mathx.cpp")
-	var textx_name: string = unit_named(units, "_textx.cpp")
-	h.check("build multi-module project", built.status == 0 and mathx_name != "" and textx_name !=
-		"", "rc={built.status} err={built.stderr} units={units_text}")
-	var mathx_unit: string = path::join(work, "multi-cpp/src/{mathx_name}")
-	var textx_unit: string = path::join(work, "multi-cpp/src/{textx_name}")
-	var textx_text: string = h.read(textx_unit)
-	var textx_stamp: int = fs::modified_ms(textx_unit).unwrap_or(-1)
-	h.write(path::join(work, "mathx.frey"),
-		"public function square(x: int) -> int:\n\treturn x * x + 1\nend\n")
-	var regen_start: float = harness::now_seconds()
-	var regenerated: process::Output =
-		h.run_full(["build", "--target", "cpp", "main.frey", "--out-dir", "multi-cpp", "--name",
-		"app"], [], "", false, work, 30000)
-	h.check("build regeneration rewrites one unit", regenerated.status == 0 and mathx_name != "" and
-		textx_name != "" and h.read(textx_unit) == textx_text and fs::modified_ms(textx_unit)
-		.unwrap_or(-2) == textx_stamp, "rc={regenerated.status} err={regenerated.stderr}")
-	h.check("build changed unit stamped past the second", regenerated.status == 0 and mathx_name !=
-		"" and fs::modified_ms(mathx_unit).unwrap_or(-1) >= (int(regen_start) + 1) * 1000,
-		"mtime_ms={fs::modified_ms(mathx_unit).unwrap_or(-1)} regen_start={regen_start}")
-	var cmake_text: string = h.read(path::join(work, "multi-cpp/CMakeLists.txt"))
-	h.check("build link rule depends on generated sources", mathx_name != "" and cmake_text
-		.contains("APPEND PROPERTY LINK_DEPENDS") and cmake_text
-		.contains("/src/{mathx_name}\")") and cmake_text.contains("/src/freya_runtime.cpp\")"),
-		"generated CMakeLists.txt lacks the link dependency on the generated sources")
-	// A changed file's stamp never moves backwards: a unit
-	// stamped in the future (an earlier generation or a clock
-	// step) keeps that stamp when rewritten, so it cannot
-	// compare older than artifacts built from its previous
-	// content.
-	var future_ms: int = int(harness::now_seconds() + 3600.0) * 1000
-	var stamped: Result<int, string> = fs::set_modified_ms(mathx_unit, future_ms)
-	h.write(path::join(work, "mathx.frey"),
-		"public function square(x: int) -> int:\n\treturn x * x + 2\nend\n")
-	var rewritten: process::Output =
-		h.run_full(["build", "--target", "cpp", "main.frey", "--out-dir", "multi-cpp", "--name",
-		"app"], [], "", false, work, 30000)
-	h.check("build changed unit stamp never moves back", stamped.is_ok() and rewritten.status ==
-		0 and fs::modified_ms(mathx_unit).unwrap_or(-1) >= future_ms - 1000 and
-		fs::modified_ms(textx_unit).unwrap_or(-2) == textx_stamp,
-		"rc={rewritten.status} mtime_ms={fs::modified_ms(mathx_unit).unwrap_or(-1)} future_ms={future_ms} err={rewritten.stderr}")
+private function declared_project(mutable var h: harness::Harness, work: string) -> harness::Harness:
+	var project: string = path::join(work, "project")
+	h.write(path::join(project, "lib/core.frey"),
+		"public function answer() -> int:\n\treturn 42\nend\n")
+	h.write(path::join(project, "src/main.frey"),
+		"import core from core\nprivate function main() -> void:\n\tprint(core::answer())\nend\n")
+	h.write(path::join(project, "tests/core_test.frey"),
+		"import core from core\ntest \"answer\":\n\tassert_eq(core::answer(), 42)\nend\n")
+	h.write(path::join(project, "build.frey"),
+		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.crate(\"core\", root: \"lib/core.frey\")\n\tvar tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n\treturn b.graph([tests])\nend\n")
+	var built: process::Output = h.run_long(["build"], project)
+	h.check("build checks declared test targets", built.status == 0 and built.stdout
+		.contains("checked core-tests (tests/core_test.frey)") and not h
+		.exists(path::join(project, "build")),
+		"rc={built.status} out={built.stdout} err={built.stderr}")
+	var selected: process::Output = h.run_long(["build", "core-tests"], project)
+	h.check("build checks the selected target", selected.status == 0 and selected.stdout
+		.contains("checked core-tests"),
+		"rc={selected.status} out={selected.stdout} err={selected.stderr}")
+	var unknown: process::Output = h.run_long(["build", "missing"], project)
+	h.check("build unknown declared target", unknown.status == 1 and unknown.stderr
+		.contains("not declared"), "rc={unknown.status} err={unknown.stderr}")
+	var ran: process::Output = h.run_long(["run", "src/main.frey"], project)
+	h.check("declared project runs on the VM", ran.status == 0 and ran.stdout == "42\n",
+		"rc={ran.status} out={ran.stdout} err={ran.stderr}")
+	var by_file: process::Output =
+		h.run_full(["build", "--file", path::join(project, "build.frey")], [], "", false, work,
+		30000)
+	h.check("build --file names the build file", by_file.status == 0 and by_file.stdout
+		.contains("checked core-tests"),
+		"rc={by_file.status} out={by_file.stdout} err={by_file.stderr}")
+	h.write(path::join(project, "tests/core_test.frey"),
+		"test \"broken\":\n\tassert_eq(1, \"one\")\nend\n")
+	var broken: process::Output = h.run_long(["build"], project)
+	h.check("build checks test blocks", broken.status == 1,
+		"rc={broken.status} err={broken.stderr}")
+	var tree_only: string = path::join(work, "tree-only")
+	h.write(path::join(tree_only, "lib/core.frey"),
+		"public function answer() -> int:\n\treturn 42\nend\n")
+	h.write(path::join(tree_only, "build.frey"),
+		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.crate(\"core\", root: \"lib/core.frey\")\n\treturn b.graph([])\nend\n")
+	var tree_built: process::Output = h.run_long(["build"], tree_only)
+	h.check("build checks a module-tree-only project", tree_built.status == 0 and tree_built.stdout
+		.contains("declares no test targets"),
+		"rc={tree_built.status} out={tree_built.stdout} err={tree_built.stderr}")
 	return h
-end
-
-private function unit_named(units: string[], suffix: string) -> string:
-	for unit: string in units:
-		if unit.starts_with("module_") and unit.ends_with(suffix):
-			return unit
-		end
-	end
-	return ""
 end

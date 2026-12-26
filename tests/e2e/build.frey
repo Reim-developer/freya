@@ -8,7 +8,5 @@ import std::build from std as build
 public function targets(b: build::Builder) -> build::Graph:
 	b.crate("e2e", root: "harness.frey")
 	b.public_module("e2e::docs_markdown", files: ["docs_markdown.frey"])
-	var app: build::Target =
-		b.freya_binary("e2e", entry: "examples_test.frey")
-	return b.graph([app])
+	return b.graph([])
 end

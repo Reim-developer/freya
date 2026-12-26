@@ -253,15 +253,15 @@ private function run_suite(program: string, arguments: string[], root: string) -
 		"public function targets(b: build::Builder) -> build::Graph:\n" +
 		"\tb.crate(\"lib\", root: \"lib.frey\")\n" +
 		"\tb.crate(\"orphan\", root: \"orphan.frey\")\n" +
-		"\tvar app: build::Target = b.freya_binary(\"app\", entry: \"main.frey\", srcs: [\"lib.frey\"])\n" +
-		"\tvar other: build::Target = b.freya_binary(\"other\", entry: \"other.frey\", srcs: [\"lib.frey\"])\n" +
+		"\tvar app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n" +
+		"\tvar other: build::Target = b.freya_test(\"other\", entry: \"other.frey\")\n" +
 		// Every standalone document the suite opens is a
 		// declared entry; orphan.frey alone stays outside
 		// the tree until main imports it.
-		"\tvar broken: build::Target = b.freya_binary(\"broken\", entry: \"broken.frey\")\n" +
-		"\tvar annot: build::Target = b.freya_binary(\"annot\", entry: \"annot.frey\")\n" +
-		"\tvar captures: build::Target = b.freya_binary(\"captures\", entry: \"captures.frey\")\n" +
-		"\tvar ugly: build::Target = b.freya_binary(\"ugly\", entry: \"ugly.frey\")\n" +
+		"\tvar broken: build::Target = b.freya_test(\"broken\", entry: \"broken.frey\")\n" +
+		"\tvar annot: build::Target = b.freya_test(\"annot\", entry: \"annot.frey\")\n" +
+		"\tvar captures: build::Target = b.freya_test(\"captures\", entry: \"captures.frey\")\n" +
+		"\tvar ugly: build::Target = b.freya_test(\"ugly\", entry: \"ugly.frey\")\n" +
 		"\treturn b.graph([app, other, broken, annot, captures, ugly])\nend\n")
 	match client::spawn_client(program, arguments, root):
 		Some(conn):
@@ -974,7 +974,7 @@ private function phase_project(mutable var s: Suite) -> Suite:
 		"import std::build from std as build\n\n" +
 		"public function targets(b: build::Builder) -> build::Graph:\n" +
 		"\tb.crate(\"lib\", root: \"src/lib.frey\")\n" +
-		"\tvar app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\", srcs: [\"src/lib.frey\"])\n" +
+		"\tvar app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n" +
 		"\treturn b.graph([app])\nend\n")
 	var entry: string = "import lib from lib\n\n" + "private function main() -> void:\n" +
 		"\tprint(lib::answer())\nend\n"
@@ -1011,7 +1011,7 @@ private function phase_multifile(mutable var s: Suite) -> Suite:
 		"public function targets(b: build::Builder) -> build::Graph:\n" +
 		"\tb.crate(\"lib\", root: \"src/lib.frey\")\n" +
 		"\tb.public_module(\"lib::net\", files: [\"src/net_a.frey\", \"src/net_b.frey\"])\n" +
-		"\tvar app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\")\n" +
+		"\tvar app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n" +
 		"\treturn b.graph([app])\nend\n")
 	var net_a: string = "private function base() -> int:\n" + "\treturn 200\nend\n"
 	var net_b: string = "public function status() -> int:\n" + "\treturn base() + 1\nend\n"

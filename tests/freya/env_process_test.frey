@@ -18,7 +18,7 @@ end
 test "env platform identity":
 	// The documented name sets, never a probed variable:
 	// exactly one of these holds on every platform, and
-	// generated C++ reports the same names.
+	//
 	var os_name: string = env::os()
 	assert_true(os_name == "windows" or os_name == "macos" or
 		os_name == "linux" or os_name == "freebsd" or

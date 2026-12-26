@@ -8,10 +8,6 @@
 // use_env_proxy opts into the environment. This example only
 // checks validation so it runs without a network; replace the
 // URL in fetch with a real https:// endpoint to fetch it.
-// Generated C++ for this program links the support archive
-// freya build writes into the generated project:
-//   freya build --target cpp https.frey --build
-//   ./https-cpp/build/https
 import std::https from std as https
 
 private async function fetch(url: string) -> Future<string>:

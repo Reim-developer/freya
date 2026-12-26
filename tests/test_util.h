@@ -141,20 +141,6 @@ static inline RunResult run_source(const char *source) {
     return run_source_options(source, 1, FREYA_JIT_DEFAULT_THRESHOLD);
 }
 
-/* Loads like the native build host's executor entry: the
-   internal std executor modules are importable. Only for
-   regressions of executor internals; user code gets the
-   confinement diagnostic. */
-static inline RunResult run_source_internal_std(
-    const char *source) {
-    FreyaLoadPolicy policy;
-    policy.allowed_std_module = NULL;
-    policy.file_kind = NULL;
-    return run_source_policy(source, 1,
-                             FREYA_JIT_DEFAULT_THRESHOLD,
-                             &policy);
-}
-
 /* Shared test helpers: one contract per name, the strictest
    the per-file copies asserted. expect_output requires exit
    status 0, exact stdout, and empty diagnostics.

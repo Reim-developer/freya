@@ -126,9 +126,8 @@ void test_regression_080_loader_source_overlay(void) {
           "build::Graph:\n"
           "\tb.crate(\"lib\", root: \"lib.frey\")\n"
           "\tb.crate(\"ghost\", root: \"ghost.frey\")\n"
-          "\tvar app: build::Target = b.freya_binary(\"app\", "
-          "entry: \"main.frey\", "
-          "srcs: [\"lib.frey\", \"ghost.frey\"])\n"
+          "\tvar app: build::Target = b.freya_test(\"app\", "
+          "entry: \"main.frey\")\n"
           "\treturn b.graph([app])\nend\n",
           file);
     fclose(file);

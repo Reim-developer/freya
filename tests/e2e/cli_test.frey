@@ -229,7 +229,7 @@ private function declared_test_targets(mutable var h: harness::Harness) -> harne
 	h.write(path::join(root, "src/main.frey"), "private function main() -> void:\n\tprint(1)\nend\n")
 	h.write(path::join(root, "tests/math_test.frey"), "test \"adds\":\n\tassert_eq(1 + 1, 2)\nend\n")
 	h.write(path::join(root, "build.frey"),
-		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvar app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\")\n\tvar tests: build::Target = b.freya_test(\"app-tests\", entry: \"tests/math_test.frey\")\n\treturn b.graph([app, tests])\nend\n")
+		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvar tests: build::Target = b.freya_test(\"app-tests\", entry: \"tests/math_test.frey\")\n\treturn b.graph([tests])\nend\n")
 	var declared: process::Output = h.run_full(["test"], [], "", false, root, 30000)
 	h.check("freya test declared project targets", declared.status == 0 and declared.stdout
 		.contains("tests/math_test.frey::adds ... ok") and declared.stdout
@@ -263,23 +263,22 @@ private function declared_test_targets(mutable var h: harness::Harness) -> harne
 	h.check("freya test explicit directory in project", explicit.status == 0 and explicit.stdout
 		.contains("1 passed, 0 failed, 0 skipped"),
 		"rc={explicit.status} out={explicit.stdout} err={explicit.stderr}")
-	// Selecting a test target to build names the remedy.
+	// Selecting a test target to build checks it.
 	var build_test: process::Output = h.run_full(["build", "app-tests"], [], "", false, root, 30000)
-	h.check("freya build test target diagnosed", build_test.status == 2 and build_test.stderr
-		.contains("'app-tests' is a test target") and build_test.stderr.contains("freya test"),
-		"rc={build_test.status} err={build_test.stderr}")
-	// A binary depending on a test target is an analysis
-	// error: a test target builds no artifact.
+	h.check("freya build checks the selected test target", build_test.status == 0 and build_test.stdout
+		.contains("checked app-tests"),
+		"rc={build_test.status} out={build_test.stdout} err={build_test.stderr}")
+	// A removed target kind is a plain analysis error.
 	h.write(path::join(root, "build.frey"),
-		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvar tests: build::Target = b.freya_test(\"app-tests\", entry: \"tests/math_test.frey\")\n\tvar app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\", deps: [\":app-tests\"])\n\treturn b.graph([app, tests])\nend\n")
+		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvar tests: build::Target = b.freya_test(\"app-tests\", entry: \"tests/math_test.frey\")\n\tvar app: build::Target = b.freya_" + "binary(\"app\", entry: \"src/main.frey\", deps: [\":app-tests\"])\n\treturn b.graph([app, tests])\nend\n")
 	var dependent: process::Output = h.run_full(["test"], [], "", false, root, 30000)
-	h.check("binary depending on test target diagnosed", dependent.status == 1 and dependent.stderr
-		.contains("depends on test target 'app-tests'"),
+	h.check("removed target kind diagnosed", dependent.status == 1 and dependent.stderr
+		.contains("freya_" + "binary"),
 		"rc={dependent.status} out={dependent.stdout} err={dependent.stderr}")
 	// A project declaring no test target says so instead of
 	// discovering whatever the filesystem holds.
 	h.write(path::join(root, "build.frey"),
-		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvar app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\")\n\treturn b.graph([app])\nend\n")
+		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\treturn b.graph([])\nend\n")
 	var removed_again: Result<int, string> = fs::remove(path::join(root, "tests/math_test.frey"))
 	var none_declared: process::Output = h.run_full(["test"], [], "", false, root, 30000)
 	h.check("freya test project without test targets", removed_again.is_ok() and none_declared
