@@ -1294,7 +1294,7 @@ cc_test(
 # point the Windows launcher loads from libfreya.dll. The
 # end-to-end suite drives the shipped binary as a subprocess,
 # which coverage and the sanitizers cannot see; this drives
-# the CLI, build, daemon, and pkg command layers directly so
+# the CLI, build, and pkg command layers directly so
 # they are exercised by a unit test.
 cc_test(
     name = "test_cli",

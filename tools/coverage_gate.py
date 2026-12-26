@@ -55,9 +55,8 @@ from pathlib import Path
 # target band, below the measured value with headroom for
 # platform variance. It is an audit comparison point, not
 # a CI merge condition. Remaining gaps are named in the
-# audit output: codegen JSON and helper emission,
-# framed HTTP, the LSP analysis walk, VM reflection, and
-# package resolution.
+# audit output: framed HTTP, the LSP analysis walk,
+# VM reflection, and package resolution.
 MIN_LINE_COVERAGE = 80.0
 
 INCLUDE_PREFIXES = ("src/", "include/")
