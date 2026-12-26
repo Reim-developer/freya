@@ -26,10 +26,6 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     parser.no_struct_literal = 0;
     parser.no_range = 0;
     parser.test_count = 0;
-    parser.concise = 0;
-    parser.no_application = 0;
-    parser.no_pipe = 0;
-    parser.no_in = 0;
     freya_vec_init(&parser.pending_annotations,
                    sizeof(FreyaAnnotation));
     freya_vec_init(&result.program.imports, sizeof(FreyaImport));
@@ -175,8 +171,6 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                        json);
     }
     freya_parser_add_builtin_traits(&parser, &result.program);
-    skip_newlines(&parser);
-    freya_parser_concise_header(&parser);
     skip_newlines(&parser);
     while (!check(&parser, FREYA_TOK_EOF)) {
         int is_pub;
@@ -354,20 +348,6 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             freya_parser_parse_test_block(&parser, &result.program, test_kind);
         } else if (check(&parser, FREYA_TOK_USE)) {
             freya_parser_parse_use(&parser, &result.program, is_pub);
-        } else if (parser.concise &&
-                   freya_parser_at_concise_decl(&parser)) {
-            freya_parser_parse_concise_decl(&parser,
-                                            &result.program,
-                                            is_pub);
-        } else if (check(&parser, FREYA_TOK_IDENT) &&
-                   strcmp(peek(&parser)->text, "enable") == 0 &&
-                   peek_at(&parser, 1)->kind == FREYA_TOK_COLON) {
-            freya_parser_error_at(
-                &parser, peek(&parser)->span,
-                    FREYA_DIAG_PARSE_INVALID_DECLARATION,
-                "'enable: concise;' must be the first "
-                "declaration in the file");
-            freya_parser_synchronize_item(&parser);
         } else if (check(&parser, FREYA_TOK_IDENT) &&
                    strcmp(peek(&parser)->text, "annotation") == 0 &&
                    peek_at(&parser, 1)->kind == FREYA_TOK_IDENT) {

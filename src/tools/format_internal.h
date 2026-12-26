@@ -46,7 +46,6 @@ typedef struct {
     unsigned char *space_before;
     int *break_depth; /* effective depth if a break may precede, else -1 */
     size_t *prefix; /* prefix[i]: width of tokens[0..i) with spaces */
-    int concise; /* enable: concise; adjacency is semantic */
 } FreyaFormatLayout;
 
 /* FreyaFormatElements: the token stream with comments recovered from the
@@ -132,7 +131,7 @@ int freya_format_token_adjacent(const FreyaToken *tokens, size_t at);
 void freya_format_layout_free(FreyaFormatLayout *layout);
 int freya_format_layout_build(const char *source, const FreyaToken *tokens,
                         size_t count, int outer_bracket,
-                        int concise, FreyaFormatLayout *layout);
+                        FreyaFormatLayout *layout);
 size_t freya_format_segment_width(const FreyaFormatLayout *layout, size_t start,
                             size_t end, int indent);
 int freya_format_break_before(const FreyaToken *tokens, size_t count,
@@ -140,7 +139,7 @@ int freya_format_break_before(const FreyaToken *tokens, size_t count,
 
 int freya_format_layout_build(const char *source, const FreyaToken *tokens,
                         size_t count, int outer_bracket,
-                        int concise, FreyaFormatLayout *layout);
+                        FreyaFormatLayout *layout);
 int freya_format_is_break_operator(const FreyaToken *tokens, size_t at);
 int freya_format_ident_starts_upper(const FreyaToken *token);
 int freya_format_ident_is(const FreyaToken *token, const char *word);
@@ -161,6 +160,6 @@ int freya_format_statement_continues(const FreyaFormatStatement *stmt, int rel_b
                                const FreyaToken *next);
 void freya_format_emit_statement(FreyaFormatBuffer *out, const char *source,
                            const FreyaFormatStatement *stmt, int stmt_indent,
-                           int outer_bracket, int concise);
+                           int outer_bracket);
 
 #endif

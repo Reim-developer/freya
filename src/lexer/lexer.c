@@ -631,8 +631,7 @@ static const Symbol SYMBOLS[] = {
     {"..=", FREYA_TOK_DOTDOTEQ}, {"**", FREYA_TOK_STARSTAR},
     {"<<", FREYA_TOK_SHL},
     {">>", FREYA_TOK_SHR}, {"::", FREYA_TOK_COLONCOLON},
-    {"=>", FREYA_TOK_FAT_ARROW}, {"|>", FREYA_TOK_PIPE_GT},
-    {"<-", FREYA_TOK_LEFT_ARROW}, {"++", FREYA_TOK_PLUSPLUS},
+    {"=>", FREYA_TOK_FAT_ARROW}, {"++", FREYA_TOK_PLUSPLUS},
     {"--", FREYA_TOK_MINUSMINUS}, {"+=", FREYA_TOK_PLUS_ASSIGN},
     {"-=", FREYA_TOK_MINUS_ASSIGN}, {"*=", FREYA_TOK_STAR_ASSIGN},
     {"/=", FREYA_TOK_SLASH_ASSIGN}, {"%=", FREYA_TOK_PERCENT_ASSIGN},
@@ -651,7 +650,7 @@ static const Symbol SYMBOLS[] = {
     {"|", FREYA_TOK_PIPE}, {"^", FREYA_TOK_CARET},
     {"~", FREYA_TOK_TILDE}, {"@", FREYA_TOK_AT},
     {"$", FREYA_TOK_DOLLAR}, {"!", FREYA_TOK_BANG},
-    {";", FREYA_TOK_SEMICOLON}, {"\\", FREYA_TOK_BACKSLASH},
+    {";", FREYA_TOK_SEMICOLON},
 };
 
 FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
@@ -904,13 +903,12 @@ const char *freya_token_kind_name(FreyaTokenKind kind) {
         "'<'", "'<='", "'>'", "'>='", "'+'",
         "'-'", "'*'", "'/'", "'%'", "'?'",
         "'&'", "'|'", "'^'", "'~'", "'<<'",
-        "'>>'", "'**'", "'//'", "'..='", "'::'",
+        "'>>'", "'**'", "'..='", "'::'",
         "'=>'", "'++'", "'--'", "'+='", "'-='",
         "'*='", "'/='", "'%='", "'&='", "'|='",
-        "'^='", "'<<='", "'>>='", "'**='", "'//='",
+        "'^='", "'<<='", "'>>='", "'**='",
         "'...'", "'@'", "'use'", "string interpolation", "string interpolation",
-        "string interpolation", "'$'", "'!'", "';'", "'\\'",
-        "'|>'", "'<-'",
+        "string interpolation", "'$'", "'!'", "';'",
     };
     if ((size_t)kind < sizeof NAMES / sizeof NAMES[0]) {
         return NAMES[kind];

@@ -208,4 +208,4 @@ cannot be a key.
 
 ---
 
-Previous: [Concise mode](concise-mode.md) | Next: [Generics and traits](generics-and-traits.md)
+Previous: [Functions and closures](functions-and-closures.md) | Next: [Generics and traits](generics-and-traits.md)

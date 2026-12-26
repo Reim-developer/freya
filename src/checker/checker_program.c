@@ -1220,50 +1220,40 @@ static void validate_main(FreyaChecker *checker) {
 static void check_bodies(FreyaChecker *checker) {
     size_t i;
     size_t j;
-    /* Concise inferred-return bodies check first, so every
-       call site sees the concrete return type. */
-    {
-        int pass;
-        for (pass = 0; pass < 2; pass++) {
-            for (i = 0; i < checker->program->functions.count; i++) {
-                FreyaFunction *function =
-                    (FreyaFunction *)freya_vec_get(
-                        &checker->program->functions, i);
-                if (!test_block_included(checker, function)) {
-                    continue;
-                }
-                if (function->body_checked ||
-                    (pass == 0) != (function->return_inferred != 0)) {
-                    continue;
-                }
-                function->body_checked = 1;
-                checker->extra_type_params = NULL;
-                checker->current_class_name = NULL;
-                if (!function->is_extern && !function->is_host) {
-                    freya_checker_check_function_body(checker, function);
-                }
+    for (i = 0; i < checker->program->functions.count; i++) {
+        FreyaFunction *function =
+            (FreyaFunction *)freya_vec_get(
+                &checker->program->functions, i);
+        if (!test_block_included(checker, function)) {
+            continue;
+        }
+        if (function->body_checked) {
+            continue;
+        }
+        function->body_checked = 1;
+        checker->extra_type_params = NULL;
+        checker->current_class_name = NULL;
+        if (!function->is_extern && !function->is_host) {
+            freya_checker_check_function_body(checker, function);
+        }
+    }
+    for (i = 0; i < checker->program->impls.count; i++) {
+        FreyaImplDecl *impl =
+            (FreyaImplDecl *)freya_vec_get(&checker->program->impls, i);
+        for (j = 0; j < impl->methods.count; j++) {
+            FreyaFunction *method =
+                (FreyaFunction *)freya_vec_get(
+                    &impl->methods, j);
+            if (method->body_checked) {
+                continue;
             }
-            for (i = 0; i < checker->program->impls.count; i++) {
-                FreyaImplDecl *impl =
-                    (FreyaImplDecl *)freya_vec_get(&checker->program->impls, i);
-                for (j = 0; j < impl->methods.count; j++) {
-                    FreyaFunction *method =
-                        (FreyaFunction *)freya_vec_get(
-                            &impl->methods, j);
-                    if (method->body_checked ||
-                        (pass == 0) !=
-                            (method->return_inferred != 0)) {
-                        continue;
-                    }
-                    method->body_checked = 1;
-                    checker->extra_type_params = &impl->type_params;
-                    checker->current_class_name =
-                        impl->is_class_body
-                            ? impl->receiver->struct_name
-                            : NULL;
-                    freya_checker_check_function_body(checker, method);
-                }
-            }
+            method->body_checked = 1;
+            checker->extra_type_params = &impl->type_params;
+            checker->current_class_name =
+                impl->is_class_body
+                    ? impl->receiver->struct_name
+                    : NULL;
+            freya_checker_check_function_body(checker, method);
         }
     }
     checker->current_class_name = NULL;

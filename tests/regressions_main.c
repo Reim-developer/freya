@@ -63,7 +63,6 @@ void test_regression_055_http_version_embedded_nul(void);
 void test_regression_056_module_access_colon_colon(void);
 void test_regression_057_ir_lowering_verifier(void);
 void test_regression_058_machine_simd_kernels(void);
-void test_regression_059_concise_mode_desugaring(void);
 void test_regression_060_ir_verifier_gaps(void);
 void test_regression_061_cpp_codegen_host_functions(void);
 void test_regression_062_cpp_generator_frame_cycle(void);
@@ -143,6 +142,7 @@ void test_regression_136_glob_stack_buffers(void);
 void test_regression_137_shared_core_utilities(void);
 void test_regression_138_internal_std_surface(void);
 void test_regression_139_diagnostic_cascade_poisoning(void);
+void test_regression_140_concise_mode_removed(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -206,7 +206,6 @@ int main(void) {
     RUN_TEST(test_regression_056_module_access_colon_colon);
     RUN_TEST(test_regression_057_ir_lowering_verifier);
     RUN_TEST(test_regression_058_machine_simd_kernels);
-    RUN_TEST(test_regression_059_concise_mode_desugaring);
     RUN_TEST(test_regression_060_ir_verifier_gaps);
     RUN_TEST(test_regression_061_cpp_codegen_host_functions);
     RUN_TEST(test_regression_062_cpp_generator_frame_cycle);
@@ -286,5 +285,6 @@ int main(void) {
     RUN_TEST(test_regression_137_shared_core_utilities);
     RUN_TEST(test_regression_138_internal_std_surface);
     RUN_TEST(test_regression_139_diagnostic_cascade_poisoning);
+    RUN_TEST(test_regression_140_concise_mode_removed);
     return UNITY_END();
 }

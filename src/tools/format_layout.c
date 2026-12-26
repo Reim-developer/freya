@@ -86,8 +86,6 @@ static int is_binary_operator(FreyaTokenKind kind) {
     case FREYA_TOK_AND:
     case FREYA_TOK_OR:
     case FREYA_TOK_IN:
-    case FREYA_TOK_PIPE_GT:
-    case FREYA_TOK_LEFT_ARROW:
         return 1;
     default:
         return 0;
@@ -185,34 +183,6 @@ static int space_between(const FreyaToken *tokens, size_t count,
                          size_t at, const FreyaFormatLayout *layout) {
     FreyaTokenKind prev = tokens[at - 1].kind;
     FreyaTokenKind cur = tokens[at].kind;
-    if (layout->concise) {
-        /* Adjacency is semantic in concise files: f(x) is a
-           call and f (x) is juxtaposition application, xs[0]
-           is indexing and xs [0] is application. Preserve the
-           written adjacency of brackets after an operand. */
-        if (cur == FREYA_TOK_SEMICOLON) {
-            return 0;
-        }
-        if (prev == FREYA_TOK_BACKSLASH) {
-            return 0;
-        }
-        if (prev == FREYA_TOK_DOLLAR && at >= 2 &&
-            (tokens[at - 2].kind == FREYA_TOK_IDENT ||
-             tokens[at - 2].kind == FREYA_TOK_INT ||
-             tokens[at - 2].kind == FREYA_TOK_RPAREN ||
-             tokens[at - 2].kind == FREYA_TOK_RBRACKET)) {
-            return 1; /* low-precedence application: f $ x */
-        }
-        if ((cur == FREYA_TOK_LPAREN ||
-             cur == FREYA_TOK_LBRACKET) &&
-            (prev == FREYA_TOK_IDENT || prev == FREYA_TOK_INT ||
-             prev == FREYA_TOK_FLOAT || prev == FREYA_TOK_STRING ||
-             prev == FREYA_TOK_RPAREN ||
-             prev == FREYA_TOK_RBRACKET ||
-             prev == FREYA_TOK_RBRACE)) {
-            return !freya_format_token_adjacent(tokens, at);
-        }
-    }
     /* Ternary ? and its colon space like binary operators; the
        postfix propagation ? hugs its operand (the parser requires
        adjacency, so a spaced ? is the conditional or an optional
@@ -404,14 +374,13 @@ int freya_format_break_before(const FreyaToken *tokens, size_t count,
 
 int freya_format_layout_build(const char *source, const FreyaToken *tokens,
                         size_t count, int outer_bracket,
-                        int concise, FreyaFormatLayout *layout) {
+                        FreyaFormatLayout *layout) {
     size_t i;
     int generic = 0;
     int interp = 0;
     int bracket = outer_bracket;
     int last_interp = FREYA_TOK_EOF;
     memset(layout, 0, sizeof *layout);
-    layout->concise = concise;
     layout->generic_depth =
         (int *)malloc((count + 1) * sizeof *layout->generic_depth);
     layout->interp_depth =
@@ -689,8 +658,6 @@ int freya_format_is_break_operator(const FreyaToken *tokens, size_t at) {
     case FREYA_TOK_AND:
     case FREYA_TOK_OR:
     case FREYA_TOK_IN:
-    case FREYA_TOK_PIPE_GT:
-    case FREYA_TOK_LEFT_ARROW:
         return 1;
     case FREYA_TOK_STAR:
         /* A spread import's '*' (use alias::*) ends the

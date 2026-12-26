@@ -431,14 +431,7 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
             parse_struct_pattern_fields(parser, pattern);
             break;
         }
-        if (check(parser, FREYA_TOK_LPAREN) &&
-            !(parser->concise &&
-              peek(parser)->span.offset !=
-                  name->span.offset + name->span.length) &&
-            match(parser, FREYA_TOK_LPAREN)) {
-            /* In concise equations d (Some x) is two
-               parameters; only an adjacent Some(x) carries a
-               payload pattern. */
+        if (match(parser, FREYA_TOK_LPAREN)) {
             pattern = freya_parser_new_pattern(parser, FREYA_PATTERN_VARIANT,
                                   name->span);
             pattern->name = name->text;

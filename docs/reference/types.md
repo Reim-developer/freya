@@ -97,14 +97,13 @@ type, `Function() -> Function(A) -> B`, and a function type may
 appear in any type position, including as a generic argument.
 An array suffix binds to the return type, so an array of
 functions is parenthesized: `(Function(A) -> B)[]`. A named
-function, an `anonymous function` value, and a concise lambda
-all have function types, and a value of one function type is
+function and an `anonymous function` value both have
+function types, and a value of one function type is
 assignable only to the same parameter and return types; there
 is no subtyping between function types. Function values have no
 equality and cannot be `Map` keys or `Set` elements. Capture
 rules for the value forms are stated in
-[Declarations](declarations.md#impl-blocks-and-methods) and
-[Concise mode](../guide/concise-mode.md).
+[Declarations](declarations.md#impl-blocks-and-methods).
 
 ## Numeric types
 

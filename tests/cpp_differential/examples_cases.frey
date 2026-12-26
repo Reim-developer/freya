@@ -15,7 +15,6 @@ public function core_cases() -> harness::Case[]:
 	cases.push(harness::example_case("traits.frey", false))
 	cases.push(harness::example_case("classes.frey", false))
 	cases.push(harness::example_case("generators.frey", false))
-	cases.push(harness::example_case("concise.frey", false))
 	return cases
 end
 

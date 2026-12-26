@@ -24,23 +24,23 @@ import std::fs from std as fs
 import std::path from std as path
 import std::process from std as process
 
-private const PIN_PAGES: int = 70
-private const PIN_DOCS_PAGES: int = 68
-private const PIN_EXAMPLES: int = 151
-private const PIN_RUN: int = 115
+private const PIN_PAGES: int = 69
+private const PIN_DOCS_PAGES: int = 67
+private const PIN_EXAMPLES: int = 144
+private const PIN_RUN: int = 109
 private const PIN_CHECK: int = 10
-private const PIN_COMPILE_ERROR: int = 11
+private const PIN_COMPILE_ERROR: int = 10
 private const PIN_RUNTIME_ERROR: int = 5
 private const PIN_TEST: int = 3
 private const PIN_FILE: int = 7
-private const PIN_LINKS: int = 428
-private const PIN_ANCHORS: int = 43
+private const PIN_LINKS: int = 421
+private const PIN_ANCHORS: int = 42
 // Hippo checks recorded by a clean run: ASCII prose per
 // page, declaration per example, one per internal link,
 // one per anchor, SUMMARY listing and navigation per docs
 // page, one per group, companion file, and executed
 // example, and the eleven count pins above.
-private const PIN_TOTAL: int = 990
+private const PIN_TOTAL: int = 965
 
 private class Docs:
 	private h: harness::Harness

@@ -356,9 +356,8 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
             param.span = param_name->span;
             if (check(parser, FREYA_TOK_COMMA) ||
                 check(parser, FREYA_TOK_RPAREN)) {
-                param.type = NULL; /* inferred from expected type */
-                param.is_inferred = parser->concise;
-                param.annotation_missing = !parser->concise;
+                param.type = NULL; /* annotation omitted */
+                param.annotation_missing = 1;
             } else {
                 freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the parameter name");
                 param.type = freya_parser_parse_type(parser);
@@ -386,8 +385,7 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
     skip_newlines(parser);
     freya_parser_expect(parser, FREYA_TOK_RPAREN, "')' after the parameters");
     if (!check(parser, FREYA_TOK_ARROW)) {
-        function->return_inferred = parser->concise;
-        function->return_annotation_missing = !parser->concise;
+        function->return_annotation_missing = 1;
         function->return_type =
             freya_parser_new_type(parser, FREYA_TYPE_ERROR, span);
     } else {
@@ -509,55 +507,10 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
         }
         return freya_parser_new_expr(parser, FREYA_EXPR_INT, token->span);
     }
-    if (parser->concise && token->kind == FREYA_TOK_BACKSLASH) {
-        advance(parser);
-        return freya_parser_concise_lambda(parser, token->span);
-    }
-    if (!parser->concise && token->kind == FREYA_TOK_BACKSLASH) {
-        advance(parser);
-        freya_parser_error_ex(
-            parser, token->span,
-                FREYA_DIAG_PARSE_UNEXPECTED, "concise lambda in explicit file",
-            "write 'anonymous function [capture name] "
-            "(x: int) -> int => x + 1' with explicit types and "
-            "captures, or enable concise mode for this file "
-            "with 'enable: concise;' as its first declaration",
-            "the concise lambda spelling is only available in "
-            "a concise file");
-        return freya_parser_concise_lambda(parser, token->span);
-    }
     if (token->kind == FREYA_TOK_IDENT &&
         strcmp(token->text, "anonymous") == 0 &&
         peek_at(parser, 1)->kind == FREYA_TOK_FUNCTION) {
         return parse_anonymous_function(parser, token->span, 0, 0);
-    }
-    if (parser->concise && token->kind == FREYA_TOK_IDENT &&
-        strcmp(token->text, "do") == 0 &&
-        parser->pos + 1 < parser->count &&
-        parser->tokens[parser->pos + 1].kind == FREYA_TOK_NEWLINE) {
-        advance(parser);
-        return freya_parser_concise_do(parser, token->span);
-    }
-    if (parser->concise && token->kind == FREYA_TOK_LET) {
-        advance(parser);
-        freya_parser_error_let(parser, token->span);
-        return freya_parser_concise_var(parser, 0, token->span);
-    }
-    if (parser->concise &&
-        (token->kind == FREYA_TOK_VAR ||
-         token->kind == FREYA_TOK_MUTABLE)) {
-        int is_mutable = token->kind == FREYA_TOK_MUTABLE;
-        advance(parser);
-        if (is_mutable && !match(parser, FREYA_TOK_VAR)) {
-            freya_parser_error_ex(
-                parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
-                "expected 'var' after 'mutable'",
-                "write 'mutable var name = value in body'",
-                "expected 'var' after 'mutable', found a "
-                "binding name");
-        }
-        return freya_parser_concise_var(parser, is_mutable,
-                                        token->span);
     }
     switch (token->kind) {
     case FREYA_TOK_NEW: {
@@ -762,13 +715,6 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
     }
     case FREYA_TOK_LPAREN: {
         FreyaSpan span;
-        if (parser->concise) {
-            FreyaExpr *section =
-                freya_parser_concise_section(parser);
-            if (section != NULL) {
-                return section;
-            }
-        }
         span = advance(parser)->span;
         skip_newlines(parser);
         parser->depth++;
@@ -804,38 +750,6 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
         if (!check(parser, FREYA_TOK_RBRACKET)) {
             for (;;) {
                 FreyaExpr *element;
-                if (parser->concise && expr->args.count == 0) {
-                    /* Speculative: parse the element with |
-                       reserved as the comprehension separator;
-                       roll back when no generator follows, so
-                       [a | b] stays a bitwise-or element. */
-                    size_t saved_pos = parser->pos;
-                    FreyaDiagMark saved_diags = freya_diag_mark(parser->diags);
-                    int saved_failed = parser->failed;
-                    int saved_suppress = parser->suppress;
-                    size_t saved_errors = parser->error_count;
-                    int saved_no_pipe = parser->no_pipe;
-                    parser->no_pipe = 1;
-                    parser->depth++;
-                    element = freya_parser_parse_expr(parser);
-                    parser->depth--;
-                    parser->no_pipe = saved_no_pipe;
-                    if (check(parser, FREYA_TOK_PIPE) &&
-                        peek_at(parser, 1)->kind ==
-                            FREYA_TOK_IDENT &&
-                        peek_at(parser, 2)->kind ==
-                            FREYA_TOK_LEFT_ARROW &&
-                        parser->error_count == saved_errors) {
-                        return freya_parser_concise_comprehension(
-                            parser, span, element);
-                    }
-                    parser->pos = saved_pos;
-                    freya_diag_rollback(parser->arena, parser->diags,
-                                        saved_diags);
-                    parser->failed = saved_failed;
-                    parser->suppress = saved_suppress;
-                    parser->error_count = saved_errors;
-                }
                 parser->depth++;
                 element = freya_parser_parse_expr(parser);
                 parser->depth--;
@@ -860,14 +774,6 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
             return freya_parser_parse_macro_call_expr(parser);
         }
         advance(parser);
-        if (parser->concise &&
-            !check(parser, FREYA_TOK_COLONCOLON)) {
-            FreyaExpr *prelude =
-                freya_parser_concise_prelude(parser, token);
-            if (prelude != NULL) {
-                return prelude;
-            }
-        }
         if (strcmp(token->text, "Some") == 0 ||
             strcmp(token->text, "None") == 0 ||
             strcmp(token->text, "Ok") == 0 ||

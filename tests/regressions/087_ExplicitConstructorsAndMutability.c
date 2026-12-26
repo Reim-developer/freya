@@ -104,19 +104,4 @@ void test_regression_087_explicit_constructors_and_mutability(void) {
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "mutable var"));
-
-    result = run_source(
-        "enable: concise;\n"
-        "Point = class x: int | y: int:\n"
-        "\tnorm2 = x * x + y * y\n"
-        "end\n"
-        "main = do\n"
-        "\tvar p = Point 3 4\n"
-        "\tvar q = new Point(3, 4)\n"
-        "\tmutable var total = p.norm2\n"
-        "\ttotal = total + q.norm2\n"
-        "\tprint total\n"
-        "end\n");
-    TEST_ASSERT_EQUAL_INT(0, result.status);
-    TEST_ASSERT_EQUAL_STRING("50\n", result.output);
 }

@@ -435,9 +435,6 @@ int freya_format_is_block_colon(const FreyaToken *tokens, size_t count,
                           int outer_bracket) {
     size_t head;
     FreyaTokenKind first;
-    if (count > 0 && freya_format_ident_is(&tokens[count - 1], "do")) {
-        return 1; /* concise do block */
-    }
     if (count == 0 || tokens[count - 1].kind != FREYA_TOK_COLON) {
         return 0;
     }
@@ -685,12 +682,12 @@ static void emit_segment(FreyaFormatBuffer *out, const char *source,
 
 void freya_format_emit_statement(FreyaFormatBuffer *out, const char *source,
                            const FreyaFormatStatement *stmt, int stmt_indent,
-                           int outer_bracket, int concise) {
+                           int outer_bracket) {
     FreyaFormatLayout layout;
     size_t segment_start = 0;
     size_t e;
     if (!freya_format_layout_build(source, stmt->tokens, stmt->count,
-                      outer_bracket, concise, &layout)) {
+                      outer_bracket, &layout)) {
         out->failed = 1;
         return;
     }

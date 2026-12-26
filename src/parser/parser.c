@@ -611,8 +611,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
                     if (check(parser, FREYA_TOK_COMMA) ||
                         check(parser, FREYA_TOK_RPAREN)) {
                         binding.type = NULL; /* inferred */
-                        binding.annotation_missing =
-                            !parser->concise;
+                        binding.annotation_missing = 1;
                     } else {
                         freya_parser_expect(parser, FREYA_TOK_COLON,
                                "':' after the binding name");
@@ -640,7 +639,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         stmt->name_span = name->span;
         if (check(parser, FREYA_TOK_ASSIGN)) {
             stmt->declared = NULL; /* inferred from initializer */
-            stmt->annotation_missing = !parser->concise;
+            stmt->annotation_missing = 1;
         } else {
             freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the variable name");
             stmt->declared = freya_parser_parse_type(parser);
@@ -699,7 +698,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         if (check(parser, FREYA_TOK_IN)) {
             advance(parser); /* in */
             stmt->declared = NULL; /* inferred from the iterable */
-            stmt->annotation_missing = !parser->concise;
+            stmt->annotation_missing = 1;
         } else {
             freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the loop variable");
             stmt->declared = freya_parser_parse_type(parser);
@@ -750,7 +749,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         stmt->is_mutable = 1; /* close takes mutable var self */
         if (check(parser, FREYA_TOK_ASSIGN)) {
             stmt->declared = NULL;
-            stmt->annotation_missing = !parser->concise;
+            stmt->annotation_missing = 1;
         } else {
             freya_parser_expect(parser, FREYA_TOK_COLON,
                                 "':' after the resource name");

@@ -55,7 +55,7 @@ declared `mutable var`. A `mutable var` parameter is a mutable
 local copy. Assignment requires the target to start from a
 `mutable var` variable; assigning to an immutable `var` is
 diagnosed with a suggestion to declare it `mutable var`.
-Type annotations are required outside concise mode: omitting one
+Type annotations are required: omitting one
 is diagnosed at the binding name with the expected annotation and,
 when the initializer type is known, a concrete suggested type.
 Strings are immutable: there is no assignment through a string
@@ -299,8 +299,8 @@ async task cancellation. A generator's cleanups run when the
 generator finishes or fails, or when a suspended generator is
 dropped, not when it yields; a suspended future's cleanups run
 when it is dropped or cancelled. The cleanup expression captures
-variables implicitly, like a concise lambda, so it observes
-the value at exit time; `defer` and `using` cleanups take no
+variables implicitly, so it observes the value at exit
+time; `defer` and `using` cleanups take no
 capture list.
 If a cleanup itself fails or calls `exit`, the remaining
 cleanups still run; the first failure or exit propagates, and a

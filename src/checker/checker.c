@@ -589,8 +589,7 @@ void freya_checker_diag_missing_annotation(
                                     sizeof type_buffer);
     }
     snprintf(help, sizeof help,
-             "write '%s: %s%s'; type annotations are required "
-             "outside concise mode",
+             "write '%s: %s%s'; type annotations are required",
              example_prefix, type_name, example_suffix);
     if (found != NULL && found->kind != FREYA_TYPE_ERROR) {
         char found_text[192];

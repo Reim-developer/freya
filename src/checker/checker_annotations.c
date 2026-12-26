@@ -400,8 +400,7 @@ static void validate_one(FreyaChecker *checker,
             return;
         }
         if (function != NULL && function->return_type != NULL &&
-            function->return_type->kind == FREYA_TYPE_VOID &&
-            !function->return_inferred) {
+            function->return_type->kind == FREYA_TYPE_VOID) {
             freya_checker_diag_ex(
                 checker, annotation->span, FREYA_DIAG_ANNOTATION_INVALID,
                 "must_use on a void function",
@@ -916,8 +915,8 @@ void freya_checker_annotation_use_site(
                  display_name);
     }
     {
-        /* The same use can be checked twice (concise call
-           rewriting, generic substitution); warn once. */
+        /* The same use can be checked twice (generic
+           substitution); warn once. */
         size_t i;
         for (i = 0; i < checker->diags->items.count; i++) {
             const FreyaDiag *earlier =
