@@ -15,8 +15,7 @@
    32 bytes, quoted, with control bytes, quotes, and
    backslashes escaped and a byte count when truncated, so
    a hostile megabyte input cannot flood the message.
-   Generated C++ (freya_cpp_collections.hpp) renders the
-   identical text. */
+*/
 static void parse_echo(char *buffer, size_t capacity,
                        const char *data, size_t length) {
     size_t shown = length < 32 ? length : 32;
@@ -1082,8 +1081,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         const char *target_name =
             method == FREYA_CORE_STRING_PARSE_F32 ? "f32"
                                                   : "float";
-        /* The decimal grammar generated C++ validates, so
-           both backends accept the same spellings: strtod
+        /* The decimal grammar: strtod
            alone would also take hexadecimal floats and
            inf/nan, which the language rejects. The Err
            names the input (bounded) and the reason class. */

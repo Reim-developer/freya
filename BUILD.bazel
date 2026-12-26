@@ -44,8 +44,6 @@ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_python//python:defs.bzl", "py_test")
-load("//toolchains:support_bundle.bzl", "support_bundle")
-load("//toolchains:embed_runtime.bzl", "embed_runtime")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -141,7 +139,6 @@ filegroup(
     name = "example_files",
     srcs = glob([
         "examples/**/*.frey",
-        "examples/**/*.cpp",
     ]),
 )
 
@@ -412,120 +409,41 @@ cc_library(
     ],
 )
 
-# A C program, not a Python script: building Freya must not
-# require a Python toolchain, which rules_python does not
-# publish for every tier-2 platform (FreeBSD).
-cc_binary(
-    name = "embed_runtime",
-    srcs = ["tools/embed_runtime.c"],
-    copts = COPTS,
-    # Binary mode compresses the support archive with the
-    # pinned zlib; see tools/embed_runtime.c.
-    deps = ["@zlib//:zlib"],
-)
-
-# The C++ runtime template headers, embedded as text so the
-# codegen emits one self-contained C++20 translation unit with
-# exactly the templates a program needs. The headers in
-# runtime/cpp/ are the source of truth and ship in the archive.
-CPP_RUNTIME_TEMPLATES = [
-    "runtime/cpp/freya_cpp_core.hpp",
-    "runtime/cpp/freya_cpp_cycle.hpp",
-    "runtime/cpp/freya_cpp_collections.hpp",
-    "runtime/cpp/freya_cpp_simd.hpp",
-    "runtime/cpp/freya_cpp_function.hpp",
-    "runtime/cpp/freya_cpp_iter_json.hpp",
-    "runtime/cpp/freya_cpp_std_ffi.hpp",
-    "runtime/cpp/freya_cpp_task.hpp",
-    "runtime/cpp/freya_cpp_generator.hpp",
-    "runtime/cpp/freya_cpp_channel.hpp",
-    "runtime/cpp/freya_cpp_select.hpp",
-    "runtime/cpp/freya_cpp_thread.hpp",
-    "runtime/cpp/freya_cpp_program.hpp",
-    "runtime/cpp/freya_cpp_reactor.hpp",
-    "runtime/cpp/freya_cpp_host.hpp",
-    "runtime/cpp/freya_cpp_net.hpp",
-]
-
-embed_runtime(
-    name = "runtime_embed",
-    srcs = CPP_RUNTIME_TEMPLATES,
-    out = "runtime_embed.h",
-    tool = ":embed_runtime",
-)
-
-# The intermediate target graph for generated C++ projects
-# and its backend renderers (CMake, Bazel). Code generation
-# produces the graph; a renderer reads it. The future
-# build.frey executor consumes the same graph.
-cc_library(
-    name = "freya_build_graph",
-    srcs = [
-        "src/build/build_graph.c",
-        "src/build/render_bazel.c",
-        "src/build/render_cmake.c",
-    ],
-    hdrs = [
-        "include/freya/build_graph.h",
-        "src/build/internal.h",
-    ],
-    copts = COPTS,
-    defines = DEFINES,
-    includes = ["include"],
-    linkstatic = True,
-    deps = [":freya_core"],
-)
-
 # Sandboxed build.frey and deps.frey analysis: runs the
 # declaration in the embedding sandbox (no capabilities,
 # budget, memory cap) and validates the declared graph
-# every backend consumes and the declared manifest the
-# package manager resolves.
+# (module tree and test targets) and the declared
+# manifest the package manager resolves.
 cc_library(
     name = "freya_build_file",
     srcs = [
         "src/build/build_file.c",
-        "src/build/build_path.c",
         "src/build/deps_file.c",
         "src/build/sandbox.c",
         "src/build/build_prepare.c",
         "src/build/build_validate.c",
-        "src/build/declared_clone.c",
-        "src/build/declared_project.c",
-        "src/build/native_batch.c",
-        "src/build/native_host.c",
-        "src/build/native_manifest.c",
-        "src/build/native_sandbox.c",
-        "src/build/remote_cache.c",
-        "src/build/remote_exec.c",
-        "src/build/remote_protocol.c",
-        "src/build/remote_worker.c",
-        "src/build/remote_worker_action.c",
     ],
     hdrs = [
         "include/freya/build_file.h",
         "include/freya/deps_file.h",
         "include/freya/package_store.h",
         "src/build/declared_internal.h",
-        "src/build/native_internal.h",
-        "src/build/remote_internal.h",
     ],
     copts = COPTS,
     defines = DEFINES,
     includes = ["include"],
     linkstatic = True,
     deps = [
-        ":freya_build_graph",
         ":freya_checker",
         ":freya_compiler",
-        ":freya_cpp_support",
         ":freya_loader",
+        ":freya_support",
         ":freya_vm",
     ],
 )
 
 # Typed intermediate representation: the single lowering target
-# between the checked, monomorphized AST and the backends.
+# between the checked, monomorphized AST and bytecode.
 # Types, builder, AST lowering, verifier, and printer, one
 # file per responsibility.
 cc_library(
@@ -548,28 +466,6 @@ cc_library(
 cc_library(
     name = "freya_compiler",
     srcs = [
-        "src/codegen/cpp_builder.c",
-        "src/codegen/cpp_builtin.c",
-        "src/codegen/cpp_call.c",
-        "src/codegen/cpp_closure.c",
-        "src/codegen/cpp_codegen.c",
-        "src/codegen/cpp_core_method.c",
-        "src/codegen/cpp_decls.c",
-        "src/codegen/cpp_expr.c",
-        "src/codegen/cpp_ffi.c",
-        "src/codegen/cpp_helpers.c",
-        "src/codegen/cpp_host.c",
-        "src/codegen/cpp_json.c",
-        "src/codegen/cpp_ops.c",
-        "src/codegen/cpp_pattern.c",
-        "src/codegen/cpp_project.c",
-        "src/codegen/cpp_reach.c",
-        "src/codegen/cpp_reflect.c",
-        "src/codegen/cpp_std.c",
-        "src/codegen/cpp_stmt.c",
-        "src/codegen/cpp_support_bundle.c",
-        "src/codegen/cpp_trace.c",
-        "src/codegen/cpp_types.c",
         "src/compiler/compiler.c",
         "src/compiler/compiler_expr.c",
         "src/compiler/compiler_pattern.c",
@@ -581,26 +477,18 @@ cc_library(
     ],
     hdrs = [
         "include/freya/compiler.h",
-        "include/freya/cpp_codegen.h",
         "include/freya/ir.h",
-        "src/codegen/internal.h",
         "src/compiler/internal.h",
         "src/compiler/monomorphize.h",
         "src/compiler/monomorphize_internal.h",
-        ":runtime_embed",
-        ":support_bundle_embed",
     ],
     copts = COPTS,
     defines = DEFINES,
     includes = ["include"],
     linkstatic = True,
     deps = [
-        ":freya_build_graph",
         ":freya_bytecode",
         ":freya_ir",
-        # Inflating the embedded support archive; the same
-        # pinned zlib the support engine links.
-        "@zlib//:zlib",
     ],
 )
 
@@ -652,20 +540,18 @@ cc_library(
     linkstatic = True,
     deps = [
         ":freya_comptime",
-        ":freya_cpp_support",
+        ":freya_support",
         ":freya_parser",
     ],
 )
 
-# Support library for generated C++ programs: the cryptography,
-# TCP, TLS, HTTP/HTTPS, and child-process engines behind
-# std/crypto, std/tcp, std/tls, std/https, and std/process,
-# shared with the VM so both surfaces behave identically.
-# Generated programs that reach those primitives
-# link this library; mbedTLS, nghttp2, zlib, and brotli come
-# with it as Bzlmod dependencies, never hand-rolled.
+# Support engine behind std/crypto, std/tcp, std/tls,
+# std/https, and std/process: the cryptography, TCP, TLS,
+# HTTP/HTTPS, and child-process engines the VM runs;
+# mbedTLS, nghttp2, zlib, and brotli come with it as
+# Bzlmod dependencies, never hand-rolled.
 cc_library(
-    name = "freya_cpp_support",
+    name = "freya_support",
     srcs = [
         "src/net/crypto.c",
         "src/net/http.c",
@@ -690,7 +576,7 @@ cc_library(
         "src/process/command_windows.c",
     ],
     hdrs = [
-        "include/freya/cpp_support.h",
+        "include/freya/support.h",
         "src/core/hex.h",
         "src/net/http_internal.h",
         "src/net/http_ntlm_internal.h",
@@ -722,48 +608,6 @@ cc_library(
         "@nghttp2//:nghttp2",
         "@zlib//:zlib",
     ],
-)
-
-# One archive carrying the support library and its ecosystem
-# dependencies at the exact versions it was built against:
-# mixing a system mbedTLS of another version silently changes
-# enum values across the boundary, so generated code links
-# only this bundle. It is embedded into the compiler library
-# below and written beside the generated file, so the user
-# never locates a distribution library path. Bazel users may
-# instead depend on //:freya_cpp_support and get the same set
-# transitively.
-cc_static_library(
-    name = "freya_cpp_support_bundle",
-    # Built through the uninstrumented wrapper below; the
-    # manual tag keeps wildcard builds from validating the
-    # archive under sanitizer configurations, where its
-    # objects would carry sanitizer runtime symbols.
-    tags = ["manual"],
-    deps = [":freya_cpp_support"],
-)
-
-# The bundle as embedded and written beside generated files:
-# the same archive, built without sanitizer, coverage, or fuzz
-# instrumentation whatever configuration the outer build uses
-# (see toolchains/support_bundle.bzl), for the target platform
-# and C runtime of the freya binary carrying it.
-support_bundle(
-    name = "freya_cpp_support_bundle_dist",
-    dep = ":freya_cpp_support_bundle",
-    visibility = ["//visibility:public"],
-)
-
-# The bundle embedded byte for byte into the compiler library
-# (src/codegen/cpp_support_bundle.c). The archive is built
-# from the pinned ecosystem dependencies; no dependency
-# source is copied into this repository.
-embed_runtime(
-    name = "support_bundle_embed",
-    srcs = [":freya_cpp_support_bundle_dist"],
-    binary = True,
-    out = "support_bundle_embed.h",
-    tool = ":embed_runtime",
 )
 
 cc_library(
@@ -822,7 +666,7 @@ cc_library(
     }),
     deps = [
         ":freya_bytecode",
-        ":freya_cpp_support",
+        ":freya_support",
         "@mbedtls",
         "@yyjson",
     ],
@@ -844,7 +688,7 @@ cc_library(
     hdrs = [
         "include/freya/jit.h",
         "src/jit/arm64.h",
-        "src/jit/codegen.h",
+        "src/jit/emit_state.h",
         "src/jit/emit.h",
         "src/jit/internal.h",
     ],
@@ -1048,13 +892,12 @@ cc_library(
 # supported API surface.
 FREYA_LIBRARIES = [
     ":freya_build_file",
-    ":freya_build_graph",
     ":freya_bytecode",
     ":freya_checker",
     ":freya_compiler",
     ":freya_comptime",
     ":freya_core",
-    ":freya_cpp_support",
+    ":freya_support",
     ":freya_embed",
     ":freya_jit",
     ":freya_lexer",
@@ -1084,13 +927,6 @@ cc_library(
     name = "freya_cli",
     srcs = [
         "src/build_cli.c",
-        "src/build_cli_declared.c",
-        "src/build_cli_files.c",
-        "src/build_cli_internal.h",
-        "src/build_daemon.c",
-        "src/build_daemon_common.c",
-        "src/build_daemon_internal.h",
-        "src/build_daemon_server.c",
         "src/cli.c",
         "src/cli_internal.h",
     ],
@@ -1125,14 +961,7 @@ cc_binary(
         "@platforms//os:windows": ["src/main.c"],
         "//conditions:default": [
             "src/build_cli.c",
-            "src/build_cli_declared.c",
-            "src/build_cli_files.c",
-            "src/build_cli_internal.h",
-            "src/build_daemon.c",
-            "src/build_daemon_common.c",
-            "src/build_daemon_internal.h",
-            "src/build_daemon_server.c",
-            "src/cli.c",
+                                        "src/cli.c",
             "src/cli_internal.h",
         ],
     }),
@@ -1196,10 +1025,6 @@ pkg_files(
     prefix = "bin",
 )
 
-# The bundled support archive does not ship in lib/: it is
-# embedded in the compiler library and written beside each
-# generated file that needs it, so no distribution library
-# path is part of compiling a generated program.
 pkg_files(
     name = "dist_lib",
     srcs = DIST_LIBRARIES,
@@ -1210,7 +1035,7 @@ pkg_files(
     name = "dist_include",
     srcs = [
         "include/Freya.h",
-        "include/freya/cpp_support.h",
+        "include/freya/support.h",
     ],
     prefix = "include",
     strip_prefix = "include",
@@ -1221,18 +1046,6 @@ pkg_files(
     srcs = [":std_files"],
     prefix = "share/freya/std",
     strip_prefix = "std",
-)
-
-pkg_files(
-    name = "dist_cpp_runtime",
-    # The async umbrella header ships beside the templates it
-    # includes; it is not itself an embedded template.
-    srcs = [
-        "runtime/freya_cpp_runtime.hpp",
-        "runtime/cpp/freya_cpp_async.hpp",
-    ] + CPP_RUNTIME_TEMPLATES,
-    prefix = "share/freya/cpp",
-    strip_prefix = "runtime",
 )
 
 pkg_files(
@@ -1248,7 +1061,6 @@ pkg_tar(
     name = "dist",
     srcs = [
         ":dist_bin",
-        ":dist_cpp_runtime",
         ":dist_docs",
         ":dist_include",
         ":dist_lib",
@@ -1437,15 +1249,11 @@ cc_test(
     name = "test_regressions",
     srcs = [
         "tests/regressions_main.c",
-        "tests/regressions/cpp_program.h",
         "tests/regressions/http_server.h",
         "tests/test_util.h",
     ] + glob(["tests/regressions/*.c"]),
     copts = COPTS,
     data = [":std_files"],
-    # Regressions 061-065 compile generated programs with
-    # the system C++ compiler, located the same way the
-    # differential suite locates it.
     env_inherit = [
         "CC",
         "CXX",
@@ -1459,16 +1267,7 @@ cc_test(
     defines = DEFINES,
     linkopts = STACK_LINKOPTS,
     linkstatic = True,
-    # The default (medium, 300s) timeout is too small: the
-    # codegen regressions compile generated programs with the
-    # system C++ compiler, and the whole aggregated suite
-    # passes on fast runners but times out mid-suite on the
-    # slowest Tier 1 runner (macOS x86-64) while every
-    # regression that ran had passed.
     size = "large",
-    # freya_cli carries the build daemon wire primitives
-    # regression 129 drives over loopback sockets, the
-    # same combination test_cli links.
     deps = FREYA_LIBRARIES + [
         ":freya_cli",
         "@unity",
@@ -1560,13 +1359,10 @@ py_test(
 )
 
 # End-to-end tests driving the real binary, as Hippo
-# suites under tests/e2e/: one target per shard so the
-# native-build shards each stay comfortably inside the
-# large timeout under ASan+UBSan Clang (the combined
-# suite ran 880s of its 900s cap). The Python launcher
-# owns only the host-side checks (peak-RSS flatness,
-# invalid-UTF-8 bytes, daemon streaming, hostile remote
-# worker, Windows vcvars capture) and spawning the shard;
+# suites under tests/e2e/: one target per shard. The
+# Python launcher owns only the host-side checks
+# (peak-RSS flatness, invalid-UTF-8 bytes, Windows
+# vcvars capture) and spawning the shard;
 # every shard pins its check count, and the launcher pins
 # the host counts, so a dropped check cannot pass
 # silently. Shards import Hippo through tests/e2e/deps.frey
@@ -1603,11 +1399,7 @@ py_test(
         ],
         legacy_create_init = 0,
         main = "tests/e2e/launcher.py",
-        size = "large" if shard in (
-            "build_system",
-            "build_cache",
-            "build_daemon",
-        ) else "medium",
+        size = "large" if shard == "build_system" else "medium",
     )
     for shard in (
         "examples",
@@ -1615,8 +1407,6 @@ py_test(
         "cli",
         "build",
         "build_system",
-        "build_cache",
-        "build_daemon",
     )
 ]
 
@@ -1929,50 +1719,6 @@ py_test(
     legacy_create_init = 0,
     main = "tests/e2e/launcher.py",
 )
-
-# Differential tests for the C++ code generation target: corpus
-# programs and examples run through the VM and as native binaries
-# compiled from the generated C++20, comparing stdout, stderr,
-# exit status, and signal. Requires a system C++ compiler. The
-# cases are Hippo suites in Freya under tests/cpp_differential/,
-# split by domain across three targets (core, systems, network)
-# so each shard carries a third of the compile load: pooled
-# execution still leaves the slowest runner (MSVC 2022) past
-# the large-test timeout with the whole load in one test. The
-# Python launcher only spawns the shard; compiler discovery
-# (including the Windows MSVC route), the local servers, and
-# every check are Freya. Each shard pins its check count.
-[py_test(
-    name = "cpp_differential_%d" % shard,
-    srcs = ["tests/cpp_differential/launcher.py"],
-    args = [
-        "%d" % shard,
-        "$(rootpath :freya)",
-        "examples",
-        "$(rootpath :freya_cpp_support_bundle_dist)",
-    ],
-    data = [
-        ":example_files",
-        ":freya",
-        ":freya_cpp_support_bundle_dist",
-        ":hippo_files",
-        "include/Freya.h",
-        "tests/cpp_differential/freya.lock",
-    ] + glob(["tests/cpp_differential/*.frey"]),
-    env_inherit = [
-        "CC",
-        "CXX",
-        "PATH",
-        "ProgramFiles",
-        "ProgramFiles(x86)",
-        "SystemRoot",
-        "TEMP",
-        "TMP",
-    ],
-    legacy_create_init = 0,
-    main = "tests/cpp_differential/launcher.py",
-    size = "large",
-) for shard in range(3)]
 
 # Installed-artifact smoke: the distribution archive
 # extracted and run in both shipped layouts (archive

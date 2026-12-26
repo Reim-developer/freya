@@ -41,7 +41,7 @@ void freya_compiler_emit_op(Compiler *compiler, FreyaOpcode opcode, FreyaSpan sp
 void freya_compiler_emit_u16(Compiler *compiler, size_t value, FreyaSpan span) {
     if (value > 0xFFFFu) {
         freya_compiler_error(compiler, span,
-            FREYA_DIAG_CODEGEN_INTERNAL, "program is too large to compile");
+            FREYA_DIAG_COMPILER_INTERNAL, "program is too large to compile");
         value = 0xFFFFu;
     }
     freya_compiler_emit_byte(compiler, (uint8_t)(value & 0xFFu), span);
@@ -85,7 +85,7 @@ static size_t add_constant(Compiler *compiler, FreyaValue value,
     }
     if (chunk->constant_count > 0xFFFFu) {
         freya_compiler_error(compiler, span,
-            FREYA_DIAG_CODEGEN_INTERNAL, "too many constants in one function");
+            FREYA_DIAG_COMPILER_INTERNAL, "too many constants in one function");
     }
     chunk->constants[chunk->constant_count] = value;
     return chunk->constant_count++;
@@ -713,7 +713,7 @@ FreyaCompiledProgram *freya_compile_with_options(
         return NULL;
     }
     freya_compiler_reflect_append_instantiations(arena, ast, &registry);
-    /* The backend consumes IR only: lower the checked,
+    /* The bytecode compiler consumes IR only: lower the checked,
        monomorphized AST once and verify the invariants before
        any bytecode is emitted. The reflection snapshot above
        reads declarations before monomorphization clears the

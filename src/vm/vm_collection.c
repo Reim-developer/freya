@@ -413,8 +413,7 @@ int freya_vm_collection_equal(const FreyaValue *left,
 
 /* The missing key as the diagnostic names it: strings
    quoted and bounded to 32 bytes with escapes, scalars in
-   their source form, anything else unnamed. Generated C++
-   renders the identical text for the same key. */
+   their source form, anything else unnamed. */
 static void map_key_text(const FreyaValue *key, char *buffer,
                          size_t capacity) {
     switch (key->kind) {

@@ -370,7 +370,7 @@ typedef struct {
 const char *freya_opcode_name(FreyaOpcode opcode);
 
 /* Shared instruction decoding: the one definition of operand layout
-   used by the disassembler, JIT eligibility, and JIT codegen.
+   used by the disassembler, JIT eligibility, and JIT emission.
    Returns the total instruction length in bytes at offset, or 0 when
    the opcode is invalid or its operands run past the chunk end. */
 size_t freya_bytecode_instruction_length(const FreyaChunk *chunk,

@@ -1,15 +1,15 @@
 #include "vm/internal.h"
 
 #include "core/utf8.h"
-#include "freya/cpp_support.h"
+#include "freya/support.h"
 
 #include <stdlib.h>
 #include <string.h>
 
 /* std/process Command dispatch: Freya value conversion and the
    capability gate at the VM edge; spawning, capture, timeout,
-   and kill live in the shared engine (src/process/command.c)
-   so generated C++ programs behave identically. Ownership:
+   and kill live in the shared engine (src/process/command.c).
+   Ownership:
    freya_vm_process_call consumes the args it is given. */
 
 static FreyaValue process_err(FreyaVm *vm, size_t enum_index,

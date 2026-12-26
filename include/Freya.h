@@ -354,7 +354,7 @@ FREYA_API void freya_embed_destroy(FreyaEmbedVm *vm);
    declaration of the registered name with a matching
    signature is satisfied by the registration, and a
    declaration whose signature differs is an error when the
-   source loads or generates. A host declaration with no
+   source loads. A host declaration with no
    registration loads and type-checks; calling it is the
    runtime error "host function is not registered". */
 FREYA_API FreyaEmbedStatus freya_embed_register_native(
@@ -370,89 +370,6 @@ FREYA_API FreyaEmbedStatus freya_embed_register_native(
 FREYA_API FreyaEmbedStatus freya_embed_register_native_typed(
     FreyaEmbedVm *vm, const char *name, const char *signature,
     FreyaEmbedNative callback, void *userdata);
-
-/* Generates a self-contained C++20 translation unit from
-   source that declares main, with every host function
-   reachable from main in generated form, whether it was
-   registered here, declared in source with host function,
-   or both: the
-   generated program calls the callback the host registers
-   by the declared name with freya_cpp_register_host
-   (declared in the generated file) before main runs, for
-   example from a static initializer in a second translation
-   unit linked beside it. The freya CLI generates the same
-   form from source declarations alone, with no registration
-   here. Values cross as trees with the FreyaEmbedValue
-   layout; the generated file names the exact types. A
-   reachable native whose signature cannot cross as a tree
-   (void, int, float, bool, string, array, map, struct,
-   tuple, enum, set, range, or ptr) is an error here, not
-   in the generated program.
-   On success *cpp_out owns a malloc string the caller
-   frees with free. Register natives before generating,
-   exactly as before loading. The loaded program, if any,
-   is unchanged. A program that reaches the std/crypto hash
-   functions, std/tcp sockets, or std/https requests also
-   links the bundled support archive; use
-   freya_embed_generate_cpp_ex to learn whether it does and
-   freya_embed_cpp_support_bundle_copy to obtain the archive
-   bytes to write beside the generated file. */
-FREYA_API FreyaEmbedStatus freya_embed_generate_cpp(
-    FreyaEmbedVm *vm, const char *name, const char *source,
-    char **cpp_out);
-
-/* freya_embed_generate_cpp with the support-archive report:
-   on success *uses_support_bundle_out is set exactly when
-   the generated program reaches a primitive the bundled
-   support archive provides, so the host writes the archive
-   beside the generated file; a program that reaches none of
-   them needs no archive. uses_support_bundle_out may be
-   NULL when the host does not need the report. */
-FREYA_API FreyaEmbedStatus freya_embed_generate_cpp_ex(
-    FreyaEmbedVm *vm, const char *name, const char *source,
-    char **cpp_out, int *uses_support_bundle_out);
-
-/* The bundled support archive for generated C++ programs:
-   the support engine plus mbedTLS, nghttp2, zlib, brotli,
-   and LibTomCrypt at the exact versions the engine was
-   built against, for this platform and C runtime. Write
-   these bytes beside the generated file under
-   freya_embed_cpp_support_bundle_filename and link that
-   sibling archive in the compile command the generated
-   header names; no distribution library path is involved,
-   and system copies of the dependencies must not be
-   substituted. The filename is
-   "libfreya_cpp_support_bundle.a", or
-   "freya_cpp_support_bundle.lib" on Windows. */
-FREYA_API const char *freya_embed_cpp_support_bundle_filename(
-    void);
-FREYA_API size_t freya_embed_cpp_support_bundle_length(void);
-
-/* Copies the support archive into destination, which must
-   hold freya_embed_cpp_support_bundle_length() bytes.
-   Returns FREYA_EMBED_OK on success and FREYA_EMBED_ERROR
-   when destination is NULL, capacity is too small, or the
-   embedded archive cannot be inflated. */
-FREYA_API FreyaEmbedStatus freya_embed_cpp_support_bundle_copy(
-    unsigned char *destination, size_t capacity);
-
-/* Host registration for generated C++ programs. The
-   generated translation unit from freya_embed_generate_cpp
-   implements freya_cpp_register_host; the embedding library
-   does not, so a host program that calls it links the
-   generated file beside its own. The value tree and
-   callback types are the embedding types above, so one
-   callback serves both the VM and the generated program.
-   Register each reachable host function by its declared
-   name before main runs, for example from a static
-   initializer. Returns 0 on
-   success, 1 for an unknown name, 2 for a name already
-   registered, and 3 for a null callback. */
-typedef FreyaEmbedValue FreyaCppHostValue;
-typedef FreyaEmbedNative FreyaCppHostCallback;
-int freya_cpp_register_host(const char *name,
-                            FreyaCppHostCallback callback,
-                            void *userdata);
 
 /* Library version string, for example "0.2.0". */
 FREYA_API const char *freya_embed_version(void);

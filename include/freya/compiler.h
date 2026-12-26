@@ -29,8 +29,8 @@ FreyaCompiledProgram *freya_compile_with_options(
 /* Lowers a type-checked program to verified IR: test blocks
    removed, monomorphization applied, AST lowered, invariants
    verified. Returns 0 and appends diagnostics on failure.
-   Consumes the program. This is the exact IR both backends
-   consume, exposed for the IR dump. */
+   Consumes the program. This is the exact IR the
+   bytecode compiler consumes, exposed for the IR dump. */
 int freya_lower_to_ir(FreyaArena *arena, FreyaProgram *program,
                       FreyaDiagList *diags, FreyaIrProgram *out);
 

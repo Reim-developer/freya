@@ -4,7 +4,7 @@
 
 /* IR type identity and spelling. The spellings match the AST
    helpers byte for byte: monomorphized names, diagnostics, and
-   reflection descriptors must not change when a backend moves
+   reflection descriptors must not change when the compiler moves
    from the AST to the IR. */
 
 int freya_ir_type_equal(const FreyaIrType *a, const FreyaIrType *b) {

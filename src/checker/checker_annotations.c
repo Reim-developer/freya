@@ -8,7 +8,7 @@
  *   @must_use[(reason)]
  *       a W2003 warning when a call result is discarded
  *   @inline / @noinline
- *       hints the JIT inliner and the C++ codegen honor
+ *       hints the JIT inliner and the emitter honor
  * Reserved names (pure, thread_safe, stable, experimental)
  * are diagnosed, never silently accepted: the checker cannot
  * verify purity or thread safety today, and stability is

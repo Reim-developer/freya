@@ -13,8 +13,8 @@
    SIZE_MAX when no local release is interleaved (the REPL
    session frame, whose locals persist). At block exit the
    locals at or above the watermark release in reverse order
-   before the closure runs, matching generated C++ local and
-   defer-guard destruction order. Suspended generator/async
+   before the closure runs, in local and defer-guard
+   destruction order. Suspended generator/async
    frames store the watermark relative to their frame base 0. */
 typedef struct {
     FreyaValue closure;

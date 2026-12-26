@@ -17,8 +17,6 @@
 #include "freya/vm.h"
 #include "freya/loader.h"
 #include "freya/tools.h"
-#include "build_daemon_internal.h"
-#include "freya/build_file.h"
 #include "cli_internal.h"
 #include "testing/runner.h"
 
@@ -51,8 +49,6 @@ static int cmd_repl(int argc, char **argv);
 static int cmd_debug(int argc, char **argv);
 static int cmd_new(int argc, char **argv);
 static int cmd_doctor(int argc, char **argv);
-static int cmd_daemon(int argc, char **argv);
-static int cmd_build_worker(int argc, char **argv);
 static int cmd_pkg(int argc, char **argv);
 static int cmd_lsp(int argc, char **argv);
 static int cmd_lint(int argc, char **argv);
@@ -95,60 +91,14 @@ static const Command COMMANDS[] = {
      "typed intermediate representation instead.",
      cmd_disasm},
     {"build",
-     "freya build [target] [--file <build.frey>]\n"
-     "                  [--backend cmake|bazel|native]\n"
-     "                  [--out-dir <dir>] "
-     "[--profile debug|release]\n"
-     "                  [--configure] [--build] [--explain]\n"
-     "                  [--jobs <jobs>|-j <jobs>]\n"
-     "                  [--hermetic|--no-hermetic]\n"
-     "                  [--cache-dir <dir>]\n"
-     "                  [--daemon|--no-daemon]\n"
-     "                  [--daemon-idle-seconds <seconds>]\n"
-     "                  [--remote-cache <url>]\n"
-     "                  [--remote-cache-auth-env <name>]\n"
-     "                  [--remote-worker <host:port>]\n"
-     "                  [--remote-worker-auth-env <name>]\n"
-     "                  [--no-remote-worker]\n"
-     "       freya build --target cpp <file.frey>\n"
-     "                  [--backend cmake|bazel|native]\n"
-     "                  [--out-dir <dir>] "
-     "[--profile debug|release]\n"
-     "                  [--name <name>] "
-     "[--kind binary|library]\n"
-     "                  [--configure] [--build]\n"
-     "                  [--generator <name>] [--explain]\n"
-     "                  [--jobs <jobs>|-j <jobs>]\n"
-     "                  [--generate-only]\n"
-     "                  [--hermetic|--no-hermetic]\n"
-     "                  [--cache-dir <dir>]\n"
-     "                  [--toolchain gnu|msvc]\n"
-     "                  [--cxx <program>] [--ar <program>]\n"
-     "                  [--target-triple <triple>]\n"
-     "                  [--sysroot <path>]\n"
-     "                  [--remote-cache <url>]\n"
-     "                  [--remote-cache-auth-env <name>]\n"
-     "                  [--remote-worker <host:port>]\n"
-     "                  [--remote-worker-auth-env <name>]\n"
-     "                  [--no-remote-worker]\n"
-     "       freya build --target cpp <file.frey> "
-     "--single-file\n"
-     "                  [-o <output.cpp>]",
-     "Build the declared build.frey graph, or with\n"
-     "--target cpp generate and build one entry module\n"
-     "as C++20. Value options take '--name value' or\n"
-     "'--name=value': --target, --backend, --out-dir,\n"
-     "--profile, --name, --generator, --file, --kind,\n"
-     "--toolchain, --cxx, --ar, --target-triple,\n"
-     "--sysroot, --jobs (1..1024), --remote-cache,\n"
-     "--remote-cache-auth-env, --cache-dir,\n"
-     "--daemon-idle-seconds (1..86400), --remote-worker,\n"
-     "and --remote-worker-auth-env. Flags: -o <output>,\n"
-     "-j <jobs>, --single-file, --configure, --build,\n"
-     "--explain, --daemon, --no-daemon, --generate-only,\n"
-     "--hermetic, --no-hermetic, and --no-remote-worker.\n"
-     "An option that does not apply to the chosen form\n"
-     "is an error, never silently ignored.",
+     "freya build [target] [--file <build.frey>]",
+     "Analyze the declared build.frey graph and check\n"
+     "its test targets: the named target, or every\n"
+     "declared target. The module tree and package\n"
+     "locks are validated; no artifact is produced.\n"
+     "Programs run with 'freya run'. --file names the\n"
+     "build file (default build.frey); '--file=<path>'\n"
+     "is also accepted.",
      cmd_build},
     {"test",
      "freya test [--no-jit] [--list] [--nocapture]\n"
@@ -189,29 +139,11 @@ static const Command COMMANDS[] = {
      "directory that already holds a project.",
      cmd_new},
     {"doctor", "freya doctor",
-     "Probe this install before a build needs it: the\n"
-     "standard library resolution first, then the C++\n"
-     "compiler, archiver, CMake, and Bazel (optional).\n"
-     "The report is on stdout; the exit status is 1\n"
-     "when a required check fails, including a standard\n"
-     "library that cannot be found. Takes no arguments.",
+     "Probe this install: the standard library\n"
+     "resolution. The report is on stdout; the exit\n"
+     "status is 1 when the standard library cannot be\n"
+     "found. Takes no arguments.",
      cmd_doctor},
-    {"daemon", "freya daemon <stop|status> [--file <build.frey>]",
-     "Report or end the per-project build daemon.\n"
-     "--file names the build file (default build.frey);\n"
-     "--file=<path> is also accepted. The status answer\n"
-     "is printed on stdout: 'status' exits 0 when a\n"
-     "daemon is running and 1 when none is; 'stop'\n"
-     "exits 0, including when none was running.",
-     cmd_daemon},
-    {"build-worker",
-     "freya build-worker --listen <host:port> "
-     "[--auth-env <name>]",
-     "Serve remote build actions on the named address.\n"
-     "--auth-env names an environment variable holding\n"
-     "the shared auth token; listening beyond loopback\n"
-     "without one is refused.",
-     cmd_build_worker},
     {"pkg",
      "freya pkg add <name> [--path <dir> | --git <url>\n"
      "                  [--tag <tag> | --rev <rev>]\n"
@@ -753,14 +685,6 @@ static int cmd_doctor(int argc, char **argv) {
                                 stderr);
 }
 
-static int cmd_daemon(int argc, char **argv) {
-    return freya_daemon_command(argc, argv);
-}
-
-static int cmd_build_worker(int argc, char **argv) {
-    return freya_build_worker_command(argc, argv);
-}
-
 static int cmd_pkg(int argc, char **argv) {
     return freya_pkg_command(argc, argv, stdout, stderr);
 }
@@ -1008,9 +932,8 @@ FREYA_CLI_EXPORT int freya_cli_main(int argc, char **argv) {
           (strcmp(argv[1], "pkg") == 0 &&
            (strcmp(argv[2], "add") == 0 ||
             strcmp(argv[2], "install") == 0)) ||
-          (strcmp(argv[1], "daemon") == 0 &&
-           (strcmp(argv[2], "stop") == 0 ||
-            strcmp(argv[2], "status") == 0))))) {
+          (strcmp(argv[1], "build") == 0 &&
+           strcmp(argv[2], "--file") == 0)))) {
         freya_cli_print_command_help(stdout, command->name);
         return 0;
     }

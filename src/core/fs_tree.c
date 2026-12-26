@@ -106,8 +106,7 @@ static int remove_tree_at(const char *path, int depth,
     /* Removing a child can succeed as a pending delete: the
        entry stays in this directory until the last handle
        closes, so RemoveDirectory reports ERROR_DIR_NOT_EMPTY
-       even though every child removal reported success. A
-       build daemon can also write a fresh cache entry while
+       even though every child removal reported success. Another process can also write a fresh entry while
        the tree is being deleted. Rescan and retry the whole
        directory for the same bounded budget instead of
        failing on the first not-empty report; entries that

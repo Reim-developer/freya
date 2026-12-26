@@ -4,8 +4,8 @@
 #include <stddef.h>
 
 /* The one lowercase hex table and digit parser, header-only
-   because the generated-program support library
-   (freya_cpp_support) is deliberately standalone and must
+   because the support engine
+   (freya_support) is deliberately standalone and must
    not link the compiler core for a 16-byte table. Every
    other user reaches these through core/util.h. */
 

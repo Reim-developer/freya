@@ -47,8 +47,7 @@ int freya_file_is_readable(const char *path);
    so a corrupt field names a wrong path visibly instead of
    truncating at an inserted NUL. Returns a malloc'd
    NUL-terminated string, or NULL on allocation failure.
-   Encoders stay with their formats: the manifest and the
-   daemon state escape different separator sets. */
+   Encoders stay with their formats. */
 char *freya_percent_decode(const char *value, size_t length);
 
 #endif

@@ -1,13 +1,13 @@
 #ifndef FREYA_NET_INTERNAL_H
 #define FREYA_NET_INTERNAL_H
 
-#include "freya/cpp_support.h"
+#include "freya/support.h"
 
 /* Transport internals shared by the socket and HTTP engine in
    src/net/. No Freya value crosses this boundary: the VM
    dispatch in src/vm/vm_net.c and src/vm/vm_http.c converts
-   values at the edge, and generated C++ programs call the
-   public support API in include/freya/cpp_support.h. The
+   values at the edge through the public support API in
+   include/freya/support.h. The
    engine is split by responsibility:
  *
  *   net.c          socket table, TCP handle API, raw
@@ -81,8 +81,8 @@ int freya_net_init(void);
 /* Context-carrying error text for the handle APIs below.
    The error_out strings are thread-local: valid until the
    next net call on the same thread, which is how every
-   caller already consumes them (the VM and generated C++
-   copy the text into a Freya string at once, and the HTTP
+   caller already consumes them (the VM copies the text
+   into a Freya string at once, and the HTTP
    layer duplicates it). freya_net_last_os_code captures the
    platform socket error (errno, or WSAGetLastError on
    Windows) and freya_net_os_error_text renders a captured

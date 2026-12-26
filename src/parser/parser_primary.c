@@ -141,8 +141,8 @@ FreyaExpr *freya_parser_parse_enum_variant_tail(Parser *parser,
     expr->type_args = type_args;
     /* Further segments shift the chain left: the qualifier
        grows by the segment that stops being the type name.
-       alias::Enum::Variant, std::build::capitalize, and
-       std::build::Backend::Native share this shape; the loader
+       alias::Enum::Variant and std::build::capitalize
+       share this shape; the loader
        splits qualifier from member by the longest import
        binding the qualifier prefixes. Segments collect in
        written order and the qualifier joins once, so a long

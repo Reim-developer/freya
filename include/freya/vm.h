@@ -58,7 +58,7 @@ typedef enum {
 } FreyaJitKind;
 
 /* Shared with generated code; field offsets are part of the
-   codegen contract: vm at 0, error_code at 8, error_function at
+   emission contract: vm at 0, error_code at 8, error_function at
    12, error_offset at 16, depth_ptr at 24, scalar_entries at 32,
    jit_calls_ptr at 40, osr_offset at 48. Scalar generated code
    calls an already compiled scalar callee directly through
@@ -94,7 +94,7 @@ typedef int64_t (*FreyaJitEntry)(FreyaJitContext *context,
                                  const int64_t *args);
 
 /* General-path native frame, shared with generated code. Field
-   offsets are part of the codegen contract and asserted in
+   offsets are part of the emission contract and asserted in
    general.c: slots 0, sp 8, count_ptr 88. slots is the locals plus
    operand-stack buffer (locals first, operand stack above them);
    sp is the operand-stack top pointer native code maintains and

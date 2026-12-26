@@ -118,8 +118,8 @@ static TlsEntry tls_table[FREYA_TLS_TABLE_SIZE];
 /* Error text with detail (the expiry date, the mbedTLS
    reason) cannot be a static string, so it is formatted
    into a thread-local buffer. The pointer is valid until
-   the next TLS call on the same thread; both callers (the
-   VM dispatch and the generated C++ runtime) copy it into
+   the next TLS call on the same thread; the VM dispatch
+   copies it into
    a Freya string before any other TLS call. */
 static _Thread_local char tls_error_buffer[512];
 
@@ -495,9 +495,8 @@ static int tls_ensure_handshake(TlsEntry *entry,
 }
 
 /* ---------------------------------------------------------------- */
-/* TLS handle API (include/freya/cpp_support.h). The VM dispatch
-   and generated C++ programs share these exact semantics and
-   error strings. */
+/* TLS handle API (include/freya/support.h): the exact
+   semantics and error strings the VM dispatch exposes. */
 
 int freya_tls_listen(int64_t port, const char *cert_pem,
                      const char *key_pem, int64_t *handle_out,

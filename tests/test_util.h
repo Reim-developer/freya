@@ -150,7 +150,6 @@ static inline RunResult run_source_internal_std(
     FreyaLoadPolicy policy;
     policy.allowed_std_module = NULL;
     policy.file_kind = NULL;
-    policy.allow_internal_std_modules = 1;
     return run_source_policy(source, 1,
                              FREYA_JIT_DEFAULT_THRESHOLD,
                              &policy);

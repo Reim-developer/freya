@@ -5,7 +5,7 @@
 /* Operand layout for every opcode, including the variable-length
    BUILD_STRUCT and STORE_PATH forms whose trailing operand count is
    read from the instruction itself. Callers must not decode lengths
-   anywhere else: eligibility, codegen, and the disassembler all
+   anywhere else: eligibility, emission, and the disassembler all
    advance by this function, so they cannot disagree about where an
    instruction boundary is. */
 

@@ -4,7 +4,7 @@
 #include "freya/package_store.h"
 #include "core/util.h"
 
-#include "freya/cpp_support.h"
+#include "freya/support.h"
 
 #include <stdio.h>
 #include <stdlib.h>

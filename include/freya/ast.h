@@ -715,7 +715,7 @@ struct FreyaStmt {
    (string, int, float, bool, or a bare name for an enum-like
    value) and may be named; an annotation never runs code.
    Builtins (deprecated, must_use, inline, noinline) are
-   enforced by the checker, the JIT, and the C++ codegen.
+   enforced by the checker, the JIT, and the JIT.
    Custom annotations are declared with an annotation
    declaration carrying explicit targets, retention (source:
    compiler and LSP only; runtime: also in the reflection

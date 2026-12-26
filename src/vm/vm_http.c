@@ -9,8 +9,8 @@
 /* HTTP std dispatch: converts Freya values to the transport
    request the support library executes (src/net/http.c) and the
    result back to Freya values. The engine itself never sees a
-   Freya value, so generated C++ programs link the same engine
-   through include/freya/cpp_support.h. */
+   Freya value; the VM reaches the engine through
+   include/freya/support.h. */
 
 /* Argument order, shared by https.request and
    https::request_async and documented in

@@ -6,9 +6,8 @@
 #include <string.h>
 
 /* Networking std dispatch: capability check and Freya value
-   conversion around the transport in src/net/net.c, which
-   generated C++ programs link through
-   include/freya/cpp_support.h. */
+   conversion around the transport in src/net/net.c,
+   reached through include/freya/support.h. */
 
 FreyaValue freya_net_err(FreyaVm *vm, size_t enum_index,
                          const char *message) {
@@ -36,8 +35,7 @@ char *freya_net_string_copy(FreyaValue value) {
 /* Binary stream IO: strings are UTF-8 text, so the byte
    forms move int[] values 0..255. Writing validates every
    byte before sending, so an out-of-range value sends
-   nothing instead of a partial prefix; generated C++
-   reports the same error text. */
+   nothing instead of a partial prefix. */
 static FreyaValue net_read_bytes(FreyaVm *vm, size_t enum_index,
                                  int tls, int64_t handle,
                                  int64_t want) {
@@ -215,7 +213,7 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
     case FREYA_STD_TLS_LISTEN: {
         /* A PEM text with an embedded NUL copies to NULL,
            which the engine refuses with the explicit-config
-           diagnostic, exactly as generated C++ passes it. */
+           diagnostic. */
         char *cert_pem = freya_net_string_copy(args[1]);
         char *key_pem = freya_net_string_copy(args[2]);
         int64_t port = args[0].int_value;

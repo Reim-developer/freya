@@ -326,8 +326,7 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
         /* The operand is the local-slot watermark at
            registration: locals declared after the defer are
            released, in reverse declaration order, before the
-           cleanup runs, matching generated C++ destruction
-           order. */
+           cleanup runs, in destruction order. */
         size_t watermark = compiler->next_slot;
         freya_compiler_compile_expr(compiler, stmt->expr);
         freya_compiler_emit_op(compiler, FREYA_OPCODE_DEFER_PUSH,
@@ -728,7 +727,7 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
             }
             if (function_index < 0) {
                 freya_compiler_error(compiler, stmt->span,
-                    FREYA_DIAG_CODEGEN_INTERNAL,
+                    FREYA_DIAG_COMPILER_INTERNAL,
                               "unknown iterator next method");
                 function_index = 0;
             }

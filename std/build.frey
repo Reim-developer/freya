@@ -1,91 +1,42 @@
-// Declarative build graph for build.frey files. A build file
-// imports only this module and returns a Graph from its
-// targets function:
+// Declarative project graph for build.frey files. A build
+// file imports only this module and returns a Graph from
+// its targets function:
 //
 //   import std::build from std as build
 //
 //   public function targets(b: build::Builder) -> build::Graph:
-//       b.set_backend(build::Backend::Native)
 //       b.crate("core", root: "lib/core.frey")
 //       b.public_module("core::net",
 //           files: ["lib/core/net/tcp.frey",
 //                   "lib/core/net/http.frey"])
 //       b.module("core::helper",
 //           files: ["lib/core/helper.frey"])
-//       var core = b.freya_library("core", entry: "lib/core.frey")
-//       var app = b.freya_binary("app", entry: "src/main.frey",
-//           deps: [":core"])
 //       var tests = b.freya_test("core-tests",
-//           entry: "tests/core_test.frey", deps: [":core"])
-//       return b.graph([core, app, tests])
+//           entry: "tests/core_test.frey")
+//       return b.graph([tests])
 //   end
 //
-// The graph is data, not a program: analysis runs in a
-// sandbox with no file, environment, process, or network
-// capability, and every input a target needs is declared
-// here or discovered from the entry module's imports.
-// There is no glob and no environment read; a path that is
-// not declared does not exist as far as the build is
-// concerned. The same graph renders for the CMake and
-// Bazel backends and executes on the native executor; the
-// backend is selected explicitly, CMake by default.
+// The graph declares project structure, not artifacts:
+// the module tree the loader resolves imports through,
+// and the test targets freya test runs and freya build
+// checks. Freya programs run on the VM and JIT with
+// freya run. The graph is data, not a program: analysis
+// runs in a sandbox with no file, environment, process,
+// or network capability, and every input is declared
+// here. There is no glob and no environment read.
 // Import with: import std::build from std as build
 
-// The build system that consumes the graph. CMake renders
-// CMakeLists.txt, Bazel renders BUILD.bazel, and Native
-// executes the action graph with the Freya executor.
-public enum Backend:
-	CMake
-	Bazel
-	Native
-	// Reserved for the JavaScript transpile backend: the
-	// graph and target classes are backend-neutral, so a
-	// project can declare the intent today and a build
-	// diagnoses it until the backend ships, instead of
-	// the declaration shape changing later.
-	JavaScript
-end
-
-// Optimization profile. Debug is -O0 with debug info (or
-// the MSVC spelling); Release is -O2 with NDEBUG.
-public enum Profile:
-	Debug
-	Release
-end
-
-// One declared target. The fields are the graph data the
-// host validates; construct targets through Builder
-// methods, not literals, so kind and entry stay consistent.
-// profile is "" when the target inherits the graph profile.
+// One declared test target. The fields are the graph data
+// the host validates; construct targets through Builder
+// methods, not literals.
 public struct Target:
 	public name: string
-	public kind: string
 	public entry: string
-	public deps: string[]
-	public srcs: string[]
-	public argv: string[]
-	public env: string[]
-	public inputs: string[]
-	public outputs: string[]
-	public profile: string
 end
 
-impl Target:
-	// The same target with an explicit profile, overriding
-	// the graph profile for this target only.
-	public function with_profile(self: Target, profile: Profile) -> Target:
-		mutable var copy: Target = self
-		copy.profile = profile_name(profile)
-		return copy
-	end
-end
-
-// The declarative graph a build file returns: the selected
-// backend and profile, every target to build, and the
-// declared module tree.
+// The declarative graph a build file returns: every test
+// target and the declared module tree.
 public struct Graph:
-	public backend: string
-	public profile: string
 	public targets: Target[]
 	// The module tree, one entry per declared crate or
 	// module: "public\t<path>\t<file>..." for a public
@@ -95,28 +46,15 @@ public struct Graph:
 	// are root-relative. A file no entry names is not
 	// part of any crate, however it is laid out on disk.
 	public modules: string[]
-	// Comprehensive project configuration, in settings
-	// order: backend, profile, toolchain, cxx, ar,
-	// target triple, sysroot, jobs, shared cache
-	// directory, hermetic mode, daemon mode, async
-	// runtime, remote cache URL, remote cache auth
-	// environment variable name, remote worker address,
-	// remote worker auth environment variable name.
-	// Empty strings select
-	// the documented defaults; the CLI overrides any of
-	// it for one invocation.
-	public config: string[]
 end
 
 // The builder the host hands to targets(). It records
 // declared target names so a duplicate declaration fails
-// during analysis, and carries the backend and profile
-// selection. The fields are host-seeded state, not a
-// construction surface: a build file receives a Builder,
-// it does not make one.
+// during analysis. The fields are host-seeded state, not
+// a construction surface: a build file receives a
+// Builder, it does not make one.
 public class Builder:
 	private declared: Map<string, int>
-	private settings: string[]
 	// Declared tree entries by module path, in declaration
 	// order: a map is a shared mutable reference, so
 	// declaring a module records it through the immutable
@@ -125,127 +63,6 @@ public class Builder:
 	private constructor():
 		self.declared = Map<string, int> {}
 		self.module_entries = Map<string, string> {}
-		self.settings = ["cmake", "release", "", "", "", "", "", "4", "", "hermetic", "no-daemon", "reactor", "", "", "", ""]
-	end
-	// Selects the backend explicitly. The default is CMake.
-	public function set_backend(self: Self, backend: Backend) -> void:
-		mutable var settings: string[] = self.settings
-		settings[0] = backend_name(backend)
-	end
-	// Selects the graph profile. The default is Release.
-	public function set_profile(self: Self, profile: Profile) -> void:
-		mutable var settings: string[] = self.settings
-		settings[1] = profile_name(profile)
-	end
-	// Toolchain configuration for the native backend:
-	// kind is "gnu" or "msvc"; cxx and ar name the
-	// compiler and archiver programs explicitly.
-	public function set_toolchain(self: Self, kind: string, cxx: string = "", ar: string = "") -> void:
-		mutable var settings: string[] = self.settings
-		settings[2] = kind
-		settings[3] = cxx
-		settings[4] = ar
-	end
-	public function set_target_triple(self: Self, triple: string) -> void:
-		mutable var settings: string[] = self.settings
-		settings[5] = triple
-	end
-	public function set_sysroot(self: Self, sysroot: string) -> void:
-		mutable var settings: string[] = self.settings
-		settings[6] = sysroot
-	end
-	// Parallel action jobs for the native executor.
-	public function set_jobs(self: Self, jobs: int) -> void:
-		assert(jobs >= 1, "build jobs must be at least 1")
-		mutable var settings: string[] = self.settings
-		settings[7] = "{jobs}"
-	end
-	// Shared action cache directory, relative to the
-	// project root or absolute; empty keeps the cache
-	// under the output directory. The native executor
-	// stores content-addressed action outputs there, so
-	// projects and checkouts naming the same directory
-	// restore each other's actions. --cache-dir overrides
-	// it for one invocation.
-	public function set_cache_dir(self: Self, dir: string) -> void:
-		mutable var settings: string[] = self.settings
-		settings[8] = dir
-	end
-	// Hermetic execution, the native executor's default:
-	// every action runs in a staging sandbox holding
-	// only its declared inputs, with a scrubbed
-	// deterministic environment, explicit argv, and no
-	// shell, and only its declared outputs leave the
-	// sandbox. An action that reads an undeclared
-	// project file fails instead of silently depending
-	// on it. Declaring false opts out explicitly:
-	// actions then run in the project root with the
-	// inherited environment.
-	public function set_hermetic(self: Self, hermetic: bool) -> void:
-		mutable var settings: string[] = self.settings
-		settings[9] = hermetic ? "hermetic" : "non-hermetic"
-	end
-	// Remote action cache, explicit opt-in: the base URL
-	// of an HTTP content-addressed cache the native
-	// executor fetches verified action outputs from and
-	// stores them to, keyed by action hash. auth_env
-	// names the environment variable holding the bearer
-	// token to send; the token value is never declared
-	// here. The cache is trusted: bundle hashes detect
-	// corruption, not a writer assembling a
-	// self-consistent bundle, so writers and the service
-	// are trusted for output provenance, and plaintext
-	// http:// is refused beyond loopback - declare an
-	// https:// URL for a remote cache. A remote failure
-	// is a diagnostic and a local build. This is a cache,
-	// not remote execution: actions restore from a
-	// verified entry or execute, locally or on a
-	// declared remote worker.
-	public function set_remote_cache(self: Self, url: string, auth_env: string = "") -> void:
-		assert(len(url) > 0, "remote cache declares no URL")
-		mutable var settings: string[] = self.settings
-		settings[12] = url
-		settings[13] = auth_env
-	end
-	// Remote execution worker, explicit opt-in: the
-	// host:port address of a worker started with
-	// "freya build-worker --listen <address>". Hermetic
-	// actions dispatch to it with their declared inputs
-	// by content hash and only their declared outputs
-	// return; auth_env names the environment variable
-	// holding the shared token to present, and the
-	// token value is never declared here. There is no
-	// discovery: no other address is ever contacted. A
-	// worker failure is a diagnostic naming the worker
-	// and a local execution, never a silent wrong
-	// result. --remote-worker overrides the address for
-	// one invocation and --no-remote-worker disables
-	// the declaration for one invocation.
-	public function set_remote_worker(self: Self, address: string, auth_env: string = "") -> void:
-		assert(len(address) > 0, "remote worker declares no address")
-		mutable var settings: string[] = self.settings
-		settings[14] = address
-		settings[15] = auth_env
-	end
-	// Daemon mode: builds route through a persistent
-	// per-project build daemon that caches the analyzed
-	// and prepared graph across invocations. --daemon and
-	// --no-daemon override the declaration for one
-	// invocation; freya daemon stop ends the daemon.
-	public function set_daemon(self: Self, daemon: bool) -> void:
-		mutable var settings: string[] = self.settings
-		settings[10] = daemon ? "daemon" : "no-daemon"
-	end
-	// Async runtime support for generated and native
-	// programs: "reactor" (platform epoll/kqueue/IOCP
-	// scheduler, the default) or "thread-pool" (bounded
-	// blocking pool). The selection is explicit project
-	// configuration, recorded in the graph.
-	public function set_async_runtime(self: Self, runtime: string) -> void:
-		assert(runtime == "reactor" or runtime == "thread-pool",
-			"async runtime must be reactor or thread-pool")
-		mutable var settings: string[] = self.settings
-		settings[11] = runtime
 	end
 	// Declares a crate: the root of one module tree. The
 	// root file is explicit; there is no lib.frey
@@ -288,57 +105,20 @@ public class Builder:
 		var entries: Map<string, string> = self.module_entries
 		entries.insert(path, entry)
 	end
-	// Declares an executable from a Freya entry module with
-	// a main function. deps names other declared targets
-	// (":core", "core", or "//lib:core"); srcs declares
-	// extra input files the code generation action reads.
-	public function freya_binary(self: Self, name: string, entry: string, deps: string[] = [], srcs: string[] = []) -> Target:
-		return self.declare(Target {
-			name: name, kind: "binary", entry: entry,
-			deps: deps, srcs: srcs, argv: [], env: [],
-			inputs: [], outputs: [], profile: "" })
+	// Declares a test target: an entry module whose test
+	// blocks `freya test` runs in this project. The entry
+	// needs no main. `freya build` checks the entry with
+	// its test blocks and builds no artifact for it;
+	// running the tests is `freya test` alone.
+	public function freya_test(self: Self, name: string, entry: string) -> Target:
+		return self.declare(Target { name: name, entry: entry })
 	end
-	// Declares a static library from a Freya entry module.
-	// The library roots are the entry module's public
-	// functions; no main is required or generated.
-	public function freya_library(self: Self, name: string, entry: string, deps: string[] = [], srcs: string[] = []) -> Target:
-		return self.declare(Target {
-			name: name, kind: "library", entry: entry,
-			deps: deps, srcs: srcs, argv: [], env: [],
-			inputs: [], outputs: [], profile: "" })
-	end
-	// Declares a native test target: an entry module whose
-	// test blocks `freya test` runs in this project. The
-	// entry needs no main. `freya build` checks the entry
-	// with its test blocks and builds no artifact for it;
-	// running the tests is `freya test` alone, so a test
-	// target is never a dependency of a binary or library.
-	public function freya_test(self: Self, name: string, entry: string, deps: string[] = [], srcs: string[] = []) -> Target:
-		return self.declare(Target {
-			name: name, kind: "test", entry: entry,
-			deps: deps, srcs: srcs, argv: [], env: [],
-			inputs: [], outputs: [], profile: "" })
-	end
-	// Declares a custom action: an explicit argv, never a
-	// shell, with every input and output declared and the
-	// environment named as "NAME=value" entries. argv
-	// tokens may contain @root@, @out@, @target@,
-	// @input0@, @output0@ and further numbered forms,
-	// substituted by the backend. An input that is another
-	// custom target's output orders the actions.
-	public function custom_action(self: Self, name: string, argv: string[], inputs: string[] = [], outputs: string[] = [], env: string[] = [], deps: string[] = []) -> Target:
-		assert(len(argv) > 0, "custom action '" + name + "' declares no argv")
-		assert(len(outputs) > 0, "custom action '" + name + "' declares no outputs")
-		return self.declare(Target {
-			name: name, kind: "custom", entry: "",
-			deps: deps, srcs: [], argv: argv, env: env,
-			inputs: inputs, outputs: outputs, profile: "" })
-	end
-	// Assembles the graph from the declared targets to
-	// build, in declaration order. Every target in the
-	// list must have been declared through this builder.
+	// Assembles the graph from the declared targets, in
+	// declaration order. Every target in the list must
+	// have been declared through this builder. A project
+	// that declares only a module tree returns an empty
+	// list.
 	public function graph(self: Self, targets: Target[]) -> Graph:
-		assert(len(targets) > 0, "build graph declares no targets")
 		mutable var seen: Map<string, int> = Map<string, int> {}
 		for target: Target in targets:
 			assert(self.declared.get(target.name).is_some(),
@@ -348,11 +128,8 @@ public class Builder:
 			seen.insert(target.name, 1)
 		end
 		return Graph {
-			backend: self.settings[0],
-			profile: self.settings[1],
 			targets: targets,
-			modules: self.module_entries.values(),
-			config: self.settings }
+			modules: self.module_entries.values() }
 	end
 	private function declare(self: Self, target: Target) -> Target:
 		assert(len(target.name) > 0, "build target declares no name")
@@ -362,20 +139,4 @@ public class Builder:
 		declared.insert(target.name, 1)
 		return target
 	end
-end
-
-private function backend_name(backend: Backend) -> string:
-	return match backend {
-		CMake => "cmake",
-		Bazel => "bazel",
-		Native => "native",
-		JavaScript => "javascript"
-	}
-end
-
-private function profile_name(profile: Profile) -> string:
-	return match profile {
-		Debug => "debug",
-		Release => "release"
-	}
 end

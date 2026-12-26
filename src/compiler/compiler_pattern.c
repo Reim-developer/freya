@@ -76,7 +76,7 @@ static void compile_pattern_test(Compiler *compiler,
     size_t i;
     if (step_count >= FREYA_MAX_PATTERN_DEPTH) {
         freya_compiler_error(compiler, span,
-            FREYA_DIAG_CODEGEN_INTERNAL, "pattern is nested too deeply");
+            FREYA_DIAG_COMPILER_INTERNAL, "pattern is nested too deeply");
         return;
     }
     switch (pattern->kind) {
@@ -224,7 +224,7 @@ static void compile_pattern_bindings(Compiler *compiler,
     size_t i;
     if (step_count >= FREYA_MAX_PATTERN_DEPTH) {
         freya_compiler_error(compiler, span,
-            FREYA_DIAG_CODEGEN_INTERNAL, "pattern is nested too deeply");
+            FREYA_DIAG_COMPILER_INTERNAL, "pattern is nested too deeply");
         return;
     }
     switch (pattern->kind) {

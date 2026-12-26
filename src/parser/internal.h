@@ -32,7 +32,7 @@
 /* Left-associative chains (a + a + ...) and postfix chains
    (xs[0][0]..., p.x.x...) parse iteratively but build a
    left-deep AST, and every later walk (checker, compiler,
-   codegen, formatter, LSP analysis) recurses down that spine:
+   compiler, formatter, LSP analysis) recurses down that spine:
    a 5000-term chain segfaulted the checker. The chain bound
    keeps the spine inside every walk's stack budget while
    staying far beyond hand-written expressions. Block nesting
