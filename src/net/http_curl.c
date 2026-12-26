@@ -89,39 +89,6 @@ static int ensure_curl(void) {
     return ready;
 }
 
-#if defined(_WIN32)
-/* Base64 for rendering the Windows trust-root store as
-   PEM. An encoding, not cryptography. */
-static char *base64_encode(const char *data, size_t length) {
-    static const char alphabet[] =
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
-        "0123456789+/";
-    size_t out_length = ((length + 2) / 3) * 4;
-    char *out = (char *)malloc(out_length + 1);
-    size_t i;
-    size_t at = 0;
-    if (out == NULL) {
-        return NULL;
-    }
-    for (i = 0; i < length; i += 3) {
-        size_t remaining = length - i;
-        unsigned triple = (unsigned)(unsigned char)data[i] << 16;
-        if (remaining > 1) {
-            triple |= (unsigned)(unsigned char)data[i + 1] << 8;
-        }
-        if (remaining > 2) {
-            triple |= (unsigned)(unsigned char)data[i + 2];
-        }
-        out[at++] = alphabet[(triple >> 18) & 63];
-        out[at++] = alphabet[(triple >> 12) & 63];
-        out[at++] = remaining > 1 ? alphabet[(triple >> 6) & 63]
-                                  : '=';
-        out[at++] = remaining > 2 ? alphabet[triple & 63] : '=';
-    }
-    out[at] = '\0';
-    return out;
-}
-#endif
 
 /* Trust roots, in the order the client has always used: an
    explicit CA bundle in PEM form, the file named by
@@ -175,26 +142,33 @@ static int load_trust_roots(const char *ca_pem, TrustRoots *roots,
         memset(&pem, 0, sizeof pem);
         while ((context = CertEnumCertificatesInStore(
                     store, context)) != NULL) {
-            char *encoded = base64_encode(
-                (const char *)context->pbCertEncoded,
-                context->cbCertEncoded);
-            size_t at;
-            if (encoded == NULL) {
+            /* CryptBinaryToString renders one certificate
+               as PEM; the encoding is the platform API's,
+               not hand-rolled. */
+            DWORD encoded_length = 0;
+            char *encoded;
+            if (!CryptBinaryToStringA(
+                    context->pbCertEncoded,
+                    context->cbCertEncoded,
+                    CRYPT_STRING_BASE64HEADER, NULL,
+                    &encoded_length) ||
+                encoded_length == 0) {
                 pem.failed = 1;
                 break;
             }
-            freya_http_buf_append_text(
-                &pem, "-----BEGIN CERTIFICATE-----\n");
-            for (at = 0; encoded[at] != '\0'; at += 64) {
-                size_t chunk = strlen(encoded + at);
-                if (chunk > 64) {
-                    chunk = 64;
-                }
-                freya_http_buf_append(&pem, encoded + at, chunk);
-                freya_http_buf_append_text(&pem, "\n");
+            encoded = (char *)malloc(encoded_length);
+            if (encoded == NULL ||
+                !CryptBinaryToStringA(
+                    context->pbCertEncoded,
+                    context->cbCertEncoded,
+                    CRYPT_STRING_BASE64HEADER, encoded,
+                    &encoded_length)) {
+                free(encoded);
+                pem.failed = 1;
+                break;
             }
-            freya_http_buf_append_text(
-                &pem, "-----END CERTIFICATE-----\n");
+            freya_http_buf_append(&pem, encoded,
+                                  strlen(encoded));
             free(encoded);
             loaded++;
         }

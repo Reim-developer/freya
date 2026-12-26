@@ -8,7 +8,7 @@
              "/DUSE_IPV6",
 -            "/DUSE_SCHANNEL",
              "/DUSE_WIN32_IDN",
-             "/DUSE_WINDOWS_SSPI",
+-            "/DUSE_WINDOWS_SSPI",
              "/DWANT_IDN_PROTOTYPES",
              "/DWIN32",
          ],
@@ -17,9 +17,10 @@
              "-DHAVE_MSG_NOSIGNAL=1",
          ],
 +        # Freya: the default branch is Linux-shaped; FreeBSD
-+        # has no linux/tcp.h. SSPI stays for NTLM, but
-+        # Schannel is removed so mbedTLS is the only TLS
-+        # backend on Windows too.
++        # has no linux/tcp.h. Schannel and SSPI are removed
++        # on Windows: mbedTLS is the only TLS backend, and
++        # curl's own Digest and NTLM cores answer proxy
++        # challenges on every platform.
 +        "@platforms//os:freebsd": _BASE_CURL_COPTS,
          "//conditions:default": _BASE_CURL_COPTS + [
              "-DHAVE_LINUX_TCP_H=1",
@@ -33,8 +34,8 @@
 -    local_defines = select({
 +    # Freya: the BCR overlay leaves NTLM compiled out, but
 +    # std/https exposes NTLM proxy authentication under an
-+    # explicit opt-in. CURL_ENABLE_NTLM turns it on (SSPI on
-+    # Windows, curl's NTLM core elsewhere); the mbedTLS
++    # explicit opt-in. CURL_ENABLE_NTLM turns it on through
++    # curl's NTLM core on every platform; the mbedTLS
 +    # backend provides DES ECB for the core's LM response.
 +    # Content-encoding decoding is curl's too, over zlib
 +    # and brotli, which the overlay does not wire. The

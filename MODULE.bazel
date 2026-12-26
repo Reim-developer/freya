@@ -35,8 +35,8 @@ bazel_dep(name = "curl", version = "8.23.0")
 # The BCR curl overlay leaves NTLM compiled out (no
 # CURL_ENABLE_NTLM), but std/https exposes NTLM proxy
 # authentication under the explicit allow_ntlm_proxy_auth
-# opt-in, so the overlay is patched to enable it: SSPI on
-# Windows, curl's NTLM core over mbedTLS DES elsewhere.
+# opt-in, so the overlay is patched to enable it through
+# curl's NTLM core over mbedTLS DES on every platform.
 # The same patch wires zlib and brotli as libcurl's
 # content-encoding decoders and compiles out every protocol
 # but HTTP/HTTPS and the alt-svc, HSTS, DoH, and netrc
