@@ -65,6 +65,8 @@
     "https://bcr.bazel.build/modules/brotli/1.2.1/source.json": "9c44fb6bad9b2fe5dc1b89b79c23470ff7a327768b372b1169d3ed2861828a36",
     "https://bcr.bazel.build/modules/buildozer/8.5.1/MODULE.bazel": "a35d9561b3fc5b18797c330793e99e3b834a473d5fbd3d7d7634aafc9bdb6f8f",
     "https://bcr.bazel.build/modules/buildozer/8.5.1/source.json": "e3386e6ff4529f2442800dee47ad28d3e6487f36a1f75ae39ae56c70f0cd2fbd",
+    "https://bcr.bazel.build/modules/c-ares/1.34.9.bcr.1/MODULE.bazel": "8dfd9f97ddc0de7e22ee7c2b5ee6be0aa1e34aeff4ae9b431f8efce2006cae83",
+    "https://bcr.bazel.build/modules/c-ares/1.34.9.bcr.1/source.json": "54075b024cc9fb21e889f02db6b06f16fba761502b1c1f2a7363525fb9d34cc3",
     "https://bcr.bazel.build/modules/curl/8.23.0/MODULE.bazel": "8f7b29267405f602408aa5f7d8d5ad30735acee17b46ea15193e60c59923f041",
     "https://bcr.bazel.build/modules/curl/8.23.0/source.json": "ccc330e7aa2491b2b8c6fe44a7cab94a35081de232129fa7ee1471a06df1e366",
     "https://bcr.bazel.build/modules/google_benchmark/1.8.2/MODULE.bazel": "a70cf1bba851000ba93b58ae2f6d76490a9feb74192e57ab8e8ff13c34ec50cb",

@@ -554,6 +554,8 @@ cc_library(
 # HTTP client is libcurl (mbedTLS backend, HTTP/2 through
 # nghttp2; see .bazelrc), never hand-rolled: libcurl owns
 # transfer semantics end to end and http_curl.c is the thin
+# explicit wrapper over it. DNS resolution behind std/tcp
+# is c-ares, never hand-rolled: net_resolve.c is the thin
 # explicit wrapper over it. zlib and brotli are libcurl's
 # content-encoding decoders, wired in the curl patch.
 cc_library(
@@ -592,6 +594,7 @@ cc_library(
     linkstatic = True,
     visibility = ["//visibility:public"],
     deps = [
+        "@c-ares//:ares",
         "@curl//:curl",
         "@mbedtls",
     ],
