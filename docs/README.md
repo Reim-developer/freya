@@ -97,7 +97,8 @@ The exact rules, chapter by chapter.
 - [Native testing](advanced/testing.md) - discovery, test blocks,
   assertions, setup and teardown, and exit status.
 - [Intermediate representation](advanced/ir.md) - the typed
-  IR both backends consume, its invariants, and the dump.
+  IR the bytecode compiler and JIT consume, its invariants,
+  and the dump.
 - [Bytecode reference](advanced/bytecode.md) - the machine model
   and instruction set.
 - [Baseline JIT](advanced/jit.md) - platform matrix, the scalar and
@@ -106,9 +107,6 @@ The exact rules, chapter by chapter.
   target descriptions, pattern selection, and dispatch.
 - [Benchmarks](advanced/benchmarks.md) - workloads, runner, and
   methodology.
-- [C++ code generation](advanced/cpp-codegen.md) - the
-  `freya build --target cpp` target, supported subset, and memory
-  model.
 - [FreyaLSP: the language server](advanced/lsp.md) - editor
   integration over stdio: diagnostics, navigation, rename,
   completion, semantic tokens, and inlay hints.

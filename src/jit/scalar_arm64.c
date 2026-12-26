@@ -4,10 +4,10 @@
 #include <string.h>
 
 #include "jit/arm64.h"
-#include "jit/codegen.h"
+#include "jit/emit_state.h"
 #include "jit/internal.h"
 
-/* Baseline scalar template codegen for ARM64, mirroring the
+/* Baseline scalar template emission for ARM64, mirroring the
    x86-64 scalar emitter in jit.c instruction for instruction.
    Registers: x19 = JIT context, x20 = operand-stack top pointer,
    x21 = locals base, x22/x23/x24 = the three hottest locals for
@@ -20,7 +20,7 @@
 
 #if FREYA_JIT_ARM64
 
-typedef FreyaJitCodegen Gen;
+typedef FreyaJitEmit Gen;
 
 #define CTX 19
 #define TOP 20
@@ -446,7 +446,7 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
         return NULL;
     }
     freya_jit_jump_targets(chunk, is_target);
-    if (!freya_jit_codegen_init(&gen, chunk->count, function_index)) {
+    if (!freya_jit_emit_init(&gen, chunk->count, function_index)) {
         free(slot_reg);
         free(is_target);
         return NULL;
@@ -497,7 +497,7 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
         freya_a64_patch_here(&gen, osr_patch);
         if (!emit_osr_entry(&gen, function, chunk, slot_reg,
                             osr_depths)) {
-            freya_jit_codegen_free(&gen);
+            freya_jit_emit_free(&gen);
             free(slot_reg);
             free(is_target);
             return NULL;
@@ -909,7 +909,7 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
         freya_a64_ldp(&gen, 23, 24, SP, 48);
         freya_a64_add_imm(&gen, SP, SP, frame_bytes, 9);
         freya_a64_ret(&gen);
-        freya_jit_codegen_patch(&gen, epilogue);
+        freya_jit_emit_patch(&gen, epilogue);
         unwind.kind = FREYA_JIT_UNWIND_ARM64_SCALAR;
         unwind.frame_bytes = frame_bytes;
         unwind.epilog_offset = epilogue;
@@ -917,7 +917,7 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
                                           FREYA_JIT_SCALAR,
                                           max_stack, unwind);
     }
-    freya_jit_codegen_free(&gen);
+    freya_jit_emit_free(&gen);
     free(slot_reg);
     free(is_target);
     return code;

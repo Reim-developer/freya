@@ -690,8 +690,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         /* Platform identity is part of the environment a
            host may withhold, so it carries the same
            capability as reading a variable. The names are
-           the documented std/env set; generated C++ reports
-           the same strings for the same platform. */
+           the documented std/env set. */
         const char *name;
         if (!freya_vm_has_capability(
                 vm, FREYA_CAP_ENV, span,

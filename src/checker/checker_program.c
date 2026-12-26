@@ -1136,8 +1136,8 @@ static void validate_functions(FreyaChecker *checker) {
                      "function '%s' is already declared",
                      function->name);
             } else {
-                /* Registration is by declared name, in every
-                   backend, so the name is global across modules:
+                /* Registration is by declared name in the VM,
+                   so the name is global across modules:
                    two declarations would compete for one host
                    callback. Declare it once and import it. */
                 freya_checker_diag(

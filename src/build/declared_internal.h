@@ -14,9 +14,9 @@
      sandbox.c        sandboxed declaration analysis
      build_file.c     build.frey graph extraction
      deps_file.c      deps.frey manifest extraction
-     build_validate.c path, label, target, and cycle
+     build_validate.c path, target, and module-tree
                       validation
-     build_prepare.c  entry programs and strict deps */
+     build_prepare.c  entry programs and package locks */
 
 char *freya_declared_copy_string(const char *text);
 char *freya_declared_copy_range(const char *text, size_t length);
@@ -40,15 +40,10 @@ char *freya_declared_validate_path(FreyaArena *arena,
 int freya_declared_valid_name(const char *name);
 int freya_declared_validate_target(
     FreyaArena *arena, FreyaDiagList *diags, const char *file,
-    FreyaDeclaredTarget *target,
-    FreyaBuildProfile graph_profile);
+    FreyaDeclaredTarget *target);
 int freya_declared_validate_modules(
     FreyaArena *arena, FreyaDiagList *diags, const char *file,
     const FreyaDeclaredGraph *graph);
-int freya_declared_check_cycles(FreyaArena *arena,
-                                FreyaDiagList *diags,
-                                const char *file,
-                                const FreyaDeclaredGraph *graph);
 int freya_declared_file_exists(const char *path);
 char *freya_declared_join_root(const char *root,
                                const char *path);

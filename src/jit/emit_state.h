@@ -1,5 +1,5 @@
-#ifndef FREYA_JIT_CODEGEN_H
-#define FREYA_JIT_CODEGEN_H
+#ifndef FREYA_JIT_EMIT_STATE_H
+#define FREYA_JIT_EMIT_STATE_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -10,7 +10,7 @@
 #include "jit/internal.h"
 #include "freya/jit.h"
 
-/* Shared template-codegen state for the scalar and general
+/* Shared template emission state for the scalar and general
    paths: an emit buffer, rel32 patches to bytecode targets (or the
    epilogue), and the native offset of every bytecode instruction. */
 
@@ -32,11 +32,11 @@ typedef struct {
        there is reported against. NULL for an ordinary chunk. */
     const uint32_t *error_function;
     const uint32_t *error_offset;
-} FreyaJitCodegen;
+} FreyaJitEmit;
 
 /* Resolves the diagnostic attribution of an error at a bytecode
    offset in the chunk being emitted. */
-static inline void freya_jit_error_site(const FreyaJitCodegen *gen,
+static inline void freya_jit_error_site(const FreyaJitEmit *gen,
                                         size_t bc_offset,
                                         uint32_t *function_out,
                                         uint32_t *offset_out) {
@@ -49,7 +49,7 @@ static inline void freya_jit_error_site(const FreyaJitCodegen *gen,
     }
 }
 
-static inline void freya_jit_emit(FreyaJitCodegen *gen,
+static inline void freya_jit_emit(FreyaJitEmit *gen,
                                   const uint8_t *bytes, size_t count) {
     freya_emit_bytes(&gen->code, bytes, count);
 }
@@ -60,7 +60,7 @@ static inline void freya_jit_emit(FreyaJitCodegen *gen,
         freya_jit_emit((gen), bytes_, sizeof bytes_);                         \
     } while (0)
 
-static inline void freya_jit_add_patch(FreyaJitCodegen *gen, size_t pos,
+static inline void freya_jit_add_patch(FreyaJitEmit *gen, size_t pos,
                                        size_t target_bc) {
     if (gen->patch_count == gen->patch_capacity) {
         gen->patch_capacity =
@@ -78,8 +78,8 @@ static inline void freya_jit_add_patch(FreyaJitCodegen *gen, size_t pos,
 }
 
 /* Records an ARM64 unconditional-branch patch at the instruction
-   just emitted (its imm26 field is filled in by codegen_patch). */
-static inline void freya_jit_add_patch_b(FreyaJitCodegen *gen,
+   just emitted (its imm26 field is filled in by emit_patch). */
+static inline void freya_jit_add_patch_b(FreyaJitEmit *gen,
                                          size_t pos, size_t target_bc) {
     freya_jit_add_patch(gen, pos, target_bc);
     gen->patches[gen->patch_count - 1].kind = 1;
@@ -87,25 +87,25 @@ static inline void freya_jit_add_patch_b(FreyaJitCodegen *gen,
 
 /* Emits a rel32 displacement to a bytecode target; the jump opcode
    bytes precede it. */
-static inline void freya_jit_emit_jump_to(FreyaJitCodegen *gen,
+static inline void freya_jit_emit_jump_to(FreyaJitEmit *gen,
                                           size_t target_bc) {
     freya_jit_add_patch(gen, gen->code.count, target_bc);
     freya_emit_u32(&gen->code, 0);
 }
 
-static inline void freya_jit_emit_mov_rax_imm64(FreyaJitCodegen *gen,
+static inline void freya_jit_emit_mov_rax_imm64(FreyaJitEmit *gen,
                                                 uint64_t value) {
     FREYA_JIT_EMIT(gen, 0x48, 0xb8);
     freya_emit_u64(&gen->code, value);
 }
 
-static inline void freya_jit_emit_mov_rcx_imm64(FreyaJitCodegen *gen,
+static inline void freya_jit_emit_mov_rcx_imm64(FreyaJitEmit *gen,
                                                 uint64_t value) {
     FREYA_JIT_EMIT(gen, 0x48, 0xb9);
     freya_emit_u64(&gen->code, value);
 }
 
-static inline int freya_jit_codegen_init(FreyaJitCodegen *gen,
+static inline int freya_jit_emit_init(FreyaJitEmit *gen,
                                          size_t chunk_count,
                                          size_t function_index) {
     size_t i;
@@ -129,7 +129,7 @@ static inline int freya_jit_codegen_init(FreyaJitCodegen *gen,
 
 /* Patches every rel32 to its bytecode target's native offset, or to
    the epilogue for SIZE_MAX targets. */
-static inline void freya_jit_codegen_patch(FreyaJitCodegen *gen,
+static inline void freya_jit_emit_patch(FreyaJitEmit *gen,
                                            size_t epilogue) {
     size_t i;
     for (i = 0; i < gen->patch_count; i++) {
@@ -269,7 +269,7 @@ static inline void freya_jit_back_edge_targets(
     }
 }
 
-static inline void freya_jit_codegen_free(FreyaJitCodegen *gen) {
+static inline void freya_jit_emit_free(FreyaJitEmit *gen) {
     freya_emit_free(&gen->code);
     free(gen->patches);
     free(gen->native_offsets);

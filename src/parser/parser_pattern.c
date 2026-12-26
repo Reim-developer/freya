@@ -322,7 +322,7 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
         if (check(parser, FREYA_TOK_COLONCOLON)) {
             /* A qualified pattern chain: Enum::Variant,
                alias::Enum::Variant, alias::Struct { ... }, and
-               the full paths std::build::Backend::Native and
+               the full path
                std::build::Target { ... }. The last segment is
                the variant or struct name; for a variant the
                segment before it is the enum and everything

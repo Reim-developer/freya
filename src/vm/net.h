@@ -5,8 +5,8 @@
 #include "net/net_internal.h"
 
 /* Networking std dispatch. The transport engine lives in
-   src/net/ behind include/freya/cpp_support.h, shared with
-   generated C++ programs; this header is only the VM edge:
+   src/net/ behind include/freya/support.h; this header
+   is only the VM edge:
    capability checks and Freya value conversion.
  *
  * Ownership: freya_vm_net_call consumes the owned args it is

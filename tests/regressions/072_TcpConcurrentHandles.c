@@ -1,4 +1,4 @@
-#include "freya/cpp_support.h"
+#include "freya/support.h"
 #include "unity.h"
 
 #include <stdlib.h>

@@ -21,7 +21,7 @@
 #include "freya/checker.h"
 #include "freya/compiler.h"
 #include "freya/core.h"
-#include "freya/cpp_support.h"
+#include "freya/support.h"
 #include "freya/loader.h"
 #include "freya/package_store.h"
 #include "freya/tools.h"
@@ -121,7 +121,7 @@ static const char *APP_BUILD =
     "\n"
     "public function targets(b: build::Builder) -> "
     "build::Graph:\n"
-    "\tvar app: build::Target = b.freya_binary(\"app\", "
+    "\tvar app: build::Target = b.freya_test(\"app\", "
     "entry: \"src/main.frey\")\n"
     "\treturn b.graph([app])\n"
     "end\n";

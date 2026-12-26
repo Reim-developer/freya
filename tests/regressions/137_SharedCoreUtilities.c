@@ -9,8 +9,8 @@
 /* Regression: path joining, whole-file reading, existence
    probes, hex coding, and percent decoding were copied per
    subsystem with drifting contracts (fs_tree's join always
-   added a slash, the daemon percent decoder accepted
-   "%+1" through strtol, lint's reader treated a read error
+   added a slash, one percent decoder accepted "%+1"
+   through strtol, lint's reader treated a read error
    as end of file). They now live in core/util.h with one
    contract each; this pins those contracts, including the
    edge spellings the copies disagreed on. */

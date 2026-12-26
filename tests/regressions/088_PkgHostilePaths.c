@@ -207,7 +207,7 @@ static const char *GREETER_DEPS =
 static const char *BUILD_FILE =
     "import std::build from std as build\n"
     "public function targets(b: build::Builder) -> build::Graph:\n"
-    "\tvar app: build::Target = b.freya_binary(\"app\", "
+    "\tvar app: build::Target = b.freya_test(\"app\", "
     "entry: \"src/main.frey\")\n"
     "\treturn b.graph([app])\n"
     "end\n";

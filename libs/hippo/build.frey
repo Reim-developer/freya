@@ -13,6 +13,5 @@ public function targets(b: build::Builder) -> build::Graph:
 	b.public_module("hippo::suite", files: ["src/suite.frey", "src/runner.frey"])
 	b.public_module("hippo::process", files: ["src/process.frey"])
 	b.public_module("hippo::fixture", files: ["src/fixture.frey"])
-	var hippo: build::Target = b.freya_library("hippo", entry: "mod.frey")
-	return b.graph([hippo])
+	return b.graph([])
 end

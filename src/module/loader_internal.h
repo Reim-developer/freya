@@ -145,7 +145,6 @@ typedef struct {
     const FreyaLoadPolicy *policy;
     /* Copied from the policy: the entry load may import
        the internal build-executor std modules. */
-    int allow_internal_std_modules;
     /* Source overlay over disk, or NULL. See
        FreyaSourceOverlay in freya/loader.h. */
     const FreyaSourceOverlay *overlay;
@@ -289,7 +288,6 @@ int freya_loader_entry_module_files(
     const char **qualifier_out);
 int freya_loader_load_crate_import(Loader *loader,
                                    const char *importer_path,
-                                   int importer_is_stdlib,
                                    const FreyaImport *import,
                                    size_t *target_out);
 

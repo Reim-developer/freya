@@ -252,7 +252,7 @@ static void rich_session(const std::string &root) {
                      "public function targets(b: build::Builder) "
                      "-> build::Graph:\n"
                      "\tvar app: build::Target = "
-                     "b.freya_binary(\"app\", entry: "
+                     "b.freya_test(\"app\", entry: "
                      "\"rich.frey\")\n"
                      "\treturn b.graph([app])\nend\n"),
           "write rich build.frey");
@@ -548,8 +548,8 @@ int main() {
                      "-> build::Graph:\n"
                      "\tb.crate(\"lib\", root: \"lib.frey\")\n"
                      "\tvar app: build::Target = "
-                     "b.freya_binary(\"app\", "
-                     "entry: \"main.frey\", srcs: [\"lib.frey\"])\n"
+                     "b.freya_test(\"app\", "
+                     "entry: \"main.frey\")\n"
                      "\treturn b.graph([app])\nend\n"),
           "write build.frey");
     std::string root_uri = "file://" + root;

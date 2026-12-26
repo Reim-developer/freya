@@ -7,9 +7,9 @@
 Freya is a statically typed programming language implemented in
 C. Programs are type-checked as a whole before anything runs,
 compile to bytecode for a stack-based virtual machine with a
-baseline JIT, and can also be translated to C++20 source with
-`freya build --target cpp`. Source files use
-the `.frey` extension.
+baseline JIT. Freya is VM and JIT only: programs run with
+`freya run`, and deployment ships the interpreter with the
+program sources. Source files use the `.frey` extension.
 
 ```freya run
 private function greet(name: string) -> void:
@@ -43,7 +43,7 @@ supported on x86-64 and ARM64.
   reference, standard library reference, and advanced chapters.
 - [Getting started](docs/guide/getting-started.md)
 - [Command line reference](docs/cli.md)
-- [C++ code generation](docs/advanced/cpp-codegen.md)
+- [Build system](docs/guide/build-system.md)
 - [FreyaLSP: the language server](docs/advanced/lsp.md)
 - [Examples](examples/) - one runnable program per feature.
 

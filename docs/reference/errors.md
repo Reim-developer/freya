@@ -38,8 +38,7 @@ source line expand to four-column tab stops so the carets
 align, and a very long line is windowed around the span
 instead of printed whole. The language server publishes the
 same code, label, expected, found, and help for each
-diagnostic, and generated C++ programs print runtime errors
-with the same codes as the virtual machine.
+diagnostic.
 
 ## Error index
 
@@ -104,12 +103,11 @@ with the same codes as the virtual machine.
 | `E1102` | missing build input |
 | `E1103` | sandbox capability denial |
 | `E1104` | package or dependency error |
-| `E1105` | backend or toolchain failure |
+| `E1105` | build input/output failure |
 | `E1106` | invalid build graph |
 | `E1201` | macro expansion error |
 | `E1202` | compile-time evaluation failure |
-| `E1301` | unsupported by the backend |
-| `E1302` | code generation internal error |
+| `E1302` | compiler internal error |
 | `E1303` | invalid intermediate representation |
 | `E1401` | capture not declared |
 | `E1402` | invalid capture list |

@@ -1,7 +1,7 @@
 #ifndef FREYA_COMMAND_INTERNAL_H
 #define FREYA_COMMAND_INTERNAL_H
 
-#include "freya/cpp_support.h"
+#include "freya/support.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -21,7 +21,7 @@
  *
  *   command.c         capture buffers, environment assembly,
  *                     the child table, and the public surface
- *                     declared in include/freya/cpp_support.h
+ *                     declared in include/freya/support.h
  *   command_posix.c   POSIX spawn, stdin/stdout/stderr pipe
  *                     driving with poll, reap and kill
  *   command_windows.c Windows spawn with reader/writer

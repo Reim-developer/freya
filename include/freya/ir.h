@@ -5,9 +5,9 @@
 #include "freya/ast.h"
 
 /* Typed intermediate representation: the single lowering target
-   between the checked, monomorphized AST and every backend.
+   between the checked, monomorphized AST and bytecode.
    The bytecode compiler (and through it the JIT) consumes IR;
-   no backend reads the checked AST directly.
+   the compiler never reads the checked AST directly.
 
    IR is a resolved tree, not a second syntax. Every node
    carries the type the checker assigned, every call carries
@@ -439,7 +439,7 @@ FreyaIrPattern *freya_ir_pattern_new(FreyaArena *arena,
 void freya_ir_program_init(FreyaIrProgram *program);
 
 /* Lowering: checked, monomorphized AST to IR. The one place
-   that reads the AST on behalf of the backends. */
+   that reads the AST on behalf of the compiler. */
 void freya_ir_lower_program(FreyaArena *arena,
                             const FreyaProgram *program,
                             FreyaIrProgram *out);

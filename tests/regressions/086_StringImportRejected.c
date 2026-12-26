@@ -112,7 +112,7 @@ void test_regression_086_string_import_rejected(void) {
                "\"lib/core/net.frey\"])\n"
                "\tb.module(\"core::helper\", files: ["
                "\"lib/core/helper.frey\"])\n"
-               "\tvar app: build::Target = b.freya_binary("
+               "\tvar app: build::Target = b.freya_test("
                "\"app\", entry: \"src/main.frey\")\n"
                "\treturn b.graph([app])\n"
                "end\n");

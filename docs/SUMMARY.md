@@ -78,6 +78,5 @@
 - [Bytecode reference](advanced/bytecode.md)
 - [Baseline JIT](advanced/jit.md)
 - [Benchmarks](advanced/benchmarks.md)
-- [C++ code generation](advanced/cpp-codegen.md)
 - [Machine description and SIMD kernels](advanced/machine.md)
 - [FreyaLSP: the language server](advanced/lsp.md)

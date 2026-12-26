@@ -759,7 +759,7 @@ static int analyze_path(const FreyaCompiledProgram *program,
         ip += length;
     }
     /* Every jump target, reachable or not, must be a boundary:
-       codegen patches all of them. */
+       emission patches all of them. */
     ip = 0;
     while (ip < chunk->count) {
         FreyaOpcode opcode = (FreyaOpcode)chunk->code[ip];
@@ -775,7 +775,7 @@ static int analyze_path(const FreyaCompiledProgram *program,
         ip += length;
     }
     /* Depth dataflow from the entry. Unreachable instructions keep
-       depth -1; codegen still emits them (with the depth of the
+       depth -1; emission still emits them (with the depth of the
        preceding reachable instruction as a harmless filler) so jump
        patching stays uniform, and they can never execute because
        every jump target is a reachable boundary checked here. */

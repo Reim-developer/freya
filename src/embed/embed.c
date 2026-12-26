@@ -4,7 +4,6 @@
 #include <string.h>
 
 #include "freya/checker.h"
-#include "freya/cpp_codegen.h"
 #include "freya/compiler.h"
 #include "freya/core.h"
 #include "freya/jit.h"
@@ -1177,87 +1176,6 @@ static FreyaEmbedStatus load_common(FreyaEmbedVm *vm,
     *compiled_out = compiled;
     *arena_out = arena;
     return FREYA_EMBED_OK;
-}
-
-FreyaEmbedStatus freya_embed_generate_cpp_ex(
-    FreyaEmbedVm *vm, const char *name, const char *source,
-    char **cpp_out, int *uses_support_bundle_out) {
-    FreyaArena *arena;
-    FreyaProgram program;
-    FreyaDiagList diags;
-    FreyaCheckOptions check_options;
-    FreyaCppOutput generated;
-    int status;
-    if (vm == NULL || name == NULL || source == NULL ||
-        cpp_out == NULL) {
-        return FREYA_EMBED_ERROR;
-    }
-    *cpp_out = NULL;
-    if (uses_support_bundle_out != NULL) {
-        *uses_support_bundle_out = 0;
-    }
-    arena = freya_arena_new();
-    freya_diag_init(&diags);
-    status = freya_load_program_source(arena, name, source,
-                                       strlen(source), &program,
-                                       &diags);
-    if (status != 0) {
-        FreyaEmbedStatus result =
-            set_diag_error(vm, &diags, "could not load program");
-        freya_arena_free(arena);
-        return result;
-    }
-    if (!synthesize_host_decls(vm, arena, &program)) {
-        freya_arena_free(arena);
-        return FREYA_EMBED_ERROR;
-    }
-    memset(&check_options, 0, sizeof check_options);
-    check_options.require_main = 1;
-    if (!freya_check_with_options(arena, &program, &diags,
-                                  check_options)) {
-        FreyaEmbedStatus result =
-            set_diag_error(vm, &diags, "type check failed");
-        freya_arena_free(arena);
-        return result;
-    }
-    if (!freya_generate_cpp_output(arena, &program, name,
-                                   &diags, &generated)) {
-        FreyaEmbedStatus result = set_diag_error(
-            vm, &diags, "C++ code generation failed");
-        freya_arena_free(arena);
-        return result;
-    }
-    freya_arena_free(arena);
-    *cpp_out = generated.source;
-    if (uses_support_bundle_out != NULL) {
-        *uses_support_bundle_out =
-            generated.uses_support_bundle;
-    }
-    vm->error[0] = '\0';
-    return FREYA_EMBED_OK;
-}
-
-FreyaEmbedStatus freya_embed_generate_cpp(FreyaEmbedVm *vm,
-                                          const char *name,
-                                          const char *source,
-                                          char **cpp_out) {
-    return freya_embed_generate_cpp_ex(vm, name, source,
-                                       cpp_out, NULL);
-}
-
-const char *freya_embed_cpp_support_bundle_filename(void) {
-    return freya_cpp_support_bundle_filename();
-}
-
-size_t freya_embed_cpp_support_bundle_length(void) {
-    return freya_cpp_support_bundle_length();
-}
-
-FreyaEmbedStatus freya_embed_cpp_support_bundle_copy(
-    unsigned char *destination, size_t capacity) {
-    return freya_cpp_support_bundle_copy(destination, capacity)
-               ? FREYA_EMBED_OK
-               : FREYA_EMBED_ERROR;
 }
 
 FreyaEmbedStatus freya_embed_load_source(FreyaEmbedVm *vm,

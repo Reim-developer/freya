@@ -4,14 +4,11 @@
 // the Hippo runner in finish. Each shard drives the shipped
 // binary from outside
 // (exit codes, stderr diagnostics, temp directories,
-// environment, stdin, daemon processes, cache corruption),
-// which native test blocks inside the language cannot do for
-// the binary that hosts them. The thin Python launcher owns
-// only what must stay host-side: peak-RSS flatness
-// (wait4/ru_maxrss), invalid-UTF-8 byte checks, daemon
-// output streaming, the fake hostile remote worker, the
-// Windows vcvars environment capture, and spawning the
-// shards.
+// environment, stdin), which native test blocks inside
+// the language cannot do for the binary that hosts them.
+// The thin Python launcher owns only what must stay
+// host-side: peak-RSS flatness (wait4/ru_maxrss),
+// invalid-UTF-8 byte checks, and spawning the shards.
 //
 // The launcher names the binary, the subject path (the
 // examples directory for the end-to-end shards, the suite's
@@ -96,8 +93,8 @@ public class Harness:
 	public function run(self: Self, arguments: string[]) -> process::Output:
 		return self.run_full(arguments, [], "", false, "", 30000)
 	end
-	// The long bound for real native builds, which compile
-	// the generated runtime.
+	// The long bound for package installs and other
+	// subprocess-heavy checks.
 	public function run_long(self: Self, arguments: string[], cwd: string) -> process::Output:
 		return self.run_full(arguments, [], "", false, cwd, 600000)
 	end
@@ -141,8 +138,7 @@ public class Harness:
 			end
 		end
 	end
-	// Runs an arbitrary program (a built artifact) with the
-	// short bound.
+	// Runs an arbitrary program with the short bound.
 	public function run_program(self: Self, program: string, arguments: string[]) -> process::Output:
 		return self.run_program_full(program, arguments, [], [], "", 30000)
 	end
@@ -204,23 +200,16 @@ public class Harness:
 		entry: string, command: string) -> process::Output:
 		var dir: string = self.temp_dir("modules")
 		mutable var declarations: string = ""
-		mutable var srcs: string = ""
 		mutable var i: int = 0
 		while i < len(names):
 			self.write(path::join(dir, names[i]), sources[i])
 			var stem: string = names[i][0..len(names[i]) - 5]
 			declarations = declarations +
 				"\tb.crate(\"{stem}\", root: \"{names[i]}\")\n"
-			if names[i] != entry:
-				if srcs != "":
-					srcs = srcs + ", "
-				end
-				srcs = srcs + "\"{names[i]}\""
-			end
 			i += 1
 		end
 		self.write(path::join(dir, "build.frey"),
-			"import std::build from std as build\n\npublic function targets(b: build::Builder) -> build::Graph:\n{declarations}\tvar app: build::Target = b.freya_binary(\"app\", entry: \"{entry}\", srcs: [{srcs}])\n\treturn b.graph([app])\nend\n")
+			"import std::build from std as build\n\npublic function targets(b: build::Builder) -> build::Graph:\n{declarations}\treturn b.graph([])\nend\n")
 		return self.run([command, path::join(dir, entry)])
 	end
 	// JIT (default, hot functions compile) and --no-jit must
@@ -287,41 +276,6 @@ public class Harness:
 	public function is_windows(self: Self) -> bool:
 		return self.binary.ends_with(".exe") or env("OS").unwrap_or("") == "Windows_NT"
 	end
-	public function artifact(self: Self, dir: string, name: string) -> string:
-		return path::join(dir, self.is_windows() ? "{name}.exe" : name)
-	end
-	public function library(self: Self, dir: string, name: string) -> string:
-		return path::join(dir, self.is_windows() ? "{name}.lib" : "lib{name}.a")
-	end
-	// Runs two binary invocations concurrently (shared-cache
-	// writers) and collects both, each with the long bound.
-	public function run_pair(self: Self, first_args: string[], first_cwd: string,
-		second_args: string[], second_cwd: string) -> (process::Output, process::Output):
-		mutable var first_cmd: process::Command = process::command(self.binary)
-		first_cmd.args(first_args)
-		first_cmd.current_dir(first_cwd)
-		mutable var second_cmd: process::Command = process::command(self.binary)
-		second_cmd.args(second_args)
-		second_cmd.current_dir(second_cwd)
-		match first_cmd.spawn():
-			Ok(first_child):
-				match second_cmd.spawn():
-					Ok(second_child):
-						var first_out: process::Output = collect(first_child)
-						var second_out: process::Output = collect(second_child)
-						return (first_out, second_out)
-					end
-					Err(message):
-						var first_out: process::Output = collect(first_child)
-						return (first_out, spawn_failure(message))
-					end
-				end
-			end
-			Err(message):
-				return (spawn_failure(message), self.run_long(second_args, second_cwd))
-			end
-		end
-	end
 	// Reports the shard through the Hippo runner and
 	// returns its exit code. The expected total is pinned:
 	// a check that moves between shards changes both pins
@@ -368,7 +322,7 @@ public function harness_new() -> Harness:
 	return new Harness(binary, subject, work, root)
 end
 
-// Wall-clock seconds, for regeneration stamp checks.
+// Wall-clock seconds.
 public function now_seconds() -> float:
 	return time::now()
 end
@@ -409,46 +363,4 @@ public function string_literal(value: string) -> string:
 		i += 1
 	end
 	return out + "\""
-end
-
-private function spawn_failure(message: string) -> process::Output:
-	return process::Output { status: -999, signal: 0, stdout: "", stderr: message,
-		timed_out: false }
-end
-
-private function collect(child: process::Child) -> process::Output:
-	match child.wait_timeout(600000):
-		Ok(out):
-			if out.timed_out:
-				return process::Output { status: 124, signal: out.signal, stdout: out.stdout,
-					stderr: out.stderr + "timed out after 600000 ms\n", timed_out: true }
-			end
-			return out
-		end
-		Err(message):
-			return spawn_failure(message)
-		end
-	end
-end
-
-// Build-shard helpers shared by the build_system and
-// build_cache shards: run a built artifact, and write the
-// smallest native app project with extra build.frey lines.
-public function artifact_output(h: Harness, project: string, name: string) -> string:
-	var artifact: string = h.artifact(path::join(project, "build"), name)
-	if not h.exists(artifact):
-		return ""
-	end
-	var ran: process::Output = h.run_program(artifact, [])
-	return ran.status == 0 ? ran.stdout : ""
-end
-
-public function app_build_file(extra: string) -> string:
-	return "import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.set_backend(build::Backend::Native)\n{extra}\tvar app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\")\n\treturn b.graph([app])\nend\n"
-end
-
-public function write_app(h: Harness, project: string, value: int, extra: string) -> void:
-	h.write(path::join(project, "src/main.frey"),
-		"private function main() -> void:\n\tprint({value})\nend\n")
-	h.write(path::join(project, "build.frey"), app_build_file(extra))
 end

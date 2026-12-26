@@ -14,7 +14,7 @@
  * member name to its internal mangled name, the source name
  * plus the parameter types. Call checking resolves a call to
  * one member and rewrites the call to that member's mangled
- * name, so the compiler, monomorphizer, JIT, and C++ codegen
+ * name, so the compiler, monomorphizer, JIT
  * need no overload logic of their own and resolve identically
  * by construction.
  *

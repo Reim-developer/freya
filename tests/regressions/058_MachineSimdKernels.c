@@ -9,8 +9,8 @@
 /* Regression: SIMD pattern kernels must return exactly the
    scalar semantics for every input, including NaN, overflow
    boundaries, and lengths around the dispatch minimums. The
-   machine description is the pattern table both backends
-   consult, so its registers and calling conventions are
+   machine description is the pattern table the JIT
+   consults, so its registers and calling conventions are
    pinned here too. */
 void test_regression_058_machine_simd_kernels(void) {
     int64_t ints[64];
@@ -72,7 +72,7 @@ void test_regression_058_machine_simd_kernels(void) {
         TEST_ASSERT_NULL(freya_machine_select(
             FREYA_MACHINE_PATTERN_I64_CONTAINS, 4));
     }
-    /* Generated C++ recognizes the patterns in IR. */
+    /* The VM recognizes the patterns in IR. */
     {
         RunResult result = run_source(
             "private function main() -> void:\n"

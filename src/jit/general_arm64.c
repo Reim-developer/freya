@@ -5,10 +5,10 @@
 #include <string.h>
 
 #include "jit/arm64.h"
-#include "jit/codegen.h"
+#include "jit/emit_state.h"
 #include "jit/internal.h"
 
-/* General-path ARM64 codegen, mirroring the x86-64 general
+/* General-path ARM64 emission, mirroring the x86-64 general
    emitter in general.c instruction for instruction over the same
    frame model and runtime helpers.
  *
@@ -35,7 +35,7 @@
 
 #if FREYA_JIT_ARM64
 
-typedef FreyaJitCodegen Gen;
+typedef FreyaJitEmit Gen;
 
 #define CTX 19
 #define TOP 20
@@ -499,7 +499,7 @@ FreyaJitCode *freya_jit_compile_general(
         return NULL;
     }
     freya_jit_jump_targets(chunk, is_target);
-    if (!freya_jit_codegen_init(&gen, chunk->count, function_index)) {
+    if (!freya_jit_emit_init(&gen, chunk->count, function_index)) {
         free(is_target);
         return NULL;
     }
@@ -531,7 +531,7 @@ FreyaJitCode *freya_jit_compile_general(
         size_t scan = 0;
         if (is_head == NULL) {
             free(is_target);
-            freya_jit_codegen_free(&gen);
+            freya_jit_emit_free(&gen);
             return NULL;
         }
         freya_jit_back_edge_targets(chunk, is_head);
@@ -1300,7 +1300,7 @@ FreyaJitCode *freya_jit_compile_general(
         freya_a64_ldp(&gen, 21, 22, SP, 32);
         freya_a64_add_imm(&gen, SP, SP, 48, 9);
         freya_a64_ret(&gen);
-        freya_jit_codegen_patch(&gen, epilogue);
+        freya_jit_emit_patch(&gen, epilogue);
         /* The epilogue scope starts at the first register
            restore, after the operand-top store. */
         unwind.kind = FREYA_JIT_UNWIND_ARM64_GENERAL;
@@ -1310,7 +1310,7 @@ FreyaJitCode *freya_jit_compile_general(
                                           FREYA_JIT_GENERAL,
                                           max_stack, unwind);
     }
-    freya_jit_codegen_free(&gen);
+    freya_jit_emit_free(&gen);
     free(is_target);
     return code;
 }

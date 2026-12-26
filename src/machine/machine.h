@@ -7,7 +7,7 @@
 /* Declarative machine description: one table per target naming
    the registers, the calling convention, the SIMD width and
    feature set, and the instruction-selection patterns the
-   backends may lower to SIMD or assembly kernels.
+   the JIT may lower to SIMD or assembly kernels.
 
    Consumers:
    - Kernel dispatch (kernels.c) selects a pattern only when
@@ -15,11 +15,6 @@
      the pattern's minimum length; below it the portable
      scalar path runs, because dispatch and vector setup cost
      more than they save.
-   - The C++ code generator recognizes the same patterns in
-     IR (array contains, iterator sum over an array) and emits
-     the runtime-template kernel calls; the generated program
-     re-checks CPU features at run time, since it may run on a
-     different machine than it was generated on.
    - The JIT reads the description for the target it emits
      for: register names, argument registers, and the SIMD
      baseline its emitters may assume without a feature check.

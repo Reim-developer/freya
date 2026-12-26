@@ -440,9 +440,8 @@ int freya_net_recv(FreyaSocket sock, char *data, size_t length) {
 
 
 /* ---------------------------------------------------------------- */
-/* TCP handle API (include/freya/cpp_support.h). The VM dispatch
-   and generated C++ programs share these exact semantics and
-   error strings. */
+/* TCP handle API (include/freya/support.h): the exact
+   semantics and error strings the VM dispatch exposes. */
 
 /* "host:port" for the connected peer, for error context;
    NULL when the socket has no peer (a listener, a stale

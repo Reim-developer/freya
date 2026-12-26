@@ -18,9 +18,8 @@
 extern char **environ;
 #endif
 
-/* Child process engine behind std/process Command, shared by
-   the VM and generated C++ programs so both surfaces spawn,
-   capture, time out, and kill identically.
+/* Child process engine behind std/process Command: the VM
+   spawns, captures, times out, and kills through it.
 
    A child is a small integer handle into a process table, like
    TCP sockets: a stale handle is an error, never a crash, and
@@ -412,8 +411,8 @@ static void child_reset(Child *child) {
 int freya_command_spawn(const FreyaCommandSpec *given,
                         int64_t *handle_out, char **error_out) {
     /* An interactive child always has all three pipes and no
-       preset stdin: normalize here so every caller (VM,
-       generated C++) spawns the same shape. */
+       preset stdin: normalize here so every caller spawns
+       the same shape. */
     FreyaCommandSpec normalized = *given;
     const FreyaCommandSpec *spec = &normalized;
     size_t i;

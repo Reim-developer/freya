@@ -2,18 +2,17 @@
 #include "unity.h"
 #include "../test_util.h"
 
-/* Regression: s += chunk was quadratic under the JIT and the
-   C++ codegen while linear on the VM (audit 2026-12-25, P1:
-   80k appends, VM 55 ms, JIT 12.9 s, C++ 12.7 s). The VM
+/* Regression: s += chunk was quadratic under the JIT while
+   linear on the VM (audit 2026-12-25, P1: 80k appends, VM
+   55 ms, JIT 12.9 s). The VM
    CONCAT store-back peek drops the local's reference when the
    left string's only owners are that local (or its cell) and
    the operand temporary, so the append grows in place; the
-   JIT general CONCAT and generated C++ had no equivalent and
-   copied the whole string per append. The JIT now routes a
-   CONCAT directly followed by STORE_LOCAL through a helper
-   applying the same refcount-2 same-slot check on both
-   architectures, and codegen emits an in-place append for
-   compound string assignment. Aliasing must still copy: a
+   JIT general CONCAT had no equivalent and copied the whole
+   string per append. The JIT now routes a CONCAT directly
+   followed by STORE_LOCAL through a helper applying the
+   same refcount-2 same-slot check on both architectures.
+   Aliasing must still copy: a
    second variable, a snapshot held across the loop, a capture
    reading the cell, self-append s += s, and a right side that
    mutates the target through a capture all keep their exact

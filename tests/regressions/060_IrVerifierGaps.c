@@ -10,9 +10,9 @@
    macro, qualifier, type, variant, and std-id invariants.
    Struct, enum, and alias declarations, bounds, captures,
    bindings, parallel argument vectors, dyn vtables, id
-   ranges, and host or extern shape reached a backend
+   ranges, and host or extern shape reached the compiler
    unchecked, so a lowering bug in any of them became
-   backend undefined behavior instead of a diagnostic. */
+   undefined behavior instead of a diagnostic. */
 
 static FreyaSpan span(void) { return freya_span_make(0, 0, 1, 1); }
 

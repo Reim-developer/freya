@@ -88,7 +88,7 @@ static void write_build(const char *tree) {
              "public function targets(b: build::Builder) -> "
              "build::Graph:\n"
              "%s"
-             "\tvar app: build::Target = b.freya_binary("
+             "\tvar app: build::Target = b.freya_test("
              "\"app\", entry: \"src/main.frey\")\n"
              "\treturn b.graph([app])\n"
              "end\n",

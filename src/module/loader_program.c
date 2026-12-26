@@ -61,8 +61,6 @@ static int load_program_common(FreyaArena *arena,
     loader.entry_source = entry_source;
     loader.entry_source_length = entry_source_length;
     loader.policy = policy;
-    loader.allow_internal_std_modules =
-        policy != NULL && policy->allow_internal_std_modules;
     loader.overlay = overlay;
     loader.project_dir = NULL;
     loader.lock_malformed = 0;

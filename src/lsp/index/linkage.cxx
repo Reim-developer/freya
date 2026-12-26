@@ -169,16 +169,42 @@ Index::reachablePaths(const std::string &forPath, bool &known) {
                 roots.push_back(
                     joinPath(projectRoot, target.entry));
             }
-            for (std::size_t j = 0; j < target.srcs.count; j++) {
-                roots.push_back(joinPath(
-                    projectRoot, target.srcs.items[j]));
+        }
+        /* With no test target to root the tree, every
+           declared module file is a linkage root, so a
+           crate-only project still links. When targets
+           exist, their entries root the tree and an
+           unimported declared module stays detached. */
+        for (std::size_t i = 0;
+             graph.target_count == 0 &&
+             i < graph.modules.count;
+             i++) {
+            /* "public\t<path>\t<file>..." or
+               "mod\t<path>\t<file>...". */
+            std::string entry = graph.modules.items[i];
+            std::size_t first = entry.find('\t');
+            std::size_t second =
+                first == std::string::npos
+                    ? std::string::npos
+                    : entry.find('\t', first + 1);
+            if (second == std::string::npos) {
+                continue;
             }
-            for (std::size_t j = 0; j < target.inputs.count; j++) {
-                if (pathHasSuffix(target.inputs.items[j],
-                                  ".frey")) {
-                    roots.push_back(joinPath(
-                        projectRoot, target.inputs.items[j]));
+            std::size_t at = second + 1;
+            while (at < entry.size()) {
+                std::size_t tab = entry.find('\t', at);
+                std::string file = entry.substr(
+                    at, tab == std::string::npos
+                            ? std::string::npos
+                            : tab - at);
+                if (!file.empty()) {
+                    roots.push_back(
+                        joinPath(projectRoot, file));
                 }
+                if (tab == std::string::npos) {
+                    break;
+                }
+                at = tab + 1;
             }
         }
         freya_declared_graph_free(&graph);

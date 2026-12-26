@@ -1404,7 +1404,6 @@ static int load_dependency_crate(Loader *loader,
    on success; otherwise a diagnostic has been emitted. */
 int freya_loader_load_crate_import(Loader *loader,
                                    const char *importer_path,
-                                   int importer_is_stdlib,
                                    const FreyaImport *import,
                                    size_t *target_out) {
     const char *separator = strstr(import->path, "::");
@@ -1426,33 +1425,6 @@ int freya_loader_load_crate_import(Loader *loader,
             import_diag(loader, importer_path, import->span,
                         FREYA_DIAG_MODULE_NOT_FOUND,
                         "std is a crate of modules, not a module");
-            return 0;
-        }
-        if (!importer_is_stdlib &&
-            !loader->allow_internal_std_modules &&
-            (strcmp(rest, "build_executor") == 0 ||
-             strcmp(rest, "build_executor_model") == 0 ||
-             strcmp(rest, "build_executor_text") == 0)) {
-            /* The executor is Freya code in std/ so the
-               native backend can run it on the VM, not a
-               public surface: its 77 public functions have
-               no stability contract. Std modules importing
-               each other and the build host's own entry
-               load are the only legitimate importers, the
-               same confinement builtin:: primitives get. */
-            loader->diags->current_file = importer_path;
-            freya_diag_add_ex(
-                loader->arena, loader->diags, import->span,
-                FREYA_DIAG_MODULE_INVALID_IMPORT,
-                "internal module",
-                "declare the build in build.frey with "
-                "std::build and run it with 'freya build'; "
-                "the executor modules are not a public API",
-                "'std::%s' is an internal build-executor "
-                "module and cannot be imported",
-                rest);
-            loader->diags->current_file = NULL;
-            loader->failed = 1;
             return 0;
         }
         rest_path = segments_to_path(loader, rest);

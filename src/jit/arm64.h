@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "jit/codegen.h"
+#include "jit/emit_state.h"
 
 /* AArch64 instruction encoders for the baseline JIT emitters
    (scalar_arm64.c, general_arm64.c). One calling convention shape
@@ -30,11 +30,11 @@ enum {
     FREYA_A64_LE = 13
 };
 
-static inline void freya_a64_insn(FreyaJitCodegen *gen, uint32_t word) {
+static inline void freya_a64_insn(FreyaJitEmit *gen, uint32_t word) {
     freya_emit_u32(&gen->code, word);
 }
 
-static inline void freya_a64_mov_imm64(FreyaJitCodegen *gen, int rd,
+static inline void freya_a64_mov_imm64(FreyaJitEmit *gen, int rd,
                                        uint64_t value) {
     int shift;
     freya_a64_insn(gen, UINT32_C(0xd2800000) |
@@ -51,7 +51,7 @@ static inline void freya_a64_mov_imm64(FreyaJitCodegen *gen, int rd,
 }
 
 /* mov w<rd>, #value; writing a W register zeroes the top half. */
-static inline void freya_a64_mov_imm32(FreyaJitCodegen *gen, int rd,
+static inline void freya_a64_mov_imm32(FreyaJitEmit *gen, int rd,
                                        uint32_t value) {
     freya_a64_insn(gen, UINT32_C(0x52800000) |
                             ((value & 0xffff) << 5) | (uint32_t)rd);
@@ -61,7 +61,7 @@ static inline void freya_a64_mov_imm32(FreyaJitCodegen *gen, int rd,
     }
 }
 
-static inline void freya_a64_mov_reg(FreyaJitCodegen *gen, int rd,
+static inline void freya_a64_mov_reg(FreyaJitEmit *gen, int rd,
                                      int rm) {
     freya_a64_insn(gen, UINT32_C(0xaa0003e0) | ((uint32_t)rm << 16) |
                             (uint32_t)rd);
@@ -69,7 +69,7 @@ static inline void freya_a64_mov_reg(FreyaJitCodegen *gen, int rd,
 
 /* add/sub with an immediate of any size; scratch must differ from
    rd and rn when the immediate does not fit in 12 bits. */
-static inline void freya_a64_add_imm(FreyaJitCodegen *gen, int rd,
+static inline void freya_a64_add_imm(FreyaJitEmit *gen, int rd,
                                      int rn, uint64_t imm, int scratch) {
     if (imm <= 4095) {
         freya_a64_insn(gen, UINT32_C(0x91000000) |
@@ -83,7 +83,7 @@ static inline void freya_a64_add_imm(FreyaJitCodegen *gen, int rd,
     }
 }
 
-static inline void freya_a64_sub_imm(FreyaJitCodegen *gen, int rd,
+static inline void freya_a64_sub_imm(FreyaJitEmit *gen, int rd,
                                      int rn, uint64_t imm, int scratch) {
     if (imm <= 4095) {
         freya_a64_insn(gen, UINT32_C(0xd1000000) |
@@ -98,7 +98,7 @@ static inline void freya_a64_sub_imm(FreyaJitCodegen *gen, int rd,
 }
 
 /* Three-register data processing: opcode is the full base word. */
-static inline void freya_a64_alu_reg(FreyaJitCodegen *gen,
+static inline void freya_a64_alu_reg(FreyaJitEmit *gen,
                                      uint32_t opcode, int rd, int rn,
                                      int rm) {
     freya_a64_insn(gen, opcode | ((uint32_t)rm << 16) |
@@ -120,39 +120,39 @@ static inline void freya_a64_alu_reg(FreyaJitCodegen *gen,
 #define FREYA_A64_ORN 0xaa200000u /* mvn rd, rm is orn rd, xzr, rm */
 
 /* msub rd, rn, rm, ra: rd = ra - rn * rm */
-static inline void freya_a64_msub(FreyaJitCodegen *gen, int rd, int rn,
+static inline void freya_a64_msub(FreyaJitEmit *gen, int rd, int rn,
                                   int rm, int ra) {
     freya_a64_insn(gen, UINT32_C(0x9b008000) | ((uint32_t)rm << 16) |
                             ((uint32_t)ra << 10) |
                             ((uint32_t)rn << 5) | (uint32_t)rd);
 }
 
-static inline void freya_a64_cmp_reg(FreyaJitCodegen *gen, int rn,
+static inline void freya_a64_cmp_reg(FreyaJitEmit *gen, int rn,
                                      int rm) {
     freya_a64_alu_reg(gen, FREYA_A64_SUBS, 31, rn, rm);
 }
 
-static inline void freya_a64_cmp_imm(FreyaJitCodegen *gen, int rn,
+static inline void freya_a64_cmp_imm(FreyaJitEmit *gen, int rn,
                                      uint32_t imm) {
     freya_a64_insn(gen, UINT32_C(0xf100001f) | (imm << 10) |
                             ((uint32_t)rn << 5));
 }
 
 /* adds/subs rd, rn, #imm (imm12), setting the condition flags. */
-static inline void freya_a64_adds_imm(FreyaJitCodegen *gen, int rd,
+static inline void freya_a64_adds_imm(FreyaJitEmit *gen, int rd,
                                       int rn, uint32_t imm) {
     freya_a64_insn(gen, UINT32_C(0xb1000000) | (imm << 10) |
                             ((uint32_t)rn << 5) | (uint32_t)rd);
 }
 
-static inline void freya_a64_subs_imm(FreyaJitCodegen *gen, int rd,
+static inline void freya_a64_subs_imm(FreyaJitEmit *gen, int rd,
                                       int rn, uint32_t imm) {
     freya_a64_insn(gen, UINT32_C(0xf1000000) | (imm << 10) |
                             ((uint32_t)rn << 5) | (uint32_t)rd);
 }
 
 /* lsl rd, rn, #shift (ubfm) and asr rd, rn, #shift (sbfm). */
-static inline void freya_a64_lsl_imm(FreyaJitCodegen *gen, int rd,
+static inline void freya_a64_lsl_imm(FreyaJitEmit *gen, int rd,
                                      int rn, int shift) {
     freya_a64_insn(gen, UINT32_C(0xd3400000) |
                             ((uint32_t)((64 - shift) & 63) << 16) |
@@ -160,7 +160,7 @@ static inline void freya_a64_lsl_imm(FreyaJitCodegen *gen, int rd,
                             ((uint32_t)rn << 5) | (uint32_t)rd);
 }
 
-static inline void freya_a64_asr_imm(FreyaJitCodegen *gen, int rd,
+static inline void freya_a64_asr_imm(FreyaJitEmit *gen, int rd,
                                      int rn, int shift) {
     freya_a64_insn(gen, UINT32_C(0x93400000) |
                             ((uint32_t)shift << 16) |
@@ -169,14 +169,14 @@ static inline void freya_a64_asr_imm(FreyaJitCodegen *gen, int rd,
 }
 
 /* cmn rn, #imm: compares rn against -imm. */
-static inline void freya_a64_cmn_imm(FreyaJitCodegen *gen, int rn,
+static inline void freya_a64_cmn_imm(FreyaJitEmit *gen, int rn,
                                      uint32_t imm) {
     freya_a64_insn(gen, UINT32_C(0xb100001f) | (imm << 10) |
                             ((uint32_t)rn << 5));
 }
 
 /* cmp rn, rm, asr #shift */
-static inline void freya_a64_cmp_asr(FreyaJitCodegen *gen, int rn,
+static inline void freya_a64_cmp_asr(FreyaJitEmit *gen, int rn,
                                      int rm, int shift) {
     freya_a64_insn(gen, UINT32_C(0xeb00001f) | (2u << 22) |
                             ((uint32_t)rm << 16) |
@@ -184,7 +184,7 @@ static inline void freya_a64_cmp_asr(FreyaJitCodegen *gen, int rn,
                             ((uint32_t)rn << 5));
 }
 
-static inline void freya_a64_cset(FreyaJitCodegen *gen, int rd,
+static inline void freya_a64_cset(FreyaJitEmit *gen, int rd,
                                   int cond) {
     /* csinc rd, xzr, xzr, invert(cond) */
     freya_a64_insn(gen, UINT32_C(0x9a9f07e0) |
@@ -194,52 +194,52 @@ static inline void freya_a64_cset(FreyaJitCodegen *gen, int rd,
 /* Loads and stores. The scaled forms take a non-negative offset
    that is a multiple of the access size; the unscaled forms take
    a signed byte offset in [-256, 255]. */
-static inline void freya_a64_ldr(FreyaJitCodegen *gen, int rt, int rn,
+static inline void freya_a64_ldr(FreyaJitEmit *gen, int rt, int rn,
                                  uint32_t offset) {
     freya_a64_insn(gen, UINT32_C(0xf9400000) | ((offset / 8) << 10) |
                             ((uint32_t)rn << 5) | (uint32_t)rt);
 }
 
-static inline void freya_a64_str(FreyaJitCodegen *gen, int rt, int rn,
+static inline void freya_a64_str(FreyaJitEmit *gen, int rt, int rn,
                                  uint32_t offset) {
     freya_a64_insn(gen, UINT32_C(0xf9000000) | ((offset / 8) << 10) |
                             ((uint32_t)rn << 5) | (uint32_t)rt);
 }
 
-static inline void freya_a64_ldr_w(FreyaJitCodegen *gen, int rt, int rn,
+static inline void freya_a64_ldr_w(FreyaJitEmit *gen, int rt, int rn,
                                    uint32_t offset) {
     freya_a64_insn(gen, UINT32_C(0xb9400000) | ((offset / 4) << 10) |
                             ((uint32_t)rn << 5) | (uint32_t)rt);
 }
 
-static inline void freya_a64_str_w(FreyaJitCodegen *gen, int rt, int rn,
+static inline void freya_a64_str_w(FreyaJitEmit *gen, int rt, int rn,
                                    uint32_t offset) {
     freya_a64_insn(gen, UINT32_C(0xb9000000) | ((offset / 4) << 10) |
                             ((uint32_t)rn << 5) | (uint32_t)rt);
 }
 
-static inline void freya_a64_ldur(FreyaJitCodegen *gen, int rt, int rn,
+static inline void freya_a64_ldur(FreyaJitEmit *gen, int rt, int rn,
                                   int offset) {
     freya_a64_insn(gen, UINT32_C(0xf8400000) |
                             (((uint32_t)offset & 0x1ff) << 12) |
                             ((uint32_t)rn << 5) | (uint32_t)rt);
 }
 
-static inline void freya_a64_stur(FreyaJitCodegen *gen, int rt, int rn,
+static inline void freya_a64_stur(FreyaJitEmit *gen, int rt, int rn,
                                   int offset) {
     freya_a64_insn(gen, UINT32_C(0xf8000000) |
                             (((uint32_t)offset & 0x1ff) << 12) |
                             ((uint32_t)rn << 5) | (uint32_t)rt);
 }
 
-static inline void freya_a64_ldur_w(FreyaJitCodegen *gen, int rt,
+static inline void freya_a64_ldur_w(FreyaJitEmit *gen, int rt,
                                     int rn, int offset) {
     freya_a64_insn(gen, UINT32_C(0xb8400000) |
                             (((uint32_t)offset & 0x1ff) << 12) |
                             ((uint32_t)rn << 5) | (uint32_t)rt);
 }
 
-static inline void freya_a64_stur_w(FreyaJitCodegen *gen, int rt,
+static inline void freya_a64_stur_w(FreyaJitEmit *gen, int rt,
                                     int rn, int offset) {
     freya_a64_insn(gen, UINT32_C(0xb8000000) |
                             (((uint32_t)offset & 0x1ff) << 12) |
@@ -247,21 +247,21 @@ static inline void freya_a64_stur_w(FreyaJitCodegen *gen, int rt,
 }
 
 /* ldr rt, [rn, #offset]! and str rt, [rn], #offset */
-static inline void freya_a64_ldr_pre(FreyaJitCodegen *gen, int rt,
+static inline void freya_a64_ldr_pre(FreyaJitEmit *gen, int rt,
                                      int rn, int offset) {
     freya_a64_insn(gen, UINT32_C(0xf8400c00) |
                             (((uint32_t)offset & 0x1ff) << 12) |
                             ((uint32_t)rn << 5) | (uint32_t)rt);
 }
 
-static inline void freya_a64_str_post(FreyaJitCodegen *gen, int rt,
+static inline void freya_a64_str_post(FreyaJitEmit *gen, int rt,
                                       int rn, int offset) {
     freya_a64_insn(gen, UINT32_C(0xf8000400) |
                             (((uint32_t)offset & 0x1ff) << 12) |
                             ((uint32_t)rn << 5) | (uint32_t)rt);
 }
 
-static inline void freya_a64_ldp(FreyaJitCodegen *gen, int rt, int rt2,
+static inline void freya_a64_ldp(FreyaJitEmit *gen, int rt, int rt2,
                                  int rn, int offset) {
     freya_a64_insn(gen, UINT32_C(0xa9400000) |
                             (((uint32_t)(offset / 8) & 0x7f) << 15) |
@@ -269,7 +269,7 @@ static inline void freya_a64_ldp(FreyaJitCodegen *gen, int rt, int rt2,
                             ((uint32_t)rn << 5) | (uint32_t)rt);
 }
 
-static inline void freya_a64_stp(FreyaJitCodegen *gen, int rt, int rt2,
+static inline void freya_a64_stp(FreyaJitEmit *gen, int rt, int rt2,
                                  int rn, int offset) {
     freya_a64_insn(gen, UINT32_C(0xa9000000) |
                             (((uint32_t)(offset / 8) & 0x7f) << 15) |
@@ -280,7 +280,7 @@ static inline void freya_a64_stp(FreyaJitCodegen *gen, int rt, int rt2,
 /* Branch to a bytecode target (or the epilogue for SIZE_MAX);
    patched after emission, imm26 range covers any function this
    compiler can produce. */
-static inline void freya_a64_b_to(FreyaJitCodegen *gen,
+static inline void freya_a64_b_to(FreyaJitEmit *gen,
                                   size_t target_bc) {
     freya_jit_add_patch_b(gen, gen->code.count, target_bc);
     freya_a64_insn(gen, UINT32_C(0x14000000));
@@ -288,37 +288,37 @@ static inline void freya_a64_b_to(FreyaJitCodegen *gen,
 
 /* Local conditional branches (b.cond, cbz, cbnz) to a stub a few
    instructions away: emit, remember the position, patch to here. */
-static inline size_t freya_a64_b_cond(FreyaJitCodegen *gen, int cond) {
+static inline size_t freya_a64_b_cond(FreyaJitEmit *gen, int cond) {
     size_t pos = gen->code.count;
     freya_a64_insn(gen, UINT32_C(0x54000000) | (uint32_t)cond);
     return pos;
 }
 
-static inline size_t freya_a64_cbz(FreyaJitCodegen *gen, int rt) {
+static inline size_t freya_a64_cbz(FreyaJitEmit *gen, int rt) {
     size_t pos = gen->code.count;
     freya_a64_insn(gen, UINT32_C(0xb4000000) | (uint32_t)rt);
     return pos;
 }
 
-static inline size_t freya_a64_cbnz(FreyaJitCodegen *gen, int rt) {
+static inline size_t freya_a64_cbnz(FreyaJitEmit *gen, int rt) {
     size_t pos = gen->code.count;
     freya_a64_insn(gen, UINT32_C(0xb5000000) | (uint32_t)rt);
     return pos;
 }
 
-static inline size_t freya_a64_cbz_w(FreyaJitCodegen *gen, int rt) {
+static inline size_t freya_a64_cbz_w(FreyaJitEmit *gen, int rt) {
     size_t pos = gen->code.count;
     freya_a64_insn(gen, UINT32_C(0x34000000) | (uint32_t)rt);
     return pos;
 }
 
-static inline size_t freya_a64_cbnz_w(FreyaJitCodegen *gen, int rt) {
+static inline size_t freya_a64_cbnz_w(FreyaJitEmit *gen, int rt) {
     size_t pos = gen->code.count;
     freya_a64_insn(gen, UINT32_C(0x35000000) | (uint32_t)rt);
     return pos;
 }
 
-static inline size_t freya_a64_b_local(FreyaJitCodegen *gen) {
+static inline size_t freya_a64_b_local(FreyaJitEmit *gen) {
     size_t pos = gen->code.count;
     freya_a64_insn(gen, UINT32_C(0x14000000));
     return pos;
@@ -326,7 +326,7 @@ static inline size_t freya_a64_b_local(FreyaJitCodegen *gen) {
 
 /* Patches a local imm19 branch (b.cond/cbz/cbnz) or imm26 branch
    (b) at pos to land on the next instruction emitted. */
-static inline void freya_a64_patch_here(FreyaJitCodegen *gen, size_t pos) {
+static inline void freya_a64_patch_here(FreyaJitEmit *gen, size_t pos) {
     int64_t delta = ((int64_t)gen->code.count - (int64_t)pos) / 4;
     uint32_t word = 0;
     int byte;
@@ -347,29 +347,29 @@ static inline void freya_a64_patch_here(FreyaJitCodegen *gen, size_t pos) {
     }
 }
 
-static inline void freya_a64_blr(FreyaJitCodegen *gen, int rn) {
+static inline void freya_a64_blr(FreyaJitEmit *gen, int rn) {
     freya_a64_insn(gen, UINT32_C(0xd63f0000) | ((uint32_t)rn << 5));
 }
 
-static inline void freya_a64_ret(FreyaJitCodegen *gen) {
+static inline void freya_a64_ret(FreyaJitEmit *gen) {
     freya_a64_insn(gen, UINT32_C(0xd65f03c0));
 }
 
 /* Double-precision helpers; d0 and d1 are caller-saved on every
    ARM64 ABI, so no FP state needs saving. */
-static inline void freya_a64_fmov_d_x(FreyaJitCodegen *gen, int dd,
+static inline void freya_a64_fmov_d_x(FreyaJitEmit *gen, int dd,
                                       int xn) {
     freya_a64_insn(gen, UINT32_C(0x9e670000) | ((uint32_t)xn << 5) |
                             (uint32_t)dd);
 }
 
-static inline void freya_a64_fmov_x_d(FreyaJitCodegen *gen, int xd,
+static inline void freya_a64_fmov_x_d(FreyaJitEmit *gen, int xd,
                                       int dn) {
     freya_a64_insn(gen, UINT32_C(0x9e660000) | ((uint32_t)dn << 5) |
                             (uint32_t)xd);
 }
 
-static inline void freya_a64_falu(FreyaJitCodegen *gen, uint32_t opcode,
+static inline void freya_a64_falu(FreyaJitEmit *gen, uint32_t opcode,
                                   int rd, int rn, int rm) {
     freya_a64_insn(gen, opcode | ((uint32_t)rm << 16) |
                             ((uint32_t)rn << 5) | (uint32_t)rd);
@@ -380,12 +380,12 @@ static inline void freya_a64_falu(FreyaJitCodegen *gen, uint32_t opcode,
 #define FREYA_A64_FMUL 0x1e600800u
 #define FREYA_A64_FDIV 0x1e601800u
 
-static inline void freya_a64_fcmp(FreyaJitCodegen *gen, int rn, int rm) {
+static inline void freya_a64_fcmp(FreyaJitEmit *gen, int rn, int rm) {
     freya_a64_insn(gen, UINT32_C(0x1e602000) | ((uint32_t)rm << 16) |
                             ((uint32_t)rn << 5));
 }
 
-static inline void freya_a64_fcmp_zero(FreyaJitCodegen *gen, int rn) {
+static inline void freya_a64_fcmp_zero(FreyaJitEmit *gen, int rn) {
     freya_a64_insn(gen, UINT32_C(0x1e602008) | ((uint32_t)rn << 5));
 }
 

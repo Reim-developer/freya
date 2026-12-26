@@ -251,17 +251,14 @@ function Invoke-InstalledFreya {
             -WorkingDirectory $script:ProbeDir
         Assert-True ("$runOut" -match '9') `
             "std probe output is '9' (output: $runOut)"
-        $cmakeDir = Join-Path $script:ProbeDir 'build-cmake'
-        if (Test-Path $cmakeDir) {
-            Remove-Item $cmakeDir -Recurse -Force
-        }
         $buildOut = Invoke-FreyaTimed -Exe $exe `
-            -Arguments @('build', '--backend', 'cmake',
-                         '--out-dir', 'build-cmake') `
+            -Arguments @('build') `
             -Label 'freya build std/build probe' `
             -WorkingDirectory $script:ProbeDir
-        Assert-True (Test-Path (Join-Path $cmakeDir 'CMakeLists.txt')) `
-            "build.frey probe rendered CMakeLists.txt (output: $buildOut)"
+        Assert-True ("$buildOut" -match 'checked core-tests') `
+            "build.frey probe checked its test target (output: $buildOut)"
+        Assert-True (-not (Test-Path (Join-Path $script:ProbeDir 'build'))) `
+            "freya build produced no artifact directory"
     } finally {
         if ($null -ne $savedStd) {
             $env:FREYA_STD = $savedStd
@@ -318,11 +315,9 @@ function New-StdProbeProject {
 import std::build from std as build
 
 public function targets(b: build::Builder) -> build::Graph:
-`tb.set_backend(build::Backend::Native)
 `tb.crate("core", root: "lib/core.frey")
-`tvar core: build::Target = b.freya_library("core", entry: "lib/core.frey")
-`tvar app: build::Target = b.freya_binary("app", entry: "src/main.frey", deps: [":core"])
-`treturn b.graph([core, app])
+`tvar tests: build::Target = b.freya_test("core-tests", entry: "src/main.frey")
+`treturn b.graph([tests])
 end
 '@
     # Freya blocks are tab-indented; the here-string above

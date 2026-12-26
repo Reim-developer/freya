@@ -7,10 +7,6 @@
 // and speaks to the stream - the handshake completes on
 // the first read or write. Hippo's examples/https is that
 // server with routing on top.
-// Generated C++ for this program links the support archive
-// freya build writes into the generated project:
-//   freya build --target cpp tls.frey --build
-//   ./tls-cpp/build/tls
 import std::tls from std as tls
 
 private function main() -> void:

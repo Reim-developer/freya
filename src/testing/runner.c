@@ -397,8 +397,7 @@ static int declared_project_files(PathList *files,
         for (t = 0; t < graph.target_count; t++) {
             const FreyaDeclaredTarget *target =
                 &graph.targets[t];
-            if (target->kind == FREYA_DECLARED_TEST &&
-                target->entry != NULL &&
+            if (target->entry != NULL &&
                 strcmp(target->entry, relative) == 0) {
                 is_declared = 1;
             }
@@ -424,7 +423,6 @@ static int declared_project_files(PathList *files,
     for (i = 0; i < graph.target_count; i++) {
         const FreyaDeclaredTarget *target = &graph.targets[i];
         int exists = 0;
-        if (target->kind != FREYA_DECLARED_TEST) continue;
         declared++;
         path_is_directory(target->entry, &exists);
         if (!exists) {

@@ -13,16 +13,16 @@
 #include <string.h>
 
 #include "unity.h"
-#include "cpp_program.h"
+#include "../test_util.h"
 
 /* Regression: a callback returning a string handed C a buffer
    whose last byte was copied past the Freya string instead of
    a NUL terminator, and the VM freed the temporary callback
    slot (and its string buffer) before converting the extern
    result, so a C function returning the callback's string
-   read freed memory and printed garbage. Generated C++ was
-   correct. The result is now converted before temporary
-   slots and arguments are released, in both backends. */
+   read freed memory and printed garbage. The result is now
+   converted before temporary slots and arguments are
+   released. */
 
 #if defined(_WIN32)
 void test_regression_068_ffi_callback_string_return(void) {
@@ -39,10 +39,6 @@ void test_regression_068_ffi_callback_string_return(void) {
     char command[1024];
     char source[2048];
     RunResult result;
-    char *generated;
-    char *out = NULL;
-    char *err = NULL;
-    int status;
 
     TEST_ASSERT_NOT_NULL(mkdtemp(dir));
     snprintf(command, sizeof command,
@@ -91,14 +87,5 @@ void test_regression_068_ffi_callback_string_return(void) {
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("6.5\nn=42\n", result.output);
 
-    generated = cpp_regression_generate(source);
-    status = cpp_regression_build_run("068", generated, NULL,
-                                      &out, &err);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, status, err);
-    TEST_ASSERT_EQUAL_STRING("6.5\nn=42\n", out);
-    TEST_ASSERT_EQUAL_STRING("", err);
-    free(generated);
-    free(out);
-    free(err);
 }
 #endif

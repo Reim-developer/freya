@@ -85,9 +85,8 @@ void test_regression_006_diamond_import_rename_order(void) {
           "build::Graph:\n"
           "\tb.crate(\"math\", root: \"math.frey\")\n"
           "\tb.crate(\"left\", root: \"left.frey\")\n"
-          "\tvar app: build::Target = b.freya_binary(\"app\", "
-          "entry: \"main.frey\", "
-          "srcs: [\"math.frey\", \"left.frey\"])\n"
+          "\tvar app: build::Target = b.freya_test(\"app\", "
+          "entry: \"main.frey\")\n"
           "\treturn b.graph([app])\nend\n",
           file);
     fclose(file);

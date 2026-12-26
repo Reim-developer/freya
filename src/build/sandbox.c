@@ -82,7 +82,6 @@ int freya_declared_run_sandbox(
     *compiled_out = NULL;
     policy.allowed_std_module = allowed_std_module;
     policy.file_kind = file_kind;
-    policy.allow_internal_std_modules = 0;
     memset(&program, 0, sizeof program);
     status = freya_load_program_with_policy(
         arena, path, &policy, &program, diags);

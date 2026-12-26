@@ -437,8 +437,7 @@ static const char *executable_dir(Loader *loader) {
     buffer[length] = '\0';
 #elif defined(__FreeBSD__)
     /* No /proc/self/exe: the kernel reports the running
-       executable through sysctl, as the build daemon
-       already does. */
+       executable through sysctl. */
     size_t size = sizeof buffer;
     int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1};
     if (sysctl(mib, 4, buffer, &size, NULL, 0) != 0 ||

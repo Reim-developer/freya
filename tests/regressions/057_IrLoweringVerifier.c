@@ -6,11 +6,11 @@
 #include "freya/ir.h"
 #include "freya/loader.h"
 
-/* Regression: the bytecode compiler and the C++ codegen each
-   read the checked AST directly, so a resolution rule fixed
-   for one backend could drift in the other. Both backends now
-   consume one typed IR lowered from the checked,
-   monomorphized AST. The verifier rejects IR that still
+/* Regression: the bytecode compiler and the JIT each read
+   the checked AST directly, so a resolution rule fixed for
+   one could drift in the other. Both now consume one typed
+   IR lowered from the checked, monomorphized AST. The
+   verifier rejects IR that still
    carries syntax the lowering must have resolved, and the
    printer dump is deterministic. */
 static char *print_ir(const FreyaIrProgram *ir) {

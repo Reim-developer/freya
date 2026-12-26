@@ -71,7 +71,7 @@ static void declare_crates(const char *declarations) {
              "public function targets(b: build::Builder) -> "
              "build::Graph:\n"
              "%s"
-             "\tvar app: build::Target = b.freya_binary("
+             "\tvar app: build::Target = b.freya_test("
              "\"app\", entry: \"main.frey\")\n"
              "\treturn b.graph([app])\n"
              "end\n",
@@ -783,7 +783,7 @@ static void write_crate_project(void) {
                "\"lib/core/net/http.frey\"])\n"
                "\tb.module(\"core::helper\", files: ["
                "\"lib/core/helper.frey\"])\n"
-               "\tvar app: build::Target = b.freya_binary("
+               "\tvar app: build::Target = b.freya_test("
                "\"app\", entry: \"src/deep/main.frey\")\n"
                "\treturn b.graph([app])\n"
                "end\n");
@@ -968,7 +968,7 @@ static void write_build_tree(const char *declarations) {
              "public function targets(b: build::Builder) -> "
              "build::Graph:\n"
              "%s"
-             "\tvar app: build::Target = b.freya_binary("
+             "\tvar app: build::Target = b.freya_test("
              "\"app\", entry: \"src/deep/main.frey\")\n"
              "\treturn b.graph([app])\n"
              "end\n",
@@ -1085,9 +1085,7 @@ static void test_nested_build_tree_and_crate_cycle(void) {
                "\tb.crate(\"greeter\", root: \"src/greeter.frey\")\n"
                "\tb.module(\"greeter::helper\", files: ["
                "\"src/helper.frey\"])\n"
-               "\tvar lib: build::Target = b.freya_library("
-               "\"greeter\", entry: \"src/greeter.frey\")\n"
-               "\treturn b.graph([lib])\n"
+               "\treturn b.graph([])\n"
                "end\n");
     test_write_file_in(test_dir, "store/greeter@0.1.0/src/helper.frey",
                "public function bonus() -> int:\n"

@@ -608,8 +608,7 @@ int freya_loader_load_module_files(
             continue;
         }
         if (!freya_loader_load_crate_import(loader, path,
-                                            is_stdlib, import,
-                                            &target)) {
+                                            import, &target)) {
             continue;
         }
         resolved.alias = import->alias;

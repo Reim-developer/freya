@@ -17,10 +17,10 @@
 #include <unistd.h>
 #endif
 
-/* Regression: deleting a build tree on Windows failed
-   intermittently in e2e_build_cache ("harness: cannot remove
-   .../remote-project/build") because the remove-tree copies
-   in vm_std.c and native_sandbox.c called remove() once and
+/* Regression: deleting a tree on Windows failed
+   intermittently ("harness: cannot remove .../build")
+   because the remove-tree copy in vm_std.c called
+   remove() once and
    reported failure: a read-only entry refuses DeleteFile,
    and a just-exited or antivirus-scanned executable holds a
    sharing lock briefly. The shared freya_remove_tree clears

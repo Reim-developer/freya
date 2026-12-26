@@ -4,10 +4,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "jit/codegen.h"
+#include "jit/emit_state.h"
 #include "jit/internal.h"
 
-/* General-path x86-64 codegen (ARM64: general_arm64.c).
+/* General-path x86-64 emission (ARM64: general_arm64.c).
  *
  * Registers: rbx = JIT context, r13 = FreyaJitFrame, r14 = frame
  * slots base (locals, then operand stack), r12 = operand-stack top
@@ -37,7 +37,7 @@
 
 #if FREYA_JIT_X86_64
 
-typedef FreyaJitCodegen Gen;
+typedef FreyaJitEmit Gen;
 
 #define EMIT(gen, ...) FREYA_JIT_EMIT(gen, __VA_ARGS__)
 
@@ -532,7 +532,7 @@ FreyaJitCode *freya_jit_compile_general(
         return NULL;
     }
     freya_jit_jump_targets(chunk, is_target);
-    if (!freya_jit_codegen_init(&gen, chunk->count, function_index)) {
+    if (!freya_jit_emit_init(&gen, chunk->count, function_index)) {
         free(is_target);
         return NULL;
     }
@@ -577,7 +577,7 @@ FreyaJitCode *freya_jit_compile_general(
         size_t scan = 0;
         if (is_head == NULL) {
             free(is_target);
-            freya_jit_codegen_free(&gen);
+            freya_jit_emit_free(&gen);
             return NULL;
         }
         freya_jit_back_edge_targets(chunk, is_head);
@@ -1438,7 +1438,7 @@ FreyaJitCode *freya_jit_compile_general(
         EMIT(&gen, 0x5b);                   /* pop rbx */
         EMIT(&gen, 0x5d);                   /* pop rbp */
         EMIT(&gen, 0xc3);                   /* ret */
-        freya_jit_codegen_patch(&gen, epilogue);
+        freya_jit_emit_patch(&gen, epilogue);
     }
     {
         FreyaJitUnwind unwind = {FREYA_JIT_UNWIND_X64_GENERAL, 56, 0};
@@ -1446,7 +1446,7 @@ FreyaJitCode *freya_jit_compile_general(
                                           FREYA_JIT_GENERAL,
                                           max_stack, unwind);
     }
-    freya_jit_codegen_free(&gen);
+    freya_jit_emit_free(&gen);
     free(is_target);
     return code;
 }

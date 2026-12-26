@@ -14,8 +14,7 @@
 #include <sys/stat.h>
 
 /* Declared-graph validation: names, root-relative paths
-   with no glob or escape, dependency labels, custom-action
-   contract, and dependency cycles. See
+   with no glob or escape, and the module tree. See
    include/freya/build_file.h. */
 
 char *freya_declared_copy_string(const char *text) {
@@ -105,13 +104,6 @@ void freya_declared_list_sort_unique(FreyaBuildStringList *list) {
 static void declared_target_free(FreyaDeclaredTarget *target) {
     free(target->name);
     free(target->entry);
-    freya_declared_list_free(&target->deps);
-    freya_declared_list_free(&target->srcs);
-    freya_declared_list_free(&target->argv);
-    freya_declared_list_free(&target->env);
-    freya_declared_list_free(&target->inputs);
-    freya_declared_list_free(&target->outputs);
-    freya_declared_list_free(&target->module_files);
     memset(target, 0, sizeof *target);
 }
 
@@ -124,19 +116,6 @@ void freya_declared_graph_free(FreyaDeclaredGraph *graph) {
     free(graph->targets);
     free(graph->root);
     free(graph->build_file);
-    free(graph->project_name);
-    free(graph->toolchain);
-    free(graph->cxx);
-    free(graph->ar);
-    free(graph->target_triple);
-    free(graph->sysroot);
-    free(graph->cache_dir);
-    free(graph->remote_cache_url);
-    free(graph->remote_cache_auth_env);
-    free(graph->remote_worker_address);
-    free(graph->remote_worker_auth_env);
-    free(graph->async_runtime);
-    freya_declared_list_free(&graph->common_inputs);
     freya_declared_list_free(&graph->modules);
     freya_declared_list_free(&graph->package_dependencies);
     memset(graph, 0, sizeof *graph);
@@ -286,46 +265,13 @@ int freya_declared_valid_name(const char *name) {
     return 1;
 }
 
-/* A dependency label: "core", ":core", "//:core", and
-   "//lib:core" all name the declared target core. V1 has
-   one package per build file, so the package part is
-   accepted and the target resolves by name in the same
-   graph. Returns a malloc-owned name or NULL. */
-char *freya_declared_normalize_dep(FreyaArena *arena,
-                                 FreyaDiagList *diags,
-                                 const char *file,
-                                 const char *target_name,
-                                 const char *label) {
-    const char *colon = strchr(label, ':');
-    const char *name = label;
-    if (colon != NULL) {
-        if (strchr(colon + 1, ':') != NULL ||
-            colon[1] == '\0') {
-            freya_declared_diag(arena, diags, file,
-                 FREYA_DIAG_BUILD_GRAPH, "target '%s' dependency '%s' is not a "
-                 "target label; write \":name\" or \"name\"",
-                 target_name, label);
-            return NULL;
-        }
-        name = colon + 1;
-    }
-    if (!freya_declared_valid_name(name)) {
-        freya_declared_diag(arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
-             "target '%s' dependency '%s' does not name a "
-             "declared target",
-             target_name, label);
-        return NULL;
-    }
-    return freya_declared_copy_string(name);
-}
-
 int freya_declared_validate_target(FreyaArena *arena,
                            FreyaDiagList *diags,
                            const char *file,
-                           FreyaDeclaredTarget *target,
-                           FreyaBuildProfile graph_profile) {
+                           FreyaDeclaredTarget *target) {
     char what[256];
-    size_t i;
+    char *entry;
+    size_t length;
     int ok = 1;
     snprintf(what, sizeof what, "target '%s'",
              target->name == NULL ? "?" : target->name);
@@ -338,145 +284,29 @@ int freya_declared_validate_target(FreyaArena *arena,
              target->name == NULL ? "" : target->name);
         return 0;
     }
-    if (target->kind == FREYA_DECLARED_CUSTOM) {
-        if (target->argv.count == 0) {
-            freya_declared_diag(arena, diags, file,
-                 FREYA_DIAG_BUILD_GRAPH, "custom action '%s' declares no argv; a "
-                 "custom action is an explicit argv, never "
-                 "a shell command",
-                 target->name);
-            ok = 0;
-        }
-        if (target->outputs.count == 0) {
-            freya_declared_diag(arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
-                 "custom action '%s' declares no outputs",
-                 target->name);
-            ok = 0;
-        }
-        for (i = 0; i < target->argv.count; i++) {
-            const char *cursor = target->argv.items[i];
-            while ((cursor = strchr(cursor, '@')) != NULL) {
-                const char *close = strchr(cursor + 1, '@');
-                char name[64];
-                size_t length;
-                int valid = 0;
-                if (close == NULL) break;
-                length = (size_t)(close - cursor - 1);
-                if (length == 0 || length >= sizeof name) {
-                    cursor = close + 1;
-                    continue;
-                }
-                memcpy(name, cursor + 1, length);
-                name[length] = '\0';
-                if (strcmp(name, "root") == 0 ||
-                    strcmp(name, "out") == 0 ||
-                    strcmp(name, "target") == 0) {
-                    valid = 1;
-                } else if (strncmp(name, "input", 5) == 0 &&
-                           name[5] >= '0' && name[5] <= '9') {
-                    valid = (size_t)strtoul(name + 5, NULL, 10) <
-                            target->inputs.count;
-                } else if (strncmp(name, "output", 6) == 0 &&
-                           name[6] >= '0' &&
-                           name[6] <= '9') {
-                    valid = (size_t)strtoul(name + 6, NULL, 10) <
-                            target->outputs.count;
-                }
-                if (!valid) {
-                    freya_declared_diag(
-                        arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
-                        "custom action '%s' argv placeholder "
-                        "'@%s@' is unknown or out of range; "
-                        "placeholders are @root@, @out@, "
-                        "@target@, @inputN@, and @outputN@",
-                        target->name, name);
-                    ok = 0;
-                }
-                cursor = close + 1;
-            }
-        }
-        for (i = 0; i < target->env.count; i++) {
-            const char *entry = target->env.items[i];
-            const char *equals = strchr(entry, '=');
-            if (equals == NULL || equals == entry) {
-                freya_declared_diag(arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
-                     "custom action '%s' environment entry "
-                     "'%s' is not NAME=value",
-                     target->name, entry);
-                ok = 0;
-            }
-        }
-    } else {
-        char *entry;
-        size_t length;
-        if (target->entry == NULL || target->entry[0] == '\0') {
-            freya_declared_diag(arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
-                 "target '%s' declares no entry module",
-                 target->name);
-            return 0;
-        }
-        entry = freya_declared_validate_path(arena, diags, file,
-                                       what, target->entry);
-        if (entry == NULL) return 0;
-        free(target->entry);
-        target->entry = entry;
-        length = strlen(entry);
-        if (length <= 5 ||
-            strcmp(entry + length - 5, ".frey") != 0) {
-            freya_declared_diag(arena, diags, file,
-                 FREYA_DIAG_BUILD_GRAPH, "target '%s' entry '%s' is not a .frey "
-                 "module",
-                 target->name, entry);
-            ok = 0;
-        }
-        if (target->argv.count > 0 ||
-            target->outputs.count > 0) {
-            freya_declared_diag(arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
-                 "target '%s' is a Freya target and may not "
-                 "declare argv or outputs; use "
-                 "custom_action for a command",
-                 target->name);
-            ok = 0;
-        }
+    if (target->entry == NULL || target->entry[0] == '\0') {
+        freya_declared_diag(arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
+             "target '%s' declares no entry module",
+             target->name);
+        return 0;
     }
-    {
-        FreyaBuildStringList *path_lists[3] = {
-            &target->srcs, &target->inputs, &target->outputs};
-        size_t l;
-        for (l = 0; l < 3; l++) {
-            for (i = 0; i < path_lists[l]->count; i++) {
-                char *normalized = freya_declared_validate_path(
-                    arena, diags, file, what,
-                    path_lists[l]->items[i]);
-                if (normalized == NULL) {
-                    ok = 0;
-                } else {
-                    free(path_lists[l]->items[i]);
-                    path_lists[l]->items[i] = normalized;
-                }
-            }
-        }
-    }
-    for (i = 0; i < target->deps.count; i++) {
-        char *name = freya_declared_normalize_dep(
-            arena, diags, file, target->name,
-            target->deps.items[i]);
-        if (name == NULL) {
-            ok = 0;
-        } else {
-            free(target->deps.items[i]);
-            target->deps.items[i] = name;
-        }
-    }
-    if (!target->profile_explicit) {
-        target->profile = graph_profile;
+    entry = freya_declared_validate_path(arena, diags, file,
+                                   what, target->entry);
+    if (entry == NULL) return 0;
+    free(target->entry);
+    target->entry = entry;
+    length = strlen(entry);
+    if (length <= 5 ||
+        strcmp(entry + length - 5, ".frey") != 0) {
+        freya_declared_diag(arena, diags, file,
+             FREYA_DIAG_BUILD_GRAPH, "target '%s' entry '%s' is not a .frey "
+             "module",
+             target->name, entry);
+        ok = 0;
     }
     return ok;
 }
 
-/* Cycle check over declared dependencies plus the ordering
-   edges a custom input that is another custom output
-   implies. Reports the cycle path. */
 /* Validates the declared module tree: entries parse as
    visibility, crate-qualified path, and one or more
    root-relative files (several files form one module);
@@ -747,133 +577,8 @@ int freya_declared_validate_modules(FreyaArena *arena,
     return ok;
 }
 
-int freya_declared_check_cycles(FreyaArena *arena, FreyaDiagList *diags,
-                        const char *file,
-                        const FreyaDeclaredGraph *graph) {
-    size_t count = graph->target_count;
-    int *state = (int *)calloc(count == 0 ? 1 : count,
-                               sizeof *state);
-    size_t *stack =
-        (size_t *)malloc((count == 0 ? 1 : count) *
-                         sizeof *stack);
-    size_t *cursor =
-        (size_t *)malloc((count == 0 ? 1 : count) *
-                         sizeof *cursor);
-    /* Dependency edges resolve through indexes built once:
-       a name index for declared deps and an output index
-       for the ordering edge a custom input implies. The
-       output index keeps the last owner, as the scan that
-       overwrote its result on every match did. Each stack
-       frame also carries its edge cursor, so returning
-       from a child resumes instead of rescanning the
-       target's edges from the start. Together these remove
-       the quadratic terms a long dependency chain or a
-       wide target otherwise paid. */
-    FreyaNameIndex by_name;
-    FreyaNameIndex output_owner;
-    size_t i;
-    int ok = 1;
-    if (state == NULL || stack == NULL || cursor == NULL) {
-        freya_declared_oom();
-    }
-    freya_name_index_init(&by_name, count);
-    freya_name_index_init(&output_owner, count);
-    for (i = 0; i < count; i++) {
-        size_t j;
-        if (graph->targets[i].name != NULL) {
-            freya_name_index_put_first(
-                &by_name, graph->targets[i].name, i + 1, NULL);
-        }
-        for (j = 0; j < graph->targets[i].outputs.count; j++) {
-            const char *output =
-                graph->targets[i].outputs.items[j];
-            if (output != NULL) {
-                freya_name_index_put(&output_owner, output,
-                                     i + 1, NULL, NULL);
-            }
-        }
-    }
-    for (i = 0; i < count && ok; i++) {
-        size_t depth = 0;
-        if (state[i] != 0) continue;
-        /* Iterative DFS: stack holds the current path. */
-        stack[depth] = i;
-        cursor[depth] = 0;
-        depth++;
-        while (depth > 0 && ok) {
-            size_t at = stack[depth - 1];
-            const FreyaDeclaredTarget *target =
-                &graph->targets[at];
-            size_t next = count;
-            if (state[at] == 0) state[at] = 1;
-            while (cursor[depth - 1] <
-                   target->deps.count +
-                       target->inputs.count) {
-                size_t j = cursor[depth - 1]++;
-                size_t dep_at = 0;
-                int found;
-                if (j < target->deps.count) {
-                    found = freya_name_index_get(
-                        &by_name, target->deps.items[j],
-                        &dep_at);
-                } else {
-                    found = freya_name_index_get(
-                        &output_owner,
-                        target->inputs
-                            .items[j - target->deps.count],
-                        &dep_at);
-                }
-                if (!found) continue;
-                dep_at--;
-                if (state[dep_at] == 1) {
-                    char path[1024];
-                    size_t used = 0;
-                    size_t k;
-                    path[0] = '\0';
-                    for (k = 0; k < depth; k++) {
-                        used += (size_t)snprintf(
-                            path + used, sizeof path - used,
-                            "%s%s", k == 0 ? "" : " -> ",
-                            graph->targets[stack[k]].name);
-                    }
-                    snprintf(path + used, sizeof path - used,
-                             " -> %s",
-                             graph->targets[dep_at].name);
-                    freya_declared_diag(
-                        arena, diags, file,
-                        FREYA_DIAG_BUILD_CONFIG,
-                        "build target dependency cycle: %s",
-                        path);
-                    ok = 0;
-                    break;
-                }
-                if (state[dep_at] == 0) {
-                    next = dep_at;
-                    break;
-                }
-            }
-            if (!ok) break;
-            if (next == count) {
-                state[at] = 2;
-                depth--;
-            } else {
-                stack[depth] = next;
-                cursor[depth] = 0;
-                depth++;
-            }
-        }
-    }
-    freya_name_index_free(&by_name);
-    freya_name_index_free(&output_owner);
-    free(state);
-    free(stack);
-    free(cursor);
-    return ok;
-}
-
 int freya_declared_file_exists(const char *path) {
-    /* Any stat success: declared inputs may be directories
-       a later stage walks. */
+    /* Any stat success counts as present. */
     return freya_path_exists(path);
 }
 
@@ -893,149 +598,25 @@ int freya_declared_graph_retain(FreyaArena *arena,
                                 FreyaDeclaredGraph *graph,
                                 const char *selected,
                                 FreyaDiagList *diags) {
-    size_t count = graph->target_count;
-    int *keep = (int *)calloc(count == 0 ? 1 : count,
-                              sizeof *keep);
     size_t write = 0;
     size_t i;
-    /* The retained set is the closure of the selected
-       target over dependency names and custom-output
-       owners. A worklist over name and output indexes
-       reaches it directly; the fixpoint rescan it replaces
-       re-walked every target per pass and a long chain
-       declared in reverse order needed a pass per link.
-       Indexes chain every target of one name and every
-       owner of one output, because duplicates are all
-       retained, as the rescan retained them. */
-    FreyaNameIndex by_name;
-    FreyaNameIndex output_owners;
-    size_t *name_previous;
-    size_t *output_previous;
-    size_t output_count = 0;
-    size_t output_at = 0;
-    size_t *work;
-    size_t work_count = 0;
-    if (keep == NULL) freya_declared_oom();
-    for (i = 0; i < count; i++) {
-        output_count += graph->targets[i].outputs.count;
-    }
-    name_previous = (size_t *)freya_arena_alloc(
-        arena, sizeof(size_t) * (count == 0 ? 1 : count));
-    output_previous = (size_t *)freya_arena_alloc(
-        arena,
-        sizeof(size_t) * (output_count == 0 ? 1 : output_count));
-    work = (size_t *)freya_arena_alloc(
-        arena, sizeof(size_t) * (count == 0 ? 1 : count));
-    freya_name_index_init(&by_name, count);
-    freya_name_index_init(&output_owners, output_count);
-    for (i = 0; i < count; i++) {
-        size_t head = 0;
-        size_t j;
-        name_previous[i] = 0;
-        if (graph->targets[i].name != NULL) {
-            (void)freya_name_index_get(
-                &by_name, graph->targets[i].name, &head);
-            name_previous[i] = head;
-            freya_name_index_put(&by_name,
-                                 graph->targets[i].name, i + 1,
-                                 NULL, NULL);
-        }
-        for (j = 0; j < graph->targets[i].outputs.count; j++) {
-            const char *output =
-                graph->targets[i].outputs.items[j];
-            size_t output_head = 0;
-            output_previous[output_at] = 0;
-            if (output != NULL) {
-                (void)freya_name_index_get(&output_owners,
-                                           output,
-                                           &output_head);
-                output_previous[output_at] = output_head;
-                freya_name_index_put(&output_owners, output,
-                                     output_at + 1, NULL,
-                                     NULL);
-            }
-            output_at++;
-        }
-    }
-    {
-        size_t head = 0;
-        (void)freya_name_index_get(&by_name, selected, &head);
-        while (head != 0) {
-            if (!keep[head - 1]) {
-                keep[head - 1] = 1;
-                work[work_count++] = head - 1;
-            }
-            head = name_previous[head - 1];
-        }
-    }
-    if (work_count == 0 && count > 0) {
-        freya_declared_diag(
-            arena, diags, graph->build_file,
-            FREYA_DIAG_BUILD_CONFIG,
-            "build target '%s' is not declared in %s", selected,
-            graph->build_file);
-        freya_name_index_free(&by_name);
-        freya_name_index_free(&output_owners);
-        free(keep);
-        return 1;
-    }
-    /* Output occurrence sequence numbers back to their
-       owning target, for the owner chains. */
-    {
-        size_t *output_target = (size_t *)freya_arena_alloc(
-            arena, sizeof(size_t) *
-                       (output_count == 0 ? 1 : output_count));
-        size_t at = 0;
-        for (i = 0; i < count; i++) {
-            size_t j;
-            for (j = 0; j < graph->targets[i].outputs.count;
-                 j++) {
-                output_target[at++] = i;
-            }
-        }
-        while (work_count > 0) {
-            size_t at_target = work[--work_count];
-            const FreyaDeclaredTarget *target =
-                &graph->targets[at_target];
-            size_t j;
-            for (j = 0; j < target->deps.count; j++) {
-                size_t head = 0;
-                (void)freya_name_index_get(
-                    &by_name, target->deps.items[j], &head);
-                while (head != 0) {
-                    if (!keep[head - 1]) {
-                        keep[head - 1] = 1;
-                        work[work_count++] = head - 1;
-                    }
-                    head = name_previous[head - 1];
-                }
-            }
-            for (j = 0; j < target->inputs.count; j++) {
-                size_t head = 0;
-                (void)freya_name_index_get(
-                    &output_owners, target->inputs.items[j],
-                    &head);
-                while (head != 0) {
-                    size_t owner = output_target[head - 1];
-                    if (!keep[owner]) {
-                        keep[owner] = 1;
-                        work[work_count++] = owner;
-                    }
-                    head = output_previous[head - 1];
-                }
-            }
-        }
-    }
-    freya_name_index_free(&by_name);
-    freya_name_index_free(&output_owners);
-    for (i = 0; i < count; i++) {
-        if (keep[i]) {
+    int found = 0;
+    for (i = 0; i < graph->target_count; i++) {
+        if (strcmp(graph->targets[i].name, selected) == 0) {
+            found = 1;
             graph->targets[write++] = graph->targets[i];
         } else {
             declared_target_free(&graph->targets[i]);
         }
     }
     graph->target_count = write;
-    free(keep);
+    if (!found) {
+        freya_declared_diag(
+            arena, diags, graph->build_file,
+            FREYA_DIAG_BUILD_CONFIG,
+            "build target '%s' is not declared in %s", selected,
+            graph->build_file);
+        return 1;
+    }
     return 0;
 }

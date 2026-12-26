@@ -175,7 +175,7 @@ void freya_compiler_compile_iterable(Compiler *compiler, FreyaIrExpr *expr,
         kind = FREYA_ITER_SOURCE_USER;
         aux = index >= 0 ? (size_t)index : 0;
         if (index < 0) freya_compiler_error(compiler, expr->span,
-            FREYA_DIAG_CODEGEN_INTERNAL, "unknown iterator next method");
+            FREYA_DIAG_COMPILER_INTERNAL, "unknown iterator next method");
     }
     freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_ITERATOR, expr->span);
     freya_compiler_emit_byte(compiler, (uint8_t)kind, expr->span);
@@ -359,7 +359,7 @@ static void compile_call(Compiler *compiler, FreyaIrExpr *expr) {
         int index = freya_compiler_find_function_index(compiler, name);
         if (index < 0) {
             freya_compiler_error(compiler, expr->span,
-                FREYA_DIAG_CODEGEN_INTERNAL, "unknown function");
+                FREYA_DIAG_COMPILER_INTERNAL, "unknown function");
             index = 0;
         }
         freya_compiler_emit_op(compiler, FREYA_OPCODE_CALL, expr->span);
@@ -379,7 +379,7 @@ void freya_compiler_emit_trait_call(Compiler *compiler, const char *resolved_nam
     int index = freya_compiler_find_function_index(compiler, resolved_name);
     if (index < 0) {
         freya_compiler_error(compiler, span,
-            FREYA_DIAG_CODEGEN_INTERNAL, "unknown trait method");
+            FREYA_DIAG_COMPILER_INTERNAL, "unknown trait method");
         index = 0;
     }
     freya_compiler_emit_op(compiler, FREYA_OPCODE_CALL_METHOD, span);
@@ -446,7 +446,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
             }
             if (decl == NULL) {
                 freya_compiler_error(compiler, expr->span,
-                    FREYA_DIAG_CODEGEN_INTERNAL, "unknown variable");
+                    FREYA_DIAG_COMPILER_INTERNAL, "unknown variable");
                 freya_compiler_emit_op(compiler, FREYA_OPCODE_VOID, expr->span);
             } else {
                 freya_compiler_compile_expr(compiler, decl->value);
@@ -463,7 +463,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
             size_t slot;
             if (!freya_compiler_resolve_local(compiler, capture->name, &slot)) {
                 freya_compiler_error(compiler, expr->span,
-                    FREYA_DIAG_CODEGEN_INTERNAL, "unknown capture");
+                    FREYA_DIAG_COMPILER_INTERNAL, "unknown capture");
                 slot = 0;
             }
             freya_compiler_emit_op(compiler,
@@ -474,7 +474,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
         }
         if (index < 0) {
             freya_compiler_error(compiler, expr->span,
-                FREYA_DIAG_CODEGEN_INTERNAL, "unknown lambda");
+                FREYA_DIAG_COMPILER_INTERNAL, "unknown lambda");
             index = 0;
         }
         freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_CLOSURE, expr->span);
@@ -488,7 +488,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
                                                   : expr->text);
         if (index < 0) {
             freya_compiler_error(compiler, expr->span,
-                FREYA_DIAG_CODEGEN_INTERNAL, "unknown function");
+                FREYA_DIAG_COMPILER_INTERNAL, "unknown function");
             index = 0;
         }
         freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_CLOSURE, expr->span);
@@ -959,7 +959,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
                 value = found >= 0 ? (size_t)found : 0;
                 if (found < 0) {
                     freya_compiler_error(compiler, expr->span,
-                        FREYA_DIAG_CODEGEN_INTERNAL,
+                        FREYA_DIAG_COMPILER_INTERNAL,
                                   "unknown trait method for dyn "
                                   "vtable");
                 }
@@ -1111,7 +1111,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
         }
         if (index < 0) {
             freya_compiler_error(compiler, expr->span,
-                FREYA_DIAG_CODEGEN_INTERNAL, "unknown method");
+                FREYA_DIAG_COMPILER_INTERNAL, "unknown method");
             index = 0;
         }
         freya_compiler_emit_op(compiler, FREYA_OPCODE_CALL_METHOD, expr->span);
@@ -1137,7 +1137,7 @@ size_t freya_compiler_collect_path(Compiler *compiler, FreyaIrStmt *stmt,
         PathStep step;
         if (step_count == 64) {
             freya_compiler_error(compiler, stmt->span,
-                FREYA_DIAG_CODEGEN_INTERNAL,
+                FREYA_DIAG_COMPILER_INTERNAL,
                           "assignment path is too deep to compile");
             break;
         }
@@ -1167,7 +1167,7 @@ size_t freya_compiler_collect_path(Compiler *compiler, FreyaIrStmt *stmt,
     }
     if (!freya_compiler_resolve_local(compiler, target->text, root_slot_out)) {
         freya_compiler_error(compiler, target->span,
-            FREYA_DIAG_CODEGEN_INTERNAL, "unknown variable");
+            FREYA_DIAG_COMPILER_INTERNAL, "unknown variable");
         *root_slot_out = 0;
     }
     return step_count;

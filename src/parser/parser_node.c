@@ -422,7 +422,7 @@ const char *freya_parser_elem_type_name(FreyaTypeKind kind) {
 }
 
 /* Annotation lookup helpers, shared by the checker, the
-   compiler reflection snapshot, and the C++ codegen. */
+   compiler reflection snapshot, and the JIT. */
 const FreyaAnnotation *freya_annotation_find(
     const FreyaVec *annotations, const char *name) {
     size_t i;

@@ -41,7 +41,7 @@ int freya_jit_scalar_signature(const FreyaCompiledFunction *function);
 uint16_t freya_jit_read_u16(const FreyaChunk *chunk, size_t offset);
 int32_t freya_jit_read_i32(const FreyaChunk *chunk, size_t offset);
 
-/* Compiled code object shared by the scalar and general codegens. */
+/* Compiled code object shared by the scalar and general emitters. */
 struct FreyaJitCode {
     void *base;
     size_t size;
@@ -87,14 +87,14 @@ FreyaJitCode *freya_jit_code_from_buffer(FreyaEmitBuffer *buffer,
 void freya_jit_code_release_mapping(FreyaJitCode *code);
 
 #if FREYA_JIT_SUPPORTED
-/* General-path codegen for the host architecture; the caller
+/* General-path emission for the host architecture; the caller
    proved eligibility and operand depths. */
 FreyaJitCode *freya_jit_compile_general(
     const FreyaCompiledProgram *program, size_t function_index,
     size_t max_stack, const int32_t *depths);
 #endif
 #if FREYA_JIT_ARM64
-/* Scalar-path ARM64 codegen; the caller proved eligibility.
+/* Scalar-path ARM64 emission; the caller proved eligibility.
    osr_depths is NULL for ordinary compilation, otherwise the
    proven operand depth per bytecode offset for the on-stack
    replacement prologue entry (inlining is then disabled). */
@@ -105,7 +105,7 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
 #endif
 
 /* Integer/bool comparison classification shared by every
-   codegen, and the x86-64 condition codes for it: setcc forms
+   emission, and the x86-64 condition codes for it: setcc forms
    materialize the comparison, inverse jcc forms branch when it
    is false. The default arm is GE in both tables. */
 static inline int freya_jit_is_int_compare(FreyaOpcode opcode) {

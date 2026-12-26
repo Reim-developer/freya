@@ -3,10 +3,10 @@
 #include <string.h>
 
 /* IR verifier: the invariants in freya/ir.h, checked on every
-   lowering before a backend consumes the tree. A violation is
+   lowering before the compiler consumes the tree. A violation is
    a compiler bug, reported as a diagnostic at the node span
    so it surfaces like any other compile error instead of
-   reaching a backend as undefined behavior. */
+   reaching the compiler as undefined behavior. */
 
 typedef struct {
     FreyaArena *arena;
@@ -52,7 +52,7 @@ static void verify_type(Verify *verify, const FreyaIrType *type) {
                     "macro type reached the IR");
     }
     /* Composite kinds carry their operands in fixed slots; a
-       missing operand is a lowering bug a backend would
+       missing operand is a lowering bug the compiler would
        dereference. Map and set arguments live in type_args. */
     if ((type->kind == FREYA_TYPE_ARRAY ||
          type->kind == FREYA_TYPE_ITERATOR ||

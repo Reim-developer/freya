@@ -8,7 +8,7 @@
    the representation, dropping macro invocations, imports,
    and use bindings, which cannot exist after checking. It
    must never invent or drop semantics: every resolved field
-   the backends read is copied, and the verifier rejects the
+   the compiler reads is copied, and the verifier rejects the
    result if a resolution field is missing. */
 
 typedef struct {
@@ -39,7 +39,7 @@ static void lower_type_vec(Lower *lower, const FreyaVec *from,
 /* Monomorphization rewrites a generic struct/enum type to its
    mangled name (Result<int,string>) and clears type_args; the
    stale vec buffer was the only place the arguments survived,
-   and backends read them through it. The IR makes the
+   and the compiler reads them through it. The IR makes the
    arguments explicit again by parsing them back out of the
    mangled name, so an IR type carries both the instantiation
    name and its arguments. */

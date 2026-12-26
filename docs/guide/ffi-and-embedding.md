@@ -269,22 +269,11 @@ end
 // error: host function is not registered
 ```
 
-- Under `freya build --target cpp` the declaration alone
-  generates the wrapper and its registration slot. Link a
-  host translation unit that registers a callback under the
-  declared name with `freya_cpp_register_host` before `main`
-  runs, for example from a static initializer. The callback
-  and value-tree types are the embedding types below, so one
-  callback serves both backends. See
-  [C++ code generation](../advanced/cpp-codegen.md#host-functions)
-  for the registration contract, and
-  `examples/host_functions/` for a complete program.
-
 - Under the embedding API, registering a native of the same
   name satisfies the declaration when the signatures match.
   A declaration whose signature differs from the
-  registration is an error when the source loads or
-  generates, and a declaration nobody registered loads and
+  registration is an error when the source loads, and a
+  declaration nobody registered loads and
   type-checks, then reports `host function is not
   registered` when called, exactly as under the CLI.
 
@@ -378,7 +367,7 @@ does not match the declared type`. Signatures that name
 execution state or a synchronized handle instead of data -
 a function, a trait object, an iterator, a future or task,
 a channel, a join handle, or a callback - have no tree
-form in either backend.
+form.
 Arguments are borrowed for the call, so the caller frees its
 own tree afterwards; results are owned by the caller. A
 native callback receives borrowed arguments and transfers
@@ -390,21 +379,6 @@ takes a full signature such as
 loaded program, and `freya_embed_version` reports the library
 version. A VM is used from one thread at a time; distinct VMs
 on distinct threads are independent.
-
-`freya_embed_generate_cpp` generates a self-contained C++20
-translation unit from source that declares `main`, with
-every host function reachable from `main` in generated
-form, whether it was registered here, declared in source,
-or both; `freya build --target cpp` generates the same form
-from source declarations alone. The generated program links
-beside a host translation unit that registers each reachable
-host function by its declared name with
-`freya_cpp_register_host` before `main` runs; the callback
-and value-tree types are the embedding types above, so one
-callback serves both backends. See
-[C++ code generation](../advanced/cpp-codegen.md#host-functions)
-for the registration contract and its error behavior.
-
 
 ## Embedding API reference
 
@@ -428,10 +402,6 @@ supported API. The surface is:
 | `freya_embed_call` | Call an entry-module function by name. |
 | `freya_embed_run_main` | Run `main()` when declared. |
 | `freya_embed_eval` | Evaluate one expression against the loaded program. |
-| `freya_embed_generate_cpp` | Generate C++20 from source, with reachable host functions in generated form. |
-| `freya_embed_generate_cpp_ex` | Generate C++20 and report whether the program reaches the support primitives. |
-| `freya_embed_cpp_support_bundle_filename` / `freya_embed_cpp_support_bundle_length` / `freya_embed_cpp_support_bundle_copy` | Name, length, and bytes of the bundled support archive to write beside a generated file that reaches `std/crypto` hashes, `std/tcp`, or `std/https`. |
-| `freya_cpp_register_host` | Register a host callback by name in a generated program; implemented by the generated file. |
 | `freya_embed_last_error` | Message for the most recent error. |
 | `freya_embed_version` | Library version string. |
 | `FREYA_VERSION_MAJOR` / `MINOR` / `PATCH` | Header version macros. |
