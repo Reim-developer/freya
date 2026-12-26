@@ -50,11 +50,9 @@ In a project, tests are declared like every other target.
 import std::build from std as build
 
 public function targets(b: build::Builder) -> build::Graph:
-    var app: build::Target = b.freya_binary("app",
-        entry: "src/main.frey")
     var tests: build::Target = b.freya_test("app-tests",
-        entry: "tests/app_test.frey", deps: [":app"])
-    return b.graph([app, tests])
+        entry: "tests/app_test.frey")
+    return b.graph([tests])
 end
 ```
 

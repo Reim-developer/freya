@@ -59,14 +59,13 @@ and HTTP/HTTPS fetches (`https::get_async(url)`,
 proxy policy, completing with
 `Result<string, string>`; see
 [HTTP and HTTPS](../stdlib/https.md)) are the readiness
-sources. In generated C++ the loop parks on a platform
-reactor (epoll, kqueue, or an I/O completion port) until a
-readiness signal or the nearest timer deadline, and file
-and HTTP work runs on a bounded worker pool, so the loop
-never blocks on it and no thread is spawned per request. A
-request cancelled while queued never starts; cancelling a
-running one completes its future and discards the result.
-Waiting costs no polling in either backend. An async
+sources. The loop parks until a readiness signal or the
+nearest timer deadline, and file and HTTP work runs on a
+bounded worker pool, so the loop never blocks on it and
+no thread is spawned per request. A request cancelled
+while queued never starts; cancelling a running one
+completes its future and discards the result. Waiting
+costs no polling. An async
 anonymous function uses the same capture rules as any other:
 `async anonymous function [capture total] (x: int) -> Future<int> => x + total`,
 or the block form ending with `end`. The expression body may

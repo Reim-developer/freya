@@ -126,7 +126,7 @@ on the right.
   applies the typed operator, and stores through the saved path.
 - Match evaluates the scrutinee once into a hidden local and
   dispatches on ENUM_TAG; the payload binding is an ordinary local
-  released at arm exit. Exhaustiveness is checked before codegen,
+  released at arm exit. Exhaustiveness is checked before compilation,
   so the fallthrough path is unreachable.
 - A half-open range literal loop compiles to scalar locals and a
   plain comparison, keeping it on the scalar JIT path. Other iterables hold

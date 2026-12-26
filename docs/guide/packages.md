@@ -73,11 +73,9 @@ resolves by searching one.
 `freya new <name>` creates the standard project in
 `./<name>/`; bare `freya new` creates it in the current
 directory as package `app`: the `deps.frey` manifest, a
-`build.frey` declaring one `freya_binary` target named
-after the package, `src/main.frey`, and a `.gitignore`
-covering the generated directories (`.freya-daemon/` and
-`build/`) when the directory does not already carry
-one; an existing `.gitignore` is left untouched.
+`build.frey` declaring one test target named
+`<package>-tests`, `src/main.frey`, and
+`tests/<package>_test.frey`.
 `freya pkg add <name> [--path <dir> | --git <url> [--tag <tag> | --rev <rev>] [--subdir <dir>] | <constraint>]`
 records the dependency in `deps.frey` and installs it.
 The add is atomic: when the install fails -- a tag or rev

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- C++ code generation is removed. Freya is VM and JIT
+  only: `freya build --target cpp` is a plain
+  unknown-target error, the CMake, Bazel, and native
+  backends and the build executor, daemon, remote cache,
+  and remote worker are gone, and `build.frey` declares
+  only the module tree and test targets. `freya build`
+  checks the declared graph and produces no artifact;
+  programs run with `freya run`, and deployment ships the
+  interpreter with the program sources. The embedding API
+  no longer generates C++ or ships a support archive;
+  host functions are supplied through the embedding API.
+  `freya doctor` probes the standard library only.
+
 - Concise mode and the pipeline operator are removed. The
   `enable: concise;` header, equation definitions, guards,
   juxtaposition application and currying, operator sections,
@@ -11,16 +24,9 @@
   `even`, `odd`), and annotation omission are plain errors.
   Explicit forms are unchanged: method calls such as
   `xs.map(...)`, partial application through an anonymous
-  function, `>>` as right shift, and macro `$` forms. The
-  internal build-executor modules are rewritten in explicit
-  syntax with unchanged manifest, state, cache, and
-  action-key formats.
+  function, `>>` as right shift, and macro `$` forms.
 
-- The internal build-executor modules under `std/` are no
-  longer importable from user code: importing one is an
-  error naming `std::build` and `freya build`, the same
-  confinement `builtin::` primitives already had. The
-  `TcpStream`, `TcpListener`, `TlsStream`, `TlsListener`,
+- The `TcpStream`, `TcpListener`, `TlsStream`, `TlsListener`,
   and `Child` constructors are private, so an arbitrary
   int can no longer alias a live socket or child process;
   obtain values from `connect`, `bind`, `accept`, and
@@ -63,14 +69,13 @@
   unchanged; scalar VM loops stop paying two calls per
   instruction for an empty queue.
 
-- String append is linear on every backend: `s += chunk`
-  under the JIT and in generated C++ used to copy the whole
-  string per append (quadratic, where the VM already grew
-  in place). The JIT applies the VM store-back
-  copy-on-write check, so an aliased string still copies
-  and only a uniquely owned accumulator grows
-  geometrically; generated C++ appends in place for
-  compound assignment. Values are unchanged, including
+- String append is linear under the JIT as on the VM:
+  `s += chunk` under the JIT used to copy the whole string
+  per append (quadratic, where the VM already grew in
+  place). The JIT applies the VM store-back copy-on-write
+  check, so an aliased string still copies and only a
+  uniquely owned accumulator grows geometrically. Values
+  are unchanged, including
   self-append and a right side that mutates the target
   through a capture.
 
@@ -88,8 +93,8 @@
   a Hippo suite in Freya driving both servers through
   these pipes, replacing the Python harness at the same
   pinned 216 checks. `print` now flushes per line in the
-  VM, as generated C++ already did, so a Freya child
-  answers a pipe-reading parent before blocking on stdin.
+  VM, so a Freya child answers a pipe-reading parent
+  before blocking on stdin.
 
 - `std/env` names the platform explicitly: `env::os()`
   returns the documented operating-system name
@@ -97,8 +102,8 @@
   `"netbsd"`, `"openbsd"`, `"dragonfly"`, or `"unknown"`)
   and `env::arch()` the documented architecture name
   (`"x86_64"`, `"aarch64"`, `"x86"`, `"arm"`, `"riscv64"`,
-  or `"unknown"`), identically in the VM and in generated
-  C++. Branch on these instead of probing variables only
+  or `"unknown"`). Branch on these instead of probing
+  variables only
   some platforms set. `std/tcp` and `std/tls` streams gain
   the binary forms `read_bytes(max)` and
   `write_bytes(bytes)` moving byte values 0..255, because
@@ -194,29 +199,9 @@
   `temp_dir`, and `glob`. See the process and fs
   references.
 
-- Remote execution workers for the native backend,
-  explicit opt-in only: `b.set_remote_worker(
-  "worker.example.com:4711", auth_env:
-  "FREYA_WORKER_TOKEN")` in `build.frey`, or
-  `--remote-worker` for one invocation
-  (`--no-remote-worker` disables a declaration), and
-  `freya build-worker --listen <host:port>
-  [--auth-env <name>]` where the work should run.
-  Hermetic actions dispatch with their declared inputs
-  by content hash, run in a staging sandbox on the
-  worker, and return only their declared outputs,
-  verified by hash before any byte is trusted; the
-  program hash is checked across the wire. Any worker
-  failure is a diagnostic naming the worker and a
-  local execution, never a silent wrong result. There
-  is no discovery and no transport encryption in this
-  version: loopback or a trusted network, with the
-  shared token on shared networks. See the build
-  system guide.
-
 - `std::tls` is the TLS server mirror of `std::tcp` and of
-  the `std::https` client, over the same mbedTLS engine in
-  the VM and in generated C++: `tls::TlsListener::bind`
+  the `std::https` client, over the mbedTLS engine:
+  `tls::TlsListener::bind`
   takes an explicit certificate chain and private key in
   PEM form (no implicit discovery, no plaintext fallback),
   validates parse, validity window, and key pairing
@@ -238,17 +223,6 @@
   on macOS the wildcard bind could succeed over that
   process's loopback listener and send clients to it.
 
-- Daemon builds stream output live: stdout and stderr
-  reach the client as the build produces them, each to
-  the matching client stream and in order, instead of
-  arriving whole at completion. Forwarding is chunked
-  with backpressure, so the daemon does not buffer build
-  output in memory and no size limit truncates it; the
-  exit status follows when the build finishes. A process
-  a build leaves running with the streams open does not
-  hold the client past a 2-second no-output grace period
-  after the build returns.
-
 - Hippo is the Freya testing framework, shipping as the
   `libs/hippo` package: explicit suites with assertions
   that report every failure, fixture setup and teardown,
@@ -269,18 +243,14 @@
   error; `freya pkg add` records `--tag`, `--rev`, and
   `--subdir` for git dependencies, and a failed add
   restores `deps.frey` instead of leaving a dependency
-  that cannot install. `freya new` scaffolds a
-  `.gitignore` for the generated directories
-  (`.freya-daemon/`, `build/`). See the Hippo guide.
+  that cannot install. See the Hippo guide.
 
 - The end-to-end suite is Hippo shards under `tests/e2e/`
-  (examples, language, cli, build, build_system,
-  build_cache, build_daemon), each a separate CI target
-  pinning its check count, replacing `tests/e2e_freya.py`.
-  A thin Python launcher keeps only the host-side checks
-  no Freya API exposes: peak-RSS flatness, invalid-UTF-8
-  bytes, daemon output streaming, the hostile remote
-  worker, and Windows vcvars capture.
+  (examples, language, cli, build, build_system), each a
+  separate CI target pinning its check count, replacing
+  `tests/e2e_freya.py`. A thin Python launcher keeps only
+  the host-side checks no Freya API exposes: peak-RSS
+  flatness and invalid-UTF-8 bytes.
 
 - Visibility is explicit: every declaration, field, method,
   property, and constructor is declared `public` or `private`,
@@ -309,12 +279,10 @@
   with no path in a project runs exactly the declared entries
   with the same per-test reporting and `--filter` as
   discovery. A `*_test.frey` file in the project that no
-  target declares, a declared entry that does not exist, and
-  a project declaring no test target are diagnostics, never
-  silent skips. `freya build` checks test entries with their
-  test blocks and builds no artifact for them; selecting one
-  to build, or depending on one from a binary or library, is
-  diagnosed. `freya new` scaffolds `tests/<name>_test.frey`
+  target declares and a declared entry that does not exist
+  are diagnostics, never silent skips. `freya build` checks
+  test entries with their test blocks and produces no
+  artifact. `freya new` scaffolds `tests/<name>_test.frey`
   with its declaration. The standard library suite is split
   from one `std_test.frey` into one `<module>_test.frey` file
   per std module under `tests/freya/`, declared in its
@@ -342,20 +310,6 @@
   generated C++ programs and the language server report the
   same codes as the virtual machine.
 
-- Hermetic execution is enforced on the native backend,
-  not only declared: each action runs in a staging
-  sandbox holding exactly its declared inputs, with a
-  scrubbed deterministic environment, strict
-  declared-dependency verification of argv, environment,
-  and compile depfiles, and Landlock confinement on
-  Linux where the kernel offers it. `set_hermetic(false)`
-  or `--no-hermetic` opts out explicitly. The remote
-  cache is explicit opt-in (`set_remote_cache` or
-  `--remote-cache`): an HTTP content-addressed cache
-  keyed by action hash, with bearer auth from a named
-  environment variable, total hash verification before
-  any restore, and fail-open diagnostics on any remote
-  failure. It is a cache, not remote execution.
 - Channels and select: capacity is explicit and required.
   `new Channel<T>(capacity)` makes capacity 0 a rendezvous
   channel (send completes when a receiver takes the value)
@@ -430,29 +384,6 @@
   by class, caret spans with labels, expected/found wording,
   and `= help:` suggestions, including concrete suggested
   types for missing annotations.
-- `set_daemon(true)` in `build.frey` routes builds through
-  a persistent per-project build daemon (loopback TCP,
-  random token in `.freya-daemon/state`) that caches the
-  analyzed and prepared graph across invocations, serving
-  it only while every input still hashes to the recorded
-  fingerprint. `--daemon` and `--no-daemon` override the
-  declaration for one invocation,
-  `--daemon-idle-seconds` sets the idle shutdown, and
-  `freya daemon status|stop` reports and ends the daemon.
-  A daemon from another `freya` binary is replaced, stale
-  state is recovered, and removing the declaration shuts
-  the daemon down after that build runs locally.
-- The native action cache is content-addressed and truly
-  shared: action keys normalize the project root, output
-  and cache directories, and the `freya` executable, and
-  include the compiler and archiver hashes, so a
-  `set_cache_dir` directory (or `--cache-dir`) restores
-  actions across projects, checkouts, and output
-  directories. Blobs and entries publish by atomic
-  rename, so concurrent writers never expose a partial
-  entry, and a corrupted entry or blob is a cache miss
-  that reruns and heals.
-
 - Packages declare themselves in `deps.frey`, analyzed in
   the same capability-free sandbox as `build.frey`:
   `std/deps` declares the package identity and its path,

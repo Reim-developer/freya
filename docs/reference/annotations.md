@@ -78,12 +78,10 @@ error-bearing `Result` APIs, such as `fs::write` and
 
 Hints for a function or method, with no arguments. They are
 hints, not guarantees, and applying both is an error.
-`@inline` raises the JIT small-callee inlining budgets and
-emits the C++ `inline` specifier in generated code;
-`@noinline` forbids JIT inlining of the callee and emits the
-platform noinline attribute in generated C++. `@inline` on an
-`extern`, `host`, generator, or `async` function is diagnosed,
-because no backend can honor it there.
+`@inline` raises the JIT small-callee inlining budgets;
+`@noinline` forbids JIT inlining of the callee. `@inline`
+on an `extern`, `host`, generator, or `async` function is
+diagnosed, because the JIT cannot honor it there.
 
 ### Reserved names
 
@@ -188,8 +186,8 @@ Runtime-retention custom annotations appear in
 arguments. Source-retention and builtin annotations never
 appear. `reflect::annotations(info, name)` returns the
 annotations on a type with that name, matching the exact
-registry name or its unqualified suffix. The VM and generated
-C++ produce identical metadata. Integer arguments become JSON
+registry name or its unqualified suffix. Integer arguments
+become JSON
 numbers, so integers above 2^53 lose precision, as everywhere
 `JsonValue` carries a number.
 

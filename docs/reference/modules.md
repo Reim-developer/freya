@@ -29,8 +29,7 @@ import std::build from std as build
 
 public function targets(b: build::Builder) -> build::Graph:
     b.crate("containers", root: "containers.frey")
-    var app: build::Target = b.freya_binary("app", entry: "main.frey")
-    return b.graph([app])
+    return b.graph([])
 end
 ```
 
@@ -62,7 +61,7 @@ end
   ```
 
   The first binds the full path and no short name: access is
-  `std::build::Builder`, `std::build::Backend::Native`. The
+  `std::build::Builder`, `std::build::Target`. The
   second binds the alias: access is `build::Builder`. The
   third binds that one declaration directly: access is
   `Builder`. The module path may omit the crate prefix it
@@ -275,8 +274,7 @@ import std::build from std as build
 public function targets(b: build::Builder) -> build::Graph:
     b.crate("lib", root: "lib.frey")
     b.crate("mid", root: "mid.frey")
-    var app: build::Target = b.freya_binary("app", entry: "main.frey")
-    return b.graph([app])
+    return b.graph([])
 end
 ```
 

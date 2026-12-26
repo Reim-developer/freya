@@ -40,8 +40,7 @@ import std::build from std as build
 
 public function targets(b: build::Builder) -> build::Graph:
     b.crate("math", root: "math.frey")
-    var app: build::Target = b.freya_binary("app", entry: "main.frey")
-    return b.graph([app])
+    return b.graph([])
 end
 ```
 

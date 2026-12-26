@@ -2,11 +2,11 @@
 
 Freya describes each target declaratively: its registers, its
 calling convention, its SIMD width and baseline features, and
-the instruction-selection patterns the backends may lower to
+the instruction-selection patterns the JIT may lower to
 SIMD or assembly kernels. One table per target (x86-64, ARM64,
 and a portable description with no patterns) is the source
-the kernel dispatch, the JIT, and the C++ code generator
-consult, so a pattern exists in exactly one place.
+the kernel dispatch and the JIT consult, so a pattern
+exists in exactly one place.
 
 ## Patterns
 
@@ -40,9 +40,7 @@ SSE2 on x86-64 and NEON on ARM64 are architectural baselines
 and need no check. AVX2 is runtime-checked: the CPUID bit,
 OSXSAVE, and the XCR0 YMM state the operating system saves,
 because the CPUID bit alone faults on systems that do not
-save YMM registers. A generated C++ program re-checks on the
-machine it runs on, which may differ from the machine that
-generated it.
+save YMM registers.
 
 The baseline kernels are hand-written assembly (GNU syntax
 for Linux and macOS on both architectures, MASM twins for
@@ -61,7 +59,7 @@ The description names the argument registers each emitter
 follows: System V AMD64 (`rdi`, `rsi`, `rdx`, `rcx`, `r8`,
 `r9`) and Windows x64 (`rcx`, `rdx`, `r8`, `r9` with 32-byte
 shadow space) on x86-64; AAPCS64 and Windows ARM64 share
-`x0` through `x7`, and generated code never touches `x18`,
+`x0` through `x7`, and JIT-emitted code never touches `x18`,
 which macOS and Windows reserve. The JIT reads the
 description for the target it emits for and stays on the VM
 if the description ever disagrees with the compiled target.
@@ -80,4 +78,4 @@ JIT, and identical semantics.
 
 ---
 
-Previous: [C++ code generation](cpp-codegen.md)
+Previous: [Benchmarks](benchmarks.md)
