@@ -78,7 +78,6 @@ typedef struct {
     int ast_depth;
     int ast_depth_reported;
     FreyaType *return_type;
-    FreyaType *inferred_return; /* concise: first return type */
     FreyaType *yield_type; /* non-NULL inside a generator body */
     int in_async;  /* inside an async function or async lambda */
     int in_unsafe; /* inside an unsafe expression (FFI boundary) */

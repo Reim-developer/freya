@@ -816,7 +816,7 @@ static void rewrite_module_member(Rewrite *rewrite, FreyaExpr *expr,
     ResolvedDecl resolved = freya_loader_resolve_decl(
         rewrite->loader, target, expr->text, 1, 0);
     if (resolved.kind == DECL_FUNCTION && resolved.is_pub &&
-        (expr->qualified_call || expr->concise_application)) {
+        expr->qualified_call) {
         FreyaExpr *name_expr = (FreyaExpr *)freya_arena_alloc(
             rewrite->loader->arena, sizeof *name_expr);
         memset(name_expr, 0, sizeof *name_expr);

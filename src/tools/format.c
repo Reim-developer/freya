@@ -49,7 +49,6 @@ char *freya_format_source(FreyaArena *arena, const char *source,
     size_t at = 0;
     int bracket_depth = 0;
     int wrote = 0;
-    int concise = 0;
     memset(&stack, 0, sizeof stack);
     memset(&out, 0, sizeof out);
     if (freya_diag_has_errors(diags)) {
@@ -65,26 +64,6 @@ char *freya_format_source(FreyaArena *arena, const char *source,
     (void)freya_parse(arena, &lexed, diags);
     if (freya_diag_has_errors(diags)) {
         return NULL;
-    }
-    {
-        /* Concise mode is per file and explicit in the header;
-           the formatter must preserve its adjacency rules. */
-        size_t probe = 0;
-        while (probe < token_count &&
-               tokens[probe].kind == FREYA_TOK_NEWLINE) {
-            probe++;
-        }
-        if (probe + 3 < token_count &&
-            tokens[probe].kind == FREYA_TOK_IDENT &&
-            tokens[probe].text != NULL &&
-            strcmp(tokens[probe].text, "enable") == 0 &&
-            tokens[probe + 1].kind == FREYA_TOK_COLON &&
-            tokens[probe + 2].kind == FREYA_TOK_IDENT &&
-            tokens[probe + 2].text != NULL &&
-            strcmp(tokens[probe + 2].text, "concise") == 0 &&
-            tokens[probe + 3].kind == FREYA_TOK_SEMICOLON) {
-            concise = 1;
-        }
     }
     freya_format_build_elements(source, length, tokens, token_count, &elements);
     if (elements.failed) {
@@ -182,7 +161,7 @@ char *freya_format_source(FreyaArena *arena, const char *source,
         is_header = freya_format_is_block_colon(stmt.tokens, stmt.count, &stack,
                                    rel_bracket, bracket_depth);
         freya_format_emit_statement(&out, source, &stmt, stmt_indent,
-                       bracket_depth, concise);
+                       bracket_depth);
         wrote = 1;
         bracket_depth += rel_bracket;
         if (bracket_depth < 0) {

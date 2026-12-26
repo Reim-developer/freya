@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Concise mode and the pipeline operator are removed. The
+  `enable: concise;` header, equation definitions, guards,
+  juxtaposition application and currying, operator sections,
+  `>>` composition, `|>` pipelines, `$` application,
+  backslash lambdas, comprehensions, bare prelude names
+  (`map`, `filter`, `fold`, `sum`, `count`, `collect`,
+  `even`, `odd`), and annotation omission are plain errors.
+  Explicit forms are unchanged: method calls such as
+  `xs.map(...)`, partial application through an anonymous
+  function, `>>` as right shift, and macro `$` forms. The
+  internal build-executor modules are rewritten in explicit
+  syntax with unchanged manifest, state, cache, and
+  action-key formats.
+
 - The internal build-executor modules under `std/` are no
   longer importable from user code: importing one is an
   error naming `std::build` and `freya build`, the same

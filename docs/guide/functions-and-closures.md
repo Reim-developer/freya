@@ -270,11 +270,6 @@ are heap values under the same reference counting and cycle
 collection as arrays, so a closure capturing an array that contains
 the closure forms a collectable cycle.
 
-The concise lambda `\x -> x + total` is exempt from capture
-lists; that exemption is part of what concise mode opts into.
-An `anonymous function` written inside a concise file still
-declares its captures. See [Concise mode](concise-mode.md).
-
 ---
 
-Previous: [Values and control flow](values-and-control-flow.md) | Next: [Concise mode](concise-mode.md)
+Previous: [Values and control flow](values-and-control-flow.md) | Next: [Structs, enums, and pattern matching](data-types.md)

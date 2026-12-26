@@ -51,8 +51,7 @@ static void parse_params_variadic(Parser *parser, FreyaVec *params,
                 check(parser, FREYA_TOK_ELLIPSIS) ||
                 check(parser, FREYA_TOK_ASSIGN)) {
                 param.type = NULL; /* annotation omitted */
-                param.annotation_missing = !parser->concise;
-                param.is_inferred = parser->concise;
+                param.annotation_missing = 1;
             } else {
                 freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the parameter name");
                 param.type = freya_parser_parse_type(parser);
@@ -101,11 +100,7 @@ void freya_parser_parse_function_into(Parser *parser, FreyaVec *out,
         check(parser, FREYA_TOK_EOF)) {
         function.return_type =
             freya_parser_new_type(parser, FREYA_TYPE_ERROR, span);
-        if (parser->concise) {
-            function.return_inferred = 1;
-        } else {
-            function.return_annotation_missing = 1;
-        }
+        function.return_annotation_missing = 1;
     } else {
         freya_parser_expect(parser, FREYA_TOK_ARROW, "'->' before the return type");
         function.return_type = freya_parser_parse_type(parser);

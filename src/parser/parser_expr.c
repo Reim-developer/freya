@@ -8,19 +8,6 @@
 /* Postfix, unary, and binary expressions: precedence
    climbing over primary expressions. */
 
-/* In concise files a spaced '(' or '[' starts a juxtaposition
-   argument, so postfix call/index must be adjacent: f(x) and
-   xs[0] are call/index, f (x) and xs [0] are application. */
-static int concise_postfix_adjacent(const Parser *parser) {
-    const FreyaToken *previous;
-    if (!parser->concise || parser->pos == 0) {
-        return 1;
-    }
-    previous = &parser->tokens[parser->pos - 1];
-    return peek(parser)->span.offset ==
-           previous->span.offset + previous->span.length;
-}
-
 FreyaExpr *freya_parser_parse_postfix(Parser *parser) {
     FreyaExpr *expr = freya_parser_parse_primary(parser);
     size_t chain = 0;
@@ -117,8 +104,7 @@ FreyaExpr *freya_parser_parse_postfix(Parser *parser) {
             expr = freya_parser_parse_struct_literal_body(parser, literal);
             continue;
         }
-        if (check(parser, FREYA_TOK_LPAREN) &&
-            concise_postfix_adjacent(parser)) {
+        if (check(parser, FREYA_TOK_LPAREN)) {
             FreyaSpan span = peek(parser)->span;
             FreyaExpr *call = freya_parser_new_expr(parser, FREYA_EXPR_CALL, expr->span);
             (void)span;
@@ -133,8 +119,7 @@ FreyaExpr *freya_parser_parse_postfix(Parser *parser) {
             expr = call;
             continue;
         }
-        if (check(parser, FREYA_TOK_LBRACKET) &&
-            concise_postfix_adjacent(parser)) {
+        if (check(parser, FREYA_TOK_LBRACKET)) {
             FreyaExpr *index;
             advance(parser);
             skip_newlines(parser);
@@ -371,69 +356,11 @@ static const BinaryOp *find_binary_op(FreyaTokenKind kind) {
     return NULL;
 }
 
-static int concise_atom_start(const Parser *parser) {
-    const FreyaToken *token = peek(parser);
-    const FreyaToken *previous;
-    if (parser->pos == 0) {
-        return 0;
-    }
-    previous = &parser->tokens[parser->pos - 1];
-    if (token->span.line != previous->span.line) {
-        return 0;
-    }
-    switch (token->kind) {
-    case FREYA_TOK_IDENT:
-    case FREYA_TOK_INT:
-    case FREYA_TOK_FLOAT:
-    case FREYA_TOK_STRING:
-    case FREYA_TOK_CHAR:
-    case FREYA_TOK_TRUE:
-    case FREYA_TOK_FALSE:
-    case FREYA_TOK_LBRACKET:
-    case FREYA_TOK_LPAREN:
-    case FREYA_TOK_BACKSLASH:
-        return 1;
-    default:
-        return 0;
-    }
-}
-
-/* Juxtaposition application binds tighter than every binary
-   operator: f x + g y is (f x) + (g y). Arguments are atoms;
-   a compound argument is parenthesized or piped. */
-static FreyaExpr *parse_application(Parser *parser) {
-    FreyaExpr *callee = freya_parser_parse_unary(parser);
-    FreyaVec args;
-    if (parser->no_application || !concise_atom_start(parser)) {
-        return callee;
-    }
-    freya_vec_init(&args, sizeof(FreyaExpr *));
-    while (concise_atom_start(parser)) {
-        FreyaExpr *arg;
-        parser->depth++;
-        arg = freya_parser_parse_postfix(parser);
-        parser->depth--;
-        FREYA_VEC_PUSH(parser->arena, &args, FreyaExpr *, arg);
-    }
-    return freya_parser_concise_apply(parser, callee, &args);
-}
-
 FreyaExpr *freya_parser_parse_binary(Parser *parser, int min_precedence) {
-    FreyaExpr *left = parser->concise
-                          ? parse_application(parser)
-                          : freya_parser_parse_unary(parser);
+    FreyaExpr *left = freya_parser_parse_unary(parser);
     size_t chain = 0;
     for (;;) {
         const BinaryOp *op = find_binary_op(peek(parser)->kind);
-        if (parser->concise && check(parser, FREYA_TOK_SHR)) {
-            op = NULL; /* >> is composition in concise mode */
-        }
-        if (parser->no_pipe && check(parser, FREYA_TOK_PIPE)) {
-            op = NULL; /* comprehension separator */
-        }
-        if (parser->no_in && check(parser, FREYA_TOK_IN)) {
-            op = NULL; /* var-in separator */
-        }
         FreyaOp actual_op;
         int precedence;
         FreyaSpan span;
@@ -548,41 +475,6 @@ FreyaExpr *freya_parser_parse_conditional_no_range(Parser *parser) {
 
 FreyaExpr *freya_parser_parse_expr(Parser *parser) {
     FreyaExpr *left = parse_range(parser);
-    if (parser->concise) {
-        while (check(parser, FREYA_TOK_PIPE_GT) ||
-               check(parser, FREYA_TOK_SHR) ||
-               check(parser, FREYA_TOK_DOLLAR)) {
-            FreyaTokenKind kind = advance(parser)->kind;
-            FreyaExpr *right;
-            skip_newlines(parser);
-            parser->depth++;
-            right = kind == FREYA_TOK_DOLLAR
-                        ? freya_parser_parse_expr(parser)
-                        : parse_range(parser);
-            parser->depth--;
-            if (kind == FREYA_TOK_SHR) {
-                left = freya_parser_concise_compose(parser, left,
-                                                    right);
-            } else {
-                FreyaVec args;
-                freya_vec_init(&args, sizeof(FreyaExpr *));
-                if (kind == FREYA_TOK_PIPE_GT) {
-                    FREYA_VEC_PUSH(parser->arena, &args,
-                                   FreyaExpr *, left);
-                    left = freya_parser_concise_apply(parser, right,
-                                                      &args);
-                } else {
-                    FREYA_VEC_PUSH(parser->arena, &args,
-                                   FreyaExpr *, right);
-                    left = freya_parser_concise_apply(parser, left,
-                                                      &args);
-                }
-            }
-            if (kind == FREYA_TOK_DOLLAR) {
-                break;
-            }
-        }
-    }
     if (match(parser, FREYA_TOK_QUESTION)) {
         FreyaExpr *expr = freya_parser_new_expr(parser, FREYA_EXPR_TERNARY, left->span);
         expr->left = left;

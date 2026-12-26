@@ -169,19 +169,6 @@ void test_regression_073_host_function_declarations(void) {
         "test.frey:4:8: error[E1006]: host function is not "
         "registered"));
 
-    /* Concise files write the same declaration and call it by
-       juxtaposition. */
-    result = run_source(
-        "enable: concise;\n"
-        "\n"
-        "private host function host_add(x: int, y: int) -> int\n"
-        "\n"
-        "main = print $ host_add 20 22\n");
-    TEST_ASSERT_NOT_EQUAL_INT(0, result.status);
-    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
-                                "host function is not "
-                                "registered"));
-
     /* host stays an ordinary identifier outside the
        declaration: a local and a field keep the name. */
     result = run_source(

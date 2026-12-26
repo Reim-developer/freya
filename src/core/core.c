@@ -489,7 +489,7 @@ static const FreyaDiagCodeInfo DIAG_CODES[] = {
      "add an explicit ': type' annotation"},
     {FREYA_DIAG_TYPE_MISSING_ANNOTATION, "E0408", "missing type annotation",
      "missing type annotation",
-     "add an explicit ': type' annotation; annotations are required outside concise mode"},
+     "add an explicit ': type' annotation"},
     {FREYA_DIAG_TYPE_MISSING_RETURN, "E0409", "missing return",
      "may finish without returning",
      "return a value on every path, or declare the return type void"},

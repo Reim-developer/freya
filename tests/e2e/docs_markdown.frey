@@ -344,28 +344,10 @@ private function validate(mode: string, group: string, file: string,
 	if file != "" and group == "":
 		issues.push("file= needs group=")
 	end
-	if mode == "run" and not source.contains("private function main(") and
-		not has_main_assignment(source):
+	if mode == "run" and not source.contains("private function main("):
 		issues.push("run example must declare function main")
 	end
 	return issues
-end
-
-// The concise-mode entry spelling: a line "main = ...".
-private function has_main_assignment(source: string) -> bool:
-	for line: string in strings::lines(source):
-		if line.starts_with("main"):
-			mutable var i: int = 4
-			while i < len(line) and (line[i..i + 1] == " " or
-				line[i..i + 1] == "\t"):
-				i += 1
-			end
-			if i < len(line) and line[i..i + 1] == "=":
-				return true
-			end
-		end
-	end
-	return false
 end
 
 private function index_of(text: string, needle: string) -> int:

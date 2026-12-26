@@ -793,25 +793,6 @@ static void test_debug_captured_local_named(void) {
     TEST_ASSERT_NOT_NULL(strstr(buffer, "42\n"));
 }
 
-static void test_format_concise_preserves_adjacency(void) {
-    expect_format(
-        "enable: concise;\n"
-        "\n"
-        "solve = map (+1) >> filter (>0) >> sum\n"
-        "\n"
-        "main = do\n"
-        "print $ solve [1, -2, 3]\n"
-        "end\n",
-        "enable: concise;\n"
-        "\n"
-        "solve = map (+ 1) >> filter (> 0) >> sum\n"
-        "\n"
-        "main = do\n"
-        "\tprint $ solve [1, -2, 3]\n"
-        "end\n");
-}
-
-
 static void test_format_select_arms(void) {
 	expect_format(
 		"private function main() -> void:\n"
@@ -1107,7 +1088,6 @@ int main(void) {
     RUN_TEST(test_debug_out_of_scope_locals_absent);
     RUN_TEST(test_debug_for_variable_named_hidden_absent);
     RUN_TEST(test_debug_captured_local_named);
-    RUN_TEST(test_format_concise_preserves_adjacency);
     RUN_TEST(test_format_select_arms);
     RUN_TEST(test_debug_command_edges);
     RUN_TEST(test_format_edges);

@@ -134,29 +134,6 @@ void test_regression_093_anonymous_function_captures(void) {
         "end\n",
         "42\n1\n");
 
-    /* Concise lambdas are exempt from capture lists; an
-       explicit anonymous function in a concise file is not. */
-    expect_output(
-        "enable: concise;\n"
-        "\n"
-        "main = do\n"
-        "\tvar total = 40\n"
-        "\tvar f = \\x -> x + total\n"
-        "\tprint $ f 2\n"
-        "end\n",
-        "42\n");
-    expect_error(
-        "enable: concise;\n"
-        "\n"
-        "main = do\n"
-        "\tvar total = 40\n"
-        "\tvar f: Function(int) -> int = anonymous function "
-        "(x: int) -> int => x + total\n"
-        "\tprint $ f 2\n"
-        "end\n",
-        "error[E1401]: the anonymous function captures "
-        "'total' without declaring it in the capture list");
-
     /* Undeclared, unused, duplicate, unknown, global, self,
        and parameter-conflicting captures are E1402 with the
        exact list to write. */
@@ -236,9 +213,9 @@ void test_regression_093_anonymous_function_captures(void) {
         "error[E1401]: an enclosing anonymous function "
         "captures 'total' without declaring it");
 
-    /* The removed fn(...) literal, the concise spelling in
-       an explicit file, a generic anonymous function, and
-       malformed capture lists all name the migration. */
+    /* The removed fn(...) literal, a backslash lambda, a
+       generic anonymous function, and malformed capture
+       lists are all diagnosed. */
     expect_error(
         "private function main() -> void:\n"
         "\tvar total: int = 40\n"
@@ -253,8 +230,7 @@ void test_regression_093_anonymous_function_captures(void) {
         "\tvar f: Function(int) -> int = \\x -> x + 1\n"
         "\tprint(f(2))\n"
         "end\n",
-        "the concise lambda spelling is only available in "
-        "a concise file");
+        "unexpected character '\\'");
     expect_error(
         "private function main() -> void:\n"
         "\tvar f: Function(int) -> int = anonymous function <T> "

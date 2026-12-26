@@ -1,354 +1,7 @@
 #include "checker/internal.h"
 
-/* Anonymous function checking: capture validation, concise
-   parameter inference from the first constraining use, and
-   the lambda body check behind freya_checker_check_lambda. */
-
-/* Local inference for a concise lambda parameter with no
-   annotation and no expected type: the first constraining
-   use in the body. A call argument pins the parameter to the
-   callee's declared parameter type, an iterator-method
-   receiver to an array of the closure element type, a binary
-   operand to the other operand's literal type; numeric uses
-   default to int. No constraint means the caller diagnoses
-   and asks for an annotation. */
-typedef struct {
-    FreyaChecker *checker;
-    const char *name;
-    FreyaType *found;
-    int numeric;
-} LambdaInferScan;
-
-static int scan_is_name(const FreyaExpr *expr, const char *name) {
-    return expr != NULL && expr->kind == FREYA_EXPR_NAME &&
-           expr->text != NULL && strcmp(expr->text, name) == 0;
-}
-
-static FreyaType *scan_literal_type(FreyaChecker *checker,
-                                    const FreyaExpr *expr) {
-    switch (expr->kind) {
-    case FREYA_EXPR_INT:
-        return make_kind(checker,
-                         expr->literal_kind == FREYA_TYPE_VOID
-                             ? FREYA_TYPE_INT
-                             : expr->literal_kind,
-                         expr->span);
-    case FREYA_EXPR_FLOAT:
-        return make_kind(checker,
-                         expr->literal_kind == FREYA_TYPE_VOID
-                             ? FREYA_TYPE_FLOAT
-                             : expr->literal_kind,
-                         expr->span);
-    case FREYA_EXPR_BOOL:
-        return make_kind(checker, FREYA_TYPE_BOOL, expr->span);
-    case FREYA_EXPR_STRING:
-        return make_kind(checker, FREYA_TYPE_STRING, expr->span);
-    default:
-        return NULL;
-    }
-}
-
-static void scan_expr(LambdaInferScan *scan, FreyaExpr *expr);
-static void scan_stmt(LambdaInferScan *scan, FreyaStmt *stmt);
-static FreyaType *infer_lambda_param(FreyaChecker *checker,
-                                     FreyaFunction *function,
-                                     const char *name,
-                                     FreyaSpan span);
-
-static void scan_call(LambdaInferScan *scan, FreyaExpr *expr) {
-    /* Flatten a juxtaposition chain: add 1 $x is a call of a
-       call, and $x sits at parameter position 1 of add. */
-    FreyaExpr *chain[32];
-    FreyaExpr *args[32];
-    size_t chain_count = 0;
-    size_t arg_count = 0;
-    size_t i;
-    FreyaExpr *callee = expr;
-    while (callee != NULL && callee->kind == FREYA_EXPR_CALL &&
-           callee->concise_application && chain_count < 32) {
-        chain[chain_count++] = callee;
-        callee = callee->left;
-    }
-    if (chain_count == 0) {
-        chain[chain_count++] = expr;
-        callee = expr->left;
-    }
-    for (i = chain_count; i-- > 0;) {
-        size_t j;
-        for (j = 0; j < chain[i]->args.count && arg_count < 32;
-             j++) {
-            args[arg_count++] =
-                *(FreyaExpr **)freya_vec_get(&chain[i]->args, j);
-        }
-    }
-    if (callee == NULL) {
-        return;
-    }
-    if (callee->kind == FREYA_EXPR_NAME && callee->text != NULL) {
-        const FreyaFunction *function = freya_checker_find_function(
-            scan->checker, callee->text);
-        if (function != NULL) {
-            for (i = 0; i < arg_count &&
-                        i < function->params.count;
-                 i++) {
-                const FreyaParam *param =
-                    (const FreyaParam *)freya_vec_get(
-                        &function->params, i);
-                if (scan_is_name(args[i], scan->name) &&
-                    param->type != NULL && !param->is_variadic &&
-                    scan->found == NULL) {
-                    scan->found = param->type;
-                }
-            }
-        }
-        if (strcmp(callee->text, "sqrt") == 0 && arg_count == 1 &&
-            scan_is_name(args[0], scan->name) &&
-            scan->found == NULL) {
-            scan->found = make_kind(scan->checker, FREYA_TYPE_FLOAT,
-                                    expr->span);
-        }
-    }
-    if (callee->kind == FREYA_EXPR_LAMBDA &&
-        callee->lambda != NULL) {
-        FreyaFunction *function = callee->lambda;
-        for (i = 0; i < arg_count && i < function->params.count;
-             i++) {
-            FreyaParam *param =
-                (FreyaParam *)freya_vec_get(&function->params, i);
-            if (scan_is_name(args[i], scan->name) &&
-                scan->found == NULL) {
-                if (param->type == NULL) {
-                    param->type = infer_lambda_param(
-                        scan->checker, function, param->name,
-                        param->span);
-                }
-                scan->found = param->type;
-            }
-        }
-    }
-}
-
-static void scan_method(LambdaInferScan *scan, FreyaExpr *expr) {
-    static const char *const ITERATOR_METHODS[] = {
-        "map", "filter", "take", "skip", "enumerate", "zip",
-        "collect", "count", "sum", "any", "all", "find",
-        "for_each", "fold", "reduce",
-    };
-    static const char *const STRING_METHODS[] = {
-        "split", "trim", "starts_with", "ends_with", "contains",
-        "replace", "upper", "lower", "parse_int", "parse_float",
-        "byte_len", "bytes", "byte_at", "chars",
-    };
-    size_t i;
-    if (!scan_is_name(expr->left, scan->name) || expr->text == NULL) {
-        return;
-    }
-    for (i = 0;
-         i < sizeof ITERATOR_METHODS / sizeof ITERATOR_METHODS[0];
-         i++) {
-        if (strcmp(expr->text, ITERATOR_METHODS[i]) == 0) {
-            FreyaType *elem =
-                make_kind(scan->checker, FREYA_TYPE_INT, expr->span);
-            if (expr->args.count > 0) {
-                FreyaExpr *closure =
-                    *(FreyaExpr **)freya_vec_get(&expr->args, 0);
-                if (closure->kind == FREYA_EXPR_LAMBDA &&
-                    closure->lambda->params.count == 1) {
-                    FreyaParam *param =
-                        (FreyaParam *)freya_vec_get(
-                            &closure->lambda->params, 0);
-                    if (param->type != NULL) {
-                        elem = param->type;
-                    }
-                }
-            }
-            if (scan->found == NULL) {
-                scan->found = freya_checker_array_of(scan->checker, elem,
-                                       expr->span);
-            }
-            return;
-        }
-    }
-    for (i = 0;
-         i < sizeof STRING_METHODS / sizeof STRING_METHODS[0];
-         i++) {
-        if (strcmp(expr->text, STRING_METHODS[i]) == 0 &&
-            scan->found == NULL) {
-            scan->found = make_kind(scan->checker,
-                                    FREYA_TYPE_STRING, expr->span);
-            return;
-        }
-    }
-}
-
-static void scan_expr(LambdaInferScan *scan, FreyaExpr *expr) {
-    size_t i;
-    if (expr == NULL) {
-        return;
-    }
-    if (expr->kind == FREYA_EXPR_BINARY) {
-        FreyaExpr *other = NULL;
-        if (scan_is_name(expr->left, scan->name)) {
-            other = expr->right;
-        } else if (scan_is_name(expr->right, scan->name)) {
-            other = expr->left;
-        }
-        if (other != NULL) {
-            FreyaType *type =
-                scan_literal_type(scan->checker, other);
-            if (type != NULL && scan->found == NULL) {
-                scan->found = type;
-            }
-            if (expr->op == FREYA_OP_ADD ||
-                expr->op == FREYA_OP_SUB ||
-                expr->op == FREYA_OP_MUL ||
-                expr->op == FREYA_OP_DIV ||
-                expr->op == FREYA_OP_MOD ||
-                expr->op == FREYA_OP_POW ||
-                expr->op == FREYA_OP_FLOOR_DIV) {
-                scan->numeric = 1;
-            }
-        }
-    }
-    if (expr->kind == FREYA_EXPR_CALL) {
-        scan_call(scan, expr);
-    }
-    if (expr->kind == FREYA_EXPR_METHOD_CALL) {
-        scan_method(scan, expr);
-    }
-    if (expr->kind == FREYA_EXPR_UNARY &&
-        scan_is_name(expr->left, scan->name)) {
-        if (expr->op == FREYA_OP_NOT && scan->found == NULL) {
-            scan->found = make_kind(scan->checker, FREYA_TYPE_BOOL,
-                                    expr->span);
-        } else {
-            scan->numeric = 1;
-        }
-    }
-    if (expr->kind == FREYA_EXPR_TERNARY &&
-        scan_is_name(expr->left, scan->name) &&
-        scan->found == NULL) {
-        scan->found = make_kind(scan->checker, FREYA_TYPE_BOOL,
-                                expr->span);
-    }
-    if (expr->kind == FREYA_EXPR_INDEX) {
-        if (scan_is_name(expr->left, scan->name) &&
-            scan->found == NULL) {
-            scan->found = freya_checker_array_of(
-                scan->checker,
-                make_kind(scan->checker, FREYA_TYPE_INT, expr->span),
-                expr->span);
-        }
-        if (scan_is_name(expr->right, scan->name)) {
-            scan->numeric = 1;
-        }
-    }
-    scan_expr(scan, expr->left);
-    scan_expr(scan, expr->right);
-    for (i = 0; i < expr->args.count; i++) {
-        scan_expr(scan,
-                  *(FreyaExpr **)freya_vec_get(&expr->args, i));
-    }
-    for (i = 0; i < expr->fields.count; i++) {
-        scan_expr(scan,
-                  ((FreyaFieldInit *)freya_vec_get(&expr->fields, i))
-                      ->value);
-    }
-    for (i = 0; i < expr->arms.count; i++) {
-        FreyaMatchArm *arm =
-            (FreyaMatchArm *)freya_vec_get(&expr->arms, i);
-        size_t j;
-        scan_expr(scan, arm->guard);
-        scan_expr(scan, arm->value);
-        for (j = 0; j < arm->body.count; j++) {
-            scan_stmt(scan,
-                      *(FreyaStmt **)freya_vec_get(&arm->body, j));
-        }
-    }
-    if (expr->kind == FREYA_EXPR_LAMBDA && expr->lambda != NULL) {
-        int shadowed = 0;
-        for (i = 0; i < expr->lambda->params.count; i++) {
-            FreyaParam *param = (FreyaParam *)freya_vec_get(
-                &expr->lambda->params, i);
-            if (strcmp(param->name, scan->name) == 0) {
-                shadowed = 1;
-            }
-        }
-        if (!shadowed) {
-            for (i = 0; i < expr->lambda->body.count; i++) {
-                scan_stmt(scan, *(FreyaStmt **)freya_vec_get(
-                                    &expr->lambda->body, i));
-            }
-        }
-    }
-}
-
-static void scan_stmt(LambdaInferScan *scan, FreyaStmt *stmt) {
-    size_t i;
-    if (stmt == NULL) {
-        return;
-    }
-    scan_expr(scan, stmt->expr);
-    scan_expr(scan, stmt->target);
-    for (i = 0; i < stmt->body.count; i++) {
-        scan_stmt(scan, *(FreyaStmt **)freya_vec_get(&stmt->body, i));
-    }
-    for (i = 0; i < stmt->branches.count; i++) {
-        FreyaBranch *branch =
-            (FreyaBranch *)freya_vec_get(&stmt->branches, i);
-        size_t j;
-        scan_expr(scan, branch->condition);
-        for (j = 0; j < branch->body.count; j++) {
-            scan_stmt(scan,
-                      *(FreyaStmt **)freya_vec_get(&branch->body, j));
-        }
-    }
-    for (i = 0; i < stmt->arms.count; i++) {
-        FreyaMatchArm *arm =
-            (FreyaMatchArm *)freya_vec_get(&stmt->arms, i);
-        size_t j;
-        scan_expr(scan, arm->guard);
-        scan_expr(scan, arm->value);
-        for (j = 0; j < arm->body.count; j++) {
-            scan_stmt(scan,
-                      *(FreyaStmt **)freya_vec_get(&arm->body, j));
-        }
-    }
-    for (i = 0; i < stmt->select_arms.count; i++) {
-        FreyaSelectArm *arm =
-            (FreyaSelectArm *)freya_vec_get(&stmt->select_arms, i);
-        size_t j;
-        scan_expr(scan, arm->channel);
-        scan_expr(scan, arm->value);
-        for (j = 0; j < arm->body.count; j++) {
-            scan_stmt(scan,
-                      *(FreyaStmt **)freya_vec_get(&arm->body, j));
-        }
-    }
-}
-
-static FreyaType *infer_lambda_param(FreyaChecker *checker,
-                                     FreyaFunction *function,
-                                     const char *name,
-                                     FreyaSpan span) {
-    LambdaInferScan scan;
-    size_t i;
-    scan.checker = checker;
-    scan.name = name;
-    scan.found = NULL;
-    scan.numeric = 0;
-    for (i = 0; i < function->body.count; i++) {
-        scan_stmt(&scan,
-                  *(FreyaStmt **)freya_vec_get(&function->body, i));
-    }
-    if (scan.found != NULL) {
-        return scan.found;
-    }
-    if (scan.numeric) {
-        return make_kind(checker, FREYA_TYPE_INT, span);
-    }
-    return NULL;
-}
+/* Anonymous function checking: capture validation and the
+   lambda body check behind freya_checker_check_lambda. */
 
 /* Validates a source [capture ...] list against the enclosing
    scope, before the parameters enter it: every name must be a
@@ -458,7 +111,6 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
     size_t mark;
     size_t i;
     int returns;
-    FreyaType *saved_inferred = checker->inferred_return;
     if (expected != NULL && expected->kind == FREYA_TYPE_FUNCTION) {
         for (i = 0; i < function->params.count &&
                     i < expected->params.count;
@@ -470,21 +122,10 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
                     &expected->params, i);
             }
         }
-        if (function->return_inferred &&
-            expected->return_type != NULL &&
-            expected->return_type->kind != FREYA_TYPE_ERROR) {
-            function->return_type = expected->return_type;
-            function->return_inferred = 0;
-        }
     }
     for (i = 0; i < function->params.count; i++) {
         FreyaParam *param =
             (FreyaParam *)freya_vec_get(&function->params, i);
-        if (param->type == NULL) {
-            param->type = infer_lambda_param(checker, function,
-                                             param->name,
-                                             param->span);
-        }
         if (param->type == NULL) {
             if (param->annotation_missing) {
                 char what[192];
@@ -513,8 +154,8 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
             param->type = freya_checker_make_type(
                 checker, FREYA_TYPE_INT, param->span);
         } else if (param->annotation_missing) {
-            /* Explicit mode: an expected type does not excuse a
-               missing annotation. */
+            /* An expected type does not excuse a missing
+               annotation. */
             char what[192];
             char prefix[224];
             snprintf(what, sizeof what, "parameter '%s'",
@@ -550,8 +191,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
             checker, expr->span,
                 FREYA_DIAG_TYPE_MISSING_ANNOTATION, "missing type annotation",
             "write 'anonymous function (...) -> type:'; "
-            "return annotations are "
-            "required outside concise mode",
+            "return annotations are required",
             "missing return type annotation for anonymous "
             "function: expected "
             "an explicit '-> type' annotation, found none");
@@ -586,15 +226,11 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
                                           param->is_mutable, param->span,
                                           &param->is_captured);
     }
-    checker->inferred_return = NULL;
     checker->return_type =
-        function->return_inferred
-            ? NULL
-            : function->is_async &&
-                      function->return_type->kind ==
-                          FREYA_TYPE_FUTURE
-                  ? function->return_type->elem
-                  : function->return_type;
+        function->is_async &&
+                function->return_type->kind == FREYA_TYPE_FUTURE
+            ? function->return_type->elem
+            : function->return_type;
     checker->in_async = function->is_async;
     checker->in_unsafe = 0;
     checker->yield_type =
@@ -610,15 +246,6 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
         returns = freya_checker_check_block(checker, &function->body);
         checker->current_is_constructor = saved_constructor;
     }
-    if (function->return_inferred) {
-        function->return_type =
-            checker->inferred_return != NULL
-                ? checker->inferred_return
-                : freya_checker_make_type(checker, FREYA_TYPE_VOID,
-                                          expr->span);
-        function->return_inferred = 0;
-    }
-    checker->inferred_return = saved_inferred;
     checker->return_type = saved_return;
     checker->yield_type = saved_yield;
     checker->in_async = saved_async;

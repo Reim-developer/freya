@@ -112,10 +112,7 @@ public function when other modules need values. A private
 class member is accessible only from the class body (see
 [Classes](classes.md#visibility)). Enum variants and
 annotation parameters carry no visibility; they follow the
-enum or annotation declaration. Concise mode is the one
-exception: its equations and concise class members keep their
-implicit visibility, while an explicit declaration written in a
-concise file declares `public` or `private` like any other.
+enum or annotation declaration.
 
 ## Functions
 
@@ -253,7 +250,6 @@ declaring it, declaring a capture the body never uses,
 capturing a global, function, or constant, and capturing one
 binding twice are errors (E1402). `self` is captured
 explicitly with `[capture self]`, like any other binding.
-The concise lambda is exempt from capture lists.
 
 A captured `var` binding is copied by value at creation (for
 heap values, a retained reference to the same array or

@@ -7,8 +7,7 @@
 /* Regression: the expression depth limit was checked only
    at the leaf (primary expression, named type), but prefix
    chains (not, -, ~, await, unsafe), right-associative
-   power chains, parenthesized and function types, concise
-   binding chains, and concise lambda parameter lists all
+   power chains, and parenthesized and function types all
    recurse once per operator before any leaf is reached, so
    tens of thousands of frames accumulated and the process
    segfaulted on a 1 MiB stack instead of diagnosing. Array
@@ -128,16 +127,6 @@ void test_regression_118_parser_nesting_depth(void) {
         ">) -> int:\n\treturn 1\nend\n"
         "private function main() -> void:\n\tprint(1)\nend\n"));
 
-    /* Concise binding chains and lambda parameter lists
-       desugar to nested AST one level per binding or
-       parameter. */
-    expect_too_deep(repeat_join(
-        "enable: concise;\nmain = do\n\tprint $ ", "var x = 1, ",
-        20000, "x\nend\n"));
-    expect_too_deep(repeat_join(
-        "enable: concise;\nf = \\", "x: int ", 20000,
-        "-> x\nmain = do\n\tprint 1\nend\n"));
-
     /* Nesting at the limit still compiles, at the same
        boundary the leaf check always enforced: 64 prefix
        operators in return position, 65 power terms, 64
@@ -205,12 +194,4 @@ void test_regression_118_parser_nesting_depth(void) {
         free(close);
         expect_runs(source, "1\n");
     }
-    expect_runs(repeat_join(
-                    "enable: concise;\nmain = do\n\tprint $ ",
-                    "var x = 1, ", 59, "var x = 2 in x\nend\n"),
-                "2\n");
-    expect_runs(repeat_join("enable: concise;\nf = \\",
-                            "x: int ", 63,
-                            "-> x\nmain = do\n\tprint 1\nend\n"),
-                "1\n");
 }

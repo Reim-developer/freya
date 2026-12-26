@@ -3,10 +3,9 @@
 #include <string.h>
 
 /* AST node constructors and small tables shared by the
-   ordinary parser, concise mode, and expression parsing.
-   Concise mode desugars to the ordinary AST, so both surfaces
-   build nodes through these helpers and cannot drift in how
-   a name, call, lambda, or type node is initialized. */
+   parser's translation units, so every surface builds nodes
+   through these helpers and cannot drift in how a name, call,
+   lambda, or type node is initialized. */
 
 const char *freya_parser_join_qualified(Parser *parser,
                                         const char *left,
@@ -161,8 +160,8 @@ FreyaExpr *freya_parser_make_name_expr(Parser *parser,
     return expr;
 }
 
-/* literal_kind is explicit: a written or concise literal
-   carries FREYA_TYPE_INT, while a synthesized increment
+/* literal_kind is explicit: a written literal carries
+   FREYA_TYPE_INT, while a synthesized increment
    operand keeps the unset FREYA_TYPE_VOID the checker
    defaults to int. */
 FreyaExpr *freya_parser_make_int_expr(Parser *parser, int64_t value,
@@ -192,41 +191,6 @@ void freya_parser_push_arg(Parser *parser, FreyaExpr *expr,
     FREYA_VEC_PUSH(parser->arena, &expr->args, FreyaExpr *, arg);
     FREYA_VEC_PUSH(parser->arena, &expr->arg_names, const char *,
                    NULL);
-}
-
-/* A juxtaposition call: concise_application marks it so the
-   checker may curry it. Callers building an ordinary call
-   clear the flag, as the concise do-block desugaring does. */
-FreyaExpr *freya_parser_make_call_expr(Parser *parser,
-                                       FreyaExpr *callee,
-                                       FreyaVec *args,
-                                       FreyaSpan span) {
-    FreyaExpr *expr =
-        freya_parser_new_expr(parser, FREYA_EXPR_CALL, span);
-    size_t i;
-    expr->left = callee;
-    expr->concise_application = 1;
-    for (i = 0; i < args->count; i++) {
-        freya_parser_push_arg(
-            parser, expr,
-            *(FreyaExpr **)freya_vec_get(args, i));
-    }
-    return expr;
-}
-
-FreyaExpr *freya_parser_make_method_expr(Parser *parser,
-                                         FreyaExpr *receiver,
-                                         const char *name,
-                                         FreyaExpr *arg,
-                                         FreyaSpan span) {
-    FreyaExpr *expr =
-        freya_parser_new_expr(parser, FREYA_EXPR_METHOD_CALL, span);
-    expr->left = receiver;
-    expr->text = name;
-    if (arg != NULL) {
-        freya_parser_push_arg(parser, expr, arg);
-    }
-    return expr;
 }
 
 FreyaType *freya_parser_make_array_type(Parser *parser,
@@ -315,19 +279,6 @@ FreyaFunction *freya_parser_new_function(Parser *parser,
     return function;
 }
 
-void freya_parser_push_param(Parser *parser, FreyaFunction *function,
-                             const char *name, FreyaSpan span,
-                             FreyaType *type, int is_inferred) {
-    FreyaParam param;
-    memset(&param, 0, sizeof param);
-    param.name = name;
-    param.span = span;
-    param.type = type;
-    param.is_inferred = is_inferred;
-    FREYA_VEC_PUSH(parser->arena, &function->params, FreyaParam,
-                   param);
-}
-
 FreyaExpr *freya_parser_make_lambda_expr(Parser *parser,
                                          FreyaFunction *function,
                                          FreyaSpan span) {
@@ -335,52 +286,6 @@ FreyaExpr *freya_parser_make_lambda_expr(Parser *parser,
         freya_parser_new_expr(parser, FREYA_EXPR_LAMBDA, span);
     expr->lambda = function;
     return expr;
-}
-
-/* One-parameter lambda with an inferred return type. A NULL
-   param_type is filled from the expected type by the checker. */
-FreyaExpr *freya_parser_make_inferred_lambda(Parser *parser,
-                                             const char *param_name,
-                                             FreyaType *param_type,
-                                             FreyaExpr *body,
-                                             FreyaSpan span) {
-    FreyaFunction *function =
-        freya_parser_new_function(parser, "<lambda>", span);
-    FreyaStmt *stmt;
-    function->is_lambda = 1;
-    function->return_inferred = 1;
-    function->return_type =
-        freya_parser_new_type(parser, FREYA_TYPE_ERROR, span);
-    freya_parser_push_param(parser, function, param_name, span,
-                            param_type, param_type == NULL);
-    stmt = freya_parser_new_stmt(parser, FREYA_STMT_RETURN, span);
-    stmt->expr = body;
-    FREYA_VEC_PUSH(parser->arena, &function->body, FreyaStmt *, stmt);
-    return freya_parser_make_lambda_expr(parser, function, span);
-}
-
-/* Two-parameter lambda for operator sections: (+). The body
-   names the parameters $x and $y. */
-FreyaExpr *freya_parser_make_operator_lambda(Parser *parser,
-                                             FreyaExpr *body,
-                                             FreyaSpan span) {
-    static const char *const NAMES[2] = {"$x", "$y"};
-    FreyaFunction *function =
-        freya_parser_new_function(parser, "<lambda>", span);
-    FreyaStmt *stmt;
-    size_t i;
-    function->is_lambda = 1;
-    function->return_inferred = 1;
-    function->return_type =
-        freya_parser_new_type(parser, FREYA_TYPE_ERROR, span);
-    for (i = 0; i < 2; i++) {
-        freya_parser_push_param(parser, function, NAMES[i], span,
-                                NULL, 1);
-    }
-    stmt = freya_parser_new_stmt(parser, FREYA_STMT_RETURN, span);
-    stmt->expr = body;
-    FREYA_VEC_PUSH(parser->arena, &function->body, FreyaStmt *, stmt);
-    return freya_parser_make_lambda_expr(parser, function, span);
 }
 
 int freya_parser_text_in(const char *text,
@@ -428,28 +333,6 @@ int freya_parser_compound_op(FreyaTokenKind kind, FreyaOp *op_out) {
         {FREYA_TOK_SHL_ASSIGN, FREYA_OP_SHL},
         {FREYA_TOK_SHR_ASSIGN, FREYA_OP_SHR},
         {FREYA_TOK_POW_ASSIGN, FREYA_OP_POW},
-    };
-    return token_op(OPS, sizeof OPS / sizeof OPS[0], kind, op_out);
-}
-
-/* Operator-section tokens in concise mode. Note ^ is power
-   here, not the bitwise xor of the ordinary binary table,
-   and ** is accepted as the same power operator. */
-int freya_parser_section_op(FreyaTokenKind kind, FreyaOp *op_out) {
-    static const TokenOp OPS[] = {
-        {FREYA_TOK_PLUS, FREYA_OP_ADD},
-        {FREYA_TOK_MINUS, FREYA_OP_SUB},
-        {FREYA_TOK_STAR, FREYA_OP_MUL},
-        {FREYA_TOK_SLASH, FREYA_OP_DIV},
-        {FREYA_TOK_PERCENT, FREYA_OP_MOD},
-        {FREYA_TOK_CARET, FREYA_OP_POW},
-        {FREYA_TOK_STARSTAR, FREYA_OP_POW},
-        {FREYA_TOK_EQ, FREYA_OP_EQ},
-        {FREYA_TOK_NE, FREYA_OP_NE},
-        {FREYA_TOK_LT, FREYA_OP_LT},
-        {FREYA_TOK_LE, FREYA_OP_LE},
-        {FREYA_TOK_GT, FREYA_OP_GT},
-        {FREYA_TOK_GE, FREYA_OP_GE},
     };
     return token_op(OPS, sizeof OPS / sizeof OPS[0], kind, op_out);
 }

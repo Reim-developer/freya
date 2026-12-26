@@ -435,9 +435,9 @@ typedef struct {
 } FreyaCapture;
 
 /* How an anonymous function declares the outer bindings it
-   captures. IMPLICIT is the default for lambdas the parser or
-   checker synthesizes (concise lambdas, operator sections,
-   defer and using cleanups): they capture what they use.
+   captures. IMPLICIT is the default for lambdas the parser
+   synthesizes (defer and using cleanups): they capture what
+   they use.
    EXPLICIT is a source anonymous function: every captured
    binding must be named in its [capture ...] list (an absent
    list captures nothing). AUTO is [auto capture]: the explicit
@@ -556,7 +556,7 @@ typedef struct {
     FreyaType *type; /* NULL for a discard, or until the checker
                         fills an omitted annotation */
     int is_captured;
-    int annotation_missing; /* explicit mode: no ': type' written */
+    int annotation_missing; /* no ': type' written */
 } FreyaBinding;
 
 struct FreyaExpr {
@@ -605,9 +605,6 @@ struct FreyaExpr {
     FreyaType *reflect_type; /* reflect.from_json<T>: the T */
     const void *macro_tokens; /* FreyaToken array, MACRO_CALL */
     size_t macro_token_count;
-    int concise_application; /* parser: juxtaposition call in a
-                                concise file; the checker may
-                                curry or over-apply it */
     int qualified_call; /* parser: A::B(...) carried call parens;
                            the loader uses it to tell a module
                            function call from a bare module
@@ -688,7 +685,7 @@ struct FreyaStmt {
                              the checker fills an omitted one */
     int is_mutable;       /* mutable var / mutable var for target;
                              plain var is immutable */
-    int annotation_missing; /* explicit mode: no ': type' written */
+    int annotation_missing; /* no ': type' written */
     FreyaExpr *expr;      /* initializer, condition, value, return value */
     FreyaExpr *target;    /* assignment target */
     FreyaExpr *range_end; /* for loop upper bound */
@@ -800,12 +797,10 @@ typedef struct {
     FreyaSpan span;
     FreyaType *type; /* element type when is_variadic; local is type[] */
     int is_mutable; /* mutable var parameter (mutable var self) */
-    int annotation_missing; /* explicit mode: no ': type' written */
+    int annotation_missing; /* no ': type' written */
     int is_captured;
     FreyaExpr *default_value; /* literal default, or NULL */
     int is_variadic; /* last parameter, collects trailing arguments */
-    int is_inferred; /* concise parameter: type may be NULL until
-                        the parser or checker infers it */
     FreyaVec annotations; /* FreyaAnnotation */
 } FreyaParam;
 
@@ -836,10 +831,7 @@ struct FreyaFunction {
     FreyaVec declared_captures; /* FreyaCaptureDecl, source list */
     FreyaSpan capture_list_span; /* the [capture ...] list, if any */
     FreyaType *return_type;
-    int return_inferred; /* concise definition: return_type is
-                            a placeholder until the checker
-                            infers it from the body */
-    int return_annotation_missing; /* explicit mode: no
+    int return_annotation_missing; /* no
                                       '-> type' written */
     int body_checked; /* checker: body already checked */
     FreyaVec body; /* FreyaStmt* */

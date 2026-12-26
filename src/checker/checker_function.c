@@ -106,9 +106,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
              "'%s' is a builtin and cannot be redeclared",
              function->name);
     }
-    if (!function->return_inferred) {
-        freya_checker_validate_type(checker, function->return_type, 1, "a return type");
-    }
+    freya_checker_validate_type(checker, function->return_type, 1, "a return type");
     if (function->return_annotation_missing &&
         !function->is_constructor) {
         char what[256];
@@ -126,8 +124,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
             snprintf(help, sizeof help,
                      "write '%s type:' after the parameter list, "
                      "as in 'function %s(...) -> int:'; return "
-                     "annotations are required outside concise "
-                     "mode",
+                     "annotations are required",
                      prefix,
                      function->name == NULL ? "name"
                                             : function->name);
@@ -141,7 +138,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                 what);
         }
     }
-    if (function->is_generator && !function->return_inferred &&
+    if (function->is_generator &&
         function->return_type->kind != FREYA_TYPE_ITERATOR) {
         char name_buffer[160];
         freya_checker_diag(
@@ -151,7 +148,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
             freya_type_name(function->return_type, name_buffer,
                             sizeof name_buffer));
     }
-    if (function->is_async && !function->return_inferred &&
+    if (function->is_async &&
         function->return_type->kind != FREYA_TYPE_FUTURE) {
         char name_buffer[160];
         freya_checker_diag(
@@ -418,17 +415,13 @@ void freya_checker_check_function_body(FreyaChecker *checker,
     int definitely_returns;
     /* Inside an async body, return produces the Future element;
        the declared Future<T> is the call-site type. */
-    checker->inferred_return = NULL;
     checker->return_type =
-        function->return_inferred
-            ? NULL
-            : function->is_async &&
-                      function->return_type->kind ==
-                          FREYA_TYPE_FUTURE
-                  ? function->return_type->elem
-                  : function->return_type;
+        function->is_async &&
+                function->return_type->kind == FREYA_TYPE_FUTURE
+            ? function->return_type->elem
+            : function->return_type;
     checker->yield_type =
-        function->is_generator && !function->return_inferred &&
+        function->is_generator &&
                 function->return_type->kind == FREYA_TYPE_ITERATOR
             ? function->return_type->elem
             : NULL;
@@ -480,15 +473,6 @@ void freya_checker_check_function_body(FreyaChecker *checker,
         checker->current_is_constructor = 0;
     }
     freya_checker_scope_leave(checker, mark);
-    if (function->return_inferred) {
-        function->return_type =
-            checker->inferred_return != NULL
-                ? checker->inferred_return
-                : freya_checker_make_type(checker, FREYA_TYPE_VOID,
-                                          function->span);
-        function->return_inferred = 0;
-        checker->return_type = function->return_type;
-    }
     if (!function->is_generator &&
         checker->return_type->kind != FREYA_TYPE_VOID &&
         !definitely_returns) {

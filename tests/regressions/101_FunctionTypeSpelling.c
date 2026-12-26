@@ -68,17 +68,6 @@ void test_regression_101_function_type_spelling(void) {
         "end\n",
         "true\n");
 
-    /* Concise files write the same type spelling when a type
-       is written at all. */
-    expect_output(
-        "enable: concise;\n"
-        "\n"
-        "main = do\n"
-        "\tvar f: Function(int) -> int = \\x -> x + 40\n"
-        "\tprint $ f 2\n"
-        "end\n",
-        "42\n");
-
     /* A type mismatch names the canonical spelling. */
     expect_error(
         "private function main() -> void:\n"
@@ -88,8 +77,8 @@ void test_regression_101_function_type_spelling(void) {
         "Function(int) -> int");
 
     /* The removed fn(A) -> B type spelling is an error whose
-       diagnostic suggests Function(A) -> B, in explicit and
-       concise files and inside generics. */
+       diagnostic suggests Function(A) -> B, including inside
+       generics. */
     expect_error(
         "private function main() -> void:\n"
         "\tvar f: fn(int) -> int = anonymous function "
@@ -105,15 +94,6 @@ void test_regression_101_function_type_spelling(void) {
         "\tprint(1)\n"
         "end\n",
         "the 'fn' function type spelling was removed");
-    expect_error(
-        "enable: concise;\n"
-        "\n"
-        "main = do\n"
-        "\tvar f: fn(int) -> int = \\x -> x + 40\n"
-        "\tprint $ f 2\n"
-        "end\n",
-        "the 'fn' function type spelling was removed");
-
     /* Function is reserved in type position: bare, generic,
        qualified, and dyn uses do not resolve to a user type,
        and no declaration may take the name. */

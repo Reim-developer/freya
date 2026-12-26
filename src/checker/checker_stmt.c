@@ -884,28 +884,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             }
             return 1;
         }
-        if (checker->return_type == NULL) {
-            /* Concise inferred return: the first return pins
-               the type, later returns must match it. */
-            if (stmt->expr == NULL) {
-                if (checker->inferred_return == NULL) {
-                    checker->inferred_return =
-                        freya_checker_make_type(
-                            checker, FREYA_TYPE_VOID, stmt->span);
-                }
-            } else {
-                FreyaType *actual = freya_checker_check_expr(
-                    checker, stmt->expr, checker->inferred_return);
-                if (checker->inferred_return == NULL) {
-                    checker->inferred_return = actual;
-                } else {
-                    freya_checker_expect_type(
-                        checker, stmt->expr->span,
-                        checker->inferred_return, actual,
-                        "return type mismatch");
-                }
-            }
-        } else if (checker->return_type->kind == FREYA_TYPE_VOID) {
+        if (checker->return_type->kind == FREYA_TYPE_VOID) {
             if (stmt->expr != NULL) {
                 freya_checker_diag(checker, stmt->span,
                     FREYA_DIAG_CONCURRENCY_SEND,
