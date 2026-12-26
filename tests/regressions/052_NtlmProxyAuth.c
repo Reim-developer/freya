@@ -1,3 +1,5 @@
+#define _POSIX_C_SOURCE 200809L
+
 #include "unity.h"
 #include "../test_util.h"
 #include "http_server.h"
@@ -305,6 +307,7 @@ typedef struct {
     int port;
     int mode; /* 0 plain, 1 CONNECT, 2 opt-in off */
     int verified;
+    volatile int done;
     char first_request[8192];
 #if defined(_WIN32)
     HANDLE thread;
@@ -339,7 +342,29 @@ static void *ntlm_server_main(void *argument)
 #endif
 {
     NtlmServer *server = (NtlmServer *)argument;
-    RegressionSocket client = accept(server->listener, NULL, NULL);
+    RegressionSocket client;
+    {
+        /* Bounded accept, as in http_server.h: a client that
+           never connects fails this regression at the bound
+           instead of hanging the aggregated suite. */
+        fd_set readable;
+        struct timeval timeout;
+        int ready;
+        FD_ZERO(&readable);
+        FD_SET(server->listener, &readable);
+        timeout.tv_sec = REGRESSION_ACCEPT_TIMEOUT_MS / 1000;
+        timeout.tv_usec = 0;
+#if defined(_WIN32)
+        ready = select(0, &readable, NULL, NULL, &timeout);
+#else
+        ready = select(server->listener + 1, &readable, NULL,
+                       NULL, &timeout);
+#endif
+        if (ready <= 0) {
+            goto done;
+        }
+    }
+    client = accept(server->listener, NULL, NULL);
     char request[8192];
     unsigned char type1[4096];
     size_t type1_length = 0;
@@ -428,6 +453,7 @@ close_client:
     regression_close(client);
 done:
     regression_close(server->listener);
+    server->done = 1;
 #if defined(_WIN32)
     return 0;
 #else
@@ -473,12 +499,24 @@ static int ntlm_server_start(NtlmServer *server, int mode) {
 }
 
 static void ntlm_server_join(NtlmServer *server) {
+    int64_t deadline =
+        regression_now_ms() + REGRESSION_JOIN_TIMEOUT_MS;
+    while (!server->done && regression_now_ms() < deadline) {
 #if defined(_WIN32)
-    WaitForSingleObject(server->thread, INFINITE);
-    CloseHandle(server->thread);
+        Sleep(10);
 #else
-    pthread_join(server->thread, NULL);
+        struct timespec pause_for = {0, 10000000};
+        nanosleep(&pause_for, NULL);
 #endif
+    }
+    if (server->done) {
+#if defined(_WIN32)
+        WaitForSingleObject(server->thread, INFINITE);
+        CloseHandle(server->thread);
+#else
+        pthread_join(server->thread, NULL);
+#endif
+    }
 }
 
 static void run_ntlm_case(int mode, const char *target_url,
