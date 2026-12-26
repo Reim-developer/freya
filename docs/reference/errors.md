@@ -129,6 +129,9 @@ with the same codes as the virtual machine.
 | `W2002` | deprecated use (warning) |
 | `W2003` | discarded result (warning) |
 | `W2004` | too many warnings (warning) |
+| `E2101` | invalid overload set |
+| `E2102` | ambiguous overload call |
+| `E2103` | no matching overload |
 
 Syntax errors recover: the parser synchronizes to the next
 statement line, declaration member, or top-level declaration

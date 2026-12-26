@@ -80,6 +80,85 @@ end
 // 41
 ```
 
+## Overloading
+
+Several functions or methods may share one name when every
+member of the set carries the `overload` marker. The marker
+comes after the visibility and before `async`, `generator`, or
+`function`:
+
+```freya run
+private trait Show:
+    public function show(self: Self) -> string
+end
+
+private struct Vec:
+    public x: int
+end
+
+impl Show for Vec:
+    public function show(self: Vec) -> string:
+        return "vec"
+    end
+end
+
+private overload function render(value: int) -> string:
+    return "int {value}"
+end
+
+private overload function render(value: string) -> string:
+    return "string {value}"
+end
+
+private overload function describe(value: Vec) -> string:
+    return "concrete vec"
+end
+
+private overload function describe(value: dyn Show) -> string:
+    return "dyn {value.show()}"
+end
+
+private function main() -> void:
+    print(render(42))
+    print(render(value: "freya"))
+    var v: Vec = Vec { x: 1 }
+    print(describe(v))
+    var shown: dyn Show = v
+    print(describe(shown))
+    var render_int: Function(int) -> string = render
+    print(render_int(1))
+end
+// output:
+// int 42
+// string freya
+// concrete vec
+// dyn vec
+// int 1
+```
+
+A call resolves by the exact argument types; resolution never
+converts between numeric types. The one implicit conversion is
+coercion to `dyn Trait`, and an exact concrete member beats a
+member that needs that coercion, as `describe(v)` shows. When
+two members apply only through different coercions, the call
+is ambiguous and the error lists the candidates. Named
+arguments work and select by the member's parameter names.
+Used as a value, the set name needs an expected `Function`
+type to select one member; without one it is ambiguous.
+
+Every member declares the marker, one visibility, and one
+module: a lone member, a plain function or method sharing the
+name, and a set extended from another module are errors. Two
+members with the same parameter types are an error even when
+their parameter names or return types differ, because the
+return type is not part of the signature. Methods overload
+within their receiver type, static methods form their own
+set, and `self` is not part of a method signature. Generic
+members, default and variadic parameters, constructors, trait
+methods, and `unsafe extern` functions cannot be overloaded.
+The full rules are in
+[Declarations](../reference/declarations.md#overloading).
+
 ## Function values and anonymous functions
 
 A function type is written `Function(int) -> int`.

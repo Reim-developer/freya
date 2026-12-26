@@ -11,7 +11,7 @@
 // directory through the environment. The check total is
 // pinned in main: a moved or dropped check cannot pass
 // silently. Each check mirrors one assertion of the Python
-// harness this suite replaces (103 per server run, 14
+// harness this suite replaces (108 per server run, 14
 // hostile), so the pin is the migration's receipt.
 
 import hippo from hippo
@@ -28,7 +28,9 @@ private function lib_text() -> string:
 		"\tpublic function norm2(self: Point) -> int:\n" +
 		"\t\treturn self.x * self.x + self.y * self.y\n\tend\nend\n\n" +
 		"public enum Shape:\n\tCircle(float)\n\tSquare(float)\nend\n\n" +
-		"public const ANSWER: int = 42\n"
+		"public const ANSWER: int = 42\n\n" +
+		"public overload function render(value: int) -> string:\n\treturn \"int\"\nend\n\n" +
+		"public overload function render(value: string) -> string:\n\treturn value\nend\n"
 end
 
 private function main_text() -> string:
@@ -40,7 +42,8 @@ private function main_text() -> string:
 		"private function main() -> void:\n" + "\tvar total: int = lib::add(20, 22)\n" +
 		"\tvar point: lib::Point = lib::Point {{ x: 3, y: 4 }\n" +
 		"\tvar shape: lib::Shape = lib::Shape::Circle(1.5)\n" + "\tprint(std::strings::capitalize(greet(\"greet\")))\n" +
-		"\tprint(total + point.norm2() + lib::ANSWER)\n" + "\tprint(shadow(total))\nend\n"
+		"\tprint(total + point.norm2() + lib::ANSWER)\n" + "\tprint(shadow(total))\n" +
+		"\tprint(lib::render(total))\nend\n"
 end
 
 private function other_text() -> string:
@@ -223,8 +226,8 @@ private function main() -> int:
 	var via_binary: hippo::Outcome = run_suite(freya_lsp, ["--stdio"], path::join(work, "binary"))
 	var hostile: hippo::Outcome = run_hostile(freya_lsp, path::join(work, "hostile"))
 	var total: int = via_cli.checks + via_binary.checks + hostile.checks
-	if total != 224:
-		print("lsp harness: check count {total} does not match the pinned total 224")
+	if total != 234:
+		print("lsp harness: check count {total} does not match the pinned total 234")
 		return 1
 	end
 	return hippo::run_suites([hippo::suite("lsp",
@@ -370,6 +373,11 @@ private function phase_semantic(mutable var s: Suite) -> Suite:
 	s.check("hover add signature", hovered.1
 		.contains("public function add(left: int, right: int) -> int"), hovered.1)
 	s.check("hover add doc comment", hovered.1.contains("Adds two numbers."), hovered.1)
+	hovered = hover_value(s, s.main_uri, main_text(), "lib::render", 0, 6)
+	s = hovered.0
+	s.check("hover overload set lists every member", hovered.1
+		.contains("public overload function render(value: int) -> string") and hovered.1
+		.contains("public overload function render(value: string) -> string"), hovered.1)
 	mutable var defined: (Suite, JsonValue) = definition_uri(s, "lib::add", 6)
 	s = defined.0
 	s.check("definition add uri", client::jstr(client::jget(client::jat(defined.1, 0), "uri")) ==
@@ -378,6 +386,10 @@ private function phase_semantic(mutable var s: Suite) -> Suite:
 	var wanted: (int, int) = client::pos_of(lib_text(), "add(", 0, 0)
 	s.check("definition add range start", client::jnum(client::jget(start, "line")) ==
 		float(wanted.0) and client::jnum(client::jget(start, "character")) == float(wanted.1),
+		json::stringify(defined.1))
+	defined = definition_uri(s, "lib::render", 6)
+	s = defined.0
+	s.check("definition overload set returns every member", client::jlen(defined.1) == 2,
 		json::stringify(defined.1))
 	defined = definition_uri(s, "point.norm2", 8)
 	s = defined.0
@@ -402,6 +414,14 @@ private function phase_semantic(mutable var s: Suite) -> Suite:
 		end
 		time::sleep_ms(100)
 	end
+	mutable var render_references: JsonValue =
+		s.request("textDocument/references",
+		client::obj(["textDocument", "position", "context"],
+		[td(s.lib_uri), client::at_json(lib_text(), "render(", 0, 1),
+		client::obj(["includeDeclaration"], [JsonValue::Bool(true)])]))
+	s.check("references overload set spans declarations and call",
+		client::sorted_join(client::fields_of(render_references, "uri")) ==
+		client::sorted_join([s.lib_uri, s.lib_uri, s.main_uri]), json::stringify(render_references))
 	s.check("references span lib main other",
 		client::sorted_join(client::fields_of(references, "uri")) ==
 		client::sorted_join([s.lib_uri, s.main_uri, s.other_uri]), json::stringify(references))
@@ -413,7 +433,7 @@ private function phase_semantic(mutable var s: Suite) -> Suite:
 	var doc_symbols: JsonValue =
 		s.request("textDocument/documentSymbol", client::obj(["textDocument"], [td(s.lib_uri)]))
 	s.check("document symbols hierarchical names", client::fields_of(doc_symbols, "name")
-		.join(",") == "add,Point,Shape,ANSWER", json::stringify(doc_symbols))
+		.join(",") == "add,Point,Shape,ANSWER,render,render", json::stringify(doc_symbols))
 	var point: JsonValue = client::jat(doc_symbols, 1)
 	s.check("Point children names", client::fields_of(client::jget(point, "children"), "name")
 		.join(",") == "x,y,norm2", json::stringify(doc_symbols))
@@ -424,6 +444,12 @@ private function phase_semantic(mutable var s: Suite) -> Suite:
 	s.check("signature help label",
 		client::jstr(client::jget(client::jat(client::jget(signature, "signatures"), 0), "label"))
 		.contains("add"), json::stringify(signature))
+	var render_signature: JsonValue =
+		s.request("textDocument/signatureHelp",
+		td_pos(s.main_uri, client::at_json(main_text(), "lib::render(", 0, 12)))
+	s.check("signature help overload set lists every member",
+		client::jlen(client::jget(render_signature, "signatures")) == 2,
+		json::stringify(render_signature))
 	s.check("signature help active parameter",
 		client::jnum(client::jget(signature, "activeParameter")) == 1.0, json::stringify(signature))
 	// Semantic tokens decode to sane classes.
@@ -476,6 +502,13 @@ private function completion_checks(mutable var s: Suite) -> Suite:
 	s = done.0
 	s.check("completion qualified", client::contains_str(done.1, "add") and
 		client::contains_str(done.1, "Point"), done.1.join(","))
+	mutable var render_items: int = 0
+	for label: string in done.1:
+		if label == "render":
+			render_items += 1
+		end
+	end
+	s.check("completion overload set offers every member", render_items == 2, done.1.join(","))
 	done = completion_labels(s, s.main_uri, main_text(), "std::strings::", 14)
 	s = done.0
 	s.check("completion full-path qualified", client::contains_str(done.1, "capitalize") and
@@ -797,15 +830,12 @@ private function phase_firewall(mutable var s: Suite) -> Suite:
 	// Workspace symbol search reflects the rename at once:
 	// the cached linkage set must not pin stale symbols, and
 	// the old name is gone while the new one is found.
-	var renamed: JsonValue = s.request("workspace/symbol",
-		client::obj(["query"], [JsonValue::String("add")]))
+	var renamed: JsonValue =
+		s.request("workspace/symbol", client::obj(["query"], [JsonValue::String("add")]))
 	s.check("workspace symbol sees renamed declaration",
-		client::contains_str(client::fields_of(renamed, "name"),
-			"add2"),
-		json::stringify(renamed))
+		client::contains_str(client::fields_of(renamed, "name"), "add2"), json::stringify(renamed))
 	s.check("workspace symbol drops old name",
-		client::contains_str(client::fields_of(renamed, "name"),
-			"add") == false,
+		client::contains_str(client::fields_of(renamed, "name"), "add") == false,
 		json::stringify(renamed))
 	var importer: JsonValue = s.diagnostics(s.main_uri)
 	s.check("signature edit rechecks importer", client::jlen(importer) > 0 and

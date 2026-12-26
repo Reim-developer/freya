@@ -176,6 +176,56 @@ operand must have type `T`. Calling one runs no body code. A
 generator used as a value has the ordinary function type
 `anonymous function (params) -> Iterator<T>`.
 
+### Overloading
+
+An overload set is two or more free functions, class methods,
+or inherent impl methods that share one name, one visibility,
+and one module, each declared with the `overload` marker
+after the visibility (and after `static` for a static
+method) and before the optional `async` or `generator`
+prefix: `public overload function render(value: int) ->
+string:`, `public overload async function fetch(value: int)
+-> Future<int>:`, `public static overload function make(value:
+int) -> int:`. A multi-file module is one module for this
+rule. No other module can extend the set, and a plain
+function or method sharing the set name is an error
+(E2101), as is a lone member with no partner.
+
+Members must differ in their parameter types. Parameter
+names, defaults, and the return type are not part of the
+signature, so two members differing only in those are an
+error. For methods the receiver type is part of the set
+identity and `self` is excluded from the signature; instance
+and static methods form separate sets. Generic members,
+default parameters, variadic parameters, constructors, trait
+methods, trait-implementation methods, host functions, and
+`unsafe extern` functions cannot carry the marker.
+
+A call selects the member whose parameter types match the
+argument types exactly. Resolution performs no implicit
+numeric conversion. The one implicit conversion is coercion
+of an argument to a `dyn Trait` parameter; a member matching
+exactly beats a member needing a coercion, and a call where
+two members apply only through different coercions, or where
+no member is strictly more specific than another applicable
+member, is ambiguous (E2102) and lists the candidates. A
+call matching no member is E2103 and lists the set. Named
+arguments select by the member's parameter names. As a
+value, a set name is selected by an expected `Function` type;
+with no expected type, or with one no member has, it is an
+error listing the candidates.
+
+```freya compile-error
+private overload function render(value: int) -> string:
+    return "int"
+end
+
+private function main() -> void:
+    print(render(1))
+end
+// error: has no partner
+```
+
 ## Structs, enums, aliases, and constants
 
 A struct must declare at least one field and must not contain

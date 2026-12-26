@@ -143,6 +143,7 @@ void test_regression_137_shared_core_utilities(void);
 void test_regression_138_internal_std_surface(void);
 void test_regression_139_diagnostic_cascade_poisoning(void);
 void test_regression_140_concise_mode_removed(void);
+void test_regression_141_function_overloading(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -286,5 +287,6 @@ int main(void) {
     RUN_TEST(test_regression_138_internal_std_surface);
     RUN_TEST(test_regression_139_diagnostic_cascade_poisoning);
     RUN_TEST(test_regression_140_concise_mode_removed);
+    RUN_TEST(test_regression_141_function_overloading);
     return UNITY_END();
 }

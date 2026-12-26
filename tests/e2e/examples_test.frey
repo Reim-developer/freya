@@ -11,7 +11,7 @@ private function main() -> int:
 		"tuples.frey", "propagation.frey", "arguments.frey", "interpolation.frey", "stdlib.frey",
 		"traits.frey", "numeric.frey", "unicode.frey", "collections.frey", "generators.frey",
 		"json.frey", "async.frey", "ffi.frey", "macros.frey", "threads.frey", "word_count.frey",
-		"patterns.frey"]
+		"patterns.frey", "overloading.frey"]
 	var expected: string[] =
 		["hello, freya\n", "6765\n", "10\n", "10\n20\n25\n3\nmain\n7\n25\n1\n",
 		"class\n2\nfalse\nTagged\ntrue\nItem\nfield 'secret' of class Item is private; reflection does not bypass visibility\n\"tag=item\"\n{{\"host\":\"localhost\",\"port\":8080,\"tags\":[\"a\",\"b\"]}\nlocalhost\n8080\n",
@@ -26,7 +26,8 @@ private function main() -> int:
 		"{{\"name\":\"freya\",\"tags\":[1,2.5,true,null]}\n\"freya\"\ninvalid JSON at byte 3: unexpected end of data\n",
 		"242\n", "42\n5\n1234\n", "10\n42\n42\n42\n", "150\n",
 		"the: 4\nfox: 2\ndog: 2\nquick: 1\nbrown: 1\njumps: 1\nover: 1\nlazy: 1\nruns: 1\nand: 1\nsleeps: 1\ndistinct: 11\n",
-		"zero\nbig\nsmall\ninner none\nnone\nnamed\n7\nmid\nnegative\n1\nyes\n18\nguarded\n",]
+		"zero\nbig\nsmall\ninner none\nnone\nnamed\n7\nmid\nnegative\n1\nyes\n18\nguarded\n",
+		"int 42\nstring freya\nconcrete vec\ndyn vec\n15\n13\n7\n4\nint 1\n",]
 	mutable var i: int = 0
 	while i < len(names):
 		var file: string = path::join(h.subject, names[i])
@@ -90,7 +91,7 @@ private function main() -> int:
 		.contains("function fib/1") and fib_disasm.stdout.contains("CALL") and fib_disasm.stdout
 		.contains("function main/0"),
 		"rc={fib_disasm.status} out={fib_disasm.stdout} err={fib_disasm.stderr}")
-	return h.finish("examples", 65)
+	return h.finish("examples", 67)
 end
 
 private function count_occurrences(text: string, needle: string) -> int:

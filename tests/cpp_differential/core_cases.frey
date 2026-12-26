@@ -590,6 +590,68 @@ public function cycle_cases() -> harness::Case[]:
 		"\tend\n" +
 		"\tprint(total)\n" +
 		"end\n"))
+	// Overload resolution is checker-selected and mangled,
+	// so the VM and the generated C++ run the same member:
+	// exact types, dyn specificity, named arguments, method
+	// and static sets, and a function value.
+	cases.push(harness::diff_case("overloading",
+		"\n" +
+		"private trait Show:\n" +
+		"\tpublic function show(self: Self) -> string\n" +
+		"end\n" +
+		"private struct Vec:\n" +
+		"\tpublic x: int\n" +
+		"end\n" +
+		"impl Show for Vec:\n" +
+		"\tpublic function show(self: Vec) -> string:\n" +
+		"\t\treturn \"vec\"\n" +
+		"\tend\n" +
+		"end\n" +
+		"private overload function render(value: int) -> string:\n" +
+		"\treturn \"int\"\n" +
+		"end\n" +
+		"private overload function render(value: string) -> string:\n" +
+		"\treturn \"string\"\n" +
+		"end\n" +
+		"private overload function describe(value: Vec) -> string:\n" +
+		"\treturn \"concrete\"\n" +
+		"end\n" +
+		"private overload function describe(value: dyn Show) -> string:\n" +
+		"\treturn \"dyn\"\n" +
+		"end\n" +
+		"private class Counter:\n" +
+		"\tprivate n: int\n" +
+		"\tpublic constructor(n: int):\n" +
+		"\t\tself.n = n\n" +
+		"\tend\n" +
+		"\tpublic overload function add(self: Self, value: int) -> int:\n" +
+		"\t\treturn self.n + value\n" +
+		"\tend\n" +
+		"\tpublic overload function add(self: Self, value: string) -> int:\n" +
+		"\t\treturn self.n + len(value)\n" +
+		"\tend\n" +
+		"\tpublic static overload function make(value: int) -> int:\n" +
+		"\t\treturn value\n" +
+		"\tend\n" +
+		"\tpublic static overload function make(value: string) -> int:\n" +
+		"\t\treturn len(value)\n" +
+		"\tend\n" +
+		"end\n" +
+		"private function main() -> void:\n" +
+		"\tprint(render(1))\n" +
+		"\tprint(render(value: \"x\"))\n" +
+		"\tvar v: Vec = Vec { x: 1 }\n" +
+		"\tprint(describe(v))\n" +
+		"\tvar d: dyn Show = v\n" +
+		"\tprint(describe(d))\n" +
+		"\tvar c: Counter = new Counter(10)\n" +
+		"\tprint(c.add(5))\n" +
+		"\tprint(c.add(\"abc\"))\n" +
+		"\tprint(Counter::make(7))\n" +
+		"\tprint(Counter::make(\"abcd\"))\n" +
+		"\tvar f: Function(int) -> string = render\n" +
+		"\tprint(f(2))\n" +
+		"end\n"))
 	cases.push(harness::leak_case())
 	cases.push(harness::bazel_case())
 	return cases
