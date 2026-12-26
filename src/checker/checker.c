@@ -1379,7 +1379,6 @@ void freya_checker_symbols_truncate(FreyaChecker *checker, size_t mark) {
     }
     if (mark < checker->symbols.count &&
         checker->symbol_trie.count > 0) {
-        size_t i;
         for (i = mark; i < checker->symbols.count; i++) {
             const FreyaCheckerSymbol *symbol =
                 (const FreyaCheckerSymbol *)freya_vec_get(
