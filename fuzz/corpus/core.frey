@@ -9,8 +9,8 @@ private function main() -> void:
 	variable scores: Scores = [10, 20, 30]
 	print(scores.sum())
 	print("  freya  ".trim().upper())
-	print("42".parse_integer().map(anonymous function (n: integer) -> integer => n + 1).unwrap_or(0))
-	print("nope".parse_integer().is_err())
+	print("42".parse_integer().map(anonymous function (n: integer) -> integer => n + 1).value_or(0))
+	print("nope".parse_integer().is_failure())
 	print(min(LIMIT, max(7, 42)))
 	assert(scores.count() == 3, "three scores")
 end

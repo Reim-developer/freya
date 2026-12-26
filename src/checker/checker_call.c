@@ -366,6 +366,33 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
         }
         return freya_checker_make_type(checker, target, expr->span);
     }
+    if (strcmp(name, "panic") == 0) {
+        FreyaType *arg_type;
+        if (expr->args.count != 1) {
+            freya_checker_diag(checker, expr->span, FREYA_DIAG_ARG_COUNT,
+                 "panic expects 1 argument, found %zu",
+                 expr->args.count);
+            return expected != NULL
+                       ? expected
+                       : freya_checker_make_type(checker,
+                                                 FREYA_TYPE_VOID,
+                                                 expr->span);
+        }
+        arg_type = freya_checker_check_expr(
+            checker, *(FreyaExpr **)freya_vec_get(&expr->args, 0), NULL);
+        if (arg_type->kind == FREYA_TYPE_VOID) {
+            freya_checker_diag(checker, expr->span,
+                FREYA_DIAG_TYPE_MISMATCH,
+                 "panic expects a value carrying the failure, "
+                 "found void");
+        }
+        /* Panic never returns, so it fits any expected type:
+           a match arm can panic where a value is required. */
+        return expected != NULL
+                   ? expected
+                   : freya_checker_make_type(checker, FREYA_TYPE_VOID,
+                                             expr->span);
+    }
     if (strcmp(name, "assert") == 0) {
         FreyaType *condition;
         if (expr->args.count < 1 || expr->args.count > 2) {

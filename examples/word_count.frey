@@ -6,13 +6,13 @@ private function main() -> void:
 	variable text: string = "the quick brown fox jumps over the lazy dog the fox runs and the dog sleeps"
 	mutable variable counts: Map<string, integer> = Map<string, integer> {}
 	for word: string in text.split(" "):
-		counts.insert(word, counts.get(word).unwrap_or(0) + 1)
+		counts.insert(word, counts.get(word).value_or(0) + 1)
 	end
 	mutable variable words: string[] = counts.keys()
 	words.sort(anonymous function [capture counts] (a: string, b: string) -> integer => counts.get(b)
-		.unwrap_or(0) - counts.get(a).unwrap_or(0))
+		.value_or(0) - counts.get(a).value_or(0))
 	for word: string in words:
-		print("{word}: {counts.get(word).unwrap_or(0)}")
+		print("{word}: {counts.get(word).value_or(0)}")
 	end
 	print("distinct: {len(words)}")
 end

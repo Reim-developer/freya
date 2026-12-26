@@ -141,10 +141,10 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                         checker, binding->span, what, binding->type,
                         prefix, "");
                 }
-                freya_checker_declare_symbol_flag(
+                freya_checker_declare_symbol_used(
                     checker, binding->name, binding->type,
                     stmt->is_mutable, binding->span,
-                    &binding->is_captured);
+                    &binding->is_captured, &binding->result_used);
             }
             return 0;
         }
@@ -155,9 +155,9 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             freya_checker_validate_type(checker, stmt->declared, 0, "a variable");
         }
         if (recursive) {
-            freya_checker_declare_symbol_flag(
+            freya_checker_declare_symbol_used(
                 checker, stmt->name, stmt->declared, 1, stmt->span,
-                &stmt->is_captured);
+                &stmt->is_captured, &stmt->result_used);
         }
         actual = freya_checker_check_expr(checker, stmt->expr, stmt->declared);
         if (stmt->declared == NULL) {
@@ -179,9 +179,10 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                         "initializer type mismatch");
         }
         if (!recursive) {
-            freya_checker_declare_symbol_flag(
+            freya_checker_declare_symbol_used(
                 checker, stmt->name, stmt->declared,
-                stmt->is_mutable, stmt->span, &stmt->is_captured);
+                stmt->is_mutable, stmt->span, &stmt->is_captured,
+                &stmt->result_used);
         }
         return 0;
     }
@@ -608,12 +609,38 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
         freya_checker_scope_leave(checker, mark);
         return body_returns;
     }
-    case FREYA_STMT_EXPR:
-        freya_checker_check_expr(checker, stmt->expr, NULL);
+    case FREYA_STMT_EXPR: {
+        FreyaType *discarded =
+            freya_checker_check_expr(checker, stmt->expr, NULL);
         freya_checker_annotation_discarded(checker, stmt->expr);
-        /* exit diverges: the path never falls through. */
+        /* Must-use: a Result discarded by an expression
+           statement is a compile error. The statement form of
+           'otherwise error' discards the Success value
+           explicitly, and match consumes the Result, so both
+           stay legal. Option is not must-use. */
+        if (stmt->expr->kind != FREYA_EXPR_OTHERWISE &&
+            freya_checker_type_is_result(discarded)) {
+            char name_buffer[160];
+            freya_checker_diag_ex(
+                checker, stmt->expr->span, FREYA_DIAG_TYPE_MUST_USE,
+                "discarded Result value",
+                "handle it with 'otherwise error', match, or "
+                "value_or, bind it and match it later, or "
+                "return or pass it on",
+                "this %s value is discarded; a Result value "
+                "must be handled",
+                freya_type_name(discarded, name_buffer,
+                                sizeof name_buffer));
+        }
+        /* exit and panic diverge: the path never falls through. */
         return stmt->expr->kind == FREYA_EXPR_CALL &&
-               stmt->expr->std_id == FREYA_STD_EXIT;
+               (stmt->expr->std_id == FREYA_STD_EXIT ||
+                (stmt->expr->left != NULL &&
+                 stmt->expr->left->kind == FREYA_EXPR_NAME &&
+                 stmt->expr->left->text != NULL &&
+                 strcmp(stmt->expr->left->text, "panic") == 0 &&
+                 stmt->expr->module_alias == NULL));
+    }
     case FREYA_STMT_IF: {
         int all_return = 1;
         int has_else = 0;

@@ -755,6 +755,7 @@ int freya_checker_is_builtin_name(const char *name) {
            strcmp(name, "assert_ne") == 0 ||
            strcmp(name, "assert_true") == 0 ||
            strcmp(name, "assert_false") == 0 ||
+           strcmp(name, "panic") == 0 ||
            strcmp(name, "abs") == 0 ||
            strcmp(name, "min") == 0 || strcmp(name, "max") == 0 ||
            strcmp(name, "sqrt") == 0 || strcmp(name, "floor") == 0 ||
@@ -1074,9 +1075,14 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
             poisoned = 1;
         }
         for (i = 0; i < type->type_args.count; i++) {
+            /* Result<void, E> is the one void type argument:
+               the success payload carries nothing, as in
+               Future<void>. The error type stays a real type. */
             freya_checker_validate_type(checker,
                           *(FreyaType **)freya_vec_get(&type->type_args, i),
-                          0, "a type argument");
+                          decl->is_builtin && i == 0 &&
+                              strcmp(decl->name, "Result") == 0,
+                          "a type argument");
         }
         if (poisoned) {
             /* No guess at which arguments were meant: the
@@ -1334,6 +1340,30 @@ const FreyaCheckerSymbol *freya_checker_find_symbol(const FreyaChecker *checker,
 }
 
 void freya_checker_symbols_truncate(FreyaChecker *checker, size_t mark) {
+    size_t i;
+    /* Must-use: a Result variable that leaves scope unread was
+       discarded by binding it. Reading it anywhere, including
+       a later match, is the explicit deferred path. */
+    for (i = mark; i < checker->symbols.count; i++) {
+        const FreyaCheckerSymbol *symbol =
+            (const FreyaCheckerSymbol *)freya_vec_get(
+                &checker->symbols, i);
+        if (symbol->result_used_flag != NULL &&
+            !*symbol->result_used_flag &&
+            freya_checker_type_is_result(symbol->type)) {
+            char name_buffer[160];
+            freya_checker_diag_ex(
+                checker, symbol->span, FREYA_DIAG_TYPE_MUST_USE,
+                "unused Result binding",
+                "handle it with 'otherwise error', match, or "
+                "value_or, or return or pass it on",
+                "variable '%s' binds a %s that is never used; "
+                "a Result value must be handled",
+                symbol->name,
+                freya_type_name(symbol->type, name_buffer,
+                                sizeof name_buffer));
+        }
+    }
     while (checker->symbol_undo.count > mark) {
         const FreyaCheckerSymbolUndo *undo =
             (const FreyaCheckerSymbolUndo *)freya_vec_get(
@@ -1441,9 +1471,18 @@ const FreyaCheckerSymbol *freya_checker_lookup_symbol(FreyaChecker *checker,
     return symbol;
 }
 
-void freya_checker_declare_symbol_flag(FreyaChecker *checker, const char *name,
+int freya_checker_type_is_result(const FreyaType *type) {
+    return type != NULL &&
+           (type->kind == FREYA_TYPE_ENUM ||
+            type->kind == FREYA_TYPE_STRUCT) &&
+           type->struct_name != NULL &&
+           strcmp(type->struct_name, "Result") == 0 &&
+           type->type_args.count == 2;
+}
+
+void freya_checker_declare_symbol_used(FreyaChecker *checker, const char *name,
                            FreyaType *type, int mutable, FreyaSpan span,
-                           int *captured_flag) {
+                           int *captured_flag, int *result_used_flag) {
     FreyaCheckerSymbol symbol;
     const FreyaCheckerSymbol *existing =
         freya_checker_find_symbol(checker, name);
@@ -1465,6 +1504,8 @@ void freya_checker_declare_symbol_flag(FreyaChecker *checker, const char *name,
     symbol.depth = checker->scope_depth;
     symbol.lambda_depth = checker->lambdas.count;
     symbol.captured_flag = captured_flag;
+    symbol.span = span;
+    symbol.result_used_flag = result_used_flag;
     FREYA_VEC_PUSH(checker->arena, &checker->symbols, FreyaCheckerSymbol, symbol);
     if (checker->symbol_index.capacity != 0) {
         FreyaCheckerSymbolUndo undo;
@@ -1477,6 +1518,13 @@ void freya_checker_declare_symbol_flag(FreyaChecker *checker, const char *name,
         suggest_trie_insert(&checker->symbol_trie, name,
                             checker->symbols.count - 1);
     }
+}
+
+void freya_checker_declare_symbol_flag(FreyaChecker *checker, const char *name,
+                           FreyaType *type, int mutable, FreyaSpan span,
+                           int *captured_flag) {
+    freya_checker_declare_symbol_used(checker, name, type, mutable, span,
+                                      captured_flag, NULL);
 }
 
 void freya_checker_declare_symbol(FreyaChecker *checker, const char *name,

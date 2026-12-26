@@ -10,15 +10,15 @@ public class TcpStream:
 	// The handle is opaque: obtain streams from connect and
 	// accept, listeners from bind.
 	private constructor(handle: integer)
-	// Connects to host:port. Failure is Err, never a runtime
+	// Connects to host:port. Failure is Failure, never a runtime
 	// error.
 	public static function connect(host: string, port: integer) -> Result<TcpStream, string>:
 		match builtin::tcp_connect(host, port):
-			Ok(handle):
-				return Ok(new TcpStream(handle))
+			case Success(handle):
+				return Success(new TcpStream(handle))
 			end
-			Err(message):
-				return Err(message)
+			case Failure(message):
+				return Failure(message)
 			end
 		end
 	end
@@ -36,9 +36,9 @@ public class TcpStream:
 	public function read_bytes(self: Self, max: integer) -> Result<integer[], string>:
 		return builtin::tcp_read_bytes(self.handle, max)
 	end
-	// Sends byte values 0..255; Ok is the count sent. Every
+	// Sends byte values 0..255; Success is the count sent. Every
 	// value is validated before sending, so an out-of-range
-	// value is Err and sends nothing, never a partial prefix.
+	// value is Failure and sends nothing, never a partial prefix.
 	public function write_bytes(self: Self, bytes: integer[]) -> Result<integer, string>:
 		return builtin::tcp_write_bytes(self.handle, bytes)
 	end
@@ -62,22 +62,22 @@ public class TcpListener:
 	// fixed port another process may already hold.
 	public static function bind(port: integer) -> Result<TcpListener, string>:
 		match builtin::tcp_listen(port):
-			Ok(handle):
-				return Ok(new TcpListener(handle))
+			case Success(handle):
+				return Success(new TcpListener(handle))
 			end
-			Err(message):
-				return Err(message)
+			case Failure(message):
+				return Failure(message)
 			end
 		end
 	end
 	// The next connection; blocks until one arrives.
 	public function accept(self: Self) -> Result<TcpStream, string>:
 		match builtin::tcp_accept(self.handle):
-			Ok(handle):
-				return Ok(new TcpStream(handle))
+			case Success(handle):
+				return Success(new TcpStream(handle))
 			end
-			Err(message):
-				return Err(message)
+			case Failure(message):
+				return Failure(message)
 			end
 		end
 	end

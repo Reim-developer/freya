@@ -44,17 +44,17 @@ end
 
 private function main() -> void:
 	match reflect::type_info("Item"):
-		Some(info):
+		case Some(info):
 			print(info.kind)
 			print(len(info.fields))
 			print(reflect::field(info, "secret")
 				.map(anonymous function (f: reflect::FieldInfo) -> boolean => f.is_public)
-				.unwrap_or(true))
+				.value_or(true))
 			print(reflect::method(info, "tag")
 				.map(anonymous function (m: reflect::MethodInfo) -> string => m.declaring_trait
-				.unwrap_or("?")).unwrap_or("?"))
+				.value_or("?")).value_or("?"))
 		end
-		None:
+		case None:
 			print("missing")
 		end
 	end
@@ -62,37 +62,37 @@ private function main() -> void:
 	variable item: Item = new Item(1, "s3cret")
 	print(reflect::type_name<Item>(item))
 	match reflect::get_field<Item>(item, "secret"):
-		Ok(value):
+		case Success(value):
 			print(json::stringify(value))
 		end
-		Err(message):
+		case Failure(message):
 			print(message)
 		end
 	end
 	mutable variable shown: dynamic Tagged = item
 	match reflect::call_dynamic<dynamic Tagged>(shown, "tag", []):
-		Ok(value):
+		case Success(value):
 			print(json::stringify(value))
 		end
-		Err(message):
+		case Failure(message):
 			print(message)
 		end
 	end
 	variable config: Config = new Config(host: "localhost", port: 8080, tags: ["a", "b"])
 	match reflect::to_json<Config>(config):
-		Ok(value):
+		case Success(value):
 			print(json::stringify(value))
 			match reflect::from_json<Config>(value):
-				Ok(back):
+				case Success(back):
 					print(back.host)
 					print(back.port)
 				end
-				Err(message):
+				case Failure(message):
 					print(message)
 				end
 			end
 		end
-		Err(message):
+		case Failure(message):
 			print(message)
 		end
 	end

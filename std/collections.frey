@@ -87,7 +87,7 @@ implement<T: Ord> Heap<T>:
 		end
 		mutable variable items: T[] = self.items
 		variable top: T = items[0]
-		variable last: T = items.pop().expect("heap is not empty")
+		variable last: T = match items.pop() { case Some(value) => value, case None => panic("heap is not empty") }
 		if len(items) > 0:
 			items[0] = last
 			mutable variable at: integer = 0
@@ -196,7 +196,7 @@ end
 public function frequencies<T: Hash>(xs: T[]) -> Map<T, integer>:
 	variable counts: Map<T, integer> = Map<T, integer> {}
 	for x: T in xs:
-		counts.insert(x, counts.get(x).unwrap_or(0) + 1)
+		counts.insert(x, counts.get(x).value_or(0) + 1)
 	end
 	return counts
 end
@@ -208,12 +208,12 @@ public function group_by<T, K: Hash>(xs: T[], key: Function(T) -> K) -> Map<K, T
 	for x: T in xs:
 		variable k: K = key(x)
 		match groups.get(k):
-			Some(existing):
+			case Some(existing):
 				mutable variable bucket: T[] = existing
 				bucket.push(x)
 				groups.insert(k, bucket)
 			end
-			None:
+			case None:
 				groups.insert(k, [x])
 			end
 		end

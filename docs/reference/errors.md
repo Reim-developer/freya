@@ -72,6 +72,7 @@ same code, label, expected, found, and help for each diagnostic.
 | `E0408` | missing type annotation |
 | `E0409` | missing return |
 | `E0410` | type requirement not met |
+| `E0411` | unused Result value |
 | `E0501` | wrong number of arguments |
 | `E0502` | invalid named argument |
 | `E0503` | value is not callable |

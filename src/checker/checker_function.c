@@ -87,8 +87,8 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
         (freya_checker_is_builtin_name(function->name) ||
          strcmp(function->name, "Some") == 0 ||
          strcmp(function->name, "None") == 0 ||
-         strcmp(function->name, "Ok") == 0 ||
-         strcmp(function->name, "Err") == 0 ||
+         strcmp(function->name, "Success") == 0 ||
+         strcmp(function->name, "Failure") == 0 ||
          strcmp(function->name, "Option") == 0 ||
          strcmp(function->name, "Map") == 0 ||
          strcmp(function->name, "Set") == 0 ||

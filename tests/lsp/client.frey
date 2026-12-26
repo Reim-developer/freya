@@ -21,23 +21,23 @@ public function obj(keys: string[], values: JsonValue[]) -> JsonValue:
 end
 
 public function jget(value: JsonValue, field: string) -> JsonValue:
-	return json::get(value, field).unwrap_or(JsonValue::Null)
+	return json::get(value, field).value_or(JsonValue::Null)
 end
 
 public function jstr(value: JsonValue) -> string:
-	return json::as_string(value).unwrap_or("")
+	return json::as_string(value).value_or("")
 end
 
 public function jnum(value: JsonValue) -> float:
-	return json::as_number(value).unwrap_or(0.0)
+	return json::as_number(value).value_or(0.0)
 end
 
 public function jboolean(value: JsonValue) -> boolean:
-	return json::as_boolean(value).unwrap_or(false)
+	return json::as_boolean(value).value_or(false)
 end
 
 public function jarr(value: JsonValue) -> JsonValue[]:
-	return json::as_array(value).unwrap_or([])
+	return json::as_array(value).value_or([])
 end
 
 public function jat(value: JsonValue, index: integer) -> JsonValue:
@@ -189,7 +189,7 @@ end
 public function write_file(file: string, content: string) -> boolean:
 	variable made: Result<integer, string> = fs::mkdir_all(path::dirname(file))
 	variable written: Result<integer, string> = fs::write(file, content)
-	return made.is_ok() and written.is_ok()
+	return made.is_success() and written.is_success()
 end
 
 // ---- The client ----
@@ -220,14 +220,14 @@ public class Client:
 		mutable variable sent: integer = 0
 		while sent < len(text) and not self.dead:
 			match self.child.write_stdin(text[sent..], 60000):
-				Ok(written):
+				case Success(written):
 					if written <= 0:
 						self.dead = true
 						self.failure_reason = "stdin write made no progress"
 					end
 					sent += written
 				end
-				Err(message):
+				case Failure(message):
 					self.dead = true
 					self.failure_reason = "stdin write failed: " + message
 				end
@@ -266,14 +266,14 @@ public class Client:
 					variable body: string = self.buffer[body_start..body_start + length]
 					self.buffer = self.buffer[body_start + length..]
 					match json::parse(body):
-						Ok(message):
+						case Success(message):
 							self.last_seen = self.last_seen + " | " + describe(message)
 							if len(self.last_seen) > 600:
 								self.last_seen = self.last_seen[len(self.last_seen) - 600..]
 							end
 							return message
 						end
-						Err(_message):
+						case Failure(_message):
 							self.dead = true
 							self.failure_reason = "unparseable response"
 							return JsonValue::Null
@@ -288,7 +288,7 @@ public class Client:
 				return JsonValue::Null
 			end
 			match self.child.read_stdout(65536, remaining_ms):
-				Ok(chunk):
+				case Success(chunk):
 					if chunk.eof or chunk.timed_out:
 						self.dead = true
 						self.failure_reason = chunk
@@ -297,7 +297,7 @@ public class Client:
 					end
 					self.buffer = self.buffer + chunk.data
 				end
-				Err(message):
+				case Failure(message):
 					self.dead = true
 					self.failure_reason = "read failed: " + message
 					return JsonValue::Null
@@ -397,7 +397,7 @@ public class Client:
 	end
 	public function close_stdin(mutable variable self: Self) -> void:
 		variable closed: Result<integer, string> = self.child.close_stdin()
-		if closed.is_err():
+		if closed.is_failure():
 			self.dead = true
 		end
 	end
@@ -406,13 +406,13 @@ public class Client:
 	// so a hung server cannot hang the suite.
 	public function wait_status(mutable variable self: Self, timeout_ms: integer) -> integer:
 		match self.child.wait_timeout(timeout_ms):
-			Ok(out):
+			case Success(out):
 				if out.timed_out:
 					return -999
 				end
 				return out.status
 			end
-			Err(_message):
+			case Failure(_message):
 				return -999
 			end
 		end
@@ -439,10 +439,10 @@ public class Client:
 	end
 	public function stderr_tail(mutable variable self: Self) -> string:
 		match self.child.read_stderr(65536, 100):
-			Ok(chunk):
+			case Success(chunk):
 				return chunk.data
 			end
-			Err(_message):
+			case Failure(_message):
 				return ""
 			end
 		end
@@ -473,7 +473,7 @@ end
 private function content_length(header: string) -> integer:
 	for line: string in header.split("\r\n"):
 		if line.starts_with("Content-Length:"):
-			return line[15..].trim().parse_integer().unwrap_or(-1)
+			return line[15..].trim().parse_integer().value_or(-1)
 		end
 	end
 	return -1
@@ -486,10 +486,10 @@ public function spawn_client(program: string, arguments: string[], cwd: string) 
 	cmd.args(arguments)
 	cmd.current_dir(cwd)
 	match cmd.spawn_piped():
-		Ok(child):
+		case Success(child):
 			return Some(new Client(child))
 		end
-		Err(_message):
+		case Failure(_message):
 			return None
 		end
 	end

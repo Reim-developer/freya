@@ -3,17 +3,17 @@
 
 public function zip<A, B>(a: Option<A>, b: Option<B>) -> Option<(A, B)>:
 	match a:
-		Some(left):
+		case Some(left):
 			match b:
-				Some(right):
+				case Some(right):
 					return Some((left, right))
 				end
-				None:
+				case None:
 					return None
 				end
 			end
 		end
-		None:
+		case None:
 			return None
 		end
 	end
@@ -21,10 +21,10 @@ end
 
 public function flatten<T>(value: Option<Option<T>>) -> Option<T>:
 	match value:
-		Some(inner):
+		case Some(inner):
 			return inner
 		end
-		None:
+		case None:
 			return None
 		end
 	end
@@ -32,10 +32,10 @@ end
 
 public function filter<T>(value: Option<T>, keep: Function(T) -> boolean) -> Option<T>:
 	match value:
-		Some(inner):
+		case Some(inner):
 			return keep(inner) ? Some(inner) : None
 		end
-		None:
+		case None:
 			return None
 		end
 	end
@@ -51,10 +51,10 @@ end
 
 public function map_or<T, U>(value: Option<T>, fallback: U, f: Function(T) -> U) -> U:
 	match value:
-		Some(inner):
+		case Some(inner):
 			return f(inner)
 		end
-		None:
+		case None:
 			return fallback
 		end
 	end
@@ -62,10 +62,10 @@ end
 
 public function contains<T: Eq>(value: Option<T>, target: T) -> boolean:
 	match value:
-		Some(inner):
+		case Some(inner):
 			return inner == target
 		end
-		None:
+		case None:
 			return false
 		end
 	end
@@ -74,14 +74,14 @@ end
 // Option<Result<T, E>> becomes Result<Option<T>, E>.
 public function transpose<T, E>(value: Option<Result<T, E>>) -> Result<Option<T>, E>:
 	match value:
-		Some(Ok(inner)):
-			return Ok(Some(inner))
+		case Some(Success(inner)):
+			return Success(Some(inner))
 		end
-		Some(Err(error)):
-			return Err(error)
+		case Some(Failure(error)):
+			return Failure(error)
 		end
-		None:
-			return Ok(None)
+		case None:
+			return Success(None)
 		end
 	end
 end

@@ -128,7 +128,7 @@ typedef enum {
     FREYA_EXPR_LAMBDA,
     FREYA_EXPR_FUNCTION_REF,
     FREYA_EXPR_TUPLE,     /* elements in args */
-    FREYA_EXPR_TRY,       /* postfix ? on Option/Result, operand in left */
+    FREYA_EXPR_OTHERWISE, /* expr otherwise error/absent, operand in left */
     FREYA_EXPR_INTERPOLATE, /* parts in interp_parts, exprs in args */
     FREYA_EXPR_COLLECTION_LITERAL, /* Map<K, V> { k: v } or Set<T> { x };
                                      entries flattened in args */
@@ -351,14 +351,12 @@ typedef enum {
     FREYA_CORE_ITER_FOLD,
     FREYA_CORE_OPTION_IS_SOME,
     FREYA_CORE_OPTION_IS_NONE,
-    FREYA_CORE_OPTION_UNWRAP_OR,
-    FREYA_CORE_OPTION_EXPECT,
+    FREYA_CORE_OPTION_VALUE_OR,
     FREYA_CORE_OPTION_MAP,
     FREYA_CORE_OPTION_AND_THEN,
-    FREYA_CORE_RESULT_IS_OK,
-    FREYA_CORE_RESULT_IS_ERR,
-    FREYA_CORE_RESULT_UNWRAP_OR,
-    FREYA_CORE_RESULT_EXPECT,
+    FREYA_CORE_RESULT_IS_SUCCESS,
+    FREYA_CORE_RESULT_IS_FAILURE,
+    FREYA_CORE_RESULT_VALUE_OR,
     FREYA_CORE_RESULT_MAP,
     FREYA_CORE_RESULT_AND_THEN,
     FREYA_CORE_ARRAY_PUSH,
@@ -557,6 +555,7 @@ typedef struct {
                         fills an omitted annotation */
     int is_captured;
     int annotation_missing; /* no ': type' written */
+    int result_used; /* checker: a Result binding was read */
 } FreyaBinding;
 
 struct FreyaExpr {
@@ -590,8 +589,12 @@ struct FreyaExpr {
     FreyaVec arg_names; /* const char* parallel to args, NULL positional */
     int pack_variadic; /* checker: pack trailing args into an array */
     size_t variadic_count; /* trailing args to pack when pack_variadic */
-    FreyaType *try_return; /* checker: enclosing return type for ? */
-    int try_is_result;
+    FreyaType *otherwise_return; /* checker: enclosing return type,
+                                    NULL at a void boundary */
+    int otherwise_is_result; /* checker: operand is Result, not Option */
+    int otherwise_absent;    /* parser: 'otherwise absent' was written */
+    int otherwise_boundary;  /* checker: void function, Failure/None
+                                is a runtime error here */
     FreyaStdFn std_id; /* CALL: core stdlib function, or NONE */
     const char *trait_name; /* checker: trait dispatch (method call,
                                binary/unary operator overload, or
@@ -699,6 +702,7 @@ struct FreyaStmt {
     int iterable_kind;    /* FreyaIterableKind, filled by checker */
     int is_captured;      /* mutable variable captured by a lambda:
                              cell storage */
+    int result_used;      /* checker: a Result variable was read */
     const char *resolved_name; /* iterator next function, or trait
                                   operator function for compound assign */
     const char *trait_name; /* checker: trait dispatch pending or done */

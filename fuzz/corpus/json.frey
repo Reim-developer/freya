@@ -4,26 +4,26 @@ import std::json from std as json
 private function main() -> void:
 	variable text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
 	match json::parse(text):
-		Ok(value):
+		case Success(value):
 			print(json::stringify(value))
 			match value:
-				JsonValue::Object(fields):
+				case JsonValue::Object(fields):
 					print(json::stringify(fields["name"]))
 				end
-				_:
+				case _:
 					print("not an object")
 				end
 			end
 		end
-		Err(message):
+		case Failure(message):
 			print(message)
 		end
 	end
 	match json::parse("[1,"):
-		Ok(value):
+		case Success(value):
 			print(json::stringify(value))
 		end
-		Err(message):
+		case Failure(message):
 			print(message)
 		end
 	end

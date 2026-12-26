@@ -76,7 +76,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
         FreyaEnumDecl result_decl;
         FreyaStructDecl pair;
         const char *names[2] = {"T", "E"};
-        const char *variants[2] = {"Ok", "Err"};
+        const char *variants[2] = {"Success", "Failure"};
         size_t i;
         memset(&result_decl, 0, sizeof result_decl);
         result_decl.name = "Result"; result_decl.is_pub = 1;

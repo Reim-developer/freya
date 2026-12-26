@@ -53,9 +53,9 @@ private function main() -> integer:
 	h.check(".github/workflows/nightly.yml exists", nightly_exists,
 		nightly_file)
 	variable release: string = release_exists ?
-		fs::read(release_file).unwrap_or("") : ""
+		fs::read(release_file).value_or("") : ""
 	variable nightly: string = nightly_exists ?
-		fs::read(nightly_file).unwrap_or("") : ""
+		fs::read(nightly_file).value_or("") : ""
 	variable release_needles: string[] = [
 		"WixToolset.UI.wixext/5.0.2",
 		"-ext WixToolset.UI.wixext",
@@ -93,11 +93,11 @@ private function main() -> integer:
 		i += 1
 	end
 	variable linux_packages: string = fs::read(path::join(h.subject,
-		"packaging/linux/build-packages.sh")).unwrap_or("")
+		"packaging/linux/build-packages.sh")).value_or("")
 	variable macos_package: string = fs::read(path::join(h.subject,
-		"packaging/macos/build-pkg.sh")).unwrap_or("")
+		"packaging/macos/build-pkg.sh")).value_or("")
 	variable homebrew: string = fs::read(path::join(h.subject,
-		"packaging/homebrew/freya.rb")).unwrap_or("")
+		"packaging/homebrew/freya.rb")).value_or("")
 	variable packaging_texts: string[] = [linux_packages, linux_packages,
 		linux_packages, macos_package, homebrew,
 		linux_packages, linux_packages, macos_package]
@@ -153,9 +153,9 @@ private function checksum_checks(mutable variable h: harness::Harness,
 	variable made: process::Output = h.run_program_in("sh",
 		[script, "zeta.bin", "alpha.bin"], dir)
 	variable alpha_digest: string =
-		crypto::sha256_file(path::join(dir, "alpha.bin")).unwrap_or("")
+		crypto::sha256_file(path::join(dir, "alpha.bin")).value_or("")
 	variable zeta_digest: string =
-		crypto::sha256_file(path::join(dir, "zeta.bin")).unwrap_or("")
+		crypto::sha256_file(path::join(dir, "zeta.bin")).value_or("")
 	variable expected: string = "{alpha_digest}  alpha.bin\n" +
 		"{zeta_digest}  zeta.bin\n"
 	variable actual: string = h.read(path::join(dir, "CHECKSUMS.txt"))

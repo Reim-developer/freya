@@ -53,7 +53,7 @@ public class Harness:
 		self.counter += 1
 		variable dir: string = path::join(self.work, "{label}-{self.counter}")
 		variable made: Result<integer, string> = fs::mkdir_all(dir)
-		if made.is_err():
+		if made.is_failure():
 			print("harness: cannot create {dir}")
 			exit(2)
 		end
@@ -65,13 +65,13 @@ public class Harness:
 		variable parent: string = path::dirname(file)
 		variable made: Result<integer, string> = fs::mkdir_all(parent)
 		variable written: Result<integer, string> = fs::write(file, content)
-		if made.is_err() or written.is_err():
+		if made.is_failure() or written.is_failure():
 			print("harness: cannot write {file}")
 			exit(2)
 		end
 	end
 	public function read(self: Self, file: string) -> string:
-		return fs::read(file).unwrap_or("")
+		return fs::read(file).value_or("")
 	end
 	// A forwarded program argument as an absolute path:
 	// relative arguments resolve against the launcher's
@@ -125,14 +125,14 @@ public class Harness:
 		end
 		cmd.timeout_ms(timeout_ms)
 		match cmd.output():
-			Ok(out):
+			case Success(out):
 				if out.timed_out:
 					return new process::Output( status: 124, signal: out.signal, stdout: out.stdout,
 						stderr: out.stderr + "timed out after {timeout_ms} ms\n", timed_out: true )
 				end
 				return out
 			end
-			Err(message):
+			case Failure(message):
 				return new process::Output( status: -999, signal: 0, stdout: "", stderr: message,
 					timed_out: false )
 			end
@@ -172,14 +172,14 @@ public class Harness:
 		end
 		cmd.timeout_ms(timeout_ms)
 		match cmd.output():
-			Ok(out):
+			case Success(out):
 				if out.timed_out:
 					return new process::Output( status: 124, signal: out.signal, stdout: out.stdout,
 						stderr: out.stderr + "timed out after {timeout_ms} ms\n", timed_out: true )
 				end
 				return out
 			end
-			Err(message):
+			case Failure(message):
 				return new process::Output( status: -999, signal: 0, stdout: "", stderr: message,
 					timed_out: false )
 			end
@@ -237,14 +237,14 @@ public class Harness:
 	// silently test stale state.
 	public function remove_all(self: Self, file: string) -> void:
 		variable removed: Result<integer, string> = fs::remove_all(file)
-		if removed.is_err():
+		if removed.is_failure():
 			print("harness: cannot remove {file}")
 			exit(2)
 		end
 	end
 	// Sorted entry names of a directory; empty when missing.
 	public function list_dir(self: Self, dir: string) -> string[]:
-		mutable variable names: string[] = fs::read_dir(dir).unwrap_or([])
+		mutable variable names: string[] = fs::read_dir(dir).value_or([])
 		names.sort()
 		return names
 	end
@@ -252,7 +252,7 @@ public class Harness:
 	// example project), creating parents.
 	public function copy_tree(self: Self, from_dir: string, to_dir: string) -> void:
 		variable made: Result<integer, string> = fs::mkdir_all(to_dir)
-		if made.is_err():
+		if made.is_failure():
 			print("harness: cannot create {to_dir}")
 			exit(2)
 		end
@@ -262,9 +262,9 @@ public class Harness:
 			if fs::is_dir(source):
 				self.copy_tree(source, target)
 			else:
-				variable bytes: integer[] = fs::read_bytes(source).unwrap_or([])
+				variable bytes: integer[] = fs::read_bytes(source).value_or([])
 				variable written: Result<integer, string> = fs::write_bytes(target, bytes)
-				if written.is_err():
+				if written.is_failure():
 					print("harness: cannot copy {source}")
 					exit(2)
 				end
@@ -274,7 +274,7 @@ public class Harness:
 	// The shipped binary name decides the platform artifact
 	// spelling: freya.exe on Windows, freya elsewhere.
 	public function is_windows(self: Self) -> boolean:
-		return self.binary.ends_with(".exe") or env("OS").unwrap_or("") == "Windows_NT"
+		return self.binary.ends_with(".exe") or env("OS").value_or("") == "Windows_NT"
 	end
 	// Reports the shard through the Hippo runner and
 	// returns its exit code. The expected total is pinned:
@@ -311,10 +311,10 @@ end
 
 // Builds the harness from the launcher environment.
 public function harness_new() -> Harness:
-	variable binary: string = env("FREYA_E2E_BINARY").unwrap_or("")
-	variable subject: string = env("FREYA_E2E_SUBJECT").unwrap_or("")
-	variable work: string = env("FREYA_E2E_WORK").unwrap_or("")
-	variable root: string = env("FREYA_E2E_ROOT").unwrap_or("")
+	variable binary: string = env("FREYA_E2E_BINARY").value_or("")
+	variable subject: string = env("FREYA_E2E_SUBJECT").value_or("")
+	variable work: string = env("FREYA_E2E_WORK").value_or("")
+	variable root: string = env("FREYA_E2E_ROOT").value_or("")
 	if binary == "" or subject == "" or work == "" or root == "":
 		print("harness: FREYA_E2E_BINARY, FREYA_E2E_SUBJECT, FREYA_E2E_WORK, and FREYA_E2E_ROOT must be set by the launcher")
 		exit(2)

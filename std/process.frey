@@ -18,11 +18,11 @@
 // explicit positive timeout, close_stdin, then wait collects
 // whatever output remains unread.
 
-// Runs a shell command and waits for it. Ok is the shell's
+// Runs a shell command and waits for it. Success is the shell's
 // exit code, the same status Command reports in
 // Output.status: -1 when a signal killed the shell (the
 // signal number itself needs Command), and a missing
-// command is the shell's own exit code, 127 on POSIX. Err
+// command is the shell's own exit code, 127 on POSIX. Failure
 // is only a shell that cannot start, or a command string
 // containing a NUL byte. The command is one shell string,
 // with everything that implies: quote untrusted input
@@ -133,7 +133,7 @@ public class Command:
 	end
 	// Bounds the whole run; on expiry the child is killed and
 	// the Output reports timed_out. Zero, the default, is no
-	// deadline. A negative value is an Err at run time.
+	// deadline. A negative value is a Failure at run time.
 	public function timeout_ms(mutable variable self: Self, milliseconds: integer) -> void:
 		self.timeout = milliseconds
 	end
@@ -145,19 +145,19 @@ public class Command:
 		return argv
 	end
 	// Spawns the child, captures stdout and stderr, feeds any
-	// stdin_data, and waits. Failure to spawn is Err; a child
-	// that exits nonzero is Ok with its status.
+	// stdin_data, and waits. Failure to spawn is Failure; a child
+	// that exits nonzero is Success with its status.
 	public function output(self: Self) -> Result<Output, string>:
 		if self.timeout < 0:
-			return Err("process::command timeout_ms must not be negative")
+			return Failure("process::command timeout_ms must not be negative")
 		end
 		match builtin::process_command(self.argv(), self.stdin_text, self.stdin_piped, self
 			.env_pairs, self.env_removals, self.env_cleared, self.working_dir, self.timeout, true):
-			Ok(raw):
-				return Ok(output_from(raw))
+			case Success(raw):
+				return Success(output_from(raw))
 			end
-			Err(message):
-				return Err(message)
+			case Failure(message):
+				return Failure(message)
 			end
 		end
 	end
@@ -166,15 +166,15 @@ public class Command:
 	// timed_out.
 	public function status(self: Self) -> Result<Output, string>:
 		if self.timeout < 0:
-			return Err("process::command timeout_ms must not be negative")
+			return Failure("process::command timeout_ms must not be negative")
 		end
 		match builtin::process_command(self.argv(), self.stdin_text, self.stdin_piped, self
 			.env_pairs, self.env_removals, self.env_cleared, self.working_dir, self.timeout, false):
-			Ok(raw):
-				return Ok(output_from(raw))
+			case Success(raw):
+				return Success(output_from(raw))
 			end
-			Err(message):
-				return Err(message)
+			case Failure(message):
+				return Failure(message)
 			end
 		end
 	end
@@ -185,11 +185,11 @@ public class Command:
 	public function spawn(self: Self) -> Result<Child, string>:
 		match builtin::process_spawn(self.argv(), self.stdin_text, self.stdin_piped, self.env_pairs,
 			self.env_removals, self.env_cleared, self.working_dir):
-			Ok(handle):
-				return Ok(new Child(handle))
+			case Success(handle):
+				return Success(new Child(handle))
 			end
-			Err(message):
-				return Err(message)
+			case Failure(message):
+				return Failure(message)
 			end
 		end
 	end
@@ -198,20 +198,20 @@ public class Command:
 	// with write_stdin, drain it with read_stdout and
 	// read_stderr, close_stdin when done writing, and wait
 	// or wait_timeout to collect the exit and any output
-	// left unread. stdin_data is an Err here, because the
+	// left unread. stdin_data is a Failure here, because the
 	// caller owns stdin; timeout_ms does not apply, bound
 	// each pipe operation and the wait instead.
 	public function spawn_piped(self: Self) -> Result<Child, string>:
 		if self.stdin_piped:
-			return Err("process::command spawn_piped owns stdin; write with write_stdin instead of stdin_data")
+			return Failure("process::command spawn_piped owns stdin; write with write_stdin instead of stdin_data")
 		end
 		match builtin::process_spawn_piped(self.argv(), "", false, self.env_pairs, self
 			.env_removals, self.env_cleared, self.working_dir):
-			Ok(handle):
-				return Ok(new Child(handle))
+			case Success(handle):
+				return Success(new Child(handle))
 			end
-			Err(message):
-				return Err(message)
+			case Failure(message):
+				return Failure(message)
 			end
 		end
 	end
@@ -219,7 +219,7 @@ end
 
 // A running child from Command::spawn. Values copy like other
 // class values, so a copy names the same child; waiting twice
-// is an Err, never a crash.
+// is a Failure, never a crash.
 public class Child:
 	private handle: integer
 	// The handle is opaque: obtain children from spawn.
@@ -230,11 +230,11 @@ public class Child:
 	end
 	// Writes text to a spawn_piped child's stdin, waiting at
 	// most timeout_ms (which must be positive: a pipe write
-	// never blocks without a bound the caller named). Ok is
+	// never blocks without a bound the caller named). Success is
 	// the bytes written, short of len(text) only when the
 	// timeout expired; write the remainder again to finish.
 	// Writing after close_stdin, or to a child that has
-	// exited, is Err.
+	// exited, is Failure.
 	public function write_stdin(self: Self, text: string, timeout_ms: integer) -> Result<integer, string>:
 		return builtin::process_write_stdin(self.handle, text, timeout_ms)
 	end
@@ -248,11 +248,11 @@ public class Child:
 	public function read_stdout(self: Self, max_bytes: integer,
 		timeout_ms: integer) -> Result<PipeRead, string>:
 		match builtin::process_read_pipe(self.handle, 0, max_bytes, timeout_ms):
-			Ok(raw):
-				return Ok(pipe_read_from(raw))
+			case Success(raw):
+				return Success(pipe_read_from(raw))
 			end
-			Err(message):
-				return Err(message)
+			case Failure(message):
+				return Failure(message)
 			end
 		end
 	end
@@ -261,16 +261,16 @@ public class Child:
 	public function read_stderr(self: Self, max_bytes: integer,
 		timeout_ms: integer) -> Result<PipeRead, string>:
 		match builtin::process_read_pipe(self.handle, 1, max_bytes, timeout_ms):
-			Ok(raw):
-				return Ok(pipe_read_from(raw))
+			case Success(raw):
+				return Success(pipe_read_from(raw))
 			end
-			Err(message):
-				return Err(message)
+			case Failure(message):
+				return Failure(message)
 			end
 		end
 	end
 	// Closes a spawn_piped child's stdin, so a child reading
-	// to end of file can finish. Closing twice is Ok; the
+	// to end of file can finish. Closing twice is Success; the
 	// streams stay readable and wait still collects the
 	// exit.
 	public function close_stdin(self: Self) -> Result<integer, string>:
@@ -291,14 +291,14 @@ public class Child:
 	// the child is killed and the Output reports timed_out.
 	public function wait_timeout(self: Self, milliseconds: integer) -> Result<Output, string>:
 		if milliseconds < 0:
-			return Err("process::command timeout_ms must not be negative")
+			return Failure("process::command timeout_ms must not be negative")
 		end
 		match builtin::process_wait(self.handle, milliseconds):
-			Ok(raw):
-				return Ok(output_from(raw))
+			case Success(raw):
+				return Success(output_from(raw))
 			end
-			Err(message):
-				return Err(message)
+			case Failure(message):
+				return Failure(message)
 			end
 		end
 	end
