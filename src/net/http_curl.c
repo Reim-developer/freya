@@ -133,11 +133,12 @@ static int load_trust_roots(const char *ca_pem, TrustRoots *roots,
         StrBuf pem;
         int loaded = 0;
         if (store == NULL) {
-            *error_out = freya_http_dup_error(
-                "https: no system CA roots found; set "
-                "SSL_CERT_FILE or pass an explicit CA bundle "
-                "with https.get_ca");
-            return 0;
+            /* No platform roots: proceed with none.
+               Verification stays on, so the handshake
+               rejects every certificate instead of trusting
+               it, and a proxy refusal or timeout still
+               surfaces as itself. */
+            return 1;
         }
         memset(&pem, 0, sizeof pem);
         while ((context = CertEnumCertificatesInStore(
@@ -173,15 +174,14 @@ static int load_trust_roots(const char *ca_pem, TrustRoots *roots,
             loaded++;
         }
         CertCloseStore(store, 0);
-        if (pem.failed || loaded == 0) {
+        if (pem.failed) {
             free(pem.data);
-            *error_out = freya_http_dup_error(
-                pem.failed ? "out of memory"
-                           : "https: no system CA roots found; "
-                             "set SSL_CERT_FILE or pass an "
-                             "explicit CA bundle with "
-                             "https.get_ca");
+            *error_out = freya_http_dup_error("out of memory");
             return 0;
+        }
+        if (loaded == 0) {
+            free(pem.data);
+            return 1;
         }
         roots->blob = pem.data;
         return 1;
@@ -194,6 +194,8 @@ static int load_trust_roots(const char *ca_pem, TrustRoots *roots,
             "/etc/ssl/cert.pem", /* macOS, OpenBSD, FreeBSD */
             "/etc/pki/tls/cert.pem",
             "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+            "/usr/local/share/certs/ca-root-nss.crt", /* FreeBSD */
+            "/usr/local/etc/ssl/cert.pem", /* FreeBSD ports */
             "/usr/local/etc/openssl@3/cert.pem", /* Homebrew */
             "/opt/homebrew/etc/ca-certificates/cert.pem",
         };
@@ -207,11 +209,14 @@ static int load_trust_roots(const char *ca_pem, TrustRoots *roots,
                 return 1;
             }
         }
-        *error_out = freya_http_dup_error(
-            "https: no system CA roots found; set "
-            "SSL_CERT_FILE or pass an explicit CA bundle "
-            "with https.get_ca");
-        return 0;
+        /* No platform bundle installed (a bare FreeBSD VM
+           has none): proceed with no roots. Verification
+           stays on, so the handshake rejects every
+           certificate instead of trusting it, and a proxy
+           refusal or timeout still surfaces as itself
+           instead of a roots error before any socket. */
+        (void)error_out;
+        return 1;
     }
 #endif
 }
