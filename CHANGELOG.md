@@ -14,7 +14,8 @@ C++ code generation (Freya is VM and JIT only), the
 `variable` and `integer` spellings with struct and class
 construction only through `new`, the `implement`,
 `dynamic`, `boolean`, and `character` spellings, the
-libcurl HTTP client engine, full Unicode case mapping
+libcurl HTTP client engine, c-ares DNS resolution for
+std/tcp, full Unicode case mapping
 through utf8proc, and explicit error handling:
 `Success` and `Failure` variants, `otherwise error`, no
 `?` propagation and no `unwrap` or `expect`, `case` match
@@ -69,6 +70,23 @@ in the superseded 0.2.0 section.
   suffix match), a `Secure` cookie may travel over http to
   a loopback origin, and an NTLM proxy that does not offer
   extended session security may be answered with NTLMv1.
+
+- DNS name resolution for `std/tcp` is c-ares, replacing
+  the blocking system resolver call parked on a helper
+  thread. The 30 second budget shared by resolution and
+  connection establishment, the error shape, and trying
+  every resolved address in order are unchanged; expiry
+  now cancels the in-flight query instead of abandoning a
+  thread. Behavior follows c-ares where the system
+  resolver differed: the hosts file and the system DNS
+  configuration (resolv.conf, adapter DNS) are read by
+  c-ares for each resolution, while name-service-switch
+  sources beyond them (NSS modules, mDNS, split-DNS
+  policy the platform resolver applies internally) do not
+  answer, shorthand IPv4 forms such as `127.1` are names
+  rather than literals, and internationalized names must
+  be given in punycode. `std/https` resolution remains
+  libcurl's.
 
 - The trait implementation keyword is `implement`
   (`implement Show for Vec:`, inherent `implement Counter:`,

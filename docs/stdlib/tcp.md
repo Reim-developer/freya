@@ -19,7 +19,7 @@ import std::tcp from std as tcp
 
 | Function | Type | Semantics |
 | --- | --- | --- |
-| `tcp::TcpStream::connect(host, port)` | `Result<tcp::TcpStream, string>` | Connects to `host:port`. Name resolution and connection establishment together are bounded by 30 seconds. |
+| `tcp::TcpStream::connect(host, port)` | `Result<tcp::TcpStream, string>` | Connects to `host:port`. Name resolution and connection establishment together are bounded by 30 seconds; expiry during resolution is `Failure("dns resolution timeout exceeded")` and during connection establishment `Failure("connect timeout exceeded")`. Every resolved address is tried in order. |
 | `stream.read(max)` | `Result<string, string>` | Up to `max` bytes; empty at end of stream. Inactivity over 30 seconds is a `Failure`. |
 | `stream.write(text)` | `Result<integer, string>` | Bytes sent. Inactivity over 30 seconds is a `Failure`. |
 | `stream.read_bytes(max)` | `Result<integer[], string>` | Up to `max` bytes as values 0..255; empty at end of stream. The byte form of `read`, for binary protocols whose payload is not UTF-8 text. |
@@ -29,6 +29,33 @@ import std::tcp from std as tcp
 | `listener.local_port()` | `Result<integer, string>` | The port the listener is bound to: the assigned port when `bind` asked for port 0. |
 | `listener.accept()` | `Result<tcp::TcpStream, string>` | The next connection; blocks until one arrives. |
 | `listener.close()` | `void` | Closes the listener; closing twice is a no-op. |
+
+## Name resolution
+
+DNS resolution is c-ares. A numeric IPv4 or IPv6 literal is parsed
+locally and never touches the network. Any other host is resolved
+asynchronously by c-ares inside the 30 second budget; expiry cancels
+the in-flight query. c-ares reads the hosts file and the system DNS
+configuration (`/etc/resolv.conf` and `/etc/hosts` on POSIX, the
+adapter DNS servers and the Windows hosts file on Windows) for each
+resolution, so configuration changes and VPN transitions apply to
+the next connect without a restart. Search domains and resolver
+options from that configuration are c-ares behavior.
+
+The boundary is deliberate and differs from the platform
+`getaddrinfo`: name-service-switch sources beyond the hosts file
+and DNS do not answer here. NSS modules (for example systemd,
+SSSD, or winbind sources), mDNS (`.local`) names, and split-DNS or
+NRPT policy that the platform resolver applies internally are
+bypassed; split-DNS follows the configuration c-ares reads, which
+on a VPN may not match the platform resolver's per-domain routing.
+Shorthand IPv4 forms the system resolver accepted, such as `127.1`,
+are treated as names, not literals. Internationalized names must
+be given in punycode; no IDNA conversion is performed. Resolution
+failure is `Failure` naming the host and the c-ares reason, for
+example `cannot resolve host 'nope.invalid': Domain name not
+found`. Name resolution for `std/https` is separate: it belongs to
+libcurl, the HTTP client engine.
 
 ```freya check
 import std::tcp from std as tcp
