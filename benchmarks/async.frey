@@ -22,10 +22,10 @@ private async function run() -> Future<integer>:
 	i = 0
 	while i < 2000:
 		match await async::recv<integer>(channel):
-			Some(value):
+			case Some(value):
 				total = total + value
 			end
-			None:
+			case None:
 				print("channel closed early")
 				return total
 			end

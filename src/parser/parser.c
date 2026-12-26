@@ -337,7 +337,7 @@ static FreyaStmt *parse_if(Parser *parser) {
     for (;;) {
         FreyaBranch branch;
         freya_vec_init(&branch.body, sizeof(FreyaStmt *));
-        branch.condition = freya_parser_parse_expr(parser);
+        branch.condition = freya_parser_parse_expr_otherwise(parser);
         freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the condition");
         freya_parser_parse_block(parser, &branch.body);
         FREYA_VEC_PUSH(parser->arena, &stmt->branches, FreyaBranch, branch);
@@ -630,7 +630,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
                    "')' after destructuring bindings");
             freya_parser_expect(parser, FREYA_TOK_ASSIGN, "'=' before the initializer");
             skip_newlines(parser);
-            stmt->expr = freya_parser_parse_expr(parser);
+            stmt->expr = freya_parser_parse_expr_otherwise(parser);
             freya_parser_expect_statement_end(parser);
             return stmt;
         }
@@ -646,7 +646,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         }
         freya_parser_expect(parser, FREYA_TOK_ASSIGN, "'=' before the initializer");
         skip_newlines(parser);
-        stmt->expr = freya_parser_parse_expr(parser);
+        stmt->expr = freya_parser_parse_expr_otherwise(parser);
         freya_parser_expect_statement_end(parser);
         return stmt;
     }
@@ -655,7 +655,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
     case FREYA_TOK_WHILE:
         advance(parser);
         stmt = freya_parser_new_stmt(parser, FREYA_STMT_WHILE, token->span);
-        stmt->expr = freya_parser_parse_expr(parser);
+        stmt->expr = freya_parser_parse_expr_otherwise(parser);
         freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the condition");
         freya_parser_parse_block(parser, &stmt->body);
         freya_parser_expect(parser, FREYA_TOK_END, "'end' to close the while loop");
@@ -704,7 +704,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
             stmt->declared = freya_parser_parse_type(parser);
             freya_parser_expect(parser, FREYA_TOK_IN, "'in' after the loop variable type");
         }
-        stmt->expr = freya_parser_parse_expr(parser);
+        stmt->expr = freya_parser_parse_expr_otherwise(parser);
         freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the iterable");
         freya_parser_parse_block(parser, &stmt->body);
         freya_parser_expect(parser, FREYA_TOK_END, "'end' to close the for loop");
@@ -724,7 +724,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
     case FREYA_TOK_YIELD:
         advance(parser);
         stmt = freya_parser_new_stmt(parser, FREYA_STMT_YIELD, token->span);
-        stmt->expr = freya_parser_parse_expr(parser);
+        stmt->expr = freya_parser_parse_expr_otherwise(parser);
         freya_parser_expect_statement_end(parser);
         return stmt;
     case FREYA_TOK_DEFER:
@@ -732,7 +732,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         stmt = freya_parser_new_stmt(parser, FREYA_STMT_DEFER,
                                      token->span);
         stmt->expr = make_cleanup_lambda(
-            parser, freya_parser_parse_expr(parser), token->span);
+            parser, freya_parser_parse_expr_otherwise(parser), token->span);
         freya_parser_expect_statement_end(parser);
         return stmt;
     case FREYA_TOK_USING: {
@@ -758,7 +758,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         freya_parser_expect(parser, FREYA_TOK_ASSIGN,
                             "'=' before the resource initializer");
         skip_newlines(parser);
-        stmt->expr = freya_parser_parse_expr(parser);
+        stmt->expr = freya_parser_parse_expr_otherwise(parser);
         freya_parser_expect(parser, FREYA_TOK_COLON,
                             "':' after the resource initializer");
         receiver = freya_parser_new_expr(parser, FREYA_EXPR_NAME,
@@ -781,7 +781,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         stmt = freya_parser_new_stmt(parser, FREYA_STMT_RETURN, token->span);
         if (!check(parser, FREYA_TOK_NEWLINE) &&
             !check(parser, FREYA_TOK_END) && !check(parser, FREYA_TOK_EOF)) {
-            stmt->expr = freya_parser_parse_expr(parser);
+            stmt->expr = freya_parser_parse_expr_otherwise(parser);
         }
         freya_parser_expect_statement_end(parser);
         return stmt;
@@ -848,7 +848,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         return stmt;
     }
     default: {
-        FreyaExpr *expr = freya_parser_parse_expr(parser);
+        FreyaExpr *expr = freya_parser_parse_expr_otherwise(parser);
         FreyaOp compound;
         if (freya_parser_compound_op(peek(parser)->kind, &compound)) {
             FreyaSpan span = advance(parser)->span;
@@ -882,7 +882,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
             }
             stmt->target = expr;
             skip_newlines(parser);
-            stmt->expr = freya_parser_parse_expr(parser);
+            stmt->expr = freya_parser_parse_expr_otherwise(parser);
             freya_parser_expect_statement_end(parser);
             return stmt;
         }

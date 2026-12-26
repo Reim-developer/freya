@@ -611,7 +611,7 @@ static void test_generated_maps(void) {
                      "Map<string, integer> {}\n"
                      "%s"
                      "\tprint(len(m))\n"
-                     "\tprint(m.get(\"k0\").unwrap_or(-1))\n"
+                     "\tprint(m.get(\"k0\").value_or(-1))\n"
                      "end\n",
                      body);
             snprintf(expected, sizeof expected, "%zu\n%d\n",
@@ -802,7 +802,7 @@ static void test_generated_macro_sums(void) {
 
 /* ---- JSON: generated canonical documents round-trip
    byte for byte through parse and stringify, and every
-   proper prefix of a compound document is an Err value.
+   proper prefix of a compound document is a Failure value.
    The canonical text is the oracle. ---- */
 
 static void gen_json(Rng *rng, int depth, char *buffer,
@@ -910,10 +910,10 @@ static void test_generated_json_round_trip(void) {
                  "import std::json from std as json\n"
                  "private function main() -> void:\n"
                  "\tmatch json::parse(\"%s\"):\n"
-                 "\t\tOk(value):\n"
+                 "\t\tcase Success(value):\n"
                  "\t\t\tprint(json::stringify(value))\n"
                  "\t\tend\n"
-                 "\t\tErr(message):\n"
+                 "\t\tcase Failure(message):\n"
                  "\t\t\tprint(message)\n"
                  "\t\tend\n"
                  "\tend\n"
@@ -926,7 +926,7 @@ static void test_generated_json_round_trip(void) {
         TEST_ASSERT_EQUAL_STRING(expected, result.output);
     }
     /* Every proper prefix of a compound document fails to
-       parse: truncation is an Err value at each length. */
+       parse: truncation is a Failure value at each length. */
     {
         const char *document = "{\"a\":[1,2,{\"b\":\"x\"}],"
                                "\"c\":true}";
@@ -943,7 +943,7 @@ static void test_generated_json_round_trip(void) {
             snprintf(source, sizeof source,
                      "import std::json from std as json\n"
                      "private function main() -> void:\n"
-                     "\tprint(json::parse(\"%s\").is_err())\n"
+                     "\tprint(json::parse(\"%s\").is_failure())\n"
                      "end\n",
                      escaped);
             result = run_source(source);

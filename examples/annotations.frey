@@ -45,20 +45,20 @@ private function main() -> void:
 	variable server: Server = new Server(8080)
 	print(server.status())
 	match reflect::type_info("Server"):
-		Some(info):
+		case Some(info):
 			print(len(info.annotations))
 			print(info.annotations[0].name)
 			print(json::stringify(info.annotations[0].arguments.get("path")
-				.unwrap_or(JsonValue::Null)))
+				.value_or(JsonValue::Null)))
 			print(json::stringify(info.annotations[0].arguments.get("priority")
-				.unwrap_or(JsonValue::Null)))
+				.value_or(JsonValue::Null)))
 			for m: reflect::MethodInfo in info.methods:
 				if m.name == "status":
 					print(len(m.annotations))
 				end
 			end
 		end
-		None:
+		case None:
 			print("missing")
 		end
 	end

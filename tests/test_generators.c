@@ -312,10 +312,10 @@ static void test_hostile_declarations(void) {
                  "\tprint(g().sum())\n"
                  "end\n",
                  "generator anonymous function must use a block body");
-    /* ? has no Option/Result return to propagate through. */
+    /* otherwise has no Option/Result return to propagate through in a generator. */
     expect_error("private generator function g() -> Iterator<integer>:\n"
                  "\tvariable maybe: Option<integer> = Some(1)\n"
-                 "\tyield maybe?\n"
+                 "\tyield maybe otherwise absent\n"
                  "end\n"
                  "private function main() -> void:\n"
                  "\tprint(g().sum())\n"
@@ -336,10 +336,10 @@ static void test_bare_return_and_match_yield(void) {
     expect_output(
         "private generator function g() -> Iterator<integer>:\n"
         "\tmatch 2:\n"
-        "\t\t2:\n"
+        "\t\tcase 2:\n"
         "\t\t\tyield 20\n"
         "\t\tend\n"
-        "\t\t_:\n"
+        "\t\tcase _:\n"
         "\t\t\tyield 0\n"
         "\t\tend\n"
         "\tend\n"
@@ -454,7 +454,7 @@ static void test_jit_generator_errors_and_reentrancy(void) {
 
 static void test_jit_generator_gc_drop_and_cycle(void) {
     /* Aggressive collection while a native generator is
-       suspended: its heap locals are owned roots, and dropping
+       suspended: its heap locals are owned roots, case and dropping
        it after take() releases them deterministically. */
     const char *words =
         "private generator function words() -> Iterator<string>:\n"

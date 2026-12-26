@@ -36,8 +36,8 @@ private function main() -> void:
     print(math::is_prime(97))
     print(math::sum_to(100))
     print(math::lerp(0.0, 10.0, 0.25))
-    print(math::average([1, 2, 3]).unwrap_or(0.0))
-    print(math::median([3, 1, 2]).unwrap_or(0.0))
+    print(math::average([1, 2, 3]).value_or(0.0))
+    print(math::median([3, 1, 2]).value_or(0.0))
 end
 // output:
 // 10

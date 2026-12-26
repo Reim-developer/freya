@@ -117,11 +117,11 @@ end
 
 private function main() -> void:
     match reflect::type_info("Server"):
-        Some(info):
+        case Some(info):
             print(len(info.annotations))
             print(info.annotations[0].name)
         end
-        None:
+        case None:
             print("missing")
         end
     end

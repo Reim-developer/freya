@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- Error handling is explicit and spelled in full words. The
+  `Result` variants are `Success(value)` and `Failure(error)`
+  (the old `Ok` and `Err` are gone; `Error` remains a free
+  type name, and the void success of `Result<void, E>` is
+  `Success()`). Postfix `?` propagation is removed: write
+  `expr otherwise error` to take the `Success` value or return
+  the `Failure` unchanged from a `Result`-returning function,
+  and `expr otherwise absent` for the `Option` form. In a
+  `void`-returning function, including `main`, both forms are
+  an explicit panic boundary carrying the error value. Match
+  arms start with `case` in both registers
+  (`case Success(value) => expression`, `case Failure(error):`
+  block, `match value { case Some(n) => n, case None => 0 }`),
+  and exhaustiveness is enforced in both. `unwrap` and
+  `expect` are removed from `Result` and `Option`;
+  `unwrap_or` is `value_or`, `is_ok` and `is_err` are
+  `is_success` and `is_failure`, and the manual panic path is
+  `case Failure(error) => panic(error)`. A discarded or
+  unused-binding `Result` value is a compile error. Hippo's
+  `expect_status`, `expect_stdout`, `expect_stdout_contains`,
+  and `expect_stderr_contains` test assertions keep their
+  names.
+
 - String `upper()` and `lower()` are full Unicode case
   mapping (Unicode 18.0.0, via utf8proc): sharp s uppercases
   to `SS`, U+0130 lowercases to `i` plus combining dot

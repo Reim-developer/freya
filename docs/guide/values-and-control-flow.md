@@ -101,7 +101,7 @@ private function main() -> void:
     print(words.sort().join(", "))
     words.push("kiwi")
     print(len(words))
-    print(words.pop().unwrap_or("none"))
+    print(words.pop().value_or("none"))
     print(words[0])
     print("fig" in words)
 end
@@ -114,7 +114,7 @@ end
 ```
 
 `pop` returns an `Option`, because an empty array has nothing to
-pop; `unwrap_or` supplies the fallback. [Errors and
+pop; `value_or` supplies the fallback. [Errors and
 testing](errors-and-testing.md) explains `Option` properly.
 
 ## Conditionals and loops

@@ -58,7 +58,7 @@ static int struct_name_is_reserved(FreyaChecker *checker,
     static const char *const RESERVED[] = {
         "Option", "Map",    "Set",      "Result",
         "Pair",   "JsonValue", "Function", "Iterator",
-        "Some",   "None",   "Ok",       "Err",
+        "Some",   "None",   "Success",       "Failure",
     };
     size_t i;
     for (i = 0; i < sizeof RESERVED / sizeof RESERVED[0]; i++) {
@@ -259,8 +259,8 @@ static void validate_enums(FreyaChecker *checker) {
         if (!decl->is_builtin && decl->name != NULL &&
             (strcmp(decl->name, "Some") == 0 ||
              strcmp(decl->name, "None") == 0 ||
-             strcmp(decl->name, "Ok") == 0 ||
-             strcmp(decl->name, "Err") == 0 ||
+             strcmp(decl->name, "Success") == 0 ||
+             strcmp(decl->name, "Failure") == 0 ||
              strcmp(decl->name, "Option") == 0 ||
                  strcmp(decl->name, "Map") == 0 ||
                  strcmp(decl->name, "Set") == 0 ||
@@ -469,8 +469,8 @@ static void validate_traits(FreyaChecker *checker) {
              strcmp(decl->name, "Function") == 0 ||
                  strcmp(decl->name, "Some") == 0 ||
                  strcmp(decl->name, "None") == 0 ||
-                 strcmp(decl->name, "Ok") == 0 ||
-                 strcmp(decl->name, "Err") == 0 ||
+                 strcmp(decl->name, "Success") == 0 ||
+                 strcmp(decl->name, "Failure") == 0 ||
                  freya_checker_find_struct(checker, decl->name) != NULL ||
                  freya_checker_find_enum(checker, decl->name) != NULL ||
                  freya_checker_find_function(checker, decl->name) !=

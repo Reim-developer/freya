@@ -61,6 +61,7 @@ static int builtin_argc_ok(uint8_t builtin, uint8_t argc) {
     case FREYA_BUILTIN_ASSERT:
     case FREYA_BUILTIN_ASSERT_TRUE:
     case FREYA_BUILTIN_ASSERT_FALSE:
+    case FREYA_BUILTIN_PANIC:
         return argc == 1 || argc == 2;
     case FREYA_BUILTIN_ASSERT_EQ:
     case FREYA_BUILTIN_ASSERT_NE:

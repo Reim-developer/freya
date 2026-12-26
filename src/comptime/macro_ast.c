@@ -132,7 +132,10 @@ static FreyaValue expr_ast_value(FreyaArena *arena,
         case FREYA_EXPR_ARRAY_LITERAL: kind = "array"; break;
         case FREYA_EXPR_TUPLE: kind = "tuple"; break;
         case FREYA_EXPR_TERNARY: kind = "ternary"; break;
-        case FREYA_EXPR_TRY: kind = "try"; break;
+        case FREYA_EXPR_OTHERWISE:
+            kind = "otherwise";
+            text = expr->otherwise_absent ? "absent" : "error";
+            break;
         case FREYA_EXPR_AWAIT: kind = "await"; break;
         case FREYA_EXPR_UNSAFE: kind = "unsafe"; break;
         case FREYA_EXPR_CONSTRUCTION:
@@ -585,11 +588,16 @@ void freya_macro_emit_ast_value(AstEmit *emit, TokenVec *out,
         freya_macro_emit_ast_value(emit, out, &children->array->items[2],
                        depth + 1);
         freya_macro_tv_kind(out, FREYA_TOK_RPAREN, span);
-    } else if (string_is(kind, kind_length, "try")) {
+    } else if (string_is(kind, kind_length, "otherwise")) {
         NEED(1);
         freya_macro_emit_ast_value(emit, out, &children->array->items[0],
                        depth + 1);
-        freya_macro_tv_kind(out, FREYA_TOK_QUESTION, span);
+        freya_macro_tv_ident(out, "otherwise", span);
+        freya_macro_tv_ident(
+            out,
+            string_is(text, text_length, "absent") ? "absent"
+                                                   : "error",
+            span);
     } else if (string_is(kind, kind_length, "await")) {
         NEED(1);
         freya_macro_tv_kind(out, FREYA_TOK_AWAIT, span);

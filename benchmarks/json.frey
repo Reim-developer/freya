@@ -16,10 +16,10 @@ private function main() -> void:
 	mutable variable round: integer = 0
 	while round < 30:
 		match json::parse(payload):
-			Ok(value):
+			case Success(value):
 				total = total + len(json::stringify(value))
 			end
-			Err(message):
+			case Failure(message):
 				print(message)
 				return
 			end

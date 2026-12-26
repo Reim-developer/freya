@@ -15,7 +15,7 @@
 void test_regression_047_hidden_std_primitives(void) {
     RunResult result = run_source(
         "private function main() -> void:\n"
-        "\tprint(std.json_parse(\"1\").is_ok())\n"
+        "\tprint(std.json_parse(\"1\").is_success())\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
@@ -27,7 +27,7 @@ void test_regression_047_hidden_std_primitives(void) {
 
     result = run_source(
         "private function main() -> void:\n"
-        "\tprint(builtin::json_parse(\"1\").is_ok())\n"
+        "\tprint(builtin::json_parse(\"1\").is_success())\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
@@ -39,7 +39,7 @@ void test_regression_047_hidden_std_primitives(void) {
         "private function main() -> void:\n"
         "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
         "[], \"\", 0, false, \"\", \"\", \"\", \"\", false, 1, 1, 0, "
-        "\"auto\", \"\", \"\", \"\", false, []).is_err())\n"
+        "\"auto\", \"\", \"\", \"\", false, []).is_failure())\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
@@ -51,7 +51,7 @@ void test_regression_047_hidden_std_primitives(void) {
     result = run_source(
         "import std::json from std as json\n"
         "private function main() -> void:\n"
-        "\tprint(json::parse(\"[1, 2]\").is_ok())\n"
+        "\tprint(json::parse(\"[1, 2]\").is_success())\n"
         "\tprint(len(args()))\n"
         "\tprint(env(\"FREYA_REGRESSION_UNSET\").is_none())\n"
         "end\n");

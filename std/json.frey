@@ -4,10 +4,10 @@
 
 public function as_string(value: JsonValue) -> Option<string>:
 	match value:
-		JsonValue::String(text):
+		case JsonValue::String(text):
 			return Some(text)
 		end
-		_:
+		case _:
 			return None
 		end
 	end
@@ -15,10 +15,10 @@ end
 
 public function as_number(value: JsonValue) -> Option<float>:
 	match value:
-		JsonValue::Number(number):
+		case JsonValue::Number(number):
 			return Some(number)
 		end
-		_:
+		case _:
 			return None
 		end
 	end
@@ -26,10 +26,10 @@ end
 
 public function as_boolean(value: JsonValue) -> Option<boolean>:
 	match value:
-		JsonValue::Boolean(flag):
+		case JsonValue::Boolean(flag):
 			return Some(flag)
 		end
-		_:
+		case _:
 			return None
 		end
 	end
@@ -37,10 +37,10 @@ end
 
 public function as_array(value: JsonValue) -> Option<JsonValue[]>:
 	match value:
-		JsonValue::Array(items):
+		case JsonValue::Array(items):
 			return Some(items)
 		end
-		_:
+		case _:
 			return None
 		end
 	end
@@ -48,10 +48,10 @@ end
 
 public function as_object(value: JsonValue) -> Option<Map<string, JsonValue>>:
 	match value:
-		JsonValue::Object(fields):
+		case JsonValue::Object(fields):
 			return Some(fields)
 		end
-		_:
+		case _:
 			return None
 		end
 	end
@@ -60,10 +60,10 @@ end
 @inline
 public function is_null(value: JsonValue) -> boolean:
 	match value:
-		JsonValue::Null:
+		case JsonValue::Null:
 			return true
 		end
-		_:
+		case _:
 			return false
 		end
 	end
@@ -73,10 +73,10 @@ end
 // object or the field is absent.
 public function get(value: JsonValue, field: string) -> Option<JsonValue>:
 	match as_object(value):
-		Some(fields):
+		case Some(fields):
 			return fields.get(field)
 		end
-		None:
+		case None:
 			return None
 		end
 	end
@@ -84,10 +84,10 @@ end
 
 public function string_field(value: JsonValue, field: string) -> Option<string>:
 	match get(value, field):
-		Some(found):
+		case Some(found):
 			return as_string(found)
 		end
-		None:
+		case None:
 			return None
 		end
 	end
@@ -95,10 +95,10 @@ end
 
 public function number_field(value: JsonValue, field: string) -> Option<float>:
 	match get(value, field):
-		Some(found):
+		case Some(found):
 			return as_number(found)
 		end
-		None:
+		case None:
 			return None
 		end
 	end

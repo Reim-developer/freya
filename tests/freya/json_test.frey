@@ -4,15 +4,15 @@
 import std::json from std as json
 
 private function parsed_json() -> JsonValue:
-	return json::parse("{{\"name\": \"freya\", \"n\": 42, \"tags\": [\"a\"]}").expect("json parses")
+	return match json::parse("{{\"name\": \"freya\", \"n\": 42, \"tags\": [\"a\"]}") { case Success(value) => value, case Failure(message) => panic(message) }
 end
 
 test "json string_field":
-	assert_eq(json::string_field(parsed_json(), "name").unwrap_or("?"), "freya")
+	assert_eq(json::string_field(parsed_json(), "name").value_or("?"), "freya")
 end
 
 test "json number_field":
-	assert_eq(json::number_field(parsed_json(), "n").unwrap_or(0.0), 42.0)
+	assert_eq(json::number_field(parsed_json(), "n").value_or(0.0), 42.0)
 end
 
 test "json missing field":
@@ -32,9 +32,10 @@ test "json is_null":
 end
 
 test "json typed stub parse":
-	assert_eq(json::stringify(json::parse("[1, 2]").expect("parses")), "[1,2]")
+	variable parsed: JsonValue = json::parse("[1, 2]") otherwise error
+	assert_eq(json::stringify(parsed), "[1,2]")
 end
 
 test "json typed stub error":
-	assert_true(json::parse("nope").is_err())
+	assert_true(json::parse("nope").is_failure())
 end

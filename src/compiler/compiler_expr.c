@@ -334,6 +334,7 @@ static void compile_call(Compiler *compiler, FreyaIrExpr *expr) {
         else if (strcmp(name, "assert_ne") == 0) builtin = FREYA_BUILTIN_ASSERT_NE;
         else if (strcmp(name, "assert_true") == 0) builtin = FREYA_BUILTIN_ASSERT_TRUE;
         else if (strcmp(name, "assert_false") == 0) builtin = FREYA_BUILTIN_ASSERT_FALSE;
+        else if (strcmp(name, "panic") == 0) builtin = FREYA_BUILTIN_PANIC;
         else if (strcmp(name, "abs") == 0) {
             builtin = freya_kind_is_float(expr->type->kind)
                           ? FREYA_BUILTIN_ABS_FLOAT : FREYA_BUILTIN_ABS_INTEGER;
@@ -832,20 +833,20 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
            crash; the checker already diagnosed it. */
         freya_compiler_emit_op(compiler, FREYA_OPCODE_VOID, expr->span);
         break;
-    case FREYA_EXPR_TRY: {
-        /* Evaluate the operand once into a hidden local. Some/Ok
-           yields the payload; None/Err constructs the enclosing
-           function's return value and returns immediately. RETURN
-           releases locals and any operand-stack temporaries below
-           the result, so ? is safe mid-expression. */
+    case FREYA_EXPR_OTHERWISE: {
+        /* Evaluate the operand once into a hidden local.
+           Some/Success yields the payload; None/Failure
+           constructs the enclosing function's return value and
+           returns immediately, or, at a void boundary, raises
+           the runtime error carrying the error value. */
         size_t mark = compiler->local_count;
         size_t slot;
         size_t fail_jump;
         size_t end_jump;
-        int index = expr->try_return == NULL
+        int index = expr->otherwise_return == NULL
                         ? -1
                         : freya_compiler_find_enum_index(compiler,
-                                          expr->try_return->struct_name);
+                                          expr->otherwise_return->struct_name);
         freya_compiler_scope_enter(compiler);
         freya_compiler_compile_expr(compiler, expr->left);
         slot = freya_compiler_declare_local(compiler, NULL);
@@ -860,7 +861,35 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
         freya_compiler_emit_op(compiler, FREYA_OPCODE_ENUM_PAYLOAD, expr->span);
         end_jump = freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP, expr->span);
         freya_compiler_patch_jump(compiler, fail_jump);
-        if (expr->try_is_result) {
+        if (expr->otherwise_boundary) {
+            const char *headline = expr->otherwise_is_result
+                                       ? "unhandled Failure"
+                                       : "unhandled absent value";
+            freya_compiler_emit_constant(
+                compiler,
+                freya_value_string(headline, strlen(headline)),
+                expr->span);
+            if (expr->otherwise_is_result) {
+                freya_compiler_emit_load_local(compiler, slot,
+                                               expr->span);
+                freya_compiler_emit_op(
+                    compiler, FREYA_OPCODE_ENUM_PAYLOAD, expr->span);
+            } else {
+                freya_compiler_emit_op(compiler, FREYA_OPCODE_VOID,
+                                       expr->span);
+            }
+            freya_compiler_emit_op(compiler,
+                                   FREYA_OPCODE_CALL_BUILTIN,
+                                   expr->span);
+            freya_compiler_emit_byte(compiler,
+                                     (uint8_t)FREYA_BUILTIN_PANIC,
+                                     expr->span);
+            freya_compiler_emit_byte(compiler, 2, expr->span);
+            freya_compiler_patch_jump(compiler, end_jump);
+            freya_compiler_scope_leave(compiler, mark, expr->span);
+            break;
+        }
+        if (expr->otherwise_is_result) {
             freya_compiler_emit_load_local(compiler, slot, expr->span);
             freya_compiler_emit_op(compiler, FREYA_OPCODE_ENUM_PAYLOAD, expr->span);
         } else {
@@ -868,7 +897,8 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
         }
         if (index < 0) {
             freya_compiler_error(compiler, expr->span, FREYA_DIAG_GENERIC_LIMIT,
-                          "unknown Option/Result instantiation for ?");
+                          "unknown Option/Result instantiation for "
+                          "'otherwise'");
             index = 0;
         }
         freya_compiler_emit_op(compiler, FREYA_OPCODE_BUILD_ENUM, expr->span);

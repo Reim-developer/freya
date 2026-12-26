@@ -437,8 +437,10 @@ static FreyaIrExpr *lower_expr(Lower *lower, const FreyaExpr *expr) {
     }
     out->pack_variadic = expr->pack_variadic;
     out->variadic_count = expr->variadic_count;
-    out->try_return = lower_type(lower, expr->try_return);
-    out->try_is_result = expr->try_is_result;
+    out->otherwise_return = lower_type(lower, expr->otherwise_return);
+    out->otherwise_is_result = expr->otherwise_is_result;
+    out->otherwise_absent = expr->otherwise_absent;
+    out->otherwise_boundary = expr->otherwise_boundary;
     out->std_id = expr->std_id;
     out->trait_name = expr->trait_name;
     for (i = 0; i < expr->interp_parts.count; i++) {

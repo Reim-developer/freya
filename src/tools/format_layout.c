@@ -253,6 +253,16 @@ static int space_between(const FreyaToken *tokens, size_t count,
             }
         }
     }
+    /* A match arm keyword spaces before its pattern, even a
+       tuple or range pattern: case (0, _), case ..0. A user
+       identifier named case keeps call and field spacing,
+       because there the token before case is not an arm
+       opener. */
+    if (freya_format_ident_is(&tokens[at - 1], "case") &&
+        (at < 2 || tokens[at - 2].kind == FREYA_TOK_LBRACE ||
+         tokens[at - 2].kind == FREYA_TOK_COMMA)) {
+        return 1;
+    }
     /* No space before closers, separators, and postfix forms. */
     if (cur == FREYA_TOK_RBRACE) {
         return prev != FREYA_TOK_LBRACE;

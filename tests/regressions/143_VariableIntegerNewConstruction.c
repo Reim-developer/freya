@@ -92,8 +92,8 @@ void test_regression_143_variable_integer_new_construction(void) {
         "\tprint(point.x + named.y + boxed.value)\n"
         "\tprint(account.total() + duo.first + duo.second)\n"
         "\tprint(shown.show())\n"
-        "\tprint(match point { Point { x: 0, y } => y,"
-        " Point { x, .. } => x })\n"
+        "\tprint(match point { case Point { x: 0, y } => y,"
+        " case Point { x, .. } => x })\n"
         "\tprint(integer(2.9) + integer(float(3)))\n"
         "\tprint(len(scores) + len(seen))\n"
         "end\n",

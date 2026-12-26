@@ -20,11 +20,11 @@ private function stdlib_io(mutable variable h: harness::Harness) -> harness::Har
 	variable dir: string = h.temp_dir("stdlib")
 	variable data_path: string = path::join(dir, "data.txt")
 	variable source: string =
-		"import std::fs from std as fs\nimport std::io from std as io\nprivate function main() -> void:\n\tprint(len(args()))\n\tprint(args()[0])\n\tmatch env(\"FREYA_E2E_ENV\"):\n\t\tSome(value):\n\t\t\tprint(value)\n\t\tend\n\t\tNone:\n\t\t\tprint(\"missing\")\n\t\tend\n\tend\n\tmatch io::read_line():\n\t\tSome(line):\n\t\t\tprint(line)\n\t\tend\n\t\tNone:\n\t\t\tprint(\"eof\")\n\t\tend\n\tend\n\tmatch fs::write(" +
+		"import std::fs from std as fs\nimport std::io from std as io\nprivate function main() -> void:\n\tprint(len(args()))\n\tprint(args()[0])\n\tmatch env(\"FREYA_E2E_ENV\"):\n\t\tcase Some(value):\n\t\t\tprint(value)\n\t\tend\n\t\tcase None:\n\t\t\tprint(\"missing\")\n\t\tend\n\tend\n\tmatch io::read_line():\n\t\tcase Some(line):\n\t\t\tprint(line)\n\t\tend\n\t\tcase None:\n\t\t\tprint(\"eof\")\n\t\tend\n\tend\n\tmatch fs::write(" +
 		harness::string_literal(data_path) +
-		", \"payload\\n\"):\n\t\tOk(n):\n\t\t\tprint(n)\n\t\tend\n\t\tErr(message):\n\t\t\tprint(message)\n\t\tend\n\tend\n\tmatch fs::read(" +
+		", \"payload\\n\"):\n\t\tcase Success(n):\n\t\t\tprint(n)\n\t\tend\n\t\tcase Failure(message):\n\t\t\tprint(message)\n\t\tend\n\tend\n\tmatch fs::read(" +
 		harness::string_literal(data_path) +
-		"):\n\t\tOk(content):\n\t\t\tprint(content)\n\t\tend\n\t\tErr(message):\n\t\t\tprint(message)\n\t\tend\n\tend\n\tmatch fs::read(\"/nonexistent/freya-e2e\"):\n\t\tOk(content):\n\t\t\tprint(content)\n\t\tend\n\t\tErr(message):\n\t\t\tprint(message)\n\t\tend\n\tend\nend\n"
+		"):\n\t\tcase Success(content):\n\t\t\tprint(content)\n\t\tend\n\t\tcase Failure(message):\n\t\t\tprint(message)\n\t\tend\n\tend\n\tmatch fs::read(\"/nonexistent/freya-e2e\"):\n\t\tcase Success(content):\n\t\t\tprint(content)\n\t\tend\n\t\tcase Failure(message):\n\t\t\tprint(message)\n\t\tend\n\tend\nend\n"
 	variable file: string = path::join(dir, "main.frey")
 	h.write(file, source)
 	variable ran: process::Output =
@@ -47,19 +47,19 @@ private function stdlib_io(mutable variable h: harness::Harness) -> harness::Har
 	variable content: string = "a\\r\\nb\\nc\\rd"
 	variable newline_source: string =
 		"import std::fs from std as fs\nprivate function main() -> void:\n\tprint(fs::write(" +
-		harness::string_literal(exact_path) + ", \"{content}\").unwrap_or(-1))\n\tprint(fs::read(" +
+		harness::string_literal(exact_path) + ", \"{content}\").value_or(-1))\n\tprint(fs::read(" +
 		harness::string_literal(exact_path) +
-		").unwrap_or(\"?\") == \"{content}\")\n\tprint(fs::read_text(" +
+		").value_or(\"?\") == \"{content}\")\n\tprint(fs::read_text(" +
 		harness::string_literal(exact_path) +
-		").unwrap_or(\"?\") == \"a\\nb\\nc\\nd\")\n\tprint(fs::write_text(" +
-		harness::string_literal(text_path) + ", \"{content}\").unwrap_or(-1))\n\tprint(fs::read(" +
+		").value_or(\"?\") == \"a\\nb\\nc\\nd\")\n\tprint(fs::write_text(" +
+		harness::string_literal(text_path) + ", \"{content}\").value_or(-1))\n\tprint(fs::read(" +
 		harness::string_literal(text_path) +
-		").unwrap_or(\"?\") == \"a\\r\\nb\\r\\nc\\rd\")\n\tprint(fs::read_text(" +
-		harness::string_literal(text_path) + ").unwrap_or(\"?\") == \"a\\nb\\nc\\nd\")\nend\n"
+		").value_or(\"?\") == \"a\\r\\nb\\r\\nc\\rd\")\n\tprint(fs::read_text(" +
+		harness::string_literal(text_path) + ").value_or(\"?\") == \"a\\nb\\nc\\nd\")\nend\n"
 	h.write(file, newline_source)
 	variable newline_run: process::Output = h.run(["run", file])
-	variable exact_bytes: integer[] = fs::read_bytes(exact_path).unwrap_or([])
-	variable text_bytes: integer[] = fs::read_bytes(text_path).unwrap_or([])
+	variable exact_bytes: integer[] = fs::read_bytes(exact_path).value_or([])
+	variable text_bytes: integer[] = fs::read_bytes(text_path).value_or([])
 	h.check("file newline modes", newline_run.status == 0 and newline_run.stdout ==
 		"8\ntrue\ntrue\n9\ntrue\ntrue\n" and
 		bytes_equal(exact_bytes, [97, 13, 10, 98, 10, 99, 13, 100]) and
@@ -76,7 +76,7 @@ private function stdlib_io(mutable variable h: harness::Harness) -> harness::Har
 	// None.
 	variable reader: string = path::join(dir, "reader.frey")
 	h.write(reader,
-		"import std::io from std as io\nprivate function main() -> void:\n\tprint(io::read_line().unwrap_or(\"<eof>\"))\n\tprint(io::read_line().unwrap_or(\"<eof>\"))\n\tprint(io::read_line().unwrap_or(\"<eof>\"))\n\tprint(io::read_line().unwrap_or(\"<eof>\"))\n\tprint(io::read_line().unwrap_or(\"<eof>\"))\nend\n")
+		"import std::io from std as io\nprivate function main() -> void:\n\tprint(io::read_line().value_or(\"<eof>\"))\n\tprint(io::read_line().value_or(\"<eof>\"))\n\tprint(io::read_line().value_or(\"<eof>\"))\n\tprint(io::read_line().value_or(\"<eof>\"))\n\tprint(io::read_line().value_or(\"<eof>\"))\nend\n")
 	variable terminators: process::Output =
 		h.run_full(["run", reader], [], "one\r\ntwo\rthree\nfour", true, "", 30000)
 	h.check("read_line terminators", terminators.status == 0 and terminators.stdout ==
@@ -252,8 +252,8 @@ private function declared_test_targets(mutable variable h: harness::Harness) -> 
 	// naming the target and counts as a file error.
 	variable removed_math: Result<integer, string> = fs::remove(path::join(root, "tests/math_test.frey"))
 	variable missing: process::Output = h.run_full(["test"], [], "", false, root, 30000)
-	h.check("freya test missing declared entry diagnosed", removed_extra.is_ok() and removed_math
-		.is_ok() and missing.status == 1 and missing.stderr.contains(
+	h.check("freya test missing declared entry diagnosed", removed_extra.is_success() and removed_math
+		.is_success() and missing.status == 1 and missing.stderr.contains(
 		"test target 'app-tests' entry 'tests/math_test.frey' does not exist") and missing.stdout
 		.contains("1 file error(s)"),
 		"rc={missing.status} out={missing.stdout} err={missing.stderr}")
@@ -281,7 +281,7 @@ private function declared_test_targets(mutable variable h: harness::Harness) -> 
 		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\treturn b.graph([])\nend\n")
 	variable removed_again: Result<integer, string> = fs::remove(path::join(root, "tests/math_test.frey"))
 	variable none_declared: process::Output = h.run_full(["test"], [], "", false, root, 30000)
-	h.check("freya test project without test targets", removed_again.is_ok() and none_declared
+	h.check("freya test project without test targets", removed_again.is_success() and none_declared
 		.status == 1 and none_declared.stderr.contains("declares no test targets"),
 		"rc={none_declared.status} out={none_declared.stdout} err={none_declared.stderr}")
 	return h
@@ -294,7 +294,7 @@ private function cli_contract(mutable variable h: harness::Harness) -> harness::
 	// BUILD.bazel), so this pin cannot drift from the shipped
 	// version. Run outside Bazel it falls back to checking
 	// the output shape only.
-	variable expected: string = env("FREYA_VERSION").unwrap_or("")
+	variable expected: string = env("FREYA_VERSION").value_or("")
 	mutable variable version_ok: boolean = false
 	if expected != "":
 		version_ok = version.stdout == "freya {expected}\n"
@@ -321,7 +321,7 @@ private function version_shape(text: string) -> boolean:
 		return false
 	end
 	for part: string in parts:
-		if part == "" or part.parse_integer().is_err():
+		if part == "" or part.parse_integer().is_failure():
 			return false
 		end
 	end

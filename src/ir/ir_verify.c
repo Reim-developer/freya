@@ -339,7 +339,7 @@ static void verify_expr(Verify *verify, const FreyaIrExpr *expr) {
     if (expr->lambda != NULL) {
         verify_function(verify, expr->lambda);
     }
-    verify_type(verify, expr->try_return);
+    verify_type(verify, expr->otherwise_return);
     verify_type(verify, expr->reflect_type);
 }
 

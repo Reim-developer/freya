@@ -10,7 +10,7 @@ private function main() -> void:
 		while done == false:
 			select:
 				case value = jobs.recv():
-					total += value.unwrap_or(0)
+					total += value.value_or(0)
 				end
 				case after(50):
 					done = true
@@ -24,11 +24,11 @@ private function main() -> void:
 	jobs.send(32)
 	select:
 		case value = results.recv():
-			print(value.unwrap_or(-1))
+			print(value.value_or(-1))
 		end
 		case after(2000):
 			print("timeout")
 		end
 	end
-	print(worker.join().unwrap_or(-1))
+	print(worker.join().value_or(-1))
 end

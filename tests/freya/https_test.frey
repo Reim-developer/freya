@@ -14,8 +14,8 @@ test "https session defaults and json helpers":
 		new https::HttpResponse( status: 200, headers: [], body: "{{\"answer\":42}", cookies: [],
 		version: "HTTP/2" )
 	assert_true(https::ok(response))
-	assert_eq(json::as_number(json::get(https::response_json(response).unwrap_or(JsonValue::Null), "answer")
-		.unwrap_or(JsonValue::Null)).unwrap_or(0.0), 42.0)
+	assert_eq(json::as_number(json::get(https::response_json(response).value_or(JsonValue::Null), "answer")
+		.value_or(JsonValue::Null)).value_or(0.0), 42.0)
 end
 
 test "https response header helpers":
@@ -25,8 +25,8 @@ test "https response header helpers":
 		cookies: [], version: "HTTP/1.1" )
 	assert_eq(response.status, 404)
 	assert_eq(response.body, "missing")
-	assert_eq(https::header(response, "x-tag").unwrap_or("none"), "two")
+	assert_eq(https::header(response, "x-tag").value_or("none"), "two")
 	assert_eq(len(https::headers_all(response, "X-Tag")), 2)
-	assert_eq(https::header(response, "content-type").unwrap_or("none"), "text/plain")
+	assert_eq(https::header(response, "content-type").value_or("none"), "text/plain")
 	assert_true(https::header(response, "absent").is_none())
 end

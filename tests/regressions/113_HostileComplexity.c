@@ -120,7 +120,7 @@ void test_regression_113_hostile_complexity(void) {
         "\tend\n"
         "\tmutable variable total: integer = 0\n"
         "\tfor i: integer in 10000..22000:\n"
-        "\t\ttotal += map.get(\"key{i}\").unwrap_or(0)\n"
+        "\t\ttotal += map.get(\"key{i}\").value_or(0)\n"
         "\tend\n"
         "\tprint(total)\n"
         "end\n");
@@ -192,10 +192,10 @@ void test_regression_113_hostile_complexity(void) {
         }
         source_add(&source,
                    "b\"):\n"
-                   "\t\tOk(names):\n"
+                   "\t\tcase Success(names):\n"
                    "\t\t\tprint(len(names))\n"
                    "\t\tend\n"
-                   "\t\tErr(message):\n"
+                   "\t\tcase Failure(message):\n"
                    "\t\t\tprint(message)\n"
                    "\t\tend\n"
                    "\tend\n"
@@ -261,7 +261,7 @@ void test_regression_113_hostile_complexity(void) {
                  "\"http://127.0.0.1:9/\", [], \"\", 10, false, "
                  "\"\", \"\", \"\", \"\", true, 0, 0, 0, \"auto\", "
                  "\"\", \"\", \"\", false, [])"
-                 ".unwrap_or(\"ERR\"))\n"
+                 ".value_or(\"ERR\"))\n"
                  "\tenv::set(\"HTTP_PROXY\", \"\")\n"
                  "\tenv::set(\"http_proxy\", \"\")\n"
                  "end\n",

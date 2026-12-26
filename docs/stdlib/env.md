@@ -20,7 +20,7 @@ import std::env from std as env
 
 private function main() -> void:
     env::set("FREYA_EXAMPLE_MODE", "on")
-    print(env("FREYA_EXAMPLE_MODE").unwrap_or("off"))
+    print(env("FREYA_EXAMPLE_MODE").value_or("off"))
     print(env::os() != "")
     print(env::arch() != "")
 end

@@ -15,14 +15,14 @@ private function main() -> void:
 	for n: integer in [5, 1, 9, 3]:
 		heap.push<integer>(n)
 	end
-	print(heap.pop<integer>().unwrap_or(0))
+	print(heap.pop<integer>().value_or(0))
 	print(strings::pad_left("42", 5, "0"))
 	print(math::gcd(48, 36))
 	print(iter::range_step(0, 10, 3).sum())
 	print(path::normalize("a/./b/../c"))
 	print(len(crypto::sha256("freya")))
 	env::set("FREYA_EXAMPLE_MODE", "on")
-	print(env("FREYA_EXAMPLE_MODE").unwrap_or("off"))
+	print(env("FREYA_EXAMPLE_MODE").value_or("off"))
 	print(time::format_duration_ms(125000))
-	print(strings::from_bytes([104, 105]).unwrap_or("?"))
+	print(strings::from_bytes([104, 105]).value_or("?"))
 end

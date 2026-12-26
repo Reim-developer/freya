@@ -32,7 +32,7 @@ private function main() -> integer:
 		rendered = rendered.replace(case_file.replace("/", "\\"), name)
 		variable actual: string = "exit: {ran.status}\n{rendered}"
 		variable expected: string = snapshot_exists ?
-			fs::read_text(snapshot_file).unwrap_or("") : ""
+			fs::read_text(snapshot_file).value_or("") : ""
 		variable detail: string = snapshot_exists ?
 			"--- expected ---\n{expected}--- actual ---\n{actual}" :
 			"missing snapshot {snapshot_name}"

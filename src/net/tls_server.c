@@ -42,7 +42,7 @@
  *
  * Handles name entries in a process table like the TCP
  * handles in net.c: closing twice is a no-op and a stale
- * handle is an Err, never a crash. Distinct handles may be
+ * handle is a Failure, never a crash. Distinct handles may be
  * used concurrently; closing a handle concurrently with an
  * operation on that same handle is the caller's
  * synchronization. The server config (certificate, key,
@@ -58,7 +58,7 @@
  * the caller's thread, so a hostile or stalled peer blocks
  * only its own connection, never the accept loop. A failed
  * handshake - plain HTTP to a TLS port is the canonical
- * case - is an Err from that first read or write naming
+ * case - is a Failure from that first read or write naming
  * the handshake, and the stream stays failed: later reads
  * and writes return the same diagnostic instead of
  * retrying on a dead socket. No client certificate is
@@ -71,7 +71,7 @@
    the TCP socket table. Each entry carries an mbedTLS
    context, so the table stays smaller than the TCP one:
    handshakes serialize on the server config lock anyway,
-   and established streams past this count report Err
+   and established streams past this count report Failure
    instead of corrupting state. */
 #define FREYA_TLS_TABLE_SIZE 512
 #define FREYA_TLS_TIMEOUT_MS 30000
@@ -704,7 +704,7 @@ int freya_tls_write(int64_t handle, const char *data,
     if (!tls_ensure_handshake(entry, error_out)) {
         return 0;
     }
-    /* All bytes or Err: the record layer gives a partial
+    /* All bytes or Failure: the record layer gives a partial
        count no meaning a caller could resume from, unlike
        one raw send. */
     while (sent < length) {

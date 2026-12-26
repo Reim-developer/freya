@@ -145,7 +145,7 @@ FreyaValue freya_http_result_value(FreyaVm *vm, size_t enum_index,
         return value;
     }
     {
-        /* Ok((status, headers, body, cookies, version)):
+        /* Success((status, headers, body, cookies, version)):
            headers are "Name: value" lines in wire order,
            cookies the updated jar entries, version the
            negotiated protocol. */

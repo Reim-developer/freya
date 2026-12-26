@@ -10,11 +10,11 @@ end
 
 private function classify(value: Option<Option<integer>>) -> string:
 	return match value {
-		Some(Some(0)) => "zero",
-		Some(Some(n)) if n > 10 => "big",
-		Some(Some(n)) => "small",
-		Some(None) => "inner none",
-		None => "none"
+		case Some(Some(0)) => "zero",
+		case Some(Some(n)) if n > 10 => "big",
+		case Some(Some(n)) => "small",
+		case Some(None) => "inner none",
+		case None => "none"
 	}
 end
 
@@ -25,20 +25,20 @@ private function main() -> void:
 	print(classify(Some(None)))
 	print(classify(None))
 	variable pair: (integer, string) = (42, "freya")
-	print(match pair { (0, _) => "zero", (n, "freya") => "named", _ => "other" })
+	print(match pair { case (0, _) => "zero", case (n, "freya") => "named", case _ => "other" })
 	variable point: Point = new Point(x: 0, y: 7)
-	print(match point { Point { x: 0, y } => y, Point { x, .. } => x })
-	print(match 5 { 0 => "zero", 1..5 => "low", 5..=10 => "mid", _ => "high" })
-	print(match -3 { ..0 => "negative", 0 => "zero", _ => "positive" })
-	print(match "freya" { "freya" => 1, other => 2 })
-	print(match true { true => "yes", false => "no" })
+	print(match point { case Point { x: 0, y } => y, case Point { x, .. } => x })
+	print(match 5 { case 0 => "zero", case 1..5 => "low", case 5..=10 => "mid", case _ => "high" })
+	print(match -3 { case ..0 => "negative", case 0 => "zero", case _ => "positive" })
+	print(match "freya" { case "freya" => 1, case other => 2 })
+	print(match true { case true => "yes", case false => "no" })
 	variable whole: Option<integer> = Some(9)
-	print(match whole { value @ Some(n) => n + value.unwrap_or(0), None => 0 })
+	print(match whole { case value @ Some(n) => n + value.value_or(0), case None => 0 })
 	match point:
-		Point { x: 0, y } if y > 5:
+		case Point { x: 0, y } if y > 5:
 			print("guarded")
 		end
-		_:
+		case _:
 			print("fallback")
 		end
 	end

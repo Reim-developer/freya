@@ -193,7 +193,7 @@ static void test_iterator_trait_bound(void) {
         "\tmutable variable b: Counter = new Counter(current: 0, limit: 3)\n"
         "\tprint(doubled<Counter>(b))\n"
         "\tmutable variable c: Counter = new Counter(current: 0, limit: 2)\n"
-        "\tprint(c.next().unwrap_or(-1))\n"
+        "\tprint(c.next().value_or(-1))\n"
         "\tprint(c.current)\n"
         "end\n",
         "6\n6\n0\n1\n");

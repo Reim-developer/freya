@@ -61,10 +61,10 @@ end
 
 private function as_object(value: JsonValue) -> Map<string, JsonValue>:
 	match value:
-		JsonValue::Object(fields):
+		case JsonValue::Object(fields):
 			return fields
 		end
-		_:
+		case _:
 			return Map<string, JsonValue> {}
 		end
 	end
@@ -72,10 +72,10 @@ end
 
 private function as_array(value: JsonValue) -> JsonValue[]:
 	match value:
-		JsonValue::Array(items):
+		case JsonValue::Array(items):
 			return items
 		end
-		_:
+		case _:
 			return []
 		end
 	end
@@ -83,10 +83,10 @@ end
 
 private function as_string(value: JsonValue) -> string:
 	match value:
-		JsonValue::String(text):
+		case JsonValue::String(text):
 			return text
 		end
-		_:
+		case _:
 			return ""
 		end
 	end
@@ -94,10 +94,10 @@ end
 
 private function as_boolean(value: JsonValue) -> boolean:
 	match value:
-		JsonValue::Boolean(flag):
+		case JsonValue::Boolean(flag):
 			return flag
 		end
-		_:
+		case _:
 			return false
 		end
 	end
@@ -105,17 +105,17 @@ end
 
 private function as_option_string(value: JsonValue) -> Option<string>:
 	match value:
-		JsonValue::String(text):
+		case JsonValue::String(text):
 			return Some(text)
 		end
-		_:
+		case _:
 			return None
 		end
 	end
 end
 
 private function member(fields: Map<string, JsonValue>, name: string) -> JsonValue:
-	return fields.get(name).unwrap_or(JsonValue::Null)
+	return fields.get(name).value_or(JsonValue::Null)
 end
 
 private function string_list(value: JsonValue) -> string[]:
@@ -161,10 +161,10 @@ end
 public function type_info(name: string) -> Option<TypeInfo>:
 	variable raw: JsonValue = builtin::reflect_type_info(name)
 	match raw:
-		JsonValue::Null:
+		case JsonValue::Null:
 			return None
 		end
-		_:
+		case _:
 			variable fields: Map<string, JsonValue> = as_object(raw)
 			mutable variable field_infos: FieldInfo[] = []
 			for item: JsonValue in as_array(member(fields, "fields")):
@@ -241,16 +241,16 @@ public function method(info: TypeInfo, name: string) -> Option<MethodInfo>:
 	end
 	for super_name: string in info.supertraits:
 		match type_info(super_name):
-			Some(super_info):
+			case Some(super_info):
 				match method(super_info, name):
-					Some(found):
+					case Some(found):
 						return Some(found)
 					end
-					None:
+					case None:
 					end
 				end
 			end
-			None:
+			case None:
 			end
 		end
 	end
@@ -265,7 +265,7 @@ end
 
 // Public field of a struct or class value by name, as JsonValue.
 // Private class fields, unknown fields, dynamic values, and
-// non-struct values are Err values, never crashes.
+// non-struct values are Failure values, never crashes.
 @must_use
 public function get_field<T>(value: T, name: string) -> Result<JsonValue, string>:
 	return builtin::reflect_get_field(value, name)
@@ -274,7 +274,7 @@ end
 // Trait method of a dynamic value by name, with JsonValue arguments
 // converted by the registry signature. A mutable variable self method writes
 // back into the dynamic value. Unknown methods and argument shape
-// mismatches are Err values.
+// mismatches are Failure values.
 @must_use
 public function call_dynamic<T>(value: T, name: string, args: JsonValue[]) -> Result<JsonValue, string>:
 	return builtin::reflect_call_dynamic(value, name, args)
@@ -285,7 +285,7 @@ end
 // {"variant": name, "payload": value} (Option is null or its
 // payload); arrays, tuples, and sets become arrays; a
 // Map<string, V> becomes an object. Function, iterator, and
-// cyclic values are Err values.
+// cyclic values are Failure values.
 @must_use
 public function to_json<T>(value: T) -> Result<JsonValue, string>:
 	return builtin::reflect_to_json(value)
@@ -294,7 +294,7 @@ end
 // Deserialize a JsonValue into T by reflection, the inverse of
 // to_json. A class with private fields cannot be deserialized,
 // and neither can dynamic, function, or iterator types; shape
-// mismatches are Err values naming the expected form.
+// mismatches are Failure values naming the expected form.
 @must_use
 public function from_json<T>(value: JsonValue) -> Result<T, string>:
 	return builtin::reflect_from_json<T>(value)

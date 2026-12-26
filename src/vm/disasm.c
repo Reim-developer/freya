@@ -76,6 +76,7 @@ static const char *builtin_name(uint8_t builtin) {
     case FREYA_BUILTIN_ASSERT_NE: return "assert_ne";
     case FREYA_BUILTIN_ASSERT_TRUE: return "assert_true";
     case FREYA_BUILTIN_ASSERT_FALSE: return "assert_false";
+    case FREYA_BUILTIN_PANIC: return "panic";
     default:
         return "?";
     }

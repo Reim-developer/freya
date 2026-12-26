@@ -28,7 +28,7 @@ private function main() -> void:
     random::shuffle<integer>(deck)
     print(deck.sum())
     print(len(deck))
-    print(random::choice<integer>([10]).unwrap_or(0))
+    print(random::choice<integer>([10]).value_or(0))
     print(random::choice<integer>([]).is_none())
     print(len(random::sample<integer>([1, 2, 3], 10)))
     print(len(random::sample<integer>([1, 2, 3], 0)))

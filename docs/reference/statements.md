@@ -28,7 +28,8 @@ while      = "while" expr ":" block "end" ;
 for        = "for" [ "mutable" "variable" ] ident ":" type "in" expr
              ":" block "end" ;
 match-stmt = "match" expr ":"
-             { pattern ":" block "end" } "end" ;
+             { "case" pattern [ "if" expr ]
+               ( "=>" expr | ":" block "end" ) } "end" ;
 select     = "select" ":" { select-case } "end" ;
 select-case = "case" [ select-binding "=" ] expr "." "recv" "(" ")" ":"
                 block "end"
@@ -165,20 +166,21 @@ end
 
 ## Match statements
 
-A match statement takes colon/`end` arms. It is exhaustive, with
-the same pattern rules as the match expression. A match statement
-returns on every path only when every arm returns.
+A match statement takes `case` arms in two forms: an inline arm,
+`case pattern => expression`, holding one expression, and a block
+arm, `case pattern:` with a block ending in `end`. It is
+exhaustive, with the same pattern rules as the match expression.
+A match statement returns on every path only when every arm
+returns.
 
 ```freya run
 private function main() -> void:
     variable maybe: Option<integer> = Some(41)
     match maybe:
-        Some(value):
+        case Some(value):
             print(value + 1)
         end
-        None:
-            print(0)
-        end
+        case None => print(0)
     end
 end
 // output:
@@ -232,7 +234,7 @@ private function main() -> void:
     ch.close()
     select:
         case value = ch.recv():
-            print(value.unwrap_or(-1))
+            print(value.value_or(-1))
         end
         default:
             print("closed and drained")

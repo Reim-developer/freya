@@ -3,9 +3,9 @@
 // platform, and the text pair is the explicit translation.
 // Import with: import std::fs from std as fs
 
-// Whole file, exact bytes. Failure is Err("path: os error"),
+// Whole file, exact bytes. Failure is Failure("path: os error"),
 // never a runtime error; invalid UTF-8 content is
-// Err("path: invalid UTF-8"). Files over 64 MiB are Err.
+// Failure("path: invalid UTF-8"). Files over 64 MiB are Failure.
 @must_use
 public function read(path: string) -> Result<string, string>:
 	return builtin::read_file(path)
@@ -18,8 +18,8 @@ public function read_text(path: string) -> Result<string, string>:
 	return builtin::read_text_file(path)
 end
 
-// Creates or truncates and writes the exact string bytes; Ok is
-// bytes written. Failure is Err as in read.
+// Creates or truncates and writes the exact string bytes; Success is
+// bytes written. Failure is Failure as in read.
 @must_use
 public function write(path: string, content: string) -> Result<integer, string>:
 	return builtin::write_file(path, content)
@@ -27,7 +27,7 @@ end
 
 // Like write, but LF line endings are written as CRLF, the
 // Windows text convention, on every platform. An existing CRLF
-// stays one CRLF and a lone CR is written as data. Ok is the
+// stays one CRLF and a lone CR is written as data. Success is the
 // byte count on disk, after translation.
 @must_use
 public function write_text(path: string, content: string) -> Result<integer, string>:
@@ -73,18 +73,18 @@ public async function write_async(path: string, content: string) -> Future<Resul
 end
 
 // Whole file as byte values 0..255, exact bytes with no UTF-8
-// validation. Files over 64 MiB are Err.
+// validation. Files over 64 MiB are Failure.
 public function read_bytes(path: string) -> Result<integer[], string>:
 	return builtin::fs_read_bytes(path)
 end
 
 // Creates or truncates and writes byte values 0..255; a value
-// outside that range is Err. Ok is bytes written.
+// outside that range is Failure. Success is bytes written.
 public function write_bytes(path: string, bytes: integer[]) -> Result<integer, string>:
 	return builtin::fs_write_bytes(path, bytes)
 end
 
-// Removes a file or a directory tree. A missing path is Ok.
+// Removes a file or a directory tree. A missing path is Success.
 public function remove_all(path: string) -> Result<integer, string>:
 	return builtin::fs_remove_all(path)
 end
@@ -101,7 +101,7 @@ public function is_dir(path: string) -> boolean:
 end
 
 // Creates a directory and every missing parent. An existing
-// directory is Ok.
+// directory is Success.
 public function mkdir_all(path: string) -> Result<integer, string>:
 	return builtin::fs_mkdir_all(path)
 end
@@ -120,21 +120,21 @@ end
 // Creates a fresh directory under the system temporary
 // directory (TMPDIR, else TEMP, else TMP, else /tmp) named
 // "<prefix>-<random hex>" and returns its path. The prefix
-// is one path component: a separator in it is Err. The
+// is one path component: a separator in it is Failure. The
 // caller owns the directory and removes it, typically with
 // remove_all. Creation retries on a name collision and
 // fails after sixteen attempts.
 @must_use
 public function temp_dir(prefix: string) -> Result<string, string>:
 	if prefix.contains("/") or prefix.contains("\\"):
-		return Err("temp_dir prefix must be one path component")
+		return Failure("temp_dir prefix must be one path component")
 	end
-	mutable variable base: string = env("TMPDIR").unwrap_or("")
+	mutable variable base: string = env("TMPDIR").value_or("")
 	if base == "":
-		base = env("TEMP").unwrap_or("")
+		base = env("TEMP").value_or("")
 	end
 	if base == "":
-		base = env("TMP").unwrap_or("")
+		base = env("TMP").value_or("")
 	end
 	if base == "":
 		base = "/tmp"
@@ -142,17 +142,17 @@ public function temp_dir(prefix: string) -> Result<string, string>:
 	for attempt: integer in 0..16:
 		variable path: string = "{base}/{prefix}-{builtin::random_bytes(6)}"
 		match mkdir(path):
-			Ok(_):
-				return Ok(path)
+			case Success(_):
+				return Success(path)
 			end
-			Err(_):
+			case Failure(_):
 				if not exists(path):
-					return Err("{path}: cannot create temporary directory")
+					return Failure("{path}: cannot create temporary directory")
 				end
 			end
 		end
 	end
-	return Err("temp_dir: could not create a unique directory under {base}")
+	return Failure("temp_dir: could not create a unique directory under {base}")
 end
 
 // Collapses runs of "*" to one star. The native matcher
@@ -182,7 +182,7 @@ end
 @must_use
 public function glob(dir: string, pattern: string) -> Result<string[], string>:
 	match read_dir(dir):
-		Ok(names):
+		case Success(names):
 			mutable variable matched: string[] = []
 			variable wanted: string = glob_normalize(pattern)
 			for name: string in names:
@@ -190,10 +190,10 @@ public function glob(dir: string, pattern: string) -> Result<string[], string>:
 					matched.push(name)
 				end
 			end
-			return Ok(matched)
+			return Success(matched)
 		end
-		Err(message):
-			return Err(message)
+		case Failure(message):
+			return Failure(message)
 		end
 	end
 end
@@ -204,22 +204,22 @@ end
 // deterministic; directories themselves are not listed.
 // max_depth is the explicit bound on descent: 0 lists
 // only entries directly in dir, 1 also lists entries one
-// directory below, and so on; a negative bound is Err.
+// directory below, and so on; a negative bound is Failure.
 // Symlinked directories are followed, so max_depth is
 // also what bounds a symlink cycle. An unreadable
-// directory at any visited level is Err, never silently
+// directory at any visited level is Failure, never silently
 // skipped; dir itself must be a directory.
 @must_use
 public function walk_files(dir: string, max_depth: integer) -> Result<string[], string>:
 	if max_depth < 0:
-		return Err("walk_files max_depth must not be negative")
+		return Failure("walk_files max_depth must not be negative")
 	end
 	return walk_files_depth(dir, max_depth)
 end
 
 private function walk_files_depth(dir: string,
 	depth: integer) -> Result<string[], string>:
-	mutable variable names: string[] = read_dir(dir)?
+	mutable variable names: string[] = read_dir(dir) otherwise error
 	names.sort()
 	mutable variable files: string[] = []
 	for name: string in names:
@@ -227,7 +227,7 @@ private function walk_files_depth(dir: string,
 			"{dir}{name}" : "{dir}/{name}"
 		if is_dir(path):
 			if depth > 0:
-				variable nested: string[] = walk_files_depth(path, depth - 1)?
+				variable nested: string[] = walk_files_depth(path, depth - 1) otherwise error
 				for file: string in nested:
 					files.push(file)
 				end
@@ -236,5 +236,5 @@ private function walk_files_depth(dir: string,
 			files.push(path)
 		end
 	end
-	return Ok(files)
+	return Success(files)
 end

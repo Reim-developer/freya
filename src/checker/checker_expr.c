@@ -47,6 +47,9 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         const FreyaCheckerSymbol *symbol =
             freya_checker_lookup_symbol(checker, expr->text, expr->span);
         if (symbol != NULL) {
+            if (symbol->result_used_flag != NULL) {
+                *symbol->result_used_flag = 1;
+            }
             result = symbol->type;
         } else if (freya_checker_find_const(checker, expr->text) != NULL) {
             const FreyaConstDecl *decl =
@@ -756,7 +759,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                                   expected, 1, expr->span, NULL);
         break;
     }
-    case FREYA_EXPR_TRY: {
+    case FREYA_EXPR_OTHERWISE: {
         FreyaType *operand = freya_checker_check_expr(checker, expr->left, NULL);
         int is_option = (operand->kind == FREYA_TYPE_ENUM ||
                          operand->kind == FREYA_TYPE_STRUCT) &&
@@ -768,25 +771,30 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                         operand->struct_name != NULL &&
                         strcmp(operand->struct_name, "Result") == 0 &&
                         operand->type_args.count == 2;
+        const char *form = expr->otherwise_absent ? "absent" : "error";
         result = freya_checker_error_type(checker, expr->span);
-        if (!is_option && !is_result) {
+        if ((expr->otherwise_absent && !is_option) ||
+            (!expr->otherwise_absent && !is_result)) {
             if (operand->kind != FREYA_TYPE_ERROR) {
                 char name_buffer[160];
                 freya_checker_diag(
                     checker, expr->span, FREYA_DIAG_TYPE_OPERATOR,
-                    "the ? operator requires an Option or Result "
-                    "operand, found %s",
+                    "'otherwise %s' requires %s operand, found %s",
+                    form,
+                    expr->otherwise_absent ? "an Option<T>"
+                                           : "a Result<T, E>",
                     freya_type_name(operand, name_buffer,
                                     sizeof name_buffer));
             }
             break;
         }
-        expr->try_is_result = is_result;
-        expr->variant_index = 1; /* None / Err */
+        expr->otherwise_is_result = is_result;
+        expr->variant_index = 1; /* None / Failure */
         if (checker->return_type == NULL) {
             freya_checker_diag(checker, expr->span, FREYA_DIAG_TYPE_OPERATOR,
-                               "the ? operator is only valid inside a "
-                               "function");
+                               "'otherwise %s' is only valid inside "
+                               "a function",
+                               form);
             break;
         }
         {
@@ -805,15 +813,29 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                 returned->type_args.count == 2;
             char operand_name[160];
             char return_name[160];
+            if (returned->kind == FREYA_TYPE_VOID &&
+                checker->yield_type == NULL) {
+                /* Explicit panic boundary: a void function,
+                   main included, has nowhere to return the
+                   Failure or None, so it becomes a runtime
+                   error carrying the error value at this
+                   point. */
+                expr->otherwise_boundary = 1;
+                expr->otherwise_return = NULL;
+                result = *(FreyaType **)freya_vec_get(
+                    &operand->type_args, 0);
+                break;
+            }
             if (is_option && !return_option) {
                 freya_checker_diag_ex(
                     checker, expr->span, FREYA_DIAG_TYPE_MISMATCH,
                     "cannot propagate None here",
                     "return Option<T> from the enclosing "
                     "function, or handle the None case with "
-                    "match, unwrap_or, or expect instead of ?",
-                    "? on %s requires the enclosing function to return "
-                    "Option<T>, but '%s' returns %s",
+                    "match",
+                    "'otherwise absent' on %s requires the "
+                    "enclosing function to return Option<T>, "
+                    "but '%s' returns %s",
                     freya_type_name(operand, operand_name,
                                     sizeof operand_name),
                     checker->function_name == NULL
@@ -826,13 +848,13 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
             if (is_result && !return_result) {
                 freya_checker_diag_ex(
                     checker, expr->span, FREYA_DIAG_TYPE_MISMATCH,
-                    "cannot propagate Err here",
+                    "cannot propagate Failure here",
                     "return Result<T, E> with the same error "
                     "type from the enclosing function, or "
-                    "handle the Err case with match, "
-                    "unwrap_or, or expect instead of ?",
-                    "? on %s requires the enclosing function to return "
-                    "Result<T, E> with the same error type, but '%s' "
+                    "handle the Failure case with match",
+                    "'otherwise error' on %s requires the "
+                    "enclosing function to return Result<T, E> "
+                    "with the same error type, but '%s' "
                     "returns %s",
                     freya_type_name(operand, operand_name,
                                     sizeof operand_name),
@@ -848,24 +870,38 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                     *(FreyaType **)freya_vec_get(&operand->type_args, 1),
                     *(FreyaType **)freya_vec_get(&returned->type_args,
                                                  1))) {
+                char operand_error[160];
+                char return_error[160];
                 freya_checker_diag_ex(
                     checker, expr->span, FREYA_DIAG_TYPE_MISMATCH,
-                    "cannot propagate Err here",
+                    "cannot propagate Failure here",
                     "make the enclosing function return the "
-                    "same error type, or handle the Err case "
-                    "with match instead of ?",
-                    "? error type mismatch: operand %s cannot "
-                    "propagate from a function returning %s",
+                    "same error type, or handle the Failure "
+                    "case with match",
+                    "'otherwise error' error type mismatch: "
+                    "operand %s has error type %s, but '%s' "
+                    "returns %s with error type %s",
                     freya_type_name(operand, operand_name,
                                     sizeof operand_name),
+                    freya_type_name(
+                        *(FreyaType **)freya_vec_get(
+                            &operand->type_args, 1),
+                        operand_error, sizeof operand_error),
+                    checker->function_name == NULL
+                        ? "?"
+                        : checker->function_name,
                     freya_type_name(returned, return_name,
-                                    sizeof return_name));
+                                    sizeof return_name),
+                    freya_type_name(
+                        *(FreyaType **)freya_vec_get(
+                            &returned->type_args, 1),
+                        return_error, sizeof return_error));
                 break;
             }
-            expr->try_return =
+            expr->otherwise_return =
                 freya_checker_clone_type(checker, returned);
-            if (expr->try_return->kind == FREYA_TYPE_STRUCT) {
-                expr->try_return->kind = FREYA_TYPE_ENUM;
+            if (expr->otherwise_return->kind == FREYA_TYPE_STRUCT) {
+                expr->otherwise_return->kind = FREYA_TYPE_ENUM;
             }
             result = *(FreyaType **)freya_vec_get(&operand->type_args, 0);
         }

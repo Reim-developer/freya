@@ -6,7 +6,7 @@
 // plaintext mode. The certificate and key are validated
 // before the socket binds - parse, the validity window of
 // every certificate in the chain, and key pairing - so an
-// expired certificate or a mismatched key is an Err at
+// expired certificate or a mismatched key is a Failure at
 // bind, with the reason, not a failure at the first
 // client. The floor is TLS 1.2, ALPN offers only
 // "http/1.1", no client certificate is requested, and
@@ -18,7 +18,7 @@
 // listener cannot be read from. Values copy like other
 // class values, so a copy names the same socket; closing
 // twice is a no-op, and closing a listener never
-// invalidates a stream it accepted. Failure is Err, never
+// invalidates a stream it accepted. Failure is Failure, never
 // a runtime error.
 // Import with: import std::tls from std as tls
 
@@ -30,13 +30,13 @@ public class TlsStream:
 	// Up to max bytes; empty at end of stream. The first
 	// read (or write) completes the TLS handshake, so a
 	// peer that speaks plain HTTP to a TLS port, or does
-	// not finish the handshake within 10 seconds, is an Err
+	// not finish the handshake within 10 seconds, is a Failure
 	// naming the handshake failure here, and later reads
 	// and writes return the same diagnostic.
 	public function read(self: Self, max: integer) -> Result<string, string>:
 		return builtin::tls_read(self.handle, max)
 	end
-	// Writes all of text or fails; Ok is the byte count.
+	// Writes all of text or fails; Success is the byte count.
 	// Like read, the first write completes the handshake.
 	public function write(self: Self, text: string) -> Result<integer, string>:
 		return builtin::tls_write(self.handle, text)
@@ -48,9 +48,9 @@ public class TlsStream:
 	public function read_bytes(self: Self, max: integer) -> Result<integer[], string>:
 		return builtin::tls_read_bytes(self.handle, max)
 	end
-	// Sends byte values 0..255; Ok is the count sent. Every
+	// Sends byte values 0..255; Success is the count sent. Every
 	// value is validated before sending, so an out-of-range
-	// value is Err and sends nothing, never a partial
+	// value is Failure and sends nothing, never a partial
 	// prefix. Like write, the first call completes the
 	// handshake.
 	public function write_bytes(self: Self, bytes: integer[]) -> Result<integer, string>:
@@ -72,7 +72,7 @@ public class TlsListener:
 	// cert_pem (a PEM chain, leaf first, then any
 	// intermediates) with key_pem (the matching
 	// unencrypted PEM private key). Both are explicit:
-	// empty text is Err, never a search for a certificate
+	// empty text is Failure, never a search for a certificate
 	// on disk. Port 0 asks the system for a free port;
 	// local_port reports the assigned port, so a server
 	// never has to guess a fixed port another process may
@@ -80,11 +80,11 @@ public class TlsListener:
 	public static function bind(port: integer, cert_pem: string,
 		key_pem: string) -> Result<TlsListener, string>:
 		match builtin::tls_listen(port, cert_pem, key_pem):
-			Ok(handle):
-				return Ok(new TlsListener(handle))
+			case Success(handle):
+				return Success(new TlsListener(handle))
 			end
-			Err(message):
-				return Err(message)
+			case Failure(message):
+				return Failure(message)
 			end
 		end
 	end
@@ -95,11 +95,11 @@ public class TlsListener:
 	// loop.
 	public function accept(self: Self) -> Result<TlsStream, string>:
 		match builtin::tls_accept(self.handle):
-			Ok(handle):
-				return Ok(new TlsStream(handle))
+			case Success(handle):
+				return Success(new TlsStream(handle))
 			end
-			Err(message):
-				return Err(message)
+			case Failure(message):
+				return Failure(message)
 			end
 		end
 	end

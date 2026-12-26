@@ -463,8 +463,22 @@ FreyaMatchArm freya_parser_parse_match_arm(Parser *parser, int is_expr) {
     memset(&arm, 0, sizeof arm);
     freya_vec_init(&arm.body, sizeof(FreyaStmt *));
     skip_newlines(parser);
+    arm.span = peek(parser)->span;
+    if (check(parser, FREYA_TOK_IDENT) && peek(parser)->text != NULL &&
+        strcmp(peek(parser)->text, "case") == 0) {
+        advance(parser); /* case */
+    } else {
+        /* A bare pattern is not an arm. Report it and still parse
+           the pattern so the rest of the arm stays in sync. */
+        freya_parser_error_ex(
+            parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
+            "expected a match case",
+            is_expr ? "write 'case Pattern => value'"
+                    : "write 'case Pattern => expression' or "
+                      "'case Pattern:' with a block ending in 'end'",
+            "a match arm starts with 'case'");
+    }
     arm.pattern = freya_parser_parse_pattern(parser);
-    arm.span = arm.pattern->span;
     if (match(parser, FREYA_TOK_IF)) {
         skip_newlines(parser);
         arm.guard = freya_parser_parse_expr(parser);
@@ -472,9 +486,19 @@ FreyaMatchArm freya_parser_parse_match_arm(Parser *parser, int is_expr) {
     if (is_expr) {
         freya_parser_expect(parser, FREYA_TOK_FAT_ARROW, "'=>' after the match pattern");
         skip_newlines(parser);
-        arm.value = freya_parser_parse_expr(parser);
+        arm.value = freya_parser_parse_expr_otherwise(parser);
+    } else if (match(parser, FREYA_TOK_FAT_ARROW)) {
+        /* Inline arm: one expression, desugared to a one-statement
+           body so checking, must-use, and compilation share the
+           block arm path. */
+        FreyaStmt *stmt;
+        skip_newlines(parser);
+        stmt = freya_parser_new_stmt(parser, FREYA_STMT_EXPR,
+                                     arm.span);
+        stmt->expr = freya_parser_parse_expr_otherwise(parser);
+        FREYA_VEC_PUSH(parser->arena, &arm.body, FreyaStmt *, stmt);
     } else {
-        freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the match pattern");
+        freya_parser_expect(parser, FREYA_TOK_COLON, "':' or '=>' after the match pattern");
         freya_parser_parse_block(parser, &arm.body);
         freya_parser_expect(parser, FREYA_TOK_END, "'end' to close the match arm");
     }

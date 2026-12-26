@@ -7,10 +7,10 @@ private function main() -> void:
 		mutable variable total: integer = 0
 		for i: integer in 0..5:
 			match ch.recv():
-				Some(v):
+				case Some(v):
 					total += v
 				end
-				None:
+				case None:
 					total += 0
 				end
 			end
@@ -21,10 +21,10 @@ private function main() -> void:
 		ch.send(i * 10)
 	end
 	match handle.join():
-		Ok(v):
+		case Success(v):
 			print(v)
 		end
-		Err(e):
+		case Failure(e):
 			print(e)
 		end
 	end

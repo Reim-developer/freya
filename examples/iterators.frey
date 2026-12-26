@@ -25,13 +25,13 @@ end
 
 private function main() -> void:
 	variable shape: Shape = Shape::Circle(2.0)
-	print(match shape { Circle(radius) => radius * radius, Point => 0.0 })
+	print(match shape { case Circle(radius) => radius * radius, case Point => 0.0 })
 	variable maybe: Option<integer> = Some(41)
 	match maybe:
-		Some(value):
+		case Some(value):
 			print(value + 1)
 		end
-		None:
+		case None:
 			print(0)
 		end
 	end

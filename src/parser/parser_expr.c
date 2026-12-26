@@ -146,14 +146,13 @@ FreyaExpr *freya_parser_parse_postfix(Parser *parser) {
             peek(parser)->span.offset ==
                 parser->tokens[parser->pos - 1].span.offset +
                     parser->tokens[parser->pos - 1].span.length) {
-            /* Postfix ? propagates None/Err. It must be adjacent to
-               the operand (f()?), which keeps the conditional
-               operator (cond ? a : b, with whitespace before ?)
-               unambiguous. */
+            /* A '?' adjacent to its operand is not an operator:
+               the conditional operator keeps whitespace before
+               its '?' (cond ? a : b). */
             FreyaSpan span = advance(parser)->span;
-            FreyaExpr *try_expr = freya_parser_new_expr(parser, FREYA_EXPR_TRY, span);
-            try_expr->left = expr;
-            expr = try_expr;
+            freya_parser_error_at(parser, span,
+                                  FREYA_DIAG_PARSE_UNEXPECTED,
+                                  "unexpected '?'");
             continue;
         }
         if (check(parser, FREYA_TOK_NEWLINE)) {
@@ -427,6 +426,75 @@ static FreyaExpr *parse_range(Parser *parser) {
     return freya_parser_parse_binary(parser, 1);
 }
 
+static int at_otherwise(const Parser *parser) {
+    const FreyaToken *token = peek(parser);
+    const FreyaToken *next = peek_at(parser, 1);
+    return token->kind == FREYA_TOK_IDENT && token->text != NULL &&
+           strcmp(token->text, "otherwise") == 0 &&
+           next->kind == FREYA_TOK_IDENT && next->text != NULL &&
+           (strcmp(next->text, "error") == 0 ||
+            strcmp(next->text, "absent") == 0);
+}
+
+/* 'expr otherwise error' and 'expr otherwise absent' have the
+   lowest expression precedence: they may end a whole
+   initializer, assignment, return, condition, iterable, arm
+   value, or expression statement, and nothing may follow them
+   inside the same expression. Inside a larger expression the
+   value goes through an intermediate variable first, so the
+   early return stays visible at statement level. */
+static FreyaExpr *parse_otherwise_tail(Parser *parser,
+                                       FreyaExpr *left, int allowed) {
+    while (at_otherwise(parser)) {
+        FreyaSpan span = advance(parser)->span; /* otherwise */
+        const FreyaToken *form = advance(parser);
+        FreyaExpr *expr = freya_parser_new_expr(
+            parser, FREYA_EXPR_OTHERWISE, span);
+        expr->left = left;
+        expr->otherwise_absent =
+            strcmp(form->text, "absent") == 0;
+        if (!allowed) {
+            char message[192];
+            snprintf(message, sizeof message,
+                     "'otherwise %s' must end a whole "
+                     "initializer, assignment, return, "
+                     "condition, iterable, arm value, or "
+                     "expression statement",
+                     form->text);
+            freya_parser_error_ex(
+                parser, span, FREYA_DIAG_PARSE_UNEXPECTED,
+                "'otherwise' inside a larger expression",
+                "bind the value to an intermediate variable "
+                "first, then write 'variable otherwise error' "
+                "or 'variable otherwise absent' as its own "
+                "initializer or statement",
+                message);
+        }
+        left = expr;
+        if (check(parser, FREYA_TOK_DOT) ||
+            check(parser, FREYA_TOK_LPAREN) ||
+            check(parser, FREYA_TOK_LBRACKET) ||
+            check(parser, FREYA_TOK_QUESTION) ||
+            find_binary_op(peek(parser)->kind) != NULL) {
+            char message[128];
+            snprintf(message, sizeof message,
+                     "'otherwise %s' has the lowest precedence "
+                     "and must end the expression",
+                     form->text);
+            freya_parser_error_ex(
+                parser, peek(parser)->span,
+                FREYA_DIAG_PARSE_UNEXPECTED,
+                "expression continues after 'otherwise'",
+                "bind the value to an intermediate variable "
+                "first, then use the variable in the larger "
+                "expression",
+                message);
+            break;
+        }
+    }
+    return left;
+}
+
 FreyaExpr *freya_parser_parse_conditional_no_range(Parser *parser) {
     FreyaExpr *left;
     parser->no_range++;
@@ -447,13 +515,16 @@ FreyaExpr *freya_parser_parse_conditional_no_range(Parser *parser) {
         FREYA_VEC_PUSH(parser->arena, &expr->args, FreyaExpr *,
                        freya_parser_parse_conditional_no_range(parser));
         parser->depth--;
-        return expr;
+        return parse_otherwise_tail(parser, expr, 0);
     }
-    return left;
+    return parse_otherwise_tail(parser, left, 0);
 }
 
 FreyaExpr *freya_parser_parse_expr(Parser *parser) {
-    FreyaExpr *left = parse_range(parser);
+    int allowed = parser->allow_otherwise;
+    FreyaExpr *left;
+    parser->allow_otherwise = 0;
+    left = parse_range(parser);
     if (match(parser, FREYA_TOK_QUESTION)) {
         FreyaExpr *expr = freya_parser_new_expr(parser, FREYA_EXPR_TERNARY, left->span);
         expr->left = left;
@@ -469,9 +540,12 @@ FreyaExpr *freya_parser_parse_expr(Parser *parser) {
         FREYA_VEC_PUSH(parser->arena, &expr->args, FreyaExpr *,
                        freya_parser_parse_expr(parser));
         parser->depth--;
-        return expr;
+        return parse_otherwise_tail(parser, expr, allowed);
     }
-    return left;
+    return parse_otherwise_tail(parser, left, allowed);
 }
 
-
+FreyaExpr *freya_parser_parse_expr_otherwise(Parser *parser) {
+    parser->allow_otherwise = 1;
+    return freya_parser_parse_expr(parser);
+}

@@ -132,7 +132,7 @@ public function truncate(text: string, width: integer) -> string:
 end
 
 // Validates byte values 0..255 as UTF-8 and builds the string.
-// Invalid input is Err("invalid UTF-8").
+// Invalid input is Failure("invalid UTF-8").
 @must_use
 public function from_bytes(bytes: integer[]) -> Result<string, string>:
 	return builtin::string_from_bytes(bytes)

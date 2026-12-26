@@ -68,13 +68,13 @@ static void test_malformed_match_pattern(void) {
     RunResult result = run_source(
         "private function main() -> void:\n"
         "\tvariable x: Option<integer> = Some(1)\n"
-        "\tprint(match x { Some((n, m) => 1, _ => 0 })\n"
+        "\tprint(match x { case Some((n, m) => 1, _ => 0 })\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     result = run_source(
         "private function main() -> void:\n"
         "\tvariable x: Option<integer> = Some(1)\n"
-        "\tprint(match x { => 1, _ => 0 })\n"
+        "\tprint(match x { case => 1, case _ => 0 })\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
 }
@@ -324,13 +324,13 @@ static void test_vm_resource_bounds(void) {
 }
 
 static void test_std_hostile(void) {
-    /* Deeply nested JSON is an Err value, not a crash. */
+    /* Deeply nested JSON is a Failure value, not a crash. */
     {
         char *source = repeat_join(
             "import std::json from std as json\n"
             "private function main() -> void:\n"
             "\tprint(json::parse(\"",
-            "[", 5000, "\").is_err())\nend\n");
+            "[", 5000, "\").is_failure())\nend\n");
         expect_accepted(source, "true\n");
         free(source);
     }
@@ -338,9 +338,9 @@ static void test_std_hostile(void) {
     expect_accepted(
         "import std::json from std as json\n"
         "private function main() -> void:\n"
-        "\tprint(json::parse(\"1e9999\").is_err())\n"
-        "\tprint(json::parse(\"[1] garbage\").is_err())\n"
-        "\tprint(json::parse(\"\").is_err())\n"
+        "\tprint(json::parse(\"1e9999\").is_failure())\n"
+        "\tprint(json::parse(\"[1] garbage\").is_failure())\n"
+        "\tprint(json::parse(\"\").is_failure())\n"
         "end\n",
         "true\ntrue\ntrue\n");
     /* random::integer with min > max is a runtime error. */
@@ -434,7 +434,7 @@ static void test_vm_error_diagnostics(void) {
     }
 }
 
-/* Network and filesystem failures are Err values with
+/* Network and filesystem failures are Failure values with
    the operation named, never runtime errors or hangs:
    refused connections, invalid ports, absent
    paths, and writes into absent directories. */
@@ -443,32 +443,32 @@ static void test_net_and_fs_error_values(void) {
         "import std::tcp from std as tcp\n"
         "private function main() -> void:\n"
         "\tprint(tcp::TcpStream::connect(\"127.0.0.1\", 1)"
-        ".is_err())\n"
+        ".is_failure())\n"
         "\tprint(tcp::TcpStream::connect(\"127.0.0.1\", 0)"
-        ".is_err())\n"
+        ".is_failure())\n"
         "\tprint(tcp::TcpStream::connect(\"127.0.0.1\", 65536)"
-        ".is_err())\n"
+        ".is_failure())\n"
         "\tprint(tcp::TcpStream::connect(\"127.0.0.1\", -1)"
-        ".is_err())\n"
-        "\tprint(tcp::TcpListener::bind(-1).is_err())\n"
-        "\tprint(tcp::TcpListener::bind(65536).is_err())\n"
+        ".is_failure())\n"
+        "\tprint(tcp::TcpListener::bind(-1).is_failure())\n"
+        "\tprint(tcp::TcpListener::bind(65536).is_failure())\n"
         "end\n",
         "true\ntrue\ntrue\ntrue\ntrue\ntrue\n");
     expect_accepted(
         "import std::fs from std as fs\n"
         "private function main() -> void:\n"
         "\tprint(fs::read(\"test_hostile_absent.txt\")"
-        ".is_err())\n"
+        ".is_failure())\n"
         "\tprint(fs::read_text(\"test_hostile_absent.txt\")"
-        ".is_err())\n"
+        ".is_failure())\n"
         "\tprint(fs::read_dir(\"test_hostile_absent_dir\")"
-        ".is_err())\n"
+        ".is_failure())\n"
         "\tprint(fs::write(\"test_hostile_absent_dir/x.txt\", "
-        "\"hi\").is_err())\n"
+        "\"hi\").is_failure())\n"
         "\tprint(fs::remove(\"test_hostile_absent.txt\")"
-        ".is_err())\n"
+        ".is_failure())\n"
         "\tprint(fs::mkdir(\"test_hostile_absent_dir/sub\")"
-        ".is_err())\n"
+        ".is_failure())\n"
         "\tprint(fs::exists(\"test_hostile_absent.txt\"))\n"
         "end\n",
         "true\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\n");
@@ -477,10 +477,10 @@ static void test_net_and_fs_error_values(void) {
         "import std::fs from std as fs\n"
         "private function main() -> void:\n"
         "\tmatch fs::read(\"test_hostile_absent.txt\"):\n"
-        "\t\tOk(text):\n"
+        "\t\tcase Success(text):\n"
         "\t\t\tprint(text)\n"
         "\t\tend\n"
-        "\t\tErr(message):\n"
+        "\t\tcase Failure(message):\n"
         "\t\t\tprint(message.contains("
         "\"test_hostile_absent.txt\"))\n"
         "\t\tend\n"
@@ -493,12 +493,12 @@ static void test_net_and_fs_error_values(void) {
         "import std::fs from std as fs\n"
         "private function main() -> void:\n"
         "\tprint(fs::write(\"test_hostile_roundtrip.txt\", "
-        "\"freya\").unwrap_or(-1))\n"
+        "\"freya\").value_or(-1))\n"
         "\tprint(fs::read(\"test_hostile_roundtrip.txt\")"
-        ".unwrap_or(\"absent\"))\n"
+        ".value_or(\"absent\"))\n"
         "\tprint(fs::exists(\"test_hostile_roundtrip.txt\"))\n"
         "\tprint(fs::remove(\"test_hostile_roundtrip.txt\")"
-        ".is_ok())\n"
+        ".is_success())\n"
         "\tprint(fs::exists(\"test_hostile_roundtrip.txt\"))\n"
         "end\n",
         "5\nfreya\ntrue\ntrue\nfalse\n");

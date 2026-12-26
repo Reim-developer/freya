@@ -12,10 +12,10 @@ import std::tls from std as tls
 private function main() -> void:
 	// Empty certificate or key text is refused, never a
 	// search for a certificate on disk.
-	print(tls::TlsListener::bind(8443, "", "").is_err())
+	print(tls::TlsListener::bind(8443, "", "").is_failure())
 	// Text that is not a PEM certificate chain is refused
 	// before any socket binds.
-	print(tls::TlsListener::bind(8443, "not a certificate", "not a key").is_err())
+	print(tls::TlsListener::bind(8443, "not a certificate", "not a key").is_failure())
 	// An out-of-range port is refused the same way.
-	print(tls::TlsListener::bind(70000, "", "").is_err())
+	print(tls::TlsListener::bind(70000, "", "").is_failure())
 end

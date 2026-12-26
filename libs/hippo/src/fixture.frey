@@ -27,7 +27,7 @@ public class TempDir:
 	public function join(self: Self, name: string) -> string:
 		return "{self.path}/{name}"
 	end
-	// Removes the tree. A missing tree is Ok, so teardown
+	// Removes the tree. A missing tree is Success, so teardown
 	// may call it unconditionally.
 	public function cleanup(self: Self) -> Result<integer, string>:
 		return fs::remove_all(self.path)
@@ -36,11 +36,11 @@ end
 
 public function temp_dir(prefix: string) -> Result<TempDir, string>:
 	match fs::temp_dir(prefix):
-		Ok(path):
-			return Ok(new TempDir(path))
+		case Success(path):
+			return Success(new TempDir(path))
 		end
-		Err(message):
-			return Err(message)
+		case Failure(message):
+			return Failure(message)
 		end
 	end
 end
@@ -49,17 +49,17 @@ end
 // else the first difference or the read failure.
 public function files_message(actual_path: string, expected_path: string) -> string:
 	match fs::read_bytes(actual_path):
-		Ok(actual):
+		case Success(actual):
 			match fs::read_bytes(expected_path):
-				Ok(expected):
+				case Success(expected):
 					return assert::bytes_message(actual, expected)
 				end
-				Err(message):
+				case Failure(message):
 					return message
 				end
 			end
 		end
-		Err(message):
+		case Failure(message):
 			return message
 		end
 	end

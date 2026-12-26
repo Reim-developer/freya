@@ -168,7 +168,7 @@ def host_side_checks(freya, work):
           "\tend\n"
           "\tprint(total)\nend\n")
 
-    # Invalid UTF-8 file content is an Err, never lossy.
+    # Invalid UTF-8 file content is a Failure, never lossy.
     bad_data = work / "bad.bin"
     bad_data.write_bytes(b"hello \xff\xfe")
     program = work / "read-invalid.frey"
@@ -176,7 +176,7 @@ def host_side_checks(freya, work):
         "import std::fs from std as fs\n"
         "private function main() -> void:\n"
         f"\tprint(fs::read({freya_string_literal(str(bad_data))})"
-        ".is_err())\n"
+        ".is_failure())\n"
         "end\n", encoding="utf-8")
     result = subprocess.run([freya, "run", str(program)],
                             capture_output=True, text=True,

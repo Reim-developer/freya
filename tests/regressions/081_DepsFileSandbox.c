@@ -168,7 +168,7 @@ void test_regression_081_deps_file_sandbox(void) {
         "public function manifest(d: deps::Deps) -> "
         "deps::Manifest:\n"
         "\tvariable home: string = env(\"HOME\")"
-        ".unwrap_or(\"\")\n"
+        ".value_or(\"\")\n"
         "\td.package(home, version: \"0.1.0\")\n"
         "\treturn d.manifest([])\n"
         "end\n",

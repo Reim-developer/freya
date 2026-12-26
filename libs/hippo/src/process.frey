@@ -53,12 +53,12 @@ public function run(spec: Spec) -> Result<Ran, string>:
 	end
 	cmd.timeout_ms(spec.timeout_ms)
 	match cmd.output():
-		Ok(out):
-			return Ok(new Ran( status: out.status, signal: out.signal, stdout: out.stdout,
+		case Success(out):
+			return Success(new Ran( status: out.status, signal: out.signal, stdout: out.stdout,
 				stderr: out.stderr, timed_out: out.timed_out ))
 		end
-		Err(message):
-			return Err(message)
+		case Failure(message):
+			return Failure(message)
 		end
 	end
 end

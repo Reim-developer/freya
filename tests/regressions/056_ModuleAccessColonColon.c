@@ -21,7 +21,7 @@ void test_regression_056_module_access_colon_colon(void) {
         "\tmutable variable heap: collections::Heap<integer> =\n"
         "\t\tcollections::heap_new<integer>()\n"
         "\theap.push<integer>(7)\n"
-        "\tprint(heap.pop<integer>().unwrap_or(0))\n"
+        "\tprint(heap.pop<integer>().value_or(0))\n"
         "\tprint(env(\"FREYA_REGRESSION_UNSET\").is_none())\n"
         "\tprint(len(args()))\n"
         "end\n");

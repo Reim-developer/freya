@@ -483,7 +483,7 @@ static void *file_read_main(void *argument) {
 typedef struct {
     FreyaMutex mutex;
     int done;
-    int full; /* Ok((status, headers, body, cookies, version)) */
+    int full; /* Success((status, headers, body, cookies, version)) */
     FreyaHttpRequest request;
     FreyaHttpResult result;
 } HttpsState;

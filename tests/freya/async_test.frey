@@ -10,7 +10,7 @@ test "async sleep yield recv send":
 		await async::sleep(1)
 		await async::yield_now()
 		variable value: Option<integer> = await async::recv<integer>(channel)
-		return sent ? value.unwrap_or(0) + 1 : 0
+		return sent ? value.value_or(0) + 1 : 0
 	end
 	assert_eq(block_on(run()), 42)
 end

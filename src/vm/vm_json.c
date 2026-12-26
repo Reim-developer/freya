@@ -26,16 +26,16 @@
    - Duplicate object keys take the last value at the first
      position, because conversion inserts into the Freya map.
    - Numbers are float: integers above 2^53 lose precision, a
-     number that overflows float is an Err, -0 keeps its sign,
+     number that overflows float is a Failure, -0 keeps its sign,
      and stringifying a non-finite number is a runtime error
      rather than a fabricated null. Integral numbers stringify as
      integers and other numbers with %.15g, exactly as before;
      the formatted text is handed to yyjson as a raw value.
-   - Invalid UTF-8 is an explicit Err naming the byte offset.
+   - Invalid UTF-8 is an explicit Failure naming the byte offset.
      Freya strings are valid UTF-8 by construction, so this is
      defense in depth at the native boundary, and yyjson rejects
      invalid UTF-8 in strings as well.
-   - Parse failures are Err values in the form
+   - Parse failures are Failure values in the form
      "invalid JSON at byte N: <message>", never runtime errors.
      The message is yyjson's diagnostic, except where the wrapper
      owns the rule (depth, UTF-8, float range, trailing content,

@@ -1,17 +1,17 @@
-// Error propagation: ? unwraps a Result or returns the Err
-// from the enclosing function unchanged.
+// Error propagation: otherwise error takes the Success value
+// or returns the Failure from the enclosing function unchanged.
 // Run with: freya run examples/propagation.frey
 
 private function parse_positive(text: string) -> Result<integer, string>:
-	variable value: integer = text.parse_integer()?
+	variable value: integer = text.parse_integer() otherwise error
 	if value <= 0:
-		return Err("not positive")
+		return Failure("not positive")
 	end
-	return Ok(value)
+	return Success(value)
 end
 
 private function main() -> void:
-	print(parse_positive("42").unwrap_or(-1))
-	print(parse_positive("x").unwrap_or(-1))
-	print(parse_positive("-3").is_err())
+	print(parse_positive("42").value_or(-1))
+	print(parse_positive("x").value_or(-1))
+	print(parse_positive("-3").is_failure())
 end

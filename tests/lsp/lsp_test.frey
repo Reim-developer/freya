@@ -215,9 +215,9 @@ private function empty_params() -> JsonValue:
 end
 
 private function main() -> integer:
-	variable freya: string = env("FREYA_LSP_FREYA").unwrap_or("")
-	variable freya_lsp: string = env("FREYA_LSP_BINARY").unwrap_or("")
-	variable work: string = env("FREYA_LSP_WORK").unwrap_or("")
+	variable freya: string = env("FREYA_LSP_FREYA").value_or("")
+	variable freya_lsp: string = env("FREYA_LSP_BINARY").value_or("")
+	variable work: string = env("FREYA_LSP_WORK").value_or("")
 	if freya == "" or freya_lsp == "" or work == "":
 		print("lsp harness: FREYA_LSP_FREYA, FREYA_LSP_BINARY, and FREYA_LSP_WORK must be set by the launcher")
 		return 2
@@ -241,7 +241,7 @@ end
 
 private function run_suite(program: string, arguments: string[], root: string) -> hippo::Outcome:
 	variable made: Result<integer, string> = fs::mkdir_all(root)
-	if made.is_err():
+	if made.is_failure():
 		mutable variable failed: hippo::Context = hippo::context()
 		failed.check("fixture root", false, root)
 		return failed.outcome()
@@ -264,7 +264,7 @@ private function run_suite(program: string, arguments: string[], root: string) -
 		"\tvariable ugly: build::Target = b.freya_test(\"ugly\", entry: \"ugly.frey\")\n" +
 		"\treturn b.graph([app, other, broken, annot, captures, ugly])\nend\n")
 	match client::spawn_client(program, arguments, root):
-		Some(conn):
+		case Some(conn):
 			mutable variable s: Suite = new Suite(conn, root)
 			s = phase_protocol(s)
 			s = phase_semantic(s)
@@ -278,7 +278,7 @@ private function run_suite(program: string, arguments: string[], root: string) -
 			s = phase_multifile(s)
 			return s.outcome()
 		end
-		None:
+		case None:
 			mutable variable failed: hippo::Context = hippo::context()
 			failed.check("spawn server", false, program)
 			return failed.outcome()
@@ -1057,7 +1057,7 @@ end
 private function run_hostile(program: string, root: string) -> hippo::Outcome:
 	mutable variable context: hippo::Context = hippo::context()
 	variable made: Result<integer, string> = fs::mkdir_all(root)
-	if made.is_err():
+	if made.is_failure():
 		context.check("hostile root", false, root)
 		return context.outcome()
 	end
@@ -1095,7 +1095,7 @@ end
 private function hostile_status(program: string, root: string, payload: string,
 	close_stdin: boolean) -> integer:
 	match client::spawn_client(program, ["--stdio"], root):
-		Some(conn):
+		case Some(conn):
 			mutable variable live: client::Client = conn
 			live.send_bytes(payload)
 			if close_stdin:
@@ -1103,7 +1103,7 @@ private function hostile_status(program: string, root: string, payload: string,
 			end
 			return live.wait_status(10000)
 		end
-		None:
+		case None:
 			return -999
 		end
 	end

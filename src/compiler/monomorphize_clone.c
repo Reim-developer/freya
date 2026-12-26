@@ -144,9 +144,9 @@ FreyaExpr *freya_mono_clone_expr(Mono *mono, const FreyaExpr *expr,
                        *(FreyaInterpPart *)freya_vec_get(
                            &expr->interp_parts, i));
     }
-    if (expr->try_return != NULL) {
-        result->try_return =
-            freya_mono_clone_type(mono, expr->try_return, params, args);
+    if (expr->otherwise_return != NULL) {
+        result->otherwise_return =
+            freya_mono_clone_type(mono, expr->otherwise_return, params, args);
     }
     if (expr->reflect_type != NULL) {
         result->reflect_type =

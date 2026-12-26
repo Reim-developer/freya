@@ -86,8 +86,8 @@ end
 // sending and receiving, and total_timeout_ms bounds the
 // whole request including redirects and resolution (0
 // disables the total deadline). A resolution that outlives
-// the connect budget is Err "dns resolution timeout
-// exceeded"; one that outlives the total deadline is Err
+// the connect budget is Failure "dns resolution timeout
+// exceeded"; one that outlives the total deadline is Failure
 // "total timeout exceeded".
 // http_version is "auto" (HTTP/2 over ALPN for https,
 // HTTP/1.1 for http), "1.1", or "2" (required: ALPN for
@@ -196,8 +196,8 @@ end
 
 // One request with the same explicit policy arguments as
 // request, returning the full final response. A final 404
-// is Ok with status 404, like any other final response;
-// only transport, policy, and protocol failures are Err.
+// is Success with status 404, like any other final response;
+// only transport, policy, and protocol failures are Failure.
 @must_use
 public function request_full(method: string, url: string, headers: string[], body: string = "",
 	max_redirects: integer = 10, allow_https_downgrade: boolean = false, ca_pem: string = "",
@@ -211,14 +211,14 @@ public function request_full(method: string, url: string, headers: string[], bod
 		ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy, connect_timeout_ms,
 		read_timeout_ms, total_timeout_ms, http_version, accept_encoding, client_cert_pem,
 		client_key_pem, use_cookie_jar, cookie_jar, allow_ntlm_proxy_auth):
-		Ok(parts):
+		case Success(parts):
 			variable (status: integer, response_headers: string[], response_body: string,
 				response_cookies: string[], response_version: string) = parts
-			return Ok(new HttpResponse( status: status, headers: response_headers, body: response_body,
+			return Success(new HttpResponse( status: status, headers: response_headers, body: response_body,
 				cookies: response_cookies, version: response_version ))
 		end
-		Err(message):
-			return Err(message)
+		case Failure(message):
+			return Failure(message)
 		end
 	end
 end
@@ -236,14 +236,14 @@ public async function request_full_async(method: string, url: string, headers: s
 		allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy,
 		connect_timeout_ms, read_timeout_ms, total_timeout_ms, http_version, accept_encoding,
 		client_cert_pem, client_key_pem, use_cookie_jar, cookie_jar, allow_ntlm_proxy_auth):
-		Ok(parts):
+		case Success(parts):
 			variable (status: integer, response_headers: string[], response_body: string,
 				response_cookies: string[], response_version: string) = parts
-			return Ok(new HttpResponse( status: status, headers: response_headers, body: response_body,
+			return Success(new HttpResponse( status: status, headers: response_headers, body: response_body,
 				cookies: response_cookies, version: response_version ))
 		end
-		Err(message):
-			return Err(message)
+		case Failure(message):
+			return Failure(message)
 		end
 	end
 end
@@ -349,10 +349,10 @@ implement Session:
 			client_key_pem: self.client_key_pem, use_cookie_jar: true, cookie_jar: self.cookies,
 			allow_ntlm_proxy_auth: self.allow_ntlm_proxy_auth)
 		match result:
-			Ok(response):
+			case Success(response):
 				self.cookies = response.cookies
 			end
-			Err(message):
+			case Failure(message):
 			end
 		end
 		return result
@@ -409,7 +409,7 @@ private function with_json_content_type(headers: string[]) -> string[]:
 end
 
 // Parse a response body as JSON. A body that is not JSON is
-// Err with the parser message.
+// Failure with the parser message.
 @must_use
 public function response_json(response: HttpResponse) -> Result<JsonValue, string>:
 	return builtin::json_parse(response.body)

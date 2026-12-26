@@ -945,7 +945,9 @@ void freya_checker_annotation_use_site(
 /* Discarded-result warning (W2003) for an expression
    statement whose call target is @must_use. The checker
    stamps callee_function on resolved calls; a discarded
-   await/try of such a call is still a discarded result. */
+   await of such a call is still a discarded result. An
+   'otherwise' statement discards explicitly and does not
+   warn. */
 void freya_checker_annotation_discarded(FreyaChecker *checker,
                                         FreyaExpr *expr) {
     const FreyaFunction *callee;
@@ -954,7 +956,6 @@ void freya_checker_annotation_discarded(FreyaChecker *checker,
     char help[256];
     while (expr != NULL &&
            (expr->kind == FREYA_EXPR_AWAIT ||
-            expr->kind == FREYA_EXPR_TRY ||
             expr->kind == FREYA_EXPR_UNSAFE)) {
         expr = expr->left;
     }

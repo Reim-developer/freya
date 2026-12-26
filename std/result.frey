@@ -3,43 +3,43 @@
 
 public function map_err<T, E, F>(value: Result<T, E>, f: Function(E) -> F) -> Result<T, F>:
 	match value:
-		Ok(inner):
-			return Ok(inner)
+		case Success(inner):
+			return Success(inner)
 		end
-		Err(error):
-			return Err(f(error))
+		case Failure(error):
+			return Failure(f(error))
 		end
 	end
 end
 
 public function or_else<T, E>(value: Result<T, E>, fallback: Function(E) -> Result<T, E>) -> Result<T, E>:
 	match value:
-		Ok(inner):
-			return Ok(inner)
+		case Success(inner):
+			return Success(inner)
 		end
-		Err(error):
+		case Failure(error):
 			return fallback(error)
 		end
 	end
 end
 
-public function unwrap_or_else<T, E>(value: Result<T, E>, fallback: Function(E) -> T) -> T:
+public function value_or_else<T, E>(value: Result<T, E>, fallback: Function(E) -> T) -> T:
 	match value:
-		Ok(inner):
+		case Success(inner):
 			return inner
 		end
-		Err(error):
+		case Failure(error):
 			return fallback(error)
 		end
 	end
 end
 
-public function is_ok_and<T, E>(value: Result<T, E>, check: Function(T) -> boolean) -> boolean:
+public function is_success_and<T, E>(value: Result<T, E>, check: Function(T) -> boolean) -> boolean:
 	match value:
-		Ok(inner):
+		case Success(inner):
 			return check(inner)
 		end
-		Err(_):
+		case Failure(_):
 			return false
 		end
 	end
@@ -48,31 +48,31 @@ end
 // Result<Option<T>, E> becomes Option<Result<T, E>>.
 public function transpose<T, E>(value: Result<Option<T>, E>) -> Option<Result<T, E>>:
 	match value:
-		Ok(Some(inner)):
-			return Some(Ok(inner))
+		case Success(Some(inner)):
+			return Some(Success(inner))
 		end
-		Ok(None):
+		case Success(None):
 			return None
 		end
-		Err(error):
-			return Some(Err(error))
+		case Failure(error):
+			return Some(Failure(error))
 		end
 	end
 end
 
 // Collects results into one Result of an array, stopping at the
-// first Err.
+// first Failure.
 public function collect<T, E>(values: Result<T, E>[]) -> Result<T[], E>:
 	mutable variable collected: T[] = []
 	for value: Result<T, E> in values:
 		match value:
-			Ok(inner):
+			case Success(inner):
 				collected.push(inner)
 			end
-			Err(error):
-				return Err(error)
+			case Failure(error):
+				return Failure(error)
 			end
 		end
 	end
-	return Ok(collected)
+	return Success(collected)
 end

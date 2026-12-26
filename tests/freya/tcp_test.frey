@@ -7,9 +7,8 @@ private function bind_ephemeral() -> (tcp::TcpListener, integer):
 	// Port 0 plus local_port: a guessed fixed port in
 	// the ephemeral range can already be another
 	// process's assigned port.
-	variable listener: tcp::TcpListener =
-		tcp::TcpListener::bind(0).expect("bind tcp port 0")
-	variable port: integer = listener.local_port().expect("tcp local port")
+	variable listener: tcp::TcpListener = match tcp::TcpListener::bind(0) { case Success(value) => value, case Failure(message) => panic(message) }
+	variable port: integer = match listener.local_port() { case Success(value) => value, case Failure(message) => panic(message) }
 	assert_true(port > 0)
 	return (listener, port)
 end
@@ -19,28 +18,32 @@ test "tcp loopback":
 	variable listener: tcp::TcpListener = bound.0
 	variable handle: JoinHandle<string> = thread_spawn(anonymous function [capture listener] () -> string:
 		match listener.accept():
-			Ok(stream):
-				variable text: string = stream.read(64).unwrap_or("?")
-				stream.write(text + "!")
+			case Success(stream):
+				variable text: string = stream.read(64).value_or("?")
+				match stream.write(text + "!"):
+					case Success(_):
+					end
+					case Failure(message) => panic(message)
+				end
 				stream.close()
 				return text
 			end
-			Err(message):
+			case Failure(message):
 				return message
 			end
 		end
 	end)
-	variable stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", bound.1).expect("connect")
-	assert_true(stream.write("ping").is_ok())
-	assert_eq(stream.read(64).unwrap_or("?"), "ping!")
+	variable stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", bound.1) otherwise error
+	assert_true(stream.write("ping").is_success())
+	assert_eq(stream.read(64).value_or("?"), "ping!")
 	stream.close()
 	stream.close()
 	listener.close()
 	match handle.join():
-		Ok(text):
+		case Success(text):
 			assert_eq(text, "ping")
 		end
-		Err(message):
+		case Failure(message):
 			assert_eq(message, "")
 		end
 	end
@@ -49,39 +52,47 @@ end
 test "tcp byte loopback":
 	// Binary payloads move as byte values, including the
 	// bytes UTF-8 text cannot spell; an out-of-range value
-	// is Err and sends nothing, so the stream stays in sync
+	// is Failure and sends nothing, so the stream stays in sync
 	// for the next write.
 	variable bound: (tcp::TcpListener, integer) = bind_ephemeral()
 	variable listener: tcp::TcpListener = bound.0
 	variable handle: JoinHandle<integer[]> = thread_spawn(anonymous function [capture listener] () -> integer[]:
 		match listener.accept():
-			Ok(stream):
-				variable bytes: integer[] = stream.read_bytes(64).unwrap_or([])
-				stream.write_bytes(bytes)
-				variable second: integer[] = stream.read_bytes(64).unwrap_or([])
-				stream.write_bytes(second)
+			case Success(stream):
+				variable bytes: integer[] = stream.read_bytes(64).value_or([])
+				match stream.write_bytes(bytes):
+					case Success(_):
+					end
+					case Failure(message) => panic(message)
+				end
+				variable second: integer[] = stream.read_bytes(64).value_or([])
+				match stream.write_bytes(second):
+					case Success(_):
+					end
+					case Failure(message) => panic(message)
+				end
 				stream.close()
 				return bytes
 			end
-			Err(message):
+			case Failure(message):
 				return []
 			end
 		end
 	end)
-	variable stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", bound.1).expect("connect")
-	assert_eq(stream.write_bytes([0, 255, 104, 105]).unwrap_or(-1), 4)
-	assert_eq(stream.read_bytes(64).unwrap_or([]), [0, 255, 104, 105])
-	assert_true(stream.write_bytes([256]).is_err())
-	assert_true(stream.write_bytes([-1]).is_err())
-	assert_eq(stream.write_bytes([7]).unwrap_or(-1), 1)
-	assert_eq(stream.read_bytes(64).unwrap_or([]), [7])
+	variable stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", bound.1) otherwise error
+	assert_eq(stream.write_bytes([0, 255, 104, 105]).value_or(-1), 4)
+	assert_eq(stream.read_bytes(64).value_or([]), [0, 255, 104, 105])
+	assert_true(stream.write_bytes([256]).is_failure())
+	assert_true(stream.write_bytes([-1]).is_failure())
+	assert_eq(stream.write_bytes([7]).value_or(-1), 1)
+	assert_eq(stream.read_bytes(64).value_or([]), [7])
 	stream.close()
 	listener.close()
 	match handle.join():
-		Ok(bytes):
+		case Success(bytes):
 			assert_eq(bytes, [0, 255, 104, 105])
 		end
-		Err(message):
+		case Failure(message):
 			assert_eq(message, "")
 		end
 	end

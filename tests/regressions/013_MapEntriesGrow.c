@@ -15,7 +15,7 @@ void test_regression_013_map_entries_grow(void) {
         "\tend\n"
         "\tmutable variable total: integer = 0\n"
         "\tfor i: integer in 0..1000:\n"
-        "\t\ttotal += m.get(\"key{i}\").unwrap_or(-1)\n"
+        "\t\ttotal += m.get(\"key{i}\").value_or(-1)\n"
         "\tend\n"
         "\tprint(len(m))\n"
         "\tprint(total)\n"

@@ -11,8 +11,8 @@ import std::process from std as process
 
 test "env set and process run_shell":
 	env::set("FREYA_STD_TEST_MODE", "on")
-	assert_eq(env("FREYA_STD_TEST_MODE").unwrap_or("off"), "on")
-	assert_true(process::run_shell("true").is_ok())
+	assert_eq(env("FREYA_STD_TEST_MODE").value_or("off"), "on")
+	assert_true(process::run_shell("true").is_success())
 end
 
 test "env platform identity":
@@ -33,14 +33,14 @@ test "env platform identity":
 end
 
 private function test_binary() -> string:
-	return env("FREYA_TEST_BINARY").unwrap_or("")
+	return env("FREYA_TEST_BINARY").value_or("")
 end
 
 private function write_child() -> string:
 	variable path: string = "freya-process-test-child.frey"
 	variable source: string =
-		"import std::io from std as io\nprivate function main() -> integer:\n\tprint(args()[0])\n\tprint(env(\"FREYA_CHILD_ENV\").unwrap_or(\"none\"))\n\tprint(io::read_line().unwrap_or(\"eof\"))\n\treturn 3\nend\n"
-	assert_true(fs::write(path, source).is_ok())
+		"import std::io from std as io\nprivate function main() -> integer:\n\tprint(args()[0])\n\tprint(env(\"FREYA_CHILD_ENV\").value_or(\"none\"))\n\tprint(io::read_line().value_or(\"eof\"))\n\treturn 3\nend\n"
+	assert_true(fs::write(path, source).is_success())
 	return path
 end
 
@@ -56,17 +56,17 @@ test "command captures argv env stdin and status":
 	cmd.stdin_data("hello stdin\n")
 	cmd.timeout_ms(30000)
 	match cmd.output():
-		Ok(out):
+		case Success(out):
 			assert_eq(out.status, 3)
 			assert_eq(out.stdout, "a b\nyes\nhello stdin\n")
 			assert_eq(out.stderr, "")
 			assert_false(out.timed_out)
 		end
-		Err(message):
+		case Failure(message):
 			assert_eq(message, "")
 		end
 	end
-	assert_true(fs::remove(child).is_ok())
+	assert_true(fs::remove(child).is_success())
 end
 
 test "command env clear and remove":
@@ -81,10 +81,10 @@ test "command env clear and remove":
 	removed.env_remove("FREYA_CHILD_ENV")
 	removed.stdin_data("\n")
 	match removed.output():
-		Ok(out):
+		case Success(out):
 			assert_eq(out.stdout, "x\nnone\n\n")
 		end
-		Err(message):
+		case Failure(message):
 			assert_eq(message, "")
 		end
 	end
@@ -96,22 +96,22 @@ test "command env clear and remove":
 	// its std tree by environment, the cleared child needs
 	// the same explicit pointer to import std::io.
 	match env("FREYA_STD"):
-		Some(std_dir):
+		case Some(std_dir):
 			cleared.env("FREYA_STD", std_dir)
 		end
-		None:
+		case None:
 		end
 	end
 	cleared.stdin_data("\n")
 	match cleared.output():
-		Ok(out):
+		case Success(out):
 			assert_eq(out.stdout, "y\nonly\n\n")
 		end
-		Err(message):
+		case Failure(message):
 			assert_eq(message, "")
 		end
 	end
-	assert_true(fs::remove(child).is_ok())
+	assert_true(fs::remove(child).is_success())
 end
 
 test "command timeout kills and spawn wait collects once":
@@ -122,66 +122,66 @@ test "command timeout kills and spawn wait collects once":
 	variable child: string = "freya-process-test-slow.frey"
 	assert_true(fs::write(child,
 		"import std::time from std as time\nprivate function main() -> void:\n\ttime::sleep_ms(30000)\nend\n")
-		.is_ok())
+		.is_success())
 	mutable variable slow: process::Command = process::command(binary)
 	slow.args(["run", child])
 	slow.timeout_ms(300)
 	match slow.output():
-		Ok(out):
+		case Success(out):
 			assert_true(out.timed_out)
 			assert_eq(out.status, -1)
 		end
-		Err(message):
+		case Failure(message):
 			assert_eq(message, "")
 		end
 	end
 	mutable variable spawned: process::Command = process::command(binary)
 	spawned.args(["--version"])
 	match spawned.spawn():
-		Ok(running):
+		case Success(running):
 			assert_true(running.id() > 0)
 			match running.wait_timeout(30000):
-				Ok(out):
+				case Success(out):
 					assert_eq(out.status, 0)
 					assert_true(out.stdout.starts_with("freya "))
 				end
-				Err(message):
+				case Failure(message):
 					assert_eq(message, "")
 				end
 			end
-			assert_true(running.wait().is_err())
+			assert_true(running.wait().is_failure())
 			assert_eq(running.id(), 0)
 		end
-		Err(message):
+		case Failure(message):
 			assert_eq(message, "")
 		end
 	end
 	mutable variable killed: process::Command = process::command(binary)
 	killed.args(["run", child])
 	match killed.spawn():
-		Ok(running):
-			assert_true(running.kill().is_ok())
+		case Success(running):
+			assert_true(running.kill().is_success())
 			match running.wait_timeout(30000):
-				Ok(out):
+				case Success(out):
 					assert_true(out.status != 0)
 				end
-				Err(message):
+				case Failure(message):
 					assert_eq(message, "")
 				end
 			end
 		end
-		Err(message):
+		case Failure(message):
 			assert_eq(message, "")
 		end
 	end
-	assert_true(fs::remove(child).is_ok())
+	assert_true(fs::remove(child).is_success())
 end
 
 test "command spawn failure and negative timeout are errors":
-	assert_true(process::command("freya-no-such-program-xyz").output().is_err())
+	assert_true(process::command("freya-no-such-program-xyz").output().is_failure())
 	mutable variable cmd: process::Command = process::command("freya-no-such-program-xyz")
 	cmd.timeout_ms(-1)
-	assert_true(cmd.output().is_err())
+	assert_true(cmd.output().is_failure())
 end
 
 test "spawn_piped writes then reads interactively":
@@ -191,51 +191,51 @@ test "spawn_piped writes then reads interactively":
 	end
 	variable child: string = "freya-process-test-echo.frey"
 	assert_true(fs::write(child,
-		"import std::io from std as io\nprivate function main() -> integer:\n\tmutable variable line: Option<string> = io::read_line()\n\twhile line.is_some():\n\t\tprint(\"got:\" + line.unwrap_or(\"\"))\n\t\tline = io::read_line()\n\tend\n\tprint(\"done\")\n\treturn 7\nend\n")
-		.is_ok())
+		"import std::io from std as io\nprivate function main() -> integer:\n\tmutable variable line: Option<string> = io::read_line()\n\twhile line.is_some():\n\t\tprint(\"got:\" + line.value_or(\"\"))\n\t\tline = io::read_line()\n\tend\n\tprint(\"done\")\n\treturn 7\nend\n")
+		.is_success())
 	mutable variable cmd: process::Command = process::command(binary)
 	cmd.args(["run", child])
 	match cmd.spawn_piped():
-		Ok(running):
+		case Success(running):
 			// No output yet: the bounded read times out
 			// instead of blocking.
 			match running.read_stdout(65536, 200):
-				Ok(chunk):
+				case Success(chunk):
 					assert_true(chunk.timed_out)
 					assert_eq(chunk.data, "")
 					assert_false(chunk.eof)
 				end
-				Err(message):
+				case Failure(message):
 					assert_eq(message, "")
 				end
 			end
-			assert_eq(running.write_stdin("hello\n", 5000).unwrap_or(-1), 6)
+			assert_eq(running.write_stdin("hello\n", 5000).value_or(-1), 6)
 			mutable variable seen: string = ""
 			while not seen.contains("got:hello\n"):
 				match running.read_stdout(65536, 5000):
-					Ok(chunk):
+					case Success(chunk):
 						assert_false(chunk.timed_out)
 						assert_false(chunk.eof)
 						seen = seen + chunk.data
 					end
-					Err(message):
+					case Failure(message):
 						assert_eq(message, "")
 					end
 				end
 			end
-			assert_eq(running.write_stdin("bye\n", 5000).unwrap_or(-1), 4)
-			assert_true(running.close_stdin().is_ok())
-			assert_true(running.close_stdin().is_ok())
-			assert_true(running.write_stdin("late\n", 1000).is_err())
+			assert_eq(running.write_stdin("bye\n", 5000).value_or(-1), 4)
+			assert_true(running.close_stdin().is_success())
+			assert_true(running.close_stdin().is_success())
+			assert_true(running.write_stdin("late\n", 1000).is_failure())
 			mutable variable rest: string = ""
 			mutable variable at_eof: boolean = false
 			while not at_eof:
 				match running.read_stdout(65536, 5000):
-					Ok(chunk):
+					case Success(chunk):
 						rest = rest + chunk.data
 						at_eof = chunk.eof
 					end
-					Err(message):
+					case Failure(message):
 						assert_eq(message, "")
 						at_eof = true
 					end
@@ -243,20 +243,20 @@ test "spawn_piped writes then reads interactively":
 			end
 			assert_eq(rest, "got:bye\ndone\n")
 			match running.wait_timeout(5000):
-				Ok(out):
+				case Success(out):
 					assert_eq(out.status, 7)
 					assert_eq(out.stdout, "")
 				end
-				Err(message):
+				case Failure(message):
 					assert_eq(message, "")
 				end
 			end
 		end
-		Err(message):
+		case Failure(message):
 			assert_eq(message, "")
 		end
 	end
-	assert_true(fs::remove(child).is_ok())
+	assert_true(fs::remove(child).is_success())
 end
 
 test "pipe operations reject explicit misuse":
@@ -267,31 +267,31 @@ test "pipe operations reject explicit misuse":
 	mutable variable preset: process::Command = process::command(binary)
 	preset.args(["--version"])
 	preset.stdin_data("nope")
-	assert_true(preset.spawn_piped().is_err())
+	assert_true(preset.spawn_piped().is_failure())
 	mutable variable plain: process::Command = process::command(binary)
 	plain.args(["--version"])
 	match plain.spawn():
-		Ok(running):
-			assert_true(running.read_stdout(10, 100).is_err())
-			assert_true(running.write_stdin("x", 100).is_err())
-			assert_true(running.close_stdin().is_err())
-			assert_true(running.wait_timeout(30000).is_ok())
+		case Success(running):
+			assert_true(running.read_stdout(10, 100).is_failure())
+			assert_true(running.write_stdin("x", 100).is_failure())
+			assert_true(running.close_stdin().is_failure())
+			assert_true(running.wait_timeout(30000).is_success())
 		end
-		Err(message):
+		case Failure(message):
 			assert_eq(message, "")
 		end
 	end
 	mutable variable piped: process::Command = process::command(binary)
 	piped.args(["--version"])
 	match piped.spawn_piped():
-		Ok(running):
-			assert_true(running.read_stdout(10, 0).is_err())
-			assert_true(running.read_stdout(0, 100).is_err())
-			assert_true(running.write_stdin("x", -1).is_err())
-			assert_true(running.kill().is_ok())
-			assert_true(running.wait_timeout(30000).is_ok())
+		case Success(running):
+			assert_true(running.read_stdout(10, 0).is_failure())
+			assert_true(running.read_stdout(0, 100).is_failure())
+			assert_true(running.write_stdin("x", -1).is_failure())
+			assert_true(running.kill().is_success())
+			assert_true(running.wait_timeout(30000).is_success())
 		end
-		Err(message):
+		case Failure(message):
 			assert_eq(message, "")
 		end
 	end

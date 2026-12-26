@@ -31,11 +31,11 @@ void test_regression_034_last_header_value(void) {
              "import std::https from std as https\n"
              "private function main() -> void:\n"
              "\tprint(https::get_any_scheme(\"http://127.0.0.1:%d/a\")"
-             ".unwrap_or(\"ERR\"))\n"
+             ".value_or(\"ERR\"))\n"
              "\tprint(https::request(\"GET\", "
              "\"http://127.0.0.1:%d/b\", [], \"\", 10, false, "
              "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
-             ".unwrap_or(\"ERR\"))\n"
+             ".value_or(\"ERR\"))\n"
              "end\n",
              server.port, server.port);
     result = run_source(source);

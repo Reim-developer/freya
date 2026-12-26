@@ -497,6 +497,10 @@ static const FreyaDiagCodeInfo DIAG_CODES[] = {
     {FREYA_DIAG_TYPE_REQUIREMENT, "E0410", "type requirement not met",
      "type does not meet the requirement",
      "use a type that meets the requirement named in the message"},
+    {FREYA_DIAG_TYPE_MUST_USE, "E0411", "unused Result value",
+     "Result value is not used",
+     "handle it with 'otherwise error', match, or value_or, or "
+     "return or pass it on"},
     {FREYA_DIAG_ARG_COUNT, "E0501", "wrong number of arguments",
      "argument count mismatch",
      "match the declared parameter list: count and order"},

@@ -10,9 +10,8 @@ value.
 | Method | Result | Meaning |
 | --- | --- | --- |
 | `is_some()` / `is_none()` | `boolean` | Whether an `Option` holds a value. |
-| `is_ok()` / `is_err()` | `boolean` | Whether a `Result` holds a value. |
-| `unwrap_or(default)` | `T` | The value, or the default. |
-| `expect(message)` | `T` | The value, or a runtime error carrying the message on `None` or `Err`. |
+| `is_success()` / `is_failure()` | `boolean` | Whether a `Result` holds a value. |
+| `value_or(default)` | `T` | The value, or the default. |
 | `map(Function(T) -> U)` | `Option<U>` / `Result<U, E>` | Transform the value when present. |
 | `and_then(Function(T) -> Option<U>)` | `Option<U>` | Chain a fallible step. |
 | `and_then(Function(T) -> Result<U, E>)` | `Result<U, E>` | Chain a fallible step. |
@@ -20,11 +19,12 @@ value.
 ```freya run
 private function main() -> void:
     variable parsed: Result<integer, string> = "42".parse_integer()
-    print(parsed.map(anonymous function (n: integer) -> integer => n + 1).unwrap_or(0))
+    print(parsed.map(anonymous function (n: integer) -> integer => n + 1).value_or(0))
     print(parsed.and_then(anonymous function (n: integer) -> Result<integer, string> =>
-        n > 0 ? Ok(n) : Err("not positive")).is_ok())
+        n > 0 ? Success(n) : Failure("not positive")).is_success())
     variable maybe: Option<integer> = Some(41)
-    print(maybe.expect("present") + 1)
+    variable present: integer = maybe otherwise absent
+    print(present + 1)
     print(maybe.is_some())
 end
 // output:
@@ -34,8 +34,11 @@ end
 // true
 ```
 
-Further combinators are in [std/option](option.md) and
-[std/result](result.md).
+There is no `unwrap` or `expect` core method. Propagation is
+`expr otherwise error` for `Result` and `expr otherwise absent`
+for `Option`; the manual panic path is a match arm such as
+`case Failure(error) => panic(error)`. Further combinators are in
+[std/option](option.md) and [std/result](result.md).
 
 ## Arrays
 
@@ -62,7 +65,7 @@ private function main() -> void:
     mutable variable words: string[] = ["pear", "apple", "fig"]
     print(words.sort().join(", "))
     words.push("kiwi")
-    print(words.pop().unwrap_or("none"))
+    print(words.pop().value_or("none"))
     words.insert(0, "plum")
     print(words[0])
     print(words.remove(10).is_none())
@@ -99,7 +102,7 @@ Codepoint semantics throughout.
 
 Parsing is strict and whole-string: surrounding spaces, trailing
 characters, overflow, and non-finite float spellings such as `nan`
-are `Err` values, never runtime errors. The error names the input
+are `Failure` values, never runtime errors. The error names the input
 (bounded to the first 32 bytes, with a byte count when truncated)
 and the reason: `invalid integer '42x': unexpected character 'x' at
 byte 2`, `invalid integer '': input is empty`, or `invalid float
@@ -110,9 +113,9 @@ private function main() -> void:
     print("a,b,c".split(",")[1])
     print("  freya  ".trim().upper())
     print("hello".replace("l", "L"))
-    print("42".parse_integer().unwrap_or(0))
-    print(" 42".parse_integer().is_err())
-    print("2.5".parse_float().unwrap_or(0.0))
+    print("42".parse_integer().value_or(0))
+    print(" 42".parse_integer().is_failure())
+    print("2.5".parse_float().value_or(0.0))
 end
 // output:
 // b
@@ -158,7 +161,7 @@ on hash values; hash-flooding resistance is not claimed.
 ```freya run
 private function main() -> void:
     variable scores: Map<string, integer> = Map<string, integer> { "b": 2, "a": 1 }
-    print(scores.insert("b", 20).unwrap_or(0))
+    print(scores.insert("b", 20).value_or(0))
     print(scores["b"])
     print(scores.keys()[0])
     print(scores.contains_key("a"))
@@ -221,7 +224,7 @@ adapter does not write back to the original variable, unlike direct
 private function main() -> void:
     print([1, 2, 3, 4].filter(anonymous function (x: integer) -> boolean => x % 2 == 0).collect()[1])
     print((0..10).skip(8).count())
-    print([5, 6, 7].find(anonymous function (x: integer) -> boolean => x > 5).unwrap_or(0))
+    print([5, 6, 7].find(anonymous function (x: integer) -> boolean => x > 5).value_or(0))
     print([1, 2, 3].any(anonymous function (x: integer) -> boolean => x == 2))
     print([1, 2, 3].all(anonymous function (x: integer) -> boolean => x > 0))
 end
@@ -243,7 +246,7 @@ explicit alternative to checked arithmetic.
 private function main() -> void:
     variable biggest: u64 = 18446744073709551615u64
     print(biggest.wrapping_add(1u64))
-    print("42".parse_u32().unwrap_or(0u32))
+    print("42".parse_u32().value_or(0u32))
 end
 // output:
 // 0
@@ -262,7 +265,7 @@ end
 | `channel.try_recv()` | `Option<T>` | Never blocks; `None` when empty or closed and drained. |
 | `channel.close()` | `void` | Closes the channel and wakes every waiter; queued messages still drain. |
 | `channel.is_closed()` | `boolean` | Whether `close` has run. |
-| `handle.join()` | `Result<T, string>` | Waits for the thread; `Err` carries its error, a second join, or its `exit` code. |
+| `handle.join()` | `Result<T, string>` | Waits for the thread; `Failure` carries its error, a second join, or its `exit` code. |
 
 See [Async and await](../guide/async.md) and
 [Threads and channels](../guide/threads-and-channels.md).

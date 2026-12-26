@@ -484,7 +484,7 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
        it names (including std Option/Result results, which no
        source type names) are requested. */
     rewrite_type(mono, expr->type, file);
-    rewrite_type(mono, expr->try_return, file);
+    rewrite_type(mono, expr->otherwise_return, file);
     rewrite_type(mono, expr->reflect_type, file);
     for (i = 0; i < expr->captures.count; i++) {
         rewrite_type(mono,

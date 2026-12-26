@@ -5,7 +5,7 @@ end
 private function main() -> void:
     variable s: Shape = Shape::Circle(1.0)
     match s:
-        Shape::Circle(r):
+        case Shape::Circle(r):
             print(r)
         end
     end

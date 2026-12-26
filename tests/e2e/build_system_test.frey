@@ -45,7 +45,7 @@ private function declared_project(mutable variable h: harness::Harness, work: st
 	variable hostile_names: string[] =
 		["env read", "fs import", "glob entry", "escaping entry", "duplicate target"]
 	variable hostile_sources: string[] =
-		["import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvariable home: string = env(\"HOME\").unwrap_or(\"\")\n\tvariable tests: build::Target = b.freya_test(home, entry: \"tests/core_test.frey\")\n\treturn b.graph([tests])\nend\n",
+		["import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvariable home: string = env(\"HOME\").value_or(\"\")\n\tvariable tests: build::Target = b.freya_test(home, entry: \"tests/core_test.frey\")\n\treturn b.graph([tests])\nend\n",
 		"import std::build from std as build\nimport std::fs from std as fs\npublic function targets(b: build::Builder) -> build::Graph:\n\tvariable tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n\treturn b.graph([tests])\nend\n",
 		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvariable tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/*.frey\")\n\treturn b.graph([tests])\nend\n",
 		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvariable tests: build::Target = b.freya_test(\"core-tests\", entry: \"../outside.frey\")\n\treturn b.graph([tests])\nend\n",
@@ -80,7 +80,7 @@ private function scaffold_and_deps(mutable variable h: harness::Harness, work: s
 	variable scaffold: string = path::join(work, "scaffold")
 	variable made: Result<integer, string> = fs::mkdir_all(scaffold)
 	variable pkg_init: process::Output = h.run_long(["pkg", "init"], scaffold)
-	h.check("pkg init removed with migration", made.is_ok() and pkg_init.status == 2 and pkg_init
+	h.check("pkg init removed with migration", made.is_success() and pkg_init.status == 2 and pkg_init
 		.stderr.contains("freya new") and not h.exists(path::join(scaffold, "deps.frey")) and not h
 		.exists(path::join(scaffold, "build.frey")), "rc={pkg_init.status} err={pkg_init.stderr}")
 	variable created: process::Output = h.run_long(["new"], scaffold)
@@ -204,7 +204,7 @@ end
 // needs a POSIX symlink, so Windows runs one check fewer
 // and the pin says so.
 private function git_subdir_checks(mutable variable h: harness::Harness, work: string) -> harness::Harness:
-	variable store: string = env("FREYA_PACKAGES").unwrap_or("")
+	variable store: string = env("FREYA_PACKAGES").value_or("")
 	variable upstream: string = path::join(work, "upstream")
 	// Dependency sources reject backslashes; the forward-slash
 	// spelling of a Windows path clones the same repository.

@@ -44,7 +44,7 @@ static void test_adapter_chains(void) {
         "\tvariable zipped: Pair<integer, string>[] = [1, 2, 3].zip([\"x\"]).collect()\n"
         "\tprint(len(zipped))\n"
         "\tprint([1, 2, 3].fold(10, anonymous function (acc: integer, x: integer) -> integer => acc + x))\n"
-        "\tprint([1, 2, 3].find(anonymous function (x: integer) -> boolean => x > 1).unwrap_or(-1))\n"
+        "\tprint([1, 2, 3].find(anonymous function (x: integer) -> boolean => x > 1).value_or(-1))\n"
         "\tprint([1, 2, 3].any(anonymous function (x: integer) -> boolean => x == 3))\n"
         "\tprint([1, 2, 3].all(anonymous function (x: integer) -> boolean => x > 0))\n"
         "\tmutable variable seen: integer = 0\n"
@@ -86,26 +86,26 @@ static void test_adapter_laziness_and_infinite(void) {
 static void test_option_result_methods(void) {
     expect_no_leak(
         "private function main() -> void:\n"
-        "\tprint(Some(2).map(anonymous function (x: integer) -> integer => x * 5).unwrap_or(0))\n"
+        "\tprint(Some(2).map(anonymous function (x: integer) -> integer => x * 5).value_or(0))\n"
         "\tvariable none: Option<integer> = None\n"
         "\tprint(none.is_none())\n"
-        "\tprint(none.unwrap_or(7))\n"
+        "\tprint(none.value_or(7))\n"
         "\tprint(Some(3).and_then(\n"
-        "\t\tanonymous function (x: integer) -> Option<integer> => Some(x + 1)).expect(\"value\"))\n"
-        "\tvariable ok: Result<integer, string> = Ok(4)\n"
-        "\tprint(ok.is_ok())\n"
-        "\tprint(ok.map(anonymous function (x: integer) -> integer => x + 1).unwrap_or(0))\n"
-        "\tvariable err: Result<integer, string> = Err(\"bad\")\n"
-        "\tprint(err.is_err())\n"
-        "\tprint(err.unwrap_or(-1))\n"
-        "\tprint(match err { Ok(v) => v, Err(message) => len(message) })\n"
+        "\t\tanonymous function (x: integer) -> Option<integer> => Some(x + 1)).value_or(-1))\n"
+        "\tvariable success: Result<integer, string> = Success(4)\n"
+        "\tprint(success.is_success())\n"
+        "\tprint(success.map(anonymous function (x: integer) -> integer => x + 1).value_or(0))\n"
+        "\tvariable failure: Result<integer, string> = Failure(\"bad\")\n"
+        "\tprint(failure.is_failure())\n"
+        "\tprint(failure.value_or(-1))\n"
+        "\tprint(match failure { case Success(v) => v, case Failure(message) => len(message) })\n"
         "end\n",
         "10\ntrue\n7\n4\ntrue\n5\ntrue\n-1\n3\n");
     expect_error("private function main() -> void:\n"
                  "\tvariable none: Option<integer> = None\n"
                  "\tprint(none.expect(\"missing value\"))\n"
                  "end\n",
-                 "missing value");
+                 "has no method 'expect'");
 }
 
 static void test_array_methods(void) {
@@ -113,10 +113,10 @@ static void test_array_methods(void) {
         "private function main() -> void:\n"
         "\tmutable variable values: integer[] = [3, 1, 2]\n"
         "\tvalues.push(4)\n"
-        "\tprint(values.pop().unwrap_or(-1))\n"
+        "\tprint(values.pop().value_or(-1))\n"
         "\tvalues.insert(0, 9)\n"
         "\tprint(values[0])\n"
-        "\tprint(values.remove(0).unwrap_or(-1))\n"
+        "\tprint(values.remove(0).value_or(-1))\n"
         "\tprint(values.remove(99).is_none())\n"
         "\tprint(values.contains(2))\n"
         "\tprint(values.sort()[0])\n"
@@ -157,12 +157,12 @@ static void test_string_methods_and_parse(void) {
         "\tprint(\"hello\".replace(\"\", \"x\"))\n"
         "\tprint(\"aBc\".upper())\n"
         "\tprint(\"aBc\".lower())\n"
-        "\tprint(\"42\".parse_integer().unwrap_or(-1))\n"
-        "\tprint(\"-7\".parse_integer().unwrap_or(0))\n"
-        "\tprint(\"4x\".parse_integer().is_err())\n"
-        "\tprint(\" 4\".parse_integer().is_err())\n"
-        "\tprint(\"3.5\".parse_float().unwrap_or(0.0))\n"
-        "\tprint(\"nan\".parse_float().is_err())\n"
+        "\tprint(\"42\".parse_integer().value_or(-1))\n"
+        "\tprint(\"-7\".parse_integer().value_or(0))\n"
+        "\tprint(\"4x\".parse_integer().is_failure())\n"
+        "\tprint(\" 4\".parse_integer().is_failure())\n"
+        "\tprint(\"3.5\".parse_float().value_or(0.0))\n"
+        "\tprint(\"nan\".parse_float().is_failure())\n"
         "end\n",
         "4\n1\n3\n0\nhi\ntrue\ntrue\ntrue\nheLLo\nhello\nABC\nabc\n"
         "42\n-7\ntrue\ntrue\n3.5\ntrue\n");

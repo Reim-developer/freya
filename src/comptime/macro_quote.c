@@ -373,7 +373,7 @@ int freya_macro_expr_supported(const FreyaExpr *expr) {
     case FREYA_EXPR_NAME:
         return 1;
     case FREYA_EXPR_UNARY:
-    case FREYA_EXPR_TRY:
+    case FREYA_EXPR_OTHERWISE:
     case FREYA_EXPR_AWAIT:
     case FREYA_EXPR_UNSAFE:
         return freya_macro_expr_supported(expr->left);
@@ -514,16 +514,21 @@ void freya_macro_emit_expr_ast(QuoteEmit *quote, TokenVec *out,
                       children, 1, NULL);
         break;
     }
-    case FREYA_EXPR_TRY:
+    case FREYA_EXPR_OTHERWISE:
     case FREYA_EXPR_AWAIT:
     case FREYA_EXPR_UNSAFE: {
         const FreyaExpr *children[1] = {expr->left};
-        const char *kind = expr->kind == FREYA_EXPR_TRY ? "try"
+        const char *kind = expr->kind == FREYA_EXPR_OTHERWISE
+                               ? "otherwise"
                            : expr->kind == FREYA_EXPR_AWAIT
                                ? "await"
                                : "unsafe";
-        emit_ast_node(quote, out, kind, "", 0, expr->span, children,
-                      1, NULL);
+        const char *text = expr->kind == FREYA_EXPR_OTHERWISE
+                               ? (expr->otherwise_absent ? "absent"
+                                                         : "error")
+                               : "";
+        emit_ast_node(quote, out, kind, text, strlen(text),
+                      expr->span, children, 1, NULL);
         break;
     }
     case FREYA_EXPR_BINARY: {

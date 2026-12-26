@@ -120,7 +120,7 @@ std::string inferType(Builder &builder, const FreyaExpr *expr,
         if (member == "Some" || member == "None") {
             return "Option";
         }
-        if (member == "Ok" || member == "Err") {
+        if (member == "Success" || member == "Failure") {
             return "Result";
         }
         return textOf(expr->resolved_name);

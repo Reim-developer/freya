@@ -17,10 +17,10 @@ import std::io from std as io
 
 private function main() -> void:
     match io::read_line():
-        Some(line):
+        case Some(line):
             print(line)
         end
-        None:
+        case None:
             print("end of input")
         end
     end

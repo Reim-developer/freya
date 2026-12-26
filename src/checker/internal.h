@@ -16,6 +16,9 @@ typedef struct {
     int depth;
     size_t lambda_depth;
     int *captured_flag;
+    FreyaSpan span;
+    int *result_used_flag; /* variable bindings only: set on read,
+                              checked at scope exit for Result */
 } FreyaCheckerSymbol;
 
 /* One scoped-symbol declaration's effect on the symbol index,
@@ -351,6 +354,11 @@ void freya_checker_declare_symbol(FreyaChecker *checker, const char *name,
 void freya_checker_declare_symbol_flag(FreyaChecker *checker, const char *name,
                                        FreyaType *type, int mutable,
                                        FreyaSpan span, int *captured_flag);
+void freya_checker_declare_symbol_used(FreyaChecker *checker, const char *name,
+                                       FreyaType *type, int mutable,
+                                       FreyaSpan span, int *captured_flag,
+                                       int *result_used_flag);
+int freya_checker_type_is_result(const FreyaType *type);
 size_t freya_checker_scope_enter(FreyaChecker *checker);
 void freya_checker_scope_leave(FreyaChecker *checker, size_t mark);
 FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
