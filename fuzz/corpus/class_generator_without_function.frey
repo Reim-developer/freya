@@ -1,0 +1,8 @@
+private class C:
+	public generator foo() -> integer:
+		return 1
+	end
+end
+private function main() -> void:
+	print(1)
+end

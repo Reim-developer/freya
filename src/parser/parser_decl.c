@@ -824,11 +824,13 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
              (peek_at(parser, 1)->kind == FREYA_TOK_IDENT &&
               strcmp(peek_at(parser, 1)->text, "overload") == 0))) {
             advance(parser); /* static */
-            parse_method_into(parser, &implement.methods, member_pub, 0);
-            last_method(&implement.methods)->is_class_member = 1;
-            last_method(&implement.methods)->is_static = 1;
-            rewrite_self_signature(parser, last_method(&implement.methods),
-                                   &decl);
+            if (parse_method_into(parser, &implement.methods,
+                                  member_pub, 0)) {
+                last_method(&implement.methods)->is_class_member = 1;
+                last_method(&implement.methods)->is_static = 1;
+                rewrite_self_signature(
+                    parser, last_method(&implement.methods), &decl);
+            }
         } else if (member_is(parser, "property") &&
                    peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
             FreyaSpan member_span = advance(parser)->span; /* property */
@@ -914,10 +916,12 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
                      peek_at(parser, 1)->kind == FREYA_TOK_ASYNC ||
                      peek_at(parser, 1)->kind ==
                          FREYA_TOK_GENERATOR))) {
-            parse_method_into(parser, &implement.methods, member_pub, 0);
-            last_method(&implement.methods)->is_class_member = 1;
-            rewrite_self_signature(parser, last_method(&implement.methods),
-                                   &decl);
+            if (parse_method_into(parser, &implement.methods,
+                                  member_pub, 0)) {
+                last_method(&implement.methods)->is_class_member = 1;
+                rewrite_self_signature(
+                    parser, last_method(&implement.methods), &decl);
+            }
         } else if (check(parser, FREYA_TOK_IDENT)) {
             const FreyaToken *field_name = advance(parser);
             FreyaStructField field;
