@@ -600,6 +600,12 @@ cc_library(
     ],
 )
 
+# The VM, including the libuv reactor behind block_on
+# (src/vm/vm_reactor.c): libuv owns OS readiness, one-shot
+# timers, and the cross-thread async wakeup; the scheduler
+# in vm_async.c owns task, channel, select, cancellation,
+# and deadlock semantics, and no uv handle reaches the
+# public API.
 cc_library(
     name = "freya_vm",
     srcs = [
@@ -621,6 +627,7 @@ cc_library(
         "src/vm/vm_net.c",
         "src/vm/vm_ops.c",
         "src/vm/vm_process.c",
+        "src/vm/vm_reactor.c",
         "src/vm/vm_reflect.c",
         "src/vm/vm_std.c",
         "src/vm/vm_thread.c",
@@ -657,6 +664,7 @@ cc_library(
     deps = [
         ":freya_bytecode",
         ":freya_support",
+        "@libuv//:libuv",
         "@mbedtls",
         "@yyjson",
     ],

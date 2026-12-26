@@ -888,10 +888,19 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
             freya_vm_push(vm, freya_value_void());
             break;
         }
-        freya_vm_push(vm, freya_vm_future_primitive(
-                              vm, 1,
-                              freya_value_integer(freya_now_ms() + ms),
-                              enum_index));
+        {
+            /* Clamp instead of overflowing: a huge sleep
+               waits, it does not wrap into the past. The
+               reactor re-arms its timer at a cap, so the
+               clamped deadline is honored. */
+            int64_t now = freya_now_ms();
+            int64_t deadline =
+                ms > INT64_MAX - now ? INT64_MAX : now + ms;
+            freya_vm_push(vm, freya_vm_future_primitive(
+                                  vm, 1,
+                                  freya_value_integer(deadline),
+                                  enum_index));
+        }
         break;
     }
     case FREYA_STD_ASYNC_YIELD:
