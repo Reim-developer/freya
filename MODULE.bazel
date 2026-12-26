@@ -6,13 +6,16 @@ and documentation test drivers, rules_pkg for the distribution
 archive, platforms for platform constraints, and
 hermetic_cc_toolchain (zig cc) for the cross-compiled tier-2 CI
 targets, yyjson for the native JSON parser/stringifier behind
-std/json, mbedtls for TLS behind std/https and the
-SHA-256/HMAC/random_bytes primitives behind std/crypto,
-nghttp2 for HTTP/2 framing
-and HPACK, zlib and brotli for HTTP content-encoding, and
-utf8proc for Unicode case mapping, whitespace categories, and
-character width. TLS, cryptography, HTTP/2, compression, and
-Unicode case/width tables are never hand-rolled. The zig toolchains are not registered here, so ordinary
+std/json, curl for the HTTP/HTTPS client engine behind
+std/https (TLS through its mbedTLS backend, HTTP/2 through
+nghttp2; both selected in .bazelrc), mbedtls for the TLS
+server behind std/tls and the SHA-256/HMAC/random_bytes
+primitives behind std/crypto, zlib and brotli for HTTP
+content-encoding, and utf8proc for Unicode case mapping,
+whitespace categories, and character width. The HTTP
+client is curl, never hand-rolled; TLS, cryptography,
+HTTP/2, compression, and Unicode case/width tables are
+likewise never hand-rolled. The zig toolchains are not registered here, so ordinary
 builds always use the host compiler (GCC, Clang, or MSVC); cross
 builds opt in explicitly with --extra_toolchains and --platforms,
 as documented in CONTRIBUTING.md.
@@ -27,6 +30,30 @@ bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "yyjson", version = "0.10.0")
 bazel_dep(name = "mbedtls", version = "3.6.8.bcr.1")
 bazel_dep(name = "nghttp2", version = "1.71.0")
+bazel_dep(name = "curl", version = "8.23.0")
+
+# The BCR curl overlay leaves NTLM compiled out (no
+# CURL_ENABLE_NTLM), but std/https exposes NTLM proxy
+# authentication under the explicit allow_ntlm_proxy_auth
+# opt-in, so the overlay is patched to enable it: SSPI on
+# Windows, curl's NTLM core over mbedTLS DES elsewhere.
+# The same patch wires zlib and brotli as libcurl's
+# content-encoding decoders and compiles out every protocol
+# but HTTP/HTTPS and the alt-svc, HSTS, DoH, and netrc
+# machinery. Cookies stay enabled: libcurl's cookie engine
+# owns the jar. Ownership is unambiguous: libcurl owns HTTP
+# transfer semantics end to end (redirects, cookies, proxy
+# authentication, NO_PROXY matching, content-encoding
+# decoding, and URL parsing); Freya owns the std/https API
+# shape, explicit policy defaults, error mapping, async
+# integration, and CA policy. There is no Freya-side
+# fallback implementation.
+single_version_override(
+    module_name = "curl",
+    patch_strip = 1,
+    patches = ["//third_party:curl-http-only.patch"],
+    version = "8.23.0",
+)
 bazel_dep(name = "zlib", version = "1.4")
 bazel_dep(name = "brotli", version = "1.2.1")
 bazel_dep(name = "utf8proc", version = "2.12.0")
@@ -95,16 +122,16 @@ cc_library(
     ],
 )
 
-# LibTomCrypt, for the MD4 primitive NTLMv2 proxy
-# authentication requires and mbedTLS 3 removed. It is not
-# in the Bazel Central Registry, so it is fetched as a
-# pinned, integrity-checked archive like Unity. Only the
-# MD4 hash and its three support files are compiled: the
-# BCR alternative, BoringSSL, is a whole C++ crypto library
-# for one frozen legacy hash and breaks the tier-2 cross
-# builds, whose GCC toolchains have no C++ compiler.
-# LibTomCrypt is dual-licensed public domain / WTFPL; the
-# license ships in the archive as LICENSE.
+# LibTomCrypt, test-only: the NTLM proxy regression
+# verifies libcurl's Type 3 response by independent
+# recomputation, which needs the MD4 primitive mbedTLS 3
+# removed. The shipped client does not link it; NTLMv2 is
+# libcurl's. It is not in the Bazel Central Registry, so
+# it is fetched as a pinned, integrity-checked archive
+# like Unity. Only the MD4 hash and its three support
+# files are compiled. LibTomCrypt is dual-licensed public
+# domain / WTFPL; the license ships in the archive as
+# LICENSE.
 http_archive(
     name = "libtomcrypt",
     build_file_content = """

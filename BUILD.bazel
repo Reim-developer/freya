@@ -550,27 +550,18 @@ cc_library(
 
 # Support engine behind std/crypto, std/tcp, std/tls,
 # std/https, and std/process: the cryptography, TCP, TLS,
-# HTTP/HTTPS, and child-process engines the VM runs;
-# mbedTLS, nghttp2, zlib, and brotli come with it as
-# Bzlmod dependencies, never hand-rolled.
+# HTTP/HTTPS, and child-process engines the VM runs. The
+# HTTP client is libcurl (mbedTLS backend, HTTP/2 through
+# nghttp2; see .bazelrc), never hand-rolled: libcurl owns
+# transfer semantics end to end and http_curl.c is the thin
+# explicit wrapper over it. zlib and brotli are libcurl's
+# content-encoding decoders, wired in the curl patch.
 cc_library(
     name = "freya_support",
     srcs = [
         "src/net/crypto.c",
         "src/net/http.c",
-        "src/net/http2.c",
-        "src/net/http_conn.c",
-        "src/net/http_cookie.c",
-        "src/net/http_digest.c",
-        "src/net/http_encoding.c",
-        "src/net/http_framed.c",
-        "src/net/http_ntlm.c",
-        "src/net/http_ntlm_codec.c",
-        "src/net/http_proxy.c",
-        "src/net/http_response.c",
-        "src/net/http_socks.c",
-        "src/net/http_tls.c",
-        "src/net/http_url.c",
+        "src/net/http_curl.c",
         "src/net/net.c",
         "src/net/net_resolve.c",
         "src/net/tls_server.c",
@@ -582,14 +573,11 @@ cc_library(
         "include/freya/support.h",
         "src/core/hex.h",
         "src/net/http_internal.h",
-        "src/net/http_ntlm_internal.h",
         "src/net/net_internal.h",
         "src/process/command_internal.h",
     ],
     copts = COPTS,
-    # nghttp2 is linked statically; without this its header
-    # declares dllimport functions on Windows.
-    defines = DEFINES + ["NGHTTP2_STATICLIB"],
+    defines = DEFINES,
     includes = ["include"],
     linkopts = select({
         "@platforms//os:windows": [
@@ -604,12 +592,8 @@ cc_library(
     linkstatic = True,
     visibility = ["//visibility:public"],
     deps = [
-        "@libtomcrypt",
-        "@brotli//:brotlidec",
-        "@brotli//:brotlienc",
+        "@curl//:curl",
         "@mbedtls",
-        "@nghttp2//:nghttp2",
-        "@zlib//:zlib",
     ],
 )
 
@@ -1084,7 +1068,7 @@ pkg_tar(
 #   vm        loader plus sandboxed execution (budget, memory
 #             cap, no capabilities)
 #   sandbox   build.frey and deps.frey declarative analysis
-#   http      response framing, URL, and proxy parsing
+#   http      URL and proxy parsing
 #   lsp       Content-Length framing and JSON-RPC params
 config_setting(
     name = "fuzz_build",

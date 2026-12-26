@@ -30,7 +30,7 @@
 #endif
 
 /* TLS server over mbedTLS, behind std/tls: the mirror of
- * the TLS client in http_tls.c, with the same rule that
+ * the libcurl TLS client, with the same rule that
  * nothing here is hand-rolled. A listener is configured
  * with an explicit certificate chain and private key in
  * PEM form; there is no implicit certificate discovery, no

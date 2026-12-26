@@ -66,18 +66,9 @@
 
 #define FREYA_RESOLVE_IN_FLIGHT_LIMIT 128
 
-static FreyaResolveFn resolve_override;
-
-void freya_net_set_resolver(FreyaResolveFn resolver) {
-    resolve_override = resolver;
-}
-
 static int resolve_call(const char *host, const char *service,
                         const struct addrinfo *hints,
                         struct addrinfo **out) {
-    if (resolve_override != NULL) {
-        return resolve_override(host, service, hints, out);
-    }
     return getaddrinfo(host, service, hints, out);
 }
 
@@ -405,7 +396,7 @@ static int resolve_bounded(const char *host, const char *service,
     return 1;
 }
 
-FreyaSocket freya_net_connect_timeout(const char *host, int port,
+static FreyaSocket connect_timeout(const char *host, int port,
                                       int64_t connect_timeout_ms,
                                       int64_t deadline_ms,
                                       const char **error_out,
@@ -527,77 +518,12 @@ FreyaSocket freya_net_connect_timeout(const char *host, int port,
 FreyaSocket freya_net_connect(const char *host, int port,
                               const char **error_out) {
     int timed_out = 0;
-    FreyaSocket sock = freya_net_connect_timeout(
+    FreyaSocket sock = connect_timeout(
         host, port, FREYA_SOCKET_TIMEOUT_MS, 0, error_out,
         &timed_out);
     if (sock != FREYA_INVALID_SOCKET) {
         freya_net_set_timeouts(sock, FREYA_SOCKET_TIMEOUT_MS);
     }
     return sock;
-}
-
-int freya_net_resolve_timeout(const char *host,
-                              unsigned char addr[16],
-                              int *is_ipv6,
-                              int64_t connect_timeout_ms,
-                              int64_t deadline_ms,
-                              const char **error_out,
-                              int *timed_out_out) {
-    struct addrinfo *addresses = NULL;
-    struct addrinfo *at;
-    int64_t resolve_deadline =
-        freya_net_now_ms() + connect_timeout_ms;
-    int total_first = 0;
-    int resolve_timed_out = 0;
-    *timed_out_out = 0;
-    if (!freya_net_init()) {
-        *error_out = "cannot initialize networking";
-        return 0;
-    }
-    if (deadline_ms > 0 && deadline_ms < resolve_deadline) {
-        resolve_deadline = deadline_ms;
-        total_first = 1;
-    }
-    if (!resolve_bounded(host, NULL, resolve_deadline,
-                         &addresses, error_out,
-                         &resolve_timed_out)) {
-        if (resolve_timed_out) {
-            *timed_out_out = total_first ? 2 : 1;
-            if (total_first) {
-                *error_out = "total timeout exceeded";
-            }
-        }
-        return 0;
-    }
-    /* One address crosses to the SOCKS proxy, so there is no
-       happy-eyeballs fallback if it refuses: prefer IPv4,
-       which dual-stack services almost always listen on,
-       over an IPv6 address that may not be served. */
-    for (at = addresses; at != NULL; at = at->ai_next) {
-        if (at->ai_family == AF_INET) {
-            const struct sockaddr_in *in =
-                (const struct sockaddr_in *)at->ai_addr;
-            memcpy(addr, &in->sin_addr, 4);
-            *is_ipv6 = 0;
-            freeaddrinfo(addresses);
-            return 1;
-        }
-    }
-    for (at = addresses; at != NULL; at = at->ai_next) {
-        if (at->ai_family == AF_INET6) {
-            const struct sockaddr_in6 *in6 =
-                (const struct sockaddr_in6 *)at->ai_addr;
-            memcpy(addr, &in6->sin6_addr, 16);
-            *is_ipv6 = 1;
-            freeaddrinfo(addresses);
-            return 1;
-        }
-    }
-    freeaddrinfo(addresses);
-    *error_out = freya_net_error_format(
-        "cannot resolve host '%s': no IPv4 or IPv6 address "
-        "returned",
-        host);
-    return 0;
 }
 

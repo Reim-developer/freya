@@ -1,0 +1,70 @@
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -374,7 +374,46 @@
+         ],
+     }),
+     linkstatic = True,
+-    local_defines = select({
++    # Freya: the BCR overlay leaves NTLM compiled out, but
++    # std/https exposes NTLM proxy authentication under an
++    # explicit opt-in. CURL_ENABLE_NTLM turns it on (SSPI on
++    # Windows, curl's NTLM core elsewhere); the mbedTLS
++    # backend provides DES ECB for the core's LM response.
++    # Content-encoding decoding is curl's too, over zlib
++    # and brotli, which the overlay does not wire. The
++    # client speaks HTTP/HTTPS only, so every other
++    # protocol and the alt-svc, HSTS, DoH, and netrc
++    # machinery is compiled out. Cookies stay enabled:
++    # curl's cookie engine owns the jar.
++    local_defines = [
++        "CURL_ENABLE_NTLM",
++        "HAVE_MBEDTLS_DES_CRYPT_ECB",
++        "HAVE_LIBZ",
++        "HAVE_BROTLI",
++        "CURL_DISABLE_ALTSVC",
++        "CURL_DISABLE_AWS",
++        "CURL_DISABLE_DICT",
++        "CURL_DISABLE_DOH",
++        "CURL_DISABLE_FILE",
++        "CURL_DISABLE_FORM_API",
++        "CURL_DISABLE_FTP",
++        "CURL_DISABLE_GOPHER",
++        "CURL_DISABLE_HSTS",
++        "CURL_DISABLE_HTTPSIG",
++        "CURL_DISABLE_IMAP",
++        "CURL_DISABLE_IPFS",
++        "CURL_DISABLE_LDAP",
++        "CURL_DISABLE_LDAPS",
++        "CURL_DISABLE_MIME",
++        "CURL_DISABLE_MQTT",
++        "CURL_DISABLE_NETRC",
++        "CURL_DISABLE_POP",
++        "CURL_DISABLE_RTSP",
++        "CURL_DISABLE_SMTP",
++        "CURL_DISABLE_TELNET",
++        "CURL_DISABLE_TFTP",
++        "CURL_DISABLE_WEBSOCKETS",
++    ] + select({
+         "@platforms//os:windows": ["CURL_STATICLIB"],
+         "//conditions:default": [],
+     }) + select({
+@@ -417,7 +456,10 @@
+         ":ca_path",
+     ],
+     visibility = ["//visibility:private"],
+-    deps = select({
++    deps = [
++        "@brotli//:brotlidec",
++        "@zlib//:zlib",
++    ] + select({
+         ":use_boringssl": [
+             "@boringssl//:crypto",
+             "@boringssl//:ssl",
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -13,3 +13,5 @@
+ bazel_dep(name = "platforms", version = "1.1.0")
+ bazel_dep(name = "boringssl", version = "0.20260616.0")
+ bazel_dep(name = "openssl", version = "4.0.3.bcr.1")
++bazel_dep(name = "brotli", version = "1.2.1")
++bazel_dep(name = "zlib", version = "1.4")
