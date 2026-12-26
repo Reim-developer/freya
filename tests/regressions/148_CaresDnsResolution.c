@@ -332,11 +332,11 @@ void test_regression_148_cares_dns_resolution(void) {
     TEST_ASSERT_TRUE(freya_net_resolve_for_test(
         "127.0.0.1", 80, freya_net_now_ms() - 1, NULL, &count,
         &error, &timed_out));
-    TEST_ASSERT_EQUAL_INT64(1, count);
+    TEST_ASSERT_TRUE(count == 1);
     TEST_ASSERT_TRUE(freya_net_resolve_for_test(
         "::1", 80, freya_net_now_ms() - 1, NULL, &count,
         &error, &timed_out));
-    TEST_ASSERT_EQUAL_INT64(1, count);
+    TEST_ASSERT_TRUE(count == 1);
 
     /* A name with an expired deadline times out before
        any query is sent. */
@@ -375,13 +375,13 @@ void test_regression_148_cares_dns_resolution(void) {
             &error, &timed_out));
         elapsed = freya_net_now_ms() - started;
         nxdomain_stop(&nxdomain, thread);
-        TEST_ASSERT_FALSE(timed_out);
+        TEST_ASSERT_FALSE_MESSAGE(timed_out, error);
         TEST_ASSERT_TRUE_MESSAGE(
             strstr(error, "cannot resolve host "
                           "'freya-cares-regression.invalid'") !=
                 NULL,
             error);
-        TEST_ASSERT_TRUE(elapsed < 3000);
+        TEST_ASSERT_TRUE_MESSAGE(elapsed < 3000, error);
     }
 
     /* Deadline expiry cancels the in-flight query: the
@@ -398,7 +398,7 @@ void test_regression_148_cares_dns_resolution(void) {
         &timed_out));
     elapsed = freya_net_now_ms() - started;
     silent_close(silent);
-    TEST_ASSERT_TRUE(timed_out);
+    TEST_ASSERT_TRUE_MESSAGE(timed_out, error);
     TEST_ASSERT_EQUAL_STRING("dns resolution timeout exceeded",
                              error);
     TEST_ASSERT_TRUE_MESSAGE(elapsed >= 200, "cancelled early");
