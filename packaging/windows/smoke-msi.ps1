@@ -316,7 +316,7 @@ import std::build from std as build
 
 public function targets(b: build::Builder) -> build::Graph:
 `tb.crate("core", root: "lib/core.frey")
-`tvar tests: build::Target = b.freya_test("core-tests", entry: "src/main.frey")
+`tvariable tests: build::Target = b.freya_test("core-tests", entry: "src/main.frey")
 `treturn b.graph([tests])
 end
 '@
