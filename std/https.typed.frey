@@ -1,9 +1,11 @@
 // Typed surface for the native HTTP/HTTPS client.
 //
 // The standard library follows the Python hybrid model:
-// algorithms and high-level API live in Freya, while the TLS
-// hot path is native C (mbedTLS) exposed through a typed stub
-// like this one. Certificate verification is always required;
+// algorithms and high-level API live in Freya, while the
+// client engine is native libcurl (mbedTLS TLS backend),
+// which owns HTTP transfer semantics end to end, exposed
+// through a typed stub like this one. Certificate
+// verification is always required;
 // there is no insecure mode. Import with:
 // import std::https from std as https
 //
@@ -18,8 +20,9 @@
 // socks5h:// (remote DNS). Proxy credentials are the
 // explicit proxy_username and proxy_password arguments,
 // never part of a URL; HTTP proxies answer Basic and Digest
-// challenges with them, SOCKS5 uses username/password
-// authentication, and NTLMv2 is answered only under the
+// challenges with them (never preemptively), SOCKS5 uses
+// username/password authentication, and NTLM is answered
+// only under the
 // explicit allow_ntlm_proxy_auth opt-in. Timeouts, HTTP version, content
 // encoding, the client certificate, and the cookie jar are
 // explicit arguments with the defaults documented on
@@ -70,10 +73,10 @@ end
 // One HTTP or HTTPS request with explicit redirect and proxy
 // policy. headers are "Name: value" lines; pass [] for none.
 // 301 and 302 rewrite POST to GET and drop the body, 303
-// rewrites any method except HEAD to GET and drops the body,
-// and 307 and 308 preserve method and body. Authorization
-// and Cookie headers are stripped when a redirect changes
-// the origin. ca_pem is "" for the system root store and
+// rewrites POST and PUT to GET and drops the body, and 307
+// and 308 preserve method and body. Authorization and
+// Cookie headers are stripped when a redirect changes the
+// host. ca_pem is "" for the system root store and
 // otherwise applies to every TLS layer (proxy and origin).
 // proxy_url is "" for no explicit proxy; use_env_proxy opts
 // into HTTP_PROXY, HTTPS_PROXY, ALL_PROXY, and NO_PROXY when
@@ -94,10 +97,10 @@ end
 // decoded, and a coding outside the list is an error.
 // client_cert_pem and client_key_pem present a client
 // certificate to the origin for mTLS (never to a proxy).
-// allow_ntlm_proxy_auth opts into NTLMv2 proxy
+// allow_ntlm_proxy_auth opts into NTLM proxy
 // authentication: no credential is sent preemptively, a
 // Digest challenge is answered first, then NTLM, then
-// Basic, and NTLMv1 is never used. It requires
+// Basic. It requires
 // proxy_username (DOMAIN\user or a UPN) and an http:// or
 // https:// proxy.
 // The cookie jar is opt-in: with use_cookie_jar, cookie_jar

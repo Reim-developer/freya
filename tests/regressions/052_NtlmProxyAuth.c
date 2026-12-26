@@ -1,3 +1,5 @@
+#define _POSIX_C_SOURCE 200809L
+
 #include "unity.h"
 #include "../test_util.h"
 #include "http_server.h"
@@ -11,14 +13,16 @@
 
 /* Regression: an NTLM-only proxy was unusable, because NTLM
    needs MD4, which mbedTLS 3 removed, and hand-rolling it
-   was not acceptable. MD4 now comes from LibTomCrypt through
-   Bzlmod, HMAC-MD5 from mbedTLS, and NTLMv2 is answered
-   only under the explicit allow_ntlm_proxy_auth opt-in.
-   The fake proxy below verifies the Type 3 response by
-   independent recomputation (NT hash, NTOWFv2, NTProofStr,
-   LMv2 response, and MIC) for a plain-proxy hop and a
-   CONNECT hop, and checks that without the opt-in no NTLM
-   leg is sent. */
+   was not acceptable. libcurl answers NTLMv2 now, only
+   under the explicit allow_ntlm_proxy_auth opt-in; MD4 for
+   the independent verification below comes from LibTomCrypt
+   through Bzlmod and HMAC-MD5 from mbedTLS. The fake proxy
+   verifies the Type 3 response by recomputation (NT hash,
+   NTOWFv2, NTProofStr, LMv2 response, and the MIC when the
+   message carries one: libcurl's Type 3 has a 64-byte
+   header with no version or MIC field) for a plain-proxy
+   hop and a CONNECT hop, and checks that without the
+   opt-in no NTLM leg is sent. */
 
 static const unsigned char SERVER_CHALLENGE[8] = {
     0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef};
@@ -271,7 +275,9 @@ static int verify_type3(const unsigned char *type1,
         return 0;
     }
     /* MIC over the three messages, keyed by the session
-       base key. */
+       base key, when the Type 3 header carries one. The
+       payload offsets say so: with a MIC the header is 88
+       bytes, without it 64. */
     if (!hmac_md5(ntowfv2, 16, nt, 16, session_key)) {
         return 0;
     }
@@ -290,6 +296,9 @@ static int verify_type3(const unsigned char *type1,
                    type1_length + type2_length + type3_length,
                    expected);
     free(mic_material);
+    if (get32(type3 + 16) < 88) {
+        return ok;
+    }
     return ok && memcmp(expected, type3 + 72, 16) == 0;
 }
 
@@ -298,6 +307,7 @@ typedef struct {
     int port;
     int mode; /* 0 plain, 1 CONNECT, 2 opt-in off */
     int verified;
+    volatile int done;
     char first_request[8192];
 #if defined(_WIN32)
     HANDLE thread;
@@ -332,7 +342,29 @@ static void *ntlm_server_main(void *argument)
 #endif
 {
     NtlmServer *server = (NtlmServer *)argument;
-    RegressionSocket client = accept(server->listener, NULL, NULL);
+    RegressionSocket client;
+    {
+        /* Bounded accept, as in http_server.h: a client that
+           never connects fails this regression at the bound
+           instead of hanging the aggregated suite. */
+        fd_set readable;
+        struct timeval timeout;
+        int ready;
+        FD_ZERO(&readable);
+        FD_SET(server->listener, &readable);
+        timeout.tv_sec = REGRESSION_ACCEPT_TIMEOUT_MS / 1000;
+        timeout.tv_usec = 0;
+#if defined(_WIN32)
+        ready = select(0, &readable, NULL, NULL, &timeout);
+#else
+        ready = select(server->listener + 1, &readable, NULL,
+                       NULL, &timeout);
+#endif
+        if (ready <= 0) {
+            goto done;
+        }
+    }
+    client = accept(server->listener, NULL, NULL);
     char request[8192];
     unsigned char type1[4096];
     size_t type1_length = 0;
@@ -367,7 +399,7 @@ static void *ntlm_server_main(void *argument)
     if (regression_read_request(client, request,
                                 sizeof request) == 0 ||
         !extract_ntlm(request, type1, &type1_length) ||
-        type1_length < 40 || get32(type1 + 8) != 1) {
+        type1_length < 32 || get32(type1 + 8) != 1) {
         goto close_client;
     }
     b64_encode(type2, type2_length, type2_b64);
@@ -421,6 +453,7 @@ close_client:
     regression_close(client);
 done:
     regression_close(server->listener);
+    server->done = 1;
 #if defined(_WIN32)
     return 0;
 #else
@@ -466,12 +499,24 @@ static int ntlm_server_start(NtlmServer *server, int mode) {
 }
 
 static void ntlm_server_join(NtlmServer *server) {
+    int64_t deadline =
+        regression_now_ms() + REGRESSION_JOIN_TIMEOUT_MS;
+    while (!server->done && regression_now_ms() < deadline) {
 #if defined(_WIN32)
-    WaitForSingleObject(server->thread, INFINITE);
-    CloseHandle(server->thread);
+        Sleep(10);
 #else
-    pthread_join(server->thread, NULL);
+        struct timespec pause_for = {0, 10000000};
+        nanosleep(&pause_for, NULL);
 #endif
+    }
+    if (server->done) {
+#if defined(_WIN32)
+        WaitForSingleObject(server->thread, INFINITE);
+        CloseHandle(server->thread);
+#else
+        pthread_join(server->thread, NULL);
+#endif
+    }
 }
 
 static void run_ntlm_case(int mode, const char *target_url,
@@ -503,11 +548,10 @@ static void run_ntlm_case(int mode, const char *target_url,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING(expected, result.output);
     if (mode == 2) {
-        /* Without the opt-in the first request carries Basic
-           and no NTLM leg follows. */
-        TEST_ASSERT_NOT_NULL(
-            strstr(server.first_request,
-                   "Proxy-Authorization: Basic "));
+        /* Without the opt-in no credential is preemptive
+           and no NTLM leg follows the challenge. */
+        TEST_ASSERT_NULL(
+            strstr(server.first_request, "Proxy-Authorization:"));
         TEST_ASSERT_NULL(strstr(server.first_request, "NTLM"));
     } else {
         TEST_ASSERT_TRUE(server.verified);

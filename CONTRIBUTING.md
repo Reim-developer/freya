@@ -48,8 +48,9 @@ directory: `fuzz_frontend` (lexer, parser, checker,
 compiler), `fuzz_vm` (loader plus sandboxed execution under
 an instruction budget, a memory cap, and no capabilities),
 `fuzz_sandbox` (`build.frey` and `deps.frey` declarative
-analysis), `fuzz_http` (response framing, URL, and proxy
-parsing), and `fuzz_lsp` (Content-Length framing and
+analysis), `fuzz_http` (the wrapper's URL and proxy validation
+entry points; URL parsing and response framing are
+libcurl's), and `fuzz_lsp` (Content-Length framing and
 JSON-RPC parameters). `//:fuzz_replay` runs every corpus
 through its harness in the ordinary suite, so the sanitizer
 configurations cover every surface deterministically; the

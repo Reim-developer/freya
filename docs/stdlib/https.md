@@ -4,8 +4,16 @@ The native client speaks HTTP/1.1 and HTTP/2.
 `https::request` returns the response body as a
 `Result<string, string>`; `https::request_full` returns
 the status, headers, body, cookies, and negotiated version
-as typed values. TLS is mbedTLS and HTTP/2 is nghttp2, both
-linked through Bzlmod; neither is hand-rolled. Policy is explicit: redirects are followed
+as typed values. The client engine is libcurl, linked
+through Bzlmod on its mbedTLS TLS backend with HTTP/2
+through nghttp2; the HTTP client is never hand-rolled.
+Ownership is unambiguous: libcurl owns HTTP transfer
+semantics end to end (framing, redirects, cookies, proxy
+authentication, `NO_PROXY` matching, content-encoding
+decoding, and URL parsing), and Freya is the thin explicit
+wrapper that maps the `std/https` API and policy to
+libcurl options and libcurl results back to the API.
+Policy is explicit: redirects are followed
 only when the caller asks with a budget, and a proxy is used
 only when the caller names one or opts into the environment.
 
@@ -54,7 +62,9 @@ negotiates, and a plain `http://` hop speaks HTTP/1.1.
 `https://` the server must negotiate `h2` through ALPN, and
 over plain `http://` the client speaks h2c with prior
 knowledge; a server that cannot do either is `Err`, never a
-silent downgrade. Through a `CONNECT` or SOCKS tunnel the
+silent downgrade. Over `https://` the mismatch is reported
+after the transfer, so the request may already have been
+sent when the `Err` is returned. Through a `CONNECT` or SOCKS tunnel the
 same rules apply inside the tunnel. A plain HTTP proxy
 speaks HTTP/1.1 absolute-form, so `"2"` for an `http://`
 target through one is `Err`; `auto` uses HTTP/1.1 there.
@@ -82,14 +92,14 @@ no flag to disable it. The trust roots are, in order:
    store, `/etc/ssl/cert.pem` on macOS, and the usual CA bundle
    paths on Linux.
 
-When no roots can be loaded the request is `Err`; it never falls
-back to an unverified connection. The hostname is checked
+When no platform roots are installed the handshake rejects
+every certificate; the request is `Err` and never falls back
+to an unverified connection. The hostname is checked
 against the certificate and sent as SNI, and TLS 1.2 is the
 minimum version. Through a proxy tunnel the origin certificate
 is still verified against the origin host, never the proxy; an
 `https://` proxy's own certificate is verified against the
-proxy host. A verification failure is `Err` with the mbedTLS
-verify detail in the message.
+proxy host. A verification failure is `Err`.
 
 Mutual TLS is explicit: `client_cert_pem` and
 `client_key_pem` present a client certificate to the origin.
@@ -208,11 +218,13 @@ One entry is one string in `Set-Cookie` shape:
 `name=value; Domain=example.com; Path=/app; Expires=1893456000;
 Secure; HttpOnly; HostOnly`, where `Expires` is unix seconds
 and `HostOnly` marks a cookie set without a `Domain`
-attribute. Matching follows RFC 6265: a `Domain` attribute
+attribute. Matching is libcurl's cookie engine: a `Domain` attribute
 must domain-match the request host or the cookie is refused,
 host-only cookies go only to the exact host, `Path` must
-path-match, `Secure` cookies travel only over `https`, and
-`Max-Age` takes precedence over `Expires`. Expired cookies
+path-match, `Secure` cookies travel only over `https`
+except to a loopback origin, which libcurl treats as a
+trustworthy origin, and `Max-Age` takes precedence over
+`Expires`. Expired cookies
 are deleted from the jar and never sent; session cookies
 stay in the returned jar until the caller drops them.
 `Set-Cookie` is honored on every redirect hop, and the
@@ -235,21 +247,22 @@ final responses.
   per RFC 3986, including scheme-relative `//host/path`,
   absolute-path, query-only, and dot-segment forms. A redirect
   to a scheme other than `http` or `https` is `Err`.
-- Method rewriting follows RFC 9110: 303 turns any method
-  except `HEAD` into `GET` and drops the body; 301 and 302
-  turn `POST` into `GET` and drop the body; 307 and 308
-  preserve the method and body exactly. A dropped body also
-  drops the caller's `Content-*` headers.
-- When a redirect changes the origin (scheme, host, or port),
-  `Authorization`, `Cookie`, and `Cookie2` headers are
-  stripped before the next hop. Other headers are kept.
+- Method rewriting is libcurl's: 303 turns `POST` and `PUT`
+  into `GET` and drops the body; 301 and 302 turn `POST`
+  into `GET` and drop the body; 307 and 308 preserve the
+  method and body exactly. Other methods keep their method
+  on 303 while the body is dropped. Caller headers,
+  including `Content-Type`, are kept when the body is
+  dropped; `Content-Length` is dropped with the body.
+- When a redirect changes the host, caller `Authorization`
+  and `Cookie` headers are stripped before the next hop.
+  Other headers are kept.
 - An `https://` to `http://` redirect is `Err` unless
   `allow_https_downgrade` is `true`. The downgrade is never
   silent.
-- A redirect that would revisit the same method and URL is
-  `Err` ("redirect loop detected") before the repeated request
-  is sent. A 303 from `POST /submit` to `GET /submit` is a
-  different method and is followed.
+- Redirect loops are not detected separately: a loop
+  follows until the redirect budget is spent, then the
+  request is `Err` ("too many redirects").
 
 ## Proxy policy
 
@@ -271,20 +284,19 @@ and the environment is not consulted.
   proxy in absolute form and an `https://` target opens a
   `CONNECT` tunnel, then TLS to the origin through it. For a
   SOCKS5 proxy, both target kinds tunnel and the request is
-  origin-form. Proxy selection is re-evaluated on every
-  redirect hop, so a chain may move between direct and proxied
-  hops.
+  origin-form. The proxy is selected once, from the
+  initial URL, and kept across redirect hops; `NO_PROXY`
+  matching still applies per hop inside libcurl.
 - Proxy credentials are explicit: `proxy_username` and
   `proxy_password`, never userinfo in `proxy_url` (which is
   `Err`) and never inside a tunnel where the origin could see
-  them. A password without a username is `Err`. For an HTTP or
-  HTTPS proxy the credentials are sent as Basic
-  `Proxy-Authorization` on the plain-proxy request or the
-  `CONNECT` request; when the proxy answers 407 with a Digest
-  challenge, the request is retried once with a Digest
-  response (MD5, MD5-sess, SHA-256, and SHA-256-sess, with
-  `qop=auth` or no qop), and once more when the proxy reports
-  the nonce stale.
+  them. A password without a username is `Err`. For an HTTP
+  or HTTPS proxy no credential is sent preemptively: when
+  the proxy answers 407, libcurl answers the challenge,
+  Digest before Basic (MD5, MD5-sess, SHA-256, and
+  SHA-256-sess, with `qop=auth` or no qop, including a
+  stale-nonce retry), on the plain-proxy request or the
+  `CONNECT` request alike.
 - NTLM proxy authentication is explicit opt-in:
   `allow_ntlm_proxy_auth` (default `false`) permits answering
   an NTLM challenge with NTLMv2. With the opt-in set, no
@@ -292,19 +304,17 @@ and the environment is not consulted.
   the order Digest, NTLM, then Basic. The handshake runs on
   the challenged connection for both absolute-form and
   `CONNECT` hops. `proxy_username` is `DOMAIN\user` or a UPN;
-  the workstation name is never sent. Only NTLMv2 is
-  answered: a challenge without extended session security
-  and target information is `Err`, never an NTLMv1
-  downgrade, and key exchange, signing, and sealing are not
-  offered. The opt-in requires proxy credentials and an
+  the workstation name is never sent. libcurl answers
+  NTLMv2 when the proxy offers extended session security
+  and target information, as current proxies do; a proxy
+  that does not offer them may be answered with NTLMv1,
+  which libcurl has no option to refuse. The opt-in
+  requires proxy credentials and an
   `http://` or `https://` proxy; naming it for a SOCKS5
   proxy or without credentials is `Err`. Without the opt-in
   an NTLM-only proxy is `Err` ("proxy authentication
   required (407)"), as is a proxy that still answers 407
-  after authentication. The MD4 primitive NTLMv2 requires
-  comes from LibTomCrypt and HMAC-MD5 from mbedTLS, both
-  linked through Bzlmod; legacy cryptography is never
-  hand-rolled. For SOCKS5 the
+  after authentication. For SOCKS5 the
   credentials are the RFC 1929 username/password
   authentication, offered as the only method, so an
   authenticated request never silently downgrades to
@@ -322,16 +332,18 @@ and the environment is not consulted.
   environment-selected proxy. An explicit `proxy_url` wins over
   the environment and is never bypassed.
 - `NO_PROXY` or `no_proxy` bypasses an environment-selected
-  proxy. Entries are separated by commas or spaces and match
-  case-insensitively: `*` matches every host; a domain entry,
-  with or without a leading dot, matches the host and its
-  subdomains; an IP literal entry matches only itself, by
-  address, so `::1` matches `0:0::1`; an IPv4 or IPv6 CIDR
-  entry such as `127.0.0.0/8` or `fd00::/8` matches hosts in
-  the range, with IPv6 entries optionally bracketed as in
-  `[fd00::]/8`; and an entry with `:port` matches only that
-  port. There is no implicit bypass: `localhost` is proxied
-  unless it is listed.
+  proxy. Matching is libcurl's, per redirect hop: entries
+  are separated by commas or spaces and match
+  case-insensitively; `*` matches every host; a domain
+  entry, with or without a leading dot, matches the host
+  and its subdomains; an IP literal entry matches only
+  itself, by address, so `::1` matches `0:0::1` and an IP
+  suffix such as `.0.0.1` does not match `127.0.0.1`; an
+  IPv4 or IPv6 CIDR entry such as `127.0.0.0/8` or
+  `fd00::/8` matches hosts in the range. Bracketed IPv6
+  entries and `:port` entries do not match. There is no
+  implicit bypass: `localhost` is proxied unless it is
+  listed.
 
 ## Examples
 

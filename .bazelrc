@@ -14,6 +14,14 @@
 
 common --enable_bzlmod
 
+# The HTTP client is libcurl on its mbedTLS backend, so the
+# client and the retained TLS server share one TLS stack,
+# with HTTP/2 through nghttp2. The BCR curl module defaults
+# to BoringSSL and no HTTP/2; both flags are part of the
+# build contract, not per-invocation choices.
+common --@curl//:ssl_lib=mbedtls
+common --@curl//:http2=true
+
 # Platform-specific config sections (build:linux, build:macos,
 # build:windows) are selected automatically by host platform;
 # the zig cross toolchains need their cache directory mounted

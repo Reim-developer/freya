@@ -2048,7 +2048,7 @@ static void test_redirect_method_rewrite_matrix(void) {
         int preserves = statuses[i] == 307 || statuses[i] == 308;
         snprintf(redirect_response, sizeof redirect_response,
                  "HTTP/1.1 %d Redirect\r\nLocation: /final\r\n"
-                 "Content-Length: 0\r\n\r\n",
+                 "Content-Length: 0\r\nConnection: close\r\n\r\n",
                  statuses[i]);
         result = run_redirect(
             "POST", "/submit",
@@ -2070,7 +2070,11 @@ static void test_redirect_method_rewrite_matrix(void) {
         } else {
             TEST_ASSERT_NOT_NULL(strstr(second, "GET /final "));
             TEST_ASSERT_NULL(strstr(second, "payload"));
-            TEST_ASSERT_NULL(strstr(second, "Content-Type"));
+            /* libcurl drops the body and its length on a
+               rewrite; caller headers, Content-Type
+               included, are kept. */
+            TEST_ASSERT_NOT_NULL(
+                strstr(second, "Content-Type: text/plain"));
             TEST_ASSERT_NULL(strstr(second, "Content-Length"));
         }
         TEST_ASSERT_NOT_NULL(strstr(second, "X-Test: yes"));
@@ -2081,7 +2085,7 @@ static void test_redirect_method_rewrite_matrix(void) {
         RunResult result = run_redirect(
             "PUT", "/submit", "[]", "data",
             "HTTP/1.1 303 See Other\r\nLocation: /final\r\n"
-            "Content-Length: 0\r\n\r\n",
+            "Content-Length: 0\r\nConnection: close\r\n\r\n",
             10, captured, sizeof captured);
         const char *second;
         TEST_ASSERT_EQUAL_STRING("final\n", result.output);
@@ -2095,7 +2099,7 @@ static void test_redirect_method_rewrite_matrix(void) {
         RunResult result = run_redirect(
             "PUT", "/submit", "[]", "data",
             "HTTP/1.1 301 Moved\r\nLocation: /final\r\n"
-            "Content-Length: 0\r\n\r\n",
+            "Content-Length: 0\r\nConnection: close\r\n\r\n",
             10, captured, sizeof captured);
         const char *second;
         TEST_ASSERT_EQUAL_STRING("final\n", result.output);
@@ -2121,7 +2125,7 @@ static void test_redirect_cross_host_strips_credentials(void) {
     snprintf(redirect_response, sizeof redirect_response,
              "HTTP/1.1 302 Found\r\n"
              "Location: http://localhost:%d/final\r\n"
-             "Content-Length: 0\r\n\r\n",
+             "Content-Length: 0\r\nConnection: close\r\n\r\n",
              running.server.port);
     snprintf(source, sizeof source,
              "import std::https from std as https\n"
@@ -2149,27 +2153,31 @@ static void test_redirect_cross_host_strips_credentials(void) {
 }
 
 static void test_redirect_loop_too_many_and_zero(void) {
-    /* Loop: /loop redirects to itself. */
+    /* Loop: /loop redirects to itself. libcurl follows
+       until the budget is spent, then errors; there is no
+       separate loop detection. */
     {
         RunningServer running;
-        const char *responses[1];
+        const char *responses[3];
         char source[4096];
         RunResult result;
         responses[0] =
             "HTTP/1.1 302 Found\r\nLocation: /loop\r\n"
-            "Content-Length: 0\r\n\r\n";
-        start_scripted(&running, 1, responses);
+            "Content-Length: 0\r\nConnection: close\r\n\r\n";
+        responses[1] = responses[0];
+        responses[2] = responses[0];
+        start_scripted(&running, 3, responses);
         snprintf(source, sizeof source,
                  "import std::https from std as https\n"
                  "private function main() -> void:\n"
                  "\tmatch https::request(\"GET\", "
-                 "\"http://127.0.0.1:%d/loop\", [], \"\", 10, "
+                 "\"http://127.0.0.1:%d/loop\", [], \"\", 2, "
                  "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
                  "\t\tOk(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tend\n"
                  "\t\tErr(message):\n"
-                 "\t\t\tprint(message.contains(\"loop\"))\n"
+                 "\t\t\tprint(message.contains(\"too many redirects\"))\n"
                  "\t\tend\n"
                  "\tend\n"
                  "end\n",
@@ -2186,10 +2194,10 @@ static void test_redirect_loop_too_many_and_zero(void) {
         RunResult result;
         responses[0] =
             "HTTP/1.1 302 Found\r\nLocation: /b\r\n"
-            "Content-Length: 0\r\n\r\n";
+            "Content-Length: 0\r\nConnection: close\r\n\r\n";
         responses[1] =
             "HTTP/1.1 302 Found\r\nLocation: /c\r\n"
-            "Content-Length: 0\r\n\r\n";
+            "Content-Length: 0\r\nConnection: close\r\n\r\n";
         start_scripted(&running, 2, responses);
         snprintf(source, sizeof source,
                  "import std::https from std as https\n"
@@ -2326,13 +2334,21 @@ static void test_redirect_downgrade_policy(void) {
 
 static void test_proxy_plain_and_auth(void) {
     RunningServer proxy;
-    const char *responses[1];
+    const char *responses[2];
     char source[4096];
     RunResult result;
+    /* Proxy authentication is libcurl's challenge response:
+       no credential is sent preemptively, the 407 Basic
+       challenge is answered on the next request. */
     responses[0] =
+        "HTTP/1.1 407 Proxy Authentication Required\r\n"
+        "Proxy-Authenticate: Basic\r\n"
+        "Content-Length: 0\r\n"
+        "Proxy-Connection: close\r\n\r\n";
+    responses[1] =
         "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n"
         "Connection: close\r\n\r\nvia proxy";
-    start_scripted(&proxy, 1, responses);
+    start_scripted(&proxy, 2, responses);
     /* The origin host is never resolved: the proxy answers. */
     snprintf(source, sizeof source,
              "import std::https from std as https\n"
@@ -2348,8 +2364,8 @@ static void test_proxy_plain_and_auth(void) {
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("via proxy\n", result.output);
-    /* Absolute-form target, origin Host, explicit Basic auth:
-       base64("alice:secret"). */
+    /* Absolute-form target, origin Host, Basic auth answering
+       the challenge: base64("alice:secret"). */
     TEST_ASSERT_NOT_NULL(strstr(
         proxy.server.captured,
         "GET http://example.invalid:8080/path?q=1 HTTP/1.1"));
@@ -2452,12 +2468,13 @@ static void test_proxy_connect_tls_tunnel(void) {
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("hello https\n", result.output);
-    /* CONNECT carries the proxy credentials; the tunneled
-       origin request must not. */
+    /* No credential is sent preemptively: this relay never
+       challenges, so CONNECT carries none, and the tunneled
+       origin request must not either. Challenge response on
+       CONNECT is covered by the Digest and NTLM tests. */
     TEST_ASSERT_NOT_NULL(strstr(proxy.server.captured, "CONNECT "));
-    TEST_ASSERT_NOT_NULL(strstr(
-        proxy.server.captured,
-        "Proxy-Authorization: Basic YWxpY2U6c2VjcmV0"));
+    TEST_ASSERT_NULL(
+        strstr(proxy.server.captured, "Proxy-Authorization"));
     TEST_ASSERT_NOT_NULL(
         strstr(origin.server.captured, "GET /hello "));
     TEST_ASSERT_NULL(
@@ -2478,7 +2495,7 @@ static void test_proxy_env_opt_in_and_no_proxy(void) {
         {"", 0, "direct\n"},          /* env ignored without opt-in */
         {"", 1, "via proxy\n"},       /* opt-in uses HTTP_PROXY */
         {"127.0.0.1", 1, "direct\n"}, /* exact NO_PROXY */
-        {".0.0.1", 1, "direct\n"},    /* suffix NO_PROXY */
+        {".0.0.1", 1, "via proxy\n"}, /* IP suffix is not a domain suffix in libcurl NO_PROXY matching */
         {"127.0.0.0/8", 1, "direct\n"}, /* CIDR NO_PROXY */
         {"*", 1, "direct\n"},         /* wildcard NO_PROXY */
         {"example.com", 1, "via proxy\n"}, /* no match */
@@ -2547,7 +2564,7 @@ static void test_async_http_request_redirect(void) {
     RunResult result;
     responses[0] =
         "HTTP/1.1 302 Found\r\nLocation: /final\r\n"
-        "Content-Length: 0\r\n\r\n";
+        "Content-Length: 0\r\nConnection: close\r\n\r\n";
     responses[1] = OK_FINAL;
     start_scripted(&running, 2, responses);
     snprintf(source, sizeof source,
@@ -2829,9 +2846,9 @@ static void test_socks5h_remote_dns_auth(void) {
 
 static void test_socks5_local_dns_tls(void) {
     /* socks5 resolves locally: the CONNECT carries the
-       127.0.0.1 address for localhost, no auth method is
-       offered without credentials, and TLS to the origin is
-       verified through the tunnel. */
+       resolved loopback address for localhost, no auth
+       method is offered without credentials, and TLS to the
+       origin is verified through the tunnel. */
     RunningServer origin;
     RunningServer proxy;
     char *ca = escaped(TEST_CA_PEM);
@@ -2859,13 +2876,20 @@ static void test_socks5_local_dns_tls(void) {
     TEST_ASSERT_EQUAL_STRING("hello https\n", result.output);
     TEST_ASSERT_EQUAL_MEMORY(expected_greeting,
                              proxy.server.captured, 3);
-    /* CONNECT: version, command, reserved, IPv4, 127.0.0.1,
-       then the origin port. */
+    /* CONNECT: version, command, reserved, then the locally
+       resolved loopback address. libcurl's resolver may
+       return IPv4 127.0.0.1 or IPv6 ::1 for localhost;
+       either proves local resolution (a hostname would be
+       address type 3). */
     TEST_ASSERT_EQUAL_UINT8(5, proxy.server.captured[3]);
     TEST_ASSERT_EQUAL_UINT8(1, proxy.server.captured[4]);
-    TEST_ASSERT_EQUAL_UINT8(1, proxy.server.captured[6]);
-    TEST_ASSERT_EQUAL_UINT8(127, proxy.server.captured[7]);
-    TEST_ASSERT_EQUAL_UINT8(1, proxy.server.captured[10]);
+    if (proxy.server.captured[6] == 1) {
+        TEST_ASSERT_EQUAL_UINT8(127, proxy.server.captured[7]);
+        TEST_ASSERT_EQUAL_UINT8(1, proxy.server.captured[10]);
+    } else {
+        TEST_ASSERT_EQUAL_UINT8(4, proxy.server.captured[6]);
+        TEST_ASSERT_EQUAL_UINT8(1, proxy.server.captured[22]);
+    }
     TEST_ASSERT_NOT_NULL(
         strstr(origin.server.captured, "GET /hello "));
 }
@@ -2949,9 +2973,10 @@ static void test_https_proxy_absolute_and_connect(void) {
         TEST_ASSERT_NOT_NULL(strstr(
             proxy.server.captured,
             "GET http://example.invalid/path HTTP/1.1"));
-        TEST_ASSERT_NOT_NULL(strstr(
-            proxy.server.captured,
-            "Proxy-Authorization: Basic YWxpY2U6c2VjcmV0"));
+        /* No credential preemptively; this proxy never
+           challenges. */
+        TEST_ASSERT_NULL(strstr(proxy.server.captured,
+                                "Proxy-Authorization"));
     }
     {
         RunningServer origin;
@@ -2978,9 +3003,8 @@ static void test_https_proxy_absolute_and_connect(void) {
         TEST_ASSERT_EQUAL_STRING("hello https\n", result.output);
         TEST_ASSERT_NOT_NULL(
             strstr(proxy.server.captured, "CONNECT localhost:"));
-        TEST_ASSERT_NOT_NULL(strstr(
-            proxy.server.captured,
-            "Proxy-Authorization: Basic YWxpY2U6c2VjcmV0"));
+        TEST_ASSERT_NULL(strstr(proxy.server.captured,
+                                "Proxy-Authorization"));
         TEST_ASSERT_NOT_NULL(
             strstr(origin.server.captured, "GET /hello "));
         TEST_ASSERT_NULL(
@@ -3002,16 +3026,17 @@ static void digest_hex(const char *text, char *out) {
 
 static void test_proxy_digest_auth(void) {
     /* A 407 Digest challenge (SHA-256, qop=auth) is answered
-       on a fresh connection; the response hash is verified
-       exactly. CONNECT challenges are answered the same way
-       with the authority as uri. */
+       by libcurl directly; the response hash is
+       verified exactly from the cnonce and nc curl sent.
+       CONNECT challenges are answered the same way with the
+       authority as uri. */
     {
         RunningServer proxy;
         const char *responses[2];
         char source[4096];
         RunResult result;
         const char *cnonce_at;
-        char cnonce[17];
+        char cnonce[64];
         char ha1[65];
         char ha2[65];
         char material[512];
@@ -3021,7 +3046,8 @@ static void test_proxy_digest_auth(void) {
             "Proxy-Authenticate: Digest realm=\"proxy\", "
             "nonce=\"abc123\", qop=\"auth\", "
             "algorithm=SHA-256, opaque=\"xyz\"\r\n"
-            "Content-Length: 0\r\n\r\n";
+            "Content-Length: 0\r\n"
+            "Proxy-Connection: close\r\n\r\n";
         responses[1] =
             "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n"
             "Connection: close\r\n\r\nvia proxy";
@@ -3044,18 +3070,31 @@ static void test_proxy_digest_auth(void) {
             proxy.server.captured,
             "Proxy-Authorization: Digest username=\"alice\", "
             "realm=\"proxy\", nonce=\"abc123\", "
-            "uri=\"http://example.invalid/path\""));
+            "uri=\"/path\""));
         TEST_ASSERT_NOT_NULL(strstr(proxy.server.captured,
                                     "opaque=\"xyz\""));
         cnonce_at = strstr(proxy.server.captured, "cnonce=\"");
         TEST_ASSERT_NOT_NULL(cnonce_at);
-        memcpy(cnonce, cnonce_at + 8, 16);
-        cnonce[16] = '\0';
-        digest_hex("alice:proxy:secret", ha1);
-        digest_hex("GET:http://example.invalid/path", ha2);
-        snprintf(material, sizeof material,
-                 "%s:abc123:00000001:%s:auth:%s", ha1, cnonce,
-                 ha2);
+        {
+            const char *cnonce_end = strchr(cnonce_at + 8, '"');
+            const char *nc_at =
+                strstr(proxy.server.captured, "nc=");
+            char nc[16];
+            TEST_ASSERT_NOT_NULL(cnonce_end);
+            TEST_ASSERT_TRUE(cnonce_end - (cnonce_at + 8) <
+                             (long)sizeof cnonce);
+            memcpy(cnonce, cnonce_at + 8,
+                   (size_t)(cnonce_end - (cnonce_at + 8)));
+            cnonce[cnonce_end - (cnonce_at + 8)] = '\0';
+            TEST_ASSERT_NOT_NULL(nc_at);
+            memcpy(nc, nc_at + 3, 8);
+            nc[8] = '\0';
+            digest_hex("alice:proxy:secret", ha1);
+            digest_hex("GET:/path", ha2);
+            snprintf(material, sizeof material,
+                     "%s:abc123:%s:%s:auth:%s", ha1, nc, cnonce,
+                     ha2);
+        }
         digest_hex(material, expected);
         snprintf(material, sizeof material, "response=\"%s\"",
                  expected);
@@ -3071,7 +3110,8 @@ static void test_proxy_digest_auth(void) {
             "HTTP/1.1 407 Proxy Authentication Required\r\n"
             "Proxy-Authenticate: Digest realm=\"proxy\", "
             "nonce=\"abc123\", algorithm=MD5\r\n"
-            "Content-Length: 0\r\n\r\n";
+            "Content-Length: 0\r\n"
+            "Proxy-Connection: close\r\n\r\n";
         responses[1] =
             "HTTP/1.1 407 Proxy Authentication Required\r\n"
             "Proxy-Authenticate: Basic\r\n"
@@ -3106,16 +3146,17 @@ static void test_proxy_digest_auth(void) {
 }
 
 static void test_no_proxy_ipv6_and_all_proxy(void) {
-    /* NO_PROXY IPv6 CIDR (bare and bracketed) and exact
+    /* NO_PROXY matching is libcurl's: IPv6 CIDR and exact
        address matching bypass an environment proxy for a
-       [::1] origin; a non-matching CIDR does not. ALL_PROXY
-       is the fallback when the scheme variable is unset. */
+       [::1] origin; a bracketed CIDR token and a
+       non-matching CIDR do not. ALL_PROXY is the fallback
+       when the scheme variable is unset. */
     static const struct {
         const char *no_proxy;
         int via_proxy;
     } cases[] = {
         {"::1/128", 0},
-        {"[::1]/128", 0},
+        {"[::1]/128", 1},
         {"0:0::1", 0},
         {"fd00::/8", 1},
     };
@@ -3529,13 +3570,17 @@ static void test_http_cookie_jar(void) {
         TEST_ASSERT_EQUAL_STRING("ok\n", result.output);
         TEST_ASSERT_NOT_NULL(strstr(
             running.server.captured,
-            "Cookie: pathy=1; good=1"));
+            "Cookie: pathy=1; secret=1; good=1"));
         TEST_ASSERT_NULL(strstr(running.server.captured,
                                 "wrong"));
         TEST_ASSERT_NULL(strstr(running.server.captured,
                                 "elsewhere"));
-        TEST_ASSERT_NULL(strstr(running.server.captured,
-                                "secret"));
+        /* libcurl treats loopback as a trustworthy origin,
+           so the Secure cookie is sent over http to
+           127.0.0.1; it stays withheld from non-loopback
+           http origins. */
+        TEST_ASSERT_NOT_NULL(strstr(running.server.captured,
+                                    "secret"));
         TEST_ASSERT_NULL(strstr(running.server.captured,
                                 "stale"));
     }
@@ -3543,14 +3588,15 @@ static void test_http_cookie_jar(void) {
 
 
 static RunResult run_mtls(const char *client_pem,
-                          const char *client_key) {
+                          const char *client_key,
+                          int connections) {
     RunningServer running;
     char *ca = escaped(TEST_MTLS_CA_PEM);
     char *cert = escaped(client_pem);
     char *key = escaped(client_key);
     static char source[32768];
     RunResult result;
-    start_server_ex(&running, 1, 1,
+    start_server_ex(&running, 1, connections,
                     "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n"
                     "Connection: close\r\n\r\nmtls", 0, 1);
     snprintf(source, sizeof source,
@@ -3583,20 +3629,21 @@ static RunResult run_mtls(const char *client_pem,
 static void test_http_mtls(void) {
     RunResult result;
     /* The CA-signed client certificate is accepted. */
-    result = run_mtls(TEST_MTLS_CLIENT_PEM, TEST_MTLS_CLIENT_KEY);
+    result = run_mtls(TEST_MTLS_CLIENT_PEM, TEST_MTLS_CLIENT_KEY, 1);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("mtls\n", result.output);
     /* No client certificate is rejected by the server. */
-    result = run_mtls("", "");
+    result = run_mtls("", "", 1);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_NOT_NULL(strstr(result.output, "ERR:"));
     /* A self-signed client certificate is rejected. */
-    result = run_mtls(TEST_MTLS_OTHER_PEM, TEST_MTLS_OTHER_KEY);
+    result = run_mtls(TEST_MTLS_OTHER_PEM, TEST_MTLS_OTHER_KEY, 1);
     TEST_ASSERT_NOT_NULL(strstr(result.output, "ERR:"));
-    /* A malformed certificate is an explicit error. */
-    result = run_mtls("not a pem", TEST_MTLS_CLIENT_KEY);
+    /* A malformed certificate is an explicit error before
+       any connection opens. */
+    result = run_mtls("not a pem", TEST_MTLS_CLIENT_KEY, 0);
     TEST_ASSERT_NOT_NULL(
         strstr(result.output, "client certificate did not parse"));
 }

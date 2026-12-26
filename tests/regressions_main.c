@@ -1,5 +1,7 @@
 #include "unity.h"
 
+#include <stdio.h>
+
 void setUp(void) {}
 void tearDown(void) {}
 
@@ -131,6 +133,10 @@ void test_regression_145_class_generator_without_function(void);
 void test_regression_146_unicode_case_mapping(void);
 
 int main(void) {
+    /* Unbuffered so a hung or crashed test names itself in
+       CI logs instead of hiding behind a stdout buffer. */
+    setvbuf(stdout, NULL, _IONBF, 0);
+    setvbuf(stderr, NULL, _IONBF, 0);
     UNITY_BEGIN();
     RUN_TEST(test_regression_001_assign_to_temporary);
     RUN_TEST(test_regression_002_string_embedded_nul);

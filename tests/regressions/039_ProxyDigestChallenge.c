@@ -7,9 +7,9 @@
 
 /* Regression: a proxy demanding Digest authentication got
    Basic credentials and then a 407 error, because Digest
-   was not implemented. The challenge is now answered on a
-   fresh connection; the exact response hash is verified in
-   test_https. */
+   was not implemented. libcurl answers the challenge
+   directly; no credential is sent preemptively. The exact
+   response hash is verified in test_https. */
 void test_regression_039_proxy_digest_challenge(void) {
     RegressionServer proxy;
     const char *responses[2];
@@ -19,7 +19,8 @@ void test_regression_039_proxy_digest_challenge(void) {
         "HTTP/1.1 407 Proxy Authentication Required\r\n"
         "Proxy-Authenticate: Digest realm=\"proxy\", "
         "nonce=\"abc123\", qop=\"auth\", algorithm=MD5\r\n"
-        "Content-Length: 0\r\n\r\n";
+        "Content-Length: 0\r\n"
+        "Proxy-Connection: close\r\n\r\n";
     responses[1] =
         "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n"
         "Connection: close\r\n\r\nvia proxy";
@@ -42,5 +43,5 @@ void test_regression_039_proxy_digest_challenge(void) {
         proxy.captured,
         "Proxy-Authorization: Digest username=\"alice\", "
         "realm=\"proxy\", nonce=\"abc123\", "
-        "uri=\"http://example.invalid/path\""));
+        "uri=\"/path\""));
 }

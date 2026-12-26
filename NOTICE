@@ -8,22 +8,32 @@ The Freya mascot artwork in assets/ is original work
 supplied by the project owner and is licensed under
 Apache-2.0 with the rest of the project.
 
-This product includes LibTomCrypt, for the MD4 primitive
-used by NTLMv2 proxy authentication.
-https://github.com/libtom/libtomcrypt
+This product includes libcurl, for the HTTP/HTTPS client
+engine behind std/https.
+https://curl.se/
 
-This product includes Mbed TLS, for TLS and cryptography.
+This product includes Mbed TLS, for the TLS backend of
+libcurl, the TLS server, and cryptography.
 https://github.com/Mbed-TLS/mbedtls
 
-This product includes nghttp2, for HTTP/2 framing and HPACK.
+This product includes nghttp2, for HTTP/2 framing and HPACK
+through libcurl.
 https://github.com/nghttp2/nghttp2
 
-This product includes zlib, for HTTP content encoding.
+This product includes zlib, for HTTP content-encoding
+decoding through libcurl.
 https://zlib.net/
 
-This product includes Brotli, for HTTP content encoding.
+This product includes Brotli, for HTTP content-encoding
+decoding through libcurl.
 https://github.com/google/brotli
 
 This product includes utf8proc, for Unicode case mapping,
 whitespace categories, and character width.
 https://github.com/JuliaStrings/utf8proc
+
+The test suite includes LibTomCrypt, for the MD4 primitive
+used to verify libcurl NTLM proxy authentication by
+independent recomputation. The shipped client does not
+link it.
+https://github.com/libtom/libtomcrypt

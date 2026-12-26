@@ -8,12 +8,12 @@
 /* Regression: redirect following must not carry credentials
    across origins. A 302 from 127.0.0.1 to localhost (a
    different origin on the same test server) strips
-   Authorization and Cookie while keeping other headers, and
-   a self-redirect is reported as a loop after one request
-   instead of being followed until the budget runs out. */
+   Authorization and Cookie while keeping other headers.
+   A self-redirect is followed by libcurl until the budget
+   runs out, then reported as too many redirects. */
 void test_regression_035_redirect_credential_strip(void) {
     RegressionServer server;
-    const char *responses[3];
+    const char *responses[4];
     char redirect_response[256];
     char source[4096];
     RunResult result;
@@ -24,12 +24,13 @@ void test_regression_035_redirect_credential_strip(void) {
         "Connection: close\r\n\r\nfinal";
     responses[2] =
         "HTTP/1.1 302 Found\r\nLocation: /loop\r\n"
-        "Content-Length: 0\r\n\r\n";
-    TEST_ASSERT_TRUE(regression_server_start(&server, 3, responses));
+        "Content-Length: 0\r\nConnection: close\r\n\r\n";
+    responses[3] = responses[2];
+    TEST_ASSERT_TRUE(regression_server_start(&server, 4, responses));
     snprintf(redirect_response, sizeof redirect_response,
              "HTTP/1.1 302 Found\r\n"
              "Location: http://localhost:%d/final\r\n"
-             "Content-Length: 0\r\n\r\n",
+             "Content-Length: 0\r\nConnection: close\r\n\r\n",
              server.port);
     snprintf(source, sizeof source,
              "import std::https from std as https\n"
@@ -41,13 +42,13 @@ void test_regression_035_redirect_credential_strip(void) {
              "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
              ".unwrap_or(\"ERR\"))\n"
              "\tmatch https::request(\"GET\", "
-             "\"http://127.0.0.1:%d/loop\", [], \"\", 10, false, "
+             "\"http://127.0.0.1:%d/loop\", [], \"\", 1, false, "
              "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
              "\t\tOk(body):\n"
              "\t\t\tprint(\"unexpected ok\")\n"
              "\t\tend\n"
              "\t\tErr(message):\n"
-             "\t\t\tprint(message.contains(\"loop\"))\n"
+             "\t\t\tprint(message.contains(\"too many redirects\"))\n"
              "\t\tend\n"
              "\tend\n"
              "end\n",
