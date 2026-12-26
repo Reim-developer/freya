@@ -74,7 +74,7 @@ private function main() -> void:
 			print(message)
 		end
 	end
-	variable config: Config = Config { host: "localhost", port: 8080, tags: ["a", "b"] }
+	variable config: Config = new Config(host: "localhost", port: 8080, tags: ["a", "b"])
 	match reflect::to_json<Config>(config):
 		Ok(value):
 			print(json::stringify(value))

@@ -37,10 +37,10 @@ static void test_tuple_and_struct_patterns(void) {
         "(n, \"freya\") => \"named\", _ => \"other\" })\n"
         "\tvariable nested: ((integer, integer), integer) = ((1, 2), 3)\n"
         "\tprint(match nested { ((a, b), c) => a + b + c })\n"
-        "\tvariable point: Point = Point { x: 0, y: 7 }\n"
+        "\tvariable point: Point = new Point(x: 0, y: 7)\n"
         "\tprint(match point { Point { x: 0, y } => y, "
         "Point { x, .. } => x })\n"
-        "\tvariable other: Point = Point { x: 5, y: 7 }\n"
+        "\tvariable other: Point = new Point(x: 5, y: 7)\n"
         "\tprint(match other { Point { x: 0, y } => y, "
         "Point { x, .. } => x })\n"
         "\tprint(match point { Point { x, y } => x + y })\n"
@@ -98,9 +98,9 @@ static void test_match_statement_guard_and_return(void) {
         "\tend\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tprint(describe(Point { x: 0, y: 7 }))\n"
-        "\tprint(describe(Point { x: 0, y: 1 }))\n"
-        "\tprint(describe(Point { x: 2, y: 1 }))\n"
+        "\tprint(describe(new Point(x: 0, y: 7)))\n"
+        "\tprint(describe(new Point(x: 0, y: 1)))\n"
+        "\tprint(describe(new Point(x: 2, y: 1)))\n"
         "end\n",
         "guarded\naxis\nother\n");
 }
@@ -193,7 +193,7 @@ static void test_pattern_errors(void) {
         "\tpublic y: integer\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvariable point: Point = Point { x: 1, y: 2 }\n"
+        "\tvariable point: Point = new Point(x: 1, y: 2)\n"
         "\tprint(match point { Point { x } => x })\n"
         "end\n",
         "does not match field 'y'");
@@ -202,7 +202,7 @@ static void test_pattern_errors(void) {
         "\tpublic x: integer\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvariable point: Point = Point { x: 1 }\n"
+        "\tvariable point: Point = new Point(x: 1)\n"
         "\tprint(match point { Point { z, .. } => 1, _ => 0 })\n"
         "end\n",
         "has no field 'z'");

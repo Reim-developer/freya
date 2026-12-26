@@ -17,11 +17,11 @@ private function identity<T>(value: T) -> T:
 end
 
 private function wrap<T>(value: T) -> Box<T>:
-    return Box<T> { value: value }
+    return new Box<T>(value: value)
 end
 
 private function main() -> void:
-    variable boxed: Box<Box<integer>> = wrap<Box<integer>>(Box<integer> { value: 42 })
+    variable boxed: Box<Box<integer>> = wrap<Box<integer>>(new Box<integer>(value: 42))
     print(identity<integer>(boxed.value.value))
     print(identity<string>("freya"))
 end
@@ -86,7 +86,7 @@ private function describe<T: Show>(value: T) -> string:
 end
 
 private function main() -> void:
-    print(describe<Vec>(Vec { x: 1, y: 2 }))
+    print(describe<Vec>(new Vec(x: 1, y: 2)))
 end
 // output:
 // [vec]
@@ -118,7 +118,7 @@ end
 
 impl Add for Vec:
     public function add(self: Vec, other: Vec) -> Vec:
-        return Vec { x: self.x + other.x, y: self.y + other.y }
+        return new Vec(x: self.x + other.x, y: self.y + other.y)
     end
 end
 
@@ -133,11 +133,11 @@ private function total<T: Add>(a: T, b: T) -> T:
 end
 
 private function main() -> void:
-    variable a: Vec = Vec { x: 1, y: 2 }
-    variable b: Vec = Vec { x: 3, y: 4 }
+    variable a: Vec = new Vec(x: 1, y: 2)
+    variable b: Vec = new Vec(x: 3, y: 4)
     print(total<Vec>(a, b).x)
     print(total<integer>(2, 3))
-    print(a == Vec { x: 1, y: 2 })
+    print(a == new Vec(x: 1, y: 2))
 end
 // output:
 // 4
@@ -167,7 +167,7 @@ impl Repeat:
 end
 
 private function main() -> void:
-    variable repeat: Repeat = Repeat { value: 1 }
+    variable repeat: Repeat = new Repeat(value: 1)
     print(repeat.peek<string>("fallback"))
     print(repeat.value)
 end

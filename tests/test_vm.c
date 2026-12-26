@@ -76,7 +76,7 @@ static void test_struct_value_semantics(void) {
         "\tpublic y: integer\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable variable a: Point = Point { x: 1, y: 2 }\n"
+        "\tmutable variable a: Point = new Point(x: 1, y: 2)\n"
         "\tmutable variable b: Point = a\n"
         "\tb.x = 42\n"
         "\tprint(a.x)\n"
@@ -243,8 +243,8 @@ static void test_assignment_paths(void) {
         "\tpublic name: string\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable variable outer: Outer = Outer { items: [Inner { value: 1 },"
-        " Inner { value: 2 }], name: \"a\" }\n"
+        "\tmutable variable outer: Outer = new Outer( items: [new Inner(value: 1),"
+        " new Inner(value: 2)], name: \"a\" )\n"
         "\touter.items[1].value = 42\n"
         "\touter.name = \"b\" + \"c\"\n"
         "\tmutable variable grid: integer[][] = [[1, 2], [3, 4]]\n"
@@ -258,7 +258,7 @@ static void test_assignment_paths(void) {
 
 static void test_evaluation_order_preserved(void) {
     /* Assignment evaluates the value before index expressions, and
-       struct literal fields in source order. */
+       construction fields in source order. */
     expect_output(
         "private struct Duo:\n"
         "\tpublic a: integer\n"
@@ -271,7 +271,7 @@ static void test_evaluation_order_preserved(void) {
         "private function main() -> void:\n"
         "\tmutable variable xs: integer[] = [0, 0]\n"
         "\txs[trace(1)] = trace(2)\n"
-        "\tvariable pair: Duo = Duo { b: trace(3), a: trace(4) }\n"
+        "\tvariable pair: Duo = new Duo(b: trace(3), a: trace(4))\n"
         "\tprint(xs[1] + pair.a + pair.b)\n"
         "end\n",
         "2\n1\n3\n4\n9\n");
@@ -362,7 +362,7 @@ static void test_gc_aggressive_collection_under_vm(void) {
         "\treturn nodes[0].value + nodes[0].items[0].value\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable variable keep: Node[] = [Node { items: [], value: 5 }]\n"
+        "\tmutable variable keep: Node[] = [new Node(items: [], value: 5)]\n"
         "\tkeep[0].items = keep\n"
         "\tprint(total(keep) + total([keep][0]))\n"
         "end\n");

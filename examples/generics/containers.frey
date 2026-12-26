@@ -14,5 +14,5 @@ public function identity<T>(value: T) -> T:
 end
 
 public function wrap<T>(value: T) -> Box<T>:
-	return Box<T> { value: value }
+	return new Box<T>(value: value)
 end

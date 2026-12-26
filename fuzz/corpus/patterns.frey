@@ -26,7 +26,7 @@ private function main() -> void:
 	print(classify(None))
 	variable pair: (integer, string) = (42, "freya")
 	print(match pair { (0, _) => "zero", (n, "freya") => "named", _ => "other" })
-	variable point: Point = Point { x: 0, y: 7 }
+	variable point: Point = new Point(x: 0, y: 7)
 	print(match point { Point { x: 0, y } => y, Point { x, .. } => x })
 	print(match 5 { 0 => "zero", 1..5 => "low", 5..=10 => "mid", _ => "high" })
 	print(match -3 { ..0 => "negative", 0 => "zero", _ => "positive" })

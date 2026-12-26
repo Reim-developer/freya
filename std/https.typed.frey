@@ -211,8 +211,8 @@ public function request_full(method: string, url: string, headers: string[], bod
 		Ok(parts):
 			variable (status: integer, response_headers: string[], response_body: string,
 				response_cookies: string[], response_version: string) = parts
-			return Ok(HttpResponse { status: status, headers: response_headers, body: response_body,
-				cookies: response_cookies, version: response_version })
+			return Ok(new HttpResponse( status: status, headers: response_headers, body: response_body,
+				cookies: response_cookies, version: response_version ))
 		end
 		Err(message):
 			return Err(message)
@@ -236,8 +236,8 @@ public async function request_full_async(method: string, url: string, headers: s
 		Ok(parts):
 			variable (status: integer, response_headers: string[], response_body: string,
 				response_cookies: string[], response_version: string) = parts
-			return Ok(HttpResponse { status: status, headers: response_headers, body: response_body,
-				cookies: response_cookies, version: response_version })
+			return Ok(new HttpResponse( status: status, headers: response_headers, body: response_body,
+				cookies: response_cookies, version: response_version ))
 		end
 		Err(message):
 			return Err(message)
@@ -315,14 +315,14 @@ public function session(headers: string[] = [], cookies: string[] = [], max_redi
 	http_version: string = "auto", accept_encoding: string = "gzip, deflate, br",
 	client_cert_pem: string = "", client_key_pem: string = "",
 	allow_ntlm_proxy_auth: bool = false) -> Session:
-	return Session { headers: headers, cookies: cookies, max_redirects: max_redirects,
+	return new Session( headers: headers, cookies: cookies, max_redirects: max_redirects,
 		allow_https_downgrade: allow_https_downgrade, ca_pem: ca_pem, proxy_url: proxy_url,
 		proxy_username: proxy_username, proxy_password: proxy_password,
 		use_env_proxy: use_env_proxy, connect_timeout_ms: connect_timeout_ms,
 		read_timeout_ms: read_timeout_ms, total_timeout_ms: total_timeout_ms,
 		http_version: http_version, accept_encoding: accept_encoding,
 		client_cert_pem: client_cert_pem, client_key_pem: client_key_pem,
-		allow_ntlm_proxy_auth: allow_ntlm_proxy_auth }
+		allow_ntlm_proxy_auth: allow_ntlm_proxy_auth )
 end
 
 impl Session:

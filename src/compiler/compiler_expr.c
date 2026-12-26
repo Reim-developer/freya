@@ -633,21 +633,21 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
                  expr->span);
         break;
     }
-    case FREYA_EXPR_STRUCT_LITERAL: {
+    case FREYA_EXPR_CONSTRUCTION: {
         int index = freya_compiler_find_struct_index(compiler, expr->text);
         const FreyaIrStructDecl *decl =
             index >= 0 ? compiler->compiled->structs[index] : NULL;
         size_t emitted = expr->fields.count;
         /* Field values evaluate in source order; the instruction
            carries the destination field index for each. A
-           constructor literal additionally emits the zero value
+           constructor construction additionally emits the zero value
            of every omitted field. */
         for (i = 0; i < expr->fields.count; i++) {
             FreyaIrFieldInit *init =
                 (FreyaIrFieldInit *)freya_vec_get(&expr->fields, i);
             freya_compiler_compile_expr(compiler, init->value);
         }
-        if (expr->is_constructor_literal && decl != NULL) {
+        if (expr->is_constructor_construction && decl != NULL) {
             size_t f;
             for (f = 0; f < decl->fields.count; f++) {
                 const FreyaIrStructField *field =
@@ -679,7 +679,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
                      decl != NULL ? freya_compiler_field_index(compiler, decl, init->name) : 0,
                      expr->span);
         }
-        if (expr->is_constructor_literal && decl != NULL) {
+        if (expr->is_constructor_construction && decl != NULL) {
             size_t f;
             for (f = 0; f < decl->fields.count; f++) {
                 const FreyaIrStructField *field =

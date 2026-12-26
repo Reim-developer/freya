@@ -6,7 +6,7 @@
 #include <string.h>
 
 /* Primary expressions: literals, names, lambda, and the
-   call, collection, struct, and qualified-name tails. */
+   call, collection, constructor, and qualified-name tails. */
 /* Parses { k: v, ... } for Map or { x, ... } for Set into a
    collection literal whose text/type_args are already set. */
 FreyaExpr *freya_parser_parse_collection_literal_body(Parser *parser,
@@ -45,42 +45,6 @@ FreyaExpr *freya_parser_parse_collection_literal_body(Parser *parser,
     return expr;
 }
 
-/* Parses { field: value, ... } into a struct literal expression whose
-   text/module_alias/type_args are already set. */
-FreyaExpr *freya_parser_parse_struct_literal_body(Parser *parser,
-                                            FreyaExpr *expr) {
-    advance(parser); /* { */
-    skip_newlines(parser);
-    if (!check(parser, FREYA_TOK_RBRACE)) {
-        for (;;) {
-            const FreyaToken *field =
-                freya_parser_expect(parser, FREYA_TOK_IDENT, "a field name");
-            FreyaFieldInit init;
-            freya_parser_expect(parser, FREYA_TOK_COLON, "':' after field name");
-            skip_newlines(parser);
-            parser->depth++;
-            init.value = freya_parser_parse_expr(parser);
-            parser->depth--;
-            init.name = field->text;
-            init.span = field->span;
-            FREYA_VEC_PUSH(parser->arena, &expr->fields, FreyaFieldInit,
-                           init);
-            skip_newlines(parser);
-            if (!match(parser, FREYA_TOK_COMMA)) {
-                break;
-            }
-            skip_newlines(parser);
-            if (check(parser, FREYA_TOK_RBRACE)) {
-                break;
-            }
-        }
-    }
-    skip_newlines(parser);
-    freya_parser_expect(parser, FREYA_TOK_RBRACE, "'}'");
-    return expr;
-}
-
-
 /* Parses ( [ name ":" ] expr { "," ... } ). Named arguments record
    the name in arg_names parallel to args (NULL for positional);
    the checker resolves them against the callee parameters. */
@@ -114,13 +78,12 @@ void freya_parser_parse_call_args(Parser *parser, FreyaExpr *expr) {
     freya_parser_expect(parser, FREYA_TOK_RPAREN, "')' after arguments");
 }
 
-/* Parses ::B, ::B::C, longer qualified chains, and their call,
-   generic, and struct literal tails after a leading name. The
-   qualifier is deliberately ambiguous in the syntax:
-   Enum::Variant, Type::new(...), alias::function(...),
-   alias::CONST, alias::Struct { ... }, and the full-path
-   std::build::Builder share this shape, and the loader
-   resolves which declaration the qualifier names. */
+/* Parses ::B, ::B::C, longer qualified chains, and their call
+   and generic tails after a leading name. The qualifier is
+   deliberately ambiguous in the syntax: Enum::Variant,
+   Type::new(...), alias::function(...), alias::CONST, and the
+   full-path std::build::Builder share this shape, and the
+   loader resolves which declaration the qualifier names. */
 FreyaExpr *freya_parser_parse_enum_variant_tail(Parser *parser,
                                           const char *enum_name,
                                           const char *module_alias,
@@ -177,16 +140,6 @@ FreyaExpr *freya_parser_parse_enum_variant_tail(Parser *parser,
         if (freya_parser_try_parse_type_args(parser, &args)) {
             expr->type_args = args;
         }
-    }
-    if (check(parser, FREYA_TOK_LBRACE) &&
-        !parser->no_struct_literal) {
-        /* alias::Struct { ... } and std::build::Target { ... }:
-           the qualifier is every segment before the type name. */
-        expr->kind = FREYA_EXPR_STRUCT_LITERAL;
-        expr->module_alias = freya_parser_qualified_join(
-            parser, &qualified, count - 1);
-        expr->resolved_name = NULL;
-        return freya_parser_parse_struct_literal_body(parser, expr);
     }
     if (check(parser, FREYA_TOK_LPAREN)) {
         expr->qualified_call = 1;
@@ -816,12 +769,6 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
             return freya_parser_parse_enum_variant_tail(parser, enum_name->text,
                                            token->text, empty,
                                            token->span);
-        }
-        if (check(parser, FREYA_TOK_LBRACE) &&
-            !parser->no_struct_literal) {
-            expr = freya_parser_new_expr(parser, FREYA_EXPR_STRUCT_LITERAL, token->span);
-            expr->text = token->text;
-            return freya_parser_parse_struct_literal_body(parser, expr);
         }
         expr = freya_parser_new_expr(parser, FREYA_EXPR_NAME, token->span);
         expr->text = token->text;

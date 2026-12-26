@@ -623,7 +623,7 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
             }
         }
     }
-    if (expr->kind == FREYA_EXPR_STRUCT_LITERAL) {
+    if (expr->kind == FREYA_EXPR_CONSTRUCTION) {
         size_t index = 0;
         const FreyaStructDecl *decl =
             freya_mono_find_struct_decl(mono, expr->text, &index);

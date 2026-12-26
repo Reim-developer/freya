@@ -25,7 +25,7 @@ static const char *cleanup_source =
     "private function main() -> void:\n"
     "\tdefer print(\"defer main 1\")\n"
     "\tdefer print(\"defer main 2\")\n"
-    "\tusing r: Res = Res { name: \"a\" }:\n"
+    "\tusing r: Res = new Res(name: \"a\"):\n"
     "\t\tprint(\"inside\")\n"
     "\tend\n"
     "\tprint(early())\n"

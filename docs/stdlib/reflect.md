@@ -134,7 +134,7 @@ private function main() -> void:
         end
     end
     print(reflect::type_info("Nope").is_none())
-    variable config: Config = Config { host: "localhost", port: 8080 }
+    variable config: Config = new Config(host: "localhost", port: 8080)
     match reflect::to_json<Config>(config):
         Ok(value):
             print(json::stringify(value))

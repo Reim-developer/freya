@@ -220,7 +220,7 @@ static int fragment_arg_valid(Expand *expand, const char *kind_name,
 /* Emits the template body with fragment parameters spliced.
    Typed parameter names stay for the binding the caller emits.
    A fragment parameter name after a dot (a field or method
-   name) or before a colon in a struct literal is not a use. */
+   name) or before a colon in a construction is not a use. */
 static void emit_template_body(Expand *expand,
                                const FreyaMacroDecl *decl,
                                const MacroArg *args, size_t arg_count,

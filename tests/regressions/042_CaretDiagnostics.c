@@ -30,7 +30,7 @@ void test_regression_042_caret_diagnostics(void) {
         "\tpublic x: integer\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable variable q: Ponit = Point { x: 1 }\n"
+        "\tmutable variable q: Ponit = new Point(x: 1)\n"
         "\tprint(builtin::https_gett(\"x\"))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

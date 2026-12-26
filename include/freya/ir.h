@@ -160,14 +160,14 @@ struct FreyaIrExpr {
     double float_value;
     int bool_value;
     const char *text; /* string literal, name, field name, struct name */
-    const char *module_alias; /* qualifier on calls and struct literals */
+    const char *module_alias; /* qualifier on calls and constructions */
     FreyaVec type_args; /* FreyaIrType* for generic calls and literals */
     size_t text_length; /* string literal byte length, may contain NUL */
     FreyaOp op;
     FreyaIrExpr *left;
     FreyaIrExpr *right;
     FreyaVec args;   /* FreyaIrExpr* for calls and array literals */
-    FreyaVec fields; /* FreyaIrFieldInit for struct literals */
+    FreyaVec fields; /* FreyaIrFieldInit for constructions */
     FreyaVec arms;   /* FreyaIrMatchArm for match expressions */
     const char *resolved_name; /* enum/method name after checking */
     size_t variant_index; /* enum variant after checking */
@@ -191,7 +191,7 @@ struct FreyaIrExpr {
     FreyaVec interp_parts; /* FreyaIrInterpPart, args.count + 1 entries */
     FreyaVec dyn_vtable; /* FreyaIrDynVtableEntry, DYN_COERCE only */
     int dyn_mode;        /* FREYA_DYN_* for DYN_COERCE */
-    int is_constructor_literal; /* class init desugaring: omitted
+    int is_constructor_construction; /* class init desugaring: omitted
                                    fields take their zero value */
     FreyaIrType *reflect_type; /* reflect.from_json<T>: the T */
     int qualified_call; /* parser: A::B(...) carried call parens;

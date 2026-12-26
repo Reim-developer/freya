@@ -17,7 +17,7 @@ void test_regression_018_generator_cycle_threshold(void) {
         "\tpublic value: integer\n"
         "end\n"
         "private generator function live_cycle() -> Iterator<integer>:\n"
-        "\tmutable variable nodes: Node[] = [Node { items: [], value: 7 }]\n"
+        "\tmutable variable nodes: Node[] = [new Node(items: [], value: 7)]\n"
         "\tnodes[0].items = nodes\n"
         "\tyield nodes[0].items[0].value\n"
         "\tnodes[0].items = []\n"

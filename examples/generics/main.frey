@@ -6,10 +6,10 @@ import containers from containers
 
 private function main() -> void:
 	variable boxed: containers::Box<containers::Box<integer>> =
-		containers::wrap<containers::Box<integer>>(containers::Box<integer> { value: 42 })
+		containers::wrap<containers::Box<integer>>(new containers::Box<integer>(value: 42))
 	print(containers::identity<integer>(boxed.value.value))
 	variable pair: containers::Duo<string, integer> =
-		containers::Duo<string, integer> { first: "freya", second: 7 }
+		new containers::Duo<string, integer>(first: "freya", second: 7)
 	print(pair.first)
 	print(pair.second)
 end

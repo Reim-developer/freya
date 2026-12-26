@@ -12,7 +12,7 @@ void test_regression_011_function_field_call(void) {
         "private function main() -> void:\n"
         "\tvariable fns: (Function(integer) -> integer)[] = "
         "[anonymous function (x: integer) -> integer => x + 1]\n"
-        "\tvariable holder: Holder = Holder { callback: fns[0] }\n"
+        "\tvariable holder: Holder = new Holder(callback: fns[0])\n"
         "\tprint(holder.callback(41))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status, result.diagnostics);

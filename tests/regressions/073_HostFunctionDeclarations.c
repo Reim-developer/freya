@@ -130,7 +130,7 @@ void test_regression_073_host_function_declarations(void) {
         "\n"
         "private function main() -> void:\n"
         "\tvariable host: integer = 41\n"
-        "\tvariable config: Config = Config { host: \"example\" }\n"
+        "\tvariable config: Config = new Config(host: \"example\")\n"
         "\tprint(host + 1)\n"
         "\tprint(config.host)\n"
         "end\n");

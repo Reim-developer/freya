@@ -120,14 +120,14 @@ static void test_no_main(void) {
         "no main function");
 }
 
-static void test_struct_literal_fields(void) {
+static void test_constructor_fields(void) {
     expect_type_error(
         "private struct Point:\n"
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvariable p: Point = Point { x: 1 }\n"
+        "\tvariable p: Point = new Point(x: 1)\n"
         "\tprint(p.x)\n"
         "end\n",
         "missing field 'y'");
@@ -136,7 +136,7 @@ static void test_struct_literal_fields(void) {
         "\tpublic x: integer\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvariable p: Point = Point { x: 1, z: 2 }\n"
+        "\tvariable p: Point = new Point(x: 1, z: 2)\n"
         "\tprint(p.x)\n"
         "end\n",
         "has no field 'z'");
@@ -192,7 +192,7 @@ int main(void) {
     RUN_TEST(test_condition_must_be_bool);
     RUN_TEST(test_break_outside_loop);
     RUN_TEST(test_no_main);
-    RUN_TEST(test_struct_literal_fields);
+    RUN_TEST(test_constructor_fields);
     RUN_TEST(test_recursive_struct_by_value);
     RUN_TEST(test_empty_array_needs_annotation);
     RUN_TEST(test_void_variable);

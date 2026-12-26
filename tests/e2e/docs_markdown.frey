@@ -77,8 +77,8 @@ private const MODES: string =
 // used in issue spellings.
 public function parse_page(rel: string, text: string) -> Page:
 	variable lines: string[] = strings::lines(text)
-	mutable variable page: Page = Page { examples: [], links: [], prose_issues: [],
-		parse_issues: [] }
+	mutable variable page: Page = new Page( examples: [], links: [], prose_issues: [],
+		parse_issues: [] )
 	mutable variable prose: string[] = []
 	mutable variable number: integer = 0
 	for line: string in lines:
@@ -116,7 +116,7 @@ public function parse_page(rel: string, text: string) -> Page:
 			end
 		else:
 			for target: string in link_targets(line):
-				links.push(Link { line: index + 1, target: target })
+				links.push(new Link(line: index + 1, target: target))
 			end
 		end
 		index += 1
@@ -310,9 +310,9 @@ private function make_example(where: string, info: string[],
 		contains):
 		issues.push(issue)
 	end
-	return Example { where: where, mode: mode, group: group, file: file,
+	return new Example( where: where, mode: mode, group: group, file: file,
 		source: source, has_output: has_output, output: output, error: error,
-		contains: contains, issues: issues }
+		contains: contains, issues: issues )
 end
 
 private function validate(mode: string, group: string, file: string,

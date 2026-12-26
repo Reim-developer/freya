@@ -11,7 +11,7 @@ public struct Outcome:
 end
 
 public function outcome_new() -> Outcome:
-	return Outcome { checks: 0, failures: [] }
+	return new Outcome(checks: 0, failures: [])
 end
 
 impl Outcome:

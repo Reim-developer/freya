@@ -10,11 +10,11 @@ void test_regression_007_nested_generic_shift_token(void) {
         "\tpublic value: T\n"
         "end\n"
         "private function wrap<T>(value: T) -> Box<T>:\n"
-        "\treturn Box<T> { value: value }\n"
+        "\treturn new Box<T>(value: value)\n"
         "end\n"
         "private function main() -> void:\n"
         "\tvariable boxed: Box<Box<integer>> = wrap<Box<integer>>(\n"
-        "\t\tBox<integer> { value: 42 })\n"
+        "\t\tnew Box<integer>(value: 42))\n"
         "\tprint(boxed.value.value)\n"
         "\tprint(256 >> 2)\n"
         "end\n");

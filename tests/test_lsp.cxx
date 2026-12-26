@@ -97,7 +97,7 @@ static const char *MAIN =
     "\n"
     "private function main() -> void:\n"
     "\tvariable total: integer = lib::add(20, 22)\n"
-    "\tvariable point: lib::Point = lib::Point { x: 3, y: 4 }\n"
+    "\tvariable point: lib::Point = new lib::Point(x: 3, y: 4)\n"
     "\tprint(greet(\"greet\"))\n"
     "\tprint(total + point.norm2() + lib::ANSWER)\n"
     "end\n";
@@ -175,7 +175,7 @@ static const char *RICH =
     "end\n"
     "\n"
     "private function main() -> void:\n"
-    "\tvariable vec: Vec = Vec { x: 3, y: 4 }\n"
+    "\tvariable vec: Vec = new Vec(x: 3, y: 4)\n"
     "\tvariable total: integer = twice!(vec.x) + vec.y\n"
     "\tvariable shapes: Shape[] = [Circle(2.0), Point]\n"
     "\tvariable pair: (integer, string) = (total, describe(vec))\n"
@@ -318,7 +318,7 @@ static void rich_session(const std::string &root) {
     request(203, "textDocument/declaration",
             at(rich_uri, "classify(shapes", 0, 2));
     request(204, "textDocument/references",
-            at(rich_uri, "Vec { x: 3", 0, 1));
+            at(rich_uri, "new Vec(x: 3", 0, 5));
     request(205, "textDocument/documentHighlight",
             at(rich_uri, "total: integer", 0, 1));
     request(206, "textDocument/prepareRename",

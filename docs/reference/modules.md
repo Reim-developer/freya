@@ -18,7 +18,7 @@ public function identity<T>(value: T) -> T:
 end
 
 public function wrap<T>(value: T) -> Box<T>:
-    return Box<T> { value: value }
+    return new Box<T>(value: value)
 end
 ```
 
@@ -41,7 +41,7 @@ import containers from containers
 private function main() -> void:
     variable boxed: containers::Box<containers::Box<integer>> =
         containers::wrap<containers::Box<integer>>(
-            containers::Box<integer> { value: 42 })
+            new containers::Box<integer>(value: 42))
     print(containers::identity<integer>(boxed.value.value))
 end
 // output:
@@ -107,7 +107,7 @@ end
   (`build::Builder`), or the single declaration a `uses`
   binding names (`Builder`). The same qualification works in
   every position: `math::add(1, 2)`, `math::Box<integer>`,
-  `math::Box<integer> { value: 1 }`, `new math::Counter("main")`,
+  `new math::Box<integer>(value: 1)`, `new math::Counter("main")`,
   `math::LIMIT`, `variable f: math::IntegerFunction = math::double`,
   `math::Shape::Circle(2.0)` as a value and as a pattern, a
   trait bound, and a macro invocation `math::name!(...)`.

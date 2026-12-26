@@ -306,14 +306,14 @@ static void test_assert_eq_structural_values(void) {
         "private function main() -> void:\n"
         "\tvariable nested: integer[][] = [[1], [2, 3]]\n"
         "\tassert_eq(nested, [[1], [2, 3]])\n"
-        "\tassert_eq(Point { x: 1, y: 2 }, Point { x: 1, y: 2 })\n"
+        "\tassert_eq(new Point(x: 1, y: 2), new Point(x: 1, y: 2))\n"
         "\tassert_eq((1, \"a\"), (1, \"a\"))\n"
         "\tassert_eq(Some([1]), Some([1]))\n"
         "\tassert_eq(Map<string, integer[]> { \"a\": [1] },\n"
         "\t\tMap<string, integer[]> { \"a\": [1] })\n"
         "\tassert_eq(Set<integer> { 2, 1 }, Set<integer> { 1, 2 })\n"
         "\tassert_eq(1..5, 1..5)\n"
-        "\tassert_ne(Point { x: 1, y: 2 }, Point { x: 1, y: 3 })\n"
+        "\tassert_ne(new Point(x: 1, y: 2), new Point(x: 1, y: 3))\n"
         "\tprint(\"ok\")\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
@@ -328,14 +328,14 @@ static void test_assert_eq_failure_message_formats_values(void) {
         "\tpublic y: integer\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tassert_eq(Point { x: 1, y: 2 }, Point { x: 1, y: 3 },\n"
+        "\tassert_eq(new Point(x: 1, y: 2), new Point(x: 1, y: 3),\n"
         "\t\t\"point\")\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
-        "assert_eq failed: expected Point { x: 1, y: 3 }, "
-        "got Point { x: 1, y: 2 }: point"));
+        "assert_eq failed: expected new Point(x: 1, y: 3), "
+        "got new Point(x: 1, y: 2): point"));
     result = run_source(
         "private function main() -> void:\n"
         "\tassert_eq(\"a\\nb\", \"c\")\n"

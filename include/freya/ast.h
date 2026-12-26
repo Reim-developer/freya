@@ -118,7 +118,7 @@ typedef enum {
     FREYA_EXPR_INDEX,
     FREYA_EXPR_FIELD,
     FREYA_EXPR_ARRAY_LITERAL,
-    FREYA_EXPR_STRUCT_LITERAL,
+    FREYA_EXPR_CONSTRUCTION,
     FREYA_EXPR_TERNARY,
     FREYA_EXPR_SLICE,
     FREYA_EXPR_RANGE,
@@ -569,14 +569,14 @@ struct FreyaExpr {
     double float_value;
     int bool_value;
     const char *text; /* string literal, name, field name, struct name */
-    const char *module_alias; /* qualifier on calls and struct literals */
+    const char *module_alias; /* qualifier on calls and constructions */
     FreyaVec type_args; /* FreyaType* for generic calls and literals */
     size_t text_length; /* string literal byte length, may contain NUL */
     FreyaOp op;
     FreyaExpr *left;
     FreyaExpr *right;
     FreyaVec args;   /* FreyaExpr* for calls and array literals */
-    FreyaVec fields; /* FreyaFieldInit for struct literals */
+    FreyaVec fields; /* FreyaFieldInit for constructions */
     FreyaVec arms;   /* FreyaMatchArm for match expressions */
     const char *resolved_name; /* enum/method name after checking */
     size_t variant_index; /* enum variant after checking */
@@ -600,7 +600,7 @@ struct FreyaExpr {
     FreyaVec interp_parts; /* FreyaInterpPart, args.count + 1 entries */
     FreyaVec dyn_vtable; /* FreyaDynVtableEntry, DYN_COERCE only */
     int dyn_mode;        /* FREYA_DYN_* for DYN_COERCE */
-    int is_constructor_literal; /* class init desugaring: omitted
+    int is_constructor_construction; /* class init desugaring: omitted
                                    fields take their zero value */
     FreyaType *reflect_type; /* reflect.from_json<T>: the T */
     const void *macro_tokens; /* FreyaToken array, MACRO_CALL */

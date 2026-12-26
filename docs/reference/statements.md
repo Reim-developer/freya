@@ -276,7 +276,7 @@ end
 
 private function main() -> void:
     defer print("main cleanup")
-    using conn: Connection = Connection { name: "db" }:
+    using conn: Connection = new Connection(name: "db"):
         defer print("block cleanup")
         print("using " + conn.name)
     end

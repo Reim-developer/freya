@@ -44,7 +44,7 @@ private function main() -> void:
 	for i: integer in 0..3:
 		print(i)
 	end
-	mutable variable counter: Counter = Counter { current: 0, limit: 3 }
+	mutable variable counter: Counter = new Counter(current: 0, limit: 3)
 	for n: integer in counter:
 		print(n)
 	end

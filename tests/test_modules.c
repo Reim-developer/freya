@@ -212,8 +212,8 @@ static void test_diamond_imports_share_one_module(void) {
                "import left from left\n"
                "import right from right\n"
                "private function main() -> void:\n"
-               "\tvariable b: math::Box<integer> = math::Box<integer> { value: "
-               "left::left() + right::right() }\n"
+               "\tvariable b: math::Box<integer> = new math::Box<integer>( value: "
+               "left::left() + right::right() )\n"
                "\tprint(math::identity<integer>(b.value))\n"
                "end\n");
     result = run_entry("main.frey");
@@ -248,7 +248,7 @@ static void test_private_declarations_are_hidden(void) {
     test_write_file_in(test_dir, "main.frey",
                "import math from math\n"
                "private function main() -> void:\n"
-               "\tvariable h: math::Hidden = math::Hidden { value: 1 }\n"
+               "\tvariable h: math::Hidden = new math::Hidden(value: 1)\n"
                "\tprint(h.value)\n"
                "end\n");
     result = run_entry("main.frey");
@@ -441,7 +441,7 @@ static void test_use_and_pub_use_chain(void) {
                "\tprint(mid::add(1, 2))\n"
                "\tprint(sum(3, 4))\n"
                "\tprint(mid::ANSWER)\n"
-               "\tvariable p: Point = Point { x: 1, y: 2 }\n"
+               "\tvariable p: Point = new Point(x: 1, y: 2)\n"
                "\tprint(p.x + p.y)\n"
                "\tvariable s: mid::Shape = mid::Shape::Circle(2.0)\n"
                "\tmatch s:\n"
@@ -566,7 +566,7 @@ static void test_glob_use_spread_import(void) {
                "private function main() -> void:\n"
                "\tprint(add(1, 2))\n"
                "\tprint(ANSWER)\n"
-               "\tvariable p: Point = Point { x: 3, y: 4 }\n"
+               "\tvariable p: Point = new Point(x: 3, y: 4)\n"
                "\tprint(p.x + p.y)\n"
                "\tvariable s: Shape = Shape::Dot\n"
                "\tmatch s:\n"

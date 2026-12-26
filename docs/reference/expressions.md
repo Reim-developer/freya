@@ -27,11 +27,9 @@ postfix     = primary { "(" [ args ] ")" | "[" expr "]"
               | "?" } ;
 primary     = integer-literal | float-literal | string-literal
             | char-literal | "true" | "false" | ident
-            | "new" ident [ "::" ident ] [ type-args ]
+            | "new" ident { "::" ident } [ type-args ]
               "(" [ args ] ")"
-            | ident [ type-args ] "{" field-inits "}"
             | ident "." ident [ type-args ]
-            | ident "." ident [ type-args ] "{" field-inits "}"
             | ident [ type-args ] "::" ident [ "(" [ args ] ")" ]
             | ident "." ident [ type-args ] "::" ident
               [ "(" [ args ] ")" ]
@@ -59,14 +57,14 @@ capture-list
             | "[" "auto" "capture" "]" ;
 macro-delimited = "(" tokens ")" | "[" tokens "]"
             | "{" tokens "}" ;
-field-inits = ident ":" expr { "," ident ":" expr } ;
 args        = arg { "," arg } ;
 arg         = [ ident ":" ] expr ;
 ```
 
-A call or struct literal may carry explicit type arguments between the
-name and the opening parenthesis or brace, as in `identity<integer>(42)`
-and `Box<integer> { value: 1 }`. A constructor expression is `new
+A call or constructor expression may carry explicit type arguments
+between the name and the opening parenthesis, as in
+`identity<integer>(42)` and `new Box<integer>(value: 1)`. A
+constructor expression is `new
 Type(args)`, with explicit type arguments for a generic type (`new
 Box<integer>(7)`) and a module qualifier for an imported type (`new
 math::Counter("main")`). For a class with a constructor it calls the
@@ -219,8 +217,8 @@ end
 
 Arguments evaluate in parameter order, regardless of the order
 named arguments are written in. Assignment evaluates the value
-first, then index expressions left to right. Struct literal fields
-evaluate in source order. Compound assignment evaluates target
+first, then index expressions left to right. Field-construction
+arguments evaluate in source order. Compound assignment evaluates target
 index expressions exactly once, left to right, then the right-hand
 side, then loads the current target value, applies the operator,
 and stores through the same path.

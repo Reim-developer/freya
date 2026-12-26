@@ -17,7 +17,7 @@ void test_regression_010_user_iterator_adapter(void) {
         "\tend\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable variable naturals: Naturals = Naturals { current: 10 }\n"
+        "\tmutable variable naturals: Naturals = new Naturals(current: 10)\n"
         "\tprint(naturals.take(3).sum())\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status, result.diagnostics);

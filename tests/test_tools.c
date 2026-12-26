@@ -149,7 +149,7 @@ static void test_format_preserves_behavior(void) {
         "public y:integer\n"
         "end\n"
         "private function main()->void:\n"
-        "mutable variable p:Point=Point{x:1,y:2}\n"
+        "mutable variable p:Point=new Point(x:1,y:2)\n"
         "print(match p { Point { x: 1, y } => y, Point { x, .. } => x })\n"
         "end\n";
     char *formatted = format(source);

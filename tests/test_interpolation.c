@@ -38,7 +38,7 @@ static void test_nested_and_braced_expressions(void) {
         "private function main() -> void:\n"
         "\tvariable n: integer = 42\n"
         "\tprint(\"nested {\"inner {n}\"} done\")\n"
-        "\tprint(\"x={Point { x: 7 }.x}\")\n"
+        "\tprint(\"x={new Point(x: 7).x}\")\n"
         "\tprint(\"{len(\"abc\")}\")\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);

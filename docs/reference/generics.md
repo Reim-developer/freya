@@ -16,7 +16,7 @@ private function identity<T>(value: T) -> T:
 end
 
 private function main() -> void:
-    variable pair: Duo<string, integer> = Duo<string, integer> { first: "freya", second: 7 }
+    variable pair: Duo<string, integer> = new Duo<string, integer>(first: "freya", second: 7)
     print(pair.first)
     print(identity<integer>(pair.second))
 end
@@ -72,7 +72,7 @@ Bounds are written `T: Show`, combined with `+`
 a generic trait (`I: Iterator<integer>`). Bounds are allowed on
 function, struct, enum, impl, method, and trait type parameters. A
 bound is checked at every instantiation site: a generic call, a
-struct literal, an enum variant, a method call, and a type
+construction, an enum variant, a method call, and a type
 annotation naming a bounded struct or enum. An abstract parameter
 satisfies a bound only when its own bounds include the same trait
 with equal trait arguments.

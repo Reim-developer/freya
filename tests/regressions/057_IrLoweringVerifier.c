@@ -44,7 +44,7 @@ void test_regression_057_ir_lowering_verifier(void) {
         "\tUnit\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvariable p: Point = Point { x: math::gcd(48, 36), y: 2 }\n"
+        "\tvariable p: Point = new Point(x: math::gcd(48, 36), y: 2)\n"
         "\tvariable s: Shape = Shape::Circle(1.5)\n"
         "\tprint(p.x)\n"
         "end\n";

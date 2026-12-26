@@ -40,7 +40,7 @@ private function main_text() -> string:
 		"private function shadow(value: integer) -> integer:\n" +
 		"\tvariable value: integer = value + 1\n\treturn value\nend\n\n" +
 		"private function main() -> void:\n" + "\tvariable total: integer = lib::add(20, 22)\n" +
-		"\tvariable point: lib::Point = lib::Point {{ x: 3, y: 4 }\n" +
+		"\tvariable point: lib::Point = new lib::Point(x: 3, y: 4)\n" +
 		"\tvariable shape: lib::Shape = lib::Shape::Circle(1.5)\n" + "\tprint(std::strings::capitalize(greet(\"greet\")))\n" +
 		"\tprint(total + point.norm2() + lib::ANSWER)\n" + "\tprint(shadow(total))\n" +
 		"\tprint(lib::render(total))\nend\n"

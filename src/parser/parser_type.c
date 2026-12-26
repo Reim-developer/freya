@@ -500,7 +500,7 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
 }
 
 /* Speculatively parses <type, ...> at the current '<'. Commits only
-   when a call or struct literal follows, so that a < b > c remains a
+   when a call or collection literal follows, so that a < b > c remains a
    comparison. On failure the parser state is restored. */
 int freya_parser_try_parse_type_args(Parser *parser, FreyaVec *out) {
     size_t saved_pos = parser->pos;

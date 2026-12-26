@@ -26,8 +26,8 @@ import std::process from std as process
 
 private const PIN_PAGES: integer = 68
 private const PIN_DOCS_PAGES: integer = 66
-private const PIN_EXAMPLES: integer = 145
-private const PIN_RUN: integer = 110
+private const PIN_EXAMPLES: integer = 146
+private const PIN_RUN: integer = 111
 private const PIN_CHECK: integer = 9
 private const PIN_COMPILE_ERROR: integer = 11
 private const PIN_RUNTIME_ERROR: integer = 5
@@ -40,7 +40,7 @@ private const PIN_ANCHORS: integer = 41
 // one per anchor, SUMMARY listing and navigation per docs
 // page, one per group, companion file, and executed
 // example, and the eleven count pins above.
-private const PIN_TOTAL: integer = 948
+private const PIN_TOTAL: integer = 950
 
 private class Docs:
 	private h: harness::Harness

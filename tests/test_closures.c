@@ -80,7 +80,7 @@ static void test_escaping_and_storage(void) {
         "end\n"
         "private function main() -> void:\n"
         "\tvariable adders: (Function(integer) -> integer)[] = [make_adder(1), make_adder(10)]\n"
-        "\tvariable holder: Holder = Holder { callback: adders[1] }\n"
+        "\tvariable holder: Holder = new Holder(callback: adders[1])\n"
         "\tvariable maybe: MaybeFn = MaybeFn::SomeFn(adders[0])\n"
         "\tprint(adders[0](41))\n"
         "\tprint(holder.callback(32))\n"

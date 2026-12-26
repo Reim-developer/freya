@@ -111,7 +111,7 @@ public class Builder:
 	// its test blocks and builds no artifact for it;
 	// running the tests is `freya test` alone.
 	public function freya_test(self: Self, name: string, entry: string) -> Target:
-		return self.declare(Target { name: name, entry: entry })
+		return self.declare(new Target(name: name, entry: entry))
 	end
 	// Assembles the graph from the declared targets, in
 	// declaration order. Every target in the list must
@@ -127,9 +127,9 @@ public class Builder:
 				"target '" + target.name + "' is listed twice in the graph")
 			seen.insert(target.name, 1)
 		end
-		return Graph {
+		return new Graph(
 			targets: targets,
-			modules: self.module_entries.values() }
+			modules: self.module_entries.values() )
 	end
 	private function declare(self: Self, target: Target) -> Target:
 		assert(len(target.name) > 0, "build target declares no name")

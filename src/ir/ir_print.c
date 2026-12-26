@@ -46,7 +46,7 @@ static void print_expr(FILE *out, const FreyaIrExpr *expr, int depth) {
     if (expr->text != NULL &&
         (expr->kind == FREYA_EXPR_NAME ||
          expr->kind == FREYA_EXPR_FIELD ||
-         expr->kind == FREYA_EXPR_STRUCT_LITERAL ||
+         expr->kind == FREYA_EXPR_CONSTRUCTION ||
          expr->kind == FREYA_EXPR_ENUM_VARIANT ||
          expr->kind == FREYA_EXPR_FUNCTION_REF ||
          expr->kind == FREYA_EXPR_METHOD_CALL)) {

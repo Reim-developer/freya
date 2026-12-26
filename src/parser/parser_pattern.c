@@ -483,9 +483,7 @@ FreyaMatchArm freya_parser_parse_match_arm(Parser *parser, int is_expr) {
 
 FreyaExpr *freya_parser_parse_match_expr(Parser *parser, FreyaSpan span) {
     FreyaExpr *expr = freya_parser_new_expr(parser, FREYA_EXPR_MATCH, span);
-    parser->no_struct_literal++;
     expr->left = freya_parser_parse_binary(parser, 1);
-    parser->no_struct_literal--;
     freya_parser_expect(parser, FREYA_TOK_LBRACE, "'{' after the match value");
     skip_newlines(parser);
     while (!check(parser, FREYA_TOK_RBRACE) &&

@@ -22,17 +22,17 @@ static const char *VEC =
     "end\n"
     "impl Add for Vec:\n"
     "\tpublic function add(self: Vec, other: Vec) -> Vec:\n"
-    "\t\treturn Vec { x: self.x + other.x, y: self.y + other.y }\n"
+    "\t\treturn new Vec(x: self.x + other.x, y: self.y + other.y)\n"
     "\tend\n"
     "end\n"
     "impl Sub for Vec:\n"
     "\tpublic function sub(self: Vec, other: Vec) -> Vec:\n"
-    "\t\treturn Vec { x: self.x - other.x, y: self.y - other.y }\n"
+    "\t\treturn new Vec(x: self.x - other.x, y: self.y - other.y)\n"
     "\tend\n"
     "end\n"
     "impl Neg for Vec:\n"
     "\tpublic function neg(self: Vec) -> Vec:\n"
-    "\t\treturn Vec { x: -self.x, y: -self.y }\n"
+    "\t\treturn new Vec(x: -self.x, y: -self.y)\n"
     "\tend\n"
     "end\n"
     "impl Eq for Vec:\n"
@@ -57,7 +57,7 @@ static void test_trait_default_method_and_bound(void) {
              "\treturn value.label()\n"
              "end\n"
              "private function main() -> void:\n"
-             "\tvariable v: Vec = Vec { x: 1, y: 2 }\n"
+             "\tvariable v: Vec = new Vec(x: 1, y: 2)\n"
              "\tprint(v.show())\n"
              "\tprint(describe<Vec>(v))\n"
              "end\n",
@@ -73,12 +73,12 @@ static void test_operator_overloading(void) {
              "\treturn a + b\n"
              "end\n"
              "private function main() -> void:\n"
-             "\tmutable variable a: Vec = Vec { x: 1, y: 2 }\n"
-             "\tvariable b: Vec = Vec { x: 3, y: 4 }\n"
+             "\tmutable variable a: Vec = new Vec(x: 1, y: 2)\n"
+             "\tvariable b: Vec = new Vec(x: 3, y: 4)\n"
              "\tprint((a + b).x)\n"
              "\tprint((b - a).y)\n"
              "\tprint((-a).x)\n"
-             "\tprint(a == Vec { x: 1, y: 2 })\n"
+             "\tprint(a == new Vec(x: 1, y: 2))\n"
              "\tprint(a != b)\n"
              "\tprint(a < b)\n"
              "\tprint(b >= a)\n"
@@ -111,7 +111,7 @@ static void test_multiple_bounds_and_marker(void) {
              "\treturn (a + b).label()\n"
              "end\n"
              "private function main() -> void:\n"
-             "\tvariable v: Vec = Vec { x: 1, y: 1 }\n"
+             "\tvariable v: Vec = new Vec(x: 1, y: 1)\n"
              "\tprint(both<Vec>(v, v))\n"
              "end\n",
              VEC);
@@ -154,9 +154,9 @@ static void test_generic_trait_and_struct_bounds(void) {
         "\treturn value.convert()\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvariable boxed: Box<Vec> = Box<Vec> { value: Vec { x: 1 } }\n"
+        "\tvariable boxed: Box<Vec> = new Box<Vec>(value: new Vec(x: 1))\n"
         "\tprint(render<Box<Vec>>(boxed))\n"
-        "\tprint(as_text<Vec>(Vec { x: 2 }))\n"
+        "\tprint(as_text<Vec>(new Vec(x: 2)))\n"
         "end\n",
         "box:vec\nvec\n");
 }
@@ -188,11 +188,11 @@ static void test_iterator_trait_bound(void) {
         "\treturn it.map(anonymous function (n: integer) -> integer => n * 2).sum()\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable variable a: Counter = Counter { current: 0, limit: 4 }\n"
+        "\tmutable variable a: Counter = new Counter(current: 0, limit: 4)\n"
         "\tprint(drain<Counter>(a))\n"
-        "\tmutable variable b: Counter = Counter { current: 0, limit: 3 }\n"
+        "\tmutable variable b: Counter = new Counter(current: 0, limit: 3)\n"
         "\tprint(doubled<Counter>(b))\n"
-        "\tmutable variable c: Counter = Counter { current: 0, limit: 2 }\n"
+        "\tmutable variable c: Counter = new Counter(current: 0, limit: 2)\n"
         "\tprint(c.next().unwrap_or(-1))\n"
         "\tprint(c.current)\n"
         "end\n",
@@ -218,7 +218,7 @@ static void test_inherent_method_wins_and_ambiguity(void) {
         "\tend\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tprint(S { x: 1 }.name())\n"
+        "\tprint(new S(x: 1).name())\n"
         "end\n",
         "inherent\n");
     expect_error(
@@ -242,7 +242,7 @@ static void test_inherent_method_wins_and_ambiguity(void) {
         "\tend\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tprint(S { x: 1 }.name())\n"
+        "\tprint(new S(x: 1).name())\n"
         "end\n",
         "ambiguous");
 }
@@ -268,8 +268,8 @@ static void test_default_method_override(void) {
         "\tend\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tprint(A { x: 1 }.greet())\n"
-        "\tprint(B { x: 1 }.greet())\n"
+        "\tprint(new A(x: 1).greet())\n"
+        "\tprint(new B(x: 1).greet())\n"
         "end\n",
         "hello\nhi\n");
 }
@@ -285,7 +285,7 @@ static void test_bound_violations(void) {
              "\treturn value.show()\n"
              "end\n"
              "private function main() -> void:\n"
-             "\tprint(describe<Plain>(Plain { x: 1 }))\n"
+             "\tprint(describe<Plain>(new Plain(x: 1)))\n"
              "end\n",
              VEC);
     expect_error(source, "does not satisfy bound Show");
@@ -300,7 +300,7 @@ static void test_bound_violations(void) {
         "\tpublic x: integer\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvariable b: Box<Plain> = Box<Plain> { value: Plain { x: 1 } }\n"
+        "\tvariable b: Box<Plain> = new Box<Plain>(value: new Plain(x: 1))\n"
         "\tprint(b.value.x)\n"
         "end\n",
         "does not satisfy bound Show");
@@ -428,7 +428,7 @@ static void test_mutable_variable_self_trait_bound(void) {
         "\treturn first + value.tick()\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable variable clock: Clock = Clock { n: 10 }\n"
+        "\tmutable variable clock: Clock = new Clock(n: 10)\n"
         "\tprint(twice<Clock>(clock))\n"
         "end\n",
         "23\n");
@@ -446,7 +446,7 @@ static void test_mutable_variable_self_trait_bound(void) {
         "\tend\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvariable clock: Clock = Clock { n: 10 }\n"
+        "\tvariable clock: Clock = new Clock(n: 10)\n"
         "\tprint(clock.tick())\n"
         "end\n",
         "immutable");

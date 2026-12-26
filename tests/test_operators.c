@@ -88,7 +88,7 @@ static void test_compound_assignment(void) {
         "\tx **= 2\n"
         "\tx = x div 7\n"
         "\tprint(x)\n"
-        "\tmutable variable point: Point = Point { x: 1 }\n"
+        "\tmutable variable point: Point = new Point(x: 1)\n"
         "\tpoint.x += 41\n"
         "\tprint(point.x)\n"
         "\tmutable variable state: integer[] = [0]\n"

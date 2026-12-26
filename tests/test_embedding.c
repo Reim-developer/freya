@@ -287,7 +287,7 @@ static void test_value_trees_and_typed_native(void) {
             "\tpublic y: integer\n"
             "end\n"
             "private function make(xs: integer[]) -> Point:\n"
-            "\treturn Point { x: host_sum(xs), y: len(xs) }\n"
+            "\treturn new Point(x: host_sum(xs), y: len(xs))\n"
             "end\n"
             "private function tally() -> Map<string, integer>:\n"
             "\treturn Map<string, integer> { \"a\": 1, \"b\": 2 }\n"
@@ -436,7 +436,7 @@ static void test_imported_declared_host_function(void) {
           "public host function host_shift(p: Point) -> Point\n"
           "\n"
           "public function shifted() -> Point:\n"
-          "\treturn host_shift(Point { x: 1, y: 2 })\n"
+          "\treturn host_shift(new Point(x: 1, y: 2))\n"
           "end\n",
           lib);
     fclose(lib);

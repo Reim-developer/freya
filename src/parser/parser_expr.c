@@ -42,25 +42,17 @@ FreyaExpr *freya_parser_parse_postfix(Parser *parser) {
                 if (check(parser, FREYA_TOK_COLONCOLON)) {
                     expr = freya_parser_parse_enum_variant_tail(parser, callee, alias,
                                                    type_args, span);
-                } else if (check(parser, FREYA_TOK_LBRACE)) {
-                    int is_collection =
-                        alias == NULL &&
-                        (strcmp(callee, "Map") == 0 ||
-                         strcmp(callee, "Set") == 0);
+                } else if (check(parser, FREYA_TOK_LBRACE) &&
+                           alias == NULL &&
+                           (strcmp(callee, "Map") == 0 ||
+                            strcmp(callee, "Set") == 0)) {
                     FreyaExpr *literal = freya_parser_new_expr(
-                        parser,
-                        is_collection
-                            ? FREYA_EXPR_COLLECTION_LITERAL
-                            : FREYA_EXPR_STRUCT_LITERAL,
-                        span);
+                        parser, FREYA_EXPR_COLLECTION_LITERAL, span);
                     literal->text = callee;
                     literal->module_alias = alias;
                     literal->type_args = type_args;
-                    expr = is_collection
-                               ? freya_parser_parse_collection_literal_body(parser,
-                                                               literal)
-                               : freya_parser_parse_struct_literal_body(parser,
-                                                           literal);
+                    expr = freya_parser_parse_collection_literal_body(
+                        parser, literal);
                 } else if (!check(parser, FREYA_TOK_LPAREN)) {
                     FreyaExpr *reference =
                         freya_parser_new_expr(parser, FREYA_EXPR_FUNCTION_REF, span);
@@ -90,19 +82,6 @@ FreyaExpr *freya_parser_parse_postfix(Parser *parser) {
                 }
                 continue;
             }
-        }
-        if (check(parser, FREYA_TOK_LBRACE) &&
-            expr->kind == FREYA_EXPR_FIELD && expr->text != NULL &&
-            expr->left->kind == FREYA_EXPR_NAME) {
-            FreyaExpr *literal =
-                freya_parser_new_expr(parser, FREYA_EXPR_STRUCT_LITERAL, expr->span);
-            freya_parser_error_module_dot(parser, expr->span,
-                                          expr->left->text,
-                                          expr->text);
-            literal->text = expr->text;
-            literal->module_alias = expr->left->text;
-            expr = freya_parser_parse_struct_literal_body(parser, literal);
-            continue;
         }
         if (check(parser, FREYA_TOK_LPAREN)) {
             FreyaSpan span = peek(parser)->span;

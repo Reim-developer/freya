@@ -70,6 +70,14 @@ extern const char *FREYA_MACRO_AST_PRELUDE;
    Anything else converts to token nodes. */
 int freya_macro_expr_supported(const FreyaExpr *expr);
 
+/* The struct Ast node text for a construction expression:
+   the type name, module-qualified with a dot when written
+   qualified, with explicit type arguments in angle
+   brackets. Handles both the checked construction node
+   and the parsed new Type(...) form. */
+void freya_macro_construction_name(const FreyaExpr *expr,
+                                   char *buffer, size_t size);
+
 /* Emits Ast construction tokens for one expression, with
    unquote placeholders splicing the recorded unquote
    expression tokens. */

@@ -262,8 +262,8 @@ FreeBSD tier-2 builds, runs the full server.
   definition, references, and rename treat them as uses of
   the captured binding.
 - Type inference for inlay hints is deliberately shallow:
-  literals, known calls, struct literals, and simple
-  operators. When it is unsure, it shows nothing.
+  literals, known calls, constructions, and simple operators.
+  When it is unsure, it shows nothing.
 
 ---
 

@@ -10,7 +10,7 @@ void test_regression_001_assign_to_temporary(void) {
         "\tpublic x: integer\n"
         "end\n"
         "private function make() -> P:\n"
-        "\treturn P { x: 1 }\n"
+        "\treturn new P(x: 1)\n"
         "end\n"
         "private function main() -> void:\n"
         "\tprint(\"before\")\n"

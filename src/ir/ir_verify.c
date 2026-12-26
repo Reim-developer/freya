@@ -302,7 +302,7 @@ static void verify_expr(Verify *verify, const FreyaIrExpr *expr) {
                     "unresolved module qualifier on an expression");
     }
     if (expr->is_new_expr &&
-        expr->kind != FREYA_EXPR_STRUCT_LITERAL) {
+        expr->kind != FREYA_EXPR_CONSTRUCTION) {
         verify_fail(verify, expr->span,
                     "constructor expression reached the IR "
                     "without desugaring");

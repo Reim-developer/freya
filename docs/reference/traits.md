@@ -37,7 +37,7 @@ private function describe<T: Show>(value: T) -> string:
 end
 
 private function main() -> void:
-    print(describe<Vec>(Vec { x: 1, y: 2 }))
+    print(describe<Vec>(new Vec(x: 1, y: 2)))
 end
 // output:
 // [vec]
@@ -117,7 +117,7 @@ private function render<T: Named>(value: T) -> string:
 end
 
 private function main() -> void:
-    print(render<Tag>(Tag { text: "x" }))
+    print(render<Tag>(new Tag(text: "x")))
 end
 // output:
 // tag=x x
@@ -188,7 +188,7 @@ impl Show for Counter:
 end
 
 private function main() -> void:
-    variable items: dyn Show[] = [Tag { text: "a" }, Counter { n: 2 }]
+    variable items: dyn Show[] = [new Tag(text: "a"), new Counter(n: 2)]
     for item: dyn Show in items:
         print(item.show())
     end
@@ -242,8 +242,8 @@ impl Ord for Vec:
 end
 
 private function main() -> void:
-    variable a: Vec = Vec { x: 1, y: 2 }
-    variable b: Vec = Vec { x: 3, y: 4 }
+    variable a: Vec = new Vec(x: 1, y: 2)
+    variable b: Vec = new Vec(x: 3, y: 4)
     print(a < b)
     print(a.cmp(b))
     print(5.add(2))

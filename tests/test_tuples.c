@@ -66,7 +66,7 @@ static void test_tuple_in_containers(void) {
         "end\n"
         "private function main() -> void:\n"
         "\tvariable rows: (integer, string)[] = [(1, \"a\"), (2, \"b\")]\n"
-        "\tvariable entry: Entry = Entry { key: (\"k\", 9) }\n"
+        "\tvariable entry: Entry = new Entry(key: (\"k\", 9))\n"
         "\tvariable pair: (integer, integer) = identity<(integer, integer)>((4, 5))\n"
         "\tprint(rows[1].1)\n"
         "\tprint(entry.key.1)\n"

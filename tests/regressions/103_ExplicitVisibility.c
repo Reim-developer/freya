@@ -119,7 +119,7 @@ void test_regression_103_explicit_visibility(void) {
         "\tprivate y: integer\n"
         "end\n"
         "public function make_point(x: integer, y: integer) -> Point:\n"
-        "\treturn Point { x: x, y: y }\n"
+        "\treturn new Point(x: x, y: y)\n"
         "end\n"
         "impl Point:\n"
         "\tprivate function secret(self: Point) -> integer:\n"
@@ -310,7 +310,7 @@ void test_regression_103_explicit_visibility(void) {
         "\tend\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvariable p: Point = Point { x: 40, y: 2 }\n"
+        "\tvariable p: Point = new Point(x: 40, y: 2)\n"
         "\tprint(Box::make(p.x + p.secret()).get())\n"
         "end\n",
         "42\n");

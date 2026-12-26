@@ -286,8 +286,9 @@ static void display_value(AssertDisplay *display,
     case FREYA_TYPE_STRUCT: {
         const char *name = value->struct_decl->name;
         const char *dot = strrchr(name, '.');
+        display_text(display, "new ");
         display_text(display, dot != NULL ? dot + 1 : name);
-        display_text(display, " { ");
+        display_text(display, "(");
         for (i = 0; i < value->struct_decl->fields.count; i++) {
             const FreyaIrStructField *field =
                 (const FreyaIrStructField *)freya_vec_get(
@@ -299,7 +300,7 @@ static void display_value(AssertDisplay *display,
                           depth + 1);
             if (display->truncated) return;
         }
-        display_text(display, " }");
+        display_text(display, ")");
         return;
     }
     case FREYA_TYPE_ENUM: {

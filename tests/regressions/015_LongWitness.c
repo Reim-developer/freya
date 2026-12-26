@@ -20,7 +20,7 @@ void test_regression_015_long_witness(void) {
     }
     used += (size_t)snprintf(source + used, sizeof source - used,
                              "end\nprivate function main() -> void:\n"
-                             "\tvariable b: Big = Big { ");
+                             "\tvariable b: Big = new Big(");
     for (i = 0; i < 80; i++) {
         used += (size_t)snprintf(
             source + used, sizeof source - used,
@@ -28,7 +28,7 @@ void test_regression_015_long_witness(void) {
             i == 0 ? "" : ", ", i);
     }
     snprintf(source + used, sizeof source - used,
-             " }\n"
+             ")\n"
              "\tprint(match b { Big { "
              "field_number_000_with_a_long_name: 0, .. } => 1 })\n"
              "end\n");

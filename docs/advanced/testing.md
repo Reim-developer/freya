@@ -172,7 +172,7 @@ math_test.frey:9:2: error: assert_eq failed: expected 43, got 42
 ```
 
 Values display as Freya literals: strings quoted and escaped,
-arrays as `[1, 2]`, structs as `Point { x: 1, y: 2 }`, enums as
+arrays as `[1, 2]`, structs as `new Point(x: 1, y: 2)`, enums as
 `Some(1)`, maps as `{"a": 1}`. Long values are truncated.
 
 ## Setup and teardown

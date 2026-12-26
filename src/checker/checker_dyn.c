@@ -226,6 +226,11 @@ static FreyaExpr *wrap_coercion(FreyaChecker *checker, FreyaExpr *expr,
     expr->type = expected;
     expr->core_method = -1;
     expr->is_field_call = 0;
+    expr->is_new_expr = 0;
+    expr->is_constructor_construction = 0;
+    expr->qualified_call = 0;
+    expr->std_id = FREYA_STD_NONE;
+    expr->variant_index = (size_t)-1;
     expr->dyn_mode = mode;
     freya_vec_init(&expr->args, sizeof(FreyaExpr *));
     freya_vec_init(&expr->fields, sizeof(FreyaFieldInit));

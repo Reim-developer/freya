@@ -85,7 +85,7 @@ static void test_propagation_method_writeback(void) {
         "\tend\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tmutable variable counter: Counter = Counter { current: 41 }\n"
+        "\tmutable variable counter: Counter = new Counter(current: 41)\n"
         "\tprint(counter.take().unwrap_or(-1))\n"
         "\tprint(counter.current)\n"
         "end\n");

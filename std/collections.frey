@@ -49,7 +49,7 @@ public struct Heap<T: Ord>:
 end
 
 public function heap_new<T: Ord>() -> Heap<T>:
-	return Heap<T> { items: [] }
+	return new Heap<T>(items: [])
 end
 
 impl<T: Ord> Heap<T>:
@@ -125,7 +125,7 @@ public struct Deque<T>:
 end
 
 public function deque_new<T>() -> Deque<T>:
-	return Deque<T> { items: [], head: 0 }
+	return new Deque<T>(items: [], head: 0)
 end
 
 impl<T> Deque<T>:

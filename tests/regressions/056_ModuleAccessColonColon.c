@@ -56,7 +56,7 @@ void test_regression_056_module_access_colon_colon(void) {
     result = run_source(
         "import std::math from std as math\n"
         "private function main() -> void:\n"
-        "\tvariable value: math.Box<integer> = math::Box<integer> { value: 1 }\n"
+        "\tvariable value: math.Box<integer> = new math::Box<integer>(value: 1)\n"
         "\tprint(value.value)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

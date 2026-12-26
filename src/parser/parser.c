@@ -788,9 +788,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
     case FREYA_TOK_MATCH: {
         FreyaSpan span = advance(parser)->span;
         FreyaExpr *scrutinee;
-        parser->no_struct_literal++;
         scrutinee = freya_parser_parse_binary(parser, 1);
-        parser->no_struct_literal--;
         if (match(parser, FREYA_TOK_COLON)) {
             stmt = freya_parser_new_stmt(parser, FREYA_STMT_MATCH, span);
             stmt->expr = scrutinee;

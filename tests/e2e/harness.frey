@@ -127,14 +127,14 @@ public class Harness:
 		match cmd.output():
 			Ok(out):
 				if out.timed_out:
-					return process::Output { status: 124, signal: out.signal, stdout: out.stdout,
-						stderr: out.stderr + "timed out after {timeout_ms} ms\n", timed_out: true }
+					return new process::Output( status: 124, signal: out.signal, stdout: out.stdout,
+						stderr: out.stderr + "timed out after {timeout_ms} ms\n", timed_out: true )
 				end
 				return out
 			end
 			Err(message):
-				return process::Output { status: -999, signal: 0, stdout: "", stderr: message,
-					timed_out: false }
+				return new process::Output( status: -999, signal: 0, stdout: "", stderr: message,
+					timed_out: false )
 			end
 		end
 	end
@@ -174,14 +174,14 @@ public class Harness:
 		match cmd.output():
 			Ok(out):
 				if out.timed_out:
-					return process::Output { status: 124, signal: out.signal, stdout: out.stdout,
-						stderr: out.stderr + "timed out after {timeout_ms} ms\n", timed_out: true }
+					return new process::Output( status: 124, signal: out.signal, stdout: out.stdout,
+						stderr: out.stderr + "timed out after {timeout_ms} ms\n", timed_out: true )
 				end
 				return out
 			end
 			Err(message):
-				return process::Output { status: -999, signal: 0, stdout: "", stderr: message,
-					timed_out: false }
+				return new process::Output( status: -999, signal: 0, stdout: "", stderr: message,
+					timed_out: false )
 			end
 		end
 	end

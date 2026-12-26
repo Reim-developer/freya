@@ -1089,7 +1089,7 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
             }
         }
     }
-    if (expr->kind == FREYA_EXPR_STRUCT_LITERAL) {
+    if (expr->kind == FREYA_EXPR_CONSTRUCTION) {
         if (expr->module_alias != NULL) {
             const Module *target = find_import(rewrite, expr->module_alias);
             ResolvedDecl resolved = { DECL_NONE, NULL, NULL, 0 };

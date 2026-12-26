@@ -91,7 +91,7 @@ and display as `...`.
 A failure is a runtime error at the assertion's location, so an
 assertion inside a helper function reports the helper's line.
 Values display as Freya literals: strings quoted and escaped,
-arrays as `[1, 2]`, structs as `Point { x: 1, y: 2 }`, enums as
+arrays as `[1, 2]`, structs as `new Point(x: 1, y: 2)`, enums as
 `Some(1)`, maps as `{"a": 1}`. Long values are truncated.
 
 ```freya runtime-error

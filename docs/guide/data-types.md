@@ -2,10 +2,11 @@
 
 ## Structs and methods
 
-A `struct` groups named fields. A struct literal sets every field
-exactly once. Structs copy by value on assignment, argument
-passing, and return; arrays, strings, maps, and sets are shared
-references.
+A `struct` groups named fields. Construction is written with
+`new`, positional arguments in field declaration order or named
+arguments by field name, and sets every field exactly once.
+Structs copy by value on assignment, argument passing, and
+return; arrays, strings, maps, and sets are shared references.
 
 ```freya run
 private struct Point:
@@ -51,7 +52,7 @@ impl Counter:
 end
 
 private function main() -> void:
-    mutable variable counter: Counter = Counter { current: 0, limit: 3 }
+    mutable variable counter: Counter = new Counter(current: 0, limit: 3)
     print(counter.advance())
     print(counter.advance())
     print(counter.remaining())
@@ -60,6 +61,41 @@ end
 // 0
 // 1
 // 1
+```
+
+## Classes
+
+A `class` is constructed with `new` as well. Named arguments to
+an explicit constructor bind its parameters in any order; a
+class with no constructor is constructed from its fields by
+name, exactly like a struct.
+
+```freya run
+private class Account:
+    private owner: string
+    private balance: integer
+    public constructor(owner: string, opening: integer):
+        self.balance = opening
+    end
+    public function describe(self: Account) -> string:
+        return "{self.owner}: {self.balance}"
+    end
+end
+
+private class Duo:
+    public first: integer
+    public second: integer
+end
+
+private function main() -> void:
+    variable account: Account = new Account(opening: 7, owner: "ada")
+    variable duo: Duo = new Duo(second: 2, first: 1)
+    print(account.describe())
+    print(duo.first + duo.second)
+end
+// output:
+// ada: 7
+// 3
 ```
 
 ## Tuples
@@ -146,7 +182,7 @@ private function main() -> void:
     print(classify(Some(Some(0))))
     print(classify(Some(Some(20))))
     print(classify(None))
-    variable point: Point = Point { x: 0, y: 7 }
+    variable point: Point = new Point(x: 0, y: 7)
     print(match point { Point { x: 0, y } => y, Point { x, .. } => x })
     print(match 5 { 0 => "zero", 1..5 => "low", 5..=10 => "mid", _ => "high" })
 end

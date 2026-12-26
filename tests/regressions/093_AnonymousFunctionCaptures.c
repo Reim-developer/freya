@@ -29,7 +29,7 @@ void test_regression_093_anonymous_function_captures(void) {
         "\t\tcount += 1\n"
         "\t\treturn count\n"
         "\tend\n"
-        "\tvariable boxes: Box[] = [Box { f: make(total) }]\n"
+        "\tvariable boxes: Box[] = [new Box(f: make(total))]\n"
         "\tvariable picked: Function(integer) -> integer = true ? boxes[0].f : "
         "anonymous function (x: integer) -> integer => x\n"
         "\tvariable matched: integer = match Some(1) { Some(n) => "
@@ -99,7 +99,7 @@ void test_regression_093_anonymous_function_captures(void) {
         "\tend\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvariable c: Counter = Counter { base: 40 }\n"
+        "\tvariable c: Counter = new Counter(base: 40)\n"
         "\tprint(c.adder()(2))\n"
         "end\n",
         "42\n");

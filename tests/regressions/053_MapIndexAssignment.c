@@ -27,7 +27,7 @@ void test_regression_053_map_index_assignment(void) {
         "end\n"
         "private function main() -> void:\n"
         "\tmutable variable m: Map<string, Point> = "
-        "Map<string, Point> { \"a\": Point { x: 1 } }\n"
+        "Map<string, Point> { \"a\": new Point(x: 1) }\n"
         "\tm[\"a\"].x = 2\n"
         "\tprint(m[\"a\"].x)\n"
         "end\n");

@@ -80,7 +80,7 @@ void test_regression_141_function_overloading(void) {
         "private function main() -> void:\n"
         "\tprint(render(1))\n"
         "\tprint(render(value: \"x\"))\n"
-        "\tvariable v: Vec = Vec { x: 1 }\n"
+        "\tvariable v: Vec = new Vec(x: 1)\n"
         "\tprint(describe(v))\n"
         "\tvariable d: dyn Show = v\n"
         "\tprint(describe(d))\n"
@@ -286,7 +286,7 @@ void test_regression_141_function_overloading(void) {
         "\treturn \"B\"\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvariable s: S = S { x: 1 }\n"
+        "\tvariable s: S = new S(x: 1)\n"
         "\tprint(f(s))\n"
         "end\n",
         "more than one overload applies: f(x: dyn A)");
@@ -312,7 +312,7 @@ void test_regression_141_function_overloading(void) {
         "\tend\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvariable s: S = S { x: 1 }\n"
+        "\tvariable s: S = new S(x: 1)\n"
         "\tprint(s.get(1))\n"
         "end\n",
         "has no partner");

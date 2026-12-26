@@ -302,7 +302,7 @@ static int space_between(const FreyaToken *tokens, size_t count,
     }
     if (cur == FREYA_TOK_LBRACE &&
         (prev == FREYA_TOK_IDENT || prev == FREYA_TOK_GT)) {
-        return 1; /* struct literal: Point { x: 1 } */
+        return 1; /* collection literal or pattern: Map<K, V> { ... } */
     }
     /* Generics hug their angle brackets; a comparison spaces. */
     if (cur == FREYA_TOK_LT &&
@@ -736,7 +736,7 @@ static int dot_break_allowed(const FreyaToken *tokens, size_t count,
     if (at + 2 < count &&
         (tokens[at + 2].kind == FREYA_TOK_LT ||
          tokens[at + 2].kind == FREYA_TOK_DOT)) {
-        return 1; /* generic literal or call: mod.Box<integer> { ... } */
+        return 1; /* generic construction or call: new mod.Box<integer>(...) */
     }
     return 0;
 }

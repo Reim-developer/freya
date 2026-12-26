@@ -267,7 +267,7 @@ static void test_repr_c_struct_by_value(void) {
         "from \"libm.so.6\" symbol \"carg\"\n"
 #endif
         "private function main() -> void:\n"
-        "\tvariable z: Complex = Complex { re: 1.0, im: 0.0 }\n"
+        "\tvariable z: Complex = new Complex(re: 1.0, im: 0.0)\n"
         "\tprint(unsafe c_carg(z))\n"
         "end\n",
         "0\n");

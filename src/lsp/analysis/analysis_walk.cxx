@@ -113,7 +113,7 @@ std::string inferType(Builder &builder, const FreyaExpr *expr,
         }
         return "";
     }
-    case FREYA_EXPR_STRUCT_LITERAL:
+    case FREYA_EXPR_CONSTRUCTION:
         return textOf(expr->text);
     case FREYA_EXPR_ENUM_VARIANT: {
         std::string member = textOf(expr->text);
@@ -355,7 +355,7 @@ void walkExpr(Builder &builder, const FreyaExpr *expr,
         walkCallArguments(builder, expr, scope);
         break;
     }
-    case FREYA_EXPR_STRUCT_LITERAL: {
+    case FREYA_EXPR_CONSTRUCTION: {
         std::string name = textOf(expr->text);
         std::string alias = textOf(expr->module_alias);
         if (!alias.empty()) {

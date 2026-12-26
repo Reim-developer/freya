@@ -58,11 +58,11 @@ public struct PipeRead:
 end
 
 private function pipe_read_from(raw: (string, bool, bool)) -> PipeRead:
-	return PipeRead { data: raw.0, eof: raw.1, timed_out: raw.2 }
+	return new PipeRead(data: raw.0, eof: raw.1, timed_out: raw.2)
 end
 
 private function output_from(raw: (integer, integer, string, string, bool)) -> Output:
-	return Output { status: raw.0, signal: raw.1, stdout: raw.2, stderr: raw.3, timed_out: raw.4 }
+	return new Output(status: raw.0, signal: raw.1, stdout: raw.2, stderr: raw.3, timed_out: raw.4)
 end
 
 // A child process specification, built by mutation and run

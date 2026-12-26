@@ -21,7 +21,7 @@ end
 
 private function parse_args(args: string[]) -> Selection:
 	mutable variable selection: Selection =
-		Selection { list_only: false, filter: "", shard_index: 1, shard_count: 1, error: "" }
+		new Selection(list_only: false, filter: "", shard_index: 1, shard_count: 1, error: "")
 	mutable variable i: integer = 0
 	while i < len(args):
 		variable arg: string = args[i]

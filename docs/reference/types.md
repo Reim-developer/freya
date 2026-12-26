@@ -185,8 +185,8 @@ UTF-8 there is a runtime error naming the source.
   value; see [Memory and sharing](memory.md). A struct must declare
   at least one field and must not contain itself by value, directly or
   through a tuple element; containing itself through an array is
-  allowed. Struct literals must set every field exactly once, with
-  matching types.
+  allowed. Construction with `new` must set every field exactly
+  once, with matching types.
 - Tuples copy by value. Elements are read by compile-time numeric
   index (`pair.0`); there are no named tuple fields and no dynamic
   tuple indexing.

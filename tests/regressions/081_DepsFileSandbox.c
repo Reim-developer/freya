@@ -231,23 +231,23 @@ void test_regression_081_deps_file_sandbox(void) {
                  "both a tag and a rev");
     expect_analysis_error(
         DEPS_HEAD
-        "\treturn deps::Manifest { name: \"app\", "
+        "\treturn new deps::Manifest( name: \"app\", "
         "version: \"0.1.0\", dependencies: ["
-        "deps::Dependency { name: \"json\", "
+        "new deps::Dependency( name: \"json\", "
         "kind: \"registry\", constraint: \"*\", "
-        "path: \"../json\", git: \"\", rev: \"\", subdir: \"\" }] }\n"
+        "path: \"../json\", git: \"\", rev: \"\", subdir: \"\" )] )\n"
         "end\n",
         "exactly one source");
     expect_analysis_error(
         DEPS_HEAD
-        "\treturn deps::Manifest { name: \"app\", "
+        "\treturn new deps::Manifest( name: \"app\", "
         "version: \"0.1.0\", dependencies: ["
-        "deps::Dependency { name: \"json\", "
+        "new deps::Dependency( name: \"json\", "
         "kind: \"registry\", constraint: \"*\", "
-        "path: \"\", git: \"\", rev: \"\", subdir: \"\" }, "
-        "deps::Dependency { name: \"json\", "
+        "path: \"\", git: \"\", rev: \"\", subdir: \"\" ), "
+        "new deps::Dependency( name: \"json\", "
         "kind: \"path\", constraint: \"\", "
-        "path: \"../json\", git: \"\", rev: \"\", subdir: \"\" }] }\n"
+        "path: \"../json\", git: \"\", rev: \"\", subdir: \"\" )] )\n"
         "end\n",
         "duplicate dependency");
 

@@ -100,13 +100,13 @@ module instead of a class body; see
 [Declarations](declarations.md#visibility).
 
 Visibility is enforced on field access, function-field calls,
-method and property access, static calls, struct literals, and
-struct patterns. A class with any private field cannot be built
-with a struct literal outside its body; use the constructor. A
-class whose fields are all public may still be built with a struct
-literal, which bypasses the constructor exactly as it would for a
-struct. A pattern may ignore private fields with `..`, but may not
-name them outside the class body.
+method and property access, static calls, construction, and
+struct patterns. Construction is written only with `new`: a
+class with a constructor is built through that constructor, and
+a class with no constructor is built from its fields, which is
+rejected outside the class body when any field is private. A
+pattern may ignore private fields with `..`, but may not name
+them outside the class body.
 
 ```freya compile-error
 private class Point:
@@ -148,7 +148,7 @@ field is private, that construction is rejected outside the class
 body and a constructor or a static factory method is the
 explicit form. Structs use the same constructor syntax:
 `new Point(10, 20)` and `new Point(y: 20, x: 10)` build the same
-value as the struct literal. Generic construction supplies the
+value. Generic construction supplies the
 class arguments, as in `new Box<integer>(7)`. Declaring the
 constructor twice, or a static method
 named `new` beside it, is a duplicate-method error.

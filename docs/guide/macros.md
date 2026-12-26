@@ -134,7 +134,12 @@ expression arrives structured - kinds include `integer`, `float`,
 `method`, `field`, `index`, `array`, `tuple`, `range`,
 `ternary`, `struct`, `try`, `await`, and `unsafe` - and any
 other argument arrives as a `tokens` node whose children are
-`token` nodes, preserved exactly. The constructors
+`token` nodes, preserved exactly. A `struct` node is a
+`new Type(...)` construction: its text is the type name,
+module-qualified with a dot when written qualified and
+carrying explicit type arguments in angle brackets, and its
+children are `field_init` nodes for named arguments and
+plain expression nodes for positional ones. The constructors
 `ast_ident`, `ast_integer`, `ast_string`, `ast_bool`,
 `ast_binary`, `ast_unary`, `ast_call`, `ast_field`,
 `ast_index`, `ast_array`, `ast_block`, `ast_items`,

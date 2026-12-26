@@ -24,7 +24,7 @@ impl Iterator<integer> for Countdown:
 end
 
 private function main() -> void:
-    mutable variable countdown: Countdown = Countdown { current: 3 }
+    mutable variable countdown: Countdown = new Countdown(current: 3)
     for n: integer in countdown:
         print(n)
     end

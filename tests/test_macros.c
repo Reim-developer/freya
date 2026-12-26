@@ -415,7 +415,7 @@ static void test_ast_node_shapes(void) {
         "\tprint(describe!(0..10))\n"
         "\tprint(describe!(0..=10))\n"
         "\tprint(describe!(ready ? 1 : 2))\n"
-        "\tprint(describe!(Point { x: 1, y: 2 }))\n"
+        "\tprint(describe!(new Point(x: 1, y: 2)))\n"
         "\tprint(describe!(compute()?))\n"
         "\tprint(describe!(await fetch()))\n"
         "\tprint(describe!(unsafe labs(-1)))\n"

@@ -5,6 +5,6 @@ private function identity<T>(value: T) -> T:
 	return value
 end
 private function main() -> void:
-	variable b: Box<Box<integer>> = Box<Box<integer>> { value: Box<integer> { value: 1 } }
+	variable b: Box<Box<integer>> = new Box<Box<integer>>(value: new Box<integer>(value: 1))
 	print(identity<integer>(b.value.value))
 end

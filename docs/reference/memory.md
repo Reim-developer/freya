@@ -88,7 +88,7 @@ end
 private function main() -> void:
     mutable variable total: integer = 0
     for i: integer in 0..1000:
-        mutable variable nodes: Node[] = [Node { items: [], value: i }]
+        mutable variable nodes: Node[] = [new Node(items: [], value: i)]
         nodes[0].items = nodes
         total += nodes[0].items[0].value
     end

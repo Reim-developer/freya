@@ -666,15 +666,15 @@ static FreyaFunction *last_method(FreyaVec *methods) {
 }
 
 /* Builds the constructor prologue and epilogue once every field
-   is known: mutable variable self = Class { matched: param, ... }
+   is known: mutable variable self = new Class(matched: param, ...)
    before the
    written body, return self after it. Omitted fields are filled
    with their zero value by the checker/compiler pair that
-   recognizes is_constructor_literal. */
+   recognizes is_constructor_construction. */
 void freya_parser_finish_constructor(Parser *parser,
                                      FreyaFunction *function,
                                const FreyaStructDecl *decl) {
-    FreyaExpr *literal = freya_parser_new_expr(parser, FREYA_EXPR_STRUCT_LITERAL,
+    FreyaExpr *literal = freya_parser_new_expr(parser, FREYA_EXPR_CONSTRUCTION,
                                   function->span);
     FreyaStmt *prologue = freya_parser_new_stmt(parser, FREYA_STMT_VARIABLE, function->span);
     prologue->is_mutable = 1; /* mutable variable self */
@@ -684,7 +684,7 @@ void freya_parser_finish_constructor(Parser *parser,
     FreyaVec body;
     size_t i;
     literal->text = decl->name;
-    literal->is_constructor_literal = 1;
+    literal->is_constructor_construction = 1;
     for (i = 0; i < decl->type_params.count; i++) {
         const FreyaTypeParam *param =
             (const FreyaTypeParam *)freya_vec_get(&decl->type_params, i);

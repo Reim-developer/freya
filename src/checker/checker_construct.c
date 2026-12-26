@@ -130,7 +130,7 @@ int freya_checker_type_has_zero(FreyaChecker *checker, const FreyaType *type,
    constructor lookup can fail on a wrong type-argument
    count even though one exists; falling back to field
    construction then re-diagnoses the same root error as a
-   struct literal and invents a private-fields error. */
+   field construction and invents a private-fields error. */
 static int class_has_constructor(FreyaChecker *checker,
                                  const char *class_name) {
     size_t i;
@@ -169,10 +169,10 @@ static void check_constructor_args(FreyaChecker *checker,
 /* new Type(args) on a struct, or on a class with no public
    constructor(): positional arguments fill fields in
    declaration order and named arguments fill fields by name.
-   The node becomes the struct literal the rest of the
+   The node becomes the construction the rest of the
    pipeline already checks, keeping is_new_expr so the
-   literal path can phrase the private-field diagnostic for
-   a class with no constructor. */
+   construction path can phrase the private-field diagnostic
+   for a class with no constructor. */
 static FreyaType *check_field_constructor(
     FreyaChecker *checker, FreyaExpr *expr,
     const FreyaStructDecl *decl) {
@@ -221,7 +221,7 @@ static FreyaType *check_field_constructor(
         FREYA_VEC_PUSH(checker->arena, &fields, FreyaFieldInit,
                        init);
     }
-    expr->kind = FREYA_EXPR_STRUCT_LITERAL;
+    expr->kind = FREYA_EXPR_CONSTRUCTION;
     expr->text = decl->name;
     expr->fields = fields;
     expr->args.count = 0;
@@ -415,9 +415,8 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
             {
                 char help[256];
                 snprintf(help, sizeof help,
-                         "construct it with 'new %s(...)' or a "
-                         "struct literal '%s { field: value }'",
-                         class_decl->name, class_decl->name);
+                         "construct it with 'new %s(...)'",
+                         class_decl->name);
                 freya_checker_diag_ex(
                     checker, expr->span,
                         FREYA_DIAG_CONSTRUCTOR_INVALID, "not a class", help,

@@ -76,7 +76,7 @@ static void test_default_and_variadic_and_method(void) {
         "\tend\n"
         "end\n"
         "private function main() -> void:\n"
-        "\tvariable acc: Acc = Acc { base: 100 }\n"
+        "\tvariable acc: Acc = new Acc(base: 100)\n"
         "\tprint(acc.add())\n"
         "\tprint(acc.add(2, 3, 4))\n"
         "\tprint(acc.add(factor: 10))\n"

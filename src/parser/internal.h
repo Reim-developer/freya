@@ -66,7 +66,6 @@ typedef struct {
     int depth;
     int block_depth;
     int pending_gt; /* second '>' of a '>>' split in type arguments */
-    int no_struct_literal; /* match scrutinee: { opens the arms */
     int no_range; /* slice bounds: .. separates the bounds */
     size_t test_count; /* internal names for test/setup/teardown */
     FreyaVec pending_annotations; /* FreyaAnnotation parsed before
@@ -327,8 +326,6 @@ FreyaPattern *freya_parser_new_pattern(Parser *parser,
 FreyaExpr *freya_parser_parse_primary(Parser *parser);
 FreyaExpr *freya_parser_parse_collection_literal_body(
     Parser *parser, FreyaExpr *expr);
-FreyaExpr *freya_parser_parse_struct_literal_body(Parser *parser,
-                                                  FreyaExpr *expr);
 void freya_parser_parse_call_args(Parser *parser, FreyaExpr *expr);
 FreyaExpr *freya_parser_parse_enum_variant_tail(
     Parser *parser, const char *enum_name,

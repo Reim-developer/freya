@@ -175,7 +175,7 @@ static void test_map_cycle_churn_collected(void) {
         "private function main() -> void:\n"
         "\tmutable variable i: integer = 0\n"
         "\twhile i < 2000:\n"
-        "\t\tvariable node: Node = Node { kids: Map<string, Node> {} }\n"
+        "\t\tvariable node: Node = new Node(kids: Map<string, Node> {})\n"
         "\t\tnode.kids.insert(\"self\", node)\n"
         "\t\ti = i + 1\n"
         "\tend\n"

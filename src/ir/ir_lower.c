@@ -467,7 +467,7 @@ static FreyaIrExpr *lower_expr(Lower *lower, const FreyaExpr *expr) {
                        FreyaIrDynVtableEntry, out_entry);
     }
     out->dyn_mode = expr->dyn_mode;
-    out->is_constructor_literal = expr->is_constructor_literal;
+    out->is_constructor_construction = expr->is_constructor_construction;
     out->reflect_type = lower_type(lower, expr->reflect_type);
     out->qualified_call = expr->qualified_call;
     out->is_new_expr = expr->is_new_expr;

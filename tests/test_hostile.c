@@ -256,7 +256,7 @@ static void test_checker_hostile(void) {
     expect_rejected(
         "private struct Wrap<T>:\n\tpublic inner: Wrap<Wrap<T>>\nend\n"
         "private function main() -> void:\n"
-        "\tvariable w: Wrap<integer> = Wrap<integer> { inner: 1 }\n"
+        "\tvariable w: Wrap<integer> = new Wrap<integer>(inner: 1)\n"
         "end\n");
     /* Duplicate declarations and shadowing a builtin. */
     expect_rejected("private function f() -> integer:\n\treturn 1\nend\n"

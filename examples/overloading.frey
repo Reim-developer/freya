@@ -57,7 +57,7 @@ end
 private function main() -> void:
 	print(render(42))
 	print(render(value: "freya"))
-	variable v: Vec = Vec { x: 1 }
+	variable v: Vec = new Vec(x: 1)
 	print(describe(v))
 	variable shown: dyn Show = v
 	print(describe(shown))

@@ -116,7 +116,7 @@ on the right.
   in which the name is in scope, closing at scope exit, match-arm
   exit, or the end of the function. Hidden slots have no entry.
 - Assignment evaluates the value first, then index expressions left
-  to right, matching the language evaluation order. Struct literal
+  to right, matching the language evaluation order. Construction
   fields also evaluate in source order.
 - Arithmetic and comparison opcodes are typed: the compiler selects
   them from the checked operand types, so the VM never branches on

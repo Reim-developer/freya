@@ -91,9 +91,9 @@ public class Deps:
 	public function path(self: Self, name: string, path: string) -> Dependency:
 		assert(len(path) > 0,
 			"dependency '" + name + "' declares no path")
-		return self.declare(Dependency {
+		return self.declare(new Dependency(
 			name: name, kind: "path", constraint: "",
-			path: path, git: "", rev: "", subdir: "" })
+			path: path, git: "", rev: "", subdir: "" ))
 	end
 	// Declares a dependency cloned from a git URL,
 	// checked out at tag or rev when one is named. Naming
@@ -111,11 +111,11 @@ public class Deps:
 			"dependency '" + name + "' declares no git url")
 		assert(len(tag) == 0 or len(rev) == 0,
 			"dependency '" + name + "' declares both a tag and a rev; name one")
-		return self.declare(Dependency {
+		return self.declare(new Dependency(
 			name: name, kind: "git", constraint: "",
 			path: "", git: url,
 			rev: len(tag) > 0 ? tag : rev,
-			subdir: subdir })
+			subdir: subdir ))
 	end
 	// Declares a registry dependency with an explicit
 	// version constraint: exact, caret, tilde, minimum,
@@ -125,10 +125,10 @@ public class Deps:
 	public function registry(self: Self, name: string, constraint: string) -> Dependency:
 		assert(len(constraint) > 0,
 			"dependency '" + name + "' declares no version constraint; write \"*\" for any version")
-		return self.declare(Dependency {
+		return self.declare(new Dependency(
 			name: name, kind: "registry",
 			constraint: constraint, path: "", git: "",
-			rev: "", subdir: "" })
+			rev: "", subdir: "" ))
 	end
 	// Assembles the manifest from the declared identity
 	// and the dependencies to include, in declaration
@@ -145,10 +145,10 @@ public class Deps:
 				"dependency '" + dependency.name + "' is listed twice in the manifest")
 			seen.insert(dependency.name, 1)
 		end
-		return Manifest {
+		return new Manifest(
 			name: self.identity[0],
 			version: self.identity[1],
-			dependencies: dependencies }
+			dependencies: dependencies )
 	end
 	private function declare(self: Self, dependency: Dependency) -> Dependency:
 		assert(len(dependency.name) > 0,

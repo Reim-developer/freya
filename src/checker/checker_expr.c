@@ -470,7 +470,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         result = type;
         break;
     }
-    case FREYA_EXPR_STRUCT_LITERAL: {
+    case FREYA_EXPR_CONSTRUCTION: {
         const FreyaStructDecl *decl = freya_checker_find_struct(checker, expr->text);
         if (decl == NULL) {
             freya_checker_diag(checker, expr->span,
@@ -515,14 +515,14 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                                        &expr->type_args, expr->span,
                                        decl->name);
         }
-        if (!expr->is_constructor_literal) {
+        if (!expr->is_constructor_construction) {
             for (i = 0; i < decl->fields.count; i++) {
                 const FreyaStructField *field =
                     (const FreyaStructField *)freya_vec_get(
                         &decl->fields, i);
                 if (!freya_checker_field_accessible(checker, decl,
                                                     field->is_pub)) {
-                    if (decl->is_class && expr->is_new_expr) {
+                    if (decl->is_class) {
                         freya_checker_diag_ex(
                             checker, expr->span,
                                 FREYA_DIAG_PRIVACY_PRIVATE, "private fields",
@@ -531,20 +531,6 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                             "class '%s' has private fields and no "
                             "constructor, so it cannot be "
                             "constructed outside the class body",
-                            decl->name);
-                    } else if (decl->is_class) {
-                        char help[256];
-                        snprintf(help, sizeof help,
-                                 "use its constructor, as in "
-                                 "'new %s(...)'",
-                                 decl->name);
-                        freya_checker_diag_ex(
-                            checker, expr->span,
-                                FREYA_DIAG_PRIVACY_PRIVATE, "private fields",
-                            help,
-                            "class '%s' has private fields and "
-                            "cannot be built with a struct literal "
-                            "outside the class body",
                             decl->name);
                     } else {
                         freya_checker_diag_ex(
@@ -591,7 +577,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                     found = 1;
                 }
             }
-            if (!found && expr->is_constructor_literal) {
+            if (!found && expr->is_constructor_construction) {
                 if (!freya_checker_type_has_zero(checker, field_type, NULL, 0)) {
                     char name_buffer[160];
                     freya_checker_diag(
@@ -609,13 +595,13 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                 {
                     char help[256];
                     snprintf(help, sizeof help,
-                             "add '%s: value' to the literal, or "
-                             "construct with 'new %s(...)'",
-                             field->name, decl->name);
+                             "add '%s: value' to the constructor "
+                             "call",
+                             field->name);
                     freya_checker_diag_ex(
                         checker, expr->span,
                             FREYA_DIAG_TYPE_MISMATCH, "missing field", help,
-                        "struct literal is missing field '%s': "
+                        "constructor is missing field '%s': "
                         "expected every field of '%s' to be set",
                         field->name, decl->name);
                 }

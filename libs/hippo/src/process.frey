@@ -29,8 +29,8 @@ public struct Spec:
 end
 
 public function spec(program: string, args: string[]) -> Spec:
-	return Spec { program: program, args: args, cwd: "", env: [], clear_env: false, stdin: "",
-		timeout_ms: 0 }
+	return new Spec( program: program, args: args, cwd: "", env: [], clear_env: false, stdin: "",
+		timeout_ms: 0 )
 end
 
 public function run(spec: Spec) -> Result<Ran, string>:
@@ -54,8 +54,8 @@ public function run(spec: Spec) -> Result<Ran, string>:
 	cmd.timeout_ms(spec.timeout_ms)
 	match cmd.output():
 		Ok(out):
-			return Ok(Ran { status: out.status, signal: out.signal, stdout: out.stdout,
-				stderr: out.stderr, timed_out: out.timed_out })
+			return Ok(new Ran( status: out.status, signal: out.signal, stdout: out.stdout,
+				stderr: out.stderr, timed_out: out.timed_out ))
 		end
 		Err(message):
 			return Err(message)

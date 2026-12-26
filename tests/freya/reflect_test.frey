@@ -26,7 +26,7 @@ test "reflect type_info":
 end
 
 test "reflect json round trip":
-	variable point: ReflectPoint = ReflectPoint { x: 1, y: 2 }
+	variable point: ReflectPoint = new ReflectPoint(x: 1, y: 2)
 	match reflect::to_json<ReflectPoint>(point):
 		Ok(value):
 			assert_eq(json::stringify(value), "{{\"x\":1,\"y\":2}")
@@ -46,7 +46,7 @@ test "reflect json round trip":
 end
 
 test "reflect type_name and get_field":
-	variable point: ReflectPoint = ReflectPoint { x: 3, y: 4 }
+	variable point: ReflectPoint = new ReflectPoint(x: 3, y: 4)
 	assert_eq(reflect::type_name<ReflectPoint>(point), "ReflectPoint")
 	match reflect::get_field<ReflectPoint>(point, "x"):
 		Ok(value):

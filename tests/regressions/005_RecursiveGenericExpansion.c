@@ -11,7 +11,7 @@ void test_regression_005_recursive_generic_expansion(void) {
         "\tpublic value: T\n"
         "end\n"
         "private function f<T>(value: T) -> integer:\n"
-        "\tvariable b: Box<T> = Box<T> { value: value }\n"
+        "\tvariable b: Box<T> = new Box<T>(value: value)\n"
         "\treturn f<Box<T>>(b)\n"
         "end\n"
         "private function main() -> void:\n"
