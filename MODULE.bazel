@@ -9,13 +9,15 @@ targets, yyjson for the native JSON parser/stringifier behind
 std/json, curl for the HTTP/HTTPS client engine behind
 std/https (TLS through its mbedTLS backend, HTTP/2 through
 nghttp2; both selected in .bazelrc), c-ares for DNS name
-resolution behind std/tcp, mbedtls for the TLS
+resolution behind std/tcp, libuv for the async reactor
+behind block_on, mbedtls for the TLS
 server behind std/tls and the SHA-256/HMAC/random_bytes
 primitives behind std/crypto, zlib and brotli for HTTP
 content-encoding, and utf8proc for Unicode case mapping,
 whitespace categories, and character width. The HTTP
 client is curl, never hand-rolled; DNS resolution is
-c-ares, never hand-rolled; TLS, cryptography,
+c-ares, never hand-rolled; the reactor is libuv, never
+hand-rolled; TLS, cryptography,
 HTTP/2, compression, and Unicode case/width tables are
 likewise never hand-rolled. The zig toolchains are not registered here, so ordinary
 builds always use the host compiler (GCC, Clang, or MSVC); cross
@@ -66,6 +68,30 @@ single_version_override(
 # and FreeBSD, so no override patch is needed. There is
 # no Freya-side fallback resolver.
 bazel_dep(name = "c-ares", version = "1.34.9.bcr.1")
+
+# The async reactor behind block_on is libuv, never
+# hand-rolled: libuv owns the OS readiness machinery
+# (epoll, kqueue, IOCP), one-shot timers, and the
+# cross-thread async wakeup; Freya owns the scheduler
+# semantics above it (tasks, futures, channels, select,
+# cooperative cancellation, deadlock detection, and error
+# capture), and no uv handle ever reaches the public API.
+# There is no Freya-side fallback reactor. The BCR module
+# is stale and unmaintained (1.48.0.bcr.2 is the newest
+# BCR release while upstream is well past it, and the
+# registry lists no maintainer), and its overlay has no
+# FreeBSD branch, so a FreeBSD build selected no platform
+# sources and failed to link. The patch adds exactly the
+# FreeBSD sources upstream CMakeLists.txt selects. Every
+# libuv bump must re-check the overlay against upstream
+# and re-run the MSVC, macOS, FreeBSD, and musl gates.
+bazel_dep(name = "libuv", version = "1.48.0.bcr.2")
+single_version_override(
+    module_name = "libuv",
+    patch_strip = 1,
+    patches = ["//third_party:libuv-freebsd.patch"],
+    version = "1.48.0.bcr.2",
+)
 bazel_dep(name = "zlib", version = "1.4")
 bazel_dep(name = "brotli", version = "1.2.1")
 bazel_dep(name = "utf8proc", version = "2.12.0")

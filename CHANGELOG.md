@@ -15,8 +15,9 @@ C++ code generation (Freya is VM and JIT only), the
 construction only through `new`, the `implement`,
 `dynamic`, `boolean`, and `character` spellings, the
 libcurl HTTP client engine, c-ares DNS resolution for
-std/tcp, full Unicode case mapping
-through utf8proc, and explicit error handling:
+std/tcp, the libuv async reactor behind block_on, full
+Unicode case mapping through utf8proc, and explicit error
+handling:
 `Success` and `Failure` variants, `otherwise error`, no
 `?` propagation and no `unwrap` or `expect`, `case` match
 arms, and must-use `Result` values. Function overloading
@@ -87,6 +88,18 @@ in the superseded 0.2.0 section.
   rather than literals, and internationalized names must
   be given in punycode. `std/https` resolution remains
   libcurl's.
+
+- The async reactor behind `block_on` is libuv, replacing
+  the process-wide condition broadcast and the deadline
+  scan. One loop per VM is driven by the scheduler, timers
+  and select `after` deadlines are one-shot libuv timers,
+  and cross-thread channel readiness wakes only the VMs
+  waiting on that channel. Task, channel, select,
+  cooperative cancellation, deadlock, error-capture, and
+  spawned-task-drop semantics are unchanged; a blocking
+  select outside `block_on` still blocks its thread. A
+  huge `async::sleep` duration now waits instead of
+  overflowing into the past.
 
 - The trait implementation keyword is `implement`
   (`implement Show for Vec:`, inherent `implement Counter:`,

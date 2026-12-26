@@ -363,8 +363,9 @@ static void test_async_write_then_read_file(void) {
 }
 
 static void test_channel_wake_from_thread(void) {
-    /* The parked loop wakes on the reactor signal from the
-       producer thread, not on a polling interval. */
+    /* The parked loop wakes through its registered channel
+       interest (uv_async) from the producer thread, not on
+       a polling interval. */
     expect_output(
         "import std::async from std as async\n"
         "import std::time from std as time\n"

@@ -212,48 +212,45 @@ static int vm_run_entry(FreyaVm *vm, size_t index, int is_main) {
     return status;
 }
 
+/* Releases queued async state and destroys the reactor:
+   run-queue and spawned references, channel waiters with
+   their interest, then every reactor handle (tracked
+   selects, armed timers, the async wakeup) with its
+   closing callbacks, so no handle or interest outlives
+   the VM. File and HTTP workers still in flight hold
+   their own state and reactor references and discard
+   their results; destroying the reactor never waits for
+   them and never frees memory under them. */
+static void vm_release_async(FreyaVm *vm) {
+    size_t q;
+    for (q = vm->run_queue_head; q < vm->run_queue_count; q++) {
+        freya_value_release(vm->run_queue[q]);
+    }
+    vm->run_queue_head = vm->run_queue_count;
+    freya_vm_channel_waiters_clear(vm);
+    for (q = 0; q < vm->spawned_count; q++) {
+        freya_value_release(vm->spawned[q]);
+    }
+    vm->spawned_count = 0;
+    freya_vm_reactor_destroy(vm);
+}
+
 /* Releases queued async state, collects cycles, and drains
    generator-drop finalizers while the VM (program, JIT, FFI,
    stack) is still whole, then frees the VM. With suppress
-   set, cleanup runs but cannot replace the incoming status. */
+   set, cleanup runs but cannot replace the incoming status.
+   The reactor is destroyed before the drain so futures its
+   timer glue held release in time for their finalizers,
+   and again after it because a finalizer may run block_on
+   and create a fresh reactor with fresh pending work. */
 static int vm_finish(FreyaVm *vm, int status, int suppress) {
     size_t i;
-    {
-        size_t q;
-        for (q = vm->run_queue_head; q < vm->run_queue_count; q++) {
-            freya_value_release(vm->run_queue[q]);
-        }
-        vm->run_queue_head = vm->run_queue_count;
-    }
-    {
-        size_t w;
-        for (w = 0; w < vm->channel_waiter_count; w++) {
-            FreyaChannelWaiters *waiters =
-                &vm->channel_waiters[w];
-            size_t q;
-            for (q = waiters->send_head; q < waiters->send_count;
-                 q++) {
-                freya_value_release(waiters->senders[q]);
-            }
-            for (q = waiters->recv_head; q < waiters->recv_count;
-                 q++) {
-                freya_value_release(waiters->receivers[q]);
-            }
-            waiters->send_head = waiters->send_count;
-            waiters->recv_head = waiters->recv_count;
-        }
-    }
-    {
-        size_t q;
-        for (q = 0; q < vm->spawned_count; q++) {
-            freya_value_release(vm->spawned[q]);
-        }
-        vm->spawned_count = 0;
-    }
+    vm_release_async(vm);
     if (suppress && !vm->failed) {
         vm->failed = 1;
     }
     freya_vm_collect_and_drain(vm);
+    vm_release_async(vm);
     if (!suppress && vm->failed) {
         status = vm->exited ? vm->exit_code : 1;
     }

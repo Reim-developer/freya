@@ -120,6 +120,14 @@ typedef struct ChannelState {
     size_t select_recv_interest; /* selects waiting to receive */
     size_t select_send_interest; /* selects waiting to send */
     size_t async_recv_waiters;   /* async receivers waiting */
+    /* Reactors of VMs with an async waiter or select on this
+       channel: a state change wakes exactly these loops
+       through uv_async, never every parked VM. Each entry
+       holds a reactor reference; the waiter or select that
+       registered removes its entry when it stops waiting. */
+    FreyaReactor **reactors;
+    size_t reactor_count;
+    size_t reactor_capacity;
 } ChannelState;
 
 struct PendingSend {
@@ -163,6 +171,17 @@ static void channel_release(ChannelState *channel) {
         if (pending->heap) {
             free(pending);
         }
+    }
+    {
+        /* Interest entries are removed by their waiters
+           before the last handle dies, because a waiter or
+           select holds a channel handle; release any that
+           remain rather than leak the reactor reference. */
+        size_t r;
+        for (r = 0; r < channel->reactor_count; r++) {
+            freya_vm_reactor_release(channel->reactors[r]);
+        }
+        free(channel->reactors);
     }
     freya_cond_destroy(&channel->not_empty);
     freya_cond_destroy(&channel->not_full);
@@ -702,11 +721,78 @@ void *freya_vm_channel_identity(FreyaValue channel) {
     return (void *)channel_of(channel);
 }
 
+/* Wakes the VMs waiting on this channel: each registered
+   reactor through uv_async, plus blocking selects parked
+   on the process-wide condition (a select outside block_on
+   has no loop). Async loops without interest on this
+   channel are not woken. The locked form runs with the
+   channel mutex held, where the interest list is stable;
+   the plain form takes the mutex first. */
+static void channel_signal_locked(ChannelState *state) {
+    size_t i;
+    for (i = 0; i < state->reactor_count; i++) {
+        freya_vm_reactor_wake(state->reactors[i]);
+    }
+    freya_vm_reactor_signal();
+}
+
+static void channel_signal(ChannelState *state) {
+    freya_mutex_lock(&state->mutex);
+    channel_signal_locked(state);
+    freya_mutex_unlock(&state->mutex);
+}
+
+void freya_vm_channel_interest_add(void *channel,
+                                   FreyaReactor *reactor) {
+    ChannelState *state = (ChannelState *)channel;
+    if (reactor == NULL) {
+        return;
+    }
+    freya_vm_reactor_retain(reactor);
+    freya_mutex_lock(&state->mutex);
+    if (state->reactor_count == state->reactor_capacity) {
+        state->reactor_capacity =
+            state->reactor_capacity == 0
+                ? 4
+                : state->reactor_capacity * 2;
+        state->reactors = (FreyaReactor **)freya_xrealloc(
+            state->reactors,
+            state->reactor_capacity * sizeof *state->reactors);
+    }
+    state->reactors[state->reactor_count++] = reactor;
+    freya_mutex_unlock(&state->mutex);
+}
+
+void freya_vm_channel_interest_remove(void *channel,
+                                      FreyaReactor *reactor) {
+    ChannelState *state = (ChannelState *)channel;
+    size_t i;
+    int found = 0;
+    if (reactor == NULL) {
+        return;
+    }
+    freya_mutex_lock(&state->mutex);
+    for (i = 0; i < state->reactor_count; i++) {
+        if (state->reactors[i] == reactor) {
+            state->reactors[i] =
+                state->reactors[--state->reactor_count];
+            found = 1;
+            break;
+        }
+    }
+    freya_mutex_unlock(&state->mutex);
+    /* Release only the reference this entry held: a remove
+       without a matching add must not underflow the count. */
+    if (found) {
+        freya_vm_reactor_release(reactor);
+    }
+}
+
 /* The helpers below run with the channel mutex held. Every
-   state change also signals the reactor after the mutex is
+   state change also signals the channel after the mutex is
    released (or, for a waiter about to sleep on the channel,
-   before sleeping), so async loops and selects recheck
-   readiness instead of polling. */
+   before sleeping), so the async loops and selects waiting
+   on it recheck readiness instead of polling. */
 
 static int channel_has_space(const ChannelState *state) {
     return state->capacity < 0 ||
@@ -841,7 +927,7 @@ int freya_vm_channel_send(FreyaVm *vm, FreyaValue channel,
             channel_rendezvous_ready(state)) {
             channel_enqueue(state, node);
             freya_mutex_unlock(&state->mutex);
-            freya_vm_reactor_signal();
+            channel_signal(state);
             return 1;
         }
         if (state->capacity == 0) {
@@ -852,12 +938,12 @@ int freya_vm_channel_send(FreyaVm *vm, FreyaValue channel,
             pending.node = node;
             pending.channel = state;
             pending_push(state, &pending);
-            freya_vm_reactor_signal();
+            channel_signal_locked(state);
             while (!pending.taken && !pending.failed) {
                 freya_cond_wait(&state->not_full, &state->mutex);
             }
             freya_mutex_unlock(&state->mutex);
-            freya_vm_reactor_signal();
+            channel_signal(state);
             if (pending.taken) {
                 return 1;
             }
@@ -893,7 +979,7 @@ int freya_vm_channel_send_begin(FreyaVm *vm, FreyaValue channel,
         channel_rendezvous_ready(state)) {
         channel_enqueue(state, node);
         freya_mutex_unlock(&state->mutex);
-        freya_vm_reactor_signal();
+        channel_signal(state);
         return 1;
     }
     {
@@ -907,7 +993,7 @@ int freya_vm_channel_send_begin(FreyaVm *vm, FreyaValue channel,
         *pending_out = pending;
     }
     freya_mutex_unlock(&state->mutex);
-    freya_vm_reactor_signal();
+    channel_signal(state);
     return 0;
 }
 
@@ -957,7 +1043,7 @@ int freya_vm_channel_send_cancel(void *pending_handle) {
         serial_dispose(pending->node);
     }
     free(pending);
-    freya_vm_reactor_signal();
+    channel_signal(state);
     return result;
 }
 
@@ -975,13 +1061,13 @@ FreyaValue freya_vm_channel_recv(FreyaVm *vm, FreyaValue channel,
             break;
         }
         state->recv_waiters++;
-        freya_vm_reactor_signal();
+        channel_signal_locked(state);
         freya_cond_wait(&state->not_empty, &state->mutex);
         state->recv_waiters--;
     }
     freya_mutex_unlock(&state->mutex);
     if (node != NULL) {
-        freya_vm_reactor_signal();
+        channel_signal(state);
     }
     if (node == NULL) {
         return freya_vm_option_value(vm, enum_index, 0,
@@ -1008,7 +1094,7 @@ int freya_vm_channel_try_recv_value(FreyaVm *vm, FreyaValue channel,
     if (node == NULL) {
         return 0;
     }
-    freya_vm_reactor_signal();
+    channel_signal(state);
     *out = materialize_root(node);
     serial_clear_native(node);
     serial_free(node);
@@ -1036,7 +1122,7 @@ void freya_vm_channel_close(FreyaValue channel) {
     freya_cond_broadcast(&state->not_empty);
     freya_cond_broadcast(&state->not_full);
     freya_mutex_unlock(&state->mutex);
-    freya_vm_reactor_signal();
+    channel_signal(state);
 }
 
 int freya_vm_channel_is_closed(FreyaValue channel) {
@@ -1078,6 +1164,10 @@ typedef struct {
     size_t committed;     /* case index of the pending send */
     int interest;         /* interest counts are registered */
     size_t rotation;      /* first case tried, for fairness */
+    /* Reactor interest for an async select: the VM reactor
+       registered on every case channel, or NULL for a
+       blocking select and before the first async poll. */
+    FreyaReactor *reactor;
 } SelectState;
 
 static _Thread_local size_t select_rotation_counter;
@@ -1092,7 +1182,7 @@ void freya_vm_channel_async_recv_interest(FreyaValue channel,
         state->async_recv_waiters--;
     }
     freya_mutex_unlock(&state->mutex);
-    freya_vm_reactor_signal();
+    channel_signal(state);
 }
 
 static void select_interest(SelectState *select, int delta) {
@@ -1126,8 +1216,47 @@ static void select_interest(SelectState *select, int delta) {
             }
         }
         freya_mutex_unlock(&state->mutex);
+        channel_signal(state);
     }
-    freya_vm_reactor_signal();
+}
+
+/* Registers the VM reactor on every channel of an async
+   select, so a counterpart send, receive, or close wakes
+   exactly this VM through uv_async. Removal is idempotent
+   and runs from select_destroy, so a select abandoned
+   pending still unregisters at VM destroy. A blocking
+   select never registers: it parks on the condition. */
+void freya_vm_select_reactor_interest(FreyaVm *vm, void *handle,
+                                      int delta) {
+    SelectState *select = (SelectState *)handle;
+    size_t i;
+    if (delta > 0) {
+        if (select->reactor != NULL) {
+            return;
+        }
+        select->reactor = freya_vm_reactor_ensure(vm);
+        if (select->reactor == NULL) {
+            return;
+        }
+        for (i = 0; i < select->count; i++) {
+            if (select->cases[i].channel.kind ==
+                FREYA_TYPE_CHANNEL) {
+                freya_vm_channel_interest_add(
+                    channel_of(select->cases[i].channel),
+                    select->reactor);
+            }
+        }
+    } else if (select->reactor != NULL) {
+        for (i = 0; i < select->count; i++) {
+            if (select->cases[i].channel.kind ==
+                FREYA_TYPE_CHANNEL) {
+                freya_vm_channel_interest_remove(
+                    channel_of(select->cases[i].channel),
+                    select->reactor);
+            }
+        }
+        select->reactor = NULL;
+    }
 }
 
 void *freya_vm_select_create(FreyaVm *vm, FreyaValue *args,
@@ -1201,6 +1330,12 @@ void freya_vm_select_destroy(void *handle) {
     if (select == NULL) {
         return;
     }
+    /* Reactor interest first, while the channel handles it
+       registered on are still retained by the cases. The
+       VM pointer is not needed: the select stored its
+       reactor at registration, which is what lets VM
+       destroy unregister a select abandoned pending. */
+    freya_vm_select_reactor_interest(NULL, select, -1);
     select_interest(select, -1);
     if (select->pending != NULL) {
         freya_vm_channel_send_cancel(select->pending);
@@ -1308,7 +1443,7 @@ int freya_vm_select_try(FreyaVm *vm, void *handle,
                     vm, one->enum_index, 1, value);
                 serial_clear_native(node);
                 serial_free(node);
-                freya_vm_reactor_signal();
+                channel_signal(state);
                 *result_out = select_result(i, option);
                 return 1;
             }
@@ -1349,7 +1484,7 @@ int freya_vm_select_try(FreyaVm *vm, void *handle,
             }
             freya_mutex_unlock(&state->mutex);
             if (outcome == 1) {
-                freya_vm_reactor_signal();
+                channel_signal(state);
                 *result_out =
                     select_result(i, freya_value_boolean(1));
                 return 1;
@@ -1360,7 +1495,7 @@ int freya_vm_select_try(FreyaVm *vm, void *handle,
                 return 1;
             }
             if (outcome == 2) {
-                freya_vm_reactor_signal();
+                channel_signal(state);
                 return freya_vm_select_try(vm, handle, result_out,
                                            error_out);
             }

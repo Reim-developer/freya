@@ -16,6 +16,10 @@ This product includes c-ares, for DNS name resolution
 behind std/tcp.
 https://c-ares.org/
 
+This product includes libuv (MIT licensed), for the
+async reactor behind block_on.
+https://libuv.org/
+
 This product includes Mbed TLS, for the TLS backend of
 libcurl, the TLS server, and cryptography.
 https://github.com/Mbed-TLS/mbedtls

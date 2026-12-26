@@ -48,6 +48,10 @@ typedef struct {
     size_t recv_capacity;
 } FreyaChannelWaiters;
 
+/* The libuv reactor (vm_reactor.c), opaque here so no uv
+   type reaches the rest of the VM. */
+typedef struct FreyaReactor FreyaReactor;
+
 typedef struct {
     FreyaArena *arena;
     const FreyaCompiledProgram *program;
@@ -132,6 +136,10 @@ typedef struct {
     FreyaChannelWaiters *channel_waiters;
     size_t channel_waiter_count;
     size_t channel_waiter_capacity;
+    /* The libuv reactor for this VM, created lazily at the
+       first block_on and destroyed at VM finish. NULL until
+       then, and again after destroy. */
+    FreyaReactor *reactor;
     /* Deferred cleanups (defer/using): owned closure records in
        registration order, run last-registered first at block
        exit, return, break, continue, and on unwind. The async
@@ -434,15 +442,66 @@ int freya_vm_channel_send_begin(FreyaVm *vm, FreyaValue channel,
                                 void **pending_out);
 int freya_vm_channel_send_poll(void *pending);
 int freya_vm_channel_send_cancel(void *pending);
-/* Reactor signaling: channel and file readiness wake every
-   event loop parked in block_on. One process-wide condition;
-   spurious wakeups across VMs are harmless because each loop
-   rechecks its own readiness before waiting again. */
+/* Blocking-select signaling: a select outside block_on has
+   no loop to park on, so it parks on this process-wide
+   condition and channel state changes broadcast here. Async
+   loops are not woken this way: they register per-channel
+   interest and wake through their own reactor (below), so
+   a channel signal wakes only the VMs waiting on it. */
 void freya_vm_reactor_signal(void);
 uint64_t freya_vm_reactor_generation(void);
 /* Parks until the reactor generation moves or wait_ms passes
    (negative waits without a deadline). */
 void freya_vm_reactor_wait(uint64_t generation, int64_t wait_ms);
+/* The libuv reactor (vm_reactor.c): one loop per VM, created
+   lazily, never the default loop. block_on drives it with
+   UV_RUN_NOWAIT while work is runnable and UV_RUN_ONCE to
+   park, never UV_RUN_DEFAULT. Callbacks only enqueue
+   futures; they never run Freya code. */
+FreyaReactor *freya_vm_reactor_ensure(FreyaVm *vm);
+void freya_vm_reactor_retain(FreyaReactor *reactor);
+void freya_vm_reactor_release(FreyaReactor *reactor);
+/* Thread-safe wakeup through uv_async; a no-op once the
+   reactor is closing. The caller holds a reactor reference
+   (channel interest or a worker state) across the call. */
+void freya_vm_reactor_wake(FreyaReactor *reactor);
+void freya_vm_reactor_run_nowait(FreyaVm *vm);
+void freya_vm_reactor_run_once(FreyaVm *vm);
+/* Pending-io count for deadlock detection: armed timers and
+   file/HTTP workers whose completion nobody has observed. */
+size_t freya_vm_reactor_pending_io(FreyaVm *vm);
+void freya_vm_reactor_pending_io_add(FreyaVm *vm, int delta);
+/* Arms a one-shot uv_timer that enqueues future at the
+   deadline. Idempotent per future; the glue retains the
+   future and releases it exactly once in the close
+   callback. Returns 0 when the timer could not start. */
+int freya_vm_reactor_timer_start(FreyaVm *vm, FreyaValue future,
+                                 int64_t deadline_ms);
+/* Cancels the timer armed for future, if any. Idempotent. */
+void freya_vm_reactor_timer_cancel(FreyaVm *vm, FreyaValue future);
+/* Tracks an async select so VM destroy can destroy it
+   (removing its channel interest) even when its future was
+   abandoned pending. */
+void freya_vm_reactor_select_track(FreyaVm *vm, void *select);
+void freya_vm_reactor_select_untrack(FreyaVm *vm, void *select);
+/* Closes every handle, runs the closing callbacks, and
+   closes the loop; a UV_EBUSY loop close is a glue bug. */
+void freya_vm_reactor_destroy(FreyaVm *vm);
+/* Per-VM channel interest: a channel state change wakes
+   only the reactors registered on that channel. Add and
+   remove are paired by the waiter or select that waits;
+   the registration holds a reactor reference. */
+void freya_vm_channel_interest_add(void *channel,
+                                   FreyaReactor *reactor);
+void freya_vm_channel_interest_remove(void *channel,
+                                      FreyaReactor *reactor);
+/* Registers or removes the VM reactor's interest on every
+   channel of an async select. Idempotent per direction. */
+void freya_vm_select_reactor_interest(FreyaVm *vm, void *select,
+                                      int delta);
+/* Releases leftover channel waiter futures at VM finish,
+   removing their channel interest first. */
+void freya_vm_channel_waiters_clear(FreyaVm *vm);
 /* Select statement runtime (vm_thread.c). Create takes
    ownership of the descriptor argument values. */
 void *freya_vm_select_create(FreyaVm *vm, FreyaValue *args,
