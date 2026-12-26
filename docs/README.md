@@ -7,12 +7,14 @@
 Freya is a statically typed programming language implemented in C.
 Programs are type-checked as a whole before anything runs, compile
 to bytecode for a stack-based virtual machine, and compile further
-to native code with a baseline JIT on supported platforms, and
-can be translated to C++20 source. This
+to native code with a baseline JIT on supported platforms.
+Freya is VM and JIT only: programs run with `freya run`, and
+deployment ships the interpreter with the program sources. This
 documentation has four parts, in the order most readers need them:
 a guide that teaches the language, a reference that states the
 exact rules, a standard library reference, and advanced chapters on
-testing, bytecode, the JIT, benchmarks, and C++ code generation.
+testing, the intermediate representation, bytecode, the JIT, the
+machine description, benchmarks, and the language server.
 
 Every Freya example in this documentation is extracted and run or
 checked by the test suite, so the output

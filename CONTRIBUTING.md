@@ -36,7 +36,8 @@ Run a single test target by name while iterating, for example
 `bazel test //:test_lexer`, but run the full suite before opening a
 pull request. The suite includes unit tests, end-to-end tests that
 drive the real binary, standard library tests, documentation
-example checks, and C++ code generation differential tests.
+example checks, and forced-JIT differential tests that check
+the JIT against the virtual machine.
 
 Without `--config=fuzz`, each fuzz target is a standalone
 corpus driver with the same entry point libFuzzer calls, so
@@ -74,8 +75,9 @@ The test suite is layered by what each layer can catch:
   flake.
 - Numbered regressions (`tests/regressions/`), one per bug,
   teeth-verified: failing without the fix, passing with it.
-- End-to-end and differential suites driving the real
-  binary, and `//:archive_smoke`, which extracts the
+- End-to-end suites and forced-JIT differential suites
+  (JIT against virtual machine) driving the real binary,
+  and `//:archive_smoke`, which extracts the
   distribution archive and runs the installed binary in
   both shipped layouts (archive `bin/` and MSI install
   root, each beside `share/freya/std`) with `FREYA_STD`

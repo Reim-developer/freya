@@ -4,10 +4,9 @@ Freya compiles a program in four stages: the loader resolves
 modules and macros, the checker assigns a type and a resolution
 to every node, monomorphization replaces generic declarations
 with concrete instantiations, and lowering produces the
-intermediate representation (IR). The bytecode compiler and
-the C++ code generator consume the IR and nothing else, so a
-resolution rule exists in exactly one place and the two
-backends cannot drift apart. The JIT executes bytecode, so it
+intermediate representation (IR). The bytecode compiler
+consumes the IR and nothing else, so a resolution rule exists
+in exactly one place. The JIT executes bytecode, so it
 inherits the same lowering.
 
 The IR is a resolved tree, not a second syntax. Every
@@ -22,8 +21,8 @@ lowering.
 
 ## Invariants
 
-A verifier checks the IR on every lowering, before a backend
-consumes it:
+A verifier checks the IR on every lowering, before the
+bytecode compiler consumes it:
 
 - No macro node kinds, in any position.
 - Every expression carries a non-NULL checked type, except a
@@ -38,7 +37,7 @@ consumes it:
 
 A violation is a compiler bug. It is reported as a diagnostic
 at the node span, like any other compile error, instead of
-reaching a backend.
+reaching bytecode compilation.
 
 ## Inspecting the IR
 
@@ -46,11 +45,11 @@ reaching a backend.
 freya disasm --ir hello.frey
 ```
 
-This prints the exact IR both backends consume: struct and
-enum declarations in program order, then each function as an
-indented node tree with the checked type of every expression
-and the resolved name of every call. The dump is deterministic:
-two runs of one program print byte-identical text. It is a
+This prints the exact IR the bytecode compiler consumes:
+struct and enum declarations in program order, then each
+function as an indented node tree with the checked type of
+every expression and the resolved name of every call. The
+dump is deterministic: two runs of one program print byte-identical text. It is a
 reading aid, not a serialization format; there is no IR file
 format and no way to feed IR back into the compiler.
 
