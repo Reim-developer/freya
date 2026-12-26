@@ -161,7 +161,7 @@ host name declared in two modules is an error. A host function
 must not be generic, and its parameters must not be variadic,
 defaulted, or `variable`. Calling one nobody registered is the
 runtime error `host function is not registered` at the call
-site. The registration contract for each backend is specified
+site. The registration contract is specified
 in [FFI and embedding](../guide/ffi-and-embedding.md). A macro
 declaration is `macro_rules! name:` followed by
 matcher/transcriber rules and `end`, `template name(params)`

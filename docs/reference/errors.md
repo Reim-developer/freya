@@ -24,9 +24,10 @@ known, never guessed from the message text. Codes are stable and grouped
 by class: `E01xx` lexer, `E02xx` parser, `E03xx` names, `E04xx` types,
 `E05xx` arguments, `E06xx` mutability, `E07xx` privacy, `E08xx`
 constructors, `E09xx` modules, `E10xx` runtime, `E11xx` build, `E12xx`
-macros and compile-time evaluation, `E13xx` code generation, `E14xx`
-captures, `E15xx` FFI and unsafe, `E16xx` concurrency, `E17xx` patterns,
-`E18xx` generics, and `E19xx` tools, `E20xx` annotations. Every
+macros and compile-time evaluation, `E13xx` compiler internals,
+`E14xx` captures, `E15xx` FFI and unsafe, `E16xx` concurrency,
+`E17xx` patterns, `E18xx` generics, and `E19xx` tools, `E20xx`
+annotations. Every
 diagnostic carries a caret span with a label and a `= help:` line; type,
 annotation, and syntax mismatches also carry structured `= expected:`
 and `= found:` lines. Did-you-mean suggestions cover unknown variables,

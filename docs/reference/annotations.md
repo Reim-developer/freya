@@ -4,7 +4,7 @@ An annotation is compile-time metadata written before a
 declaration. Annotations never run code: their arguments are
 constants only (string, integer, float, bool, or a bare name for an
 enum-like value), positional or named. Builtin annotations are
-enforced by the checker, the JIT, and the C++ code generator;
+enforced by the checker and the JIT;
 custom annotations are declared explicitly with their targets,
 retention, and repeatability.
 

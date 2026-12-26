@@ -143,14 +143,15 @@ build-system knowledge:
 freya new demo
 cd demo
 freya run src/main.frey
-freya build --backend native
-./build/demo
+freya build
 freya test
 freya doctor
 ```
 
-`freya doctor` checks the C++ compiler, archiver, CMake,
-and Bazel on the machine and names what is missing.
+`freya build` produces no artifact: it checks the declared
+targets, and programs run with `freya run`. `freya doctor`
+checks that this install resolves its standard library and
+names the fix when it does not.
 
 ## Where to go next
 
