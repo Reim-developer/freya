@@ -83,7 +83,7 @@ when the extension or the LSP protocol surface changes,
 not on every Freya merge, and each is attached to an
 immutable `vscode-nightly-v<version>` GitHub prerelease.
 Extension `0.2.x` and `0.3.x` require FreyaLSP from
-Freya `0.2.0` or a Freya nightly build dated 2026-12-22
+Freya `0.3.0` or a Freya nightly build dated 2026-12-22
 or later. Install the stable extension from the
 Marketplace, switch to the pre-release version there to
 follow nightly builds, or install a `.vsix` asset from a

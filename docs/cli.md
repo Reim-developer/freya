@@ -21,7 +21,7 @@ freya --version
 
 `freya --help` (or `-h`) prints the full usage text to stdout and
 exits 0; `freya --version` prints the version, for example
-`freya 0.2.0`, and exits 0. Every command also accepts
+`freya 0.3.0`, and exits 0. Every command also accepts
 `freya <command> --help` (or `-h`), which prints that command's
 usage and a short description to stdout and exits 0; the same
 holds in the option positions before a file or subcommand, such
