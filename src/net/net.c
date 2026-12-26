@@ -219,6 +219,20 @@ int64_t freya_net_now_ms(void) {
 
 static _Thread_local int net_last_timed_out;
 
+/* A signal delivered to the thread during a blocking socket
+   call is not a connection event: the call resumes. Without
+   the retry, an unrelated signal (a child exit handler, an
+   embedder timer) surfaces as a spurious tcp Failure with
+   EINTR, which is how the c-ares echo regression flaked on
+   CI runners while passing everywhere else. */
+static int socket_error_is_interrupted(void) {
+#if defined(_WIN32)
+    return WSAGetLastError() == WSAEINTR;
+#else
+    return errno == EINTR;
+#endif
+}
+
 static int socket_error_is_timeout(void) {
 #if defined(_WIN32)
     return WSAGetLastError() == WSAETIMEDOUT;
@@ -352,15 +366,23 @@ int freya_net_wait_connected(FreyaSocket sock, int64_t wait_ms) {
 
 int freya_net_send(FreyaSocket sock, const char *data,
                    size_t length) {
-    int sent = (int)send(sock, data,
-                         (int)(length > 65536 ? 65536 : length), 0);
+    int sent;
+    do {
+        sent = (int)send(
+            sock, data,
+            (int)(length > 65536 ? 65536 : length), 0);
+    } while (sent < 0 && socket_error_is_interrupted());
     net_last_timed_out = sent < 0 && socket_error_is_timeout();
     return sent;
 }
 
 int freya_net_recv(FreyaSocket sock, char *data, size_t length) {
-    int got = (int)recv(sock, data,
-                        (int)(length > 65536 ? 65536 : length), 0);
+    int got;
+    do {
+        got = (int)recv(
+            sock, data,
+            (int)(length > 65536 ? 65536 : length), 0);
+    } while (got < 0 && socket_error_is_interrupted());
     net_last_timed_out = got < 0 && socket_error_is_timeout();
     return got;
 }
@@ -535,7 +557,10 @@ int freya_tcp_accept(int64_t listener, int64_t *handle_out,
             (long long)listener);
         return 0;
     }
-    sock = accept(listener_sock, NULL, NULL);
+    do {
+        sock = accept(listener_sock, NULL, NULL);
+    } while (sock == FREYA_INVALID_SOCKET &&
+             socket_error_is_interrupted());
     if (sock == FREYA_INVALID_SOCKET) {
         int code = freya_net_last_os_code();
         *error_out = freya_net_error_format(
@@ -666,7 +691,9 @@ int freya_tcp_write(int64_t handle, const char *data,
             (long long)handle);
         return 0;
     }
-    sent = (int)send(sock, data, (int)capped, 0);
+    do {
+        sent = (int)send(sock, data, (int)capped, 0);
+    } while (sent < 0 && socket_error_is_interrupted());
     if (sent < 0) {
         int code = freya_net_last_os_code();
         char peer_buffer[96];
