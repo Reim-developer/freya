@@ -1035,7 +1035,6 @@ pkg_files(
     name = "dist_include",
     srcs = [
         "include/Freya.h",
-        "include/freya/support.h",
     ],
     prefix = "include",
     strip_prefix = "include",
