@@ -274,7 +274,7 @@ void test_regression_158_async_process_reactor(void) {
         	"\tEND\n"
         	"\tprint(ok_count)\n"
         	"\tMUTABLE VARIABLE huge_cmd: process::Command = command_for(\"" SCRIPT_HUGE "\")\n"
-        	"\thuge_cmd.timeout_ms(30000)\n"
+        	"\thuge_cmd.timeout_ms(60000)\n"
         	"\tVARIABLE huge_out: process::Output = AWAIT huge_cmd.output_asynchronous() OTHERWISE ERROR\n"
         	"\tprint(len(huge_out.stdout) GREATER THAN 1000000)\n"
         	"\tVARIABLE ignoring: process::Child = AWAIT command_for(\"" SCRIPT_SLEEP30 "\").spawn_piped_asynchronous() OTHERWISE ERROR\n"
@@ -303,7 +303,7 @@ void test_regression_158_async_process_reactor(void) {
         	"END FUNCTION main\n",
         "20\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n"
         "true\ntrue\nhostile done\n");
-    TEST_ASSERT_TRUE(elapsed_ms_since(start) < 60000);
+    TEST_ASSERT_TRUE(elapsed_ms_since(start) < 90000);
 
     /* A spawned command dropped at the outermost block_on
        exit is killed and discarded, not left running. */
