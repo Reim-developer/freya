@@ -46,15 +46,18 @@
 #if defined(_WIN32)
 #define CHILD_PROGRAM "cmd"
 #define CHILD_FLAG "/c"
+/* cmd expands %line% when it parses the whole /c line,
+   before set /p runs, so the echo reads the variable
+   through delayed expansion. */
 #define SCRIPT_BASIC                                                   \
-    "echo out:%FREYA_X%& echo err 1>&2& set /p line=& "                \
-    "echo %line%& exit 3"
+    "setlocal EnableDelayedExpansion& echo out:%FREYA_X%& "            \
+    "echo err 1>&2& set /p line=& echo !line!& exit 3"
 #define SCRIPT_EXIT5 "exit 5"
 #define SCRIPT_SLEEP30 "ping -n 31 127.0.0.1 >nul"
 #define SCRIPT_LATER "ping -n 2 127.0.0.1 >nul& echo later"
 #define SCRIPT_ECHO                                                    \
-    "set /p line=& echo got:%line%& set /p line=& "                    \
-    "echo got:%line%& echo done"
+    "setlocal EnableDelayedExpansion& set /p line=& "                  \
+    "echo got:!line!& set /p line=& echo got:!line!& echo done"
 #define SCRIPT_DATA "ping -n 2 127.0.0.1 >nul& echo data& echo oops 1>&2"
 #define SCRIPT_HUGE                                                    \
     "for /L %i in (1,1,20000) do @echo "                               \
