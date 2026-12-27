@@ -14,7 +14,7 @@
 #include <wincrypt.h>
 #endif
 
-#include "curl/curl.h"
+#include "net/http_curl_internal.h"
 
 #if defined(_MSC_VER)
 /* mbedTLS PSA headers use a zero-sized array member, which
@@ -50,7 +50,10 @@
  * codings, CA policy, timeouts, response caps, and error
  * mapping into the established vocabulary.
  *
- * A prepared transfer runs on the multi interface either
+ * The multi handle and transfer lifecycle live in
+ * http_multi.c; this file owns policy mapping, prepare,
+ * the synchronous drive, and finish. A prepared transfer
+ * runs on the multi interface either
  * synchronously in the calling thread (the sync surface,
  * polling the multi handle so read inactivity and the
  * total deadline are enforced at millisecond precision,
@@ -68,7 +71,7 @@ static FreyaNetLock curl_init_lock = FREYA_NET_LOCK_INIT;
 static int curl_ready = 0;
 static int curl_failed = 0;
 
-static int ensure_curl(void) {
+int freya_http_ensure_curl(void) {
     int ready;
     freya_net_lock(&curl_init_lock);
     if (!curl_ready && !curl_failed) {
@@ -101,12 +104,7 @@ static int ensure_curl(void) {
    other platforms the first readable candidate bundle is
    named. Loading failure is an error, never a fallback to
    unverified TLS. */
-typedef struct {
-    char *blob; /* malloc'd PEM, or NULL */
-    const char *file; /* borrowed path, or NULL */
-} TrustRoots;
-
-static void trust_roots_free(TrustRoots *roots) {
+void freya_http_trust_roots_free(TrustRoots *roots) {
     free(roots->blob);
     roots->blob = NULL;
     roots->file = NULL;
@@ -282,7 +280,7 @@ int freya_http_check_url(const char *text, int *is_https_out,
         *error_out = "URL contains whitespace or control bytes";
         return 0;
     }
-    if (!ensure_curl()) {
+    if (!freya_http_ensure_curl()) {
         *error_out = "https setup failed";
         return 0;
     }
@@ -362,14 +360,7 @@ int freya_http_check_url(const char *text, int *is_https_out,
    single default); no_proxy is the NO_PROXY value libcurl
    matches against, only for an environment-selected proxy:
    an explicit proxy_url is never bypassed. */
-typedef struct {
-    int kind;
-    int is_https;
-    char *text;
-    const char *no_proxy;
-} ProxyChoice;
-
-static void proxy_choice_free(ProxyChoice *choice) {
+void freya_http_proxy_choice_free(ProxyChoice *choice) {
     free(choice->text);
     memset(choice, 0, sizeof *choice);
     choice->kind = -1;
@@ -434,7 +425,7 @@ static int check_proxy_text(const char *text, int allow_bare,
                  text);
         url_text = with_scheme;
     }
-    if (!ensure_curl()) {
+    if (!freya_http_ensure_curl()) {
         *error_out = "https setup failed";
         goto fail;
     }
@@ -545,7 +536,7 @@ fail:
         curl_url_cleanup(url);
     }
     free(with_scheme);
-    proxy_choice_free(choice);
+    freya_http_proxy_choice_free(choice);
     return 0;
 }
 
@@ -560,7 +551,7 @@ int freya_http_check_proxy(const char *text, int allow_bare,
     }
     *kind_out = choice.kind;
     *is_https_proxy_out = choice.is_https;
-    proxy_choice_free(&choice);
+    freya_http_proxy_choice_free(&choice);
     return 1;
 }
 
@@ -625,53 +616,7 @@ static int choose_proxy(const FreyaHttpRequest *request,
    wire order are preserved, values trimmed. The body
    callback enforces the response cap on the decoded body
    libcurl delivers. */
-struct FreyaHttpMulti {
-    CURLM *multi;
-    FreyaHttpSocketFn socket_fn;
-    FreyaHttpTimerFn timer_fn;
-    void *context;
-    FreyaHttpTransfer *transfers; /* added, not yet removed */
-};
-
-struct FreyaHttpTransfer {
-    CURL *curl;
-    FreyaHttpMulti *multi; /* NULL when not added */
-    FreyaHttpTransfer *next_in_multi;
-    const FreyaHttpRequest *request; /* borrowed until free */
-    HttpTiming timing;
-    ProxyChoice proxy;
-    struct curl_slist *header_list;
-    TrustRoots roots;
-    int have_roots;
-    char *host;
-    int port;
-    char *accepted_encoding; /* owned copy */
-    char error_buffer[CURL_ERROR_SIZE];
-    CURLcode code;
-    int done;
-    int connected_seen;
-    int timed_out_kind; /* 1 read inactivity, 2 total */
-    int dns_phase;
-    int64_t started_ms;
-    FreyaHttpResult result;
-    StrBuf body;
-    int status;
-    int interim_count;
-    int header_overflow;
-    int body_overflow;
-    int allow_https_downgrade;
-    int current_https;
-    char *policy_error;
-    char *content_encoding;
-    const char *upload_data;
-    size_t upload_length;
-    size_t upload_sent;
-    int64_t last_activity_ms;
-    curl_off_t last_downloaded;
-    curl_off_t last_uploaded;
-};
-
-static void transfer_clear_headers(FreyaHttpTransfer *transfer) {
+void freya_http_transfer_clear_headers(FreyaHttpTransfer *transfer) {
     size_t i;
     for (i = 0; i < transfer->result.header_count; i++) {
         free(transfer->result.headers[i]);
@@ -776,7 +721,7 @@ static size_t header_callback(char *data, size_t size,
             }
         }
         transfer->status = status;
-        transfer_clear_headers(transfer);
+        freya_http_transfer_clear_headers(transfer);
         return length;
     }
     if (line_length == 0) {
@@ -1375,319 +1320,6 @@ static int set_option_text(CURL *curl, CURLoption option,
     return curl_easy_setopt(curl, option, value) == CURLE_OK;
 }
 
-/* ---------------------------------------------------------------- */
-/* Multi handle and transfer lifecycle                              */
-
-/* The socket callback libcurl calls when its interest in
-   a socket changes. It only forwards to the reactor,
-   which arms or stops the uv_poll for that socket; it
-   never runs Freya code. */
-static int multi_socket_callback(CURL *curl, curl_socket_t socket,
-                                 int what, void *context,
-                                 void *socket_data) {
-    FreyaHttpMulti *multi = (FreyaHttpMulti *)context;
-    int events;
-    (void)curl;
-    switch (what) {
-    case CURL_POLL_IN:
-        events = 1;
-        break;
-    case CURL_POLL_OUT:
-        events = 2;
-        break;
-    case CURL_POLL_INOUT:
-        events = 3;
-        break;
-    default: /* CURL_POLL_REMOVE */
-        events = 0;
-        break;
-    }
-    if (multi->socket_fn == NULL) {
-        return 0;
-    }
-    {
-        /* The caller's per-socket slot is associated with
-           the socket through curl_multi_assign, the only
-           way libcurl hands it back on later callbacks. */
-        void *data = socket_data;
-        int ok = multi->socket_fn(
-            multi->context, (uint64_t)(uintptr_t)socket,
-            events, &data);
-        if (data != socket_data) {
-            (void)curl_multi_assign(multi->multi, socket, data);
-        }
-        return ok ? 0 : -1;
-    }
-}
-
-/* The timer callback libcurl calls when its next timeout
-   changes. The reactor arms its one uv_timer at the
-   earliest of this and the transfers' policy deadlines. */
-static int multi_timer_callback(CURLM *handle, long timeout_ms,
-                                void *context) {
-    FreyaHttpMulti *multi = (FreyaHttpMulti *)context;
-    (void)handle;
-    if (multi->timer_fn == NULL) {
-        return 0;
-    }
-    return multi->timer_fn(multi->context, (int64_t)timeout_ms)
-               ? 0
-               : -1;
-}
-
-FreyaHttpMulti *freya_http_multi_new(FreyaHttpSocketFn socket_fn,
-                                     FreyaHttpTimerFn timer_fn,
-                                     void *context) {
-    FreyaHttpMulti *multi;
-    if (!ensure_curl()) {
-        return NULL;
-    }
-    multi = (FreyaHttpMulti *)calloc(1, sizeof *multi);
-    if (multi == NULL) {
-        return NULL;
-    }
-    multi->multi = curl_multi_init();
-    if (multi->multi == NULL) {
-        free(multi);
-        return NULL;
-    }
-    multi->socket_fn = socket_fn;
-    multi->timer_fn = timer_fn;
-    multi->context = context;
-    if (socket_fn != NULL &&
-        (curl_multi_setopt(multi->multi,
-                           CURLMOPT_SOCKETFUNCTION,
-                           multi_socket_callback) != CURLM_OK ||
-         curl_multi_setopt(multi->multi, CURLMOPT_SOCKETDATA,
-                           multi) != CURLM_OK)) {
-        curl_multi_cleanup(multi->multi);
-        free(multi);
-        return NULL;
-    }
-    if (timer_fn != NULL &&
-        (curl_multi_setopt(multi->multi,
-                           CURLMOPT_TIMERFUNCTION,
-                           multi_timer_callback) != CURLM_OK ||
-         curl_multi_setopt(multi->multi, CURLMOPT_TIMERDATA,
-                           multi) != CURLM_OK)) {
-        curl_multi_cleanup(multi->multi);
-        free(multi);
-        return NULL;
-    }
-    return multi;
-}
-
-void freya_http_multi_free(FreyaHttpMulti *multi) {
-    if (multi == NULL) {
-        return;
-    }
-    /* Every transfer is removed before the handle dies:
-       removal is what closes its sockets, and a transfer
-       left added would outlive the handle it names. */
-    while (multi->transfers != NULL) {
-        freya_http_multi_remove(multi, multi->transfers);
-    }
-    curl_multi_cleanup(multi->multi);
-    free(multi);
-}
-
-int freya_http_multi_add(FreyaHttpMulti *multi,
-                         FreyaHttpTransfer *transfer) {
-    if (curl_multi_add_handle(multi->multi, transfer->curl) !=
-        CURLM_OK) {
-        return 0;
-    }
-    transfer->multi = multi;
-    transfer->next_in_multi = multi->transfers;
-    multi->transfers = transfer;
-    return 1;
-}
-
-void freya_http_multi_remove(FreyaHttpMulti *multi,
-                             FreyaHttpTransfer *transfer) {
-    FreyaHttpTransfer **link;
-    if (multi == NULL || transfer->multi != multi) {
-        return;
-    }
-    for (link = &multi->transfers; *link != NULL;
-         link = &(*link)->next_in_multi) {
-        if (*link == transfer) {
-            *link = transfer->next_in_multi;
-            break;
-        }
-    }
-    transfer->next_in_multi = NULL;
-    transfer->multi = NULL;
-    /* The real cancellation: libcurl closes the sockets,
-       fires the socket callback with remove interest, and
-       no callback for this transfer fires again. */
-    (void)curl_multi_remove_handle(multi->multi, transfer->curl);
-}
-
-/* Marks every transfer libcurl finished since the last
-   drive as done with its result code. The transfer stays
-   added until the caller removes it before finishing. */
-static void freya_http_multi_drain_done(FreyaHttpMulti *multi) {
-    CURLMsg *message;
-    int queued = 0;
-    while ((message =
-                curl_multi_info_read(multi->multi, &queued)) !=
-           NULL) {
-        FreyaHttpTransfer *transfer = NULL;
-        if (message->msg != CURLMSG_DONE) {
-            continue;
-        }
-        if (curl_easy_getinfo(message->easy_handle,
-                              CURLINFO_PRIVATE,
-                              (char **)&transfer) == CURLE_OK &&
-            transfer != NULL) {
-            transfer->code = message->data.result;
-            transfer->done = 1;
-        }
-    }
-}
-
-/* A multi drive failure is a setup failure for every
-   transfer still on the handle, never a silent hang. */
-static void multi_fail_all(FreyaHttpMulti *multi) {
-    FreyaHttpTransfer *transfer;
-    for (transfer = multi->transfers; transfer != NULL;
-         transfer = transfer->next_in_multi) {
-        if (!transfer->done) {
-            transfer->code = CURLE_FAILED_INIT;
-            transfer->done = 1;
-        }
-    }
-}
-
-void freya_http_multi_socket_action(FreyaHttpMulti *multi,
-                                    uint64_t socket_value,
-                                    int events) {
-    int running = 0;
-    int bitmask = 0;
-    if (events & 1) {
-        bitmask |= CURL_CSELECT_IN;
-    }
-    if (events & 2) {
-        bitmask |= CURL_CSELECT_OUT;
-    }
-    if (curl_multi_socket_action(
-            multi->multi, (curl_socket_t)(uintptr_t)socket_value,
-            bitmask, &running) != CURLM_OK) {
-        multi_fail_all(multi);
-        return;
-    }
-    freya_http_multi_drain_done(multi);
-}
-
-void freya_http_multi_timer_action(FreyaHttpMulti *multi) {
-    int running = 0;
-    if (curl_multi_socket_action(multi->multi,
-                                 CURL_SOCKET_TIMEOUT, 0,
-                                 &running) != CURLM_OK) {
-        multi_fail_all(multi);
-        return;
-    }
-    freya_http_multi_drain_done(multi);
-}
-
-int freya_http_transfer_is_done(
-    const FreyaHttpTransfer *transfer) {
-    return transfer->done;
-}
-
-/* Observes connection establishment for the inactivity
-   bound, exactly as the synchronous poll loop does: read
-   inactivity counts from the last byte or header once
-   connected; before that the connect budget governs
-   resolution and connection. */
-static void transfer_observe_connected(
-    FreyaHttpTransfer *transfer) {
-    curl_off_t connect_time = 0;
-    if (transfer->connected_seen || transfer->curl == NULL) {
-        return;
-    }
-    if (curl_easy_getinfo(transfer->curl,
-                          CURLINFO_CONNECT_TIME_T,
-                          &connect_time) == CURLE_OK &&
-        connect_time > 0) {
-        transfer->connected_seen = 1;
-        if (transfer->last_activity_ms < transfer->started_ms) {
-            transfer->last_activity_ms = freya_net_now_ms();
-        }
-    }
-}
-
-int64_t freya_http_transfer_policy_deadline_ms(
-    FreyaHttpTransfer *transfer) {
-    int64_t deadline = 0;
-    if (transfer->done) {
-        return 0;
-    }
-    transfer_observe_connected(transfer);
-    if (transfer->connected_seen) {
-        deadline = transfer->last_activity_ms +
-                   transfer->timing.read_timeout_ms;
-    }
-    if (transfer->timing.deadline_ms > 0 &&
-        (deadline == 0 ||
-         transfer->timing.deadline_ms < deadline)) {
-        deadline = transfer->timing.deadline_ms;
-    }
-    return deadline;
-}
-
-int freya_http_transfer_check_deadline(
-    FreyaHttpTransfer *transfer, int64_t now_ms) {
-    if (transfer->done) {
-        return 0;
-    }
-    transfer_observe_connected(transfer);
-    if (transfer->timing.deadline_ms > 0 &&
-        now_ms >= transfer->timing.deadline_ms) {
-        transfer->timed_out_kind = 2;
-        transfer->code = CURLE_OPERATION_TIMEDOUT;
-        transfer->done = 1;
-        return 1;
-    }
-    if (transfer->connected_seen &&
-        now_ms >= transfer->last_activity_ms +
-                      transfer->timing.read_timeout_ms) {
-        transfer->timed_out_kind = 1;
-        transfer->code = CURLE_OPERATION_TIMEDOUT;
-        transfer->done = 1;
-        return 1;
-    }
-    return 0;
-}
-
-/* Discards a transfer and everything it owns. On the
-   success path the result moved to the caller and
-   transfer->result is zeroed, so this releases only the
-   content-encoding note; on failure it also releases the
-   unsurfaced headers. */
-void freya_http_transfer_free(FreyaHttpTransfer *transfer) {
-    if (transfer == NULL) {
-        return;
-    }
-    if (transfer->multi != NULL) {
-        freya_http_multi_remove(transfer->multi, transfer);
-    }
-    if (transfer->curl != NULL) {
-        curl_easy_cleanup(transfer->curl);
-    }
-    curl_slist_free_all(transfer->header_list);
-    proxy_choice_free(&transfer->proxy);
-    trust_roots_free(&transfer->roots);
-    free(transfer->host);
-    free(transfer->accepted_encoding);
-    free(transfer->body.data);
-    free(transfer->policy_error);
-    transfer_clear_headers(transfer);
-    freya_http_result_free(&transfer->result);
-    free(transfer);
-}
-
 /* Prepares one transfer: every policy decision mapped to
    libcurl options, no socket opened yet. Returns 1 with
    the transfer ready to add to a multi handle, or 0 with
@@ -1766,7 +1398,7 @@ int freya_http_transfer_prepare(const FreyaHttpRequest *request,
             "http proxy");
         goto fail;
     }
-    if (!ensure_curl()) {
+    if (!freya_http_ensure_curl()) {
         result->error = freya_http_dup_error("https setup failed");
         goto fail;
     }
