@@ -31,8 +31,8 @@ void test_regression_034_last_header_value(void) {
              "IMPORT std::https FROM std AS https\n"
              "PRIVATE FUNCTION main() RETURNS void:\n"
              "\tprint(https::get_any_scheme(\"http://127.0.0.1:%d/a\").value_or(\"ERR\"))\n"
-             "\tprint(https::request(\"GET\", \"http://127.0.0.1:%d/b\", ARRAY END, \"\", 10, FALSE, \"\", \"\", \"\", \"\", FALSE, 0, 0, 0, \"auto\", \"\", \"\", \"\", FALSE, ARRAY END).value_or(\"ERR\"))\n"
-             "END\n",
+             "\tprint(https::request(\"GET\", \"http://127.0.0.1:%d/b\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
+             "END FUNCTION main\n",
              server.port, server.port);
     result = run_source(source);
     regression_server_join(&server);

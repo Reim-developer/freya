@@ -28,7 +28,7 @@ void test_regression_132_diagnostic_labels(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE x: integer = 1\n"
         "\tprint(x())\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
@@ -45,7 +45,7 @@ void test_regression_132_diagnostic_labels(void) {
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(fs::nosuch())\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
@@ -66,7 +66,7 @@ void test_regression_132_diagnostic_labels(void) {
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(fs::glob_normalize(\"x\"))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "error[E0701]: function 'glob_normalize' is private "
         "in module 'fs'");
 
@@ -74,36 +74,36 @@ void test_regression_132_diagnostic_labels(void) {
     expect_diag(
         "PRIVATE FUNCTION helper() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION helper\n",
         "program has no main function");
     expect_diag(
         "PRIVATE FUNCTION helper() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION helper\n",
         "declare 'PRIVATE FUNCTION main() RETURNS void:'");
     expect_diag(
         "PRIVATE FUNCTION main(n: integer) RETURNS void:\n"
         "\tprint(n)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "invalid main signature");
     result = run_source(
         "PRIVATE FUNCTION main(n: integer) RETURNS void:\n"
         "\tprint(n)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_NULL(
         strstr(result.diagnostics, "change the annotation"));
 
     /* otherwise absent in a void function is the panic
        boundary: the runtime error names the absent value. */
     result = run_source(
-        "PRIVATE FUNCTION value() RETURNS Option OF integer:\n"
+        "PRIVATE FUNCTION value() RETURNS Maybe OF integer:\n"
         "\tRETURN None\n"
-        "END\n"
+        "END FUNCTION value\n"
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE n: integer = value() OTHERWISE ABSENT\n"
         "\tprint(n)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "unhandled absent value"));
@@ -112,9 +112,9 @@ void test_regression_132_diagnostic_labels(void) {
        migration hint. */
     result = run_source(
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE v: Option OF integer = None\n"
+        "\tVARIABLE v: Maybe OF integer = None\n"
         "\tprint(v.expect(\"need a value\"))\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "has no method 'expect'"));
@@ -125,7 +125,7 @@ void test_regression_132_diagnostic_labels(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE m: Map OF string TO integer = Map OF string TO integer { \"a\": 1 }\n"
         "\tprint(m AT \"missing\")\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
@@ -142,11 +142,11 @@ void test_regression_132_diagnostic_labels(void) {
     result = run_source(
         "PRIVATE FUNCTION f(n: integer) RETURNS integer:\n"
         "\tRETURN n\n"
-        "END\n"
+        "END FUNCTION f\n"
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(f(\"x\"))\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
@@ -162,7 +162,7 @@ void test_regression_132_diagnostic_labels(void) {
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "duplicate import");
     expect_diag(
         "IMPORT std::fs FROM std AS fs\n"
@@ -170,7 +170,7 @@ void test_regression_132_diagnostic_labels(void) {
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "remove one of the duplicate imports");
 
     /* Qualified names render in source form. */
@@ -180,7 +180,7 @@ void test_regression_132_diagnostic_labels(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE s: integer = tcp::TcpStream::connect(\"127.0.0.1\", 1)\n"
         "\tprint(s)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics, "Result OF tcp::TcpStream AND string"));
@@ -191,7 +191,7 @@ void test_regression_132_diagnostic_labels(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE count: integer = 1\n"
         "\tprint(cuont)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,

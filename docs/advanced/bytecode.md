@@ -84,17 +84,17 @@ on the right.
 | EQ_ENUM, NE_ENUM | | `ENUMERATION ENUMERATION - GREATER THAN boolean` | Variant and scalar payload equality. |
 | EQ_RANGE, NE_RANGE | | `range range -> boolean` | Range equality. |
 | CALL_METHOD | u16 function, u16 argc, u16 writeback slot | `arg... -> value` | Call an implement method; on return, local 0 (`SELF`) is copied back into the caller's writeback slot, or discarded when the slot is 0xFFFF. |
-| MAKE_DYNAMIC | u8 mode, u16 count, count u16 entries | `TRAIT-name concrete-name value - GREATER THAN DYNAMIC`, or `TRAIT-name DYNAMIC - GREATER THAN DYNAMIC` for an upcast | Build a trait object: the concrete value plus a vtable of count entries (function indexes, or the `Option OF T` enumeration index for a `DYNAMIC Iterator OF T` built from an iterable). The mode selects a concrete, abstract, upcast, or iterator coercion; an upcast copies the selected vtable slots from the source `DYNAMIC` value. |
+| MAKE_DYNAMIC | u8 mode, u16 count, count u16 entries | `TRAIT-name concrete-name value - GREATER THAN DYNAMIC`, or `TRAIT-name DYNAMIC - GREATER THAN DYNAMIC` for an upcast | Build a trait object: the concrete value plus a vtable of count entries (function indexes, or the `Maybe OF T` enumeration index for a `DYNAMIC Iterator OF T` built from an iterable). The mode selects a concrete, abstract, upcast, or iterator coercion; an upcast copies the selected vtable slots from the source `DYNAMIC` value. |
 | CALL_DYNAMIC | u16 slot, u16 argc, u8 variable-self | `DYNAMIC arg... - GREATER THAN value` | Call the trait method in vtable slot of a trait object. When variable-self is set, the mutated concrete value is written back into the shared `DYNAMIC` value, so every alias observes it. |
 | MAKE_CELL | | `value -> cell` | Box a captured `MUTABLE VARIABLE` value in a shared cell. Only `MUTABLE VARIABLE` bindings captured by an anonymous function are boxed. |
 | LOAD_RAW_LOCAL | u16 slot | `-> value` | Push a local without dereferencing a cell; used to capture a `MUTABLE VARIABLE` cell itself. LOAD_LOCAL and STORE_LOCAL dereference cells transparently. |
 | MAKE_CLOSURE | u16 function, u16 capture count | `CAPTURE... - GREATER THAN closure` | Build a closure value: function index plus captured values (cells for `MUTABLE VARIABLE` captures, copies otherwise). A named function value is a closure with zero captures. |
 | CALL_VALUE | u16 argc | `closure arg... -> value` | Call a closure; captures become locals after the parameters. |
 | MAKE_ITERATOR | u8 source kind, u16 aux | `source -> iterator` | Wrap an array, string, range, or user iterator (aux is the `next` function index) as lazy adapter state. |
-| ITER_NEXT | u16 enumeration | `iterator - GREATER THAN Option OF T` | Pull one element from adapter state; the operand is the concrete `Option OF T` enumeration index. |
+| ITER_NEXT | u16 enumeration | `iterator - GREATER THAN Maybe OF T` | Pull one element from adapter state; the operand is the concrete `Maybe OF T` enumeration index. |
 | BUILD_TUPLE | u16 count | `value... -> tuple` | Build a tuple from count values, in order. Tuple element load and store reuse FIELD_LOAD and STORE_PATH field steps. |
 | TO_STRING_INTEGER / TO_STRING_FLOAT / TO_STRING_BOOLEAN | - | `scalar -> string` | Format with the same rule as print; interpolation concatenates pieces with CONCAT. |
-| CALL_STD | u8 std function, u8 argc, u16 enumeration index | `args... -> result` | Core stdlib call. The enumeration index names the Option/Result instantiation to construct, or 65535 when the result is not an enumeration. |
+| CALL_STD | u8 std function, u8 argc, u16 enumeration index | `args... -> result` | Core stdlib call. The enumeration index names the Maybe/Result instantiation to construct, or 65535 when the result is not an enumeration. |
 | EQ_TUPLE, NE_TUPLE | | `tuple tuple -> boolean` | Element-wise equality, recursive over scalar, range, enumeration, and tuple elements. |
 | CONTAINS_TUPLE | | `tuple array -> boolean` | Array membership by tuple equality. |
 | YIELD | | `value ->` | Suspend the running generator, handing the value to the pull that resumed it. Emitted only in generator bodies, where the generator frame is the sole frame at the statement boundary. Generator bodies compile on the general JIT path as native state machines that resume after YIELD; see [Baseline JIT](jit.md). |
@@ -103,7 +103,7 @@ on the right.
 | BUILD_COLLECTION | u8 is-map, u16 count | `key value... / element... -> collection` | Build a Map (count key/value pairs) or Set (count elements) literal, insertion-ordered with duplicate keys taking the last value at the first position. |
 | EQ_COLLECTION | | `collection collection -> boolean` | Order-insensitive map/set equality. |
 | CONTAINS_COLLECTION | | `element collection -> boolean` | Map key or set element membership (`IN`). |
-| CALL_CORE_METHOD | u16 method, u16 argc, u16 writeback slot, u16 aux | `receiver arg... -> value` | Call a builtin iterator, Option/Result, array, or string method. The writeback slot receives the mutated array for mutating array methods (0xFFFF when none); aux is the concrete enumeration or `Pair` structure index the result needs. |
+| CALL_CORE_METHOD | u16 method, u16 argc, u16 writeback slot, u16 aux | `receiver arg... -> value` | Call a builtin iterator, Maybe/Result, array, or string method. The writeback slot receives the mutated array for mutating array methods (0xFFFF when none); aux is the concrete enumeration or `Pair` structure index the result needs. |
 
 ## Compilation notes
 

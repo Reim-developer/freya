@@ -26,7 +26,7 @@ void test_regression_044_cookie_jar_opt_in(void) {
     snprintf(source, sizeof source,
              "IMPORT std::https FROM std AS https\n"
              "PRIVATE FUNCTION main() RETURNS void:\n"
-             "\tMATCH https::request_full(\"GET\", \"http://127.0.0.1:%d/start\", ARRAY END, \"\", 10, FALSE, \"\", \"\", \"\", \"\", FALSE, 0, 0, 0, \"auto\", \"\", \"\", \"\", TRUE, ARRAY END):\n"
+             "\tMATCH https::request_full(\"GET\", \"http://127.0.0.1:%d/start\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, TRUE, ARRAY END):\n"
              "\t\tCASE Success(parts):\n"
              "\t\t\tVARIABLE status: integer = parts.status\n"
              "\t\t\tVARIABLE headers: ARRAY OF string = parts.headers\n"
@@ -40,7 +40,7 @@ void test_regression_044_cookie_jar_opt_in(void) {
              "\t\t\tprint(message)\n"
              "\t\tEND\n"
              "\tEND\n"
-             "END\n",
+             "END FUNCTION main\n",
              server.port);
     result = run_source(source);
     regression_server_join(&server);

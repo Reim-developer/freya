@@ -21,7 +21,7 @@ void test_regression_135_finalizer_drain_promptness(void) {
         "\tDEFER print(\"cleanup {n}\")\n"
         "\tYIELD n\n"
         "\tYIELD n + 100\n"
-        "END\n"
+        "END FUNCTION g\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE it: Iterator OF integer = ARRAY 0 END.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x)\n"
         "\tMUTABLE VARIABLE i: integer = 0\n"
@@ -40,7 +40,7 @@ void test_regression_135_finalizer_drain_promptness(void) {
         "\tEND\n"
         "\tprint(total)\n"
         "\tprint(\"done\")\n"
-        "END\n";
+        "END FUNCTION main\n";
     const char *expected =
         "0\ncleanup 0\nafter 0\n"
         "1\ncleanup 1\nafter 1\n"

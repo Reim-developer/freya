@@ -18,8 +18,8 @@ IMPORT std::fs FROM std AS fs
 | `exists(path)` | `boolean` | Whether the path exists. |
 | `remove(path)` | `Result OF integer AND string` | Removes a file or empty directory. |
 | `mkdir(path)` | `Result OF integer AND string` | Creates one directory; the parent must already exist. |
-| `read_dir(path)` | `Result OF ARRAY OF string AND string` | Entry names, excluding dot entries. |
-| `read_bytes(path)` | `Result OF ARRAY OF integer AND string` | Whole file as byte values 0..255, exact bytes with no UTF-8 validation. Files over 64 MiB are `Failure`. |
+| `read_dir(path)` | `Result OF (ARRAY OF string) AND string` | Entry names, excluding dot entries. |
+| `read_bytes(path)` | `Result OF (ARRAY OF integer) AND string` | Whole file as byte values 0..255, exact bytes with no UTF-8 validation. Files over 64 MiB are `Failure`. |
 | `write_bytes(path, bytes)` | `Result OF integer AND string` | Creates or truncates and writes byte values 0..255; a value outside that range is `Failure`. |
 | `remove_all(path)` | `Result OF integer AND string` | Removes a file or a directory tree. A missing path is `Success`. |
 | `rename(from, to)` | `Result OF integer AND string` | Renames a file or directory, with platform rename semantics for an existing target. |
@@ -28,10 +28,10 @@ IMPORT std::fs FROM std AS fs
 | `modified_ms(path)` | `Result OF integer AND string` | Modification time in milliseconds since the Unix epoch. |
 | `set_modified_ms(path, milliseconds)` | `Result OF integer AND string` | Sets the modification time. |
 | `temp_dir(prefix)` | `Result OF string AND string` | Creates a fresh directory under the system temporary directory named `<prefix>-<random hex>`; the caller removes it, typically with `remove_all`. |
-| `glob(dir, pattern)` | `Result OF ARRAY OF string AND string` | Entry names in `dir` matching `pattern`, where `*` matches any run of characters and `?` exactly one. Names only; the pattern never crosses a directory boundary. |
-| `walk_files(dir, max_depth)` | `Result OF ARRAY OF string AND string` | Every non-directory entry under `dir`, recursively, as paths joined onto `dir` with `/`, visited in sorted name order depth-first. `max_depth` bounds the descent explicitly: 0 lists only entries directly in `dir`, 1 also one directory below; negative is `Failure`. Symlinked directories are followed, so the bound also limits a symlink cycle. An unreadable directory is `Failure`, never silently skipped. |
-| `read_asynchronous(path)` | `Future OF Result OF string AND string` | Reads the whole file off the event loop; same result contract as `read`. |
-| `write_asynchronous(path, content)` | `Future OF Result OF integer AND string` | Writes off the event loop; same result contract as `write`. |
+| `glob(dir, pattern)` | `Result OF (ARRAY OF string) AND string` | Entry names in `dir` matching `pattern`, where `*` matches any run of characters and `?` exactly one. Names only; the pattern never crosses a directory boundary. |
+| `walk_files(dir, max_depth)` | `Result OF (ARRAY OF string) AND string` | Every non-directory entry under `dir`, recursively, as paths joined onto `dir` with `/`, visited in sorted name order depth-first. `max_depth` bounds the descent explicitly: 0 lists only entries directly in `dir`, 1 also one directory below; negative is `Failure`. Symlinked directories are followed, so the bound also limits a symlink cycle. An unreadable directory is `Failure`, never silently skipped. |
+| `read_asynchronous(path)` | `Future OF (Result OF string AND string)` | Reads the whole file off the event loop; same result contract as `read`. |
+| `write_asynchronous(path, content)` | `Future OF (Result OF integer AND string)` | Writes off the event loop; same result contract as `write`. |
 
 Newline translation is never silent: the plain pair moves exact
 bytes on Linux, macOS, and Windows alike, so a CRLF file read
@@ -47,12 +47,12 @@ PRIVATE FUNCTION load(path: string) RETURNS Result OF string AND string:
     VARIABLE written: integer = fs::write(path + ".copy", text) OTHERWISE ERROR
     print(written)
     RETURN Success(text)
-END
+END FUNCTION load
 
 PRIVATE FUNCTION main() RETURNS void:
     print(load("notes.txt").is_success())
     print(fs::exists("notes.txt"))
-END
+END FUNCTION main
 ```
 
 ---

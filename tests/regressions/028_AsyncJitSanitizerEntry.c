@@ -20,10 +20,10 @@ void test_regression_028_async_jit_sanitizer_entry(void) {
         "\t\tEND\n"
         "\tEND\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION step\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(block_on(step(10)))\n"
-        "END\n";
+        "END FUNCTION main\n";
     RunResult jit = run_source_options(source, 1, 1);
     RunResult plain = run_source_options(source, 0, 1);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, jit.status, jit.diagnostics);

@@ -24,7 +24,7 @@ void test_regression_056_module_access_colon_colon(void) {
         "\tprint(heap.pop OF integer().value_or(0))\n"
         "\tprint(env(\"FREYA_REGRESSION_UNSET\").is_none())\n"
         "\tprint(len(args()))\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("12\n12\n7\ntrue\n0\n", result.output);
@@ -33,7 +33,7 @@ void test_regression_056_module_access_colon_colon(void) {
         "IMPORT std::math FROM std AS math\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(math.gcd(48, 36))\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
@@ -45,7 +45,7 @@ void test_regression_056_module_access_colon_colon(void) {
     result = run_source(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tstd.exit(3)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
@@ -58,7 +58,7 @@ void test_regression_056_module_access_colon_colon(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE value: math.Box OF integer = NEW math::Box OF integer(value: 1)\n"
         "\tprint(value.value)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics, "help: write 'math::Box'"));

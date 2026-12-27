@@ -73,18 +73,18 @@ static const char *LIB =
     "// Adds two numbers.\n"
     "PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer:\n"
     "\tRETURN left + right\n"
-    "END\n"
+    "END FUNCTION add\n"
     "\n"
     "PUBLIC STRUCTURE Point:\n"
     "\tPUBLIC FIELD x: integer\n"
     "\tPUBLIC FIELD y: integer\n"
-    "END\n"
+    "END STRUCTURE Point\n"
     "\n"
     "IMPLEMENT Point:\n"
     "\tPUBLIC FUNCTION norm2(SELF: Point) RETURNS integer:\n"
     "\t\tRETURN SELF.x * SELF.x + SELF.y * SELF.y\n"
-    "\tEND\n"
-    "END\n"
+    "\tEND FUNCTION norm2\n"
+    "END IMPLEMENT Point\n"
     "\n"
     "PUBLIC CONSTANT ANSWER: integer = 42\n";
 
@@ -93,14 +93,14 @@ static const char *MAIN =
     "\n"
     "PRIVATE FUNCTION greet(name: string) RETURNS string:\n"
     "\tRETURN \"hi \" + name\n"
-    "END\n"
+    "END FUNCTION greet\n"
     "\n"
     "PRIVATE FUNCTION main() RETURNS void:\n"
     "\tVARIABLE total: integer = lib::add(20, 22)\n"
     "\tVARIABLE point: lib::Point = NEW lib::Point(x: 3, y: 4)\n"
     "\tprint(greet(\"greet\"))\n"
     "\tprint(total + point.norm2() + lib::ANSWER)\n"
-    "END\n";
+    "END FUNCTION main\n";
 
 static bool write_file(const std::string &path, const char *text) {
     std::FILE *file = std::fopen(path.c_str(), "wb");
@@ -125,45 +125,45 @@ static const char *RICH =
     "PRIVATE ENUMERATION Shape:\n"
     "\tCircle(float)\n"
     "\tPoint\n"
-    "END\n"
+    "END ENUMERATION Shape\n"
     "\n"
     "PRIVATE TRAIT Show:\n"
     "\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\n"
     "\tPUBLIC FUNCTION label(SELF: SELF) RETURNS string:\n"
     "\t\tRETURN \"[\" + SELF.show() + \"]\"\n"
-    "\tEND\n"
-    "END\n"
+    "\tEND FUNCTION label\n"
+    "END TRAIT Show\n"
     "\n"
     "PRIVATE STRUCTURE Vec:\n"
     "\tPUBLIC FIELD x: integer\n"
     "\tPUBLIC FIELD y: integer\n"
-    "\tPUBLIC MUTABLE REFERENCE FIELD next: Option OF Vec\n"
-    "END\n"
+    "\tPUBLIC MUTABLE REFERENCE FIELD next: Maybe OF Vec\n"
+    "END STRUCTURE Vec\n"
     "\n"
     "PRIVATE FUNCTION bump(REFERENCE vec: Vec) RETURNS REFERENCE Vec:\n"
     "\tBIND vec.x + 1 TO vec.x\n"
     "\tRETURN vec\n"
-    "END\n"
+    "END FUNCTION bump\n"
     "\n"
     "IMPLEMENT Show FOR Vec:\n"
     "\tPUBLIC FUNCTION show(SELF: Vec) RETURNS string:\n"
     "\t\tRETURN \"vec {SELF.x},{SELF.y}\"\n"
-    "\tEND\n"
-    "END\n"
+    "\tEND FUNCTION show\n"
+    "END IMPLEMENT Vec\n"
     "\n"
     "PRIVATE GENERIC FUNCTION describe(value: T) WHERE T: Show RETURNS string:\n"
     "\tRETURN value.label()\n"
-    "END\n"
+    "END FUNCTION describe\n"
     "\n"
     "PRIVATE GENERATOR FUNCTION squares(limit: integer) RETURNS Iterator OF integer:\n"
     "\tFOR i: integer IN 0..limit:\n"
     "\t\tYIELD i * i\n"
     "\tEND\n"
-    "END\n"
+    "END FUNCTION squares\n"
     "\n"
     "PRIVATE MACRO_RULES! twice:\n"
     "\t($e:EXPR) THEN { $e + $e }\n"
-    "END\n"
+    "END MACRO_RULES twice\n"
     "\n"
     "PRIVATE FUNCTION classify(shape: Shape) RETURNS integer:\n"
     "\tMATCH shape:\n"
@@ -177,7 +177,7 @@ static const char *RICH =
     "\t\t\tRETURN 0\n"
     "\t\tEND\n"
     "\tEND\n"
-    "END\n"
+    "END FUNCTION classify\n"
     "\n"
     "PRIVATE FUNCTION main() RETURNS void:\n"
     "\tVARIABLE vec: Vec = NEW Vec(x: 3, y: 4)\n"
@@ -206,7 +206,7 @@ static const char *RICH =
     "\t\t\tprint(0)\n"
     "\t\tEND\n"
     "\tEND\n"
-    "END\n";
+    "END FUNCTION main\n";
 
 /* Line and character of the nth occurrence of needle. */
 static void position_of(const char *text, const char *needle,
@@ -257,7 +257,7 @@ static void rich_session(const std::string &root) {
                      "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
                      "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"rich.frey\")\n"
                      "\tRETURN b.graph(ARRAY app END)\n"
-                     "END\n"),
+                     "END FUNCTION targets\n"),
           "write rich build.frey");
     std::string root_uri = "file://" + dir;
     std::string rich_uri = root_uri + "/rich.frey";
@@ -559,7 +559,7 @@ int main() {
                      "\tb.crate(\"lib\", root: \"lib.frey\")\n"
                      "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
                      "\tRETURN b.graph(ARRAY app END)\n"
-                     "END\n"),
+                     "END FUNCTION targets\n"),
           "write build.frey");
     std::string root_uri = "file://" + root;
     std::string main_uri = root_uri + "/main.frey";

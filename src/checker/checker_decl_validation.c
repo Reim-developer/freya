@@ -245,7 +245,7 @@ void freya_checker_validate_type_params(FreyaChecker *checker, const FreyaVec *p
         const FreyaTypeParam *param =
             (const FreyaTypeParam *)freya_vec_get(params, i);
         if (param->span.length == 0) {
-            /* Synthetic builtin declaration (Option, Pair, builtin
+            /* Synthetic builtin declaration (Maybe, Pair, builtin
                traits): its parameter names never shadow user code. */
             continue;
         }

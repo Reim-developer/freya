@@ -3,7 +3,7 @@
 
 IMPORT std::typing FROM std AS typing
 
-PUBLIC GENERIC FUNCTION map_err(value: Result OF T AND E,
+EXPORT GENERIC FUNCTION map_err(value: Result OF T AND E,
 	f: Function(E) RETURNS F) WHERE T: typing::AnyType, E: typing::AnyType, F: typing::AnyType RETURNS Result OF T AND
 	F:
 	MATCH value:
@@ -14,9 +14,9 @@ PUBLIC GENERIC FUNCTION map_err(value: Result OF T AND E,
 			RETURN Failure(f(error))
 		END
 	END
-END
+END FUNCTION map_err
 
-PUBLIC GENERIC FUNCTION or_else(value: Result OF T AND E,
+EXPORT GENERIC FUNCTION or_else(value: Result OF T AND E,
 	fallback: Function(E) RETURNS Result OF T AND
 	E) WHERE T: typing::AnyType, E: typing::AnyType RETURNS Result OF T AND E:
 	MATCH value:
@@ -27,9 +27,9 @@ PUBLIC GENERIC FUNCTION or_else(value: Result OF T AND E,
 			RETURN fallback(error)
 		END
 	END
-END
+END FUNCTION or_else
 
-PUBLIC GENERIC FUNCTION value_or_else(value: Result OF T AND E,
+EXPORT GENERIC FUNCTION value_or_else(value: Result OF T AND E,
 	fallback: Function(E) RETURNS T) WHERE T: typing::AnyType, E: typing::AnyType RETURNS T:
 	MATCH value:
 		CASE Success(inner):
@@ -39,9 +39,9 @@ PUBLIC GENERIC FUNCTION value_or_else(value: Result OF T AND E,
 			RETURN fallback(error)
 		END
 	END
-END
+END FUNCTION value_or_else
 
-PUBLIC GENERIC FUNCTION is_success_and(value: Result OF T AND E,
+EXPORT GENERIC FUNCTION is_success_and(value: Result OF T AND E,
 	check: Function(T) RETURNS boolean) WHERE T: typing::AnyType, E: typing::AnyType RETURNS boolean:
 	MATCH value:
 		CASE Success(inner):
@@ -51,11 +51,11 @@ PUBLIC GENERIC FUNCTION is_success_and(value: Result OF T AND E,
 			RETURN FALSE
 		END
 	END
-END
+END FUNCTION is_success_and
 
-// Result<Option<T>, E> becomes Option<Result<T, E>>.
-PUBLIC GENERIC FUNCTION transpose(value: Result OF Option OF T AND
-	E) WHERE T: typing::AnyType, E: typing::AnyType RETURNS Option OF Result OF T AND E:
+// Result<Maybe<T>, E> becomes Maybe<Result<T, E>>.
+EXPORT GENERIC FUNCTION transpose(value: Result OF (Maybe OF T) AND
+	E) WHERE T: typing::AnyType, E: typing::AnyType RETURNS Maybe OF (Result OF T AND E):
 	MATCH value:
 		CASE Success(Some(inner)):
 			RETURN Some(Success(inner))
@@ -67,12 +67,12 @@ PUBLIC GENERIC FUNCTION transpose(value: Result OF Option OF T AND
 			RETURN Some(Failure(error))
 		END
 	END
-END
+END FUNCTION transpose
 
 // Collects results into one Result of an array, stopping at the
 // first Failure.
-PUBLIC GENERIC FUNCTION collect(values: ARRAY OF Result OF T AND
-	E) WHERE T: typing::AnyType, E: typing::AnyType RETURNS Result OF ARRAY OF T AND E:
+EXPORT GENERIC FUNCTION collect(values: ARRAY OF (Result OF T AND
+	E)) WHERE T: typing::AnyType, E: typing::AnyType RETURNS Result OF (ARRAY OF T) AND E:
 	MUTABLE VARIABLE collected: ARRAY OF T = ARRAY END
 	FOR value: Result OF T AND E IN values:
 		MATCH value:
@@ -85,4 +85,4 @@ PUBLIC GENERIC FUNCTION collect(values: ARRAY OF Result OF T AND
 		END
 	END
 	RETURN Success(collected)
-END
+END FUNCTION collect

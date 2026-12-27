@@ -401,6 +401,29 @@ FreyaExpr *freya_parser_parse_binary(Parser *parser, int min_precedence) {
             left = range;
             continue;
         }
+        if (op == NULL && check(parser, FREYA_TOK_AS)) {
+            /* Conversion: source AS TargetType. AS binds looser
+               than additive, so a + b AS float converts the sum,
+               and tighter than comparison, so x AS float EQUAL y
+               compares the converted value. */
+            FreyaExpr *convert;
+            if (5 < min_precedence) {
+                break;
+            }
+            span = advance(parser)->span;
+            if (++chain > FREYA_MAX_EXPR_CHAIN) {
+                freya_parser_error_at(parser, span,
+                                      FREYA_DIAG_PARSE_TOO_DEEP,
+                                      "expression is nested too deeply");
+                continue;
+            }
+            convert = freya_parser_new_expr(parser,
+                                            FREYA_EXPR_CONVERT, span);
+            convert->left = left;
+            convert->convert_type = freya_parser_parse_type(parser);
+            left = convert;
+            continue;
+        }
         if (op == NULL &&
             (check(parser, FREYA_TOK_GREATER) ||
              check(parser, FREYA_TOK_LESS) ||

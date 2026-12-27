@@ -14,4 +14,4 @@ PRIVATE FUNCTION main() RETURNS void:
 	UNSAFE ffi::write_integer(p, 1234)
 	print(UNSAFE ffi::read_integer(p))
 	UNSAFE ffi::free(p)
-END
+END FUNCTION main

@@ -36,7 +36,7 @@ PRIVATE FUNCTION main() RETURNS void:
             print(e)
         END
     END
-END
+END FUNCTION main
 // output:
 // 150
 ```
@@ -105,7 +105,7 @@ capacity and no
 magic number for unbounded. A negative capacity is a runtime
 error. `send` returns `FALSE` when the channel is closed,
 including a rendezvous or bounded send still waiting when
-`close` happens. `recv` blocks and returns `Option OF T`:
+`close` happens. `recv` blocks and returns `Maybe OF T`:
 `None` once the channel is closed and drained. `try_recv`
 never blocks. `close` wakes every waiter; queued messages
 still drain before `recv` reports `None`. `is_closed`
@@ -130,7 +130,7 @@ PRIVATE FUNCTION main() RETURNS void:
     ch.close()
     print(ch.send(1))
     print(ch.recv().is_some())
-END
+END FUNCTION main
 // output:
 // false
 // true
@@ -145,7 +145,7 @@ END
 exactly one arm: the first communication case that can
 proceed, an `AFTER(milliseconds)` timeout, or `DEFAULT` when
 no communication case is ready. A receive case binds
-`Option OF T`, a send case binds the `boolean` result, and either
+`Maybe OF T`, a send case binds the `boolean` result, and either
 binding may be omitted or written `_ =` to discard it. Case
 operands are evaluated once, in source order, before waiting.
 When several communication cases are ready, the choice
@@ -176,7 +176,7 @@ PRIVATE FUNCTION main() RETURNS void:
             print("timeout")
         END
     END
-END
+END FUNCTION main
 // output:
 // true
 // 20

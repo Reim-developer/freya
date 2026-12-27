@@ -33,7 +33,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(path::join("a/b", "/c.txt"))
     print(path::normalize("a/./b/../c"))
     print(path::normalize("../a"))
-END
+END FUNCTION main
 // output:
 // c.txt
 // a/b

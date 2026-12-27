@@ -73,7 +73,7 @@ static int check_with_lib(const char *dir, const char *lib_source,
     	"\tb.crate(\"lib\", root: \"lib.frey\")\n"
     	"\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
     	"\tRETURN b.graph(ARRAY app END)\n"
-    	"END\n",
+    	"END FUNCTION targets\n",
           file);
     fclose(file);
 
@@ -116,34 +116,34 @@ void test_regression_103_explicit_visibility(void) {
         "PUBLIC STRUCTURE Point:\n"
         "\tPUBLIC FIELD x: integer\n"
         "\tPRIVATE FIELD y: integer\n"
-        "END\n"
+        "END STRUCTURE Point\n"
         "PUBLIC FUNCTION make_point(x: integer, y: integer) RETURNS Point:\n"
         "\tRETURN NEW Point(x: x, y: y)\n"
-        "END\n"
+        "END FUNCTION make_point\n"
         "IMPLEMENT Point:\n"
         "\tPRIVATE FUNCTION secret(SELF: Point) RETURNS integer:\n"
         "\t\tRETURN SELF.y\n"
-        "\tEND\n"
+        "\tEND FUNCTION secret\n"
         "\tPUBLIC FUNCTION total(SELF: Point) RETURNS integer:\n"
         "\t\tRETURN SELF.x + SELF.secret()\n"
-        "\tEND\n"
-        "END\n"
+        "\tEND FUNCTION total\n"
+        "END IMPLEMENT Point\n"
         "PUBLIC CLASS Box:\n"
         "\tPRIVATE FIELD value: integer\n"
         "\tPRIVATE CONSTRUCTOR(value: integer)\n"
         "\tPUBLIC STATIC FUNCTION make(value: integer) RETURNS Box:\n"
         "\t\tRETURN NEW Box(value)\n"
-        "\tEND\n"
+        "\tEND FUNCTION make\n"
         "\tPUBLIC FUNCTION get(SELF: SELF) RETURNS integer:\n"
         "\t\tRETURN SELF.value\n"
-        "\tEND\n"
-        "END\n"
+        "\tEND FUNCTION get\n"
+        "END CLASS Box\n"
         "PRIVATE FUNCTION helper() RETURNS integer:\n"
         "\tRETURN 1\n"
-        "END\n"
+        "END FUNCTION helper\n"
         "PUBLIC FUNCTION answer() RETURNS integer:\n"
         "\tRETURN helper() + 41\n"
-        "END\n";
+        "END FUNCTION answer\n";
 
     /* Missing visibility is an error at every site that
        carries the decision; there is no default to fall
@@ -151,74 +151,74 @@ void test_regression_103_explicit_visibility(void) {
     expect_error_contains(
         "FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "error[E0209]: a function declaration must declare "
-        "'PUBLIC' or 'PRIVATE'");
+        "'PRIVATE', 'PUBLIC', or 'EXPORT'");
     expect_error_contains(
         "STRUCTURE Point:\n"
         "\tPUBLIC FIELD x: integer\n"
-        "END\n"
+        "END STRUCTURE Point\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "a structure declaration must declare");
     expect_error_contains(
         "PRIVATE STRUCTURE Point:\n"
         "\tx: integer\n"
-        "END\n"
+        "END STRUCTURE Point\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "a structure field must declare");
     expect_error_contains(
         "PRIVATE CLASS Box:\n"
         "\tvalue: integer\n"
         "\tPUBLIC CONSTRUCTOR(value: integer)\n"
-        "END\n"
+        "END CLASS Box\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(NEW Box(1).value)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "a class member must declare");
     expect_error_contains(
         "PRIVATE CLASS Box:\n"
         "\tPRIVATE FIELD value: integer\n"
         "\tCONSTRUCTOR(value: integer)\n"
-        "END\n"
+        "END CLASS Box\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "a class member must declare");
     expect_error_contains(
         "PRIVATE STRUCTURE Point:\n"
         "\tPUBLIC FIELD x: integer\n"
-        "END\n"
+        "END STRUCTURE Point\n"
         "IMPLEMENT Point:\n"
         "\tFUNCTION get(SELF: Point) RETURNS integer:\n"
         "\t\tRETURN SELF.x\n"
-        "\tEND\n"
-        "END\n"
+        "\tEND FUNCTION get\n"
+        "END IMPLEMENT Point\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "an implement method must declare");
     expect_error_contains(
         "IMPORT std::math FROM std AS math\n"
         "USE math::gcd\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(gcd(4, 6))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "a use binding must declare");
     expect_error_contains(
         "PUBLIC IMPLEMENT Point:\n"
-        "END\n"
+        "END IMPLEMENT Point\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "an implement block declares no visibility");
     expect_error_contains(
         "PUBLIC PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "visibility is declared more than once");
 
     /* pub is an ordinary identifier, so a pub declaration is
@@ -226,59 +226,59 @@ void test_regression_103_explicit_visibility(void) {
     expect_error_contains(
         "pub FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "error[E0201]: expected an import");
     expect_error_contains(
         "PRIVATE CLASS Box:\n"
         "\tPRIVATE FIELD value: integer\n"
         "\tPRIVATE init(value: integer)\n"
-        "END\n"
+        "END CLASS Box\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "expected 'FIELD' before the field name");
     expect_error_contains(
         "PRIVATE CLASS Box:\n"
         "\tPRIVATE FIELD value: integer\n"
         "\tpub init(value: integer)\n"
-        "END\n"
+        "END CLASS Box\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "error[");
 
     /* A trait is a public contract in both directions. */
     expect_error_contains(
         "PRIVATE TRAIT Named:\n"
         "\tPRIVATE FUNCTION name(SELF: SELF) RETURNS string\n"
-        "END\n"
+        "END TRAIT Named\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "a trait method cannot be 'PRIVATE'");
     expect_error_contains(
         "PRIVATE TRAIT Named:\n"
         "\tFUNCTION name(SELF: SELF) RETURNS string\n"
-        "END\n"
+        "END TRAIT Named\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "a trait method must declare");
     expect_error_contains(
         "PRIVATE TRAIT Named:\n"
         "\tPUBLIC FUNCTION name(SELF: SELF) RETURNS string\n"
-        "END\n"
+        "END TRAIT Named\n"
         "PRIVATE STRUCTURE Item:\n"
         "\tPUBLIC FIELD id: integer\n"
-        "END\n"
+        "END STRUCTURE Item\n"
         "IMPLEMENT Named FOR Item:\n"
         "\tPRIVATE FUNCTION name(SELF: Item) RETURNS string:\n"
         "\t\tRETURN \"item\"\n"
-        "\tEND\n"
-        "END\n"
+        "\tEND FUNCTION name\n"
+        "END IMPLEMENT Item\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "a trait implementation method cannot be 'PRIVATE'");
 
     /* The explicit forms work: new Type(...) calls the
@@ -291,33 +291,33 @@ void test_regression_103_explicit_visibility(void) {
         "\tPRIVATE CONSTRUCTOR(value: integer)\n"
         "\tPUBLIC STATIC FUNCTION make(value: integer) RETURNS Box:\n"
         "\t\tRETURN NEW Box(value)\n"
-        "\tEND\n"
+        "\tEND FUNCTION make\n"
         "\tPUBLIC FUNCTION get(SELF: SELF) RETURNS integer:\n"
         "\t\tRETURN SELF.value\n"
-        "\tEND\n"
-        "END\n"
+        "\tEND FUNCTION get\n"
+        "END CLASS Box\n"
         "PRIVATE STRUCTURE Point:\n"
         "\tPUBLIC FIELD x: integer\n"
         "\tPRIVATE FIELD y: integer\n"
-        "END\n"
+        "END STRUCTURE Point\n"
         "IMPLEMENT Point:\n"
         "\tPRIVATE FUNCTION secret(SELF: Point) RETURNS integer:\n"
         "\t\tRETURN SELF.y\n"
-        "\tEND\n"
-        "END\n"
+        "\tEND FUNCTION secret\n"
+        "END IMPLEMENT Point\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE p: Point = NEW Point(x: 40, y: 2)\n"
         "\tprint(Box::make(p.x + p.secret()).get())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "42\n");
     expect_error_contains(
         "PRIVATE CLASS Box:\n"
         "\tPRIVATE FIELD value: integer\n"
         "\tPRIVATE CONSTRUCTOR(value: integer)\n"
-        "END\n"
+        "END CLASS Box\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(NEW Box(1).value)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "is private");
 
     /* Cross-module: a private struct field, a private
@@ -343,7 +343,7 @@ void test_regression_103_explicit_visibility(void) {
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tVARIABLE p: lib::Point = lib::make_point(40, 2)\n"
                "\tprint(p.total() + lib::Box::make(0).get() + lib::answer())\n"
-               "END\n",
+               "END FUNCTION main\n",
                diagnostics, sizeof diagnostics));
     TEST_ASSERT_EQUAL_INT(
         1, check_with_lib(
@@ -352,7 +352,7 @@ void test_regression_103_explicit_visibility(void) {
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tVARIABLE p: lib::Point = lib::make_point(40, 2)\n"
                "\tprint(p.y)\n"
-               "END\n",
+               "END FUNCTION main\n",
                diagnostics, sizeof diagnostics));
     TEST_ASSERT_NOT_NULL_MESSAGE(
         strstr(diagnostics, "is private"), diagnostics);
@@ -363,7 +363,7 @@ void test_regression_103_explicit_visibility(void) {
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tVARIABLE p: lib::Point = lib::make_point(40, 2)\n"
                "\tprint(p.secret())\n"
-               "END\n",
+               "END FUNCTION main\n",
                diagnostics, sizeof diagnostics));
     TEST_ASSERT_NOT_NULL_MESSAGE(
         strstr(diagnostics, "is private"), diagnostics);
@@ -373,7 +373,7 @@ void test_regression_103_explicit_visibility(void) {
                "IMPORT lib FROM lib\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(NEW lib::Box(1).get())\n"
-               "END\n",
+               "END FUNCTION main\n",
                diagnostics, sizeof diagnostics));
     TEST_ASSERT_NOT_NULL_MESSAGE(
         strstr(diagnostics, "is private"), diagnostics);
@@ -383,6 +383,6 @@ void test_regression_103_explicit_visibility(void) {
                "IMPORT lib FROM lib\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(lib::helper())\n"
-               "END\n",
+               "END FUNCTION main\n",
                diagnostics, sizeof diagnostics));
 }

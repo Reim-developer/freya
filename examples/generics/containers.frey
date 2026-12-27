@@ -4,17 +4,17 @@ IMPORT std::typing FROM std AS typing
 
 PUBLIC GENERIC STRUCTURE Box WHERE T: typing::AnyType:
 	PUBLIC FIELD value: T
-END
+END STRUCTURE Box
 
 PUBLIC GENERIC STRUCTURE Duo WHERE A: typing::AnyType, B: typing::AnyType:
 	PUBLIC FIELD first: A
 	PUBLIC FIELD second: B
-END
+END STRUCTURE Duo
 
 PUBLIC GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:
 	RETURN value
-END
+END FUNCTION identity
 
 PUBLIC GENERIC FUNCTION wrap(value: T) WHERE T: typing::AnyType RETURNS Box OF T:
 	RETURN NEW Box OF T(value: value)
-END
+END FUNCTION wrap

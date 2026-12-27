@@ -25,7 +25,7 @@ void test_regression_130_std_error_context(void) {
         "\t\t\tprint(message)\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n"
+        "END FUNCTION show_integer\n"
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMATCH tcp::TcpStream::connect(\"127.0.0.1\", 1):\n"
@@ -36,7 +36,7 @@ void test_regression_130_std_error_context(void) {
         "\t\t\tprint(message)\n"
         "\t\tEND\n"
         "\tEND\n"
-        "\tMATCH tcp::TcpStream::connect(\"\", 0):\n"
+        "\tMATCH tcp::TcpStream::connect(EMPTY STRING, 0):\n"
         "\t\tCASE Success(_):\n"
         "\t\t\tprint(\"OK\")\n"
         "\t\tEND\n"
@@ -84,7 +84,7 @@ void test_regression_130_std_error_context(void) {
         "\t\tEND\n"
         "\tEND\n"
         "\tshow_integer(\"42x\".parse_integer())\n"
-        "\tshow_integer(\"\".parse_integer())\n"
+        "\tshow_integer(EMPTY STRING.parse_integer())\n"
         "\tshow_integer(\"-\".parse_integer())\n"
         "\tshow_integer(\"99999999999999999999999999\".parse_integer())\n"
         "\tMATCH \"-5\".parse_u32():\n"
@@ -120,7 +120,7 @@ void test_regression_130_std_error_context(void) {
         "\t\tEND\n"
         "\tEND\n"
         "\tshow_integer(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\".parse_integer())\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     /* Operation, target, and OS reason. The reason text is
        the platform strerror, so only the prefix is pinned. */
@@ -189,7 +189,7 @@ void test_regression_130_std_error_context(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE bytes: string = crypto::random_bytes(-1)\n"
         "\tprint(bytes)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "TEST.frey:4:"));

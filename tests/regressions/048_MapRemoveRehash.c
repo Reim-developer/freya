@@ -37,7 +37,7 @@ void test_regression_048_map_remove_rehash(void) {
         "\tprint(scores.get(\"key1\").is_none())\n"
         "\tscores.insert(\"key1\", 7)\n"
         "\tprint(scores.get(\"key1\").value_or(0))\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     /* Odd keys sum to 62500; the 250 removed even keys each

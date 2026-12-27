@@ -14,11 +14,11 @@ program sources. Source files use the `.frey` extension.
 ```freya run
 PRIVATE FUNCTION greet(name: string) RETURNS void:
     print("hello, " + name)
-END
+END FUNCTION greet
 
 PRIVATE FUNCTION main() RETURNS void:
     greet("freya")
-END
+END FUNCTION main
 // output:
 // hello, freya
 ```

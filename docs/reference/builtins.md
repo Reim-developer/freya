@@ -17,7 +17,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(len("freya"))
     print(len(ARRAY 1, 2, 3 END))
     print(len(0..10))
-END
+END FUNCTION main
 // output:
 // 3
 // true
@@ -28,11 +28,17 @@ END
 
 ## Conversions
 
-`integer(x)`, `i32(x)`, `u32(x)`, `u64(x)`, `float(x)`, and `f32(x)`
-accept any numeric `x`. Integer targets are range-checked at
-runtime; float to integer truncates toward zero. `integer(c)` is the
-codepoint of a `character`, and `character(n)` builds a character from an `integer`, a
-runtime error when `n` is not a Unicode scalar value. See
+Conversion is the `AS` form, not a call: `x AS integer`,
+`x AS i32`, `x AS u32`, `x AS u64`, `x AS float`, and
+`x AS f32` accept any numeric `x`. Integer targets are
+range-checked at runtime; float to integer truncates toward
+zero. `c AS integer` is the codepoint of a `character`, and
+`n AS character` builds a character from an `integer`, a
+runtime error when `n` is not a Unicode scalar value. A
+conversion between unrelated types is declared with
+`IMPLEMENT typing::Convert OF Target FOR Source` and its
+`convert` method; `x AS Target` then runs that method. A
+same-type `AS` is an error: bind the value directly. See
 [Types](types.md#numeric-types).
 
 ## Math
@@ -54,7 +60,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(floor(2.7))
     print(ceil(2.1))
     print(pow(2.0, 10.0))
-END
+END FUNCTION main
 // output:
 // 7
 // 3
@@ -97,7 +103,7 @@ arrays as `ARRAY 1, 2 END`, structures as `NEW Point(x: 1, y: 2)`, enumerations 
 ```freya runtime-error
 PRIVATE FUNCTION main() RETURNS void:
     assert_eq(42, 43)
-END
+END FUNCTION main
 // error: assert_eq failed: expected 43, got 42
 ```
 
@@ -112,7 +118,7 @@ library module by its bound module name, `alias::name(...)` or
 | Builtin | Type | Semantics |
 | --- | --- | --- |
 | `args()` | `ARRAY OF string` | The program arguments after the script name. |
-| `env(name)` | `Option OF string` | The environment variable `name`, or `None` when unset. |
+| `env(name)` | `Maybe OF string` | The environment variable `name`, or `None` when unset. |
 | `exit(code)` | diverges | Ends the process with `code` after flushing output. |
 | `block_on(future)` | `T` | Runs a `Future OF T` or `Task OF T` to completion on the current thread. |
 | `spawn(future)` | `Task OF T` | Schedules a `Future OF T` on the current thread's scheduler. |
@@ -122,7 +128,7 @@ library module by its bound module name, `alias::name(...)` or
 PRIVATE FUNCTION main() RETURNS void:
     print(env("FREYA_BUILTINS_EXAMPLE_UNSET").is_none())
     print(len(args()))
-END
+END FUNCTION main
 // output:
 // true
 // 0

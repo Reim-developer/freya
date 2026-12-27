@@ -22,7 +22,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(len(crypto::sha256("freya")))
     print(len(crypto::hmac_sha256("key", "freya")))
     print(len(crypto::random_bytes(16)))
-END
+END FUNCTION main
 // output:
 // 64
 // 64

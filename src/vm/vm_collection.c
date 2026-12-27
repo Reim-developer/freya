@@ -476,7 +476,7 @@ static void map_key_text(const FreyaValue *key, char *buffer,
             snprintf(buffer, capacity, "'%c'",
                      (char)key->integer_value);
         } else {
-            snprintf(buffer, capacity, "character(%lld)",
+            snprintf(buffer, capacity, "(%lld AS character)",
                      (long long)key->integer_value);
         }
         break;

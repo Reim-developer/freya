@@ -7,52 +7,52 @@
 
 PRIVATE TRAIT Show:
 	PUBLIC FUNCTION show(SELF: SELF) RETURNS string
-END
+END TRAIT Show
 
 PRIVATE STRUCTURE Vec:
 	PUBLIC FIELD x: integer
-END
+END STRUCTURE Vec
 
 IMPLEMENT Show FOR Vec:
 	PUBLIC FUNCTION show(SELF: Vec) RETURNS string:
 		RETURN "vec"
-	END
-END
+	END FUNCTION show
+END IMPLEMENT Vec
 
 PRIVATE OVERLOAD FUNCTION render(value: integer) RETURNS string:
 	RETURN "integer {value}"
-END
+END FUNCTION render
 
 PRIVATE OVERLOAD FUNCTION render(value: string) RETURNS string:
 	RETURN "string {value}"
-END
+END FUNCTION render
 
 PRIVATE OVERLOAD FUNCTION describe(value: Vec) RETURNS string:
 	RETURN "concrete vec"
-END
+END FUNCTION describe
 
 PRIVATE OVERLOAD FUNCTION describe(value: DYNAMIC Show) RETURNS string:
 	RETURN "dynamic {value.show()}"
-END
+END FUNCTION describe
 
 PRIVATE CLASS Counter:
 	PRIVATE FIELD n: integer
 	PUBLIC CONSTRUCTOR(n: integer):
 		BIND n TO SELF.n
-	END
+	END CONSTRUCTOR
 	PUBLIC OVERLOAD FUNCTION add(SELF: SELF, value: integer) RETURNS integer:
 		RETURN SELF.n + value
-	END
+	END FUNCTION add
 	PUBLIC OVERLOAD FUNCTION add(SELF: SELF, value: string) RETURNS integer:
 		RETURN SELF.n + len(value)
-	END
+	END FUNCTION add
 	PUBLIC STATIC OVERLOAD FUNCTION make(value: integer) RETURNS integer:
 		RETURN value
-	END
+	END FUNCTION make
 	PUBLIC STATIC OVERLOAD FUNCTION make(value: string) RETURNS integer:
 		RETURN len(value)
-	END
-END
+	END FUNCTION make
+END CLASS Counter
 
 PRIVATE FUNCTION main() RETURNS void:
 	print(render(42))
@@ -68,4 +68,4 @@ PRIVATE FUNCTION main() RETURNS void:
 	print(Counter::make("abcd"))
 	VARIABLE render_integer: Function(integer) RETURNS string = render
 	print(render_integer(1))
-END
+END FUNCTION main

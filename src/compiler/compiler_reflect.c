@@ -527,7 +527,7 @@ void freya_compiler_reflect_snapshot(FreyaArena *arena, FreyaProgram *program,
 }
 
 /* After monomorphization, append generic instantiations that the
-   snapshot does not already name (Box<integer>, Option OF string, ...),
+   snapshot does not already name (Box<integer>, Maybe OF string, ...),
    with concrete field and variant payload types. Methods of an
    instantiation are the declaration's methods; type_info on the
    generic declaration carries them with parameter types. */

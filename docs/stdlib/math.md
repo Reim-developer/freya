@@ -17,8 +17,8 @@ IMPORT std::math FROM std AS math
 | `is_prime(n: integer) RETURNS boolean` | Trial division up to the square root. |
 | `sum_to(n: integer) RETURNS integer` | `1 + 2 + ... + n` for `n >= 0`, computed in O(1). A negative `n` fails an assertion. |
 | `lerp(a: float, b: float, t: float) RETURNS float` | Linear interpolation; `t` is not clamped. |
-| `average(xs: ARRAY OF integer) RETURNS Option OF float` | Mean, or `None` for an empty array. |
-| `median(xs: ARRAY OF integer) RETURNS Option OF float` | Median of a copy; the input order is preserved. For an even count the mean of the two middle values is returned. `None` for an empty array. |
+| `average(xs: ARRAY OF integer) RETURNS Maybe OF float` | Mean, or `None` for an empty array. |
+| `median(xs: ARRAY OF integer) RETURNS Maybe OF float` | Median of a copy; the input order is preserved. For an even count the mean of the two middle values is returned. `None` for an empty array. |
 
 The builtin math functions `abs`, `min`, `max`, `sqrt`, `floor`,
 `ceil`, and `pow` are in [Builtins](../reference/builtins.md#math).
@@ -38,7 +38,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(math::lerp(0.0, 10.0, 0.25))
     print(math::average(ARRAY 1, 2, 3 END).value_or(0.0))
     print(math::median(ARRAY 3, 1, 2 END).value_or(0.0))
-END
+END FUNCTION main
 // output:
 // 10
 // -1
@@ -55,4 +55,4 @@ END
 
 ---
 
-Previous: [std/strings](strings.md) | Next: [std/option](option.md)
+Previous: [std/strings](strings.md) | Next: [std/maybe](maybe.md)

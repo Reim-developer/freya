@@ -1,4 +1,4 @@
 PRIVATE FUNCTION main() RETURNS void:
 	VARIABLE x: integer = AWAIT 1
 	print(x)
-END
+END FUNCTION main

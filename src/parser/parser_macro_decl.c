@@ -29,7 +29,14 @@ static FreyaTokenKind close_delimiter(FreyaTokenKind kind) {
 
 static int token_opens_block(const Parser *parser, size_t pos) {
     const FreyaToken *token = &parser->tokens[pos];
+    /* The kind word of a named closing form ('END FUNCTION
+       name') opens nothing. */
+    if (pos > 0 && parser->tokens[pos - 1].kind == FREYA_TOK_END) {
+        return 0;
+    }
     switch (token->kind) {
+    case FREYA_TOK_ANNOTATIONS:
+        return 1;
     case FREYA_TOK_FUNCTION:
     case FREYA_TOK_STRUCT:
     case FREYA_TOK_ENUM:
@@ -49,7 +56,10 @@ static int token_opens_block(const Parser *parser, size_t pos) {
             return 0;
         }
         if (strcmp(token->text, "CLASS") == 0 ||
-            strcmp(token->text, "MACRO_RULES") == 0) {
+            strcmp(token->text, "MACRO_RULES") == 0 ||
+            strcmp(token->text, "ANNOTATION") == 0 ||
+            strcmp(token->text, "CONSTRUCTOR") == 0 ||
+            strcmp(token->text, "PROPERTY") == 0) {
             return 1;
         }
         /* template/macro/comptime declarations and quote_block /
@@ -331,7 +341,8 @@ void freya_parser_parse_macro_decl(Parser *parser, FreyaProgram *program,
             FREYA_DIAG_PARSE_INVALID_DECLARATION,
                  "macro_rules declaration has no rules");
     }
-    freya_parser_expect(parser, FREYA_TOK_END, "'END' to close macro_rules");
+    freya_parser_expect_named_end(parser, "MACRO_RULES", decl.name,
+                                  decl.span);
     FREYA_VEC_PUSH(parser->arena, &program->macros, FreyaMacroDecl,
                    decl);
 }
@@ -563,6 +574,14 @@ void freya_parser_parse_comptime_decl(Parser *parser,
             depth--;
             advance(parser);
             if (depth == 0) {
+                /* The closing 'END FUNCTION name' belongs to
+                   the stored declaration tokens. */
+                if (check(parser, FREYA_TOK_FUNCTION)) {
+                    advance(parser);
+                    if (check(parser, FREYA_TOK_IDENT)) {
+                        advance(parser);
+                    }
+                }
                 break;
             }
             continue;

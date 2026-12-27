@@ -6,120 +6,140 @@
 // Whole file, exact bytes. Failure is Failure("path: os error"),
 // never a runtime error; invalid UTF-8 content is
 // Failure("path: invalid UTF-8"). Files over 64 MiB are Failure.
-@must_use
-PUBLIC FUNCTION read(path: string) RETURNS Result OF string AND string:
-	RETURN builtin::read_file(path)
+ANNOTATIONS
+	must_use()
 END
+EXPORT FUNCTION read(path: string) RETURNS Result OF string AND string:
+	RETURN builtin::read_file(path)
+END FUNCTION read
 
 // Like read, then CRLF and CR line endings are normalized to LF.
 // The only newline translation on read, explicit in the name.
-@must_use
-PUBLIC FUNCTION read_text(path: string) RETURNS Result OF string AND string:
-	RETURN builtin::read_text_file(path)
+ANNOTATIONS
+	must_use()
 END
+EXPORT FUNCTION read_text(path: string) RETURNS Result OF string AND string:
+	RETURN builtin::read_text_file(path)
+END FUNCTION read_text
 
 // Creates or truncates and writes the exact string bytes; Success is
 // bytes written. Failure is Failure as in read.
-@must_use
-PUBLIC FUNCTION write(path: string, content: string) RETURNS Result OF integer AND string:
-	RETURN builtin::write_file(path, content)
+ANNOTATIONS
+	must_use()
 END
+EXPORT FUNCTION write(path: string, content: string) RETURNS Result OF integer AND string:
+	RETURN builtin::write_file(path, content)
+END FUNCTION write
 
 // Like write, but LF line endings are written as CRLF, the
 // Windows text convention, on every platform. An existing CRLF
 // stays one CRLF and a lone CR is written as data. Success is the
 // byte count on disk, after translation.
-@must_use
-PUBLIC FUNCTION write_text(path: string, content: string) RETURNS Result OF integer AND string:
-	RETURN builtin::write_text_file(path, content)
+ANNOTATIONS
+	must_use()
 END
+EXPORT FUNCTION write_text(path: string, content: string) RETURNS Result OF integer AND string:
+	RETURN builtin::write_text_file(path, content)
+END FUNCTION write_text
 
 // Whether the path exists.
-@inline
-PUBLIC FUNCTION exists(path: string) RETURNS boolean:
-	RETURN builtin::fs_exists(path)
+ANNOTATIONS
+	inline()
 END
+EXPORT FUNCTION exists(path: string) RETURNS boolean:
+	RETURN builtin::fs_exists(path)
+END FUNCTION exists
 
 // Removes a file or empty directory.
-@must_use
-PUBLIC FUNCTION remove(path: string) RETURNS Result OF integer AND string:
-	RETURN builtin::fs_remove(path)
+ANNOTATIONS
+	must_use()
 END
+EXPORT FUNCTION remove(path: string) RETURNS Result OF integer AND string:
+	RETURN builtin::fs_remove(path)
+END FUNCTION remove
 
 // Creates one directory. The parent must already exist.
-@must_use
-PUBLIC FUNCTION mkdir(path: string) RETURNS Result OF integer AND string:
-	RETURN builtin::fs_mkdir(path)
+ANNOTATIONS
+	must_use()
 END
+EXPORT FUNCTION mkdir(path: string) RETURNS Result OF integer AND string:
+	RETURN builtin::fs_mkdir(path)
+END FUNCTION mkdir
 
 // Entry names in a directory, excluding dot entries.
-@must_use
-PUBLIC FUNCTION read_dir(path: string) RETURNS Result OF ARRAY OF string AND string:
-	RETURN builtin::fs_read_dir(path)
+ANNOTATIONS
+	must_use()
 END
+EXPORT FUNCTION read_dir(path: string) RETURNS Result OF (ARRAY OF string) AND string:
+	RETURN builtin::fs_read_dir(path)
+END FUNCTION read_dir
 
 // Asynchronous read: the read runs off the event loop and the future
 // completes with the same Result as read.
-@must_use
-PUBLIC ASYNCHRONOUS FUNCTION read_asynchronous(path: string) RETURNS Future OF Result OF string AND
-	string:
-	RETURN AWAIT builtin::asynchronous_read_file(path)
+ANNOTATIONS
+	must_use()
 END
+EXPORT ASYNCHRONOUS FUNCTION read_asynchronous(path: string) RETURNS Future OF (Result OF string AND
+	string):
+	RETURN AWAIT builtin::asynchronous_read_file(path)
+END FUNCTION read_asynchronous
 
 // Asynchronous write: the write runs off the event loop and the future
 // completes with the same Result as write.
-@must_use
-PUBLIC ASYNCHRONOUS FUNCTION write_asynchronous(path: string,
-	content: string) RETURNS Future OF Result OF integer AND string:
-	RETURN AWAIT builtin::asynchronous_write_file(path, content)
+ANNOTATIONS
+	must_use()
 END
+EXPORT ASYNCHRONOUS FUNCTION write_asynchronous(path: string,
+	content: string) RETURNS Future OF (Result OF integer AND string):
+	RETURN AWAIT builtin::asynchronous_write_file(path, content)
+END FUNCTION write_asynchronous
 
 // Whole file as byte values 0..255, exact bytes with no UTF-8
 // validation. Files over 64 MiB are Failure.
-PUBLIC FUNCTION read_bytes(path: string) RETURNS Result OF ARRAY OF integer AND string:
+EXPORT FUNCTION read_bytes(path: string) RETURNS Result OF (ARRAY OF integer) AND string:
 	RETURN builtin::fs_read_bytes(path)
-END
+END FUNCTION read_bytes
 
 // Creates or truncates and writes byte values 0..255; a value
 // outside that range is Failure. Success is bytes written.
-PUBLIC FUNCTION write_bytes(path: string, bytes: ARRAY OF integer) RETURNS Result OF integer AND
+EXPORT FUNCTION write_bytes(path: string, bytes: ARRAY OF integer) RETURNS Result OF integer AND
 	string:
 	RETURN builtin::fs_write_bytes(path, bytes)
-END
+END FUNCTION write_bytes
 
 // Removes a file or a directory tree. A missing path is Success.
-PUBLIC FUNCTION remove_all(path: string) RETURNS Result OF integer AND string:
+EXPORT FUNCTION remove_all(path: string) RETURNS Result OF integer AND string:
 	RETURN builtin::fs_remove_all(path)
-END
+END FUNCTION remove_all
 
 // Renames a file or directory. Replacing an existing file is
 // platform rename semantics.
-PUBLIC FUNCTION rename(source: string, destination: string) RETURNS Result OF integer AND string:
+EXPORT FUNCTION rename(source: string, destination: string) RETURNS Result OF integer AND string:
 	RETURN builtin::fs_rename(source, destination)
-END
+END FUNCTION rename
 
 // Whether the path exists and is a directory.
-PUBLIC FUNCTION is_dir(path: string) RETURNS boolean:
+EXPORT FUNCTION is_dir(path: string) RETURNS boolean:
 	RETURN builtin::fs_is_dir(path)
-END
+END FUNCTION is_dir
 
 // Creates a directory and every missing parent. An existing
 // directory is Success.
-PUBLIC FUNCTION mkdir_all(path: string) RETURNS Result OF integer AND string:
+EXPORT FUNCTION mkdir_all(path: string) RETURNS Result OF integer AND string:
 	RETURN builtin::fs_mkdir_all(path)
-END
+END FUNCTION mkdir_all
 
 // Modification time in milliseconds since the Unix epoch.
-PUBLIC FUNCTION modified_ms(path: string) RETURNS Result OF integer AND string:
+EXPORT FUNCTION modified_ms(path: string) RETURNS Result OF integer AND string:
 	RETURN builtin::fs_modified_ms(path)
-END
+END FUNCTION modified_ms
 
 // Sets the modification time, in milliseconds since the Unix
 // epoch.
-PUBLIC FUNCTION set_modified_ms(path: string, milliseconds: integer) RETURNS Result OF integer AND
+EXPORT FUNCTION set_modified_ms(path: string, milliseconds: integer) RETURNS Result OF integer AND
 	string:
 	RETURN builtin::fs_set_modified_ms(path, milliseconds)
-END
+END FUNCTION set_modified_ms
 
 // Creates a fresh directory under the system temporary
 // directory (TMPDIR, else TEMP, else TMP, else /tmp) named
@@ -128,19 +148,21 @@ END
 // caller owns the directory and removes it, typically with
 // remove_all. Creation retries on a name collision and
 // fails after sixteen attempts.
-@must_use
-PUBLIC FUNCTION temp_dir(prefix: string) RETURNS Result OF string AND string:
+ANNOTATIONS
+	must_use()
+END
+EXPORT FUNCTION temp_dir(prefix: string) RETURNS Result OF string AND string:
 	IF prefix.contains("/") OR prefix.contains("\\"):
 		RETURN Failure("temp_dir prefix must be one path component")
 	END
-	MUTABLE VARIABLE base: string = env("TMPDIR").value_or("")
-	IF base EQUAL "":
-		BIND env("TEMP").value_or("") TO base
+	MUTABLE VARIABLE base: string = env("TMPDIR").value_or(EMPTY STRING)
+	IF base EQUAL EMPTY STRING:
+		BIND env("TEMP").value_or(EMPTY STRING) TO base
 	END
-	IF base EQUAL "":
-		BIND env("TMP").value_or("") TO base
+	IF base EQUAL EMPTY STRING:
+		BIND env("TMP").value_or(EMPTY STRING) TO base
 	END
-	IF base EQUAL "":
+	IF base EQUAL EMPTY STRING:
 		BIND "/tmp" TO base
 	END
 	FOR attempt: integer IN 0..16:
@@ -157,13 +179,13 @@ PUBLIC FUNCTION temp_dir(prefix: string) RETURNS Result OF string AND string:
 		END
 	END
 	RETURN Failure("temp_dir: could not create a unique directory under {base}")
-END
+END FUNCTION temp_dir
 
 // Collapses runs of "*" to one star. The native matcher
 // also collapses, but doing it once here keeps a pattern
 // of nothing but stars from being rescanned per name.
 PRIVATE FUNCTION glob_normalize(pattern: string) RETURNS string:
-	MUTABLE VARIABLE out: string = ""
+	MUTABLE VARIABLE out: string = EMPTY STRING
 	MUTABLE VARIABLE previous_star: boolean = FALSE
 	FOR ch: character IN pattern.characters():
 		IF ch EQUAL '*':
@@ -177,14 +199,16 @@ PRIVATE FUNCTION glob_normalize(pattern: string) RETURNS string:
 		END
 	END
 	RETURN out
-END
+END FUNCTION glob_normalize
 
 // Entry names in dir matching pattern, where "*" matches
 // any run of characters and "?" exactly one. Names only:
 // the pattern never crosses a directory boundary, and the
 // result order is the directory order read_dir returns.
-@must_use
-PUBLIC FUNCTION glob(dir: string, pattern: string) RETURNS Result OF ARRAY OF string AND string:
+ANNOTATIONS
+	must_use()
+END
+EXPORT FUNCTION glob(dir: string, pattern: string) RETURNS Result OF (ARRAY OF string) AND string:
 	MATCH read_dir(dir):
 		CASE Success(names):
 			MUTABLE VARIABLE matched: ARRAY OF string = ARRAY END
@@ -200,7 +224,7 @@ PUBLIC FUNCTION glob(dir: string, pattern: string) RETURNS Result OF ARRAY OF st
 			RETURN Failure(message)
 		END
 	END
-END
+END FUNCTION glob
 
 // Every non-directory entry under dir, recursively, as
 // paths joined onto dir with "/". Entries are visited in
@@ -213,17 +237,19 @@ END
 // also what bounds a symlink cycle. An unreadable
 // directory at any visited level is Failure, never silently
 // skipped; dir itself must be a directory.
-@must_use
-PUBLIC FUNCTION walk_files(dir: string, max_depth: integer) RETURNS Result OF ARRAY OF string AND
+ANNOTATIONS
+	must_use()
+END
+EXPORT FUNCTION walk_files(dir: string, max_depth: integer) RETURNS Result OF (ARRAY OF string) AND
 	string:
 	IF max_depth LESS THAN 0:
 		RETURN Failure("walk_files max_depth must not be negative")
 	END
 	RETURN walk_files_depth(dir, max_depth)
-END
+END FUNCTION walk_files
 
-PRIVATE FUNCTION walk_files_depth(dir: string, depth: integer) RETURNS Result OF ARRAY OF string AND
-	string:
+PRIVATE FUNCTION walk_files_depth(dir: string,
+	depth: integer) RETURNS Result OF (ARRAY OF string) AND string:
 	MUTABLE VARIABLE names: ARRAY OF string = read_dir(dir) OTHERWISE ERROR
 	names.sort()
 	MUTABLE VARIABLE files: ARRAY OF string = ARRAY END
@@ -242,4 +268,4 @@ PRIVATE FUNCTION walk_files_depth(dir: string, depth: integer) RETURNS Result OF
 		END
 	END
 	RETURN Success(files)
-END
+END FUNCTION walk_files_depth

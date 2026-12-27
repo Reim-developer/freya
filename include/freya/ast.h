@@ -102,7 +102,7 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size);
 char *freya_display_qualified_name(const char *name, char *buffer,
                                    size_t size);
 /* Compact name with no spaces, used for monomorphized and method
-   function names: Box<integer>, integer[], Option<string>. */
+   function names: Box<integer>, integer[], Maybe<string>. */
 char *freya_type_mangled_name(const FreyaType *type, char *buffer,
                               size_t size);
 
@@ -136,6 +136,9 @@ typedef enum {
                              operand in left, vtable in dynamic_vtable */
     FREYA_EXPR_AWAIT,     /* operand Future<T>/Task<T> in left */
     FREYA_EXPR_UNSAFE,    /* unsafe boundary marker, operand in left */
+    FREYA_EXPR_CONVERT, /* source AS TargetType; operand in left,
+                           target in convert_type, custom Convert
+                           method in convert_method after checking */
     FREYA_EXPR_MACRO_CALL /* name/module_alias + macro_tokens;
                              expanded before checking */
 } FreyaExprKind;
@@ -565,7 +568,7 @@ enum {
     FREYA_DYNAMIC_UPCAST = 2,   /* dynamic Sub to dynamic Super, slot entries */
     FREYA_DYNAMIC_ITERATOR = 3  /* Iterator<T> or iterable value coerced
                                to dynamic Iterator<T>; the single entry
-                               is the Option<T> enum index */
+                               is the Maybe<T> enum index */
 };
 
 typedef struct {
@@ -625,7 +628,7 @@ struct FreyaExpr {
     size_t variadic_count; /* trailing args to pack when pack_variadic */
     FreyaType *otherwise_return; /* checker: enclosing return type,
                                     NULL at a void boundary */
-    int otherwise_is_result; /* checker: operand is Result, not Option */
+    int otherwise_is_result; /* checker: operand is Result, not Maybe */
     int otherwise_absent;    /* parser: 'otherwise absent' was written */
     int otherwise_boundary;  /* checker: void function, Failure/None
                                 is a runtime error here */
@@ -640,6 +643,10 @@ struct FreyaExpr {
     int is_constructor_construction; /* class init desugaring: omitted
                                    fields take their zero value */
     FreyaType *reflect_type; /* reflect.from_json<T>: the T */
+    FreyaType *convert_type; /* CONVERT: the AS target type */
+    const char *convert_method; /* CONVERT: lowered Convert method
+                                   name for a custom conversion,
+                                   NULL for a primitive conversion */
     const void *macro_tokens; /* FreyaToken array, MACRO_CALL */
     size_t macro_token_count;
     int qualified_call; /* parser: A::B(...) carried call parens;
@@ -695,8 +702,9 @@ typedef enum {
     FREYA_STMT_DEFER, /* expr: synthesized cleanup lambda */
     FREYA_STMT_USING, /* name/declared/expr + body; target: close lambda */
     FREYA_STMT_SELECT, /* select_arms */
-    FREYA_STMT_MACRO_CALL /* name + macro_tokens; expanded to
+    FREYA_STMT_MACRO_CALL, /* name + macro_tokens; expanded to
                              zero or more statements */
+    FREYA_STMT_DO_NOTHING /* the explicit empty-body statement */
 } FreyaStmtKind;
 
 typedef struct {
@@ -708,7 +716,7 @@ typedef struct {
    SEND also carries the value expression, AFTER carries the
    millisecond duration expression in value, and DEFAULT
    carries neither. Binding is the optional result name (NULL
-   discards): Option<T> for RECV, boolean for SEND. */
+   discards): Maybe<T> for RECV, boolean for SEND. */
 typedef enum {
     FREYA_SELECT_RECV,
     FREYA_SELECT_SEND,
@@ -847,7 +855,7 @@ const FreyaAnnotation *freya_annotation_find(const FreyaVec *annotations,
 const FreyaAnnotationArg *freya_annotation_arg(
     const FreyaAnnotation *annotation, const char *name);
 /* String argument value (named, else positional index), or NULL. */
-/* 1 for @inline, -1 for @noinline, 0 for neither. */
+/* 1 for inline(), -1 for noinline(), 0 for neither. */
 int freya_annotation_inline_hint(const FreyaVec *annotations);
 const char *freya_annotation_string_arg(
     const FreyaAnnotation *annotation, const char *name,
@@ -914,8 +922,11 @@ typedef struct {
 struct FreyaFunction {
     const char *name;
     FreyaSpan span;
-    int is_pub;
+    int is_pub; /* visibility tier: 0 private, 1 public,
+                   2 export */
     const char *file; /* defining module path, for diagnostics */
+    const char *package_root; /* defining package, stamped
+                                 by the loader */
     FreyaVec type_params; /* FreyaTypeParam */
     FreyaVec params; /* FreyaParam */
     FreyaVec captures; /* FreyaCapture for lambdas */
@@ -1010,8 +1021,11 @@ typedef struct {
 typedef struct FreyaStructDecl {
     const char *name;
     FreyaSpan span;
-    int is_pub;
+    int is_pub; /* visibility tier: 0 private, 1 public,
+                   2 export */
     const char *file; /* defining module path, for diagnostics */
+    const char *package_root; /* defining package, stamped
+                                 by the loader */
     FreyaVec type_params; /* FreyaTypeParam */
     FreyaVec fields; /* FreyaStructField */
     int is_builtin; /* synthetic Pair declaration */
@@ -1034,7 +1048,7 @@ typedef struct FreyaEnumDecl {
     const char *name;
     FreyaSpan span;
     int is_pub;
-    int is_builtin; /* synthetic Option declaration */
+    int is_builtin; /* synthetic Maybe declaration */
     const char *file;
     FreyaVec type_params; /* FreyaTypeParam */
     FreyaVec variants;    /* FreyaEnumVariant */
@@ -1045,6 +1059,8 @@ typedef struct {
     FreyaType *receiver;
     FreyaSpan span;
     const char *file;
+    const char *package_root; /* defining package, stamped
+                                 by the loader */
     FreyaVec type_params; /* FreyaTypeParam */
     FreyaVec methods;     /* FreyaFunction */
     const char *trait_name; /* NULL for an inherent implement */

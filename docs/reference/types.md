@@ -13,7 +13,7 @@ being written out:
 
 - - Enum variant construction: the type arguments come from an annotated
   context of the same enumeration type (annotation, parameter, return, or
-  field), so `VARIABLE x: Option OF integer = None` and a `Result` return
+  field), so `VARIABLE x: Maybe OF integer = None` and a `Result` return
   of `Success(value)` or `Failure(error)` need no type arguments. A variant of a
   one-parameter enumeration whose payload is exactly that parameter also infers
   it from the payload, as `Some(value)` does with no context. Otherwise
@@ -33,8 +33,8 @@ being written out:
 `REFERENCE` is not a type and never appears in type position:
 it is a binding property written before the binding name, as
 in `REFERENCE VARIABLE alias: Counter = counter` or
-`PUBLIC REFERENCE FIELD next: Option OF Node`. There is no
-`Reference OF T` and no `Option OF REFERENCE Node`. See
+`PUBLIC REFERENCE FIELD next: Maybe OF Node`. There is no
+`Reference OF T` and no `Maybe OF REFERENCE Node`. See
 [Memory and sharing](memory.md#reference-binding).
 
 ```text
@@ -122,16 +122,24 @@ errors.
 ```freya compile-error
 PRIVATE FUNCTION main() RETURNS void:
     print(1 + 2.5)
-END
+END FUNCTION main
 // error: no implicit conversion
 ```
 
-Conversions are explicit builtin calls: `integer(x)`, `i32(x)`,
-`u32(x)`, `u64(x)`, `float(x)`, and `f32(x)` accept any numeric
-`x`. Integer targets are range-checked at runtime: an out-of-range
-value, NaN, or an infinity is a runtime error, never a wrap or a
-saturation. Float to integer truncates toward zero. `f32(x)` rounds
-to the nearest binary32 value.
+Conversion is the `AS` form: `x AS integer`, `x AS i32`,
+`x AS u32`, `x AS u64`, `x AS float`, and `x AS f32` accept
+any numeric `x`, and `BIND source AS TargetType TO target`
+states a conversion into a differently typed target. A
+same-type `AS` is an error. Integer targets are
+range-checked at runtime: an out-of-range value, NaN, or an
+infinity is a runtime error, never a wrap or a saturation.
+Float to integer truncates toward zero. `x AS f32` rounds
+to the nearest binary32 value. A conversion between
+unrelated types needs `IMPLEMENT typing::Convert OF Target
+FOR Source` with a `convert` method; without it, `AS` is a
+compile error naming both types. The dynamic coercion to
+`DYNAMIC Trait` is not a conversion: it states the trait
+view explicitly in the annotation and boxes the value.
 
 Integer arithmetic is checked for every integer type, including
 `integer`: overflow in `+`, `-`, `*`, `**`, negation, `abs`, and the
@@ -152,8 +160,8 @@ prints with 9 significant digits and `float` with 15, in both
 
 Strings are always valid UTF-8, and `len` counts codepoints, not
 bytes and not grapheme clusters: a combining sequence counts each
-scalar. A `character` is one scalar value. `integer(c)` is the codepoint and
-`character(n)` builds a character from an `integer`, a runtime error when `n` is
+scalar. A `character` is one scalar value. `c AS integer` is the codepoint and
+`n AS character` builds a character from an `integer`, a runtime error when `n` is
 not a scalar value. `string + character` and `character + string`
 concatenate. Byte access is explicit: `s.byte_len()` counts bytes,
 `s.bytes()` is the byte values as `ARRAY OF integer`, `s.byte_at(i)` is one
@@ -171,7 +179,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(greeting.characters() AT 0)
     print(strings::from_bytes(ARRAY 104, 105 END).value_or("?"))
     print(strings::from_bytes(ARRAY 255 END).is_failure())
-END
+END FUNCTION main
 // output:
 // 5
 // 5
@@ -210,7 +218,7 @@ UTF-8 there is a runtime error naming the source.
   function value.
 - `Iterator OF T` is a lazy shared cursor. Aliasing it shares the
   position; a consumed iterator stays consumed.
-- `Option OF T`, `Result OF T AND E`, `Pair OF A AND B`, and `JsonValue` are
+- `Maybe OF T`, `Result OF T AND E`, `Pair OF A AND B`, and `JsonValue` are
   builtin. `Pair` is a generic structure with fields `first` and
   `second`.
 - `Future OF T` is a suspended asynchronous computation producing a `T`;

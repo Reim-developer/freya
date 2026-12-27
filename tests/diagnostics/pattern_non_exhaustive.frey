@@ -1,7 +1,7 @@
 PRIVATE ENUMERATION Shape:
 	Circle(float)
 	Square(float)
-END
+END ENUMERATION Shape
 PRIVATE FUNCTION main() RETURNS void:
 	VARIABLE s: Shape = Shape::Circle(1.0)
 	MATCH s:
@@ -9,4 +9,4 @@ PRIVATE FUNCTION main() RETURNS void:
 			print(r)
 		END
 	END
-END
+END FUNCTION main

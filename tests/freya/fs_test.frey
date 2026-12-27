@@ -59,7 +59,7 @@ TEST "fs temp dir and glob":
 					assert_eq(len(names), 2)
 				END
 				CASE Failure(message):
-					assert_eq(message, "")
+					assert_eq(message, EMPTY STRING)
 				END
 			END
 			MATCH fs::glob(dir, "?.log"):
@@ -68,14 +68,14 @@ TEST "fs temp dir and glob":
 					assert_eq(names AT 0, "b.log")
 				END
 				CASE Failure(message):
-					assert_eq(message, "")
+					assert_eq(message, EMPTY STRING)
 				END
 			END
 			assert_true(fs::remove_all(dir).is_success())
 			assert_false(fs::exists(dir))
 		END
 		CASE Failure(message):
-			assert_eq(message, "")
+			assert_eq(message, EMPTY STRING)
 		END
 	END
 	assert_true(fs::temp_dir("a/b").is_failure())
@@ -97,7 +97,7 @@ TEST "fs walk_files":
 					assert_eq(files AT 1, "{dir}/b.md")
 				END
 				CASE Failure(message):
-					assert_eq(message, "")
+					assert_eq(message, EMPTY STRING)
 				END
 			END
 			MATCH fs::walk_files("{dir}/", 1):
@@ -108,7 +108,7 @@ TEST "fs walk_files":
 					assert_eq(files AT 3, "{dir}/sub/c.md")
 				END
 				CASE Failure(message):
-					assert_eq(message, "")
+					assert_eq(message, EMPTY STRING)
 				END
 			END
 			MATCH fs::walk_files(dir, 16):
@@ -117,7 +117,7 @@ TEST "fs walk_files":
 					assert_eq(files AT 4, "{dir}/sub/deep/d.md")
 				END
 				CASE Failure(message):
-					assert_eq(message, "")
+					assert_eq(message, EMPTY STRING)
 				END
 			END
 			assert_true(fs::walk_files(dir, -1).is_failure())
@@ -126,7 +126,7 @@ TEST "fs walk_files":
 			assert_true(fs::remove_all(dir).is_success())
 		END
 		CASE Failure(message):
-			assert_eq(message, "")
+			assert_eq(message, EMPTY STRING)
 		END
 	END
 END

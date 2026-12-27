@@ -52,7 +52,7 @@ void test_regression_006_diamond_import_rename_order(void) {
     TEST_ASSERT_NOT_NULL(file);
     fputs("PUBLIC FUNCTION add(a: integer, b: integer) RETURNS integer:\n"
     	"\tRETURN a + b\n"
-    	"END\n",
+    	"END FUNCTION add\n",
           file);
     fclose(file);
 
@@ -62,7 +62,7 @@ void test_regression_006_diamond_import_rename_order(void) {
     fputs("IMPORT math FROM math\n"
     	"PUBLIC FUNCTION left() RETURNS integer:\n"
     	"\tRETURN math::add(1, 2)\n"
-    	"END\n",
+    	"END FUNCTION left\n",
           file);
     fclose(file);
 
@@ -73,7 +73,7 @@ void test_regression_006_diamond_import_rename_order(void) {
     	"IMPORT left FROM left\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(math::add(left::left(), 4))\n"
-    	"END\n",
+    	"END FUNCTION main\n",
           file);
     fclose(file);
 
@@ -87,7 +87,7 @@ void test_regression_006_diamond_import_rename_order(void) {
     	"\tb.crate(\"left\", root: \"left.frey\")\n"
     	"\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
     	"\tRETURN b.graph(ARRAY app END)\n"
-    	"END\n",
+    	"END FUNCTION targets\n",
           file);
     fclose(file);
     snprintf(path, sizeof path, "%s/main.frey", pattern);

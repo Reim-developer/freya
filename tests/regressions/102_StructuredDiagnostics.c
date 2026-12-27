@@ -45,7 +45,7 @@ void test_regression_102_structured_diagnostics(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE count: integer = \"three\"\n"
         "\tprint(count)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "error[E0401]"));
@@ -77,7 +77,7 @@ void test_regression_102_structured_diagnostics(void) {
     result = run_source(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(\"bad \\q\")\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "error[E0103]"));
     TEST_ASSERT_NOT_NULL(
@@ -87,7 +87,7 @@ void test_regression_102_structured_diagnostics(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE x: integer = 1\n"
         "\tBIND 2 TO x\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "error[E0601]"));
     TEST_ASSERT_NOT_NULL(
@@ -97,7 +97,7 @@ void test_regression_102_structured_diagnostics(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE xs: ARRAY OF integer = ARRAY 1, 2 END\n"
         "\tprint(xs AT 5)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "error[E1002]"));

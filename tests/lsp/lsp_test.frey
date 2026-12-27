@@ -24,41 +24,44 @@ IMPORT std::time FROM std AS time
 PRIVATE FUNCTION lib_text() RETURNS string:
 	RETURN "// Adds two numbers.\n" +
 		"PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer:\n" +
-		"\tRETURN left + right\nEND\n\n" +
-		"PUBLIC STRUCTURE Point:\n\tPUBLIC FIELD x: integer\n\tPUBLIC FIELD y: integer\nEND\n\n" +
-		"IMPLEMENT Point:\n" + "\tPUBLIC FUNCTION norm2(SELF: Point) RETURNS integer:\n" +
-		"\t\tRETURN SELF.x * SELF.x + SELF.y * SELF.y\n\tEND\nEND\n\n" +
-		"PUBLIC ENUMERATION Shape:\n\tCircle(float)\n\tSquare(float)\nEND\n\n" +
-		"PUBLIC CONSTANT ANSWER: integer = 42\n\n" +
-		"PUBLIC OVERLOAD FUNCTION render(value: integer) RETURNS string:\n\tRETURN \"integer\"\nEND\n\n" +
-		"PUBLIC OVERLOAD FUNCTION render(value: string) RETURNS string:\n\tRETURN value\nEND\n"
-END
+		"\tRETURN left + right\n" + "END FUNCTION add\n" + "\n" + "PUBLIC STRUCTURE Point:\n" +
+		"\tPUBLIC FIELD x: integer\n" + "\tPUBLIC FIELD y: integer\n" + "END STRUCTURE Point\n" +
+		"\n" + "IMPLEMENT Point:\n" + "\tPUBLIC FUNCTION norm2(SELF: Point) RETURNS integer:\n" +
+		"\t\tRETURN SELF.x * SELF.x + SELF.y * SELF.y\n" + "\tEND FUNCTION norm2\n" +
+		"END IMPLEMENT Point\n" + "\n" + "PUBLIC ENUMERATION Shape:\n" + "\tCircle(float)\n" +
+		"\tSquare(float)\n" + "END ENUMERATION Shape\n" + "\n" +
+		"PUBLIC CONSTANT ANSWER: integer = 42\n" + "\n" +
+		"PUBLIC OVERLOAD FUNCTION render(value: integer) RETURNS string:\n" +
+		"\tRETURN \"integer\"\n" + "END FUNCTION render\n" + "\n" +
+		"PUBLIC OVERLOAD FUNCTION render(value: string) RETURNS string:\n" + "\tRETURN value\n" +
+		"END FUNCTION render\n"
+END FUNCTION lib_text
 
 PRIVATE FUNCTION main_text() RETURNS string:
-	RETURN "IMPORT lib FROM lib\n" + "IMPORT std::strings FROM std\n\n" +
+	RETURN "IMPORT lib FROM lib\n" + "IMPORT std::strings FROM std\n" + "\n" +
 		"// greet is mentioned in a comment and a string below.\n" +
-		"PRIVATE FUNCTION greet(name: string) RETURNS string:\n" +
-		"\tRETURN \"hi \" + name\nEND\n\n" +
-		"PRIVATE FUNCTION bump(value: integer) RETURNS integer:\n" +
-		"\tSHADOW VARIABLE value: integer = value + 1\n\tRETURN value\nEND\n\n" +
-		"PRIVATE FUNCTION main() RETURNS void:\n" +
+		"PRIVATE FUNCTION greet(name: string) RETURNS string:\n" + "\tRETURN \"hi \" + name\n" +
+		"END FUNCTION greet\n" + "\n" + "PRIVATE FUNCTION bump(value: integer) RETURNS integer:\n" +
+		"\tSHADOW VARIABLE value: integer = value + 1\n" + "\tRETURN value\n" +
+		"END FUNCTION bump\n" + "\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
 		"\tVARIABLE total: integer = lib::add(20, 22)\n" +
 		"\tVARIABLE point: lib::Point = NEW lib::Point(x: 3, y: 4)\n" +
 		"\tVARIABLE shape: lib::Shape = lib::Shape::Circle(1.5)\n" +
 		"\tprint(std::strings::capitalize(greet(\"greet\")))\n" +
 		"\tprint(total + point.norm2() + lib::ANSWER)\n" + "\tprint(bump(total))\n" +
-		"\tprint(lib::render(total))\nEND\n"
-END
+		"\tprint(lib::render(total))\n" + "END FUNCTION main\n"
+END FUNCTION main_text
 
 PRIVATE FUNCTION other_text() RETURNS string:
-	RETURN "IMPORT lib FROM lib\n\n" + "PRIVATE FUNCTION helper() RETURNS integer:\n" +
-		"\tRETURN lib::add(1, 2)\nEND\n\n" +
-		"PRIVATE FUNCTION main() RETURNS void:\n\tprint(helper())\nEND\n"
-END
+	RETURN "IMPORT lib FROM lib\n" + "\n" + "PRIVATE FUNCTION helper() RETURNS integer:\n" +
+		"\tRETURN lib::add(1, 2)\n" + "END FUNCTION helper\n" + "\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(helper())\n" + "END FUNCTION main\n"
+END FUNCTION other_text
 
 PRIVATE FUNCTION orphan_text() RETURNS string:
-	RETURN "PUBLIC FUNCTION stranded() RETURNS integer:\n\tRETURN 7\nEND\n"
-END
+	RETURN "PUBLIC FUNCTION stranded() RETURNS integer:\n" + "\tRETURN 7\n" +
+		"END FUNCTION stranded\n"
+END FUNCTION orphan_text
 
 // One suite run: the Hippo context checks land on, the
 // client, and the fixture paths phases share. Class values
@@ -84,7 +87,7 @@ PRIVATE CLASS Suite:
 		BIND client::uri_of(SELF.other_path) TO SELF.other_uri
 		BIND JsonValue::Null TO SELF.caps
 		BIND lib_text() TO SELF.lib_now
-	END
+	END CONSTRUCTOR
 	PUBLIC FUNCTION check(MUTABLE VARIABLE SELF: SELF, name: string, condition: boolean,
 		detail: string) RETURNS void:
 		MUTABLE VARIABLE shown: string = detail
@@ -92,17 +95,17 @@ PRIVATE CLASS Suite:
 			MUTABLE VARIABLE conn: client::Client = SELF.conn
 			VARIABLE why: string = conn.failure()
 			BIND conn TO SELF.conn
-			IF why NOT EQUAL "":
+			IF why NOT EQUAL EMPTY STRING:
 				BIND shown + " [" + why + "]" TO shown
 			END
 		END
 		MUTABLE VARIABLE context: hippo::Context = SELF.context
 		context.check(name, condition, len(shown) GREATER THAN 2000 ? shown AT 0..2000 : shown)
 		BIND context TO SELF.context
-	END
+	END FUNCTION check
 	PUBLIC FUNCTION outcome(SELF: SELF) RETURNS hippo::Outcome:
 		RETURN SELF.context.outcome()
-	END
+	END FUNCTION outcome
 	// The whole response, for error-code checks.
 	PUBLIC FUNCTION request_full(MUTABLE VARIABLE SELF: SELF, method: string,
 		params: JsonValue) RETURNS JsonValue:
@@ -110,73 +113,73 @@ PRIVATE CLASS Suite:
 		VARIABLE response: JsonValue = conn.request(method, params)
 		BIND conn TO SELF.conn
 		RETURN response
-	END
+	END FUNCTION request_full
 	PUBLIC FUNCTION request_id(MUTABLE VARIABLE SELF: SELF, method: string, params: JsonValue,
 		id: JsonValue) RETURNS JsonValue:
 		MUTABLE VARIABLE conn: client::Client = SELF.conn
 		VARIABLE response: JsonValue = conn.request_id(method, params, id)
 		BIND conn TO SELF.conn
 		RETURN response
-	END
+	END FUNCTION request_id
 	// The result field; Null when the request failed, which
 	// the caller's check then reports.
 	PUBLIC FUNCTION request(MUTABLE VARIABLE SELF: SELF, method: string,
 		params: JsonValue) RETURNS JsonValue:
 		RETURN client::jget(SELF.request_full(method, params), "result")
-	END
+	END FUNCTION request
 	PUBLIC FUNCTION notify(MUTABLE VARIABLE SELF: SELF, method: string,
 		params: JsonValue) RETURNS void:
 		MUTABLE VARIABLE conn: client::Client = SELF.conn
 		conn.notify(method, params)
 		BIND conn TO SELF.conn
-	END
+	END FUNCTION notify
 	PUBLIC FUNCTION send_raw(MUTABLE VARIABLE SELF: SELF, body: string) RETURNS void:
 		MUTABLE VARIABLE conn: client::Client = SELF.conn
 		conn.send_raw(body)
 		BIND conn TO SELF.conn
-	END
+	END FUNCTION send_raw
 	PUBLIC FUNCTION send_bytes(MUTABLE VARIABLE SELF: SELF, frame: string) RETURNS void:
 		MUTABLE VARIABLE conn: client::Client = SELF.conn
 		conn.send_bytes(frame)
 		BIND conn TO SELF.conn
-	END
+	END FUNCTION send_bytes
 	PUBLIC FUNCTION recv(MUTABLE VARIABLE SELF: SELF) RETURNS JsonValue:
 		MUTABLE VARIABLE conn: client::Client = SELF.conn
 		VARIABLE message: JsonValue = conn.recv()
 		BIND conn TO SELF.conn
 		RETURN message
-	END
+	END FUNCTION recv
 	PUBLIC FUNCTION diagnostics(MUTABLE VARIABLE SELF: SELF, uri: string) RETURNS JsonValue:
 		MUTABLE VARIABLE conn: client::Client = SELF.conn
 		VARIABLE found: JsonValue = conn.diagnostics(uri)
 		BIND conn TO SELF.conn
 		RETURN found
-	END
+	END FUNCTION diagnostics
 	PUBLIC FUNCTION open(MUTABLE VARIABLE SELF: SELF, uri: string, text: string) RETURNS JsonValue:
 		MUTABLE VARIABLE conn: client::Client = SELF.conn
 		VARIABLE found: JsonValue = conn.open(uri, text)
 		BIND conn TO SELF.conn
 		RETURN found
-	END
+	END FUNCTION open
 	PUBLIC FUNCTION wait_notification(MUTABLE VARIABLE SELF: SELF, method: string,
 		uri: string) RETURNS JsonValue:
 		MUTABLE VARIABLE conn: client::Client = SELF.conn
 		MUTABLE VARIABLE note: JsonValue = conn.wait_notification(method, uri)
 		BIND conn TO SELF.conn
 		RETURN note
-	END
+	END FUNCTION wait_notification
 	PUBLIC FUNCTION queued(MUTABLE VARIABLE SELF: SELF) RETURNS ARRAY OF JsonValue:
 		MUTABLE VARIABLE conn: client::Client = SELF.conn
 		VARIABLE notes: ARRAY OF JsonValue = conn.queued()
 		BIND conn TO SELF.conn
 		RETURN notes
-	END
+	END FUNCTION queued
 	PUBLIC FUNCTION wait_status(MUTABLE VARIABLE SELF: SELF, timeout_ms: integer) RETURNS integer:
 		MUTABLE VARIABLE conn: client::Client = SELF.conn
 		VARIABLE status: integer = conn.wait_status(timeout_ms)
 		BIND conn TO SELF.conn
 		RETURN status
-	END
+	END FUNCTION wait_status
 	// The common check: diagnostics for a document are an
 	// empty array, not a dead server's Null. The wait runs
 	// inside the method, never in a check argument: class
@@ -189,43 +192,43 @@ PRIVATE CLASS Suite:
 		VARIABLE diagnostics: JsonValue = SELF.diagnostics(uri)
 		SELF.check(name, client::jis_array(diagnostics) AND client::jlen(diagnostics) EQUAL 0,
 			json::stringify(diagnostics))
-	END
+	END FUNCTION check_no_diagnostics
 	// Same check for diagnostics already in hand from a
 	// notification the caller waited for itself.
 	PUBLIC FUNCTION check_empty_diagnostics(MUTABLE VARIABLE SELF: SELF, name: string,
 		diagnostics: JsonValue) RETURNS void:
 		SELF.check(name, client::jis_array(diagnostics) AND client::jlen(diagnostics) EQUAL 0,
 			json::stringify(diagnostics))
-	END
+	END FUNCTION check_empty_diagnostics
 	PUBLIC FUNCTION check_open_no_diagnostics(MUTABLE VARIABLE SELF: SELF, name: string,
 		uri: string, text: string) RETURNS void:
 		VARIABLE diagnostics: JsonValue = SELF.open(uri, text)
 		SELF.check(name, client::jis_array(diagnostics) AND client::jlen(diagnostics) EQUAL 0,
 			json::stringify(diagnostics))
-	END
-END
+	END FUNCTION check_open_no_diagnostics
+END CLASS Suite
 
 PRIVATE FUNCTION td(uri: string) RETURNS JsonValue:
 	RETURN client::obj(ARRAY "uri" END, ARRAY JsonValue::String(uri) END)
-END
+END FUNCTION td
 
 PRIVATE FUNCTION td_pos(uri: string, position: JsonValue) RETURNS JsonValue:
 	RETURN client::obj(ARRAY "textDocument", "position" END, ARRAY td(uri), position END)
-END
+END FUNCTION td_pos
 
 PRIVATE FUNCTION error_code(response: JsonValue) RETURNS float:
 	RETURN client::jnum(client::jget(client::jget(response, "error"), "code"))
-END
+END FUNCTION error_code
 
 PRIVATE FUNCTION empty_params() RETURNS JsonValue:
 	RETURN client::obj(ARRAY END, ARRAY END)
-END
+END FUNCTION empty_params
 
 PRIVATE FUNCTION main() RETURNS integer:
-	VARIABLE freya: string = env("FREYA_LSP_FREYA").value_or("")
-	VARIABLE freya_lsp: string = env("FREYA_LSP_BINARY").value_or("")
-	VARIABLE work: string = env("FREYA_LSP_WORK").value_or("")
-	IF freya EQUAL "" OR freya_lsp EQUAL "" OR work EQUAL "":
+	VARIABLE freya: string = env("FREYA_LSP_FREYA").value_or(EMPTY STRING)
+	VARIABLE freya_lsp: string = env("FREYA_LSP_BINARY").value_or(EMPTY STRING)
+	VARIABLE work: string = env("FREYA_LSP_WORK").value_or(EMPTY STRING)
+	IF freya EQUAL EMPTY STRING OR freya_lsp EQUAL EMPTY STRING OR work EQUAL EMPTY STRING:
 		print("lsp harness: FREYA_LSP_FREYA, FREYA_LSP_BINARY, and FREYA_LSP_WORK must be set by the launcher")
 		RETURN 2
 	END
@@ -234,8 +237,8 @@ PRIVATE FUNCTION main() RETURNS integer:
 		run_suite(freya_lsp, ARRAY "--stdio" END, path::join(work, "binary"))
 	VARIABLE hostile: hippo::Outcome = run_hostile(freya_lsp, path::join(work, "hostile"))
 	VARIABLE total: integer = via_cli.checks + via_binary.checks + hostile.checks
-	IF total NOT EQUAL 234:
-		print("lsp harness: check count {total} does not match the pinned total 234")
+	IF total NOT EQUAL 238:
+		print("lsp harness: check count {total} does not match the pinned total 238")
 		RETURN 1
 	END
 	RETURN hippo::run_suites(ARRAY hippo::suite("lsp",
@@ -246,7 +249,7 @@ PRIVATE FUNCTION main() RETURNS integer:
 		hippo::test_case ("hostile framing",
 		ANONYMOUS FUNCTION CAPTURE hostile () RETURNS hippo::Outcome THEN hostile), END) END,
 		ARRAY END)
-END
+END FUNCTION main
 
 PRIVATE FUNCTION run_suite(program: string, arguments: ARRAY OF string,
 	root: string) RETURNS hippo::Outcome:
@@ -272,7 +275,7 @@ PRIVATE FUNCTION run_suite(program: string, arguments: ARRAY OF string,
 		"\tVARIABLE annot: build::Target = b.freya_test(\"annot\", entry: \"annot.frey\")\n" +
 		"\tVARIABLE captures: build::Target = b.freya_test(\"captures\", entry: \"captures.frey\")\n" +
 		"\tVARIABLE ugly: build::Target = b.freya_test(\"ugly\", entry: \"ugly.frey\")\n" +
-		"\tRETURN b.graph(ARRAY app, other, broken, annot, captures, ugly END)\nEND\n")
+		"\tRETURN b.graph(ARRAY app, other, broken, annot, captures, ugly END)\nEND FUNCTION targets\n")
 	MATCH client::spawn_client(program, arguments, root):
 		CASE Some(conn):
 			MUTABLE VARIABLE s: Suite = NEW Suite(conn, root)
@@ -294,7 +297,7 @@ PRIVATE FUNCTION run_suite(program: string, arguments: ARRAY OF string,
 			RETURN failed.outcome()
 		END
 	END
-END
+END FUNCTION run_suite
 
 // Hostile and out-of-order protocol first, then initialize
 // and the error surface around it.
@@ -358,7 +361,7 @@ PRIVATE FUNCTION phase_protocol(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	s.check_open_no_diagnostics("open main diagnostics", s.main_uri, main_text())
 	s.check_open_no_diagnostics("open lib diagnostics", s.lib_uri, lib_text())
 	RETURN s
-END
+END FUNCTION phase_protocol
 
 PRIVATE FUNCTION hover_value(MUTABLE VARIABLE s: Suite, uri: string, text: string, needle: string,
 	occurrence: integer, offset: integer) RETURNS(Suite, string):
@@ -366,7 +369,7 @@ PRIVATE FUNCTION hover_value(MUTABLE VARIABLE s: Suite, uri: string, text: strin
 		s.request("textDocument/hover",
 		td_pos(uri, client::at_json(text, needle, occurrence, offset)))
 	RETURN (s, client::jstr(client::jget(client::jget(result, "contents"), "value")))
-END
+END FUNCTION hover_value
 
 PRIVATE FUNCTION definition_uri(MUTABLE VARIABLE s: Suite, needle: string,
 	offset: integer) RETURNS(Suite, JsonValue):
@@ -374,7 +377,7 @@ PRIVATE FUNCTION definition_uri(MUTABLE VARIABLE s: Suite, needle: string,
 		s.request("textDocument/definition",
 		td_pos(s.main_uri, client::at_json(main_text(), needle, 0, offset)))
 	RETURN (s, result)
-END
+END FUNCTION definition_uri
 
 // Hover and definition inside one file and across imports,
 // references through the background index, symbols,
@@ -403,7 +406,7 @@ PRIVATE FUNCTION phase_semantic(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 		client::jget(client::jget(client::jat(defined.1, 0), "range"), "start")
 	VARIABLE wanted: (integer, integer) = client::pos_of(lib_text(), "add(", 0, 0)
 	s.check("definition add range start", client::jnum(client::jget(start, "line")) EQUAL
-		float(wanted.0) AND client::jnum(client::jget(start, "character")) EQUAL float(wanted.1),
+		(wanted.0 AS float) AND client::jnum(client::jget(start, "character")) EQUAL (wanted.1 AS float),
 		json::stringify(defined.1))
 	BIND definition_uri(s, "lib::render", 6) TO defined
 	BIND defined.0 TO s
@@ -492,7 +495,7 @@ PRIVATE FUNCTION phase_semantic(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	MUTABLE VARIABLE kinds: ARRAY OF string = ARRAY END
 	MUTABLE VARIABLE i: integer = 0
 	WHILE i + 3 LESS THAN client::jlen(data):
-		VARIABLE kind_index: integer = integer(client::jnum(client::jat(data, i + 3)))
+		VARIABLE kind_index: integer = (client::jnum(client::jat(data, i + 3)) AS integer)
 		IF kind_index GREATER THAN OR EQUAL 0 AND kind_index LESS THAN len(legend):
 			IF NOT client::contains_str(kinds, legend AT kind_index):
 				kinds.push(legend AT kind_index)
@@ -512,14 +515,14 @@ PRIVATE FUNCTION phase_semantic(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	s.check("inlay parameter names", client::contains_str(hint_labels, "left:") AND
 		client::contains_str(hint_labels, "right:"), hint_labels.join(","))
 	RETURN s
-END
+END FUNCTION phase_semantic
 
 PRIVATE FUNCTION completion_labels(MUTABLE VARIABLE s: Suite, uri: string, text: string,
 	needle: string, offset: integer) RETURNS(Suite, ARRAY OF string):
 	VARIABLE result: JsonValue =
 		s.request("textDocument/completion", td_pos(uri, client::at_json(text, needle, 0, offset)))
 	RETURN (s, client::fields_of(client::jget(result, "items"), "label"))
-END
+END FUNCTION completion_labels
 
 PRIVATE FUNCTION completion_checks(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	MUTABLE VARIABLE done: (Suite, ARRAY OF string) =
@@ -551,13 +554,13 @@ PRIVATE FUNCTION completion_checks(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	s.check("completion general", client::contains_str(done.1, "greet") AND
 		client::contains_str(done.1, "FUNCTION"), done.1.join(","))
 	RETURN s
-END
+END FUNCTION completion_checks
 
 PRIVATE FUNCTION rename_params(uri: string, position: JsonValue,
 	new_name: string) RETURNS JsonValue:
 	RETURN client::obj(ARRAY "textDocument", "position", "newName" END, ARRAY td(uri), position,
 		JsonValue::String(new_name) END)
-END
+END FUNCTION rename_params
 
 // Every edit in a rename result, across documentChanges.
 PRIVATE FUNCTION rename_edits(result: JsonValue) RETURNS ARRAY OF JsonValue:
@@ -568,7 +571,7 @@ PRIVATE FUNCTION rename_edits(result: JsonValue) RETURNS ARRAY OF JsonValue:
 		END
 	END
 	RETURN edits
-END
+END FUNCTION rename_edits
 
 // Rename is semantic: comments, strings, and shadowed
 // bindings are not edited; cross-file rename edits every
@@ -587,14 +590,15 @@ PRIVATE FUNCTION phase_rename(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 			s.main_uri, json::stringify(renamed))
 	END
 	VARIABLE edits: ARRAY OF JsonValue = rename_edits(renamed)
-	s.check("rename greet edit count", len(edits) EQUAL 2, json::stringify(renamed))
+	s.check("rename greet edits declaration, call, and END FUNCTION greet", len(edits) EQUAL 3,
+		json::stringify(renamed))
 	VARIABLE lines: ARRAY OF string = main_text().split("\n")
 	FOR edit: JsonValue IN edits:
 		VARIABLE start: JsonValue = client::jget(client::jget(edit, "range"), "start")
-		VARIABLE line_no: integer = integer(client::jnum(client::jget(start, "line")))
-		VARIABLE character: integer = integer(client::jnum(client::jget(start, "character")))
+		VARIABLE line_no: integer = (client::jnum(client::jget(start, "line")) AS integer)
+		VARIABLE character: integer = (client::jnum(client::jget(start, "character")) AS integer)
 		VARIABLE line: string = line_no GREATER THAN OR EQUAL 0 AND
-			line_no LESS THAN len(lines) ? lines AT line_no : ""
+			line_no LESS THAN len(lines) ? lines AT line_no : EMPTY STRING
 		s.check("rename greet spares comment", NOT line.contains("comment"), line)
 		MUTABLE VARIABLE quote_at: integer = -1
 		MUTABLE VARIABLE i: integer = 0
@@ -630,30 +634,30 @@ PRIVATE FUNCTION phase_rename(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 		td_pos(s.main_uri, client::at_json(main_text(), "PRIVATE FUNCTION greet", 0, 1))) TO bad
 	s.check("prepareRename on keyword errors", client::jhas(bad, "error"), json::stringify(bad))
 	RETURN s
-END
+END FUNCTION phase_rename
 
 PRIVATE FUNCTION did_change(MUTABLE VARIABLE s: Suite, uri: string, version: integer,
 	changes: JsonValue) RETURNS Suite:
 	s.notify("textDocument/didChange",
 		client::obj(ARRAY "textDocument", "contentChanges" END,
 		ARRAY client::obj(ARRAY "uri", "version" END, ARRAY JsonValue::String(uri),
-		JsonValue::Number(float(version)) END), changes END))
+		JsonValue::Number((version AS float)) END), changes END))
 	RETURN s
-END
+END FUNCTION did_change
 
 PRIVATE FUNCTION range_json(start_line: integer, start_character: integer, end_line: integer,
 	end_character: integer) RETURNS JsonValue:
 	RETURN client::obj(ARRAY "start", "end" END,
 		ARRAY client::position_json(start_line, start_character),
 		client::position_json(end_line, end_character) END)
-END
+END FUNCTION range_json
 
 // Diagnostics, did-you-mean code action, incremental fix,
 // and a change outside the document rejected whole.
 PRIVATE FUNCTION phase_diagnostics(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	VARIABLE broken_uri: string = client::uri_of(path::join(s.root, "broken.frey"))
 	VARIABLE broken: string = "PRIVATE FUNCTION main() RETURNS void:\n" +
-		"\tVARIABLE total: integer = 1\n\tprint(totla)\nEND\n"
+		"\tVARIABLE total: integer = 1\n" + "\tprint(totla)\n" + "END FUNCTION main\n"
 	MUTABLE VARIABLE diagnostics: JsonValue = s.open(broken_uri, broken)
 	s.check("broken diagnostic names totla", client::jlen(diagnostics) GREATER THAN 0 AND
 		client::jstr(client::jget(client::jat(diagnostics, 0), "message")).contains("totla"),
@@ -684,7 +688,7 @@ PRIVATE FUNCTION phase_diagnostics(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 		client::jstr(client::jget(client::jget(hover, "contents"), "value")).contains("total"),
 		json::stringify(hover))
 	RETURN s
-END
+END FUNCTION phase_diagnostics
 
 PRIVATE FUNCTION any_title_contains(actions: JsonValue, needle: string) RETURNS boolean:
 	FOR title: string IN client::fields_of(actions, "title"):
@@ -693,23 +697,24 @@ PRIVATE FUNCTION any_title_contains(actions: JsonValue, needle: string) RETURNS 
 		END
 	END
 	RETURN FALSE
-END
+END FUNCTION any_title_contains
 
 PRIVATE FUNCTION annot_text() RETURNS string:
-	RETURN "PUBLIC ANNOTATION Route(target = FUNCTION, " +
-		"retention = runtime, repeatable = FALSE):\n" + "\tpath: string\nEND\n\n" +
-		"@deprecated::warning(since = \"0.2.0\", " + "reason = \"use fresh\")\n" +
-		"PRIVATE FUNCTION stale() RETURNS integer:\n\tRETURN 1\nEND\n\n" +
-		"@must_use\nPRIVATE FUNCTION fresh() RETURNS integer:\n" + "\tRETURN 2\nEND\n\n" +
-		"@ANNOTATIONS ARRAY Route(path = \"/health\") END\n" +
-		"PRIVATE FUNCTION health() RETURNS integer:\n\tRETURN 200\nEND\n\n" +
-		"PRIVATE FUNCTION main() RETURNS void:\n" +
-		"\tprint(stale())\n\tfresh()\n\tprint(health())\nEND\n"
-END
+	RETURN "PUBLIC ANNOTATION Route(target = FUNCTION, retention = runtime, repeatable = FALSE):\n" +
+		"\tpath: string\n" + "END ANNOTATION Route\n" + "\n" + "ANNOTATIONS\n" +
+		"\tdeprecated::warning(since = \"0.2.0\", reason = \"use fresh\")\n" + "END\n" +
+		"PRIVATE FUNCTION stale() RETURNS integer:\n" + "\tRETURN 1\n" + "END FUNCTION stale\n" +
+		"\n" + "ANNOTATIONS\n" + "\tmust_use()\n" + "END\n" +
+		"PRIVATE FUNCTION fresh() RETURNS integer:\n" + "\tRETURN 2\n" + "END FUNCTION fresh\n" +
+		"\n" + "ANNOTATIONS\n" + "\tRoute(path = \"/health\")\n" + "END\n" +
+		"PRIVATE FUNCTION health() RETURNS integer:\n" + "\tRETURN 200\n" +
+		"END FUNCTION health\n" + "\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tprint(stale())\n" + "\tfresh()\n" + "\tprint(health())\n" + "END FUNCTION main\n"
+END FUNCTION annot_text
 
 // Annotations: warning severity, hover on the annotated
 // declaration and on builtin/custom names, completion
-// after '@' and inside @ANNOTATIONS ARRAY ... END.
+// inside the ANNOTATIONS block.
 PRIVATE FUNCTION phase_annotations(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	VARIABLE annot_uri: string = client::uri_of(path::join(s.root, "annot.frey"))
 	VARIABLE annot: string = annot_text()
@@ -717,7 +722,7 @@ PRIVATE FUNCTION phase_annotations(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	MUTABLE VARIABLE severities: ARRAY OF string = ARRAY END
 	MUTABLE VARIABLE codes: ARRAY OF string = ARRAY END
 	FOR diagnostic: JsonValue IN client::jarr(diagnostics):
-		severities.push("{integer(client::jnum(client::jget(diagnostic, "severity")))}")
+		severities.push("{(client::jnum(client::jget(diagnostic, "severity")) AS integer)}")
 		codes.push(client::jstr(client::jget(diagnostic, "code")))
 	END
 	s.check("annotation severities are warnings", client::sorted_join(severities) EQUAL "2\n2",
@@ -727,8 +732,9 @@ PRIVATE FUNCTION phase_annotations(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	MUTABLE VARIABLE hovered: (Suite, string) =
 		hover_value(s, annot_uri, annot, "PRIVATE FUNCTION stale", 0, 18)
 	BIND hovered.0 TO s
-	s.check("hover stale shows deprecation", hovered.1.contains("@deprecated::warning"), hovered.1)
-	BIND hover_value(s, annot_uri, annot, "@must_use", 0, 2) TO hovered
+	s.check("hover stale shows deprecation", hovered.1
+		.contains("deprecated::warning(since = \"0.2.0\""), hovered.1)
+	BIND hover_value(s, annot_uri, annot, "ANNOTATIONS\n\tmust_use()\nEND", 0, 2) TO hovered
 	BIND hovered.0 TO s
 	s.check("hover must_use is builtin annotation", hovered.1.contains("Builtin annotation"),
 		hovered.1)
@@ -737,31 +743,29 @@ PRIVATE FUNCTION phase_annotations(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	s.check("hover Route shows declaration", hovered.1.contains("PUBLIC ANNOTATION Route"), hovered
 		.1)
 	MUTABLE VARIABLE done: (Suite, ARRAY OF string) =
-		completion_labels(s, annot_uri, annot, "@must_use", 1)
+		completion_labels(s, annot_uri, annot, "must_use()", 0)
 	BIND done.0 TO s
-	s.check("completion after @ offers must_use and Route",
+	s.check("completion in block offers must_use and Route",
 		client::contains_str(done.1, "must_use") AND client::contains_str(done.1, "Route"), done.1
 		.join(","))
-	s.check("completion after @ offers deprecated and inline",
+	s.check("completion in block offers deprecated and inline",
 		client::contains_str(done.1, "deprecated") AND client::contains_str(done.1, "inline"), done
 		.1.join(","))
-	BIND completion_labels(s, annot_uri, annot, "@ANNOTATIONS ARRAY ", 19) TO done
+	BIND completion_labels(s, annot_uri, annot, "Route(path", 0) TO done
 	BIND done.0 TO s
 	s.check("completion in annotations offers Route and noinline",
 		client::contains_str(done.1, "Route") AND client::contains_str(done.1, "noinline"), done.1
 		.join(","))
 	RETURN s
-END
+END FUNCTION phase_annotations
 
 PRIVATE FUNCTION captures_text() RETURNS string:
-	RETURN "PRIVATE FUNCTION main() RETURNS void:\n" +
-		"\tVARIABLE total: integer = 40\n\tMUTABLE VARIABLE count: integer = 1\n" +
-		"\tVARIABLE auto: Function(integer) RETURNS integer = ANONYMOUS FUNCTION " +
-		"AUTO CAPTURE (x: integer) RETURNS integer THEN x + total + count\n" +
-		"\tVARIABLE declared: Function(integer) RETURNS integer = ANONYMOUS " +
-		"FUNCTION CAPTURE total (x: integer) RETURNS integer THEN x + total\n" +
-		"\tprint(auto(1) + declared(0))\nEND\n"
-END
+	RETURN "PRIVATE FUNCTION main() RETURNS void:\n" + "\tVARIABLE total: integer = 40\n" +
+		"\tMUTABLE VARIABLE count: integer = 1\n" +
+		"\tVARIABLE auto: Function(integer) RETURNS integer = ANONYMOUS FUNCTION AUTO CAPTURE (x: integer) RETURNS integer THEN x + total + count\n" +
+		"\tVARIABLE declared: Function(integer) RETURNS integer = ANONYMOUS FUNCTION CAPTURE total (x: integer) RETURNS integer THEN x + total\n" +
+		"\tprint(auto(1) + declared(0))\n" + "END FUNCTION main\n"
+END FUNCTION captures_text
 
 // Capture lists: AUTO CAPTURE shows an inlay hint naming
 // what it captured, and a declared capture name is a
@@ -787,7 +791,8 @@ PRIVATE FUNCTION phase_captures(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	s.check("rename captured total edit count", len(rename_edits(renamed)) EQUAL 4,
 		json::stringify(renamed))
 	VARIABLE ugly_uri: string = client::uri_of(path::join(s.root, "ugly.frey"))
-	s.open(ugly_uri, "PRIVATE FUNCTION main() RETURNS void:\nprint(1)\nEND\n")
+	s.open(ugly_uri, "PRIVATE FUNCTION main() RETURNS void:\n" + "print(1)\n" +
+		"END FUNCTION main\n")
 	VARIABLE edits: JsonValue =
 		s.request("textDocument/formatting",
 		client::obj(ARRAY "textDocument", "options" END, ARRAY td(ugly_uri),
@@ -797,7 +802,7 @@ PRIVATE FUNCTION phase_captures(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 		client::jstr(client::jget(client::jat(edits, 0), "newText")).contains("\tprint(1)"),
 		json::stringify(edits))
 	RETURN s
-END
+END FUNCTION phase_captures
 
 // One ranged edit to lib.frey, tracked in s.lib_now.
 PRIVATE FUNCTION change_lib(MUTABLE VARIABLE s: Suite, version: integer, needle: string,
@@ -809,7 +814,7 @@ PRIVATE FUNCTION change_lib(MUTABLE VARIABLE s: Suite, version: integer, needle:
 		JsonValue::String(replacement) END) END)) TO s
 	BIND s.lib_now.replace(needle, replacement) TO s.lib_now
 	RETURN s
-END
+END FUNCTION change_lib
 
 PRIVATE FUNCTION queued_diagnostics(MUTABLE VARIABLE s: Suite, uri: string) RETURNS(Suite, integer):
 	MUTABLE VARIABLE count: integer = 0
@@ -820,22 +825,22 @@ PRIVATE FUNCTION queued_diagnostics(MUTABLE VARIABLE s: Suite, uri: string) RETU
 		END
 	END
 	RETURN (s, count)
-END
+END FUNCTION queued_diagnostics
 
 PRIVATE FUNCTION frame(message: JsonValue) RETURNS string:
 	VARIABLE body: string = json::stringify(message)
 	RETURN "Content-Length: {len(body)}\r\n\r\n" + body
-END
+END FUNCTION frame
 
 PRIVATE FUNCTION did_change_message(uri: string, version: integer, text: string) RETURNS JsonValue:
 	RETURN client::obj(ARRAY "jsonrpc", "method", "params" END, ARRAY JsonValue::String("2.0"),
 		JsonValue::String("textDocument/didChange"),
 		client::obj(ARRAY "textDocument", "contentChanges" END,
 		ARRAY client::obj(ARRAY "uri", "version" END, ARRAY JsonValue::String(uri),
-		JsonValue::Number(float(version)) END),
+		JsonValue::Number((version AS float)) END),
 		JsonValue::Array(ARRAY client::obj(ARRAY "text" END,
 		ARRAY JsonValue::String(text) END) END) END) END)
-END
+END FUNCTION did_change_message
 
 // Signature firewall: a body edit in lib.frey republishes
 // nothing for its importer, a signature edit rechecks it.
@@ -851,6 +856,7 @@ PRIVATE FUNCTION phase_firewall(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	BIND leaked.0 TO s
 	s.check("body edit republishes nothing for importer", leaked.1 EQUAL 0, "{leaked.1} queued")
 	BIND change_lib(s, 3, "PUBLIC FUNCTION add(", "PUBLIC FUNCTION add2(") TO s
+	BIND change_lib(s, 4, "END FUNCTION add", "END FUNCTION add2") TO s
 	s.check_no_diagnostics("signature edit lib diagnostics", s.lib_uri)
 	// Workspace symbol search reflects the rename at once:
 	// the cached linkage set must not pin stale symbols, and
@@ -867,16 +873,17 @@ PRIVATE FUNCTION phase_firewall(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	s.check("signature edit rechecks importer", client::jlen(importer) GREATER THAN 0 AND
 		client::jnum(client::jget(client::jat(importer, 0), "severity")) EQUAL 1.0,
 		json::stringify(importer))
-	BIND change_lib(s, 4, "PUBLIC FUNCTION add2(", "PUBLIC FUNCTION add(") TO s
+	BIND change_lib(s, 5, "PUBLIC FUNCTION add2(", "PUBLIC FUNCTION add(") TO s
+	BIND change_lib(s, 6, "END FUNCTION add2", "END FUNCTION add") TO s
 	s.check_no_diagnostics("restored lib diagnostics", s.lib_uri)
 	s.check_no_diagnostics("restored main diagnostics", s.main_uri)
-	BIND did_change(s, s.lib_uri, 5,
+	BIND did_change(s, s.lib_uri, 7,
 		JsonValue::Array(ARRAY client::obj(ARRAY "text" END,
 		ARRAY JsonValue::String(s.lib_now) END) END)) TO s
 	MUTABLE VARIABLE note: JsonValue =
 		s.wait_notification("textDocument/publishDiagnostics", s.lib_uri)
 	s.check("identical text republishes new version",
-		client::jnum(client::jget(client::jget(note, "params"), "version")) EQUAL 5.0,
+		client::jnum(client::jget(client::jget(note, "params"), "version")) EQUAL 7.0,
 		json::stringify(note))
 	s.check_empty_diagnostics("identical text diagnostics",
 		client::jget(client::jget(note, "params"), "diagnostics"))
@@ -884,7 +891,7 @@ PRIVATE FUNCTION phase_firewall(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	// produce one publish, for the latest version only.
 	VARIABLE broken_uri: string = client::uri_of(path::join(s.root, "broken.frey"))
 	VARIABLE broken: string = "PRIVATE FUNCTION main() RETURNS void:\n" +
-		"\tVARIABLE total: integer = 1\n\tprint(totla)\nEND\n"
+		"\tVARIABLE total: integer = 1\n" + "\tprint(totla)\n" + "END FUNCTION main\n"
 	VARIABLE fixed: string = broken.replace("totla", "total")
 	s.send_bytes(frame(did_change_message(broken_uri, 4, broken)) +
 		frame(did_change_message(broken_uri, 5, fixed)))
@@ -916,7 +923,7 @@ PRIVATE FUNCTION phase_firewall(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 		client::contains_str(client::fields_of(symbols, "name"), "assistant"),
 		json::stringify(symbols))
 	RETURN s
-END
+END FUNCTION phase_firewall
 
 PRIVATE FUNCTION watched_other(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	s.notify("workspace/didChangeWatchedFiles",
@@ -924,12 +931,12 @@ PRIVATE FUNCTION watched_other(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 		ARRAY JsonValue::Array(ARRAY client::obj(ARRAY "uri", "type" END,
 		ARRAY JsonValue::String(s.other_uri), JsonValue::Number(2.0) END) END) END))
 	RETURN s
-END
+END FUNCTION watched_other
 
 PRIVATE FUNCTION did_close(MUTABLE VARIABLE s: Suite, uri: string) RETURNS Suite:
 	s.notify("textDocument/didClose", client::obj(ARRAY "textDocument" END, ARRAY td(uri) END))
 	RETURN s
-END
+END FUNCTION did_close
 
 // A file outside every module tree is refused services
 // with one diagnostic, until an import links it in;
@@ -994,23 +1001,23 @@ PRIVATE FUNCTION phase_orphan(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	BIND did_close(s, orphan_uri) TO s
 	s.check_no_diagnostics("didClose orphan clears diagnostics", orphan_uri)
 	RETURN s
-END
+END FUNCTION phase_orphan
 
 // With a build.frey, the declared target entries define
 // the tree: a project file no entry imports is detached
 // even though it sits beside linked files.
 PRIVATE FUNCTION phase_project(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	VARIABLE project: string = path::join(s.root, "project")
-	client::write_file(path::join(project, "build.frey"),
-		"IMPORT std::build FROM std AS build\n\n" +
-		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+	client::write_file(path::join(project, "build.frey"), "IMPORT std::build FROM std AS build\n" +
+		"\n" + "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
 		"\tb.crate(\"lib\", root: \"src/lib.frey\")\n" +
 		"\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n" +
-		"\tRETURN b.graph(ARRAY app END)\nEND\n")
-	VARIABLE entry: string = "IMPORT lib FROM lib\n\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
-		"\tprint(lib::answer())\nEND\n"
-	VARIABLE project_lib: string = "PUBLIC FUNCTION answer() RETURNS integer:\n" +
-		"\tRETURN 42\nEND\n"
+		"\tRETURN b.graph(ARRAY app END)\n" + "END FUNCTION targets\n")
+	VARIABLE entry: string = "IMPORT lib FROM lib\n" + "\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(lib::answer())\n" +
+		"END FUNCTION main\n"
+	VARIABLE project_lib: string = "PUBLIC FUNCTION answer() RETURNS integer:\n" + "\tRETURN 42\n" +
+		"END FUNCTION answer\n"
 	client::write_file(path::join(project, "src/main.frey"), entry)
 	client::write_file(path::join(project, "src/lib.frey"), project_lib)
 	client::write_file(path::join(project, "src/orphan.frey"), orphan_text())
@@ -1031,7 +1038,7 @@ PRIVATE FUNCTION phase_project(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	BIND did_close(s, lib_uri) TO s
 	s.check_no_diagnostics("didClose project lib diagnostics", lib_uri)
 	RETURN s
-END
+END FUNCTION phase_project
 
 // A multi-file module: every file in the files list is
 // linked, and the second file checks against the private
@@ -1039,22 +1046,23 @@ END
 PRIVATE FUNCTION phase_multifile(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	VARIABLE multifile: string = path::join(s.root, "multifile")
 	client::write_file(path::join(multifile, "build.frey"),
-		"IMPORT std::build FROM std AS build\n\n" +
+		"IMPORT std::build FROM std AS build\n" + "\n" +
 		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
 		"\tb.crate(\"lib\", root: \"src/lib.frey\")\n" +
 		"\tb.public_module(\"lib::net\", files: ARRAY \"src/net_a.frey\", \"src/net_b.frey\" END)\n" +
 		"\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n" +
-		"\tRETURN b.graph(ARRAY app END)\nEND\n")
-	VARIABLE net_a: string = "PRIVATE FUNCTION base() RETURNS integer:\n" + "\tRETURN 200\nEND\n"
+		"\tRETURN b.graph(ARRAY app END)\n" + "END FUNCTION targets\n")
+	VARIABLE net_a: string = "PRIVATE FUNCTION base() RETURNS integer:\n" + "\tRETURN 200\n" +
+		"END FUNCTION base\n"
 	VARIABLE net_b: string = "PUBLIC FUNCTION status() RETURNS integer:\n" +
-		"\tRETURN base() + 1\nEND\n"
+		"\tRETURN base() + 1\n" + "END FUNCTION status\n"
 	client::write_file(path::join(multifile, "src/lib.frey"),
 		"PUBLIC CONSTANT ANSWER: integer = 42\n")
 	client::write_file(path::join(multifile, "src/net_a.frey"), net_a)
 	client::write_file(path::join(multifile, "src/net_b.frey"), net_b)
-	client::write_file(path::join(multifile, "src/main.frey"),
-		"IMPORT lib::net FROM lib AS net\n\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
-		"\tprint(net::status())\nEND\n")
+	client::write_file(path::join(multifile, "src/main.frey"), "IMPORT lib::net FROM lib AS net\n" +
+		"\n" + "PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(net::status())\n" +
+		"END FUNCTION main\n")
 	VARIABLE net_b_uri: string = client::uri_of(path::join(multifile, "src/net_b.frey"))
 	s.check_open_no_diagnostics("multifile net_b diagnostics", net_b_uri, net_b)
 	MUTABLE VARIABLE hovered: (Suite, string) = hover_value(s, net_b_uri, net_b, "status", 0, 1)
@@ -1076,17 +1084,17 @@ PRIVATE FUNCTION phase_multifile(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	s.notify("exit", empty_params())
 	s.check("exit after shutdown is status 0", s.wait_status(10000) EQUAL 0, "wait_status")
 	RETURN s
-END
+END FUNCTION phase_multifile
 
 PRIVATE FUNCTION repeat(text: string, count: integer) RETURNS string:
-	MUTABLE VARIABLE out: string = ""
+	MUTABLE VARIABLE out: string = EMPTY STRING
 	MUTABLE VARIABLE i: integer = 0
 	WHILE i LESS THAN count:
 		BIND out + text TO out
 		BIND i + 1 TO i
 	END
 	RETURN out
-END
+END FUNCTION repeat
 
 // Exit without shutdown and malformed framing end the
 // session with status 1.
@@ -1101,7 +1109,7 @@ PRIVATE FUNCTION run_hostile(program: string, root: string) RETURNS hippo::Outco
 		hostile_status(program, root,
 		frame(client::obj(ARRAY "jsonrpc", "method" END, ARRAY JsonValue::String("2.0"),
 		JsonValue::String("exit") END)), FALSE) EQUAL 1, program)
-	MUTABLE VARIABLE many_headers: string = ""
+	MUTABLE VARIABLE many_headers: string = EMPTY STRING
 	MUTABLE VARIABLE i: integer = 0
 	WHILE i LESS THAN 40:
 		BIND many_headers + "X-H{i}: v\r\n" TO many_headers
@@ -1125,7 +1133,7 @@ PRIVATE FUNCTION run_hostile(program: string, root: string) RETURNS hippo::Outco
 			payload AT 0..min(len(payload), 60))
 	END
 	RETURN context.outcome()
-END
+END FUNCTION run_hostile
 
 PRIVATE FUNCTION hostile_status(program: string, root: string, payload: string,
 	close_stdin: boolean) RETURNS integer:
@@ -1142,4 +1150,4 @@ PRIVATE FUNCTION hostile_status(program: string, root: string, payload: string,
 			RETURN -999
 		END
 	END
-END
+END FUNCTION hostile_status

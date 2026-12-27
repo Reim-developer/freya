@@ -13,16 +13,16 @@
 
 PRIVATE STRUCTURE Counter:
 	PUBLIC FIELD value: integer
-END
+END STRUCTURE Counter
 
 PRIVATE STRUCTURE Node:
 	PUBLIC FIELD value: integer
-	PUBLIC MUTABLE REFERENCE FIELD next: Option OF Node
-END
+	PUBLIC MUTABLE REFERENCE FIELD next: Maybe OF Node
+END STRUCTURE Node
 
 PRIVATE FUNCTION bump(REFERENCE counter: Counter) RETURNS void:
 	BIND counter.value + 1 TO counter.value
-END
+END FUNCTION bump
 
 PRIVATE FUNCTION main() RETURNS void:
 	MUTABLE VARIABLE counter: Counter = NEW Counter(value: 41)
@@ -50,4 +50,4 @@ PRIVATE FUNCTION main() RETURNS void:
 			print("none")
 		END
 	END
-END
+END FUNCTION main

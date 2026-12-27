@@ -108,7 +108,7 @@
     "process::command(\"" CHILD_PROGRAM "\")\n"                         \
     CHILD_ARGS_LINE                                                      \
     "\tRETURN cmd\n"                                                   \
-    "END\n"
+    "END FUNCTION command_for\n"
 
 static int64_t elapsed_ms_since(struct timespec start) {
     struct timespec now;
@@ -136,7 +136,7 @@ void test_regression_158_async_process_reactor(void) {
        inherited status; spawn failure shapes. */
     expect_output(
         PRELUDE
-        "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF Result OF string AND string:\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF (Result OF string AND string):\n"
         "\tMUTABLE VARIABLE cmd: process::Command = command_for(\"" SCRIPT_BASIC "\")\n"
         "\tcmd.env(\"FREYA_X\", \"yes\")\n"
         "\tcmd.stdin_data(\"" INPUT_HELLO "\")\n"
@@ -155,13 +155,13 @@ void test_regression_158_async_process_reactor(void) {
         	"\tbad_cwd.current_dir(\"/nonexistent-freya-dir-xyz\")\n"
         	"\tprint((AWAIT bad_cwd.output_asynchronous()).is_failure())\n"
         	"\tMUTABLE VARIABLE bad_env: process::Command = command_for(\"" SCRIPT_OK "\")\n"
-        	"\tbad_env.env(\"\", \"x\")\n"
+        	"\tbad_env.env(EMPTY STRING, \"x\")\n"
         	"\tprint((AWAIT bad_env.output_asynchronous()).is_failure())\n"
         	"\tRETURN Success(\"basic done\")\n"
-        	"END\n"
+        	"END FUNCTION run\n"
         	"PRIVATE FUNCTION main() RETURNS void:\n"
         	"\tprint(block_on(run()).value_or(\"failed\"))\n"
-        	"END\n",
+        	"END FUNCTION main\n",
         "3\ntrue\ntrue\ntrue\nfalse\n5\n\ntrue\ntrue\ntrue\n"
         "basic done\n");
 
@@ -169,14 +169,14 @@ void test_regression_158_async_process_reactor(void) {
        close twice, drain to end of file, wait once. */
     expect_output(
         PRELUDE
-        "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF Result OF string AND string:\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF (Result OF string AND string):\n"
         "\tVARIABLE child: process::Child = AWAIT command_for(\"" SCRIPT_ECHO "\").spawn_piped_asynchronous() OTHERWISE ERROR\n"
         	"\tprint(child.id() GREATER THAN 0)\n"
         	"\tVARIABLE early: process::PipeRead = AWAIT child.read_stdout_asynchronous(64, 200) OTHERWISE ERROR\n"
         	"\tprint(early.timed_out)\n"
         	"\tVARIABLE written: integer = AWAIT child.write_stdin_asynchronous(\"" INPUT_HELLO "\", 5000) OTHERWISE ERROR\n"
         	"\tprint(written)\n"
-        	"\tMUTABLE VARIABLE seen: string = \"\"\n"
+        	"\tMUTABLE VARIABLE seen: string = EMPTY STRING\n"
         	"\tWHILE NOT seen.contains(\"got:hello\"):\n"
         	"\t\tVARIABLE chunk: process::PipeRead = AWAIT child.read_stdout_asynchronous(64, 5000) OTHERWISE ERROR\n"
         	"\t\tBIND seen + chunk.data TO seen\n"
@@ -187,7 +187,7 @@ void test_regression_158_async_process_reactor(void) {
         	"\tprint(child.close_stdin().is_success())\n"
         	"\tprint(child.close_stdin().is_success())\n"
         	"\tprint((AWAIT child.write_stdin_asynchronous(\"" INPUT_LATE "\", 1000)).is_failure())\n"
-        	"\tMUTABLE VARIABLE rest: string = \"\"\n"
+        	"\tMUTABLE VARIABLE rest: string = EMPTY STRING\n"
         	"\tMUTABLE VARIABLE at_eof: boolean = FALSE\n"
         	"\tWHILE NOT at_eof:\n"
         	"\t\tVARIABLE piece: process::PipeRead = AWAIT child.read_stdout_asynchronous(64, 5000) OTHERWISE ERROR\n"
@@ -201,10 +201,10 @@ void test_regression_158_async_process_reactor(void) {
         	"\tprint(child.id())\n"
         	"\tprint((AWAIT child.wait_asynchronous()).is_failure())\n"
         	"\tRETURN Success(\"piped done\")\n"
-        	"END\n"
+        	"END FUNCTION run\n"
         	"PRIVATE FUNCTION main() RETURNS void:\n"
         	"\tprint(block_on(run()).value_or(\"failed\"))\n"
-        	"END\n",
+        	"END FUNCTION main\n",
         "true\ntrue\n" WRITTEN_HELLO "\ntrue\n" WRITTEN_BYE "\n" "true\ntrue\ntrue\ntrue\n"
         "true\n0\n0\ntrue\npiped done\n");
 
@@ -213,23 +213,23 @@ void test_regression_158_async_process_reactor(void) {
        kills a sleeping child and reports timed_out. */
     expect_output(
         PRELUDE
-        "PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS Future OF Result OF process::Output AND string:\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS Future OF (Result OF process::Output AND string):\n"
         "\tRETURN AWAIT command_for(\"" SCRIPT_SLEEP30 "\").output_asynchronous()\n"
-        	"END\n"
-        	"PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF Result OF string AND string:\n"
-        	"\tVARIABLE task: Task OF Result OF process::Output AND string = spawn(slow())\n"
+        	"END FUNCTION slow\n"
+        	"PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF (Result OF string AND string):\n"
+        	"\tVARIABLE task: Task OF (Result OF process::Output AND string) = spawn(slow())\n"
         	"\tAWAIT asynchronous::sleep(100)\n"
         	"\tprint(task.cancel())\n"
         	"\tAWAIT asynchronous::sleep(100)\n"
         	"\tprint(task.is_done())\n"
         	"\tVARIABLE child: process::Child = AWAIT command_for(\"" SCRIPT_LATER "\").spawn_asynchronous() OTHERWISE ERROR\n"
-        	"\tVARIABLE wait_task: Task OF Result OF process::Output AND string = spawn(child.wait_asynchronous())\n"
+        	"\tVARIABLE wait_task: Task OF (Result OF process::Output AND string) = spawn(child.wait_asynchronous())\n"
         	"\tAWAIT asynchronous::sleep(100)\n"
         	"\tprint(wait_task.cancel())\n"
         	"\tVARIABLE out: process::Output = AWAIT child.wait_timeout_asynchronous(10000) OTHERWISE ERROR\n"
         	"\tprint(out.stdout.contains(\"later\"))\n"
         	"\tVARIABLE piped: process::Child = AWAIT command_for(\"" SCRIPT_DATA "\").spawn_piped_asynchronous() OTHERWISE ERROR\n"
-        	"\tVARIABLE read_task: Task OF Result OF process::PipeRead AND string = spawn(piped.read_stdout_asynchronous(64, 10000))\n"
+        	"\tVARIABLE read_task: Task OF (Result OF process::PipeRead AND string) = spawn(piped.read_stdout_asynchronous(64, 10000))\n"
         	"\tAWAIT asynchronous::sleep(100)\n"
         	"\tprint(read_task.cancel())\n"
         	"\tVARIABLE out_chunk: process::PipeRead = AWAIT piped.read_stdout_asynchronous(64, 10000) OTHERWISE ERROR\n"
@@ -244,10 +244,10 @@ void test_regression_158_async_process_reactor(void) {
         	"\tprint(deadline_out.timed_out)\n"
         	"\tprint(deadline_out.status)\n"
         	"\tRETURN Success(\"cancel done\")\n"
-        	"END\n"
+        	"END FUNCTION run\n"
         	"PRIVATE FUNCTION main() RETURNS void:\n"
         	"\tprint(block_on(run()).value_or(\"failed\"))\n"
-        	"END\n",
+        	"END FUNCTION main\n",
         "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n0\ntrue\n"
         "-1\ncancel done\n");
     TEST_ASSERT_TRUE(elapsed_ms_since(start) < 30000);
@@ -257,7 +257,7 @@ void test_regression_158_async_process_reactor(void) {
        misuse. */
     expect_output(
         PRELUDE
-        "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF Result OF string AND string:\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF (Result OF string AND string):\n"
         "\tMUTABLE VARIABLE children: ARRAY OF process::Child = ARRAY END\n"
         "\tMUTABLE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 20:\n"
@@ -297,10 +297,10 @@ void test_regression_158_async_process_reactor(void) {
         	"\tVARIABLE asynchronous_out: process::Output = asynchronous_child.wait() OTHERWISE ERROR\n"
         	"\tprint(asynchronous_out.stdout.contains(\"ok\"))\n"
         	"\tRETURN Success(\"hostile done\")\n"
-        	"END\n"
+        	"END FUNCTION run\n"
         	"PRIVATE FUNCTION main() RETURNS void:\n"
         	"\tprint(block_on(run()).value_or(\"failed\"))\n"
-        	"END\n",
+        	"END FUNCTION main\n",
         "20\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n"
         "true\ntrue\nhostile done\n");
     TEST_ASSERT_TRUE(elapsed_ms_since(start) < 60000);
@@ -312,18 +312,18 @@ void test_regression_158_async_process_reactor(void) {
         timespec_get(&phase, TIME_UTC);
         expect_output(
             PRELUDE
-            "PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS Future OF Result OF process::Output AND string:\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS Future OF (Result OF process::Output AND string):\n"
             "\tRETURN AWAIT command_for(\"" SCRIPT_SLEEP30
             "\").output_asynchronous()\n"
-            "END\n"
+            "END FUNCTION slow\n"
             "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF string:\n"
-            "\tVARIABLE task: Task OF Result OF process::Output AND string = spawn(slow())\n"
+            "\tVARIABLE task: Task OF (Result OF process::Output AND string) = spawn(slow())\n"
             "\tAWAIT asynchronous::sleep(100)\n"
             "\tRETURN \"dropped\"\n"
-            "END\n"
+            "END FUNCTION run\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(block_on(run()))\n"
-            "END\n",
+            "END FUNCTION main\n",
             "dropped\n");
         TEST_ASSERT_TRUE(elapsed_ms_since(phase) < 10000);
     }
@@ -340,14 +340,14 @@ void test_regression_158_async_process_reactor(void) {
         timespec_get(&phase, TIME_UTC);
         result = run_source(
             PRELUDE
-            "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF Result OF string AND string:\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF (Result OF string AND string):\n"
             "\tVARIABLE child: process::Child = AWAIT command_for(\"" SCRIPT_SLEEP30 "\").spawn_asynchronous() OTHERWISE ERROR\n"
             	"\tprint(child.id())\n"
             	"\tRETURN Success(\"leaving\")\n"
-            	"END\n"
+            	"END FUNCTION run\n"
             	"PRIVATE FUNCTION main() RETURNS void:\n"
             	"\tprint(block_on(run()).value_or(\"failed\"))\n"
-            	"END\n");
+            	"END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                       result.diagnostics);
         TEST_ASSERT_TRUE(elapsed_ms_since(phase) < 10000);

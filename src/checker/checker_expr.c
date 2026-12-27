@@ -117,6 +117,112 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         }
         break;
     }
+    case FREYA_EXPR_CONVERT: {
+        /* source AS TargetType: the one conversion form. A
+           primitive conversion is numeric to numeric or
+           integer to character and back, range-checked at
+           runtime. A custom conversion is an
+           IMPLEMENT Convert OF Target FOR Source block whose
+           convert method runs. Anything else is an error
+           naming both types; there is no implicit conversion
+           anywhere else in the language. */
+        FreyaType *source =
+            freya_checker_check_expr(checker, expr->left, NULL);
+        FreyaType *target = expr->convert_type;
+        freya_checker_validate_type(checker, target, 0, "conversion target");
+        if (source->kind == FREYA_TYPE_ERROR ||
+            target->kind == FREYA_TYPE_ERROR) {
+            result = target;
+            break;
+        }
+        if (freya_type_equal(source, target)) {
+            char name_buffer[160];
+            freya_checker_diag(
+                checker, expr->span, FREYA_DIAG_TYPE_MISMATCH,
+                "conversion from %s to itself is redundant; "
+                "bind the value directly without 'AS'",
+                freya_type_name(source, name_buffer,
+                                sizeof name_buffer));
+            result = target;
+            break;
+        }
+        if ((freya_kind_is_numeric(source->kind) &&
+             freya_kind_is_numeric(target->kind)) ||
+            (source->kind == FREYA_TYPE_CHARACTER &&
+             target->kind == FREYA_TYPE_INTEGER) ||
+            (source->kind == FREYA_TYPE_INTEGER &&
+             target->kind == FREYA_TYPE_CHARACTER)) {
+            expr->convert_method = NULL;
+            result = target;
+            break;
+        }
+        {
+            size_t i;
+            int found = 0;
+            for (i = 0; i < checker->program->implement_blocks.count;
+                 i++) {
+                const FreyaImplementDecl *implement =
+                    (const FreyaImplementDecl *)freya_vec_get(
+                        &checker->program->implement_blocks, i);
+                const char *trait = implement->trait_name;
+                size_t trait_length;
+                if (trait == NULL ||
+                    implement->trait_args.count != 1) {
+                    continue;
+                }
+                trait_length = strlen(trait);
+                if (!(strcmp(trait, "Convert") == 0 ||
+                      (trait_length > 8 &&
+                       strcmp(trait + trait_length - 8,
+                              ".Convert") == 0))) {
+                    continue;
+                }
+                if (!freya_type_equal(implement->receiver, source) ||
+                    !freya_type_equal(
+                        *(FreyaType **)freya_vec_get(
+                            &implement->trait_args, 0),
+                        target)) {
+                    continue;
+                }
+                {
+                    char receiver_name[512];
+                    char target_name[512];
+                    char buffer[1280];
+                    freya_type_mangled_name(implement->receiver,
+                                            receiver_name,
+                                            sizeof receiver_name);
+                    freya_type_mangled_name(target, target_name,
+                                            sizeof target_name);
+                    snprintf(buffer, sizeof buffer,
+                             "%s.%s.convert OF %s", receiver_name,
+                             trait, target_name);
+                    expr->convert_method =
+                        freya_arena_strdup(checker->arena, buffer);
+                }
+                found = 1;
+                break;
+            }
+            if (!found) {
+                char source_buffer[160];
+                char target_buffer[160];
+                freya_checker_diag(
+                    checker, expr->span, FREYA_DIAG_TYPE_MISMATCH,
+                    "no conversion from %s to %s; a custom "
+                    "conversion is declared with 'IMPLEMENT "
+                    "Convert OF %s FOR %s'",
+                    freya_type_name(source, source_buffer,
+                                    sizeof source_buffer),
+                    freya_type_name(target, target_buffer,
+                                    sizeof target_buffer),
+                    freya_type_name(target, target_buffer,
+                                    sizeof target_buffer),
+                    freya_type_name(source, source_buffer,
+                                    sizeof source_buffer));
+            }
+            result = target;
+        }
+        break;
+    }
     case FREYA_EXPR_MACRO_CALL:
         freya_checker_diag(checker, expr->span, FREYA_DIAG_MACRO_EXPANSION,
                            "macro invocation was not expanded");
@@ -410,11 +516,22 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                 ? expected->elem
                 : NULL;
         FreyaType *elem = elem_expected;
+        if (expr->type_args.count == 1) {
+            /* EMPTY ARRAY OF T carries its element type. */
+            FreyaType *declared =
+                *(FreyaType **)freya_vec_get(&expr->type_args, 0);
+            freya_checker_validate_type(checker, declared, 0,
+                                        "an empty array type");
+            if (elem == NULL) {
+                elem = declared;
+            }
+        }
         if (expr->args.count == 0 && elem == NULL) {
             freya_checker_diag(checker, expr->span,
                 FREYA_DIAG_TYPE_CANNOT_INFER,
                  "cannot infer the element type of an empty array literal; "
-                 "annotate the declaration");
+                 "annotate the declaration or write EMPTY ARRAY OF "
+                 "with the element type");
             result = freya_checker_error_type(checker, expr->span);
             break;
         }
@@ -775,7 +892,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         int is_option = (operand->kind == FREYA_TYPE_ENUM ||
                          operand->kind == FREYA_TYPE_STRUCT) &&
                         operand->struct_name != NULL &&
-                        strcmp(operand->struct_name, "Option") == 0 &&
+                        strcmp(operand->struct_name, "Maybe") == 0 &&
                         operand->type_args.count == 1;
         int is_result = (operand->kind == FREYA_TYPE_ENUM ||
                          operand->kind == FREYA_TYPE_STRUCT) &&
@@ -792,7 +909,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                     checker, expr->span, FREYA_DIAG_TYPE_OPERATOR,
                     "'OTHERWISE %s' requires %s operand, found %s",
                     form,
-                    expr->otherwise_absent ? "an Option OF T"
+                    expr->otherwise_absent ? "a Maybe OF T"
                                            : "a Result OF T AND E",
                     freya_type_name(operand, name_buffer,
                                     sizeof name_buffer));
@@ -814,7 +931,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                 (returned->kind == FREYA_TYPE_ENUM ||
                  returned->kind == FREYA_TYPE_STRUCT) &&
                 returned->struct_name != NULL &&
-                strcmp(returned->struct_name, "Option") == 0 &&
+                strcmp(returned->struct_name, "Maybe") == 0 &&
                 returned->type_args.count == 1;
             int return_result =
                 (returned->kind == FREYA_TYPE_ENUM ||
@@ -841,11 +958,11 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                 freya_checker_diag_ex(
                     checker, expr->span, FREYA_DIAG_TYPE_MISMATCH,
                     "cannot propagate None here",
-                    "return Option OF T from the enclosing "
+                    "return Maybe OF T from the enclosing "
                     "function, or handle the None case with "
                     "MATCH",
                     "'OTHERWISE ABSENT' on %s requires the "
-                    "enclosing function to return Option OF T, "
+                    "enclosing function to return Maybe OF T, "
                     "but '%s' returns %s",
                     freya_type_name(operand, operand_name,
                                     sizeof operand_name),

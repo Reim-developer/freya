@@ -32,4 +32,4 @@ PRIVATE FUNCTION main() RETURNS void:
 		END
 	END
 	print(worker.join().value_or(-1))
-END
+END FUNCTION main

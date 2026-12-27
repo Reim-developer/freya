@@ -10,7 +10,7 @@ static void test_tuple_literal_and_index(void) {
         "\tVARIABLE pair: (integer, string) = (42, \"freya\")\n"
         "\tprint(pair.0)\n"
         "\tprint(pair.1)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("42\nfreya\n", result.output);
 }
@@ -22,7 +22,7 @@ static void test_one_element_and_nested(void) {
         "\tVARIABLE nested: ((integer, integer), string) = ((3, 4), \"x\")\n"
         "\tprint(one.0 + nested.0.1)\n"
         "\tprint(nested.1)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("11\nx\n", result.output);
 }
@@ -31,13 +31,13 @@ static void test_destructuring(void) {
     RunResult result = run_source(
         "PRIVATE FUNCTION divmod(a: integer, b: integer) RETURNS (integer, integer):\n"
         "\tRETURN (a / b, a % b)\n"
-        "END\n"
+        "END FUNCTION divmod\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE (q: integer, r: integer) = divmod(17, 5)\n"
         "\tMUTABLE VARIABLE (x: integer, _) = (1, \"drop\")\n"
         "\tBIND x + (q + r) TO x\n"
         "\tprint(x)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("6\n", result.output);
 }
@@ -51,7 +51,7 @@ static void test_tuple_mutation_and_equality(void) {
         "\tprint(point EQUAL (10, 22))\n"
         "\tprint(point NOT EQUAL (10, 21))\n"
         "\tprint((1, \"a\") IN ARRAY (0, \"b\"), (1, \"a\") END)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("true\ntrue\ntrue\n", result.output);
 }
@@ -61,10 +61,10 @@ static void test_tuple_in_containers(void) {
         "IMPORT std::typing FROM std AS typing\n"
         "PRIVATE STRUCTURE Entry:\n"
         "\tPUBLIC FIELD key: (string, integer)\n"
-        "END\n"
+        "END STRUCTURE Entry\n"
         "PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:\n"
         "\tRETURN value\n"
-        "END\n"
+        "END FUNCTION identity\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE rows: ARRAY OF (integer, string) = ARRAY (1, \"a\"), (2, \"b\") END\n"
         "\tVARIABLE entry: Entry = NEW Entry(key: (\"k\", 9))\n"
@@ -72,7 +72,7 @@ static void test_tuple_in_containers(void) {
         "\tprint(rows AT (1).1)\n"
         "\tprint(entry.key.1)\n"
         "\tprint(pair.0 + pair.1)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("b\n9\n9\n", result.output);
 }
@@ -85,7 +85,7 @@ static void test_tuple_cycle_collected(void) {
         "\tMUTABLE VARIABLE items: ARRAY OF (integer, ARRAY OF (integer, integer)) = ARRAY END\n"
         "\titems.push((1, ARRAY END))\n"
         "\tprint(items AT (0).0)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("1\n", result.output);
 }
@@ -95,7 +95,7 @@ static void test_destructuring_arity_mismatch(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE (a: integer, b: integer, c: integer) = (1, 2)\n"
         "\tprint(a + b + c)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "arity mismatch"));
 }
@@ -105,7 +105,7 @@ static void test_destructuring_non_tuple(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE (a: integer, b: integer) = 42\n"
         "\tprint(a + b)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "destructuring requires a tuple"));
@@ -116,7 +116,7 @@ static void test_tuple_index_out_of_range(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE pair: (integer, integer) = (1, 2)\n"
         "\tprint(pair.2)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "out of range"));
 }
@@ -126,7 +126,7 @@ static void test_tuple_named_field_rejected(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE pair: (integer, integer) = (1, 2)\n"
         "\tprint(pair.first)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "numeric index"));
 }
@@ -136,7 +136,7 @@ static void test_tuple_type_mismatch(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE pair: (integer, string) = (1, 2)\n"
         "\tprint(pair.0)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "expected"));
 }
@@ -145,10 +145,10 @@ static void test_struct_tuple_self_containment(void) {
     RunResult result = run_source(
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD pair: (Node, integer)\n"
-        "END\n"
+        "END STRUCTURE Node\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "contains itself"));
 }

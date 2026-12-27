@@ -20,7 +20,7 @@ static const char *host_program =
     "PRIVATE FUNCTION main() RETURNS void:\n"
     "\tprint(\"before\")\n"
     "\tprint(native_add(20, 22))\n"
-    "END\n";
+    "END FUNCTION main\n";
 
 static void expect_rejected(const char *source,
                             const char *needle) {
@@ -41,56 +41,56 @@ void test_regression_073_host_function_declarations(void) {
         	"PRIVATE GENERIC NATIVE FUNCTION f(x: T) WHERE T: typing::AnyType RETURNS T\n"
         	"PRIVATE FUNCTION main() RETURNS void:\n"
         	"\tprint(1)\n"
-        	"END\n",
+        	"END FUNCTION main\n",
          "native function 'f' cannot be generic"},
         {"PRIVATE NATIVE FUNCTION f(x: integer = 1) RETURNS integer\n"
         	"PRIVATE FUNCTION main() RETURNS void:\n"
         	"\tprint(f())\n"
-        	"END\n",
+        	"END FUNCTION main\n",
          "native parameter 'x' cannot be variadic, defaulted, "
          "or mutable variable"},
         {"PRIVATE NATIVE FUNCTION f(xs: integer...) RETURNS integer\n"
         	"PRIVATE FUNCTION main() RETURNS void:\n"
         	"\tprint(f(1))\n"
-        	"END\n",
+        	"END FUNCTION main\n",
          "native parameter 'xs' cannot be variadic, defaulted, "
          "or mutable variable"},
         {"PRIVATE NATIVE FUNCTION f(MUTABLE VARIABLE x: integer) RETURNS integer\n"
         	"PRIVATE FUNCTION main() RETURNS void:\n"
         	"\tMUTABLE VARIABLE y: integer = 1\n"
         	"\tprint(f(y))\n"
-        	"END\n",
+        	"END FUNCTION main\n",
          "native parameter 'x' cannot be variadic, defaulted, "
          "or mutable variable"},
         {"PRIVATE NATIVE FUNCTION f(x: integer) RETURNS integer\n"
         	"PRIVATE NATIVE FUNCTION f(x: integer) RETURNS integer\n"
         	"PRIVATE FUNCTION main() RETURNS void:\n"
         	"\tprint(f(1))\n"
-        	"END\n",
+        	"END FUNCTION main\n",
          "function 'f' is already declared"},
         {"PRIVATE NATIVE FUNCTION main() RETURNS void\n",
          "main cannot be a foreign or native function"},
         {"PRIVATE NATIVE FUNCTION f(x: integer) RETURNS integer:\n"
         	"\tRETURN x\n"
-        	"END\n"
+        	"END FUNCTION f\n"
         	"PRIVATE FUNCTION main() RETURNS void:\n"
         	"\tprint(f(1))\n"
-        	"END\n",
+        	"END FUNCTION main\n",
          "expected a declaration"},
         {"PRIVATE UNSAFE NATIVE FUNCTION f(x: integer) RETURNS integer\n"
         	"PRIVATE FUNCTION main() RETURNS void:\n"
         	"\tprint(UNSAFE f(1))\n"
-        	"END\n",
+        	"END FUNCTION main\n",
          "'FUNCTION' or 'FOREIGN FUNCTION' after 'UNSAFE'"},
         {"PRIVATE NATIVE FUNCTION f(x: Nope) RETURNS integer\n"
         	"PRIVATE FUNCTION main() RETURNS void:\n"
         	"\tprint(f(1))\n"
-        	"END\n",
+        	"END FUNCTION main\n",
          "unknown type 'Nope'"},
         {"PRIVATE NATIVE FUNCTION f(x: integer) RETURNS string\n"
         	"PRIVATE FUNCTION main() RETURNS void:\n"
         	"\tprint(f(1) + 1)\n"
-        	"END\n",
+        	"END FUNCTION main\n",
          "arithmetic requires two numeric operands"},
     };
 
@@ -114,7 +114,7 @@ void test_regression_073_host_function_declarations(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE f: Function(integer, integer) RETURNS integer = native_add\n"
         "\tprint(f(20, 22))\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_NOT_EQUAL_INT(0, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
@@ -125,14 +125,14 @@ void test_regression_073_host_function_declarations(void) {
     result = run_source(
         "PRIVATE STRUCTURE Config:\n"
         "\tPUBLIC FIELD host: string\n"
-        "END\n"
+        "END STRUCTURE Config\n"
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE host: integer = 41\n"
         "\tVARIABLE config: Config = NEW Config(host: \"example\")\n"
         "\tprint(host + 1)\n"
         "\tprint(config.host)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("42\nexample\n", result.output);
@@ -148,7 +148,7 @@ void test_regression_073_host_function_declarations(void) {
         "PRIVATE NATIVE FUNCTION host_wait(ch: Channel OF integer) RETURNS integer\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(42)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("42\n", result.output);

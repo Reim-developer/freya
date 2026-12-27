@@ -2,4 +2,4 @@
 // may import core::helper.
 PUBLIC FUNCTION bonus() RETURNS integer:
 	RETURN 1
-END
+END FUNCTION bonus

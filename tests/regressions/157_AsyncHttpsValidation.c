@@ -18,13 +18,13 @@ void test_regression_157_async_https_validation(void) {
         "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n"
         "\tVARIABLE legacy: Result OF string AND string = AWAIT https::get_asynchronous(\"http://127.0.0.1:9/hold\")\n"
         "\tprint(legacy.is_failure())\n"
-        "\tVARIABLE legacy_ca: Result OF string AND string = AWAIT https::get_ca_asynchronous(\"http://127.0.0.1:9/hold\", \"\")\n"
+        "\tVARIABLE legacy_ca: Result OF string AND string = AWAIT https::get_ca_asynchronous(\"http://127.0.0.1:9/hold\", EMPTY STRING)\n"
         "\tprint(legacy_ca.is_failure())\n"
-        "\tVARIABLE malformed: Result OF string AND string = AWAIT https::request_asynchronous(\"\", \"https://127.0.0.1:9/hold\", ARRAY END)\n"
+        "\tVARIABLE malformed: Result OF string AND string = AWAIT https::request_asynchronous(EMPTY STRING, \"https://127.0.0.1:9/hold\", ARRAY END)\n"
         "\tprint(malformed.is_failure())\n"
-        "END\n"
+        "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tblock_on(run())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "true\ntrue\ntrue\n");
 }

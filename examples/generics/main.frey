@@ -5,11 +5,11 @@
 IMPORT containers FROM containers
 
 PRIVATE FUNCTION main() RETURNS void:
-	VARIABLE boxed: containers::Box OF containers::Box OF integer =
-		containers::wrap OF containers::Box OF integer(NEW containers::Box OF integer(value: 42))
+	VARIABLE boxed: containers::Box OF (containers::Box OF integer) =
+		containers::wrap OF (containers::Box OF integer)(NEW containers::Box OF integer(value: 42))
 	print(containers::identity OF integer(boxed.value.value))
 	VARIABLE pair: containers::Duo OF string AND integer = NEW containers::Duo OF string AND
 		integer(first: "freya", second: 7)
 	print(pair.first)
 	print(pair.second)
-END
+END FUNCTION main

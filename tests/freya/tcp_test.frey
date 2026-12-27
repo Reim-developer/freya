@@ -16,7 +16,7 @@ PRIVATE FUNCTION bind_ephemeral() RETURNS(tcp::TcpListener, integer):
 		CASE Failure(message) THEN panic(message) }
 	assert_true(port GREATER THAN 0)
 	RETURN (listener, port)
-END
+END FUNCTION bind_ephemeral
 
 TEST "tcp loopback":
 	VARIABLE bound: (tcp::TcpListener, integer) = bind_ephemeral()
@@ -28,6 +28,7 @@ TEST "tcp loopback":
 				VARIABLE text: string = stream.read(64).value_or("?")
 				MATCH stream.write(text + "!"):
 					CASE Success(_):
+						DO NOTHING
 					END
 					CASE Failure(message) THEN panic(message)
 				END
@@ -50,7 +51,7 @@ TEST "tcp loopback":
 			assert_eq(text, "ping")
 		END
 		CASE Failure(message):
-			assert_eq(message, "")
+			assert_eq(message, EMPTY STRING)
 		END
 	END
 END
@@ -62,19 +63,21 @@ TEST "tcp byte loopback":
 	// for the next write.
 	VARIABLE bound: (tcp::TcpListener, integer) = bind_ephemeral()
 	VARIABLE listener: tcp::TcpListener = bound.0
-	VARIABLE handle: JoinHandle OF ARRAY OF integer =
+	VARIABLE handle: JoinHandle OF (ARRAY OF integer) =
 		thread_spawn(ANONYMOUS FUNCTION CAPTURE listener () RETURNS ARRAY OF integer:
 		MATCH listener.accept():
 			CASE Success(stream):
 				VARIABLE bytes: ARRAY OF integer = stream.read_bytes(64).value_or(ARRAY END)
 				MATCH stream.write_bytes(bytes):
 					CASE Success(_):
+						DO NOTHING
 					END
 					CASE Failure(message) THEN panic(message)
 				END
 				VARIABLE second: ARRAY OF integer = stream.read_bytes(64).value_or(ARRAY END)
 				MATCH stream.write_bytes(second):
 					CASE Success(_):
+						DO NOTHING
 					END
 					CASE Failure(message) THEN panic(message)
 				END
@@ -100,24 +103,24 @@ TEST "tcp byte loopback":
 			assert_eq(bytes, ARRAY 0, 255, 104, 105 END)
 		END
 		CASE Failure(message):
-			assert_eq(message, "")
+			assert_eq(message, EMPTY STRING)
 		END
 	END
 END
 
-PRIVATE ASYNCHRONOUS FUNCTION accept_once(listener: tcp::TcpListener) RETURNS Future OF Result OF tcp::TcpStream AND
-	string:
+PRIVATE ASYNCHRONOUS FUNCTION accept_once(listener: tcp::TcpListener) RETURNS Future OF (Result OF tcp::TcpStream AND
+	string):
 	RETURN AWAIT listener.accept_asynchronous()
-END
+END FUNCTION accept_once
 
-PRIVATE ASYNCHRONOUS FUNCTION read_once(stream: tcp::TcpStream) RETURNS Future OF Result OF string AND
-	string:
+PRIVATE ASYNCHRONOUS FUNCTION read_once(stream: tcp::TcpStream) RETURNS Future OF (Result OF string AND
+	string):
 	RETURN AWAIT stream.read_asynchronous(64)
-END
+END FUNCTION read_once
 
 PRIVATE ASYNCHRONOUS FUNCTION asynchronous_loopback(listener: tcp::TcpListener,
-	port: integer) RETURNS Future OF Result OF string AND string:
-	VARIABLE server: Task OF Result OF tcp::TcpStream AND string = spawn(accept_once(listener))
+	port: integer) RETURNS Future OF (Result OF string AND string):
+	VARIABLE server: Task OF (Result OF tcp::TcpStream AND string) = spawn(accept_once(listener))
 	VARIABLE stream: tcp::TcpStream =
 		AWAIT tcp::TcpStream::connect_asynchronous("127.0.0.1", port) OTHERWISE ERROR
 	VARIABLE accepted: tcp::TcpStream = AWAIT server OTHERWISE ERROR
@@ -134,7 +137,7 @@ PRIVATE ASYNCHRONOUS FUNCTION asynchronous_loopback(listener: tcp::TcpListener,
 	accepted.close()
 	listener.close()
 	RETURN Success("done")
-END
+END FUNCTION asynchronous_loopback
 
 TEST "tcp asynchronous loopback":
 	VARIABLE bound: (tcp::TcpListener, integer) = bind_ephemeral()
@@ -142,20 +145,20 @@ TEST "tcp asynchronous loopback":
 END
 
 PRIVATE ASYNCHRONOUS FUNCTION cancel_and_close(listener: tcp::TcpListener,
-	port: integer) RETURNS Future OF Result OF string AND string:
+	port: integer) RETURNS Future OF (Result OF string AND string):
 	// A cancelled accept takes no connection: the accept
 	// after it still gets the client.
-	VARIABLE pending: Task OF Result OF tcp::TcpStream AND string = spawn(accept_once(listener))
+	VARIABLE pending: Task OF (Result OF tcp::TcpStream AND string) = spawn(accept_once(listener))
 	AWAIT asynchronous::sleep(50)
 	assert_true(pending.cancel())
 	AWAIT asynchronous::sleep(50)
-	VARIABLE server: Task OF Result OF tcp::TcpStream AND string = spawn(accept_once(listener))
+	VARIABLE server: Task OF (Result OF tcp::TcpStream AND string) = spawn(accept_once(listener))
 	VARIABLE client: tcp::TcpStream =
 		AWAIT tcp::TcpStream::connect_asynchronous("127.0.0.1", port) OTHERWISE ERROR
 	VARIABLE accepted: Result OF tcp::TcpStream AND string = AWAIT server
 	assert_true(accepted.is_success())
 	// Closing a stream fails its pending read promptly.
-	VARIABLE pending_read: Task OF Result OF string AND string = spawn(read_once(client))
+	VARIABLE pending_read: Task OF (Result OF string AND string) = spawn(read_once(client))
 	AWAIT asynchronous::sleep(50)
 	client.close()
 	client.close()
@@ -163,7 +166,7 @@ PRIVATE ASYNCHRONOUS FUNCTION cancel_and_close(listener: tcp::TcpListener,
 	assert_true(read_result.is_failure())
 	listener.close()
 	RETURN Success("done")
-END
+END FUNCTION cancel_and_close
 
 TEST "tcp asynchronous cancel and close pending":
 	VARIABLE bound: (tcp::TcpListener, integer) = bind_ephemeral()

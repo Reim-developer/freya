@@ -21,12 +21,12 @@ void test_regression_050_jit_fused_error_depth(void) {
         "\tYIELD 1\n"
         "\tMUTABLE VARIABLE big: integer = 9223372036854775807\n"
         "\tYIELD big + 1\n"
-        "END\n"
+        "END FUNCTION bad\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tFOR x: integer IN bad():\n"
         "\t\tprint(x)\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         1, 1);
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_EQUAL_STRING("1\n", result.output);
@@ -48,10 +48,10 @@ void test_regression_050_jit_fused_error_depth(void) {
         "\tprint(len(held))\n"
         "\tBIND big + 1 TO big\n"
         "\tRETURN big\n"
-        "END\n"
+        "END FUNCTION boom\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(boom())\n"
-        "END\n",
+        "END FUNCTION main\n",
         1, 1);
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_EQUAL_STRING("2\n", result.output);

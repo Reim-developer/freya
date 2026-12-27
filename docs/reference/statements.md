@@ -1,5 +1,22 @@
 # Statements
 
+An intentionally empty body is written `DO NOTHING`: a
+function, method, constructor, branch, loop, or case block
+with no statements is an error, and `DO NOTHING` states
+that doing nothing is intended. `DO NOTHING` is also a
+no-op statement in a non-empty body. Declaration member
+bodies are not statement blocks: an empty structure, trait,
+or implement block needs no `DO NOTHING`. A named block
+closes with its kind and name (`END FUNCTION main`,
+`END CLASS Counter`, `END STRUCTURE Point`,
+`END ENUMERATION Shape`, `END TRAIT Named`,
+`END IMPLEMENT Point`, `END PROPERTY name`,
+`END ANNOTATION Name`, `END MACRO_RULES name`;
+`END CONSTRUCTOR` takes no name). The closing name must
+match the opening name. Unnamed blocks (`IF`, `WHILE`,
+`FOR`, `MATCH`, `ANNOTATIONS`, `ARRAY`) close with plain
+`END`.
+
 ## Grammar
 
 ```text
@@ -7,7 +24,7 @@ block      = { statement } ;
 statement  = variable | bind | expr-stmt
            | if | while | for | match-stmt | select
            | "BREAK" | "CONTINUE" | return | yield
-           | defer | using ;
+           | defer | using | "DO" "NOTHING" ;
 defer      = "DEFER" expr ;
 using      = "USING" [ "SHADOW" ] ident ":" type "=" expr ":" block
              "END" ;
@@ -95,7 +112,7 @@ n):`. See [Memory and sharing](memory.md#reference-binding).
 ```freya run
 PRIVATE FUNCTION divmod(a: integer, b: integer) RETURNS (integer, integer):
     RETURN (a / b, a % b)
-END
+END FUNCTION divmod
 
 PRIVATE FUNCTION main() RETURNS void:
     MUTABLE VARIABLE (q: integer, r: integer) = divmod(17, 5)
@@ -104,7 +121,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(r)
     VARIABLE (_, only: integer) = divmod(20, 6)
     print(only)
-END
+END FUNCTION main
 // output:
 // 4
 // 2
@@ -139,7 +156,7 @@ PRIVATE FUNCTION main() RETURNS void:
     MUTABLE VARIABLE pair: (integer, string) = (1, "a")
     BIND pair.0 + 41 TO pair.0
     print(pair.0)
-END
+END FUNCTION main
 // output:
 // 62
 // 42
@@ -184,7 +201,7 @@ PRIVATE FUNCTION main() RETURNS void:
         END
         print(x)
     END
-END
+END FUNCTION main
 // output:
 // 1
 // 20
@@ -202,14 +219,14 @@ returns.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE maybe: Option OF integer = Some(41)
+    VARIABLE maybe: Maybe OF integer = Some(41)
     MATCH maybe:
         CASE Some(value):
             print(value + 1)
         END
         CASE None THEN print(0)
     END
-END
+END FUNCTION main
 // output:
 // 42
 ```
@@ -224,7 +241,7 @@ elsewhere. At least one case is required, at most one
 `DEFAULT`, and at most 63 cases.
 
 A receive case `CASE value = channel.recv():` binds
-`Option OF T`; a send case `CASE ok = channel.send(item):`
+`Maybe OF T`; a send case `CASE ok = channel.send(item):`
 binds `boolean`. The binding is immutable, scoped to its arm,
 and may be omitted or written `_ =`. Channel expressions,
 send values, and `AFTER` durations (an `integer` count of
@@ -267,7 +284,7 @@ PRIVATE FUNCTION main() RETURNS void:
             print("closed and drained")
         END
     END
-END
+END FUNCTION main
 // output:
 // closed and drained
 ```
@@ -295,13 +312,13 @@ and calls `name.close()` when the block exits; a type without a
 ```freya run
 PRIVATE STRUCTURE Connection:
     PUBLIC FIELD name: string
-END
+END STRUCTURE Connection
 
 IMPLEMENT Connection:
     PUBLIC FUNCTION close(MUTABLE VARIABLE SELF: Connection) RETURNS void:
         print("closed " + SELF.name)
-    END
-END
+    END FUNCTION close
+END IMPLEMENT Connection
 
 PRIVATE FUNCTION main() RETURNS void:
     DEFER print("main cleanup")
@@ -310,7 +327,7 @@ PRIVATE FUNCTION main() RETURNS void:
         print("using " + conn.name)
     END
     print("after block")
-END
+END FUNCTION main
 // output:
 // using db
 // block cleanup

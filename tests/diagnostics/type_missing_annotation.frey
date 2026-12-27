@@ -1,4 +1,4 @@
 PRIVATE FUNCTION main() RETURNS void:
 	VARIABLE count = 1
 	print(count)
-END
+END FUNCTION main

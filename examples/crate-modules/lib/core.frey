@@ -6,4 +6,4 @@ PUBLIC CONSTANT ANSWER: integer = 42
 
 PUBLIC FUNCTION answer() RETURNS integer:
 	RETURN ANSWER + helper::bonus() - 1
-END
+END FUNCTION answer

@@ -35,8 +35,8 @@ void test_regression_035_redirect_credential_strip(void) {
     snprintf(source, sizeof source,
              "IMPORT std::https FROM std AS https\n"
              "PRIVATE FUNCTION main() RETURNS void:\n"
-             "\tprint(https::request(\"GET\", \"http://127.0.0.1:%d/start\", ARRAY \"Authorization: Bearer secret\", \"Cookie: session=abc\", \"X-Test: yes\" END, \"\", 10, FALSE, \"\", \"\", \"\", \"\", FALSE, 0, 0, 0, \"auto\", \"\", \"\", \"\", FALSE, ARRAY END).value_or(\"ERR\"))\n"
-             "\tMATCH https::request(\"GET\", \"http://127.0.0.1:%d/loop\", ARRAY END, \"\", 1, FALSE, \"\", \"\", \"\", \"\", FALSE, 0, 0, 0, \"auto\", \"\", \"\", \"\", FALSE, ARRAY END):\n"
+             "\tprint(https::request(\"GET\", \"http://127.0.0.1:%d/start\", ARRAY \"Authorization: Bearer secret\", \"Cookie: session=abc\", \"X-Test: yes\" END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
+             "\tMATCH https::request(\"GET\", \"http://127.0.0.1:%d/loop\", ARRAY END, EMPTY STRING, 1, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
              "\t\tCASE Success(body):\n"
              "\t\t\tprint(\"unexpected ok\")\n"
              "\t\tEND\n"
@@ -44,7 +44,7 @@ void test_regression_035_redirect_credential_strip(void) {
              "\t\t\tprint(message.contains(\"too many redirects\"))\n"
              "\t\tEND\n"
              "\tEND\n"
-             "END\n",
+             "END FUNCTION main\n",
              server.port, server.port);
     result = run_source(source);
     regression_server_join(&server);

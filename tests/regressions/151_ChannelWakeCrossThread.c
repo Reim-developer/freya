@@ -26,9 +26,9 @@ void test_regression_151_channel_wake_cross_thread(void) {
         "IMPORT std::asynchronous FROM std AS asynchronous\n"
         "IMPORT std::time FROM std AS time\n"
         "PRIVATE ASYNCHRONOUS FUNCTION waiter(ch: Channel OF integer) RETURNS Future OF integer:\n"
-        "\tVARIABLE value: Option OF integer = AWAIT asynchronous::recv OF integer(ch)\n"
+        "\tVARIABLE value: Maybe OF integer = AWAIT asynchronous::recv OF integer(ch)\n"
         "\tRETURN value.value_or(-1)\n"
-        "END\n"
+        "END FUNCTION waiter\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: unbounded)\n"
         "\tVARIABLE producer: JoinHandle OF boolean = thread_spawn(ANONYMOUS FUNCTION CAPTURE ch () RETURNS boolean:\n"
@@ -44,7 +44,7 @@ void test_regression_151_channel_wake_cross_thread(void) {
         "\t\t\tprint(message)\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         "99\ntrue\n");
     TEST_ASSERT_TRUE(elapsed_ms_since(start) < 5000);
 
@@ -54,14 +54,14 @@ void test_regression_151_channel_wake_cross_thread(void) {
         "IMPORT std::time FROM std AS time\n"
         "PRIVATE ASYNCHRONOUS FUNCTION sender(ch: Channel OF integer) RETURNS Future OF boolean:\n"
         "\tRETURN AWAIT asynchronous::send OF integer(ch, 5)\n"
-        "END\n"
+        "END FUNCTION sender\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: 1)\n"
         "\tch.send(1)\n"
         "\tVARIABLE receiver: JoinHandle OF integer = thread_spawn(ANONYMOUS FUNCTION CAPTURE ch () RETURNS integer:\n"
         "\t\ttime::sleep_ms(50)\n"
-        "\t\tVARIABLE first: Option OF integer = ch.recv()\n"
-        "\t\tVARIABLE second: Option OF integer = ch.recv()\n"
+        "\t\tVARIABLE first: Maybe OF integer = ch.recv()\n"
+        "\t\tVARIABLE second: Maybe OF integer = ch.recv()\n"
         "\t\tRETURN first.value_or(0) * 10 + second.value_or(0)\n"
         "\tEND)\n"
         "\tprint(block_on(sender(ch)))\n"
@@ -73,7 +73,7 @@ void test_regression_151_channel_wake_cross_thread(void) {
         "\t\t\tprint(message)\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         "true\n15\n");
     TEST_ASSERT_TRUE(elapsed_ms_since(start) < 5000);
 }

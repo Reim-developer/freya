@@ -44,7 +44,7 @@ int main(void) {
             "PRIVATE NATIVE FUNCTION native_add(x: integer, y: integer) RETURNS integer\n"
             "PRIVATE FUNCTION compute(x: integer) RETURNS integer:\n"
             "\tRETURN native_add(x, 22)\n"
-            "END\n") != FREYA_EMBED_OK ||
+            "END FUNCTION compute\n") != FREYA_EMBED_OK ||
         freya_embed_call(vm, "compute", args, 1, &result, NULL) !=
             FREYA_EMBED_OK) {
         fprintf(stderr, "embedding failed: %s\n",

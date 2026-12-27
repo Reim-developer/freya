@@ -14,18 +14,18 @@ IMPORT std::asynchronous FROM std AS asynchronous
 PRIVATE ASYNCHRONOUS FUNCTION fetch(x: integer) RETURNS Future OF integer:
     AWAIT asynchronous::sleep(1)
     RETURN x * 2
-END
+END FUNCTION fetch
 
 PRIVATE ASYNCHRONOUS FUNCTION both() RETURNS Future OF integer:
     VARIABLE a: integer = AWAIT fetch(21)
     VARIABLE task: Task OF integer = spawn(fetch(100))
     VARIABLE b: integer = AWAIT task
     RETURN a + b
-END
+END FUNCTION both
 
 PRIVATE FUNCTION main() RETURNS void:
     print(block_on(both()))
-END
+END FUNCTION main
 // output:
 // 242
 ```
@@ -46,7 +46,7 @@ awaits something incomplete, completes, or fails. `AWAIT` on an
 already-completed future does not suspend. `asynchronous::yield_now()`
 completes on the next turn, which requeues the caller behind other
 runnable tasks. Timers (`asynchronous::sleep(ms)`), channel receives and sends
-(`asynchronous::recv OF T(channel)`, completing with `Option OF T`;
+(`asynchronous::recv OF T(channel)`, completing with `Maybe OF T`;
 `asynchronous::send OF T(channel, value)`, completing with `boolean` - `FALSE` when
 the channel closed before the send landed), and file reads and writes
 (`fs::read_asynchronous(path)`, completing with `Result OF string AND string`;
@@ -168,17 +168,17 @@ IMPORT std::asynchronous FROM std AS asynchronous
 PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS Future OF integer:
     AWAIT asynchronous::sleep(10000)
     RETURN 1
-END
+END FUNCTION slow
 
 PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:
     VARIABLE task: Task OF integer = spawn(slow())
     print(task.cancel())
     print(task.cancel())
-END
+END FUNCTION run
 
 PRIVATE FUNCTION main() RETURNS void:
     block_on(run())
-END
+END FUNCTION main
 // output:
 // true
 // false

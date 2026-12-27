@@ -5,8 +5,8 @@ PUBLIC CONSTANT ANSWER: integer = 42
 
 PUBLIC FUNCTION add(a: integer, b: integer) RETURNS integer:
 	RETURN a + b
-END
+END FUNCTION add
 
 PRIVATE FUNCTION secret() RETURNS integer:
 	RETURN 1
-END
+END FUNCTION secret

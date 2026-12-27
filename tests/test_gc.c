@@ -30,7 +30,7 @@ static void test_self_assignment(void) {
     expect_no_leak(
         "PRIVATE STRUCTURE Box:\n"
         "\tPUBLIC FIELD items: ARRAY OF string\n"
-        "END\n"
+        "END STRUCTURE Box\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE s: string = \"fre\" + \"ya\"\n"
         "\tBIND s TO s\n"
@@ -44,7 +44,7 @@ static void test_self_assignment(void) {
         "\tprint(s)\n"
         "\tprint(xs AT 1)\n"
         "\tprint(box.items AT 0)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "freya\nfreya\nfreya\n");
 }
 
@@ -60,7 +60,7 @@ static void test_aliasing_overwrite(void) {
         "\tMUTABLE VARIABLE t: string = s\n"
         "\tBIND t TO s\n"
         "\tprint(s)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "two\nxy\n");
 }
 
@@ -69,7 +69,7 @@ static void test_struct_copy_retains_fields(void) {
         "PRIVATE STRUCTURE Bag:\n"
         "\tPUBLIC FIELD name: string\n"
         "\tPUBLIC FIELD items: ARRAY OF integer\n"
-        "END\n"
+        "END STRUCTURE Bag\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE a: Bag = NEW Bag(name: \"a\" + \"b\", items: ARRAY 1, 2 END)\n"
         "\tMUTABLE VARIABLE b: Bag = a\n"
@@ -78,7 +78,7 @@ static void test_struct_copy_retains_fields(void) {
         "\tprint(a.name)\n"
         "\tprint(a.items AT 0)\n"
         "\tprint(b.name)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "ab\n42\nchanged\n");
 }
 
@@ -90,17 +90,17 @@ static void test_function_return_and_argument_aliasing(void) {
         "\t\tRETURN xs\n"
         "\tEND\n"
         "\tRETURN ARRAY \"z\" END\n"
-        "END\n"
+        "END FUNCTION make\n"
         "PRIVATE FUNCTION poke(xs: ARRAY OF string) RETURNS void:\n"
         "\tMUTABLE VARIABLE ys: ARRAY OF string = xs\n"
         "\tBIND \"poked\" TO ys AT 0\n"
-        "END\n"
+        "END FUNCTION poke\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE a: ARRAY OF string = make(1)\n"
         "\tpoke(a)\n"
         "\tprint(a AT 0)\n"
         "\tprint(make(0) AT 0)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "poked\nz\n");
 }
 
@@ -120,7 +120,7 @@ static void test_break_continue_release_locals(void) {
         "\t\tBIND total + len(xs AT 0) TO total\n"
         "\tEND\n"
         "\tprint(total)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "225\n");
 }
 
@@ -134,11 +134,11 @@ static void test_early_return_releases_locals(void) {
         "\t\tEND\n"
         "\tEND\n"
         "\tRETURN \"none\"\n"
-        "END\n"
+        "END FUNCTION find\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(find(ARRAY \"a\", \"b\", \"c\" END, \"b\"))\n"
         "\tprint(find(ARRAY \"a\" END, \"z\"))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "b!\nnone\n");
 }
 
@@ -150,18 +150,18 @@ static void test_error_mid_expression_releases_temporaries(void) {
         "\tVARIABLE xs: ARRAY OF integer = ARRAY 1 END\n"
         "\tprint(xs AT 9)\n"
         "\tRETURN s\n"
-        "END\n"
+        "END FUNCTION boom\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE kept: string = \"kept\"\n"
         "\tVARIABLE xs: ARRAY OF string = ARRAY kept, boom(), \"never\" END\n"
         "\tprint(xs AT 0)\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_error_no_leak(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE xs: ARRAY OF string = ARRAY \"old\" END\n"
         "\tBIND \"new\" + \"value\" TO xs AT 9\n"
         "\tprint(xs AT 0)\n"
-        "END\n");
+        "END FUNCTION main\n");
 }
 
 static void test_reassignment_churn_bounded(void) {
@@ -171,16 +171,16 @@ static void test_reassignment_churn_bounded(void) {
         "PRIVATE STRUCTURE Bag:\n"
         "\tPUBLIC FIELD name: string\n"
         "\tPUBLIC FIELD items: ARRAY OF string\n"
-        "END\n"
+        "END STRUCTURE Bag\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE bag: Bag = NEW Bag(name: \"\", items: ARRAY END)\n"
+        "\tMUTABLE VARIABLE bag: Bag = NEW Bag(name: EMPTY STRING, items: ARRAY END)\n"
         "\tFOR i: integer IN 0..200000:\n"
         "\t\tVARIABLE s: string = \"fre\" + \"ya\"\n"
         "\t\tBIND NEW Bag(name: s, items: ARRAY s, s END) TO bag\n"
         "\tEND\n"
         "\tprint(bag.name)\n"
         "\tprint(len(bag.items))\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status, result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("freya\n2\n", result.output);
     TEST_ASSERT_EQUAL_UINT_MESSAGE(baseline, freya_runtime_live_objects(),
@@ -212,12 +212,12 @@ static void test_self_loop_cycle_collected(void) {
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD items: ARRAY OF Node\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Node\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 7) END\n"
         "\tBIND nodes TO nodes AT 0.items\n"
         "\tprint(nodes AT 0.items AT 0.value)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "7\n");
     TEST_ASSERT_TRUE(freya_gc_cycle_objects_collected() > collected_before);
 }
@@ -227,7 +227,7 @@ static void test_two_node_and_disjoint_cycles_collected(void) {
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD items: ARRAY OF Node\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Node\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE a: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 1) END\n"
         "\tMUTABLE VARIABLE b: ARRAY OF Node = ARRAY NEW Node(items: a, value: 2) END\n"
@@ -240,7 +240,7 @@ static void test_two_node_and_disjoint_cycles_collected(void) {
         "\t\tBIND d TO d AT 0.items\n"
         "\tEND\n"
         "\tprint(\"done\")\n"
-        "END\n",
+        "END FUNCTION main\n",
         "1\ndone\n");
 }
 
@@ -252,7 +252,7 @@ static void test_long_chain_cycle_collected(void) {
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD items: ARRAY OF Node\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Node\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE head: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 0) END\n"
         "\tMUTABLE VARIABLE tail: ARRAY OF Node = head\n"
@@ -263,7 +263,7 @@ static void test_long_chain_cycle_collected(void) {
         "\tEND\n"
         "\tBIND head TO tail AT 0.items\n"
         "\tprint(head AT 0.items AT 0.value)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "1\n");
 }
 
@@ -273,14 +273,14 @@ static void test_cycle_with_hanging_tree_collected(void) {
         "\tPUBLIC FIELD items: ARRAY OF Node\n"
         "\tPUBLIC FIELD tags: ARRAY OF string\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Node\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE shared: string = \"shared\" + \"tag\"\n"
         "\tMUTABLE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node( items: ARRAY END, tags: ARRAY shared, \"x\" + \"y\" END, value: 3 ) END\n"
         "\tBIND nodes TO nodes AT 0.items\n"
         "\tprint(nodes AT 0.tags AT 0)\n"
         "\tprint(shared)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "sharedtag\nsharedtag\n");
 }
 
@@ -294,7 +294,7 @@ static void test_reachable_cycle_survives_collection(void) {
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD items: ARRAY OF Node\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Node\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE keep: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 1) END\n"
         "\tBIND keep TO keep AT 0.items\n"
@@ -311,7 +311,7 @@ static void test_reachable_cycle_survives_collection(void) {
         "\tBIND 42 TO alias AT 0.value\n"
         "\tprint(keep AT 0.items AT 0.value)\n"
         "\tprint(keep AT 0.items AT 0.items AT 0.value)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "42\n42\n");
     TEST_ASSERT_TRUE(freya_gc_collections() > collections_before);
     freya_gc_set_root_threshold(previous);
@@ -325,17 +325,17 @@ static void test_collection_mid_expression_temporaries(void) {
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD items: ARRAY OF Node\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Node\n"
         "PRIVATE FUNCTION total(nodes: ARRAY OF Node) RETURNS integer:\n"
         "\tRETURN nodes AT 0.value + nodes AT 0.items AT 0.value\n"
-        "END\n"
+        "END FUNCTION total\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE keep: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 5) END\n"
         "\tBIND keep TO keep AT 0.items\n"
-        "\tMUTABLE VARIABLE many: ARRAY OF ARRAY OF Node = ARRAY keep, keep, keep END\n"
+        "\tMUTABLE VARIABLE many: ARRAY OF (ARRAY OF Node) = ARRAY keep, keep, keep END\n"
         "\tprint(total(many AT 1) + total(many AT 2))\n"
         "\tprint(ARRAY keep AT 0.value, keep AT 0.items AT 0.value END AT 1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "20\n5\n");
     freya_gc_set_root_threshold(previous);
 }
@@ -345,13 +345,13 @@ static void test_error_path_with_live_cycle(void) {
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD items: ARRAY OF Node\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Node\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 1) END\n"
         "\tBIND nodes TO nodes AT 0.items\n"
         "\tVARIABLE xs: ARRAY OF integer = ARRAY 1 END\n"
         "\tprint(xs AT 9)\n"
-        "END\n");
+        "END FUNCTION main\n");
 }
 
 static void test_cycle_churn_bounded(void) {
@@ -361,7 +361,7 @@ static void test_cycle_churn_bounded(void) {
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD items: ARRAY OF Node\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Node\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
         "\tFOR i: integer IN 0..200000:\n"
@@ -371,7 +371,7 @@ static void test_cycle_churn_bounded(void) {
         "\t\tBIND total + nodes AT 0.value + len(s) TO total\n"
         "\tEND\n"
         "\tprint(total)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status, result.diagnostics);
     TEST_ASSERT_EQUAL_UINT_MESSAGE(baseline, freya_runtime_live_objects(),
                                    "cycles leaked in churn loop");

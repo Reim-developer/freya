@@ -32,45 +32,51 @@
 // The redirect budget request and request_asynchronous use when the
 // caller does not name one. Zero disables following: the 3xx
 // body is returned like any other response body.
-PUBLIC CONSTANT DEFAULT_MAX_REDIRECTS: integer = 10
+EXPORT CONSTANT DEFAULT_MAX_REDIRECTS: integer = 10
 
 // GET an https:// URL, verified against the system root store
 // (or the file named by SSL_CERT_FILE when set). Redirects
 // are not followed.
-@must_use
-PUBLIC FUNCTION get(url: string) RETURNS Result OF string AND string:
-	RETURN builtin::https_get(url)
+ANNOTATIONS
+	must_use()
 END
+EXPORT FUNCTION get(url: string) RETURNS Result OF string AND string:
+	RETURN builtin::https_get(url)
+END FUNCTION get
 
 // GET an https:// URL, verified against an explicit CA bundle
 // in PEM form, for private PKI and local test servers.
 // Redirects are not followed.
-@must_use
-PUBLIC FUNCTION get_ca(url: string, ca_pem: string) RETURNS Result OF string AND string:
-	RETURN builtin::https_get_ca(url, ca_pem)
+ANNOTATIONS
+	must_use()
 END
+EXPORT FUNCTION get_ca(url: string, ca_pem: string) RETURNS Result OF string AND string:
+	RETURN builtin::https_get_ca(url, ca_pem)
+END FUNCTION get_ca
 
 // Asynchronous form of get: the fetch runs off the event loop and the
 // future completes with the same Result.
-PUBLIC ASYNCHRONOUS FUNCTION get_asynchronous(url: string) RETURNS Future OF Result OF string AND
-	string:
+EXPORT ASYNCHRONOUS FUNCTION get_asynchronous(url: string) RETURNS Future OF (Result OF string AND
+	string):
 	RETURN AWAIT builtin::asynchronous_https_get(url)
-END
+END FUNCTION get_asynchronous
 
 // Asynchronous form of get_ca.
-PUBLIC ASYNCHRONOUS FUNCTION get_ca_asynchronous(url: string,
-	ca_pem: string) RETURNS Future OF Result OF string AND string:
+EXPORT ASYNCHRONOUS FUNCTION get_ca_asynchronous(url: string,
+	ca_pem: string) RETURNS Future OF (Result OF string AND string):
 	RETURN AWAIT builtin::asynchronous_https_get_ca(url, ca_pem)
-END
+END FUNCTION get_ca_asynchronous
 
 // GET an http:// or https:// URL, verified against the system
 // root store for https. Redirects are not followed and the
 // connection is always direct. Prefer get when the URL must be
 // https: this form accepts plain http by design.
-@must_use
-PUBLIC FUNCTION get_any_scheme(url: string) RETURNS Result OF string AND string:
-	RETURN builtin::http_get(url)
+ANNOTATIONS
+	must_use()
 END
+EXPORT FUNCTION get_any_scheme(url: string) RETURNS Result OF string AND string:
+	RETURN builtin::http_get(url)
+END FUNCTION get_any_scheme
 
 // One HTTP or HTTPS request with explicit redirect and proxy
 // policy. headers are "Name: value" lines; pass ARRAY END for none.
@@ -78,9 +84,9 @@ END
 // rewrites POST and PUT to GET and drops the body, and 307
 // and 308 preserve method and body. Authorization and
 // Cookie headers are stripped when a redirect changes the
-// host. ca_pem is "" for the system root store and
+// host. ca_pem is EMPTY STRING for the system root store and
 // otherwise applies to every TLS layer (proxy and origin).
-// proxy_url is "" for no explicit proxy; use_env_proxy opts
+// proxy_url is EMPTY STRING for no explicit proxy; use_env_proxy opts
 // into HTTP_PROXY, HTTPS_PROXY, ALL_PROXY, and NO_PROXY when
 // no explicit proxy is named. connect_timeout_ms bounds
 // establishing each connection including its name
@@ -109,49 +115,54 @@ END
 // entries are sent where they match and request_full
 // returns the updated jar in the response cookies field;
 // the caller owns persistence.
-@must_use
-PUBLIC FUNCTION request(method: string, url: string, headers: ARRAY OF string, body: string = "",
-	max_redirects: integer = 10, allow_https_downgrade: boolean = FALSE, ca_pem: string = "",
-	proxy_url: string = "", proxy_username: string = "", proxy_password: string = "",
-	use_env_proxy: boolean = FALSE, connect_timeout_ms: integer = 30000, read_timeout_ms: integer =
-	30000, total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "",
-	use_cookie_jar: boolean = FALSE, cookie_jar: ARRAY OF string = ARRAY END,
+ANNOTATIONS
+	must_use()
+END
+EXPORT FUNCTION request(method: string, url: string, headers: ARRAY OF string, body: string =
+	EMPTY STRING, max_redirects: integer = 10, allow_https_downgrade: boolean = FALSE,
+	ca_pem: string = EMPTY STRING, proxy_url: string = EMPTY STRING, proxy_username: string =
+	EMPTY STRING, proxy_password: string = EMPTY STRING, use_env_proxy: boolean = FALSE,
+	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000,
+	total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
+	"gzip, deflate, br", client_cert_pem: string = EMPTY STRING, client_key_pem: string =
+	EMPTY STRING, use_cookie_jar: boolean = FALSE, cookie_jar: ARRAY OF string = ARRAY END,
 	allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Result OF string AND string:
 	RETURN builtin::http_request(method, url, headers, body, max_redirects, allow_https_downgrade,
 		ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy, connect_timeout_ms,
 		read_timeout_ms, total_timeout_ms, http_version, accept_encoding, client_cert_pem,
 		client_key_pem, use_cookie_jar, cookie_jar, allow_ntlm_proxy_auth)
-END
+END FUNCTION request
 
 // Asynchronous form of request: the whole redirect chain runs off
 // the event loop and the future completes with the same
 // Result.
-PUBLIC ASYNCHRONOUS FUNCTION request_asynchronous(method: string, url: string,
-	headers: ARRAY OF string, body: string = "", max_redirects: integer = 10,
-	allow_https_downgrade: boolean = FALSE, ca_pem: string = "", proxy_url: string = "",
-	proxy_username: string = "", proxy_password: string = "", use_env_proxy: boolean = FALSE,
-	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000,
-	total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "",
-	use_cookie_jar: boolean = FALSE, cookie_jar: ARRAY OF string = ARRAY END,
-	allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Future OF Result OF string AND string:
+EXPORT ASYNCHRONOUS FUNCTION request_asynchronous(method: string, url: string,
+	headers: ARRAY OF string, body: string = EMPTY STRING, max_redirects: integer = 10,
+	allow_https_downgrade: boolean = FALSE, ca_pem: string = EMPTY STRING, proxy_url: string =
+	EMPTY STRING, proxy_username: string = EMPTY STRING, proxy_password: string = EMPTY STRING,
+	use_env_proxy: boolean = FALSE, connect_timeout_ms: integer = 30000, read_timeout_ms: integer =
+	30000, total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
+	"gzip, deflate, br", client_cert_pem: string = EMPTY STRING, client_key_pem: string =
+	EMPTY STRING, use_cookie_jar: boolean = FALSE, cookie_jar: ARRAY OF string = ARRAY END,
+	allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Future OF (Result OF string AND string):
 	RETURN AWAIT builtin::asynchronous_http_request(method, url, headers, body, max_redirects,
 		allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy,
 		connect_timeout_ms, read_timeout_ms, total_timeout_ms, http_version, accept_encoding,
 		client_cert_pem, client_key_pem, use_cookie_jar, cookie_jar, allow_ntlm_proxy_auth)
-END
+END FUNCTION request_asynchronous
 
 // GET with redirect following and the same explicit policy
 // arguments as request, for the common fetch-a-URL case.
-@must_use
-PUBLIC FUNCTION get_follow(url: string, max_redirects: integer = 10,
-	allow_https_downgrade: boolean = FALSE, ca_pem: string = "", proxy_url: string = "",
-	proxy_username: string = "", proxy_password: string = "", use_env_proxy: boolean = FALSE,
-	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000,
-	total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "",
-	use_cookie_jar: boolean = FALSE, cookie_jar: ARRAY OF string = ARRAY END,
+ANNOTATIONS
+	must_use()
+END
+EXPORT FUNCTION get_follow(url: string, max_redirects: integer = 10,
+	allow_https_downgrade: boolean = FALSE, ca_pem: string = EMPTY STRING, proxy_url: string =
+	EMPTY STRING, proxy_username: string = EMPTY STRING, proxy_password: string = EMPTY STRING,
+	use_env_proxy: boolean = FALSE, connect_timeout_ms: integer = 30000, read_timeout_ms: integer =
+	30000, total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
+	"gzip, deflate, br", client_cert_pem: string = EMPTY STRING, client_key_pem: string =
+	EMPTY STRING, use_cookie_jar: boolean = FALSE, cookie_jar: ARRAY OF string = ARRAY END,
 	allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Result OF string AND string:
 	RETURN request("GET", url, ARRAY END, max_redirects: max_redirects,
 		allow_https_downgrade: allow_https_downgrade, ca_pem: ca_pem, proxy_url: proxy_url,
@@ -162,17 +173,17 @@ PUBLIC FUNCTION get_follow(url: string, max_redirects: integer = 10,
 		client_cert_pem: client_cert_pem, client_key_pem: client_key_pem,
 		use_cookie_jar: use_cookie_jar, cookie_jar: cookie_jar,
 		allow_ntlm_proxy_auth: allow_ntlm_proxy_auth)
-END
+END FUNCTION get_follow
 
 // Asynchronous form of get_follow.
-PUBLIC ASYNCHRONOUS FUNCTION get_follow_asynchronous(url: string, max_redirects: integer = 10,
-	allow_https_downgrade: boolean = FALSE, ca_pem: string = "", proxy_url: string = "",
-	proxy_username: string = "", proxy_password: string = "", use_env_proxy: boolean = FALSE,
-	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000,
-	total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "",
-	use_cookie_jar: boolean = FALSE, cookie_jar: ARRAY OF string = ARRAY END,
-	allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Future OF Result OF string AND string:
+EXPORT ASYNCHRONOUS FUNCTION get_follow_asynchronous(url: string, max_redirects: integer = 10,
+	allow_https_downgrade: boolean = FALSE, ca_pem: string = EMPTY STRING, proxy_url: string =
+	EMPTY STRING, proxy_username: string = EMPTY STRING, proxy_password: string = EMPTY STRING,
+	use_env_proxy: boolean = FALSE, connect_timeout_ms: integer = 30000, read_timeout_ms: integer =
+	30000, total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
+	"gzip, deflate, br", client_cert_pem: string = EMPTY STRING, client_key_pem: string =
+	EMPTY STRING, use_cookie_jar: boolean = FALSE, cookie_jar: ARRAY OF string = ARRAY END,
+	allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Future OF (Result OF string AND string):
 	RETURN AWAIT request_asynchronous("GET", url, ARRAY END, max_redirects: max_redirects,
 		allow_https_downgrade: allow_https_downgrade, ca_pem: ca_pem, proxy_url: proxy_url,
 		proxy_username: proxy_username, proxy_password: proxy_password,
@@ -182,7 +193,7 @@ PUBLIC ASYNCHRONOUS FUNCTION get_follow_asynchronous(url: string, max_redirects:
 		client_cert_pem: client_cert_pem, client_key_pem: client_key_pem,
 		use_cookie_jar: use_cookie_jar, cookie_jar: cookie_jar,
 		allow_ntlm_proxy_auth: allow_ntlm_proxy_auth)
-END
+END FUNCTION get_follow_asynchronous
 
 // The final response as typed values: the status code, the
 // response headers as "Name: value" lines in wire order
@@ -191,26 +202,29 @@ END
 // and the negotiated protocol, "HTTP/1.1" or "HTTP/2".
 // request_full returns this; request returns the body
 // alone.
-PUBLIC STRUCTURE HttpResponse:
-	PUBLIC FIELD status: integer
-	PUBLIC FIELD headers: ARRAY OF string
-	PUBLIC FIELD body: string
-	PUBLIC FIELD cookies: ARRAY OF string
-	PUBLIC FIELD version: string
-END
+EXPORT STRUCTURE HttpResponse:
+	EXPORT FIELD status: integer
+	EXPORT FIELD headers: ARRAY OF string
+	EXPORT FIELD body: string
+	EXPORT FIELD cookies: ARRAY OF string
+	EXPORT FIELD version: string
+END STRUCTURE HttpResponse
 
 // One request with the same explicit policy arguments as
 // request, returning the full final response. A final 404
 // is Success with status 404, like any other final response;
 // only transport, policy, and protocol failures are Failure.
-@must_use
-PUBLIC FUNCTION request_full(method: string, url: string, headers: ARRAY OF string, body: string =
-	"", max_redirects: integer = 10, allow_https_downgrade: boolean = FALSE, ca_pem: string = "",
-	proxy_url: string = "", proxy_username: string = "", proxy_password: string = "",
-	use_env_proxy: boolean = FALSE, connect_timeout_ms: integer = 30000, read_timeout_ms: integer =
-	30000, total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "",
-	use_cookie_jar: boolean = FALSE, cookie_jar: ARRAY OF string = ARRAY END,
+ANNOTATIONS
+	must_use()
+END
+EXPORT FUNCTION request_full(method: string, url: string, headers: ARRAY OF string, body: string =
+	EMPTY STRING, max_redirects: integer = 10, allow_https_downgrade: boolean = FALSE,
+	ca_pem: string = EMPTY STRING, proxy_url: string = EMPTY STRING, proxy_username: string =
+	EMPTY STRING, proxy_password: string = EMPTY STRING, use_env_proxy: boolean = FALSE,
+	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000,
+	total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
+	"gzip, deflate, br", client_cert_pem: string = EMPTY STRING, client_key_pem: string =
+	EMPTY STRING, use_cookie_jar: boolean = FALSE, cookie_jar: ARRAY OF string = ARRAY END,
 	allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Result OF HttpResponse AND string:
 	MATCH builtin::http_request_full(method, url, headers, body, max_redirects,
 		allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy,
@@ -226,18 +240,18 @@ PUBLIC FUNCTION request_full(method: string, url: string, headers: ARRAY OF stri
 			RETURN Failure(message)
 		END
 	END
-END
+END FUNCTION request_full
 
 // Asynchronous form of request_full.
-PUBLIC ASYNCHRONOUS FUNCTION request_full_asynchronous(method: string, url: string,
-	headers: ARRAY OF string, body: string = "", max_redirects: integer = 10,
-	allow_https_downgrade: boolean = FALSE, ca_pem: string = "", proxy_url: string = "",
-	proxy_username: string = "", proxy_password: string = "", use_env_proxy: boolean = FALSE,
-	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000,
-	total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "",
-	use_cookie_jar: boolean = FALSE, cookie_jar: ARRAY OF string = ARRAY END,
-	allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Future OF Result OF HttpResponse AND string:
+EXPORT ASYNCHRONOUS FUNCTION request_full_asynchronous(method: string, url: string,
+	headers: ARRAY OF string, body: string = EMPTY STRING, max_redirects: integer = 10,
+	allow_https_downgrade: boolean = FALSE, ca_pem: string = EMPTY STRING, proxy_url: string =
+	EMPTY STRING, proxy_username: string = EMPTY STRING, proxy_password: string = EMPTY STRING,
+	use_env_proxy: boolean = FALSE, connect_timeout_ms: integer = 30000, read_timeout_ms: integer =
+	30000, total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
+	"gzip, deflate, br", client_cert_pem: string = EMPTY STRING, client_key_pem: string =
+	EMPTY STRING, use_cookie_jar: boolean = FALSE, cookie_jar: ARRAY OF string = ARRAY END,
+	allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Future OF (Result OF HttpResponse AND string):
 	MATCH AWAIT builtin::asynchronous_http_request_full(method, url, headers, body, max_redirects,
 		allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy,
 		connect_timeout_ms, read_timeout_ms, total_timeout_ms, http_version, accept_encoding,
@@ -252,11 +266,11 @@ PUBLIC ASYNCHRONOUS FUNCTION request_full_asynchronous(method: string, url: stri
 			RETURN Failure(message)
 		END
 	END
-END
+END FUNCTION request_full_asynchronous
 
 // Every value of the named response header, in wire order.
 // The name matches case-insensitively; values are trimmed.
-PUBLIC FUNCTION headers_all(response: HttpResponse, name: string) RETURNS ARRAY OF string:
+EXPORT FUNCTION headers_all(response: HttpResponse, name: string) RETURNS ARRAY OF string:
 	MUTABLE VARIABLE values: ARRAY OF string = ARRAY END
 	FOR line: string IN response.headers:
 		VARIABLE parts: ARRAY OF string = line.split(":")
@@ -271,18 +285,18 @@ PUBLIC FUNCTION headers_all(response: HttpResponse, name: string) RETURNS ARRAY 
 		END
 	END
 	RETURN values
-END
+END FUNCTION headers_all
 
 // The last value of the named response header, or None when
 // the response does not carry it. Use headers_all when
 // duplicates matter.
-PUBLIC FUNCTION header(response: HttpResponse, name: string) RETURNS Option OF string:
+EXPORT FUNCTION header(response: HttpResponse, name: string) RETURNS Maybe OF string:
 	VARIABLE values: ARRAY OF string = headers_all(response, name)
 	IF len(values) EQUAL 0:
 		RETURN None
 	END
 	RETURN Some(values AT (len(values) - 1))
-END
+END FUNCTION header
 
 // A requests-style session: explicit policy named once, then
 // verb methods reuse it. The session owns its cookie jar:
@@ -291,39 +305,42 @@ END
 // beyond the session value the caller holds. Headers named
 // on the session are sent on every request; per-request
 // headers are appended after them.
-PUBLIC STRUCTURE Session:
-	PUBLIC FIELD headers: ARRAY OF string
-	PUBLIC FIELD cookies: ARRAY OF string
-	PUBLIC FIELD max_redirects: integer
-	PUBLIC FIELD allow_https_downgrade: boolean
-	PUBLIC FIELD ca_pem: string
-	PUBLIC FIELD proxy_url: string
-	PUBLIC FIELD proxy_username: string
-	PUBLIC FIELD proxy_password: string
-	PUBLIC FIELD use_env_proxy: boolean
-	PUBLIC FIELD connect_timeout_ms: integer
-	PUBLIC FIELD read_timeout_ms: integer
-	PUBLIC FIELD total_timeout_ms: integer
-	PUBLIC FIELD http_version: string
-	PUBLIC FIELD accept_encoding: string
-	PUBLIC FIELD client_cert_pem: string
-	PUBLIC FIELD client_key_pem: string
-	PUBLIC FIELD allow_ntlm_proxy_auth: boolean
-END
+EXPORT STRUCTURE Session:
+	EXPORT FIELD headers: ARRAY OF string
+	EXPORT FIELD cookies: ARRAY OF string
+	EXPORT FIELD max_redirects: integer
+	EXPORT FIELD allow_https_downgrade: boolean
+	EXPORT FIELD ca_pem: string
+	EXPORT FIELD proxy_url: string
+	EXPORT FIELD proxy_username: string
+	EXPORT FIELD proxy_password: string
+	EXPORT FIELD use_env_proxy: boolean
+	EXPORT FIELD connect_timeout_ms: integer
+	EXPORT FIELD read_timeout_ms: integer
+	EXPORT FIELD total_timeout_ms: integer
+	EXPORT FIELD http_version: string
+	EXPORT FIELD accept_encoding: string
+	EXPORT FIELD client_cert_pem: string
+	EXPORT FIELD client_key_pem: string
+	EXPORT FIELD allow_ntlm_proxy_auth: boolean
+END STRUCTURE Session
 
 // A session with the same explicit defaults as request:
 // redirects followed up to 10, no https downgrade, system
 // roots, no proxy, 30 second connect and read timeouts, no
 // total deadline, auto HTTP version, gzip/deflate/br
 // accepted, no client certificate, empty cookie jar.
-@must_use
-PUBLIC FUNCTION session(headers: ARRAY OF string = ARRAY END, cookies: ARRAY OF string = ARRAY END,
-	max_redirects: integer = 10, allow_https_downgrade: boolean = FALSE, ca_pem: string = "",
-	proxy_url: string = "", proxy_username: string = "", proxy_password: string = "",
-	use_env_proxy: boolean = FALSE, connect_timeout_ms: integer = 30000, read_timeout_ms: integer =
-	30000, total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "",
-	allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Session:
+ANNOTATIONS
+	must_use()
+END
+EXPORT FUNCTION session(headers: ARRAY OF string = ARRAY END, cookies: ARRAY OF string = ARRAY END,
+	max_redirects: integer = 10, allow_https_downgrade: boolean = FALSE, ca_pem: string =
+	EMPTY STRING, proxy_url: string = EMPTY STRING, proxy_username: string = EMPTY STRING,
+	proxy_password: string = EMPTY STRING, use_env_proxy: boolean = FALSE,
+	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000,
+	total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
+	"gzip, deflate, br", client_cert_pem: string = EMPTY STRING, client_key_pem: string =
+	EMPTY STRING, allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Session:
 	RETURN NEW Session(headers: headers, cookies: cookies, max_redirects: max_redirects,
 		allow_https_downgrade: allow_https_downgrade, ca_pem: ca_pem, proxy_url: proxy_url,
 		proxy_username: proxy_username, proxy_password: proxy_password,
@@ -332,15 +349,15 @@ PUBLIC FUNCTION session(headers: ARRAY OF string = ARRAY END, cookies: ARRAY OF 
 		http_version: http_version, accept_encoding: accept_encoding,
 		client_cert_pem: client_cert_pem, client_key_pem: client_key_pem,
 		allow_ntlm_proxy_auth: allow_ntlm_proxy_auth)
-END
+END FUNCTION session
 
 IMPLEMENT Session:
 	// One request through the session policy. The cookie
 	// jar is always opted in for a session, and the
 	// updated jar replaces session.cookies on success.
-	PUBLIC FUNCTION request(MUTABLE VARIABLE SELF: Session, method: string, url: string,
-		headers: ARRAY OF string = ARRAY END, body: string = "") RETURNS Result OF HttpResponse AND
-		string:
+	EXPORT FUNCTION request(MUTABLE VARIABLE SELF: Session, method: string, url: string,
+		headers: ARRAY OF string = ARRAY END, body: string =
+		EMPTY STRING) RETURNS Result OF HttpResponse AND string:
 		MUTABLE VARIABLE sent: ARRAY OF string = SELF.headers
 		FOR line: string IN headers:
 			sent.push(line)
@@ -360,48 +377,49 @@ IMPLEMENT Session:
 				BIND response.cookies TO SELF.cookies
 			END
 			CASE Failure(message):
+				DO NOTHING
 			END
 		END
 		RETURN result
-	END
-	PUBLIC FUNCTION get(MUTABLE VARIABLE SELF: Session, url: string, headers: ARRAY OF string =
+	END FUNCTION request
+	EXPORT FUNCTION get(MUTABLE VARIABLE SELF: Session, url: string, headers: ARRAY OF string =
 		ARRAY END) RETURNS Result OF HttpResponse AND string:
 		RETURN SELF.request("GET", url, headers: headers)
-	END
-	PUBLIC FUNCTION head(MUTABLE VARIABLE SELF: Session, url: string, headers: ARRAY OF string =
+	END FUNCTION get
+	EXPORT FUNCTION head(MUTABLE VARIABLE SELF: Session, url: string, headers: ARRAY OF string =
 		ARRAY END) RETURNS Result OF HttpResponse AND string:
 		RETURN SELF.request("HEAD", url, headers: headers)
-	END
-	PUBLIC FUNCTION delete(MUTABLE VARIABLE SELF: Session, url: string, headers: ARRAY OF string =
+	END FUNCTION head
+	EXPORT FUNCTION delete(MUTABLE VARIABLE SELF: Session, url: string, headers: ARRAY OF string =
 		ARRAY END) RETURNS Result OF HttpResponse AND string:
 		RETURN SELF.request("DELETE", url, headers: headers)
-	END
-	PUBLIC FUNCTION post(MUTABLE VARIABLE SELF: Session, url: string, headers: ARRAY OF string =
-		ARRAY END, body: string = "") RETURNS Result OF HttpResponse AND string:
+	END FUNCTION delete
+	EXPORT FUNCTION post(MUTABLE VARIABLE SELF: Session, url: string, headers: ARRAY OF string =
+		ARRAY END, body: string = EMPTY STRING) RETURNS Result OF HttpResponse AND string:
 		RETURN SELF.request("POST", url, headers: headers, body: body)
-	END
-	PUBLIC FUNCTION put(MUTABLE VARIABLE SELF: Session, url: string, headers: ARRAY OF string =
-		ARRAY END, body: string = "") RETURNS Result OF HttpResponse AND string:
+	END FUNCTION post
+	EXPORT FUNCTION put(MUTABLE VARIABLE SELF: Session, url: string, headers: ARRAY OF string =
+		ARRAY END, body: string = EMPTY STRING) RETURNS Result OF HttpResponse AND string:
 		RETURN SELF.request("PUT", url, headers: headers, body: body)
-	END
-	PUBLIC FUNCTION patch(MUTABLE VARIABLE SELF: Session, url: string, headers: ARRAY OF string =
-		ARRAY END, body: string = "") RETURNS Result OF HttpResponse AND string:
+	END FUNCTION put
+	EXPORT FUNCTION patch(MUTABLE VARIABLE SELF: Session, url: string, headers: ARRAY OF string =
+		ARRAY END, body: string = EMPTY STRING) RETURNS Result OF HttpResponse AND string:
 		RETURN SELF.request("PATCH", url, headers: headers, body: body)
-	END
+	END FUNCTION patch
 	// POST a JSON body: the value is stringified and
 	// Content-Type: application/json is sent unless the
 	// caller already named a content type.
-	PUBLIC FUNCTION post_json(MUTABLE VARIABLE SELF: Session, url: string, value: JsonValue,
+	EXPORT FUNCTION post_json(MUTABLE VARIABLE SELF: Session, url: string, value: JsonValue,
 		headers: ARRAY OF string = ARRAY END) RETURNS Result OF HttpResponse AND string:
 		RETURN SELF.request("POST", url, headers: with_json_content_type(headers),
 			body: builtin::json_stringify(value))
-	END
-	PUBLIC FUNCTION put_json(MUTABLE VARIABLE SELF: Session, url: string, value: JsonValue,
+	END FUNCTION post_json
+	EXPORT FUNCTION put_json(MUTABLE VARIABLE SELF: Session, url: string, value: JsonValue,
 		headers: ARRAY OF string = ARRAY END) RETURNS Result OF HttpResponse AND string:
 		RETURN SELF.request("PUT", url, headers: with_json_content_type(headers),
 			body: builtin::json_stringify(value))
-	END
-END
+	END FUNCTION put_json
+END IMPLEMENT Session
 
 PRIVATE FUNCTION with_json_content_type(headers: ARRAY OF string) RETURNS ARRAY OF string:
 	FOR line: string IN headers:
@@ -413,34 +431,39 @@ PRIVATE FUNCTION with_json_content_type(headers: ARRAY OF string) RETURNS ARRAY 
 	MUTABLE VARIABLE sent: ARRAY OF string = headers
 	sent.push("Content-Type: application/json")
 	RETURN sent
-END
+END FUNCTION with_json_content_type
 
 // Parse a response body as JSON. A body that is not JSON is
 // Failure with the parser message.
-@must_use
-PUBLIC FUNCTION response_json(response: HttpResponse) RETURNS Result OF JsonValue AND string:
-	RETURN builtin::json_parse(response.body)
+ANNOTATIONS
+	must_use()
 END
+EXPORT FUNCTION response_json(response: HttpResponse) RETURNS Result OF JsonValue AND string:
+	RETURN builtin::json_parse(response.body)
+END FUNCTION response_json
 
 // Whether the status is 2xx, the requests-style success
 // check. Transport success alone does not imply this.
-PUBLIC FUNCTION ok(response: HttpResponse) RETURNS boolean:
+EXPORT FUNCTION ok(response: HttpResponse) RETURNS boolean:
 	RETURN response.status GREATER THAN OR EQUAL 200 AND response.status LESS THAN 300
-END
+END FUNCTION ok
 
 // Module-level verb helpers over a fresh session with the
 // named policy: post, put, patch, delete, and head return
 // the full response. get above stays the body-only https
 // form; use session().get(url) or request_full for a full
 // GET response with cookies.
-@must_use
-PUBLIC FUNCTION post(url: string, headers: ARRAY OF string = ARRAY END, body: string = "",
-	max_redirects: integer = 10, allow_https_downgrade: boolean = FALSE, ca_pem: string = "",
-	proxy_url: string = "", proxy_username: string = "", proxy_password: string = "",
-	use_env_proxy: boolean = FALSE, connect_timeout_ms: integer = 30000, read_timeout_ms: integer =
-	30000, total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "",
-	allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Result OF HttpResponse AND string:
+ANNOTATIONS
+	must_use()
+END
+EXPORT FUNCTION post(url: string, headers: ARRAY OF string = ARRAY END, body: string = EMPTY STRING,
+	max_redirects: integer = 10, allow_https_downgrade: boolean = FALSE, ca_pem: string =
+	EMPTY STRING, proxy_url: string = EMPTY STRING, proxy_username: string = EMPTY STRING,
+	proxy_password: string = EMPTY STRING, use_env_proxy: boolean = FALSE,
+	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000,
+	total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
+	"gzip, deflate, br", client_cert_pem: string = EMPTY STRING, client_key_pem: string =
+	EMPTY STRING, allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Result OF HttpResponse AND string:
 	MUTABLE VARIABLE fresh: Session =
 		session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade,
 		ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username,
@@ -450,16 +473,19 @@ PUBLIC FUNCTION post(url: string, headers: ARRAY OF string = ARRAY END, body: st
 		accept_encoding: accept_encoding, client_cert_pem: client_cert_pem,
 		client_key_pem: client_key_pem, allow_ntlm_proxy_auth: allow_ntlm_proxy_auth)
 	RETURN fresh.post(url, headers: headers, body: body)
-END
+END FUNCTION post
 
-@must_use
-PUBLIC FUNCTION put(url: string, headers: ARRAY OF string = ARRAY END, body: string = "",
-	max_redirects: integer = 10, allow_https_downgrade: boolean = FALSE, ca_pem: string = "",
-	proxy_url: string = "", proxy_username: string = "", proxy_password: string = "",
-	use_env_proxy: boolean = FALSE, connect_timeout_ms: integer = 30000, read_timeout_ms: integer =
-	30000, total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "",
-	allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Result OF HttpResponse AND string:
+ANNOTATIONS
+	must_use()
+END
+EXPORT FUNCTION put(url: string, headers: ARRAY OF string = ARRAY END, body: string = EMPTY STRING,
+	max_redirects: integer = 10, allow_https_downgrade: boolean = FALSE, ca_pem: string =
+	EMPTY STRING, proxy_url: string = EMPTY STRING, proxy_username: string = EMPTY STRING,
+	proxy_password: string = EMPTY STRING, use_env_proxy: boolean = FALSE,
+	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000,
+	total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
+	"gzip, deflate, br", client_cert_pem: string = EMPTY STRING, client_key_pem: string =
+	EMPTY STRING, allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Result OF HttpResponse AND string:
 	MUTABLE VARIABLE fresh: Session =
 		session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade,
 		ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username,
@@ -469,16 +495,19 @@ PUBLIC FUNCTION put(url: string, headers: ARRAY OF string = ARRAY END, body: str
 		accept_encoding: accept_encoding, client_cert_pem: client_cert_pem,
 		client_key_pem: client_key_pem, allow_ntlm_proxy_auth: allow_ntlm_proxy_auth)
 	RETURN fresh.put(url, headers: headers, body: body)
-END
+END FUNCTION put
 
-@must_use
-PUBLIC FUNCTION patch(url: string, headers: ARRAY OF string = ARRAY END, body: string = "",
-	max_redirects: integer = 10, allow_https_downgrade: boolean = FALSE, ca_pem: string = "",
-	proxy_url: string = "", proxy_username: string = "", proxy_password: string = "",
-	use_env_proxy: boolean = FALSE, connect_timeout_ms: integer = 30000, read_timeout_ms: integer =
-	30000, total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "",
-	allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Result OF HttpResponse AND string:
+ANNOTATIONS
+	must_use()
+END
+EXPORT FUNCTION patch(url: string, headers: ARRAY OF string = ARRAY END, body: string =
+	EMPTY STRING, max_redirects: integer = 10, allow_https_downgrade: boolean = FALSE,
+	ca_pem: string = EMPTY STRING, proxy_url: string = EMPTY STRING, proxy_username: string =
+	EMPTY STRING, proxy_password: string = EMPTY STRING, use_env_proxy: boolean = FALSE,
+	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000,
+	total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
+	"gzip, deflate, br", client_cert_pem: string = EMPTY STRING, client_key_pem: string =
+	EMPTY STRING, allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Result OF HttpResponse AND string:
 	MUTABLE VARIABLE fresh: Session =
 		session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade,
 		ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username,
@@ -488,16 +517,18 @@ PUBLIC FUNCTION patch(url: string, headers: ARRAY OF string = ARRAY END, body: s
 		accept_encoding: accept_encoding, client_cert_pem: client_cert_pem,
 		client_key_pem: client_key_pem, allow_ntlm_proxy_auth: allow_ntlm_proxy_auth)
 	RETURN fresh.patch(url, headers: headers, body: body)
-END
+END FUNCTION patch
 
-@must_use
-PUBLIC FUNCTION delete(url: string, headers: ARRAY OF string = ARRAY END, max_redirects: integer =
-	10, allow_https_downgrade: boolean = FALSE, ca_pem: string = "", proxy_url: string = "",
-	proxy_username: string = "", proxy_password: string = "", use_env_proxy: boolean = FALSE,
-	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000,
-	total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "",
-	allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Result OF HttpResponse AND string:
+ANNOTATIONS
+	must_use()
+END
+EXPORT FUNCTION delete(url: string, headers: ARRAY OF string = ARRAY END, max_redirects: integer =
+	10, allow_https_downgrade: boolean = FALSE, ca_pem: string = EMPTY STRING, proxy_url: string =
+	EMPTY STRING, proxy_username: string = EMPTY STRING, proxy_password: string = EMPTY STRING,
+	use_env_proxy: boolean = FALSE, connect_timeout_ms: integer = 30000, read_timeout_ms: integer =
+	30000, total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
+	"gzip, deflate, br", client_cert_pem: string = EMPTY STRING, client_key_pem: string =
+	EMPTY STRING, allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Result OF HttpResponse AND string:
 	MUTABLE VARIABLE fresh: Session =
 		session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade,
 		ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username,
@@ -507,16 +538,18 @@ PUBLIC FUNCTION delete(url: string, headers: ARRAY OF string = ARRAY END, max_re
 		accept_encoding: accept_encoding, client_cert_pem: client_cert_pem,
 		client_key_pem: client_key_pem, allow_ntlm_proxy_auth: allow_ntlm_proxy_auth)
 	RETURN fresh.delete(url, headers: headers)
-END
+END FUNCTION delete
 
-@must_use
-PUBLIC FUNCTION head(url: string, headers: ARRAY OF string = ARRAY END, max_redirects: integer = 10,
-	allow_https_downgrade: boolean = FALSE, ca_pem: string = "", proxy_url: string = "",
-	proxy_username: string = "", proxy_password: string = "", use_env_proxy: boolean = FALSE,
-	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000,
-	total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "",
-	allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Result OF HttpResponse AND string:
+ANNOTATIONS
+	must_use()
+END
+EXPORT FUNCTION head(url: string, headers: ARRAY OF string = ARRAY END, max_redirects: integer = 10,
+	allow_https_downgrade: boolean = FALSE, ca_pem: string = EMPTY STRING, proxy_url: string =
+	EMPTY STRING, proxy_username: string = EMPTY STRING, proxy_password: string = EMPTY STRING,
+	use_env_proxy: boolean = FALSE, connect_timeout_ms: integer = 30000, read_timeout_ms: integer =
+	30000, total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
+	"gzip, deflate, br", client_cert_pem: string = EMPTY STRING, client_key_pem: string =
+	EMPTY STRING, allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Result OF HttpResponse AND string:
 	MUTABLE VARIABLE fresh: Session =
 		session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade,
 		ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username,
@@ -526,4 +559,4 @@ PUBLIC FUNCTION head(url: string, headers: ARRAY OF string = ARRAY END, max_redi
 		accept_encoding: accept_encoding, client_cert_pem: client_cert_pem,
 		client_key_pem: client_key_pem, allow_ntlm_proxy_auth: allow_ntlm_proxy_auth)
 	RETURN fresh.head(url, headers: headers)
-END
+END FUNCTION head

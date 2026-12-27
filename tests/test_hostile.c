@@ -9,8 +9,8 @@ static void test_nul_byte(void) {
     FreyaDiagList diags;
     const char source[] = "PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1)\n"
-    	"END\n"
-    	"\0";
+    	"END FUNCTION main\n"
+    	"\x00";
     freya_diag_init(&diags);
     freya_lex(arena, source, sizeof source - 1, &diags);
     TEST_ASSERT_TRUE(freya_diag_has_errors(&diags));
@@ -22,7 +22,7 @@ static void test_invalid_utf8(void) {
     FreyaDiagList diags;
     const char source[] = "PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(\"\xff\")\n"
-    	"END\n";
+    	"END FUNCTION main\n";
     freya_diag_init(&diags);
     freya_lex(arena, source, sizeof source - 1, &diags);
     TEST_ASSERT_TRUE(freya_diag_has_errors(&diags));
@@ -46,7 +46,7 @@ static void test_deep_nesting_rejected(void) {
     }
     pos += (size_t)snprintf(source + pos, sizeof source - pos,
                             ")\n"
-                            "END\n");
+                            "END FUNCTION main\n");
     source[pos] = '\0';
     result = run_source(source);
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -67,22 +67,22 @@ static void test_huge_integer_literal(void) {
     RunResult result = run_source(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(99999999999999999999999999)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
 }
 
 static void test_malformed_match_pattern(void) {
     RunResult result = run_source(
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE x: Option OF integer = Some(1)\n"
+        "\tVARIABLE x: Maybe OF integer = Some(1)\n"
         "\tprint(MATCH x { CASE Some((n, m) THEN 1, _ THEN 0 })\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     result = run_source(
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE x: Option OF integer = Some(1)\n"
+        "\tVARIABLE x: Maybe OF integer = Some(1)\n"
         "\tprint(MATCH x { CASE THEN 1, CASE _ THEN 0 })\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
 }
 
@@ -128,35 +128,35 @@ static void test_lexer_hostile(void) {
     /* Unterminated string, block comment, and interpolation. */
     expect_rejected("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(\"unterminated)\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     expect_rejected("/* outer /* inner */ still comment\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1)\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     expect_rejected("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(\"value {1 +}\")\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     /* Invalid escapes and a lone surrogate escape. */
     expect_rejected("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(\"\\q\")\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     expect_rejected("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(\"\\uD800\")\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     expect_rejected("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(\"\\u{110000}\")\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     /* Overlong UTF-8 and a truncated sequence. */
     expect_rejected("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(\"\xc0\xaf\")\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     expect_rejected("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(\"\xe4\xb8\")\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     /* Control characters outside strings. */
     expect_rejected("PRIVATE FUNCTION main() RETURNS void:\n"
-    	"\tprint(1)\n"
-    	"END\n");
+    	"\tprint(1)\x01\n"
+    	"END FUNCTION main\n");
     /* A huge identifier is one token, not a crash. */
     {
         char *source = repeat_join(
@@ -164,7 +164,7 @@ static void test_lexer_hostile(void) {
             "\tVARIABLE ", "a", 100000,
             ": integer = 1\n"
             "\tprint(1)\n"
-            "END\n");
+            "END FUNCTION main\n");
         expect_accepted(source, "1\n");
         free(source);
     }
@@ -174,7 +174,7 @@ static void test_lexer_hostile(void) {
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(len(\"", "x",
             200000, "\"))\n"
-            	"END\n");
+            	"END FUNCTION main\n");
         expect_accepted(source, "200000\n");
         free(source);
     }
@@ -187,7 +187,7 @@ static void test_parser_hostile(void) {
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(", "-", 5000,
             "1)\n"
-            "END\n");
+            "END FUNCTION main\n");
         expect_rejected(source);
         free(source);
     }
@@ -196,7 +196,7 @@ static void test_parser_hostile(void) {
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(", "not ", 5000,
             "TRUE)\n"
-            "END\n");
+            "END FUNCTION main\n");
         expect_rejected(source);
         free(source);
     }
@@ -209,7 +209,7 @@ static void test_parser_hostile(void) {
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(1", " + 1", 400,
             ")\n"
-            "END\n");
+            "END FUNCTION main\n");
         expect_accepted(source, "401\n");
         free(source);
     }
@@ -218,7 +218,7 @@ static void test_parser_hostile(void) {
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(1", " + 1", 20000,
             ")\n"
-            "END\n");
+            "END FUNCTION main\n");
         expect_rejected(source);
         free(source);
     }
@@ -226,10 +226,10 @@ static void test_parser_hostile(void) {
     {
         char *source = repeat_join(
             "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tVARIABLE xs: ARRAY OF ARRAY OF integer = ARRAY ARRAY 1 END END\n"
+            "\tVARIABLE xs: ARRAY OF (ARRAY OF integer) = ARRAY ARRAY 1 END END\n"
             "\tprint(xs",
             "[0]", 5000, ")\n"
-            	"END\n");
+            	"END FUNCTION main\n");
         expect_rejected(source);
         free(source);
     }
@@ -238,7 +238,7 @@ static void test_parser_hostile(void) {
         char *source = repeat_join(
             "PRIVATE FUNCTION main() RETURNS void:\n", "\tIF TRUE:\n", 2000,
             "\tprint(1)\n"
-            "END\n");
+            "END FUNCTION main\n");
         expect_rejected(source);
         free(source);
     }
@@ -247,18 +247,18 @@ static void test_parser_hostile(void) {
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tVARIABLE x: integer = ", "[",
             5000, "1\n"
-            	"END\n");
+            	"END FUNCTION main\n");
         expect_rejected(source);
         free(source);
     }
     {
         char *source = repeat_join(
-            "PRIVATE FUNCTION f(x: ", "Option<", 2000,
+            "PRIVATE FUNCTION f(x: ", "Maybe<", 2000,
             "integer GREATER THAN ) RETURNS void:\n"
-            "END\n"
+            "END FUNCTION main\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(1)\n"
-            "END\n");
+            "END FUNCTION main\n");
         expect_rejected(source);
         free(source);
     }
@@ -267,11 +267,11 @@ static void test_parser_hostile(void) {
         char *source = repeat_join(
             "PRIVATE FUNCTION f(a: integer) RETURNS integer:\n"
             "\tRETURN a\n"
-            "END\n"
+            "END FUNCTION f\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(f(1",
             ", 1", 5000, "))\n"
-            	"END\n");
+            	"END FUNCTION main\n");
         expect_rejected(source);
         free(source);
     }
@@ -292,112 +292,112 @@ static void test_checker_hostile(void) {
     	"PRIVATE TYPE B = A\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1)\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     expect_rejected("PRIVATE TYPE A = ARRAY OF A\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1)\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     expect_rejected("PRIVATE STRUCTURE Node:\n"
     	"\tPUBLIC FIELD next: Node\n"
-    	"END\n"
+    	"END STRUCTURE Node\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1)\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     /* Mutually recursive generics expanding without bound. */
     expect_rejected(
         "IMPORT std::typing FROM std AS typing\n"
         "PRIVATE GENERIC STRUCTURE Wrap WHERE T: typing::AnyType:\n"
-        "\tPUBLIC FIELD inner: Wrap OF Wrap OF T\n"
-        "END\n"
+        "\tPUBLIC FIELD inner: Wrap OF (Wrap OF T)\n"
+        "END STRUCTURE Wrap\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE w: Wrap OF integer = NEW Wrap OF integer(inner: 1)\n"
-        "END\n");
+        "END FUNCTION main\n");
     /* Duplicate declarations and shadowing a builtin. */
     expect_rejected("PRIVATE FUNCTION f() RETURNS integer:\n"
     	"\tRETURN 1\n"
-    	"END\n"
+    	"END FUNCTION f\n"
     	"PRIVATE FUNCTION f() RETURNS integer:\n"
     	"\tRETURN 2\n"
-    	"END\n"
+    	"END FUNCTION f\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(f())\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     /* Calling a non-function, indexing a scalar, and a
        method that does not exist. */
     expect_rejected("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tVARIABLE x: integer = 1\n"
     	"\tprint(x())\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     expect_rejected("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tVARIABLE x: integer = 1\n"
     	"\tprint(x AT 0)\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     expect_rejected("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(ARRAY 1, 2 END.frobnicate())\n"
-    	"END\n");
+    	"END FUNCTION main\n");
 }
 
 static void test_vm_resource_bounds(void) {
     /* Recursion hits the frame limit, not the C stack. */
     expect_rejected("PRIVATE FUNCTION f(n: integer) RETURNS integer:\n"
     	"\tRETURN f(n + 1)\n"
-    	"END\n"
+    	"END FUNCTION f\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(f(0))\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     /* Recursion through a self-capturing closure hits the
        same frame limit. */
     expect_rejected(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE f: Function(integer) RETURNS integer = ANONYMOUS FUNCTION CAPTURE f (n: integer) RETURNS integer THEN f(n + 1)\n"
         "\tprint(f(0))\n"
-        "END\n");
+        "END FUNCTION main\n");
     /* String repeat past the 64 MiB cap, and negative. */
     expect_rejected("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(len(\"x\" * 100000000))\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     expect_rejected("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(\"x\" * -1)\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     /* Bounds: index, slice, map key, shift, exponent. */
     expect_rejected("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tVARIABLE xs: ARRAY OF integer = ARRAY 1 END\n"
     	"\tprint(xs AT 5)\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     expect_rejected("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(\"abc\" AT 1..9)\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     expect_rejected("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tVARIABLE m: Map OF string TO integer = Map OF string TO integer {}\n"
     	"\tprint(m AT \"absent\")\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     expect_rejected("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1 << 64)\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     expect_rejected("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1 << -1)\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     expect_rejected("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(2 ** -1)\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     expect_rejected("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1 / 0)\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     expect_rejected("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1 % 0)\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     expect_rejected("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(9223372036854775807 + 1)\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     /* A cyclic value displays and compares without
        recursing forever (depth-capped). */
     expect_accepted(
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE xs: ARRAY OF ARRAY OF integer = ARRAY END\n"
+        "\tMUTABLE VARIABLE xs: ARRAY OF (ARRAY OF integer) = ARRAY END\n"
         "\tVARIABLE cell: ARRAY OF integer = ARRAY 1 END\n"
         "\txs.push(cell)\n"
         "\tprint(len(xs))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "1\n");
 }
 
@@ -409,7 +409,7 @@ static void test_std_hostile(void) {
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(json::parse(\"",
             "[", 5000, "\").is_failure())\n"
-            	"END\n");
+            	"END FUNCTION main\n");
         expect_accepted(source, "true\n");
         free(source);
     }
@@ -419,33 +419,33 @@ static void test_std_hostile(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(json::parse(\"1e9999\").is_failure())\n"
         "\tprint(json::parse(\"[1] garbage\").is_failure())\n"
-        "\tprint(json::parse(\"\").is_failure())\n"
-        "END\n",
+        "\tprint(json::parse(EMPTY STRING).is_failure())\n"
+        "END FUNCTION main\n",
         "true\ntrue\ntrue\n");
     /* random::integer with min > max is a runtime error. */
     expect_rejected("IMPORT std::random FROM std AS random\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(random::integer(10, 1))\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     /* Importing a module that does not exist, and a path
        traversal spelling of a std module. */
     expect_rejected("IMPORT std::does_not_exist FROM std AS nope\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1)\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     expect_rejected("IMPORT \"std/../std/json\" AS json\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1)\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     expect_rejected("IMPORT \"../../etc/passwd\" AS etc\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1)\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     /* The hidden primitive boundary: builtin:: outside
        std is refused at check time. */
     expect_rejected("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(builtin::random_integer(0, 1))\n"
-    	"END\n");
+    	"END FUNCTION main\n");
 }
 
 
@@ -466,46 +466,46 @@ static void test_vm_error_diagnostics(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE xs: ARRAY OF integer = ARRAY 1, 2 END\n"
         "\tprint(xs AT 5)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "error[E1002]: array index 5 is out of bounds for "
         "length 2");
     expect_runtime_error(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE xs: ARRAY OF integer = ARRAY 1, 2 END\n"
         "\tprint(xs AT (-1))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "out of bounds");
     expect_runtime_error(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(9223372036854775807 + 1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "error[E1001]: integer overflow");
     expect_runtime_error(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tassert(1 EQUAL 2, \"one is not two\")\n"
-        "END\n",
+        "END FUNCTION main\n",
         "error[E1003]: one is not two");
     expect_runtime_error(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1 / 0)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "error[E");
     expect_runtime_error(
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE x: Option OF integer = None\n"
+        "\tVARIABLE x: Maybe OF integer = None\n"
         "\tprint(x.unwrap())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "error[E");
     expect_runtime_error(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE m: Map OF string TO integer = Map OF string TO integer {}\n"
         "\tprint(m AT \"absent\")\n"
-        "END\n",
+        "END FUNCTION main\n",
         "error[E");
     expect_runtime_error(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(\"abc\" AT 1..9)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "error[E");
     /* The diagnostic is located in the entry file at the
        failing line, not at the start of the program. */
@@ -514,7 +514,7 @@ static void test_vm_error_diagnostics(void) {
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tVARIABLE xs: ARRAY OF integer = ARRAY 1 END\n"
             "\tprint(xs AT 3)\n"
-            "END\n");
+            "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT(1, result.status);
         TEST_ASSERT_NOT_NULL(
             strstr(result.diagnostics, "TEST.frey:3:"));
@@ -535,7 +535,7 @@ static void test_net_and_fs_error_values(void) {
         "\tprint(tcp::TcpStream::connect(\"127.0.0.1\", -1).is_failure())\n"
         "\tprint(tcp::TcpListener::bind(-1).is_failure())\n"
         "\tprint(tcp::TcpListener::bind(65536).is_failure())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "true\ntrue\ntrue\ntrue\ntrue\ntrue\n");
     expect_accepted(
         "IMPORT std::fs FROM std AS fs\n"
@@ -547,7 +547,7 @@ static void test_net_and_fs_error_values(void) {
         "\tprint(fs::remove(\"test_hostile_absent.txt\").is_failure())\n"
         "\tprint(fs::mkdir(\"test_hostile_absent_dir/sub\").is_failure())\n"
         "\tprint(fs::exists(\"test_hostile_absent.txt\"))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "true\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\n");
     /* The error message names the path that failed. */
     expect_accepted(
@@ -561,7 +561,7 @@ static void test_net_and_fs_error_values(void) {
         "\t\t\tprint(message.contains(\"test_hostile_absent.txt\"))\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         "true\n");
     /* A write/read/remove round trip in the working
        directory, then the path is absent again. */
@@ -573,7 +573,7 @@ static void test_net_and_fs_error_values(void) {
         "\tprint(fs::exists(\"test_hostile_roundtrip.txt\"))\n"
         "\tprint(fs::remove(\"test_hostile_roundtrip.txt\").is_success())\n"
         "\tprint(fs::exists(\"test_hostile_roundtrip.txt\"))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "5\nfreya\ntrue\ntrue\nfalse\n");
 }
 

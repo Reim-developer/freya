@@ -10,7 +10,7 @@ void test_regression_091_rust_quality_diagnostics(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE x: integer = \"three\"\n"
         "\tprint(x)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0401]"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "expected integer"));
@@ -20,11 +20,11 @@ void test_regression_091_rust_quality_diagnostics(void) {
     result = run_source(
         "PRIVATE ENUMERATION Shape:\n"
         "\tCircle(float)\n"
-        "END\n"
+        "END ENUMERATION Shape\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE s: Shape = NEW Shape(1.0)\n"
         "\tprint(s)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0801]"));
     TEST_ASSERT_NOT_NULL(strstr(
@@ -35,7 +35,7 @@ void test_regression_091_rust_quality_diagnostics(void) {
     result = run_source(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1 / 0)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E1001]"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,

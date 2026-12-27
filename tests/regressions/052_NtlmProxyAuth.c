@@ -536,7 +536,7 @@ static void run_ntlm_case(int mode, const char *target_url,
              "\t\t\tprint(message)\n"
              "\t\tEND\n"
              "\tEND\n"
-             "END\n",
+             "END FUNCTION main\n",
              target_url, server.port, allow ? "TRUE" : "FALSE");
     result = run_source(source);
     ntlm_server_join(&server);
@@ -595,7 +595,7 @@ void test_regression_052_ntlm_proxy_auth(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(https::request(\"GET\", \"http://example.com/\", ARRAY END, proxy_url: \"http://127.0.0.1:8080\", allow_ntlm_proxy_auth: TRUE).is_failure())\n"
         "\tprint(https::request(\"GET\", \"http://example.com/\", ARRAY END, proxy_url: \"socks5://127.0.0.1:1080\", proxy_username: \"Domain\\\\User\", proxy_password: \"Password\", allow_ntlm_proxy_auth: TRUE).is_failure())\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("true\ntrue\n", result.output);

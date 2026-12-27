@@ -38,10 +38,10 @@ void test_regression_106_trait_param_missing_annotation(
     expect_error_contains(
         "PRIVATE TRAIT Show:\n"
         "\tPUBLIC FUNCTION show(SELF) RETURNS string\n"
-        "END\n"
+        "END TRAIT Show\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "must be self: Self");
 
     /* Misnamed untyped first parameter with an implement: the
@@ -50,21 +50,21 @@ void test_regression_106_trait_param_missing_annotation(
     expect_error_contains(
         "PRIVATE TRAIT Show:\n"
         "\tPUBLIC FUNCTION show(selfdivelf) RETURNS string\n"
-        "END\n"
+        "END TRAIT Show\n"
         "PRIVATE CLASS Counter:\n"
         "\tPUBLIC FIELD name: string\n"
         "\tPUBLIC CONSTRUCTOR(name: string):\n"
         "\t\tBIND name TO SELF.name\n"
-        "\tEND\n"
-        "END\n"
+        "\tEND CONSTRUCTOR\n"
+        "END CLASS Counter\n"
         "IMPLEMENT Show FOR Counter:\n"
         "\tPUBLIC FUNCTION show(SELF: Counter) RETURNS string:\n"
         "\t\tRETURN SELF.name\n"
-        "\tEND\n"
-        "END\n"
+        "\tEND FUNCTION show\n"
+        "END IMPLEMENT Counter\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "must be self: Self");
 
     /* A later untyped parameter is a missing annotation,
@@ -72,27 +72,28 @@ void test_regression_106_trait_param_missing_annotation(
     expect_error_contains(
         "PRIVATE TRAIT Show:\n"
         "\tPUBLIC FUNCTION show(SELF: SELF, x) RETURNS string\n"
-        "END\n"
+        "END TRAIT Show\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "missing type annotation for parameter 'x'");
     expect_error_contains(
         "PRIVATE TRAIT Show:\n"
         "\tPUBLIC FUNCTION show(SELF: SELF, x) RETURNS string\n"
-        "END\n"
+        "END TRAIT Show\n"
         "PRIVATE CLASS Counter:\n"
         "\tPUBLIC CONSTRUCTOR():\n"
-        "\tEND\n"
-        "END\n"
+        "\t\tDO NOTHING\n"
+        "\tEND CONSTRUCTOR\n"
+        "END CLASS Counter\n"
         "IMPLEMENT Show FOR Counter:\n"
         "\tPUBLIC FUNCTION show(SELF: Counter, x: string) RETURNS string:\n"
         "\t\tRETURN x\n"
-        "\tEND\n"
-        "END\n"
+        "\tEND FUNCTION show\n"
+        "END IMPLEMENT Counter\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "missing type annotation for parameter 'x'");
 
     /* The annotated form still checks and runs. */
@@ -100,21 +101,22 @@ void test_regression_106_trait_param_missing_annotation(
         RunResult result = run_source(
             "PRIVATE TRAIT Show:\n"
             "\tPUBLIC FUNCTION show(SELF: SELF, x: string) RETURNS string\n"
-            "END\n"
+            "END TRAIT Show\n"
             "PRIVATE CLASS Counter:\n"
             "\tPUBLIC CONSTRUCTOR():\n"
-            "\tEND\n"
-            "END\n"
+            "\t\tDO NOTHING\n"
+            "\tEND CONSTRUCTOR\n"
+            "END CLASS Counter\n"
             "IMPLEMENT Show FOR Counter:\n"
             "\tPUBLIC FUNCTION show(SELF: Counter, x: string) RETURNS string:\n"
             "\t\tRETURN x\n"
-            "\tEND\n"
-            "END\n"
+            "\tEND FUNCTION show\n"
+            "END IMPLEMENT Counter\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tVARIABLE counter: Counter = NEW Counter()\n"
             "\tVARIABLE shown: DYNAMIC Show = counter\n"
             "\tprint(shown.show(\"hi\"))\n"
-            "END\n");
+            "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                       result.diagnostics);
         TEST_ASSERT_EQUAL_STRING("hi\n", result.output);

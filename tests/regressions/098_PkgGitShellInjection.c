@@ -73,7 +73,7 @@ static const char *BUILD_FILE =
     "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
     "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
     "\tRETURN b.graph(ARRAY app END)\n"
-    "END\n";
+    "END FUNCTION targets\n";
 
 /* One hostile manifest: install must fail and the marker
    the payload names must not exist. */
@@ -114,7 +114,7 @@ void test_regression_098_pkg_git_shell_injection(void) {
         "\td.package(\"app\", version: \"0.1.0\")\n"
         "\tVARIABLE evil: deps::Dependency = d.git(\"evil\", \"$(touch pwned)\")\n"
         "\tRETURN d.manifest(ARRAY evil END)\n"
-        "END\n",
+        "END FUNCTION manifest\n",
         "pwned");
     /* Backticks and a quote breakout in the URL. */
     expect_install_refused(
@@ -123,7 +123,7 @@ void test_regression_098_pkg_git_shell_injection(void) {
         "\td.package(\"app\", version: \"0.1.0\")\n"
         "\tVARIABLE evil: deps::Dependency = d.git(\"evil\", \"x\\\"; touch pwned2; echo \\\"\")\n"
         "\tRETURN d.manifest(ARRAY evil END)\n"
-        "END\n",
+        "END FUNCTION manifest\n",
         "pwned2");
     /* Git option injection through the URL. */
     expect_install_refused(
@@ -132,7 +132,7 @@ void test_regression_098_pkg_git_shell_injection(void) {
         "\td.package(\"app\", version: \"0.1.0\")\n"
         "\tVARIABLE evil: deps::Dependency = d.git(\"evil\", \"--upload-pack=touch pwned3\")\n"
         "\tRETURN d.manifest(ARRAY evil END)\n"
-        "END\n",
+        "END FUNCTION manifest\n",
         "pwned3");
     /* Command substitution in the rev. The URL is a local
        path that does not exist, so the clone fails before
@@ -144,7 +144,7 @@ void test_regression_098_pkg_git_shell_injection(void) {
         "\td.package(\"app\", version: \"0.1.0\")\n"
         "\tVARIABLE evil: deps::Dependency = d.git(\"evil\", \"./no-such-repo\", rev: \"$(touch pwned4)\")\n"
         "\tRETURN d.manifest(ARRAY evil END)\n"
-        "END\n",
+        "END FUNCTION manifest\n",
         "pwned4");
 
     TEST_ASSERT_TRUE(change_dir(".."));

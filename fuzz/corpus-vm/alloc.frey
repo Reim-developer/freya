@@ -6,4 +6,4 @@ PRIVATE FUNCTION main() RETURNS void:
 		BIND i + 1 TO i
 	END
 	print(len(xs))
-END
+END FUNCTION main

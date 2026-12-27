@@ -13,13 +13,13 @@ void test_regression_004_two_node_cycle_collect(void) {
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD items: ARRAY OF Node\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Node\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE a: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 1) END\n"
         "\tMUTABLE VARIABLE b: ARRAY OF Node = ARRAY NEW Node(items: a, value: 2) END\n"
         "\tBIND b TO a AT 0.items\n"
         "\tprint(a AT 0.items AT 0.value)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status, result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("2\n", result.output);
     TEST_ASSERT_EQUAL_UINT_MESSAGE(baseline, freya_runtime_live_objects(),

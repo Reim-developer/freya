@@ -313,6 +313,7 @@ static void connect_echo(const char *host) {
              "\t\t\t\tVARIABLE text: string = stream.read(64).value_or(\"server read failed\")\n"
              "\t\t\t\tMATCH stream.write(text + \"!\"):\n"
              "\t\t\t\t\tCASE Success(_):\n"
+             "\t\t\t\t\t\tDO NOTHING\n"
              "\t\t\t\t\tEND\n"
              "\t\t\t\t\tCASE Failure(message) THEN panic(message)\n"
              "\t\t\t\tEND\n"
@@ -327,6 +328,7 @@ static void connect_echo(const char *host) {
              "\tVARIABLE stream: tcp::TcpStream = tcp::TcpStream::connect(\"%s\", port) OTHERWISE ERROR\n"
              "\tMATCH stream.write(\"ping\"):\n"
              "\t\tCASE Success(_):\n"
+             "\t\t\tDO NOTHING\n"
              "\t\tEND\n"
              "\t\tCASE Failure(message) THEN panic(message)\n"
              "\tEND\n"
@@ -344,7 +346,7 @@ static void connect_echo(const char *host) {
              "\t\t\tprint(message)\n"
              "\t\tEND\n"
              "\tEND\n"
-             "END\n",
+             "END FUNCTION main\n",
              host);
     result = run_source(source);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,

@@ -38,16 +38,16 @@ void test_regression_057_ir_lowering_verifier(void) {
         "PRIVATE STRUCTURE Point:\n"
         "\tPUBLIC FIELD x: integer\n"
         "\tPUBLIC FIELD y: integer\n"
-        "END\n"
+        "END STRUCTURE Point\n"
         "PRIVATE ENUMERATION Shape:\n"
         "\tCircle(float)\n"
         "\tUnit\n"
-        "END\n"
+        "END ENUMERATION Shape\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE p: Point = NEW Point(x: math::gcd(48, 36), y: 2)\n"
         "\tVARIABLE s: Shape = Shape::Circle(1.5)\n"
         "\tprint(p.x)\n"
-        "END\n";
+        "END FUNCTION main\n";
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
     FreyaProgram program;

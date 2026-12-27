@@ -37,7 +37,7 @@ PRIVATE FUNCTION main() RETURNS void:
     UNSAFE ffi::write_integer(p, 42)
     print(UNSAFE ffi::read_integer(p))
     UNSAFE ffi::free(p)
-END
+END FUNCTION main
 // output:
 // true
 // 42

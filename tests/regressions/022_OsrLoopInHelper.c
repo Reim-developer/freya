@@ -61,10 +61,10 @@ void test_regression_022_osr_loop_in_helper(void) {
         "\t\tBIND total + (i % 7) TO total\n"
         "\tEND\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION helper\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(helper())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "299995\n");
     expect_osr(
         "PRIVATE FUNCTION helper() RETURNS float:\n"
@@ -75,10 +75,10 @@ void test_regression_022_osr_loop_in_helper(void) {
         "\t\tBIND i + 1 TO i\n"
         "\tEND\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION helper\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(helper())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "5000\n");
     expect_osr(
         "PRIVATE FUNCTION helper() RETURNS integer:\n"
@@ -89,10 +89,10 @@ void test_regression_022_osr_loop_in_helper(void) {
         "\t\tEND\n"
         "\tEND\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION helper\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(helper())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "40000\n");
 
     /* General path: heap locals (array, string, map, enum,
@@ -101,13 +101,13 @@ void test_regression_022_osr_loop_in_helper(void) {
         "PRIVATE ENUMERATION Shape:\n"
         "\tCircle(integer)\n"
         "\tSquare(integer)\n"
-        "END\n"
+        "END ENUMERATION Shape\n"
         "PRIVATE STRUCTURE Bag:\n"
         "\tPUBLIC FIELD name: string\n"
         "\tPUBLIC FIELD count: integer\n"
-        "END\n"
+        "END STRUCTURE Bag\n"
         "PRIVATE FUNCTION helper() RETURNS integer:\n"
-        "\tMUTABLE VARIABLE bag: Bag = NEW Bag(name: \"\", count: 0)\n"
+        "\tMUTABLE VARIABLE bag: Bag = NEW Bag(name: EMPTY STRING, count: 0)\n"
         "\tMUTABLE VARIABLE items: ARRAY OF integer = ARRAY END\n"
         "\tMUTABLE VARIABLE counts: Map OF string TO integer = Map OF string TO integer { \"k\": 0 }\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
@@ -123,15 +123,15 @@ void test_regression_022_osr_loop_in_helper(void) {
         "\t\tBIND bag.count + 1 TO bag.count\n"
         "\t\tIF len(bag.name) GREATER THAN 128:\n"
         "\t\t\tBIND total + len(bag.name) TO total\n"
-        "\t\t\tBIND \"\" TO bag.name\n"
+        "\t\t\tBIND EMPTY STRING TO bag.name\n"
         "\t\tEND\n"
         "\t\tcounts.insert(\"k\", i)\n"
         "\tEND\n"
         "\tRETURN total + len(items) + counts.get(\"k\").value_or(0) + bag.count\n"
-        "END\n"
+        "END FUNCTION helper\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(helper())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "209653\n");
 
     /* A variable-self method whose loop tiers up still writes the
@@ -139,20 +139,20 @@ void test_regression_022_osr_loop_in_helper(void) {
     expect_osr(
         "PRIVATE STRUCTURE Counter:\n"
         "\tPUBLIC FIELD current: integer\n"
-        "END\n"
+        "END STRUCTURE Counter\n"
         "IMPLEMENT Counter:\n"
         "\tPUBLIC FUNCTION advance_many(MUTABLE VARIABLE SELF: Counter, n: integer) RETURNS integer:\n"
         "\t\tFOR i: integer IN 0..n:\n"
         "\t\t\tBIND SELF.current + 1 TO SELF.current\n"
         "\t\tEND\n"
         "\t\tRETURN SELF.current\n"
-        "\tEND\n"
-        "END\n"
+        "\tEND FUNCTION advance_many\n"
+        "END IMPLEMENT Counter\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE counter: Counter = NEW Counter(current: 0)\n"
         "\tprint(counter.advance_many(50000))\n"
         "\tprint(counter.current)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "50000\n50000\n");
 
     /* Errors after the tier-up report the same span and message
@@ -165,10 +165,10 @@ void test_regression_022_osr_loop_in_helper(void) {
         "\t\tBIND total + (10 / (100 - i)) TO total\n"
         "\tEND\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION helper\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(helper())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "division by zero");
     expect_osr_error(
         "PRIVATE FUNCTION helper() RETURNS integer:\n"
@@ -178,10 +178,10 @@ void test_regression_022_osr_loop_in_helper(void) {
         "\t\tBIND total + (xs AT ((i / 50) % 4)) TO total\n"
         "\tEND\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION helper\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(helper())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "out of bounds");
 
     /* The shared recursion limit still applies when the looping
@@ -193,10 +193,10 @@ void test_regression_022_osr_loop_in_helper(void) {
         "\t\tBIND total + i TO total\n"
         "\tEND\n"
         "\tRETURN total + helper(n + 1)\n"
-        "END\n"
+        "END FUNCTION helper\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(helper(0))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "recursion limit");
 
     /* Aggressive collection through a general-path tier-up:
@@ -208,7 +208,7 @@ void test_regression_022_osr_loop_in_helper(void) {
             "PRIVATE STRUCTURE Node:\n"
             "\tPUBLIC FIELD items: ARRAY OF Node\n"
             "\tPUBLIC FIELD value: integer\n"
-            "END\n"
+            "END STRUCTURE Node\n"
             "PRIVATE FUNCTION helper() RETURNS integer:\n"
             "\tMUTABLE VARIABLE keep: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 7) END\n"
             "\tBIND keep TO keep AT 0.items\n"
@@ -219,10 +219,10 @@ void test_regression_022_osr_loop_in_helper(void) {
             "\t\tBIND total + nodes AT 0.items AT 0.value TO total\n"
             "\tEND\n"
             "\tRETURN total + keep AT 0.items AT 0.value\n"
-            "END\n"
+            "END FUNCTION helper\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(helper())\n"
-            "END\n";
+            "END FUNCTION main\n";
         size_t baseline = freya_runtime_live_objects();
         size_t previous = freya_gc_set_root_threshold(1);
         RunResult jit =

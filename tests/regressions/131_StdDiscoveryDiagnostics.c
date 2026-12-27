@@ -20,7 +20,7 @@ void test_regression_131_std_discovery_diagnostics(void) {
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n");
+        "END FUNCTION main\n");
     const char *newline;
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
@@ -52,7 +52,7 @@ void test_regression_131_std_discovery_diagnostics(void) {
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
                                 "did you mean "

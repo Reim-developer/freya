@@ -451,7 +451,7 @@ static const FreyaDiagCodeInfo DIAG_CODES[] = {
      "write the format spec as :width, :width.precision, or :.precision"},
     {FREYA_DIAG_PARSE_VISIBILITY, "E0209", "explicit visibility required",
      "visibility is explicit",
-     "declare the declaration 'PUBLIC' or 'PRIVATE'"},
+     "declare the declaration 'PRIVATE', 'PUBLIC', or 'EXPORT'"},
     {FREYA_DIAG_NAME_UNKNOWN_VARIABLE, "E0301", "unknown variable",
      "not found in this scope",
      "check the spelling, or declare the binding before using it"},

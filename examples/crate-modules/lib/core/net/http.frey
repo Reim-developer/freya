@@ -3,4 +3,4 @@
 // anywhere in the project.
 PUBLIC FUNCTION status() RETURNS integer:
 	RETURN 200
-END
+END FUNCTION status

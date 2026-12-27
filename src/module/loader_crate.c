@@ -363,6 +363,8 @@ static void walk_expr(Loader *loader, CrateGraph *graph,
             record_declaration(loader, graph, expr, 1, 1);
         } else if (strcmp(expr->text, "public_module") == 0) {
             record_declaration(loader, graph, expr, 0, 1);
+        } else if (strcmp(expr->text, "export_module") == 0) {
+            record_declaration(loader, graph, expr, 0, 2);
         } else if (strcmp(expr->text, "module") == 0) {
             record_declaration(loader, graph, expr, 0, 0);
         }
@@ -676,7 +678,7 @@ static int load_declared_module(Loader *loader,
     return freya_loader_load_module_files(
         loader, paths, path_count, companions, companion_count,
         qualifier_hint, import->span, importer_path, 0,
-        target_out);
+        graph->dir, target_out);
 }
 
 
@@ -1149,8 +1151,25 @@ static int load_from_graph(Loader *loader, CrateGraph *graph,
                      "module '%s' is private: build.frey "
                      "declares it with b.module, so only modules "
                      "inside crate '%s' may import it; declare "
-                     "it with b.public_module to export it",
+                     "it with b.public_module for the project "
+                     "or b.export_module outside the package",
                      prefix, crate_name);
+            import_diag(loader, importer_path, import->span,
+                        FREYA_DIAG_PRIVACY_PRIVATE, message);
+            return 0;
+        }
+        if (decl->is_pub == 1 && !inside_crate &&
+            loader->project_dir != NULL &&
+            strcmp(graph->dir, loader->project_dir) != 0 &&
+            strncmp(importer_path, graph->dir,
+                    strlen(graph->dir)) != 0) {
+            snprintf(message, sizeof message,
+                     "module '%s' is public to its project: "
+                     "build.frey declares it with "
+                     "b.public_module, so modules outside the "
+                     "package may not import it; declare it "
+                     "with b.export_module to export it",
+                     prefix);
             import_diag(loader, importer_path, import->span,
                         FREYA_DIAG_PRIVACY_PRIVATE, message);
             return 0;
@@ -1389,7 +1408,7 @@ static int load_dependency_crate(Loader *loader,
         freya_vec_init(&decl.file_bases, sizeof(const char *));
         FREYA_VEC_PUSH(loader->arena, &decl.file_bases,
                        const char *, "mod");
-        decl.is_pub = 1;
+        decl.is_pub = 2; /* mod.frey is the exported root */
         decl.span = import->span;
         FREYA_VEC_PUSH(loader->arena, &graph->modules, ModuleDecl,
                        decl);
@@ -1491,7 +1510,7 @@ int freya_loader_load_crate_import(Loader *loader,
         }
         return freya_loader_load_module(
             loader, files.primary, files.companion, import->alias,
-            import->span, importer_path, 1, target_out);
+            import->span, importer_path, 1, "std", target_out);
     }
 
     graph = find_crate_graph(loader, importer_path);

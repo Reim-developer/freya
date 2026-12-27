@@ -144,7 +144,7 @@ def host_side_checks(freya, work):
           "PRIVATE STRUCTURE Node:\n"
           "\tPUBLIC FIELD items: ARRAY OF Node\n"
           "\tPUBLIC FIELD value: integer\n"
-          "END\n"
+          "END STRUCTURE Node\n"
           "PRIVATE FUNCTION main() RETURNS void:\n"
           "\tMUTABLE VARIABLE total: integer = 0\n"
           "\tFOR i: integer IN 0..%d:\n"
@@ -154,10 +154,10 @@ def host_side_checks(freya, work):
           "\t\tBIND total + nodes AT (0).items AT (0).value TO total\n"
           "\tEND\n"
           "\tprint(total)\n"
-          "END\n")
+          "END FUNCTION main\n")
     churn("generic cycle churn",
-          "IMPORT std::typing FROM std AS typing\nPRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n\tPUBLIC FIELD value: T\nEND\n"
-          "PRIVATE STRUCTURE Node:\n\tPUBLIC FIELD items: ARRAY OF Box OF Node\n\tPUBLIC FIELD value: integer\nEND\n"
+          "IMPORT std::typing FROM std AS typing\nPRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n\tPUBLIC FIELD value: T\nEND STRUCTURE Box\n"
+          "PRIVATE STRUCTURE Node:\n\tPUBLIC FIELD items: ARRAY OF (Box OF Node)\n\tPUBLIC FIELD value: integer\nEND STRUCTURE Node\n"
           "PRIVATE FUNCTION main() RETURNS void:\n"
           "\tMUTABLE VARIABLE total: integer = 0\n"
           "\tFOR i: integer IN 0..%d:\n"
@@ -166,7 +166,7 @@ def host_side_checks(freya, work):
           "\t\tBIND ARRAY NEW Box OF Node(value: nodes AT 0) END TO nodes AT (0).items\n"
           "\t\tBIND total + nodes AT (0).items AT (0).value.value TO total\n"
           "\tEND\n"
-          "\tprint(total)\nEND\n")
+          "\tprint(total)\nEND FUNCTION main\n")
 
     # Invalid UTF-8 file content is a Failure, never lossy.
     bad_data = work / "bad.bin"
@@ -177,7 +177,7 @@ def host_side_checks(freya, work):
         "PRIVATE FUNCTION main() RETURNS void:\n"
         f"\tprint(fs::read({freya_string_literal(str(bad_data))})"
         ".is_failure())\n"
-        "END\n", encoding="utf-8")
+        "END FUNCTION main\n", encoding="utf-8")
     result = subprocess.run([freya, "run", str(program)],
                             capture_output=True, text=True,
                             encoding="utf-8", errors="replace",

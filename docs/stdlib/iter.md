@@ -30,8 +30,8 @@ likewise.
 
 | Function | Semantics |
 | --- | --- |
-| `chunks(xs: ARRAY OF T, size: integer) WHERE T: typing::AnyType RETURNS ARRAY OF ARRAY OF T` | Consecutive non-overlapping chunks; the last may be short. A non-positive size yields an empty array of chunks. |
-| `windows(xs: ARRAY OF T, size: integer) WHERE T: typing::AnyType RETURNS ARRAY OF ARRAY OF T` | Overlapping windows of the given size, in order. A non-positive size or a size over the array length yields an empty array. |
+| `chunks(xs: ARRAY OF T, size: integer) WHERE T: typing::AnyType RETURNS ARRAY OF (ARRAY OF T)` | Consecutive non-overlapping chunks; the last may be short. A non-positive size yields an empty array of chunks. |
+| `windows(xs: ARRAY OF T, size: integer) WHERE T: typing::AnyType RETURNS ARRAY OF (ARRAY OF T)` | Overlapping windows of the given size, in order. A non-positive size or a size over the array length yields an empty array. |
 | `unique(xs: ARRAY OF T) WHERE T: Hash RETURNS ARRAY OF T` | First occurrence of each element, order preserved. |
 | `partition(xs: ARRAY OF T, keep: Function(T) RETURNS boolean) WHERE T: typing::AnyType RETURNS (ARRAY OF T, ARRAY OF T)` | Splits into (matching, not matching), order preserved in both. |
 
@@ -59,7 +59,7 @@ PRIVATE FUNCTION main() RETURNS void:
         iter::partition OF integer(ARRAY 1, 2, 3, 4 END, ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x % 2 EQUAL 0)
     print(parts.0.sum())
     print(parts.1.sum())
-END
+END FUNCTION main
 // output:
 // 6
 // 4

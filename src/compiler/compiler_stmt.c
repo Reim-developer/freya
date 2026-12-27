@@ -713,15 +713,15 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
                    stmt->iterable_kind == FREYA_ITERABLE_STRING) {
             size_t option_slot;
             int option_index = freya_compiler_find_enum_index(
-                compiler, stmt->declared != NULL ? "Option" : "Option");
-            /* The concrete Option OF elem instantiation is requested by
+                compiler, stmt->declared != NULL ? "Maybe" : "Maybe");
+            /* The concrete Maybe OF elem instantiation is requested by
                the adapter expression type; find it by mangled name. */
             {
                 char buffer[512];
                 FreyaIrType option_type;
                 memset(&option_type, 0, sizeof option_type);
                 option_type.kind = FREYA_TYPE_ENUM;
-                option_type.struct_name = "Option";
+                option_type.struct_name = "Maybe";
                 freya_vec_init(&option_type.type_args, sizeof(FreyaIrType *));
                 freya_vec_init(&option_type.params, sizeof(FreyaIrType *));
                 FREYA_VEC_PUSH(compiler->arena, &option_type.type_args,
@@ -774,7 +774,7 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
             size_t option_slot;
             int function_index =
                 freya_compiler_find_function_index(compiler, stmt->resolved_name);
-            int option_index = freya_compiler_find_enum_index(compiler, "Option");
+            int option_index = freya_compiler_find_enum_index(compiler, "Maybe");
             size_t none_variant = 1;
             if (option_index >= 0) {
                 const FreyaIrEnumDecl *option =
@@ -892,6 +892,8 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
     case FREYA_STMT_YIELD:
         freya_compiler_compile_expr(compiler, stmt->expr);
         freya_compiler_emit_op(compiler, FREYA_OPCODE_YIELD, stmt->span);
+        break;
+    case FREYA_STMT_DO_NOTHING:
         break;
     case FREYA_STMT_MACRO_CALL:
         /* See FREYA_EXPR_MACRO_CALL: diagnosed by the checker. */

@@ -155,7 +155,8 @@ int freya_repl_compile_attempt(FreyaReplSession *session, const char *extra_decl
         marker_end = source.count;
         freya_repl_text_append_str(&source, REPL_MARKER_TEXT);
     }
-    freya_repl_text_append_str(&source, "END\n");
+    freya_repl_text_append_str(&source, "DO NOTHING\n");
+    freya_repl_text_append_str(&source, "END FUNCTION main\n");
     if (source.failed) {
         free(source.data);
         return 2;

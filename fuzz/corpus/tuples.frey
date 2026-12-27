@@ -1,6 +1,6 @@
 PRIVATE FUNCTION divmod(a: integer, b: integer) RETURNS(integer, integer):
 	RETURN (a / b, a % b)
-END
+END FUNCTION divmod
 
 PRIVATE FUNCTION main() RETURNS void:
 	VARIABLE pair: (integer, string) = (42, "freya")
@@ -9,4 +9,4 @@ PRIVATE FUNCTION main() RETURNS void:
 	VARIABLE (q: integer, r: integer) = divmod(17, 5)
 	print(q)
 	print(r)
-END
+END FUNCTION main

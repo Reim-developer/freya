@@ -2,4 +2,4 @@ PRIVATE FUNCTION main() RETURNS void:
 	VARIABLE x: integer = 1
 	BIND 2 TO x
 	print(x)
-END
+END FUNCTION main

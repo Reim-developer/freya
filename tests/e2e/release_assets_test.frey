@@ -46,8 +46,10 @@ PRIVATE FUNCTION main() RETURNS integer:
 	VARIABLE nightly_exists: boolean = h.exists(nightly_file) AND NOT h.is_dir(nightly_file)
 	h.check(".github/workflows/release.yml exists", release_exists, release_file)
 	h.check(".github/workflows/nightly.yml exists", nightly_exists, nightly_file)
-	VARIABLE release: string = release_exists ? fs::read(release_file).value_or("") : ""
-	VARIABLE nightly: string = nightly_exists ? fs::read(nightly_file).value_or("") : ""
+	VARIABLE release: string = release_exists ? fs::read(release_file)
+		.value_or(EMPTY STRING) : EMPTY STRING
+	VARIABLE nightly: string = nightly_exists ? fs::read(nightly_file)
+		.value_or(EMPTY STRING) : EMPTY STRING
 	VARIABLE release_needles: ARRAY OF string =
 		ARRAY "WixToolset.UI.wixext/5.0.2", "-ext WixToolset.UI.wixext", "smoke-msi.ps1", "mv \"freya-$version.pkg\" \"freya-${{{{ matrix.slug }}.pkg\"", "-nightly.$(date -u +%Y%m%d)", END
 	VARIABLE release_messages: ARRAY OF string =
@@ -71,11 +73,11 @@ PRIVATE FUNCTION main() RETURNS integer:
 		BIND i + 1 TO i
 	END
 	VARIABLE linux_packages: string =
-		fs::read(path::join(h.subject, "packaging/linux/build-packages.sh")).value_or("")
+		fs::read(path::join(h.subject, "packaging/linux/build-packages.sh")).value_or(EMPTY STRING)
 	VARIABLE macos_package: string = fs::read(path::join(h.subject, "packaging/macos/build-pkg.sh"))
-		.value_or("")
+		.value_or(EMPTY STRING)
 	VARIABLE homebrew: string = fs::read(path::join(h.subject, "packaging/homebrew/freya.rb"))
-		.value_or("")
+		.value_or(EMPTY STRING)
 	VARIABLE packaging_texts: ARRAY OF string =
 		ARRAY linux_packages, linux_packages, linux_packages, macos_package, homebrew, linux_packages, linux_packages, macos_package END
 	VARIABLE packaging_needles: ARRAY OF string =
@@ -90,7 +92,7 @@ PRIVATE FUNCTION main() RETURNS integer:
 	END
 	BIND checksum_checks(h, release, nightly) TO h
 	RETURN h.finish("release_assets", h.is_windows() ? 20 : 27)
-END
+END FUNCTION main
 
 PRIVATE FUNCTION checksum_checks(MUTABLE VARIABLE h: harness::Harness, release: string,
 	nightly: string) RETURNS harness::Harness:
@@ -109,12 +111,15 @@ PRIVATE FUNCTION checksum_checks(MUTABLE VARIABLE h: harness::Harness, release: 
 	h.write(path::join(dir, "alpha.bin"), "alpha\n")
 	VARIABLE made: process::Output =
 		h.run_program_in("sh", ARRAY script, "zeta.bin", "alpha.bin" END, dir)
-	VARIABLE alpha_digest: string = crypto::sha256_file(path::join(dir, "alpha.bin")).value_or("")
-	VARIABLE zeta_digest: string = crypto::sha256_file(path::join(dir, "zeta.bin")).value_or("")
+	VARIABLE alpha_digest: string = crypto::sha256_file(path::join(dir, "alpha.bin"))
+		.value_or(EMPTY STRING)
+	VARIABLE zeta_digest: string = crypto::sha256_file(path::join(dir, "zeta.bin"))
+		.value_or(EMPTY STRING)
 	VARIABLE expected: string = "{alpha_digest}  alpha.bin\n" + "{zeta_digest}  zeta.bin\n"
 	VARIABLE actual: string = h.read(path::join(dir, "CHECKSUMS.txt"))
 	h.check("checksums.sh writes one sorted CHECKSUMS.txt with exact digests", made.status EQUAL
-		0 AND actual EQUAL expected AND alpha_digest NOT EQUAL "" AND zeta_digest NOT EQUAL "",
+		0 AND actual EQUAL expected AND alpha_digest NOT EQUAL EMPTY STRING AND
+		zeta_digest NOT EQUAL EMPTY STRING,
 		"status {made.status} stderr {made.stderr} content {actual}")
 	VARIABLE verify_command: string = "if command -v sha256sum >/dev/null 2>&1; then " +
 		"sha256sum -c CHECKSUMS.txt; else " + "shasum -a 256 -c CHECKSUMS.txt; fi"
@@ -150,4 +155,4 @@ PRIVATE FUNCTION checksum_checks(MUTABLE VARIABLE h: harness::Harness, release: 
 	h.check("checksums.sh rejects an empty artifact list", bare.status NOT EQUAL 0 AND NOT h
 		.exists(path::join(dup_dir, "CHECKSUMS.txt")), "status {bare.status} stderr {bare.stderr}")
 	RETURN h
-END
+END FUNCTION checksum_checks

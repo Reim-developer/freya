@@ -3,8 +3,8 @@ PRIVATE FUNCTION fib(n: integer) RETURNS integer:
 		RETURN n
 	END
 	RETURN fib(n - 1) + fib(n - 2)
-END
+END FUNCTION fib
 
 PRIVATE FUNCTION main() RETURNS void:
 	print(fib(20))
-END
+END FUNCTION main

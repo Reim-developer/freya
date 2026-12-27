@@ -3,4 +3,4 @@
 // module-private across the files of one module.
 PUBLIC FUNCTION net_status() RETURNS integer:
 	RETURN base() + NET
-END
+END FUNCTION net_status

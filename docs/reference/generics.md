@@ -10,9 +10,13 @@ declaration without a `WHERE` clause, or a `WHERE` clause without
 `GENERIC`, is an error. The explicitly unconstrained bound is
 `typing::AnyType` from `std/typing`, imported with
 `IMPORT std::typing FROM std AS typing`; every type satisfies it and
-it grants no capability. Type arguments at use sites stay in angle
-brackets and may nest: `Box OF Box OF integer`, `identity OF ARRAY OF integer`,
-`ARRAY OF Box OF T`.
+it grants no capability. Type arguments at use sites follow `OF`, joined by `AND`, or by
+`TO` for `Map`. A nested generic argument is parenthesized, so the
+grouping is explicit and a flat chain never appears:
+`Maybe OF (Result OF string AND Error)`,
+`Map OF string TO (ARRAY OF integer)`,
+`ARRAY OF (Maybe OF (Result OF string AND Error))`. A single level
+takes no parentheses: `Maybe OF integer`.
 
 ```freya run
 IMPORT std::typing FROM std AS typing
@@ -20,17 +24,17 @@ IMPORT std::typing FROM std AS typing
 PRIVATE GENERIC STRUCTURE Duo WHERE A: typing::AnyType, B: typing::AnyType:
     PUBLIC FIELD first: A
     PUBLIC FIELD second: B
-END
+END STRUCTURE Duo
 
 PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:
     RETURN value
-END
+END FUNCTION identity
 
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE pair: Duo OF string AND integer = NEW Duo OF string AND integer(first: "freya", second: 7)
     print(pair.first)
     print(identity OF integer(pair.second))
-END
+END FUNCTION main
 // output:
 // freya
 // 7
@@ -50,11 +54,11 @@ IMPORT std::typing FROM std AS typing
 
 PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:
     RETURN value
-END
+END FUNCTION identity
 
 PRIVATE FUNCTION main() RETURNS void:
     print(identity(42))
-END
+END FUNCTION main
 // error: type argument
 ```
 
@@ -101,16 +105,16 @@ implemented by hand.
 ```freya check
 PRIVATE GENERIC STRUCTURE Heap WHERE T: Ord:
     PUBLIC FIELD items: ARRAY OF T
-END
+END STRUCTURE Heap
 
 PRIVATE GENERIC FUNCTION largest(a: T, b: T) WHERE T: Ord RETURNS T:
     RETURN a GREATER THAN OR EQUAL b ? a : b
-END
+END FUNCTION largest
 
 PRIVATE FUNCTION main() RETURNS void:
     print(largest OF integer(3, 7))
     print(largest OF string("a", "b"))
-END
+END FUNCTION main
 ```
 
 ## Monomorphization and limits
@@ -118,7 +122,7 @@ END
 Generic functions and structures are compiled by monomorphization:
 each distinct concrete instantiation becomes its own function or
 structure layout, named for example `identity OF integer` or
-`math::Box OF Box OF integer` in `freya disasm` output. Instantiations are
+`math::Box OF (Box OF integer)` in `freya disasm` output. Instantiations are
 deduplicated across call sites and across modules. Dispatch on a
 bounded type parameter is static. Dynamic dispatch uses the
 explicit trait object type `DYNAMIC Trait`, specified in
@@ -129,11 +133,11 @@ implement and coerce to `DYNAMIC Trait` like structure values.
 Instantiation is bounded so that recursive generic expansion cannot
 hang or crash the compiler: at most 512 distinct instantiations per
 program, and type nesting depth at most 32. A definition such as
-`PRIVATE GENERIC FUNCTION f(value: T) WHERE T: typing::AnyType RETURNS integer:` calling `f OF Box OF T` exceeds the
+`PRIVATE GENERIC FUNCTION f(value: T) WHERE T: typing::AnyType RETURNS integer:` calling `f OF (Box OF T)` exceeds the
 depth limit and is a compile-time error.
 
 Memory behavior is identical for generic containers: reference
-counting and cycle collection apply to `Box OF ARRAY OF Node` exactly as to
+counting and cycle collection apply to `Box OF (ARRAY OF Node)` exactly as to
 a hand-written structure.
 
 ---

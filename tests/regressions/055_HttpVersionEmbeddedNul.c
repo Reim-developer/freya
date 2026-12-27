@@ -19,7 +19,7 @@ void test_regression_055_http_version_embedded_nul(void) {
         "\t\t\tprint(message)\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING(

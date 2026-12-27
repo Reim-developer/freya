@@ -327,42 +327,6 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
         }
         return freya_checker_make_type(checker, FREYA_TYPE_INTEGER, expr->span);
     }
-    if (strcmp(name, "integer") == 0 || strcmp(name, "float") == 0 ||
-        strcmp(name, "i32") == 0 || strcmp(name, "u32") == 0 ||
-        strcmp(name, "u64") == 0 || strcmp(name, "f32") == 0 ||
-        strcmp(name, "character") == 0) {
-        FreyaType *arg_type;
-        FreyaTypeKind target = strcmp(name, "integer") == 0   ? FREYA_TYPE_INTEGER
-                               : strcmp(name, "float") == 0
-                                   ? FREYA_TYPE_FLOAT
-                               : strcmp(name, "i32") == 0 ? FREYA_TYPE_I32
-                               : strcmp(name, "u32") == 0 ? FREYA_TYPE_U32
-                               : strcmp(name, "u64") == 0 ? FREYA_TYPE_U64
-                               : strcmp(name, "character") == 0
-                                   ? FREYA_TYPE_CHARACTER
-                                   : FREYA_TYPE_F32;
-        if (expr->args.count != 1) {
-            freya_checker_diag(checker, expr->span,
-                FREYA_DIAG_ARG_COUNT, "%s expects 1 argument, found %zu",
-                 name, expr->args.count);
-            return freya_checker_make_type(checker, target, expr->span);
-        }
-        arg_type = freya_checker_check_expr(
-            checker, *(FreyaExpr **)freya_vec_get(&expr->args, 0), NULL);
-        if ((!freya_kind_is_numeric(arg_type->kind) &&
-             !(target == FREYA_TYPE_INTEGER &&
-               arg_type->kind == FREYA_TYPE_CHARACTER) &&
-             !(target == FREYA_TYPE_CHARACTER &&
-               arg_type->kind == FREYA_TYPE_INTEGER)) &&
-            arg_type->kind != FREYA_TYPE_ERROR) {
-            char name_buffer[160];
-            freya_checker_diag(checker, expr->span,
-                FREYA_DIAG_TYPE_MISMATCH, "cannot convert %s to %s",
-                 freya_type_name(arg_type, name_buffer, sizeof name_buffer),
-                 name);
-        }
-        return freya_checker_make_type(checker, target, expr->span);
-    }
     if (strcmp(name, "panic") == 0) {
         FreyaType *arg_type;
         if (expr->args.count != 1) {

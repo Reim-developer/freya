@@ -5,41 +5,41 @@
 // Pads on the left with the pad string (repeated, then truncated)
 // until the result has at least width codepoints. An empty pad
 // returns the original string.
-PUBLIC FUNCTION pad_left(text: string, width: integer, pad: string) RETURNS string:
+EXPORT FUNCTION pad_left(text: string, width: integer, pad: string) RETURNS string:
 	IF len(text) GREATER THAN OR EQUAL width OR len(pad) EQUAL 0:
 		RETURN text
 	END
-	MUTABLE VARIABLE filler: string = ""
+	MUTABLE VARIABLE filler: string = EMPTY STRING
 	WHILE len(filler) LESS THAN width - len(text):
 		BIND filler + pad TO filler
 	END
 	RETURN filler AT 0..(width - len(text)) + text
-END
+END FUNCTION pad_left
 
-PUBLIC FUNCTION pad_right(text: string, width: integer, pad: string) RETURNS string:
+EXPORT FUNCTION pad_right(text: string, width: integer, pad: string) RETURNS string:
 	IF len(text) GREATER THAN OR EQUAL width OR len(pad) EQUAL 0:
 		RETURN text
 	END
-	MUTABLE VARIABLE filler: string = ""
+	MUTABLE VARIABLE filler: string = EMPTY STRING
 	WHILE len(filler) LESS THAN width - len(text):
 		BIND filler + pad TO filler
 	END
 	RETURN text + filler AT 0..(width - len(text))
-END
+END FUNCTION pad_right
 
 // Centers text in width codepoints; the extra codepoint of an odd
 // margin goes on the right.
-PUBLIC FUNCTION center(text: string, width: integer, pad: string) RETURNS string:
+EXPORT FUNCTION center(text: string, width: integer, pad: string) RETURNS string:
 	IF len(text) GREATER THAN OR EQUAL width:
 		RETURN text
 	END
 	VARIABLE left: integer = (width - len(text)) / 2
 	RETURN pad_right(pad_left(text, len(text) + left, pad), width, pad)
-END
+END FUNCTION center
 
 // Splits into lines on "\n", stripping a trailing "\r" from each.
 // A trailing newline does not produce a final empty line.
-PUBLIC FUNCTION lines(text: string) RETURNS ARRAY OF string:
+EXPORT FUNCTION lines(text: string) RETURNS ARRAY OF string:
 	IF len(text) EQUAL 0:
 		RETURN ARRAY END
 	END
@@ -52,21 +52,21 @@ PUBLIC FUNCTION lines(text: string) RETURNS ARRAY OF string:
 		END
 	END
 	IF text.ends_with("\n") AND len(result) GREATER THAN 0:
-		VARIABLE dropped: Option OF string = result.pop()
+		VARIABLE dropped: Maybe OF string = result.pop()
 		assert(dropped.is_some())
 	END
 	RETURN result
-END
+END FUNCTION lines
 
 // Splits on runs of whitespace, dropping empty parts.
-PUBLIC FUNCTION words(text: string) RETURNS ARRAY OF string:
+EXPORT FUNCTION words(text: string) RETURNS ARRAY OF string:
 	MUTABLE VARIABLE result: ARRAY OF string = ARRAY END
-	MUTABLE VARIABLE current: string = ""
+	MUTABLE VARIABLE current: string = EMPTY STRING
 	FOR c: character IN text.characters():
 		IF c EQUAL ' ' OR c EQUAL '\t' OR c EQUAL '\n' OR c EQUAL '\r':
 			IF len(current) GREATER THAN 0:
 				result.push(current)
-				BIND "" TO current
+				BIND EMPTY STRING TO current
 			END
 		ELSE:
 			BIND current + "{c}" TO current
@@ -76,51 +76,51 @@ PUBLIC FUNCTION words(text: string) RETURNS ARRAY OF string:
 		result.push(current)
 	END
 	RETURN result
-END
+END FUNCTION words
 
 // Uppercases the first codepoint (full mapping, so it may
 // expand, as sharp s to SS), leaving the rest unchanged.
-PUBLIC FUNCTION capitalize(text: string) RETURNS string:
+EXPORT FUNCTION capitalize(text: string) RETURNS string:
 	IF len(text) EQUAL 0:
 		RETURN text
 	END
 	RETURN text AT 0..1.upper() + text AT 1..
-END
+END FUNCTION capitalize
 
 // Reverses by codepoint, not by byte. Native hot path.
-PUBLIC FUNCTION reverse(text: string) RETURNS string:
+EXPORT FUNCTION reverse(text: string) RETURNS string:
 	RETURN builtin::string_reverse(text)
-END
+END FUNCTION reverse
 
 // Non-overlapping occurrences of needle. An empty needle counts 0.
 // Native hot path.
-PUBLIC FUNCTION count_occurrences(text: string, needle: string) RETURNS integer:
+EXPORT FUNCTION count_occurrences(text: string, needle: string) RETURNS integer:
 	RETURN builtin::string_count(text, needle)
-END
+END FUNCTION count_occurrences
 
-PUBLIC FUNCTION strip_prefix(text: string, prefix: string) RETURNS Option OF string:
+EXPORT FUNCTION strip_prefix(text: string, prefix: string) RETURNS Maybe OF string:
 	IF text.starts_with(prefix):
 		RETURN Some(text AT len(prefix)..)
 	END
 	RETURN None
-END
+END FUNCTION strip_prefix
 
-PUBLIC FUNCTION strip_suffix(text: string, suffix: string) RETURNS Option OF string:
+EXPORT FUNCTION strip_suffix(text: string, suffix: string) RETURNS Maybe OF string:
 	IF text.ends_with(suffix):
 		RETURN Some(text AT 0..(len(text) - len(suffix)))
 	END
 	RETURN None
-END
+END FUNCTION strip_suffix
 
-PUBLIC FUNCTION is_blank(text: string) RETURNS boolean:
+EXPORT FUNCTION is_blank(text: string) RETURNS boolean:
 	RETURN len(text.trim()) EQUAL 0
-END
+END FUNCTION is_blank
 
 // Truncates to at most width codepoints, ending with an ellipsis
 // when truncation happened and width leaves room for it.
-PUBLIC FUNCTION truncate(text: string, width: integer) RETURNS string:
+EXPORT FUNCTION truncate(text: string, width: integer) RETURNS string:
 	IF width LESS THAN OR EQUAL 0:
-		RETURN ""
+		RETURN EMPTY STRING
 	END
 	IF len(text) LESS THAN OR EQUAL width:
 		RETURN text
@@ -129,11 +129,13 @@ PUBLIC FUNCTION truncate(text: string, width: integer) RETURNS string:
 		RETURN text AT 0..width
 	END
 	RETURN text AT 0..(width - 3) + "..."
-END
+END FUNCTION truncate
 
 // Validates byte values 0..255 as UTF-8 and builds the string.
 // Invalid input is Failure("invalid UTF-8").
-@must_use
-PUBLIC FUNCTION from_bytes(bytes: ARRAY OF integer) RETURNS Result OF string AND string:
-	RETURN builtin::string_from_bytes(bytes)
+ANNOTATIONS
+	must_use()
 END
+EXPORT FUNCTION from_bytes(bytes: ARRAY OF integer) RETURNS Result OF string AND string:
+	RETURN builtin::string_from_bytes(bytes)
+END FUNCTION from_bytes

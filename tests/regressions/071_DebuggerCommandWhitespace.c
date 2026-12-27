@@ -26,7 +26,7 @@ static void run_debugger(const char *commands, char *buffer,
     	"\tMUTABLE VARIABLE total: integer = 40\n"
     	"\tMUTABLE VARIABLE answer: integer = total + 2\n"
     	"\tprint(answer)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
           fixture);
     fclose(fixture);
     TEST_ASSERT_NOT_NULL(in);

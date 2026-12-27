@@ -16,7 +16,7 @@ PRIVATE FUNCTION main() RETURNS integer:
 	VARIABLE root: string = h.temp_dir("hippo-native")
 	VARIABLE tests_run: process::Output =
 		h.run_full(ARRAY "test", path::join(h.subject, "tests/hippo_test.frey") END,
-		ARRAY "FREYA_TEST_BINARY={h.binary}" END, "", FALSE, root, 300000)
+		ARRAY "FREYA_TEST_BINARY={h.binary}" END, EMPTY STRING, FALSE, root, 300000)
 	h.check("hippo tests pass", tests_run.status EQUAL 0 AND tests_run.stdout
 		.contains("5 passed, 0 failed, 0 skipped"),
 		"rc={tests_run.status} out={tests_run.stdout} err={tests_run.stderr}")
@@ -27,29 +27,30 @@ PRIVATE FUNCTION main() RETURNS integer:
 	VARIABLE env_pairs: ARRAY OF string =
 		ARRAY "FREYA_TEST_BINARY={h.binary}", "FREYA_PACKAGES={packages}", END
 	VARIABLE installed: process::Output =
-		h.run_full(ARRAY "pkg", "install" END, env_pairs, "", FALSE, example, 300000)
+		h.run_full(ARRAY "pkg", "install" END, env_pairs, EMPTY STRING, FALSE, example, 300000)
 	h.check("example installs by path", installed.status EQUAL 0 AND installed.stdout
 		.contains("path hippo 0.1.0 -> ../.."),
 		"rc={installed.status} out={installed.stdout} err={installed.stderr}")
 	h.check("no vendor directory", NOT h.exists(path::join(example, "vendor")), example)
 	VARIABLE extras: ARRAY OF string =
-		ARRAY "", "-- --list", "-- --filter fixture", "-- --shard 2/2", "-- --bogus", END
+		ARRAY EMPTY STRING, "-- --list", "-- --filter fixture", "-- --shard 2/2", "-- --bogus", END
 	VARIABLE expected: ARRAY OF string =
 		ARRAY "hippo: 7/7 checks passed, 0 failed, 2 tests selected", "2 tests listed", "hippo: 3/3 checks passed, 0 failed, 1 tests selected", "hippo: 3/3 checks passed, 0 failed, 1 tests selected", "hippo: unknown argument --bogus", END
 	MUTABLE VARIABLE i: integer = 0
 	WHILE i LESS THAN len(extras):
 		MUTABLE VARIABLE argv: ARRAY OF string = ARRAY "run", "src/main.frey" END
-		IF extras AT i NOT EQUAL "":
+		IF extras AT i NOT EQUAL EMPTY STRING:
 			FOR part: string IN extras AT i.split(" "):
 				argv.push(part)
 			END
 		END
-		VARIABLE ran: process::Output = h.run_full(argv, env_pairs, "", FALSE, example, 300000)
+		VARIABLE ran: process::Output =
+			h.run_full(argv, env_pairs, EMPTY STRING, FALSE, example, 300000)
 		VARIABLE want: integer = extras AT i.contains("--bogus") ? 2 : 0
-		VARIABLE label: string = extras AT i EQUAL "" ? "full" : extras AT i
+		VARIABLE label: string = extras AT i EQUAL EMPTY STRING ? "full" : extras AT i
 		h.check("example {label}", ran.status EQUAL want AND ran.stdout.contains(expected AT i),
 			"rc={ran.status} want={want} out={ran.stdout} err={ran.stderr}")
 		BIND i + 1 TO i
 	END
 	RETURN h.finish("hippo_native", 8)
-END
+END FUNCTION main

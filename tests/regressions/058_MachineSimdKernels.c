@@ -83,7 +83,7 @@ void test_regression_058_machine_simd_kernels(void) {
             "\tprint(xs.sum())\n"
             "\tprint(xs.contains(99))\n"
             "\tprint(xs.contains(100))\n"
-            "END\n");
+            "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                       result.diagnostics);
         TEST_ASSERT_EQUAL_STRING("4950\ntrue\nfalse\n",

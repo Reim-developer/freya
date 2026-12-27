@@ -4,4 +4,4 @@ PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:
 	d.package("freya-lsp-harness", version: "0.1.0")
 	VARIABLE hippo: deps::Dependency = d.path("hippo", "../../libs/hippo")
 	RETURN d.manifest(ARRAY hippo END)
-END
+END FUNCTION manifest

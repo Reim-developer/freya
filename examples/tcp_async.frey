@@ -3,17 +3,17 @@
 
 IMPORT std::tcp FROM std AS tcp
 
-PRIVATE ASYNCHRONOUS FUNCTION echo_server(listener: tcp::TcpListener) RETURNS Future OF Result OF void AND
-	string:
+PRIVATE ASYNCHRONOUS FUNCTION echo_server(listener: tcp::TcpListener) RETURNS Future OF (Result OF void AND
+	string):
 	VARIABLE stream: tcp::TcpStream = AWAIT listener.accept_asynchronous() OTHERWISE ERROR
 	VARIABLE text: string = AWAIT stream.read_asynchronous(64) OTHERWISE ERROR
 	VARIABLE sent: integer = AWAIT stream.write_asynchronous(text + "!") OTHERWISE ERROR
 	print(sent)
 	stream.close()
 	RETURN Success()
-END
+END FUNCTION echo_server
 
-PRIVATE ASYNCHRONOUS FUNCTION client(port: integer) RETURNS Future OF Result OF string AND string:
+PRIVATE ASYNCHRONOUS FUNCTION client(port: integer) RETURNS Future OF (Result OF string AND string):
 	VARIABLE stream: tcp::TcpStream =
 		AWAIT tcp::TcpStream::connect_asynchronous("127.0.0.1", port) OTHERWISE ERROR
 	VARIABLE sent: integer = AWAIT stream.write_asynchronous("ping") OTHERWISE ERROR
@@ -21,19 +21,19 @@ PRIVATE ASYNCHRONOUS FUNCTION client(port: integer) RETURNS Future OF Result OF 
 	VARIABLE reply: string = AWAIT stream.read_asynchronous(64) OTHERWISE ERROR
 	stream.close()
 	RETURN Success(reply)
-END
+END FUNCTION client
 
-PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF Result OF string AND string:
+PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF (Result OF string AND string):
 	VARIABLE listener: tcp::TcpListener = tcp::TcpListener::bind(0) OTHERWISE ERROR
 	VARIABLE port: integer = listener.local_port() OTHERWISE ERROR
-	VARIABLE server: Task OF Result OF void AND string = spawn(echo_server(listener))
+	VARIABLE server: Task OF (Result OF void AND string) = spawn(echo_server(listener))
 	VARIABLE reply: string = AWAIT client(port) OTHERWISE ERROR
 	VARIABLE served: Result OF void AND string = AWAIT server
 	print(served.is_success())
 	listener.close()
 	RETURN Success(reply)
-END
+END FUNCTION run
 
 PRIVATE FUNCTION main() RETURNS void:
 	print(block_on(run()).value_or("failed"))
-END
+END FUNCTION main

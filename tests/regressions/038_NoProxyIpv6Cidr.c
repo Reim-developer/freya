@@ -46,16 +46,16 @@ void test_regression_038_no_proxy_ipv6_cidr(void) {
                  "PRIVATE FUNCTION main() RETURNS void:\n"
                  "\tenv::set(\"HTTP_PROXY\", \"http://127.0.0.1:%d\")\n"
                  "\tenv::set(\"http_proxy\", \"http://127.0.0.1:%d\")\n"
-                 "\tenv::set(\"ALL_PROXY\", \"\")\n"
-                 "\tenv::set(\"all_proxy\", \"\")\n"
+                 "\tenv::set(\"ALL_PROXY\", EMPTY STRING)\n"
+                 "\tenv::set(\"all_proxy\", EMPTY STRING)\n"
                  "\tenv::set(\"NO_PROXY\", \"%s\")\n"
                  "\tenv::set(\"no_proxy\", \"%s\")\n"
-                 "\tprint(https::request(\"GET\", \"http://127.0.0.1:%d/\", ARRAY END, \"\", 10, FALSE, \"\", \"\", \"\", \"\", TRUE, 0, 0, 0, \"auto\", \"\", \"\", \"\", FALSE, ARRAY END).value_or(\"ERR\"))\n"
-                 "\tenv::set(\"HTTP_PROXY\", \"\")\n"
-                 "\tenv::set(\"http_proxy\", \"\")\n"
-                 "\tenv::set(\"NO_PROXY\", \"\")\n"
-                 "\tenv::set(\"no_proxy\", \"\")\n"
-                 "END\n",
+                 "\tprint(https::request(\"GET\", \"http://127.0.0.1:%d/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, TRUE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
+                 "\tenv::set(\"HTTP_PROXY\", EMPTY STRING)\n"
+                 "\tenv::set(\"http_proxy\", EMPTY STRING)\n"
+                 "\tenv::set(\"NO_PROXY\", EMPTY STRING)\n"
+                 "\tenv::set(\"no_proxy\", EMPTY STRING)\n"
+                 "END FUNCTION main\n",
                  proxy.port, proxy.port, cases[i].no_proxy,
                  cases[i].no_proxy, origin.port);
         result = run_source(source);

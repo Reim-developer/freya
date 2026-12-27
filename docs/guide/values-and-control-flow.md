@@ -19,7 +19,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(-2 ** 2)
     print(-7 DIV 2)
     print(-7 % 2)
-END
+END FUNCTION main
 // output:
 // 42
 // 0.25
@@ -36,15 +36,19 @@ negative `integer` exponent are runtime errors, never silent wraps.
 truncating remainder. Bitwise operators `&`, `|`, `^`, `~`, `<<`,
 and `>>` work on the 64-bit pattern of an `integer`.
 
-Conversions are explicit builtin calls and are range-checked:
+Conversions are written with `AS` and are range-checked. `AS`
+binds looser than additive, so `a + b AS float` converts the
+sum, and tighter than comparison. A conversion between
+unrelated types needs an `IMPLEMENT typing::Convert OF Target
+FOR Source` block; there is no implicit conversion:
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS void:
-    print(integer(2.9))
-    print(float(3) / 2.0)
-    print(integer('a'))
-    print(character(98))
-END
+    print(2.9 AS integer)
+    print(3 AS float / 2.0)
+    print('a' AS integer)
+    print(98 AS character)
+END FUNCTION main
 // output:
 // 2
 // 1.5
@@ -69,7 +73,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print("ell" IN greeting)
     print("  freya  ".trim().upper())
     print("{42:5}|{3.14159:.2}")
-END
+END FUNCTION main
 // output:
 // 5
 // e
@@ -104,7 +108,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(words.pop().value_or("none"))
     print(words AT 0)
     print("fig" IN words)
-END
+END FUNCTION main
 // output:
 // apple, fig, pear
 // 4
@@ -113,9 +117,9 @@ END
 // true
 ```
 
-`pop` returns an `Option`, because an empty array has nothing to
+`pop` returns a `Maybe`, because an empty array has nothing to
 pop; `value_or` supplies the fallback. [Errors and
-testing](errors-and-testing.md) explains `Option` properly.
+testing](errors-and-testing.md) explains `Maybe` properly.
 
 ## Conditionals and loops
 
@@ -133,7 +137,7 @@ PRIVATE FUNCTION classify(n: integer) RETURNS string:
     ELSE:
         RETURN n GREATER THAN 100 ? "big" : "positive"
     END
-END
+END FUNCTION classify
 
 PRIVATE FUNCTION main() RETURNS void:
     print(classify(-1))
@@ -144,7 +148,7 @@ PRIVATE FUNCTION main() RETURNS void:
         print(countdown)
         BIND countdown - 1 TO countdown
     END
-END
+END FUNCTION main
 // output:
 // negative
 // zero
@@ -173,7 +177,7 @@ PRIVATE FUNCTION main() RETURNS void:
         END
         print(i)
     END
-END
+END FUNCTION main
 // output:
 // one
 // two
@@ -199,7 +203,7 @@ PRIVATE TYPE Scores = ARRAY OF integer
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE scores: Scores = ARRAY 10, 20, 30 END
     print(min(LIMIT, scores.sum()))
-END
+END FUNCTION main
 // output:
 // 60
 ```
@@ -226,13 +230,13 @@ PRIVATE TYPE Transform = IntegerFunction
 PRIVATE STRUCTURE Point:
     PUBLIC FIELD x: integer
     PUBLIC FIELD y: integer
-END
+END STRUCTURE Point
 
 PRIVATE TYPE Location = Point
 
 PRIVATE FUNCTION apply(f: Transform, value: integer) RETURNS integer:
     RETURN f(value)
-END
+END FUNCTION apply
 
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE raw: ARRAY OF integer = ARRAY 10, 20, 30 END
@@ -245,7 +249,7 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE here: Location = NEW Location(3, 4)
     VARIABLE point: Point = here
     print(point.x + point.y)
-END
+END FUNCTION main
 // output:
 // 60
 // 42
@@ -264,7 +268,7 @@ PRIVATE TYPE B = A
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE x: A = 1
     print(x)
-END
+END FUNCTION main
 // error: type alias 'A' is recursive
 ```
 

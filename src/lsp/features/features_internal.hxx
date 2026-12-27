@@ -46,16 +46,17 @@ inline const std::vector<std::string> &keywords() {
         "ANONYMOUS", "ARRAY", "AS", "ASYNCHRONOUS", "AT", "AUTO",
         "AWAIT", "BIND", "BREAK", "CAPTURE", "CASE", "CLASS",
         "COMPTIME", "CONSTANT", "CONSTRUCTOR", "CONTINUE",
-        "DEFAULT", "DEFER", "DIV", "DYNAMIC", "ELSE", "END",
+        "DEFAULT", "DEFER", "DIV", "DO", "DYNAMIC", "ELSE", "END",
         "ENUMERATION", "EQUAL", "ERROR", "FALSE", "FIELD",
         "FOREIGN", "FOR", "FROM", "FUNCTION", "GENERATOR",
         "GENERIC", "GREATER", "IDENTICAL", "IF", "IMPLEMENT",
         "IMPORT", "IN", "LESS", "LIBRARY", "MACRO",
         "MACRO_RULES", "MATCH", "MUTABLE", "NEW", "NOT",
-        "NATIVE", "OF", "OTHERWISE", "OVERLOAD", "OR", "PRIVATE",
+        "EMPTY", "EXPORT", "NATIVE", "NOTHING", "OF", "OTHERWISE", "OVERLOAD",
+        "OR", "PRIVATE",
         "PROPERTY", "PUBLIC", "REFERENCE", "REPR", "RETURN",
         "RETURNS", "SELECT", "SELF", "SETUP", "SHADOW", "STATIC",
-        "STRUCTURE", "SYMBOL", "TEARDOWN", "TEMPLATE", "TEST",
+        "STRING", "STRUCTURE", "SYMBOL", "TEARDOWN", "TEMPLATE", "TEST",
         "THAN", "THEN", "TO", "TRAIT", "TRUE", "TYPE", "UNSAFE",
         "USE", "USES", "USING", "VARIABLE", "WHERE", "WHILE",
         "YIELD",
@@ -93,11 +94,11 @@ inline const std::vector<Builtin> &builtins() {
         {"assert_false",
          "FUNCTION assert_false(condition: boolean) RETURNS void"},
         {"args", "FUNCTION args() RETURNS ARRAY OF string"},
-        {"env", "FUNCTION env(name: string) RETURNS Option OF string"},
+        {"env", "FUNCTION env(name: string) RETURNS Maybe OF string"},
         {"exit", "FUNCTION exit(code: integer) RETURNS void"},
         {"block_on", "FUNCTION block_on(future: Future OF T) RETURNS T"},
         {"spawn", "FUNCTION spawn(future: Future OF T) RETURNS Task OF T"},
-        {"Channel", "new Channel<T>(capacity: integer) returns Channel<T>; new Channel<T>(capacity: unbounded) returns Channel<T>"},
+        {"Channel", "NEW Channel OF T(capacity: integer) RETURNS Channel OF T; NEW Channel OF T(capacity: unbounded) RETURNS Channel OF T"},
         {"thread_spawn",
          "FUNCTION thread_spawn(work: Function() RETURNS T) RETURNS JoinHandle OF T"},
     };
@@ -107,11 +108,11 @@ inline const std::vector<Builtin> &builtins() {
 inline const std::vector<Builtin> &builtinAnnotations() {
     static const std::vector<Builtin> items = {
         {"deprecated",
-         "@deprecated::warning(since, reason, replacement)"},
-        {"must_use", "@must_use(reason)"},
-        {"inline", "@inline"},
-        {"noinline", "@noinline"},
-        {"ANNOTATIONS", "@annotations[...]"},
+         "deprecated::warning(since, reason, replacement)"},
+        {"must_use", "must_use(reason)"},
+        {"inline", "inline()"},
+        {"noinline", "noinline()"},
+        {"ANNOTATIONS", "ANNOTATIONS ... END"},
     };
     return items;
 }
@@ -119,7 +120,7 @@ inline const std::vector<Builtin> &builtinAnnotations() {
 inline const std::vector<std::string> &builtinTypes() {
     static const std::vector<std::string> types = {
         "boolean", "character", "f32", "float", "i32", "integer", "pointer",
-        "range", "string", "u32", "u64", "void", "Option",
+        "range", "string", "u32", "u64", "void", "Maybe",
         "Result", "Map", "Set", "Iterator", "Future", "Task",
         "Channel", "JoinHandle", "Callback", "Pair", "Function",
     };

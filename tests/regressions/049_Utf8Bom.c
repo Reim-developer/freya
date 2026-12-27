@@ -11,7 +11,7 @@ void test_regression_049_utf8_bom(void) {
     RunResult result = run_source(
         "\xef\xbb\xbf" "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(42)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("42\n", result.output);

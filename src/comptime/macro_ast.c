@@ -137,6 +137,12 @@ static FreyaValue expr_ast_value(FreyaArena *arena,
             text = expr->otherwise_absent ? "ABSENT" : "ERROR";
             break;
         case FREYA_EXPR_AWAIT: kind = "await"; break;
+        case FREYA_EXPR_CONVERT:
+            kind = "convert";
+            freya_type_name(expr->convert_type, buffer,
+                            sizeof buffer);
+            text = buffer;
+            break;
         case FREYA_EXPR_UNSAFE: kind = "unsafe"; break;
         case FREYA_EXPR_CONSTRUCTION:
         case FREYA_EXPR_ENUM_VARIANT:

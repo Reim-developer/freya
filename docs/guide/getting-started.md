@@ -39,11 +39,11 @@ Save this program as `hello.frey`:
 ```freya run
 PRIVATE FUNCTION greet(name: string) RETURNS void:
     print("hello, " + name)
-END
+END FUNCTION greet
 
 PRIVATE FUNCTION main() RETURNS void:
     greet("freya")
-END
+END FUNCTION main
 // output:
 // hello, freya
 ```
@@ -85,7 +85,7 @@ PRIVATE FUNCTION main() RETURNS void:
         BIND total + i TO total
     END
     print("sum 1..={limit} is {total}")
-END
+END FUNCTION main
 // output:
 // sum 1..=5 is 15
 ```
@@ -104,7 +104,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print("before")
     VARIABLE count: integer = "three"
     print(count)
-END
+END FUNCTION main
 // error: expected integer, found string
 ```
 
@@ -113,13 +113,13 @@ Runtime errors are reported the same way and exit with status 1:
 ```freya runtime-error
 PRIVATE FUNCTION main() RETURNS void:
     print(1 / 0)
-END
+END FUNCTION main
 // error: division by zero
 ```
 
 There is no implicit numeric conversion either: `1 + 2.5` is a type
-error, and the conversion is written out as `float(1) + 2.5` or
-`1 + integer(2.5)`. Explicitness is a theme of the language: what the
+error, and the conversion is written out as `1 AS float + 2.5` or
+`1 + (2.5 AS integer)`. Explicitness is a theme of the language: what the
 program does is what the source says.
 
 ## A standard project

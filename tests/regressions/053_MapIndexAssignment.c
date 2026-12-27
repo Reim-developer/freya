@@ -15,7 +15,7 @@ void test_regression_053_map_index_assignment(void) {
         "\tMUTABLE VARIABLE m: Map OF string TO integer = Map OF string TO integer { \"a\": 1 }\n"
         "\tBIND 2 TO m AT \"a\"\n"
         "\tprint(m AT \"a\")\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
                                 "cannot assign to a map entry"));
@@ -24,12 +24,12 @@ void test_regression_053_map_index_assignment(void) {
     result = run_source(
         "PRIVATE STRUCTURE Point:\n"
         "\tPUBLIC FIELD x: integer\n"
-        "END\n"
+        "END STRUCTURE Point\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE m: Map OF string TO Point = Map OF string TO Point { \"a\": NEW Point(x: 1) }\n"
         "\tBIND 2 TO m AT \"a\".x\n"
         "\tprint(m AT \"a\".x)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
                                 "cannot assign to a map entry"));
@@ -38,9 +38,9 @@ void test_regression_053_map_index_assignment(void) {
     result = run_source(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE m: Map OF string TO integer = Map OF string TO integer { \"a\": 1 }\n"
-        "\tVARIABLE previous: Option OF integer = m.insert(\"a\", 2)\n"
+        "\tVARIABLE previous: Maybe OF integer = m.insert(\"a\", 2)\n"
         "\tprint(m AT \"a\")\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("2\n", result.output);

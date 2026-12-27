@@ -25,7 +25,7 @@ static void test_sized_literals_and_arithmetic(void) {
         "\tprint(~0u32)\n"
         "\tprint(5i32 LESS THAN 6i32)\n"
         "\tprint(c EQUAL 18446744073709551615u64)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "42\n4294967294\n6148914691236517205\n3\n-2147483648\n"
         "0.300000012\n1\n9223372036854775808\n2147483648\n-2\n"
         "1073741824\n4294967295\ntrue\ntrue\n");
@@ -34,80 +34,80 @@ static void test_sized_literals_and_arithmetic(void) {
 static void test_no_implicit_conversion(void) {
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tVARIABLE a: i32 = 1\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "expected i32, found integer");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1i32 + 1)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "same type");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1f32 + 1.0)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "same type");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(-1u32)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "unsigned values have no negation");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1i64)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "invalid numeric literal suffix");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(2147483648i32)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "integer literal is too large for its type");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(18446744073709551616u64)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "integer literal is too large for its type");
 }
 
 static void test_checked_overflow_per_type(void) {
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(2147483647i32 + 1i32)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "integer overflow");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(4294967295u32 + 1u32)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "integer overflow");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(18446744073709551615u64 + 1u64)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "integer overflow");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(0u32 - 1u32)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "integer overflow");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(65536u32 * 65536u32)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "integer overflow");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tVARIABLE a: i32 = -2147483648i32\n"
     	"\tprint(a / -1i32)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "integer overflow");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tVARIABLE a: i32 = -2147483648i32\n"
     	"\tprint(-a)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "integer overflow");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(2i32 ** 31i32)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "integer overflow");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1i32 << 32)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "shift count out of range");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1u64 / 0u64)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "division by zero");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(abs(-2147483648i32))\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "integer overflow");
 }
 
@@ -117,31 +117,31 @@ static void test_wrapping_and_conversions(void) {
         "\tprint(2147483647i32.wrapping_add(1i32))\n"
         "\tprint(0u64.wrapping_sub(1u64))\n"
         "\tprint(65536u32.wrapping_mul(65536u32))\n"
-        "\tprint(i32(42))\n"
-        "\tprint(u64(42i32))\n"
-        "\tprint(integer(42u32))\n"
-        "\tprint(f32(0.5))\n"
-        "\tprint(float(1.5f32))\n"
-        "\tprint(integer(-2.9))\n"
-        "\tprint(u32(-0.5))\n"
-        "END\n",
+        "\tprint((42 AS i32))\n"
+        "\tprint((42i32 AS u64))\n"
+        "\tprint((42u32 AS integer))\n"
+        "\tprint((0.5 AS f32))\n"
+        "\tprint((1.5f32 AS float))\n"
+        "\tprint((-2.9 AS integer))\n"
+        "\tprint((-0.5 AS u32))\n"
+        "END FUNCTION main\n",
         "-2147483648\n18446744073709551615\n0\n42\n42\n42\n0.5\n"
         "1.5\n-2\n0\n");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
-    	"\tprint(i32(3000000000))\n"
-    	"END\n",
+    	"\tprint((3000000000 AS i32))\n"
+    	"END FUNCTION main\n",
                  "out of i32 range");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
-    	"\tprint(u32(-1))\n"
-    	"END\n",
+    	"\tprint((-1 AS u32))\n"
+    	"END FUNCTION main\n",
                  "out of u32 range");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
-    	"\tprint(integer(18446744073709551615u64))\n"
-    	"END\n",
+    	"\tprint((18446744073709551615u64 AS integer))\n"
+    	"END FUNCTION main\n",
                  "out of integer range");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
-    	"\tprint(i32(1.0 / 0.0))\n"
-    	"END\n",
+    	"\tprint((1.0 / 0.0 AS i32))\n"
+    	"END FUNCTION main\n",
                  "division by zero");
 }
 
@@ -163,7 +163,7 @@ static void test_parse_and_core(void) {
         "\tprint(values.sum())\n"
         "\tVARIABLE empty: ARRAY OF i32 = ARRAY END\n"
         "\tprint(empty.sum())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "42\ntrue\n18446744073709551615\ntrue\n1.5\n2\n3\n5\n2\n1\n"
         "6\n0\n");
 }
@@ -173,7 +173,7 @@ static void test_patterns_and_generics(void) {
         "IMPORT std::typing FROM std AS typing\n"
         "PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:\n"
         "\tRETURN value\n"
-        "END\n"
+        "END FUNCTION identity\n"
         "PRIVATE FUNCTION classify(value: i32) RETURNS string:\n"
         "\tMATCH value:\n"
         "\t\tCASE 0i32:\n"
@@ -186,7 +186,7 @@ static void test_patterns_and_generics(void) {
         "\t\t\tRETURN \"other\"\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n"
+        "END FUNCTION classify\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(identity OF i32(42i32))\n"
         "\tprint(identity OF u64(7u64))\n"
@@ -201,7 +201,7 @@ static void test_patterns_and_generics(void) {
         "\t\t\tprint(\"other\")\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         "42\n7\nsmall\nother\nnine\n");
 }
 
@@ -211,7 +211,7 @@ static void test_interpolation_and_increment(void) {
         "\tMUTABLE VARIABLE n: u32 = 41u32\n"
         "\tBIND n + 1u32 TO n\n"
         "\tprint(\"n={n} f={1.5f32} big={18446744073709551615u64}\")\n"
-        "END\n",
+        "END FUNCTION main\n",
         "n=42 f=1.5 big=18446744073709551615\n");
 }
 

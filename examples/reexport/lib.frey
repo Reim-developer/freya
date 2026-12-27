@@ -5,4 +5,4 @@ PUBLIC CONSTANT ANSWER: integer = 42
 
 PUBLIC FUNCTION add(a: integer, b: integer) RETURNS integer:
 	RETURN a + b
-END
+END FUNCTION add

@@ -32,7 +32,7 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE total: integer = 1 +
         2
     print(total)
-END
+END FUNCTION main
 // output:
 // 3
 ```
@@ -58,7 +58,7 @@ position before `!`, and remains an ordinary identifier elsewhere. The
 `$` token and the `!` token appear only in macro declarations and
 invocations.
 
-The names `Option`, `Result`, `Pair`, `Iterator`, `Map`, `Set`,
+The names `Maybe`, `Result`, `Pair`, `Iterator`, `Map`, `Set`,
 `JsonValue`, `Some`, `None`, `Success`, and `Failure` are reserved for the
 builtin types and variants, as are the builtin trait names `Add`,
 `Sub`, `Mul`, `Div`, `Mod`, `Neg`, `Eq`, `Ord`, and `Hash`.
@@ -82,9 +82,18 @@ identifiers.
 
 `USE` is a reserved keyword: it introduces a use binding or a
 re-export (see [Modules](modules.md)) and cannot name a variable,
-parameter, field, function, or type. `PUBLIC` and `PRIVATE` are
-reserved keywords: they declare visibility and cannot name a
-variable, parameter, field, function, or type. The words
+parameter, field, function, or type. `PRIVATE`, `PUBLIC`, and
+`EXPORT` are reserved keywords: they declare the visibility
+tier and cannot name a variable, parameter, field, function,
+or type. `ANNOTATIONS`, `DO`, `NOTHING`, `EMPTY`, and `STRING`
+are reserved keywords: they introduce the annotations block,
+the `DO NOTHING` statement, and the typed empty forms
+(`EMPTY STRING`, `EMPTY ARRAY OF T`, `EMPTY MAP OF K TO V`,
+`EMPTY SET OF T`). `STRING` is distinct from the primitive
+type name `string`, which stays lowercase with `integer`,
+`float`, `boolean`, `character`, and `void`: primitive types
+are not keywords. The empty string literal is not written
+with quotes; `EMPTY STRING` is the empty string. The words
 `RETURNS` and `CONSTANT` are contextual: `RETURNS` introduces a
 return type after a parameter list, and `CONSTANT` introduces a
 constant declaration after a visibility; elsewhere each remains
@@ -116,7 +125,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(biggest)
     print(biggest.wrapping_add(1u64))
     print(0.1f32 + 0.2f32)
-END
+END FUNCTION main
 // output:
 // 42
 // 18446744073709551615
@@ -154,7 +163,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print("hello, {name}! n={n + 1}")
     print("{{literal} brace")
     print("{42:5}|{3.14159:.2}")
-END
+END FUNCTION main
 // output:
 // hello, freya! n=43
 // {literal} brace

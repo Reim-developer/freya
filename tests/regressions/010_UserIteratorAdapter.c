@@ -8,18 +8,18 @@ void test_regression_010_user_iterator_adapter(void) {
     RunResult result = run_source(
         "PRIVATE STRUCTURE Naturals:\n"
         "\tPUBLIC FIELD current: integer\n"
-        "END\n"
+        "END STRUCTURE Naturals\n"
         "IMPLEMENT Iterator OF integer FOR Naturals:\n"
-        "\tPUBLIC FUNCTION next(MUTABLE VARIABLE SELF: Naturals) RETURNS Option OF integer:\n"
+        "\tPUBLIC FUNCTION next(MUTABLE VARIABLE SELF: Naturals) RETURNS Maybe OF integer:\n"
         "\t\tVARIABLE value: integer = SELF.current\n"
         "\t\tBIND SELF.current + 1 TO SELF.current\n"
         "\t\tRETURN Some(value)\n"
-        "\tEND\n"
-        "END\n"
+        "\tEND FUNCTION next\n"
+        "END IMPLEMENT Naturals\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE naturals: Naturals = NEW Naturals(current: 10)\n"
         "\tprint(naturals.take(3).sum())\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status, result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("33\n", result.output);
 }

@@ -6,7 +6,7 @@ lexer_unterminated_string.frey:2:11: error[E0102]: unterminated string literal
   = help: close the construct before the end of the file
 lexer_unterminated_string.frey:3:1: error[E0201]: expected ')' after arguments, found END
   |
-3 | END
+3 | END FUNCTION main
   | ^^^ expected ')' after arguments
   = expected: ')' after arguments
   = found: END

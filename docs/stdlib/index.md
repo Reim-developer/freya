@@ -22,7 +22,7 @@ PRIVATE FUNCTION main() RETURNS void:
     heap.push OF integer(3)
     heap.push OF integer(9)
     print(heap.pop OF integer().value_or(0))
-END
+END FUNCTION main
 // output:
 // 9
 ```
@@ -71,7 +71,7 @@ through the tree declared in `build.frey`; see
 | [std/collections](collections.md) | Sorted-array search, `Heap`, `Deque`, `frequencies`, `group_by` |
 | [std/strings](strings.md) | Padding, lines and words, prefix and suffix stripping, truncation |
 | [std/math](math.md) | `clamp`, `gcd`, `lcm`, `pow_integer`, `factorial`, `is_prime`, statistics |
-| [std/option](option.md) | `Option` combinators beyond the core methods |
+| [std/maybe](maybe.md) | `Maybe` combinators beyond the core methods |
 | [std/result](result.md) | `Result` combinators beyond the core methods |
 | [std/iter](iter.md) | Generator helpers and array chunking, windows, uniqueness, partition |
 | [std/json](json.md) | `parse` and `stringify` over `JsonValue`, accessors and builders |

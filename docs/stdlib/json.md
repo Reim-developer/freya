@@ -45,20 +45,20 @@ enumeration: `JsonValue::Null`, `JsonValue::Boolean(boolean)`,
 
 ## Accessors
 
-Each accessor returns an `Option`: the extracted value when the
+Each accessor returns a `Maybe`: the extracted value when the
 `JsonValue` has the matching variant, else `None`.
 
 | Function | Semantics |
 | --- | --- |
-| `as_string(value: JsonValue) RETURNS Option OF string` | The string payload. |
-| `as_number(value: JsonValue) RETURNS Option OF float` | The number payload. |
-| `as_boolean(value: JsonValue) RETURNS Option OF boolean` | The boolean payload. |
-| `as_array(value: JsonValue) RETURNS Option OF ARRAY OF JsonValue` | The array payload. |
-| `as_object(value: JsonValue) RETURNS Option OF Map OF string TO JsonValue` | The object payload. |
+| `as_string(value: JsonValue) RETURNS Maybe OF string` | The string payload. |
+| `as_number(value: JsonValue) RETURNS Maybe OF float` | The number payload. |
+| `as_boolean(value: JsonValue) RETURNS Maybe OF boolean` | The boolean payload. |
+| `as_array(value: JsonValue) RETURNS Maybe OF (ARRAY OF JsonValue)` | The array payload. |
+| `as_object(value: JsonValue) RETURNS Maybe OF (Map OF string TO JsonValue)` | The object payload. |
 | `is_null(value: JsonValue) RETURNS boolean` | Whether the value is `JsonValue::Null`. |
-| `get(value: JsonValue, field: string) RETURNS Option OF JsonValue` | Field of an object value, or `None` when the value is not an object or the field is absent. |
-| `string_field(value: JsonValue, field: string) RETURNS Option OF string` | A string field of an object value. |
-| `number_field(value: JsonValue, field: string) RETURNS Option OF float` | A number field of an object value. |
+| `get(value: JsonValue, field: string) RETURNS Maybe OF JsonValue` | Field of an object value, or `None` when the value is not an object or the field is absent. |
+| `string_field(value: JsonValue, field: string) RETURNS Maybe OF string` | A string field of an object value. |
+| `number_field(value: JsonValue, field: string) RETURNS Maybe OF float` | A number field of an object value. |
 
 ## Builders
 
@@ -86,7 +86,7 @@ PRIVATE FUNCTION main() RETURNS void:
             print(message)
         END
     END
-END
+END FUNCTION main
 // output:
 // freya
 // 3

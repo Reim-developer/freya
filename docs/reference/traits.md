@@ -18,27 +18,27 @@ PRIVATE TRAIT Show:
     PUBLIC FUNCTION show(SELF: SELF) RETURNS string
     PUBLIC FUNCTION label(SELF: SELF) RETURNS string:
         RETURN "[" + SELF.show() + "]"
-    END
-END
+    END FUNCTION label
+END TRAIT Show
 
 PRIVATE STRUCTURE Vec:
     PUBLIC FIELD x: integer
     PUBLIC FIELD y: integer
-END
+END STRUCTURE Vec
 
 IMPLEMENT Show FOR Vec:
     PUBLIC FUNCTION show(SELF: Vec) RETURNS string:
         RETURN "vec"
-    END
-END
+    END FUNCTION show
+END IMPLEMENT Vec
 
 PRIVATE GENERIC FUNCTION describe(value: T) WHERE T: Show RETURNS string:
     RETURN value.label()
-END
+END FUNCTION describe
 
 PRIVATE FUNCTION main() RETURNS void:
     print(describe OF Vec(NEW Vec(x: 1, y: 2)))
-END
+END FUNCTION main
 // output:
 // [vec]
 ```
@@ -87,38 +87,38 @@ arguments is one provider, not a collision.
 ```freya run
 PRIVATE TRAIT Show:
     PUBLIC FUNCTION show(SELF: SELF) RETURNS string
-END
+END TRAIT Show
 
 PRIVATE TRAIT Named: Show:
     PUBLIC FUNCTION name(SELF: SELF) RETURNS string
     PUBLIC FUNCTION describe(SELF: SELF) RETURNS string:
         RETURN SELF.name() + "=" + SELF.show()
-    END
-END
+    END FUNCTION describe
+END TRAIT Named
 
 PRIVATE STRUCTURE Tag:
     PUBLIC FIELD text: string
-END
+END STRUCTURE Tag
 
 IMPLEMENT Show FOR Tag:
     PUBLIC FUNCTION show(SELF: Tag) RETURNS string:
         RETURN SELF.text
-    END
-END
+    END FUNCTION show
+END IMPLEMENT Tag
 
 IMPLEMENT Named FOR Tag:
     PUBLIC FUNCTION name(SELF: Tag) RETURNS string:
         RETURN "tag"
-    END
-END
+    END FUNCTION name
+END IMPLEMENT Tag
 
 PRIVATE GENERIC FUNCTION render(value: T) WHERE T: Named RETURNS string:
     RETURN value.describe() + " " + value.show()
-END
+END FUNCTION render
 
 PRIVATE FUNCTION main() RETURNS void:
     print(render OF Tag(NEW Tag(text: "x")))
-END
+END FUNCTION main
 // output:
 // tag=x x
 ```
@@ -165,34 +165,34 @@ vtable is empty.
 ```freya run
 PRIVATE TRAIT Show:
     PUBLIC FUNCTION show(SELF: SELF) RETURNS string
-END
+END TRAIT Show
 
 PRIVATE STRUCTURE Tag:
     PUBLIC FIELD text: string
-END
+END STRUCTURE Tag
 
 PRIVATE STRUCTURE Counter:
     PUBLIC FIELD n: integer
-END
+END STRUCTURE Counter
 
 IMPLEMENT Show FOR Tag:
     PUBLIC FUNCTION show(SELF: Tag) RETURNS string:
         RETURN SELF.text
-    END
-END
+    END FUNCTION show
+END IMPLEMENT Tag
 
 IMPLEMENT Show FOR Counter:
     PUBLIC FUNCTION show(SELF: Counter) RETURNS string:
         RETURN "counter"
-    END
-END
+    END FUNCTION show
+END IMPLEMENT Counter
 
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE items: ARRAY OF DYNAMIC Show = ARRAY NEW Tag(text: "a"), NEW Counter(n: 2) END
     FOR item: DYNAMIC Show IN items:
         print(item.show())
     END
-END
+END FUNCTION main
 // output:
 // a
 // counter
@@ -204,7 +204,7 @@ The builtin traits are `Add`, `Sub`, `Mul`, `Div`, `Mod`
 (`add`/`sub`/`mul`/`DIV`/`mod(SELF, other) RETURNS SELF`), `Neg` (`neg(SELF)
 RETURNS SELF`), `Eq` (`eq(SELF, other) RETURNS boolean`), `Ord` (`cmp(SELF, other) RETURNS
 integer`, returning negative, zero, or positive), `Iterator OF Item`
-(`next(MUTABLE VARIABLE SELF) RETURNS Option OF Item`), and `Hash`, a marker
+(`next(MUTABLE VARIABLE SELF) RETURNS Maybe OF Item`), and `Hash`, a marker
 bound for map keys and set elements whose `hash` method is not callable
 and which cannot be implemented. Their names are reserved and cannot be
 redeclared.
@@ -230,7 +230,7 @@ methods are callable directly: `5.add(2)`, `5.cmp(3)`.
 PRIVATE STRUCTURE Vec:
     PUBLIC FIELD x: integer
     PUBLIC FIELD y: integer
-END
+END STRUCTURE Vec
 
 IMPLEMENT Ord FOR Vec:
     PUBLIC FUNCTION cmp(SELF: Vec, other: Vec) RETURNS integer:
@@ -238,8 +238,8 @@ IMPLEMENT Ord FOR Vec:
             RETURN SELF.x LESS THAN other.x ? -1 : 1
         END
         RETURN SELF.y LESS THAN other.y ? -1 : (SELF.y GREATER THAN other.y ? 1 : 0)
-    END
-END
+    END FUNCTION cmp
+END IMPLEMENT Vec
 
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE a: Vec = NEW Vec(x: 1, y: 2)
@@ -248,7 +248,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(a.cmp(b))
     print(5.add(2))
     print(5.cmp(3))
-END
+END FUNCTION main
 // output:
 // true
 // -1

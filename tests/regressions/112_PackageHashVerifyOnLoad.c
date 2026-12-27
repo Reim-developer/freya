@@ -176,14 +176,14 @@ static void make_readonly(const char *path) {
 }
 
 static const char *GREETER_SOURCE =
-    "PUBLIC FUNCTION greet() RETURNS string:\n"
+    "EXPORT FUNCTION greet() RETURNS string:\n"
     "\tRETURN \"PACKAGE-RAN\"\n"
-    "END\n";
+    "END FUNCTION greet\n";
 
 static const char *GREETER_TAMPERED =
-    "PUBLIC FUNCTION greet() RETURNS string:\n"
+    "EXPORT FUNCTION greet() RETURNS string:\n"
     "\tRETURN \"TAMPERED-RAN\"\n"
-    "END\n";
+    "END FUNCTION greet\n";
 
 /* Loads, checks, compiles, and runs src/main.frey the way
    freya run does, capturing program output and diagnostics
@@ -286,7 +286,7 @@ void test_regression_112_package_hash_verify_on_load(void) {
         "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
         "\td.package(\"greeter\", version: \"0.1.0\")\n"
         "\tRETURN d.manifest(ARRAY END)\n"
-        "END\n"));
+        "END FUNCTION manifest\n"));
     TEST_ASSERT_TRUE(write_text("registry/greeter/0.1.0/mod.frey",
                                 GREETER_SOURCE));
     TEST_ASSERT_TRUE(test_make_dir("app"));
@@ -299,7 +299,7 @@ void test_regression_112_package_hash_verify_on_load(void) {
         "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
         "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
         "\tRETURN b.graph(ARRAY app END)\n"
-        "END\n"));
+        "END FUNCTION targets\n"));
     TEST_ASSERT_TRUE(write_text(
         "deps.frey",
         "IMPORT std::deps FROM std AS deps\n"
@@ -308,14 +308,14 @@ void test_regression_112_package_hash_verify_on_load(void) {
         "\td.package(\"app\", version: \"0.1.0\")\n"
         "\tVARIABLE greeter: deps::Dependency = d.registry(\"greeter\", \"0.1.0\")\n"
         "\tRETURN d.manifest(ARRAY greeter END)\n"
-        "END\n"));
+        "END FUNCTION manifest\n"));
     TEST_ASSERT_TRUE(write_text(
         "src/main.frey",
         "IMPORT greeter FROM greeter\n"
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(greeter::greet())\n"
-        "END\n"));
+        "END FUNCTION main\n"));
     set_env("FREYA_REGISTRY", "../registry");
     set_env("FREYA_PACKAGES", "../store");
     TEST_ASSERT_EQUAL_INT(

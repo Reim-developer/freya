@@ -18,7 +18,7 @@
       "PRIVATE CLASS ${1:Name}:",
       "\tPRIVATE FIELD ${2:field}: ${3:integer}",
       "\tPUBLIC CONSTRUCTOR($2: $3)",
-      "\tEND"
+      "END CLASS $1"
     ],
     "description": "Class with explicit visibility and constructor",
     "prefix": "class"
@@ -27,7 +27,7 @@
     "body": [
       "PRIVATE ENUMERATION ${1:Name}:",
       "\t${2:Variant}(${3:integer})",
-      "END"
+      "END ENUMERATION $1"
     ],
     "description": "Enumeration declaration",
     "prefix": "enumeration"
@@ -45,7 +45,7 @@
     "body": [
       "PRIVATE FUNCTION ${1:name}(${2}) RETURNS ${3:void}:",
       "\t$0",
-      "END"
+      "END FUNCTION $1"
     ],
     "description": "Function declaration",
     "prefix": "function"
@@ -54,7 +54,7 @@
     "body": [
       "PRIVATE GENERIC FUNCTION ${1:name}(value: T) WHERE T: ${2:typing::AnyType} RETURNS T:",
       "\t$0",
-      "END"
+      "END FUNCTION $1"
     ],
     "description": "Generic function with a where clause",
     "prefix": "generic function"
@@ -80,8 +80,8 @@
       "IMPLEMENT ${1:Type}:",
       "\tPUBLIC FUNCTION ${2:method}(SELF: $1) RETURNS ${3:void}:",
       "\t\t$0",
-      "\tEND",
-      "END"
+      "\tEND FUNCTION $2",
+      "END IMPLEMENT $1"
     ],
     "description": "Inherent implement block",
     "prefix": "implement"
@@ -111,7 +111,7 @@
     "body": [
       "PRIVATE FUNCTION main() RETURNS void:",
       "\t$0",
-      "END"
+      "END FUNCTION main"
     ],
     "description": "Program entry point",
     "prefix": "main"
@@ -132,7 +132,7 @@
       "\t\t$0",
       "\tEND",
       "\tDEFAULT:",
-      "\t\t",
+      "\t\tDO NOTHING",
       "\tEND",
       "END"
     ],
@@ -143,7 +143,7 @@
     "body": [
       "PRIVATE STRUCTURE ${1:Name}:",
       "\tPUBLIC FIELD ${2:field}: ${3:integer}",
-      "END"
+      "END STRUCTURE $1"
     ],
     "description": "Structure declaration",
     "prefix": "structure"
@@ -156,5 +156,15 @@
     ],
     "description": "Native test block",
     "prefix": "test"
+  },
+  "Annotations": {
+    "prefix": "annotations",
+    "body": [
+      "ANNOTATIONS",
+      "\t$1()",
+      "END",
+      "$0"
+    ],
+    "description": "Annotations block"
   }
 }

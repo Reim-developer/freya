@@ -18,17 +18,17 @@ static const char *COUNTER =
     "PRIVATE STRUCTURE Counter:\n"
     "\tPUBLIC FIELD current: integer\n"
     "\tPUBLIC FIELD limit: integer\n"
-    "END\n"
+    "END STRUCTURE Counter\n"
     "IMPLEMENT Iterator OF integer FOR Counter:\n"
-    "\tPUBLIC FUNCTION next(MUTABLE VARIABLE SELF: Counter) RETURNS Option OF integer:\n"
+    "\tPUBLIC FUNCTION next(MUTABLE VARIABLE SELF: Counter) RETURNS Maybe OF integer:\n"
     "\t\tIF SELF.current GREATER THAN OR EQUAL SELF.limit:\n"
     "\t\t\tRETURN None\n"
     "\t\tEND\n"
     "\t\tVARIABLE value: integer = SELF.current\n"
     "\t\tBIND SELF.current + 1 TO SELF.current\n"
     "\t\tRETURN Some(value)\n"
-    "\tEND\n"
-    "END\n";
+    "\tEND FUNCTION next\n"
+    "END IMPLEMENT Counter\n";
 
 static void test_enum_and_match(void) {
     expect_output(
@@ -36,7 +36,7 @@ static void test_enum_and_match(void) {
         "\tCircle(float)\n"
         "\tRect(float)\n"
         "\tPoint\n"
-        "END\n"
+        "END ENUMERATION Shape\n"
         "PRIVATE FUNCTION describe(shape: Shape) RETURNS string:\n"
         "\tMATCH shape:\n"
         "\t\tCASE Shape::Circle(radius):\n"
@@ -46,7 +46,7 @@ static void test_enum_and_match(void) {
         "\t\t\tRETURN \"other\"\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n"
+        "END FUNCTION describe\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE shape: Shape = Shape::Circle(2.0)\n"
         "\tprint(describe(shape))\n"
@@ -55,46 +55,46 @@ static void test_enum_and_match(void) {
         "\tprint(area)\n"
         "\tprint(shape EQUAL Shape::Circle(2.0))\n"
         "\tprint(shape NOT EQUAL Shape::Point)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "circle\nother\n4\ntrue\ntrue\n");
     expect_error("PRIVATE ENUMERATION Shape:\n"
     	"\tCircle(float)\n"
     	"\tPoint\n"
-    	"END\n"
+    	"END ENUMERATION Shape\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tVARIABLE shape: Shape = Shape::Point\n"
     	"\tVARIABLE x: integer = MATCH shape { CASE Circle(r) THEN 1 }\n"
     	"\tprint(x)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "not exhaustive");
     expect_error("PRIVATE ENUMERATION Shape:\n"
     	"\tCircle(float)\n"
     	"\tPoint\n"
-    	"END\n"
+    	"END ENUMERATION Shape\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tVARIABLE shape: Shape = Shape::Point\n"
     	"\tVARIABLE x: integer = MATCH shape { CASE Point THEN 1, CASE Point THEN 2, CASE _ THEN 3 }\n"
     	"\tprint(x)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "unreachable");
 }
 
 static void test_option_and_generic_enum(void) {
     expect_output(
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE maybe: Option OF integer = Some(41)\n"
-        "\tVARIABLE none: Option OF integer = None\n"
-        "\tVARIABLE explicit: Option OF string = Some OF string(\"x\")\n"
+        "\tVARIABLE maybe: Maybe OF integer = Some(41)\n"
+        "\tVARIABLE none: Maybe OF integer = None\n"
+        "\tVARIABLE explicit: Maybe OF string = Some OF string(\"x\")\n"
         "\tprint(MATCH maybe { CASE Some(v) THEN v + 1, CASE None THEN 0 })\n"
         "\tprint(MATCH none { CASE Some(v) THEN v, CASE None THEN -1 })\n"
-        "\tprint(MATCH explicit { CASE Some(v) THEN v, CASE None THEN \"\" })\n"
+        "\tprint(MATCH explicit { CASE Some(v) THEN v, CASE None THEN EMPTY STRING })\n"
         "\tVARIABLE result: Result OF integer AND string = Result::Success OF integer AND string(7)\n"
         "\tprint(MATCH result { CASE Success(v) THEN v, CASE Failure(message) THEN -1 })\n"
-        "END\n",
+        "END FUNCTION main\n",
         "42\n-1\nx\n7\n");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
-    	"\tVARIABLE maybe: Option OF integer = Some(\"x\")\n"
-    	"END\n",
+    	"\tVARIABLE maybe: Maybe OF integer = Some(\"x\")\n"
+    	"END FUNCTION main\n",
                  "variant payload type mismatch");
 }
 
@@ -120,20 +120,20 @@ static void test_builtin_iterators(void) {
     	"\tFOR i: integer IN 9223372036854775806..=9223372036854775807:\n"
     	"\t\tprint(i)\n"
     	"\tEND\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                   "1\n99\n3\na\nb\n0\n1\n2\n0\n1\n2\n"
                   "9223372036854775806\n9223372036854775807\n");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tFOR x: string IN ARRAY 1, 2 END:\n"
     	"\t\tprint(x)\n"
     	"\tEND\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "loop variable type mismatch");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tFOR x: integer IN 42:\n"
     	"\t\tprint(x)\n"
     	"\tEND\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "for loop requires");
 }
 
@@ -157,7 +157,7 @@ static void test_user_iterator(void) {
              "\t\tEND\n"
              "\tEND\n"
              "\tprint(second.current)\n"
-             "END\n",
+             "END FUNCTION main\n",
              COUNTER);
     expect_no_leak(source, "0\n1\n2\n3\n10\n12\n13\n");
 }
@@ -168,28 +168,28 @@ static void test_generic_iterator_and_method(void) {
         "PRIVATE GENERIC STRUCTURE Repeat WHERE T: typing::AnyType:\n"
         "\tPUBLIC FIELD value: T\n"
         "\tPUBLIC FIELD remaining: integer\n"
-        "END\n"
+        "END STRUCTURE Repeat\n"
         "GENERIC IMPLEMENT Iterator OF T FOR Repeat OF T WHERE T: typing::AnyType:\n"
-        "\tPUBLIC FUNCTION next(MUTABLE VARIABLE SELF: Repeat OF T) RETURNS Option OF T:\n"
+        "\tPUBLIC FUNCTION next(MUTABLE VARIABLE SELF: Repeat OF T) RETURNS Maybe OF T:\n"
         "\t\tIF SELF.remaining LESS THAN OR EQUAL 0:\n"
         "\t\t\tRETURN None\n"
         "\t\tEND\n"
         "\t\tBIND SELF.remaining - 1 TO SELF.remaining\n"
         "\t\tRETURN Some(SELF.value)\n"
-        "\tEND\n"
-        "END\n"
+        "\tEND FUNCTION next\n"
+        "END IMPLEMENT Repeat\n"
         "GENERIC IMPLEMENT Repeat OF T WHERE T: typing::AnyType:\n"
         "\tPUBLIC GENERIC FUNCTION peek(SELF: Repeat OF T, fallback: U) WHERE U: typing::AnyType RETURNS U:\n"
         "\t\tRETURN fallback\n"
-        "\tEND\n"
-        "END\n"
+        "\tEND FUNCTION peek\n"
+        "END IMPLEMENT Repeat\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE repeat: Repeat OF string = NEW Repeat OF string( value: \"go\", remaining: 2 )\n"
         "\tprint(repeat.peek OF string AND integer(7))\n"
         "\tFOR word: string IN repeat:\n"
         "\t\tprint(word)\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         "7\ngo\ngo\n");
 }
 
@@ -201,18 +201,18 @@ static void test_iterator_errors(void) {
              "\tFOR n: integer IN counter:\n"
              "\t\tprint(n)\n"
              "\tEND\n"
-             "END\n",
+             "END FUNCTION main\n",
              COUNTER);
     expect_error(source, "immutable");
     expect_error("PRIVATE STRUCTURE Plain:\n"
     	"\tPUBLIC FIELD value: integer\n"
-    	"END\n"
+    	"END STRUCTURE Plain\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tMUTABLE VARIABLE plain: Plain = NEW Plain(value: 1)\n"
     	"\tFOR x: integer IN plain:\n"
     	"\t\tprint(x)\n"
     	"\tEND\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "not iterable");
 }
 
@@ -221,11 +221,11 @@ static void test_enum_cycle_collected(void) {
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD items: ARRAY OF Node\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Node\n"
         "PRIVATE ENUMERATION Wrap:\n"
         "\tNode(Node)\n"
         "\tEmpty\n"
-        "END\n"
+        "END ENUMERATION Wrap\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
         "\tFOR i: integer IN 0..100:\n"
@@ -235,7 +235,7 @@ static void test_enum_cycle_collected(void) {
         "\t\tBIND total + (MATCH wraps AT 0 { CASE Node(node) THEN node.value, CASE Empty THEN 0 }) TO total\n"
         "\tEND\n"
         "\tprint(total)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "4950\n");
 }
 
@@ -248,10 +248,10 @@ static void test_iterator_return_release(void) {
              "\t\tRETURN n\n"
              "\tEND\n"
              "\tRETURN -1\n"
-             "END\n"
+             "END FUNCTION first\n"
              "PRIVATE FUNCTION main() RETURNS void:\n"
              "\tprint(first())\n"
-             "END\n",
+             "END FUNCTION main\n",
              COUNTER);
     expect_no_leak(source, "5\n");
 }

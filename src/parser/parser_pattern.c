@@ -286,6 +286,15 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
         pattern->text = token->text;
         pattern->text_length = token->text_length;
         break;
+    case FREYA_TOK_EMPTY:
+        advance(parser); /* EMPTY */
+        freya_parser_expect(parser, FREYA_TOK_STRING_KW,
+                            "'STRING' after 'EMPTY' in a pattern");
+        pattern = freya_parser_new_pattern(parser, FREYA_PATTERN_LITERAL, token->span);
+        pattern->literal_kind = FREYA_TYPE_STRING;
+        pattern->text = "";
+        pattern->text_length = 0;
+        break;
     case FREYA_TOK_MINUS: {
         const FreyaToken *next = peek_at(parser, 1);
         if (next->kind == FREYA_TOK_INTEGER) {

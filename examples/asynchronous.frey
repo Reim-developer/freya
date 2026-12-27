@@ -6,15 +6,15 @@ IMPORT std::asynchronous FROM std AS asynchronous
 PRIVATE ASYNCHRONOUS FUNCTION fetch(x: integer) RETURNS Future OF integer:
 	AWAIT asynchronous::sleep(1)
 	RETURN x * 2
-END
+END FUNCTION fetch
 
 PRIVATE ASYNCHRONOUS FUNCTION both() RETURNS Future OF integer:
 	VARIABLE a: integer = AWAIT fetch(21)
 	VARIABLE task: Task OF integer = spawn(fetch(100))
 	VARIABLE b: integer = AWAIT task
 	RETURN a + b
-END
+END FUNCTION both
 
 PRIVATE FUNCTION main() RETURNS void:
 	print(block_on(both()))
-END
+END FUNCTION main

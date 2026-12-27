@@ -96,6 +96,41 @@ char *freya_display_qualified_name(const char *name, char *buffer,
     return buffer;
 }
 
+/* Whether a type written as an OF argument or ARRAY OF
+   element needs parentheses: any nested OF form. */
+static int type_needs_of_parens(const FreyaType *type) {
+    if (type == NULL) return 0;
+    switch (type->kind) {
+    case FREYA_TYPE_ARRAY:
+    case FREYA_TYPE_ITERATOR:
+    case FREYA_TYPE_FUTURE:
+    case FREYA_TYPE_TASK:
+    case FREYA_TYPE_CHANNEL:
+    case FREYA_TYPE_CALLBACK:
+    case FREYA_TYPE_JOIN_HANDLE:
+    case FREYA_TYPE_MAP:
+    case FREYA_TYPE_SET:
+        return 1;
+    case FREYA_TYPE_DYNAMIC:
+    case FREYA_TYPE_STRUCT:
+    case FREYA_TYPE_ENUM:
+        return type->type_args.count > 0;
+    default:
+        return 0;
+    }
+}
+
+static void type_arg_name(const FreyaType *type, char *buffer,
+                          size_t size) {
+    char inner[128];
+    freya_type_name(type, inner, sizeof inner);
+    if (type_needs_of_parens(type)) {
+        snprintf(buffer, size, "(%s)", inner);
+    } else {
+        snprintf(buffer, size, "%s", inner);
+    }
+}
+
 char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
     if (type == NULL) {
         snprintf(buffer, size, "unknown");
@@ -127,8 +162,8 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
                            : type->kind == FREYA_TYPE_CALLBACK
                                ? "Callback"
                                : "JoinHandle";
-        freya_type_name(type->elem, inner, sizeof inner);
-        snprintf(buffer, size, "%s of %s", name, inner); break;
+        type_arg_name(type->elem, inner, sizeof inner);
+        snprintf(buffer, size, "%s OF %s", name, inner); break;
     }
     case FREYA_TYPE_PTR: snprintf(buffer, size, "pointer"); break;
     case FREYA_TYPE_TUPLE: {
@@ -194,7 +229,7 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
             }
             for (i = 0; i < type->type_args.count; i++) {
                 char inner[128];
-                freya_type_name(
+                type_arg_name(
                     *(FreyaType *const *)freya_vec_get(&type->type_args, i),
                     inner, sizeof inner);
                 used = strlen(buffer);
@@ -212,7 +247,7 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
     }
     case FREYA_TYPE_ARRAY: {
         char inner[128];
-        freya_type_name(type->elem, inner, sizeof inner);
+        type_arg_name(type->elem, inner, sizeof inner);
         snprintf(buffer, size, "ARRAY OF %s", inner);
         break;
     }

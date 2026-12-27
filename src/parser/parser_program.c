@@ -45,7 +45,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     freya_vec_init(&result.program.annotation_decls,
                    sizeof(FreyaAnnotationDecl));
     {
-        /* Builtin Option OF T: Some(T) | None. Declared here so every
+        /* Builtin Maybe OF T: Some(T) | None. Declared here so every
            module sees the same generic enum; the loader keeps one
            copy when merging modules. */
         FreyaEnumDecl option;
@@ -54,7 +54,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
         FreyaEnumVariant none;
         FreyaType *payload;
         memset(&option, 0, sizeof option);
-        option.name = "Option";
+        option.name = "Maybe";
         option.is_pub = 1;
         option.is_builtin = 1;
         freya_vec_init(&option.type_params, sizeof(FreyaTypeParam));
@@ -266,7 +266,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             } else if (check(&parser, FREYA_TOK_IMPLEMENT)) {
                 no_visibility =
                     "an implement block declares no visibility; its "
-                    "methods declare 'PUBLIC' or 'PRIVATE'";
+                    "methods declare 'PRIVATE', 'PUBLIC', or 'EXPORT'";
             } else if (check(&parser, FREYA_TOK_IMPORT)) {
                 no_visibility =
                     "an import declares no visibility; write "
@@ -290,8 +290,9 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                 freya_parser_require_visibility(
                     &parser, visibility_written,
                     peek(&parser)->span, what,
-                    "write 'PUBLIC' for a public declaration, "
-                    "or 'PRIVATE' for a private one");
+                    "write 'PRIVATE' for the module, 'PUBLIC' "
+                    "for the project, or 'EXPORT' for outside "
+                    "the package");
             } else if (no_visibility != NULL &&
                        visibility_written) {
                 freya_parser_error_ex_recoverable(

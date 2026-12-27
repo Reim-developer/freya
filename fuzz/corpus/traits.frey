@@ -8,31 +8,31 @@ PRIVATE TRAIT Show:
 	PUBLIC FUNCTION show(SELF: SELF) RETURNS string
 	PUBLIC FUNCTION label(SELF: SELF) RETURNS string:
 		RETURN "[" + SELF.show() + "]"
-	END
-END
+	END FUNCTION label
+END TRAIT Show
 
 PRIVATE STRUCTURE Vec:
 	PUBLIC FIELD x: integer
 	PUBLIC FIELD y: integer
-END
+END STRUCTURE Vec
 
 IMPLEMENT Show FOR Vec:
 	PUBLIC FUNCTION show(SELF: Vec) RETURNS string:
 		RETURN "vec"
-	END
-END
+	END FUNCTION show
+END IMPLEMENT Vec
 
 IMPLEMENT Add FOR Vec:
 	PUBLIC FUNCTION add(SELF: Vec, other: Vec) RETURNS Vec:
 		RETURN NEW Vec(x: SELF.x + other.x, y: SELF.y + other.y)
-	END
-END
+	END FUNCTION add
+END IMPLEMENT Vec
 
 IMPLEMENT Eq FOR Vec:
 	PUBLIC FUNCTION eq(SELF: Vec, other: Vec) RETURNS boolean:
 		RETURN SELF.x EQUAL other.x AND SELF.y EQUAL other.y
-	END
-END
+	END FUNCTION eq
+END IMPLEMENT Vec
 
 IMPLEMENT Ord FOR Vec:
 	PUBLIC FUNCTION cmp(SELF: Vec, other: Vec) RETURNS integer:
@@ -40,41 +40,41 @@ IMPLEMENT Ord FOR Vec:
 			RETURN SELF.x LESS THAN other.x ? -1 : 1
 		END
 		RETURN SELF.y LESS THAN other.y ? -1 : (SELF.y GREATER THAN other.y ? 1 : 0)
-	END
-END
+	END FUNCTION cmp
+END IMPLEMENT Vec
 
 PRIVATE STRUCTURE Countdown:
 	PUBLIC FIELD current: integer
-END
+END STRUCTURE Countdown
 
 IMPLEMENT Iterator OF integer FOR Countdown:
-	PUBLIC FUNCTION next(MUTABLE VARIABLE SELF: Countdown) RETURNS Option OF integer:
+	PUBLIC FUNCTION next(MUTABLE VARIABLE SELF: Countdown) RETURNS Maybe OF integer:
 		IF SELF.current LESS THAN OR EQUAL 0:
 			RETURN None
 		END
 		VARIABLE value: integer = SELF.current
 		BIND SELF.current - 1 TO SELF.current
 		RETURN Some(value)
-	END
-END
+	END FUNCTION next
+END IMPLEMENT Countdown
 
 PRIVATE GENERIC FUNCTION describe(value: T) WHERE T: Show RETURNS string:
 	RETURN value.label()
-END
+END FUNCTION describe
 
 PRIVATE GENERIC FUNCTION total(a: T, b: T) WHERE T: Add RETURNS T:
 	RETURN a + b
-END
+END FUNCTION total
 
 PRIVATE TRAIT Named: Show:
 	PUBLIC FUNCTION name(SELF: SELF) RETURNS string
-END
+END TRAIT Named
 
 IMPLEMENT Named FOR Vec:
 	PUBLIC FUNCTION name(SELF: Vec) RETURNS string:
 		RETURN "vec"
-	END
-END
+	END FUNCTION name
+END IMPLEMENT Vec
 
 PRIVATE GENERIC FUNCTION drain(MUTABLE VARIABLE it: I) WHERE I: Iterator OF integer RETURNS integer:
 	MUTABLE VARIABLE sum: integer = 0
@@ -82,7 +82,7 @@ PRIVATE GENERIC FUNCTION drain(MUTABLE VARIABLE it: I) WHERE I: Iterator OF inte
 		BIND sum + n TO sum
 	END
 	RETURN sum
-END
+END FUNCTION drain
 
 PRIVATE FUNCTION main() RETURNS void:
 	MUTABLE VARIABLE a: Vec = NEW Vec(x: 1, y: 2)
@@ -103,5 +103,5 @@ PRIVATE FUNCTION main() RETURNS void:
 	VARIABLE shown: DYNAMIC Show = named
 	print(shown.show())
 	MUTABLE VARIABLE dynamic_it: DYNAMIC Iterator OF integer = NEW Countdown(current: 2)
-	print(drain OF DYNAMIC Iterator OF integer(dynamic_it))
-END
+	print(drain OF (DYNAMIC Iterator OF integer)(dynamic_it))
+END FUNCTION main

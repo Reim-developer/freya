@@ -20,7 +20,7 @@ TEST "lines":
 END
 
 TEST "lines empty":
-	assert_eq(len(strings::lines("")), 0)
+	assert_eq(len(strings::lines(EMPTY STRING)), 0)
 END
 
 TEST "words":
@@ -40,7 +40,7 @@ TEST "count_occurrences":
 END
 
 TEST "count empty needle":
-	assert_eq(strings::count_occurrences("aaaa", ""), 0)
+	assert_eq(strings::count_occurrences("aaaa", EMPTY STRING), 0)
 END
 
 TEST "strip_prefix":

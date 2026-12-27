@@ -4,7 +4,7 @@
 // Yields elements while the predicate holds, then stops.
 IMPORT std::typing FROM std AS typing
 
-PUBLIC GENERIC GENERATOR FUNCTION take_while(MUTABLE VARIABLE source: Iterator OF T,
+EXPORT GENERIC GENERATOR FUNCTION take_while(MUTABLE VARIABLE source: Iterator OF T,
 	keep: Function(T) RETURNS boolean) WHERE T: typing::AnyType RETURNS Iterator OF T:
 	FOR value: T IN source:
 		IF NOT keep(value):
@@ -12,10 +12,10 @@ PUBLIC GENERIC GENERATOR FUNCTION take_while(MUTABLE VARIABLE source: Iterator O
 		END
 		YIELD value
 	END
-END
+END FUNCTION take_while
 
 // Skips elements while the predicate holds, then yields the rest.
-PUBLIC GENERIC GENERATOR FUNCTION drop_while(MUTABLE VARIABLE source: Iterator OF T,
+EXPORT GENERIC GENERATOR FUNCTION drop_while(MUTABLE VARIABLE source: Iterator OF T,
 	skip: Function(T) RETURNS boolean) WHERE T: typing::AnyType RETURNS Iterator OF T:
 	MUTABLE VARIABLE dropping: boolean = TRUE
 	FOR value: T IN source:
@@ -25,10 +25,10 @@ PUBLIC GENERIC GENERATOR FUNCTION drop_while(MUTABLE VARIABLE source: Iterator O
 		BIND FALSE TO dropping
 		YIELD value
 	END
-END
+END FUNCTION drop_while
 
 // Running fold: yields the accumulator after each element.
-PUBLIC GENERIC GENERATOR FUNCTION scan(MUTABLE VARIABLE source: Iterator OF T, init: A,
+EXPORT GENERIC GENERATOR FUNCTION scan(MUTABLE VARIABLE source: Iterator OF T, init: A,
 	step: Function(A,
 	T) RETURNS A) WHERE T: typing::AnyType, A: typing::AnyType RETURNS Iterator OF A:
 	MUTABLE VARIABLE acc: A = init
@@ -36,11 +36,11 @@ PUBLIC GENERIC GENERATOR FUNCTION scan(MUTABLE VARIABLE source: Iterator OF T, i
 		BIND step(acc, value) TO acc
 		YIELD acc
 	END
-END
+END FUNCTION scan
 
 // Integers from start toward end (exclusive) by step, which may
 // be negative. A zero step yields nothing.
-PUBLIC GENERATOR FUNCTION range_step(start: integer, stop: integer,
+EXPORT GENERATOR FUNCTION range_step(start: integer, stop: integer,
 	step: integer) RETURNS Iterator OF integer:
 	IF step EQUAL 0:
 		RETURN
@@ -51,18 +51,18 @@ PUBLIC GENERATOR FUNCTION range_step(start: integer, stop: integer,
 		YIELD current
 		BIND current + step TO current
 	END
-END
+END FUNCTION range_step
 
 // The same value forever; consume through take.
-PUBLIC GENERIC GENERATOR FUNCTION repeat(value: T) WHERE T: typing::AnyType RETURNS Iterator OF T:
+EXPORT GENERIC GENERATOR FUNCTION repeat(value: T) WHERE T: typing::AnyType RETURNS Iterator OF T:
 	WHILE TRUE:
 		YIELD value
 	END
-END
+END FUNCTION repeat
 
 // Cycles through a non-empty array forever; an empty array
 // yields nothing.
-PUBLIC GENERIC GENERATOR FUNCTION cycle(xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS Iterator OF T:
+EXPORT GENERIC GENERATOR FUNCTION cycle(xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS Iterator OF T:
 	IF len(xs) EQUAL 0:
 		RETURN
 	END
@@ -71,13 +71,13 @@ PUBLIC GENERIC GENERATOR FUNCTION cycle(xs: ARRAY OF T) WHERE T: typing::AnyType
 			YIELD x
 		END
 	END
-END
+END FUNCTION cycle
 
 // Consecutive non-overlapping chunks; the last may be short.
 // A non-positive size yields an empty array of chunks.
-PUBLIC GENERIC FUNCTION chunks(xs: ARRAY OF T,
-	size: integer) WHERE T: typing::AnyType RETURNS ARRAY OF ARRAY OF T:
-	MUTABLE VARIABLE result: ARRAY OF ARRAY OF T = ARRAY END
+EXPORT GENERIC FUNCTION chunks(xs: ARRAY OF T,
+	size: integer) WHERE T: typing::AnyType RETURNS ARRAY OF (ARRAY OF T):
+	MUTABLE VARIABLE result: ARRAY OF (ARRAY OF T) = ARRAY END
 	IF size LESS THAN OR EQUAL 0:
 		RETURN result
 	END
@@ -88,12 +88,12 @@ PUBLIC GENERIC FUNCTION chunks(xs: ARRAY OF T,
 		BIND stop TO at
 	END
 	RETURN result
-END
+END FUNCTION chunks
 
 // Overlapping windows of the given size, in order.
-PUBLIC GENERIC FUNCTION windows(xs: ARRAY OF T,
-	size: integer) WHERE T: typing::AnyType RETURNS ARRAY OF ARRAY OF T:
-	MUTABLE VARIABLE result: ARRAY OF ARRAY OF T = ARRAY END
+EXPORT GENERIC FUNCTION windows(xs: ARRAY OF T,
+	size: integer) WHERE T: typing::AnyType RETURNS ARRAY OF (ARRAY OF T):
+	MUTABLE VARIABLE result: ARRAY OF (ARRAY OF T) = ARRAY END
 	IF size LESS THAN OR EQUAL 0 OR size GREATER THAN len(xs):
 		RETURN result
 	END
@@ -101,10 +101,10 @@ PUBLIC GENERIC FUNCTION windows(xs: ARRAY OF T,
 		result.push(xs AT at..(at + size))
 	END
 	RETURN result
-END
+END FUNCTION windows
 
 // First occurrence of each element, order preserved.
-PUBLIC GENERIC FUNCTION unique(xs: ARRAY OF T) WHERE T: Hash RETURNS ARRAY OF T:
+EXPORT GENERIC FUNCTION unique(xs: ARRAY OF T) WHERE T: Hash RETURNS ARRAY OF T:
 	VARIABLE seen: Set OF T = Set OF T {}
 	MUTABLE VARIABLE result: ARRAY OF T = ARRAY END
 	FOR x: T IN xs:
@@ -113,10 +113,10 @@ PUBLIC GENERIC FUNCTION unique(xs: ARRAY OF T) WHERE T: Hash RETURNS ARRAY OF T:
 		END
 	END
 	RETURN result
-END
+END FUNCTION unique
 
 // Splits into (matching, not matching), order preserved in both.
-PUBLIC GENERIC FUNCTION partition(xs: ARRAY OF T,
+EXPORT GENERIC FUNCTION partition(xs: ARRAY OF T,
 	keep: Function(T) RETURNS boolean) WHERE T: typing::AnyType RETURNS(ARRAY OF T, ARRAY OF T):
 	MUTABLE VARIABLE yes: ARRAY OF T = ARRAY END
 	MUTABLE VARIABLE no: ARRAY OF T = ARRAY END
@@ -128,4 +128,4 @@ PUBLIC GENERIC FUNCTION partition(xs: ARRAY OF T,
 		END
 	END
 	RETURN (yes, no)
-END
+END FUNCTION partition

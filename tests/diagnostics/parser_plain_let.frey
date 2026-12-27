@@ -1,4 +1,4 @@
 PRIVATE FUNCTION main() RETURNS void:
     let x: integer = 1
     print(x)
-END
+END FUNCTION main

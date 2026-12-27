@@ -207,6 +207,15 @@ void freya_parser_expect_word(Parser *parser, const char *word,
 const FreyaToken *freya_parser_expect(Parser *parser,
                                       FreyaTokenKind kind,
                                       const char *what);
+/* Close a named block: 'END KIND name', or 'END CONSTRUCTOR'
+   with name NULL. A bare END, a wrong kind, or a name that
+   does not match the opening declaration is a plain error
+   naming both positions. Unnamed blocks keep plain END and
+   do not call this. */
+void freya_parser_expect_named_end(Parser *parser,
+                                   const char *kind,
+                                   const char *name,
+                                   FreyaSpan opening);
 FreyaExpr *freya_parser_new_expr(Parser *parser, FreyaExprKind kind,
                                  FreyaSpan span);
 FreyaStmt *freya_parser_new_stmt(Parser *parser, FreyaStmtKind kind,

@@ -947,7 +947,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                                        expr->span);
     case FREYA_STD_READ_LINE:
     case FREYA_STD_ENV:
-        return std_enum_type(checker, "Option", FREYA_TYPE_STRING,
+        return std_enum_type(checker, "Maybe", FREYA_TYPE_STRING,
                              FREYA_TYPE_ERROR, expr->span);
     case FREYA_STD_ARGS: {
         FreyaType *type =
@@ -1223,7 +1223,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         }
         option = freya_checker_make_type(checker, FREYA_TYPE_ENUM,
                                          expr->span);
-        option->struct_name = "Option";
+        option->struct_name = "Maybe";
         FREYA_VEC_PUSH(checker->arena, &option->type_args, FreyaType *,
                        arg->elem);
         type = freya_checker_make_type(checker, FREYA_TYPE_FUTURE,

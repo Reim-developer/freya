@@ -17,17 +17,19 @@ PRIVATE STRUCTURE Selection:
 	PRIVATE FIELD shard_index: integer
 	PRIVATE FIELD shard_count: integer
 	PRIVATE FIELD error: string
-END
+END STRUCTURE Selection
 
 PRIVATE FUNCTION parse_args(args: ARRAY OF string) RETURNS Selection:
 	MUTABLE VARIABLE selection: Selection =
-		NEW Selection(list_only: FALSE, filter: "", shard_index: 1, shard_count: 1, error: "")
+		NEW Selection(list_only: FALSE, filter: EMPTY STRING, shard_index: 1, shard_count: 1,
+		error: EMPTY STRING)
 	MUTABLE VARIABLE i: integer = 0
 	WHILE i LESS THAN len(args):
 		VARIABLE arg: string = args AT i
 		IF arg EQUAL "--" AND i EQUAL 0:
 			// The separator freya run puts before program
 			// arguments.
+			DO NOTHING
 		ELSE:
 			IF arg EQUAL "--list":
 				BIND TRUE TO selection.list_only
@@ -57,7 +59,7 @@ PRIVATE FUNCTION parse_args(args: ARRAY OF string) RETURNS Selection:
 		BIND i + 1 TO i
 	END
 	RETURN selection
-END
+END FUNCTION parse_args
 
 PRIVATE FUNCTION parse_shard(selection: Selection, text: string) RETURNS Selection:
 	MUTABLE VARIABLE result: Selection = selection
@@ -73,15 +75,16 @@ PRIVATE FUNCTION parse_shard(selection: Selection, text: string) RETURNS Selecti
 		BIND "shard must satisfy 1 <= k <= n, got {text}" TO result.error
 	END
 	RETURN result
-END
+END FUNCTION parse_shard
 
 PRIVATE FUNCTION selected(selection: Selection, suite_name: string, test_name: string,
 	position: integer) RETURNS boolean:
-	IF selection.filter NOT EQUAL "" AND NOT "{suite_name}::{test_name}".contains(selection.filter):
+	IF selection.filter NOT EQUAL EMPTY STRING AND NOT "{suite_name}::{test_name}"
+		.contains(selection.filter):
 		RETURN FALSE
 	END
 	RETURN (position % selection.shard_count) EQUAL (selection.shard_index - 1)
-END
+END FUNCTION selected
 
 // Runs the suites under the given arguments and returns
 // the process exit code: 0 when every selected check
@@ -89,9 +92,9 @@ END
 // failure prints as it is found; the summary line is
 // "<passed>/<checks> checks passed, <failed> failed" over
 // the selected tests, plus the selected test count.
-PUBLIC FUNCTION run_suites(suites: ARRAY OF Suite, args: ARRAY OF string) RETURNS integer:
+EXPORT FUNCTION run_suites(suites: ARRAY OF Suite, args: ARRAY OF string) RETURNS integer:
 	VARIABLE selection: Selection = parse_args(args)
-	IF selection.error NOT EQUAL "":
+	IF selection.error NOT EQUAL EMPTY STRING:
 		print("hippo: {selection.error}")
 		RETURN 2
 	END
@@ -121,7 +124,7 @@ PUBLIC FUNCTION run_suites(suites: ARRAY OF Suite, args: ARRAY OF string) RETURN
 			CONTINUE
 		END
 		VARIABLE setup_error: string = current.setup()
-		IF setup_error NOT EQUAL "":
+		IF setup_error NOT EQUAL EMPTY STRING:
 			BIND total.checks + 1 TO total.checks
 			MUTABLE VARIABLE failures: ARRAY OF string = total.failures
 			failures.push("{current.name} setup: {setup_error}")
@@ -150,10 +153,10 @@ PUBLIC FUNCTION run_suites(suites: ARRAY OF Suite, args: ARRAY OF string) RETURN
 	VARIABLE passed: integer = total.checks - len(total.failures)
 	print("hippo: {passed}/{total.checks} checks passed, {len(total.failures)} failed, {selected_tests} tests selected")
 	RETURN len(total.failures) EQUAL 0 ? 0 : 1
-END
+END FUNCTION run_suites
 
 // run with the process arguments: the suite program's
 // main is `return hippo::run_main(suites)`.
-PUBLIC FUNCTION run_main(suites: ARRAY OF Suite) RETURNS integer:
+EXPORT FUNCTION run_main(suites: ARRAY OF Suite) RETURNS integer:
 	RETURN run_suites(suites, args())
-END
+END FUNCTION run_main

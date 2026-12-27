@@ -16,4 +16,4 @@ PRIVATE FUNCTION main() RETURNS void:
 		print("{word}: {counts.get(word).value_or(0)}")
 	END
 	print("distinct: {len(words)}")
-END
+END FUNCTION main

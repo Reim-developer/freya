@@ -90,7 +90,7 @@ static const char *DEPS_FILE =
     "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
     "\td.package(\"app\", version: \"0.1.0\")\n"
     "\tRETURN d.manifest(ARRAY END)\n"
-    "END\n";
+    "END FUNCTION manifest\n";
 
 static const char *BUILD_FILE =
     "IMPORT std::build FROM std AS build\n"
@@ -98,7 +98,7 @@ static const char *BUILD_FILE =
     "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
     "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
     "\tRETURN b.graph(ARRAY app END)\n"
-    "END\n";
+    "END FUNCTION targets\n";
 
 static const char *HIPPO_DEPS =
     "IMPORT std::deps FROM std AS deps\n"
@@ -106,7 +106,7 @@ static const char *HIPPO_DEPS =
     "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
     "\td.package(\"hippo\", version: \"0.1.0\")\n"
     "\tRETURN d.manifest(ARRAY END)\n"
-    "END\n";
+    "END FUNCTION manifest\n";
 
 /* The git dependency path shells out to the system git,
    and some test environments (the FreeBSD tier-2 VM) have
@@ -135,9 +135,9 @@ static void make_upstream(void) {
                    HIPPO_DEPS));
     TEST_ASSERT_TRUE(write_text(
         "upstream/libs/hippo/mod.frey",
-        "PUBLIC FUNCTION greet() RETURNS string:\n"
+        "EXPORT FUNCTION greet() RETURNS string:\n"
         "\tRETURN \"hello, hippo\"\n"
-        "END\n"));
+        "END FUNCTION greet\n"));
     TEST_ASSERT_EQUAL_INT(
         0, system("git init -q upstream"));
     TEST_ASSERT_EQUAL_INT(

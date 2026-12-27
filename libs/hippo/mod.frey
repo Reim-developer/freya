@@ -28,7 +28,7 @@ IMPORT hippo::suite FROM hippo AS suite_module
 IMPORT hippo::process FROM hippo AS process_module
 IMPORT hippo::fixture FROM hippo AS fixture_module
 
-PUBLIC USE assert_module::*
-PUBLIC USE suite_module::*
-PUBLIC USE process_module::*
-PUBLIC USE fixture_module::*
+EXPORT USE assert_module::*
+EXPORT USE suite_module::*
+EXPORT USE process_module::*
+EXPORT USE fixture_module::*

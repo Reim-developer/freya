@@ -34,7 +34,7 @@ static void test_env_and_args(void) {
         "\t\tEND\n"
         "\tEND\n"
         "\tprint(len(args()))\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("yes\nmissing\n0\n", result.output);
 }
@@ -50,7 +50,7 @@ static void test_random_deterministic(void) {
         "\tprint(random::integer(1, 100))\n"
         "\tprint(random::integer(1, 100))\n"
         "\tprint(random::integer(7, 7))\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     /* Same seed, same sequence; exact values pin the algorithm. */
     TEST_ASSERT_EQUAL_STRING("1\n99\n1\n99\n7\n", result.output);
@@ -64,7 +64,7 @@ static void test_time_and_sleep(void) {
         "\ttime::sleep_ms(1)\n"
         "\tprint(time::now() GREATER THAN OR EQUAL start)\n"
         "\tprint(start GREATER THAN 1000000000.0)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("true\ntrue\n", result.output);
 }
@@ -81,7 +81,7 @@ static void test_file_error_is_result(void) {
         "\t\t\tprint(message)\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_NOT_NULL(
         strstr(result.output, "/nonexistent/freya-test-file: "));
@@ -94,11 +94,11 @@ static void test_exit_code_and_divergence(void) {
         "\t\texit(3)\n"
         "\tEND\n"
         "\tRETURN 1\n"
-        "END\n"
+        "END FUNCTION pick\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(pick(TRUE))\n"
         "\tprint(\"unreachable\")\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(3, result.status);
     TEST_ASSERT_EQUAL_STRING("", result.output);
     TEST_ASSERT_EQUAL_STRING("", result.diagnostics);
@@ -108,7 +108,7 @@ static void test_unknown_std_function(void) {
     RunResult result = run_source(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(std.nope())\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "module access uses"));
 }
@@ -117,7 +117,7 @@ static void test_std_wrong_arguments(void) {
     RunResult result = run_source(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(env(1))\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "mismatch"));
 }
@@ -139,10 +139,10 @@ static void test_text_file_functions_jit_and_vm_agree(void) {
         "\t\tEND\n"
         "\tEND\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION probe\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(probe())\n"
-        "END\n";
+        "END FUNCTION main\n";
     RunResult jit = run_source_options(source, 1, 1);
     RunResult vm = run_source_options(source, 0, 1);
     TEST_ASSERT_EQUAL_INT(0, jit.status);

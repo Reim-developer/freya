@@ -1,4 +1,4 @@
 IMPORT nosuchmodule FROM nosuchmodule AS nope
 PRIVATE FUNCTION main() RETURNS void:
 	print(1)
-END
+END FUNCTION main

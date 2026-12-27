@@ -24,4 +24,4 @@ PRIVATE FUNCTION main() RETURNS void:
 	VARIABLE span: range = 2..=5
 	print(len(span))
 	print(5 IN span)
-END
+END FUNCTION main

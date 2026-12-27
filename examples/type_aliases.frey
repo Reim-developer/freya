@@ -8,13 +8,13 @@ PRIVATE TYPE Transform = IntegerFunction
 PRIVATE STRUCTURE Point:
 	PUBLIC FIELD x: integer
 	PUBLIC FIELD y: integer
-END
+END STRUCTURE Point
 
 PRIVATE TYPE Location = Point
 
 PRIVATE FUNCTION apply(f: Transform, value: integer) RETURNS integer:
 	RETURN f(value)
-END
+END FUNCTION apply
 
 PRIVATE FUNCTION main() RETURNS void:
 	VARIABLE scores: Scores = ARRAY 10, 20, 30 END
@@ -29,4 +29,4 @@ PRIVATE FUNCTION main() RETURNS void:
 	VARIABLE here: Location = NEW Location(3, 4)
 	VARIABLE point: Point = here
 	print(point.x + point.y)
-END
+END FUNCTION main

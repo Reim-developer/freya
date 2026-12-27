@@ -25,7 +25,7 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE start: float = time::now()
     time::sleep_ms(1)
     print(time::elapsed_ms(start) GREATER THAN OR EQUAL 0)
-END
+END FUNCTION main
 // output:
 // 1h 02m 03s
 // 2m 05s

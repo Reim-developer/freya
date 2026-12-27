@@ -121,7 +121,7 @@ static void test_blocks_run_without_main(void) {
     size_t count = run_tests(
         "PRIVATE FUNCTION double(n: integer) RETURNS integer:\n"
         "\tRETURN n * 2\n"
-        "END\n"
+        "END FUNCTION double\n"
         "TEST \"doubles\":\n"
         "\tassert_eq(double(21), 42)\n"
         "END\n"
@@ -149,7 +149,7 @@ static void test_failure_is_isolated_and_located(void) {
     size_t count = run_tests(
         "PRIVATE FUNCTION check_positive(n: integer) RETURNS void:\n"
         "\tassert_eq(n, 1)\n"
-        "END\n"
+        "END FUNCTION check_positive\n"
         "TEST \"fails in helper\":\n"
         "\tcheck_positive(2)\n"
         "END\n"
@@ -266,7 +266,7 @@ static void test_recursion_limit_does_not_abort_suite(void) {
     size_t count = run_tests(
         "PRIVATE FUNCTION f(n: integer) RETURNS integer:\n"
         "\tRETURN f(n + 1)\n"
-        "END\n"
+        "END FUNCTION f\n"
         "TEST \"infinite recursion\":\n"
         "\tprint(f(0))\n"
         "END\n"
@@ -306,20 +306,20 @@ static void test_assert_eq_structural_values(void) {
         "PRIVATE STRUCTURE Point:\n"
         "\tPUBLIC FIELD x: integer\n"
         "\tPUBLIC FIELD y: integer\n"
-        "END\n"
+        "END STRUCTURE Point\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE nested: ARRAY OF ARRAY OF integer = ARRAY ARRAY 1 END, ARRAY 2, 3 END END\n"
+        "\tVARIABLE nested: ARRAY OF (ARRAY OF integer) = ARRAY ARRAY 1 END, ARRAY 2, 3 END END\n"
         "\tassert_eq(nested, ARRAY ARRAY 1 END, ARRAY 2, 3 END END)\n"
         "\tassert_eq(NEW Point(x: 1, y: 2), NEW Point(x: 1, y: 2))\n"
         "\tassert_eq((1, \"a\"), (1, \"a\"))\n"
         "\tassert_eq(Some(ARRAY 1 END), Some(ARRAY 1 END))\n"
-        "\tassert_eq(Map OF string TO ARRAY OF integer { \"a\": ARRAY 1 END },\n"
-        "\t\tMap OF string TO ARRAY OF integer { \"a\": ARRAY 1 END })\n"
+        "\tassert_eq(Map OF string TO (ARRAY OF integer) { \"a\": ARRAY 1 END },\n"
+        "\t\tMap OF string TO (ARRAY OF integer) { \"a\": ARRAY 1 END })\n"
         "\tassert_eq(Set OF integer { 2, 1 }, Set OF integer { 1, 2 })\n"
         "\tassert_eq(1..5, 1..5)\n"
         "\tassert_ne(NEW Point(x: 1, y: 2), NEW Point(x: 1, y: 3))\n"
         "\tprint(\"ok\")\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("ok\n", result.output);
@@ -330,11 +330,11 @@ static void test_assert_eq_failure_message_formats_values(void) {
         "PRIVATE STRUCTURE Point:\n"
         "\tPUBLIC FIELD x: integer\n"
         "\tPUBLIC FIELD y: integer\n"
-        "END\n"
+        "END STRUCTURE Point\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tassert_eq(NEW Point(x: 1, y: 2), NEW Point(x: 1, y: 3),\n"
         "\t\t\"point\")\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
@@ -343,7 +343,7 @@ static void test_assert_eq_failure_message_formats_values(void) {
     result = run_source(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tassert_eq(\"a\\nb\", \"c\")\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
@@ -354,7 +354,7 @@ static void test_assert_eq_long_value_truncates(void) {
     RunResult result = run_source(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tassert_eq(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"b\")\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "..."));
     TEST_ASSERT_NULL(strstr(result.diagnostics, ".1."));
@@ -364,7 +364,7 @@ static void test_assert_type_errors(void) {
     RunResult result = run_source(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tassert_eq(1, \"one\")\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "assert_eq requires"));
@@ -372,22 +372,24 @@ static void test_assert_type_errors(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE f: Function(integer) RETURNS integer = ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x\n"
         "\tassert_eq(f, f)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "assert_eq requires"));
     result = run_source(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tassert_true(1)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "assert_true condition"));
     result = run_source(
         "PRIVATE FUNCTION assert_eq(a: integer, b: integer) RETURNS void:\n"
-        "END\n"
+        "\tDO NOTHING\n"
+        "END FUNCTION assert_eq\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "END\n");
+        "\tDO NOTHING\n"
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "builtin"));
 }
@@ -396,7 +398,7 @@ static void test_blocks_ignored_by_ordinary_run(void) {
     RunResult result = run_source(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(\"main\")\n"
-        "END\n"
+        "END FUNCTION main\n"
         "TEST \"broken and failing\":\n"
         "\tVARIABLE x: integer = \"nope\"\n"
         "\tassert_eq(1, 2)\n"
@@ -427,8 +429,10 @@ static void test_test_mode_diagnostics(void) {
     /* Duplicate test names in one file. */
     count = run_tests(
         "TEST \"same\":\n"
+        "\tDO NOTHING\n"
         "END\n"
         "TEST \"same\":\n"
+        "\tDO NOTHING\n"
         "END\n",
         statuses, 2, output, sizeof output, diagnostics,
         sizeof diagnostics);
@@ -447,10 +451,13 @@ static void test_test_mode_diagnostics(void) {
     /* Two setup blocks. */
     count = run_tests(
         "SETUP:\n"
+        "\tDO NOTHING\n"
         "END\n"
         "SETUP:\n"
+        "\tDO NOTHING\n"
         "END\n"
         "TEST \"x\":\n"
+        "\tDO NOTHING\n"
         "END\n",
         statuses, 2, output, sizeof output, diagnostics,
         sizeof diagnostics);
@@ -459,7 +466,8 @@ static void test_test_mode_diagnostics(void) {
         strstr(diagnostics, "only one SETUP block"));
     /* Empty test name. */
     count = run_tests(
-        "TEST \"\":\n"
+        "TEST EMPTY STRING:\n"
+        "\tDO NOTHING\n"
         "END\n",
         statuses, 2, output, sizeof output, diagnostics,
         sizeof diagnostics);
@@ -473,10 +481,10 @@ static void test_identifiers_stay_ordinary(void) {
         "\tVARIABLE setup: integer = n + 1\n"
         "\tVARIABLE skip: integer = setup + 1\n"
         "\tRETURN skip\n"
-        "END\n"
+        "END FUNCTION test\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(test(40))\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("42\n", result.output);
@@ -490,7 +498,7 @@ static void test_generic_code_from_tests(void) {
         "IMPORT std::typing FROM std AS typing\n"
         "PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:\n"
         "\tRETURN value\n"
-        "END\n"
+        "END FUNCTION identity\n"
         "TEST \"generic\":\n"
         "\tassert_eq(identity OF integer(42), 42)\n"
         "\tassert_eq(identity OF string(\"x\"), \"x\")\n"

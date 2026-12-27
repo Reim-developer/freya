@@ -22,7 +22,7 @@ void test_regression_114_thread_shared_string_constants(void) {
         "\tPUBLIC FIELD source: string\n"
         "\tPUBLIC FIELD args: ARRAY OF string\n"
         "\tPUBLIC FIELD files: ARRAY OF string\n"
-        "END\n"
+        "END STRUCTURE Case\n"
         "\n"
         "PRIVATE FUNCTION work(n: integer) RETURNS integer:\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
@@ -43,7 +43,7 @@ void test_regression_114_thread_shared_string_constants(void) {
         "\t\tBIND round + 1 TO round\n"
         "\tEND\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION work\n"
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE spawned: JoinHandle OF integer = thread_spawn(\n"
@@ -59,6 +59,6 @@ void test_regression_114_thread_shared_string_constants(void) {
         "\t\t\tprint(\"error {message}\")\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         "total 554000\n");
 }

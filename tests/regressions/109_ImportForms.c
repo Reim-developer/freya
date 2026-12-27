@@ -112,41 +112,41 @@ void test_regression_109_import_forms(void) {
                "\tb.public_module(\"core::net::http\", files: ARRAY \"lib/core/net/http.frey\" END)\n"
                "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
                "\tRETURN b.graph(ARRAY app END)\n"
-               "END\n");
+               "END FUNCTION targets\n");
     test_write_file_in(work_dir, "lib/core.frey",
                "PUBLIC CONSTANT ANSWER: integer = 42\n"
                "PUBLIC FUNCTION answer() RETURNS integer:\n"
                "\tRETURN ANSWER\n"
-               "END\n");
+               "END FUNCTION answer\n");
     test_write_file_in(work_dir, "lib/core/net.frey",
                "PUBLIC CONSTANT NET: integer = 7\n");
     test_write_file_in(work_dir, "lib/core/net/http.frey",
                "PUBLIC FUNCTION status() RETURNS integer:\n"
                "\tRETURN 200\n"
-               "END\n");
+               "END FUNCTION status\n");
 
     /* Full path: access is core::net::http::status, and no
        short name is bound. */
     expect_ok("IMPORT core::net::http FROM core\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(core::net::http::status())\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     expect_load_error("IMPORT core::net::http FROM core\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(http::status())\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  NULL);
     /* The crate prefix may be omitted where from repeats it. */
     expect_ok("IMPORT net::http FROM core\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(core::net::http::status())\n"
-    	"END\n");
+    	"END FUNCTION main\n");
 
     /* Alias: access is http::status. */
     expect_ok("IMPORT core::net::http FROM core AS http\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(http::status())\n"
-    	"END\n");
+    	"END FUNCTION main\n");
 
     /* Uses: one declaration bound directly, from a submodule
        and from a crate root; the module stays unbound. */
@@ -154,34 +154,34 @@ void test_regression_109_import_forms(void) {
     	"USES ANSWER FROM core\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(status() + ANSWER)\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     expect_load_error("USES status FROM core::net::http\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(http::status())\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  NULL);
 
     /* Plain errors, named by crate-qualified path. */
     expect_load_error("IMPORT \"core/net/http\" AS http\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(http::status())\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "a string is not an import path");
     expect_load_error("IMPORT nope FROM nope\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "unknown crate 'nope'");
     expect_load_error("IMPORT core::nope FROM core\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "module 'core::nope' is not in the declared "
                  "module tree");
     expect_load_error("USES nope FROM core::net::http\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "module 'core::net::http' has no declaration "
                  "'nope'");
 }

@@ -125,7 +125,7 @@ static int callee_inlinable(const FreyaCompiledProgram *program,
         return 0;
     }
     callee = &program->functions[callee_index];
-    /* @noinline is honored unconditionally; @inline raises
+    /* noinline() is honored unconditionally; inline() raises
        the size and locals budgets fourfold. Both remain
        hints within the leaf/scalar rules below: a callee
        that calls anything still cannot be spliced. */

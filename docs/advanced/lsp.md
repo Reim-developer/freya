@@ -20,7 +20,7 @@ freya lsp
 | Definition | Across imports (full-path, `AS` alias, and `USES` bindings), `PUBLIC USE` re-exports, methods, fields, enumeration variants, and into standard library modules. |
 | References and highlight | Semantic: occurrences resolve through scope, imports, and containers. Comments, strings, and shadowed bindings are never matches. |
 | Rename | Workspace-wide `WorkspaceEdit` with per-document versions, with `prepareRename`. Invalid names and language-fixed names are rejected with an error. |
-| Completion | Keywords, builtins, locals in scope, declarations, module members after a bound module name (`alias::` or a full path such as `std::strings::`, with the next path segment after a prefix such as `std::`), fields, methods, and core methods after `.`, and builtin and custom annotations after `@` and inside `@ANNOTATIONS ARRAY ... END`. |
+| Completion | Keywords, builtins, locals in scope, declarations, module members after a bound module name (`alias::` or a full path such as `std::strings::`, with the next path segment after a prefix such as `std::`), fields, methods, and core methods after `.`, and builtin and custom annotations inside an `ANNOTATIONS` block. |
 | Signature help | Active parameter tracking inside a call. |
 | Document and workspace symbols | Hierarchical outline per file; workspace search over the background index. |
 | Semantic tokens | Full and range requests, classified from the token stream and symbol resolution. |

@@ -11,4 +11,4 @@ PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
 	b.crate("core", root: "lib/core.frey")
 	VARIABLE tests: build::Target = b.freya_test("core-tests", entry: "tests/core_test.frey")
 	RETURN b.graph(ARRAY tests END)
-END
+END FUNCTION targets

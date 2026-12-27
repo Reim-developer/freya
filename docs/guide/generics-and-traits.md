@@ -14,21 +14,21 @@ IMPORT std::typing FROM std AS typing
 
 PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:
     PUBLIC FIELD value: T
-END
+END STRUCTURE Box
 
 PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:
     RETURN value
-END
+END FUNCTION identity
 
 PRIVATE GENERIC FUNCTION wrap(value: T) WHERE T: typing::AnyType RETURNS Box OF T:
     RETURN NEW Box OF T(value: value)
-END
+END FUNCTION wrap
 
 PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE boxed: Box OF Box OF integer = wrap OF Box OF integer(NEW Box OF integer(value: 42))
+    VARIABLE boxed: Box OF (Box OF integer) = wrap OF (Box OF integer)(NEW Box OF integer(value: 42))
     print(identity OF integer(boxed.value.value))
     print(identity OF string("freya"))
-END
+END FUNCTION main
 // output:
 // 42
 // freya
@@ -50,7 +50,7 @@ IMPORT std::typing FROM std AS typing
 
 PRIVATE GENERIC FUNCTION show(value: T) WHERE T: typing::AnyType RETURNS void:
     print(value)
-END
+END FUNCTION show
 // error: print
 ```
 
@@ -76,27 +76,27 @@ PRIVATE TRAIT Show:
     PUBLIC FUNCTION show(SELF: SELF) RETURNS string
     PUBLIC FUNCTION label(SELF: SELF) RETURNS string:
         RETURN "[" + SELF.show() + "]"
-    END
-END
+    END FUNCTION label
+END TRAIT Show
 
 PRIVATE STRUCTURE Vec:
     PUBLIC FIELD x: integer
     PUBLIC FIELD y: integer
-END
+END STRUCTURE Vec
 
 IMPLEMENT Show FOR Vec:
     PUBLIC FUNCTION show(SELF: Vec) RETURNS string:
         RETURN "vec"
-    END
-END
+    END FUNCTION show
+END IMPLEMENT Vec
 
 PRIVATE GENERIC FUNCTION describe(value: T) WHERE T: Show RETURNS string:
     RETURN value.label()
-END
+END FUNCTION describe
 
 PRIVATE FUNCTION main() RETURNS void:
     print(describe OF Vec(NEW Vec(x: 1, y: 2)))
-END
+END FUNCTION main
 // output:
 // [vec]
 ```
@@ -123,23 +123,23 @@ builtin traits, so generic code works over `integer` and `string` too.
 PRIVATE STRUCTURE Vec:
     PUBLIC FIELD x: integer
     PUBLIC FIELD y: integer
-END
+END STRUCTURE Vec
 
 IMPLEMENT Add FOR Vec:
     PUBLIC FUNCTION add(SELF: Vec, other: Vec) RETURNS Vec:
         RETURN NEW Vec(x: SELF.x + other.x, y: SELF.y + other.y)
-    END
-END
+    END FUNCTION add
+END IMPLEMENT Vec
 
 IMPLEMENT Eq FOR Vec:
     PUBLIC FUNCTION eq(SELF: Vec, other: Vec) RETURNS boolean:
         RETURN SELF.x EQUAL other.x AND SELF.y EQUAL other.y
-    END
-END
+    END FUNCTION eq
+END IMPLEMENT Vec
 
 PRIVATE GENERIC FUNCTION total(a: T, b: T) WHERE T: Add RETURNS T:
     RETURN a + b
-END
+END FUNCTION total
 
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE a: Vec = NEW Vec(x: 1, y: 2)
@@ -147,7 +147,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(total OF Vec(a, b).x)
     print(total OF integer(2, 3))
     print(a EQUAL NEW Vec(x: 1, y: 2))
-END
+END FUNCTION main
 // output:
 // 4
 // 5
@@ -170,19 +170,19 @@ IMPORT std::typing FROM std AS typing
 
 PRIVATE STRUCTURE Repeat:
     PUBLIC FIELD value: integer
-END
+END STRUCTURE Repeat
 
 IMPLEMENT Repeat:
     PUBLIC GENERIC FUNCTION peek(SELF: Repeat, fallback: T) WHERE T: typing::AnyType RETURNS T:
         RETURN fallback
-    END
-END
+    END FUNCTION peek
+END IMPLEMENT Repeat
 
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE repeat: Repeat = NEW Repeat(value: 1)
     print(repeat.peek OF string("fallback"))
     print(repeat.value)
-END
+END FUNCTION main
 // output:
 // fallback
 // 1

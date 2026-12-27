@@ -11,7 +11,7 @@
    the program. Reflection never exposes arbitrary memory: type
    lookup is by registry name, field reads deny private class
    fields, serialization excludes them, and every failure is an
-   Option/Result value or a JsonValue::Null, never a crash.
+   Maybe/Result value or a JsonValue::Null, never a crash.
    Ordering is registry declaration order everywhere. */
 
 enum {
@@ -452,8 +452,8 @@ static int value_to_json(FreyaVm *vm, const FreyaValue *value,
         const FreyaIrEnumVariant *variant =
             (const FreyaIrEnumVariant *)freya_vec_get(
                 &decl->variants, value->enum_variant);
-        int is_option = strcmp(decl->name, "Option") == 0 ||
-                        strncmp(decl->name, "Option OF ", 10) == 0;
+        int is_option = strcmp(decl->name, "Maybe") == 0 ||
+                        strncmp(decl->name, "Maybe OF ", 9) == 0;
         FreyaValue map;
         FreyaValue payload;
         if (is_option) {
@@ -840,8 +840,8 @@ static int json_to_value(FreyaVm *vm,
                              "reflected enumeration type is not declared "
                              "in this program");
         }
-        is_option = strcmp(decl->name, "Option") == 0 ||
-                    strncmp(decl->name, "Option OF ", 10) == 0;
+        is_option = strcmp(decl->name, "Maybe") == 0 ||
+                    strncmp(decl->name, "Maybe OF ", 9) == 0;
         if (is_option) {
             FreyaValue payload;
             if (json_is(json, JSON_NULL)) {
@@ -852,7 +852,7 @@ static int json_to_value(FreyaVm *vm,
                 !json_to_value(vm, descriptor->args[0], json,
                                depth + 1, &payload, error_out)) {
                 if (descriptor->arg_count != 1) {
-                    return shape_fail(error_out, "Option payload");
+                    return shape_fail(error_out, "Maybe payload");
                 }
                 return 0;
             }
@@ -1058,7 +1058,7 @@ static void descriptor_free(FreyaReflectDescriptor *descriptor) {
 /* Descriptor from a rendered type name, for converting dynamic call
    arguments by the registry signature. Handles the names
    freya_type_name produces: scalars, string, Name OF args,
-   ARRAY OF Name, Map OF K TO V, Set OF T, Option OF T,
+   ARRAY OF Name, Map OF K TO V, Set OF T, Maybe OF T,
    DYNAMIC Trait, (tuple), Function(...) RETURNS T
    (rejected later), Iterator OF T (rejected later). The name buffer
    is copied into malloc memory owned by the descriptor tree root

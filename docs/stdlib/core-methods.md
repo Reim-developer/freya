@@ -5,15 +5,15 @@ import. Method resolution order is inherent implement method, then trait
 method, then core method, then a structure field holding a function
 value.
 
-## Option and Result
+## Maybe and Result
 
 | Method | Result | Meaning |
 | --- | --- | --- |
-| `is_some()` / `is_none()` | `boolean` | Whether an `Option` holds a value. |
+| `is_some()` / `is_none()` | `boolean` | Whether a `Maybe` holds a value. |
 | `is_success()` / `is_failure()` | `boolean` | Whether a `Result` holds a value. |
 | `value_or(default)` | `T` | The value, or the default. |
-| `map(Function(T) RETURNS U)` | `Option OF U` / `Result OF U AND E` | Transform the value when present. |
-| `and_then(Function(T) RETURNS Option OF U)` | `Option OF U` | Chain a fallible step. |
+| `map(Function(T) RETURNS U)` | `Maybe OF U` / `Result OF U AND E` | Transform the value when present. |
+| `and_then(Function(T) RETURNS Maybe OF U)` | `Maybe OF U` | Chain a fallible step. |
 | `and_then(Function(T) RETURNS Result OF U AND E)` | `Result OF U AND E` | Chain a fallible step. |
 
 ```freya run
@@ -22,11 +22,11 @@ PRIVATE FUNCTION main() RETURNS void:
     print(parsed.map(ANONYMOUS FUNCTION (n: integer) RETURNS integer THEN n + 1).value_or(0))
     print(parsed.and_then(ANONYMOUS FUNCTION (n: integer) RETURNS Result OF integer AND string THEN
         n GREATER THAN 0 ? Success(n) : Failure("not positive")).is_success())
-    VARIABLE maybe: Option OF integer = Some(41)
+    VARIABLE maybe: Maybe OF integer = Some(41)
     VARIABLE present: integer = maybe OTHERWISE ABSENT
     print(present + 1)
     print(maybe.is_some())
-END
+END FUNCTION main
 // output:
 // 43
 // true
@@ -36,18 +36,18 @@ END
 
 There is no `unwrap` or `expect` core method. Propagation is
 `expr OTHERWISE ERROR` for `Result` and `expr OTHERWISE ABSENT`
-for `Option`; the manual panic path is a match arm such as
+for `Maybe`; the manual panic path is a match arm such as
 `CASE Failure(error) THEN panic(error)`. Further combinators are in
-[std/option](option.md) and [std/result](result.md).
+[std/maybe](maybe.md) and [std/result](result.md).
 
 ## Arrays
 
 | Method | Meaning |
 | --- | --- |
 | `push(value)` | Append. Requires a `VARIABLE` receiver; writes back a new array. |
-| `pop() RETURNS Option OF T` | Remove and return the last element; `None` when empty. |
+| `pop() RETURNS Maybe OF T` | Remove and return the last element; `None` when empty. |
 | `insert(index, value)` | Insert at `index`; out of range is a runtime error. |
-| `remove(index) RETURNS Option OF T` | Remove and return the element; `None` out of range. |
+| `remove(index) RETURNS Maybe OF T` | Remove and return the element; `None` out of range. |
 | `contains(value) RETURNS boolean` | Membership for scalar elements. |
 | `sort()` | Stable sort for `integer`, `float`, or `string` elements. Returns the receiver array for chaining. |
 | `sort(Function(T, T) RETURNS integer)` | Stable sort with a comparator returning negative, zero, or positive. |
@@ -73,7 +73,7 @@ PRIVATE FUNCTION main() RETURNS void:
     MUTABLE VARIABLE numbers: ARRAY OF integer = ARRAY 3, 1, 2 END
     print(numbers.sort(ANONYMOUS FUNCTION (a: integer, b: integer) RETURNS integer THEN b - a) AT 0)
     print(numbers.reverse() AT 0)
-END
+END FUNCTION main
 // output:
 // apple, fig, pear
 // kiwi
@@ -116,7 +116,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print("42".parse_integer().value_or(0))
     print(" 42".parse_integer().is_failure())
     print("2.5".parse_float().value_or(0.0))
-END
+END FUNCTION main
 // output:
 // b
 // FREYA
@@ -128,8 +128,8 @@ END
 
 ## Maps and sets
 
-Map methods: `get(key) RETURNS Option OF V`, `insert(key, value) RETURNS
-Option OF V` (the previous value), `remove(key) RETURNS Option OF V`,
+Map methods: `get(key) RETURNS Maybe OF V`, `insert(key, value) RETURNS
+Maybe OF V` (the previous value), `remove(key) RETURNS Maybe OF V`,
 `contains(key) RETURNS boolean` (also spelled `contains_key`),
 `keys() RETURNS ARRAY OF K`, `values() RETURNS ARRAY OF V`, `entries() RETURNS ARRAY OF (K, V)`,
 `is_empty() RETURNS boolean`, and `clear()`. Indexing `m AT key` returns the
@@ -170,7 +170,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(seen.add(1))
     print(seen.add(2))
     print(seen.elements() AT 0)
-END
+END FUNCTION main
 // output:
 // 2
 // 20
@@ -199,14 +199,14 @@ types; there are no explicit type arguments on adapters.
 | `filter(Function(T) RETURNS boolean)` | `Iterator OF T` | Keep elements passing the predicate. |
 | `take(integer)` | `Iterator OF T` | At most that many elements; a negative count yields none. |
 | `skip(integer)` | `Iterator OF T` | Drop that many elements; a negative count drops none. |
-| `enumerate()` | `Iterator OF Pair OF integer AND T` | Pair each element with its index from 0. |
-| `zip(iterable)` | `Iterator OF Pair OF T AND U` | Pair elements; stops at the shorter side. |
+| `enumerate()` | `Iterator OF (Pair OF integer AND T)` | Pair each element with its index from 0. |
+| `zip(iterable)` | `Iterator OF (Pair OF T AND U)` | Pair elements; stops at the shorter side. |
 | `collect()` | `ARRAY OF T` | Consume into a new array. |
 | `count()` | `integer` | Consume and count. |
 | `sum()` | `integer` or `float` | Consume and add; element type must be numeric. |
 | `any(Function(T) RETURNS boolean)` | `boolean` | Short-circuits on the first true. |
 | `all(Function(T) RETURNS boolean)` | `boolean` | Short-circuits on the first false. |
-| `find(Function(T) RETURNS boolean)` | `Option OF T` | First matching element, short-circuiting. |
+| `find(Function(T) RETURNS boolean)` | `Maybe OF T` | First matching element, short-circuiting. |
 | `for_each(Function(T) RETURNS void)` | `void` | Call per element. |
 | `fold(init, Function(A, T) RETURNS A)` | `A` | Left fold with an explicit initial value; `reduce` is an alias with the same signature. |
 
@@ -227,7 +227,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(ARRAY 5, 6, 7 END.find(ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x GREATER THAN 5).value_or(0))
     print(ARRAY 1, 2, 3 END.any(ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x EQUAL 2))
     print(ARRAY 1, 2, 3 END.all(ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x GREATER THAN 0))
-END
+END FUNCTION main
 // output:
 // 4
 // 2
@@ -247,7 +247,7 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE biggest: u64 = 18446744073709551615u64
     print(biggest.wrapping_add(1u64))
     print("42".parse_u32().value_or(0u32))
-END
+END FUNCTION main
 // output:
 // 0
 // 42
@@ -261,8 +261,8 @@ END
 | `task.is_done()` | `boolean` | As `future.is_done()`. |
 | `task.cancel()` | `boolean` | Requests cooperative cancellation; `FALSE` when already done or already requested. |
 | `channel.send(value)` | `boolean` | Deep-copies the value into the queue, blocking while a bounded queue is full or, on a rendezvous channel, until a receiver takes it; `FALSE` when closed. |
-| `channel.recv()` | `Option OF T` | Blocks for the next message; `None` when closed and drained. |
-| `channel.try_recv()` | `Option OF T` | Never blocks; `None` when empty or closed and drained. |
+| `channel.recv()` | `Maybe OF T` | Blocks for the next message; `None` when closed and drained. |
+| `channel.try_recv()` | `Maybe OF T` | Never blocks; `None` when empty or closed and drained. |
 | `channel.close()` | `void` | Closes the channel and wakes every waiter; queued messages still drain. |
 | `channel.is_closed()` | `boolean` | Whether `close` has run. |
 | `handle.join()` | `Result OF T AND string` | Waits for the thread; `Failure` carries its error, a second join, or its `exit` code. |

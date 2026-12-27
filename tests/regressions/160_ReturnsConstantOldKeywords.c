@@ -31,10 +31,10 @@ void test_regression_160_returns_constant_old_keywords(void) {
         "\tVARIABLE fn: integer = let + 1\n"
         "\tVARIABLE constant: integer = fn + LIMIT\n"
         "\tRETURN constant\n"
-        "END\n"
+        "END FUNCTION apply\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(apply(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x * 2, 10))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "25\n");
 
     /* Template and macro return declarations use returns. */
@@ -44,40 +44,40 @@ void test_regression_160_returns_constant_old_keywords(void) {
         "END\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(twice!(21))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "42\n");
 
     expect_plain_error(
         "PRIVATE FUNCTION main() -> void:\n"
         "\tprint(1)\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_plain_error(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE f: Function(integer) -> integer = ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x\n"
         "\tprint(f(1))\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_plain_error(
         "PRIVATE const LIMIT: integer = 3\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(LIMIT)\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_plain_error(
         "pub FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_plain_error(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tlet x: integer = 1\n"
         "\tprint(x)\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_plain_error(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE f: Function(integer) RETURNS integer = fn(x: integer) RETURNS integer THEN x\n"
         "\tprint(f(1))\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_plain_error(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE f: fn(integer) RETURNS integer = ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x\n"
         "\tprint(f(1))\n"
-        "END\n");
+        "END FUNCTION main\n");
 }

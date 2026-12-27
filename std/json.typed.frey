@@ -8,11 +8,13 @@
 // native surface.
 // Import with: IMPORT std::json FROM std AS json
 
-@must_use
-PUBLIC FUNCTION parse(text: string) RETURNS Result OF JsonValue AND string:
+ANNOTATIONS
+	must_use()
+END
+EXPORT FUNCTION parse(text: string) RETURNS Result OF JsonValue AND string:
 	RETURN builtin::json_parse(text)
-END
+END FUNCTION parse
 
-PUBLIC FUNCTION stringify(value: JsonValue) RETURNS string:
+EXPORT FUNCTION stringify(value: JsonValue) RETURNS string:
 	RETURN builtin::json_stringify(value)
-END
+END FUNCTION stringify

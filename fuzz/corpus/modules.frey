@@ -4,8 +4,8 @@ IMPORT math FROM math
 PUBLIC GENERIC STRUCTURE Pair WHERE A: typing::AnyType, B: typing::AnyType:
 	PUBLIC FIELD first: A
 	PUBLIC FIELD second: B
-END
+END STRUCTURE Pair
 PRIVATE FUNCTION main() RETURNS void:
 	VARIABLE p: math::Box OF integer = NEW math::Box OF integer(value: math::add(1, 2))
 	print(math::identity OF integer(p.value))
-END
+END FUNCTION main

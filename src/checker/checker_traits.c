@@ -1004,8 +1004,8 @@ static void validate_bound_leaf(FreyaChecker *checker,
                loader left the qualifier unresolved. */
             freya_checker_diag(
                 checker, bound->span, FREYA_DIAG_MODULE_NOT_FOUND,
-                "unknown module '%s'; import it with 'import "
-                "std::typing from std as typing'",
+                "unknown module '%s'; import it with 'IMPORT "
+                "std::typing FROM std AS typing'",
                 bound->module_alias);
         }
         if (bound->type_args.count != 0) {
@@ -1394,12 +1394,25 @@ void freya_checker_annotate_trait_dispatch(
     expr->trait_name = match->trait->name;
     if (match->implement != NULL) {
         char receiver_name[512];
-        char buffer[768];
+        char buffer[1536];
         size_t i;
         freya_type_mangled_name(match->implement->receiver, receiver_name,
                                 sizeof receiver_name);
-        snprintf(buffer, sizeof buffer, "%s.%s.%s", receiver_name,
-                 match->trait->name, method_name);
+        if (strcmp(method_name, "convert") == 0 &&
+            match->trait_args.count == 1) {
+            /* Convert OF Target: the target is part of the
+               lowered name, matching monomorphize lowering. */
+            char target_name[512];
+            freya_type_mangled_name(
+                *(FreyaType **)freya_vec_get(
+                    &match->implement->trait_args, 0),
+                target_name, sizeof target_name);
+            snprintf(buffer, sizeof buffer, "%s.%s.convert OF %s",
+                     receiver_name, match->trait->name, target_name);
+        } else {
+            snprintf(buffer, sizeof buffer, "%s.%s.%s", receiver_name,
+                     match->trait->name, method_name);
+        }
         expr->resolved_name = freya_arena_strdup(checker->arena, buffer);
         expr->type_args.count = 0;
         if (match->implement->type_params.count > 0) {

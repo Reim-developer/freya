@@ -180,7 +180,7 @@ static const char *BUILD_FILE =
     "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
     "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
     "\tRETURN b.graph(ARRAY app END)\n"
-    "END\n";
+    "END FUNCTION targets\n";
 
 static void write_app_deps(const char *constraint) {
     char text[1024];
@@ -191,7 +191,7 @@ static void write_app_deps(const char *constraint) {
                  "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
                  "\td.package(\"app\", version: \"0.1.0\")\n"
                  "\tRETURN d.manifest(ARRAY END)\n"
-                 "END\n");
+                 "END FUNCTION manifest\n");
     } else {
         snprintf(text, sizeof text,
                  "IMPORT std::deps FROM std AS deps\n"
@@ -200,7 +200,7 @@ static void write_app_deps(const char *constraint) {
                  "\td.package(\"app\", version: \"0.1.0\")\n"
                  "\tVARIABLE greeter: deps::Dependency = d.registry(\"greeter\", \"%s\")\n"
                  "\tRETURN d.manifest(ARRAY greeter END)\n"
-                 "END\n",
+                 "END FUNCTION manifest\n",
                  constraint);
     }
     TEST_ASSERT_TRUE(write_text("deps.frey", text));
@@ -219,14 +219,14 @@ static void make_registry_version(const char *version) {
              "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
              "\td.package(\"greeter\", version: \"%s\")\n"
              "\tRETURN d.manifest(ARRAY END)\n"
-             "END\n",
+             "END FUNCTION manifest\n",
              version);
     TEST_ASSERT_TRUE(write_text(path, text));
     snprintf(path, sizeof path, "%s/mod.frey", dir);
     snprintf(text, sizeof text,
-             "PUBLIC FUNCTION greet() RETURNS string:\n"
+             "EXPORT FUNCTION greet() RETURNS string:\n"
              "\tRETURN \"hello, greeter %s\"\n"
-             "END\n",
+             "END FUNCTION greet\n",
              version);
     TEST_ASSERT_TRUE(write_text(path, text));
 }
@@ -295,7 +295,7 @@ void test_regression_111_freya_packages_store(void) {
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(greeter::greet())\n"
-        "END\n"));
+        "END FUNCTION main\n"));
     set_env("FREYA_REGISTRY", "../registry");
     set_env("FREYA_PACKAGES", "../store");
 
@@ -345,9 +345,9 @@ void test_regression_111_freya_packages_store(void) {
         err, "hash mismatch for greeter 0.1.0"));
     TEST_ASSERT_TRUE(write_text(
         "../store/greeter@0.1.0/mod.frey",
-        "PUBLIC FUNCTION greet() RETURNS string:\n"
+        "EXPORT FUNCTION greet() RETURNS string:\n"
         "\tRETURN \"hello, greeter 0.1.0\"\n"
-        "END\n"));
+        "END FUNCTION greet\n"));
     make_readonly("../store/greeter@0.1.0/mod.frey");
     TEST_ASSERT_EQUAL_INT(
         0, freya_pkg_command(3, install_argv, out, err));

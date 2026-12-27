@@ -473,7 +473,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                             freya_checker_make_type(
                                 checker, FREYA_TYPE_ENUM,
                                 arm->span);
-                        option->struct_name = "Option";
+                        option->struct_name = "Maybe";
                         FREYA_VEC_PUSH(checker->arena,
                                        &option->type_args,
                                        FreyaType *, inner);
@@ -587,7 +587,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
         FreyaType *discarded =
             freya_checker_check_expr(checker, stmt->expr, NULL);
         /* A discarded Result gets the must-use error below;
-           the @must_use warning would only duplicate it. */
+           the must_use() warning would only duplicate it. */
         if (!(stmt->expr->kind != FREYA_EXPR_OTHERWISE &&
               freya_checker_type_is_result(discarded))) {
             freya_checker_annotation_discarded(checker, stmt->expr);
@@ -596,7 +596,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
            statement is a compile error. The statement form of
            'otherwise error' discards the Success value
            explicitly, and match consumes the Result, so both
-           stay legal. Option is not must-use. */
+           stay legal. Maybe is not must-use. */
         if (stmt->expr->kind != FREYA_EXPR_OTHERWISE &&
             freya_checker_type_is_result(discarded)) {
             char name_buffer[160];
@@ -857,6 +857,8 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                                FREYA_DIAG_PARSE_INVALID_DECLARATION,
                                "continue outside a loop");
         }
+        return 0;
+    case FREYA_STMT_DO_NOTHING:
         return 0;
     case FREYA_STMT_MACRO_CALL:
         freya_checker_diag(checker, stmt->span, FREYA_DIAG_MACRO_EXPANSION,

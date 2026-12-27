@@ -22,7 +22,7 @@ static const char *macro_resolver(void *context, const char *alias,
                         "macro invocation refers to unknown module alias");
             return NULL;
         }
-        resolved = freya_loader_resolve_decl(loader, target, name, 1, 0);
+        resolved = freya_loader_resolve_decl(loader, module, target, name, 1, 0);
         if (resolved.kind != DECL_MACRO || !resolved.is_pub) {
             freya_loader_diag_module_member(
                 loader, module->path, span, alias, "macro", name,
@@ -30,7 +30,7 @@ static const char *macro_resolver(void *context, const char *alias,
             return NULL;
         }
     } else {
-        resolved = freya_loader_resolve_decl(loader, module, name, 0, 0);
+        resolved = freya_loader_resolve_decl(loader, module, module, name, 0, 0);
         if (resolved.kind != DECL_MACRO) {
             freya_loader_diag(loader, module->path, span,
                 FREYA_DIAG_MODULE_NOT_FOUND,
@@ -104,12 +104,12 @@ static int load_program_common(FreyaArena *arena,
                 &loader, paths, path_count, companions,
                 companion_count, qualifier,
                 freya_span_make(0, 0, 1, 1), NULL, 0,
-                &entry_index);
+                loader.project_dir, &entry_index);
         } else {
             loaded = freya_loader_load_module(
                 &loader, loader.entry_path, NULL, NULL,
                 freya_span_make(0, 0, 1, 1), NULL, 0,
-                &entry_index);
+                loader.project_dir, &entry_index);
         }
     }
     if (loaded < 0) {
@@ -194,7 +194,7 @@ static int load_program_common(FreyaArena *arena,
                 loader.failed = 1;
             } else {
                 ResolvedDecl resolved =
-                    freya_loader_resolve_decl(&loader, target, use->name, 1, 0);
+                    freya_loader_resolve_decl(&loader, module, target, use->name, 1, 0);
                 if (resolved.kind == DECL_NONE) {
                     freya_diag_add_ex(
                         arena, diags, use->span,
@@ -206,6 +206,20 @@ static int load_program_common(FreyaArena *arena,
                         use->from_path != NULL ? use->from_path
                                                : use->module_alias,
                         use->name);
+                    loader.failed = 1;
+                } else if (use->is_pub == 2 &&
+                           resolved.is_pub < 2) {
+                    /* EXPORT USE re-exports only EXPORT
+                       declarations; a PUBLIC declaration
+                       cannot be promoted across the package
+                       boundary. */
+                    freya_diag_add(
+                        arena, diags, use->span,
+                        FREYA_DIAG_PRIVACY_PRIVATE,
+                        "declaration '%s' is not exported from "
+                        "module '%s'; EXPORT USE re-exports "
+                        "only EXPORT declarations",
+                        use->name, use->module_alias);
                     loader.failed = 1;
                 } else if (!resolved.is_pub) {
                     if (use->from_path != NULL) {
@@ -222,8 +236,10 @@ static int load_program_common(FreyaArena *arena,
                             "declaration '%s' is private in "
                             "module '%s'; %s cannot %s it",
                             use->name, use->module_alias,
-                            use->is_pub ? "PUBLIC USE"
-                                        : "PRIVATE USE",
+                            use->is_pub == 2
+                                ? "EXPORT USE"
+                                : use->is_pub ? "PUBLIC USE"
+                                              : "PRIVATE USE",
                             use->is_pub ? "re-export" : "import");
                     }
                     loader.failed = 1;

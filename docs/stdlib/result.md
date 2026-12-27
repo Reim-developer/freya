@@ -2,7 +2,7 @@
 
 `Result` combinators beyond the core methods, written in Freya.
 The core methods (`is_success`, `is_failure`, `value_or`, `map`,
-`and_then`) are in [Core methods](core-methods.md#option-and-result).
+`and_then`) are in [Core methods](core-methods.md#maybe-and-result).
 
 ```text
 IMPORT std::result FROM std AS result
@@ -14,8 +14,8 @@ IMPORT std::result FROM std AS result
 | `or_else(value: Result OF T AND E, fallback: Function(E) RETURNS Result OF T AND E) WHERE T: typing::AnyType, E: typing::AnyType RETURNS Result OF T AND E` | The value, or the fallback computed from the error. |
 | `value_or_else(value: Result OF T AND E, fallback: Function(E) RETURNS T) WHERE T: typing::AnyType, E: typing::AnyType RETURNS T` | The value, or the fallback computed from the error. |
 | `is_success_and(value: Result OF T AND E, check: Function(T) RETURNS boolean) WHERE T: typing::AnyType, E: typing::AnyType RETURNS boolean` | Whether the value is `Success` and passes the check. |
-| `transpose(value: Result OF Option OF T AND E) WHERE T: typing::AnyType, E: typing::AnyType RETURNS Option OF Result OF T AND E` | `Success(None)` becomes `None`; `Failure(e)` becomes `Some(Failure(e))`. |
-| `collect(values: ARRAY OF Result OF T AND E) WHERE T: typing::AnyType, E: typing::AnyType RETURNS Result OF ARRAY OF T AND E` | Collects results into one `Result` of an array, stopping at the first `Failure`. |
+| `transpose(value: Result OF (Maybe OF T) AND E) WHERE T: typing::AnyType, E: typing::AnyType RETURNS Maybe OF (Result OF T AND E)` | `Success(None)` becomes `None`; `Failure(e)` becomes `Some(Failure(e))`. |
+| `collect(values: ARRAY OF (Result OF T AND E)) WHERE T: typing::AnyType, E: typing::AnyType RETURNS Result OF (ARRAY OF T) AND E` | Collects results into one `Result` of an array, stopping at the first `Failure`. |
 
 ```freya run
 IMPORT std::result FROM std AS result
@@ -36,7 +36,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(result::collect OF integer AND string(ARRAY Success(1), Success(2) END)
         .value_or(ARRAY END).sum())
     print(result::collect OF integer AND string(ARRAY Success(1), Failure("x") END).is_failure())
-END
+END FUNCTION main
 // output:
 // true
 // 7
@@ -49,4 +49,4 @@ END
 
 ---
 
-Previous: [std/option](option.md) | Next: [std/iter](iter.md)
+Previous: [std/maybe](maybe.md) | Next: [std/iter](iter.md)

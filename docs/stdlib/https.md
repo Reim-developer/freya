@@ -28,14 +28,14 @@ IMPORT std::https FROM std AS https
 | `https::get_any_scheme(url)` | `Result OF string AND string` | GET an `http://` or `https://` URL. Redirects are not followed and the connection is always direct. |
 | `https::get(url)` | `Result OF string AND string` | GET an `https://` URL; an `http://` URL is `Failure`. Redirects are not followed. |
 | `https::get_ca(url, ca_pem)` | `Result OF string AND string` | GET an `https://` URL verified against an explicit CA bundle in PEM form. |
-| `https::get_asynchronous(url)` | `Future OF Result OF string AND string` | Asynchronous form of `https::get`; the fetch runs off the event loop. |
-| `https::get_ca_asynchronous(url, ca_pem)` | `Future OF Result OF string AND string` | Asynchronous form of `https::get_ca`. |
+| `https::get_asynchronous(url)` | `Future OF (Result OF string AND string)` | Asynchronous form of `https::get`; the fetch runs off the event loop. |
+| `https::get_ca_asynchronous(url, ca_pem)` | `Future OF (Result OF string AND string)` | Asynchronous form of `https::get_ca`. |
 | `https::request(method, url, headers, body = "", max_redirects = 10, ...)` | `Result OF string AND string` | One request with explicit redirect and proxy policy; every policy argument has a name and a default, listed below. |
-| `https::request_asynchronous(method, url, headers, ...)` | `Future OF Result OF string AND string` | Asynchronous form of `https::request` with the same arguments; the whole redirect chain runs off the event loop. |
+| `https::request_asynchronous(method, url, headers, ...)` | `Future OF (Result OF string AND string)` | Asynchronous form of `https::request` with the same arguments; the whole redirect chain runs off the event loop. |
 | `https::request_full(method, url, headers, ...)` | `Result OF https::HttpResponse AND string` | The same arguments as `https::request`; `Success` carries `status`, `headers`, `body`, `cookies`, and `version` as typed fields. |
-| `https::request_full_asynchronous(method, url, headers, ...)` | `Future OF Result OF https::HttpResponse AND string` | Asynchronous form of `https::request_full`. |
+| `https::request_full_asynchronous(method, url, headers, ...)` | `Future OF (Result OF https::HttpResponse AND string)` | Asynchronous form of `https::request_full`. |
 | `https::get_follow(url, max_redirects = 10, ...)` | `Result OF string AND string` | GET with the redirect and proxy policy of `https::request`. |
-| `https::get_follow_asynchronous(url, ...)` | `Future OF Result OF string AND string` | Asynchronous form of `https::get_follow`. |
+| `https::get_follow_asynchronous(url, ...)` | `Future OF (Result OF string AND string)` | Asynchronous form of `https::get_follow`. |
 
 The policy arguments of `request`, `request_asynchronous`,
 `get_follow`, and `get_follow_asynchronous` have names and defaults:
@@ -47,7 +47,7 @@ The policy arguments of `request`, `request_asynchronous`,
 `cookie_jar`, and `allow_ntlm_proxy_auth`. `request_full` and `request_full_asynchronous` return an
 `https::HttpResponse` structure with `status`, `headers`, `body`,
 `cookies`, and `version` fields; `https::header(response, name)` returns the
-last value of a response header as an `Option OF string`, and
+last value of a response header as an `Maybe OF string`, and
 `https::headers_all(response, name)` returns every value in
 wire order. `https::DEFAULT_MAX_REDIRECTS` is the default
 redirect budget, 10.
@@ -354,7 +354,7 @@ PRIVATE ASYNCHRONOUS FUNCTION fetch(url: string) RETURNS Future OF string:
     VARIABLE result: Result OF string AND string =
         AWAIT https::get_follow_asynchronous(url)
     RETURN result.value_or("fetch failed")
-END
+END FUNCTION fetch
 
 PRIVATE FUNCTION main() RETURNS void:
     print(https::DEFAULT_MAX_REDIRECTS)
@@ -364,7 +364,7 @@ PRIVATE FUNCTION main() RETURNS void:
         max_redirects: -1).is_failure())
     print(https::request_full("GET", "http://example.com/", ARRAY END,
         proxy_url: "gopher://127.0.0.1:70").is_failure())
-END
+END FUNCTION main
 // output:
 // 10
 // true

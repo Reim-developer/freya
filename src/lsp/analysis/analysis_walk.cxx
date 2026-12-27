@@ -118,7 +118,7 @@ std::string inferType(Builder &builder, const FreyaExpr *expr,
     case FREYA_EXPR_ENUM_VARIANT: {
         std::string member = textOf(expr->text);
         if (member == "Some" || member == "None") {
-            return "Option";
+            return "Maybe";
         }
         if (member == "Success" || member == "Failure") {
             return "Result";
@@ -834,6 +834,8 @@ void walkStmt(Builder &builder, const FreyaStmt *stmt,
             }
             walkBlock(builder, arm->body, scope, container);
         }
+        break;
+    case FREYA_STMT_DO_NOTHING:
         break;
     case FREYA_STMT_MACRO_CALL:
         if (stmt->name != nullptr) {

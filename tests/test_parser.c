@@ -8,10 +8,10 @@ static void test_greet_shape(void) {
     RunResult result = run_source(
         "PRIVATE FUNCTION greet(name: string) RETURNS void:\n"
         "\tprint(name)\n"
-        "END\n"
+        "END FUNCTION greet\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tgreet(\"freya\")\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("freya\n", result.output);
 }
@@ -23,7 +23,7 @@ static void test_precedence(void) {
         "\tprint((1 + 2) * 3)\n"
         "\tprint(10 - 4 - 3)\n"
         "\tprint(NOT TRUE AND FALSE)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_STRING("7\n9\n3\nfalse\n", result.output);
 }
 
@@ -33,7 +33,7 @@ static void test_continuation_after_operator(void) {
         "\tVARIABLE x: integer = 1 +\n"
         "\t\t2\n"
         "\tprint(x)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("3\n", result.output);
 }
@@ -43,14 +43,15 @@ static void test_missing_end(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "'END'"));
+    TEST_ASSERT_NOT_NULL(
+        strstr(result.diagnostics, "'END FUNCTION main'"));
 }
 
 static void test_missing_newline_between_statements(void) {
     RunResult result = run_source(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1) print(2)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
 }
 
@@ -64,10 +65,10 @@ static void test_forward_reference(void) {
     RunResult result = run_source(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(later())\n"
-        "END\n"
+        "END FUNCTION main\n"
         "PRIVATE FUNCTION later() RETURNS integer:\n"
         "\tRETURN 42\n"
-        "END\n");
+        "END FUNCTION later\n");
     TEST_ASSERT_EQUAL_STRING("42\n", result.output);
 }
 
@@ -102,7 +103,7 @@ static void test_compound_assignment_operators(void) {
         "\tprint(x)\n"
         "\tBIND x ** 2 TO x\n"
         "\tprint(x)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING(
         "15\n12\n24\n6\n2\n10\n8\n11\n44\n22\n484\n",

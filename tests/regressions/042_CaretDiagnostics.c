@@ -11,7 +11,7 @@ void test_regression_042_caret_diagnostics(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE count: integer = 1\n"
         "\tprint(cuont)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
@@ -27,11 +27,11 @@ void test_regression_042_caret_diagnostics(void) {
     result = run_source(
         "PRIVATE STRUCTURE Point:\n"
         "\tPUBLIC FIELD x: integer\n"
-        "END\n"
+        "END STRUCTURE Point\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE q: Ponit = NEW Point(x: 1)\n"
         "\tprint(builtin::https_gett(\"x\"))\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "unknown type 'Ponit'"));

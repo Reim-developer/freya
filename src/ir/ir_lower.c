@@ -494,6 +494,8 @@ static FreyaIrExpr *lower_expr(Lower *lower, const FreyaExpr *expr) {
     out->dynamic_mode = expr->dynamic_mode;
     out->is_constructor_construction = expr->is_constructor_construction;
     out->reflect_type = lower_type(lower, expr->reflect_type);
+    out->convert_type = lower_type(lower, expr->convert_type);
+    out->convert_method = expr->convert_method;
     out->qualified_call = expr->qualified_call;
     out->is_new_expr = expr->is_new_expr;
     out->is_reference_context = expr->is_reference_context;

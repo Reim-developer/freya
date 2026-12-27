@@ -1,21 +1,21 @@
 # Errors and testing
 
-Freya has no null and no exceptions. Absence is `Option OF T`,
+Freya has no null and no exceptions. Absence is `Maybe OF T`,
 failure is `Result OF T AND E`, and both are handled explicitly with
 `MATCH`, core methods, or an `OTHERWISE` expression.
 
-## Option and Result
+## Maybe and Result
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE parsed: Result OF integer AND string = "42".parse_integer()
     print(parsed.map(ANONYMOUS FUNCTION (n: integer) RETURNS integer THEN n + 1).value_or(0))
     print("nope".parse_integer().is_failure())
-    VARIABLE maybe: Option OF integer = Some(41)
+    VARIABLE maybe: Maybe OF integer = Some(41)
     print(maybe.map(ANONYMOUS FUNCTION (n: integer) RETURNS integer THEN n + 1).value_or(0))
-    VARIABLE missing: Option OF integer = None
+    VARIABLE missing: Maybe OF integer = None
     print(missing.is_none())
-END
+END FUNCTION main
 // output:
 // 43
 // true
@@ -39,8 +39,8 @@ that `Failure`; the error is carried through unchanged, with no
 implicit conversion. The enclosing function must return
 `Result OF _ AND E` with the same error type `E`, or the program does
 not compile and the diagnostic names both error types. The
-`Option` form is `expr OTHERWISE ABSENT`: it takes the `Some`
-value, or returns `None` from an enclosing `Option`-returning
+`Maybe` form is `expr OTHERWISE ABSENT`: it takes the `Some`
+value, or returns `None` from an enclosing `Maybe`-returning
 function.
 
 ```freya run
@@ -50,13 +50,13 @@ PRIVATE FUNCTION parse_positive(text: string) RETURNS Result OF integer AND stri
         RETURN Failure("not positive")
     END
     RETURN Success(value)
-END
+END FUNCTION parse_positive
 
 PRIVATE FUNCTION main() RETURNS void:
     print(parse_positive("42").value_or(-1))
     print(parse_positive("x").value_or(-1))
     print(parse_positive("-3").is_failure())
-END
+END FUNCTION main
 // output:
 // 42
 // -1
@@ -92,7 +92,7 @@ PRIVATE FUNCTION main() RETURNS void:
     assert_true(3 GREATER THAN 2)
     assert_false(3 LESS THAN 2)
     print("all assertions passed")
-END
+END FUNCTION main
 // output:
 // all assertions passed
 ```
@@ -112,7 +112,7 @@ PRIVATE FUNCTION clamp(value: integer, low: integer, high: integer) RETURNS inte
         RETURN high
     END
     RETURN value
-END
+END FUNCTION clamp
 
 TEST "clamp inside range":
     assert_eq(clamp(5, 0, 10), 5)
@@ -155,7 +155,7 @@ runtime errors explicit and located instead of crashes:
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE values: ARRAY OF integer = ARRAY 1, 2, 3 END
     print(values AT 10)
-END
+END FUNCTION main
 // error: out of bounds
 ```
 

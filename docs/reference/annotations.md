@@ -10,22 +10,27 @@ retention, and repeatability.
 
 ## Syntax
 
-One annotation is `@name` or `@name(arguments)`. Several
-annotations may be written one per line, on the declaration
-line, or grouped in one block. Annotations may precede or
-follow `PUBLIC` or `PRIVATE`.
+Annotations are written in an `ANNOTATIONS` block immediately
+before the declaration, one entry per line, every entry after
+the first led by `AND`, and the argument parentheses always
+written, empty when the annotation takes no arguments.
 
 ```freya check
-@must_use
-@inline
+ANNOTATIONS
+	must_use()
+	AND inline()
+END
 PRIVATE FUNCTION answer() RETURNS integer:
     RETURN 42
-END
+END FUNCTION answer
 
-@ANNOTATIONS ARRAY inline, must_use(reason = "use the value") END
+ANNOTATIONS
+	inline()
+	AND must_use(reason = "use the value")
+END
 PRIVATE FUNCTION other() RETURNS integer:
     RETURN 1
-END
+END FUNCTION other
 ```
 
 Annotations attach to functions and methods, structures, classes,
@@ -33,64 +38,68 @@ enumerations, traits, type aliases, constants, fields, enumeration variants,
 and parameters. An annotation before anything else (an import,
 a `USE`, an `IMPLEMENT`, a test block) is a syntax error. A
 parameter annotation precedes the parameter:
-`FUNCTION f(@tag MUTABLE VARIABLE value: integer) RETURNS void:`.
+a block before the parameter inside the parameter list:
+`FUNCTION f(ANNOTATIONS tag() END MUTABLE VARIABLE value: integer) RETURNS void:`
+written across lines like any other block.
 
 ## Builtin annotations
 
-### `@deprecated::warning(since, reason, replacement)`
+### `deprecated::warning(since, reason, replacement)`
 
 Marks a function, method, type, field, variant, or constant as
 deprecated. Every use site warns with the stable code `W2002`;
 the program still builds and runs. All three arguments are
 optional strings, named or positional in that order. Plain
-`@deprecated(...)` is the same annotation; any other level,
-such as `@deprecated::error`, is diagnosed. A deprecated
+`deprecated(...)` is the same annotation; any other level,
+such as `deprecated::error()`, is diagnosed. A deprecated
 function calling itself does not warn.
 
 ```freya run
-@deprecated::warning(since = "0.2.0", reason = "use greet", replacement = "greet")
+ANNOTATIONS
+	deprecated::warning(since = "0.2.0", reason = "use greet", replacement = "greet")
+END
 PRIVATE FUNCTION old_greet() RETURNS string:
     RETURN "hi"
-END
+END FUNCTION old_greet
 
 PRIVATE FUNCTION greet() RETURNS string:
     RETURN "hello"
-END
+END FUNCTION greet
 
 PRIVATE FUNCTION main() RETURNS void:
     print(greet())
-END
+END FUNCTION main
 // output:
 // hello
 ```
 
-### `@must_use` and `@must_use(reason)`
+### `must_use()` and `must_use(reason)`
 
 Marks a function or method whose result must not be discarded.
 Discarding a call result in an expression statement warns with
 the stable code `W2003`; the program still builds and runs.
-`@must_use` on a `void` function is an error, because there is
+`must_use()` on a `void` function is an error, because there is
 no result to use. The standard library marks its
 error-bearing `Result` APIs, such as `fs::write` and
-`json::parse`, with `@must_use`.
+`json::parse`, with `must_use()`.
 
-### `@inline` and `@noinline`
+### `inline()` and `noinline()`
 
 Hints for a function or method, with no arguments. They are
 hints, not guarantees, and applying both is an error.
-`@inline` raises the JIT small-callee inlining budgets;
-`@noinline` forbids JIT inlining of the callee. `@inline`
+`inline()` raises the JIT small-callee inlining budgets;
+`noinline()` forbids JIT inlining of the callee. `inline()`
 on a `FOREIGN`, `NATIVE`, `GENERATOR`, or `ASYNCHRONOUS` function is
 diagnosed, because the JIT cannot honor it there.
 
 ### Reserved names
 
-`@pure`, `@thread_safe`, `@stable`, and `@experimental` are
+`pure()`, `thread_safe()`, `stable()`, and `experimental()` are
 reserved and diagnosed with `E2001`, never silently accepted:
 `pure` cannot be enforced without effect checking,
 `thread_safe` is meaningless under the isolated-heap,
 deep-copy sharing model, and `stable` and `experimental`
-duplicate semantic versioning plus `@deprecated`. They may be
+duplicate semantic versioning plus `deprecated()`. They may be
 implemented later, when they can be enforced.
 
 ## Custom annotations
@@ -105,15 +114,17 @@ IMPORT std::reflect FROM std AS reflect
 PUBLIC ANNOTATION Route(target = ARRAY TYPE, METHOD END, retention = runtime, repeatable = TRUE):
     path: string
     priority: integer = 0
-END
+END ANNOTATION Route
 
-@Route(path = "/api")
+ANNOTATIONS
+	Route(path = "/api")
+END
 PRIVATE CLASS Server:
     PUBLIC FIELD port: integer
     PUBLIC CONSTRUCTOR(port: integer):
         BIND port TO SELF.port
-    END
-END
+    END CONSTRUCTOR
+END CLASS Server
 
 PRIVATE FUNCTION main() RETURNS void:
     MATCH reflect::type_info("Server"):
@@ -125,7 +136,7 @@ PRIVATE FUNCTION main() RETURNS void:
             print("missing")
         END
     END
-END
+END FUNCTION main
 // output:
 // 1
 // Route
@@ -146,8 +157,8 @@ END
   accepted for a `float` parameter.
 
 A `PUBLIC` annotation may be used from another module as
-`@alias::Name(...)` or `@crate::module::Name(...)`, or bound into
-scope with `USES Name from crate::module` or
+`alias::Name(...)` or `crate::module::Name(...)`, or bound into
+scope with `USES Name FROM crate::module` or
 `PRIVATE USE alias::Name`. A private annotation used from
 another module is an error.
 Redeclaring a builtin or reserved name as a custom annotation
@@ -164,15 +175,17 @@ argument, and a missing `target`, `retention`, or `repeatable`
 option in a declaration.
 
 ```freya compile-error
-@must_use
+ANNOTATIONS
+	must_use()
+END
 PRIVATE STRUCTURE Point:
     PUBLIC FIELD x: integer
-END
+END STRUCTURE Point
 
 PRIVATE FUNCTION main() RETURNS void:
     print(1)
-END
-// error: annotation '@must_use' cannot be applied to a type
+END FUNCTION main
+// error: annotation 'must_use' cannot be applied to a type
 ```
 
 ## Reflection

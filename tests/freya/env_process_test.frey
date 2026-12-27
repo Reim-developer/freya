@@ -31,20 +31,22 @@ TEST "env platform identity":
 END
 
 PRIVATE FUNCTION test_binary() RETURNS string:
-	RETURN env("FREYA_TEST_BINARY").value_or("")
-END
+	RETURN env("FREYA_TEST_BINARY").value_or(EMPTY STRING)
+END FUNCTION test_binary
 
 PRIVATE FUNCTION write_child() RETURNS string:
 	VARIABLE path: string = "freya-process-test-child.frey"
-	VARIABLE source: string =
-		"IMPORT std::io FROM std AS io\nPRIVATE FUNCTION main() RETURNS integer:\n\tprint(args() AT 0)\n\tprint(env(\"FREYA_CHILD_ENV\").value_or(\"none\"))\n\tprint(io::read_line().value_or(\"eof\"))\n\tRETURN 3\nEND\n"
+	VARIABLE source: string = "IMPORT std::io FROM std AS io\n" +
+		"PRIVATE FUNCTION main() RETURNS integer:\n" + "\tprint(args() AT 0)\n" +
+		"\tprint(env(\"FREYA_CHILD_ENV\").value_or(\"none\"))\n" +
+		"\tprint(io::read_line().value_or(\"eof\"))\n" + "\tRETURN 3\n" + "END FUNCTION main\n"
 	assert_true(fs::write(path, source).is_success())
 	RETURN path
-END
+END FUNCTION write_child
 
 TEST "command captures argv env stdin and status":
 	VARIABLE binary: string = test_binary()
-	IF binary EQUAL "":
+	IF binary EQUAL EMPTY STRING:
 		RETURN
 	END
 	VARIABLE child: string = write_child()
@@ -57,11 +59,11 @@ TEST "command captures argv env stdin and status":
 		CASE Success(out):
 			assert_eq(out.status, 3)
 			assert_eq(out.stdout, "a b\nyes\nhello stdin\n")
-			assert_eq(out.stderr, "")
+			assert_eq(out.stderr, EMPTY STRING)
 			assert_false(out.timed_out)
 		END
 		CASE Failure(message):
-			assert_eq(message, "")
+			assert_eq(message, EMPTY STRING)
 		END
 	END
 	assert_true(fs::remove(child).is_success())
@@ -69,7 +71,7 @@ END
 
 TEST "command env clear and remove":
 	VARIABLE binary: string = test_binary()
-	IF binary EQUAL "":
+	IF binary EQUAL EMPTY STRING:
 		RETURN
 	END
 	VARIABLE child: string = write_child()
@@ -83,7 +85,7 @@ TEST "command env clear and remove":
 			assert_eq(out.stdout, "x\nnone\n\n")
 		END
 		CASE Failure(message):
-			assert_eq(message, "")
+			assert_eq(message, EMPTY STRING)
 		END
 	END
 	MUTABLE VARIABLE cleared: process::Command = process::command(binary)
@@ -98,6 +100,7 @@ TEST "command env clear and remove":
 			cleared.env("FREYA_STD", std_dir)
 		END
 		CASE None:
+			DO NOTHING
 		END
 	END
 	cleared.stdin_data("\n")
@@ -106,7 +109,7 @@ TEST "command env clear and remove":
 			assert_eq(out.stdout, "y\nonly\n\n")
 		END
 		CASE Failure(message):
-			assert_eq(message, "")
+			assert_eq(message, EMPTY STRING)
 		END
 	END
 	assert_true(fs::remove(child).is_success())
@@ -114,13 +117,13 @@ END
 
 TEST "command timeout kills and spawn wait collects once":
 	VARIABLE binary: string = test_binary()
-	IF binary EQUAL "":
+	IF binary EQUAL EMPTY STRING:
 		RETURN
 	END
 	VARIABLE child: string = "freya-process-test-slow.frey"
-	assert_true(fs::write(child,
-		"IMPORT std::time FROM std AS time\nPRIVATE FUNCTION main() RETURNS void:\n\ttime::sleep_ms(30000)\nEND\n")
-		.is_success())
+	assert_true(fs::write(child, "IMPORT std::time FROM std AS time\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\ttime::sleep_ms(30000)\n" +
+		"END FUNCTION main\n").is_success())
 	MUTABLE VARIABLE slow: process::Command = process::command(binary)
 	slow.args(ARRAY "run", child END)
 	slow.timeout_ms(300)
@@ -130,7 +133,7 @@ TEST "command timeout kills and spawn wait collects once":
 			assert_eq(out.status, -1)
 		END
 		CASE Failure(message):
-			assert_eq(message, "")
+			assert_eq(message, EMPTY STRING)
 		END
 	END
 	MUTABLE VARIABLE spawned: process::Command = process::command(binary)
@@ -144,14 +147,14 @@ TEST "command timeout kills and spawn wait collects once":
 					assert_true(out.stdout.starts_with("freya "))
 				END
 				CASE Failure(message):
-					assert_eq(message, "")
+					assert_eq(message, EMPTY STRING)
 				END
 			END
 			assert_true(running.wait().is_failure())
 			assert_eq(running.id(), 0)
 		END
 		CASE Failure(message):
-			assert_eq(message, "")
+			assert_eq(message, EMPTY STRING)
 		END
 	END
 	MUTABLE VARIABLE killed: process::Command = process::command(binary)
@@ -164,12 +167,12 @@ TEST "command timeout kills and spawn wait collects once":
 					assert_true(out.status NOT EQUAL 0)
 				END
 				CASE Failure(message):
-					assert_eq(message, "")
+					assert_eq(message, EMPTY STRING)
 				END
 			END
 		END
 		CASE Failure(message):
-			assert_eq(message, "")
+			assert_eq(message, EMPTY STRING)
 		END
 	END
 	assert_true(fs::remove(child).is_success())
@@ -184,13 +187,16 @@ END
 
 TEST "spawn_piped writes then reads interactively":
 	VARIABLE binary: string = test_binary()
-	IF binary EQUAL "":
+	IF binary EQUAL EMPTY STRING:
 		RETURN
 	END
 	VARIABLE child: string = "freya-process-test-echo.frey"
-	assert_true(fs::write(child,
-		"IMPORT std::io FROM std AS io\nPRIVATE FUNCTION main() RETURNS integer:\n\tMUTABLE VARIABLE line: Option OF string = io::read_line()\n\tWHILE line.is_some():\n\t\tprint(\"got:\" + line.value_or(\"\"))\n\t\tBIND io::read_line() TO line\n\tEND\n\tprint(\"done\")\n\tRETURN 7\nEND\n")
-		.is_success())
+	assert_true(fs::write(child, "IMPORT std::io FROM std AS io\n" +
+		"PRIVATE FUNCTION main() RETURNS integer:\n" +
+		"\tMUTABLE VARIABLE line: Maybe OF string = io::read_line()\n" +
+		"\tWHILE line.is_some():\n" + "\t\tprint(\"got:\" + line.value_or(EMPTY STRING))\n" +
+		"\t\tBIND io::read_line() TO line\n" + "\tEND\n" + "\tprint(\"done\")\n" + "\tRETURN 7\n" +
+		"END FUNCTION main\n").is_success())
 	MUTABLE VARIABLE cmd: process::Command = process::command(binary)
 	cmd.args(ARRAY "run", child END)
 	MATCH cmd.spawn_piped():
@@ -200,15 +206,15 @@ TEST "spawn_piped writes then reads interactively":
 			MATCH running.read_stdout(65536, 200):
 				CASE Success(chunk):
 					assert_true(chunk.timed_out)
-					assert_eq(chunk.data, "")
+					assert_eq(chunk.data, EMPTY STRING)
 					assert_false(chunk.eof)
 				END
 				CASE Failure(message):
-					assert_eq(message, "")
+					assert_eq(message, EMPTY STRING)
 				END
 			END
 			assert_eq(running.write_stdin("hello\n", 5000).value_or(-1), 6)
-			MUTABLE VARIABLE seen: string = ""
+			MUTABLE VARIABLE seen: string = EMPTY STRING
 			WHILE NOT seen.contains("got:hello\n"):
 				MATCH running.read_stdout(65536, 5000):
 					CASE Success(chunk):
@@ -217,7 +223,7 @@ TEST "spawn_piped writes then reads interactively":
 						BIND seen + chunk.data TO seen
 					END
 					CASE Failure(message):
-						assert_eq(message, "")
+						assert_eq(message, EMPTY STRING)
 					END
 				END
 			END
@@ -225,7 +231,7 @@ TEST "spawn_piped writes then reads interactively":
 			assert_true(running.close_stdin().is_success())
 			assert_true(running.close_stdin().is_success())
 			assert_true(running.write_stdin("late\n", 1000).is_failure())
-			MUTABLE VARIABLE rest: string = ""
+			MUTABLE VARIABLE rest: string = EMPTY STRING
 			MUTABLE VARIABLE at_eof: boolean = FALSE
 			WHILE NOT at_eof:
 				MATCH running.read_stdout(65536, 5000):
@@ -234,7 +240,7 @@ TEST "spawn_piped writes then reads interactively":
 						BIND chunk.eof TO at_eof
 					END
 					CASE Failure(message):
-						assert_eq(message, "")
+						assert_eq(message, EMPTY STRING)
 						BIND TRUE TO at_eof
 					END
 				END
@@ -243,15 +249,15 @@ TEST "spawn_piped writes then reads interactively":
 			MATCH running.wait_timeout(5000):
 				CASE Success(out):
 					assert_eq(out.status, 7)
-					assert_eq(out.stdout, "")
+					assert_eq(out.stdout, EMPTY STRING)
 				END
 				CASE Failure(message):
-					assert_eq(message, "")
+					assert_eq(message, EMPTY STRING)
 				END
 			END
 		END
 		CASE Failure(message):
-			assert_eq(message, "")
+			assert_eq(message, EMPTY STRING)
 		END
 	END
 	assert_true(fs::remove(child).is_success())
@@ -259,7 +265,7 @@ END
 
 TEST "pipe operations reject explicit misuse":
 	VARIABLE binary: string = test_binary()
-	IF binary EQUAL "":
+	IF binary EQUAL EMPTY STRING:
 		RETURN
 	END
 	MUTABLE VARIABLE preset: process::Command = process::command(binary)
@@ -276,7 +282,7 @@ TEST "pipe operations reject explicit misuse":
 			assert_true(running.wait_timeout(30000).is_success())
 		END
 		CASE Failure(message):
-			assert_eq(message, "")
+			assert_eq(message, EMPTY STRING)
 		END
 	END
 	MUTABLE VARIABLE piped: process::Command = process::command(binary)
@@ -290,13 +296,13 @@ TEST "pipe operations reject explicit misuse":
 			assert_true(running.wait_timeout(30000).is_success())
 		END
 		CASE Failure(message):
-			assert_eq(message, "")
+			assert_eq(message, EMPTY STRING)
 		END
 	END
 END
 
 PRIVATE ASYNCHRONOUS FUNCTION asynchronous_output_run(binary: string,
-	child: string) RETURNS Future OF Result OF string AND string:
+	child: string) RETURNS Future OF (Result OF string AND string):
 	MUTABLE VARIABLE cmd: process::Command = process::command(binary)
 	cmd.args(ARRAY "run", child, "a b" END)
 	cmd.env("FREYA_CHILD_ENV", "yes")
@@ -305,14 +311,14 @@ PRIVATE ASYNCHRONOUS FUNCTION asynchronous_output_run(binary: string,
 	VARIABLE out: process::Output = AWAIT cmd.output_asynchronous() OTHERWISE ERROR
 	assert_eq(out.status, 3)
 	assert_eq(out.stdout, "a b\nyes\nhello stdin\n")
-	assert_eq(out.stderr, "")
+	assert_eq(out.stderr, EMPTY STRING)
 	assert_false(out.timed_out)
 	RETURN Success("done")
-END
+END FUNCTION asynchronous_output_run
 
 TEST "command output_asynchronous captures argv env stdin and status":
 	VARIABLE binary: string = test_binary()
-	IF binary EQUAL "":
+	IF binary EQUAL EMPTY STRING:
 		RETURN
 	END
 	VARIABLE child: string = write_child()
@@ -321,7 +327,7 @@ TEST "command output_asynchronous captures argv env stdin and status":
 END
 
 PRIVATE ASYNCHRONOUS FUNCTION asynchronous_piped_run(binary: string,
-	child: string) RETURNS Future OF Result OF string AND string:
+	child: string) RETURNS Future OF (Result OF string AND string):
 	MUTABLE VARIABLE cmd: process::Command = process::command(binary)
 	cmd.args(ARRAY "run", child END)
 	VARIABLE running: process::Child = AWAIT cmd.spawn_piped_asynchronous() OTHERWISE ERROR
@@ -332,7 +338,7 @@ PRIVATE ASYNCHRONOUS FUNCTION asynchronous_piped_run(binary: string,
 	VARIABLE written: integer =
 		AWAIT running.write_stdin_asynchronous("hello\n", 5000) OTHERWISE ERROR
 	assert_eq(written, 6)
-	MUTABLE VARIABLE seen: string = ""
+	MUTABLE VARIABLE seen: string = EMPTY STRING
 	WHILE NOT seen.contains("got:hello\n"):
 		VARIABLE chunk: process::PipeRead =
 			AWAIT running.read_stdout_asynchronous(65536, 5000) OTHERWISE ERROR
@@ -343,7 +349,7 @@ PRIVATE ASYNCHRONOUS FUNCTION asynchronous_piped_run(binary: string,
 		AWAIT running.write_stdin_asynchronous("bye\n", 5000) OTHERWISE ERROR
 	assert_eq(written2, 4)
 	assert_true(running.close_stdin().is_success())
-	MUTABLE VARIABLE rest: string = ""
+	MUTABLE VARIABLE rest: string = EMPTY STRING
 	MUTABLE VARIABLE at_eof: boolean = FALSE
 	WHILE NOT at_eof:
 		VARIABLE piece: process::PipeRead =
@@ -357,23 +363,26 @@ PRIVATE ASYNCHRONOUS FUNCTION asynchronous_piped_run(binary: string,
 	assert_eq(running.id(), 0)
 	assert_true((AWAIT running.wait_asynchronous()).is_failure())
 	RETURN Success("done")
-END
+END FUNCTION asynchronous_piped_run
 
 TEST "spawn_piped_asynchronous writes then reads interactively":
 	VARIABLE binary: string = test_binary()
-	IF binary EQUAL "":
+	IF binary EQUAL EMPTY STRING:
 		RETURN
 	END
 	VARIABLE child: string = "freya-process-test-echo.frey"
-	assert_true(fs::write(child,
-		"IMPORT std::io FROM std AS io\nPRIVATE FUNCTION main() RETURNS integer:\n\tMUTABLE VARIABLE line: Option OF string = io::read_line()\n\tWHILE line.is_some():\n\t\tprint(\"got:\" + line.value_or(\"\"))\n\t\tBIND io::read_line() TO line\n\tEND\n\tprint(\"done\")\n\tRETURN 7\nEND\n")
-		.is_success())
+	assert_true(fs::write(child, "IMPORT std::io FROM std AS io\n" +
+		"PRIVATE FUNCTION main() RETURNS integer:\n" +
+		"\tMUTABLE VARIABLE line: Maybe OF string = io::read_line()\n" +
+		"\tWHILE line.is_some():\n" + "\t\tprint(\"got:\" + line.value_or(EMPTY STRING))\n" +
+		"\t\tBIND io::read_line() TO line\n" + "\tEND\n" + "\tprint(\"done\")\n" + "\tRETURN 7\n" +
+		"END FUNCTION main\n").is_success())
 	assert_eq(block_on(asynchronous_piped_run(binary, child)).value_or("failed"), "done")
 	assert_true(fs::remove(child).is_success())
 END
 
 PRIVATE ASYNCHRONOUS FUNCTION asynchronous_deadline_run(binary: string,
-	child: string) RETURNS Future OF Result OF string AND string:
+	child: string) RETURNS Future OF (Result OF string AND string):
 	MUTABLE VARIABLE cmd: process::Command = process::command(binary)
 	cmd.args(ARRAY "run", child END)
 	cmd.timeout_ms(300)
@@ -381,23 +390,23 @@ PRIVATE ASYNCHRONOUS FUNCTION asynchronous_deadline_run(binary: string,
 	assert_true(out.timed_out)
 	assert_eq(out.status, -1)
 	RETURN Success("done")
-END
+END FUNCTION asynchronous_deadline_run
 
 TEST "command output_asynchronous deadline kills the child":
 	VARIABLE binary: string = test_binary()
-	IF binary EQUAL "":
+	IF binary EQUAL EMPTY STRING:
 		RETURN
 	END
 	VARIABLE child: string = "freya-process-test-slow.frey"
-	assert_true(fs::write(child,
-		"IMPORT std::time FROM std AS time\nPRIVATE FUNCTION main() RETURNS void:\n\ttime::sleep_ms(30000)\nEND\n")
-		.is_success())
+	assert_true(fs::write(child, "IMPORT std::time FROM std AS time\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\ttime::sleep_ms(30000)\n" +
+		"END FUNCTION main\n").is_success())
 	assert_eq(block_on(asynchronous_deadline_run(binary, child)).value_or("failed"), "done")
 	assert_true(fs::remove(child).is_success())
 END
 
 PRIVATE ASYNCHRONOUS FUNCTION asynchronous_overflow_run(binary: string,
-	child: string) RETURNS Future OF Result OF string AND string:
+	child: string) RETURNS Future OF (Result OF string AND string):
 	MUTABLE VARIABLE cmd: process::Command = process::command(binary)
 	cmd.args(ARRAY "run", child END)
 	cmd.timeout_ms(60000)
@@ -410,16 +419,19 @@ PRIVATE ASYNCHRONOUS FUNCTION asynchronous_overflow_run(binary: string,
 		END
 	END
 	RETURN Success("done")
-END
+END FUNCTION asynchronous_overflow_run
 
 TEST "command output_asynchronous bounds captured output":
 	VARIABLE binary: string = test_binary()
-	IF binary EQUAL "":
+	IF binary EQUAL EMPTY STRING:
 		RETURN
 	END
 	VARIABLE child: string = "freya-process-test-huge.frey"
-	assert_true(fs::write(child,
-		"PRIVATE FUNCTION main() RETURNS void:\n\tMUTABLE VARIABLE chunk: string = \"0123456789\"\n\tWHILE len(chunk) LESS THAN 1048576:\n\t\tBIND chunk + chunk TO chunk\n\tEND\n\tMUTABLE VARIABLE i: integer = 0\n\tWHILE i LESS THAN 65:\n\t\tprint(chunk)\n\t\tBIND i + 1 TO i\n\tEND\nEND\n")
+	assert_true(fs::write(child, "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tMUTABLE VARIABLE chunk: string = \"0123456789\"\n" +
+		"\tWHILE len(chunk) LESS THAN 1048576:\n" + "\t\tBIND chunk + chunk TO chunk\n" +
+		"\tEND\n" + "\tMUTABLE VARIABLE i: integer = 0\n" + "\tWHILE i LESS THAN 65:\n" +
+		"\t\tprint(chunk)\n" + "\t\tBIND i + 1 TO i\n" + "\tEND\n" + "END FUNCTION main\n")
 		.is_success())
 	assert_eq(block_on(asynchronous_overflow_run(binary, child)).value_or("failed"), "done")
 	assert_true(fs::remove(child).is_success())

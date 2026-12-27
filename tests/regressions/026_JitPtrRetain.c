@@ -18,7 +18,7 @@ void test_regression_026_jit_ptr_retain(void) {
         "\t\tprint(UNSAFE ffi::read_integer(UNSAFE ffi::pointer_add(p, i * 8)))\n"
         "\tEND\n"
         "\tUNSAFE ffi::free(p)\n"
-        "END\n";
+        "END FUNCTION main\n";
     RunResult jit = run_source_options(source, 1, 1);
     RunResult plain = run_source_options(source, 0, 1);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, jit.status, jit.diagnostics);

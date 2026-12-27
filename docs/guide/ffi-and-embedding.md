@@ -19,7 +19,7 @@ PRIVATE UNSAFE FOREIGN FUNCTION c_strlen(s: string) RETURNS u64 FROM LIBRARY "c"
 PRIVATE FUNCTION main() RETURNS void:
     print(UNSAFE labs(-42))
     print(UNSAFE c_strlen("hello"))
-END
+END FUNCTION main
 // output:
 // 42
 // 5
@@ -61,15 +61,15 @@ structure types, at most 16 bytes in total:
 PRIVATE REPR(c) STRUCTURE DivResult:
     PUBLIC FIELD quot: i32
     PUBLIC FIELD rem: i32
-END
+END STRUCTURE DivResult
 
 PRIVATE UNSAFE FOREIGN FUNCTION c_div(numer: i32, denom: i32) RETURNS DivResult FROM LIBRARY "c" SYMBOL "div"
 
 PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE d: DivResult = UNSAFE c_div(i32(17), i32(5))
+    VARIABLE d: DivResult = UNSAFE c_div(17 AS i32, 5 AS i32)
     print(d.quot)
     print(d.rem)
-END
+END FUNCTION main
 // output:
 // 3
 // 2
@@ -89,10 +89,10 @@ PRIVATE UNSAFE FOREIGN FUNCTION sprintf(buf: pointer, fmt: string, ...) RETURNS 
 
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE buf: pointer = UNSAFE ffi::alloc(128)
-    VARIABLE written: i32 = UNSAFE sprintf(buf, "%d %s %.2f", i32(42), "freya", 1.5)
+    VARIABLE written: i32 = UNSAFE sprintf(buf, "%d %s %.2f", 42 AS i32, "freya", 1.5)
     print(written)
     UNSAFE ffi::free(buf)
-END
+END FUNCTION main
 ```
 
 On Windows the C runtime inlines `sprintf`, so declare an
@@ -126,7 +126,7 @@ PRIVATE FUNCTION main() RETURNS void:
     FOR i: integer IN 0..5:
         UNSAFE ffi::write_integer(UNSAFE ffi::pointer_add(p, i * 8), values AT i)
     END
-    UNSAFE c_qsort(p, u64(5), u64(8), ANONYMOUS FUNCTION (a: pointer, b: pointer) RETURNS integer:
+    UNSAFE c_qsort(p, 5 AS u64, 8 AS u64, ANONYMOUS FUNCTION (a: pointer, b: pointer) RETURNS integer:
         VARIABLE x: integer = UNSAFE ffi::read_integer(a)
         VARIABLE y: integer = UNSAFE ffi::read_integer(b)
         IF x LESS THAN y:
@@ -141,7 +141,7 @@ PRIVATE FUNCTION main() RETURNS void:
         print(UNSAFE ffi::read_integer(UNSAFE ffi::pointer_add(p, i * 8)))
     END
     UNSAFE ffi::free(p)
-END
+END FUNCTION main
 // output:
 // 1
 // 2
@@ -183,14 +183,14 @@ PRIVATE FUNCTION main() RETURNS void:
     FOR i: integer IN 0..3:
         UNSAFE ffi::write_integer(UNSAFE ffi::pointer_add(p, i * 8), values AT i)
     END
-    UNSAFE c_qsort(p, u64(3), u64(8), cmp)
+    UNSAFE c_qsort(p, 3 AS u64, 8 AS u64, cmp)
     FOR i: integer IN 0..3:
         print(UNSAFE ffi::read_integer(UNSAFE ffi::pointer_add(p, i * 8)))
     END
     print(cmp.release())
     print(cmp.is_released())
     UNSAFE ffi::free(p)
-END
+END FUNCTION main
 // output:
 // 1
 // 2
@@ -240,7 +240,7 @@ PRIVATE NATIVE FUNCTION native_add(x: integer, y: integer) RETURNS integer
 
 PRIVATE FUNCTION compute(x: integer) RETURNS integer:
     RETURN native_add(x, 22)
-END
+END FUNCTION compute
 ```
 
 The declaration type-checks like any function, including as a value:
@@ -267,7 +267,7 @@ PRIVATE NATIVE FUNCTION native_add(x: integer, y: integer) RETURNS integer
 
 PRIVATE FUNCTION main() RETURNS void:
     print(native_add(20, 22))
-END
+END FUNCTION main
 // error: native function 'native_add' is not registered
 ```
 
@@ -350,7 +350,7 @@ CI. The sandbox is explicit in `FreyaEmbedConfig`:
 
 Values crossing the boundary are trees: void, integer, float,
 boolean, string, array, map, structure, tuple, enumeration (including
-`Option` and `Result`), set, range, and `pointer`. Constructors
+`Maybe` and `Result`), set, range, and `pointer`. Constructors
 such as `freya_embed_array`, `freya_embed_struct`,
 `freya_embed_enum`, `freya_embed_set`, `freya_embed_range`,
 and `freya_embed_ptr` allocate an owned tree, released with

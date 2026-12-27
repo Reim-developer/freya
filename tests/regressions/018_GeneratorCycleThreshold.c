@@ -15,7 +15,7 @@ void test_regression_018_generator_cycle_threshold(void) {
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD items: ARRAY OF Node\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Node\n"
         "PRIVATE GENERATOR FUNCTION live_cycle() RETURNS Iterator OF integer:\n"
         "\tMUTABLE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 7) END\n"
         "\tBIND nodes TO nodes AT 0.items\n"
@@ -24,10 +24,10 @@ void test_regression_018_generator_cycle_threshold(void) {
         "\tYIELD nodes AT 0.value\n"
         "\tBIND nodes TO nodes AT 0.items\n"
         "\tYIELD nodes AT 0.items AT 0.items AT 0.value\n"
-        "END\n"
+        "END FUNCTION live_cycle\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(live_cycle().sum())\n"
-        "END\n";
+        "END FUNCTION main\n";
     size_t baseline = freya_runtime_live_objects();
     size_t previous = freya_gc_set_root_threshold(1);
     RunResult jit = run_source_options(source, 1, 1);

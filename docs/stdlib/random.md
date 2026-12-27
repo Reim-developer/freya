@@ -15,7 +15,7 @@ IMPORT std::random FROM std AS random
 | `seed(value: integer) RETURNS void` | Reseeds the generator. Seed 0 selects the default state. |
 | `integer(min: integer, max: integer) RETURNS integer` | Uniform in the inclusive range, without modulo bias. `min > max` is a runtime error. |
 | `shuffle(MUTABLE VARIABLE xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS void` | Fisher-Yates shuffle in place; the caller observes the new order through the shared array. |
-| `choice(xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS Option OF T` | A uniformly chosen element, or `None` for an empty array. |
+| `choice(xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS Maybe OF T` | A uniformly chosen element, or `None` for an empty array. |
 | `sample(xs: ARRAY OF T, k: integer) WHERE T: typing::AnyType RETURNS ARRAY OF T` | `k` distinct elements in random order. `k` is clamped to the array length; a non-positive `k` yields an empty array. The input array is not modified. |
 | `boolean() RETURNS boolean` | A uniformly chosen boolean. |
 
@@ -36,7 +36,7 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE first: boolean = random::boolean()
     random::seed(42)
     print(first EQUAL random::boolean())
-END
+END FUNCTION main
 // output:
 // 10
 // 4

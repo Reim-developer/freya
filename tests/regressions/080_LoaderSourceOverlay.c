@@ -41,12 +41,12 @@ static const char *overlay_read(void *context, const char *path,
         /* The buffer renamed the export; disk still has add. */
         text = "PUBLIC FUNCTION add2(left: integer, right: integer) RETURNS integer:\n"
         	"\tRETURN left + right\n"
-        	"END\n";
+        	"END FUNCTION add2\n";
     } else if (strcmp(path, overlay_ghost_path) == 0) {
         /* A module that exists only as an unsaved buffer. */
         text = "PUBLIC FUNCTION answer() RETURNS integer:\n"
         	"\tRETURN 42\n"
-        	"END\n";
+        	"END FUNCTION answer\n";
     }
     if (text == NULL) {
         return NULL;
@@ -90,13 +90,13 @@ void test_regression_080_loader_source_overlay(void) {
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(lib::add(1, 2))\n"
-        "END\n";
+        "END FUNCTION main\n";
     const char *uses_ghost =
         "IMPORT ghost FROM ghost\n"
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(ghost::answer())\n"
-        "END\n";
+        "END FUNCTION main\n";
 #if defined(_WIN32)
     pid = (long)GetCurrentProcessId();
 #else
@@ -115,7 +115,7 @@ void test_regression_080_loader_source_overlay(void) {
     TEST_ASSERT_NOT_NULL(file);
     fputs("PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer:\n"
     	"\tRETURN left + right\n"
-    	"END\n",
+    	"END FUNCTION add\n",
           file);
     fclose(file);
     snprintf(path, sizeof path, "%s/build.frey", work_dir);
@@ -128,7 +128,7 @@ void test_regression_080_loader_source_overlay(void) {
     	"\tb.crate(\"ghost\", root: \"ghost.frey\")\n"
     	"\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
     	"\tRETURN b.graph(ARRAY app END)\n"
-    	"END\n",
+    	"END FUNCTION targets\n",
           file);
     fclose(file);
     snprintf(overlay_lib_path, sizeof overlay_lib_path,

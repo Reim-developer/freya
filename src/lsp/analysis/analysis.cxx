@@ -83,9 +83,9 @@ std::string annotationArgText(const FreyaAnnotationArg *arg) {
 }
 
 std::string annotationText(const FreyaAnnotation *annotation) {
-    std::string result = "@";
+    std::string result;
     result += textOf(annotation->name);
-    if (annotation->args.count > 0) {
+    if (true) {
         result += "(";
         for (std::size_t i = 0; i < annotation->args.count; i++) {
             if (i > 0) {
@@ -99,14 +99,22 @@ std::string annotationText(const FreyaAnnotation *annotation) {
     return result;
 }
 
-/* Hover prefix: one @annotation line per annotation. */
+/* Hover prefix: the ANNOTATIONS block as written. */
 std::string annotationPrefix(const FreyaVec &annotations) {
-    std::string result;
+    if (annotations.count == 0) {
+        return "";
+    }
+    std::string result = "ANNOTATIONS\n";
     for (std::size_t i = 0; i < annotations.count; i++) {
+        result += "\t";
+        if (i > 0) {
+            result += "AND ";
+        }
         result += annotationText(
             vecAt<FreyaAnnotation>(annotations, i));
         result += "\n";
     }
+    result += "END\n";
     return result;
 }
 
@@ -123,9 +131,9 @@ void annotationReferences(Builder &builder,
         std::string qualifier = cut == std::string::npos
                                     ? ""
                                     : written.substr(0, cut);
-        /* The span starts at '@'; the name follows it. For a
-           qualified name the reference points at the leaf. */
-        std::size_t offset = annotation->span.offset + 1 +
+        /* The span starts at the entry name. For a qualified
+           name the reference points at the leaf. */
+        std::size_t offset = annotation->span.offset +
                              (cut == std::string::npos ? 0 : cut + 2);
         builder.addReference(leaf, {offset, leaf.size()},
                              ReferenceRole::Type, qualifier, 0);

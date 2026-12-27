@@ -38,17 +38,17 @@ void test_regression_023_allocation_pooling(void) {
         "PRIVATE ENUMERATION Shape:\n"
         "\tCircle(integer)\n"
         "\tSquare(integer)\n"
-        "END\n"
+        "END ENUMERATION Shape\n"
         "PRIVATE STRUCTURE Point:\n"
         "\tPUBLIC FIELD x: integer\n"
         "\tPUBLIC FIELD y: integer\n"
         "\tPUBLIC FIELD name: string\n"
-        "END\n"
+        "END STRUCTURE Point\n"
         "PRIVATE GENERATOR FUNCTION gen(n: integer) RETURNS Iterator OF integer:\n"
         "\tFOR i: integer IN 0..n:\n"
         "\t\tYIELD i % 7\n"
         "\tEND\n"
-        "END\n"
+        "END FUNCTION gen\n"
         "PRIVATE FUNCTION helper() RETURNS integer:\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
         "\tFOR i: integer IN 0..20000:\n"
@@ -69,10 +69,10 @@ void test_regression_023_allocation_pooling(void) {
         "\t\tEND\n"
         "\tEND\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION helper\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(helper())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "709955\n");
 
     /* Growth out of pooled storage: a pooled small string
@@ -101,10 +101,10 @@ void test_regression_023_allocation_pooling(void) {
         "\t\tBIND total + (len(m) + m.get(99).value_or(0)) TO total\n"
         "\tEND\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION helper\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(helper())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "1998000\n");
 
     /* Objects above the largest pool class take the malloc path
@@ -128,7 +128,7 @@ void test_regression_023_allocation_pooling(void) {
         "\tPUBLIC FIELD o: integer\n"
         "\tPUBLIC FIELD p: integer\n"
         "\tPUBLIC FIELD q: integer\n"
-        "END\n"
+        "END STRUCTURE Wide\n"
         "PRIVATE FUNCTION helper() RETURNS integer:\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
         "\tFOR i: integer IN 0..5000:\n"
@@ -137,17 +137,17 @@ void test_regression_023_allocation_pooling(void) {
         "\t\tFOR j: integer IN 0..100:\n"
         "\t\t\txs.push(j)\n"
         "\t\tEND\n"
-        "\t\tMUTABLE VARIABLE s: string = \"\"\n"
+        "\t\tMUTABLE VARIABLE s: string = EMPTY STRING\n"
         "\t\tFOR j: integer IN 0..40:\n"
         "\t\t\tBIND s + \"0123456789\" TO s\n"
         "\t\tEND\n"
         "\t\tBIND total + (w.q + len(xs) + len(s)) TO total\n"
         "\tEND\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION helper\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(helper())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "2514995\n");
 
     /* Cycle collection into the pools under aggressive GC:
@@ -159,7 +159,7 @@ void test_regression_023_allocation_pooling(void) {
             "PRIVATE STRUCTURE Node:\n"
             "\tPUBLIC FIELD items: ARRAY OF Node\n"
             "\tPUBLIC FIELD value: integer\n"
-            "END\n"
+            "END STRUCTURE Node\n"
             "PRIVATE FUNCTION helper() RETURNS integer:\n"
             "\tMUTABLE VARIABLE keep: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 7) END\n"
             "\tBIND keep TO keep AT 0.items\n"
@@ -170,10 +170,10 @@ void test_regression_023_allocation_pooling(void) {
             "\t\tBIND total + nodes AT 0.items AT 0.value TO total\n"
             "\tEND\n"
             "\tRETURN total + keep AT 0.items AT 0.value\n"
-            "END\n"
+            "END FUNCTION helper\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(helper())\n"
-            "END\n";
+            "END FUNCTION main\n";
         size_t baseline = freya_runtime_live_objects();
         size_t previous = freya_gc_set_root_threshold(1);
         RunResult jit =

@@ -15,13 +15,40 @@ std::string renderTypeList(const FreyaVec &types,
     return result;
 }
 
+bool needsOfParens(const FreyaType *type) {
+    if (type == nullptr) return false;
+    switch (type->kind) {
+    case FREYA_TYPE_ARRAY:
+    case FREYA_TYPE_ITERATOR:
+    case FREYA_TYPE_FUTURE:
+    case FREYA_TYPE_TASK:
+    case FREYA_TYPE_CHANNEL:
+    case FREYA_TYPE_CALLBACK:
+    case FREYA_TYPE_JOIN_HANDLE:
+    case FREYA_TYPE_MAP:
+    case FREYA_TYPE_SET:
+        return true;
+    case FREYA_TYPE_DYNAMIC:
+    case FREYA_TYPE_STRUCT:
+    case FREYA_TYPE_ENUM:
+        return type->type_args.count > 0;
+    default:
+        return false;
+    }
+}
+
+std::string renderArgType(const FreyaType *type) {
+    std::string inner = renderType(type);
+    return needsOfParens(type) ? "(" + inner + ")" : inner;
+}
+
 std::string renderOfArgs(const FreyaVec &types, bool map) {
     std::string result = " OF ";
     for (std::size_t i = 0; i < types.count; i++) {
         if (i > 0) {
             result += (map && i == 1) ? " TO " : " AND ";
         }
-        result += renderType(vecPtrAt<FreyaType>(types, i));
+        result += renderArgType(vecPtrAt<FreyaType>(types, i));
     }
     return result;
 }
@@ -44,21 +71,21 @@ std::string renderType(const FreyaType *type) {
     case FREYA_TYPE_RANGE: return "range";
     case FREYA_TYPE_PTR: return "pointer";
     case FREYA_TYPE_ARRAY:
-        return "ARRAY OF " + renderType(type->elem);
+        return "ARRAY OF " + renderArgType(type->elem);
     case FREYA_TYPE_ITERATOR:
-        return "Iterator OF " + renderType(type->elem);
+        return "Iterator OF " + renderArgType(type->elem);
     case FREYA_TYPE_FUTURE:
-        return "Future OF " + renderType(type->elem);
+        return "Future OF " + renderArgType(type->elem);
     case FREYA_TYPE_TASK:
-        return "Task OF " + renderType(type->elem);
+        return "Task OF " + renderArgType(type->elem);
     case FREYA_TYPE_CHANNEL:
-        return "Channel OF " + renderType(type->elem);
+        return "Channel OF " + renderArgType(type->elem);
     case FREYA_TYPE_JOIN_HANDLE:
-        return "JoinHandle OF " + renderType(type->elem);
+        return "JoinHandle OF " + renderArgType(type->elem);
     case FREYA_TYPE_CELL:
         return renderType(type->elem);
     case FREYA_TYPE_CALLBACK:
-        return "Callback OF " + renderType(type->elem);
+        return "Callback OF " + renderArgType(type->elem);
     case FREYA_TYPE_TUPLE:
         return renderTypeList(type->params, "(", ")");
     case FREYA_TYPE_FUNCTION: {

@@ -3,8 +3,8 @@
 
 PRIVATE FUNCTION greet(name: string) RETURNS void:
 	print("hello, " + name)
-END
+END FUNCTION greet
 
 PRIVATE FUNCTION main() RETURNS void:
 	greet("freya")
-END
+END FUNCTION main

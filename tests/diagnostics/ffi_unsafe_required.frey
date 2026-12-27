@@ -1,4 +1,4 @@
 PRIVATE UNSAFE FOREIGN FUNCTION labs(x: integer) RETURNS integer FROM LIBRARY "c" SYMBOL "labs"
 PRIVATE FUNCTION main() RETURNS void:
 	print(labs(-1))
-END
+END FUNCTION main

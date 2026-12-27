@@ -1395,7 +1395,7 @@ FreyaEmbedStatus freya_embed_eval(FreyaEmbedVm *vm,
                  "%s\n"
                  "PRIVATE FUNCTION __freya_embed_eval() RETURNS %s:\n"
                  "\tRETURN %s\n"
-                 "END\n",
+                 "END FUNCTION __freya_embed_eval\n",
                  vm->source_text == NULL ? "" : vm->source_text,
                  type_names[attempt], expression);
         if (attempt == 4) {
@@ -1404,7 +1404,7 @@ FreyaEmbedStatus freya_embed_eval(FreyaEmbedVm *vm,
                      "%s\n"
                      "PRIVATE FUNCTION __freya_embed_eval() RETURNS void:\n"
                      "\t%s\n"
-                     "END\n",
+                     "END FUNCTION __freya_embed_eval\n",
                      vm->source_text == NULL ? ""
                                              : vm->source_text,
                      expression);

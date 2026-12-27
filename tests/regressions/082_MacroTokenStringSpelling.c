@@ -17,7 +17,7 @@ void test_regression_082_macro_token_string_spelling(void) {
         "\tVARIABLE f: Function() RETURNS string = identity!(ANONYMOUS FUNCTION () RETURNS string THEN \"a{{b\\u{1}c\")\n"
         "\tprint(len(f()))\n"
         "\tprint(f())\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("5\na{b\001c\n", result.output);

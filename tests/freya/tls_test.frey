@@ -6,7 +6,7 @@ IMPORT std::tls FROM std AS tls
 TEST "tls bind validation":
 	// No implicit certificate discovery: empty PEM text
 	// is refused, and garbage is refused before binding.
-	MATCH tls::TlsListener::bind(49441, "", ""):
+	MATCH tls::TlsListener::bind(49441, EMPTY STRING, EMPTY STRING):
 		CASE Success(listener):
 			listener.close()
 			assert_true(FALSE)
@@ -24,5 +24,5 @@ TEST "tls bind validation":
 			assert_true(message.contains("did not parse"))
 		END
 	END
-	assert_true(tls::TlsListener::bind(70000, "", "").is_failure())
+	assert_true(tls::TlsListener::bind(70000, EMPTY STRING, EMPTY STRING).is_failure())
 END

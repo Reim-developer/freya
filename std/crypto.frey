@@ -4,26 +4,26 @@
 // Import with: IMPORT std::crypto FROM std AS crypto
 
 // SHA-256 digest of the text as lowercase hex.
-PUBLIC FUNCTION sha256(text: string) RETURNS string:
+EXPORT FUNCTION sha256(text: string) RETURNS string:
 	RETURN builtin::crypto_sha256(text)
-END
+END FUNCTION sha256
 
 // SHA-256 digest of a file's exact bytes as lowercase hex,
 // streamed so the file is never materialized: hashing through
 // fs::read_bytes would build an integer per byte. An unreadable
 // file is Failure, never a digest of a prefix.
-PUBLIC FUNCTION sha256_file(path: string) RETURNS Result OF string AND string:
+EXPORT FUNCTION sha256_file(path: string) RETURNS Result OF string AND string:
 	RETURN builtin::crypto_sha256_file(path)
-END
+END FUNCTION sha256_file
 
 // HMAC-SHA-256 of the text under the key, as lowercase hex.
-PUBLIC FUNCTION hmac_sha256(key: string, text: string) RETURNS string:
+EXPORT FUNCTION hmac_sha256(key: string, text: string) RETURNS string:
 	RETURN builtin::crypto_hmac_sha256(key, text)
-END
+END FUNCTION hmac_sha256
 
 // Cryptographic random bytes as lowercase hex, from the mbedTLS
 // entropy source. Failure is a runtime error, never a
 // seeded-generator fallback.
-PUBLIC FUNCTION random_bytes(count: integer) RETURNS string:
+EXPORT FUNCTION random_bytes(count: integer) RETURNS string:
 	RETURN builtin::random_bytes(count)
-END
+END FUNCTION random_bytes

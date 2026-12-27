@@ -15,7 +15,12 @@ static int ident_is(const FreyaToken *token, const char *name) {
 static int token_opens_block(const FreyaToken *tokens, size_t count,
                              size_t i) {
     const FreyaToken *token = &tokens[i];
+    if (i > 0 && tokens[i - 1].kind == FREYA_TOK_END) {
+        return 0; /* kind word of 'END FUNCTION name' */
+    }
     switch (token->kind) {
+    case FREYA_TOK_ANNOTATIONS:
+        return 1;
     case FREYA_TOK_FUNCTION:
     case FREYA_TOK_STRUCT:
     case FREYA_TOK_ENUM:
@@ -72,6 +77,7 @@ static int token_opens_block(const FreyaToken *tokens, size_t count,
         }
         static const char *const openers[] = {
             "CLASS", "TEMPLATE", "MACRO", "COMPTIME", "quote_block",
+            "ANNOTATION", "CONSTRUCTOR", "PROPERTY", "MACRO_RULES",
             "quote_item", "TEST", "SETUP", "TEARDOWN",
         };
         size_t k;

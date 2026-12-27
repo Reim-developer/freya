@@ -14,52 +14,52 @@
 // Source-retention and builtin annotations never appear.
 IMPORT std::typing FROM std AS typing
 
-PUBLIC STRUCTURE AnnotationInfo:
-	PUBLIC FIELD name: string
-	PUBLIC FIELD arguments: Map OF string TO JsonValue
-END
+EXPORT STRUCTURE AnnotationInfo:
+	EXPORT FIELD name: string
+	EXPORT FIELD arguments: Map OF string TO JsonValue
+END STRUCTURE AnnotationInfo
 
-PUBLIC STRUCTURE FieldInfo:
-	PUBLIC FIELD name: string
-	PUBLIC FIELD type_name: string
-	PUBLIC FIELD is_public: boolean
-	PUBLIC FIELD annotations: ARRAY OF AnnotationInfo
-END
+EXPORT STRUCTURE FieldInfo:
+	EXPORT FIELD name: string
+	EXPORT FIELD type_name: string
+	EXPORT FIELD is_public: boolean
+	EXPORT FIELD annotations: ARRAY OF AnnotationInfo
+END STRUCTURE FieldInfo
 
-PUBLIC STRUCTURE MethodInfo:
-	PUBLIC FIELD name: string
-	PUBLIC FIELD signature: string
-	PUBLIC FIELD declaring_trait: Option OF string
-	PUBLIC FIELD param_type_names: ARRAY OF string
-	PUBLIC FIELD return_type_name: string
-	PUBLIC FIELD is_public: boolean
-	PUBLIC FIELD is_static: boolean
-	PUBLIC FIELD is_property: boolean
-	PUBLIC FIELD is_property_setter: boolean
-	PUBLIC FIELD is_constructor: boolean
-	PUBLIC FIELD mutable_self: boolean
-	PUBLIC FIELD has_default: boolean
-	PUBLIC FIELD annotations: ARRAY OF AnnotationInfo
-END
+EXPORT STRUCTURE MethodInfo:
+	EXPORT FIELD name: string
+	EXPORT FIELD signature: string
+	EXPORT FIELD declaring_trait: Maybe OF string
+	EXPORT FIELD param_type_names: ARRAY OF string
+	EXPORT FIELD return_type_name: string
+	EXPORT FIELD is_public: boolean
+	EXPORT FIELD is_static: boolean
+	EXPORT FIELD is_property: boolean
+	EXPORT FIELD is_property_setter: boolean
+	EXPORT FIELD is_constructor: boolean
+	EXPORT FIELD mutable_self: boolean
+	EXPORT FIELD has_default: boolean
+	EXPORT FIELD annotations: ARRAY OF AnnotationInfo
+END STRUCTURE MethodInfo
 
-PUBLIC STRUCTURE VariantInfo:
-	PUBLIC FIELD name: string
-	PUBLIC FIELD payload_type_name: Option OF string
-	PUBLIC FIELD annotations: ARRAY OF AnnotationInfo
-END
+EXPORT STRUCTURE VariantInfo:
+	EXPORT FIELD name: string
+	EXPORT FIELD payload_type_name: Maybe OF string
+	EXPORT FIELD annotations: ARRAY OF AnnotationInfo
+END STRUCTURE VariantInfo
 
-PUBLIC STRUCTURE TypeInfo:
-	PUBLIC FIELD name: string
-	PUBLIC FIELD kind: string
-	PUBLIC FIELD is_public: boolean
-	PUBLIC FIELD type_params: ARRAY OF string
-	PUBLIC FIELD fields: ARRAY OF FieldInfo
-	PUBLIC FIELD methods: ARRAY OF MethodInfo
-	PUBLIC FIELD variants: ARRAY OF VariantInfo
-	PUBLIC FIELD supertraits: ARRAY OF string
-	PUBLIC FIELD implemented_traits: ARRAY OF string
-	PUBLIC FIELD annotations: ARRAY OF AnnotationInfo
-END
+EXPORT STRUCTURE TypeInfo:
+	EXPORT FIELD name: string
+	EXPORT FIELD kind: string
+	EXPORT FIELD is_public: boolean
+	EXPORT FIELD type_params: ARRAY OF string
+	EXPORT FIELD fields: ARRAY OF FieldInfo
+	EXPORT FIELD methods: ARRAY OF MethodInfo
+	EXPORT FIELD variants: ARRAY OF VariantInfo
+	EXPORT FIELD supertraits: ARRAY OF string
+	EXPORT FIELD implemented_traits: ARRAY OF string
+	EXPORT FIELD annotations: ARRAY OF AnnotationInfo
+END STRUCTURE TypeInfo
 
 PRIVATE FUNCTION as_object(value: JsonValue) RETURNS Map OF string TO JsonValue:
 	MATCH value:
@@ -70,7 +70,7 @@ PRIVATE FUNCTION as_object(value: JsonValue) RETURNS Map OF string TO JsonValue:
 			RETURN Map OF string TO JsonValue {}
 		END
 	END
-END
+END FUNCTION as_object
 
 PRIVATE FUNCTION as_array(value: JsonValue) RETURNS ARRAY OF JsonValue:
 	MATCH value:
@@ -81,7 +81,7 @@ PRIVATE FUNCTION as_array(value: JsonValue) RETURNS ARRAY OF JsonValue:
 			RETURN ARRAY END
 		END
 	END
-END
+END FUNCTION as_array
 
 PRIVATE FUNCTION as_string(value: JsonValue) RETURNS string:
 	MATCH value:
@@ -89,10 +89,10 @@ PRIVATE FUNCTION as_string(value: JsonValue) RETURNS string:
 			RETURN text
 		END
 		CASE _:
-			RETURN ""
+			RETURN EMPTY STRING
 		END
 	END
-END
+END FUNCTION as_string
 
 PRIVATE FUNCTION as_boolean(value: JsonValue) RETURNS boolean:
 	MATCH value:
@@ -103,9 +103,9 @@ PRIVATE FUNCTION as_boolean(value: JsonValue) RETURNS boolean:
 			RETURN FALSE
 		END
 	END
-END
+END FUNCTION as_boolean
 
-PRIVATE FUNCTION as_option_string(value: JsonValue) RETURNS Option OF string:
+PRIVATE FUNCTION as_option_string(value: JsonValue) RETURNS Maybe OF string:
 	MATCH value:
 		CASE JsonValue::String(text):
 			RETURN Some(text)
@@ -114,11 +114,11 @@ PRIVATE FUNCTION as_option_string(value: JsonValue) RETURNS Option OF string:
 			RETURN None
 		END
 	END
-END
+END FUNCTION as_option_string
 
 PRIVATE FUNCTION member(fields: Map OF string TO JsonValue, name: string) RETURNS JsonValue:
 	RETURN fields.get(name).value_or(JsonValue::Null)
-END
+END FUNCTION member
 
 PRIVATE FUNCTION string_list(value: JsonValue) RETURNS ARRAY OF string:
 	MUTABLE VARIABLE result: ARRAY OF string = ARRAY END
@@ -126,7 +126,7 @@ PRIVATE FUNCTION string_list(value: JsonValue) RETURNS ARRAY OF string:
 		result.push(as_string(item))
 	END
 	RETURN result
-END
+END FUNCTION string_list
 
 PRIVATE FUNCTION annotation_list(value: JsonValue) RETURNS ARRAY OF AnnotationInfo:
 	MUTABLE VARIABLE result: ARRAY OF AnnotationInfo = ARRAY END
@@ -136,12 +136,12 @@ PRIVATE FUNCTION annotation_list(value: JsonValue) RETURNS ARRAY OF AnnotationIn
 			arguments: as_object(member(entry, "arguments"))))
 	END
 	RETURN result
-END
+END FUNCTION annotation_list
 
 // Runtime-retention annotations named `name` on a type, in
 // declaration order. The name is the registry name ("Route"
 // or "mod.Route"); a unique unqualified suffix also matches.
-PUBLIC FUNCTION annotations(info: TypeInfo, name: string) RETURNS ARRAY OF AnnotationInfo:
+EXPORT FUNCTION annotations(info: TypeInfo, name: string) RETURNS ARRAY OF AnnotationInfo:
 	MUTABLE VARIABLE result: ARRAY OF AnnotationInfo = ARRAY END
 	FOR entry: AnnotationInfo IN info.annotations:
 		IF entry.name EQUAL name OR entry.name.ends_with("." + name):
@@ -149,18 +149,20 @@ PUBLIC FUNCTION annotations(info: TypeInfo, name: string) RETURNS ARRAY OF Annot
 		END
 	END
 	RETURN result
-END
+END FUNCTION annotations
 
 // Every registry name, in deterministic declaration order.
-PUBLIC FUNCTION type_names() RETURNS ARRAY OF string:
+EXPORT FUNCTION type_names() RETURNS ARRAY OF string:
 	RETURN builtin::reflect_type_names()
-END
+END FUNCTION type_names
 
 // Registry entry for a declared type, by exact registry name
 // ("Point", "mod.Box", "Box<integer>") or by a unique unqualified
 // name. Unknown or ambiguous names return None.
-@must_use
-PUBLIC FUNCTION type_info(name: string) RETURNS Option OF TypeInfo:
+ANNOTATIONS
+	must_use()
+END
+EXPORT FUNCTION type_info(name: string) RETURNS Maybe OF TypeInfo:
 	VARIABLE raw: JsonValue = builtin::reflect_type_info(name)
 	MATCH raw:
 		CASE JsonValue::Null:
@@ -210,33 +212,33 @@ PUBLIC FUNCTION type_info(name: string) RETURNS Option OF TypeInfo:
 				annotations: annotation_list(member(fields, "annotations"))))
 		END
 	END
-END
+END FUNCTION type_info
 
 // Field of a type by name, or None. Private class fields are
 // listed; reading their values is denied by get_field.
-PUBLIC FUNCTION field(info: TypeInfo, name: string) RETURNS Option OF FieldInfo:
+EXPORT FUNCTION field(info: TypeInfo, name: string) RETURNS Maybe OF FieldInfo:
 	FOR entry: FieldInfo IN info.fields:
 		IF entry.name EQUAL name:
 			RETURN Some(entry)
 		END
 	END
 	RETURN None
-END
+END FUNCTION field
 
 // Variant of an enumeration type by name, or None.
-PUBLIC FUNCTION variant(info: TypeInfo, name: string) RETURNS Option OF VariantInfo:
+EXPORT FUNCTION variant(info: TypeInfo, name: string) RETURNS Maybe OF VariantInfo:
 	FOR entry: VariantInfo IN info.variants:
 		IF entry.name EQUAL name:
 			RETURN Some(entry)
 		END
 	END
 	RETURN None
-END
+END FUNCTION variant
 
 // Method of a type by name, walking supertraits for trait types.
 // For a structure or class, trait implementation methods are part of
 // its own method list, with declaring_trait set.
-PUBLIC FUNCTION method(info: TypeInfo, name: string) RETURNS Option OF MethodInfo:
+EXPORT FUNCTION method(info: TypeInfo, name: string) RETURNS Maybe OF MethodInfo:
 	FOR entry: MethodInfo IN info.methods:
 		IF entry.name EQUAL name:
 			RETURN Some(entry)
@@ -250,59 +252,69 @@ PUBLIC FUNCTION method(info: TypeInfo, name: string) RETURNS Option OF MethodInf
 						RETURN Some(found)
 					END
 					CASE None:
+						DO NOTHING
 					END
 				END
 			END
 			CASE None:
+				DO NOTHING
 			END
 		END
 	END
 	RETURN None
-END
+END FUNCTION method
 
 // Declared type name of a value. A dynamic value reports its concrete
 // type; a generic instantiation reports "Box<integer>".
-PUBLIC GENERIC FUNCTION type_name(value: T) WHERE T: typing::AnyType RETURNS string:
+EXPORT GENERIC FUNCTION type_name(value: T) WHERE T: typing::AnyType RETURNS string:
 	RETURN builtin::reflect_type_name(value)
-END
+END FUNCTION type_name
 
 // Public field of a structure or class value by name, as JsonValue.
 // Private class fields, unknown fields, dynamic values, and
 // non-structure values are Failure values, never crashes.
-@must_use
-PUBLIC GENERIC FUNCTION get_field(value: T,
+ANNOTATIONS
+	must_use()
+END
+EXPORT GENERIC FUNCTION get_field(value: T,
 	name: string) WHERE T: typing::AnyType RETURNS Result OF JsonValue AND string:
 	RETURN builtin::reflect_get_field(value, name)
-END
+END FUNCTION get_field
 
 // Trait method of a dynamic value by name, with JsonValue arguments
 // converted by the registry signature. A mutable variable self method writes
 // back into the dynamic value. Unknown methods and argument shape
 // mismatches are Failure values.
-@must_use
-PUBLIC GENERIC FUNCTION call_dynamic(value: T, name: string,
+ANNOTATIONS
+	must_use()
+END
+EXPORT GENERIC FUNCTION call_dynamic(value: T, name: string,
 	args: ARRAY OF JsonValue) WHERE T: typing::AnyType RETURNS Result OF JsonValue AND string:
 	RETURN builtin::reflect_call_dynamic(value, name, args)
-END
+END FUNCTION call_dynamic
 
 // Serialize a value to JsonValue by reflection. Struct and class
 // values become objects of their public fields; enumerations become
-// {"variant": name, "payload": value} (Option is null or its
+// {"variant": name, "payload": value} (Maybe is null or its
 // payload); arrays, tuples, and sets become arrays; a
 // Map<string, V> becomes an object. Function, iterator, and
 // cyclic values are Failure values.
-@must_use
-PUBLIC GENERIC FUNCTION to_json(value: T) WHERE T: typing::AnyType RETURNS Result OF JsonValue AND
+ANNOTATIONS
+	must_use()
+END
+EXPORT GENERIC FUNCTION to_json(value: T) WHERE T: typing::AnyType RETURNS Result OF JsonValue AND
 	string:
 	RETURN builtin::reflect_to_json(value)
-END
+END FUNCTION to_json
 
 // Deserialize a JsonValue into T by reflection, the inverse of
 // to_json. A class with private fields cannot be deserialized,
 // and neither can dynamic, function, or iterator types; shape
 // mismatches are Failure values naming the expected form.
-@must_use
-PUBLIC GENERIC FUNCTION from_json(value: JsonValue) WHERE T: typing::AnyType RETURNS Result OF T AND
+ANNOTATIONS
+	must_use()
+END
+EXPORT GENERIC FUNCTION from_json(value: JsonValue) WHERE T: typing::AnyType RETURNS Result OF T AND
 	string:
 	RETURN builtin::reflect_from_json OF T(value)
-END
+END FUNCTION from_json

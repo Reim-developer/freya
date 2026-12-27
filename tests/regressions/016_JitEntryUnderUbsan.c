@@ -17,22 +17,22 @@ void test_regression_016_jit_entry_under_ubsan(void) {
         "\t\tRETURN n\n"
         "\tEND\n"
         "\tRETURN fib(n - 1) + fib(n - 2)\n"
-        "END\n"
+        "END FUNCTION fib\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(fib(20))\n"
-        "END\n",
+        "END FUNCTION main\n",
         1, 1);
     RunResult general = run_source_options(
         "PRIVATE FUNCTION shout(words: ARRAY OF string) RETURNS string:\n"
-        "\tMUTABLE VARIABLE joined: string = \"\"\n"
+        "\tMUTABLE VARIABLE joined: string = EMPTY STRING\n"
         "\tFOR word: string IN words:\n"
         "\t\tBIND joined + word + \"!\" TO joined\n"
         "\tEND\n"
         "\tRETURN joined\n"
-        "END\n"
+        "END FUNCTION shout\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(shout(ARRAY \"a\", \"b\" END))\n"
-        "END\n",
+        "END FUNCTION main\n",
         1, 1);
     TEST_ASSERT_EQUAL_INT(0, scalar.status);
     TEST_ASSERT_EQUAL_STRING("6765\n", scalar.output);

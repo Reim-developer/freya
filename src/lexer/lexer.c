@@ -114,6 +114,12 @@ static const Keyword KEYWORDS[] = {
     {"GREATER", 7, FREYA_TOK_GREATER}, {"LESS", 4, FREYA_TOK_LESS},
     {"THAN", 4, FREYA_TOK_THAN},
     {"IDENTICAL", 9, FREYA_TOK_IDENTICAL},
+    {"ANNOTATIONS", 11, FREYA_TOK_ANNOTATIONS},
+    {"DO", 2, FREYA_TOK_DO},
+    {"NOTHING", 7, FREYA_TOK_NOTHING},
+    {"EMPTY", 5, FREYA_TOK_EMPTY},
+    {"STRING", 6, FREYA_TOK_STRING_KW},
+    {"EXPORT", 6, FREYA_TOK_EXPORT},
 };
 
 /* Identifiers are ASCII-only. A run mixing ASCII identifier
@@ -616,6 +622,11 @@ static void lex_string_chunk(Lexer *lx, int resume) {
         freya_diag_add(lx->arena, lx->diags, span_at(lx, start, 1),
             FREYA_DIAG_LEX_UNTERMINATED,
                        "unterminated string literal");
+    } else if (kind == FREYA_TOK_STRING && bytes.count == 0) {
+        /* The empty string is EMPTY STRING, never "". */
+        freya_diag_add(lx->arena, lx->diags, span_at(lx, start, 2),
+            FREYA_DIAG_LEX_INVALID_LITERAL,
+                       "empty string literal");
     }
     memset(&token, 0, sizeof token);
     token.kind = kind;
@@ -906,7 +917,9 @@ const char *freya_token_kind_name(FreyaTokenKind kind) {
         "GENERATOR", "ASYNCHRONOUS", "AWAIT", "UNSAFE", "DEFER",
         "USING", "NEW", "MUTABLE", "BIND", "TO", "THEN", "ARRAY",
         "OF", "AT", "EQUAL", "GREATER", "LESS", "THAN",
-        "IDENTICAL",
+        "IDENTICAL", "ANNOTATIONS", "DO", "NOTHING", "EMPTY",
+        "STRING",
+        "EXPORT",
         "':'", "','",
         "'.'", "'..'",
         "'('", "')'", "'['", "']'", "'{'",

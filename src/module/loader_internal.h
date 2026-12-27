@@ -87,6 +87,11 @@ typedef struct {
     size_t use_indexed_count;
     const void *use_indexed_items;
     int visiting;
+    /* Defining package root: the build.frey tree directory,
+       the dependency package directory, "std", or the entry
+       project directory. PUBLIC access stays inside it;
+       EXPORT crosses it. */
+    const char *package_root;
     /* Loaded from the std crate: its functions may call the
        hidden std.* primitives behind the public wrappers. */
     int is_stdlib;
@@ -293,6 +298,7 @@ int freya_loader_load_module(Loader *loader, const char *path,
                              const char *qualifier_hint,
                              FreyaSpan import_span,
                              const char *importer_path, int is_stdlib,
+                             const char *package_root,
                              size_t *index_out);
 /* Loads one module from several files: paths are the module
    files in declaration order, companions their typed
@@ -302,7 +308,8 @@ int freya_loader_load_module_files(
     Loader *loader, const char *const *paths, size_t path_count,
     const char *const *companions, size_t companion_count,
     const char *qualifier_hint, FreyaSpan import_span,
-    const char *importer_path, int is_stdlib, size_t *index_out);
+    const char *importer_path, int is_stdlib,
+    const char *package_root, size_t *index_out);
 
 /* Declaration resolution and rewriting (loader_rewrite.c). */
 const char *freya_loader_qualified_name(Loader *loader,
@@ -316,6 +323,7 @@ const Module *freya_loader_find_import_in(Loader *loader,
                                           const Module *module,
                                           const char *alias);
 ResolvedDecl freya_loader_resolve_decl(Loader *loader,
+                                       const Module *importer,
                                        const Module *module,
                                        const char *name, int external,
                                        int depth);

@@ -16,7 +16,7 @@ PRIVATE FUNCTION main() RETURNS integer:
 		h.check("example {names AT i}", ran.status EQUAL 0 AND ran.stdout EQUAL expected AT i,
 			"rc={ran.status} out={ran.stdout} err={ran.stderr}")
 		VARIABLE checked: process::Output = h.run(ARRAY "check", file END)
-		h.check("check {names AT i}", checked.status EQUAL 0 AND checked.stdout EQUAL "",
+		h.check("check {names AT i}", checked.status EQUAL 0 AND checked.stdout EQUAL EMPTY STRING,
 			"rc={checked.status} err={checked.stderr}")
 		BIND i + 1 TO i
 	END
@@ -82,7 +82,7 @@ PRIVATE FUNCTION main() RETURNS integer:
 		.contains("function main/0"),
 		"rc={fib_disasm.status} out={fib_disasm.stdout} err={fib_disasm.stderr}")
 	RETURN h.finish("examples", 67)
-END
+END FUNCTION main
 
 PRIVATE FUNCTION count_occurrences(text: string, needle: string) RETURNS integer:
 	MUTABLE VARIABLE count: integer = 0
@@ -93,7 +93,7 @@ PRIVATE FUNCTION count_occurrences(text: string, needle: string) RETURNS integer
 		BIND rest AT (at + len(needle))..len(rest) TO rest
 	END
 	RETURN count
-END
+END FUNCTION count_occurrences
 
 PRIVATE FUNCTION index_of(text: string, needle: string) RETURNS integer:
 	MUTABLE VARIABLE i: integer = 0
@@ -104,4 +104,4 @@ PRIVATE FUNCTION index_of(text: string, needle: string) RETURNS integer:
 		BIND i + 1 TO i
 	END
 	RETURN len(text)
-END
+END FUNCTION index_of

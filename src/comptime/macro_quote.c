@@ -178,6 +178,12 @@ const char *freya_macro_token_spelling(FreyaArena *arena,
             {FREYA_TOK_GREATER, "GREATER"},
             {FREYA_TOK_LESS, "LESS"}, {FREYA_TOK_THAN, "THAN"},
             {FREYA_TOK_IDENTICAL, "IDENTICAL"},
+            {FREYA_TOK_ANNOTATIONS, "ANNOTATIONS"},
+            {FREYA_TOK_DO, "DO"},
+            {FREYA_TOK_NOTHING, "NOTHING"},
+            {FREYA_TOK_EMPTY, "EMPTY"},
+            {FREYA_TOK_STRING_KW, "STRING"},
+            {FREYA_TOK_EXPORT, "EXPORT"},
             {FREYA_TOK_COLON, ":"}, {FREYA_TOK_COMMA, ","},
             {FREYA_TOK_DOT, "."}, {FREYA_TOK_DOTDOT, ".."},
             {FREYA_TOK_LPAREN, "("}, {FREYA_TOK_RPAREN, ")"},
@@ -266,56 +272,56 @@ const char *FREYA_MACRO_AST_PRELUDE =
     "\tPUBLIC FIELD line: integer\n"
     "\tPUBLIC FIELD col: integer\n"
     "\tPUBLIC FIELD origin: integer\n"
-    "END\n"
+    "END STRUCTURE Ast\n"
     "PRIVATE FUNCTION ast_node(kind: string, text: string, children: ARRAY OF Ast) RETURNS Ast:\n"
     "\tRETURN NEW Ast( kind: kind, text: text, children: children, line: 0, col: 0, origin: 1 )\n"
-    "END\n"
+    "END FUNCTION ast_node\n"
     "PRIVATE FUNCTION ast_ident(name: string) RETURNS Ast:\n"
     "\tRETURN ast_node(\"ident\", name, ARRAY END)\n"
-    "END\n"
+    "END FUNCTION ast_ident\n"
     "PRIVATE FUNCTION ast_integer(value: integer) RETURNS Ast:\n"
     "\tRETURN ast_node(\"integer\", \"{value}\", ARRAY END)\n"
-    "END\n"
+    "END FUNCTION ast_integer\n"
     "PRIVATE FUNCTION ast_string(value: string) RETURNS Ast:\n"
     "\tRETURN ast_node(\"string\", value, ARRAY END)\n"
-    "END\n"
+    "END FUNCTION ast_string\n"
     "PRIVATE FUNCTION ast_boolean(value: boolean) RETURNS Ast:\n"
     "\tRETURN ast_node(\"boolean\", value ? \"TRUE\" : \"FALSE\", ARRAY END)\n"
-    "END\n"
+    "END FUNCTION ast_boolean\n"
     "PRIVATE FUNCTION ast_binary(op: string, left: Ast, right: Ast) RETURNS Ast:\n"
     "\tRETURN ast_node(\"binary\", op, ARRAY left, right END)\n"
-    "END\n"
+    "END FUNCTION ast_binary\n"
     "PRIVATE FUNCTION ast_unary(op: string, operand: Ast) RETURNS Ast:\n"
     "\tRETURN ast_node(\"unary\", op, ARRAY operand END)\n"
-    "END\n"
+    "END FUNCTION ast_unary\n"
     "PRIVATE FUNCTION ast_call(callee: Ast, args: ARRAY OF Ast) RETURNS Ast:\n"
     "\tMUTABLE VARIABLE children: ARRAY OF Ast = ARRAY callee END\n"
     "\tFOR arg: Ast IN args:\n"
     "\t\tchildren.push(arg)\n"
     "\tEND\n"
-    "\tRETURN ast_node(\"call\", \"\", children)\n"
-    "END\n"
+    "\tRETURN ast_node(\"call\", EMPTY STRING, children)\n"
+    "END FUNCTION ast_call\n"
     "PRIVATE FUNCTION ast_field(object: Ast, name: string) RETURNS Ast:\n"
     "\tRETURN ast_node(\"field\", name, ARRAY object END)\n"
-    "END\n"
+    "END FUNCTION ast_field\n"
     "PRIVATE FUNCTION ast_index(object: Ast, index: Ast) RETURNS Ast:\n"
-    "\tRETURN ast_node(\"index\", \"\", ARRAY object, index END)\n"
-    "END\n"
+    "\tRETURN ast_node(\"index\", EMPTY STRING, ARRAY object, index END)\n"
+    "END FUNCTION ast_index\n"
     "PRIVATE FUNCTION ast_array(items: ARRAY OF Ast) RETURNS Ast:\n"
-    "\tRETURN ast_node(\"array\", \"\", items)\n"
-    "END\n"
+    "\tRETURN ast_node(\"array\", EMPTY STRING, items)\n"
+    "END FUNCTION ast_array\n"
     "PRIVATE FUNCTION ast_block(statements: ARRAY OF Ast) RETURNS Ast:\n"
-    "\tRETURN ast_node(\"block\", \"\", statements)\n"
-    "END\n"
+    "\tRETURN ast_node(\"block\", EMPTY STRING, statements)\n"
+    "END FUNCTION ast_block\n"
     "PRIVATE FUNCTION ast_items(items: ARRAY OF Ast) RETURNS Ast:\n"
-    "\tRETURN ast_node(\"items\", \"\", items)\n"
-    "END\n"
+    "\tRETURN ast_node(\"items\", EMPTY STRING, items)\n"
+    "END FUNCTION ast_items\n"
     "PRIVATE FUNCTION ast_tokens(children: ARRAY OF Ast) RETURNS Ast:\n"
-    "\tRETURN ast_node(\"tokens\", \"\", children)\n"
-    "END\n"
+    "\tRETURN ast_node(\"tokens\", EMPTY STRING, children)\n"
+    "END FUNCTION ast_tokens\n"
     "PRIVATE FUNCTION ast_token(text: string) RETURNS Ast:\n"
     "\tRETURN ast_node(\"token\", text, ARRAY END)\n"
-    "END\n"
+    "END FUNCTION ast_token\n"
     "PRIVATE FUNCTION ast_join(left: Ast, right: Ast) RETURNS Ast:\n"
     "\tMUTABLE VARIABLE children: ARRAY OF Ast = ARRAY END\n"
     "\tFOR child: Ast IN left.children:\n"
@@ -324,8 +330,8 @@ const char *FREYA_MACRO_AST_PRELUDE =
     "\tFOR child: Ast IN right.children:\n"
     "\t\tchildren.push(child)\n"
     "\tEND\n"
-    "\tRETURN ast_node(\"tokens\", \"\", children)\n"
-    "END\n";
+    "\tRETURN ast_node(\"tokens\", EMPTY STRING, children)\n"
+    "END FUNCTION ast_join\n";
 
 /* Whether an expression converts to a structured Ast node.
    Anything else converts to token nodes, which preserves it
@@ -383,6 +389,7 @@ int freya_macro_expr_supported(const FreyaExpr *expr) {
     case FREYA_EXPR_OTHERWISE:
     case FREYA_EXPR_AWAIT:
     case FREYA_EXPR_UNSAFE:
+    case FREYA_EXPR_CONVERT:
         return freya_macro_expr_supported(expr->left);
     case FREYA_EXPR_BINARY:
     case FREYA_EXPR_INDEX:
@@ -523,16 +530,24 @@ void freya_macro_emit_expr_ast(QuoteEmit *quote, TokenVec *out,
     }
     case FREYA_EXPR_OTHERWISE:
     case FREYA_EXPR_AWAIT:
-    case FREYA_EXPR_UNSAFE: {
+    case FREYA_EXPR_UNSAFE:
+    case FREYA_EXPR_CONVERT: {
         const FreyaExpr *children[1] = {expr->left};
+        char type_buffer[256];
         const char *kind = expr->kind == FREYA_EXPR_OTHERWISE
                                ? "otherwise"
                            : expr->kind == FREYA_EXPR_AWAIT
                                ? "await"
+                           : expr->kind == FREYA_EXPR_CONVERT
+                               ? "convert"
                                : "unsafe";
         const char *text = expr->kind == FREYA_EXPR_OTHERWISE
                                ? (expr->otherwise_absent ? "absent"
                                                          : "error")
+                           : expr->kind == FREYA_EXPR_CONVERT
+                               ? freya_type_name(expr->convert_type,
+                                                 type_buffer,
+                                                 sizeof type_buffer)
                                : "";
         emit_ast_node(quote, out, kind, text, strlen(text),
                       expr->span, children, 1, NULL);

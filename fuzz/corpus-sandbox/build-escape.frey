@@ -3,4 +3,4 @@ IMPORT std::build FROM std AS build
 PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
 	VARIABLE present: boolean = fs::exists("/etc/passwd")
 	RETURN b.graph(ARRAY END)
-END
+END FUNCTION targets

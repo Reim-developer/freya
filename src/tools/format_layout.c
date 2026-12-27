@@ -801,6 +801,7 @@ size_t freya_format_statement_head(const FreyaToken *tokens, size_t count) {
     while (at < count &&
            (tokens[at].kind == FREYA_TOK_PUBLIC ||
             tokens[at].kind == FREYA_TOK_PRIVATE ||
+            tokens[at].kind == FREYA_TOK_EXPORT ||
             tokens[at].kind == FREYA_TOK_GENERATOR)) {
         at++;
     }

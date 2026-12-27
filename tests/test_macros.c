@@ -8,11 +8,11 @@ static void test_expression_macro(void) {
     expect_output(
         "PRIVATE MACRO_RULES! twice:\n"
         "\t($e:EXPR) THEN { $e + $e }\n"
-        "END\n"
+        "END MACRO_RULES twice\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(twice!(21))\n"
         "\tprint(twice!(1 + 2))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "42\n6\n");
 }
 
@@ -21,15 +21,15 @@ static void test_repetition_and_recursion(void) {
         "PRIVATE MACRO_RULES! sum:\n"
         "\t() THEN { 0 }\n"
         "\t($first:EXPR $(, $rest:EXPR)*) THEN { $first + sum!($($rest),*) }\n"
-        "END\n"
+        "END MACRO_RULES sum\n"
         "PRIVATE MACRO_RULES! count:\n"
         "\t($($e:EXPR),*) THEN { len(ARRAY $($e),* END) }\n"
-        "END\n"
+        "END MACRO_RULES count\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(sum!(1, 2, 3, 4))\n"
         "\tprint(sum!())\n"
         "\tprint(count!(9, 8, 7))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "10\n0\n3\n");
 }
 
@@ -39,11 +39,11 @@ static void test_nested_repetition(void) {
     expect_output(
         "PRIVATE MACRO_RULES! grid:\n"
         "\t($(ARRAY $($e:EXPR),* END),*) THEN { ARRAY $(ARRAY $($e),* END),* END }\n"
-        "END\n"
+        "END MACRO_RULES grid\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE rows: ARRAY OF ARRAY OF integer = grid!(ARRAY 1, 2 END, ARRAY 3, 4, 5 END)\n"
+        "\tVARIABLE rows: ARRAY OF (ARRAY OF integer) = grid!(ARRAY 1, 2 END, ARRAY 3, 4, 5 END)\n"
         "\tprint(rows AT 0 AT 1 + rows AT 1 AT 2)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "7\n");
 }
 
@@ -56,12 +56,12 @@ static void test_hygiene(void) {
         "\t\tVARIABLE temp: integer = $e\n"
         "\t\tRETURN temp * 2\n"
         "\tEND)() }\n"
-        "END\n"
+        "END MACRO_RULES with_temp\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE temp: integer = 100\n"
         "\tprint(with_temp!(temp + 1))\n"
         "\tprint(temp)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "202\n100\n");
 }
 
@@ -72,17 +72,17 @@ static void test_statement_macro_and_fragments(void) {
         "\t\tprint(\"hello\")\n"
         "\t\tprint($name)\n"
         "\t}\n"
-        "END\n"
+        "END MACRO_RULES greet\n"
         "PRIVATE MACRO_RULES! typed:\n"
         "\t($t:TY, $v:LITERAL) THEN { (ANONYMOUS FUNCTION (x: $t) RETURNS $t:\n"
         "\t\tRETURN x\n"
         "\tEND)($v) }\n"
-        "END\n"
+        "END MACRO_RULES typed\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE who: string = \"freya\"\n"
         "\tgreet!(who)\n"
         "\tprint(typed!(integer, 7))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "hello\nfreya\n7\n");
 }
 
@@ -90,31 +90,31 @@ static void test_expansion_errors(void) {
     expect_error(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(nope!(1))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "unknown macro");
     expect_error(
         "PRIVATE MACRO_RULES! one:\n"
         "\t($e:EXPR) THEN { $e }\n"
-        "END\n"
+        "END MACRO_RULES one\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(one!(1, 2))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "no rule");
     expect_error(
         "PRIVATE MACRO_RULES! loop_forever:\n"
         "\t() THEN { loop_forever!() }\n"
-        "END\n"
+        "END MACRO_RULES loop_forever\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(loop_forever!())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "too deeply");
     expect_error(
         "PRIVATE MACRO_RULES! bad:\n"
         "\t($e:EXPR) THEN { $missing }\n"
-        "END\n"
+        "END MACRO_RULES bad\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(bad!(1))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "missing");
 }
 
@@ -122,10 +122,10 @@ static void test_tt_fragment(void) {
     expect_output(
         "PRIVATE MACRO_RULES! list:\n"
         "\t($($e:TT),*) THEN { ARRAY $($e),* END }\n"
-        "END\n"
+        "END MACRO_RULES list\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(list!(10, 20, 30) AT 2)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "30\n");
 }
 
@@ -143,7 +143,7 @@ static void test_template_typed_and_fragment(void) {
         "\tprint(twice!(21))\n"
         "\tprint(with_temp!(temp + 1))\n"
         "\tprint(temp)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "42\n202\n100\n");
     /* A typed parameter type-checks its argument. */
     expect_error(
@@ -152,7 +152,7 @@ static void test_template_typed_and_fragment(void) {
         "END\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(twice!(\"nope\"))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "expected integer, found string");
 }
 
@@ -173,7 +173,7 @@ static void test_template_variadic_and_statement(void) {
         "\tMUTABLE VARIABLE total: integer = 10\n"
         "\tadd_to!(total, 5)\n"
         "\tprint(total)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "10\n15\n");
 }
 
@@ -182,14 +182,14 @@ static void test_item_type_pattern_positions(void) {
         "PRIVATE TEMPLATE make_getter(name: IDENT, value: EXPR):\n"
         "\tPRIVATE FUNCTION name() RETURNS integer:\n"
         "\t\tRETURN value\n"
-        "\tEND\n"
+        "\tEND FUNCTION name\n"
         "END\n"
         "PRIVATE MACRO_RULES! integer_type:\n"
         "\t() THEN { integer }\n"
-        "END\n"
+        "END MACRO_RULES integer_type\n"
         "PRIVATE MACRO_RULES! some_pat:\n"
         "\t($n:IDENT) THEN { Some($n) }\n"
-        "END\n"
+        "END MACRO_RULES some_pat\n"
         "PRIVATE TEMPLATE vec_of(t: TY):\n"
         "\tARRAY OF t\n"
         "END\n"
@@ -208,7 +208,7 @@ static void test_item_type_pattern_positions(void) {
         "\t\t\tprint(0)\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         "42\n7\n3\n9\n");
 }
 
@@ -216,7 +216,7 @@ static void test_ast_macro_quote_and_comptime(void) {
     expect_output(
         "PRIVATE COMPTIME FUNCTION double_node(node: Ast) RETURNS Ast:\n"
         "\tRETURN quote($(node) + $(node))\n"
-        "END\n"
+        "END FUNCTION double_node\n"
         "PRIVATE MACRO twice(node: AST) RETURNS AST:\n"
         "\tRETURN double_node(node)\n"
         "END\n"
@@ -230,16 +230,16 @@ static void test_ast_macro_quote_and_comptime(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(twice!(21))\n"
         "\tprint(sum_list!(1, 2, 3, 4))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "42\n10\n");
     /* Comptime helpers are not runtime functions. */
     expect_error(
         "PRIVATE COMPTIME FUNCTION helper(x: integer) RETURNS integer:\n"
         "\tRETURN x + 1\n"
-        "END\n"
+        "END FUNCTION helper\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(helper(1))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "unknown function 'helper'");
 }
 
@@ -256,7 +256,7 @@ static void test_ast_macro_gensym_and_items(void) {
         "\tRETURN quote_item:\n"
         "\t\tPRIVATE FUNCTION $(name)() RETURNS integer:\n"
         "\t\t\tRETURN $(value)\n"
-        "\t\tEND\n"
+        "\t\tEND FUNCTION $(name)\n"
         "\tEND\n"
         "END\n"
         "make_fn!(answer, 42)\n"
@@ -265,7 +265,7 @@ static void test_ast_macro_gensym_and_items(void) {
         "\twith_temp!(tmp)\n"
         "\tprint(tmp)\n"
         "\tprint(answer())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "101\n100\n42\n");
 }
 
@@ -277,15 +277,15 @@ static void test_ast_macro_errors(void) {
         "END\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(bad!(1))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "wrong shape");
     expect_error(
         "PRIVATE MACRO broken(node: AST) RETURNS AST:\n"
-        "\tRETURN ast_node(\"nonsense\", \"\", ARRAY END)\n"
+        "\tRETURN ast_node(\"nonsense\", EMPTY STRING, ARRAY END)\n"
         "END\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(broken!(1))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "unknown Ast kind");
     /* Compile-time evaluation is sandboxed and budgeted: an
        endless macro body is a diagnostic, not a hung build. */
@@ -299,7 +299,7 @@ static void test_ast_macro_errors(void) {
         "END\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(spin!(1))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "instruction budget");
 }
 
@@ -320,7 +320,7 @@ static void test_template_typed_parameter_types(void) {
         "PRIVATE TEMPLATE id_array(x: ARRAY OF integer) RETURNS integer:\n"
         "\tRETURN x AT 0 + x AT 1\n"
         "END\n"
-        "PRIVATE TEMPLATE id_option(x: Option OF integer) RETURNS integer:\n"
+        "PRIVATE TEMPLATE id_option(x: Maybe OF integer) RETURNS integer:\n"
         "\tRETURN x.value_or(0)\n"
         "END\n"
         "PRIVATE TEMPLATE id_tuple(x: (integer, string)) RETURNS integer:\n"
@@ -337,7 +337,7 @@ static void test_template_typed_parameter_types(void) {
         "END\n"
         "PRIVATE FUNCTION inc(x: integer) RETURNS integer:\n"
         "\tRETURN x + 1\n"
-        "END\n"
+        "END FUNCTION inc\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(id_integer!(7))\n"
         "\tprint(id_boolean!(TRUE))\n"
@@ -351,7 +351,7 @@ static void test_template_typed_parameter_types(void) {
         "\tprint(id_map!(m))\n"
         "\tVARIABLE it: Iterator OF integer = ARRAY 1, 2, 3 END.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x)\n"
         "\tprint(sum_iter!(it))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "7\ntrue\nhi\n1.5\n42\n9\n5\n42\n3\n6\n");
 }
 
@@ -369,7 +369,7 @@ static void test_template_invalid_fragments(void) {
                  "END\n"
                  "PRIVATE FUNCTION main() RETURNS void:\n"
                  "\tprint(bad!(1 +))\n"
-                 "END\n",
+                 "END FUNCTION main\n",
                  KINDS[i]);
         snprintf(needle, sizeof needle,
                  "is not a valid %s", KINDS[i]);
@@ -391,7 +391,7 @@ static void test_ast_node_shapes(void) {
         "PRIVATE STRUCTURE Point:\n"
         "\tPUBLIC FIELD x: integer\n"
         "\tPUBLIC FIELD y: integer\n"
-        "END\n"
+        "END STRUCTURE Point\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(describe!(42))\n"
         "\tprint(describe!(1.5))\n"
@@ -416,7 +416,7 @@ static void test_ast_node_shapes(void) {
         "\tprint(describe!(AWAIT fetch()))\n"
         "\tprint(describe!(UNSAFE labs(-1)))\n"
         "\tprint(describe!(MATCH value { CASE _ THEN 1 }))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "integer:42:0\n"
         "float:1.5:0\n"
         "string:hi:0\n"
@@ -449,7 +449,7 @@ static void test_ast_node_shapes(void) {
         "END\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(locate!(1))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "5:16:0\n");
 }
 
@@ -462,7 +462,7 @@ static void test_ast_constructors_evaluate(void) {
         "PRIVATE STRUCTURE Point:\n"
         "\tPUBLIC FIELD x: integer\n"
         "\tPUBLIC FIELD y: integer\n"
-        "END\n"
+        "END STRUCTURE Point\n"
         "PRIVATE MACRO build(node: AST) RETURNS AST:\n"
         "\tVARIABLE point: Ast = ast_node(\"structure\", \"Point\", ARRAY\n"
         "\t\tast_node(\"field_init\", \"x\", ARRAY ast_integer(3) END),\n"
@@ -477,8 +477,8 @@ static void test_ast_constructors_evaluate(void) {
         "\t\tast_unary(\"-\", ast_integer(5)),\n"
         "\t\tast_unary(\"~\", ast_integer(5)),\n"
         "\t\tast_index(ast_array(ARRAY ast_integer(10), ast_integer(20) END), ast_integer(1)),\n"
-        "\t\tast_node(\"ternary\", \"\", ARRAY ast_boolean(TRUE), ast_integer(1), ast_integer(2) END),\n"
-        "\t\tast_binary(\"*\", ast_node(\"group\", \"\", ARRAY\n"
+        "\t\tast_node(\"ternary\", EMPTY STRING, ARRAY ast_boolean(TRUE), ast_integer(1), ast_integer(2) END),\n"
+        "\t\tast_binary(\"*\", ast_node(\"group\", EMPTY STRING, ARRAY\n"
         "\t\t\tast_binary(\"+\", ast_integer(1), ast_integer(2)) END),\n"
         "\t\t\tast_integer(10)),\n"
         "\t\tast_call(ast_ident(\"len\"), ARRAY\n"
@@ -489,7 +489,7 @@ static void test_ast_constructors_evaluate(void) {
         "\t\tast_tokens(ARRAY ast_token(\"+\"), ast_integer(2) END))\n"
         "END\n"
         "PRIVATE MACRO pair(node: AST) RETURNS AST:\n"
-        "\tRETURN ast_node(\"tuple\", \"\", ARRAY ast_integer(40), ast_string(\"xy\") END)\n"
+        "\tRETURN ast_node(\"tuple\", EMPTY STRING, ARRAY ast_integer(40), ast_string(\"xy\") END)\n"
         "END\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(build!(0))\n"
@@ -501,7 +501,7 @@ static void test_ast_constructors_evaluate(void) {
         "\tVARIABLE p: (integer, string) = pair!(0)\n"
         "\tprint(p.0 + len(p.1))\n"
         "\tprint(5 NOT IN ARRAY 1, 2 END)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "7\n3\n-5\n-6\n20\n1\n30\n3\n3\n42\ntrue\n");
     /* The not-in operator and the boolean spelling through
        constructed nodes, and a string node whose text
@@ -521,7 +521,7 @@ static void test_ast_constructors_evaluate(void) {
         "\tprint(make!(0))\n"
         "\tprint(truthy!(0))\n"
         "\tprint(len(text!(0)))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "true\nfalse\n7\n");
 }
 
@@ -544,7 +544,7 @@ static void test_ast_rewrite_walk(void) {
         "\t\tRETURN ast_node(\"binary\", \"+\", children)\n"
         "\tEND\n"
         "\tRETURN ast_node(node.kind, node.text, children)\n"
-        "END\n"
+        "END FUNCTION swap\n"
         "PRIVATE MACRO swapped(node: AST) RETURNS AST:\n"
         "\tRETURN swap(node)\n"
         "END\n"
@@ -552,7 +552,7 @@ static void test_ast_rewrite_walk(void) {
         "\tprint(swapped!((1 + 2) * (3 + 4)))\n"
         "\tprint(swapped!(2 * 3 + 4 * 5))\n"
         "\tprint(swapped!(-(1 + 2)))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "14\n45\n-2\n");
 }
 
@@ -575,12 +575,12 @@ static void test_quote_type_pattern_and_compose(void) {
         "\t\tquote_item:\n"
         "\t\t\tPRIVATE FUNCTION first() RETURNS integer:\n"
         "\t\t\t\tRETURN 10\n"
-        "\t\t\tEND\n"
+        "\t\t\tEND FUNCTION first\n"
         "\t\tEND,\n"
         "\t\tquote_item:\n"
         "\t\t\tPRIVATE FUNCTION second() RETURNS integer:\n"
         "\t\t\t\tRETURN 32\n"
-        "\t\t\tEND\n"
+        "\t\t\tEND FUNCTION second\n"
         "\t\tEND END)\n"
         "END\n"
         "two_fns!(0)\n"
@@ -597,7 +597,7 @@ static void test_quote_type_pattern_and_compose(void) {
         "\tEND\n"
         "\ttwo_prints!(0)\n"
         "\tprint(first() + second())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "42\n9\n1\n2\n42\n");
 }
 
@@ -620,7 +620,7 @@ static void test_ast_gensym_freshness(void) {
         "\tdeclare!(10)\n"
         "\tdeclare!(20)\n"
         "\tprint(tmp)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "21\n41\n100\n");
 }
 
@@ -635,14 +635,14 @@ static void test_ast_malformed_nodes(void) {
          "needs 2 children, found 1"},
         {"RETURN ast_node(\"unary\", \"-\", ARRAY END)",
          "needs 1 children, found 0"},
-        {"RETURN ast_node(\"call\", \"\", ARRAY END)",
+        {"RETURN ast_node(\"call\", EMPTY STRING, ARRAY END)",
          "Ast call needs a callee child"},
         {"RETURN ast_node(\"method\", \"sum\", ARRAY END)",
          "Ast method needs a receiver child"},
         {"RETURN ast_node(\"field\", \"x\", "
          "ARRAY ast_integer(1), ast_integer(2) END)",
          "needs 1 children, found 2"},
-        {"RETURN ast_node(\"ternary\", \"\", ARRAY ast_boolean(TRUE) END)",
+        {"RETURN ast_node(\"ternary\", EMPTY STRING, ARRAY ast_boolean(TRUE) END)",
          "needs 3 children, found 1"},
         {"RETURN ast_node(\"integer\", \"12x\", ARRAY END)",
          "invalid integer literal '12x'"},
@@ -666,7 +666,7 @@ static void test_ast_malformed_nodes(void) {
                  "END\n"
                  "PRIVATE FUNCTION main() RETURNS void:\n"
                  "\tprint(bad!(1))\n"
-                 "END\n",
+                 "END FUNCTION main\n",
                  cases[i].body);
         expect_error(source, cases[i].needle);
     }
@@ -678,7 +678,7 @@ static void test_ast_malformed_nodes(void) {
         "END\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(bad!(1))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "integer literal in Ast is too long");
     expect_error(
         "PRIVATE MACRO deep(node: AST) RETURNS AST:\n"
@@ -692,7 +692,7 @@ static void test_ast_malformed_nodes(void) {
         "END\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(deep!(1))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "too large or too deep");
     /* A macro body that fails at runtime reports the
        failure at the invocation, naming the macro. */
@@ -703,7 +703,7 @@ static void test_ast_malformed_nodes(void) {
         "END\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(boom!(1))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "boom");
 }
 

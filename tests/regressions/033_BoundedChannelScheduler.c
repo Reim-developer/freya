@@ -25,7 +25,7 @@ static double run_senders(int count, RunResult *result) {
              "PRIVATE ASYNCHRONOUS FUNCTION worker(channel: Channel OF integer, value: integer) RETURNS Future OF void:\n"
              "\tAWAIT asynchronous::yield_now()\n"
              "\tVARIABLE sent: boolean = AWAIT asynchronous::send OF integer(channel, value)\n"
-             "END\n"
+             "END FUNCTION worker\n"
              "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF integer:\n"
              "\tVARIABLE channel: Channel OF integer = NEW Channel OF integer(capacity: 64)\n"
              "\tMUTABLE VARIABLE i: integer = 0\n"
@@ -47,10 +47,10 @@ static double run_senders(int count, RunResult *result) {
              "\t\tBIND i + 1 TO i\n"
              "\tEND\n"
              "\tRETURN total\n"
-             "END\n"
+             "END FUNCTION run\n"
              "PRIVATE FUNCTION main() RETURNS void:\n"
              "\tprint(block_on(run()))\n"
-             "END\n",
+             "END FUNCTION main\n",
              count, count);
     start = clock();
     *result = run_source(source);

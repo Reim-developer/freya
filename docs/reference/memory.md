@@ -49,7 +49,7 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE same: Map OF string TO integer = scores
     scores.insert("b", 2)
     print(len(same))
-END
+END FUNCTION main
 // output:
 // 10
 // 3
@@ -65,16 +65,16 @@ binding names the same place as its source instead of copying
 the value, so mutation through either name is visible through
 both. The declared type is the pointee type; there is no
 `Reference OF T`, and a reference cannot appear inside another
-type such as `Option OF REFERENCE Node`.
+type such as `Maybe OF REFERENCE Node`.
 
 ```freya run
 PRIVATE STRUCTURE Counter:
     PUBLIC FIELD value: integer
-END
+END STRUCTURE Counter
 
 PRIVATE FUNCTION bump(REFERENCE counter: Counter) RETURNS void:
     BIND counter.value + 1 TO counter.value
-END
+END FUNCTION bump
 
 PRIVATE FUNCTION main() RETURNS void:
     MUTABLE VARIABLE counter: Counter = NEW Counter(value: 41)
@@ -85,7 +85,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(copy.value)
     print(alias IDENTICAL TO counter)
     print(alias IDENTICAL TO copy)
-END
+END FUNCTION main
 // output:
 // 42
 // 41
@@ -124,8 +124,8 @@ The rules are explicit:
   trait and needs no `Eq` implementation. The other operand
   must be a place of the same type; a temporary is rejected.
   Plain value equality is unchanged.
-- A field may be declared `PUBLIC REFERENCE FIELD next: Option OF Node`
-  or `PUBLIC MUTABLE REFERENCE FIELD next: Option OF Node`. A place
+- A field may be declared `PUBLIC REFERENCE FIELD next: Maybe OF Node`
+  or `PUBLIC MUTABLE REFERENCE FIELD next: Maybe OF Node`. A place
   initializer aliases that place; a temporary initializer
   wraps a fresh cell; an omitted reference field takes a
   fresh wrapped zero cell per instance. Copying a structure
@@ -184,7 +184,7 @@ correctness.
 PRIVATE STRUCTURE Node:
     PUBLIC FIELD items: ARRAY OF Node
     PUBLIC FIELD value: integer
-END
+END STRUCTURE Node
 
 PRIVATE FUNCTION main() RETURNS void:
     MUTABLE VARIABLE total: integer = 0
@@ -194,7 +194,7 @@ PRIVATE FUNCTION main() RETURNS void:
         BIND total + nodes AT 0.items AT 0.value TO total
     END
     print(total)
-END
+END FUNCTION main
 // output:
 // 499500
 ```

@@ -4,4 +4,4 @@
 // running main.
 PRIVATE FUNCTION main() RETURNS void:
 	print("ready")
-END
+END FUNCTION main

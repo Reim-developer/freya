@@ -11,11 +11,11 @@ void test_regression_017_class_init_unnamed_param(void) {
         "\tPRIVATE FIELD n: integer\n"
         "\tPUBLIC CONSTRUCTOR(: integer):\n"
         "\t\tBIND 1 TO SELF.n\n"
-        "\tEND\n"
-        "END\n"
+        "\tEND CONSTRUCTOR\n"
+        "END CLASS Counter\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_EQUAL_STRING("", result.output);
 }

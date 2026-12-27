@@ -35,7 +35,7 @@ IMPORT std::tls FROM std AS tls
 | `listener.accept()` | `Result OF tls::TlsStream AND string` | The next connection; blocks until one arrives. The handshake is not done here. |
 | `stream.read(max)` | `Result OF string AND string` | Up to `max` bytes; empty at end of stream. The first read or write completes the handshake. Inactivity over 30 seconds is a `Failure`. |
 | `stream.write(text)` | `Result OF integer AND string` | Writes all of `text` or fails; `Success` is the byte count. |
-| `stream.read_bytes(max)` | `Result OF ARRAY OF integer AND string` | Up to `max` bytes as values 0..255; empty at end of stream. The byte form of `read`, for binary protocols. Like `read`, the first call completes the handshake. |
+| `stream.read_bytes(max)` | `Result OF (ARRAY OF integer) AND string` | Up to `max` bytes as values 0..255; empty at end of stream. The byte form of `read`, for binary protocols. Like `read`, the first call completes the handshake. |
 | `stream.write_bytes(bytes)` | `Result OF integer AND string` | Sends byte values 0..255; `Success` is the count sent. Every value is validated before sending, so an out-of-range value is `Failure` and sends nothing. Like `write`, the first call completes the handshake. |
 | `stream.close()` | `void` | Sends `close_notify` when the handshake completed, then closes gracefully as `std/tcp` does; closing twice is a no-op. |
 | `listener.close()` | `void` | Closes the listener; closing twice is a no-op. Accepted streams keep serving. |
@@ -66,11 +66,11 @@ PRIVATE FUNCTION serve_once(port: integer) RETURNS Result OF string AND string:
     stream.close()
     listener.close()
     RETURN Success(request)
-END
+END FUNCTION serve_once
 
 PRIVATE FUNCTION main() RETURNS void:
     print(serve_once(8443).is_success())
-END
+END FUNCTION main
 ```
 
 ---

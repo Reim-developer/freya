@@ -102,7 +102,7 @@ static const char *GREETER_DEPS =
     "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
     "\td.package(\"greeter\", version: \"0.1.0\")\n"
     "\tRETURN d.manifest(ARRAY END)\n"
-    "END\n";
+    "END FUNCTION manifest\n";
 
 static const char *APP_DEPS =
     "IMPORT std::deps FROM std AS deps\n"
@@ -111,7 +111,7 @@ static const char *APP_DEPS =
     "\td.package(\"app\", version: \"0.1.0\")\n"
     "\tVARIABLE greeter: deps::Dependency = d.registry(\"greeter\", \"0.1.0\")\n"
     "\tRETURN d.manifest(ARRAY greeter END)\n"
-    "END\n";
+    "END FUNCTION manifest\n";
 
 static const char *APP_BUILD =
     "IMPORT std::build FROM std AS build\n"
@@ -119,24 +119,24 @@ static const char *APP_BUILD =
     "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
     "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
     "\tRETURN b.graph(ARRAY app END)\n"
-    "END\n";
+    "END FUNCTION targets\n";
 
 static const char *APP_MAIN =
     "IMPORT greeter FROM greeter\n"
     "\n"
     "PRIVATE FUNCTION main() RETURNS void:\n"
     "\tprint(greeter::greet())\n"
-    "END\n";
+    "END FUNCTION main\n";
 
 static const char *PACKAGE_SOURCE =
-    "PUBLIC FUNCTION greet() RETURNS string:\n"
+    "EXPORT FUNCTION greet() RETURNS string:\n"
     "\tRETURN \"PACKAGE-RAN\"\n"
-    "END\n";
+    "END FUNCTION greet\n";
 
 static const char *ESCAPED_SOURCE =
-    "PUBLIC FUNCTION greet() RETURNS string:\n"
+    "EXPORT FUNCTION greet() RETURNS string:\n"
     "\tRETURN \"ESCAPED-RAN\"\n"
-    "END\n";
+    "END FUNCTION greet\n";
 
 /* Loads and runs src/main.frey the way freya run does,
    capturing program output and diagnostics separately.

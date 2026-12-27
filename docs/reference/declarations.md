@@ -17,7 +17,7 @@ module      = { import | declaration | test-block } ;
 import      = "IMPORT" module-path "FROM" ident [ "AS" ident ]
             | "USES" ident "FROM" module-path ;
 module-path = ident { "::" ident } ;
-visibility  = "PUBLIC" | "PRIVATE" ;
+visibility  = "PRIVATE" | "PUBLIC" | "EXPORT" ;
 declaration = visibility [ "GENERIC" ] ( function
             | generator-function | asynchronous-function
             | unsafe-function | foreign-function
@@ -41,12 +41,14 @@ foreign-function = [ "UNSAFE" ] "FOREIGN" "FUNCTION" ident
 native-function = "NATIVE" "FUNCTION" ident
               "(" [ params ] ")" "RETURNS" type ;
 macro-decl = "MACRO_RULES" "!" ident ":"
-              { matcher "THEN" transcriber } "END" ;
+              { matcher "THEN" transcriber }
+              "END" "MACRO_RULES" ident ;
 alias       = "TYPE" ident "=" type ;
 constant    = "CONSTANT" ident ":" type "=" [ "-" ] literal ;
 function    = [ "OVERLOAD" ] "FUNCTION" ident
               "(" [ params ] ")" [ where-clause ]
-              "RETURNS" type ":" block "END" ;
+              "RETURNS" type ":" block
+              "END" "FUNCTION" ident ;
 where-clause = "WHERE" bound-entry { "," bound-entry } ;
 bound-entry = ident ":" bound ;
 bound       = bound-atom { ( "AND" | "OR" ) bound-atom } ;
@@ -57,33 +59,39 @@ param       = [ "MUTABLE" ] [ "SHADOW" ] [ "REFERENCE" ]
               [ "=" literal ] ;
 structure   = "STRUCTURE" ident [ where-clause ] ":"
               { visibility [ "MUTABLE" ] [ "REFERENCE" ]
-                "FIELD" ident ":" type newline } "END" ;
+                "FIELD" ident ":" type newline }
+              "END" "STRUCTURE" ident ;
 class       = "CLASS" ident [ where-clause ] ":"
-              { class-member } "END" ;
+              { class-member } "END" "CLASS" ident ;
 class-member = visibility ( [ "MUTABLE" ] [ "REFERENCE" ]
                 "FIELD" ident ":" type newline
             | "CONSTRUCTOR" "(" [ params ] ")"
-              [ ":" block "END" ]
+              [ ":" block "END" "CONSTRUCTOR" ]
             | "STATIC" function
-            | "PROPERTY" ident ":" type ":" block "END"
+            | "PROPERTY" ident ":" type ":" block
+              "END" "PROPERTY" ident
             | "PROPERTY" ident "SET" "(" param ")"
-              ":" block "END"
+              ":" block "END" "PROPERTY" ident
             | function ) ;
 enumeration = "ENUMERATION" ident [ where-clause ] ":"
-              { ident [ "(" type ")" ] newline } "END" ;
+              { ident [ "(" type ")" ] newline }
+              "END" "ENUMERATION" ident ;
 trait       = "TRAIT" ident [ where-clause ] ":"
-              { trait-method } "END" ;
+              { trait-method } "END" "TRAIT" ident ;
 trait-method = "PUBLIC" "FUNCTION" ident "(" params ")"
-              "RETURNS" type ( newline | ":" block "END" ) ;
+              "RETURNS" type
+              ( newline | ":" block "END" "FUNCTION" ident ) ;
 implement   = "IMPLEMENT" [ "GENERIC" ]
               ( type | trait-bound "FOR" type )
               [ where-clause ] ":"
-              { visibility function } "END" ;
+              { visibility function }
+              "END" "IMPLEMENT" ident ;
 ```
 
 A declaration, a class or structure member, an enumeration variant, and
-a parameter may carry annotations, written `@name`,
-`@name(arguments)`, or grouped in `@ANNOTATIONS ARRAY ... END`. Custom
+a parameter may carry annotations, written in an
+`ANNOTATIONS` block immediately before it, one entry per
+line, each entry after the first led by `AND`. Custom
 annotations are declared with an `ANNOTATION` declaration.
 See [Annotations](annotations.md).
 
@@ -101,19 +109,29 @@ Visibility is explicit everywhere a declaration can be reached
 from outside its smallest enclosing scope: every top-level
 declaration, `USE` binding, structure and class field, class
 method, property, static method and constructor, and implement
-method is declared `PUBLIC` or `PRIVATE`. There is no default;
-omitting the keyword is an error naming the two choices.
+method is declared with exactly one visibility tier:
+`PRIVATE`, `PUBLIC`, or `EXPORT`. There is no default;
+omitting the keyword is an error naming the three choices,
+and stacking tiers (`EXPORT PUBLIC`, `PUBLIC EXPORT`) is
+an error.
 `IMPORT`, `IMPLEMENT`, and test blocks carry no
 visibility of their own: an implement block's methods declare
 theirs, and a trait method is always `PUBLIC`, because a trait
 is a public contract; a `PRIVATE` trait method or
 trait-implementation method is an error.
 
-`PRIVATE` names the smallest enclosing scope. A private
-top-level declaration, `PRIVATE USE` binding, or `USES` binding
-is visible only in its module; `PUBLIC` exports a declaration
-to importing modules, and `PUBLIC USE` re-exports it (see
-[Modules](modules.md)). A
+The tiers nest: `EXPORT` includes `PUBLIC` includes
+`PRIVATE` for access. `PRIVATE` names the smallest
+enclosing scope: a private top-level declaration,
+`PRIVATE USE` binding, or `USES` binding is visible only
+in its module. `PUBLIC` is visible across the project,
+the defining package: importing modules of the same
+package reach it, and `PUBLIC USE` re-exports it there.
+`EXPORT` is the stable API outside the package: only
+`EXPORT` declarations are reachable from another package,
+and `EXPORT USE` re-exports only `EXPORT` declarations
+(see [Modules](modules.md)). The standard library surface
+is `EXPORT`. A
 private structure field or inherent implement method is accessible
 only from the module that declares it, so a structure with a
 private field is constructed inside that module, behind a
@@ -240,11 +258,11 @@ error listing the candidates.
 ```freya compile-error
 PRIVATE OVERLOAD FUNCTION render(value: integer) RETURNS string:
     RETURN "integer"
-END
+END FUNCTION render
 
 PRIVATE FUNCTION main() RETURNS void:
     print(render(1))
-END
+END FUNCTION main
 // error: has no partner
 ```
 
@@ -261,7 +279,7 @@ qualified: `Shape::Circle(1.5)`, `Shape::Point`,
 arguments are explicit, apart from the inference exceptions in
 [Types](types.md#inference-exceptions).
 
-`Option OF T` is builtin with variants `Some(T)` and `None`, and
+`Maybe OF T` is builtin with variants `Some(T)` and `None`, and
 `Result OF T AND E` is builtin with variants `Success(T)` and `Failure(E)`.
 Construction is `Some(value)`, `None`, `Success(value)`, and
 `Failure(error)`, or with explicit type arguments: `Some OF integer(1)`,
@@ -278,7 +296,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(Some OF integer(41).value_or(0) + 1)
     print(None OF integer().value_or(7))
     print(Success OF integer AND string(3).value_or(0))
-END
+END FUNCTION main
 // output:
 // 42
 // 7
@@ -388,11 +406,11 @@ it is an unreachable-arm type error, whether or not it has a guard.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE whole: Option OF integer = Some(9)
+    VARIABLE whole: Maybe OF integer = Some(9)
     print(MATCH whole { CASE value @ Some(n) THEN n + value.value_or(0), CASE None THEN 0 })
     print(MATCH -3 { CASE ..0 THEN "negative", CASE 0 THEN "zero", CASE _ THEN "positive" })
     print(MATCH "freya" { CASE "freya" THEN 1, CASE other THEN 2 })
-END
+END FUNCTION main
 // output:
 // 18
 // negative

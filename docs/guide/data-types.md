@@ -12,11 +12,11 @@ return; arrays, strings, maps, and sets are shared references.
 PRIVATE STRUCTURE Point:
     PUBLIC FIELD x: integer
     PUBLIC FIELD y: integer
-END
+END STRUCTURE Point
 
 PRIVATE FUNCTION manhattan(p: Point) RETURNS integer:
     RETURN p.x + p.y
-END
+END FUNCTION manhattan
 
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE points: ARRAY OF Point = ARRAY NEW Point(1, 2), NEW Point(3, 4) END
@@ -25,7 +25,7 @@ PRIVATE FUNCTION main() RETURNS void:
         BIND total + manhattan(p) TO total
     END
     print(total)
-END
+END FUNCTION main
 // output:
 // 10
 ```
@@ -38,25 +38,25 @@ variable when it returns, so it must be called on a mutable variable.
 PRIVATE STRUCTURE Counter:
     PUBLIC FIELD current: integer
     PUBLIC FIELD limit: integer
-END
+END STRUCTURE Counter
 
 IMPLEMENT Counter:
     PUBLIC FUNCTION advance(MUTABLE VARIABLE SELF: Counter) RETURNS integer:
         VARIABLE value: integer = SELF.current
         BIND SELF.current + 1 TO SELF.current
         RETURN value
-    END
+    END FUNCTION advance
     PUBLIC FUNCTION remaining(SELF: Counter) RETURNS integer:
         RETURN SELF.limit - SELF.current
-    END
-END
+    END FUNCTION remaining
+END IMPLEMENT Counter
 
 PRIVATE FUNCTION main() RETURNS void:
     MUTABLE VARIABLE counter: Counter = NEW Counter(current: 0, limit: 3)
     print(counter.advance())
     print(counter.advance())
     print(counter.remaining())
-END
+END FUNCTION main
 // output:
 // 0
 // 1
@@ -76,23 +76,23 @@ PRIVATE CLASS Account:
     PRIVATE FIELD balance: integer
     PUBLIC CONSTRUCTOR(owner: string, opening: integer):
         BIND opening TO SELF.balance
-    END
+    END CONSTRUCTOR
     PUBLIC FUNCTION describe(SELF: Account) RETURNS string:
         RETURN "{SELF.owner}: {SELF.balance}"
-    END
-END
+    END FUNCTION describe
+END CLASS Account
 
 PRIVATE CLASS Duo:
     PUBLIC FIELD first: integer
     PUBLIC FIELD second: integer
-END
+END CLASS Duo
 
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE account: Account = NEW Account(opening: 7, owner: "ada")
     VARIABLE duo: Duo = NEW Duo(second: 2, first: 1)
     print(account.describe())
     print(duo.first + duo.second)
-END
+END FUNCTION main
 // output:
 // ada: 7
 // 3
@@ -108,7 +108,7 @@ no zero-element tuple, because `void` is that type.
 ```freya run
 PRIVATE FUNCTION divmod(a: integer, b: integer) RETURNS (integer, integer):
     RETURN (a / b, a % b)
-END
+END FUNCTION divmod
 
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE pair: (integer, string) = (42, "freya")
@@ -117,7 +117,7 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE (q: integer, r: integer) = divmod(17, 5)
     print(q)
     print(r)
-END
+END FUNCTION main
 // output:
 // 42
 // freya
@@ -125,28 +125,28 @@ END
 // 2
 ```
 
-## Enumerations and Option
+## Enumerations and Maybe
 
 An `ENUMERATION` variant carries zero or one payload value, constructed
-with the qualified name. `Option OF T` and `Result OF T AND E` are builtin
+with the qualified name. `Maybe OF T` and `Result OF T AND E` are builtin
 enumerations for absence and failure; there is no null.
 
 ```freya run
 PRIVATE ENUMERATION Shape:
     Circle(float)
     Point
-END
+END ENUMERATION Shape
 
 PRIVATE FUNCTION area(shape: Shape) RETURNS float:
     RETURN MATCH shape { CASE Circle(radius) THEN radius * radius, CASE Point THEN 0.0 }
-END
+END FUNCTION area
 
 PRIVATE FUNCTION main() RETURNS void:
     print(area(Shape::Circle(2.0)))
     print(area(Shape::Point))
-    VARIABLE maybe: Option OF integer = Some(41)
+    VARIABLE maybe: Maybe OF integer = Some(41)
     print(maybe.value_or(0) + 1)
-END
+END FUNCTION main
 // output:
 // 4
 // 0
@@ -166,9 +166,9 @@ an unreachable-arm error.
 PRIVATE STRUCTURE Point:
     PUBLIC FIELD x: integer
     PUBLIC FIELD y: integer
-END
+END STRUCTURE Point
 
-PRIVATE FUNCTION classify(value: Option OF Option OF integer) RETURNS string:
+PRIVATE FUNCTION classify(value: Maybe OF (Maybe OF integer)) RETURNS string:
     RETURN MATCH value {
         CASE Some(Some(0)) THEN "zero",
         CASE Some(Some(n)) IF n GREATER THAN 10 THEN "big",
@@ -176,7 +176,7 @@ PRIVATE FUNCTION classify(value: Option OF Option OF integer) RETURNS string:
         CASE Some(None) THEN "inner none",
         CASE None THEN "none"
     }
-END
+END FUNCTION classify
 
 PRIVATE FUNCTION main() RETURNS void:
     print(classify(Some(Some(0))))
@@ -185,7 +185,7 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE point: Point = NEW Point(x: 0, y: 7)
     print(MATCH point { CASE Point { x: 0, y } THEN y, CASE Point { x, .. } THEN x })
     print(MATCH 5 { CASE 0 THEN "zero", CASE 1..5 THEN "low", CASE 5..=10 THEN "mid", CASE _ THEN "high" })
-END
+END FUNCTION main
 // output:
 // zero
 // big
@@ -201,9 +201,9 @@ anything without binding.
 Forgetting a case is caught before the program runs:
 
 ```freya compile-error
-PRIVATE FUNCTION describe(value: Option OF integer) RETURNS string:
+PRIVATE FUNCTION describe(value: Maybe OF integer) RETURNS string:
     RETURN MATCH value { CASE Some(n) THEN "some" }
-END
+END FUNCTION describe
 // error: not exhaustive
 ```
 
@@ -225,7 +225,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(2 IN seen)
     print(scores.get("b").value_or(0) + 1)
     print(scores.get("missing").is_none())
-END
+END FUNCTION main
 // output:
 // 2
 // b

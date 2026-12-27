@@ -41,24 +41,24 @@ void test_regression_067_generator_drop_defer(void) {
         "\tDEFER print(\"inner cleanup\")\n"
         "\tYIELD 1\n"
         "\tYIELD 2\n"
-        "END\n"
+        "END FUNCTION inner\n"
         "PRIVATE GENERATOR FUNCTION outer() RETURNS Iterator OF integer:\n"
         "\tDEFER print(\"outer cleanup\")\n"
         "\tVARIABLE it: Iterator OF integer = inner()\n"
         "\tprint(it.take(1).sum())\n"
         "\tYIELD 10\n"
         "\tYIELD 20\n"
-        "END\n"
+        "END FUNCTION outer\n"
         "PRIVATE FUNCTION work() RETURNS void:\n"
         "\tDEFER print(\"work cleanup\")\n"
         "\tVARIABLE it: Iterator OF integer = inner()\n"
         "\tprint(it.take(1).sum())\n"
-        "END\n"
+        "END FUNCTION work\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(outer().take(1).sum())\n"
         "\twork()\n"
         "\tprint(\"after\")\n"
-        "END\n",
+        "END FUNCTION main\n",
         0,
         "1\ninner cleanup\nouter cleanup\n10\n"
         "1\ninner cleanup\nwork cleanup\nafter\n",
@@ -71,11 +71,11 @@ void test_regression_067_generator_drop_defer(void) {
         "\tDEFER print(\"second\")\n"
         "\tYIELD 1\n"
         "\tYIELD 2\n"
-        "END\n"
+        "END FUNCTION g\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(g().take(1).sum())\n"
         "\tprint(\"after\")\n"
-        "END\n",
+        "END FUNCTION main\n",
         1, "second\n", "array index 9 is out of bounds");
 
     check_both(
@@ -84,11 +84,11 @@ void test_regression_067_generator_drop_defer(void) {
         "\tDEFER exit(7)\n"
         "\tYIELD 1\n"
         "\tYIELD 2\n"
-        "END\n"
+        "END FUNCTION g\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(g().take(1).sum())\n"
         "\tprint(\"after\")\n"
-        "END\n",
+        "END FUNCTION main\n",
         7, "", NULL);
 
     check_both(
@@ -96,7 +96,7 @@ void test_regression_067_generator_drop_defer(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tDEFER print(ARRAY 1 END AT 9)\n"
         "\tprint(ARRAY 1 END AT 8)\n"
-        "END\n",
+        "END FUNCTION main\n",
         1, "", "array index 8 is out of bounds");
 
     /* The VM allocation interval scales with the live heap,
@@ -114,9 +114,9 @@ void test_regression_067_generator_drop_defer(void) {
         "067e",
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE holder: Iterator OF integer = ARRAY 0 END.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x)\n"
-        "\tMUTABLE VARIABLE saved: ARRAY OF Iterator OF integer = ARRAY END\n"
+        "\tMUTABLE VARIABLE saved: ARRAY OF (Iterator OF integer) = ARRAY END\n"
         "\tVARIABLE make: Function() RETURNS Iterator OF integer = GENERATOR ANONYMOUS FUNCTION CAPTURE holder, saved () RETURNS Iterator OF integer:\n"
-        "\t\tVARIABLE cycle: ARRAY OF Iterator OF integer = ARRAY holder END\n"
+        "\t\tVARIABLE cycle: ARRAY OF (Iterator OF integer) = ARRAY holder END\n"
         "\t\tDEFER saved.push(cycle AT 0)\n"
         "\t\tYIELD len(cycle)\n"
         "\t\tYIELD 99\n"
@@ -124,7 +124,7 @@ void test_regression_067_generator_drop_defer(void) {
         "\tBIND make() TO holder\n"
         "\tprint(holder.take(1).sum())\n"
         "\tBIND ARRAY 0 END.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x) TO holder\n"
-        "\tMUTABLE VARIABLE sink: ARRAY OF ARRAY OF integer = ARRAY END\n"
+        "\tMUTABLE VARIABLE sink: ARRAY OF (ARRAY OF integer) = ARRAY END\n"
         "\tMUTABLE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 10000:\n"
         "\t\tsink.push(ARRAY i END)\n"
@@ -135,7 +135,7 @@ void test_regression_067_generator_drop_defer(void) {
         "\tIF len(saved) GREATER THAN 0:\n"
         "\t\tprint(saved AT 0.take(1).sum())\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         0, "1\n9999\n1\n0\n", NULL);
         freya_gc_set_root_threshold(previous);
     }
@@ -146,7 +146,7 @@ void test_regression_067_generator_drop_defer(void) {
         "\tDEFER print(\"cleanup\")\n"
         "\tYIELD 1\n"
         "\tYIELD 2\n"
-        "END\n"
+        "END FUNCTION g\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE it: Iterator OF integer = ARRAY 0 END.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x)\n"
         "\tBIND g() TO it\n"
@@ -157,7 +157,7 @@ void test_regression_067_generator_drop_defer(void) {
         "\tprint(jt.take(1).sum())\n"
         "\tBIND ARRAY 0 END.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x) TO jt\n"
         "\tprint(\"after decl\")\n"
-        "END\n",
+        "END FUNCTION main\n",
         0, "1\ncleanup\nafter assign\n"
            "1\ncleanup\nafter decl\n", NULL);
 
@@ -168,15 +168,15 @@ void test_regression_067_generator_drop_defer(void) {
         "\tDEFER print(\"task cleanup\")\n"
         "\tAWAIT asynchronous::sleep(1000)\n"
         "\tprint(\"work done\")\n"
-        "END\n"
+        "END FUNCTION work\n"
         "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n"
         "\tVARIABLE task: Task OF void = spawn(work())\n"
         "\tAWAIT asynchronous::yield_now()\n"
         "\tprint(\"main done\")\n"
-        "END\n"
+        "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tblock_on(run())\n"
         "\tprint(\"after\")\n"
-        "END\n",
+        "END FUNCTION main\n",
         0, "main done\ntask cleanup\nafter\n", NULL);
 }

@@ -8,38 +8,39 @@
 
 IMPORT hippo::assert FROM hippo AS assert
 
-PUBLIC STRUCTURE TestCase:
-	PUBLIC FIELD name: string
-	PUBLIC FIELD run: Function() RETURNS assert::Outcome
-END
+EXPORT STRUCTURE TestCase:
+	EXPORT FIELD name: string
+	EXPORT FIELD run: Function() RETURNS assert::Outcome
+END STRUCTURE TestCase
 
-PUBLIC FUNCTION test_case(name: string, run: Function() RETURNS assert::Outcome) RETURNS TestCase:
+EXPORT FUNCTION test_case(name: string, run: Function() RETURNS assert::Outcome) RETURNS TestCase:
 	RETURN NEW TestCase(name: name, run: run)
-END
+END FUNCTION test_case
 
-PUBLIC STRUCTURE Suite:
-	PUBLIC FIELD name: string
+EXPORT STRUCTURE Suite:
+	EXPORT FIELD name: string
 	// Setup returns the empty string on success or the
 	// failure message; teardown always runs after setup
 	// was attempted, so fixtures release what they took
 	// even when a test or the setup itself failed.
-	PUBLIC FIELD setup: Function() RETURNS string
-	PUBLIC FIELD teardown: Function() RETURNS void
-	PUBLIC FIELD tests: ARRAY OF TestCase
-END
+	EXPORT FIELD setup: Function() RETURNS string
+	EXPORT FIELD teardown: Function() RETURNS void
+	EXPORT FIELD tests: ARRAY OF TestCase
+END STRUCTURE Suite
 
 PRIVATE FUNCTION no_setup() RETURNS string:
-	RETURN ""
-END
+	RETURN EMPTY STRING
+END FUNCTION no_setup
 
 PRIVATE FUNCTION no_teardown() RETURNS void:
-END
+	DO NOTHING
+END FUNCTION no_teardown
 
-PUBLIC FUNCTION suite(name: string, tests: ARRAY OF TestCase) RETURNS Suite:
+EXPORT FUNCTION suite(name: string, tests: ARRAY OF TestCase) RETURNS Suite:
 	RETURN NEW Suite(name: name, setup: no_setup, teardown: no_teardown, tests: tests)
-END
+END FUNCTION suite
 
-PUBLIC FUNCTION suite_with_fixture(name: string, setup: Function() RETURNS string,
+EXPORT FUNCTION suite_with_fixture(name: string, setup: Function() RETURNS string,
 	teardown: Function() RETURNS void, tests: ARRAY OF TestCase) RETURNS Suite:
 	RETURN NEW Suite(name: name, setup: setup, teardown: teardown, tests: tests)
-END
+END FUNCTION suite_with_fixture

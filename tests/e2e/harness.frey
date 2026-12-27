@@ -38,7 +38,7 @@ PUBLIC CLASS Harness:
 		BIND root TO SELF.root
 		BIND hippo::context() TO SELF.context
 		BIND 0 TO SELF.counter
-	END
+	END CONSTRUCTOR
 	// Records one named check. The shard total is pinned in
 	// finish, so a moved or dropped check cannot pass
 	// silently.
@@ -47,7 +47,7 @@ PUBLIC CLASS Harness:
 		MUTABLE VARIABLE context: hippo::Context = SELF.context
 		context.check(name, condition, detail)
 		BIND context TO SELF.context
-	END
+	END FUNCTION check
 	// A fresh empty directory under the work root.
 	PUBLIC FUNCTION temp_dir(MUTABLE VARIABLE SELF: SELF, label: string) RETURNS string:
 		BIND SELF.counter + 1 TO SELF.counter
@@ -58,7 +58,7 @@ PUBLIC CLASS Harness:
 			exit(2)
 		END
 		RETURN dir
-	END
+	END FUNCTION temp_dir
 	// Writes a file, creating parents; a failure is a harness
 	// error, not a check failure.
 	PUBLIC FUNCTION write(SELF: SELF, file: string, content: string) RETURNS void:
@@ -69,10 +69,10 @@ PUBLIC CLASS Harness:
 			print("harness: cannot write {file}")
 			exit(2)
 		END
-	END
+	END FUNCTION write
 	PUBLIC FUNCTION read(SELF: SELF, file: string) RETURNS string:
-		RETURN fs::read(file).value_or("")
-	END
+		RETURN fs::read(file).value_or(EMPTY STRING)
+	END FUNCTION read
 	// A forwarded program argument as an absolute path:
 	// relative arguments resolve against the launcher's
 	// root (the Bazel runfiles directory), never against
@@ -82,7 +82,7 @@ PUBLIC CLASS Harness:
 			RETURN file
 		END
 		RETURN path::join(SELF.root, file)
-	END
+	END FUNCTION resolve
 	// Runs the binary with a 30 second hang bound: every
 	// subprocess here normally finishes in well under a
 	// second, so 30 seconds is an order of magnitude of
@@ -91,20 +91,20 @@ PUBLIC CLASS Harness:
 	// no hang is masked. A spawn failure becomes a status
 	// -999 Output carrying the message on stderr.
 	PUBLIC FUNCTION run(SELF: SELF, arguments: ARRAY OF string) RETURNS process::Output:
-		RETURN SELF.run_full(arguments, ARRAY END, "", FALSE, "", 30000)
-	END
+		RETURN SELF.run_full(arguments, ARRAY END, EMPTY STRING, FALSE, EMPTY STRING, 30000)
+	END FUNCTION run
 	// The long bound for package installs and other
 	// subprocess-heavy checks.
 	PUBLIC FUNCTION run_long(SELF: SELF, arguments: ARRAY OF string,
 		cwd: string) RETURNS process::Output:
-		RETURN SELF.run_full(arguments, ARRAY END, "", FALSE, cwd, 600000)
-	END
+		RETURN SELF.run_full(arguments, ARRAY END, EMPTY STRING, FALSE, cwd, 600000)
+	END FUNCTION run_long
 	PUBLIC FUNCTION run_full(SELF: SELF, arguments: ARRAY OF string, env_pairs: ARRAY OF string,
 		stdin_text: string, stdin_piped: boolean, cwd: string,
 		timeout_ms: integer) RETURNS process::Output:
 		RETURN SELF.run_env(arguments, env_pairs, ARRAY END, stdin_text, stdin_piped, cwd,
 			timeout_ms)
-	END
+	END FUNCTION run_full
 	// run_full with explicit environment removals, for checks
 	// that a missing variable fails open rather than leaking
 	// in from the launcher environment.
@@ -123,7 +123,7 @@ PUBLIC CLASS Harness:
 		IF stdin_piped:
 			cmd.stdin_data(stdin_text)
 		END
-		IF cwd NOT EQUAL "":
+		IF cwd NOT EQUAL EMPTY STRING:
 			cmd.current_dir(cwd)
 		END
 		cmd.timeout_ms(timeout_ms)
@@ -136,22 +136,22 @@ PUBLIC CLASS Harness:
 				RETURN out
 			END
 			CASE Failure(message):
-				RETURN NEW process::Output(status: -999, signal: 0, stdout: "", stderr: message,
+				RETURN NEW process::Output(status: -999, signal: 0, stdout: EMPTY STRING, stderr: message,
 					timed_out: FALSE)
 			END
 		END
-	END
+	END FUNCTION run_env
 	// Runs an arbitrary program with the short bound.
 	PUBLIC FUNCTION run_program(SELF: SELF, program: string,
 		arguments: ARRAY OF string) RETURNS process::Output:
-		RETURN SELF.run_program_full(program, arguments, ARRAY END, ARRAY END, "", 30000)
-	END
+		RETURN SELF.run_program_full(program, arguments, ARRAY END, ARRAY END, EMPTY STRING, 30000)
+	END FUNCTION run_program
 	// Runs an arbitrary program in a working directory
 	// (git fixture setup) with the short bound.
 	PUBLIC FUNCTION run_program_in(SELF: SELF, program: string, arguments: ARRAY OF string,
 		cwd: string) RETURNS process::Output:
 		RETURN SELF.run_program_full(program, arguments, ARRAY END, ARRAY END, cwd, 30000)
-	END
+	END FUNCTION run_program_in
 	// Runs an arbitrary program with explicit environment
 	// pairs and removals, a working directory, and a hang
 	// bound: the extracted distribution binary and the fuzz
@@ -171,7 +171,7 @@ PUBLIC CLASS Harness:
 		FOR name: string IN env_removals:
 			cmd.env_remove(name)
 		END
-		IF cwd NOT EQUAL "":
+		IF cwd NOT EQUAL EMPTY STRING:
 			cmd.current_dir(cwd)
 		END
 		cmd.timeout_ms(timeout_ms)
@@ -184,11 +184,11 @@ PUBLIC CLASS Harness:
 				RETURN out
 			END
 			CASE Failure(message):
-				RETURN NEW process::Output(status: -999, signal: 0, stdout: "", stderr: message,
+				RETURN NEW process::Output(status: -999, signal: 0, stdout: EMPTY STRING, stderr: message,
 					timed_out: FALSE)
 			END
 		END
-	END
+	END FUNCTION run_program_full
 	// Writes source to a fresh file and runs the binary on it
 	// with the given command ("run" or "check").
 	PUBLIC FUNCTION program(MUTABLE VARIABLE SELF: SELF, source: string,
@@ -197,13 +197,13 @@ PUBLIC CLASS Harness:
 		VARIABLE file: string = path::join(dir, "main.frey")
 		SELF.write(file, source)
 		RETURN SELF.run(ARRAY command, file END)
-	END
+	END FUNCTION program
 	// Writes a multi-file program (parallel name/source
 	// arrays) and runs the binary on its entry file.
 	PUBLIC FUNCTION module_program(MUTABLE VARIABLE SELF: SELF, names: ARRAY OF string,
 		sources: ARRAY OF string, entry: string, command: string) RETURNS process::Output:
 		VARIABLE dir: string = SELF.temp_dir("modules")
-		MUTABLE VARIABLE declarations: string = ""
+		MUTABLE VARIABLE declarations: string = EMPTY STRING
 		MUTABLE VARIABLE i: integer = 0
 		WHILE i LESS THAN len(names):
 			SELF.write(path::join(dir, names AT i), sources AT i)
@@ -212,9 +212,13 @@ PUBLIC CLASS Harness:
 			BIND i + 1 TO i
 		END
 		SELF.write(path::join(dir, "build.frey"),
-			"IMPORT std::build FROM std AS build\n\nPUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n{declarations}\tRETURN b.graph(ARRAY END)\nEND\n")
+			"IMPORT std::build FROM std AS build\n" +
+	"\n" +
+	"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+	"{declarations}\tRETURN b.graph(ARRAY END)\n" +
+	"END FUNCTION targets\n")
 		RETURN SELF.run(ARRAY command, path::join(dir, entry) END)
-	END
+	END FUNCTION module_program
 	// JIT (default, hot functions compile) and --no-jit must
 	// agree on stdout, stderr, and exit code.
 	PUBLIC FUNCTION differential(MUTABLE VARIABLE SELF: SELF, name: string,
@@ -227,15 +231,15 @@ PUBLIC CLASS Harness:
 		SELF.check("differential {name}", jit.status EQUAL vm.status AND jit.stdout EQUAL vm
 			.stdout AND jit.stderr EQUAL vm.stderr,
 			"jit=({jit.status},{jit.stdout},{jit.stderr}) vm=({vm.status},{vm.stdout},{vm.stderr})")
-	END
+	END FUNCTION differential
 
 	// Whether a path exists / is a directory.
 	PUBLIC FUNCTION exists(SELF: SELF, file: string) RETURNS boolean:
 		RETURN fs::exists(file)
-	END
+	END FUNCTION exists
 	PUBLIC FUNCTION is_dir(SELF: SELF, file: string) RETURNS boolean:
 		RETURN fs::is_dir(file)
-	END
+	END FUNCTION is_dir
 	// Removes a file or tree; a missing path is fine. A real
 	// failure is a harness error, because later checks would
 	// silently test stale state.
@@ -245,13 +249,13 @@ PUBLIC CLASS Harness:
 			print("harness: cannot remove {file}")
 			exit(2)
 		END
-	END
+	END FUNCTION remove_all
 	// Sorted entry names of a directory; empty when missing.
 	PUBLIC FUNCTION list_dir(SELF: SELF, dir: string) RETURNS ARRAY OF string:
 		MUTABLE VARIABLE names: ARRAY OF string = fs::read_dir(dir).value_or(ARRAY END)
 		names.sort()
 		RETURN names
-	END
+	END FUNCTION list_dir
 	// Copies a directory tree of text files (the shipped
 	// example project), creating parents.
 	PUBLIC FUNCTION copy_tree(SELF: SELF, from_dir: string, to_dir: string) RETURNS void:
@@ -274,12 +278,12 @@ PUBLIC CLASS Harness:
 				END
 			END
 		END
-	END
+	END FUNCTION copy_tree
 	// The shipped binary name decides the platform artifact
 	// spelling: freya.exe on Windows, freya elsewhere.
 	PUBLIC FUNCTION is_windows(SELF: SELF) RETURNS boolean:
-		RETURN SELF.binary.ends_with(".exe") OR env("OS").value_or("") EQUAL "Windows_NT"
-	END
+		RETURN SELF.binary.ends_with(".exe") OR env("OS").value_or(EMPTY STRING) EQUAL "Windows_NT"
+	END FUNCTION is_windows
 	// Reports the shard through the Hippo runner and
 	// returns its exit code. The expected total is pinned:
 	// a check that moves between shards changes both pins
@@ -299,8 +303,8 @@ PUBLIC CLASS Harness:
 			ARRAY hippo::test_case(shard,
 			ANONYMOUS FUNCTION CAPTURE outcome () RETURNS hippo::Outcome THEN outcome), END) END,
 			ARRAY END)
-	END
-END
+	END FUNCTION finish
+END CLASS Harness
 
 PRIVATE FUNCTION pair_index(pair: string) RETURNS integer:
 	MUTABLE VARIABLE i: integer = 0
@@ -311,29 +315,29 @@ PRIVATE FUNCTION pair_index(pair: string) RETURNS integer:
 		BIND i + 1 TO i
 	END
 	RETURN len(pair)
-END
+END FUNCTION pair_index
 
 // Builds the harness from the launcher environment.
 PUBLIC FUNCTION harness_new() RETURNS Harness:
-	VARIABLE binary: string = env("FREYA_E2E_BINARY").value_or("")
-	VARIABLE subject: string = env("FREYA_E2E_SUBJECT").value_or("")
-	VARIABLE work: string = env("FREYA_E2E_WORK").value_or("")
-	VARIABLE root: string = env("FREYA_E2E_ROOT").value_or("")
-	IF binary EQUAL "" OR subject EQUAL "" OR work EQUAL "" OR root EQUAL "":
+	VARIABLE binary: string = env("FREYA_E2E_BINARY").value_or(EMPTY STRING)
+	VARIABLE subject: string = env("FREYA_E2E_SUBJECT").value_or(EMPTY STRING)
+	VARIABLE work: string = env("FREYA_E2E_WORK").value_or(EMPTY STRING)
+	VARIABLE root: string = env("FREYA_E2E_ROOT").value_or(EMPTY STRING)
+	IF binary EQUAL EMPTY STRING OR subject EQUAL EMPTY STRING OR work EQUAL EMPTY STRING OR root EQUAL EMPTY STRING:
 		print("harness: FREYA_E2E_BINARY, FREYA_E2E_SUBJECT, FREYA_E2E_WORK, and FREYA_E2E_ROOT must be set by the launcher")
 		exit(2)
 	END
 	RETURN NEW Harness(binary, subject, work, root)
-END
+END FUNCTION harness_new
 
 // Wall-clock seconds.
 PUBLIC FUNCTION now_seconds() RETURNS float:
 	RETURN time::now()
-END
+END FUNCTION now_seconds
 
 PUBLIC FUNCTION sleep_ms(milliseconds: integer) RETURNS void:
 	time::sleep_ms(milliseconds)
-END
+END FUNCTION sleep_ms
 
 // Quotes a string as a Freya string literal, for paths
 // interpolated into generated source: backslashes on Windows
@@ -367,4 +371,4 @@ PUBLIC FUNCTION string_literal(value: string) RETURNS string:
 		BIND i + 1 TO i
 	END
 	RETURN out + "\""
-END
+END FUNCTION string_literal

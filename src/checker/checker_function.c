@@ -108,7 +108,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
          strcmp(function->name, "None") == 0 ||
          strcmp(function->name, "Success") == 0 ||
          strcmp(function->name, "Failure") == 0 ||
-         strcmp(function->name, "Option") == 0 ||
+         strcmp(function->name, "Maybe") == 0 ||
          strcmp(function->name, "Map") == 0 ||
          strcmp(function->name, "Set") == 0 ||
          strcmp(function->name, "Result") == 0 ||
@@ -547,6 +547,7 @@ void freya_checker_check_function_body(FreyaChecker *checker,
     checker->in_stdlib_module = function->in_stdlib_module;
     checker->function_name = function->name;
     checker->current_file = function->file;
+    checker->current_package = function->package_root;
     checker->type_params = &function->type_params;
     checker->diags->current_file = function->file;
     freya_checker_symbols_truncate(checker, 0);

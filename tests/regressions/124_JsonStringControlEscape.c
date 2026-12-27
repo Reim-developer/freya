@@ -26,7 +26,7 @@ void test_regression_124_json_string_control_escape(void) {
         "\t\t\tprint(\"parse failed: {message}\")\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING(

@@ -59,18 +59,18 @@ void test_regression_136_glob_stack_buffers(void) {
         "\t\t\tprint(message)\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n"
+        "END FUNCTION show\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tshow(\"*.txt\")\n"
         "\tshow(\"*.log\")\n"
         "\tshow(\"?????.txt\")\n"
         "\tshow(\"alpha.txt\")\n"
         "\tshow(\"ALPHA.txt\")\n"
-        "\tshow(\"\")\n"
+        "\tshow(EMPTY STRING)\n"
         "\tshow(\"*\")\n"
         "\tshow(\"*a*a*a*a*a*a*a*a*a*a*b\")\n"
         "\tshow(\"x*.txt\")\n"
-        "END\n",
+        "END FUNCTION main\n",
         0, 1);
     for (i = 0; i < sizeof names / sizeof names[0]; i++) {
         snprintf(path, sizeof path, "%s/%s", dir, names[i]);

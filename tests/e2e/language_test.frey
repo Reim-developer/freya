@@ -10,30 +10,34 @@ PRIVATE FUNCTION main() RETURNS integer:
 	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
 	// Type error blocks execution entirely.
 	VARIABLE type_error: process::Output =
-		h
-		.program("PRIVATE FUNCTION main() RETURNS void:\n\tprint(\"before\")\n\tVARIABLE x: integer = \"nope\"\nEND\n",
-		"run")
+		h.program("PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(\"before\")\n" +
+		"\tVARIABLE x: integer = \"nope\"\n" + "END FUNCTION main\n", "run")
 	h.check("private type error blocks execution", type_error.status EQUAL 1 AND type_error
-		.stdout EQUAL "" AND type_error.stderr.contains("expected integer, found string"),
+		.stdout EQUAL EMPTY STRING AND type_error.stderr.contains("expected integer, found string"),
 		"rc={type_error.status} out={type_error.stdout} err={type_error.stderr}")
 	BIND host_declaration(h) TO h
 	BIND line_endings(h) TO h
 	// Runtime errors carry a location and exit nonzero.
 	VARIABLE div_zero: process::Output =
-		h.program("PRIVATE FUNCTION main() RETURNS void:\n\tprint(1 / 0)\nEND\n", "run")
+		h.program("PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(1 / 0)\n" +
+		"END FUNCTION main\n", "run")
 	h.check("division by zero", div_zero.status EQUAL 1 AND div_zero.stderr.contains(":2:") AND
 		div_zero.stderr.contains("division by zero"), "rc={div_zero.status} err={div_zero.stderr}")
 	VARIABLE recursion: process::Output =
-		h
-		.program("PRIVATE FUNCTION f(n: integer) RETURNS integer:\n\tRETURN f(n + 1)\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tprint(f(0))\nEND\n",
-		"run")
+		h.program("PRIVATE FUNCTION f(n: integer) RETURNS integer:\n" + "\tRETURN f(n + 1)\n" +
+		"END FUNCTION f\n" + "PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(f(0))\n" +
+		"END FUNCTION main\n", "run")
 	h.check("recursion limit", recursion.status EQUAL 1 AND recursion.stderr
 		.contains("recursion limit"), "rc={recursion.status} err={recursion.stderr}")
 	// Long allocation churn stays bounded under reference counting.
 	VARIABLE churn: process::Output =
-		h
-		.program("PRIVATE STRUCTURE Bag:\n\tPRIVATE FIELD name: string\n\tPRIVATE FIELD items: ARRAY OF string\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tMUTABLE VARIABLE bag: Bag = NEW Bag(name: \"\", items: ARRAY END)\n\tFOR i: integer IN 0..1000000:\n\t\tVARIABLE s: string = \"fre\" + \"ya\"\n\t\tBIND NEW Bag(name: s, items: ARRAY s, s END) TO bag\n\tEND\n\tprint(bag.name)\n\tprint(len(bag.items))\nEND\n",
-		"run")
+		h.program("PRIVATE STRUCTURE Bag:\n" + "\tPRIVATE FIELD name: string\n" +
+		"\tPRIVATE FIELD items: ARRAY OF string\n" + "END STRUCTURE Bag\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tMUTABLE VARIABLE bag: Bag = NEW Bag(name: EMPTY STRING, items: ARRAY END)\n" +
+		"\tFOR i: integer IN 0..1000000:\n" + "\t\tVARIABLE s: string = \"fre\" + \"ya\"\n" +
+		"\t\tBIND NEW Bag(name: s, items: ARRAY s, s END) TO bag\n" + "\tEND\n" +
+		"\tprint(bag.name)\n" + "\tprint(len(bag.items))\n" + "END FUNCTION main\n", "run")
 	h.check("allocation churn", churn.status EQUAL 0 AND churn.stdout EQUAL "freya\n2\n",
 		"rc={churn.status} out={churn.stdout} err={churn.stderr}")
 	BIND modules(h) TO h
@@ -42,7 +46,7 @@ PRIVATE FUNCTION main() RETURNS integer:
 	BIND reflection(h) TO h
 	BIND differentials(h) TO h
 	RETURN h.finish("language", 50)
-END
+END FUNCTION main
 
 // A declared native function type-checks from source alone.
 // Running it with no host registration is a runtime error at
@@ -51,32 +55,39 @@ PRIVATE FUNCTION host_declaration(MUTABLE VARIABLE h: harness::Harness) RETURNS 
 	VARIABLE dir: string = h.temp_dir("host")
 	h.write(path::join(dir, "lib.frey"),
 		"PUBLIC NATIVE FUNCTION host_add(x: integer, y: integer) RETURNS integer\n")
-	h.write(path::join(dir, "build.frey"),
-		"IMPORT std::build FROM std AS build\n\nPUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n\tb.crate(\"lib\", root: \"lib.frey\")\n\tRETURN b.graph(ARRAY END)\nEND\n")
-	h.write(path::join(dir, "main.frey"),
-		"IMPORT lib FROM lib\n\nPRIVATE FUNCTION main() RETURNS void:\n\tprint(lib::host_add(20, 22))\nEND\n")
+	h.write(path::join(dir, "build.frey"), "IMPORT std::build FROM std AS build\n" + "\n" +
+		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+		"\tb.crate(\"lib\", root: \"lib.frey\")\n" + "\tRETURN b.graph(ARRAY END)\n" +
+		"END FUNCTION targets\n")
+	h.write(path::join(dir, "main.frey"), "IMPORT lib FROM lib\n" + "\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(lib::host_add(20, 22))\n" +
+		"END FUNCTION main\n")
 	VARIABLE checked: process::Output = h.run(ARRAY "check", path::join(dir, "main.frey") END)
-	h.check("host declaration checks", checked.status EQUAL 0 AND checked.stdout EQUAL "",
+	h.check("host declaration checks", checked.status EQUAL 0 AND checked.stdout EQUAL EMPTY STRING,
 		"rc={checked.status} err={checked.stderr}")
 	VARIABLE jit: process::Output = h.run(ARRAY "run", path::join(dir, "main.frey") END)
-	h.check("host declaration unregistered jit", jit.status EQUAL 1 AND jit.stdout EQUAL "" AND
-		NOT jit.stderr.contains("lib.frey") AND jit.stderr
+	h.check("host declaration unregistered jit", jit.status EQUAL 1 AND jit.stdout EQUAL
+		EMPTY STRING AND NOT jit.stderr.contains("lib.frey") AND jit.stderr
 		.contains(":4:8: error[E1006]: native function 'lib.host_add' is not registered"),
 		"rc={jit.status} out={jit.stdout} err={jit.stderr}")
 	VARIABLE no_jit: process::Output =
 		h.run(ARRAY "run", "--no-jit", path::join(dir, "main.frey") END)
 	h.check("host declaration unregistered no-jit", no_jit.status EQUAL 1 AND no_jit.stdout EQUAL
-		"" AND NOT no_jit.stderr.contains("lib.frey") AND no_jit.stderr
+		EMPTY STRING AND NOT no_jit.stderr.contains("lib.frey") AND no_jit.stderr
 		.contains(":4:8: error[E1006]: native function 'lib.host_add' is not registered"),
 		"rc={no_jit.status} out={no_jit.stdout} err={no_jit.stderr}")
 	// The same registration name declared in two modules is a
 	// checker error: registration names are global.
 	h.write(path::join(dir, "other.frey"),
 		"PUBLIC NATIVE FUNCTION host_add(x: integer, y: integer) RETURNS integer\n")
-	h.write(path::join(dir, "build.frey"),
-		"IMPORT std::build FROM std AS build\n\nPUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n\tb.crate(\"lib\", root: \"lib.frey\")\n\tb.crate(\"other\", root: \"other.frey\")\n\tRETURN b.graph(ARRAY END)\nEND\n")
-	h.write(path::join(dir, "dup.frey"),
-		"IMPORT lib FROM lib\nIMPORT other FROM other\n\nPRIVATE FUNCTION main() RETURNS void:\n\tprint(lib::host_add(1, 2) + other::host_add(3, 4))\nEND\n")
+	h.write(path::join(dir, "build.frey"), "IMPORT std::build FROM std AS build\n" + "\n" +
+		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+		"\tb.crate(\"lib\", root: \"lib.frey\")\n" +
+		"\tb.crate(\"other\", root: \"other.frey\")\n" + "\tRETURN b.graph(ARRAY END)\n" +
+		"END FUNCTION targets\n")
+	h.write(path::join(dir, "dup.frey"), "IMPORT lib FROM lib\n" + "IMPORT other FROM other\n" +
+		"\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tprint(lib::host_add(1, 2) + other::host_add(3, 4))\n" + "END FUNCTION main\n")
 	VARIABLE dup: process::Output = h.run(ARRAY "check", path::join(dir, "dup.frey") END)
 	h.check("duplicate host registration name", dup.status EQUAL 1 AND dup.stderr
 		.contains("native function 'host_add' is already declared"),
@@ -84,7 +95,9 @@ PRIVATE FUNCTION host_declaration(MUTABLE VARIABLE h: harness::Harness) RETURNS 
 	// The formatter keeps the declaration on one line with
 	// canonical spacing.
 	h.write(path::join(dir, "fmt.frey"),
-		"PUBLIC NATIVE FUNCTION host_add( x:integer,y:integer ) RETURNS integer\n\nPRIVATE FUNCTION main() RETURNS void:\n\tprint(host_add(20,22))\nEND\n")
+		"PUBLIC NATIVE FUNCTION host_add( x:integer,y:integer ) RETURNS integer\n" + "\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(host_add(20,22))\n" +
+		"END FUNCTION main\n")
 	VARIABLE formatted_run: process::Output = h.run(ARRAY "fmt", path::join(dir, "fmt.frey") END)
 	VARIABLE formatted: string = h.read(path::join(dir, "fmt.frey"))
 	h.check("host declaration formats", formatted_run.status EQUAL 0 AND formatted
@@ -92,7 +105,7 @@ PRIVATE FUNCTION host_declaration(MUTABLE VARIABLE h: harness::Harness) RETURNS 
 		"rc={formatted_run.status} formatted={formatted}")
 	RETURN h
 
-END
+END FUNCTION host_declaration
 
 // Source files with LF, CRLF, CR, or mixed line endings lex
 // identically, and print terminates lines with a single LF
@@ -105,15 +118,16 @@ PRIVATE FUNCTION line_endings(MUTABLE VARIABLE h: harness::Harness) RETURNS harn
 	WHILE i LESS THAN len(labels):
 		VARIABLE eol: string = eols AT i
 		VARIABLE source: string =
-			"// heading{eol}PRIVATE FUNCTION main() RETURNS void:{eol}\tprint(1){eol}\tprint(2){eol}END{eol}"
+			"// heading{eol}PRIVATE FUNCTION main() RETURNS void:{eol}\tprint(1){eol}\tprint(2){eol}END FUNCTION main{eol}"
 		VARIABLE dir: string = h.temp_dir("eol")
 		VARIABLE file: string = path::join(dir, "main.frey")
 		h.write(file, source)
 		VARIABLE ran: process::Output = h.run(ARRAY "run", file END)
 		h.check("{labels AT i} source runs with LF output", ran.status EQUAL 0 AND ran.stdout EQUAL
-			"1\n2\n" AND ran.stderr EQUAL "", "rc={ran.status} out={ran.stdout} err={ran.stderr}")
+			"1\n2\n" AND ran.stderr EQUAL EMPTY STRING,
+			"rc={ran.status} out={ran.stdout} err={ran.stderr}")
 		VARIABLE bad: string =
-			"PRIVATE FUNCTION main() RETURNS void:{eol}    print(unknown_name){eol}END{eol}"
+			"PRIVATE FUNCTION main() RETURNS void:{eol}    print(unknown_name){eol}END FUNCTION main{eol}"
 		h.write(file, bad)
 		VARIABLE diagnosed: process::Output = h.run(ARRAY "run", file END)
 		h.check("{labels AT i} source diagnostic position", diagnosed.status EQUAL 1 AND diagnosed
@@ -122,25 +136,38 @@ PRIVATE FUNCTION line_endings(MUTABLE VARIABLE h: harness::Harness) RETURNS harn
 	END
 	RETURN h
 
-END
+END FUNCTION line_endings
 
 PRIVATE FUNCTION modules(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::Harness:
 	// Private declarations are not reachable through a module
 	// qualifier.
 	VARIABLE private_access: process::Output =
 		h.module_program(ARRAY "math.frey", "main.frey" END,
-		ARRAY "PRIVATE FUNCTION secret() RETURNS integer:\n\tRETURN 99\nEND\n",
-		"IMPORT math FROM math\nPRIVATE FUNCTION main() RETURNS void:\n\tprint(math::secret())\nEND\n" END,
-		"main.frey", "run")
+		ARRAY "PRIVATE FUNCTION secret() RETURNS integer:\n" + "\tRETURN 99\n" +
+		"END FUNCTION secret\n", "IMPORT math FROM math\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(math::secret())\n" +
+		"END FUNCTION main\n" END, "main.frey", "run")
 	h.check("PRIVATE access rejected", private_access.status EQUAL 1 AND private_access.stdout EQUAL
-		"" AND private_access.stderr.contains("is private"),
+		EMPTY STRING AND private_access.stderr.contains("is private"),
 		"rc={private_access.status} err={private_access.stderr}")
 	// Public enumerations and iterators cross module boundaries;
 	// private enumerations do not.
 	VARIABLE enum_iterator: process::Output =
-		h.module_program(ARRAY "shapes.frey", "main.frey" END,
-		ARRAY "PUBLIC ENUMERATION Shape:\n\tCircle(float)\n\tPoint\nEND\nPUBLIC STRUCTURE Counter:\n\tPUBLIC FIELD current: integer\n\tPUBLIC FIELD limit: integer\nEND\nIMPLEMENT Iterator OF integer FOR Counter:\n\tPUBLIC FUNCTION next(MUTABLE VARIABLE SELF: Counter) RETURNS Option OF integer:\n\t\tIF SELF.current GREATER THAN OR EQUAL SELF.limit:\n\t\t\tRETURN None\n\t\tEND\n\t\tVARIABLE value: integer = SELF.current\n\t\tBIND SELF.current + 1 TO SELF.current\n\t\tRETURN Some(value)\n\tEND\nEND\n",
-		"IMPORT shapes FROM shapes\nPRIVATE FUNCTION main() RETURNS void:\n\tVARIABLE shape: shapes::Shape = shapes::Shape::Circle(3.0)\n\tprint(MATCH shape {{ CASE shapes::Shape::Circle(r) THEN r, CASE shapes::Shape::Point THEN 0.0 })\n\tMUTABLE VARIABLE counter: shapes::Counter = NEW shapes::Counter(current: 0, limit: 2)\n\tFOR n: integer IN counter:\n\t\tprint(n)\n\tEND\nEND\n" END,
+		h.module_program(ARRAY "shapes.frey", "main.frey" END, ARRAY "PUBLIC ENUMERATION Shape:\n" +
+		"\tCircle(float)\n" + "\tPoint\n" + "END ENUMERATION Shape\n" +
+		"PUBLIC STRUCTURE Counter:\n" + "\tPUBLIC FIELD current: integer\n" +
+		"\tPUBLIC FIELD limit: integer\n" + "END STRUCTURE Counter\n" +
+		"IMPLEMENT Iterator OF integer FOR Counter:\n" +
+		"\tPUBLIC FUNCTION next(MUTABLE VARIABLE SELF: Counter) RETURNS Maybe OF integer:\n" +
+		"\t\tIF SELF.current GREATER THAN OR EQUAL SELF.limit:\n" + "\t\t\tRETURN None\n" +
+		"\t\tEND\n" + "\t\tVARIABLE value: integer = SELF.current\n" +
+		"\t\tBIND SELF.current + 1 TO SELF.current\n" + "\t\tRETURN Some(value)\n" +
+		"\tEND FUNCTION next\n" + "END IMPLEMENT Counter\n", "IMPORT shapes FROM shapes\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tVARIABLE shape: shapes::Shape = shapes::Shape::Circle(3.0)\n" +
+		"\tprint(MATCH shape {{ CASE shapes::Shape::Circle(r) THEN r, CASE shapes::Shape::Point THEN 0.0 })\n" +
+		"\tMUTABLE VARIABLE counter: shapes::Counter = NEW shapes::Counter(current: 0, limit: 2)\n" +
+		"\tFOR n: integer IN counter:\n" + "\t\tprint(n)\n" + "\tEND\n" + "END FUNCTION main\n" END,
 		"main.frey", "run")
 	h.check("module enumeration and iterator", enum_iterator.status EQUAL 0 AND enum_iterator
 		.stdout EQUAL "3\n0\n1\n",
@@ -149,18 +176,27 @@ PRIVATE FUNCTION modules(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::
 	// in the importing module, and a bound naming a module
 	// trait.
 	VARIABLE module_trait: process::Output =
-		h.module_program(ARRAY "show.frey", "main.frey" END,
-		ARRAY "PUBLIC TRAIT Show:\n\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\n\tPUBLIC FUNCTION label(SELF: SELF) RETURNS string:\n\t\tRETURN \"[\" + SELF.show() + \"]\"\n\tEND\nEND\n",
-		"IMPORT show FROM show\nPRIVATE STRUCTURE Vec:\n\tPUBLIC FIELD x: integer\nEND\nIMPLEMENT show::Show FOR Vec:\n\tPUBLIC FUNCTION show(SELF: Vec) RETURNS string:\n\t\tRETURN \"vec\"\n\tEND\nEND\nPRIVATE GENERIC FUNCTION describe(value: T) WHERE T: show::Show RETURNS string:\n\tRETURN value.label()\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tprint(describe OF Vec(NEW Vec(x: 1)))\nEND\n" END,
-		"main.frey", "run")
+		h.module_program(ARRAY "show.frey", "main.frey" END, ARRAY "PUBLIC TRAIT Show:\n" +
+		"\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\n" +
+		"\tPUBLIC FUNCTION label(SELF: SELF) RETURNS string:\n" +
+		"\t\tRETURN \"[\" + SELF.show() + \"]\"\n" + "\tEND FUNCTION label\n" + "END TRAIT Show\n",
+		"IMPORT show FROM show\n" + "PRIVATE STRUCTURE Vec:\n" + "\tPUBLIC FIELD x: integer\n" +
+		"END STRUCTURE Vec\n" + "IMPLEMENT show::Show FOR Vec:\n" +
+		"\tPUBLIC FUNCTION show(SELF: Vec) RETURNS string:\n" + "\t\tRETURN \"vec\"\n" +
+		"\tEND FUNCTION show\n" + "END IMPLEMENT Vec\n" +
+		"PRIVATE GENERIC FUNCTION describe(value: T) WHERE T: show::Show RETURNS string:\n" +
+		"\tRETURN value.label()\n" + "END FUNCTION describe\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(describe OF Vec(NEW Vec(x: 1)))\n" +
+		"END FUNCTION main\n" END, "main.frey", "run")
 	h.check("module trait", module_trait.status EQUAL 0 AND module_trait.stdout EQUAL "[vec]\n",
 		"rc={module_trait.status} out={module_trait.stdout} err={module_trait.stderr}")
 	// Import cycles name the cycle path.
 	VARIABLE cycle: process::Output =
-		h.module_program(ARRAY "a.frey", "b.frey" END,
-		ARRAY "IMPORT b FROM b\nPUBLIC FUNCTION a() RETURNS integer:\n\tRETURN b::b()\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tprint(a())\nEND\n",
-		"IMPORT a FROM a\nPUBLIC FUNCTION b() RETURNS integer:\n\tRETURN a::a()\nEND\n" END,
-		"a.frey", "run")
+		h.module_program(ARRAY "a.frey", "b.frey" END, ARRAY "IMPORT b FROM b\n" +
+		"PUBLIC FUNCTION a() RETURNS integer:\n" + "\tRETURN b::b()\n" + "END FUNCTION a\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(a())\n" + "END FUNCTION main\n",
+		"IMPORT a FROM a\n" + "PUBLIC FUNCTION b() RETURNS integer:\n" + "\tRETURN a::a()\n" +
+		"END FUNCTION b\n" END, "a.frey", "run")
 	h.check("import cycle diagnosed", cycle.status EQUAL 1 AND cycle.stderr
 		.contains("import cycle:") AND cycle.stderr.contains("a.frey") AND cycle.stderr
 		.contains("b.frey"), "rc={cycle.status} err={cycle.stderr}")
@@ -168,23 +204,28 @@ PRIVATE FUNCTION modules(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::
 	// entirely and is reported in that module's file.
 	VARIABLE imported: process::Output =
 		h.module_program(ARRAY "bad.frey", "main.frey" END,
-		ARRAY "PUBLIC FUNCTION f() RETURNS integer:\n\tVARIABLE x: integer = \"nope\"\n\tRETURN x\nEND\n",
-		"IMPORT bad FROM bad\nPRIVATE FUNCTION main() RETURNS void:\n\tprint(\"before\")\n\tprint(bad::f())\nEND\n" END,
-		"main.frey", "run")
+		ARRAY "PUBLIC FUNCTION f() RETURNS integer:\n" + "\tVARIABLE x: integer = \"nope\"\n" +
+		"\tRETURN x\n" + "END FUNCTION f\n", "IMPORT bad FROM bad\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(\"before\")\n" +
+		"\tprint(bad::f())\n" + "END FUNCTION main\n" END, "main.frey", "run")
 	h.check("imported type error blocks execution", imported.status EQUAL 1 AND imported
-		.stdout EQUAL "" AND imported.stderr.contains("bad.frey:2:"),
+		.stdout EQUAL EMPTY STRING AND imported.stderr.contains("bad.frey:2:"),
 		"rc={imported.status} out={imported.stdout} err={imported.stderr}")
 	VARIABLE const_alias: process::Output =
 		h.module_program(ARRAY "lib.frey", "main.frey" END,
-		ARRAY "PUBLIC CONSTANT LIMIT: integer = 40\nPUBLIC TYPE IntegerFunction = Function(integer) RETURNS integer\nPUBLIC FUNCTION double(n: integer) RETURNS integer:\n\tRETURN n * 2\nEND\n",
-		"IMPORT lib FROM lib\nPRIVATE FUNCTION main() RETURNS void:\n\tVARIABLE f: lib::IntegerFunction = lib::double\n\tprint(f(1) + lib::LIMIT)\nEND\n" END,
-		"main.frey", "run")
+		ARRAY "PUBLIC CONSTANT LIMIT: integer = 40\n" +
+		"PUBLIC TYPE IntegerFunction = Function(integer) RETURNS integer\n" +
+		"PUBLIC FUNCTION double(n: integer) RETURNS integer:\n" + "\tRETURN n * 2\n" +
+		"END FUNCTION double\n", "IMPORT lib FROM lib\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tVARIABLE f: lib::IntegerFunction = lib::double\n" + "\tprint(f(1) + lib::LIMIT)\n" +
+		"END FUNCTION main\n" END, "main.frey", "run")
 	h.check("module const alias function value", const_alias.status EQUAL 0 AND const_alias
 		.stdout EQUAL "42\n",
 		"rc={const_alias.status} out={const_alias.stdout} err={const_alias.stderr}")
 	RETURN h
 
-END
+END FUNCTION modules
 
 PRIVATE FUNCTION traits(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::Harness:
 	// Supertraits: a bound implies supertrait methods and
@@ -192,21 +233,40 @@ PRIVATE FUNCTION traits(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::H
 	// a missing supertrait implement or a supertrait cycle is
 	// diagnosed.
 	VARIABLE supertrait: process::Output =
-		h
-		.program("PRIVATE TRAIT Show:\n\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\nEND\nPRIVATE TRAIT Named: Show:\n\tPUBLIC FUNCTION name(SELF: SELF) RETURNS string\n\tPUBLIC FUNCTION describe(SELF: SELF) RETURNS string:\n\t\tRETURN SELF.name() + \"=\" + SELF.show()\n\tEND\nEND\nPRIVATE STRUCTURE Tag:\n\tPRIVATE FIELD text: string\nEND\nIMPLEMENT Show FOR Tag:\n\tPUBLIC FUNCTION show(SELF: Tag) RETURNS string:\n\t\tRETURN SELF.text\n\tEND\nEND\nIMPLEMENT Named FOR Tag:\n\tPUBLIC FUNCTION name(SELF: Tag) RETURNS string:\n\t\tRETURN \"tag\"\n\tEND\nEND\nPRIVATE GENERIC FUNCTION render(value: T) WHERE T: Named RETURNS string:\n\tRETURN value.describe() + \" \" + value.show()\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tprint(render OF Tag(NEW Tag(text: \"x\")))\nEND\n",
-		"run")
+		h.program("PRIVATE TRAIT Show:\n" + "\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\n" +
+		"END TRAIT Show\n" + "PRIVATE TRAIT Named: Show:\n" +
+		"\tPUBLIC FUNCTION name(SELF: SELF) RETURNS string\n" +
+		"\tPUBLIC FUNCTION describe(SELF: SELF) RETURNS string:\n" +
+		"\t\tRETURN SELF.name() + \"=\" + SELF.show()\n" + "\tEND FUNCTION describe\n" +
+		"END TRAIT Named\n" + "PRIVATE STRUCTURE Tag:\n" + "\tPRIVATE FIELD text: string\n" +
+		"END STRUCTURE Tag\n" + "IMPLEMENT Show FOR Tag:\n" +
+		"\tPUBLIC FUNCTION show(SELF: Tag) RETURNS string:\n" + "\t\tRETURN SELF.text\n" +
+		"\tEND FUNCTION show\n" + "END IMPLEMENT Tag\n" + "IMPLEMENT Named FOR Tag:\n" +
+		"\tPUBLIC FUNCTION name(SELF: Tag) RETURNS string:\n" + "\t\tRETURN \"tag\"\n" +
+		"\tEND FUNCTION name\n" + "END IMPLEMENT Tag\n" +
+		"PRIVATE GENERIC FUNCTION render(value: T) WHERE T: Named RETURNS string:\n" +
+		"\tRETURN value.describe() + \" \" + value.show()\n" + "END FUNCTION render\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tprint(render OF Tag(NEW Tag(text: \"x\")))\n" + "END FUNCTION main\n", "run")
 	h.check("supertrait bound and default", supertrait.status EQUAL 0 AND supertrait.stdout EQUAL
 		"tag=x x\n", "rc={supertrait.status} out={supertrait.stdout} err={supertrait.stderr}")
 	VARIABLE missing: process::Output =
-		h
-		.program("PRIVATE TRAIT Show:\n\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\nEND\nPRIVATE TRAIT Named: Show:\n\tPUBLIC FUNCTION name(SELF: SELF) RETURNS string\nEND\nPRIVATE STRUCTURE Tag:\n\tPRIVATE FIELD text: string\nEND\nIMPLEMENT Named FOR Tag:\n\tPUBLIC FUNCTION name(SELF: Tag) RETURNS string:\n\t\tRETURN \"tag\"\n\tEND\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tprint(\"hi\")\nEND\n",
+		h.program("PRIVATE TRAIT Show:\n" + "\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\n" +
+		"END TRAIT Show\n" + "PRIVATE TRAIT Named: Show:\n" +
+		"\tPUBLIC FUNCTION name(SELF: SELF) RETURNS string\n" + "END TRAIT Named\n" +
+		"PRIVATE STRUCTURE Tag:\n" + "\tPRIVATE FIELD text: string\n" + "END STRUCTURE Tag\n" +
+		"IMPLEMENT Named FOR Tag:\n" + "\tPUBLIC FUNCTION name(SELF: Tag) RETURNS string:\n" +
+		"\t\tRETURN \"tag\"\n" + "\tEND FUNCTION name\n" + "END IMPLEMENT Tag\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(\"hi\")\n" + "END FUNCTION main\n",
 		"check")
 	h.check("missing supertrait implement diagnosed", missing.status EQUAL 1 AND missing.stderr
 		.contains("requires Tag to implement supertrait Show"),
 		"rc={missing.status} err={missing.stderr}")
 	VARIABLE cycle: process::Output =
-		h
-		.program("PRIVATE TRAIT A: B:\n\tPUBLIC FUNCTION a(SELF: SELF) RETURNS integer\nEND\nPRIVATE TRAIT B: A:\n\tPUBLIC FUNCTION b(SELF: SELF) RETURNS integer\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tprint(\"hi\")\nEND\n",
+		h.program("PRIVATE TRAIT A: B:\n" + "\tPUBLIC FUNCTION a(SELF: SELF) RETURNS integer\n" +
+		"END TRAIT A\n" + "PRIVATE TRAIT B: A:\n" +
+		"\tPUBLIC FUNCTION b(SELF: SELF) RETURNS integer\n" + "END TRAIT B\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(\"hi\")\n" + "END FUNCTION main\n",
 		"check")
 	h.check("supertrait cycle diagnosed", cycle.status EQUAL 1 AND cycle.stderr
 		.contains("is its own supertrait"), "rc={cycle.status} err={cycle.stderr}")
@@ -221,22 +281,23 @@ PRIVATE FUNCTION traits(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::H
 		.stdout EQUAL "a\nb\n2\n1\n2\n",
 		"rc={dynamic_run.status} out={dynamic_run.stdout} err={dynamic_run.stderr}")
 	VARIABLE dynamic_missing: process::Output =
-		h
-		.program("PRIVATE TRAIT Show:\n\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\nEND\nPRIVATE STRUCTURE Tag:\n\tPRIVATE FIELD text: string\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tVARIABLE x: DYNAMIC Show = NEW Tag(text: \"a\")\n\tprint(x.show())\nEND\n",
-		"check")
+		h.program("PRIVATE TRAIT Show:\n" + "\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\n" +
+		"END TRAIT Show\n" + "PRIVATE STRUCTURE Tag:\n" + "\tPRIVATE FIELD text: string\n" +
+		"END STRUCTURE Tag\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tVARIABLE x: DYNAMIC Show = NEW Tag(text: \"a\")\n" + "\tprint(x.show())\n" +
+		"END FUNCTION main\n", "check")
 	h.check("dynamic missing implement diagnosed", dynamic_missing.status EQUAL 1 AND
 		dynamic_missing.stderr.contains("does not implement trait Show"),
 		"rc={dynamic_missing.status} err={dynamic_missing.stderr}")
 	VARIABLE dynamic_unsafe: process::Output =
-		h
-		.program("PRIVATE FUNCTION main() RETURNS void:\n\tVARIABLE x: DYNAMIC Eq = 3\n\tprint(\"hi\")\nEND\n",
-		"check")
+		h.program("PRIVATE FUNCTION main() RETURNS void:\n" + "\tVARIABLE x: DYNAMIC Eq = 3\n" +
+		"\tprint(\"hi\")\n" + "END FUNCTION main\n", "check")
 	h.check("dynamic non-object-safe diagnosed", dynamic_unsafe.status EQUAL 1 AND dynamic_unsafe
 		.stderr.contains("DYNAMIC Eq is not allowed") AND dynamic_unsafe.stderr
 		.contains("object-safe"), "rc={dynamic_unsafe.status} err={dynamic_unsafe.stderr}")
 	RETURN h
 
-END
+END FUNCTION traits
 
 PRIVATE FUNCTION classes(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::Harness:
 	// Classes: constructor auto-assign and zero fields,
@@ -250,8 +311,31 @@ PRIVATE FUNCTION classes(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::
 		"rc={class_run.status} out={class_run.stdout} err={class_run.stderr}")
 	VARIABLE labels: ARRAY OF string =
 		ARRAY "PRIVATE CLASS PRIVATE FIELD diagnosed", "PRIVATE CLASS PRIVATE method diagnosed", "PRIVATE CLASS brace construction diagnosed", "PRIVATE CLASS STATIC on instance diagnosed", "PRIVATE CLASS read-only PROPERTY diagnosed", "PRIVATE CLASS CONSTRUCTOR zero-less field diagnosed" END
-	VARIABLE sources: ARRAY OF string =
-		ARRAY "PRIVATE CLASS P:\n\tPRIVATE FIELD x: integer\n\tPUBLIC CONSTRUCTOR(x: integer)\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tVARIABLE p: P = NEW P(1)\n\tprint(p.x)\nEND\n", "PRIVATE CLASS P:\n\tPUBLIC FIELD x: integer\n\tPUBLIC CONSTRUCTOR(x: integer)\n\tPRIVATE FUNCTION hidden(SELF: SELF) RETURNS integer:\n\t\tRETURN 1\n\tEND\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tVARIABLE p: P = NEW P(1)\n\tprint(p.hidden())\nEND\n", "PRIVATE CLASS P:\n\tPRIVATE FIELD x: integer\n\tPUBLIC CONSTRUCTOR(x: integer)\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tVARIABLE p: P = P {{ x: 1 }\n\tprint(1)\nEND\n", "PRIVATE CLASS P:\n\tPUBLIC FIELD x: integer\n\tPUBLIC CONSTRUCTOR(x: integer)\n\tPUBLIC STATIC FUNCTION zero() RETURNS SELF:\n\t\tRETURN NEW P(0)\n\tEND\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tVARIABLE p: P = NEW P(1)\n\tprint(p.zero())\nEND\n", "PRIVATE CLASS P:\n\tPRIVATE FIELD x: integer\n\tPUBLIC CONSTRUCTOR(x: integer)\n\tPUBLIC PROPERTY doubled: integer:\n\t\tRETURN SELF.x * 2\n\tEND\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tMUTABLE VARIABLE p: P = NEW P(1)\n\tBIND 4 TO p.doubled\nEND\n", "PRIVATE TRAIT Show:\n\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\nEND\nPRIVATE CLASS P:\n\tPRIVATE FIELD s: DYNAMIC Show\n\tPUBLIC CONSTRUCTOR()\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tprint(1)\nEND\n", END
+	VARIABLE sources: ARRAY OF string = ARRAY "PRIVATE CLASS P:\n" +
+		"\tPRIVATE FIELD x: integer\n" + "\tPUBLIC CONSTRUCTOR(x: integer)\n" + "END CLASS P\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tVARIABLE p: P = NEW P(1)\n" +
+		"\tprint(p.x)\n" + "END FUNCTION main\n", "PRIVATE CLASS P:\n" +
+		"\tPUBLIC FIELD x: integer\n" + "\tPUBLIC CONSTRUCTOR(x: integer)\n" +
+		"\tPRIVATE FUNCTION hidden(SELF: SELF) RETURNS integer:\n" + "\t\tRETURN 1\n" +
+		"\tEND FUNCTION hidden\n" + "END CLASS P\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tVARIABLE p: P = NEW P(1)\n" + "\tprint(p.hidden())\n" +
+		"END FUNCTION main\n", "PRIVATE CLASS P:\n" + "\tPRIVATE FIELD x: integer\n" +
+		"\tPUBLIC CONSTRUCTOR(x: integer)\n" + "END CLASS P\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tVARIABLE p: P = P {{ x: 1 }\n" +
+		"\tprint(1)\n" + "END FUNCTION main\n", "PRIVATE CLASS P:\n" +
+		"\tPUBLIC FIELD x: integer\n" + "\tPUBLIC CONSTRUCTOR(x: integer)\n" +
+		"\tPUBLIC STATIC FUNCTION zero() RETURNS SELF:\n" + "\t\tRETURN NEW P(0)\n" +
+		"\tEND FUNCTION zero\n" + "END CLASS P\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tVARIABLE p: P = NEW P(1)\n" + "\tprint(p.zero())\n" +
+		"END FUNCTION main\n", "PRIVATE CLASS P:\n" + "\tPRIVATE FIELD x: integer\n" +
+		"\tPUBLIC CONSTRUCTOR(x: integer)\n" + "\tPUBLIC PROPERTY doubled: integer:\n" +
+		"\t\tRETURN SELF.x * 2\n" + "\tEND PROPERTY doubled\n" + "END CLASS P\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tMUTABLE VARIABLE p: P = NEW P(1)\n" +
+		"\tBIND 4 TO p.doubled\n" + "END FUNCTION main\n", "PRIVATE TRAIT Show:\n" +
+		"\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\n" + "END TRAIT Show\n" +
+		"PRIVATE CLASS P:\n" + "\tPRIVATE FIELD s: DYNAMIC Show\n" + "\tPUBLIC CONSTRUCTOR()\n" +
+		"END CLASS P\n" + "PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(1)\n" +
+		"END FUNCTION main\n", END
 	VARIABLE needles: ARRAY OF string =
 		ARRAY "field 'x' of class 'P' is private", "method 'hidden' of class 'P' is private", "expected a newline after the statement", "is static; call it as", "is read-only", "has no zero value" END
 	MUTABLE VARIABLE i: integer = 0
@@ -266,15 +350,19 @@ PRIVATE FUNCTION classes(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::
 	// setter is an ordinary explicit update, not a hidden
 	// compound assignment.
 	VARIABLE property_update: process::Output =
-		h
-		.program("PRIVATE CLASS P:\n\tPRIVATE FIELD x: integer\n\tPUBLIC CONSTRUCTOR(x: integer)\n\tPUBLIC PROPERTY doubled: integer:\n\t\tRETURN SELF.x * 2\n\tEND\n\tPUBLIC PROPERTY doubled SET(value: integer):\n\t\tBIND value TO SELF.x\n\tEND\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tMUTABLE VARIABLE p: P = NEW P(1)\n\tBIND p.doubled + 4 TO p.doubled\n\tprint(p.doubled)\nEND\n",
-		"run")
+		h.program("PRIVATE CLASS P:\n" + "\tPRIVATE FIELD x: integer\n" +
+		"\tPUBLIC CONSTRUCTOR(x: integer)\n" + "\tPUBLIC PROPERTY doubled: integer:\n" +
+		"\t\tRETURN SELF.x * 2\n" + "\tEND PROPERTY doubled\n" +
+		"\tPUBLIC PROPERTY doubled SET(value: integer):\n" + "\t\tBIND value TO SELF.x\n" +
+		"\tEND PROPERTY doubled\n" + "END CLASS P\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tMUTABLE VARIABLE p: P = NEW P(1)\n" + "\tBIND p.doubled + 4 TO p.doubled\n" +
+		"\tprint(p.doubled)\n" + "END FUNCTION main\n", "run")
 	h.check("property read then BIND through setter", property_update.status EQUAL 0 AND
 		property_update.stdout EQUAL "12\n",
 		"rc={property_update.status} out={property_update.stdout} err={property_update.stderr}")
 	RETURN h
 
-END
+END FUNCTION classes
 
 // Controlled reflection: registry lookup, generic
 // declaration and instantiation, cyclic types, dynamic concrete
@@ -290,7 +378,7 @@ PRIVATE FUNCTION reflection(MUTABLE VARIABLE h: harness::Harness) RETURNS harnes
 		"rc={reflected.status} out={reflected.stdout} err={reflected.stderr}")
 	RETURN h
 
-END
+END FUNCTION reflection
 
 PRIVATE FUNCTION differentials(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::Harness:
 	h.differential("fib", h.read(path::join(h.subject, "fib.frey")))
@@ -300,36 +388,170 @@ PRIVATE FUNCTION differentials(MUTABLE VARIABLE h: harness::Harness) RETURNS har
 	// Hot dynamic dispatch: the loop body crosses the JIT
 	// threshold, so the general path compiles MAKE_DYNAMIC and
 	// CALL_DYNAMIC through helpers.
-	h.differential("dynamic hot loop",
-		"PRIVATE TRAIT Bump:\n\tPUBLIC FUNCTION bump(MUTABLE VARIABLE SELF: SELF) RETURNS integer\nEND\nPRIVATE STRUCTURE Counter:\n\tPRIVATE FIELD n: integer\nEND\nIMPLEMENT Bump FOR Counter:\n\tPUBLIC FUNCTION bump(MUTABLE VARIABLE SELF: Counter) RETURNS integer:\n\t\tBIND SELF.n + 1 TO SELF.n\n\t\tRETURN SELF.n\n\tEND\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tMUTABLE VARIABLE total: integer = 0\n\tFOR i: integer IN 0..5000:\n\t\tMUTABLE VARIABLE c: DYNAMIC Bump = NEW Counter(n: i)\n\t\tBIND total + c.bump() TO total\n\tEND\n\tprint(total)\nEND\n")
-	h.differential("overflow",
-		"PRIVATE FUNCTION boom(n: integer) RETURNS integer:\n\tRETURN n + 1\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tMUTABLE VARIABLE total: integer = 0\n\tFOR i: integer IN 0..200:\n\t\tBIND total + boom(i) TO total\n\tEND\n\tprint(boom(9223372036854775807))\nEND\n")
-	h.differential("div zero",
-		"PRIVATE FUNCTION DIV(a: integer, b: integer) RETURNS integer:\n\tRETURN a / b\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tMUTABLE VARIABLE total: integer = 0\n\tFOR i: integer IN 1..200:\n\t\tBIND total + DIV(i, 2) TO total\n\tEND\n\tprint(DIV(1, 0))\nEND\n")
-	h.differential("recursion limit",
-		"PRIVATE FUNCTION f(n: integer) RETURNS integer:\n\tRETURN f(n + 1)\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tprint(f(0))\nEND\n")
-	h.differential("closures and adapters",
-		"PRIVATE FUNCTION hot(n: integer) RETURNS integer:\n\tMUTABLE VARIABLE total: integer = 0\n\tFOR i: integer IN 0..n:\n\t\tBIND total + i TO total\n\tEND\n\tRETURN total\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tVARIABLE add: Function(integer) RETURNS integer = ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x + hot(10)\n\tprint((0..200).map(add).sum())\nEND\n")
-	h.differential("explicit captures",
-		"PRIVATE FUNCTION main() RETURNS void:\n\tMUTABLE VARIABLE count: integer = 0\n\tVARIABLE total: integer = 40\n\tVARIABLE bump: Function(integer) RETURNS integer = ANONYMOUS FUNCTION CAPTURE count, total (x: integer) RETURNS integer:\n\t\tBIND count + x TO count\n\t\tRETURN count + total\n\tEND\n\tprint((0..200).map(bump).sum())\n\tprint(count)\nEND\n")
+	h.differential("dynamic hot loop", "PRIVATE TRAIT Bump:\n" +
+		"\tPUBLIC FUNCTION bump(MUTABLE VARIABLE SELF: SELF) RETURNS integer\n" +
+		"END TRAIT Bump\n" + "PRIVATE STRUCTURE Counter:\n" + "\tPRIVATE FIELD n: integer\n" +
+		"END STRUCTURE Counter\n" + "IMPLEMENT Bump FOR Counter:\n" +
+		"\tPUBLIC FUNCTION bump(MUTABLE VARIABLE SELF: Counter) RETURNS integer:\n" +
+		"\t\tBIND SELF.n + 1 TO SELF.n\n" + "\t\tRETURN SELF.n\n" + "\tEND FUNCTION bump\n" +
+		"END IMPLEMENT Counter\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tMUTABLE VARIABLE total: integer = 0\n" + "\tFOR i: integer IN 0..5000:\n" +
+		"\t\tMUTABLE VARIABLE c: DYNAMIC Bump = NEW Counter(n: i)\n" +
+		"\t\tBIND total + c.bump() TO total\n" + "\tEND\n" + "\tprint(total)\n" +
+		"END FUNCTION main\n")
+	h.differential("overflow", "PRIVATE FUNCTION boom(n: integer) RETURNS integer:\n" +
+		"\tRETURN n + 1\n" + "END FUNCTION boom\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tMUTABLE VARIABLE total: integer = 0\n" + "\tFOR i: integer IN 0..200:\n" +
+		"\t\tBIND total + boom(i) TO total\n" + "\tEND\n" + "\tprint(boom(9223372036854775807))\n" +
+		"END FUNCTION main\n")
+	h.differential("div zero", "PRIVATE FUNCTION DIV(a: integer, b: integer) RETURNS integer:\n" +
+		"\tRETURN a / b\n" + "END FUNCTION DIV\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tMUTABLE VARIABLE total: integer = 0\n" + "\tFOR i: integer IN 1..200:\n" +
+		"\t\tBIND total + DIV(i, 2) TO total\n" + "\tEND\n" + "\tprint(DIV(1, 0))\n" +
+		"END FUNCTION main\n")
+	h.differential("recursion limit", "PRIVATE FUNCTION f(n: integer) RETURNS integer:\n" +
+		"\tRETURN f(n + 1)\n" + "END FUNCTION f\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tprint(f(0))\n" + "END FUNCTION main\n")
+	h.differential("closures and adapters", "PRIVATE FUNCTION hot(n: integer) RETURNS integer:\n" +
+		"\tMUTABLE VARIABLE total: integer = 0\n" + "\tFOR i: integer IN 0..n:\n" +
+		"\t\tBIND total + i TO total\n" + "\tEND\n" + "\tRETURN total\n" + "END FUNCTION hot\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tVARIABLE add: Function(integer) RETURNS integer = ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x + hot(10)\n" +
+		"\tprint((0..200).map(add).sum())\n" + "END FUNCTION main\n")
+	h.differential("explicit captures", "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tMUTABLE VARIABLE count: integer = 0\n" + "\tVARIABLE total: integer = 40\n" +
+		"\tVARIABLE bump: Function(integer) RETURNS integer = ANONYMOUS FUNCTION CAPTURE count, total (x: integer) RETURNS integer:\n" +
+		"\t\tBIND count + x TO count\n" + "\t\tRETURN count + total\n" + "\tEND\n" +
+		"\tprint((0..200).map(bump).sum())\n" + "\tprint(count)\n" + "END FUNCTION main\n")
 	// Differentials for the new surface: default/named calls
 	// stay scalar and JIT-eligible; try, tuples,
 	// interpolation, variadic, and std calls fall back
 	// whole-function. Both modes must agree.
 	h.differential("default and named hot",
-		"PRIVATE FUNCTION add(a: integer, b: integer = 10) RETURNS integer:\n\tRETURN a + b\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tMUTABLE VARIABLE total: integer = 0\n\tFOR i: integer IN 0..200:\n\t\tBIND total + (add(i) + add(b: 1, a: i)) TO total\n\tEND\n\tprint(total)\nEND\n")
+		"PRIVATE FUNCTION add(a: integer, b: integer = 10) RETURNS integer:\n" +
+		"\tRETURN a + b\n" + "END FUNCTION add\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tMUTABLE VARIABLE total: integer = 0\n" + "\tFOR i: integer IN 0..200:\n" +
+		"\t\tBIND total + (add(i) + add(b: 1, a: i)) TO total\n" + "\tEND\n" + "\tprint(total)\n" +
+		"END FUNCTION main\n")
 	h.differential("try propagation",
-		"PRIVATE FUNCTION half(n: integer) RETURNS Option OF integer:\n\tRETURN n % 2 EQUAL 0 ? Some(n / 2) : None\nEND\nPRIVATE FUNCTION quarter(n: integer) RETURNS Option OF integer:\n\tVARIABLE h: integer = half(n) OTHERWISE ABSENT\n\tRETURN half(h)\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tFOR i: integer IN 0..200:\n\t\tMATCH quarter(i * 4):\n\t\t\tCASE Some(v):\n\t\t\t\tprint(v)\n\t\t\tEND\n\t\t\tCASE None:\n\t\t\t\tprint(-1)\n\t\t\tEND\n\t\tEND\n\tEND\nEND\n")
+		"PRIVATE FUNCTION half(n: integer) RETURNS Maybe OF integer:\n" +
+		"\tRETURN n % 2 EQUAL 0 ? Some(n / 2) : None\n" + "END FUNCTION half\n" +
+		"PRIVATE FUNCTION quarter(n: integer) RETURNS Maybe OF integer:\n" +
+		"\tVARIABLE h: integer = half(n) OTHERWISE ABSENT\n" + "\tRETURN half(h)\n" +
+		"END FUNCTION quarter\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tFOR i: integer IN 0..200:\n" + "\t\tMATCH quarter(i * 4):\n" + "\t\t\tCASE Some(v):\n" +
+		"\t\t\t\tprint(v)\n" + "\t\t\tEND\n" + "\t\t\tCASE None:\n" + "\t\t\t\tprint(-1)\n" +
+		"\t\t\tEND\n" + "\t\tEND\n" + "\tEND\n" + "END FUNCTION main\n")
 	h.differential("tuples interpolation variadic",
-		"PRIVATE FUNCTION sum(values: integer...) RETURNS integer:\n\tMUTABLE VARIABLE total: integer = 0\n\tFOR v: integer IN values:\n\t\tBIND total + v TO total\n\tEND\n\tRETURN total\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tFOR i: integer IN 0..200:\n\t\tVARIABLE pair: (integer, integer) = (i, sum(i, 1, 2))\n\t\tprint(\"{{pair.0}:{{pair.1}\")\n\tEND\nEND\n")
+		"PRIVATE FUNCTION sum(values: integer...) RETURNS integer:\n" +
+		"\tMUTABLE VARIABLE total: integer = 0\n" + "\tFOR v: integer IN values:\n" +
+		"\t\tBIND total + v TO total\n" + "\tEND\n" + "\tRETURN total\n" + "END FUNCTION sum\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tFOR i: integer IN 0..200:\n" +
+		"\t\tVARIABLE pair: (integer, integer) = (i, sum(i, 1, 2))\n" +
+		"\t\tprint(\"{{pair.0}:{{pair.1}\")\n" + "\tEND\n" + "END FUNCTION main\n")
 	h.differential("std exit through hot caller",
-		"PRIVATE FUNCTION boom(n: integer) RETURNS integer:\n\tIF n GREATER THAN 150:\n\t\texit(7)\n\tEND\n\tRETURN n\nEND\nPRIVATE FUNCTION hot(n: integer) RETURNS integer:\n\tRETURN boom(n) + 1\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tMUTABLE VARIABLE total: integer = 0\n\tFOR i: integer IN 0..200:\n\t\tBIND total + hot(i) TO total\n\tEND\n\tprint(total)\nEND\n")
+		"PRIVATE FUNCTION boom(n: integer) RETURNS integer:\n" + "\tIF n GREATER THAN 150:\n" +
+		"\t\texit(7)\n" + "\tEND\n" + "\tRETURN n\n" + "END FUNCTION boom\n" +
+		"PRIVATE FUNCTION hot(n: integer) RETURNS integer:\n" + "\tRETURN boom(n) + 1\n" +
+		"END FUNCTION hot\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tMUTABLE VARIABLE total: integer = 0\n" + "\tFOR i: integer IN 0..200:\n" +
+		"\t\tBIND total + hot(i) TO total\n" + "\tEND\n" + "\tprint(total)\n" +
+		"END FUNCTION main\n")
 	RETURN h
-END
+END FUNCTION differentials
 
-PRIVATE CONSTANT DYNAMIC_SOURCE: string =
-	"PRIVATE TRAIT Show:\n\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\nEND\nPRIVATE TRAIT Named: Show:\n\tPUBLIC FUNCTION name(SELF: SELF) RETURNS string\nEND\nPRIVATE STRUCTURE Tag:\n\tPRIVATE FIELD text: string\nEND\nIMPLEMENT Show FOR Tag:\n\tPUBLIC FUNCTION show(SELF: Tag) RETURNS string:\n\t\tRETURN SELF.text\n\tEND\nEND\nIMPLEMENT Named FOR Tag:\n\tPUBLIC FUNCTION name(SELF: Tag) RETURNS string:\n\t\tRETURN \"tag\"\n\tEND\nEND\nPRIVATE STRUCTURE Countdown:\n\tPRIVATE FIELD n: integer\nEND\nIMPLEMENT Iterator OF integer FOR Countdown:\n\tPUBLIC FUNCTION next(MUTABLE VARIABLE SELF: Countdown) RETURNS Option OF integer:\n\t\tIF SELF.n LESS THAN OR EQUAL 0:\n\t\t\tRETURN None\n\t\tEND\n\t\tVARIABLE v: integer = SELF.n\n\t\tBIND SELF.n - 1 TO SELF.n\n\t\tRETURN Some(v)\n\tEND\nEND\nPRIVATE GENERATOR FUNCTION gen() RETURNS Iterator OF integer:\n\tYIELD 10\n\tYIELD 20\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tVARIABLE items: ARRAY OF DYNAMIC Show = ARRAY NEW Tag(text: \"a\") END\n\tprint(items AT 0.show())\n\tVARIABLE named: DYNAMIC Named = NEW Tag(text: \"b\")\n\tVARIABLE up: DYNAMIC Show = named\n\tprint(up.show())\n\tMUTABLE VARIABLE it: DYNAMIC Iterator OF integer = NEW Countdown(n: 2)\n\tFOR n: integer IN it:\n\t\tprint(n)\n\tEND\n\tMUTABLE VARIABLE g: DYNAMIC Iterator OF integer = gen()\n\tprint(len(g.collect()))\nEND\n"
-PRIVATE CONSTANT CLASS_SOURCE: string =
-	"IMPORT std::typing FROM std AS typing\nPRIVATE CLASS Counter:\n\tPRIVATE FIELD n: integer\n\tPUBLIC FIELD name: string\n\tPUBLIC CONSTRUCTOR(name: string):\n\t\tBIND 10 TO SELF.n\n\tEND\n\tPUBLIC FUNCTION get(SELF: SELF) RETURNS integer:\n\t\tRETURN SELF.n\n\tEND\n\tPUBLIC PROPERTY doubled: integer:\n\t\tRETURN SELF.n * 2\n\tEND\n\tPUBLIC PROPERTY doubled SET(value: integer):\n\t\tBIND value / 2 TO SELF.n\n\tEND\n\tPUBLIC STATIC FUNCTION starting_at(n: integer) RETURNS SELF:\n\t\tMUTABLE VARIABLE c: Counter = NEW Counter(\"seed\")\n\t\tBIND n * 2 TO c.doubled\n\t\tRETURN c\n\tEND\nEND\nPRIVATE GENERIC CLASS Box WHERE T: typing::AnyType:\n\tPRIVATE FIELD value: T\n\tPUBLIC CONSTRUCTOR(value: T)\n\tPUBLIC FUNCTION get(SELF: SELF) RETURNS T:\n\t\tRETURN SELF.value\n\tEND\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tMUTABLE VARIABLE c: Counter = NEW Counter(\"main\")\n\tprint(c.get())\n\tBIND 50 TO c.doubled\n\tprint(c.get())\n\tprint(Counter::starting_at(3).get())\n\tprint(NEW Box OF integer(7).get())\n\tMUTABLE VARIABLE copy: Counter = c\n\tBIND 2 TO copy.doubled\n\tprint(c.get())\n\tprint(copy.get())\nEND\n"
-PRIVATE CONSTANT REFLECT_SOURCE: string =
-	"IMPORT std::json FROM std AS json\nIMPORT std::reflect FROM std AS reflect\nIMPORT std::typing FROM std AS typing\nPRIVATE TRAIT Bump:\n\tPUBLIC FUNCTION bump(MUTABLE VARIABLE SELF: SELF, by: integer) RETURNS integer\nEND\nPRIVATE CLASS Counter:\n\tPUBLIC FIELD n: integer\n\tPRIVATE FIELD secret: integer\n\tPUBLIC CONSTRUCTOR(n: integer, secret: integer)\nEND\nIMPLEMENT Bump FOR Counter:\n\tPUBLIC FUNCTION bump(MUTABLE VARIABLE SELF: Counter, by: integer) RETURNS integer:\n\t\tBIND SELF.n + by TO SELF.n\n\t\tRETURN SELF.n\n\tEND\nEND\nPRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n\tPRIVATE FIELD value: T\nEND\nPRIVATE STRUCTURE Node:\n\tPRIVATE FIELD value: integer\n\tPRIVATE FIELD next: Option OF ARRAY OF Node\nEND\nPRIVATE FUNCTION main() RETURNS void:\n\tprint(reflect::type_info(\"Nope\").is_none())\n\tMATCH reflect::type_info(\"Box\"):\n\t\tCASE Some(info):\n\t\t\tprint(reflect::field(info, \"value\").map(ANONYMOUS FUNCTION (f: reflect::FieldInfo) RETURNS string THEN f.type_name).value_or(\"?\"))\n\t\tEND\n\t\tCASE None:\n\t\t\tprint(\"missing\")\n\t\tEND\n\tEND\n\tVARIABLE boxed: Box OF integer = NEW Box OF integer(value: 7)\n\tprint(reflect::type_name OF Box OF integer(boxed))\n\tMATCH reflect::type_info(\"Box OF integer\"):\n\t\tCASE Some(info):\n\t\t\tprint(reflect::field(info, \"value\").map(ANONYMOUS FUNCTION (f: reflect::FieldInfo) RETURNS string THEN f.type_name).value_or(\"?\"))\n\t\tEND\n\t\tCASE None:\n\t\t\tprint(\"missing\")\n\t\tEND\n\tEND\n\tMATCH reflect::type_info(\"Node\"):\n\t\tCASE Some(info):\n\t\t\tprint(len(info.fields))\n\t\tEND\n\t\tCASE None:\n\t\t\tprint(\"missing\")\n\t\tEND\n\tEND\n\tMUTABLE VARIABLE counter: Counter = NEW Counter(1, 9)\n\tMATCH reflect::get_field OF Counter(counter, \"secret\"):\n\t\tCASE Success(v):\n\t\t\tprint(json::stringify(v))\n\t\tEND\n\t\tCASE Failure(m):\n\t\t\tprint(m)\n\t\tEND\n\tEND\n\tMATCH reflect::get_field OF Counter(counter, \"nope\"):\n\t\tCASE Success(v):\n\t\t\tprint(json::stringify(v))\n\t\tEND\n\t\tCASE Failure(m):\n\t\t\tprint(m)\n\t\tEND\n\tEND\n\tMATCH reflect::to_json OF Counter(counter):\n\t\tCASE Success(v):\n\t\t\tprint(json::stringify(v))\n\t\tEND\n\t\tCASE Failure(m):\n\t\t\tprint(m)\n\t\tEND\n\tEND\n\tMUTABLE VARIABLE dynamic_counter: DYNAMIC Bump = counter\n\tprint(reflect::type_name OF DYNAMIC Bump(dynamic_counter))\n\tMATCH reflect::call_dynamic OF DYNAMIC Bump(dynamic_counter, \"bump\", ARRAY JsonValue::Number(5.0) END):\n\t\tCASE Success(v):\n\t\t\tprint(json::stringify(v))\n\t\tEND\n\t\tCASE Failure(m):\n\t\t\tprint(m)\n\t\tEND\n\tEND\n\tMATCH reflect::call_dynamic OF DYNAMIC Bump(dynamic_counter, \"bump\", ARRAY JsonValue::Number(1.0) END):\n\t\tCASE Success(v):\n\t\t\tprint(json::stringify(v))\n\t\tEND\n\t\tCASE Failure(m):\n\t\t\tprint(m)\n\t\tEND\n\tEND\n\tMATCH reflect::call_dynamic OF DYNAMIC Bump(dynamic_counter, \"nope\", ARRAY END):\n\t\tCASE Success(v):\n\t\t\tprint(json::stringify(v))\n\t\tEND\n\t\tCASE Failure(m):\n\t\t\tprint(m)\n\t\tEND\n\tEND\n\tMATCH reflect::from_json OF Box OF integer(JsonValue::Number(1.0)):\n\t\tCASE Success(v):\n\t\t\tprint(v.value)\n\t\tEND\n\t\tCASE Failure(m):\n\t\t\tprint(m)\n\t\tEND\n\tEND\n\tMATCH reflect::from_json OF Counter(JsonValue::Null):\n\t\tCASE Success(v):\n\t\t\tprint(v.n)\n\t\tEND\n\t\tCASE Failure(m):\n\t\t\tprint(m)\n\t\tEND\n\tEND\nEND\n"
+PRIVATE CONSTANT DYNAMIC_SOURCE: string = "PRIVATE TRAIT Show:\n" +
+	"\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\n" + "END TRAIT Show\n" +
+	"PRIVATE TRAIT Named: Show:\n" + "\tPUBLIC FUNCTION name(SELF: SELF) RETURNS string\n" +
+	"END TRAIT Named\n" + "PRIVATE STRUCTURE Tag:\n" + "\tPRIVATE FIELD text: string\n" +
+	"END STRUCTURE Tag\n" + "IMPLEMENT Show FOR Tag:\n" +
+	"\tPUBLIC FUNCTION show(SELF: Tag) RETURNS string:\n" + "\t\tRETURN SELF.text\n" +
+	"\tEND FUNCTION show\n" + "END IMPLEMENT Tag\n" + "IMPLEMENT Named FOR Tag:\n" +
+	"\tPUBLIC FUNCTION name(SELF: Tag) RETURNS string:\n" + "\t\tRETURN \"tag\"\n" +
+	"\tEND FUNCTION name\n" + "END IMPLEMENT Tag\n" + "PRIVATE STRUCTURE Countdown:\n" +
+	"\tPRIVATE FIELD n: integer\n" + "END STRUCTURE Countdown\n" +
+	"IMPLEMENT Iterator OF integer FOR Countdown:\n" +
+	"\tPUBLIC FUNCTION next(MUTABLE VARIABLE SELF: Countdown) RETURNS Maybe OF integer:\n" +
+	"\t\tIF SELF.n LESS THAN OR EQUAL 0:\n" + "\t\t\tRETURN None\n" + "\t\tEND\n" +
+	"\t\tVARIABLE v: integer = SELF.n\n" + "\t\tBIND SELF.n - 1 TO SELF.n\n" +
+	"\t\tRETURN Some(v)\n" + "\tEND FUNCTION next\n" + "END IMPLEMENT Countdown\n" +
+	"PRIVATE GENERATOR FUNCTION gen() RETURNS Iterator OF integer:\n" + "\tYIELD 10\n" +
+	"\tYIELD 20\n" + "END FUNCTION gen\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
+	"\tVARIABLE items: ARRAY OF DYNAMIC Show = ARRAY NEW Tag(text: \"a\") END\n" +
+	"\tprint(items AT 0.show())\n" + "\tVARIABLE named: DYNAMIC Named = NEW Tag(text: \"b\")\n" +
+	"\tVARIABLE up: DYNAMIC Show = named\n" + "\tprint(up.show())\n" +
+	"\tMUTABLE VARIABLE it: DYNAMIC Iterator OF integer = NEW Countdown(n: 2)\n" +
+	"\tFOR n: integer IN it:\n" + "\t\tprint(n)\n" + "\tEND\n" +
+	"\tMUTABLE VARIABLE g: DYNAMIC Iterator OF integer = gen()\n" + "\tprint(len(g.collect()))\n" +
+	"END FUNCTION main\n"
+PRIVATE CONSTANT CLASS_SOURCE: string = "IMPORT std::typing FROM std AS typing\n" +
+	"PRIVATE CLASS Counter:\n" + "\tPRIVATE FIELD n: integer\n" + "\tPUBLIC FIELD name: string\n" +
+	"\tPUBLIC CONSTRUCTOR(name: string):\n" + "\t\tBIND 10 TO SELF.n\n" + "\tEND CONSTRUCTOR\n" +
+	"\tPUBLIC FUNCTION get(SELF: SELF) RETURNS integer:\n" + "\t\tRETURN SELF.n\n" +
+	"\tEND FUNCTION get\n" + "\tPUBLIC PROPERTY doubled: integer:\n" + "\t\tRETURN SELF.n * 2\n" +
+	"\tEND PROPERTY doubled\n" + "\tPUBLIC PROPERTY doubled SET(value: integer):\n" +
+	"\t\tBIND value / 2 TO SELF.n\n" + "\tEND PROPERTY doubled\n" +
+	"\tPUBLIC STATIC FUNCTION starting_at(n: integer) RETURNS SELF:\n" +
+	"\t\tMUTABLE VARIABLE c: Counter = NEW Counter(\"seed\")\n" + "\t\tBIND n * 2 TO c.doubled\n" +
+	"\t\tRETURN c\n" + "\tEND FUNCTION starting_at\n" + "END CLASS Counter\n" +
+	"PRIVATE GENERIC CLASS Box WHERE T: typing::AnyType:\n" + "\tPRIVATE FIELD value: T\n" +
+	"\tPUBLIC CONSTRUCTOR(value: T)\n" + "\tPUBLIC FUNCTION get(SELF: SELF) RETURNS T:\n" +
+	"\t\tRETURN SELF.value\n" + "\tEND FUNCTION get\n" + "END CLASS Box\n" +
+	"PRIVATE FUNCTION main() RETURNS void:\n" +
+	"\tMUTABLE VARIABLE c: Counter = NEW Counter(\"main\")\n" + "\tprint(c.get())\n" +
+	"\tBIND 50 TO c.doubled\n" + "\tprint(c.get())\n" + "\tprint(Counter::starting_at(3).get())\n" +
+	"\tprint(NEW Box OF integer(7).get())\n" + "\tMUTABLE VARIABLE copy: Counter = c\n" +
+	"\tBIND 2 TO copy.doubled\n" + "\tprint(c.get())\n" + "\tprint(copy.get())\n" +
+	"END FUNCTION main\n"
+PRIVATE CONSTANT REFLECT_SOURCE: string = "IMPORT std::json FROM std AS json\n" +
+	"IMPORT std::reflect FROM std AS reflect\n" + "IMPORT std::typing FROM std AS typing\n" +
+	"PRIVATE TRAIT Bump:\n" +
+	"\tPUBLIC FUNCTION bump(MUTABLE VARIABLE SELF: SELF, by: integer) RETURNS integer\n" +
+	"END TRAIT Bump\n" + "PRIVATE CLASS Counter:\n" + "\tPUBLIC FIELD n: integer\n" +
+	"\tPRIVATE FIELD secret: integer\n" + "\tPUBLIC CONSTRUCTOR(n: integer, secret: integer)\n" +
+	"END CLASS Counter\n" + "IMPLEMENT Bump FOR Counter:\n" +
+	"\tPUBLIC FUNCTION bump(MUTABLE VARIABLE SELF: Counter, by: integer) RETURNS integer:\n" +
+	"\t\tBIND SELF.n + by TO SELF.n\n" + "\t\tRETURN SELF.n\n" + "\tEND FUNCTION bump\n" +
+	"END IMPLEMENT Counter\n" + "PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n" +
+	"\tPRIVATE FIELD value: T\n" + "END STRUCTURE Box\n" + "PRIVATE STRUCTURE Node:\n" +
+	"\tPRIVATE FIELD value: integer\n" + "\tPRIVATE FIELD next: Maybe OF (ARRAY OF Node)\n" +
+	"END STRUCTURE Node\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
+	"\tprint(reflect::type_info(\"Nope\").is_none())\n" + "\tMATCH reflect::type_info(\"Box\"):\n" +
+	"\t\tCASE Some(info):\n" +
+	"\t\t\tprint(reflect::field(info, \"value\").map(ANONYMOUS FUNCTION (f: reflect::FieldInfo) RETURNS string THEN f.type_name).value_or(\"?\"))\n" +
+	"\t\tEND\n" + "\t\tCASE None:\n" + "\t\t\tprint(\"missing\")\n" + "\t\tEND\n" + "\tEND\n" +
+	"\tVARIABLE boxed: Box OF integer = NEW Box OF integer(value: 7)\n" +
+	"\tprint(reflect::type_name OF (Box OF integer)(boxed))\n" +
+	"\tMATCH reflect::type_info(\"Box OF integer\"):\n" + "\t\tCASE Some(info):\n" +
+	"\t\t\tprint(reflect::field(info, \"value\").map(ANONYMOUS FUNCTION (f: reflect::FieldInfo) RETURNS string THEN f.type_name).value_or(\"?\"))\n" +
+	"\t\tEND\n" + "\t\tCASE None:\n" + "\t\t\tprint(\"missing\")\n" + "\t\tEND\n" + "\tEND\n" +
+	"\tMATCH reflect::type_info(\"Node\"):\n" + "\t\tCASE Some(info):\n" +
+	"\t\t\tprint(len(info.fields))\n" + "\t\tEND\n" + "\t\tCASE None:\n" +
+	"\t\t\tprint(\"missing\")\n" + "\t\tEND\n" + "\tEND\n" +
+	"\tMUTABLE VARIABLE counter: Counter = NEW Counter(1, 9)\n" +
+	"\tMATCH reflect::get_field OF Counter(counter, \"secret\"):\n" + "\t\tCASE Success(v):\n" +
+	"\t\t\tprint(json::stringify(v))\n" + "\t\tEND\n" + "\t\tCASE Failure(m):\n" +
+	"\t\t\tprint(m)\n" + "\t\tEND\n" + "\tEND\n" +
+	"\tMATCH reflect::get_field OF Counter(counter, \"nope\"):\n" + "\t\tCASE Success(v):\n" +
+	"\t\t\tprint(json::stringify(v))\n" + "\t\tEND\n" + "\t\tCASE Failure(m):\n" +
+	"\t\t\tprint(m)\n" + "\t\tEND\n" + "\tEND\n" +
+	"\tMATCH reflect::to_json OF Counter(counter):\n" + "\t\tCASE Success(v):\n" +
+	"\t\t\tprint(json::stringify(v))\n" + "\t\tEND\n" + "\t\tCASE Failure(m):\n" +
+	"\t\t\tprint(m)\n" + "\t\tEND\n" + "\tEND\n" +
+	"\tMUTABLE VARIABLE dynamic_counter: DYNAMIC Bump = counter\n" +
+	"\tprint(reflect::type_name OF DYNAMIC Bump(dynamic_counter))\n" +
+	"\tMATCH reflect::call_dynamic OF DYNAMIC Bump(dynamic_counter, \"bump\", ARRAY JsonValue::Number(5.0) END):\n" +
+	"\t\tCASE Success(v):\n" + "\t\t\tprint(json::stringify(v))\n" + "\t\tEND\n" +
+	"\t\tCASE Failure(m):\n" + "\t\t\tprint(m)\n" + "\t\tEND\n" + "\tEND\n" +
+	"\tMATCH reflect::call_dynamic OF DYNAMIC Bump(dynamic_counter, \"bump\", ARRAY JsonValue::Number(1.0) END):\n" +
+	"\t\tCASE Success(v):\n" + "\t\t\tprint(json::stringify(v))\n" + "\t\tEND\n" +
+	"\t\tCASE Failure(m):\n" + "\t\t\tprint(m)\n" + "\t\tEND\n" + "\tEND\n" +
+	"\tMATCH reflect::call_dynamic OF DYNAMIC Bump(dynamic_counter, \"nope\", ARRAY END):\n" +
+	"\t\tCASE Success(v):\n" + "\t\t\tprint(json::stringify(v))\n" + "\t\tEND\n" +
+	"\t\tCASE Failure(m):\n" + "\t\t\tprint(m)\n" + "\t\tEND\n" + "\tEND\n" +
+	"\tMATCH reflect::from_json OF (Box OF integer)(JsonValue::Number(1.0)):\n" +
+	"\t\tCASE Success(v):\n" + "\t\t\tprint(v.value)\n" + "\t\tEND\n" + "\t\tCASE Failure(m):\n" +
+	"\t\t\tprint(m)\n" + "\t\tEND\n" + "\tEND\n" +
+	"\tMATCH reflect::from_json OF Counter(JsonValue::Null):\n" + "\t\tCASE Success(v):\n" +
+	"\t\t\tprint(v.n)\n" + "\t\tEND\n" + "\t\tCASE Failure(m):\n" + "\t\t\tprint(m)\n" +
+	"\t\tEND\n" + "\tEND\n" + "END FUNCTION main\n"

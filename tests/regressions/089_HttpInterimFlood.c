@@ -63,7 +63,7 @@ static void run_case(const char *response, int framed_proxy,
                  "\t\t\tprint(message)\n"
                  "\t\tEND\n"
                  "\tEND\n"
-                 "END\n",
+                 "END FUNCTION main\n",
                  server.port);
     } else {
         snprintf(source, sizeof source,
@@ -77,7 +77,7 @@ static void run_case(const char *response, int framed_proxy,
                  "\t\t\tprint(message)\n"
                  "\t\tEND\n"
                  "\tEND\n"
-                 "END\n",
+                 "END FUNCTION main\n",
                  server.port);
     }
     result = run_source(source);

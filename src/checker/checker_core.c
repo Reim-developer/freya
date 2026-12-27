@@ -35,7 +35,7 @@ FreyaType *freya_checker_generic_of(FreyaChecker *checker, FreyaTypeKind kind,
 FreyaType *freya_checker_option_of(FreyaChecker *checker, FreyaType *elem,
                             FreyaSpan span) {
     return freya_checker_generic_of(checker, FREYA_TYPE_ENUM,
-                                    "Option", elem, NULL, span);
+                                    "Maybe", elem, NULL, span);
 }
 
 FreyaType *freya_checker_pair_of(FreyaChecker *checker,

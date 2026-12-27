@@ -12,11 +12,11 @@ PRIVATE FUNCTION clamp(value: integer, low: integer, high: integer) RETURNS inte
 		RETURN high
 	END
 	RETURN value
-END
+END FUNCTION clamp
 
 PRIVATE FUNCTION main() RETURNS void:
 	print(clamp(42, 0, 10))
-END
+END FUNCTION main
 
 SETUP:
 	random::seed(42)

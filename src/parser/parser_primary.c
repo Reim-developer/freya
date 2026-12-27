@@ -644,6 +644,63 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
         parser->suppress_dot = saved_dot;
         return expr;
     }
+    case FREYA_TOK_EMPTY: {
+        /* Explicit typed empties: EMPTY STRING,
+           EMPTY ARRAY OF integer, EMPTY MAP OF string TO
+           integer, EMPTY SET OF string. */
+        FreyaSpan span = advance(parser)->span; /* EMPTY */
+        if (match(parser, FREYA_TOK_STRING_KW)) {
+            expr = freya_parser_new_expr(parser, FREYA_EXPR_STRING,
+                                         span);
+            expr->text = "";
+            expr->text_length = 0;
+            return expr;
+        }
+        if (check(parser, FREYA_TOK_ARRAY)) {
+            advance(parser); /* ARRAY */
+            expr = freya_parser_new_expr(
+                parser, FREYA_EXPR_ARRAY_LITERAL, span);
+            if (!freya_parser_try_parse_type_args(parser,
+                                                  &expr->type_args,
+                                                  "ARRAY")) {
+                freya_parser_error_at(
+                    parser, peek(parser)->span,
+                    FREYA_DIAG_PARSE_EXPECTED,
+                    "expected 'OF' and the element type after "
+                    "'EMPTY ARRAY'");
+            }
+            return expr;
+        }
+        if (check(parser, FREYA_TOK_IDENT) &&
+            (strcmp(peek(parser)->text, "MAP") == 0 ||
+             strcmp(peek(parser)->text, "SET") == 0)) {
+            const char *owner =
+                strcmp(advance(parser)->text, "MAP") == 0 ? "Map"
+                                                          : "Set";
+            expr = freya_parser_new_expr(
+                parser, FREYA_EXPR_COLLECTION_LITERAL, span);
+            expr->text = owner;
+            if (!freya_parser_try_parse_type_args(parser,
+                                                  &expr->type_args,
+                                                  owner)) {
+                freya_parser_error_at(
+                    parser, peek(parser)->span,
+                    FREYA_DIAG_PARSE_EXPECTED,
+                    "expected 'OF' and the element types after "
+                    "'EMPTY MAP' or 'EMPTY SET'");
+            }
+            return expr;
+        }
+        freya_parser_error_at(
+            parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
+            "expected 'STRING', 'ARRAY', 'MAP', or 'SET' "
+            "after 'EMPTY'");
+        expr = freya_parser_new_expr(parser, FREYA_EXPR_STRING,
+                                     span);
+        expr->text = "";
+        expr->text_length = 0;
+        return expr;
+    }
     case FREYA_TOK_ARRAY: {
         FreyaSpan span = advance(parser)->span; /* ARRAY */
         expr = freya_parser_new_expr(parser, FREYA_EXPR_ARRAY_LITERAL, span);
@@ -686,7 +743,7 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
                 (strcmp(token->text, "Success") == 0 ||
                  strcmp(token->text, "Failure") == 0)
                     ? "Result"
-                    : "Option";
+                    : "Maybe";
             if (check(parser, FREYA_TOK_OF)) {
                 FreyaVec type_args;
                 if (freya_parser_try_parse_type_args(parser, &type_args,

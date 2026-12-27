@@ -18,7 +18,7 @@ static void test_spawn_join_value(void) {
         "\t\t\tprint(e)\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         "42\n");
 }
 
@@ -45,7 +45,7 @@ static void test_thread_error_is_value(void) {
         "\t\t\tprint(e)\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         "err\njoin handle was already joined\n");
 }
 
@@ -78,7 +78,7 @@ static void test_channel_across_threads(void) {
         "\t\t\tprint(e)\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         "150\n");
 }
 
@@ -117,7 +117,7 @@ static void test_bounded_channel_backpressure(void) {
         "\t\t\tprint(e)\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         "false\ntrue\n4950\n");
 }
 
@@ -125,7 +125,7 @@ static void test_many_producers(void) {
     expect_output(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: 16)\n"
-        "\tMUTABLE VARIABLE handles: ARRAY OF JoinHandle OF void = ARRAY END\n"
+        "\tMUTABLE VARIABLE handles: ARRAY OF (JoinHandle OF void) = ARRAY END\n"
         "\tFOR p: integer IN 0..8:\n"
         "\t\tVARIABLE base: integer = p * 1000\n"
         "\t\thandles.push(thread_spawn(ANONYMOUS FUNCTION CAPTURE ch, base () RETURNS void:\n"
@@ -152,7 +152,7 @@ static void test_many_producers(void) {
         "\tEND\n"
         "\tprint(count)\n"
         "\tprint(total)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "2000\n7249000\n");
 }
 
@@ -161,7 +161,7 @@ static void test_deep_copy_isolation(void) {
        received array cannot touch the sender's. */
     expect_output(
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE ch: Channel OF ARRAY OF integer = NEW Channel OF ARRAY OF integer(capacity: unbounded)\n"
+        "\tVARIABLE ch: Channel OF (ARRAY OF integer) = NEW Channel OF (ARRAY OF integer)(capacity: unbounded)\n"
         "\tVARIABLE mine: ARRAY OF integer = ARRAY 1, 2, 3 END\n"
         "\tVARIABLE handle: JoinHandle OF integer = thread_spawn(ANONYMOUS FUNCTION CAPTURE ch () RETURNS integer:\n"
         "\t\tMATCH ch.recv():\n"
@@ -185,7 +185,7 @@ static void test_deep_copy_isolation(void) {
         "\t\tEND\n"
         "\tEND\n"
         "\tprint(mine AT 0)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "99\n1\n");
 }
 
@@ -193,11 +193,11 @@ static void test_future_cannot_cross(void) {
     expect_error(
         "PRIVATE ASYNCHRONOUS FUNCTION f() RETURNS Future OF integer:\n"
         "\tRETURN 1\n"
-        "END\n"
+        "END FUNCTION f\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE ch: Channel OF Future OF integer = NEW Channel OF Future OF integer(capacity: unbounded)\n"
+        "\tVARIABLE ch: Channel OF (Future OF integer) = NEW Channel OF (Future OF integer)(capacity: unbounded)\n"
         "\tprint(ch.send(f()))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "cannot");
 }
 
@@ -210,7 +210,7 @@ static void test_try_recv_and_close(void) {
         "\tprint(ch.try_recv().is_some())\n"
         "\tch.close()\n"
         "\tprint(ch.recv().is_some())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "false\ntrue\nfalse\n");
 }
 
@@ -223,7 +223,7 @@ static void test_join_handle_crosses_by_reference(void) {
         "\tVARIABLE worker: JoinHandle OF integer = thread_spawn(ANONYMOUS FUNCTION () RETURNS integer:\n"
         "\t\tRETURN 42\n"
         "\tEND)\n"
-        "\tVARIABLE channel: Channel OF JoinHandle OF integer = NEW Channel OF JoinHandle OF integer(capacity: 1)\n"
+        "\tVARIABLE channel: Channel OF (JoinHandle OF integer) = NEW Channel OF (JoinHandle OF integer)(capacity: 1)\n"
         "\tprint(channel.send(worker))\n"
         "\tVARIABLE joiner: JoinHandle OF integer = thread_spawn(ANONYMOUS FUNCTION CAPTURE channel () RETURNS integer:\n"
         "\t\tMATCH channel.recv():\n"
@@ -250,14 +250,14 @@ static void test_join_handle_crosses_by_reference(void) {
         "\t\t\tprint(message)\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         "true\n42\n");
 }
 
 static void test_flat_scalar_array_crossing(void) {
     expect_output(
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE channel: Channel OF ARRAY OF float = NEW Channel OF ARRAY OF float(capacity: 1)\n"
+        "\tVARIABLE channel: Channel OF (ARRAY OF float) = NEW Channel OF (ARRAY OF float)(capacity: 1)\n"
         "\tMUTABLE VARIABLE xs: ARRAY OF float = ARRAY END\n"
         "\tMUTABLE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 1000:\n"
@@ -274,7 +274,7 @@ static void test_flat_scalar_array_crossing(void) {
         "\t\t\tprint(-1)\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         "true\n2\n1000\n");
 }
 
@@ -282,20 +282,20 @@ static void test_nontransferable_rejected_statically(void) {
     expect_error(
         "PRIVATE ASYNCHRONOUS FUNCTION f() RETURNS Future OF integer:\n"
         "\tRETURN 1\n"
-        "END\n"
+        "END FUNCTION f\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE ch: Channel OF Future OF integer = NEW Channel OF Future OF integer(capacity: unbounded)\n"
+        "\tVARIABLE ch: Channel OF (Future OF integer) = NEW Channel OF (Future OF integer)(capacity: unbounded)\n"
         "\tprint(ch.send(f()))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "cannot carry Future values");
     expect_error(
         "IMPORT std::asynchronous FROM std AS asynchronous\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE handle: JoinHandle OF Future OF integer = thread_spawn(ANONYMOUS FUNCTION () RETURNS Future OF integer:\n"
+        "\tVARIABLE handle: JoinHandle OF (Future OF integer) = thread_spawn(ANONYMOUS FUNCTION () RETURNS Future OF integer:\n"
         "\t\tRETURN asynchronous::sleep(1)\n"
         "\tEND)\n"
         "\tprint(handle.is_done())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "cannot return a Future");
 }
 
@@ -328,7 +328,7 @@ static void test_rendezvous_channel_blocks_sender(void) {
         "\t\t\tprint(e)\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         "false\n9\n1\n1\n");
 }
 
@@ -354,7 +354,7 @@ static void test_rendezvous_close_fails_pending_sender(void) {
         "\t\tEND\n"
         "\tEND\n"
         "\tprint(ch.recv().is_some())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "0\nfalse\n");
 }
 
@@ -374,25 +374,25 @@ static void test_unbounded_and_explicit_capacity(void) {
         "\t\tjobs.send(3)\n"
         "\t\tprint(jobs.recv().value_or(0))\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         "4950\n3\n");
     expect_error(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE ch: Channel OF integer = channel OF integer(0)\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "channel is not a function");
     expect_error(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE ch: Channel OF integer = NEW Channel OF integer()\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "channel capacity is explicit");
     expect_error(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: -1)\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "channel capacity is negative");
 }
 
@@ -463,7 +463,7 @@ static void test_select_recv_send_default_timeout(void) {
 		"\t\tBIND total + 1 TO total\n"
 		"\tEND\n"
 		"\tprint(total)\n"
-		"END\n",
+		"END FUNCTION main\n",
 		"10\n"
 		"default\n"
 		"true\n"
@@ -515,7 +515,7 @@ static void test_select_closed_drained_excluded(void) {
 		"\t\t\tprint(\"default\")\n"
 		"\t\tEND\n"
 		"\tEND\n"
-		"END\n",
+		"END FUNCTION main\n",
 		"5\ndrained-default\ndrained-timeout\nfalse\n");
 	expect_error(
 		"PRIVATE FUNCTION main() RETURNS void:\n"
@@ -526,7 +526,7 @@ static void test_select_closed_drained_excluded(void) {
 		"\t\t\tprint(value.value_or(-1))\n"
 		"\t\tEND\n"
 		"\tEND\n"
-		"END\n",
+		"END FUNCTION main\n",
 		"select has no live cases");
 }
 
@@ -578,7 +578,7 @@ static void test_select_rendezvous_pair(void) {
 		"\t\t\tprint(\"self-default\")\n"
 		"\t\tEND\n"
 		"\tEND\n"
-		"END\n",
+		"END FUNCTION main\n",
 		"true\n44\nself-default\n");
 }
 
@@ -593,13 +593,13 @@ static void test_select_diagnostics(void) {
 		"\t\t\tprint(2)\n"
 		"\t\tEND\n"
 		"\tEND\n"
-		"END\n",
+		"END FUNCTION main\n",
 		"at most one default");
 	expect_error(
 		"PRIVATE FUNCTION main() RETURNS void:\n"
 		"\tSELECT:\n"
 		"\tEND\n"
-		"END\n",
+		"END FUNCTION main\n",
 		"needs at least one case");
 	expect_error(
 		"PRIVATE FUNCTION main() RETURNS void:\n"
@@ -609,7 +609,7 @@ static void test_select_diagnostics(void) {
 		"\t\t\tprint(1)\n"
 		"\t\tEND\n"
 		"\tEND\n"
-		"END\n",
+		"END FUNCTION main\n",
 		"needs a Channel OF T");
 	expect_error(
 		"PRIVATE FUNCTION main() RETURNS void:\n"
@@ -619,7 +619,7 @@ static void test_select_diagnostics(void) {
 		"\t\t\tprint(ok)\n"
 		"\t\tEND\n"
 		"\tEND\n"
-		"END\n",
+		"END FUNCTION main\n",
 		"select send type mismatch");
 	expect_error(
 		"PRIVATE FUNCTION main() RETURNS void:\n"
@@ -628,7 +628,7 @@ static void test_select_diagnostics(void) {
 		"\t\t\tprint(1)\n"
 		"\t\tEND\n"
 		"\tEND\n"
-		"END\n",
+		"END FUNCTION main\n",
 		"after duration must be integer");
 	expect_error(
 		"PRIVATE FUNCTION main() RETURNS void:\n"
@@ -637,7 +637,7 @@ static void test_select_diagnostics(void) {
 		"\t\t\tprint(1)\n"
 		"\t\tEND\n"
 		"\tEND\n"
-		"END\n",
+		"END FUNCTION main\n",
 		"select after duration is negative");
 	expect_error(
 		"PRIVATE FUNCTION main() RETURNS void:\n"
@@ -647,7 +647,7 @@ static void test_select_diagnostics(void) {
 		"\t\t\tprint(1)\n"
 		"\t\tEND\n"
 		"\tEND\n"
-		"END\n",
+		"END FUNCTION main\n",
 		"a select case waits on");
 }
 

@@ -165,7 +165,7 @@ void test_regression_051_dns_resolution_timeout(void) {
              "\t\t\tprint(message)\n"
              "\t\tEND\n"
              "\tEND\n"
-             "END\n",
+             "END FUNCTION main\n",
              server.port);
     started = freya_net_now_ms();
     result = run_source(source);
@@ -191,7 +191,7 @@ void test_regression_051_dns_resolution_timeout(void) {
              "\t\t\tprint(message)\n"
              "\t\tEND\n"
              "\tEND\n"
-             "END\n",
+             "END FUNCTION main\n",
              server.port);
     started = freya_net_now_ms();
     result = run_source(source);

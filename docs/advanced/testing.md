@@ -7,7 +7,7 @@ for a test file.
 ```freya test
 PRIVATE FUNCTION double(n: integer) RETURNS integer:
 	RETURN n * 2
-END
+END FUNCTION double
 
 TEST "doubles":
 	assert_eq(double(21), 42)
@@ -255,7 +255,7 @@ tests colocated with a program.
 | `std/iter` | `iter_test.frey` | 11 |
 | `std/math` | `math_test.frey` | 10 |
 | `std/json` | `json_test.frey` | 8 |
-| `std/option` | `option_test.frey` | 5 |
+| `std/maybe` | `maybe_test.frey` | 5 |
 | `std/result` | `result_test.frey` | 4 |
 | `std/random` | `random_test.frey` | 4 |
 | `std/reflect` | `reflect_test.frey` | 5 |

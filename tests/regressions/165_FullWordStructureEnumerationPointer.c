@@ -22,11 +22,11 @@ void test_regression_165_full_word_structure_enumeration_pointer(void) {
         "IMPORT std::typing FROM std AS typing\n"
         "PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
         "\tPUBLIC FIELD value: T\n"
-        "END\n"
-        "PRIVATE GENERIC ENUMERATION Maybe WHERE T: typing::AnyType:\n"
+        "END STRUCTURE Box\n"
+        "PRIVATE GENERIC ENUMERATION Choice WHERE T: typing::AnyType:\n"
         "\tSome(T)\n"
         "\tNone\n"
-        "END\n"
+        "END ENUMERATION Choice\n"
         "PRIVATE FUNCTION classify(n: integer) RETURNS string:\n"
         "\tIF n LESS THAN 0:\n"
         "\t\tRETURN \"negative\"\n"
@@ -35,21 +35,21 @@ void test_regression_165_full_word_structure_enumeration_pointer(void) {
         "\tELSE:\n"
         "\t\tRETURN \"positive\"\n"
         "\tEND\n"
-        "END\n"
+        "END FUNCTION classify\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE box: Box OF integer = NEW Box OF integer(value: 41)\n"
-        "\tVARIABLE maybe: Maybe OF integer = Maybe::Some(1)\n"
+        "\tVARIABLE choice: Choice OF integer = Choice::Some(1)\n"
         "\tprint(box.value + 1)\n"
         "\tprint(classify(0))\n"
         "\tVARIABLE p: pointer = UNSAFE ffi::alloc(16)\n"
         "\tUNSAFE ffi::write_byte(UNSAFE ffi::pointer_add(p, 8), 7)\n"
         "\tprint(UNSAFE ffi::read_byte(UNSAFE ffi::pointer_add(p, 8)))\n"
         "\tUNSAFE ffi::free(p)\n"
-        "\tMATCH maybe:\n"
-        "\t\tCASE Maybe::Some(value) THEN print(value)\n"
-        "\t\tCASE Maybe::None THEN print(0)\n"
+        "\tMATCH choice:\n"
+        "\t\tCASE Choice::Some(value) THEN print(value)\n"
+        "\t\tCASE Choice::None THEN print(0)\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         "42\nzero\n7\n1\n");
 
     expect_rejected_plain(
@@ -67,9 +67,9 @@ void test_regression_165_full_word_structure_enumeration_pointer(void) {
         "\telif FALSE:\n"
         "\t\tprint(2)\n"
         "\tEND\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_rejected_plain(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE p: ptr = 0\n"
-        "END\n");
+        "END FUNCTION main\n");
 }

@@ -6,37 +6,37 @@
 
 IMPORT std::process FROM std AS process
 
-PUBLIC STRUCTURE Ran:
-	PUBLIC FIELD status: integer
-	PUBLIC FIELD signal: integer
-	PUBLIC FIELD stdout: string
-	PUBLIC FIELD stderr: string
-	PUBLIC FIELD timed_out: boolean
-END
+EXPORT STRUCTURE Ran:
+	EXPORT FIELD status: integer
+	EXPORT FIELD signal: integer
+	EXPORT FIELD stdout: string
+	EXPORT FIELD stderr: string
+	EXPORT FIELD timed_out: boolean
+END STRUCTURE Ran
 
 // One explicit child specification. Empty cwd inherits
 // the working directory; env pairs are "name=value"
 // strings applied over the inherited environment unless
 // clear_env is set; timeout_ms 0 is no deadline.
-PUBLIC STRUCTURE Spec:
-	PUBLIC FIELD program: string
-	PUBLIC FIELD args: ARRAY OF string
-	PUBLIC FIELD cwd: string
-	PUBLIC FIELD env: ARRAY OF string
-	PUBLIC FIELD clear_env: boolean
-	PUBLIC FIELD stdin: string
-	PUBLIC FIELD timeout_ms: integer
-END
+EXPORT STRUCTURE Spec:
+	EXPORT FIELD program: string
+	EXPORT FIELD args: ARRAY OF string
+	EXPORT FIELD cwd: string
+	EXPORT FIELD env: ARRAY OF string
+	EXPORT FIELD clear_env: boolean
+	EXPORT FIELD stdin: string
+	EXPORT FIELD timeout_ms: integer
+END STRUCTURE Spec
 
-PUBLIC FUNCTION spec(program: string, args: ARRAY OF string) RETURNS Spec:
-	RETURN NEW Spec(program: program, args: args, cwd: "", env: ARRAY END, clear_env: FALSE,
-		stdin: "", timeout_ms: 0)
-END
+EXPORT FUNCTION spec(program: string, args: ARRAY OF string) RETURNS Spec:
+	RETURN NEW Spec(program: program, args: args, cwd: EMPTY STRING, env: ARRAY END,
+		clear_env: FALSE, stdin: EMPTY STRING, timeout_ms: 0)
+END FUNCTION spec
 
-PUBLIC FUNCTION run(spec: Spec) RETURNS Result OF Ran AND string:
+EXPORT FUNCTION run(spec: Spec) RETURNS Result OF Ran AND string:
 	MUTABLE VARIABLE cmd: process::Command = process::command(spec.program)
 	cmd.args(spec.args)
-	IF spec.cwd NOT EQUAL "":
+	IF spec.cwd NOT EQUAL EMPTY STRING:
 		cmd.current_dir(spec.cwd)
 	END
 	IF spec.clear_env:
@@ -48,7 +48,7 @@ PUBLIC FUNCTION run(spec: Spec) RETURNS Result OF Ran AND string:
 			cmd.env(pair AT 0..at, pair AT (at + 1)..)
 		END
 	END
-	IF spec.stdin NOT EQUAL "":
+	IF spec.stdin NOT EQUAL EMPTY STRING:
 		cmd.stdin_data(spec.stdin)
 	END
 	cmd.timeout_ms(spec.timeout_ms)
@@ -61,7 +61,7 @@ PUBLIC FUNCTION run(spec: Spec) RETURNS Result OF Ran AND string:
 			RETURN Failure(message)
 		END
 	END
-END
+END FUNCTION run
 
 PRIVATE FUNCTION pair_index(pair: string) RETURNS integer:
 	VARIABLE characters: ARRAY OF character = pair.characters()
@@ -71,35 +71,35 @@ PRIVATE FUNCTION pair_index(pair: string) RETURNS integer:
 		END
 	END
 	RETURN -1
-END
+END FUNCTION pair_index
 
-PUBLIC FUNCTION expect_status(ran: Ran, expected: integer) RETURNS string:
+EXPORT FUNCTION expect_status(ran: Ran, expected: integer) RETURNS string:
 	IF ran.timed_out:
 		RETURN "timed out, expected exit {expected}; stdout \"{ran.stdout}\" stderr \"{ran.stderr}\""
 	END
 	IF ran.status NOT EQUAL expected:
 		RETURN "expected exit {expected}, got {ran.status} (signal {ran.signal}); stdout \"{ran.stdout}\" stderr \"{ran.stderr}\""
 	END
-	RETURN ""
-END
+	RETURN EMPTY STRING
+END FUNCTION expect_status
 
-PUBLIC FUNCTION expect_stdout(ran: Ran, expected: string) RETURNS string:
+EXPORT FUNCTION expect_stdout(ran: Ran, expected: string) RETURNS string:
 	IF ran.stdout NOT EQUAL expected:
 		RETURN "expected stdout \"{expected}\", got \"{ran.stdout}\" (exit {ran.status}, stderr \"{ran.stderr}\")"
 	END
-	RETURN ""
-END
+	RETURN EMPTY STRING
+END FUNCTION expect_stdout
 
-PUBLIC FUNCTION expect_stdout_contains(ran: Ran, needle: string) RETURNS string:
+EXPORT FUNCTION expect_stdout_contains(ran: Ran, needle: string) RETURNS string:
 	IF NOT ran.stdout.contains(needle):
 		RETURN "expected stdout to contain \"{needle}\", got \"{ran.stdout}\""
 	END
-	RETURN ""
-END
+	RETURN EMPTY STRING
+END FUNCTION expect_stdout_contains
 
-PUBLIC FUNCTION expect_stderr_contains(ran: Ran, needle: string) RETURNS string:
+EXPORT FUNCTION expect_stderr_contains(ran: Ran, needle: string) RETURNS string:
 	IF NOT ran.stderr.contains(needle):
 		RETURN "expected stderr to contain \"{needle}\", got \"{ran.stderr}\""
 	END
-	RETURN ""
-END
+	RETURN EMPTY STRING
+END FUNCTION expect_stderr_contains

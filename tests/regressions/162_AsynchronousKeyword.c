@@ -16,18 +16,18 @@ void test_regression_162_asynchronous_keyword(void) {
         "PRIVATE ASYNCHRONOUS FUNCTION later() RETURNS Future OF integer:\n"
         "\tAWAIT asynchronous::sleep(1)\n"
         "\tRETURN 42\n"
-        "END\n"
+        "END FUNCTION later\n"
         "PRIVATE GENERIC ASYNCHRONOUS FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS Future OF T:\n"
         "\tRETURN value\n"
-        "END\n"
+        "END FUNCTION identity\n"
         "PRIVATE STRUCTURE Counter:\n"
         "\tPUBLIC FIELD n: integer\n"
-        "END\n"
+        "END STRUCTURE Counter\n"
         "IMPLEMENT Counter:\n"
         "\tPUBLIC ASYNCHRONOUS FUNCTION doubled(SELF: Counter) RETURNS Future OF integer:\n"
         "\t\tRETURN SELF.n * 2\n"
-        "\tEND\n"
-        "END\n"
+        "\tEND FUNCTION doubled\n"
+        "END IMPLEMENT Counter\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(block_on(later()))\n"
         "\tprint(block_on(identity OF string(\"freya\")))\n"
@@ -37,14 +37,14 @@ void test_regression_162_asynchronous_keyword(void) {
         "\t\tRETURN 7\n"
         "\tEND\n"
         "\tprint(block_on(run()))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "42\nfreya\n42\n7\n");
 
     {
         RunResult result = run_source(
             "PRIVATE async FUNCTION later() RETURNS Future OF integer:\n"
             "\tRETURN 42\n"
-            "END\n");
+            "END FUNCTION later\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                       result.diagnostics);
         TEST_ASSERT_NOT_NULL_MESSAGE(
@@ -57,7 +57,7 @@ void test_regression_162_asynchronous_keyword(void) {
             "IMPORT std::async FROM std AS async\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(1)\n"
-            "END\n");
+            "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                       result.diagnostics);
     }

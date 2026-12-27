@@ -70,10 +70,10 @@ Freya: `reflect::to_json OF Config(config)`.
 | --- | --- |
 | `type_names() RETURNS ARRAY OF string` | Every registry name, in registry order. |
 | `annotations(info: TypeInfo, name: string) RETURNS ARRAY OF AnnotationInfo` | Runtime-retention annotations on the type with that name, matching the exact registry name or its unqualified suffix, in declaration order. |
-| `type_info(name: string) RETURNS Option OF TypeInfo` | Registry entry by exact or unique unqualified name; `None` when unknown or ambiguous. |
-| `field(info: TypeInfo, name: string) RETURNS Option OF FieldInfo` | Field by name, or `None`. |
-| `variant(info: TypeInfo, name: string) RETURNS Option OF VariantInfo` | Enum variant by name, or `None`. |
-| `method(info: TypeInfo, name: string) RETURNS Option OF MethodInfo` | Method by name, walking supertraits for trait types, or `None`. |
+| `type_info(name: string) RETURNS Maybe OF TypeInfo` | Registry entry by exact or unique unqualified name; `None` when unknown or ambiguous. |
+| `field(info: TypeInfo, name: string) RETURNS Maybe OF FieldInfo` | Field by name, or `None`. |
+| `variant(info: TypeInfo, name: string) RETURNS Maybe OF VariantInfo` | Enum variant by name, or `None`. |
+| `method(info: TypeInfo, name: string) RETURNS Maybe OF MethodInfo` | Method by name, walking supertraits for trait types, or `None`. |
 | `type_name(value: T) WHERE T: typing::AnyType RETURNS string` | Declared type name of a value. A `DYNAMIC` value reports its concrete type; a generic instantiation reports `Box OF integer`; scalars report `integer`, `string`, and so on; arrays, tuples, maps, and sets report `array`, `tuple`, `Map`, and `Set`. |
 | `get_field(value: T, name: string) WHERE T: typing::AnyType RETURNS Result OF JsonValue AND string` | Public field of a structure or class value by name, converted to `JsonValue`. Private fields, unknown fields, `DYNAMIC` values, and non-structure values are `Failure`. |
 | `call_dynamic(value: T, name: string, args: ARRAY OF JsonValue) WHERE T: typing::AnyType RETURNS Result OF JsonValue AND string` | Trait or supertrait method of a `DYNAMIC` value by name. Arguments convert from `JsonValue` by the registry signature; a `MUTABLE VARIABLE SELF` method writes back into the `DYNAMIC` value; the return converts to `JsonValue`. Unknown methods, wrong argument counts, and shape mismatches are `Failure`. |
@@ -96,7 +96,7 @@ Freya: `reflect::to_json OF Config(config)`.
 - A structure or class becomes an object of its public fields, in
   declaration order. Private class fields are excluded.
 - An enumeration becomes `{"variant": name, "payload": value}`, with
-  `payload` omitted for a unit variant. `Option` is the
+  `payload` omitted for a unit variant. `Maybe` is the
   exception: `None` is null and `Some` is its payload.
 - A `DYNAMIC` value serializes its concrete value.
 - Function, iterator, and cell values are `Failure`. Nesting deeper
@@ -106,7 +106,7 @@ Freya: `reflect::to_json OF Config(config)`.
 be integral and in range for integer types, a `character` is a
 one-character string, tuples require exact length, structure and
 class objects require exactly the declared public fields, enumeration
-objects require a declared variant, and `Option` accepts null
+objects require a declared variant, and `Maybe` accepts null
 or a payload. A class with private fields cannot be
 deserialized, because reflection will not invent private state;
 neither can `DYNAMIC`, function, iterator, or type-parameter types,
@@ -121,7 +121,7 @@ IMPORT std::reflect FROM std AS reflect
 PRIVATE STRUCTURE Config:
     PUBLIC FIELD host: string
     PUBLIC FIELD port: integer
-END
+END STRUCTURE Config
 
 PRIVATE FUNCTION main() RETURNS void:
     MATCH reflect::type_info("Config"):
@@ -151,7 +151,7 @@ PRIVATE FUNCTION main() RETURNS void:
             print(message)
         END
     END
-END
+END FUNCTION main
 // output:
 // structure
 // 2

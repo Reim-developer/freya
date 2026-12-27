@@ -4,7 +4,7 @@
 
 IMPORT std::process FROM std AS process
 
-PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF Result OF string AND string:
+PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF (Result OF string AND string):
 	MUTABLE VARIABLE cmd: process::Command = process::command("git")
 	cmd.args(ARRAY "--version" END)
 	cmd.timeout_ms(10000)
@@ -12,8 +12,8 @@ PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF Result OF string AND strin
 	print(out.status)
 	print(out.stdout.contains("git"))
 	RETURN Success("done")
-END
+END FUNCTION run
 
 PRIVATE FUNCTION main() RETURNS void:
 	print(block_on(run()).value_or("failed"))
-END
+END FUNCTION main

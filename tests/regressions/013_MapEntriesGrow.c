@@ -19,7 +19,7 @@ void test_regression_013_map_entries_grow(void) {
         "\tEND\n"
         "\tprint(len(m))\n"
         "\tprint(total)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("1000\n499500\n", result.output);
 }

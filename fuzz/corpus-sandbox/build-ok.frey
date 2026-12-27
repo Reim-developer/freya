@@ -1,4 +1,4 @@
 IMPORT std::build FROM std AS build
 PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
 	RETURN b.graph(ARRAY END)
-END
+END FUNCTION targets

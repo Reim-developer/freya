@@ -6,7 +6,7 @@ IMPORT std::json FROM std AS json
 PRIVATE FUNCTION parsed_json() RETURNS JsonValue:
 	RETURN MATCH json::parse("{{\"name\": \"freya\", \"n\": 42, \"tags\": [\"a\"]}") { CASE Success(value) THEN value,
 		CASE Failure(message) THEN panic(message) }
-END
+END FUNCTION parsed_json
 
 TEST "json string_field":
 	assert_eq(json::string_field(parsed_json(), "name").value_or("?"), "freya")

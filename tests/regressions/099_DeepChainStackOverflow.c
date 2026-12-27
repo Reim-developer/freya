@@ -40,7 +40,7 @@ void test_regression_099_deep_chain_stack_overflow(void) {
     source = repeat_join("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1",
                          " + 1", 400, ")\n"
-                         	"END\n");
+                         	"END FUNCTION main\n");
     result = run_source(source);
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("401\n", result.output);
@@ -50,7 +50,7 @@ void test_regression_099_deep_chain_stack_overflow(void) {
     source = repeat_join("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1",
                          " + 1", 5000, ")\n"
-                         	"END\n");
+                         	"END FUNCTION main\n");
     result = run_source(source);
     TEST_ASSERT_EQUAL_INT(1, result.status);
     free(source);
@@ -58,10 +58,10 @@ void test_regression_099_deep_chain_stack_overflow(void) {
     /* Postfix chains build the same left spine. */
     source = repeat_join(
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE xs: ARRAY OF ARRAY OF integer = ARRAY ARRAY 1 END END\n"
+        "\tVARIABLE xs: ARRAY OF (ARRAY OF integer) = ARRAY ARRAY 1 END END\n"
         "\tprint(xs",
         "[0]", 5000, ")\n"
-        	"END\n");
+        	"END FUNCTION main\n");
     result = run_source(source);
     TEST_ASSERT_EQUAL_INT(1, result.status);
     free(source);
@@ -72,7 +72,7 @@ void test_regression_099_deep_chain_stack_overflow(void) {
         char *open = repeat_join("PRIVATE FUNCTION main() RETURNS void:\n",
                                  "\tIF TRUE:\n", 100,
                                  "\tprint(7)\n");
-        char *close = repeat_join("", "\tEND\n", 100, "END\n");
+        char *close = repeat_join("", "\tEND\n", 100, "END FUNCTION main\n");
         source = (char *)malloc(strlen(open) + strlen(close) + 1);
         TEST_ASSERT_NOT_NULL(source);
         strcpy(source, open);
@@ -88,7 +88,7 @@ void test_regression_099_deep_chain_stack_overflow(void) {
         char *open = repeat_join("PRIVATE FUNCTION main() RETURNS void:\n",
                                  "\tIF TRUE:\n", 5000,
                                  "\tprint(7)\n");
-        char *close = repeat_join("", "\tEND\n", 5000, "END\n");
+        char *close = repeat_join("", "\tEND\n", 5000, "END FUNCTION main\n");
         source = (char *)malloc(strlen(open) + strlen(close) + 1);
         TEST_ASSERT_NOT_NULL(source);
         strcpy(source, open);

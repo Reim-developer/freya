@@ -114,7 +114,7 @@ static int scaffold_project(FILE *out, FILE *err,
              "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
              "\td.package(\"%s\", version: \"0.1.0\")\n"
              "\tRETURN d.manifest(ARRAY END)\n"
-             "END\n",
+             "END FUNCTION manifest\n",
              package);
     if (!freya_pkg_write_file(deps_file, text)) {
         fprintf(err, "freya: error[E1105]: cannot write %s\n", deps_file);
@@ -126,7 +126,7 @@ static int scaffold_project(FILE *out, FILE *err,
              "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
              "\tVARIABLE tests: build::Target = b.freya_test(\"%s-tests\", entry: \"tests/%s_test.frey\")\n"
              "\tRETURN b.graph(ARRAY tests END)\n"
-             "END\n",
+             "END FUNCTION targets\n",
              package, package);
     if (!freya_pkg_write_file(build_file, text)) {
         fprintf(err, "freya: error[E1105]: cannot write %s\n", build_file);
@@ -136,7 +136,7 @@ static int scaffold_project(FILE *out, FILE *err,
         !freya_pkg_write_file(main_file,
                     "PRIVATE FUNCTION main() RETURNS void:\n"
                     "\tprint(\"hello, freya\")\n"
-                    "END\n")) {
+                    "END FUNCTION main\n")) {
         fprintf(err, "freya: error[E1105]: cannot write %s\n", main_file);
         return 1;
     }

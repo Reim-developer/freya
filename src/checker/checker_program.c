@@ -6,6 +6,41 @@
    cycles, and the freya_check entry points. Function signature
    and body checking live in checker_function.c. */
 
+/* A constant string may be written as a concatenation of
+   string literals across lines; fold it to one literal so
+   the constant stays a compile-time literal. */
+static int fold_constant_string(FreyaChecker *checker,
+                                FreyaExpr *expr, char **out,
+                                size_t *length) {
+    if (expr->kind == FREYA_EXPR_STRING) {
+        *out = freya_arena_strndup(checker->arena, expr->text,
+                                   expr->text_length);
+        *length = expr->text_length;
+        return 1;
+    }
+    if (expr->kind == FREYA_EXPR_BINARY &&
+        expr->op == FREYA_OP_ADD) {
+        char *left = NULL;
+        char *right = NULL;
+        size_t left_length = 0;
+        size_t right_length = 0;
+        if (!fold_constant_string(checker, expr->left, &left,
+                                  &left_length) ||
+            !fold_constant_string(checker, expr->right, &right,
+                                  &right_length)) {
+            return 0;
+        }
+        *out = freya_arena_alloc(checker->arena,
+                                 left_length + right_length + 1);
+        memcpy(*out, left, left_length);
+        memcpy(*out + left_length, right, right_length);
+        (*out)[left_length + right_length] = '\0';
+        *length = left_length + right_length;
+        return 1;
+    }
+    return 0;
+}
+
 static int test_block_included(const FreyaChecker *checker,
                                const FreyaFunction *function) {
     if (!function->is_test && !function->is_setup &&
@@ -56,7 +91,7 @@ static void assign_host_indices(FreyaProgram *program) {
 static int struct_name_is_reserved(FreyaChecker *checker,
                                    const char *name) {
     static const char *const RESERVED[] = {
-        "Option", "Map",    "Set",      "Result",
+        "Maybe", "Map",    "Set",      "Result",
         "Pair",   "JsonValue", "Function", "Iterator",
         "Some",   "None",   "Success",       "Failure",
     };
@@ -347,7 +382,7 @@ static void validate_enums(FreyaChecker *checker) {
              strcmp(decl->name, "None") == 0 ||
              strcmp(decl->name, "Success") == 0 ||
              strcmp(decl->name, "Failure") == 0 ||
-             strcmp(decl->name, "Option") == 0 ||
+             strcmp(decl->name, "Maybe") == 0 ||
                  strcmp(decl->name, "Map") == 0 ||
                  strcmp(decl->name, "Set") == 0 ||
              strcmp(decl->name, "Result") == 0 ||
@@ -492,6 +527,22 @@ static void validate_constants(FreyaChecker *checker) {
                  "constants must have a numeric, boolean, character, or "
                  "string type");
         }
+        if (decl->value->kind == FREYA_EXPR_BINARY) {
+            char *folded = NULL;
+            size_t folded_length = 0;
+            if (fold_constant_string(checker, decl->value, &folded,
+                                     &folded_length)) {
+                FreyaExpr *literal = freya_arena_alloc(
+                    checker->arena, sizeof *literal);
+                memset(literal, 0, sizeof *literal);
+                literal->kind = FREYA_EXPR_STRING;
+                literal->span = decl->value->span;
+                literal->text = folded;
+                literal->text_length = folded_length;
+                literal->core_method = -1;
+                decl->value = literal;
+            }
+        }
         if (!((decl->value->kind == FREYA_EXPR_INTEGER ||
                decl->value->kind == FREYA_EXPR_FLOAT ||
                decl->value->kind == FREYA_EXPR_BOOLEAN ||
@@ -583,7 +634,7 @@ static void validate_traits(FreyaChecker *checker) {
             }
             if (decl->name != NULL &&
                 (freya_checker_is_builtin_trait_name(decl->name) ||
-                 strcmp(decl->name, "Option") == 0 ||
+                 strcmp(decl->name, "Maybe") == 0 ||
                  strcmp(decl->name, "Map") == 0 ||
                  strcmp(decl->name, "Set") == 0 ||
                  strcmp(decl->name, "Result") == 0 ||

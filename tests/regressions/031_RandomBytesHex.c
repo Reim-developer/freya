@@ -17,7 +17,7 @@ void test_regression_031_random_bytes_hex(void) {
         "\tprint(len(b))\n"
         "\tprint(a NOT EQUAL b)\n"
         "\tprint(len(crypto::random_bytes(0)))\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("64\n64\ntrue\n0\n", result.output);

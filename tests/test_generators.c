@@ -23,7 +23,7 @@ static const char *COUNT_UP =
     "\t\tYIELD i\n"
     "\t\tBIND i + 1 TO i\n"
     "\tEND\n"
-    "END\n";
+    "END FUNCTION count_up\n";
 
 static void test_basic_and_exhaustion(void) {
     char source[4096];
@@ -37,7 +37,7 @@ static void test_basic_and_exhaustion(void) {
              /* Use after exhaustion stays exhausted. */
              "\tprint(g.count())\n"
              "\tprint(g.count())\n"
-             "END\n",
+             "END FUNCTION main\n",
              COUNT_UP);
     expect_no_leak(source, "0\n1\n2\n1\n0\n0\n");
 }
@@ -50,13 +50,13 @@ static void test_body_is_lazy(void) {
         "\tYIELD 1\n"
         "\tprint(\"middle\")\n"
         "\tYIELD 2\n"
-        "END\n"
+        "END FUNCTION traced\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE g: Iterator OF integer = traced()\n"
         "\tprint(\"created\")\n"
         "\tprint(g.take(1).sum())\n"
         "\tprint(g.sum())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "created\nstart\n1\nmiddle\n2\n");
 }
 
@@ -68,7 +68,7 @@ static void test_infinite_take_and_alias(void) {
         "\t\tYIELD i\n"
         "\t\tBIND i + 1 TO i\n"
         "\tEND\n"
-        "END\n"
+        "END FUNCTION naturals\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(naturals().take(4).sum())\n"
         "\tVARIABLE g: Iterator OF integer = naturals()\n"
@@ -80,7 +80,7 @@ static void test_infinite_take_and_alias(void) {
         "\tEND\n"
         /* Aliasing shares the cursor, as with adapters. */
         "\tprint(h.take(2).sum())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "6\n7\n");
 }
 
@@ -90,21 +90,21 @@ static void test_nested_calls_closures_adapters(void) {
         "\tFOR i: integer IN 0..n:\n"
         "\t\tYIELD i * 10\n"
         "\tEND\n"
-        "END\n"
+        "END FUNCTION inner\n"
         "PRIVATE FUNCTION double(x: integer) RETURNS integer:\n"
         "\tRETURN x * 2\n"
-        "END\n"
+        "END FUNCTION double\n"
         "PRIVATE GENERATOR FUNCTION outer() RETURNS Iterator OF integer:\n"
         "\tVARIABLE add: Function(integer) RETURNS integer = ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x + 1\n"
         "\tFOR v: integer IN inner(3).map(add):\n"
         "\t\tYIELD double(v)\n"
         "\tEND\n"
         "\tYIELD inner(2).sum()\n"
-        "END\n"
+        "END FUNCTION outer\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(outer().sum())\n"
         "\tprint(outer().enumerate().map(ANONYMOUS FUNCTION (p: Pair OF integer AND integer) RETURNS integer THEN p.first + p.second).sum())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "76\n82\n");
 }
 
@@ -117,13 +117,13 @@ static void test_generic_defaults_variadic_value(void) {
         "\t\tYIELD value\n"
         "\t\tBIND i + 1 TO i\n"
         "\tEND\n"
-        "END\n"
+        "END FUNCTION repeat\n"
         "PRIVATE GENERATOR FUNCTION seeded(start: integer = 5, rest: integer...) RETURNS Iterator OF integer:\n"
         "\tYIELD start\n"
         "\tFOR v: integer IN rest:\n"
         "\t\tYIELD v\n"
         "\tEND\n"
-        "END\n"
+        "END FUNCTION seeded\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(repeat OF string(\"ab\", 3).collect().join(\"-\"))\n"
         "\tprint(seeded().sum())\n"
@@ -131,7 +131,7 @@ static void test_generic_defaults_variadic_value(void) {
         "\tprint(seeded(start: 10).sum())\n"
         "\tVARIABLE f: Function(integer, ARRAY OF integer) RETURNS Iterator OF integer = seeded\n"
         "\tprint(f(7, ARRAY 8 END).sum())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "ab-ab-ab\n5\n6\n10\n15\n");
 }
 
@@ -147,7 +147,7 @@ static void test_generator_lambda_captures(void) {
         "\tEND\n"
         "\tprint(g(3).sum())\n"
         "\tprint(base)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "309\n103\n");
 }
 
@@ -162,14 +162,14 @@ static void test_drop_releases_suspended_locals(void) {
         "\t\tYIELD held AT 0 + held AT 1\n"
         "\t\tBIND i + 1 TO i\n"
         "\tEND\n"
-        "END\n"
+        "END FUNCTION words\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tFOR w: string IN words():\n"
         "\t\tprint(w)\n"
         "\t\tBREAK\n"
         "\tEND\n"
         "\tprint(words().take(2).collect().join(\",\"))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "abcd\nabcd,abcd\n");
 }
 
@@ -180,7 +180,7 @@ static void test_cycle_through_generator_locals(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE holder: Iterator OF integer = ARRAY 0 END.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x)\n"
         "\tVARIABLE make: Function() RETURNS Iterator OF integer = GENERATOR ANONYMOUS FUNCTION CAPTURE holder () RETURNS Iterator OF integer:\n"
-        "\t\tVARIABLE cycle: ARRAY OF Iterator OF integer = ARRAY holder END\n"
+        "\t\tVARIABLE cycle: ARRAY OF (Iterator OF integer) = ARRAY holder END\n"
         "\t\tYIELD len(cycle)\n"
         "\t\tYIELD 99\n"
         "\tEND\n"
@@ -193,7 +193,7 @@ static void test_cycle_through_generator_locals(void) {
         "\t\tBIND i + len(s) TO i\n"
         "\tEND\n"
         "\tprint(i)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "1\n20004\n");
 }
 
@@ -204,12 +204,12 @@ static void test_error_inside_propagates(void) {
         "\tVARIABLE xs: ARRAY OF integer = ARRAY 1 END\n"
         "\tprint(xs AT 5)\n"
         "\tYIELD 2\n"
-        "END\n"
+        "END FUNCTION bad\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tFOR x: integer IN bad():\n"
         "\t\tprint(x)\n"
         "\tEND\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_EQUAL_STRING("1\n", result.output);
     TEST_ASSERT_NOT_NULL_MESSAGE(
@@ -233,7 +233,7 @@ static void test_reentrant_pull_is_error(void) {
         "\tFOR x: integer IN holder:\n"
         "\t\tprint(x)\n"
         "\tEND\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_EQUAL_STRING("1\n", result.output);
     TEST_ASSERT_NOT_NULL_MESSAGE(
@@ -248,10 +248,10 @@ static void test_exit_inside_generator(void) {
         "\tYIELD len(held)\n"
         "\texit(3)\n"
         "\tYIELD 2\n"
-        "END\n"
+        "END FUNCTION g\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(g().sum())\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(3, result.status);
     TEST_ASSERT_EQUAL_STRING("", result.output);
 }
@@ -259,7 +259,7 @@ static void test_exit_inside_generator(void) {
 static void test_hostile_declarations(void) {
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tYIELD 1\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "yield outside a generator");
     expect_error("PRIVATE GENERATOR FUNCTION g() RETURNS Iterator OF integer:\n"
     	"\tVARIABLE f: Function() RETURNS integer = ANONYMOUS FUNCTION () RETURNS integer:\n"
@@ -267,58 +267,58 @@ static void test_hostile_declarations(void) {
     	"\t\tRETURN 2\n"
     	"\tEND\n"
     	"\tYIELD f()\n"
-    	"END\n"
+    	"END FUNCTION g\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(g().sum())\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "yield outside a generator");
     expect_error("PRIVATE GENERATOR FUNCTION g() RETURNS Iterator OF integer:\n"
     	"\tYIELD \"no\"\n"
-    	"END\n"
+    	"END FUNCTION g\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(g().sum())\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "yield type mismatch: expected integer, found string");
     expect_error("PRIVATE GENERATOR FUNCTION g() RETURNS Iterator OF integer:\n"
     	"\tRETURN 3\n"
-    	"END\n"
+    	"END FUNCTION g\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(g().sum())\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "a generator cannot return a value");
     expect_error("PRIVATE GENERATOR FUNCTION g() RETURNS integer:\n"
     	"\tYIELD 1\n"
-    	"END\n"
+    	"END FUNCTION g\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "must return Iterator OF T");
     expect_error("PRIVATE GENERATOR FUNCTION main() RETURNS Iterator OF integer:\n"
     	"\tYIELD 1\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "main cannot be a generator");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tVARIABLE g: Function() RETURNS Iterator OF integer = GENERATOR ANONYMOUS FUNCTION () RETURNS Iterator OF integer THEN ARRAY 1 END.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x)\n"
     	"\tprint(g().sum())\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "generator anonymous function must use a block body");
-    /* otherwise has no Option/Result return to propagate through in a generator. */
+    /* otherwise has no Maybe/Result return to propagate through in a generator. */
     expect_error("PRIVATE GENERATOR FUNCTION g() RETURNS Iterator OF integer:\n"
-    	"\tVARIABLE maybe: Option OF integer = Some(1)\n"
+    	"\tVARIABLE maybe: Maybe OF integer = Some(1)\n"
     	"\tYIELD maybe OTHERWISE ABSENT\n"
-    	"END\n"
+    	"END FUNCTION g\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(g().sum())\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "requires the enclosing function to return");
     /* Yield is a statement, not an expression. */
     expect_error("PRIVATE GENERATOR FUNCTION g() RETURNS Iterator OF integer:\n"
     	"\tVARIABLE x: integer = YIELD 1\n"
     	"\tYIELD x\n"
-    	"END\n"
+    	"END FUNCTION g\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(g().sum())\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "expected");
 }
 
@@ -336,10 +336,10 @@ static void test_bare_return_and_match_yield(void) {
         "\tYIELD 1\n"
         "\tRETURN\n"
         "\tYIELD 2\n"
-        "END\n"
+        "END FUNCTION g\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(g().sum())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "21\n");
 }
 
@@ -374,18 +374,18 @@ static void test_jit_generator_state_machine(void) {
         "\t\t\tRETURN\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n"
+        "END FUNCTION inner\n"
         "PRIVATE GENERATOR FUNCTION outer() RETURNS Iterator OF integer:\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
         "\tFOR s: string IN inner(100):\n"
         "\t\tBIND total + len(s) TO total\n"
         "\t\tYIELD total\n"
         "\tEND\n"
-        "END\n"
+        "END FUNCTION outer\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(outer().take(4).sum())\n"
         "\tprint(inner(3).collect().join(\",\"))\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_jit_differential(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE base: integer = 10\n"
@@ -397,7 +397,7 @@ static void test_jit_generator_state_machine(void) {
         "\tEND\n"
         "\tprint(g(3).sum())\n"
         "\tprint(base)\n"
-        "END\n");
+        "END FUNCTION main\n");
 }
 
 static void test_jit_generator_errors_and_reentrancy(void) {
@@ -409,21 +409,21 @@ static void test_jit_generator_errors_and_reentrancy(void) {
         "\tYIELD 1\n"
         "\tMUTABLE VARIABLE big: integer = 9223372036854775807\n"
         "\tYIELD big + 1\n"
-        "END\n"
+        "END FUNCTION bad\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tFOR x: integer IN bad():\n"
         "\t\tprint(x)\n"
         "\tEND\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_jit_differential(
         "PRIVATE GENERATOR FUNCTION bad() RETURNS Iterator OF integer:\n"
         "\tYIELD 1\n"
         "\tVARIABLE xs: ARRAY OF integer = ARRAY 1 END\n"
         "\tYIELD xs AT 9\n"
-        "END\n"
+        "END FUNCTION bad\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(bad().sum())\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_jit_differential(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE holder: Iterator OF integer = ARRAY 0 END.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x)\n"
@@ -436,7 +436,7 @@ static void test_jit_generator_errors_and_reentrancy(void) {
         "\tFOR x: integer IN holder:\n"
         "\t\tprint(x)\n"
         "\tEND\n"
-        "END\n");
+        "END FUNCTION main\n");
 }
 
 static void test_jit_generator_gc_drop_and_cycle(void) {
@@ -449,7 +449,7 @@ static void test_jit_generator_gc_drop_and_cycle(void) {
         "\tWHILE TRUE:\n"
         "\t\tYIELD held AT 0\n"
         "\tEND\n"
-        "END\n"
+        "END FUNCTION words\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(words().take(3).collect().join(\",\"))\n"
         "\tMUTABLE VARIABLE i: integer = 0\n"
@@ -458,14 +458,14 @@ static void test_jit_generator_gc_drop_and_cycle(void) {
         "\t\tBIND i + len(s) TO i\n"
         "\tEND\n"
         "\tprint(i)\n"
-        "END\n";
+        "END FUNCTION main\n";
     /* A cycle through a suspended native generator's locals is
        collected after the last external reference drops. */
     const char *cycle =
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE holder: Iterator OF integer = ARRAY 0 END.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x)\n"
         "\tVARIABLE make: Function() RETURNS Iterator OF integer = GENERATOR ANONYMOUS FUNCTION CAPTURE holder () RETURNS Iterator OF integer:\n"
-        "\t\tVARIABLE cycle: ARRAY OF Iterator OF integer = ARRAY holder END\n"
+        "\t\tVARIABLE cycle: ARRAY OF (Iterator OF integer) = ARRAY holder END\n"
         "\t\tYIELD len(cycle)\n"
         "\t\tYIELD 99\n"
         "\tEND\n"
@@ -478,7 +478,7 @@ static void test_jit_generator_gc_drop_and_cycle(void) {
         "\t\tBIND i + len(s) TO i\n"
         "\tEND\n"
         "\tprint(i)\n"
-        "END\n";
+        "END FUNCTION main\n";
     size_t baseline = freya_runtime_live_objects();
     size_t previous = freya_gc_set_root_threshold(1);
     RunResult jit = run_source_options(words, 1, 1);
@@ -516,10 +516,10 @@ static void test_jit_generator_compiles_mid_life(void) {
         "\t\tYIELD i * i\n"
         "\t\tBIND i + 1 TO i\n"
         "\tEND\n"
-        "END\n"
+        "END FUNCTION count_up\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(count_up(20).sum())\n"
-        "END\n";
+        "END FUNCTION main\n";
     RunResult jit = run_source_options(source, 1, 5);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, jit.status, jit.diagnostics);
     TEST_ASSERT_EQUAL_STRING("2470\n", jit.output);
@@ -539,11 +539,11 @@ static void test_jit_differential(void) {
         "\t\tBIND total + i TO total\n"
         "\tEND\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION hot\n"
         "PRIVATE GENERATOR FUNCTION mixed() RETURNS Iterator OF integer:\n"
         "\tYIELD hot(10)\n"
         "\tYIELD hot(100)\n"
-        "END\n"
+        "END FUNCTION mixed\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 300:\n"
@@ -551,7 +551,7 @@ static void test_jit_differential(void) {
         "\t\tBIND i + 1 TO i\n"
         "\tEND\n"
         "\tprint(mixed().sum())\n"
-        "END\n";
+        "END FUNCTION main\n";
     RunResult jitted = run_source_options(source, 1, 1);
     RunResult plain = run_source_options(source, 0, 100);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, jitted.status,

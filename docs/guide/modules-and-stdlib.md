@@ -26,11 +26,11 @@ PUBLIC CONSTANT ANSWER: integer = 42
 
 PUBLIC FUNCTION add(a: integer, b: integer) RETURNS integer:
     RETURN a + b
-END
+END FUNCTION add
 
 PRIVATE FUNCTION hidden() RETURNS integer:
     RETURN 0
-END
+END FUNCTION hidden
 ```
 
 The crate is declared in `build.frey`:
@@ -41,7 +41,7 @@ IMPORT std::build FROM std AS build
 PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
     b.crate("math", root: "math.frey")
     RETURN b.graph(ARRAY END)
-END
+END FUNCTION targets
 ```
 
 Then `main.frey` imports it by crate name:
@@ -55,7 +55,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(math::add(1, 2))
     print(sum(3, 4))
     print(math::ANSWER)
-END
+END FUNCTION main
 // output:
 // 3
 // 7
@@ -109,7 +109,7 @@ PRIVATE FUNCTION main() RETURNS void:
             print("unset")
         END
     END
-END
+END FUNCTION main
 // output:
 // 1
 // 0
@@ -146,7 +146,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(math::gcd(48, 36))
     print(iter::range_step(0, 10, 3).sum())
     print(path::normalize("a/./b/../c"))
-END
+END FUNCTION main
 // output:
 // 9
 // 00042
@@ -184,7 +184,7 @@ PRIVATE FUNCTION main() RETURNS void:
             print(message)
         END
     END
-END
+END FUNCTION main
 // output:
 // {"name":"freya","tags":[1,2.5,true,null]}
 // freya

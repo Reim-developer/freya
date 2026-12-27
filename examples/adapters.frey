@@ -11,4 +11,4 @@ PRIVATE FUNCTION main() RETURNS void:
 		print(pair.second)
 	END
 	print(ARRAY "x", "y" END.zip(ARRAY 10, 20 END).collect() AT 1.second)
-END
+END FUNCTION main

@@ -1,8 +1,10 @@
 // Math utilities, written in Freya.
 // Import with: IMPORT std::math FROM std AS math
 
-@inline
-PUBLIC GENERIC FUNCTION clamp(value: T, low: T, high: T) WHERE T: Ord RETURNS T:
+ANNOTATIONS
+	inline()
+END
+EXPORT GENERIC FUNCTION clamp(value: T, low: T, high: T) WHERE T: Ord RETURNS T:
 	IF value LESS THAN low:
 		RETURN low
 	END
@@ -10,10 +12,12 @@ PUBLIC GENERIC FUNCTION clamp(value: T, low: T, high: T) WHERE T: Ord RETURNS T:
 		RETURN high
 	END
 	RETURN value
-END
+END FUNCTION clamp
 
-@inline
-PUBLIC FUNCTION sign(value: integer) RETURNS integer:
+ANNOTATIONS
+	inline()
+END
+EXPORT FUNCTION sign(value: integer) RETURNS integer:
 	IF value GREATER THAN 0:
 		RETURN 1
 	END
@@ -21,10 +25,10 @@ PUBLIC FUNCTION sign(value: integer) RETURNS integer:
 		RETURN -1
 	END
 	RETURN 0
-END
+END FUNCTION sign
 
 // Greatest common divisor of the absolute values. gcd(0, 0) is 0.
-PUBLIC FUNCTION gcd(a: integer, b: integer) RETURNS integer:
+EXPORT FUNCTION gcd(a: integer, b: integer) RETURNS integer:
 	MUTABLE VARIABLE x: integer = abs(a)
 	MUTABLE VARIABLE y: integer = abs(b)
 	WHILE y NOT EQUAL 0:
@@ -33,20 +37,20 @@ PUBLIC FUNCTION gcd(a: integer, b: integer) RETURNS integer:
 		BIND rest TO y
 	END
 	RETURN x
-END
+END FUNCTION gcd
 
 // Least common multiple; 0 when either input is 0. Overflow of
 // the result is a runtime error, like all integer arithmetic.
-PUBLIC FUNCTION lcm(a: integer, b: integer) RETURNS integer:
+EXPORT FUNCTION lcm(a: integer, b: integer) RETURNS integer:
 	IF a EQUAL 0 OR b EQUAL 0:
 		RETURN 0
 	END
 	RETURN abs(a / gcd(a, b) * b)
-END
+END FUNCTION lcm
 
 // Integer power by squaring. A negative exponent is a runtime
 // error through the checked arithmetic of the loop guard below.
-PUBLIC FUNCTION pow_integer(base: integer, exponent: integer) RETURNS integer:
+EXPORT FUNCTION pow_integer(base: integer, exponent: integer) RETURNS integer:
 	assert(exponent GREATER THAN OR EQUAL 0, "pow_integer exponent is negative")
 	MUTABLE VARIABLE result: integer = 1
 	MUTABLE VARIABLE factor: integer = base
@@ -61,18 +65,18 @@ PUBLIC FUNCTION pow_integer(base: integer, exponent: integer) RETURNS integer:
 		END
 	END
 	RETURN result
-END
+END FUNCTION pow_integer
 
-PUBLIC FUNCTION factorial(n: integer) RETURNS integer:
+EXPORT FUNCTION factorial(n: integer) RETURNS integer:
 	assert(n GREATER THAN OR EQUAL 0, "factorial of a negative number")
 	MUTABLE VARIABLE result: integer = 1
 	FOR i: integer IN 2..=n:
 		BIND result * i TO result
 	END
 	RETURN result
-END
+END FUNCTION factorial
 
-PUBLIC FUNCTION is_prime(n: integer) RETURNS boolean:
+EXPORT FUNCTION is_prime(n: integer) RETURNS boolean:
 	IF n LESS THAN 2:
 		RETURN FALSE
 	END
@@ -87,31 +91,35 @@ PUBLIC FUNCTION is_prime(n: integer) RETURNS boolean:
 		BIND divisor + 2 TO divisor
 	END
 	RETURN TRUE
-END
+END FUNCTION is_prime
 
 // 1 + 2 + ... + n for n >= 0, computed in O(1).
-@inline
-PUBLIC FUNCTION sum_to(n: integer) RETURNS integer:
+ANNOTATIONS
+	inline()
+END
+EXPORT FUNCTION sum_to(n: integer) RETURNS integer:
 	assert(n GREATER THAN OR EQUAL 0, "sum_to of a negative number")
 	RETURN n * (n + 1) / 2
-END
+END FUNCTION sum_to
 
 // Linear interpolation; t is not clamped.
-@inline
-PUBLIC FUNCTION lerp(a: float, b: float, t: float) RETURNS float:
-	RETURN a + (b - a) * t
+ANNOTATIONS
+	inline()
 END
+EXPORT FUNCTION lerp(a: float, b: float, t: float) RETURNS float:
+	RETURN a + (b - a) * t
+END FUNCTION lerp
 
-PUBLIC FUNCTION average(xs: ARRAY OF integer) RETURNS Option OF float:
+EXPORT FUNCTION average(xs: ARRAY OF integer) RETURNS Maybe OF float:
 	IF len(xs) EQUAL 0:
 		RETURN None
 	END
-	RETURN Some(float(xs.sum()) / float(len(xs)))
-END
+	RETURN Some((xs.sum() AS float) / (len(xs) AS float))
+END FUNCTION average
 
 // Median of a copy; the input order is preserved. For an even
 // count the mean of the two middle values is returned.
-PUBLIC FUNCTION median(xs: ARRAY OF integer) RETURNS Option OF float:
+EXPORT FUNCTION median(xs: ARRAY OF integer) RETURNS Maybe OF float:
 	IF len(xs) EQUAL 0:
 		RETURN None
 	END
@@ -119,7 +127,7 @@ PUBLIC FUNCTION median(xs: ARRAY OF integer) RETURNS Option OF float:
 	VARIABLE ordered: ARRAY OF integer = sorted.sort()
 	VARIABLE middle: integer = len(ordered) / 2
 	IF len(ordered) % 2 EQUAL 1:
-		RETURN Some(float(ordered AT middle))
+		RETURN Some((ordered AT middle AS float))
 	END
-	RETURN Some((float(ordered AT (middle - 1)) + float(ordered AT middle)) / 2.0)
-END
+	RETURN Some(((ordered AT (middle - 1) AS float) + (ordered AT middle AS float)) / 2.0)
+END FUNCTION median

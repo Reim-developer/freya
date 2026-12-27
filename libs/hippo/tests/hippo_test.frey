@@ -10,14 +10,14 @@ PRIVATE FUNCTION passing() RETURNS hippo::Outcome:
 	ctx.eq_integer("one", 1, 1)
 	ctx.contains("text", "hippo", "ipp")
 	RETURN ctx.outcome()
-END
+END FUNCTION passing
 
 PRIVATE FUNCTION failing() RETURNS hippo::Outcome:
 	MUTABLE VARIABLE ctx: hippo::Context = hippo::context()
 	ctx.eq_integer("two", 2, 3)
 	ctx.check("truth", FALSE, "detail here")
 	RETURN ctx.outcome()
-END
+END FUNCTION failing
 
 TEST "context records every failure":
 	VARIABLE outcome: hippo::Outcome = failing()
@@ -29,7 +29,7 @@ TEST "context records every failure":
 END
 
 TEST "bytes message names the first difference":
-	assert_eq(hippo::bytes_message(ARRAY 1, 2 END, ARRAY 1, 2 END), "")
+	assert_eq(hippo::bytes_message(ARRAY 1, 2 END, ARRAY 1, 2 END), EMPTY STRING)
 	assert_true(hippo::bytes_message(ARRAY 1, 9 END, ARRAY 1, 2 END).contains("offset 1"))
 	assert_true(hippo::bytes_message(ARRAY 1 END, ARRAY 1, 2 END).contains("lengths differ"))
 END
@@ -61,25 +61,25 @@ TEST "fixture setup and teardown run":
 			assert_false(dir.exists("a.txt"))
 		END
 		CASE Failure(message):
-			assert_eq(message, "")
+			assert_eq(message, EMPTY STRING)
 		END
 	END
 END
 
 TEST "process runs the freya binary":
-	VARIABLE binary: string = env("FREYA_TEST_BINARY").value_or("")
-	IF binary EQUAL "":
+	VARIABLE binary: string = env("FREYA_TEST_BINARY").value_or(EMPTY STRING)
+	IF binary EQUAL EMPTY STRING:
 		RETURN
 	END
 	MUTABLE VARIABLE spec: hippo::Spec = hippo::spec(binary, ARRAY "--version" END)
 	BIND 30000 TO spec.timeout_ms
 	MATCH hippo::run(spec):
 		CASE Success(ran):
-			assert_eq(hippo::expect_status(ran, 0), "")
-			assert_eq(hippo::expect_stdout_contains(ran, "freya"), "")
+			assert_eq(hippo::expect_status(ran, 0), EMPTY STRING)
+			assert_eq(hippo::expect_stdout_contains(ran, "freya"), EMPTY STRING)
 		END
 		CASE Failure(message):
-			assert_eq(message, "")
+			assert_eq(message, EMPTY STRING)
 		END
 	END
 END

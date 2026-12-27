@@ -314,7 +314,12 @@ static int evaluate_macro(FreyaArena *arena,
         freya_macro_tv_push(&assembled, transformed.tokens[i]);
     }
     freya_macro_tv_kind(&assembled, FREYA_TOK_NEWLINE, span);
+    freya_macro_tv_kind(&assembled, FREYA_TOK_DO, span);
+    freya_macro_tv_kind(&assembled, FREYA_TOK_NOTHING, span);
+    freya_macro_tv_kind(&assembled, FREYA_TOK_NEWLINE, span);
     freya_macro_tv_kind(&assembled, FREYA_TOK_END, span);
+    freya_macro_tv_kind(&assembled, FREYA_TOK_FUNCTION, span);
+    freya_macro_tv_ident(&assembled, "__freya_macro", span);
     freya_macro_tv_kind(&assembled, FREYA_TOK_NEWLINE, span);
     freya_macro_tv_kind(&assembled, FREYA_TOK_EOF, span);
 

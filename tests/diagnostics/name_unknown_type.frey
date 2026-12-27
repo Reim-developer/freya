@@ -1,4 +1,4 @@
 PRIVATE FUNCTION main() RETURNS void:
 	VARIABLE x: integr = 1
 	print(x)
-END
+END FUNCTION main

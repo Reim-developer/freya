@@ -10,14 +10,14 @@ void test_regression_005_recursive_generic_expansion(void) {
         "IMPORT std::typing FROM std AS typing\n"
         "PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
         "\tPUBLIC FIELD value: T\n"
-        "END\n"
+        "END STRUCTURE Box\n"
         "PRIVATE GENERIC FUNCTION f(value: T) WHERE T: typing::AnyType RETURNS integer:\n"
         "\tVARIABLE b: Box OF T = NEW Box OF T(value: value)\n"
-        "\tRETURN f OF Box OF T(b)\n"
-        "END\n"
+        "\tRETURN f OF (Box OF T)(b)\n"
+        "END FUNCTION f\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(f OF integer(1))\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_EQUAL_STRING("", result.output);
     TEST_ASSERT_NOT_NULL_MESSAGE(

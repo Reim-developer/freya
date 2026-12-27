@@ -3,4 +3,4 @@
 // the library roots; no main is required.
 PUBLIC FUNCTION answer() RETURNS integer:
 	RETURN 42
-END
+END FUNCTION answer

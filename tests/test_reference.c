@@ -15,7 +15,7 @@ static void test_reference_alias_mutation_and_copy(void) {
     expect_output(
         "PRIVATE STRUCTURE Counter:\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Counter\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE counter: Counter = NEW Counter(value: 1)\n"
         "\tMUTABLE VARIABLE copy: Counter = counter\n"
@@ -29,7 +29,7 @@ static void test_reference_alias_mutation_and_copy(void) {
         "\tprint(alias.value)\n"
         "\tprint(alias IDENTICAL TO counter)\n"
         "\tprint(alias IDENTICAL TO copy)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "41\n41\n1\n7\ntrue\nfalse\n");
 }
 
@@ -54,7 +54,7 @@ static void test_reference_scalar_string_array_alias(void) {
         "\tprint(s_alias)\n"
         "\tBIND s_alias + \"c\" TO s_alias\n"
         "\tprint(s)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "42\n2\n3\n4\nab\nabc\n");
 }
 
@@ -72,7 +72,7 @@ static void test_reference_mutable_rebind_detaches(void) {
         "\tprint(b)\n"
         "\tprint(alias IDENTICAL TO a)\n"
         "\tprint(alias IDENTICAL TO b)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "11\n11\n22\nfalse\ntrue\n");
 }
 
@@ -83,7 +83,7 @@ static void test_reference_plain_reference_rebind_rejected(void) {
         "\tMUTABLE VARIABLE b: integer = 2\n"
         "\tREFERENCE VARIABLE alias: integer = a\n"
         "\tBIND b TO alias\n"
-        "END\n",
+        "END FUNCTION main\n",
         "MUTABLE REFERENCE");
 }
 
@@ -91,13 +91,13 @@ static void test_reference_temporary_and_immutable_sources_rejected(void) {
     expect_error(
         "PRIVATE FUNCTION make() RETURNS integer:\n"
         "\tRETURN 1\n"
-        "END\n"
+        "END FUNCTION make\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE fixed: integer = 1\n"
         "\tREFERENCE VARIABLE a: integer = fixed\n"
         "\tREFERENCE VARIABLE b: integer = make()\n"
         "\tREFERENCE VARIABLE c: integer = 3\n"
-        "END\n",
+        "END FUNCTION main\n",
         "immutable");
 }
 
@@ -107,7 +107,7 @@ static void test_reference_reference_named_identifier(void) {
         "\tMUTABLE VARIABLE reference: integer = 5\n"
         "\tBIND 6 TO reference\n"
         "\tprint(reference)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "6\n");
 }
 
@@ -115,17 +115,17 @@ static void test_reference_parameter_copy_vs_reference(void) {
     expect_output(
         "PRIVATE STRUCTURE Counter:\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Counter\n"
         "PRIVATE FUNCTION bump_copy(MUTABLE VARIABLE counter: Counter) RETURNS void:\n"
         "\tBIND counter.value + 100 TO counter.value\n"
-        "END\n"
+        "END FUNCTION bump_copy\n"
         "PRIVATE FUNCTION bump(REFERENCE counter: Counter) RETURNS void:\n"
         "\tBIND counter.value + 1 TO counter.value\n"
-        "END\n"
+        "END FUNCTION bump\n"
         "PRIVATE FUNCTION rebind(MUTABLE REFERENCE counter: Counter, REFERENCE other: Counter) RETURNS void:\n"
         "\tBIND other TO counter\n"
         "\tBIND counter.value + 1000 TO counter.value\n"
-        "END\n"
+        "END FUNCTION rebind\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE counter: Counter = NEW Counter(value: 1)\n"
         "\tMUTABLE VARIABLE other: Counter = NEW Counter(value: 2)\n"
@@ -136,7 +136,7 @@ static void test_reference_parameter_copy_vs_reference(void) {
         "\trebind(counter, other)\n"
         "\tprint(counter.value)\n"
         "\tprint(other.value)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "1\n2\n2\n1002\n");
 }
 
@@ -144,10 +144,10 @@ static void test_reference_temporary_argument_rejected(void) {
     expect_error(
         "PRIVATE FUNCTION bump(REFERENCE x: integer) RETURNS void:\n"
         "\tBIND x + 1 TO x\n"
-        "END\n"
+        "END FUNCTION bump\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tbump(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "place");
 }
 
@@ -155,7 +155,7 @@ static void test_reference_identity_equality(void) {
     expect_output(
         "PRIVATE STRUCTURE Counter:\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Counter\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE a: Counter = NEW Counter(value: 1)\n"
         "\tMUTABLE VARIABLE b: Counter = NEW Counter(value: 1)\n"
@@ -168,7 +168,7 @@ static void test_reference_identity_equality(void) {
         "\tREFERENCE VARIABLE nan_alias: float = nan\n"
         "\tprint(nan_alias IDENTICAL TO nan)\n"
         "\tprint(nan EQUAL nan)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "true\ntrue\nfalse\ntrue\nfalse\n");
 }
 
@@ -176,8 +176,8 @@ static void test_reference_field_graph_and_omitted(void) {
     expect_output(
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD value: integer\n"
-        "\tPUBLIC MUTABLE REFERENCE FIELD next: Option OF Node\n"
-        "END\n"
+        "\tPUBLIC MUTABLE REFERENCE FIELD next: Maybe OF Node\n"
+        "END STRUCTURE Node\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE tail: Node = NEW Node(value: 2)\n"
         "\tMUTABLE VARIABLE head: Node = NEW Node(value: 1, next: Some(tail))\n"
@@ -201,7 +201,7 @@ static void test_reference_field_graph_and_omitted(void) {
         "\t\t\tprint(\"still none\")\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         "2\ntrue\nstill none\n");
 }
 
@@ -209,12 +209,12 @@ static void test_reference_plain_reference_field_rebind_rejected(void) {
     expect_error(
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD value: integer\n"
-        "\tPUBLIC REFERENCE FIELD next: Option OF Node\n"
-        "END\n"
+        "\tPUBLIC REFERENCE FIELD next: Maybe OF Node\n"
+        "END STRUCTURE Node\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE node: Node = NEW Node(value: 1, next: None)\n"
         "\tBIND None TO node.next\n"
-        "END\n",
+        "END FUNCTION main\n",
         "MUTABLE REFERENCE");
 }
 
@@ -222,15 +222,15 @@ static void test_reference_constructor_parameter_modes(void) {
     expect_output(
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Node\n"
         "PRIVATE CLASS Box:\n"
         "\tPUBLIC MUTABLE REFERENCE FIELD held: Node\n"
         "\tPUBLIC CONSTRUCTOR(held: Node)\n"
-        "END\n"
+        "END CLASS Box\n"
         "PRIVATE CLASS AliasBox:\n"
         "\tPUBLIC MUTABLE REFERENCE FIELD held: Node\n"
         "\tPUBLIC CONSTRUCTOR(REFERENCE held: Node)\n"
-        "END\n"
+        "END CLASS AliasBox\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE n: Node = NEW Node(value: 1)\n"
         "\tVARIABLE b: Box = NEW Box(n)\n"
@@ -239,7 +239,7 @@ static void test_reference_constructor_parameter_modes(void) {
         "\tVARIABLE a: AliasBox = NEW AliasBox(n)\n"
         "\tBIND 3 TO n.value\n"
         "\tprint(a.held.value)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "1\n3\n");
 }
 
@@ -247,8 +247,8 @@ static void test_reference_pattern_destructuring_for(void) {
     expect_output(
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD value: integer\n"
-        "\tPUBLIC MUTABLE REFERENCE FIELD next: Option OF Node\n"
-        "END\n"
+        "\tPUBLIC MUTABLE REFERENCE FIELD next: Maybe OF Node\n"
+        "END STRUCTURE Node\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE head: Node = NEW Node(value: 1, next: Some(NEW Node(value: 2, next: None)))\n"
         "\tMATCH head.next:\n"
@@ -277,15 +277,15 @@ static void test_reference_pattern_destructuring_for(void) {
         "\t\tBIND item + 10 TO item\n"
         "\tEND\n"
         "\tprint(xs AT 0 + xs AT 2)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "99\n6\n2\n24\n");
 }
 
 static void test_reference_pattern_temporary_rejected(void) {
     expect_error(
-        "PRIVATE FUNCTION make() RETURNS Option OF integer:\n"
+        "PRIVATE FUNCTION make() RETURNS Maybe OF integer:\n"
         "\tRETURN Some(1)\n"
-        "END\n"
+        "END FUNCTION make\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMATCH make():\n"
         "\t\tCASE Some(REFERENCE n):\n"
@@ -295,7 +295,7 @@ static void test_reference_pattern_temporary_rejected(void) {
         "\t\t\tprint(\"none\")\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         "place");
 }
 
@@ -305,7 +305,7 @@ static void test_reference_for_reference_non_array_rejected(void) {
         "\tFOR REFERENCE item: integer IN 0..3:\n"
         "\t\tprint(item)\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         "array");
 }
 
@@ -313,18 +313,18 @@ static void test_reference_return_reference(void) {
     expect_output(
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD value: integer\n"
-        "\tPUBLIC MUTABLE REFERENCE FIELD next: Option OF Node\n"
-        "END\n"
-        "PRIVATE FUNCTION next_ref(REFERENCE node: Node) RETURNS REFERENCE Option OF Node:\n"
+        "\tPUBLIC MUTABLE REFERENCE FIELD next: Maybe OF Node\n"
+        "END STRUCTURE Node\n"
+        "PRIVATE FUNCTION next_ref(REFERENCE node: Node) RETURNS REFERENCE Maybe OF Node:\n"
         "\tRETURN node.next\n"
-        "END\n"
+        "END FUNCTION next_ref\n"
         "PRIVATE FUNCTION local_ref() RETURNS REFERENCE integer:\n"
         "\tMUTABLE VARIABLE n: integer = 41\n"
         "\tRETURN n\n"
-        "END\n"
+        "END FUNCTION local_ref\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE head: Node = NEW Node(value: 1, next: Some(NEW Node(value: 2, next: None)))\n"
-        "\tREFERENCE VARIABLE slot: Option OF Node = next_ref(head)\n"
+        "\tREFERENCE VARIABLE slot: Maybe OF Node = next_ref(head)\n"
         "\tprint(slot IDENTICAL TO head.next)\n"
         "\tMATCH slot:\n"
         "\t\tCASE Some(REFERENCE n):\n"
@@ -345,7 +345,7 @@ static void test_reference_return_reference(void) {
         "\tREFERENCE VARIABLE escaped: integer = local_ref()\n"
         "\tBIND escaped + 1 TO escaped\n"
         "\tprint(escaped)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "true\n99\n42\n");
 }
 
@@ -365,7 +365,7 @@ static void test_reference_capture_reference(void) {
         "\tBIND alias + 100 TO alias\n"
         "\tprint(a)\n"
         "\tprint(b)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "2\n101\n2\n");
 }
 
@@ -373,8 +373,8 @@ static void test_reference_channel_snapshot(void) {
     expect_output(
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD value: integer\n"
-        "\tPUBLIC MUTABLE REFERENCE FIELD next: Option OF Node\n"
-        "END\n"
+        "\tPUBLIC MUTABLE REFERENCE FIELD next: Maybe OF Node\n"
+        "END STRUCTURE Node\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE head: Node = NEW Node(value: 1, next: Some(NEW Node(value: 2, next: None)))\n"
         "\tVARIABLE ch: Channel OF Node = NEW Channel OF Node(capacity: unbounded)\n"
@@ -396,7 +396,7 @@ static void test_reference_channel_snapshot(void) {
         "\t\t\tprint(\"empty\")\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         "1\n2\n");
 }
 
@@ -404,14 +404,14 @@ static void test_reference_overload_mode_only_rejected(void) {
     expect_error(
         "PRIVATE OVERLOAD FUNCTION take(x: integer) RETURNS integer:\n"
         "\tRETURN 1\n"
-        "END\n"
+        "END FUNCTION take\n"
         "PRIVATE OVERLOAD FUNCTION take(REFERENCE x: integer) RETURNS integer:\n"
         "\tRETURN 2\n"
-        "END\n"
+        "END FUNCTION take\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE n: integer = 1\n"
         "\tprint(take(n))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "reference mode");
 }
 
@@ -420,7 +420,7 @@ static void test_reference_kind_allowlist(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE p: pointer = nullptr\n"
         "\tREFERENCE VARIABLE alias: pointer = p\n"
-        "END\n",
+        "END FUNCTION main\n",
         "pointer");
 }
 
@@ -430,12 +430,12 @@ static void test_reference_async_generator_reference(void) {
         "PRIVATE ASYNCHRONOUS FUNCTION bump(REFERENCE x: integer) RETURNS Future OF void:\n"
         "\tAWAIT asynchronous::sleep(1)\n"
         "\tBIND x + 1 TO x\n"
-        "END\n"
+        "END FUNCTION bump\n"
         "PRIVATE GENERATOR FUNCTION gen(REFERENCE x: integer) RETURNS Iterator OF integer:\n"
         "\tYIELD x\n"
         "\tBIND x + 10 TO x\n"
         "\tYIELD x\n"
-        "END\n"
+        "END FUNCTION gen\n"
         "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n"
         "\tMUTABLE VARIABLE n: integer = 1\n"
         "\tAWAIT bump(n)\n"
@@ -444,10 +444,10 @@ static void test_reference_async_generator_reference(void) {
         "\t\tprint(v)\n"
         "\tEND\n"
         "\tprint(n)\n"
-        "END\n"
+        "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tblock_on(run())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "2\n2\n12\n12\n");
 }
 
@@ -463,7 +463,7 @@ static void test_reference_array_element_promotion(void) {
         "\txs.push(4)\n"
         "\tprint(first)\n"
         "\tprint(xs AT 3)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "10\n11\n11\n4\n");
 }
 
@@ -471,22 +471,22 @@ static void test_reference_reference_self_reentrancy(void) {
     expect_output(
         "PRIVATE STRUCTURE Counter:\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Counter\n"
         "IMPLEMENT Counter:\n"
         "\tPUBLIC FUNCTION bump(REFERENCE SELF: Counter) RETURNS void:\n"
         "\t\tBIND SELF.value + 1 TO SELF.value\n"
         "\t\tSELF.poke()\n"
         "\t\tprint(SELF.value)\n"
-        "\tEND\n"
+        "\tEND FUNCTION bump\n"
         "\tPUBLIC FUNCTION poke(MUTABLE VARIABLE SELF: Counter) RETURNS void:\n"
         "\t\tBIND SELF.value + 10 TO SELF.value\n"
-        "\tEND\n"
-        "END\n"
+        "\tEND FUNCTION poke\n"
+        "END IMPLEMENT Counter\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE c: Counter = NEW Counter(value: 1)\n"
         "\tc.bump()\n"
         "\tprint(c.value)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "12\n12\n");
 }
 
@@ -494,19 +494,19 @@ static void test_reference_trait_mode_mismatch_rejected(void) {
     expect_error(
         "PRIVATE TRAIT Bump:\n"
         "\tPUBLIC FUNCTION bump(REFERENCE SELF: SELF) RETURNS void\n"
-        "END\n"
+        "END TRAIT Bump\n"
         "PRIVATE STRUCTURE Counter:\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Counter\n"
         "IMPLEMENT Bump FOR Counter:\n"
         "\tPUBLIC FUNCTION bump(MUTABLE VARIABLE SELF: Counter) RETURNS void:\n"
         "\t\tBIND SELF.value + 1 TO SELF.value\n"
-        "\tEND\n"
-        "END\n"
+        "\tEND FUNCTION bump\n"
+        "END IMPLEMENT Counter\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE c: Counter = NEW Counter(value: 1)\n"
         "\tc.bump()\n"
-        "END\n",
+        "END FUNCTION main\n",
         "reference");
 }
 
@@ -516,7 +516,7 @@ static void test_reference_extern_reference_rejected(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE n: integer = -5\n"
         "\tprint(labs(n))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "reference");
 }
 
@@ -524,12 +524,12 @@ static void test_reference_function_value_reference_rejected(void) {
     expect_error(
         "PRIVATE FUNCTION bump(REFERENCE x: integer) RETURNS void:\n"
         "\tBIND x + 1 TO x\n"
-        "END\n"
+        "END FUNCTION bump\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE f: Function(integer) RETURNS void = bump\n"
         "\tMUTABLE VARIABLE n: integer = 1\n"
         "\tf(n)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "reference");
 }
 
@@ -538,7 +538,7 @@ static void test_reference_reference_not_a_type(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE n: integer = 1\n"
         "\tVARIABLE alias: REFERENCE integer = n\n"
-        "END\n",
+        "END FUNCTION main\n",
         "not a type");
 }
 
@@ -546,16 +546,16 @@ static void test_reference_mutable_reference_self_rejected(void) {
     expect_error(
         "PRIVATE STRUCTURE Counter:\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Counter\n"
         "IMPLEMENT Counter:\n"
         "\tPUBLIC FUNCTION bump(MUTABLE REFERENCE SELF: Counter) RETURNS void:\n"
         "\t\tBIND SELF.value + 1 TO SELF.value\n"
-        "\tEND\n"
-        "END\n"
+        "\tEND FUNCTION bump\n"
+        "END IMPLEMENT Counter\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE c: Counter = NEW Counter(value: 1)\n"
         "\tc.bump()\n"
-        "END\n",
+        "END FUNCTION main\n",
         "mutable reference self");
 }
 
@@ -563,12 +563,12 @@ static void test_reference_ambiguous_mutable_destructuring_rejected(void) {
     expect_error(
         "PRIVATE STRUCTURE Counter:\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Counter\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE pair: (Counter, integer) = (NEW Counter(value: 1), 2)\n"
         "\tMUTABLE VARIABLE (REFERENCE a: Counter, b: integer) = pair\n"
         "\tBIND 9 TO a.value\n"
-        "END\n",
+        "END FUNCTION main\n",
         "ambiguous");
 }
 
@@ -579,7 +579,7 @@ static void test_reference_thread_spawn_reference_capture_rejected(void) {
         "\tREFERENCE VARIABLE alias: integer = n\n"
         "\tVARIABLE handle: JoinHandle OF integer = thread_spawn(ANONYMOUS FUNCTION CAPTURE alias () RETURNS integer THEN alias)\n"
         "\tprint(handle.join())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "thread");
 }
 
@@ -589,20 +589,20 @@ static void test_reference_property_setter_through_reference(void) {
         "\tPRIVATE FIELD n: integer\n"
         "\tPUBLIC CONSTRUCTOR(n: integer):\n"
         "\t\tBIND n TO SELF.n\n"
-        "\tEND\n"
+        "\tEND CONSTRUCTOR\n"
         "\tPUBLIC PROPERTY doubled: integer:\n"
         "\t\tRETURN SELF.n * 2\n"
-        "\tEND\n"
+        "\tEND PROPERTY doubled\n"
         "\tPUBLIC PROPERTY doubled SET(value: integer):\n"
         "\t\tBIND value / 2 TO SELF.n\n"
-        "\tEND\n"
-        "END\n"
+        "\tEND PROPERTY doubled\n"
+        "END CLASS Counter\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE c: Counter = NEW Counter(10)\n"
         "\tREFERENCE VARIABLE alias: Counter = c\n"
         "\tBIND 50 TO alias.doubled\n"
         "\tprint(c.doubled)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "50\n");
 }
 
@@ -611,10 +611,10 @@ static void test_reference_generic_reference(void) {
         "IMPORT std::typing FROM std AS typing\n"
         "PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
         "\tPUBLIC FIELD value: T\n"
-        "END\n"
+        "END STRUCTURE Box\n"
         "PRIVATE GENERIC FUNCTION set(REFERENCE x: Box OF T, value: T) WHERE T: typing::AnyType RETURNS void:\n"
         "\tBIND value TO x.value\n"
-        "END\n"
+        "END FUNCTION set\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE n: Box OF integer = NEW Box OF integer(value: 1)\n"
         "\tset OF integer(n, 42)\n"
@@ -622,7 +622,7 @@ static void test_reference_generic_reference(void) {
         "\tMUTABLE VARIABLE s: Box OF string = NEW Box OF string(value: \"a\")\n"
         "\tset OF string(s, \"b\")\n"
         "\tprint(s.value)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "42\nb\n");
 }
 
@@ -635,12 +635,12 @@ static void test_reference_alias_after_scope_exit(void) {
         "\t\tBIND alias + 1 TO alias\n"
         "\t\tRETURN alias\n"
         "\tEND\n"
-        "END\n"
+        "END FUNCTION make\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE f: Function() RETURNS integer = make()\n"
         "\tprint(f())\n"
         "\tprint(f())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "42\n43\n");
 }
 
@@ -649,14 +649,14 @@ static void test_reference_core_mutation_through_reference_field(void) {
         "PRIVATE STRUCTURE Bag:\n"
         "\tPUBLIC MUTABLE REFERENCE FIELD items: ARRAY OF integer\n"
         "\tPUBLIC MUTABLE REFERENCE FIELD counts: Map OF string TO integer\n"
-        "END\n"
+        "END STRUCTURE Bag\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE bag: Bag = NEW Bag(items: ARRAY 1, 2 END, counts: Map OF string TO integer { \"a\": 1 })\n"
         "\tbag.items.push(3)\n"
         "\tprint(len(bag.items))\n"
         "\tbag.counts.insert(\"b\", 2)\n"
         "\tprint(bag.counts.get(\"b\").value_or(0))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "3\n2\n");
 }
 
@@ -665,7 +665,7 @@ static void test_reference_static_const_module_reference_rejected(void) {
         "PRIVATE CONSTANT REFERENCE limit: integer = 1\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(limit)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "reference");
 }
 
@@ -680,14 +680,14 @@ static void test_reference_field_cycle_collected(void) {
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD items: ARRAY OF Node\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Node\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 7) END\n"
         "\tREFERENCE VARIABLE alias: Node = nodes AT 0\n"
         "\tBIND nodes TO alias.items\n"
         "\tprint(nodes AT 0.items AT 0.value)\n"
         "\tprint(alias IDENTICAL TO nodes AT 0)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "7\ntrue\n");
     TEST_ASSERT_EQUAL_UINT_MESSAGE(baseline,
                                    freya_runtime_live_objects(),

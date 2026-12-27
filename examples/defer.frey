@@ -4,13 +4,13 @@
 
 PRIVATE STRUCTURE Connection:
 	PUBLIC FIELD name: string
-END
+END STRUCTURE Connection
 
 IMPLEMENT Connection:
 	PUBLIC FUNCTION close(MUTABLE VARIABLE SELF: Connection) RETURNS void:
 		print("closed " + SELF.name)
-	END
-END
+	END FUNCTION close
+END IMPLEMENT Connection
 
 PRIVATE FUNCTION main() RETURNS void:
 	DEFER print("main cleanup")
@@ -19,4 +19,4 @@ PRIVATE FUNCTION main() RETURNS void:
 		print("using " + conn.name)
 	END
 	print("after block")
-END
+END FUNCTION main

@@ -1,32 +1,32 @@
-// Enumerations, match, Option, and the iterator protocol: for-in over
+// Enumerations, match, Maybe, and the iterator protocol: for-in over
 // arrays, strings, ranges, and a user-defined iterator.
 // Run with: freya run examples/iterators.frey
 
 PRIVATE ENUMERATION Shape:
 	Circle(float)
 	Point
-END
+END ENUMERATION Shape
 
 PRIVATE STRUCTURE Counter:
 	PUBLIC FIELD current: integer
 	PUBLIC FIELD limit: integer
-END
+END STRUCTURE Counter
 
 IMPLEMENT Iterator OF integer FOR Counter:
-	PUBLIC FUNCTION next(MUTABLE VARIABLE SELF: Counter) RETURNS Option OF integer:
+	PUBLIC FUNCTION next(MUTABLE VARIABLE SELF: Counter) RETURNS Maybe OF integer:
 		IF SELF.current GREATER THAN OR EQUAL SELF.limit:
 			RETURN None
 		END
 		VARIABLE value: integer = SELF.current
 		BIND SELF.current + 1 TO SELF.current
 		RETURN Some(value)
-	END
-END
+	END FUNCTION next
+END IMPLEMENT Counter
 
 PRIVATE FUNCTION main() RETURNS void:
 	VARIABLE shape: Shape = Shape::Circle(2.0)
 	print(MATCH shape { CASE Circle(radius) THEN radius * radius, CASE Point THEN 0.0 })
-	VARIABLE maybe: Option OF integer = Some(41)
+	VARIABLE maybe: Maybe OF integer = Some(41)
 	MATCH maybe:
 		CASE Some(value):
 			print(value + 1)
@@ -49,4 +49,4 @@ PRIVATE FUNCTION main() RETURNS void:
 		print(n)
 	END
 	print(counter.current)
-END
+END FUNCTION main

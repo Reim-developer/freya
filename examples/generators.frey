@@ -8,17 +8,17 @@ PRIVATE GENERATOR FUNCTION fibonacci() RETURNS Iterator OF integer:
 		BIND b TO a
 		BIND next TO b
 	END
-END
+END FUNCTION fibonacci
 
 PRIVATE GENERATOR FUNCTION squares(limit: integer) RETURNS Iterator OF integer:
 	FOR i: integer IN 0..limit:
 		YIELD i * i
 	END
-END
+END FUNCTION squares
 
 PRIVATE FUNCTION main() RETURNS void:
 	print(fibonacci().take(7).sum())
 	FOR x: integer IN squares(4):
 		print(x)
 	END
-END
+END FUNCTION main

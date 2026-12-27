@@ -7,7 +7,7 @@ IMPORT std::json FROM std AS json
 PRIVATE STRUCTURE ReflectPoint:
 	PUBLIC FIELD x: integer
 	PUBLIC FIELD y: integer
-END
+END STRUCTURE ReflectPoint
 
 TEST "reflect type_info":
 	MATCH reflect::type_info("ReflectPoint"):
@@ -35,12 +35,12 @@ TEST "reflect json round trip":
 					assert_eq(back.y, 2)
 				END
 				CASE Failure(message):
-					assert_eq(message, "")
+					assert_eq(message, EMPTY STRING)
 				END
 			END
 		END
 		CASE Failure(message):
-			assert_eq(message, "")
+			assert_eq(message, EMPTY STRING)
 		END
 	END
 END
@@ -53,7 +53,7 @@ TEST "reflect type_name and get_field":
 			assert_eq(json::stringify(value), "3")
 		END
 		CASE Failure(message):
-			assert_eq(message, "")
+			assert_eq(message, EMPTY STRING)
 		END
 	END
 	assert_true(reflect::get_field OF ReflectPoint(point, "nope").is_failure())
@@ -67,14 +67,18 @@ END
 PUBLIC ANNOTATION StdRoute(target = ARRAY TYPE, FIELD END, retention = runtime, repeatable = TRUE):
 	path: string
 	priority: integer = 3
-END
+END ANNOTATION StdRoute
 
-@ANNOTATIONS ARRAY StdRoute(path = "/point") END
+ANNOTATIONS
+	StdRoute(path = "/point")
+END
 PRIVATE STRUCTURE AnnotatedPoint:
-	@StdRoute(path = "/x", priority = 1)
+	ANNOTATIONS
+		StdRoute(path = "/x", priority = 1)
+	END
 	PUBLIC FIELD x: integer
 	PUBLIC FIELD y: integer
-END
+END STRUCTURE AnnotatedPoint
 
 TEST "reflect runtime annotations":
 	MATCH reflect::type_info("AnnotatedPoint"):

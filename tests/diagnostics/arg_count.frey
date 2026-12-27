@@ -1,6 +1,6 @@
 PRIVATE FUNCTION add(a: integer, b: integer) RETURNS integer:
 	RETURN a + b
-END
+END FUNCTION add
 PRIVATE FUNCTION main() RETURNS void:
 	print(add(1))
-END
+END FUNCTION main

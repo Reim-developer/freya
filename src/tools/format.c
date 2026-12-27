@@ -199,6 +199,12 @@ char *freya_format_source(FreyaArena *arena, const char *source,
                                ? BLOCK_ARM
                                : BLOCK_PLAIN);
             }
+        } else if (first == FREYA_TOK_ANNOTATIONS &&
+                   stmt.count - head == 1) {
+            /* An ANNOTATIONS header alone on its line opens
+               the block its entries indent under; the closing
+               END pops it like any block. */
+            freya_format_block_push(&stack, BLOCK_PLAIN);
         } else if (first == FREYA_TOK_ELSE) {
             /* The block stays open; only this header dedents. */
         } else if (is_header) {

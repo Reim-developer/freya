@@ -39,12 +39,12 @@ per captured iteration:
 ```freya run
 PRIVATE MACRO_RULES! grid:
     ($(ARRAY $($e:EXPR),* END),*) THEN { ARRAY $(ARRAY $($e),* END),* END }
-END
+END MACRO_RULES grid
 
 PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE rows: ARRAY OF ARRAY OF integer = grid!(ARRAY 1, 2 END, ARRAY 3, 4, 5 END)
+    VARIABLE rows: ARRAY OF (ARRAY OF integer) = grid!(ARRAY 1, 2 END, ARRAY 3, 4, 5 END)
     print(rows AT 0 AT 1 + rows AT 1 AT 2)
-END
+END FUNCTION main
 // output:
 // 7
 ```
@@ -84,7 +84,7 @@ END
 PRIVATE FUNCTION main() RETURNS void:
     print(twice!(21))
     print(sum_all!(1, 2, 3, 4))
-END
+END FUNCTION main
 // output:
 // 42
 // 10
@@ -102,14 +102,14 @@ name, so a shadowing binding would be ambiguous, and the error says so.
 PRIVATE TEMPLATE make_getter(name: IDENT, value: EXPR):
     PRIVATE FUNCTION name() RETURNS integer:
         RETURN value
-    END
+    END FUNCTION name
 END
 
 make_getter!(answer, 42)
 
 PRIVATE FUNCTION main() RETURNS void:
     print(answer())
-END
+END FUNCTION main
 // output:
 // 42
 ```
@@ -137,7 +137,7 @@ other argument arrives as a `tokens` node whose children are
 `token` nodes, preserved exactly. A `STRUCTURE` node is a
 `NEW Type(...)` construction: its text is the type name,
 module-qualified with a dot when written qualified and
-carrying explicit type arguments in angle brackets, and its
+carrying explicit type arguments after OF, and its
 children are `field_init` nodes for named arguments and
 plain expression nodes for positional ones. The constructors
 `ast_ident`, `ast_integer`, `ast_string`, `ast_boolean`,
@@ -156,7 +156,7 @@ a pattern. An unquote outside a quote form is an error.
 ```freya run
 PRIVATE COMPTIME FUNCTION double_node(node: Ast) RETURNS Ast:
     RETURN quote($(node) + $(node))
-END
+END FUNCTION double_node
 
 PRIVATE MACRO doubled(node: AST) RETURNS AST:
     RETURN double_node(node)
@@ -166,7 +166,7 @@ PRIVATE MACRO make_fn(name: AST, value: AST) RETURNS AST:
     RETURN quote_item:
         PRIVATE FUNCTION $(name)() RETURNS integer:
             RETURN $(value)
-        END
+        END FUNCTION $(name)
     END
 END
 
@@ -175,7 +175,7 @@ make_fn!(answer, 42)
 PRIVATE FUNCTION main() RETURNS void:
     print(doubled!(21))
     print(answer())
-END
+END FUNCTION main
 // output:
 // 42
 // 42
@@ -210,11 +210,11 @@ in the same module under its written name.
 ```freya run
 PRIVATE MACRO_RULES! integer_type:
     () THEN { integer }
-END
+END MACRO_RULES integer_type
 
 PRIVATE MACRO_RULES! some_pat:
     ($n:IDENT) THEN { Some($n) }
-END
+END MACRO_RULES some_pat
 
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE x: integer_type!() = 7
@@ -227,7 +227,7 @@ PRIVATE FUNCTION main() RETURNS void:
             print(0)
         END
     END
-END
+END FUNCTION main
 // output:
 // 7
 // 9
@@ -258,7 +258,7 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE temp: integer = 100
     print(with_temp!(temp + 1))
     print(temp)
-END
+END FUNCTION main
 // output:
 // 202
 // 100

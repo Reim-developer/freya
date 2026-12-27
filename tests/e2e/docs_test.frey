@@ -51,7 +51,7 @@ PRIVATE CLASS Docs:
 	PRIVATE FIELD links_checked: integer
 	PRIVATE FIELD anchors_checked: integer
 	PRIVATE FIELD cache_paths: ARRAY OF string
-	PRIVATE FIELD cache_anchors: ARRAY OF ARRAY OF string
+	PRIVATE FIELD cache_anchors: ARRAY OF (ARRAY OF string)
 	// Extracted and executed example counts by mode:
 	// run, check, compile-error, runtime-error, test, file.
 	PRIVATE FIELD extracted: ARRAY OF integer
@@ -68,7 +68,7 @@ PRIVATE CLASS Docs:
 		BIND ARRAY END TO SELF.cache_anchors
 		BIND ARRAY 0, 0, 0, 0, 0, 0 END TO SELF.extracted
 		BIND ARRAY 0, 0, 0, 0, 0, 0 END TO SELF.executed
-	END
+	END CONSTRUCTOR
 	PUBLIC FUNCTION run(MUTABLE VARIABLE SELF: SELF) RETURNS integer:
 		MUTABLE VARIABLE examples: ARRAY OF markdown::Example = ARRAY END
 		FOR rel: string IN SELF.page_list():
@@ -91,17 +91,17 @@ PRIVATE CLASS Docs:
 		print("docs examples verified: {total} ({run_count} run, {check_count} check, {compile_count} compile-error, {runtime_count} runtime-error, {test_count} test, {file_count} companion files); {links} internal links checked, {anchors} anchors checked")
 		VARIABLE h: harness::Harness = SELF.h
 		RETURN h.finish("docs", PIN_TOTAL)
-	END
+	END FUNCTION run
 	PRIVATE FUNCTION check(MUTABLE VARIABLE SELF: SELF, name: string, condition: boolean,
 		detail: string) RETURNS void:
 		MUTABLE VARIABLE h: harness::Harness = SELF.h
 		h.check(name, condition, detail)
 		BIND h TO SELF.h
-	END
+	END FUNCTION check
 	PRIVATE FUNCTION check_eq(MUTABLE VARIABLE SELF: SELF, name: string, actual: integer,
 		expected: integer) RETURNS void:
 		SELF.check(name, actual EQUAL expected, "expected {expected}, got {actual}")
-	END
+	END FUNCTION check_eq
 	// README.md, CONTRIBUTING.md when present, then every
 	// Markdown page under docs/ in path order. Discovery
 	// is fs::walk_files with an explicit depth bound far
@@ -131,7 +131,7 @@ PRIVATE CLASS Docs:
 			pages.push(rel)
 		END
 		RETURN pages
-	END
+	END FUNCTION page_list
 	// Parses one page, records its prose, declaration, and
 	// link checks, and appends its examples.
 	PRIVATE FUNCTION process_page(MUTABLE VARIABLE SELF: SELF, rel: string,
@@ -149,7 +149,7 @@ PRIVATE CLASS Docs:
 				SELF.check("ascii prose {rel}", len(page.prose_issues) EQUAL 0, page.prose_issues
 					.join("; "))
 				FOR issue: string IN page.parse_issues:
-					SELF.check(issue, FALSE, "")
+					SELF.check(issue, FALSE, EMPTY STRING)
 				END
 				FOR example: markdown::Example IN page.examples:
 					SELF.check(example.where, len(example.issues) EQUAL 0, example.issues
@@ -169,7 +169,7 @@ PRIVATE CLASS Docs:
 			END
 		END
 		RETURN all
-	END
+	END FUNCTION process_page
 	PRIVATE FUNCTION check_link(MUTABLE VARIABLE SELF: SELF, rel: string,
 		link: markdown::Link) RETURNS void:
 		VARIABLE target: string = link.target
@@ -180,34 +180,34 @@ PRIVATE CLASS Docs:
 		BIND SELF.links_checked + 1 TO SELF.links_checked
 		VARIABLE hash: integer = index_of(target, "#")
 		VARIABLE path_part: string = hash LESS THAN 0 ? target : target AT 0..hash
-		VARIABLE anchor: string = hash LESS THAN 0 ? "" : target AT (hash + 1)..
+		VARIABLE anchor: string = hash LESS THAN 0 ? EMPTY STRING : target AT (hash + 1)..
 		VARIABLE page_path: string = "{SELF.root}/{rel}"
 		VARIABLE resolved: string = path_part EQUAL
-			"" ? page_path : path::join(path::dirname(page_path), path_part)
-		VARIABLE exists: boolean = path_part EQUAL "" OR fs::exists(resolved)
+			EMPTY STRING ? page_path : path::join(path::dirname(page_path), path_part)
+		VARIABLE exists: boolean = path_part EQUAL EMPTY STRING OR fs::exists(resolved)
 		VARIABLE line: integer = link.line
 		SELF.check("{rel}:{line}", exists, "dead link '{target}'")
-		IF exists AND anchor NOT EQUAL "" AND path::extension(resolved) EQUAL "md":
+		IF exists AND anchor NOT EQUAL EMPTY STRING AND path::extension(resolved) EQUAL "md":
 			BIND SELF.anchors_checked + 1 TO SELF.anchors_checked
 			SELF.check("{rel}:{line}", SELF.anchors_of(resolved).contains(anchor),
 				"dead anchor '{target}'")
 		END
-	END
+	END FUNCTION check_link
 	PRIVATE FUNCTION anchors_of(MUTABLE VARIABLE SELF: SELF, file: string) RETURNS ARRAY OF string:
 		FOR i: integer IN 0..len(SELF.cache_paths):
 			IF SELF.cache_paths AT i EQUAL file:
 				RETURN SELF.cache_anchors AT i
 			END
 		END
-		VARIABLE found: ARRAY OF string = markdown::anchors(fs::read(file).value_or(""))
+		VARIABLE found: ARRAY OF string = markdown::anchors(fs::read(file).value_or(EMPTY STRING))
 		MUTABLE VARIABLE paths: ARRAY OF string = SELF.cache_paths
 		paths.push(file)
 		BIND paths TO SELF.cache_paths
-		MUTABLE VARIABLE cached: ARRAY OF ARRAY OF string = SELF.cache_anchors
+		MUTABLE VARIABLE cached: ARRAY OF (ARRAY OF string) = SELF.cache_anchors
 		cached.push(found)
 		BIND cached TO SELF.cache_anchors
 		RETURN found
-	END
+	END FUNCTION anchors_of
 	// docs/SUMMARY.md, when present, lists every docs page
 	// and book pages carry Previous/Next navigation. The
 	// summary is parsed a second time for its links, so
@@ -223,10 +223,10 @@ PRIVATE CLASS Docs:
 		VARIABLE page: markdown::Page =
 			markdown::parse_page("docs/SUMMARY.md", SELF.text_of("docs/SUMMARY.md"))
 		FOR issue: string IN page.prose_issues:
-			SELF.check(issue, FALSE, "")
+			SELF.check(issue, FALSE, EMPTY STRING)
 		END
 		FOR issue: string IN page.parse_issues:
-			SELF.check(issue, FALSE, "")
+			SELF.check(issue, FALSE, EMPTY STRING)
 		END
 		FOR example: markdown::Example IN page.examples:
 			IF len(example.issues) GREATER THAN 0:
@@ -255,15 +255,15 @@ PRIVATE CLASS Docs:
 					"book page has no Previous/Next navigation")
 			END
 		END
-	END
+	END FUNCTION check_summary
 	PRIVATE FUNCTION text_of(SELF: SELF, rel: string) RETURNS string:
 		FOR i: integer IN 0..len(SELF.page_rels):
 			IF SELF.page_rels AT i EQUAL rel:
 				RETURN SELF.page_texts AT i
 			END
 		END
-		RETURN ""
-	END
+		RETURN EMPTY STRING
+	END FUNCTION text_of
 	// Singles first in page order, then groups in name
 	// order, each written under the work directory and
 	// driven through the real binary.
@@ -275,7 +275,7 @@ PRIVATE CLASS Docs:
 		MUTABLE VARIABLE singles: ARRAY OF markdown::Example = ARRAY END
 		MUTABLE VARIABLE groups: ARRAY OF string = ARRAY END
 		FOR example: markdown::Example IN examples:
-			IF example.group EQUAL "":
+			IF example.group EQUAL EMPTY STRING:
 				singles.push(example)
 			ELSE IF NOT groups.contains(example.group):
 				groups.push(example.group)
@@ -286,7 +286,8 @@ PRIVATE CLASS Docs:
 			MUTABLE VARIABLE source: string = example.source
 			IF (example.mode EQUAL "check" OR example.mode EQUAL "compile-error") AND
 				NOT source.contains("PRIVATE FUNCTION main("):
-				BIND source + "\nPRIVATE FUNCTION main() RETURNS void:\nEND\n" TO source
+				BIND source + "\n" + "PRIVATE FUNCTION main() RETURNS void:\n" + "\tDO NOTHING\n" +
+					"END FUNCTION main\n" TO source
 			END
 			VARIABLE file: string = "{base}/example-{number}.frey"
 			BIND number + 1 TO number
@@ -297,7 +298,7 @@ PRIVATE CLASS Docs:
 		FOR name: string IN groups:
 			SELF.execute_group(name, examples, base)
 		END
-	END
+	END FUNCTION execute
 	PRIVATE FUNCTION execute_group(MUTABLE VARIABLE SELF: SELF, name: string,
 		examples: ARRAY OF markdown::Example, base: string) RETURNS void:
 		MUTABLE VARIABLE members: ARRAY OF markdown::Example = ARRAY END
@@ -330,11 +331,11 @@ PRIVATE CLASS Docs:
 			END
 		END
 		SELF.check_example(entry, "{dir}/{entry.file}", dir)
-	END
+	END FUNCTION execute_group
 	PRIVATE FUNCTION write(SELF: SELF, file: string, content: string) RETURNS void:
 		VARIABLE h: harness::Harness = SELF.h
 		h.write(file, content)
-	END
+	END FUNCTION write
 	// One example through the real binary with a 15 second
 	// bound: every example normally finishes in well under
 	// a second, so the bound only ever fires on a hang,
@@ -355,8 +356,8 @@ PRIVATE CLASS Docs:
 			.mode EQUAL "test" ? "test" : "check")
 		VARIABLE h: harness::Harness = SELF.h
 		VARIABLE ran: process::Output =
-			h.run_full(ARRAY command, entry END, ARRAY END, "", FALSE, cwd, 15000)
-		MUTABLE VARIABLE expected: string = ""
+			h.run_full(ARRAY command, entry END, ARRAY END, EMPTY STRING, FALSE, cwd, 15000)
+		MUTABLE VARIABLE expected: string = EMPTY STRING
 		FOR line: string IN example.output:
 			BIND expected + (line + "\n") TO expected
 		END
@@ -384,7 +385,7 @@ PRIVATE CLASS Docs:
 			SELF.check(example.where, ran.status EQUAL 0 AND len(missing) EQUAL 0,
 				"TEST rc={ran.status} stdout=\"{ran.stdout}\" stderr=\"{ran.stderr}\" missing={missing_text}")
 		END
-	END
+	END FUNCTION check_example
 	PRIVATE FUNCTION check_pins(MUTABLE VARIABLE SELF: SELF) RETURNS void:
 		VARIABLE found: ARRAY OF integer = SELF.extracted
 		SELF.check_eq("pages pinned", len(SELF.page_rels), PIN_PAGES)
@@ -399,8 +400,8 @@ PRIVATE CLASS Docs:
 		SELF.check_eq("companion files pinned", found AT 5, PIN_FILE)
 		SELF.check_eq("internal links pinned", SELF.links_checked, PIN_LINKS)
 		SELF.check_eq("anchors pinned", SELF.anchors_checked, PIN_ANCHORS)
-	END
-END
+	END FUNCTION check_pins
+END CLASS Docs
 
 PRIVATE FUNCTION mode_index(mode: string) RETURNS integer:
 	IF mode EQUAL "run":
@@ -415,7 +416,7 @@ PRIVATE FUNCTION mode_index(mode: string) RETURNS integer:
 		RETURN 4
 	END
 	RETURN 5
-END
+END FUNCTION mode_index
 
 PRIVATE FUNCTION index_of(text: string, needle: string) RETURNS integer:
 	MUTABLE VARIABLE i: integer = 0
@@ -426,7 +427,7 @@ PRIVATE FUNCTION index_of(text: string, needle: string) RETURNS integer:
 		BIND i + 1 TO i
 	END
 	RETURN -1
-END
+END FUNCTION index_of
 
 PRIVATE FUNCTION main() RETURNS integer:
 	VARIABLE h: harness::Harness = harness::harness_new()
@@ -436,4 +437,4 @@ PRIVATE FUNCTION main() RETURNS integer:
 	END
 	MUTABLE VARIABLE docs: Docs = NEW Docs(h, root)
 	RETURN docs.run()
-END
+END FUNCTION main

@@ -32,35 +32,35 @@
 // Deps methods, not literals, so kind and fields stay
 // consistent. Exactly the fields of the declared kind are
 // set: path for "path", git plus rev and subdir for
-// "git" (rev is the tag or revision to check out, ""
+// "git" (rev is the tag or revision to check out, EMPTY STRING
 // for the default branch; subdir is the package
-// directory inside the repository, "" for its root),
+// directory inside the repository, EMPTY STRING for its root),
 // constraint for "registry".
-PUBLIC STRUCTURE Dependency:
-	PUBLIC FIELD name: string
-	PUBLIC FIELD kind: string
-	PUBLIC FIELD constraint: string
-	PUBLIC FIELD path: string
-	PUBLIC FIELD git: string
-	PUBLIC FIELD rev: string
-	PUBLIC FIELD subdir: string
-END
+EXPORT STRUCTURE Dependency:
+	EXPORT FIELD name: string
+	EXPORT FIELD kind: string
+	EXPORT FIELD constraint: string
+	EXPORT FIELD path: string
+	EXPORT FIELD git: string
+	EXPORT FIELD rev: string
+	EXPORT FIELD subdir: string
+END STRUCTURE Dependency
 
 // The declarative manifest a deps file returns: the
 // package identity plus every dependency it declares, in
 // declaration order.
-PUBLIC STRUCTURE Manifest:
-	PUBLIC FIELD name: string
-	PUBLIC FIELD version: string
-	PUBLIC FIELD dependencies: ARRAY OF Dependency
-END
+EXPORT STRUCTURE Manifest:
+	EXPORT FIELD name: string
+	EXPORT FIELD version: string
+	EXPORT FIELD dependencies: ARRAY OF Dependency
+END STRUCTURE Manifest
 
 // The declarator the host hands to manifest(). It records
 // the package identity and the declared dependencies so a
 // duplicate declaration fails during analysis. The fields
 // are host-seeded state, not a construction surface: a
 // deps file receives a Deps, it does not make one.
-PUBLIC CLASS Deps:
+EXPORT CLASS Deps:
 	// Package name and version, in that order; empty
 	// until package() declares them. The array is shared
 	// state the methods write through, like the build
@@ -68,29 +68,29 @@ PUBLIC CLASS Deps:
 	PRIVATE FIELD identity: ARRAY OF string
 	PRIVATE FIELD declared: Map OF string TO integer
 	PRIVATE CONSTRUCTOR():
-		BIND ARRAY "", "" END TO SELF.identity
+		BIND ARRAY EMPTY STRING, EMPTY STRING END TO SELF.identity
 		BIND Map OF string TO integer {} TO SELF.declared
-	END
+	END CONSTRUCTOR
 	// Declares the package identity, exactly once. The
 	// version is explicit: a package without one cannot
 	// be depended on or locked.
-	PUBLIC FUNCTION package(SELF: SELF, name: string, version: string) RETURNS void:
+	EXPORT FUNCTION package(SELF: SELF, name: string, version: string) RETURNS void:
 		assert(len(name) GREATER THAN 0, "package declares no name")
 		assert(len(version) GREATER THAN 0, "package '" + name + "' declares no version")
 		assert(len(SELF.identity AT 0) EQUAL 0, "package identity is declared twice")
 		MUTABLE VARIABLE identity: ARRAY OF string = SELF.identity
 		BIND name TO identity AT 0
 		BIND version TO identity AT 1
-	END
+	END FUNCTION package
 	// Declares a dependency on the package directory at
 	// path, relative to this package's root. The path is
 	// the whole source declaration: no version constraint
 	// applies to a directory the developer controls.
-	PUBLIC FUNCTION path(SELF: SELF, name: string, path: string) RETURNS Dependency:
+	EXPORT FUNCTION path(SELF: SELF, name: string, path: string) RETURNS Dependency:
 		assert(len(path) GREATER THAN 0, "dependency '" + name + "' declares no path")
-		RETURN SELF.declare(NEW Dependency(name: name, kind: "path", constraint: "", path: path,
-			git: "", rev: "", subdir: ""))
-	END
+		RETURN SELF.declare(NEW Dependency(name: name, kind: "path", constraint: EMPTY STRING,
+			path: path, git: EMPTY STRING, rev: EMPTY STRING, subdir: EMPTY STRING))
+	END FUNCTION path
 	// Declares a dependency cloned from a git URL,
 	// checked out at tag or rev when one is named. Naming
 	// both is ambiguous and rejected; naming neither
@@ -101,31 +101,31 @@ PUBLIC CLASS Deps:
 	// repository); it is a
 	// relative path with no absolute prefix, "..", ".",
 	// or ".git" segment, and only that directory is
-	// installed and locked. "" is the repository root.
-	PUBLIC FUNCTION git(SELF: SELF, name: string, url: string, tag: string = "", rev: string = "",
-		subdir: string = "") RETURNS Dependency:
+	// installed and locked. EMPTY STRING is the repository root.
+	EXPORT FUNCTION git(SELF: SELF, name: string, url: string, tag: string = EMPTY STRING,
+		rev: string = EMPTY STRING, subdir: string = EMPTY STRING) RETURNS Dependency:
 		assert(len(url) GREATER THAN 0, "dependency '" + name + "' declares no git url")
 		assert(len(tag) EQUAL 0 OR len(rev) EQUAL 0, "dependency '" + name +
 			"' declares both a tag and a rev; name one")
-		RETURN SELF.declare(NEW Dependency(name: name, kind: "git", constraint: "", path: "",
-			git: url, rev: len(tag) GREATER THAN 0 ? tag : rev, subdir: subdir))
-	END
+		RETURN SELF.declare(NEW Dependency(name: name, kind: "git", constraint: EMPTY STRING,
+			path: EMPTY STRING, git: url, rev: len(tag) GREATER THAN 0 ? tag : rev, subdir: subdir))
+	END FUNCTION git
 	// Declares a registry dependency with an explicit
 	// version constraint: exact, caret, tilde, minimum,
 	// or "*" for any version. The constraint is required;
 	// an unpinned registry dependency is written "*",
 	// never implied.
-	PUBLIC FUNCTION registry(SELF: SELF, name: string, constraint: string) RETURNS Dependency:
+	EXPORT FUNCTION registry(SELF: SELF, name: string, constraint: string) RETURNS Dependency:
 		assert(len(constraint) GREATER THAN 0, "dependency '" + name +
 			"' declares no version constraint; write \"*\" for any version")
 		RETURN SELF.declare(NEW Dependency(name: name, kind: "registry", constraint: constraint,
-			path: "", git: "", rev: "", subdir: ""))
-	END
+			path: EMPTY STRING, git: EMPTY STRING, rev: EMPTY STRING, subdir: EMPTY STRING))
+	END FUNCTION registry
 	// Assembles the manifest from the declared identity
 	// and the dependencies to include, in declaration
 	// order. Every dependency in the list must have been
 	// declared through this declarator.
-	PUBLIC FUNCTION manifest(SELF: SELF, dependencies: ARRAY OF Dependency) RETURNS Manifest:
+	EXPORT FUNCTION manifest(SELF: SELF, dependencies: ARRAY OF Dependency) RETURNS Manifest:
 		assert(len(SELF.identity AT 0) GREATER THAN 0,
 			"deps file declares no package; call d.package(name, version: ...) first")
 		MUTABLE VARIABLE seen: Map OF string TO integer = Map OF string TO integer {}
@@ -138,7 +138,7 @@ PUBLIC CLASS Deps:
 		END
 		RETURN NEW Manifest(name: SELF.identity AT 0, version: SELF.identity AT 1,
 			dependencies: dependencies)
-	END
+	END FUNCTION manifest
 	PRIVATE FUNCTION declare(SELF: SELF, dependency: Dependency) RETURNS Dependency:
 		assert(len(dependency.name) GREATER THAN 0, "dependency declares no name")
 		assert(SELF.declared.get(dependency.name).is_none(), "duplicate dependency '" + dependency
@@ -146,5 +146,5 @@ PUBLIC CLASS Deps:
 		VARIABLE declared: Map OF string TO integer = SELF.declared
 		declared.insert(dependency.name, 1)
 		RETURN dependency
-	END
-END
+	END FUNCTION declare
+END CLASS Deps

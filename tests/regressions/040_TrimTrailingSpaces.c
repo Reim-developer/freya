@@ -17,7 +17,7 @@ void test_regression_040_trim_trailing_spaces(void) {
         "\tprint(padded.trim())\n"
         "\tprint(\"\\u{00a0}yo\\u{3000}\\u{2003}\".trim())\n"
         "\tprint(\"   \".trim().byte_len())\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("hi\nyo\n0\n", result.output);

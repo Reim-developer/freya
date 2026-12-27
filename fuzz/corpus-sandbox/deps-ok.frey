@@ -4,4 +4,4 @@ PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:
 	VARIABLE greeter: deps::Dependency =
 		d.git("greeter", "https://example.com/greeter.git", tag: "v1.0.0")
 	RETURN d.manifest(ARRAY greeter END)
-END
+END FUNCTION manifest

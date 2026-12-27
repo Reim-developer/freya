@@ -15,8 +15,8 @@ void test_regression_159_reference_binding_edges(void) {
     expect_output(
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD value: integer\n"
-        "\tPUBLIC MUTABLE REFERENCE FIELD next: Option OF Node\n"
-        "END\n"
+        "\tPUBLIC MUTABLE REFERENCE FIELD next: Maybe OF Node\n"
+        "END STRUCTURE Node\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE x: Node = NEW Node(value: 9)\n"
         "\tMUTABLE VARIABLE y: Node = NEW Node(value: 9)\n"
@@ -29,30 +29,30 @@ void test_regression_159_reference_binding_edges(void) {
         "\t\t\tprint(m.value)\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         "fresh\n");
     expect_error(
         "PRIVATE STRUCTURE Counter:\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Counter\n"
         "IMPLEMENT Counter:\n"
         "\tPUBLIC FUNCTION bump(MUTABLE REFERENCE SELF: Counter) RETURNS void:\n"
         "\t\tBIND SELF.value + 1 TO SELF.value\n"
-        "\tEND\n"
-        "END\n"
+        "\tEND FUNCTION bump\n"
+        "END IMPLEMENT Counter\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE c: Counter = NEW Counter(value: 1)\n"
         "\tc.bump()\n"
-        "END\n",
+        "END FUNCTION main\n",
         "mutable reference self");
     expect_error(
         "PRIVATE STRUCTURE Counter:\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Counter\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE pair: (Counter, integer) = (NEW Counter(value: 1), 2)\n"
         "\tMUTABLE VARIABLE (REFERENCE a: Counter, b: integer) = pair\n"
         "\tBIND 9 TO a.value\n"
-        "END\n",
+        "END FUNCTION main\n",
         "ambiguous");
 }

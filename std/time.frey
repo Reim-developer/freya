@@ -4,11 +4,11 @@
 
 PRIVATE FUNCTION two_digits(value: integer) RETURNS string:
 	RETURN value LESS THAN 10 ? "0{value}" : "{value}"
-END
+END FUNCTION two_digits
 
 // "1h 02m 03s", "2m 05s", or "7s" for a non-negative duration.
 // A negative duration formats as "0s".
-PUBLIC FUNCTION format_duration_ms(ms: integer) RETURNS string:
+EXPORT FUNCTION format_duration_ms(ms: integer) RETURNS string:
 	VARIABLE total_seconds: integer = max(ms, 0) / 1000
 	VARIABLE hours: integer = total_seconds / 3600
 	VARIABLE minutes: integer = (total_seconds % 3600) / 60
@@ -20,20 +20,20 @@ PUBLIC FUNCTION format_duration_ms(ms: integer) RETURNS string:
 		RETURN "{minutes}m {two_digits(seconds)}s"
 	END
 	RETURN "{seconds}s"
-END
+END FUNCTION format_duration_ms
 
 // Milliseconds elapsed since a now() reading.
-PUBLIC FUNCTION elapsed_ms(since: float) RETURNS integer:
-	RETURN integer((builtin::time_now() - since) * 1000.0)
-END
+EXPORT FUNCTION elapsed_ms(since: float) RETURNS integer:
+	RETURN ((builtin::time_now() - since) * 1000.0 AS integer)
+END FUNCTION elapsed_ms
 
 // Seconds since the Unix epoch, wall clock.
-PUBLIC FUNCTION now() RETURNS float:
+EXPORT FUNCTION now() RETURNS float:
 	RETURN builtin::time_now()
-END
+END FUNCTION now
 
 // Sleeps at least ms milliseconds. A negative duration is a
 // runtime error.
-PUBLIC FUNCTION sleep_ms(ms: integer) RETURNS void:
+EXPORT FUNCTION sleep_ms(ms: integer) RETURNS void:
 	builtin::sleep_ms(ms)
-END
+END FUNCTION sleep_ms

@@ -28,8 +28,8 @@ void test_regression_039_proxy_digest_challenge(void) {
     snprintf(source, sizeof source,
              "IMPORT std::https FROM std AS https\n"
              "PRIVATE FUNCTION main() RETURNS void:\n"
-             "\tprint(https::request(\"GET\", \"http://example.invalid/path\", ARRAY END, \"\", 10, FALSE, \"\", \"http://127.0.0.1:%d\", \"alice\", \"secret\", FALSE, 0, 0, 0, \"auto\", \"\", \"\", \"\", FALSE, ARRAY END).value_or(\"ERR\"))\n"
-             "END\n",
+             "\tprint(https::request(\"GET\", \"http://example.invalid/path\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, \"http://127.0.0.1:%d\", \"alice\", \"secret\", FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
+             "END FUNCTION main\n",
              proxy.port);
     result = run_source(source);
     regression_server_join(&proxy);

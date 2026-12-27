@@ -44,7 +44,7 @@ PRIVATE FUNCTION main() RETURNS integer:
 		BIND index + 1 TO index
 	END
 	RETURN h.finish("fuzz_replay", 5)
-END
+END FUNCTION main
 
 PRIVATE FUNCTION colon_index(pair: string) RETURNS integer:
 	VARIABLE characters: ARRAY OF character = pair.characters()
@@ -56,4 +56,4 @@ PRIVATE FUNCTION colon_index(pair: string) RETURNS integer:
 		BIND i + 1 TO i
 	END
 	RETURN len(characters)
-END
+END FUNCTION colon_index

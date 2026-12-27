@@ -3,4 +3,4 @@ PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:
 	d.package("app", version: "0.1.0")
 	VARIABLE evil: deps::Dependency = d.git("evil", "$(touch pwned)")
 	RETURN d.manifest(ARRAY evil END)
-END
+END FUNCTION manifest

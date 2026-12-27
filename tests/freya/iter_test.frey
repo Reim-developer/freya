@@ -16,8 +16,8 @@ TEST "drop_while":
 END
 
 TEST "scan":
-	assert_eq(iter::scan OF integer AND
-		integer(ARRAY 1, 2, 3 END.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x), 0,
+	assert_eq(iter::scan OF integer AND integer(
+		ARRAY 1, 2, 3 END.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x), 0,
 		ANONYMOUS FUNCTION (acc: integer, x: integer) RETURNS integer THEN acc + x).collect() AT 2,
 		6)
 END

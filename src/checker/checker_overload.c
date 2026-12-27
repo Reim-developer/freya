@@ -794,7 +794,7 @@ static int arg_score(FreyaChecker *checker, const FreyaExpr *arg,
             return param_type->kind == FREYA_TYPE_ENUM &&
                            param_type->struct_name != NULL &&
                            strcmp(param_type->struct_name,
-                                  "Option") == 0
+                                  "Maybe") == 0
                        ? 0
                        : -1;
         }

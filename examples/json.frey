@@ -27,4 +27,4 @@ PRIVATE FUNCTION main() RETURNS void:
 			print(message)
 		END
 	END
-END
+END FUNCTION main

@@ -19,16 +19,16 @@ void test_regression_101_function_type_spelling(void) {
         "IMPORT std::reflect FROM std AS reflect\n"
         "PRIVATE STRUCTURE Handler:\n"
         "\tPUBLIC FIELD f: Function(integer) RETURNS integer\n"
-        "END\n"
+        "END STRUCTURE Handler\n"
         "PRIVATE FUNCTION apply(f: Function(integer) RETURNS integer, x: integer) RETURNS integer:\n"
         "\tRETURN f(x)\n"
-        "END\n"
+        "END FUNCTION apply\n"
         "PRIVATE FUNCTION make(total: integer) RETURNS Function(integer) RETURNS integer:\n"
         "\tRETURN ANONYMOUS FUNCTION CAPTURE total (x: integer) RETURNS integer THEN x + total\n"
-        "END\n"
+        "END FUNCTION make\n"
         "PRIVATE FUNCTION pair(f: Function(integer) RETURNS integer) RETURNS ARRAY OF integer:\n"
         "\tRETURN ARRAY f(1), f(2) END\n"
-        "END\n"
+        "END FUNCTION pair\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE f: Function(integer) RETURNS integer = make(40)\n"
         "\tVARIABLE outer: Function() RETURNS Function(integer) RETURNS integer = ANONYMOUS FUNCTION CAPTURE f () RETURNS Function(integer) RETURNS integer THEN f\n"
@@ -44,7 +44,7 @@ void test_regression_101_function_type_spelling(void) {
         "\t\t\tprint(\"none\")\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         "42\n41\nFunction(integer) RETURNS integer\n");
 
     /* The FFI surface: Callback<Function(ptr, ptr) returns integer>
@@ -57,7 +57,7 @@ void test_regression_101_function_type_spelling(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE cmp: Callback OF Function(pointer, pointer) RETURNS integer = UNSAFE ffi::callback OF Function(pointer, pointer) RETURNS integer(ANONYMOUS FUNCTION (a: pointer, b: pointer) RETURNS integer THEN 0)\n"
         "\tprint(cmp.release())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "true\n");
 
     /* A type mismatch names the canonical spelling. */
@@ -65,7 +65,7 @@ void test_regression_101_function_type_spelling(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE f: Function(integer) RETURNS integer = 1\n"
         "\tprint(f(2))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "Function(integer) RETURNS integer");
 
     /* The fn(A) returns B type form is a plain error, including
@@ -74,13 +74,13 @@ void test_regression_101_function_type_spelling(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE f: fn(integer) RETURNS integer = ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x + 1\n"
         "\tprint(f(2))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "error[E0201]");
     expect_error(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE ch: Channel OF fn(integer) RETURNS integer = NEW Channel OF fn(integer) RETURNS integer (capacity: unbounded)\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "error[E0201]");
     /* Function is reserved in type position: bare, generic,
        qualified, and dynamic uses do not resolve to a user type,
@@ -89,65 +89,65 @@ void test_regression_101_function_type_spelling(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE f: Function = 1\n"
         "\tprint(f)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "'Function' is reserved for the function type");
     expect_error(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE f: Function OF integer = 1\n"
         "\tprint(f)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "'Function' is reserved for the function type");
     expect_error(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE f: DYNAMIC Function = 1\n"
         "\tprint(f)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "'Function' is reserved for the function type");
     expect_error(
         "PRIVATE STRUCTURE Function:\n"
         "\tPUBLIC FIELD x: integer\n"
-        "END\n"
+        "END STRUCTURE Function\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "structure name 'Function' collides");
     expect_error(
         "PRIVATE ENUMERATION Function:\n"
         "\tOnly\n"
-        "END\n"
+        "END ENUMERATION Function\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "enumeration name 'Function' is reserved");
     expect_error(
         "PRIVATE TRAIT Function:\n"
         "\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\n"
-        "END\n"
+        "END TRAIT Function\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "trait name 'Function' collides");
     expect_error(
         "PRIVATE TYPE Function = integer\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "'Function' is reserved for the function type");
     expect_error(
         "IMPORT std::typing FROM std AS typing\n"
         "PRIVATE GENERIC FUNCTION identity(x: Function) WHERE Function: typing::AnyType RETURNS Function:\n"
         "\tRETURN x\n"
-        "END\n"
+        "END FUNCTION identity\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(identity OF integer(1))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "reserved for the function type");
     expect_error(
         "PRIVATE GENERIC FUNCTION apply(x: T) WHERE T: Function RETURNS T:\n"
         "\tRETURN x\n"
-        "END\n"
+        "END FUNCTION apply\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(apply OF integer(1))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "'Function' is reserved for the function type");
 }

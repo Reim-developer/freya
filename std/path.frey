@@ -12,11 +12,11 @@ PRIVATE FUNCTION last_separator(text: string) RETURNS integer:
 		END
 	END
 	RETURN found
-END
+END FUNCTION last_separator
 
 // Final component: basename("a/b/c.txt") is "c.txt". A trailing
 // separator is ignored; the root has an empty basename.
-PUBLIC FUNCTION basename(path: string) RETURNS string:
+EXPORT FUNCTION basename(path: string) RETURNS string:
 	MUTABLE VARIABLE text: string = path
 	WHILE len(text) GREATER THAN 1 AND (text.ends_with("/") OR text.ends_with("\\")):
 		BIND text AT 0..(len(text) - 1) TO text
@@ -26,11 +26,11 @@ PUBLIC FUNCTION basename(path: string) RETURNS string:
 		RETURN text
 	END
 	RETURN text AT (at + 1)..
-END
+END FUNCTION basename
 
 // Everything before the final component: dirname("a/b") is "a",
 // dirname("b") is ".", dirname("/b") is "/".
-PUBLIC FUNCTION dirname(path: string) RETURNS string:
+EXPORT FUNCTION dirname(path: string) RETURNS string:
 	MUTABLE VARIABLE text: string = path
 	WHILE len(text) GREATER THAN 1 AND (text.ends_with("/") OR text.ends_with("\\")):
 		BIND text AT 0..(len(text) - 1) TO text
@@ -43,11 +43,11 @@ PUBLIC FUNCTION dirname(path: string) RETURNS string:
 		RETURN "/"
 	END
 	RETURN text AT 0..at
-END
+END FUNCTION dirname
 
-// Extension without the dot, or "" when there is none. A leading
+// Extension without the dot, or EMPTY STRING when there is none. A leading
 // dot in the basename does not start an extension.
-PUBLIC FUNCTION extension(path: string) RETURNS string:
+EXPORT FUNCTION extension(path: string) RETURNS string:
 	VARIABLE base: string = basename(path)
 	MUTABLE VARIABLE found: integer = -1
 	VARIABLE characters: ARRAY OF character = base.characters()
@@ -57,22 +57,22 @@ PUBLIC FUNCTION extension(path: string) RETURNS string:
 		END
 	END
 	IF found LESS THAN 0:
-		RETURN ""
+		RETURN EMPTY STRING
 	END
 	RETURN base AT (found + 1)..
-END
+END FUNCTION extension
 
 // Basename without its extension.
-PUBLIC FUNCTION stem(path: string) RETURNS string:
+EXPORT FUNCTION stem(path: string) RETURNS string:
 	VARIABLE base: string = basename(path)
 	VARIABLE ext: string = extension(path)
 	IF len(ext) EQUAL 0:
 		RETURN base
 	END
 	RETURN base AT 0..(len(base) - len(ext) - 1)
-END
+END FUNCTION stem
 
-PUBLIC FUNCTION is_absolute(path: string) RETURNS boolean:
+EXPORT FUNCTION is_absolute(path: string) RETURNS boolean:
 	IF path.starts_with("/") OR path.starts_with("\\"):
 		RETURN TRUE
 	END
@@ -85,10 +85,10 @@ PUBLIC FUNCTION is_absolute(path: string) RETURNS boolean:
 			(letter GREATER THAN OR EQUAL 'A' AND letter LESS THAN OR EQUAL 'Z')
 	END
 	RETURN FALSE
-END
+END FUNCTION is_absolute
 
 // Joins with "/". An absolute right side replaces the left.
-PUBLIC FUNCTION join(left: string, right: string) RETURNS string:
+EXPORT FUNCTION join(left: string, right: string) RETURNS string:
 	IF len(right) EQUAL 0:
 		RETURN left
 	END
@@ -99,12 +99,12 @@ PUBLIC FUNCTION join(left: string, right: string) RETURNS string:
 		RETURN left + right
 	END
 	RETURN left + "/" + right
-END
+END FUNCTION join
 
 // Lexical normalization: "." components drop, ".." cancels a
 // preceding normal component and is kept only when it would
 // escape a relative path::The result uses "/".
-PUBLIC FUNCTION normalize(path: string) RETURNS string:
+EXPORT FUNCTION normalize(path: string) RETURNS string:
 	VARIABLE absolute: boolean = is_absolute(path)
 	MUTABLE VARIABLE parts: ARRAY OF string = ARRAY END
 	FOR part: string IN path.replace("\\", "/").split("/"):
@@ -113,7 +113,7 @@ PUBLIC FUNCTION normalize(path: string) RETURNS string:
 		END
 		IF part EQUAL "..":
 			IF len(parts) GREATER THAN 0 AND parts AT (len(parts) - 1) NOT EQUAL "..":
-				VARIABLE dropped: Option OF string = parts.pop()
+				VARIABLE dropped: Maybe OF string = parts.pop()
 				assert(dropped.is_some())
 			ELSE IF NOT absolute:
 				parts.push(part)
@@ -127,4 +127,4 @@ PUBLIC FUNCTION normalize(path: string) RETURNS string:
 		RETURN "/" + joined
 	END
 	RETURN len(joined) EQUAL 0 ? "." : joined
-END
+END FUNCTION normalize

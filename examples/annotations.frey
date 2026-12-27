@@ -1,6 +1,6 @@
 // Annotations: enforced builtins and custom declarations.
-// @must_use warns when a result is discarded, @inline and
-// @noinline hint the JIT and the C++ code generator, and a
+// must_use() warns when a result is discarded, inline() and
+// noinline() hint the JIT inliner, and a
 // runtime-retention custom annotation is visible through
 // std/reflect. Run with: freya run examples/annotations.frey
 
@@ -11,34 +11,43 @@ IMPORT std::reflect FROM std AS reflect
 PUBLIC ANNOTATION Route(target = ARRAY TYPE, METHOD END, retention = runtime, repeatable = TRUE):
 	path: string
 	priority: integer = 0
-END
+END ANNOTATION Route
 
 PUBLIC ANNOTATION Internal(target = TYPE, retention = source, repeatable = FALSE):
-END
+END ANNOTATION Internal
 
-@must_use(reason = "the greeting is the point")
-@inline
+ANNOTATIONS
+	must_use(reason = "the greeting is the point")
+	AND inline()
+END
 PRIVATE FUNCTION greet(name: string) RETURNS string:
 	RETURN "hello, " + name
-END
+END FUNCTION greet
 
-@noinline
+ANNOTATIONS
+	noinline()
+END
 PRIVATE FUNCTION health() RETURNS integer:
 	RETURN 200
-END
+END FUNCTION health
 
-@ANNOTATIONS ARRAY Route(path = "/api"), Internal END
+ANNOTATIONS
+	Route(path = "/api")
+	AND Internal()
+END
 PRIVATE CLASS Server:
 	PUBLIC FIELD port: integer
 	PUBLIC CONSTRUCTOR(port: integer):
 		BIND port TO SELF.port
+	END CONSTRUCTOR
+	ANNOTATIONS
+		Route(path = "/health", priority = 1)
+		AND Route(path = "/ready")
 	END
-	@Route(path = "/health", priority = 1)
-	@Route(path = "/ready")
 	PUBLIC FUNCTION status(SELF: SELF) RETURNS integer:
 		RETURN health()
-	END
-END
+	END FUNCTION status
+END CLASS Server
 
 PRIVATE FUNCTION main() RETURNS void:
 	print(greet("freya"))
@@ -62,4 +71,4 @@ PRIVATE FUNCTION main() RETURNS void:
 			print("missing")
 		END
 	END
-END
+END FUNCTION main

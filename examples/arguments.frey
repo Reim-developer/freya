@@ -3,7 +3,7 @@
 
 PRIVATE FUNCTION greet(name: string = "world", punct: string = "!") RETURNS string:
 	RETURN "hello, " + name + punct
-END
+END FUNCTION greet
 
 PRIVATE FUNCTION sum(values: integer...) RETURNS integer:
 	MUTABLE VARIABLE total: integer = 0
@@ -11,10 +11,10 @@ PRIVATE FUNCTION sum(values: integer...) RETURNS integer:
 		BIND total + v TO total
 	END
 	RETURN total
-END
+END FUNCTION sum
 
 PRIVATE FUNCTION main() RETURNS void:
 	print(greet())
 	print(greet(punct: "?"))
 	print(sum(1, 2, 3, 4))
-END
+END FUNCTION main

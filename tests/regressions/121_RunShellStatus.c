@@ -27,7 +27,7 @@ void test_regression_121_run_shell_status(void) {
         "\t\t\tprint(\"err {message}\")\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n"
+        "END FUNCTION show\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tshow(\"exit 0\")\n"
         "\tshow(\"exit 3\")\n"
@@ -36,7 +36,7 @@ void test_regression_121_run_shell_status(void) {
         "\tshow(\"kill -SEGV $$\")\n"
 #endif
         "\tshow(\"exit 0\\u{0}junk\")\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
 #if !defined(_WIN32)

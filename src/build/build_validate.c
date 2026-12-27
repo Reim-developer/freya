@@ -378,14 +378,15 @@ int freya_declared_validate_modules(FreyaArena *arena,
         const char *module_files = entry_files[i];
         int malformed =
             tab1 == NULL || tab2 == NULL ||
-            (strncmp(entry, "PUBLIC\t", 7) != 0 &&
+            (strncmp(entry, "EXPORT\t", 7) != 0 &&
+             strncmp(entry, "PUBLIC\t", 7) != 0 &&
              strncmp(entry, "mod\t", 4) != 0);
         if (malformed) {
             freya_declared_diag(
                 arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
                 "module tree entry '%s' is malformed; declare "
-                "modules with b.crate, b.public_module, and "
-                "b.module",
+                "modules with b.crate, b.export_module, "
+                "b.public_module, and b.module",
                 entry);
             ok = 0;
         } else {

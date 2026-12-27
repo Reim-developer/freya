@@ -167,7 +167,7 @@ static const char *APP_DEPS =
     "\td.package(\"app\", version: \"0.1.0\")\n"
     "\tVARIABLE wrapper: deps::Dependency = d.path(\"wrapper\", \"../wrapper\")\n"
     "\tRETURN d.manifest(ARRAY wrapper END)\n"
-    "END\n";
+    "END FUNCTION manifest\n";
 static const char *WRAPPER_DEPS =
     "IMPORT std::deps FROM std AS deps\n"
     "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
@@ -185,14 +185,14 @@ static const char *APP_DEPS =
     "\td.package(\"app\", version: \"0.1.0\")\n"
     "\tVARIABLE wrapper: deps::Dependency = d.path(\"wrapper\", \"../wrapper\")\n"
     "\tRETURN d.manifest(ARRAY wrapper END)\n"
-    "END\n";
+    "END FUNCTION manifest\n";
 static const char *WRAPPER_DEPS =
     "IMPORT std::deps FROM std AS deps\n"
     "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
     "\td.package(\"wrapper\", version: \"0.1.0\")\n"
     "\tVARIABLE greeter: deps::Dependency = d.path(\"greeter\", \"../greeter dir\\\";touch pwned;echo \\\" '$(touch pwned2)' `touch pwned3` & dépôt-日本語\")\n"
     "\tRETURN d.manifest(ARRAY greeter END)\n"
-    "END\n";
+    "END FUNCTION manifest\n";
 #endif
 
 static const char *GREETER_DEPS =
@@ -200,14 +200,14 @@ static const char *GREETER_DEPS =
     "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
     "\td.package(\"greeter\", version: \"0.2.0\")\n"
     "\tRETURN d.manifest(ARRAY END)\n"
-    "END\n";
+    "END FUNCTION manifest\n";
 
 static const char *BUILD_FILE =
     "IMPORT std::build FROM std AS build\n"
     "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
     "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
     "\tRETURN b.graph(ARRAY app END)\n"
-    "END\n";
+    "END FUNCTION targets\n";
 
 void test_regression_088_pkg_hostile_paths(void) {
     char root[256];
@@ -241,9 +241,9 @@ void test_regression_088_pkg_hostile_paths(void) {
     join(path, sizeof path, HOSTILE_DIR, "src");
     TEST_ASSERT_TRUE(test_make_dir(path));
     join(nested, sizeof nested, path, "greeter.frey");
-    TEST_ASSERT_TRUE(write_text(nested, "PUBLIC FUNCTION greet() RETURNS string:\n"
+    TEST_ASSERT_TRUE(write_text(nested, "EXPORT FUNCTION greet() RETURNS string:\n"
     	"\tRETURN \"hi\"\n"
-    	"END\n"));
+    	"END FUNCTION greet\n"));
     join(path, sizeof path, HOSTILE_DIR, "sub dir");
     TEST_ASSERT_TRUE(test_make_dir(path));
     join(nested, sizeof nested, path, "$(touch pwned2).txt");
@@ -276,7 +276,7 @@ void test_regression_088_pkg_hostile_paths(void) {
         "wrapper/mod.frey",
         "PUBLIC FUNCTION wrap() RETURNS integer:\n"
         "\tRETURN 1\n"
-        "END\n"));
+        "END FUNCTION wrap\n"));
 #if defined(_WIN32)
     _putenv_s("FREYA_PACKAGES", "../store");
 #else
@@ -322,9 +322,9 @@ void test_regression_088_pkg_hostile_paths(void) {
        hidden files and the empty directory, read-only. */
     TEST_ASSERT_TRUE(read_equals(
         "../store/greeter@0.2.0/src/greeter.frey",
-                                 "PUBLIC FUNCTION greet() RETURNS string:\n"
+                                 "EXPORT FUNCTION greet() RETURNS string:\n"
                                  "\tRETURN \"hi\"\n"
-                                 "END\n"));
+                                 "END FUNCTION greet\n"));
     TEST_ASSERT_TRUE(read_equals(
         "../store/greeter@0.2.0/sub dir/$(touch pwned2).txt", "nested\n"));
     TEST_ASSERT_TRUE(

@@ -27,10 +27,10 @@ static const char *FIB =
     "\t\tRETURN n\n"
     "\tEND\n"
     "\tRETURN fib(n - 1) + fib(n - 2)\n"
-    "END\n"
+    "END FUNCTION fib\n"
     "PRIVATE FUNCTION main() RETURNS void:\n"
     "\tprint(fib(20))\n"
-    "END\n";
+    "END FUNCTION main\n";
 
 static void test_fib_differential_and_compiled(void) {
     RunResult jit = run_source_options(FIB, 1, 1);
@@ -47,14 +47,14 @@ static void test_threshold_and_no_jit(void) {
     const char *source =
         "PRIVATE FUNCTION inc(n: integer) RETURNS integer:\n"
         "\tRETURN n + 1\n"
-        "END\n"
+        "END FUNCTION inc\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
         "\tFOR i: integer IN 0..50:\n"
         "\t\tBIND total + inc(i) TO total\n"
         "\tEND\n"
         "\tprint(total)\n"
-        "END\n";
+        "END FUNCTION main\n";
     RunResult cold = run_source_options(source, 1, 100);
     RunResult off = run_source_options(source, 0, 1);
     TEST_ASSERT_EQUAL_STRING("1275\n", cold.output);
@@ -85,33 +85,33 @@ static void test_loops_float_boolean_differential(void) {
         "\t\tEND\n"
         "\tEND\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION score\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(score(30))\n"
         "\tprint(score(30) GREATER THAN 1.0)\n"
-        "END\n");
+        "END FUNCTION main\n");
 }
 
 static void test_integer_div_mod_neg_differential(void) {
     expect_differential(
         "PRIVATE FUNCTION calc(a: integer, b: integer) RETURNS integer:\n"
         "\tRETURN a / b * 10 + a % b - -b\n"
-        "END\n"
+        "END FUNCTION calc\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(calc(7, 2))\n"
         "\tprint(calc(-7, 2))\n"
         "\tprint((-9223372036854775807 - 1) % -1)\n"
-        "END\n");
+        "END FUNCTION main\n");
 }
 
 static void test_overflow_error_differential(void) {
     const char *source =
         "PRIVATE FUNCTION boom(n: integer) RETURNS integer:\n"
         "\tRETURN n + 1\n"
-        "END\n"
+        "END FUNCTION boom\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(boom(9223372036854775807))\n"
-        "END\n";
+        "END FUNCTION main\n";
     RunResult jit = run_source_options(source, 1, 1);
     TEST_ASSERT_EQUAL_INT(1, jit.status);
     TEST_ASSERT_NOT_NULL(strstr(jit.diagnostics, "integer overflow"));
@@ -123,34 +123,34 @@ static void test_div_zero_error_differential(void) {
     expect_differential(
         "PRIVATE FUNCTION DIV(a: integer, b: integer) RETURNS integer:\n"
         "\tRETURN a / b\n"
-        "END\n"
+        "END FUNCTION DIV\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(DIV(1, 0))\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_differential(
         "PRIVATE FUNCTION DIV(a: float, b: float) RETURNS float:\n"
         "\tRETURN a / b\n"
-        "END\n"
+        "END FUNCTION DIV\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(DIV(1.0, 0.0))\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_differential(
         "PRIVATE FUNCTION mod(a: integer, b: integer) RETURNS integer:\n"
         "\tRETURN a % b\n"
-        "END\n"
+        "END FUNCTION mod\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(mod(1, 0))\n"
-        "END\n");
+        "END FUNCTION main\n");
 }
 
 static void test_recursion_limit_differential(void) {
     const char *source =
         "PRIVATE FUNCTION f(n: integer) RETURNS integer:\n"
         "\tRETURN f(n + 1)\n"
-        "END\n"
+        "END FUNCTION f\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(f(0))\n"
-        "END\n";
+        "END FUNCTION main\n";
     RunResult jit = run_source_options(source, 1, 1);
     TEST_ASSERT_EQUAL_INT(1, jit.status);
     TEST_ASSERT_NOT_NULL(strstr(jit.diagnostics, "recursion limit"));
@@ -167,24 +167,24 @@ static void test_direct_scalar_calls(void) {
         "\t\tRETURN 0\n"
         "\tEND\n"
         "\tRETURN down(n - 1) + 1\n"
-        "END\n"
+        "END FUNCTION down\n"
         "PRIVATE FUNCTION even(n: integer) RETURNS boolean:\n"
         "\tIF n EQUAL 0:\n"
         "\t\tRETURN TRUE\n"
         "\tEND\n"
         "\tRETURN odd(n - 1)\n"
-        "END\n"
+        "END FUNCTION even\n"
         "PRIVATE FUNCTION odd(n: integer) RETURNS boolean:\n"
         "\tIF n EQUAL 0:\n"
         "\t\tRETURN FALSE\n"
         "\tEND\n"
         "\tRETURN even(n - 1)\n"
-        "END\n"
+        "END FUNCTION odd\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(down(200))\n"
         "\tprint(even(200))\n"
         "\tprint(odd(201))\n"
-        "END\n";
+        "END FUNCTION main\n";
     RunResult jit = run_source_options(source, 1, 1);
     TEST_ASSERT_EQUAL_INT(0, jit.status);
     TEST_ASSERT_EQUAL_STRING("200\ntrue\ntrue\n", jit.output);
@@ -199,30 +199,30 @@ static void test_direct_scalar_calls(void) {
         "\t\tRETURN 0\n"
         "\tEND\n"
         "\tRETURN down(n - 1) + 1\n"
-        "END\n"
+        "END FUNCTION down\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(down(253))\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_differential(
         "PRIVATE FUNCTION down(n: integer) RETURNS integer:\n"
         "\tIF n EQUAL 0:\n"
         "\t\tRETURN 0\n"
         "\tEND\n"
         "\tRETURN down(n - 1) + 1\n"
-        "END\n"
+        "END FUNCTION down\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(down(254))\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_differential(
         "PRIVATE FUNCTION boom(n: integer) RETURNS integer:\n"
         "\tIF n EQUAL 0:\n"
         "\t\tRETURN 9223372036854775807 + 1\n"
         "\tEND\n"
         "\tRETURN boom(n - 1)\n"
-        "END\n"
+        "END FUNCTION boom\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(boom(50))\n"
-        "END\n");
+        "END FUNCTION main\n");
 }
 
 static void test_scalar_peephole_differential(void) {
@@ -239,11 +239,11 @@ static void test_scalar_peephole_differential(void) {
         "\t\tBIND i + 1 TO i\n"
         "\tEND\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION calc\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(calc(100))\n"
         "\tprint(calc(0))\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_differential(
         "PRIVATE FUNCTION check(n: integer) RETURNS integer:\n"
         "\tIF n EQUAL 3:\n"
@@ -256,7 +256,7 @@ static void test_scalar_peephole_differential(void) {
         "\t\tRETURN 3\n"
         "\tEND\n"
         "\tRETURN 4\n"
-        "END\n"
+        "END FUNCTION check\n"
         "PRIVATE FUNCTION fcheck(x: float) RETURNS integer:\n"
         "\tIF x EQUAL 1.5:\n"
         "\t\tRETURN 1\n"
@@ -268,7 +268,7 @@ static void test_scalar_peephole_differential(void) {
         "\t\tRETURN 3\n"
         "\tEND\n"
         "\tRETURN 4\n"
-        "END\n"
+        "END FUNCTION fcheck\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(check(3))\n"
         "\tprint(check(5))\n"
@@ -279,38 +279,38 @@ static void test_scalar_peephole_differential(void) {
         "\tMUTABLE VARIABLE big: float = 1e308\n"
         "\tMUTABLE VARIABLE inf: float = big * 10.0\n"
         "\tprint(fcheck(inf - inf))\n"
-        "END\n");
+        "END FUNCTION main\n");
     /* Fused overflow, shift, and hot-update diagnostics. */
     expect_differential(
         "PRIVATE FUNCTION boom(n: integer) RETURNS integer:\n"
         "\tRETURN n * 9223372036854775807\n"
-        "END\n"
+        "END FUNCTION boom\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(boom(2))\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_differential(
         "PRIVATE FUNCTION boom(n: integer) RETURNS integer:\n"
         "\tMUTABLE VARIABLE total: integer = n\n"
         "\tBIND total + 9223372036854775807 TO total\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION boom\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(boom(1))\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_differential(
         "PRIVATE FUNCTION boom(n: integer) RETURNS integer:\n"
         "\tRETURN n << 64\n"
-        "END\n"
+        "END FUNCTION boom\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(boom(1))\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_differential(
         "PRIVATE FUNCTION boom(n: integer) RETURNS integer:\n"
         "\tRETURN n % 0\n"
-        "END\n"
+        "END FUNCTION boom\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(boom(1))\n"
-        "END\n");
+        "END FUNCTION main\n");
 }
 
 static void test_index_load_fast_path_differential(void) {
@@ -318,12 +318,12 @@ static void test_index_load_fast_path_differential(void) {
         "PRIVATE STRUCTURE Point:\n"
         "\tPUBLIC FIELD x: integer\n"
         "\tPUBLIC FIELD y: integer\n"
-        "END\n"
+        "END STRUCTURE Point\n"
         "PRIVATE FUNCTION work(n: integer) RETURNS integer:\n"
         "\tVARIABLE values: ARRAY OF integer = ARRAY 10, 20, 30, 40 END\n"
         "\tVARIABLE words: ARRAY OF string = ARRAY \"a\", \"bb\", \"ccc\" END\n"
         "\tVARIABLE points: ARRAY OF Point = ARRAY NEW Point(x: 1, y: 2) END\n"
-        "\tVARIABLE nested: ARRAY OF ARRAY OF integer = ARRAY ARRAY 1, 2 END, ARRAY 3 END END\n"
+        "\tVARIABLE nested: ARRAY OF (ARRAY OF integer) = ARRAY ARRAY 1, 2 END, ARRAY 3 END END\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
         "\tMUTABLE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN n:\n"
@@ -333,20 +333,20 @@ static void test_index_load_fast_path_differential(void) {
         "\tEND\n"
         "\tprint(\"hello\" AT 1)\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION work\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(work(50))\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_differential(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE values: ARRAY OF integer = ARRAY 1, 2, 3 END\n"
         "\tprint(values AT 5)\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_differential(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE values: ARRAY OF integer = ARRAY 1, 2, 3 END\n"
         "\tprint(values AT (-1))\n"
-        "END\n");
+        "END FUNCTION main\n");
 }
 
 static void test_general_peephole_differential(void) {
@@ -372,11 +372,11 @@ static void test_general_peephole_differential(void) {
         "\t\tBIND i + 1 TO i\n"
         "\tEND\n"
         "\tprint(text)\n"
-        "\tRETURN total + integer(small)\n"
-        "END\n"
+        "\tRETURN total + (small AS integer)\n"
+        "END FUNCTION work\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(work(100))\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_differential(
         "PRIVATE FUNCTION work(x: float) RETURNS string:\n"
         "\tIF x LESS THAN 1.5:\n"
@@ -386,23 +386,23 @@ static void test_general_peephole_differential(void) {
         "\t\tRETURN \"high\"\n"
         "\tEND\n"
         "\tRETURN \"nan\"\n"
-        "END\n"
+        "END FUNCTION work\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE big: float = 1e308\n"
         "\tMUTABLE VARIABLE inf: float = big * 10.0\n"
         "\tprint(work(1.0))\n"
         "\tprint(work(2.0))\n"
         "\tprint(work(inf - inf))\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_differential(
         "PRIVATE FUNCTION work(n: integer) RETURNS integer:\n"
         "\tMUTABLE VARIABLE total: integer = n\n"
         "\tBIND total + 9223372036854775807 TO total\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION work\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(work(1))\n"
-        "END\n");
+        "END FUNCTION main\n");
 }
 
 static void test_mixed_jit_vm_calls(void) {
@@ -414,18 +414,18 @@ static void test_mixed_jit_vm_calls(void) {
         "\t\tRETURN \"big\"\n"
         "\tEND\n"
         "\tRETURN \"small\"\n"
-        "END\n"
+        "END FUNCTION label\n"
         "PRIVATE FUNCTION hot(n: integer) RETURNS integer:\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
         "\tFOR i: integer IN 0..n:\n"
         "\t\tBIND total + i TO total\n"
         "\tEND\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION hot\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(label(hot(5)))\n"
         "\tprint(hot(100))\n"
-        "END\n";
+        "END FUNCTION main\n";
     RunResult jit = run_source_options(source, 1, 1);
     TEST_ASSERT_EQUAL_STRING("small\n4950\n", jit.output);
 #if FREYA_JIT_SUPPORTED
@@ -442,13 +442,13 @@ static void test_jit_calls_vm_callee(void) {
         "PRIVATE FUNCTION traced(n: integer) RETURNS integer:\n"
         "\tprint(n)\n"
         "\tRETURN n * 2\n"
-        "END\n"
+        "END FUNCTION traced\n"
         "PRIVATE FUNCTION caller(n: integer) RETURNS integer:\n"
         "\tRETURN traced(n) + 1\n"
-        "END\n"
+        "END FUNCTION caller\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(caller(21))\n"
-        "END\n";
+        "END FUNCTION main\n";
     expect_differential(source);
 }
 
@@ -457,14 +457,14 @@ static void test_generic_instantiation_jit(void) {
         "IMPORT std::typing FROM std AS typing\n"
         "PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:\n"
         "\tRETURN value\n"
-        "END\n"
+        "END FUNCTION identity\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
         "\tFOR i: integer IN 0..200:\n"
         "\t\tBIND total + identity OF integer(i) TO total\n"
         "\tEND\n"
         "\tprint(total)\n"
-        "END\n";
+        "END FUNCTION main\n";
     RunResult jit = run_source_options(source, 1, 100);
     TEST_ASSERT_EQUAL_STRING("19900\n", jit.output);
 #if FREYA_JIT_SUPPORTED
@@ -477,22 +477,22 @@ static void test_eligibility_boundaries(void) {
     const char *source =
         "PRIVATE FUNCTION scalar(n: integer) RETURNS integer:\n"
         "\tRETURN n * 2\n"
-        "END\n"
+        "END FUNCTION scalar\n"
         "PRIVATE FUNCTION heap(n: integer) RETURNS integer:\n"
         "\tVARIABLE xs: ARRAY OF integer = ARRAY n END\n"
         "\tRETURN xs AT 0\n"
-        "END\n"
+        "END FUNCTION heap\n"
         "PRIVATE FUNCTION text() RETURNS string:\n"
         "\tRETURN \"x\"\n"
-        "END\n"
+        "END FUNCTION text\n"
         "PRIVATE GENERATOR FUNCTION gen(n: integer) RETURNS Iterator OF integer:\n"
         "\tYIELD n\n"
-        "END\n"
+        "END FUNCTION gen\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(scalar(1) + heap(2))\n"
         "\tprint(text())\n"
         "\tprint(gen(3).sum())\n"
-        "END\n";
+        "END FUNCTION main\n";
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
     FreyaLexResult lexed;
@@ -543,18 +543,18 @@ static void test_windows_unwind_registered(void) {
     const char *source =
         "PRIVATE FUNCTION scalar(n: integer) RETURNS integer:\n"
         "\tRETURN n + 1\n"
-        "END\n"
+        "END FUNCTION scalar\n"
         "PRIVATE FUNCTION heap(n: integer) RETURNS string:\n"
         "\tRETURN \"v{n}\"\n"
-        "END\n"
+        "END FUNCTION heap\n"
         "PRIVATE GENERATOR FUNCTION gen(n: integer) RETURNS Iterator OF integer:\n"
         "\tYIELD n\n"
-        "END\n"
+        "END FUNCTION gen\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(scalar(1))\n"
         "\tprint(heap(2))\n"
         "\tprint(gen(3).sum())\n"
-        "END\n";
+        "END FUNCTION main\n";
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
     FreyaLexResult lexed;
@@ -628,10 +628,10 @@ static void test_bitwise_shift_differential(void) {
         "\t\tBIND total | (i ^ 5) TO total\n"
         "\tEND\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION mix\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(mix(50))\n"
-        "END\n";
+        "END FUNCTION main\n";
     RunResult jit = run_source_options(source, 1, 1);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, jit.status, jit.diagnostics);
 #if FREYA_JIT_SUPPORTED
@@ -641,17 +641,17 @@ static void test_bitwise_shift_differential(void) {
     expect_differential(
         "PRIVATE FUNCTION bad(n: integer) RETURNS integer:\n"
         "\tRETURN 1 << n\n"
-        "END\n"
+        "END FUNCTION bad\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(bad(64))\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_differential(
         "PRIVATE FUNCTION power(n: integer) RETURNS integer:\n"
         "\tRETURN n ** 3 DIV 2\n"
-        "END\n"
+        "END FUNCTION power\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(power(10))\n"
-        "END\n");
+        "END FUNCTION main\n");
 }
 
 /* Heap differential: forced JIT must agree with the VM and the heap
@@ -673,17 +673,17 @@ static void test_heap_strings_arrays_structs_tuples(void) {
         "PRIVATE STRUCTURE Point:\n"
         "\tPUBLIC FIELD x: integer\n"
         "\tPUBLIC FIELD label: string\n"
-        "END\n"
+        "END STRUCTURE Point\n"
         "PRIVATE FUNCTION describe(p: Point, scale: integer) RETURNS string:\n"
         "\tMUTABLE VARIABLE points: ARRAY OF Point = ARRAY p, NEW Point( x: p.x * scale, label: p.label + \"!\" ) END\n"
         "\tVARIABLE pair: (integer, string) = (points AT 1.x, points AT 1.label)\n"
         "\tBIND pair.0 + 1 TO points AT 0.x\n"
         "\tRETURN \"{pair.1}:{points AT 0.x}:{len(points)}\"\n"
-        "END\n"
+        "END FUNCTION describe\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(describe(NEW Point(x: 3, label: \"p\"), 4))\n"
         "\tprint(\"ab\" * 3 + \"c\" AT 0..1)\n"
-        "END\n");
+        "END FUNCTION main\n");
 }
 
 static void test_heap_enums_option_result_propagation(void) {
@@ -692,7 +692,7 @@ static void test_heap_enums_option_result_propagation(void) {
         "\tCircle(float)\n"
         "\tRect((float, float))\n"
         "\tUnit\n"
-        "END\n"
+        "END ENUMERATION Shape\n"
         "PRIVATE FUNCTION area(shape: Shape) RETURNS float:\n"
         "\tMATCH shape:\n"
         "\t\tCASE Shape::Circle(r):\n"
@@ -705,26 +705,26 @@ static void test_heap_enums_option_result_propagation(void) {
         "\t\t\tRETURN 1.0\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n"
+        "END FUNCTION area\n"
         "PRIVATE FUNCTION half(n: integer) RETURNS Result OF integer AND string:\n"
         "\tIF n % 2 EQUAL 1:\n"
         "\t\tRETURN Failure(\"odd\")\n"
         "\tEND\n"
         "\tRETURN Success(n / 2)\n"
-        "END\n"
+        "END FUNCTION half\n"
         "PRIVATE FUNCTION quarter(n: integer) RETURNS Result OF integer AND string:\n"
         "\tVARIABLE h: integer = half(n) OTHERWISE ERROR\n"
         "\tRETURN half(h)\n"
-        "END\n"
+        "END FUNCTION quarter\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(area(Shape::Circle(2.0)))\n"
         "\tprint(area(Shape::Rect((2.0, 5.0))))\n"
         "\tprint(area(Shape::Unit))\n"
         "\tprint(quarter(20).value_or(-1))\n"
         "\tprint(quarter(6).value_or(-1))\n"
-        "\tVARIABLE maybe: Option OF string = Some(\"x\")\n"
+        "\tVARIABLE maybe: Maybe OF string = Some(\"x\")\n"
         "\tprint(maybe.map(ANONYMOUS FUNCTION (s: string) RETURNS string THEN s + s).value_or(\"?\"))\n"
-        "END\n");
+        "END FUNCTION main\n");
 }
 
 static void test_heap_maps_sets(void) {
@@ -735,7 +735,7 @@ static void test_heap_maps_sets(void) {
         "\t\tcounts.insert(word, counts.get(word).value_or(0) + 1)\n"
         "\tEND\n"
         "\tRETURN counts\n"
-        "END\n"
+        "END FUNCTION tally\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE counts: Map OF string TO integer = tally(ARRAY \"a\", \"b\", \"a\", \"c\", \"b\", \"a\" END)\n"
         "\tprint(counts AT \"a\")\n"
@@ -746,7 +746,7 @@ static void test_heap_maps_sets(void) {
         "\tprint(seen.add(4))\n"
         "\tprint(4 IN seen)\n"
         "\tprint(\"a\" IN counts)\n"
-        "END\n");
+        "END FUNCTION main\n");
 }
 
 static void test_heap_closures_cells(void) {
@@ -757,10 +757,10 @@ static void test_heap_closures_cells(void) {
         "\t\tBIND count + 1 TO count\n"
         "\t\tRETURN count\n"
         "\tEND\n"
-        "END\n"
+        "END FUNCTION make_counter\n"
         "PRIVATE FUNCTION apply(f: Function(string) RETURNS string, value: string) RETURNS string:\n"
         "\tRETURN f(value)\n"
-        "END\n"
+        "END FUNCTION apply\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE counter: Function() RETURNS integer = make_counter(40)\n"
         "\tprint(counter())\n"
@@ -769,20 +769,20 @@ static void test_heap_closures_cells(void) {
         "\tprint(apply(ANONYMOUS FUNCTION CAPTURE suffix (s: string) RETURNS string THEN s + suffix, \"hi\"))\n"
         "\tBIND \"?\" TO suffix\n"
         "\tprint(apply(ANONYMOUS FUNCTION CAPTURE suffix (s: string) RETURNS string THEN s + suffix, \"hi\"))\n"
-        "END\n");
+        "END FUNCTION main\n");
 }
 
 static void test_heap_methods_writeback(void) {
     expect_heap_differential(
         "PRIVATE STRUCTURE Counter:\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Counter\n"
         "IMPLEMENT Counter:\n"
         "\tPUBLIC FUNCTION bump(MUTABLE VARIABLE SELF: Counter, by: integer) RETURNS integer:\n"
         "\t\tBIND SELF.value + by TO SELF.value\n"
         "\t\tRETURN SELF.value\n"
-        "\tEND\n"
-        "END\n"
+        "\tEND FUNCTION bump\n"
+        "END IMPLEMENT Counter\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE counter: Counter = NEW Counter(value: 10)\n"
         "\tprint(counter.bump(5))\n"
@@ -793,7 +793,7 @@ static void test_heap_methods_writeback(void) {
         "\tprint(xs AT 0 + xs AT 3)\n"
         "\tprint(xs.pop().value_or(-1))\n"
         "\tprint(len(xs))\n"
-        "END\n");
+        "END FUNCTION main\n");
 }
 
 static void test_heap_adapters_core_methods(void) {
@@ -802,7 +802,7 @@ static void test_heap_adapters_core_methods(void) {
         "\tRETURN values.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x * x)\n"
         "\t\t.filter(ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x % 2 EQUAL 0)\n"
         "\t\t.fold(0, ANONYMOUS FUNCTION (acc: integer, x: integer) RETURNS integer THEN acc + x)\n"
-        "END\n"
+        "END FUNCTION pipeline\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(pipeline(ARRAY 1, 2, 3, 4, 5, 6 END))\n"
         "\tprint((0..100).take(4).sum())\n"
@@ -811,7 +811,7 @@ static void test_heap_adapters_core_methods(void) {
         "\tprint(\"  Freya  \".trim().upper())\n"
         "\tprint(\"a,b,c\".split(\",\") AT 1)\n"
         "\tprint(ARRAY \"1\", \"2\", \"3\" END.join(\"-\"))\n"
-        "END\n");
+        "END FUNCTION main\n");
 }
 
 static void test_heap_builtins_std_json(void) {
@@ -828,14 +828,14 @@ static void test_heap_builtins_std_json(void) {
         "\t\t\tRETURN message\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n"
+        "END FUNCTION render\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(render(7))\n"
-        "\tprint(len(\"freya\") + integer(2.9))\n"
+        "\tprint(len(\"freya\") + (2.9 AS integer))\n"
         "\tprint(abs(-3) + max(1, 9))\n"
         "\trandom::seed(42)\n"
         "\tprint(random::integer(1, 100))\n"
-        "END\n");
+        "END FUNCTION main\n");
 }
 
 static void test_heap_sized_character_range_slice(void) {
@@ -845,10 +845,10 @@ static void test_heap_sized_character_range_slice(void) {
         "\tVARIABLE r: range = 2..5\n"
         "\tMUTABLE VARIABLE total: u64 = b + 1u64\n"
         "\tFOR i: integer IN r:\n"
-        "\t\tBIND total + u64(i) TO total\n"
+        "\t\tBIND total + (i AS u64) TO total\n"
         "\tEND\n"
         "\tRETURN \"{a + 1i32}:{total}:{c}:{3 IN r}\"\n"
-        "END\n"
+        "END FUNCTION mix\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(mix(41i32, 10u64))\n"
         "\tprint(2 ** 10)\n"
@@ -858,7 +858,7 @@ static void test_heap_sized_character_range_slice(void) {
         "\tprint(ARRAY 1, 2, 3, 4 END AT 1..3 AT 1)\n"
         "\tprint(\"ell\" IN \"hello\")\n"
         "\tprint(0.1f32 + 0.2f32)\n"
-        "END\n");
+        "END FUNCTION main\n");
 }
 
 static void test_heap_generator_callee(void) {
@@ -868,18 +868,18 @@ static void test_heap_generator_callee(void) {
     expect_heap_differential(
         "PRIVATE FUNCTION label(n: integer) RETURNS string:\n"
         "\tRETURN \"v{n}\"\n"
-        "END\n"
+        "END FUNCTION label\n"
         "PRIVATE GENERATOR FUNCTION labels(limit: integer) RETURNS Iterator OF string:\n"
         "\tFOR i: integer IN 0..limit:\n"
         "\t\tYIELD label(i)\n"
         "\tEND\n"
-        "END\n"
+        "END FUNCTION labels\n"
         "PRIVATE FUNCTION collect_labels(limit: integer) RETURNS string:\n"
         "\tRETURN labels(limit).collect().join(\",\")\n"
-        "END\n"
+        "END FUNCTION collect_labels\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(collect_labels(4))\n"
-        "END\n");
+        "END FUNCTION main\n");
 }
 
 static void test_heap_error_differential(void) {
@@ -887,31 +887,31 @@ static void test_heap_error_differential(void) {
         "PRIVATE FUNCTION boom(xs: ARRAY OF integer) RETURNS integer:\n"
         "\tVARIABLE kept: string = \"kept\" + \"!\"\n"
         "\tRETURN xs AT 9 + len(kept)\n"
-        "END\n"
+        "END FUNCTION boom\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(boom(ARRAY 1 END))\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_differential(
         "PRIVATE FUNCTION deep(n: integer) RETURNS string:\n"
         "\tVARIABLE xs: ARRAY OF string = ARRAY \"x{n}\" END\n"
         "\tRETURN deep(n + 1) + xs AT 0\n"
-        "END\n"
+        "END FUNCTION deep\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(deep(0))\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_differential(
         "PRIVATE FUNCTION check(n: integer) RETURNS integer:\n"
         "\tassert(n GREATER THAN 0, \"must be positive\")\n"
         "\tRETURN n\n"
-        "END\n"
+        "END FUNCTION check\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(check(-1))\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_differential(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE xs: ARRAY OF integer = ARRAY 1 END\n"
         "\tBIND 2 TO xs AT 9\n"
-        "END\n");
+        "END FUNCTION main\n");
 }
 
 /* Aggressive collection (threshold 1) through JIT-compiled heap
@@ -940,7 +940,7 @@ static void test_jit_gc_cycle_churn(void) {
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD items: ARRAY OF Node\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Node\n"
         "PRIVATE FUNCTION churn(n: integer) RETURNS integer:\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
         "\tFOR i: integer IN 0..n:\n"
@@ -949,10 +949,10 @@ static void test_jit_gc_cycle_churn(void) {
         "\t\tBIND total + nodes AT 0.items AT 0.value TO total\n"
         "\tEND\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION churn\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(churn(2000))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "1999000\n");
 }
 
@@ -961,7 +961,7 @@ static void test_jit_gc_reachable_cycle_in_native_frame(void) {
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD items: ARRAY OF Node\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Node\n"
         "PRIVATE FUNCTION probe(keep: ARRAY OF Node, n: integer) RETURNS integer:\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
         "\tFOR i: integer IN 0..n:\n"
@@ -970,13 +970,13 @@ static void test_jit_gc_reachable_cycle_in_native_frame(void) {
         "\t\tBIND total + keep AT 0.items AT 0.value TO total\n"
         "\tEND\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION probe\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE keep: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 3) END\n"
         "\tBIND keep TO keep AT 0.items\n"
         "\tprint(probe(keep, 500))\n"
         "\tprint(keep AT 0.items AT 0.items AT 0.value)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "1500\n3\n");
 }
 
@@ -988,7 +988,7 @@ static void test_jit_gc_closure_array_cycle(void) {
         "\tVARIABLE f: Function() RETURNS integer = ANONYMOUS FUNCTION CAPTURE holder () RETURNS integer THEN len(holder)\n"
         "\tholder.push(f)\n"
         "\tRETURN f\n"
-        "END\n"
+        "END FUNCTION make\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
         "\tFOR i: integer IN 0..200:\n"
@@ -996,7 +996,7 @@ static void test_jit_gc_closure_array_cycle(void) {
         "\t\tBIND total + f() TO total\n"
         "\tEND\n"
         "\tprint(total)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "200\n");
 }
 
@@ -1005,21 +1005,21 @@ static void test_jit_gc_map_value_cycle(void) {
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD items: ARRAY OF Node\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Node\n"
         "PRIVATE FUNCTION build(n: integer) RETURNS integer:\n"
-        "\tMUTABLE VARIABLE table: Map OF string TO ARRAY OF Node = Map OF string TO ARRAY OF Node { }\n"
+        "\tMUTABLE VARIABLE table: Map OF string TO (ARRAY OF Node) = Map OF string TO (ARRAY OF Node) { }\n"
         "\tMUTABLE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: n) END\n"
         "\tBIND nodes TO nodes AT 0.items\n"
         "\ttable.insert(\"self\", nodes)\n"
         "\tRETURN table AT \"self\" AT 0.items AT 0.value\n"
-        "END\n"
+        "END FUNCTION build\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
         "\tFOR i: integer IN 0..500:\n"
         "\t\tBIND total + build(i) TO total\n"
         "\tEND\n"
         "\tprint(total)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "124750\n");
 }
 
@@ -1030,16 +1030,16 @@ static void test_jit_gc_error_with_live_cycle(void) {
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD items: ARRAY OF Node\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Node\n"
         "PRIVATE FUNCTION boom(n: integer) RETURNS integer:\n"
         "\tMUTABLE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: n) END\n"
         "\tBIND nodes TO nodes AT 0.items\n"
         "\tVARIABLE xs: ARRAY OF integer = ARRAY nodes AT 0.value END\n"
         "\tRETURN xs AT 9\n"
-        "END\n"
+        "END FUNCTION boom\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(boom(1))\n"
-        "END\n",
+        "END FUNCTION main\n",
         1, 1);
     freya_gc_set_root_threshold(previous);
     TEST_ASSERT_EQUAL_INT(1, jit.status);
@@ -1078,10 +1078,10 @@ static void test_hostile_bytecode_rejected(void) {
         "\t\tBIND total + xs AT 0 TO total\n"
         "\tEND\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION heap\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(heap(3))\n"
-        "END\n";
+        "END FUNCTION main\n";
     int mutation;
     for (mutation = 0; mutation < 6; mutation++) {
         FreyaArena *arena = NULL;
@@ -1164,7 +1164,7 @@ static void test_small_callee_inlining_differential(void) {
         "\tEND\n"
         "\tBIND adjusted + 1 TO adjusted\n"
         "\tRETURN adjusted\n"
-        "END\n"
+        "END FUNCTION clamp_step\n"
         "PRIVATE FUNCTION work(n: integer) RETURNS integer:\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
         "\tMUTABLE VARIABLE i: integer = 0\n"
@@ -1173,14 +1173,14 @@ static void test_small_callee_inlining_differential(void) {
         "\t\tBIND i + 1 TO i\n"
         "\tEND\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION work\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(work(100))\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_differential(
         "PRIVATE FUNCTION bump(n: integer) RETURNS integer:\n"
         "\tRETURN n + 1\n"
-        "END\n"
+        "END FUNCTION bump\n"
         "PRIVATE FUNCTION work(n: integer) RETURNS integer:\n"
         "\tMUTABLE VARIABLE total: integer = n\n"
         "\tMUTABLE VARIABLE i: integer = 0\n"
@@ -1189,23 +1189,23 @@ static void test_small_callee_inlining_differential(void) {
         "\t\tBIND i + 1 TO i\n"
         "\tEND\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION work\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(work(9223372036854775806))\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_differential(
         "PRIVATE FUNCTION leaf(n: integer) RETURNS integer:\n"
         "\tRETURN n + 1\n"
-        "END\n"
+        "END FUNCTION leaf\n"
         "PRIVATE FUNCTION dive(n: integer) RETURNS integer:\n"
         "\tIF n EQUAL 0:\n"
         "\t\tRETURN leaf(n)\n"
         "\tEND\n"
         "\tRETURN dive(n - 1) + leaf(n)\n"
-        "END\n"
+        "END FUNCTION dive\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(dive(300))\n"
-        "END\n");
+        "END FUNCTION main\n");
 }
 
 int main(void) {

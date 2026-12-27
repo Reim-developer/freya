@@ -12,16 +12,16 @@
 static const char *cleanup_source =
     "PRIVATE STRUCTURE Res:\n"
     "\tPUBLIC FIELD name: string\n"
-    "END\n"
+    "END STRUCTURE Res\n"
     "IMPLEMENT Res:\n"
     "\tPUBLIC FUNCTION close(MUTABLE VARIABLE SELF: Res) RETURNS void:\n"
     "\t\tprint(\"close \" + SELF.name)\n"
-    "\tEND\n"
-    "END\n"
+    "\tEND FUNCTION close\n"
+    "END IMPLEMENT Res\n"
     "PRIVATE FUNCTION early() RETURNS integer:\n"
     "\tDEFER print(\"defer early\")\n"
     "\tRETURN 7\n"
-    "END\n"
+    "END FUNCTION early\n"
     "PRIVATE FUNCTION main() RETURNS void:\n"
     "\tDEFER print(\"defer main 1\")\n"
     "\tDEFER print(\"defer main 2\")\n"
@@ -38,7 +38,7 @@ static const char *cleanup_source =
     "\t\tEND\n"
     "\tEND\n"
     "\tprint(\"done\")\n"
-    "END\n";
+    "END FUNCTION main\n";
 
 void test_regression_045_defer_using_cleanup(void) {
     RunResult result = run_source(cleanup_source);
@@ -68,11 +68,11 @@ void test_regression_045_defer_runs_on_panic(void) {
         "\tDEFER print(\"cleanup boom\")\n"
         "\tVARIABLE x: integer = 1 / 0\n"
         "\tprint(x)\n"
-        "END\n"
+        "END FUNCTION boom\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tDEFER print(\"cleanup main\")\n"
         "\tboom()\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_EQUAL_STRING("cleanup boom\ncleanup main\n",
                              result.output);
@@ -87,18 +87,18 @@ void test_regression_045_defer_runs_on_async_cancel(void) {
         "\tDEFER print(\"cleanup slow\")\n"
         "\tAWAIT asynchronous::sleep(10000)\n"
         "\tRETURN 1\n"
-        "END\n"
+        "END FUNCTION slow\n"
         "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n"
         "\tDEFER print(\"cleanup run\")\n"
         "\tVARIABLE task: Task OF integer = spawn(slow())\n"
         "\tAWAIT asynchronous::sleep(10)\n"
         "\tprint(task.cancel())\n"
         "\tAWAIT asynchronous::sleep(10)\n"
-        "END\n"
+        "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tblock_on(run())\n"
         "\tprint(\"main done\")\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING(

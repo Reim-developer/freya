@@ -68,7 +68,7 @@ static void check_foreign_calls(void) {
              "PRIVATE FUNCTION main() RETURNS void:\n"
              "\tprint(UNSAFE triple(14))\n"
              "\tprint(UNSAFE times_three(14))\n"
-             "END\n",
+             "END FUNCTION main\n",
              dir, dir);
     result = run_source(source);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
@@ -85,7 +85,7 @@ void test_regression_164_native_foreign_functions(void) {
             "PRIVATE NATIVE FUNCTION add(x: integer, y: integer) RETURNS integer\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(add(20, 22))\n"
-            "END\n");
+            "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                       result.diagnostics);
         TEST_ASSERT_NOT_NULL_MESSAGE(
@@ -99,7 +99,7 @@ void test_regression_164_native_foreign_functions(void) {
             "PRIVATE FOREIGN FUNCTION labs(x: integer) RETURNS integer\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(UNSAFE labs(-1))\n"
-            "END\n");
+            "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                       result.diagnostics);
         TEST_ASSERT_NOT_NULL_MESSAGE(
@@ -111,7 +111,7 @@ void test_regression_164_native_foreign_functions(void) {
             "PRIVATE host FUNCTION add(x: integer, y: integer) RETURNS integer\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(add(1, 2))\n"
-            "END\n");
+            "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                       result.diagnostics);
         TEST_ASSERT_NULL(strstr(result.diagnostics, "was removed"));
@@ -121,7 +121,7 @@ void test_regression_164_native_foreign_functions(void) {
             "PRIVATE UNSAFE extern FUNCTION labs(x: integer) RETURNS integer from \"c\" SYMBOL \"labs\"\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(UNSAFE labs(-1))\n"
-            "END\n");
+            "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                       result.diagnostics);
         TEST_ASSERT_NULL(strstr(result.diagnostics, "was removed"));

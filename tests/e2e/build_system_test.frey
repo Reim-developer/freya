@@ -13,7 +13,7 @@ PRIVATE FUNCTION main() RETURNS integer:
 	BIND scaffold_and_deps(h, work) TO h
 	BIND git_subdir_checks(h, work) TO h
 	RETURN h.finish("build_system", h.is_windows() ? 47 : 48)
-END
+END FUNCTION main
 
 // Sandboxed analysis and the declared graph check: the
 // project checks, runs on the VM, and hostile build files
@@ -21,14 +21,18 @@ END
 PRIVATE FUNCTION declared_project(MUTABLE VARIABLE h: harness::Harness,
 	work: string) RETURNS harness::Harness:
 	VARIABLE project: string = path::join(work, "project")
-	h.write(path::join(project, "lib/core.frey"),
-		"PUBLIC FUNCTION answer() RETURNS integer:\n\tRETURN 42\nEND\n")
-	h.write(path::join(project, "src/main.frey"),
-		"IMPORT core FROM core\nPRIVATE FUNCTION main() RETURNS void:\n\tprint(core::answer())\nEND\n")
+	h.write(path::join(project, "lib/core.frey"), "PUBLIC FUNCTION answer() RETURNS integer:\n" +
+		"\tRETURN 42\n" + "END FUNCTION answer\n")
+	h.write(path::join(project, "src/main.frey"), "IMPORT core FROM core\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(core::answer())\n" +
+		"END FUNCTION main\n")
 	h.write(path::join(project, "tests/core_test.frey"),
 		"IMPORT core FROM core\nTEST \"answer\":\n\tassert_eq(core::answer(), 42)\nEND\n")
-	h.write(path::join(project, "build.frey"),
-		"IMPORT std::build FROM std AS build\nPUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n\tb.crate(\"core\", root: \"lib/core.frey\")\n\tVARIABLE tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n\tRETURN b.graph(ARRAY tests END)\nEND\n")
+	h.write(path::join(project, "build.frey"), "IMPORT std::build FROM std AS build\n" +
+		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+		"\tb.crate(\"core\", root: \"lib/core.frey\")\n" +
+		"\tVARIABLE tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n" +
+		"\tRETURN b.graph(ARRAY tests END)\n" + "END FUNCTION targets\n")
 	VARIABLE built: process::Output = h.run_long(ARRAY "build" END, project)
 	h.check("build.frey checks the declared graph", built.status EQUAL 0 AND built.stdout
 		.contains("checked core-tests (tests/core_test.frey)") AND NOT h
@@ -45,8 +49,29 @@ PRIVATE FUNCTION declared_project(MUTABLE VARIABLE h: harness::Harness,
 	// duplicate targets.
 	VARIABLE hostile_names: ARRAY OF string =
 		ARRAY "env read", "fs import", "glob entry", "escaping entry", "duplicate target" END
-	VARIABLE hostile_sources: ARRAY OF string =
-		ARRAY "IMPORT std::build FROM std AS build\nPUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n\tVARIABLE home: string = env(\"HOME\").value_or(\"\")\n\tVARIABLE tests: build::Target = b.freya_test(home, entry: \"tests/core_test.frey\")\n\tRETURN b.graph(ARRAY tests END)\nEND\n", "IMPORT std::build FROM std AS build\nIMPORT std::fs FROM std AS fs\nPUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n\tVARIABLE tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n\tRETURN b.graph(ARRAY tests END)\nEND\n", "IMPORT std::build FROM std AS build\nPUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n\tVARIABLE tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/*.frey\")\n\tRETURN b.graph(ARRAY tests END)\nEND\n", "IMPORT std::build FROM std AS build\nPUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n\tVARIABLE tests: build::Target = b.freya_test(\"core-tests\", entry: \"../outside.frey\")\n\tRETURN b.graph(ARRAY tests END)\nEND\n", "IMPORT std::build FROM std AS build\nPUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n\tVARIABLE a: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n\tVARIABLE c: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n\tRETURN b.graph(ARRAY a, c END)\nEND\n" END
+	VARIABLE hostile_sources: ARRAY OF string = ARRAY "IMPORT std::build FROM std AS build\n" +
+		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+		"\tVARIABLE home: string = env(\"HOME\").value_or(EMPTY STRING)\n" +
+		"\tVARIABLE tests: build::Target = b.freya_test(home, entry: \"tests/core_test.frey\")\n" +
+		"\tRETURN b.graph(ARRAY tests END)\n" +
+		"END FUNCTION targets\n", "IMPORT std::build FROM std AS build\n" +
+		"IMPORT std::fs FROM std AS fs\n" +
+		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+		"\tVARIABLE tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n" +
+		"\tRETURN b.graph(ARRAY tests END)\n" +
+		"END FUNCTION targets\n", "IMPORT std::build FROM std AS build\n" +
+		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+		"\tVARIABLE tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/*.frey\")\n" +
+		"\tRETURN b.graph(ARRAY tests END)\n" +
+		"END FUNCTION targets\n", "IMPORT std::build FROM std AS build\n" +
+		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+		"\tVARIABLE tests: build::Target = b.freya_test(\"core-tests\", entry: \"../outside.frey\")\n" +
+		"\tRETURN b.graph(ARRAY tests END)\n" +
+		"END FUNCTION targets\n", "IMPORT std::build FROM std AS build\n" +
+		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+		"\tVARIABLE a: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n" +
+		"\tVARIABLE c: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n" +
+		"\tRETURN b.graph(ARRAY a, c END)\n" + "END FUNCTION targets\n" END
 	VARIABLE hostile_needles: ARRAY OF string =
 		ARRAY "capability", "not allowed in a build file", "glob", "escapes the project root", "duplicate build target" END
 	MUTABLE VARIABLE i: integer = 0
@@ -58,7 +83,7 @@ PRIVATE FUNCTION declared_project(MUTABLE VARIABLE h: harness::Harness,
 		BIND i + 1 TO i
 	END
 	RETURN h
-END
+END FUNCTION declared_project
 
 // build.frey is a standard requirement: bare freya new
 // creates the whole standard project shape in the current
@@ -115,10 +140,12 @@ PRIVATE FUNCTION scaffold_and_deps(MUTABLE VARIABLE h: harness::Harness,
 		.stderr.contains("freya.toml is not read"),
 		"rc={legacy_install.status} err={legacy_install.stderr}")
 	VARIABLE greeter: string = path::join(work, "greeter")
-	h.write(path::join(greeter, "deps.frey"),
-		"IMPORT std::deps FROM std AS deps\n\nPUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n\td.package(\"greeter\", version: \"0.2.0\")\n\tRETURN d.manifest(ARRAY END)\nEND\n")
-	h.write(path::join(greeter, "mod.frey"),
-		"PUBLIC FUNCTION greet() RETURNS string:\n\tRETURN \"hi\"\nEND\n")
+	h.write(path::join(greeter, "deps.frey"), "IMPORT std::deps FROM std AS deps\n" + "\n" +
+		"PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n" +
+		"\td.package(\"greeter\", version: \"0.2.0\")\n" + "\tRETURN d.manifest(ARRAY END)\n" +
+		"END FUNCTION manifest\n")
+	h.write(path::join(greeter, "mod.frey"), "EXPORT FUNCTION greet() RETURNS string:\n" +
+		"\tRETURN \"hi\"\n" + "END FUNCTION greet\n")
 	VARIABLE added: process::Output =
 		h.run_long(ARRAY "pkg", "add", "greeter", "--path", "../greeter" END, scaffold)
 	h.check("pkg add records deps.frey dependency", added.status EQUAL 0 AND h
@@ -128,10 +155,11 @@ PRIVATE FUNCTION scaffold_and_deps(MUTABLE VARIABLE h: harness::Harness,
 		.contains("path greeter 0.2.0 -> ../greeter") AND NOT h
 		.exists(path::join(scaffold, "vendor")),
 		"rc={added.status} out={added.stdout} err={added.stderr}")
-	h.write(path::join(scaffold, "build.frey"),
-		"IMPORT std::build FROM std AS build\n\nPUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n\tRETURN b.graph(ARRAY END)\nEND\n")
-	h.write(path::join(scaffold, "src/main.frey"),
-		"IMPORT greeter FROM greeter AS g\n\nPRIVATE FUNCTION main() RETURNS void:\n\tprint(g::greet())\nEND\n")
+	h.write(path::join(scaffold, "build.frey"), "IMPORT std::build FROM std AS build\n" + "\n" +
+		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+		"\tRETURN b.graph(ARRAY END)\n" + "END FUNCTION targets\n")
+	h.write(path::join(scaffold, "src/main.frey"), "IMPORT greeter FROM greeter AS g\n" + "\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(g::greet())\n" + "END FUNCTION main\n")
 	VARIABLE path_build: process::Output = h.run_long(ARRAY "build" END, scaffold)
 	h.check("build imports path dependency", path_build.status EQUAL 0,
 		"rc={path_build.status} err={path_build.stderr}")
@@ -147,12 +175,16 @@ PRIVATE FUNCTION scaffold_and_deps(MUTABLE VARIABLE h: harness::Harness,
 		.read(path::join(scaffold, "freya.lock")).contains("greeter\t0.2.0"),
 		"rc={relocked.status} err={relocked.stderr}")
 	VARIABLE hostile_deps: string = path::join(work, "hostile-deps")
-	h.write(path::join(hostile_deps, "deps.frey"),
-		"IMPORT std::deps FROM std AS deps\nIMPORT std::fs FROM std AS fs\nPUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n\td.package(\"hostile\", version: \"0.1.0\")\n\tRETURN d.manifest(ARRAY END)\nEND\n")
-	h.write(path::join(hostile_deps, "build.frey"),
-		"IMPORT std::build FROM std AS build\nPUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n\tRETURN b.graph(ARRAY END)\nEND\n")
-	h.write(path::join(hostile_deps, "main.frey"),
-		"PRIVATE FUNCTION main() RETURNS void:\n\tprint(1)\nEND\n")
+	h.write(path::join(hostile_deps, "deps.frey"), "IMPORT std::deps FROM std AS deps\n" +
+		"IMPORT std::fs FROM std AS fs\n" +
+		"PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n" +
+		"\td.package(\"hostile\", version: \"0.1.0\")\n" + "\tRETURN d.manifest(ARRAY END)\n" +
+		"END FUNCTION manifest\n")
+	h.write(path::join(hostile_deps, "build.frey"), "IMPORT std::build FROM std AS build\n" +
+		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+		"\tRETURN b.graph(ARRAY END)\n" + "END FUNCTION targets\n")
+	h.write(path::join(hostile_deps, "main.frey"), "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tprint(1)\n" + "END FUNCTION main\n")
 	VARIABLE hostile_install: process::Output = h.run_long(ARRAY "pkg", "install" END, hostile_deps)
 	h.check("hostile deps.frey refused", hostile_install.status EQUAL 1 AND hostile_install.stderr
 		.contains("not allowed in a deps file"),
@@ -182,7 +214,7 @@ PRIVATE FUNCTION scaffold_and_deps(MUTABLE VARIABLE h: harness::Harness,
 	h.check("freya doctor reports the install", doctor.stdout.contains("standard library: ok") AND
 		doctor.stdout.contains("doctor: ready"), "rc={doctor.status} out={doctor.stdout}")
 	RETURN h
-END
+END FUNCTION scaffold_and_deps
 
 // A git dependency may name a subdirectory of the
 // repository: only that directory is installed, into the
@@ -200,7 +232,7 @@ END
 // and the pin says so.
 PRIVATE FUNCTION git_subdir_checks(MUTABLE VARIABLE h: harness::Harness,
 	work: string) RETURNS harness::Harness:
-	VARIABLE store: string = env("FREYA_PACKAGES").value_or("")
+	VARIABLE store: string = env("FREYA_PACKAGES").value_or(EMPTY STRING)
 	VARIABLE upstream: string = path::join(work, "upstream")
 	// Dependency sources reject backslashes; the forward-slash
 	// spelling of a Windows path clones the same repository.
@@ -216,7 +248,7 @@ PRIVATE FUNCTION git_subdir_checks(MUTABLE VARIABLE h: harness::Harness,
 			exit(2)
 		END
 	END
-	VARIABLE git_steps: ARRAY OF ARRAY OF string =
+	VARIABLE git_steps: ARRAY OF (ARRAY OF string) =
 		ARRAY ARRAY "init", "-b", "main" END, ARRAY "config", "user.email", "e2e@example.com" END, ARRAY "config", "user.name", "Freya E2E" END, ARRAY "add", "-A" END, ARRAY "commit", "-m", "greeter 0.1.0" END, ARRAY "tag", "greeter/v0.1.0" END END
 	FOR step: ARRAY OF string IN git_steps:
 		VARIABLE git_result: process::Output = h.run_program_in("git", step, upstream)
@@ -224,7 +256,7 @@ PRIVATE FUNCTION git_subdir_checks(MUTABLE VARIABLE h: harness::Harness,
 			"rc={git_result.status} err={git_result.stderr}")
 	END
 	write_greeter(h, upstream, "0.2.0")
-	VARIABLE git_steps_v2: ARRAY OF ARRAY OF string =
+	VARIABLE git_steps_v2: ARRAY OF (ARRAY OF string) =
 		ARRAY ARRAY "add", "-A" END, ARRAY "commit", "-m", "greeter 0.2.0" END, ARRAY "tag", "greeter/v0.2.0" END END
 	FOR step: ARRAY OF string IN git_steps_v2:
 		VARIABLE git_result: process::Output = h.run_program_in("git", step, upstream)
@@ -263,8 +295,10 @@ PRIVATE FUNCTION git_subdir_checks(MUTABLE VARIABLE h: harness::Harness,
 		.exists(path::join(consumer2, "vendor")),
 		"rc={added_v2.status} v1={ran_v1.stdout} v2={ran_v2.stdout} err={added_v2.stderr}")
 	VARIABLE undeclared: string = path::join(work, "greeter-undeclared")
-	h.write(path::join(undeclared, "deps.frey"),
-		"IMPORT std::deps FROM std AS deps\n\nPUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n\td.package(\"undeclared\", version: \"0.1.0\")\n\tRETURN d.manifest(ARRAY END)\nEND\n")
+	h.write(path::join(undeclared, "deps.frey"), "IMPORT std::deps FROM std AS deps\n" + "\n" +
+		"PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n" +
+		"\td.package(\"undeclared\", version: \"0.1.0\")\n" + "\tRETURN d.manifest(ARRAY END)\n" +
+		"END FUNCTION manifest\n")
 	h.write(path::join(undeclared, "build.frey"), consumer_build_file())
 	h.write(path::join(undeclared, "src/main.frey"), consumer_main_file())
 	VARIABLE undeclared_run: process::Output =
@@ -298,7 +332,7 @@ PRIVATE FUNCTION git_subdir_checks(MUTABLE VARIABLE h: harness::Harness,
 				"IMPORT std::deps FROM std AS deps\n\nPUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n\td.package(\"refused\", version: \"0.1.0\")\n\tVARIABLE greeter: deps::Dependency = d.git(\"greeter\", " +
 				harness::string_literal(upstream_url) + ", subdir: " +
 				harness::string_literal(subdirs AT i) +
-				")\n\tRETURN d.manifest(ARRAY greeter END)\nEND\n")
+				")\n\tRETURN d.manifest(ARRAY greeter END)\nEND FUNCTION manifest\n")
 			h.write(path::join(refused, "build.frey"), consumer_build_file())
 			VARIABLE refused_run: process::Output = h.run_long(ARRAY "pkg", "install" END, refused)
 			h.check("git subdir {labels AT i} refused", refused_run.status NOT EQUAL 0 AND
@@ -309,32 +343,41 @@ PRIVATE FUNCTION git_subdir_checks(MUTABLE VARIABLE h: harness::Harness,
 		BIND i + 1 TO i
 	END
 	RETURN h
-END
+END FUNCTION git_subdir_checks
 
 PRIVATE FUNCTION write_greeter(h: harness::Harness, upstream: string, version: string) RETURNS void:
 	h.write(path::join(upstream, "packages/greeter/deps.frey"),
-		"IMPORT std::deps FROM std AS deps\n\nPUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n\td.package(\"greeter\", version: \"{version}\")\n\tRETURN d.manifest(ARRAY END)\nEND\n")
+		"IMPORT std::deps FROM std AS deps\n" + "\n" +
+		"PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n" +
+		"\td.package(\"greeter\", version: \"{version}\")\n" + "\tRETURN d.manifest(ARRAY END)\n" +
+		"END FUNCTION manifest\n")
 	h.write(path::join(upstream, "packages/greeter/mod.frey"),
-		"PUBLIC FUNCTION greet() RETURNS string:\n\tRETURN \"hello, greeter {version}\"\nEND\n")
-END
+		"EXPORT FUNCTION greet() RETURNS string:\n" + "\tRETURN \"hello, greeter {version}\"\n" +
+		"END FUNCTION greet\n")
+END FUNCTION write_greeter
 
 PRIVATE FUNCTION consumer_build_file() RETURNS string:
-	RETURN "IMPORT std::build FROM std AS build\n\nPUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n\tRETURN b.graph(ARRAY END)\nEND\n"
-END
+	RETURN "IMPORT std::build FROM std AS build\n" + "\n" +
+		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+		"\tRETURN b.graph(ARRAY END)\n" + "END FUNCTION targets\n"
+END FUNCTION consumer_build_file
 
 PRIVATE FUNCTION consumer_main_file() RETURNS string:
-	RETURN "IMPORT greeter FROM greeter\n\nPRIVATE FUNCTION main() RETURNS void:\n\tprint(greeter::greet())\nEND\n"
-END
+	RETURN "IMPORT greeter FROM greeter\n" + "\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tprint(greeter::greet())\n" + "END FUNCTION main\n"
+END FUNCTION consumer_main_file
 
 PRIVATE FUNCTION greeter_consumer(h: harness::Harness, consumer: string, upstream_url: string,
 	tag: string) RETURNS process::Output:
-	h.write(path::join(consumer, "deps.frey"),
-		"IMPORT std::deps FROM std AS deps\n\nPUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n\td.package(\"consumer\", version: \"0.1.0\")\n\tRETURN d.manifest(ARRAY END)\nEND\n")
+	h.write(path::join(consumer, "deps.frey"), "IMPORT std::deps FROM std AS deps\n" + "\n" +
+		"PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n" +
+		"\td.package(\"consumer\", version: \"0.1.0\")\n" + "\tRETURN d.manifest(ARRAY END)\n" +
+		"END FUNCTION manifest\n")
 	h.write(path::join(consumer, "build.frey"), consumer_build_file())
 	h.write(path::join(consumer, "src/main.frey"), consumer_main_file())
 	RETURN h.run_long(ARRAY "pkg", "add", "greeter", "--git", upstream_url, "--tag", tag,
 		"--subdir", "packages/greeter" END, consumer)
-END
+END FUNCTION greeter_consumer
 
 // Store entries are read-only; the tamper check makes the
 // file writable, edits it, then restores both content and
@@ -349,4 +392,4 @@ PRIVATE FUNCTION set_writable(h: harness::Harness, file: string, writable: boole
 		print("harness: cannot change permissions on {file}: {ran.stderr}")
 		exit(2)
 	END
-END
+END FUNCTION set_writable

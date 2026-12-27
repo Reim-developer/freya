@@ -15,9 +15,9 @@ void test_regression_104_join_handle_void(void) {
         "\tprint(\"hippo\".starts_with(\"ppo\"))\n"
         "\tprint(\"hippo\".ends_with(\"ppo\"))\n"
         "\tprint(\"hippo\".ends_with(\"hip\"))\n"
-        "\tprint(\"hippo\".starts_with(\"\"))\n"
+        "\tprint(\"hippo\".starts_with(EMPTY STRING))\n"
         "\tprint(\"hi\".ends_with(\"hippo\"))\n"
-        "END\n"
+        "END FUNCTION work\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE n: integer = 42\n"
         "\tVARIABLE handle: JoinHandle OF void = thread_spawn(ANONYMOUS FUNCTION CAPTURE n() RETURNS void:\n"
@@ -31,7 +31,7 @@ void test_regression_104_join_handle_void(void) {
         "\t\t\tprint(message)\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n";
+        "END FUNCTION main\n";
     RunResult result = run_source(source);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);

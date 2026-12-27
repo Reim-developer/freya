@@ -41,7 +41,7 @@ static char *nested_blocks(int blocks, int chain) {
     char *open = repeat_join("PRIVATE FUNCTION main() RETURNS void:\n",
                              "\tIF TRUE:\n", blocks, "\tprint(1");
     char *middle = repeat_join("", " + 1", chain, ")\n");
-    char *close = repeat_join("", "\tEND\n", blocks, "END\n");
+    char *close = repeat_join("", "\tEND\n", blocks, "END FUNCTION main\n");
     char *source = (char *)malloc(strlen(open) + strlen(middle) +
                                   strlen(close) + 1);
     TEST_ASSERT_NOT_NULL(source);
@@ -78,27 +78,27 @@ void test_regression_119_total_ast_depth(void) {
         "PRIVATE MACRO_RULES! deep:\n"
         "\t() THEN { ", "NOT ", 60,
         "deep!() }\n"
-        "END\n"
+        "END MACRO_RULES deep\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(deep!())\n"
-        "END\n"));
+        "END FUNCTION main\n"));
 
     /* Macro amplification in type position. */
     {
         char *open = repeat_join(
             "PRIVATE MACRO_RULES! deep:\n"
-            "\t() THEN { ", "Option OF ",
+            "\t() THEN { ", "Maybe OF (",
             60, "deep!()");
         char *close = repeat_join(
-            "", "", 60,
+            "", ")", 60,
             " }\n"
-            "END\n"
+            "END MACRO_RULES deep\n"
             "PRIVATE FUNCTION f(x: deep!()) RETURNS integer:\n"
             "\tRETURN 1\n"
-            "END\n"
+            "END FUNCTION f\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(1)\n"
-            "END\n");
+            "END FUNCTION main\n");
         char *source =
             (char *)malloc(strlen(open) + strlen(close) + 1);
         TEST_ASSERT_NOT_NULL(source);
@@ -124,9 +124,9 @@ void test_regression_119_total_ast_depth(void) {
                     "\t() THEN { ",
                     "NOT ", 10,
                     "TRUE }\n"
-                    "END\n"
+                    "END MACRO_RULES deep\n"
                     "PRIVATE FUNCTION main() RETURNS void:\n"
                     "\tprint(deep!())\n"
-                    "END\n"),
+                    "END FUNCTION main\n"),
                 "true\n");
 }

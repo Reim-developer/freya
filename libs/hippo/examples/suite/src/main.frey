@@ -17,7 +17,7 @@ PRIVATE FUNCTION setup() RETURNS string:
 			env::set("HIPPO_EXAMPLE_DIR", dir.path)
 			MATCH dir.write("greeting.txt", "hello, hippo\n"):
 				CASE Success(_):
-					RETURN ""
+					RETURN EMPTY STRING
 				END
 				CASE Failure(message):
 					RETURN message
@@ -28,17 +28,17 @@ PRIVATE FUNCTION setup() RETURNS string:
 			RETURN message
 		END
 	END
-END
+END FUNCTION setup
 
 PRIVATE FUNCTION teardown() RETURNS void:
-	VARIABLE dir: string = env("HIPPO_EXAMPLE_DIR").value_or("")
-	IF dir NOT EQUAL "":
+	VARIABLE dir: string = env("HIPPO_EXAMPLE_DIR").value_or(EMPTY STRING)
+	IF dir NOT EQUAL EMPTY STRING:
 		VARIABLE removed: Result OF integer AND string = fs::remove_all(dir)
 		IF removed.is_failure():
 			print("teardown: could not remove {dir}")
 		END
 	END
-END
+END FUNCTION teardown
 
 PRIVATE FUNCTION arithmetic() RETURNS hippo::Outcome:
 	MUTABLE VARIABLE ctx: hippo::Context = hippo::context()
@@ -47,12 +47,12 @@ PRIVATE FUNCTION arithmetic() RETURNS hippo::Outcome:
 	ctx.contains("substring", "hippopotamus", "popo")
 	ctx.eq_bytes("bytes", ARRAY 104, 105 END, ARRAY 104, 105 END)
 	RETURN ctx.outcome()
-END
+END FUNCTION arithmetic
 
 PRIVATE FUNCTION fixture_files() RETURNS hippo::Outcome:
 	MUTABLE VARIABLE ctx: hippo::Context = hippo::context()
-	VARIABLE dir: string = env("HIPPO_EXAMPLE_DIR").value_or("")
-	ctx.check("fixture directory set", dir NOT EQUAL "", "setup did not run")
+	VARIABLE dir: string = env("HIPPO_EXAMPLE_DIR").value_or(EMPTY STRING)
+	ctx.check("fixture directory set", dir NOT EQUAL EMPTY STRING, "setup did not run")
 	MATCH fs::read("{dir}/greeting.txt"):
 		CASE Success(content):
 			ctx.eq_string("greeting file", content, "hello, hippo\n")
@@ -70,10 +70,10 @@ PRIVATE FUNCTION fixture_files() RETURNS hippo::Outcome:
 		END
 	END
 	RETURN ctx.outcome()
-END
+END FUNCTION fixture_files
 
 PRIVATE FUNCTION main() RETURNS integer:
 	RETURN hippo::run_main(ARRAY hippo::suite_with_fixture("example", setup, teardown,
 		ARRAY hippo::test_case("arithmetic", arithmetic),
 		hippo::test_case("fixture files", fixture_files), END), END)
-END
+END FUNCTION main

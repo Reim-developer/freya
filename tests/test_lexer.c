@@ -332,7 +332,7 @@ static void test_programs_run_identically_with_any_newlines(void) {
         snprintf(source, sizeof source,
                  "// heading%sPRIVATE FUNCTION main() RETURNS void:%s"
                  "    print(\"a{1 +%s2}b\")%s"
-                 "    print(\"x\\ny\")%sEND%s",
+                 "    print(\"x\\ny\")%sEND FUNCTION main%s",
                  eol, eol, eol, eol, eol, eol);
         result = run_source(source);
         TEST_ASSERT_EQUAL_INT(0, result.status);
@@ -343,7 +343,7 @@ static void test_programs_run_identically_with_any_newlines(void) {
         RunResult result = run_source(
             "PRIVATE FUNCTION main() RETURNS void:\r\n"
             "    print(1)\r    print(2)\n"
-            "END");
+            "END FUNCTION main");
         TEST_ASSERT_EQUAL_INT(0, result.status);
         TEST_ASSERT_EQUAL_STRING("1\n2\n", result.output);
     }
@@ -356,7 +356,7 @@ static void test_diagnostic_position_with_any_newlines(void) {
         char source[256];
         RunResult result;
         snprintf(source, sizeof source,
-                 "PRIVATE FUNCTION main() RETURNS void:%s    print(unknown_name)%sEND%s",
+                 "PRIVATE FUNCTION main() RETURNS void:%s    print(unknown_name)%sEND FUNCTION main%s",
                  eol, eol, eol);
         result = run_source(source);
         TEST_ASSERT_EQUAL_INT(1, result.status);

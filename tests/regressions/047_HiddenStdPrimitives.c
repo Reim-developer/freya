@@ -16,7 +16,7 @@ void test_regression_047_hidden_std_primitives(void) {
     RunResult result = run_source(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(std.json_parse(\"1\").is_success())\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
@@ -28,7 +28,7 @@ void test_regression_047_hidden_std_primitives(void) {
     result = run_source(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(builtin::json_parse(\"1\").is_success())\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
@@ -37,8 +37,8 @@ void test_regression_047_hidden_std_primitives(void) {
 
     result = run_source(
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", ARRAY END, \"\", 0, FALSE, \"\", \"\", \"\", \"\", FALSE, 1, 1, 0, \"auto\", \"\", \"\", \"\", FALSE, ARRAY END).is_failure())\n"
-        "END\n");
+        "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", ARRAY END, EMPTY STRING, 0, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 1, 1, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).is_failure())\n"
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
@@ -51,7 +51,7 @@ void test_regression_047_hidden_std_primitives(void) {
         "\tprint(json::parse(\"[1, 2]\").is_success())\n"
         "\tprint(len(args()))\n"
         "\tprint(env(\"FREYA_REGRESSION_UNSET\").is_none())\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("true\n0\ntrue\n", result.output);
@@ -63,7 +63,7 @@ void test_regression_047_hidden_std_primitives(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE p: pointer = ffi::alloc(8)\n"
         "\tprint(ffi::is_null(p))\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
@@ -73,11 +73,11 @@ void test_regression_047_hidden_std_primitives(void) {
     result = run_source(
         "PRIVATE UNSAFE FUNCTION twice(x: integer) RETURNS integer:\n"
         "\tRETURN x * 2\n"
-        "END\n"
+        "END FUNCTION twice\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE f: Function(integer) RETURNS integer = twice\n"
         "\tprint(f(21))\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
@@ -86,10 +86,10 @@ void test_regression_047_hidden_std_primitives(void) {
     result = run_source(
         "PRIVATE UNSAFE FUNCTION twice(x: integer) RETURNS integer:\n"
         "\tRETURN x * 2\n"
-        "END\n"
+        "END FUNCTION twice\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(UNSAFE twice(21))\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("42\n", result.output);

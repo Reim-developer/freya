@@ -79,7 +79,13 @@ name. The `::` form is a static call or an enumeration variant:
 `Counter::starting_at(3)`, `shapes::Shape::Circle(1.5)`. Map and set literals carry their type arguments
 before the brace: `Map OF string TO integer { "a": 1 }`, `Set OF integer { 1,
 2 }`, and the empty forms `Map OF string TO integer {}` and `Set OF integer
-{}`.
+{}`. Typed empties name their type in the form itself:
+`EMPTY STRING` is the empty string (the quoted empty
+literal is an error), `EMPTY ARRAY OF integer`,
+`EMPTY MAP OF string TO integer`, and `EMPTY SET OF string`
+are empty collections with explicit element types, usable
+without an annotation. Non-empty string literals are
+unchanged.
 
 ## Operator precedence
 
@@ -121,7 +127,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(TRUE OR FALSE AND FALSE)
     print(3 IN 1..4)
     print(FALSE ? 1 / 0 : 42)
-END
+END FUNCTION main
 // output:
 // 14
 // 512
@@ -175,7 +181,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(len(span))
     print(5 IN span)
     print(span EQUAL 2..=5)
-END
+END FUNCTION main
 // output:
 // 2
 // 1024
@@ -206,7 +212,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print((xs AT 2..).sum())
     print("hello" AT 1..4)
     print("hello" AT ..2)
-END
+END FUNCTION main
 // output:
 // 2
 // 7
@@ -255,10 +261,10 @@ immediately with that `Failure(error)` unchanged; there is no
 implicit error conversion. The enclosing function or anonymous
 function must return `Result OF U AND E` with the same error type `E`;
 any other return type is a compile error naming both error types.
-`expr OTHERWISE ABSENT` is the `Option` form: its type is the
+`expr OTHERWISE ABSENT` is the `Maybe` form: its type is the
 `Some` type, and on `None` the enclosing function returns `None`
-immediately, so it must return an `Option` type. An `ASYNCHRONOUS`
-function returning `Future OF Result OF T AND E` propagates the `Failure`
+immediately, so it must return a `Maybe` type. An `ASYNCHRONOUS`
+function returning `Future OF (Result OF T AND E)` propagates the `Failure`
 as the future value, so `AWAIT fetch() OTHERWISE ERROR` works
 inside it.
 
@@ -266,7 +272,7 @@ In a `void`-returning function, including `main`, both forms are
 an explicit panic boundary instead: `Failure(error)` becomes a
 runtime error carrying the error value at that point, and `None`
 becomes a runtime error naming the absent value. A generator
-returns `Iterator OF T`, which is neither a `Result`, an `Option`,
+returns `Iterator OF T`, which is neither a `Result`, a `Maybe`,
 nor `void`, so `OTHERWISE` inside a generator body is a compile
 error; a nested anonymous function is judged on its own return
 type.
@@ -286,7 +292,7 @@ early return releases locals and operand temporaries and performs
 A `Result` value is must-use: discarding one in an expression
 statement, or binding one and never reading the binding, is a
 compile error. Binding it and matching it later is the explicit
-deferred path. `Option` is not must-use.
+deferred path. `Maybe` is not must-use.
 
 ## Await, unsafe, and macro invocation
 
@@ -311,7 +317,7 @@ statement, item, type, and pattern position. See [Asynchronous and await](../gui
   [Memory and sharing](memory.md#reference-binding).
 - Chained comparisons (`1 < x < 10`): write `1 < x and x < 10`.
 - Elvis and null-coalescing (`?:`, `??`): there is no null;
-  `Option` with `MATCH` is the explicit form.
+  `Maybe` with `MATCH` is the explicit form.
 - Spaceship comparison (`LESS THAN OR EQUAL GREATER THAN`): no ordering type exists to return.
 - Unsigned or logical right shift (`>>>`) for `integer`: the arithmetic
   shift is the one shift. Unsigned types shift logically with `>>`.

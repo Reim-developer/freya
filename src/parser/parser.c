@@ -80,21 +80,30 @@ void freya_parser_error_ex_recoverable(Parser *parser,
                       label, help, "%s", message);
 }
 
+/* Visibility is one tier per declaration, stored in is_pub:
+   0 PRIVATE (module), 1 PUBLIC (project), 2 EXPORT (outside
+   the package, the stable API). EXPORT includes PUBLIC
+   includes PRIVATE for access; stacked tiers are an error. */
 int freya_parser_parse_visibility(Parser *parser, int *is_pub) {
     int written = 0;
     *is_pub = 0;
     while (check(parser, FREYA_TOK_PUBLIC) ||
-           check(parser, FREYA_TOK_PRIVATE)) {
+           check(parser, FREYA_TOK_PRIVATE) ||
+           check(parser, FREYA_TOK_EXPORT)) {
         const FreyaToken *token = advance(parser);
         if (written) {
             freya_parser_error_ex_recoverable(
                 parser, token->span, FREYA_DIAG_PARSE_VISIBILITY,
                 "visibility is declared once",
-                "write exactly one of 'PUBLIC' or 'PRIVATE'",
+                "write exactly one of 'PRIVATE', 'PUBLIC', or "
+                "'EXPORT'",
                 "visibility is declared more than once; write "
-                "exactly one of 'PUBLIC' or 'PRIVATE'");
+                "exactly one of 'PRIVATE', 'PUBLIC', or "
+                "'EXPORT'");
         } else {
-            *is_pub = token->kind != FREYA_TOK_PRIVATE;
+            *is_pub = token->kind == FREYA_TOK_EXPORT
+                          ? 2
+                          : token->kind != FREYA_TOK_PRIVATE;
         }
         written = 1;
     }
@@ -110,7 +119,8 @@ void freya_parser_require_visibility(Parser *parser, int written,
         return;
     }
     snprintf(message, sizeof message,
-             "%s %s must declare 'PUBLIC' or 'PRIVATE'; "
+             "%s %s must declare 'PRIVATE', 'PUBLIC', or "
+             "'EXPORT'; "
              "visibility has no default",
              strchr("aeio", what[0]) != NULL ? "an" : "a", what);
     freya_parser_error_ex_recoverable(
@@ -282,7 +292,7 @@ FreyaType *freya_parser_parse_return_type(Parser *parser,
 void freya_parser_error_module_dot(Parser *parser, FreyaSpan span,
                                    const char *alias,
                                    const char *name) {
-    char help[192];
+    char help[256];
     if (parser->error_count >= FREYA_PARSER_MAX_ERRORS) {
         freya_diag_note_suppressed(parser->arena, parser->diags,
                                    0);
@@ -335,6 +345,155 @@ const FreyaToken *freya_parser_expect(Parser *parser, FreyaTokenKind kind,
     return peek(parser);
 }
 
+
+static int at_kind_word(const Parser *parser, const char *word) {
+    const FreyaToken *token = peek(parser);
+    /* Synthesized tokens may carry no text; the reserved kind
+       words match by token kind as well as by spelling. */
+    if (strcmp(word, "FUNCTION") == 0 &&
+        token->kind == FREYA_TOK_FUNCTION) {
+        return 1;
+    }
+    if (strcmp(word, "STRUCTURE") == 0 &&
+        token->kind == FREYA_TOK_STRUCT) {
+        return 1;
+    }
+    if (strcmp(word, "ENUMERATION") == 0 &&
+        token->kind == FREYA_TOK_ENUM) {
+        return 1;
+    }
+    if (strcmp(word, "TRAIT") == 0 &&
+        token->kind == FREYA_TOK_TRAIT) {
+        return 1;
+    }
+    if (strcmp(word, "IMPLEMENT") == 0 &&
+        token->kind == FREYA_TOK_IMPLEMENT) {
+        return 1;
+    }
+    if (token->text != NULL && strcmp(token->text, word) == 0) {
+        return 1;
+    }
+    return 0;
+}
+
+void freya_parser_expect_named_end(Parser *parser,
+                                   const char *kind,
+                                   const char *name,
+                                   FreyaSpan opening) {
+    char expected[192];
+    char message[512];
+    char help[256];
+    FreyaSpan end_span;
+    if (name != NULL) {
+        snprintf(expected, sizeof expected, "'END %s %s'", kind,
+                 name);
+    } else {
+        snprintf(expected, sizeof expected, "'END %s'", kind);
+    }
+    if (!check(parser, FREYA_TOK_END)) {
+        freya_parser_expect(parser, FREYA_TOK_END, expected);
+        return;
+    }
+    end_span = advance(parser)->span; /* END */
+    if (!at_kind_word(parser, kind)) {
+        /* A different kind word followed by a name is consumed
+           so recovery stays on the closing line; anything else
+           (a bare END) is left for the caller. */
+        static const char *const kinds[] = {
+            "FUNCTION", "CLASS",      "STRUCTURE", "ENUMERATION",
+            "TRAIT",    "IMPLEMENT",  "CONSTRUCTOR", "PROPERTY",
+            "ANNOTATION", "MACRO_RULES", NULL};
+        size_t i;
+        const char *found = NULL;
+        for (i = 0; kinds[i] != NULL; i++) {
+            if (at_kind_word(parser, kinds[i])) {
+                found = kinds[i];
+                break;
+            }
+        }
+        if (found != NULL) {
+            FreyaSpan found_span = advance(parser)->span;
+            const char *found_name = NULL;
+            if (check(parser, FREYA_TOK_IDENT)) {
+                found_name = advance(parser)->text;
+            }
+            snprintf(message, sizeof message,
+                     "'END %s%s%s' does not close the %s%s%s "
+                     "opened at line %zu column %zu",
+                     found, found_name != NULL ? " " : "",
+                     found_name != NULL ? found_name : "", kind,
+                     name != NULL ? " " : "",
+                     name != NULL ? name : "", opening.line,
+                     opening.column);
+            snprintf(help, sizeof help, "close it with %s",
+                     expected);
+            freya_parser_error_ex_recoverable(
+                parser, found_span, FREYA_DIAG_PARSE_EXPECTED,
+                "closing kind does not match", help, message);
+        } else {
+            snprintf(message, sizeof message,
+                     "a bare 'END' does not close the %s%s%s "
+                     "opened at line %zu column %zu; write %s",
+                     kind, name != NULL ? " " : "",
+                     name != NULL ? name : "", opening.line,
+                     opening.column, expected);
+            snprintf(help, sizeof help, "write %s", expected);
+            freya_parser_error_ex_recoverable(
+                parser, end_span, FREYA_DIAG_PARSE_EXPECTED,
+                "named block closes with its kind and name", help,
+                message);
+        }
+        return;
+    }
+    advance(parser); /* kind word */
+    if (name == NULL) {
+        if (check(parser, FREYA_TOK_IDENT)) {
+            const FreyaToken *extra = advance(parser);
+            snprintf(message, sizeof message,
+                     "'END %s' takes no name; '%s' does not "
+                     "belong to the %s opened at line %zu "
+                     "column %zu",
+                     kind, extra->text, kind, opening.line,
+                     opening.column);
+            snprintf(help, sizeof help, "write %s", expected);
+            freya_parser_error_ex_recoverable(
+                parser, extra->span, FREYA_DIAG_PARSE_EXPECTED,
+                "this closing form takes no name", help, message);
+        }
+        return;
+    }
+    if (peek(parser)->text == NULL ||
+        peek(parser)->kind == FREYA_TOK_NEWLINE ||
+        peek(parser)->kind == FREYA_TOK_EOF ||
+        peek(parser)->kind == FREYA_TOK_END) {
+        snprintf(message, sizeof message,
+                 "expected %s to close the %s %s opened at "
+                 "line %zu column %zu",
+                 expected, kind, name, opening.line,
+                 opening.column);
+        snprintf(help, sizeof help, "write %s", expected);
+        freya_parser_error_ex_recoverable(
+            parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
+            "closing name is required", help, message);
+        return;
+    }
+    {
+        const FreyaToken *closing = advance(parser);
+        if (strcmp(closing->text, name) != 0) {
+            snprintf(message, sizeof message,
+                     "'END %s %s' does not close %s %s opened "
+                     "at line %zu column %zu",
+                     kind, closing->text, kind, name, opening.line,
+                     opening.column);
+            snprintf(help, sizeof help, "close it with %s",
+                     expected);
+            freya_parser_error_ex_recoverable(
+                parser, closing->span, FREYA_DIAG_PARSE_EXPECTED,
+                "closing name does not match", help, message);
+        }
+    }
+}
+
 /* Member loops (structure, enumeration, trait, implement,
    class) have no else of their own: synchronize_line stopping at one
    would loop forever on the same token, so member recovery
@@ -372,6 +531,7 @@ static int at_item_starter(Parser *parser) {
     switch (peek(parser)->kind) {
     case FREYA_TOK_PUBLIC:
     case FREYA_TOK_PRIVATE:
+    case FREYA_TOK_EXPORT:
     case FREYA_TOK_FUNCTION:
     case FREYA_TOK_STRUCT:
     case FREYA_TOK_ENUM:
@@ -962,6 +1122,14 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         freya_parser_expect_statement_end(parser);
         return stmt;
     }
+    case FREYA_TOK_DO:
+        advance(parser); /* DO */
+        freya_parser_expect(parser, FREYA_TOK_NOTHING,
+                            "'NOTHING' after 'DO'");
+        stmt = freya_parser_new_stmt(parser, FREYA_STMT_DO_NOTHING,
+                                     token->span);
+        freya_parser_expect_statement_end(parser);
+        return stmt;
     case FREYA_TOK_BREAK:
         advance(parser);
         stmt = freya_parser_new_stmt(parser, FREYA_STMT_BREAK, token->span);
@@ -1156,6 +1324,7 @@ static void skip_block_body(Parser *parser) {
 }
 
 void freya_parser_parse_block(Parser *parser, FreyaVec *body) {
+    size_t errors_before = parser->error_count;
     if (++parser->block_depth > FREYA_MAX_BLOCK_DEPTH) {
         freya_parser_error_at(parser, peek(parser)->span,
                               FREYA_DIAG_PARSE_TOO_DEEP,
@@ -1179,6 +1348,19 @@ void freya_parser_parse_block(Parser *parser, FreyaVec *body) {
             continue;
         }
         skip_newlines(parser);
+    }
+    if (body->count == 0 &&
+        parser->error_count == errors_before) {
+        /* An intentionally empty body says so: DO NOTHING is
+           the one statement of an empty function, method,
+           constructor, branch, loop, case, or block body. */
+        freya_parser_error_ex_recoverable(
+            parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
+            "empty body",
+            "write 'DO NOTHING' as the body when doing "
+            "nothing is intended",
+            "an empty body is not a statement; write "
+            "'DO NOTHING' when doing nothing is intended");
     }
     parser->block_depth--;
 }

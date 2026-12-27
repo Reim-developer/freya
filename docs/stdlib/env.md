@@ -21,9 +21,9 @@ IMPORT std::env FROM std AS env
 PRIVATE FUNCTION main() RETURNS void:
     env::set("FREYA_EXAMPLE_MODE", "on")
     print(env("FREYA_EXAMPLE_MODE").value_or("off"))
-    print(env::os() NOT EQUAL "")
-    print(env::arch() NOT EQUAL "")
-END
+    print(env::os() NOT EQUAL EMPTY STRING)
+    print(env::arch() NOT EQUAL EMPTY STRING)
+END FUNCTION main
 // output:
 // on
 // true

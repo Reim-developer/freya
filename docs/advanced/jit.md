@@ -114,7 +114,7 @@ scalar slots and no heap references.
 
 The general path compiles every other function, including generator
 bodies, whatever its signature and body: strings and interpolation,
-arrays, structures, tuples, enumerations including `Option`, `Result`, and `?`
+arrays, structures, tuples, enumerations including `Maybe`, `Result`, and `?`
 propagation, maps and sets, closures and captured `MUTABLE VARIABLE`
 cells, method calls with `MUTABLE VARIABLE SELF` writeback, iterator
 adapters, core methods, builtins, std calls including JSON, sized

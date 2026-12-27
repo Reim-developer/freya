@@ -10,7 +10,7 @@ void test_regression_090_missing_annotation_diagnostics(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE x = 1\n"
         "\tprint(x)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0408]"));
     TEST_ASSERT_NOT_NULL(strstr(
@@ -26,10 +26,10 @@ void test_regression_090_missing_annotation_diagnostics(void) {
     result = run_source(
         "PRIVATE FUNCTION f(x) RETURNS integer:\n"
         "\tRETURN x\n"
-        "END\n"
+        "END FUNCTION f\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(f(1))\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
@@ -40,10 +40,10 @@ void test_regression_090_missing_annotation_diagnostics(void) {
     result = run_source(
         "PRIVATE FUNCTION f(x: integer):\n"
         "\tRETURN x\n"
-        "END\n"
+        "END FUNCTION f\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(f(1))\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics, "missing return type annotation"));
@@ -55,7 +55,7 @@ void test_regression_090_missing_annotation_diagnostics(void) {
         "\tFOR i IN 0..3:\n"
         "\t\tprint(i)\n"
         "\tEND\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
@@ -67,7 +67,7 @@ void test_regression_090_missing_annotation_diagnostics(void) {
         "PRIVATE CONSTANT LIMIT = 3\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(LIMIT)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,

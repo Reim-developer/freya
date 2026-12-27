@@ -2,7 +2,7 @@
 // stringifying are the native parse and stringify below.
 // Import with: IMPORT std::json FROM std AS json
 
-PUBLIC FUNCTION as_string(value: JsonValue) RETURNS Option OF string:
+EXPORT FUNCTION as_string(value: JsonValue) RETURNS Maybe OF string:
 	MATCH value:
 		CASE JsonValue::String(text):
 			RETURN Some(text)
@@ -11,9 +11,9 @@ PUBLIC FUNCTION as_string(value: JsonValue) RETURNS Option OF string:
 			RETURN None
 		END
 	END
-END
+END FUNCTION as_string
 
-PUBLIC FUNCTION as_number(value: JsonValue) RETURNS Option OF float:
+EXPORT FUNCTION as_number(value: JsonValue) RETURNS Maybe OF float:
 	MATCH value:
 		CASE JsonValue::Number(number):
 			RETURN Some(number)
@@ -22,9 +22,9 @@ PUBLIC FUNCTION as_number(value: JsonValue) RETURNS Option OF float:
 			RETURN None
 		END
 	END
-END
+END FUNCTION as_number
 
-PUBLIC FUNCTION as_boolean(value: JsonValue) RETURNS Option OF boolean:
+EXPORT FUNCTION as_boolean(value: JsonValue) RETURNS Maybe OF boolean:
 	MATCH value:
 		CASE JsonValue::Boolean(flag):
 			RETURN Some(flag)
@@ -33,9 +33,9 @@ PUBLIC FUNCTION as_boolean(value: JsonValue) RETURNS Option OF boolean:
 			RETURN None
 		END
 	END
-END
+END FUNCTION as_boolean
 
-PUBLIC FUNCTION as_array(value: JsonValue) RETURNS Option OF ARRAY OF JsonValue:
+EXPORT FUNCTION as_array(value: JsonValue) RETURNS Maybe OF (ARRAY OF JsonValue):
 	MATCH value:
 		CASE JsonValue::Array(items):
 			RETURN Some(items)
@@ -44,9 +44,9 @@ PUBLIC FUNCTION as_array(value: JsonValue) RETURNS Option OF ARRAY OF JsonValue:
 			RETURN None
 		END
 	END
-END
+END FUNCTION as_array
 
-PUBLIC FUNCTION as_object(value: JsonValue) RETURNS Option OF Map OF string TO JsonValue:
+EXPORT FUNCTION as_object(value: JsonValue) RETURNS Maybe OF (Map OF string TO JsonValue):
 	MATCH value:
 		CASE JsonValue::Object(fields):
 			RETURN Some(fields)
@@ -55,10 +55,12 @@ PUBLIC FUNCTION as_object(value: JsonValue) RETURNS Option OF Map OF string TO J
 			RETURN None
 		END
 	END
-END
+END FUNCTION as_object
 
-@inline
-PUBLIC FUNCTION is_null(value: JsonValue) RETURNS boolean:
+ANNOTATIONS
+	inline()
+END
+EXPORT FUNCTION is_null(value: JsonValue) RETURNS boolean:
 	MATCH value:
 		CASE JsonValue::Null:
 			RETURN TRUE
@@ -67,11 +69,11 @@ PUBLIC FUNCTION is_null(value: JsonValue) RETURNS boolean:
 			RETURN FALSE
 		END
 	END
-END
+END FUNCTION is_null
 
 // Field of an object value, or None when the value is not an
 // object or the field is absent.
-PUBLIC FUNCTION get(value: JsonValue, field: string) RETURNS Option OF JsonValue:
+EXPORT FUNCTION get(value: JsonValue, field: string) RETURNS Maybe OF JsonValue:
 	MATCH as_object(value):
 		CASE Some(fields):
 			RETURN fields.get(field)
@@ -80,9 +82,9 @@ PUBLIC FUNCTION get(value: JsonValue, field: string) RETURNS Option OF JsonValue
 			RETURN None
 		END
 	END
-END
+END FUNCTION get
 
-PUBLIC FUNCTION string_field(value: JsonValue, field: string) RETURNS Option OF string:
+EXPORT FUNCTION string_field(value: JsonValue, field: string) RETURNS Maybe OF string:
 	MATCH get(value, field):
 		CASE Some(found):
 			RETURN as_string(found)
@@ -91,9 +93,9 @@ PUBLIC FUNCTION string_field(value: JsonValue, field: string) RETURNS Option OF 
 			RETURN None
 		END
 	END
-END
+END FUNCTION string_field
 
-PUBLIC FUNCTION number_field(value: JsonValue, field: string) RETURNS Option OF float:
+EXPORT FUNCTION number_field(value: JsonValue, field: string) RETURNS Maybe OF float:
 	MATCH get(value, field):
 		CASE Some(found):
 			RETURN as_number(found)
@@ -102,24 +104,24 @@ PUBLIC FUNCTION number_field(value: JsonValue, field: string) RETURNS Option OF 
 			RETURN None
 		END
 	END
-END
+END FUNCTION number_field
 
 // Builds a JsonValue array from strings.
-PUBLIC FUNCTION from_strings(values: ARRAY OF string) RETURNS JsonValue:
+EXPORT FUNCTION from_strings(values: ARRAY OF string) RETURNS JsonValue:
 	MUTABLE VARIABLE items: ARRAY OF JsonValue = ARRAY END
 	FOR value: string IN values:
 		items.push(JsonValue::String(value))
 	END
 	RETURN JsonValue::Array(items)
-END
+END FUNCTION from_strings
 
 // Builds a JsonValue object from parallel key/value arrays.
 // Later duplicate keys win, matching the parser.
-PUBLIC FUNCTION from_pairs(keys: ARRAY OF string, values: ARRAY OF JsonValue) RETURNS JsonValue:
+EXPORT FUNCTION from_pairs(keys: ARRAY OF string, values: ARRAY OF JsonValue) RETURNS JsonValue:
 	VARIABLE fields: Map OF string TO JsonValue = Map OF string TO JsonValue {}
 	VARIABLE count: integer = min(len(keys), len(values))
 	FOR i: integer IN 0..count:
 		fields.insert(keys AT i, values AT i)
 	END
 	RETURN JsonValue::Object(fields)
-END
+END FUNCTION from_pairs

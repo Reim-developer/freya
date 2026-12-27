@@ -27,7 +27,7 @@ PRIVATE FUNCTION main() RETURNS integer:
 		.value_or("python3") : "python3"
 
 	// Zero bytes is a broken coverage run, never a pass.
-	VARIABLE zero: (harness::Harness, process::Output) = run_gate(h, python, gate, "")
+	VARIABLE zero: (harness::Harness, process::Output) = run_gate(h, python, gate, EMPTY STRING)
 	BIND zero.0 TO h
 	h.check("zero-byte tracefile fails by name", zero.1.status NOT EQUAL 0 AND combined(zero.1)
 		.contains("zero bytes"), detail(zero.1))
@@ -82,7 +82,7 @@ PRIVATE FUNCTION main() RETURNS integer:
 		combined(merged.1).contains("80.00%"), detail(merged.1))
 
 	RETURN h.finish("coverage_gate", 7)
-END
+END FUNCTION main
 
 // Writes the tracefile text to a fresh file and runs the
 // gate on it, threading the harness so each run gets its
@@ -94,28 +94,28 @@ PRIVATE FUNCTION run_gate(MUTABLE VARIABLE h: harness::Harness, python: string, 
 	h.write(file, tracefile)
 	VARIABLE out: process::Output = h.run_program(python, ARRAY gate, file END)
 	RETURN (h, out)
-END
+END FUNCTION run_gate
 
 PRIVATE FUNCTION combined(out: process::Output) RETURNS string:
 	RETURN out.stdout + out.stderr
-END
+END FUNCTION combined
 
 PRIVATE FUNCTION detail(out: process::Output) RETURNS string:
 	RETURN "rc={out.status} out={out.stdout} err={out.stderr}"
-END
+END FUNCTION detail
 
 PRIVATE FUNCTION record(file: string, body: string) RETURNS string:
 	RETURN "TN:\nSF:{file}\n{body}end_of_record\n"
-END
+END FUNCTION record
 
 // DA records for lines first..last, each with the same hit
 // count.
 PRIVATE FUNCTION lines(first: integer, last: integer, hits: integer) RETURNS string:
-	MUTABLE VARIABLE body: string = ""
+	MUTABLE VARIABLE body: string = EMPTY STRING
 	MUTABLE VARIABLE number: integer = first
 	WHILE number LESS THAN OR EQUAL last:
 		BIND body + "DA:{number},{hits}\n" TO body
 		BIND number + 1 TO number
 	END
 	RETURN body
-END
+END FUNCTION lines

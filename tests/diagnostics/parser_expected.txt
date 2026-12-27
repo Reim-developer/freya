@@ -6,3 +6,8 @@ parser_expected.frey:1:37: error[E0201]: expected ':' after the return type, fou
   = expected: ':' after the return type
   = found: newline
   = help: compare with the grammar in the language reference
+parser_expected.frey:3:1: error[E0201]: a bare 'END' does not close the FUNCTION main opened at line 1 column 9; write 'END FUNCTION main'
+  |
+3 | END
+  | ^^^ named block closes with its kind and name
+  = help: write 'END FUNCTION main'

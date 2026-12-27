@@ -305,7 +305,7 @@ static int expr_case_passes(Expr *expr) {
     snprintf(source, sizeof source,
              "PRIVATE FUNCTION main() RETURNS void:\n"
              "\tprint(%s)\n"
-             "END\n",
+             "END FUNCTION main\n",
              rendered);
     for (mode = 0; mode < 2; mode++) {
         RunResult result = run_source_options(
@@ -497,17 +497,35 @@ static void test_generated_strings(void) {
         a_points = codepoints(a);
         b_points = codepoints(b);
         slice_end = a_points / 2;
-        snprintf(source, sizeof source,
+        {
+            char a_literal[300];
+            char b_literal[300];
+            if (a[0]) {
+                snprintf(a_literal, sizeof a_literal,
+                         "\"%s\"", a);
+            } else {
+                snprintf(a_literal, sizeof a_literal,
+                         "EMPTY STRING");
+            }
+            if (b[0]) {
+                snprintf(b_literal, sizeof b_literal,
+                         "\"%s\"", b);
+            } else {
+                snprintf(b_literal, sizeof b_literal,
+                         "EMPTY STRING");
+            }
+            snprintf(source, sizeof source,
                  "PRIVATE FUNCTION main() RETURNS void:\n"
-                 "\tVARIABLE a: string = \"%s\"\n"
-                 "\tVARIABLE b: string = \"%s\"\n"
+                 "\tVARIABLE a: string = %s\n"
+                 "\tVARIABLE b: string = %s\n"
                  "\tprint(len(a))\n"
                  "\tprint(len(a + b))\n"
                  "\tprint(len(a * 3))\n"
                  "\tprint(len(a AT 0..(%zu)))\n"
                  "\tprint(a + b EQUAL b + a)\n"
-                 "END\n",
-                 a, b, slice_end);
+                 "END FUNCTION main\n",
+                 a_literal, b_literal, slice_end);
+        }
         snprintf(expected, sizeof expected, "%zu\n%zu\n%zu\n%zu\n%s\n",
                  a_points, a_points + b_points, a_points * 3,
                  slice_end,
@@ -559,7 +577,7 @@ static void test_generated_arrays_sort_and_sum(void) {
                  "\tprint(sorted AT (%zu))\n"
                  "\tprint(xs.sum())\n"
                  "\tprint(sorted.sum())\n"
-                 "END\n",
+                 "END FUNCTION main\n",
                  literal, count - 1);
         snprintf(expected, sizeof expected,
                  "%" PRId64 "\n%" PRId64 "\n%" PRId64 "\n%" PRId64
@@ -612,7 +630,7 @@ static void test_generated_maps(void) {
                      "\tMUTABLE VARIABLE m: Map OF string TO integer = Map OF string TO integer {}\n"
                      "%s\tprint(len(m))\n"
                      "\tprint(m.get(\"k0\").value_or(-1))\n"
-                     "END\n",
+                     "END FUNCTION main\n",
                      body);
             snprintf(expected, sizeof expected, "%zu\n%d\n",
                      distinct, last);
@@ -647,7 +665,7 @@ static void test_random_integer_uniform_chi_square(void) {
         "\tFOR count: integer IN counts:\n"
         "\t\tprint(count)\n"
         "\tEND\n"
-        "END\n");
+        "END FUNCTION main\n");
     double chi_square = 0.0;
     const char *cursor;
     int bucket;
@@ -680,7 +698,7 @@ static void test_random_boolean_fair(void) {
         "\t\tBIND i + 1 TO i\n"
         "\tEND\n"
         "\tprint(heads)\n"
-        "END\n");
+        "END FUNCTION main\n");
     long heads;
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
@@ -731,7 +749,7 @@ static void test_random_shuffle_is_permutation(void) {
         "\tFOR count: integer IN positions:\n"
         "\t\tprint(count)\n"
         "\tEND\n"
-        "END\n");
+        "END FUNCTION main\n");
     double chi_square = 0.0;
     const char *cursor;
     int bucket;
@@ -776,7 +794,7 @@ static void test_generated_macro_sums(void) {
                  "PRIVATE MACRO_RULES! sum:\n"
                  "\t() THEN { 0 }\n"
                  "\t($first:EXPR $(, $rest:EXPR)*) THEN { $first + sum!($($rest),*) }\n"
-                 "END\n"
+                 "END MACRO_RULES sum\n"
                  "PRIVATE MACRO fold(items: AST...) RETURNS AST:\n"
                  "\tMUTABLE VARIABLE total: Ast = ast_integer(0)\n"
                  "\tFOR item: Ast IN items:\n"
@@ -787,7 +805,7 @@ static void test_generated_macro_sums(void) {
                  "PRIVATE FUNCTION main() RETURNS void:\n"
                  "\tprint(sum!(%s))\n"
                  "\tprint(fold!(%s))\n"
-                 "END\n",
+                 "END FUNCTION main\n",
                  args, args);
         snprintf(expected, sizeof expected,
                  "%" PRId64 "\n%" PRId64 "\n", sum, sum);
@@ -915,7 +933,7 @@ static void test_generated_json_round_trip(void) {
                  "\t\t\tprint(message)\n"
                  "\t\tEND\n"
                  "\tEND\n"
-                 "END\n",
+                 "END FUNCTION main\n",
                  escaped);
         snprintf(expected, sizeof expected, "%s\n", json);
         result = run_source(source);
@@ -938,12 +956,22 @@ static void test_generated_json_round_trip(void) {
             memcpy(prefix, document, cut);
             prefix[cut] = '\0';
             escape_for_freya(prefix, escaped, sizeof escaped);
-            snprintf(source, sizeof source,
+            {
+                char quoted[300];
+                if (escaped[0]) {
+                    snprintf(quoted, sizeof quoted,
+                             "\"%s\"", escaped);
+                } else {
+                    snprintf(quoted, sizeof quoted,
+                             "EMPTY STRING");
+                }
+                snprintf(source, sizeof source,
                      "IMPORT std::json FROM std AS json\n"
                      "PRIVATE FUNCTION main() RETURNS void:\n"
-                     "\tprint(json::parse(\"%s\").is_failure())\n"
-                     "END\n",
-                     escaped);
+                     "\tprint(json::parse(%s).is_failure())\n"
+                     "END FUNCTION main\n",
+                     quoted);
+            }
             result = run_source(source);
             TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                           result.diagnostics);
@@ -982,7 +1010,7 @@ static void test_generated_format_fixed_point(void) {
                  	"ELSE:\n"
                  	"print(0-total)\n"
                  	"END\n"
-                 	"END\n",
+                 	"END FUNCTION main\n",
                  a, b, c);
         freya_diag_init(&diags);
         once = freya_format_source(arena, source,

@@ -66,10 +66,10 @@ static void test_call_and_native(void) {
             vm, "TEST.frey",
             "PRIVATE FUNCTION compute(x: integer) RETURNS integer:\n"
             "\tRETURN native_add(x, 22)\n"
-            "END\n"
+            "END FUNCTION compute\n"
             "PRIVATE FUNCTION greet() RETURNS string:\n"
             "\tRETURN \"hi\"\n"
-            "END\n"));
+            "END FUNCTION greet\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
                           freya_embed_call(vm, "compute", args, 1,
                                            &result, NULL));
@@ -95,7 +95,7 @@ static void test_errors_are_values(void) {
         freya_embed_load_source(vm, "bad.frey",
                                 "PRIVATE FUNCTION f() RETURNS integer:\n"
                                 "\tRETURN \"no\"\n"
-                                "END\n"));
+                                "END FUNCTION f\n"));
     TEST_ASSERT_NOT_EQUAL(0, freya_embed_last_error(vm)[0]);
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
@@ -103,7 +103,7 @@ static void test_errors_are_values(void) {
                                 "PRIVATE FUNCTION boom() RETURNS integer:\n"
                                 "\tVARIABLE xs: ARRAY OF integer = ARRAY 1 END\n"
                                 "\tRETURN xs AT 9\n"
-                                "END\n"));
+                                "END FUNCTION boom\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_ERROR,
                           freya_embed_call(vm, "boom", NULL, 0,
                                            &result, NULL));
@@ -128,7 +128,7 @@ static void test_native_error_propagates(void) {
         freya_embed_load_source(vm, "t.frey",
                                 "PRIVATE FUNCTION f() RETURNS integer:\n"
                                 "\tRETURN host_fail()\n"
-                                "END\n"));
+                                "END FUNCTION f\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_ERROR,
                           freya_embed_call(vm, "f", NULL, 0,
                                            &result, NULL));
@@ -151,10 +151,10 @@ static void test_capability_sandbox(void) {
             "IMPORT std::fs FROM std AS fs\n"
             "PRIVATE FUNCTION read_it() RETURNS Result OF string AND string:\n"
             "\tRETURN fs::read(\"secret.txt\")\n"
-            "END\n"
+            "END FUNCTION read_it\n"
             "PRIVATE FUNCTION pure() RETURNS integer:\n"
             "\tRETURN 7\n"
-            "END\n"));
+            "END FUNCTION pure\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_ERROR,
                           freya_embed_call(vm, "read_it", NULL, 0,
                                            &result, NULL));
@@ -186,7 +186,7 @@ static void test_instruction_budget(void) {
             "\t\tBIND total + 1 TO total\n"
             "\tEND\n"
             "\tRETURN total\n"
-            "END\n"));
+            "END FUNCTION spin\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_ERROR,
                           freya_embed_call(vm, "spin", NULL, 0,
                                            &result, NULL));
@@ -213,10 +213,10 @@ static void test_memory_cap_recovers(void) {
             "\t\txs.push(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\")\n"
             "\tEND\n"
             "\tRETURN len(xs)\n"
-            "END\n"
+            "END FUNCTION grow\n"
             "PRIVATE FUNCTION pure() RETURNS integer:\n"
             "\tRETURN 1\n"
-            "END\n"));
+            "END FUNCTION pure\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_ERROR,
                           freya_embed_call(vm, "grow", NULL, 0,
                                            &result, NULL));
@@ -242,7 +242,7 @@ static void test_exit_is_value(void) {
         freya_embed_load_source(vm, "t.frey",
                                 "PRIVATE FUNCTION main() RETURNS void:\n"
                                 "\texit(3)\n"
-                                "END\n"));
+                                "END FUNCTION main\n"));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_EXITED,
         freya_embed_run_main(vm, &exit_code));
@@ -285,13 +285,13 @@ static void test_value_trees_and_typed_native(void) {
             "PRIVATE STRUCTURE Point:\n"
             "\tPUBLIC FIELD x: integer\n"
             "\tPUBLIC FIELD y: integer\n"
-            "END\n"
+            "END STRUCTURE Point\n"
             "PRIVATE FUNCTION make(xs: ARRAY OF integer) RETURNS Point:\n"
             "\tRETURN NEW Point(x: host_sum(xs), y: len(xs))\n"
-            "END\n"
+            "END FUNCTION make\n"
             "PRIVATE FUNCTION tally() RETURNS Map OF string TO integer:\n"
             "\tRETURN Map OF string TO integer { \"a\": 1, \"b\": 2 }\n"
-            "END\n"));
+            "END FUNCTION tally\n"));
     items[0] = freya_embed_integer(10);
     items[1] = freya_embed_integer(20);
     items[2] = freya_embed_integer(12);
@@ -366,10 +366,10 @@ static void test_declared_host_functions(void) {
             "PRIVATE FUNCTION compute(x: integer) RETURNS integer:\n"
             "\tVARIABLE add: Function(integer, integer) RETURNS integer = native_add\n"
             "\tRETURN add(x, 22) + host_sum(ARRAY 1, 2, 3 END) - 6 + host_count(0)\n"
-            "END\n"
+            "END FUNCTION compute\n"
             "PRIVATE FUNCTION missing(x: integer) RETURNS integer:\n"
             "\tRETURN host_missing(x)\n"
-            "END\n"));
+            "END FUNCTION missing\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
                           freya_embed_call(vm, "compute", args, 1,
                                            &result, NULL));
@@ -429,13 +429,13 @@ static void test_imported_declared_host_function(void) {
     fputs("PUBLIC STRUCTURE Point:\n"
     	"\tPUBLIC FIELD x: integer\n"
     	"\tPUBLIC FIELD y: integer\n"
-    	"END\n"
+    	"END STRUCTURE Point\n"
     	"\n"
     	"PUBLIC NATIVE FUNCTION host_shift(p: Point) RETURNS Point\n"
     	"\n"
     	"PUBLIC FUNCTION shifted() RETURNS Point:\n"
     	"\tRETURN host_shift(NEW Point(x: 1, y: 2))\n"
-    	"END\n",
+    	"END FUNCTION shifted\n",
           lib);
     fclose(lib);
     build = fopen(build_path, "wb");
@@ -446,7 +446,7 @@ static void test_imported_declared_host_function(void) {
     	"\tb.crate(\"lib\", root: \"lib.frey\")\n"
     	"\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
     	"\tRETURN b.graph(ARRAY app END)\n"
-    	"END\n",
+    	"END FUNCTION targets\n",
           build);
     fclose(build);
     vm = freya_embed_create(NULL);
@@ -465,7 +465,7 @@ static void test_imported_declared_host_function(void) {
             "\tVARIABLE p: lib::Point = lib::shifted()\n"
             "\tVARIABLE q: lib::Point = lib::host_shift(p)\n"
             "\tRETURN q.x + q.y\n"
-            "END\n"));
+            "END FUNCTION compute\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
                           freya_embed_call(vm, "compute", NULL, 0,
                                            &result, NULL));
@@ -482,17 +482,17 @@ static void test_declared_host_signature_mismatch(void) {
         "PRIVATE NATIVE FUNCTION native_add(x: integer, y: integer) RETURNS string\n"
         "PRIVATE FUNCTION f() RETURNS string:\n"
         "\tRETURN native_add(1, 2)\n"
-        "END\n",
+        "END FUNCTION f\n",
         /* Arity differs from the scalar registration. */
         "PRIVATE NATIVE FUNCTION native_add(x: integer) RETURNS integer\n"
         "PRIVATE FUNCTION f() RETURNS integer:\n"
         "\tRETURN native_add(1)\n"
-        "END\n",
+        "END FUNCTION f\n",
         /* Parameter type differs from the typed registration. */
         "PRIVATE NATIVE FUNCTION host_sum(xs: ARRAY OF string) RETURNS integer\n"
         "PRIVATE FUNCTION f() RETURNS integer:\n"
         "\tRETURN host_sum(ARRAY \"a\" END)\n"
-        "END\n",
+        "END FUNCTION f\n",
     };
     size_t i;
     for (i = 0; i < sizeof sources / sizeof sources[0]; i++) {
@@ -612,7 +612,7 @@ static void test_embed_null_and_registration_edges(void) {
                 "PRIVATE NATIVE FUNCTION broken(x: integer) RETURNS integer\n"
                 "PRIVATE FUNCTION f(x: integer) RETURNS integer:\n"
                 "\tRETURN broken(x)\n"
-                "END\n"));
+                "END FUNCTION f\n"));
         TEST_ASSERT_NOT_NULL(strstr(
             freya_embed_last_error(bad), "signature"));
         freya_embed_destroy(bad);
@@ -631,7 +631,7 @@ static void test_embed_null_and_registration_edges(void) {
             vm, "t.frey",
             "PRIVATE FUNCTION f(x: integer) RETURNS integer:\n"
             "\tRETURN ident(x) + 1\n"
-            "END\n"));
+            "END FUNCTION f\n"));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_ERROR,
         freya_embed_register_native(vm, "late", params, 1,
@@ -655,16 +655,16 @@ static void test_embed_call_edges(void) {
             vm, "t.frey",
             "PRIVATE FUNCTION f(x: integer) RETURNS integer:\n"
             "\tRETURN x + 1\n"
-            "END\n"
+            "END FUNCTION f\n"
             "PRIVATE ASYNCHRONOUS FUNCTION fetch(x: integer) RETURNS Future OF integer:\n"
             "\tRETURN x\n"
-            "END\n"
+            "END FUNCTION fetch\n"
             "PRIVATE GENERATOR FUNCTION gen() RETURNS Iterator OF integer:\n"
             "\tYIELD 1\n"
-            "END\n"
+            "END FUNCTION gen\n"
             "PRIVATE FUNCTION boom() RETURNS integer:\n"
             "\tRETURN 1 / 0\n"
-            "END\n"));
+            "END FUNCTION boom\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
                           freya_embed_call(vm, "f", &arg, 1,
                                            &result, NULL));
@@ -719,7 +719,7 @@ static void test_embed_call_edges(void) {
             vm, "t.frey",
             "PRIVATE FUNCTION main() RETURNS integer:\n"
             "\tRETURN 7\n"
-            "END\n"));
+            "END FUNCTION main\n"));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_ERROR,
         freya_embed_call(vm, "f", &arg, 1, &result, NULL));
@@ -741,10 +741,10 @@ static void test_embed_load_file_and_eval_kinds(void) {
     TEST_ASSERT_NOT_NULL(file);
     fputs("PRIVATE FUNCTION triple(x: integer) RETURNS integer:\n"
     	"\tRETURN x * 3\n"
-    	"END\n"
+    	"END FUNCTION triple\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(triple(14))\n"
-    	"END\n",
+    	"END FUNCTION main\n",
           file);
     fclose(file);
     memset(&config, 0, sizeof config);
@@ -846,7 +846,7 @@ static void test_embed_value_tree_kinds(void) {
             "PRIVATE ENUMERATION Shape:\n"
             "\tCircle(float)\n"
             "\tPoint\n"
-            "END\n"
+            "END ENUMERATION Shape\n"
             "PRIVATE FUNCTION area(shape: Shape) RETURNS integer:\n"
             "\tMATCH shape:\n"
             "\t\tCASE Circle(r):\n"
@@ -856,33 +856,33 @@ static void test_embed_value_tree_kinds(void) {
             "\t\t\tRETURN 0\n"
             "\t\tEND\n"
             "\tEND\n"
-            "END\n"
+            "END FUNCTION area\n"
             "PRIVATE FUNCTION make_shape() RETURNS Shape:\n"
             "\tRETURN Shape::Circle(3.0)\n"
-            "END\n"
+            "END FUNCTION make_shape\n"
             "PRIVATE FUNCTION set_sum(xs: Set OF integer) RETURNS integer:\n"
             "\tMUTABLE VARIABLE total: integer = 0\n"
             "\tFOR x: integer IN xs:\n"
             "\t\tBIND total + x TO total\n"
             "\tEND\n"
             "\tRETURN total\n"
-            "END\n"
+            "END FUNCTION set_sum\n"
             "PRIVATE FUNCTION make_set() RETURNS Set OF integer:\n"
             "\tRETURN Set OF integer { 4, 5, 6 }\n"
-            "END\n"
+            "END FUNCTION make_set\n"
             "PRIVATE FUNCTION range_sum(r: range) RETURNS integer:\n"
             "\tMUTABLE VARIABLE total: integer = 0\n"
             "\tFOR x: integer IN r:\n"
             "\t\tBIND total + x TO total\n"
             "\tEND\n"
             "\tRETURN total\n"
-            "END\n"
+            "END FUNCTION range_sum\n"
             "PRIVATE FUNCTION make_range() RETURNS range:\n"
             "\tRETURN 1..=4\n"
-            "END\n"
+            "END FUNCTION make_range\n"
             "PRIVATE FUNCTION pair_sum(p: (integer, integer)) RETURNS integer:\n"
             "\tRETURN p.0 + p.1\n"
-            "END\n"));
+            "END FUNCTION pair_sum\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
                           freya_embed_call(vm, "area", &shape,
                                            1, &result, NULL));
@@ -963,10 +963,10 @@ static void test_embed_value_tree_kinds(void) {
             "PRIVATE STRUCTURE Point:\n"
             "\tPUBLIC FIELD x: integer\n"
             "\tPUBLIC FIELD y: integer\n"
-            "END\n"
+            "END STRUCTURE Point\n"
             "PRIVATE FUNCTION sum(p: Point) RETURNS integer:\n"
             "\tRETURN p.x + p.y\n"
-            "END\n"));
+            "END FUNCTION sum\n"));
     {
         FreyaEmbedValue *fields =
             (FreyaEmbedValue *)calloc(2, sizeof *fields);

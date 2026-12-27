@@ -61,34 +61,34 @@ void test_regression_118_parser_nesting_depth(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(", "NOT ", 20000,
         "TRUE)\n"
-        "END\n"));
+        "END FUNCTION main\n"));
     expect_too_deep(repeat_join(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(", "- ", 20000,
         "1)\n"
-        "END\n"));
+        "END FUNCTION main\n"));
     expect_too_deep(repeat_join(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(", "~", 20000,
         "1)\n"
-        "END\n"));
+        "END FUNCTION main\n"));
     expect_too_deep(repeat_join(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(", "AWAIT ",
         20000, "1)\n"
-        	"END\n"));
+        	"END FUNCTION main\n"));
     expect_too_deep(repeat_join(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(", "UNSAFE ",
         20000, "1)\n"
-        	"END\n"));
+        	"END FUNCTION main\n"));
 
     /* Right-associative power chain. */
     expect_too_deep(repeat_join(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1", " ** 1",
         20000, ")\n"
-        	"END\n"));
+        	"END FUNCTION main\n"));
 
     /* Type nesting: parentheses, function return types,
        generic arguments, and array suffixes. */
@@ -98,10 +98,10 @@ void test_regression_118_parser_nesting_depth(void) {
         char *close = repeat_join("", ")", 20000,
                                   ") RETURNS integer:\n"
                                   "\tRETURN 1\n"
-                                  "END\n"
+                                  "END FUNCTION f\n"
                                   "PRIVATE FUNCTION main() RETURNS void:\n"
                                   "\tprint(1)\n"
-                                  "END\n");
+                                  "END FUNCTION main\n");
         char *source =
             (char *)malloc(strlen(open) + strlen(close) + 1);
         TEST_ASSERT_NOT_NULL(source);
@@ -115,20 +115,20 @@ void test_regression_118_parser_nesting_depth(void) {
         "PRIVATE FUNCTION f(x: ", "Function(integer) RETURNS ", 20000,
         "integer) RETURNS integer:\n"
         "\tRETURN 1\n"
-        "END\n"
+        "END FUNCTION f\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n"));
+        "END FUNCTION main\n"));
     {
         char *open = repeat_join("PRIVATE FUNCTION f(x: ",
-                                 "Option OF ", 20000, "integer");
-        char *close = repeat_join("", "", 20000,
+                                 "Maybe OF (", 19999, "Maybe OF integer");
+        char *close = repeat_join("", ")", 19999,
                                   ") RETURNS integer:\n"
                                   "\tRETURN 1\n"
-                                  "END\n"
+                                  "END FUNCTION f\n"
                                   "PRIVATE FUNCTION main() RETURNS void:\n"
                                   "\tprint(1)\n"
-                                  "END\n");
+                                  "END FUNCTION main\n");
         char *source =
             (char *)malloc(strlen(open) + strlen(close) + 1);
         TEST_ASSERT_NOT_NULL(source);
@@ -138,24 +138,48 @@ void test_regression_118_parser_nesting_depth(void) {
         free(close);
         expect_too_deep(source);
     }
-    expect_too_deep(repeat_join(
-        "PRIVATE FUNCTION f(x: ", "ARRAY OF ", 20000,
-        "integer) RETURNS integer:\n"
-        "\tRETURN 1\n"
-        "END\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(1)\n"
-        "END\n"));
+    {
+        char *open = repeat_join("PRIVATE FUNCTION f(x: ",
+                                 "ARRAY OF (", 19999,
+                                 "ARRAY OF integer");
+        char *close = repeat_join("", ")", 19999,
+                                  ") RETURNS integer:\n"
+                                  "\tRETURN 1\n"
+                                  "END FUNCTION f\n"
+                                  "PRIVATE FUNCTION main() RETURNS void:\n"
+                                  "\tprint(1)\n"
+                                  "END FUNCTION main\n");
+        char *source =
+            (char *)malloc(strlen(open) + strlen(close) + 1);
+        TEST_ASSERT_NOT_NULL(source);
+        strcpy(source, open);
+        strcat(source, close);
+        free(open);
+        free(close);
+        expect_too_deep(source);
+    }
     /* Suffixes count toward total type depth, including
        suffixes stacked between generic levels. */
-    expect_too_deep(repeat_join(
-        "PRIVATE FUNCTION f(x: Option OF ", "ARRAY OF ", 64,
-        "integer) RETURNS integer:\n"
-        "\tRETURN 1\n"
-        "END\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(1)\n"
-        "END\n"));
+    {
+        char *open = repeat_join("PRIVATE FUNCTION f(x: Maybe OF (",
+                                 "ARRAY OF (", 63,
+                                 "ARRAY OF integer");
+        char *close = repeat_join("", ")", 64,
+                                  ") RETURNS integer:\n"
+                                  "\tRETURN 1\n"
+                                  "END FUNCTION f\n"
+                                  "PRIVATE FUNCTION main() RETURNS void:\n"
+                                  "\tprint(1)\n"
+                                  "END FUNCTION main\n");
+        char *source =
+            (char *)malloc(strlen(open) + strlen(close) + 1);
+        TEST_ASSERT_NOT_NULL(source);
+        strcpy(source, open);
+        strcat(source, close);
+        free(open);
+        free(close);
+        expect_too_deep(source);
+    }
 
     /* Nesting at the limit still compiles, at the same
        boundary the leaf check always enforced: 64 prefix
@@ -166,26 +190,26 @@ void test_regression_118_parser_nesting_depth(void) {
                     "\tRETURN ",
                     "NOT ", 64,
                     "TRUE\n"
-                    "END\n"
+                    "END FUNCTION f\n"
                     "PRIVATE FUNCTION main() RETURNS void:\n"
                     "\tprint(f())\n"
-                    "END\n"),
+                    "END FUNCTION main\n"),
                 "true\n");
     expect_runs(repeat_join(
                     "PRIVATE FUNCTION main() RETURNS void:\n"
                     "\tprint(",
                     "- ", 64, "1)\n"
-                    	"END\n"),
+                    	"END FUNCTION main\n"),
                 "1\n");
     expect_runs(repeat_join(
                     "PRIVATE FUNCTION f() RETURNS integer:\n"
                     "\tRETURN 1",
                     " ** 1", 64,
                     "\n"
-                    "END\n"
+                    "END FUNCTION f\n"
                     "PRIVATE FUNCTION main() RETURNS void:\n"
                     "\tprint(f())\n"
-                    "END\n"),
+                    "END FUNCTION main\n"),
                 "1\n");
     {
         char *open =
@@ -193,10 +217,10 @@ void test_regression_118_parser_nesting_depth(void) {
         char *close = repeat_join("", ")", 64,
                                   ") RETURNS integer:\n"
                                   "\tRETURN x\n"
-                                  "END\n"
+                                  "END FUNCTION f\n"
                                   "PRIVATE FUNCTION main() RETURNS void:\n"
                                   "\tprint(f(7))\n"
-                                  "END\n");
+                                  "END FUNCTION main\n");
         char *source =
             (char *)malloc(strlen(open) + strlen(close) + 1);
         TEST_ASSERT_NOT_NULL(source);
@@ -211,30 +235,41 @@ void test_regression_118_parser_nesting_depth(void) {
                     64,
                     "integer) RETURNS integer:\n"
                     "\tRETURN 1\n"
-                    "END\n"
+                    "END FUNCTION f\n"
                     "PRIVATE FUNCTION main() RETURNS void:\n"
                     "\tprint(1)\n"
-                    "END\n"),
-                "1\n");
-    expect_runs(repeat_join(
-                    "PRIVATE FUNCTION f(x: ", "ARRAY OF ", 64,
-                    "integer) RETURNS integer:\n"
-                    "\tRETURN 1\n"
-                    "END\n"
-                    "PRIVATE FUNCTION main() RETURNS void:\n"
-                    "\tprint(1)\n"
-                    "END\n"),
+                    "END FUNCTION main\n"),
                 "1\n");
     {
         char *open = repeat_join("PRIVATE FUNCTION f(x: ",
-                                 "Option OF ", 32, "integer");
-        char *close = repeat_join("", "", 32,
+                                 "ARRAY OF (", 31,
+                                 "ARRAY OF integer");
+        char *close = repeat_join("", ")", 31,
                                   ") RETURNS integer:\n"
                                   "\tRETURN 1\n"
-                                  "END\n"
+                                  "END FUNCTION f\n"
                                   "PRIVATE FUNCTION main() RETURNS void:\n"
                                   "\tprint(1)\n"
-                                  "END\n");
+                                  "END FUNCTION main\n");
+        char *source =
+            (char *)malloc(strlen(open) + strlen(close) + 1);
+        TEST_ASSERT_NOT_NULL(source);
+        strcpy(source, open);
+        strcat(source, close);
+        free(open);
+        free(close);
+        expect_runs(source, "1\n");
+    }
+    {
+        char *open = repeat_join("PRIVATE FUNCTION f(x: ",
+                                 "Maybe OF (", 31, "Maybe OF integer");
+        char *close = repeat_join("", ")", 31,
+                                  ") RETURNS integer:\n"
+                                  "\tRETURN 1\n"
+                                  "END FUNCTION f\n"
+                                  "PRIVATE FUNCTION main() RETURNS void:\n"
+                                  "\tprint(1)\n"
+                                  "END FUNCTION main\n");
         char *source =
             (char *)malloc(strlen(open) + strlen(close) + 1);
         TEST_ASSERT_NOT_NULL(source);

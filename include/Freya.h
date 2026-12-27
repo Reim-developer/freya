@@ -29,7 +29,7 @@
  *
  * Values crossing the boundary are trees: void, integer, float,
  * boolean, string, array, map, struct, tuple, enum (including
- * Option and Result), set, range, and ptr. Constructors
+ * Maybe and Result), set, range, and ptr. Constructors
  * allocate an owned tree; release it with
  * freya_embed_value_free. Arguments are borrowed for the
  * call, so the caller frees its own tree afterwards. Results

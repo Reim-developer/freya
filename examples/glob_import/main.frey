@@ -10,4 +10,4 @@ PRIVATE USE mid::*
 PRIVATE FUNCTION main() RETURNS void:
 	print(add(1, 2))
 	print(ANSWER)
-END
+END FUNCTION main

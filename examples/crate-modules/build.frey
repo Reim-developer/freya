@@ -11,4 +11,4 @@ PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
 	b.public_module("core::net::http", files: ARRAY "lib/core/net/http.frey" END)
 	b.module("core::helper", files: ARRAY "lib/core/helper.frey" END)
 	RETURN b.graph(ARRAY END)
-END
+END FUNCTION targets

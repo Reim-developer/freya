@@ -10,14 +10,14 @@
 // freely.
 // Import with: IMPORT std::tcp FROM std AS tcp
 
-PUBLIC CLASS TcpStream:
+EXPORT CLASS TcpStream:
 	PRIVATE FIELD handle: integer
 	// The handle is opaque: obtain streams from connect and
 	// accept, listeners from bind.
 	PRIVATE CONSTRUCTOR(handle: integer)
 	// Connects to host:port. Failure is Failure, never a runtime
 	// error.
-	PUBLIC STATIC FUNCTION connect(host: string, port: integer) RETURNS Result OF TcpStream AND
+	EXPORT STATIC FUNCTION connect(host: string, port: integer) RETURNS Result OF TcpStream AND
 		string:
 		MATCH builtin::tcp_connect(host, port):
 			CASE Success(handle):
@@ -27,14 +27,14 @@ PUBLIC CLASS TcpStream:
 				RETURN Failure(message)
 			END
 		END
-	END
+	END FUNCTION connect
 	// The asynchronous form of connect: name resolution and
 	// connection establishment together are bounded by the
 	// same 30 seconds, and the event loop never blocks on
 	// either. Cancelling the awaiting task cancels the
 	// connect; no stream is created for it.
-	PUBLIC STATIC ASYNCHRONOUS FUNCTION connect_asynchronous(host: string,
-		port: integer) RETURNS Future OF Result OF TcpStream AND string:
+	EXPORT STATIC ASYNCHRONOUS FUNCTION connect_asynchronous(host: string,
+		port: integer) RETURNS Future OF (Result OF TcpStream AND string):
 		MATCH AWAIT builtin::asynchronous_tcp_connect(host, port):
 			CASE Success(handle):
 				RETURN Success(NEW TcpStream(handle))
@@ -43,62 +43,62 @@ PUBLIC CLASS TcpStream:
 				RETURN Failure(message)
 			END
 		END
-	END
+	END FUNCTION connect_asynchronous
 	// Up to max bytes; empty at end of stream.
-	PUBLIC FUNCTION read(SELF: SELF, max: integer) RETURNS Result OF string AND string:
+	EXPORT FUNCTION read(SELF: SELF, max: integer) RETURNS Result OF string AND string:
 		RETURN builtin::tcp_read(SELF.handle, max)
-	END
+	END FUNCTION read
 	// The asynchronous form of read: up to max bytes, empty at end
 	// of stream, the same 30 second inactivity bound.
-	PUBLIC ASYNCHRONOUS FUNCTION read_asynchronous(SELF: SELF,
-		max: integer) RETURNS Future OF Result OF string AND string:
+	EXPORT ASYNCHRONOUS FUNCTION read_asynchronous(SELF: SELF,
+		max: integer) RETURNS Future OF (Result OF string AND string):
 		RETURN AWAIT builtin::asynchronous_tcp_read(SELF.handle, max)
-	END
+	END FUNCTION read_asynchronous
 	// Bytes sent.
-	PUBLIC FUNCTION write(SELF: SELF, text: string) RETURNS Result OF integer AND string:
+	EXPORT FUNCTION write(SELF: SELF, text: string) RETURNS Result OF integer AND string:
 		RETURN builtin::tcp_write(SELF.handle, text)
-	END
+	END FUNCTION write
 	// The asynchronous form of write: bytes sent, possibly fewer
 	// than the text length, as the synchronous form returns.
-	PUBLIC ASYNCHRONOUS FUNCTION write_asynchronous(SELF: SELF,
-		text: string) RETURNS Future OF Result OF integer AND string:
+	EXPORT ASYNCHRONOUS FUNCTION write_asynchronous(SELF: SELF,
+		text: string) RETURNS Future OF (Result OF integer AND string):
 		RETURN AWAIT builtin::asynchronous_tcp_write(SELF.handle, text)
-	END
+	END FUNCTION write_asynchronous
 	// Up to max bytes as values 0..255; empty at end of
 	// stream. The byte form of read, for binary protocols
 	// whose payload is not UTF-8 text.
-	PUBLIC FUNCTION read_bytes(SELF: SELF, max: integer) RETURNS Result OF ARRAY OF integer AND
+	EXPORT FUNCTION read_bytes(SELF: SELF, max: integer) RETURNS Result OF (ARRAY OF integer) AND
 		string:
 		RETURN builtin::tcp_read_bytes(SELF.handle, max)
-	END
+	END FUNCTION read_bytes
 	// The asynchronous form of read_bytes.
-	PUBLIC ASYNCHRONOUS FUNCTION read_bytes_asynchronous(SELF: SELF,
-		max: integer) RETURNS Future OF Result OF ARRAY OF integer AND string:
+	EXPORT ASYNCHRONOUS FUNCTION read_bytes_asynchronous(SELF: SELF,
+		max: integer) RETURNS Future OF (Result OF (ARRAY OF integer) AND string):
 		RETURN AWAIT builtin::asynchronous_tcp_read_bytes(SELF.handle, max)
-	END
+	END FUNCTION read_bytes_asynchronous
 	// Sends byte values 0..255; Success is the count sent. Every
 	// value is validated before sending, so an out-of-range
 	// value is Failure and sends nothing, never a partial prefix.
-	PUBLIC FUNCTION write_bytes(SELF: SELF, bytes: ARRAY OF integer) RETURNS Result OF integer AND
+	EXPORT FUNCTION write_bytes(SELF: SELF, bytes: ARRAY OF integer) RETURNS Result OF integer AND
 		string:
 		RETURN builtin::tcp_write_bytes(SELF.handle, bytes)
-	END
+	END FUNCTION write_bytes
 	// The asynchronous form of write_bytes: every value is
 	// validated before sending, as the synchronous form.
-	PUBLIC ASYNCHRONOUS FUNCTION write_bytes_asynchronous(SELF: SELF,
-		bytes: ARRAY OF integer) RETURNS Future OF Result OF integer AND string:
+	EXPORT ASYNCHRONOUS FUNCTION write_bytes_asynchronous(SELF: SELF,
+		bytes: ARRAY OF integer) RETURNS Future OF (Result OF integer AND string):
 		RETURN AWAIT builtin::asynchronous_tcp_write_bytes(SELF.handle, bytes)
-	END
+	END FUNCTION write_bytes_asynchronous
 	// Closes the socket gracefully: FIN follows queued
 	// output and pending input is drained briefly, so a
 	// response already written is not discarded by a
 	// reset. Closing twice is a no-op.
-	PUBLIC FUNCTION close(SELF: SELF) RETURNS void:
+	EXPORT FUNCTION close(SELF: SELF) RETURNS void:
 		builtin::tcp_close(SELF.handle)
-	END
-END
+	END FUNCTION close
+END CLASS TcpStream
 
-PUBLIC CLASS TcpListener:
+EXPORT CLASS TcpListener:
 	PRIVATE FIELD handle: integer
 	// The handle is opaque: obtain streams from connect and
 	// accept, listeners from bind.
@@ -107,7 +107,7 @@ PUBLIC CLASS TcpListener:
 	// system for a free port; local_port reports the
 	// assigned port, so a server never has to guess a
 	// fixed port another process may already hold.
-	PUBLIC STATIC FUNCTION bind(port: integer) RETURNS Result OF TcpListener AND string:
+	EXPORT STATIC FUNCTION bind(port: integer) RETURNS Result OF TcpListener AND string:
 		MATCH builtin::tcp_listen(port):
 			CASE Success(handle):
 				RETURN Success(NEW TcpListener(handle))
@@ -116,9 +116,9 @@ PUBLIC CLASS TcpListener:
 				RETURN Failure(message)
 			END
 		END
-	END
+	END FUNCTION bind
 	// The next connection; blocks until one arrives.
-	PUBLIC FUNCTION accept(SELF: SELF) RETURNS Result OF TcpStream AND string:
+	EXPORT FUNCTION accept(SELF: SELF) RETURNS Result OF TcpStream AND string:
 		MATCH builtin::tcp_accept(SELF.handle):
 			CASE Success(handle):
 				RETURN Success(NEW TcpStream(handle))
@@ -127,14 +127,14 @@ PUBLIC CLASS TcpListener:
 				RETURN Failure(message)
 			END
 		END
-	END
+	END FUNCTION accept
 	// The asynchronous form of accept: the next connection, waited
 	// for on the event loop with no deadline, as the
 	// synchronous form blocks with none. Cancelling the
 	// awaiting task cancels the wait; closing the listener
 	// fails it.
-	PUBLIC ASYNCHRONOUS FUNCTION accept_asynchronous(SELF: SELF) RETURNS Future OF Result OF TcpStream AND
-		string:
+	EXPORT ASYNCHRONOUS FUNCTION accept_asynchronous(SELF: SELF) RETURNS Future OF (Result OF TcpStream AND
+		string):
 		MATCH AWAIT builtin::asynchronous_tcp_accept(SELF.handle):
 			CASE Success(handle):
 				RETURN Success(NEW TcpStream(handle))
@@ -143,14 +143,14 @@ PUBLIC CLASS TcpListener:
 				RETURN Failure(message)
 			END
 		END
-	END
+	END FUNCTION accept_asynchronous
 	// The port this listener is bound to: the assigned
 	// port when bind asked for port 0.
-	PUBLIC FUNCTION local_port(SELF: SELF) RETURNS Result OF integer AND string:
+	EXPORT FUNCTION local_port(SELF: SELF) RETURNS Result OF integer AND string:
 		RETURN builtin::tcp_local_port(SELF.handle)
-	END
+	END FUNCTION local_port
 	// Closes the listener; closing twice is a no-op.
-	PUBLIC FUNCTION close(SELF: SELF) RETURNS void:
+	EXPORT FUNCTION close(SELF: SELF) RETURNS void:
 		builtin::tcp_close(SELF.handle)
-	END
-END
+	END FUNCTION close
+END CLASS TcpListener

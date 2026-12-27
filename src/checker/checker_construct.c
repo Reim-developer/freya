@@ -8,13 +8,13 @@
 
 /* Whether a field omitted from a constructor takes a defined
    zero value: numeric/boolean/character zero, empty string/array/map/set,
-   0..0 range, tuple of zeros, struct of zeros, Option None, and
+   0..0 range, tuple of zeros, struct of zeros, Maybe None, and
    an enum whose first variant is unit or carries a zero payload.
    dynamic, function, Iterator, Result, and bare type parameter fields
    have no zero; the constructor must take a matching parameter.
    Recursive declarations terminate through the seen list: a type
    already being expanded is not zeroable by recursion alone,
-   except through Option, which is None without expanding. */
+   except through Maybe, which is None without expanding. */
 int freya_checker_type_has_zero(FreyaChecker *checker, const FreyaType *type,
                          const char *const *seen, size_t seen_count) {
     size_t i;
@@ -88,7 +88,7 @@ int freya_checker_type_has_zero(FreyaChecker *checker, const FreyaType *type,
             seen_count >= 32) {
             return 0;
         }
-        if (strcmp(decl->name, "Option") == 0) {
+        if (strcmp(decl->name, "Maybe") == 0) {
             return 1;
         }
         if (strcmp(decl->name, "Result") == 0) {
@@ -716,7 +716,7 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
         return freya_checker_error_type(checker, expr->span);
     }
     /* Context inference: Some(x)/None against an annotated
-       Option OF T takes T from the annotation. Explicit type
+       Maybe OF T takes T from the annotation. Explicit type
        arguments always win and are checked against the context by
        the caller. */
     if (expr->type_args.count == 0 && decl->type_params.count > 0 &&
@@ -731,7 +731,7 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
         }
     }
     /* Payload inference for a one-parameter enum whose variant
-       payload is exactly that parameter: Some(2) is Option OF integer
+       payload is exactly that parameter: Some(2) is Maybe OF integer
        even without an annotated context. */
     if (expr->type_args.count == 0 && decl->type_params.count == 1 &&
         expr->args.count == 1) {
@@ -864,7 +864,7 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
         if (expr->args.count == 0 && payload->kind == FREYA_TYPE_VOID) {
             /* A void payload is written with no argument:
                Success() is the Result OF void AND E success value,
-               as None is the absent Option value. A void
+               as None is the absent Maybe value. A void
                expression argument is also accepted, so generic
                code constructing Success(value) keeps working
                when the success type is void. */

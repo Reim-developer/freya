@@ -23,7 +23,7 @@ void test_regression_134_string_append_storeback(void) {
     const char *source =
         "PRIVATE FUNCTION boom() RETURNS Result OF string AND string:\n"
         "\tRETURN Failure(\"nope\")\n"
-        "END\n"
+        "END FUNCTION boom\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE s: string = \"a\"\n"
         "\tVARIABLE alias: string = s\n"
@@ -74,19 +74,19 @@ void test_regression_134_string_append_storeback(void) {
         "\tMUTABLE VARIABLE arr: ARRAY OF string = ARRAY \"p\" END\n"
         "\tBIND arr AT 0 + \"q\" TO arr AT 0\n"
         "\tprint(arr AT 0)\n"
-        "END\n";
+        "END FUNCTION main\n";
     const char *expected =
         "a\nab\nabab\nx\nxyyy\ncd\naXb\nab\nnope\nkeep\npq\n";
     const char *growth =
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE text: string = \"\"\n"
+        "\tMUTABLE VARIABLE text: string = EMPTY STRING\n"
         "\tMUTABLE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 20000:\n"
         "\t\tBIND text + \"0123456789\" TO text\n"
         "\t\tBIND i + 1 TO i\n"
         "\tEND\n"
         "\tprint(text.byte_len())\n"
-        "END\n";
+        "END FUNCTION main\n";
     RunResult plain = run_source_options(source, 0, 1);
     RunResult jit = run_source_options(source, 1, 1);
     size_t baseline;

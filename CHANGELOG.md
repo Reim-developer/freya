@@ -33,10 +33,61 @@ in the superseded 0.2.0 section.
   identity. Match and select arms use `CASE pattern THEN
   expression`. Arrays are written `ARRAY OF integer`,
   `ARRAY 1, 3, 5 END`, and `values AT index`. Generic type
-  arguments use `OF`, as in `ServiceClient OF integer`,
-  `Result OF string AND Error`, and `Map OF string TO
-  ARRAY OF integer`. The symbolic spellings and lowercase
-  keywords are plain errors.
+  arguments use `OF`, as in `ServiceClient OF integer` and
+  `Result OF string AND Error`. A nested generic argument
+  is parenthesized, as in `Maybe OF (Result OF string AND
+  Error)` and `Map OF string TO (ARRAY OF integer)`; a flat
+  `OF` chain is a plain error. The symbolic spellings and
+  lowercase keywords are plain errors.
+
+- Annotations are written in an `ANNOTATIONS` block
+  immediately before the declaration, one entry per line,
+  each entry after the first led by `AND`, with mandatory
+  argument parentheses. The `@` annotation form is a plain
+  error. An intentionally empty body is the `DO NOTHING`
+  statement; an empty function, method, constructor,
+  branch, loop, or case block is a plain error. A named
+  block closes with its kind and name: `END FUNCTION
+  main`, `END CLASS Counter`, `END STRUCTURE Point`,
+  `END ENUMERATION Shape`, `END TRAIT Named`, `END
+  IMPLEMENT Point`, and `END CONSTRUCTOR` with no name; a
+  bare `END` or a mismatched name is a plain error, and
+  unnamed blocks keep plain `END`.
+
+- The empty string is `EMPTY STRING`, and typed empties
+  are `EMPTY ARRAY OF integer`, `EMPTY MAP OF string TO
+  integer`, and `EMPTY SET OF string`. The quoted empty
+  string literal is a plain error; non-empty string
+  literals are unchanged. The optional type is `Maybe`:
+  `Maybe OF string`, nested `Maybe OF (Result OF string
+  AND Error)`, with `Some` and `None` unchanged and
+  `OTHERWISE ABSENT` unchanged. The `Option` spelling is a
+  plain unknown-type error, and the standard module is
+  `std::maybe`.
+
+- Conversion is the `AS` form: `BIND source AS TargetType
+  TO target` when the types differ, and a same-type `BIND`
+  writes no `AS`; a same-type `AS` is an error. Primitive
+  conversions are numeric to numeric and integer to
+  character and back, range-checked at runtime. A custom
+  conversion is `IMPLEMENT typing::Convert OF Target FOR
+  Source` with a `convert` method, and `source AS Target`
+  runs it; unrelated types are a compile error naming both
+  types. The conversion calls `float(x)`, `integer(x)`, and
+  `character(x)` are plain errors.
+
+- Visibility is three tiers, one per declaration:
+  `PRIVATE` is the module, `PUBLIC` is the project (the
+  defining package), and `EXPORT` is outside the package,
+  the stable API. `EXPORT` includes `PUBLIC` includes
+  `PRIVATE` for access, and stacking tiers is a compile
+  error. Only `EXPORT` declarations are reachable across
+  the package boundary; `EXPORT USE` re-exports only
+  `EXPORT` declarations, so a package root re-exports only
+  `EXPORT` items, and `b.export_module` declares a module
+  importable from outside the package while
+  `b.public_module` stays inside the project. The
+  standard library surface is `EXPORT`.
 
 - Every type annotation involving generics carries the
   full explicit type arguments, including the builtin
@@ -55,7 +106,7 @@ in the superseded 0.2.0 section.
 - Storage members of a structure or class carry the
   `FIELD` keyword, in modifier order visibility, mutable,
   reference, field: `PUBLIC FIELD x: integer`, `PUBLIC
-  MUTABLE REFERENCE FIELD previous: Option OF Counter`.
+  MUTABLE REFERENCE FIELD previous: Maybe OF Counter`.
   Enumeration variant payloads and property getters are not
   fields. A missing `FIELD` keyword is a plain error.
 
@@ -115,7 +166,7 @@ in the superseded 0.2.0 section.
   counter` aliases a place so mutation through either name is
   visible through both, while a plain copy still copies.
   `MUTABLE REFERENCE` governs rebinding only. Reference
-  parameters, fields (`PUBLIC REFERENCE next: Option OF Node`),
+  parameters, fields (`PUBLIC REFERENCE next: Maybe OF Node`),
   returns (`-> reference T`), reference self, pattern,
   destructuring, and for-reference bindings are included, and
   `EQUAL` compares place identity when an operand is a reference
@@ -129,14 +180,14 @@ in the superseded 0.2.0 section.
   `Success()`). Postfix `?` propagation is removed: write
   `expr otherwise error` to take the `Success` value or return
   the `Failure` unchanged from a `Result`-returning function,
-  and `expr otherwise absent` for the `Option` form. In a
+  and `expr otherwise absent` for the `Maybe` form. In a
   `void`-returning function, including `main`, both forms are
   an explicit panic boundary carrying the error value. Match
   arms start with `CASE` in both registers
   (`CASE Success(value) THEN expression`, `CASE Failure(error):`
   block, `MATCH value { CASE Some(n) THEN n, CASE None THEN 0 }`),
   and exhaustiveness is enforced in both. `unwrap` and
-  `expect` are removed from `Result` and `Option`;
+  `expect` are removed from `Result` and `Maybe`;
   `unwrap_or` is `value_or`, `is_ok` and `is_err` are
   `is_success` and `is_failure`, and the manual panic path is
   `CASE Failure(error) THEN panic(error)`. A discarded or

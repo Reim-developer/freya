@@ -16,22 +16,22 @@ PRIVATE CLASS Counter:
     PUBLIC FIELD name: string
     PUBLIC CONSTRUCTOR(name: string):
         BIND 10 TO SELF.n
-    END
+    END CONSTRUCTOR
     PUBLIC FUNCTION get(SELF: SELF) RETURNS integer:
         RETURN SELF.n
-    END
+    END FUNCTION get
     PUBLIC PROPERTY doubled: integer:
         RETURN SELF.n * 2
-    END
+    END PROPERTY doubled
     PUBLIC PROPERTY doubled SET(value: integer):
         BIND value / 2 TO SELF.n
-    END
+    END PROPERTY doubled
     PUBLIC STATIC FUNCTION starting_at(n: integer) RETURNS SELF:
         MUTABLE VARIABLE counter: Counter = NEW Counter("seed")
         BIND n * 2 TO counter.doubled
         RETURN counter
-    END
-END
+    END FUNCTION starting_at
+END CLASS Counter
 
 PRIVATE FUNCTION main() RETURNS void:
     MUTABLE VARIABLE counter: Counter = NEW Counter("main")
@@ -43,7 +43,7 @@ PRIVATE FUNCTION main() RETURNS void:
     BIND 2 TO copy.doubled
     print(counter.get())
     print(copy.get())
-END
+END FUNCTION main
 // output:
 // 10
 // 25
@@ -112,12 +112,12 @@ them outside the class body.
 PRIVATE CLASS Point:
     PRIVATE FIELD x: integer
     PUBLIC CONSTRUCTOR(x: integer)
-END
+END CLASS Point
 
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE point: Point = NEW Point(1)
     print(point.x)
-END
+END FUNCTION main
 // error: field 'x' of class 'Point' is private
 ```
 
@@ -135,7 +135,7 @@ parameter cannot match a field.
 A field with no matching parameter takes its zero value: numeric,
 boolean, and character zero, the empty string, an empty array, map, or set,
 the range `0..0`, a tuple or structure of zero values, `None` for an
-`Option`, and the first variant of an enumeration when it is a unit
+`Maybe`, and the first variant of an enumeration when it is a unit
 variant or carries a zero payload. A `DYNAMIC`, function, `Iterator`,
 `Result`, or bare type-parameter field has no zero value; the
 constructor must take a matching parameter for it. That is

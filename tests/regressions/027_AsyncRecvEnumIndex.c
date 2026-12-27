@@ -3,7 +3,7 @@
 
 /* Regression: CALL_STD for async::recv and
    fs::read_async looked the result enum up by the bare
-   name "Option"/"Result", but the declaration carries the
+   name "Maybe"/"Result", but the declaration carries the
    monomorphized instantiation name, so the enum index was the
    0xFFFF sentinel and completing the future read out of
    bounds. The index comes from the Future element type. */
@@ -14,7 +14,7 @@ void test_regression_027_async_recv_enum_index(void) {
         "\tAWAIT asynchronous::sleep(1)\n"
         "\tch.send(7)\n"
         "\tch.close()\n"
-        "END\n"
+        "END FUNCTION produce\n"
         "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n"
         "\tVARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: unbounded)\n"
         "\tVARIABLE task: Task OF void = spawn(produce(ch))\n"
@@ -27,10 +27,10 @@ void test_regression_027_async_recv_enum_index(void) {
         "\t\tEND\n"
         "\tEND\n"
         "\tAWAIT task\n"
-        "END\n"
+        "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tblock_on(run())\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("7\n", result.output);

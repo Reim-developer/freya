@@ -14,7 +14,7 @@ void test_regression_032_http_url_validation(void) {
         "\tprint(https::get_any_scheme(\"http://localhost:65536/\").is_failure())\n"
         "\tprint(https::get_any_scheme(\"http:///path\").is_failure())\n"
         "\tprint(https::get_any_scheme(\"https://[::1\").is_failure())\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("true\ntrue\ntrue\ntrue\n",

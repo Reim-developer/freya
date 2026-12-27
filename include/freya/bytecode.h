@@ -232,7 +232,7 @@ typedef struct {
     size_t capture_count;
     FreyaTypeKind *param_kinds; /* arity entries, owned */
     FreyaTypeKind return_kind;
-    int inline_hint; /* @inline 1, @noinline -1, neither 0;
+    int inline_hint; /* inline() 1, noinline() -1, neither 0;
                         the JIT inliner honors both */
     int is_generator; /* calling creates a generator, body deferred */
     int is_async; /* calling creates a Future, body deferred */

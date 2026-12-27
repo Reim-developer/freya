@@ -13,15 +13,15 @@ IMPORT std::typing FROM std AS typing
 
 PUBLIC GENERIC STRUCTURE Box WHERE T: typing::AnyType:
     PUBLIC FIELD value: T
-END
+END STRUCTURE Box
 
 PUBLIC GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:
     RETURN value
-END
+END FUNCTION identity
 
 PUBLIC GENERIC FUNCTION wrap(value: T) WHERE T: typing::AnyType RETURNS Box OF T:
     RETURN NEW Box OF T(value: value)
-END
+END FUNCTION wrap
 ```
 
 The crate is declared in `build.frey`, beside the targets:
@@ -32,7 +32,7 @@ IMPORT std::build FROM std AS build
 PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
     b.crate("containers", root: "containers.frey")
     RETURN b.graph(ARRAY END)
-END
+END FUNCTION targets
 ```
 
 Then `main.frey` imports the crate by name:
@@ -41,11 +41,11 @@ Then `main.frey` imports the crate by name:
 IMPORT containers FROM containers
 
 PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE boxed: containers::Box OF containers::Box OF integer =
-        containers::wrap OF containers::Box OF integer(
+    VARIABLE boxed: containers::Box OF (containers::Box OF integer) =
+        containers::wrap OF (containers::Box OF integer)(
             NEW containers::Box OF integer(value: 42))
     print(containers::identity OF integer(boxed.value.value))
-END
+END FUNCTION main
 // output:
 // 42
 ```
@@ -93,17 +93,20 @@ END
   both files is an error). An unknown crate, a module no
   declaration names, and a declared file that does not exist
   are errors naming the declaration involved.
-- Every declaration states its visibility explicitly.
-  `PUBLIC FUNCTION`, `PUBLIC STRUCTURE`, `PUBLIC CLASS`,
-  `PUBLIC ENUMERATION`, `PUBLIC TYPE`, and `PUBLIC CONSTANT` export a
-  declaration, as do `PUBLIC GENERATOR FUNCTION` and
-  `PUBLIC TRAIT`; the `PRIVATE` forms are visible only in
-  their module. A `PUBLIC CLASS` exports the class type; its
-  members keep their own explicit visibility (see
+- Every declaration states exactly one visibility tier
+  explicitly. `PRIVATE` is visible only in its module.
+  `PUBLIC` is visible across the project, the defining
+  package. `EXPORT` is the stable API outside the package:
+  only `EXPORT` declarations are reachable from another
+  package, and the standard library surface is `EXPORT`.
+  The tiers nest for access: `EXPORT` includes `PUBLIC`
+  includes `PRIVATE`, and stacking tiers is an error. A
+  class declaration exports the class type at its tier;
+  its members keep their own explicit tier (see
   [Classes](classes.md#visibility)). Implement blocks are not
   exported as declarations; methods travel with the receiver
-  type, so a `PUBLIC STRUCTURE` iterator can be used by importing
-  modules.
+  type, so an `EXPORT STRUCTURE` iterator can be used by
+  importing modules outside the package.
 - Imported declarations are reached through the bound name:
   the full path (`std::build::Builder`), the alias
   (`build::Builder`), or the single declaration a `USES`
@@ -147,7 +150,7 @@ the same `targets` function that declares the targets:
 
 ```text
 b.crate("core", root: "lib/core.frey")
-b.public_module("core::net",
+b.export_module("core::net",
     files: ARRAY "lib/core/net/tcp.frey",
             "lib/core/net/http.frey" END)
 b.module("core::helper", files: ARRAY "lib/core/helper.frey" END)
@@ -182,10 +185,13 @@ root files - a crate root, or a `mod.frey` declared as one -
 stay thin: declarations and re-exports only, with logic in
 the named module files below them.
 
-`b.public_module` declares a module importable from outside
-its crate. `b.module` declares a private module, importable
-only from modules inside the same crate; importing it from
-outside is an error naming the declaration to change.
+`b.export_module` declares a module importable from
+outside the package. `b.public_module` declares a module
+importable from other crates in the same project, not
+from outside the package. `b.module` declares a private
+module, importable only from modules inside the same
+crate; importing it from outside is an error naming the
+declaration to change.
 Resolution uses the nearest `build.frey` at or above the
 importing file, so an installed package carrying its own
 `build.frey` resolves its imports against its own tree.
@@ -239,21 +245,29 @@ a private or unknown declaration is an
 error, as is a bound name colliding with a declaration, a bound
 module name, or another use binding.
 
-`PUBLIC USE math::add` also re-exports the declaration: modules
-importing this one reach it as `mid::add`, bind it with their own
-`PRIVATE USE mid::add`, or re-export it again with
-`PUBLIC USE mid::add`. Chains resolve to the defining
+`PUBLIC USE math::add` also re-exports the declaration
+within the project: modules importing this one reach it as
+`mid::add`, bind it with their own `PRIVATE USE mid::add`,
+or re-export it again with `PUBLIC USE mid::add`.
+`EXPORT USE math::add` re-exports it outside the package,
+and re-exports only `EXPORT` declarations: a `PUBLIC`
+declaration cannot be promoted across the package
+boundary, so a package root (`mod.frey`) re-exports only
+`EXPORT` items. Chains resolve to the defining
 declaration, so types and generic instantiations are identical
 however they were reached. A `PRIVATE USE` does not re-export.
-Re-exporting a private declaration is an error: `PUBLIC USE`
-cannot widen visibility.
+Re-exporting a private declaration is an error: no `USE`
+form widens visibility.
 
-`PRIVATE USE math::*` is a spread import: it binds every public
-declaration of `math` - including names `math` itself
-re-exports with `PUBLIC USE` - under its own name, exactly as
-if each had been written as its own `PRIVATE USE`. `PUBLIC USE math::*`
-re-exports them all the same way. Private declarations are
-never bound. A spread import cannot be renamed with `AS`,
+`PRIVATE USE math::*` is a spread import: it binds every
+declaration of `math` visible at the importing tier -
+including names `math` itself re-exports - under its own
+name, exactly as if each had been written as its own
+`PRIVATE USE`. `PUBLIC USE math::*` re-exports them all
+within the project, and `EXPORT USE math::*` re-exports
+the `EXPORT` declarations outside the package. Private
+declarations are never bound, and a spread import across
+the package boundary binds only `EXPORT` declarations. A spread import cannot be renamed with `AS`,
 and a name it binds colliding with a declaration, a module
 alias, or another use binding is the same error as for a
 written `USE`.
@@ -265,7 +279,7 @@ PUBLIC CONSTANT ANSWER: integer = 42
 
 PUBLIC FUNCTION add(a: integer, b: integer) RETURNS integer:
     RETURN a + b
-END
+END FUNCTION add
 ```
 
 `build.frey` declares the `lib` and `mid` crates:
@@ -277,7 +291,7 @@ PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
     b.crate("lib", root: "lib.frey")
     b.crate("mid", root: "mid.frey")
     RETURN b.graph(ARRAY END)
-END
+END FUNCTION targets
 ```
 
 `mid.frey` re-exports them:
@@ -300,7 +314,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(mid::add(1, 2))
     print(sum(3, 4))
     print(mid::ANSWER)
-END
+END FUNCTION main
 // output:
 // 3
 // 7

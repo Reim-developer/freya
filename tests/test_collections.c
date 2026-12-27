@@ -35,13 +35,13 @@ static void test_map_basics_and_order(void) {
         "\tm.clear()\n"
         "\tprint(len(m))\n"
         "\tprint(m.is_empty())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "2\nfalse\n1\ntrue\n2\ntrue\nfalse\ntrue\ntrue\n1\n"
         "b\n2\na\n10\nc\n3\nb\n10\n3\n2\ntrue\na\nb\n0\ntrue\n");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tVARIABLE m: Map OF string TO integer = Map OF string TO integer {}\n"
     	"\tprint(m AT \"missing\")\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "map key \"missing\" is not present");
 }
 
@@ -63,7 +63,7 @@ static void test_set_basics_and_equality(void) {
         "\tprint(s.remove(3))\n"
         "\tprint(s.remove(3))\n"
         "\tprint(len(s))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "2\ntrue\nfalse\ntrue\nfalse\n3\n1\n2\n3\ntrue\ntrue\n"
         "true\nfalse\n2\n");
     expect_output(
@@ -73,7 +73,7 @@ static void test_set_basics_and_equality(void) {
         "\tprint(a EQUAL b)\n"
         "\tb.insert(\"x\", 9)\n"
         "\tprint(a EQUAL b)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "true\nfalse\n");
 }
 
@@ -90,7 +90,7 @@ static void test_aliasing_and_snapshot(void) {
         "\tEND\n"
         "\tprint(len(m))\n"
         "\tprint(m.keys().count())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "2\na\nb\n3\n3\n");
 }
 
@@ -110,55 +110,55 @@ static void test_growth_and_key_types(void) {
         "\tprint(m.keys() AT 999)\n"
         "\tVARIABLE t: Map OF (integer, string) TO boolean = Map OF (integer, string) TO boolean { (1, \"a\"): TRUE }\n"
         "\tprint(t.get((1, \"a\")).value_or(FALSE))\n"
-        "\tVARIABLE o: Map OF Option OF integer TO string = Map OF Option OF integer TO string { Some(1): \"one\", None: \"none\" }\n"
+        "\tVARIABLE o: Map OF (Maybe OF integer) TO string = Map OF (Maybe OF integer) TO string { Some(1): \"one\", None: \"none\" }\n"
         "\tprint(o.get(None).value_or(\"?\"))\n"
         "\tVARIABLE c: Set OF character = Set OF character { 'x', 'y' }\n"
         "\tprint('x' IN c)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "1000\n1998\n1000\n0\n999\ntrue\nnone\ntrue\n");
 }
 
 static void test_unhashable_keys_rejected(void) {
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tVARIABLE m: Map OF float TO integer = Map OF float TO integer {}\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "not hashable");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
-    	"\tVARIABLE m: Map OF ARRAY OF integer TO integer = Map OF ARRAY OF integer TO integer {}\n"
-    	"END\n",
+    	"\tVARIABLE m: Map OF (ARRAY OF integer) TO integer = Map OF (ARRAY OF integer) TO integer {}\n"
+    	"END FUNCTION main\n",
                  "not hashable");
     expect_error("PRIVATE STRUCTURE Point:\n"
     	"\tPUBLIC FIELD x: integer\n"
-    	"END\n"
+    	"END STRUCTURE Point\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tVARIABLE m: Map OF Point TO integer = Map OF Point TO integer {}\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "not hashable");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
-    	"\tVARIABLE s: Set OF Map OF string TO integer = Set OF Map OF string TO integer {}\n"
-    	"END\n",
+    	"\tVARIABLE s: Set OF (Map OF string TO integer) = Set OF (Map OF string TO integer) {}\n"
+    	"END FUNCTION main\n",
                  "not hashable");
     expect_error(
         "IMPORT std::typing FROM std AS typing\n"
         "PRIVATE GENERIC FUNCTION first_key(m: Map OF T TO integer) WHERE T: typing::AnyType RETURNS integer:\n"
         "\tRETURN len(m)\n"
-        "END\n"
+        "END FUNCTION first_key\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "not hashable");
     expect_error(
         "PRIVATE STRUCTURE Point:\n"
         "\tPUBLIC FIELD x: integer\n"
-        "END\n"
+        "END STRUCTURE Point\n"
         "IMPLEMENT Hash FOR Point:\n"
         "\tPUBLIC FUNCTION hash(SELF: Point) RETURNS u64:\n"
         "\t\tRETURN 0u64\n"
-        "\tEND\n"
-        "END\n"
+        "\tEND FUNCTION hash\n"
+        "END IMPLEMENT Point\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "cannot be implemented");
 }
 
@@ -166,10 +166,10 @@ static void test_hash_bound_generic(void) {
     expect_output(
         "PRIVATE GENERIC FUNCTION count_keys(m: Map OF T TO integer) WHERE T: Hash RETURNS integer:\n"
         "\tRETURN len(m)\n"
-        "END\n"
+        "END FUNCTION count_keys\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(count_keys OF string(Map OF string TO integer { \"a\": 1 }))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "1\n");
 }
 
@@ -179,7 +179,7 @@ static void test_map_cycle_churn_collected(void) {
     RunResult result = run_source(
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD kids: Map OF string TO Node\n"
-        "END\n"
+        "END STRUCTURE Node\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 2000:\n"
@@ -188,7 +188,7 @@ static void test_map_cycle_churn_collected(void) {
         "\t\tBIND i + 1 TO i\n"
         "\tEND\n"
         "\tprint(i)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("2000\n", result.output);
@@ -207,7 +207,7 @@ static void test_adapters_over_collections(void) {
         "\tprint(m.map(ANONYMOUS FUNCTION (e: (string, integer)) RETURNS integer THEN e.1).sum())\n"
         "\tVARIABLE s: Set OF integer = Set OF integer { 1, 2, 3 }\n"
         "\tprint(s.filter(ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x GREATER THAN 1).sum())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "2\n3\n5\n");
 }
 

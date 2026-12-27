@@ -106,7 +106,7 @@ void test_regression_081_deps_file_sandbox(void) {
         "\tVARIABLE helper: deps::Dependency = d.git(\"helper\", \"https://example.com/helper.git\", tag: \"hippo/v1.0.0\", subdir: \"libs/hippo\")\n"
         "\tVARIABLE json: deps::Dependency = d.registry(\"json\", \"^1.2.0\")\n"
         "\tRETURN d.manifest(ARRAY greeter, helper, json END)\n"
-        "END\n");
+        "END FUNCTION manifest\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("app", result.manifest.name);
@@ -140,7 +140,7 @@ void test_regression_081_deps_file_sandbox(void) {
     /* An empty dependency list is a complete manifest. */
     result = analyze(DEPS_HEAD
                      "\tRETURN d.manifest(ARRAY END)\n"
-                     "END\n");
+                     "END FUNCTION manifest\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_INT(
@@ -156,15 +156,15 @@ void test_regression_081_deps_file_sandbox(void) {
         "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
         "\tRETURN d.manifest(ARRAY END)\n"
-        "END\n",
+        "END FUNCTION manifest\n",
         "not allowed in a deps file");
     expect_analysis_error(
         "IMPORT std::deps FROM std AS deps\n"
         "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
-        "\tVARIABLE home: string = env(\"HOME\").value_or(\"\")\n"
+        "\tVARIABLE home: string = env(\"HOME\").value_or(EMPTY STRING)\n"
         "\td.package(home, version: \"0.1.0\")\n"
         "\tRETURN d.manifest(ARRAY END)\n"
-        "END\n",
+        "END FUNCTION manifest\n",
         "capability");
     expect_analysis_error(
         "IMPORT std::deps FROM std AS deps\n"
@@ -172,7 +172,7 @@ void test_regression_081_deps_file_sandbox(void) {
         "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
         "\tRETURN d.manifest(ARRAY END)\n"
-        "END\n",
+        "END FUNCTION manifest\n",
         "not allowed in a deps file");
 
     /* Manifest validation: duplicate and self
@@ -183,45 +183,45 @@ void test_regression_081_deps_file_sandbox(void) {
                  "\tVARIABLE a: deps::Dependency = d.path(\"greeter\", \"../greeter\")\n"
                  "\tVARIABLE b: deps::Dependency = d.registry(\"greeter\", \"*\")\n"
                  "\tRETURN d.manifest(ARRAY a, b END)\n"
-                 "END\n",
+                 "END FUNCTION manifest\n",
                  "duplicate dependency");
     expect_analysis_error(DEPS_HEAD
                  "\tVARIABLE a: deps::Dependency = d.path(\"app\", \"../app\")\n"
                  "\tRETURN d.manifest(ARRAY a END)\n"
-                 "END\n",
+                 "END FUNCTION manifest\n",
                  "depends on itself");
     expect_analysis_error(
         "IMPORT std::deps FROM std AS deps\n"
         "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
         "\tRETURN d.manifest(ARRAY END)\n"
-        "END\n",
+        "END FUNCTION manifest\n",
         "declares no package");
     expect_analysis_error(
         "IMPORT std::deps FROM std AS deps\n"
         "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
         "\td.package(\"app\", version: \"latest\")\n"
         "\tRETURN d.manifest(ARRAY END)\n"
-        "END\n",
+        "END FUNCTION manifest\n",
         "not a dotted numeric version");
     expect_analysis_error(DEPS_HEAD
                  "\tVARIABLE a: deps::Dependency = d.registry(\"json\", \"newest\")\n"
                  "\tRETURN d.manifest(ARRAY a END)\n"
-                 "END\n",
+                 "END FUNCTION manifest\n",
                  "not a version constraint");
     expect_analysis_error(DEPS_HEAD
                  "\tVARIABLE a: deps::Dependency = d.git(\"helper\", \"https://example.com/h.git\", tag: \"v1\", rev: \"abc\")\n"
                  "\tRETURN d.manifest(ARRAY a END)\n"
-                 "END\n",
+                 "END FUNCTION manifest\n",
                  "both a tag and a rev");
     expect_analysis_error(
         DEPS_HEAD
-        "\tRETURN NEW deps::Manifest( name: \"app\", version: \"0.1.0\", dependencies: ARRAY NEW deps::Dependency( name: \"json\", kind: \"registry\", constraint: \"*\", path: \"../json\", git: \"\", rev: \"\", subdir: \"\" ) END )\n"
-        "END\n",
+        "\tRETURN NEW deps::Manifest( name: \"app\", version: \"0.1.0\", dependencies: ARRAY NEW deps::Dependency( name: \"json\", kind: \"registry\", constraint: \"*\", path: \"../json\", git: EMPTY STRING, rev: EMPTY STRING, subdir: EMPTY STRING ) END )\n"
+        "END FUNCTION manifest\n",
         "exactly one source");
     expect_analysis_error(
         DEPS_HEAD
-        "\tRETURN NEW deps::Manifest( name: \"app\", version: \"0.1.0\", dependencies: ARRAY NEW deps::Dependency( name: \"json\", kind: \"registry\", constraint: \"*\", path: \"\", git: \"\", rev: \"\", subdir: \"\" ), NEW deps::Dependency( name: \"json\", kind: \"path\", constraint: \"\", path: \"../json\", git: \"\", rev: \"\", subdir: \"\" ) END )\n"
-        "END\n",
+        "\tRETURN NEW deps::Manifest( name: \"app\", version: \"0.1.0\", dependencies: ARRAY NEW deps::Dependency( name: \"json\", kind: \"registry\", constraint: \"*\", path: EMPTY STRING, git: EMPTY STRING, rev: EMPTY STRING, subdir: EMPTY STRING ), NEW deps::Dependency( name: \"json\", kind: \"path\", constraint: EMPTY STRING, path: \"../json\", git: EMPTY STRING, rev: EMPTY STRING, subdir: EMPTY STRING ) END )\n"
+        "END FUNCTION manifest\n",
         "duplicate dependency");
 
     /* Hostile subdir spellings: each could name a
@@ -253,7 +253,7 @@ void test_regression_081_deps_file_sandbox(void) {
                      DEPS_HEAD
                      "\tVARIABLE a: deps::Dependency = d.git(\"hippo\", \"https://example.com/freya.git\", subdir: \"%s\")\n"
                      "\tRETURN d.manifest(ARRAY a END)\n"
-                     "END\n",
+                     "END FUNCTION manifest\n",
                      spelling);
             expect_analysis_error(source,
                          "not a valid package "

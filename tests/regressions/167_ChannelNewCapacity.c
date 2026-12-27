@@ -28,22 +28,22 @@ void test_regression_167_channel_new_capacity(void) {
         "\tprint(bounded.recv().value_or(0))\n"
         "\tVARIABLE rendezvous: Channel OF integer = NEW Channel OF integer(capacity: 0)\n"
         "\tprint(rendezvous.try_recv().is_some())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "3\n3\nfalse\n");
 
     expect_rejected_plain(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE ch: Channel OF integer = NEW Channel OF integer()\n"
         "\tprint(1)\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_rejected_plain(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE ch: Channel OF integer = NEW Channel OF integer(16)\n"
         "\tprint(1)\n"
-        "END\n");
+        "END FUNCTION main\n");
     expect_rejected_plain(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE ch: Channel OF integer = Channel OF integer::unbounded()\n"
         "\tprint(1)\n"
-        "END\n");
+        "END FUNCTION main\n");
 }

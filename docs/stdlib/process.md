@@ -30,9 +30,9 @@ program containing a path separator is used as given.
 | `status()` | Spawn with stdout and stderr inherited and wait. The `Output` carries only status, signal, and `timed_out`. |
 | `spawn()` | Spawn with captured stdout and stderr and return the running `Child`. `timeout_ms` does not apply; bound the wait instead. |
 | `spawn_piped()` | Spawn with stdin, stdout, and stderr all piped and open for interactive protocols. `stdin_data` is a `Failure` here; the caller owns stdin. |
-| `output_asynchronous()` | The asynchronous form of `output()`: `Future OF Result OF Output AND string`, waited for on the event loop. |
+| `output_asynchronous()` | The asynchronous form of `output()`: `Future OF (Result OF Output AND string)`, waited for on the event loop. |
 | `status_asynchronous()` | The asynchronous form of `status()`. |
-| `spawn_asynchronous()` | The asynchronous form of `spawn()`: `Future OF Result OF Child AND string` with captured streams draining while the loop is driven. |
+| `spawn_asynchronous()` | The asynchronous form of `spawn()`: `Future OF (Result OF Child AND string)` with captured streams draining while the loop is driven. |
 | `spawn_piped_asynchronous()` | The asynchronous form of `spawn_piped()`. `stdin_data` is a `Failure` here, as `spawn_piped`. |
 
 The environment is inherited unless `env_clear` opts out;
@@ -61,8 +61,8 @@ wait timed out), `signal`, `stdout`, `stderr`, and
 | `kill()` | Kill the child. The exit is still collected with `wait`. |
 | `wait()` | Wait without a deadline and collect the captured output. |
 | `wait_timeout(milliseconds)` | Wait at most `milliseconds` (0 is no deadline); on expiry the child is killed and the `Output` reports `timed_out`. |
-| `write_stdin_asynchronous(text, timeout_ms)` | The asynchronous form of `write_stdin` for a `spawn_piped_asynchronous` child: `Future OF Result OF integer AND string`. |
-| `read_stdout_asynchronous(max_bytes, timeout_ms)` | The asynchronous form of `read_stdout`: `Future OF Result OF PipeRead AND string`. |
+| `write_stdin_asynchronous(text, timeout_ms)` | The asynchronous form of `write_stdin` for a `spawn_piped_asynchronous` child: `Future OF (Result OF integer AND string)`. |
+| `read_stdout_asynchronous(max_bytes, timeout_ms)` | The asynchronous form of `read_stdout`: `Future OF (Result OF PipeRead AND string)`. |
 | `read_stderr_asynchronous(max_bytes, timeout_ms)` | The asynchronous form of `read_stderr`. |
 | `wait_asynchronous()` | The asynchronous form of `wait` for a `spawn_asynchronous` or `spawn_piped_asynchronous` child. |
 | `wait_timeout_asynchronous(milliseconds)` | The asynchronous form of `wait_timeout`. |
@@ -153,7 +153,7 @@ PRIVATE FUNCTION main() RETURNS void:
             print(message)
         END
     END
-END
+END FUNCTION main
 ```
 
 ---

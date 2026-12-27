@@ -24,7 +24,7 @@ TEST "extension":
 END
 
 TEST "extension dotfile":
-	assert_eq(path::extension(".gitignore"), "")
+	assert_eq(path::extension(".gitignore"), EMPTY STRING)
 END
 
 TEST "stem":

@@ -24,16 +24,18 @@ PRIVATE FUNCTION main() RETURNS integer:
 		VARIABLE snapshot_file: string = path::join(h.subject, snapshot_name)
 		VARIABLE snapshot_exists: boolean = h.exists(snapshot_file)
 		VARIABLE ran: process::Output =
-			h.run_full(ARRAY "run", case_file END, ARRAY END, "", FALSE, "", 60000)
+			h.run_full(ARRAY "run", case_file END, ARRAY END, EMPTY STRING, FALSE, EMPTY STRING,
+			60000)
 		MUTABLE VARIABLE rendered: string = ran.stderr.replace("\r\n", "\n").replace("\r", "\n")
 		BIND rendered.replace(case_file, name) TO rendered
 		BIND rendered.replace(case_file.replace("\\", "/"), name) TO rendered
 		BIND rendered.replace(case_file.replace("/", "\\"), name) TO rendered
 		VARIABLE actual: string = "exit: {ran.status}\n{rendered}"
-		VARIABLE expected: string = snapshot_exists ? fs::read_text(snapshot_file).value_or("") : ""
+		VARIABLE expected: string = snapshot_exists ? fs::read_text(snapshot_file)
+			.value_or(EMPTY STRING) : EMPTY STRING
 		VARIABLE detail: string =
 			snapshot_exists ? "--- expected ---\n{expected}--- actual ---\n{actual}" : "missing snapshot {snapshot_name}"
 		h.check(name, snapshot_exists AND actual EQUAL expected, detail)
 	END
 	RETURN h.finish("diagnostics_golden", 27)
-END
+END FUNCTION main

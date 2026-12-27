@@ -7,36 +7,36 @@
 IMPORT std::fs FROM std AS fs
 IMPORT hippo::assert FROM hippo AS assert
 
-PUBLIC CLASS TempDir:
-	PUBLIC FIELD path: string
-	PUBLIC CONSTRUCTOR(path: string):
+EXPORT CLASS TempDir:
+	EXPORT FIELD path: string
+	EXPORT CONSTRUCTOR(path: string):
 		BIND path TO SELF.path
-	END
-	PUBLIC FUNCTION write(SELF: SELF, name: string, content: string) RETURNS Result OF integer AND
+	END CONSTRUCTOR
+	EXPORT FUNCTION write(SELF: SELF, name: string, content: string) RETURNS Result OF integer AND
 		string:
 		RETURN fs::write("{SELF.path}/{name}", content)
-	END
-	PUBLIC FUNCTION write_bytes(SELF: SELF, name: string,
+	END FUNCTION write
+	EXPORT FUNCTION write_bytes(SELF: SELF, name: string,
 		bytes: ARRAY OF integer) RETURNS Result OF integer AND string:
 		RETURN fs::write_bytes("{SELF.path}/{name}", bytes)
-	END
-	PUBLIC FUNCTION read(SELF: SELF, name: string) RETURNS Result OF string AND string:
+	END FUNCTION write_bytes
+	EXPORT FUNCTION read(SELF: SELF, name: string) RETURNS Result OF string AND string:
 		RETURN fs::read("{SELF.path}/{name}")
-	END
-	PUBLIC FUNCTION exists(SELF: SELF, name: string) RETURNS boolean:
+	END FUNCTION read
+	EXPORT FUNCTION exists(SELF: SELF, name: string) RETURNS boolean:
 		RETURN fs::exists("{SELF.path}/{name}")
-	END
-	PUBLIC FUNCTION join(SELF: SELF, name: string) RETURNS string:
+	END FUNCTION exists
+	EXPORT FUNCTION join(SELF: SELF, name: string) RETURNS string:
 		RETURN "{SELF.path}/{name}"
-	END
+	END FUNCTION join
 	// Removes the tree. A missing tree is Success, so teardown
 	// may call it unconditionally.
-	PUBLIC FUNCTION cleanup(SELF: SELF) RETURNS Result OF integer AND string:
+	EXPORT FUNCTION cleanup(SELF: SELF) RETURNS Result OF integer AND string:
 		RETURN fs::remove_all(SELF.path)
-	END
-END
+	END FUNCTION cleanup
+END CLASS TempDir
 
-PUBLIC FUNCTION temp_dir(prefix: string) RETURNS Result OF TempDir AND string:
+EXPORT FUNCTION temp_dir(prefix: string) RETURNS Result OF TempDir AND string:
 	MATCH fs::temp_dir(prefix):
 		CASE Success(path):
 			RETURN Success(NEW TempDir(path))
@@ -45,11 +45,11 @@ PUBLIC FUNCTION temp_dir(prefix: string) RETURNS Result OF TempDir AND string:
 			RETURN Failure(message)
 		END
 	END
-END
+END FUNCTION temp_dir
 
 // The empty string when both files hold identical bytes,
 // else the first difference or the read failure.
-PUBLIC FUNCTION files_message(actual_path: string, expected_path: string) RETURNS string:
+EXPORT FUNCTION files_message(actual_path: string, expected_path: string) RETURNS string:
 	MATCH fs::read_bytes(actual_path):
 		CASE Success(actual):
 			MATCH fs::read_bytes(expected_path):
@@ -65,4 +65,4 @@ PUBLIC FUNCTION files_message(actual_path: string, expected_path: string) RETURN
 			RETURN message
 		END
 	END
-END
+END FUNCTION files_message

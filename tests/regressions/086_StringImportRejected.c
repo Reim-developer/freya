@@ -68,7 +68,7 @@ static void expect_string_import_rejected(
     snprintf(source, sizeof source,
              "%sPRIVATE FUNCTION main() RETURNS void:\n"
              "\tprint(1)\n"
-             "END\n",
+             "END FUNCTION main\n",
              import_line);
     test_write_file_in(work_dir, "src/main.frey", source);
     result = load_entry("src/main.frey");
@@ -110,21 +110,21 @@ void test_regression_086_string_import_rejected(void) {
                "\tb.module(\"core::helper\", files: ARRAY \"lib/core/helper.frey\" END)\n"
                "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
                "\tRETURN b.graph(ARRAY app END)\n"
-               "END\n");
+               "END FUNCTION targets\n");
     test_write_file_in(work_dir, "lib/core.frey",
                "PUBLIC FUNCTION answer() RETURNS integer:\n"
                "\tRETURN 42\n"
-               "END\n");
+               "END FUNCTION answer\n");
     test_write_file_in(work_dir, "lib/core/net.frey",
                "PUBLIC CONSTANT NET: integer = 7\n");
     test_write_file_in(work_dir, "lib/core/helper.frey",
                "PUBLIC FUNCTION bonus() RETURNS integer:\n"
                "\tRETURN 1\n"
-               "END\n");
+               "END FUNCTION bonus\n");
     test_write_file_in(work_dir, "lib/util.frey",
                "PUBLIC FUNCTION util() RETURNS integer:\n"
                "\tRETURN 3\n"
-               "END\n");
+               "END FUNCTION util\n");
 
     /* Every string spelling is the same plain error: a
        parent-relative path to the declared crate root, to a
@@ -148,7 +148,7 @@ void test_regression_086_string_import_rejected(void) {
                "IMPORT core::net FROM core\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(core::answer() + core::net::NET)\n"
-               "END\n");
+               "END FUNCTION main\n");
     result = load_entry("src/main.frey");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
@@ -159,7 +159,7 @@ void test_regression_086_string_import_rejected(void) {
                "IMPORT core::helper FROM core AS helper\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(helper::bonus())\n"
-               "END\n");
+               "END FUNCTION main\n");
     result = load_entry("src/main.frey");
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                   result.diagnostics);
@@ -174,7 +174,7 @@ void test_regression_086_string_import_rejected(void) {
                "IMPORT util FROM util\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(util::util())\n"
-               "END\n");
+               "END FUNCTION main\n");
     result = load_entry("src/main.frey");
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                   result.diagnostics);

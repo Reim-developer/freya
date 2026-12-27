@@ -10,7 +10,7 @@ PRIVATE ASYNCHRONOUS FUNCTION worker(channel: Channel OF integer,
 	IF NOT sent:
 		print("send failed")
 	END
-END
+END FUNCTION worker
 
 PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF integer:
 	VARIABLE channel: Channel OF integer = NEW Channel OF integer(capacity: 64)
@@ -34,8 +34,8 @@ PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF integer:
 		BIND i + 1 TO i
 	END
 	RETURN total
-END
+END FUNCTION run
 
 PRIVATE FUNCTION main() RETURNS void:
 	print(block_on(run()))
-END
+END FUNCTION main

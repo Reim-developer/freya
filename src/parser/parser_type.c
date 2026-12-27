@@ -20,6 +20,8 @@
    iteratively and the recursive macro-expansion and checker
    type walks overflowed the stack on it. */
 static FreyaType *parse_type_depth(Parser *parser, int *depth_out);
+static FreyaType *parse_type_depth_of(Parser *parser, int *depth_out,
+                                      int allow_of);
 
 /* Generic type arguments after OF: one type, then further
    types joined by AND, or by TO for the mapping form
@@ -37,7 +39,7 @@ static int parse_of_type_args(Parser *parser, FreyaVec *out,
         FreyaType *arg;
         int arg_depth;
         parser->depth++;
-        arg = parse_type_depth(parser, &arg_depth);
+        arg = parse_type_depth_of(parser, &arg_depth, 0);
         parser->depth--;
         if (arg_depth > deepest) {
             deepest = arg_depth;
@@ -159,7 +161,30 @@ static FreyaType *error_reserved_function(Parser *parser,
     return freya_parser_new_type(parser, FREYA_TYPE_ERROR, span);
 }
 
+
+static void reject_flat_of_chain(Parser *parser, FreyaSpan span) {
+    freya_parser_error_ex(
+        parser, span, FREYA_DIAG_PARSE_EXPECTED,
+        "ambiguous OF chain",
+        "parenthesize the nested generic type, as in "
+        "'Maybe OF (Result OF string AND Error)'",
+        "a nested generic type argument is parenthesized; "
+        "'OF' does not chain flat");
+}
+
 static FreyaType *parse_type_depth(Parser *parser, int *depth_out) {
+    return parse_type_depth_of(parser, depth_out, 1);
+}
+
+/* allow_of is 0 for a type written directly as an OF
+   argument or an ARRAY OF element: a nested generic there
+   is parenthesized, as in Maybe OF (Result OF string AND
+   Error) and ARRAY OF (Maybe OF integer), so a flat
+   X OF Y OF Z chain is a plain error. Parentheses, tuple
+   elements, and function parameter and return types reset
+   the allowance. */
+static FreyaType *parse_type_depth_of(Parser *parser, int *depth_out,
+                                      int allow_of) {
     const FreyaToken *name;
     /* Entry check, before any recursive descent: parenthesized
        types, function return types, and generic arguments
@@ -180,13 +205,16 @@ static FreyaType *parse_type_depth(Parser *parser, int *depth_out) {
     *depth_out = 1;
     if (check(parser, FREYA_TOK_ARRAY)) {
         FreyaSpan span = advance(parser)->span; /* ARRAY */
+        if (!allow_of) {
+            reject_flat_of_chain(parser, span);
+        }
         FreyaType *elem;
         int elem_depth;
         freya_parser_expect(parser, FREYA_TOK_OF,
                             "'OF' after array in an array type");
         skip_newlines(parser);
         parser->depth++;
-        elem = parse_type_depth(parser, &elem_depth);
+        elem = parse_type_depth_of(parser, &elem_depth, 0);
         parser->depth--;
         *depth_out = elem_depth + 1;
         return freya_parser_make_array_type(parser, elem, span);
@@ -283,7 +311,7 @@ static FreyaType *parse_type_depth(Parser *parser, int *depth_out) {
          (peek_at(parser, 1)->kind == FREYA_TOK_IDENT ||
           peek_at(parser, 1)->kind == FREYA_TOK_LPAREN))) {
         /* reference is a binding property, not a type:
-           Option<reference Node> and reference Node[] have no
+           Maybe<reference Node> and reference Node[] have no
            meaning. A type named reference still parses when no
            second type follows. */
         FreyaSpan span = peek(parser)->span;
@@ -345,6 +373,9 @@ static FreyaType *parse_type_depth(Parser *parser, int *depth_out) {
                                            depth_out);
         }
         if (check(parser, FREYA_TOK_OF)) {
+            if (!allow_of) {
+                reject_flat_of_chain(parser, span);
+            }
             *depth_out = parse_of_type_args(parser, &type->type_args,
                                             type->struct_name, 0) +
                          1;
@@ -439,6 +470,9 @@ static FreyaType *parse_type_depth(Parser *parser, int *depth_out) {
         (strcmp(name->text, "Map") == 0 ||
          strcmp(name->text, "Set") == 0) &&
         type->module_alias == NULL) {
+        if (!allow_of) {
+            reject_flat_of_chain(parser, name->span);
+        }
         FreyaType *collection = freya_parser_new_type(
             parser,
             strcmp(name->text, "Map") == 0 ? FREYA_TYPE_MAP
@@ -453,6 +487,9 @@ static FreyaType *parse_type_depth(Parser *parser, int *depth_out) {
     } else if (check(parser, FREYA_TOK_OF) &&
                type->module_alias == NULL &&
                freya_parser_elem_type_kind(name->text, &elem_kind)) {
+        if (!allow_of) {
+            reject_flat_of_chain(parser, name->span);
+        }
         FreyaType *iterator =
             freya_parser_new_type(parser, elem_kind, name->span);
         FreyaVec args;
@@ -471,12 +508,15 @@ static FreyaType *parse_type_depth(Parser *parser, int *depth_out) {
         }
         type = iterator;
     } else if (check(parser, FREYA_TOK_OF)) {
+        if (!allow_of) {
+            reject_flat_of_chain(parser, name->span);
+        }
         *depth_out = parse_of_type_args(
                           parser, &type->type_args, type->struct_name,
                           type->module_alias == NULL &&
                                   type->struct_name != NULL &&
                                   strcmp(type->struct_name,
-                                         "Option") == 0
+                                         "Maybe") == 0
                               ? 1
                               : type->module_alias == NULL &&
                                         type->struct_name != NULL &&
@@ -510,7 +550,8 @@ int freya_parser_try_parse_type_args(Parser *parser, FreyaVec *out,
                                      strcmp(owner, "Map") == 0
                                  ? 2
                                  : owner != NULL &&
-                                           strcmp(owner, "Set") == 0
+                                           (strcmp(owner, "Set") == 0 ||
+                                            strcmp(owner, "ARRAY") == 0)
                                        ? 1
                                        : 0);
     return 1;

@@ -6,18 +6,21 @@
 
 /* Annotations and custom annotation declarations.
  *
- *   @deprecated::warning(since = "0.2.0", reason = "use g",
- *                        replacement = "g")
- *   @must_use
- *   @annotations[inline, Route(path = "/health")]
- *   public function f() returns integer: ... end
+ *   ANNOTATIONS
+ *       deprecated::warning(since = "0.2.0", reason = "use g",
+ *                           replacement = "g")
+ *       AND must_use()
+ *   END
+ *   PRIVATE FUNCTION f() RETURNS integer: ... END
  *
- *   public annotation Route(target = [function, method],
- *                        retention = runtime, repeatable = true):
+ *   PUBLIC ANNOTATION Route(target = ARRAY FUNCTION, METHOD END,
+ *                           retention = runtime, repeatable = TRUE):
  *       path: string
  *       priority: integer = 0
- *   end
+ *   END
  *
+ * One entry per line; every entry after the first is led by
+ * AND, and the argument parentheses are always written.
  * Arguments are constants only; anything else is a syntax
  * error here, never evaluated. Parsed annotations wait in
  * parser->pending_annotations and the next declaration takes
@@ -69,6 +72,13 @@ static void parse_const(Parser *parser, FreyaAnnotationArg *arg) {
         arg->kind = FREYA_ANNOTATION_CONST_STRING;
         arg->text = token->text;
         arg->text_length = token->text_length;
+    } else if (check(parser, FREYA_TOK_EMPTY)) {
+        advance(parser); /* EMPTY */
+        freya_parser_expect(parser, FREYA_TOK_STRING_KW,
+                            "'STRING' after 'EMPTY'");
+        arg->kind = FREYA_ANNOTATION_CONST_STRING;
+        arg->text = "";
+        arg->text_length = 0;
     } else if (check(parser, FREYA_TOK_INTEGER)) {
         advance(parser);
         arg->kind = FREYA_ANNOTATION_CONST_INTEGER;
@@ -154,63 +164,97 @@ static void parse_args(Parser *parser, FreyaVec *args) {
     }
 }
 
-/* One annotation without its '@': name and optional arguments. */
+/* One annotation entry: name and its argument parentheses,
+   always written, empty when the annotation takes none. */
 static void parse_one(Parser *parser, FreyaSpan span, FreyaVec *out) {
     FreyaAnnotation annotation;
     memset(&annotation, 0, sizeof annotation);
     annotation.span = span;
     annotation.name = parse_qualified_name(
-        parser, "an annotation name after '@'");
+        parser, "an annotation name in the ANNOTATIONS block");
+    if (!check(parser, FREYA_TOK_LPAREN)) {
+        annotation_error(
+            parser, peek(parser)->span, "annotation arguments",
+            "write the argument parentheses, empty when the "
+            "annotation takes no arguments, as in 'must_use()'",
+            "annotation '%s' is written with its argument "
+            "parentheses",
+            annotation.name);
+    }
     parse_args(parser, &annotation.args);
     FREYA_VEC_PUSH(parser->arena, out, FreyaAnnotation, annotation);
 }
 
 int freya_parser_parse_annotations(Parser *parser) {
     int parsed = 0;
-    while (check(parser, FREYA_TOK_AT)) {
-        FreyaSpan span = advance(parser)->span; /* @ */
-        if (check(parser, FREYA_TOK_IDENT) &&
-            strcmp(peek(parser)->text, "ANNOTATIONS") == 0 &&
-            peek_at(parser, 1)->kind == FREYA_TOK_ARRAY) {
-            advance(parser); /* ANNOTATIONS */
-            advance(parser); /* ARRAY */
+    while (check(parser, FREYA_TOK_ANNOTATIONS)) {
+        FreyaSpan span = advance(parser)->span; /* ANNOTATIONS */
+        if (!match(parser, FREYA_TOK_NEWLINE)) {
+            annotation_error(
+                parser, peek(parser)->span,
+                "annotation block layout",
+                "write one annotation per line inside the "
+                "ANNOTATIONS block",
+                "expected a newline after 'ANNOTATIONS'");
             skip_newlines(parser);
-            if (check(parser, FREYA_TOK_END)) {
-                annotation_error(
-                    parser, span, "empty annotation block",
-                    "name at least one annotation, or remove "
-                    "the block",
-                    "annotation block is empty: expected at least one annotation inside '@ANNOTATIONS ARRAY ... END', found none");
-            }
-            while (!check(parser, FREYA_TOK_END) &&
-                   !check(parser, FREYA_TOK_EOF)) {
-                FreyaSpan item_span = peek(parser)->span;
-                match(parser, FREYA_TOK_AT);
-                parse_one(parser, item_span,
-                          &parser->pending_annotations);
-                parsed++;
-                skip_newlines(parser);
-                if (!match(parser, FREYA_TOK_COMMA)) {
-                    break;
-                }
-                skip_newlines(parser);
-            }
-            skip_newlines(parser);
-            freya_parser_expect(parser, FREYA_TOK_END,
-                                "'END' after the annotation block");
-        } else {
-            parse_one(parser, span, &parser->pending_annotations);
-            parsed++;
         }
-        /* Annotations may sit on their own lines or share the
-           declaration line; either way the declaration follows. */
+        if (check(parser, FREYA_TOK_END)) {
+            annotation_error(
+                parser, span, "empty annotation block",
+                "name at least one annotation, or remove "
+                "the block",
+                "annotation block is empty: expected at least "
+                "one annotation inside the ANNOTATIONS block, "
+                "found none");
+        }
+        for (;;) {
+            FreyaSpan item_span = peek(parser)->span;
+            parse_one(parser, item_span,
+                      &parser->pending_annotations);
+            parsed++;
+            if (!match(parser, FREYA_TOK_NEWLINE)) {
+                annotation_error(
+                    parser, peek(parser)->span,
+                    "annotation block layout",
+                    "write one annotation per line, each entry "
+                    "after the first led by 'AND'",
+                    "expected a newline after the annotation");
+                skip_newlines(parser);
+            }
+            if (check(parser, FREYA_TOK_END)) {
+                advance(parser); /* END */
+                break;
+            }
+            if (!match(parser, FREYA_TOK_AND)) {
+                annotation_error(
+                    parser, peek(parser)->span,
+                    "annotation block layout",
+                    "lead every annotation after the first "
+                    "with 'AND', one per line",
+                    "expected 'AND' before the next annotation "
+                    "or 'END' to close the ANNOTATIONS block");
+                break;
+            }
+            if (check(parser, FREYA_TOK_NEWLINE) ||
+                check(parser, FREYA_TOK_END) ||
+                check(parser, FREYA_TOK_EOF)) {
+                annotation_error(
+                    parser, peek(parser)->span,
+                    "annotation block layout",
+                    "write the annotation after 'AND' on the "
+                    "same line",
+                    "expected an annotation after 'AND'");
+                break;
+            }
+        }
+        /* The declaration follows the block. */
         skip_newlines(parser);
         if (check(parser, FREYA_TOK_END) ||
             check(parser, FREYA_TOK_EOF)) {
             annotation_error(
                 parser, span, "annotation without a declaration",
-                "place the annotation directly before the "
-                "declaration it describes",
+                "place the ANNOTATIONS block directly before "
+                "the declaration it describes",
                 "annotation must precede a declaration: expected a declaration after the annotation, found %s",
                 check(parser, FREYA_TOK_END) ? "'END'" : "end of file");
             break;
@@ -245,7 +289,7 @@ void freya_parser_reject_pending_annotations(Parser *parser,
                  "or remove it");
         annotation_error(
             parser, first->span, "misplaced annotation", help,
-            "annotation '@%s' cannot precede %s", first->name,
+            "annotation '%s' cannot precede %s", first->name,
             what);
     }
     freya_vec_init(&parser->pending_annotations,
@@ -483,8 +527,8 @@ void freya_parser_parse_annotation_decl(Parser *parser,
             freya_parser_synchronize_member(parser);
         }
     }
-    freya_parser_expect(parser, FREYA_TOK_END,
-                        "'END' to close the annotation declaration");
+    freya_parser_expect_named_end(parser, "ANNOTATION", decl.name,
+                                  decl.span);
     FREYA_VEC_PUSH(parser->arena, &program->annotation_decls,
                    FreyaAnnotationDecl, decl);
 }

@@ -10,7 +10,7 @@ void test_regression_009_range_membership_grouping(void) {
         "\tVARIABLE r: range = 2..5\n"
         "\tprint(r EQUAL 2..5)\n"
         "\tprint(2..5 EQUAL r)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status, result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("true\ntrue\ntrue\n", result.output);
 }

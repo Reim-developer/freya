@@ -94,7 +94,7 @@ void test_regression_120_fmt_doc_parse_refusal(void) {
     const char *invalid =
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE x: integer = = 3\n"
-        "END\n";
+        "END FUNCTION main\n";
 
     /* Syntax error: fmt refuses, file untouched. */
     write_fixture(invalid);
@@ -130,7 +130,7 @@ void test_regression_120_fmt_doc_parse_refusal(void) {
     write_fixture("PRIVATE FUNCTION main() RETURNS void:\n"
     	"VARIABLE x: integer = \"three\"\n"
     	"print(x)\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(0, run_tool("fmt", out, sizeof out, err,
                                       sizeof err));
     read_fixture(content, sizeof content);
@@ -138,7 +138,7 @@ void test_regression_120_fmt_doc_parse_refusal(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE x: integer = \"three\"\n"
         "\tprint(x)\n"
-        "END\n",
+        "END FUNCTION main\n",
         content);
     TEST_ASSERT_EQUAL_INT(0, run_tool("fmt-check", out, sizeof out,
                                       err, sizeof err));
@@ -149,14 +149,14 @@ void test_regression_120_fmt_doc_parse_refusal(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE x: integer = \"three\"\n"
         "\tprint(x)\n"
-        "END\n",
+        "END FUNCTION main\n",
         content);
 
     /* A valid file still documents. */
     write_fixture("// Adds one.\n"
     	"PUBLIC FUNCTION add_one(x: integer) RETURNS integer:\n"
     	"\tRETURN x + 1\n"
-    	"END\n");
+    	"END FUNCTION add_one\n");
     TEST_ASSERT_EQUAL_INT(0, run_tool("doc", out, sizeof out, err,
                                       sizeof err));
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(out, "add_one"), out);

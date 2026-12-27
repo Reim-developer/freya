@@ -5,4 +5,4 @@ IMPORT core FROM core
 
 PRIVATE FUNCTION main() RETURNS void:
 	print(core::answer())
-END
+END FUNCTION main

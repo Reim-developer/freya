@@ -6,40 +6,40 @@
 // mechanism; see docs/advanced/testing.md. This module is kept for
 // programs already using the harness.
 
-PUBLIC FUNCTION assert_eq_integer(actual: integer, expected: integer, label: string) RETURNS void:
+EXPORT FUNCTION assert_eq_integer(actual: integer, expected: integer, label: string) RETURNS void:
 	assert(actual EQUAL expected, "{label}: expected {expected}, got {actual}")
-END
+END FUNCTION assert_eq_integer
 
-PUBLIC FUNCTION assert_eq_string(actual: string, expected: string, label: string) RETURNS void:
+EXPORT FUNCTION assert_eq_string(actual: string, expected: string, label: string) RETURNS void:
 	assert(actual EQUAL expected, "{label}: expected \"{expected}\", got \"{actual}\"")
-END
+END FUNCTION assert_eq_string
 
-PUBLIC FUNCTION assert_eq_boolean(actual: boolean, expected: boolean, label: string) RETURNS void:
+EXPORT FUNCTION assert_eq_boolean(actual: boolean, expected: boolean, label: string) RETURNS void:
 	assert(actual EQUAL expected, "{label}: expected {expected}, got {actual}")
-END
+END FUNCTION assert_eq_boolean
 
-PUBLIC FUNCTION assert_true(condition: boolean, label: string) RETURNS void:
+EXPORT FUNCTION assert_true(condition: boolean, label: string) RETURNS void:
 	assert(condition, label)
-END
+END FUNCTION assert_true
 
-PUBLIC FUNCTION assert_false(condition: boolean, label: string) RETURNS void:
+EXPORT FUNCTION assert_false(condition: boolean, label: string) RETURNS void:
 	assert(NOT condition, label)
-END
+END FUNCTION assert_false
 
 // A counting harness: check records a result and prints only
 // failures; summary prints the totals and returns the exit code
 // main should return (0 when everything passed).
-PUBLIC STRUCTURE Harness:
-	PUBLIC FIELD passed: integer
-	PUBLIC FIELD failed: integer
-END
+EXPORT STRUCTURE Harness:
+	EXPORT FIELD passed: integer
+	EXPORT FIELD failed: integer
+END STRUCTURE Harness
 
-PUBLIC FUNCTION harness_new() RETURNS Harness:
+EXPORT FUNCTION harness_new() RETURNS Harness:
 	RETURN NEW Harness(passed: 0, failed: 0)
-END
+END FUNCTION harness_new
 
 IMPLEMENT Harness:
-	PUBLIC FUNCTION check(MUTABLE VARIABLE SELF: Harness, label: string,
+	EXPORT FUNCTION check(MUTABLE VARIABLE SELF: Harness, label: string,
 		condition: boolean) RETURNS void:
 		IF condition:
 			BIND SELF.passed + 1 TO SELF.passed
@@ -47,8 +47,8 @@ IMPLEMENT Harness:
 			BIND SELF.failed + 1 TO SELF.failed
 			print("FAIL {label}")
 		END
-	END
-	PUBLIC FUNCTION check_eq_integer(MUTABLE VARIABLE SELF: Harness, label: string, actual: integer,
+	END FUNCTION check
+	EXPORT FUNCTION check_eq_integer(MUTABLE VARIABLE SELF: Harness, label: string, actual: integer,
 		expected: integer) RETURNS void:
 		IF actual EQUAL expected:
 			BIND SELF.passed + 1 TO SELF.passed
@@ -56,8 +56,8 @@ IMPLEMENT Harness:
 			BIND SELF.failed + 1 TO SELF.failed
 			print("FAIL {label}: expected {expected}, got {actual}")
 		END
-	END
-	PUBLIC FUNCTION check_eq_string(MUTABLE VARIABLE SELF: Harness, label: string, actual: string,
+	END FUNCTION check_eq_integer
+	EXPORT FUNCTION check_eq_string(MUTABLE VARIABLE SELF: Harness, label: string, actual: string,
 		expected: string) RETURNS void:
 		IF actual EQUAL expected:
 			BIND SELF.passed + 1 TO SELF.passed
@@ -65,9 +65,9 @@ IMPLEMENT Harness:
 			BIND SELF.failed + 1 TO SELF.failed
 			print("FAIL {label}: expected \"{expected}\", got \"{actual}\"")
 		END
-	END
-	PUBLIC FUNCTION summary(SELF: Harness) RETURNS integer:
+	END FUNCTION check_eq_string
+	EXPORT FUNCTION summary(SELF: Harness) RETURNS integer:
 		print("{SELF.passed} passed, {SELF.failed} failed")
 		RETURN SELF.failed EQUAL 0 ? 0 : 1
-	END
-END
+	END FUNCTION summary
+END IMPLEMENT Harness

@@ -25,7 +25,7 @@ void test_regression_146_unicode_case_mapping(void) {
         "\tprint(\"\\u{130}\".lower())\n"
         "\tprint(\"\\u{39F}\\u{3A3}\".lower())\n"
         "\tprint(len(\"\\u{85}x\\u{85}\".trim()))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "STRASSE\n"
         "i\xcc\x87\n"
         "\xce\xbf\xcf\x82\n"
@@ -40,7 +40,7 @@ void test_regression_146_unicode_case_mapping(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
 	        "\tVARIABLE s: string = \"\xe4\xb8\xad\xe6\x96\x87\xe4\xb8\xad\xe6\x96\x87\" + nosuch\n"
         "\tprint(s)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL_MESSAGE(
         strstr(result.diagnostics,
@@ -54,7 +54,7 @@ void test_regression_146_unicode_case_mapping(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
 	        "\tVARIABLE s: string = \"e\xcc\x81\" + nosuch\n"
         "\tprint(s)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL_MESSAGE(
         strstr(result.diagnostics,

@@ -7,4 +7,4 @@ PRIVATE FUNCTION main() RETURNS void:
 	VARIABLE n: integer = 42
 	print("hello, {name}! n={n + 1}")
 	print("{{literal}} brace")
-END
+END FUNCTION main

@@ -1140,7 +1140,7 @@ int freya_vm_channel_is_closed(FreyaValue channel) {
 /* Select statement runtime. The compiler passes four
    descriptor values per case: kind (FreyaSelectKind), channel
    handle or void, send value or after duration or void, and
-   the result Option enum index for a receive case. Creation
+   the result Maybe enum index for a receive case. Creation
    evaluates the descriptors into native state: channel handles
    are retained, send values are serialized once, and after
    durations become deadlines. Interest registration tells

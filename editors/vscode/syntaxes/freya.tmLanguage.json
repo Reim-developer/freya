@@ -268,7 +268,7 @@
           "name": "keyword.declaration.freya"
         },
         {
-          "match": "\\b(FUNCTION|STRUCTURE|ENUMERATION|FIELD|IMPLEMENT|TRAIT|CLASS|TYPE|CONSTANT|RETURNS|GENERIC|WHERE|VARIABLE|MUTABLE|SHADOW|NEW|GENERATOR|ASYNCHRONOUS|FOREIGN|NATIVE|UNSAFE|USING|USE|PUBLIC|PRIVATE|STATIC|OVERLOAD|PROPERTY|CONSTRUCTOR|LIBRARY|SYMBOL|ANNOTATION|ANNOTATIONS|MACRO|TEMPLATE|COMPTIME|DYNAMIC|REPR|ARRAY|OF|AT|BIND|TO)\\b",
+          "match": "\\b(FUNCTION|STRUCTURE|ENUMERATION|FIELD|IMPLEMENT|TRAIT|CLASS|TYPE|CONSTANT|RETURNS|GENERIC|WHERE|VARIABLE|MUTABLE|SHADOW|NEW|GENERATOR|ASYNCHRONOUS|FOREIGN|NATIVE|UNSAFE|USING|USE|PUBLIC|PRIVATE|EXPORT|EMPTY|STRING|STATIC|OVERLOAD|PROPERTY|CONSTRUCTOR|LIBRARY|SYMBOL|ANNOTATION|ANNOTATIONS|MACRO|TEMPLATE|COMPTIME|DYNAMIC|REPR|ARRAY|OF|AT|BIND|TO|DO|NOTHING)\\b",
           "name": "keyword.declaration.freya"
         },
         {
@@ -387,7 +387,7 @@
           "name": "support.type.builtin.freya"
         },
         {
-          "match": "\\b(Option|Result|Pair|Iterator|Map|Set|Function|Callback|Future|Task|Channel|JoinHandle|JsonValue|Add|Sub|Mul|Div|Mod|Neg|Eq|Ord|Hash)\\b",
+          "match": "\\b(Maybe|Result|Pair|Iterator|Map|Set|Function|Callback|Future|Task|Channel|JoinHandle|JsonValue|Add|Sub|Mul|Div|Mod|Neg|Eq|Ord|Hash)\\b",
           "name": "support.type.builtin.freya"
         },
         {

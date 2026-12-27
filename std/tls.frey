@@ -22,7 +22,7 @@
 // a runtime error.
 // Import with: IMPORT std::tls FROM std AS tls
 
-PUBLIC CLASS TlsStream:
+EXPORT CLASS TlsStream:
 	PRIVATE FIELD handle: integer
 	// The handle is opaque: obtain streams from accept,
 	// listeners from bind.
@@ -33,39 +33,39 @@ PUBLIC CLASS TlsStream:
 	// not finish the handshake within 10 seconds, is a Failure
 	// naming the handshake failure here, and later reads
 	// and writes return the same diagnostic.
-	PUBLIC FUNCTION read(SELF: SELF, max: integer) RETURNS Result OF string AND string:
+	EXPORT FUNCTION read(SELF: SELF, max: integer) RETURNS Result OF string AND string:
 		RETURN builtin::tls_read(SELF.handle, max)
-	END
+	END FUNCTION read
 	// Writes all of text or fails; Success is the byte count.
 	// Like read, the first write completes the handshake.
-	PUBLIC FUNCTION write(SELF: SELF, text: string) RETURNS Result OF integer AND string:
+	EXPORT FUNCTION write(SELF: SELF, text: string) RETURNS Result OF integer AND string:
 		RETURN builtin::tls_write(SELF.handle, text)
-	END
+	END FUNCTION write
 	// Up to max bytes as values 0..255; empty at end of
 	// stream. The byte form of read, for binary protocols
 	// whose payload is not UTF-8 text. Like read, the first
 	// call completes the handshake.
-	PUBLIC FUNCTION read_bytes(SELF: SELF, max: integer) RETURNS Result OF ARRAY OF integer AND
+	EXPORT FUNCTION read_bytes(SELF: SELF, max: integer) RETURNS Result OF (ARRAY OF integer) AND
 		string:
 		RETURN builtin::tls_read_bytes(SELF.handle, max)
-	END
+	END FUNCTION read_bytes
 	// Sends byte values 0..255; Success is the count sent. Every
 	// value is validated before sending, so an out-of-range
 	// value is Failure and sends nothing, never a partial
 	// prefix. Like write, the first call completes the
 	// handshake.
-	PUBLIC FUNCTION write_bytes(SELF: SELF, bytes: ARRAY OF integer) RETURNS Result OF integer AND
+	EXPORT FUNCTION write_bytes(SELF: SELF, bytes: ARRAY OF integer) RETURNS Result OF integer AND
 		string:
 		RETURN builtin::tls_write_bytes(SELF.handle, bytes)
-	END
+	END FUNCTION write_bytes
 	// Closes the stream, sending close_notify when the
 	// handshake completed; closing twice is a no-op.
-	PUBLIC FUNCTION close(SELF: SELF) RETURNS void:
+	EXPORT FUNCTION close(SELF: SELF) RETURNS void:
 		builtin::tls_close(SELF.handle)
-	END
-END
+	END FUNCTION close
+END CLASS TlsStream
 
-PUBLIC CLASS TlsListener:
+EXPORT CLASS TlsListener:
 	PRIVATE FIELD handle: integer
 	// The handle is opaque: obtain streams from accept,
 	// listeners from bind.
@@ -79,7 +79,7 @@ PUBLIC CLASS TlsListener:
 	// local_port reports the assigned port, so a server
 	// never has to guess a fixed port another process may
 	// already hold.
-	PUBLIC STATIC FUNCTION bind(port: integer, cert_pem: string,
+	EXPORT STATIC FUNCTION bind(port: integer, cert_pem: string,
 		key_pem: string) RETURNS Result OF TlsListener AND string:
 		MATCH builtin::tls_listen(port, cert_pem, key_pem):
 			CASE Success(handle):
@@ -89,13 +89,13 @@ PUBLIC CLASS TlsListener:
 				RETURN Failure(message)
 			END
 		END
-	END
+	END FUNCTION bind
 	// The next connection; blocks until one arrives. The
 	// handshake is not done here: it completes on the
 	// stream's first read or write, in that caller's
 	// thread, so a hostile peer cannot stall the accept
 	// loop.
-	PUBLIC FUNCTION accept(SELF: SELF) RETURNS Result OF TlsStream AND string:
+	EXPORT FUNCTION accept(SELF: SELF) RETURNS Result OF TlsStream AND string:
 		MATCH builtin::tls_accept(SELF.handle):
 			CASE Success(handle):
 				RETURN Success(NEW TlsStream(handle))
@@ -104,15 +104,15 @@ PUBLIC CLASS TlsListener:
 				RETURN Failure(message)
 			END
 		END
-	END
+	END FUNCTION accept
 	// The port this listener is bound to: the assigned
 	// port when bind asked for port 0.
-	PUBLIC FUNCTION local_port(SELF: SELF) RETURNS Result OF integer AND string:
+	EXPORT FUNCTION local_port(SELF: SELF) RETURNS Result OF integer AND string:
 		RETURN builtin::tls_local_port(SELF.handle)
-	END
+	END FUNCTION local_port
 	// Closes the listener; closing twice is a no-op.
 	// Streams already accepted keep serving.
-	PUBLIC FUNCTION close(SELF: SELF) RETURNS void:
+	EXPORT FUNCTION close(SELF: SELF) RETURNS void:
 		builtin::tls_close(SELF.handle)
-	END
-END
+	END FUNCTION close
+END CLASS TlsListener

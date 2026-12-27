@@ -380,7 +380,7 @@ const char *freya_checker_suggest_type(FreyaChecker *checker,
                                        const char *name) {
     static const char *const BUILTINS[] = {
         "integer", "float", "i32", "u32", "u64", "f32", "character",
-        "boolean", "string", "void", "Option", "Result", "Map",
+        "boolean", "string", "void", "Maybe", "Result", "Map",
         "Set", "Future", "Task", "Channel", "JoinHandle",
         "Callback", "Iterator", "Function",
     };
@@ -674,9 +674,27 @@ const FreyaEnumDecl *freya_checker_find_enum(const FreyaChecker *checker,
         &checker->enum_index, &checker->program->enums, name);
 }
 
+/* Visibility tiers: 0 PRIVATE (module or class body),
+   1 PUBLIC (the project: the defining package), 2 EXPORT
+   (outside the package). A member with no stamped package
+   (single-module program, synthetic declaration) is in the
+   current package by construction. */
+static int same_package(const FreyaChecker *checker,
+                        const char *package_root) {
+    if (package_root == NULL || checker->current_package == NULL) {
+        return 1;
+    }
+    return strcmp(package_root, checker->current_package) == 0;
+}
+
 int freya_checker_member_accessible(const FreyaChecker *checker,
                                     const char *decl_name, int is_pub) {
-    if (is_pub) {
+    if (is_pub >= 2) {
+        return 1;
+    }
+    if (is_pub == 1 &&
+        checker->current_class_name != NULL && decl_name != NULL &&
+        strcmp(checker->current_class_name, decl_name) == 0) {
         return 1;
     }
     return checker->current_class_name != NULL && decl_name != NULL &&
@@ -693,7 +711,10 @@ static int same_module(const char *a, const char *b) {
 int freya_checker_field_accessible(const FreyaChecker *checker,
                                    const FreyaStructDecl *decl,
                                    int is_pub) {
-    if (is_pub) {
+    if (is_pub >= 2) {
+        return 1;
+    }
+    if (is_pub == 1 && same_package(checker, decl->package_root)) {
         return 1;
     }
     if (decl->is_class) {
@@ -707,7 +728,14 @@ int freya_checker_method_accessible(const FreyaChecker *checker,
                                     const FreyaImplementDecl *implement,
                                     const FreyaFunction *method,
                                     const char *receiver_name) {
-    if (method->is_pub) {
+    if (method->is_pub >= 2) {
+        return 1;
+    }
+    if (method->is_pub == 1 &&
+        same_package(checker,
+                     implement->package_root != NULL
+                         ? implement->package_root
+                         : method->package_root)) {
         return 1;
     }
     if (method->is_class_member) {
@@ -731,18 +759,22 @@ void freya_checker_diag_private_member(FreyaChecker *checker,
     if (is_class) {
         freya_checker_diag_ex(
             checker, span, FREYA_DIAG_PRIVACY_PRIVATE, "private member",
-            "declare the member 'PUBLIC' or access it from inside "
+            "declare the member 'PUBLIC' for the project or "
+            "'EXPORT' outside the package, or access it from "
+            "inside the class body",
+            "%s '%s' of class '%s' is private; declare it "
+            "'PUBLIC' or 'EXPORT', or access it from inside "
             "the class body",
-            "%s '%s' of class '%s' is private; declare it 'PUBLIC' "
-            "or access it from inside the class body",
             kind, member_name, short_decl);
     } else {
         freya_checker_diag_ex(
             checker, span, FREYA_DIAG_PRIVACY_PRIVATE, "private member",
-            "declare the member 'PUBLIC' or access it from inside "
+            "declare the member 'PUBLIC' for the project or "
+            "'EXPORT' outside the package, or access it from "
+            "inside the declaring module",
+            "%s '%s' of structure '%s' is private; declare it "
+            "'PUBLIC' or 'EXPORT', or access it from inside "
             "the declaring module",
-            "%s '%s' of structure '%s' is private; declare it 'PUBLIC' "
-            "or access it from inside the declaring module",
             kind, member_name, short_decl);
     }
 }

@@ -3,25 +3,25 @@
 ## The iterator protocol
 
 A type is iterable when it implements the builtin trait `Iterator OF T`: a
-`next` method taking `MUTABLE VARIABLE SELF` and returning `Option OF T`,
+`next` method taking `MUTABLE VARIABLE SELF` and returning `Maybe OF T`,
 where `None` ends iteration. An inherent `next` method alone does not
 make a type iterable; the trait implement is the explicit opt-in.
 
 ```freya run
 PRIVATE STRUCTURE Countdown:
     PUBLIC FIELD current: integer
-END
+END STRUCTURE Countdown
 
 IMPLEMENT Iterator OF integer FOR Countdown:
-    PUBLIC FUNCTION next(MUTABLE VARIABLE SELF: Countdown) RETURNS Option OF integer:
+    PUBLIC FUNCTION next(MUTABLE VARIABLE SELF: Countdown) RETURNS Maybe OF integer:
         IF SELF.current LESS THAN OR EQUAL 0:
             RETURN None
         END
         VARIABLE value: integer = SELF.current
         BIND SELF.current - 1 TO SELF.current
         RETURN Some(value)
-    END
-END
+    END FUNCTION next
+END IMPLEMENT Countdown
 
 PRIVATE FUNCTION main() RETURNS void:
     MUTABLE VARIABLE countdown: Countdown = NEW Countdown(current: 3)
@@ -29,7 +29,7 @@ PRIVATE FUNCTION main() RETURNS void:
         print(n)
     END
     print(countdown.current)
-END
+END FUNCTION main
 // output:
 // 3
 // 2
@@ -65,7 +65,7 @@ PRIVATE FUNCTION main() RETURNS void:
         print(pair.second)
     END
     print(ARRAY "x", "y" END.zip(ARRAY 10, 20 END).collect() AT 1.second)
-END
+END FUNCTION main
 // output:
 // 56
 // 6
@@ -101,20 +101,20 @@ PRIVATE GENERATOR FUNCTION fibonacci() RETURNS Iterator OF integer:
         BIND b TO a
         BIND next TO b
     END
-END
+END FUNCTION fibonacci
 
 PRIVATE GENERATOR FUNCTION squares(limit: integer) RETURNS Iterator OF integer:
     FOR i: integer IN 0..limit:
         YIELD i * i
     END
-END
+END FUNCTION squares
 
 PRIVATE FUNCTION main() RETURNS void:
     print(fibonacci().take(7).sum())
     FOR x: integer IN squares(4):
         print(x)
     END
-END
+END FUNCTION main
 // output:
 // 20
 // 0

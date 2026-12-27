@@ -1,4 +1,4 @@
 IMPORT "std/strings" AS strings
 PRIVATE FUNCTION main() RETURNS void:
     print(strings::capitalize("freya"))
-END
+END FUNCTION main

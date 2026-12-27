@@ -199,6 +199,7 @@ static int is_declaration_start(FreyaTokenKind kind) {
     case FREYA_TOK_TYPE:
     case FREYA_TOK_PUBLIC:
     case FREYA_TOK_PRIVATE:
+    case FREYA_TOK_EXPORT:
         return 1;
     default:
         return 0;
@@ -249,6 +250,11 @@ static int chunk_complete(const char *chunk) {
                    (i + 1 >= lexed.tokens.count ||
                     tokens[i + 1].kind == FREYA_TOK_NEWLINE ||
                     tokens[i + 1].kind == FREYA_TOK_EOF)) {
+            blocks++;
+        } else if (kind == FREYA_TOK_ANNOTATIONS ||
+                   (kind == FREYA_TOK_ARRAY &&
+                    (i + 1 >= lexed.tokens.count ||
+                     tokens[i + 1].kind != FREYA_TOK_OF))) {
             blocks++;
         } else if (kind == FREYA_TOK_END) {
             blocks--;

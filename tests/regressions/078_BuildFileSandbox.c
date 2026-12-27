@@ -94,12 +94,12 @@ void test_regression_078_build_file_sandbox(void) {
     test_write_file_in(work_dir, "lib/core.frey",
                "PUBLIC FUNCTION answer() RETURNS integer:\n"
                "\tRETURN 42\n"
-               "END\n");
+               "END FUNCTION answer\n");
     test_write_file_in(work_dir, "src/main.frey",
                "IMPORT core FROM core\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(core::answer())\n"
-               "END\n");
+               "END FUNCTION main\n");
 
     /* A valid graph: a crate in the module tree and a
        declared test target. */
@@ -109,7 +109,7 @@ void test_regression_078_build_file_sandbox(void) {
         "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
         "\tVARIABLE tests: build::Target = b.freya_test(\"core-tests\", entry: \"src/main.frey\")\n"
         "\tRETURN b.graph(ARRAY tests END)\n"
-        "END\n");
+        "END FUNCTION targets\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_INT(1, (int)result.graph.target_count);
@@ -134,15 +134,15 @@ void test_regression_078_build_file_sandbox(void) {
         "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
         "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
         "\tRETURN b.graph(ARRAY app END)\n"
-        "END\n",
+        "END FUNCTION targets\n",
         "not allowed in a build file");
     expect_analysis_error(
         "IMPORT std::build FROM std AS build\n"
         "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
-        "\tVARIABLE home: string = env(\"HOME\").value_or(\"\")\n"
+        "\tVARIABLE home: string = env(\"HOME\").value_or(EMPTY STRING)\n"
         "\tVARIABLE app: build::Target = b.freya_test(home, entry: \"src/main.frey\")\n"
         "\tRETURN b.graph(ARRAY app END)\n"
-        "END\n",
+        "END FUNCTION targets\n",
         "capability");
     expect_analysis_error(
         "IMPORT std::build FROM std AS build\n"
@@ -150,7 +150,7 @@ void test_regression_078_build_file_sandbox(void) {
         "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
         "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
         "\tRETURN b.graph(ARRAY app END)\n"
-        "END\n",
+        "END FUNCTION targets\n",
         "not allowed in a build file");
 
     /* Graph validation: glob, escape, and duplicate. */
@@ -159,14 +159,14 @@ void test_regression_078_build_file_sandbox(void) {
         "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
         "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/*.frey\")\n"
         "\tRETURN b.graph(ARRAY app END)\n"
-        "END\n",
+        "END FUNCTION targets\n",
         "glob");
     expect_analysis_error(
         "IMPORT std::build FROM std AS build\n"
         "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
         "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"../outside.frey\")\n"
         "\tRETURN b.graph(ARRAY app END)\n"
-        "END\n",
+        "END FUNCTION targets\n",
         "escapes the project root");
     expect_analysis_error(
         "IMPORT std::build FROM std AS build\n"
@@ -174,6 +174,6 @@ void test_regression_078_build_file_sandbox(void) {
         "\tVARIABLE a: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
         "\tVARIABLE c: build::Target = b.freya_test(\"app\", entry: \"lib/core.frey\")\n"
         "\tRETURN b.graph(ARRAY a, c END)\n"
-        "END\n",
+        "END FUNCTION targets\n",
         "duplicate build target");
 }

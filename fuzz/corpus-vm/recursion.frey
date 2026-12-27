@@ -1,6 +1,6 @@
 PRIVATE FUNCTION f(n: integer) RETURNS integer:
 	RETURN f(n + 1)
-END
+END FUNCTION f
 PRIVATE FUNCTION main() RETURNS void:
 	print(f(0))
-END
+END FUNCTION main

@@ -16,12 +16,12 @@ IMPORT std::typing FROM std AS typing
 
 PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:
     RETURN value
-END
+END FUNCTION identity
 
 PRIVATE FUNCTION main() RETURNS void:
     print(identity OF integer(42))
     print(identity OF string("freya"))
-END
+END FUNCTION main
 // output:
 // 42
 // freya

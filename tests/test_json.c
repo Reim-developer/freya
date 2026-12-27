@@ -25,7 +25,7 @@ static const char *SHOW =
     "\t\t\tprint(message)\n"
     "\t\tEND\n"
     "\tEND\n"
-    "END\n";
+    "END FUNCTION show\n";
 
 static void test_roundtrip(void) {
     char source[8192];
@@ -36,7 +36,7 @@ static void test_roundtrip(void) {
              /* Duplicate keys: last value, first position. */
              "\tshow(\"{{\\\"b\\\": 1, \\\"a\\\": 2, \\\"b\\\": 3}\")\n"
              "\tshow(\"  true  \")\n"
-             "END\n",
+             "END FUNCTION main\n",
              SHOW);
     expect_no_leak(source,
                    "{\"name\":\"freya\",\"tags\":[1,2.5,true,null]}\n"
@@ -58,7 +58,7 @@ static void test_string_escapes_and_unicode(void) {
              "\tshow(\"\\\"lone \\\\udc00\\\"\")\n"
              "\tshow(\"\\\"bad \\\\x\\\"\")\n"
              "\tshow(\"\\\"unterminated\")\n"
-             "END\n",
+             "END FUNCTION main\n",
              SHOW);
     expect_no_leak(source,
                    "\"a\\\"b/c\\n\\t\xc3\xa9\xf0\x9f\x98\x80\"\n"
@@ -77,7 +77,7 @@ static void test_invalid_inputs(void) {
     char source[8192];
     snprintf(source, sizeof source,
              "%sPRIVATE FUNCTION main() RETURNS void:\n"
-             "\tshow(\"\")\n"
+             "\tshow(EMPTY STRING)\n"
              "\tshow(\"[1, 2,]\")\n"
              "\tshow(\"{{\\\"a\\\": 1,}\")\n"
              "\tshow(\"{{\\\"a\\\" 1}\")\n"
@@ -94,7 +94,7 @@ static void test_invalid_inputs(void) {
              /* A literal tab inside a JSON string is a control
                 character and must be escaped. */
              "\tshow(\"\\\"a\\tb\\\"\")\n"
-             "END\n",
+             "END FUNCTION main\n",
              SHOW);
     expect_no_leak(source,
                    "invalid JSON at byte 0: unexpected end of JSON "
@@ -144,7 +144,7 @@ static void test_depth_cap(void) {
              "\tEND\n"
              "\tshow(\"[\" * 129 + \"]\" * 129)\n"
              "\tshow(\"[\" * 10000)\n"
-             "END\n",
+             "END FUNCTION main\n",
              SHOW);
     expect_no_leak(source,
                    "256\n"
@@ -160,7 +160,7 @@ static void test_construct_match_and_propagate(void) {
         "PRIVATE FUNCTION load(text: string) RETURNS Result OF JsonValue AND string:\n"
         "\tVARIABLE value: JsonValue = json::parse(text) OTHERWISE ERROR\n"
         "\tRETURN Success(value)\n"
-        "END\n"
+        "END FUNCTION load\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE value: JsonValue = JsonValue::Object(Map OF string TO JsonValue { \"x\": JsonValue::Array(ARRAY JsonValue::Number(1.5), JsonValue::Null, JsonValue::Boolean(TRUE), JsonValue::String(\"s\") END) })\n"
         "\tprint(json::stringify(value))\n"
@@ -189,7 +189,7 @@ static void test_construct_match_and_propagate(void) {
         "\t\t\tprint(message)\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         "{\"x\":[1.5,null,true,\"s\"]}\n"
         "1\n"
         "[1.5,null,true,\"s\"]\n"
@@ -203,7 +203,7 @@ static void test_stringify_hostile_values(void) {
     expect_error("IMPORT std::json FROM std AS json\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(json::stringify(JsonValue::Number(pow(10.0, 400.0))))\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "non-finite JSON number");
     /* Hand-built nesting past the cap is a runtime error. */
     expect_error("IMPORT std::json FROM std AS json\n"
@@ -215,7 +215,7 @@ static void test_stringify_hostile_values(void) {
     	"\t\tBIND i + 1 TO i\n"
     	"\tEND\n"
     	"\tprint(json::stringify(value))\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "nested deeper than 128");
     /* A cyclic object hits the same cap instead of looping. */
     {
@@ -226,7 +226,7 @@ static void test_stringify_hostile_values(void) {
             "\tMUTABLE VARIABLE fields: Map OF string TO JsonValue = Map OF string TO JsonValue {}\n"
             "\tfields.insert(\"self\", JsonValue::Object(fields))\n"
             "\tprint(json::stringify(JsonValue::Object(fields)))\n"
-            "END\n");
+            "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT(1, result.status);
         TEST_ASSERT_NOT_NULL_MESSAGE(
             strstr(result.diagnostics, "nested deeper than 128"),
@@ -245,7 +245,7 @@ static void test_number_precision_is_float(void) {
                 explicitly. */
              "\tshow(\"9007199254740993\")\n"
              "\tshow(\"0.1\")\n"
-             "END\n",
+             "END FUNCTION main\n",
              SHOW);
     expect_output(source, "9007199254740992\n0.1\n");
 }
@@ -254,31 +254,31 @@ static void test_type_errors(void) {
     expect_error("IMPORT std::json FROM std AS json\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(json::parse(1))\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "argument type mismatch");
     expect_error("IMPORT std::json FROM std AS json\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(json::stringify(\"x\"))\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "argument type mismatch");
     expect_error("IMPORT std::json FROM std AS json\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tVARIABLE value: JsonValue = JsonValue::Number(\"x\")\n"
     	"\tprint(json::stringify(value))\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "expected float, found string");
     expect_error("PRIVATE ENUMERATION JsonValue:\n"
     	"\tMine\n"
-    	"END\n"
+    	"END ENUMERATION JsonValue\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "reserved");
     expect_error("IMPORT std::json FROM std AS json\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tVARIABLE value: JsonValue OF integer = JsonValue::Null\n"
     	"\tprint(json::stringify(value))\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "is not generic");
 }
 
@@ -301,7 +301,7 @@ static void test_hostile_inputs(void) {
              "\tshow(\"\\\"\\\\u0000\\\\u0001\\\\u001f\\\"\")\n"
              /* Embedded NUL in a key and value. */
              "\tshow(\"{{\\\"a\\\\u0000b\\\": \\\"c\\\\u0000d\\\"}\")\n"
-             "END\n",
+             "END FUNCTION main\n",
              SHOW);
     expect_no_leak(source,
                    "{\"a\":3}\n"

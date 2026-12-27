@@ -3,4 +3,4 @@ PRIVATE FUNCTION main() RETURNS void:
 	VARIABLE f: Function() RETURNS integer =
 		ANONYMOUS FUNCTION CAPTURE () RETURNS integer THEN total
 	print(f())
-END
+END FUNCTION main

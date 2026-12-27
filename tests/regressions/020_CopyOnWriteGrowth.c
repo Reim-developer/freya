@@ -72,12 +72,12 @@ void test_regression_020_copy_on_write_growth(void) {
         "\t\tBIND total + grown.pop().value_or(0) TO total\n"
         "\tEND\n"
         "\tprint(total)\n"
-        "\tMUTABLE VARIABLE text: string = \"\"\n"
+        "\tMUTABLE VARIABLE text: string = EMPTY STRING\n"
         "\tFOR i: integer IN 0..5000:\n"
         "\t\tBIND text + \"x\" TO text\n"
         "\tEND\n"
         "\tprint(text.byte_len())\n"
-        "END\n";
+        "END FUNCTION main\n";
     const char *expected =
         "30\n4\n3\n4\n3\n9\n30\n9\n3\n1\n30\n30\n30\n2\n"
         "33\n6\n2\n2\n3\na\nab\nab\nabc\n5000\n4999\n"
@@ -88,12 +88,12 @@ void test_regression_020_copy_on_write_growth(void) {
         "\tFOR i: integer IN 0..5000:\n"
         "\t\tgrown.push(i)\n"
         "\tEND\n"
-        "\tMUTABLE VARIABLE text: string = \"\"\n"
+        "\tMUTABLE VARIABLE text: string = EMPTY STRING\n"
         "\tFOR i: integer IN 0..5000:\n"
         "\t\tBIND text + \"x\" TO text\n"
         "\tEND\n"
         "\tprint(len(grown) + text.byte_len())\n"
-        "END\n";
+        "END FUNCTION main\n";
     size_t baseline = freya_runtime_live_objects();
     size_t allocations_before = freya_runtime_total_allocations();
     RunResult plain = run_source_options(growth, 0, 1);
@@ -112,7 +112,7 @@ void test_regression_020_copy_on_write_growth(void) {
 #endif
     /* 5000 pushes + 5000 appends: geometric growth keeps this
        in the dozens; copying per operation was over 10000
-       allocations. (Pop is excluded: its Option result is a
+       allocations. (Pop is excluded: its Maybe result is a
        fresh allocation per call by design.) */
     TEST_ASSERT_TRUE_MESSAGE(plain_allocations < 500,
                              "builder loops allocate per operation");

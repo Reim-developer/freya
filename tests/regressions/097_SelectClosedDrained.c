@@ -50,6 +50,6 @@ void test_regression_097_select_closed_drained(void) {
 		"\t\tEND\n"
 		"\tEND\n"
 		"\tprint(spins)\n"
-		"END\n",
+		"END FUNCTION main\n",
         "false\n9\n1\n1\ntimeout\ntimeout\ntimeout\n0\n");
 }

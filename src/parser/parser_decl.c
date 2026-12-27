@@ -117,7 +117,8 @@ void freya_parser_parse_function_into(Parser *parser, FreyaVec *out,
     } else {
         freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the return type");
         freya_parser_parse_block(parser, &function.body);
-        freya_parser_expect(parser, FREYA_TOK_END, "'END' to close the function");
+        freya_parser_expect_named_end(parser, "FUNCTION", name->text,
+                                      span);
     }
     FREYA_VEC_PUSH(parser->arena, out, FreyaFunction, function);
 }
@@ -378,7 +379,7 @@ void freya_parser_parse_struct_repr(Parser *parser, FreyaProgram *program,
             continue;
         }
     }
-    freya_parser_expect(parser, FREYA_TOK_END, "'END' to close the structure declaration");
+    freya_parser_expect_named_end(parser, "STRUCTURE", decl.name, span);
     FREYA_VEC_PUSH(parser->arena, &program->structs, FreyaStructDecl, decl);
 }
 
@@ -428,7 +429,8 @@ void freya_parser_parse_enum(Parser *parser, FreyaProgram *program, int is_pub, 
             continue;
         }
     }
-    freya_parser_expect(parser, FREYA_TOK_END, "'END' to close the enumeration declaration");
+    freya_parser_expect_named_end(parser, "ENUMERATION", decl.name,
+                                  span);
     FREYA_VEC_PUSH(parser->arena, &program->enums, FreyaEnumDecl, decl);
 }
 
@@ -522,8 +524,41 @@ void freya_parser_parse_trait(Parser *parser, FreyaProgram *program,
         }
         skip_newlines(parser);
     }
-    freya_parser_expect(parser, FREYA_TOK_END, "'END' to close the trait declaration");
+    freya_parser_expect_named_end(parser, "TRAIT", decl.name, span);
     FREYA_VEC_PUSH(parser->arena, &program->traits, FreyaTraitDecl, decl);
+}
+
+/* The name an implement block closes with: the receiver
+   type's base name, so 'IMPLEMENT Show FOR Box OF T' and an
+   inherent 'IMPLEMENT Box OF T' both close
+   'END IMPLEMENT Box', and a primitive receiver closes with
+   its type word, as in 'END IMPLEMENT string'. */
+static const char *implement_end_name(const FreyaType *receiver) {
+    if (receiver == NULL) {
+        return NULL;
+    }
+    if (receiver->struct_name != NULL) {
+        return receiver->struct_name;
+    }
+    switch (receiver->kind) {
+    case FREYA_TYPE_VOID: return "void";
+    case FREYA_TYPE_INTEGER: return "integer";
+    case FREYA_TYPE_FLOAT: return "float";
+    case FREYA_TYPE_CHARACTER: return "character";
+    case FREYA_TYPE_BOOLEAN: return "boolean";
+    case FREYA_TYPE_STRING: return "string";
+    case FREYA_TYPE_ARRAY: return "ARRAY";
+    case FREYA_TYPE_MAP: return "Map";
+    case FREYA_TYPE_SET: return "Set";
+    case FREYA_TYPE_FUTURE: return "Future";
+    case FREYA_TYPE_TASK: return "Task";
+    case FREYA_TYPE_CHANNEL: return "Channel";
+    case FREYA_TYPE_JOIN_HANDLE: return "JoinHandle";
+    case FREYA_TYPE_PTR: return "pointer";
+    case FREYA_TYPE_CALLBACK: return "Callback";
+    case FREYA_TYPE_ITERATOR: return "Iterator";
+    default: return NULL;
+    }
 }
 
 void freya_parser_parse_implement(Parser *parser, FreyaProgram *program, int is_generic) {
@@ -609,7 +644,10 @@ void freya_parser_parse_implement(Parser *parser, FreyaProgram *program, int is_
         }
         skip_newlines(parser);
     }
-    freya_parser_expect(parser, FREYA_TOK_END, "'END' to close the implement block");
+    freya_parser_expect_named_end(
+        parser, "IMPLEMENT",
+        implement_end_name(decl.receiver),
+        span);
     FREYA_VEC_PUSH(parser->arena, &program->implement_blocks, FreyaImplementDecl, decl);
 }
 
@@ -820,7 +858,7 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
             if (recognized) {
                 freya_parser_require_visibility(
                     parser, written, member_span, "class member",
-                    "write 'PUBLIC' or 'PRIVATE' before the "
+                    "write 'PRIVATE', 'PUBLIC', or 'EXPORT' before the "
                     "field, method, property, static method, or "
                     "CONSTRUCTOR");
             }
@@ -932,8 +970,9 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
             freya_parser_expect(parser, FREYA_TOK_COLON,
                    "':' after the property declaration");
             freya_parser_parse_block(parser, &function.body);
-            freya_parser_expect(parser, FREYA_TOK_END,
-                   "'END' to close the property");
+            freya_parser_expect_named_end(parser, "PROPERTY",
+                                          prop_name->text,
+                                          member_span);
             FREYA_VEC_PUSH(parser->arena, &implement.methods, FreyaFunction,
                            function);
         } else if (member_is(parser, "CONSTRUCTOR") &&
@@ -953,8 +992,8 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
             rewrite_self_signature(parser, &function, &decl);
             if (match(parser, FREYA_TOK_COLON)) {
                 freya_parser_parse_block(parser, &function.body);
-                freya_parser_expect(parser, FREYA_TOK_END,
-                       "'END' to close the constructor");
+                freya_parser_expect_named_end(parser, "CONSTRUCTOR",
+                                              NULL, member_span);
             }
             FREYA_VEC_PUSH(parser->arena, &implement.methods, FreyaFunction,
                            function);
@@ -1030,7 +1069,7 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
             continue;
         }
     }
-    freya_parser_expect(parser, FREYA_TOK_END, "'END' to close the class declaration");
+    freya_parser_expect_named_end(parser, "CLASS", decl.name, span);
     {
         size_t i;
         for (i = 0; i < implement.methods.count; i++) {
@@ -1349,9 +1388,16 @@ void freya_parser_parse_test_block(Parser *parser, FreyaProgram *program,
     function.name = freya_arena_strdup(parser->arena, internal);
     function.return_type = freya_parser_new_type(parser, FREYA_TYPE_VOID, span);
     if (kind == 0) {
-        const FreyaToken *name =
-            freya_parser_expect(parser, FREYA_TOK_STRING, "a test name string");
-        function.test_name = name->text;
+        if (check(parser, FREYA_TOK_EMPTY)) {
+            advance(parser); /* EMPTY */
+            freya_parser_expect(parser, FREYA_TOK_STRING_KW,
+                                "'STRING' after 'EMPTY'");
+            function.test_name = "";
+        } else {
+            const FreyaToken *name = freya_parser_expect(
+                parser, FREYA_TOK_STRING, "a test name string");
+            function.test_name = name->text;
+        }
         if (check(parser, FREYA_TOK_IDENT) &&
             strcmp(peek(parser)->text, "skip") == 0) {
             advance(parser);
@@ -1376,7 +1422,8 @@ int freya_parser_at_test_block(const Parser *parser, int *kind) {
     first = peek(parser);
     second = peek_at(parser, 1);
     if (strcmp(first->text, "TEST") == 0 &&
-        second->kind == FREYA_TOK_STRING) {
+        (second->kind == FREYA_TOK_STRING ||
+         second->kind == FREYA_TOK_EMPTY)) {
         *kind = 0;
         return 1;
     }
@@ -1437,7 +1484,7 @@ void freya_parser_parse_constant(Parser *parser, FreyaProgram *program, int is_p
 }
 
 /* Builtin operator and iterator traits, declared synthetically in
-   every module like Option; the loader keeps one copy. Signatures
+   every module like Maybe; the loader keeps one copy. Signatures
    use Self for the implementing type. */
 FreyaType *freya_parser_builtin_named_type(Parser *parser, const char *name) {
     FreyaType *type = freya_parser_new_type(parser, FREYA_TYPE_STRUCT,
@@ -1524,7 +1571,7 @@ void freya_parser_add_builtin_traits(Parser *parser, FreyaProgram *program) {
     add_builtin_trait(parser, program, "Hash", NULL, "hash", 0, 0,
                       freya_parser_new_type(parser, FREYA_TYPE_U64,
                                freya_span_make(0, 0, 1, 1)));
-    option_item = freya_parser_builtin_named_type(parser, "Option");
+    option_item = freya_parser_builtin_named_type(parser, "Maybe");
     FREYA_VEC_PUSH(parser->arena, &option_item->type_args, FreyaType *,
                    freya_parser_builtin_named_type(parser, "Item"));
     add_builtin_trait(parser, program, "Iterator", "Item", "next", 1, 0,

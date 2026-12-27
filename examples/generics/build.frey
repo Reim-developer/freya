@@ -6,4 +6,4 @@ IMPORT std::build FROM std AS build
 PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
 	b.crate("containers", root: "containers.frey")
 	RETURN b.graph(ARRAY END)
-END
+END FUNCTION targets

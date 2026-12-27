@@ -8,43 +8,43 @@ IMPORT std::typing FROM std AS typing
 
 PRIVATE TRAIT Show:
 	PUBLIC FUNCTION show(SELF: SELF) RETURNS string
-END
+END TRAIT Show
 
 PRIVATE CLASS Counter:
 	PRIVATE FIELD n: integer
 	PUBLIC FIELD name: string
 	PUBLIC CONSTRUCTOR(name: string):
 		BIND 10 TO SELF.n
-	END
+	END CONSTRUCTOR
 	PUBLIC FUNCTION get(SELF: SELF) RETURNS integer:
 		RETURN SELF.n
-	END
+	END FUNCTION get
 	PUBLIC PROPERTY doubled: integer:
 		RETURN SELF.n * 2
-	END
+	END PROPERTY doubled
 	PUBLIC PROPERTY doubled SET(value: integer):
 		BIND value / 2 TO SELF.n
-	END
+	END PROPERTY doubled
 	PUBLIC STATIC FUNCTION starting_at(n: integer) RETURNS SELF:
 		MUTABLE VARIABLE counter: Counter = NEW Counter("seed")
 		BIND n * 2 TO counter.doubled
 		RETURN counter
-	END
-END
+	END FUNCTION starting_at
+END CLASS Counter
 
 IMPLEMENT Show FOR Counter:
 	PUBLIC FUNCTION show(SELF: Counter) RETURNS string:
 		RETURN SELF.name
-	END
-END
+	END FUNCTION show
+END IMPLEMENT Counter
 
 PRIVATE GENERIC CLASS Box WHERE T: typing::AnyType:
 	PRIVATE FIELD value: T
 	PUBLIC CONSTRUCTOR(value: T)
 	PUBLIC FUNCTION get(SELF: SELF) RETURNS T:
 		RETURN SELF.value
-	END
-END
+	END FUNCTION get
+END CLASS Box
 
 PRIVATE FUNCTION main() RETURNS void:
 	MUTABLE VARIABLE counter: Counter = NEW Counter("main")
@@ -61,4 +61,4 @@ PRIVATE FUNCTION main() RETURNS void:
 	BIND 2 TO copy.doubled
 	print(counter.get())
 	print(copy.get())
-END
+END FUNCTION main

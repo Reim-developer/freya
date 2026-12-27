@@ -29,7 +29,7 @@ void test_regression_149_timer_cancel_reactor(void) {
         "\tDEFER print(\"defer slow\")\n"
         "\tAWAIT asynchronous::sleep(60000)\n"
         "\tRETURN 1\n"
-        "END\n"
+        "END FUNCTION slow\n"
         "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n"
         "\tVARIABLE task: Task OF integer = spawn(slow())\n"
         "\tAWAIT asynchronous::sleep(20)\n"
@@ -37,11 +37,11 @@ void test_regression_149_timer_cancel_reactor(void) {
         "\tprint(task.cancel())\n"
         "\tAWAIT asynchronous::sleep(20)\n"
         "\tprint(\"run done\")\n"
-        "END\n"
+        "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tblock_on(run())\n"
         "\tprint(\"main done\")\n"
-        "END\n",
+        "END FUNCTION main\n",
         "true\n"
         "false\n"
         "defer slow\n"
@@ -56,17 +56,17 @@ void test_regression_149_timer_cancel_reactor(void) {
         "\tDEFER print(\"defer huge\")\n"
         "\tAWAIT asynchronous::sleep(9223372036854775807)\n"
         "\tprint(\"never\")\n"
-        "END\n"
+        "END FUNCTION slow\n"
         "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n"
         "\tVARIABLE task: Task OF void = spawn(slow())\n"
         "\tAWAIT asynchronous::sleep(20)\n"
         "\tprint(task.cancel())\n"
         "\tAWAIT asynchronous::sleep(20)\n"
-        "END\n"
+        "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tblock_on(run())\n"
         "\tprint(\"done\")\n"
-        "END\n",
+        "END FUNCTION main\n",
         "true\n"
         "defer huge\n"
         "done\n");

@@ -14,10 +14,10 @@ void test_regression_163_shadow_keyword(void) {
     expect_output(
         "PRIVATE STRUCTURE Counter:\n"
         "\tPUBLIC FIELD n: integer\n"
-        "END\n"
+        "END STRUCTURE Counter\n"
         "PRIVATE FUNCTION pair() RETURNS (integer, integer):\n"
         "\tRETURN (3, 4)\n"
-        "END\n"
+        "END FUNCTION pair\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE count: integer = 1\n"
         "\tIF count GREATER THAN 0:\n"
@@ -66,7 +66,7 @@ void test_regression_163_shadow_keyword(void) {
         "\tEND\n"
         "\tprint(render(3))\n"
         "\tprint(width)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "2\n1\n16\n10\n1\n2\n99\n8\n7\n7\n6\n6\n30\n2\n");
 
     /* Macro-generated bindings are exempt: the writer did
@@ -82,7 +82,7 @@ void test_regression_163_shadow_keyword(void) {
         "\t\tbump!()\n"
         "\tEND\n"
         "\tprint(total)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "100\n1\n");
 
     {
@@ -95,7 +95,7 @@ void test_regression_163_shadow_keyword(void) {
             "\t\tVARIABLE count: integer = 2\n"
             "\t\tprint(count)\n"
             "\tEND\n"
-            "END\n");
+            "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                       result.diagnostics);
         TEST_ASSERT_NOT_NULL_MESSAGE(
@@ -113,7 +113,7 @@ void test_regression_163_shadow_keyword(void) {
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tSHADOW VARIABLE count: integer = 1\n"
             "\tprint(count)\n"
-            "END\n");
+            "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                       result.diagnostics);
         TEST_ASSERT_NOT_NULL_MESSAGE(
@@ -128,7 +128,7 @@ void test_regression_163_shadow_keyword(void) {
             "\tVARIABLE count: integer = 1\n"
             "\tSHADOW VARIABLE count: integer = 2\n"
             "\tprint(count)\n"
-            "END\n");
+            "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                       result.diagnostics);
         TEST_ASSERT_NOT_NULL_MESSAGE(
@@ -144,7 +144,7 @@ void test_regression_163_shadow_keyword(void) {
             "\tFOR item: integer IN ARRAY 1 END:\n"
             "\t\tprint(item)\n"
             "\tEND\n"
-            "END\n");
+            "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                       result.diagnostics);
         TEST_ASSERT_NOT_NULL_MESSAGE(
@@ -164,7 +164,7 @@ void test_regression_163_shadow_keyword(void) {
             "\t\t\tprint(message)\n"
             "\t\tEND\n"
             "\tEND\n"
-            "END\n");
+            "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                       result.diagnostics);
         TEST_ASSERT_NOT_NULL_MESSAGE(

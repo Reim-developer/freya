@@ -74,7 +74,7 @@ void test_regression_122_non_ascii_identifier(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE số_lượng: integer = 3\n"
         "\tprint(số_lượng)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_EQUAL_UINT(
         2, (unsigned)count_occurrences(result.diagnostics,
@@ -84,7 +84,7 @@ void test_regression_122_non_ascii_identifier(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE 变量: integer = 3\n"
         "\tprint(变量)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_EQUAL_UINT(
         2, (unsigned)count_occurrences(result.diagnostics,
@@ -95,7 +95,7 @@ void test_regression_122_non_ascii_identifier(void) {
         "// số lượng\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(\"số lượng\")\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("số lượng\n", result.output);

@@ -72,19 +72,19 @@ void test_regression_113_hostile_complexity(void) {
     source_add(&source,
                "PRIVATE STRUCTURE S0:\n"
                "\tPUBLIC FIELD x: integer\n"
-               "END\n");
+               "END STRUCTURE S0\n");
     for (i = 1; i <= 32; i++) {
         source_addf(&source,
                     "PRIVATE STRUCTURE S%d:\n"
                     "\tPUBLIC FIELD a: S%d\n"
                     "\tPUBLIC FIELD b: S%d\n"
-                    "END\n",
-                    i, i - 1, i - 1);
+                    "END STRUCTURE S%d\n",
+                    i, i - 1, i - 1, i);
     }
     source_add(&source,
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(1)\n"
-               "END\n");
+               "END FUNCTION main\n");
     result = run_source(source.data);
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("1\n", result.output);
@@ -97,15 +97,15 @@ void test_regression_113_hostile_complexity(void) {
         source_addf(&source,
                     "PRIVATE FUNCTION some_long_function_name_%d(x: integer) RETURNS integer:\n"
                     "\tRETURN x\n"
-                    "END\n",
-                    i);
+                    "END FUNCTION some_long_function_name_%d\n",
+                    i, i);
     }
     source_add(&source, "PRIVATE FUNCTION main() RETURNS void:\n");
     for (i = 0; i < 1200; i++) {
         source_addf(&source,
                     "\tprint(some_long_function_nam_%d(1))\n", i);
     }
-    source_add(&source, "END\n");
+    source_add(&source, "END FUNCTION main\n");
     result = run_source(source.data);
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
@@ -128,7 +128,7 @@ void test_regression_113_hostile_complexity(void) {
         "\t\tBIND total + map.get(\"key{i}\").value_or(0) TO total\n"
         "\tEND\n"
         "\tprint(total)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     /* Sum of 10000..21999. */
     TEST_ASSERT_EQUAL_STRING("191994000\n", result.output);
@@ -152,7 +152,7 @@ void test_regression_113_hostile_complexity(void) {
             source_add(&source, " LESS THAN a");
         }
         source_add(&source, ")\n"
-        	"END\n");
+        	"END FUNCTION main\n");
         freya_diag_init(&diags);
         formatted = freya_format_source(arena, source.data,
                                         source.length, &diags);
@@ -205,7 +205,7 @@ void test_regression_113_hostile_complexity(void) {
                    "\t\t\tprint(message)\n"
                    "\t\tEND\n"
                    "\tEND\n"
-                   "END\n");
+                   "END FUNCTION main\n");
         result = run_source(source.data);
         free(source.data);
         for (i = 0; i < 800; i++) {
@@ -259,12 +259,12 @@ void test_regression_113_hostile_complexity(void) {
                  "PRIVATE FUNCTION main() RETURNS void:\n"
                  "\tenv::set(\"HTTP_PROXY\", \"http://127.0.0.1:%d\")\n"
                  "\tenv::set(\"http_proxy\", \"http://127.0.0.1:%d\")\n"
-                 "\tenv::set(\"NO_PROXY\", \"\")\n"
-                 "\tenv::set(\"no_proxy\", \"\")\n"
-                 "\tprint(https::request(\"GET\", \"http://127.0.0.1:9/\", ARRAY END, \"\", 10, FALSE, \"\", \"\", \"\", \"\", TRUE, 0, 0, 0, \"auto\", \"\", \"\", \"\", FALSE, ARRAY END).value_or(\"ERR\"))\n"
-                 "\tenv::set(\"HTTP_PROXY\", \"\")\n"
-                 "\tenv::set(\"http_proxy\", \"\")\n"
-                 "END\n",
+                 "\tenv::set(\"NO_PROXY\", EMPTY STRING)\n"
+                 "\tenv::set(\"no_proxy\", EMPTY STRING)\n"
+                 "\tprint(https::request(\"GET\", \"http://127.0.0.1:9/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, TRUE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
+                 "\tenv::set(\"HTTP_PROXY\", EMPTY STRING)\n"
+                 "\tenv::set(\"http_proxy\", EMPTY STRING)\n"
+                 "END FUNCTION main\n",
                  proxy.port, proxy.port);
         result = run_source(program);
         regression_server_join(&proxy);

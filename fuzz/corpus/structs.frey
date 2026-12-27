@@ -1,11 +1,11 @@
 PRIVATE STRUCTURE Point:
 	PUBLIC FIELD x: integer
 	PUBLIC FIELD y: integer
-END
+END STRUCTURE Point
 
 PRIVATE FUNCTION manhattan(p: Point) RETURNS integer:
 	RETURN p.x + p.y
-END
+END FUNCTION manhattan
 
 PRIVATE FUNCTION main() RETURNS void:
 	MUTABLE VARIABLE points: ARRAY OF Point = ARRAY NEW Point(x: 1, y: 2), NEW Point(x: 3, y: 4) END
@@ -14,4 +14,4 @@ PRIVATE FUNCTION main() RETURNS void:
 		BIND total + manhattan(points AT i) TO total
 	END
 	print(total)
-END
+END FUNCTION main

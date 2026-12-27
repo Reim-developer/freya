@@ -24,13 +24,13 @@ void test_regression_043_parser_error_recovery(void) {
         "\tPUBLIC FIELD a integer\n"
         "\tPUBLIC FIELD b: integer\n"
         "\tPUBLIC FIELD c boolean\n"
-        "END\n"
+        "END STRUCTURE S\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE x: integer = * 1\n"
         "\tVARIABLE y: integer = * 2\n"
-        "END\n"
+        "END FUNCTION main\n"
         "PRIVATE FUNCTION broken( - GREATER THAN void:\n"
-        "END\n");
+        "END FUNCTION broken\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     /* Two field errors, two statement errors, one parameter
        error: five independent diagnostics, no duplicates. */
@@ -51,7 +51,7 @@ void test_regression_043_parser_error_recovery(void) {
         "\tIF TRUE\n"
         "\t\tprint(1)\n"
         "\tEND\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_EQUAL_INT(
         1, count_occurrences(result.diagnostics, "error["));

@@ -15,10 +15,10 @@ static void test_fib_recursion(void) {
         "\t\tRETURN n\n"
         "\tEND\n"
         "\tRETURN fib(n - 1) + fib(n - 2)\n"
-        "END\n"
+        "END FUNCTION fib\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(fib(20))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "6765\n");
 }
 
@@ -41,7 +41,7 @@ static void test_loops_break_continue(void) {
         "\t\tBIND n + 1 TO n\n"
         "\tEND\n"
         "\tprint(n)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "18\n3\n");
 }
 
@@ -54,7 +54,7 @@ static void test_arrays_and_len(void) {
         "\tprint(xs AT 0 + xs AT 1 + xs AT 2)\n"
         "\tVARIABLE empty: ARRAY OF string = ARRAY END\n"
         "\tprint(len(empty))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "3\n139\n0\n");
 }
 
@@ -65,7 +65,7 @@ static void test_array_reference_semantics(void) {
         "\tMUTABLE VARIABLE b: ARRAY OF integer = a\n"
         "\tBIND 42 TO b AT 0\n"
         "\tprint(a AT 0)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "42\n");
 }
 
@@ -74,14 +74,14 @@ static void test_struct_value_semantics(void) {
         "PRIVATE STRUCTURE Point:\n"
         "\tPUBLIC FIELD x: integer\n"
         "\tPUBLIC FIELD y: integer\n"
-        "END\n"
+        "END STRUCTURE Point\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE a: Point = NEW Point(x: 1, y: 2)\n"
         "\tMUTABLE VARIABLE b: Point = a\n"
         "\tBIND 42 TO b.x\n"
         "\tprint(a.x)\n"
         "\tprint(b.x + b.y)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "1\n44\n");
 }
 
@@ -93,7 +93,7 @@ static void test_strings(void) {
         "\tprint(len(s))\n"
         "\tprint(s EQUAL \"freya\")\n"
         "\tprint(\"abc\" LESS THAN \"abd\")\n"
-        "END\n",
+        "END FUNCTION main\n",
         "freya\n5\ntrue\ntrue\n");
 }
 
@@ -101,10 +101,10 @@ static void test_float_and_conversion(void) {
     expect_output(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1.5 + 2.25)\n"
-        "\tprint(float(3))\n"
-        "\tprint(integer(3.99))\n"
-        "\tprint(integer(-3.99))\n"
-        "END\n",
+        "\tprint((3 AS float))\n"
+        "\tprint((3.99 AS integer))\n"
+        "\tprint((-3.99 AS integer))\n"
+        "END FUNCTION main\n",
         "3.75\n3\n3\n-3\n");
 }
 
@@ -115,7 +115,7 @@ static void test_integer_division_and_modulo(void) {
         "\tprint(-7 / 2)\n"
         "\tprint(7 % 3)\n"
         "\tprint(-7 % 3)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "3\n-3\n1\n-1\n");
 }
 
@@ -124,11 +124,11 @@ static void test_short_circuit(void) {
         "PRIVATE FUNCTION boom() RETURNS boolean:\n"
         "\tprint(\"boom\")\n"
         "\tRETURN TRUE\n"
-        "END\n"
+        "END FUNCTION boom\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(FALSE AND boom())\n"
         "\tprint(TRUE OR boom())\n"
-        "END\n",
+        "END FUNCTION main\n",
         "false\ntrue\n");
 }
 
@@ -142,12 +142,12 @@ static void test_elif_else(void) {
         "\tELSE:\n"
         "\t\tRETURN \"C\"\n"
         "\tEND\n"
-        "END\n"
+        "END FUNCTION grade\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(grade(95))\n"
         "\tprint(grade(50))\n"
         "\tprint(grade(10))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "A\nB\nC\n");
 }
 
@@ -155,7 +155,7 @@ static void test_main_integer_exit_status(void) {
     RunResult result = run_source(
         "PRIVATE FUNCTION main() RETURNS integer:\n"
         "\tRETURN 7\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(7, result.status);
 }
 
@@ -163,7 +163,7 @@ static void test_division_by_zero(void) {
     RunResult result = run_source(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1 / 0)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "division by zero"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "TEST.frey:2:"));
@@ -174,7 +174,7 @@ static void test_index_out_of_bounds(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE xs: ARRAY OF integer = ARRAY 1, 2 END\n"
         "\tprint(xs AT 5)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "out of bounds"));
 }
@@ -183,10 +183,10 @@ static void test_recursion_limit(void) {
     RunResult result = run_source(
         "PRIVATE FUNCTION f(n: integer) RETURNS integer:\n"
         "\tRETURN f(n + 1)\n"
-        "END\n"
+        "END FUNCTION f\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(f(0))\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "recursion limit"));
 }
@@ -196,7 +196,7 @@ static void test_integer_overflow(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE big: integer = 9223372036854775807\n"
         "\tprint(big + 1)\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "integer overflow"));
 }
@@ -229,7 +229,7 @@ static void test_nested_loops_break_continue(void) {
         "\t\tBIND total + n TO total\n"
         "\tEND\n"
         "\tprint(total)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "19\n35\n");
 }
 
@@ -237,21 +237,21 @@ static void test_assignment_paths(void) {
     expect_output(
         "PRIVATE STRUCTURE Inner:\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Inner\n"
         "PRIVATE STRUCTURE Outer:\n"
         "\tPUBLIC FIELD items: ARRAY OF Inner\n"
         "\tPUBLIC FIELD name: string\n"
-        "END\n"
+        "END STRUCTURE Outer\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE outer: Outer = NEW Outer( items: ARRAY NEW Inner(value: 1), NEW Inner(value: 2) END, name: \"a\" )\n"
         "\tBIND 42 TO outer.items AT 1.value\n"
         "\tBIND \"b\" + \"c\" TO outer.name\n"
-        "\tMUTABLE VARIABLE grid: ARRAY OF ARRAY OF integer = ARRAY ARRAY 1, 2 END, ARRAY 3, 4 END END\n"
+        "\tMUTABLE VARIABLE grid: ARRAY OF (ARRAY OF integer) = ARRAY ARRAY 1, 2 END, ARRAY 3, 4 END END\n"
         "\tBIND 99 TO grid AT 1 AT 0\n"
         "\tprint(outer.items AT 0.value + outer.items AT 1.value)\n"
         "\tprint(outer.name)\n"
         "\tprint(grid AT 0 AT 1 + grid AT 1 AT 0)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "43\nbc\n101\n");
 }
 
@@ -262,17 +262,17 @@ static void test_evaluation_order_preserved(void) {
         "PRIVATE STRUCTURE Duo:\n"
         "\tPUBLIC FIELD a: integer\n"
         "\tPUBLIC FIELD b: integer\n"
-        "END\n"
+        "END STRUCTURE Duo\n"
         "PRIVATE FUNCTION trace(n: integer) RETURNS integer:\n"
         "\tprint(n)\n"
         "\tRETURN n\n"
-        "END\n"
+        "END FUNCTION trace\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE xs: ARRAY OF integer = ARRAY 0, 0 END\n"
         "\tBIND trace(2) TO xs AT trace(1)\n"
         "\tVARIABLE pair: Duo = NEW Duo(b: trace(3), a: trace(4))\n"
         "\tprint(xs AT 1 + pair.a + pair.b)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "1\n2\n3\n4\n9\n");
 }
 
@@ -289,7 +289,7 @@ static void test_shadowing_and_slot_reuse(void) {
         "\t\tprint(y AT 1)\n"
         "\tEND\n"
         "\tprint(x)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "inner\nb\n1\n");
 }
 
@@ -297,10 +297,10 @@ static void test_error_location_from_line_table(void) {
     RunResult result = run_source(
         "PRIVATE FUNCTION boom(xs: ARRAY OF integer) RETURNS integer:\n"
         "\tRETURN xs AT 10\n"
-        "END\n"
+        "END FUNCTION boom\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(boom(ARRAY 1, 2 END))\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "TEST.frey:2:"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "out of bounds"));
@@ -310,7 +310,7 @@ static void test_disasm_golden(void) {
     const char *source =
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1 + 2)\n"
-        "END\n";
+        "END FUNCTION main\n";
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
     FreyaLexResult lexed;
@@ -356,15 +356,15 @@ static void test_gc_aggressive_collection_under_vm(void) {
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD items: ARRAY OF Node\n"
         "\tPUBLIC FIELD value: integer\n"
-        "END\n"
+        "END STRUCTURE Node\n"
         "PRIVATE FUNCTION total(nodes: ARRAY OF Node) RETURNS integer:\n"
         "\tRETURN nodes AT 0.value + nodes AT 0.items AT 0.value\n"
-        "END\n"
+        "END FUNCTION total\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE keep: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 5) END\n"
         "\tBIND keep TO keep AT 0.items\n"
         "\tprint(total(keep) + total(ARRAY keep END AT 0))\n"
-        "END\n");
+        "END FUNCTION main\n");
     freya_gc_set_root_threshold(previous);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status, result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("20\n", result.output);

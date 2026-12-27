@@ -6,11 +6,11 @@ PRIVATE FUNCTION make_counter(start: integer) RETURNS Function() RETURNS integer
 		BIND count + 1 TO count
 		RETURN count
 	END
-END
+END FUNCTION make_counter
 
 PRIVATE FUNCTION apply(f: Function(integer) RETURNS integer, value: integer) RETURNS integer:
 	RETURN f(value)
-END
+END FUNCTION apply
 
 PRIVATE FUNCTION main() RETURNS void:
 	VARIABLE counter: Function() RETURNS integer = make_counter(40)
@@ -21,4 +21,4 @@ PRIVATE FUNCTION main() RETURNS void:
 		ANONYMOUS FUNCTION CAPTURE fact (n: integer) RETURNS integer THEN
 	n LESS THAN OR EQUAL 1 ? 1 : n * fact(n - 1)
 	print(fact(5))
-END
+END FUNCTION main

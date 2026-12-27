@@ -262,7 +262,7 @@ static void resolve_trait_dispatch(Mono *mono, const char *trait_name,
         const FreyaImplementDecl *implement =
             (const FreyaImplementDecl *)freya_vec_get(&mono->implement_blocks, i);
         char receiver_name[512];
-        char buffer[768];
+        char buffer[1536];
         {
             /* The receiver name may already be mangled with its
                type arguments (Box OF Vec); compare the base name. */
@@ -282,8 +282,20 @@ static void resolve_trait_dispatch(Mono *mono, const char *trait_name,
         }
         freya_type_mangled_name(implement->receiver, receiver_name,
                                 sizeof receiver_name);
-        snprintf(buffer, sizeof buffer, "%s.%s.%s", receiver_name,
-                 trait_name, method_name);
+        if (strcmp(method_name, "convert") == 0 &&
+            implement->trait_args.count == 1) {
+            char target_name[512];
+            freya_type_mangled_name(
+                *(FreyaType **)freya_vec_get(
+                    &implement->trait_args, 0),
+                target_name, sizeof target_name);
+            snprintf(buffer, sizeof buffer,
+                     "%s.%s.convert OF %s", receiver_name,
+                     trait_name, target_name);
+        } else {
+            snprintf(buffer, sizeof buffer, "%s.%s.%s",
+                     receiver_name, trait_name, method_name);
+        }
         *resolved_name = freya_arena_strdup(mono->arena, buffer);
         type_args->count = 0;
         if (implement->type_params.count > 0) {
@@ -457,10 +469,10 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
         }
         if (expr->dynamic_mode == FREYA_DYNAMIC_ITERATOR &&
             expr->type != NULL && expr->type->type_args.count == 1) {
-            /* The Option OF T the iterator next returns. */
+            /* The Maybe OF T the iterator next returns. */
             size_t index = 0;
             const FreyaEnumDecl *decl =
-                freya_mono_find_enum_decl(mono, "Option", &index);
+                freya_mono_find_enum_decl(mono, "Maybe", &index);
             if (decl != NULL) {
                 freya_mono_request_instantiation(mono, 2, index, decl->name,
                                       &expr->type->type_args,
@@ -496,11 +508,12 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
         }
     }
     /* Every expression type is rewritten so generic instantiations
-       it names (including std Option/Result results, which no
+       it names (including std Maybe/Result results, which no
        source type names) are requested. */
     rewrite_type(mono, expr->type, file);
     rewrite_type(mono, expr->otherwise_return, file);
     rewrite_type(mono, expr->reflect_type, file);
+    rewrite_type(mono, expr->convert_type, file);
     for (i = 0; i < expr->captures.count; i++) {
         rewrite_type(mono,
                      ((FreyaCapture *)freya_vec_get(&expr->captures, i))->type,
@@ -690,7 +703,7 @@ static void rewrite_stmt(Mono *mono, FreyaStmt *stmt, const char *file) {
     if (stmt->iterable_kind == FREYA_ITERABLE_ADAPTER &&
         stmt->declared != NULL) {
         size_t index = 0;
-        const FreyaEnumDecl *decl = freya_mono_find_enum_decl(mono, "Option", &index);
+        const FreyaEnumDecl *decl = freya_mono_find_enum_decl(mono, "Maybe", &index);
         if (decl != NULL) {
             FreyaVec args;
             freya_vec_init(&args, sizeof(FreyaType *));

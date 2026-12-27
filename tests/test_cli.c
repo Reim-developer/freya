@@ -181,7 +181,7 @@ static void expect_cli(char *const argv[], int status,
 static const char *HELLO =
     "PRIVATE FUNCTION main() RETURNS void:\n"
     "\tprint(\"hello, cli\")\n"
-    "END\n";
+    "END FUNCTION main\n";
 
 static void test_help_version_and_usage_errors(void) {
     CliResult result;
@@ -317,7 +317,7 @@ static void test_run_check_disasm_bench(void) {
                       "\tVARIABLE written: Result OF integer AND string = fs::write(\"test_cli_bench_once.frey\", \"not freya at all\")\n"
                       "\tprint(written.value_or(-1) GREATER THAN 0)\n"
                       "\tprint(\"bench-once\")\n"
-                      "END\n");
+                      "END FUNCTION main\n");
         result = run_cli(argv, NULL);
         TEST_ASSERT_EQUAL_INT(0, result.status);
         TEST_ASSERT_EQUAL_STRING(
@@ -339,7 +339,7 @@ static void test_run_program_args_and_errors(void) {
                   "\tprint(len(args()))\n"
                   "\tprint(args() AT 0)\n"
                   "\tprint(args() AT 1)\n"
-                  "END\n");
+                  "END FUNCTION main\n");
     {
         char *argv[] = {(char *)"freya", (char *)"run",
                         (char *)path, (char *)"alpha",
@@ -368,7 +368,7 @@ static void test_run_program_args_and_errors(void) {
                   "PRIVATE FUNCTION main() RETURNS void:\n"
                   "\tVARIABLE x: integer = \"nope\"\n"
                   "\tprint(x)\n"
-                  "END\n");
+                  "END FUNCTION main\n");
     {
         char *argv[] = {(char *)"freya", (char *)"run",
                         (char *)path, NULL};
@@ -381,7 +381,7 @@ static void test_run_program_args_and_errors(void) {
     write_fixture(path,
                   "PRIVATE FUNCTION main() RETURNS void:\n"
                   "\tprint(1 / 0)\n"
-                  "END\n");
+                  "END FUNCTION main\n");
     {
         char *argv[] = {(char *)"freya", (char *)"run",
                         (char *)path, NULL};
@@ -399,7 +399,7 @@ static void test_run_program_args_and_errors(void) {
     write_fixture(path,
                   "PUBLIC FUNCTION f() RETURNS integer:\n"
                   "\tRETURN 1\n"
-                  "END\n");
+                  "END FUNCTION f\n");
     {
         char *argv[] = {(char *)"freya", (char *)"check",
                         (char *)path, NULL};
@@ -417,7 +417,7 @@ static void test_fmt_command(void) {
     write_fixture(path,
                   "PRIVATE FUNCTION main( )RETURNS void:\n"
                   "print( 1 )\n"
-                  "END\n");
+                  "END FUNCTION main\n");
     /* --check names the unformatted file, writes nothing. */
     {
         char *argv[] = {(char *)"freya", (char *)"fmt",
@@ -439,7 +439,7 @@ static void test_fmt_command(void) {
     TEST_ASSERT_EQUAL_STRING(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         buffer);
     {
         char *argv[] = {(char *)"freya", (char *)"fmt",
@@ -470,7 +470,7 @@ static void test_fmt_command(void) {
        and the file is left byte for byte alone. */
     write_fixture(path, "PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(\"unterminated)\n"
-    	"END\n");
+    	"END FUNCTION main\n");
     {
         char *argv[] = {(char *)"freya", (char *)"fmt",
                         (char *)path, NULL};
@@ -505,7 +505,7 @@ static void test_lint_and_doc_commands(void) {
                  "PRIVATE FUNCTION main() RETURNS void:   \n"
                  "\t// %s\n"
                  "\tprint(1)\n"
-                 "END\n",
+                 "END FUNCTION main\n",
                  long_line);
         write_fixture(path, source);
     }
@@ -524,7 +524,7 @@ static void test_lint_and_doc_commands(void) {
                   "PRIVATE FUNCTION main() RETURNS void:\n"
                   "\tVARIABLE x: integer = \"nope\"\n"
                   "\tprint(x)\n"
-                  "END\n");
+                  "END FUNCTION main\n");
     {
         char *argv[] = {(char *)"freya", (char *)"lint",
                         (char *)path, NULL};
@@ -550,16 +550,16 @@ static void test_lint_and_doc_commands(void) {
                   "// Exactly.\n"
                   "PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer:\n"
                   "\tRETURN left + right\n"
-                  "END\n"
+                  "END FUNCTION add\n"
                   "\n"
                   "PRIVATE FUNCTION helper() RETURNS integer:\n"
                   "\tRETURN 0\n"
-                  "END\n"
+                  "END FUNCTION helper\n"
                   "\n"
                   "// A point.\n"
                   "PUBLIC STRUCTURE Point:\n"
                   "\tPUBLIC FIELD x: integer\n"
-                  "END\n");
+                  "END STRUCTURE Point\n");
     {
         char *argv[] = {(char *)"freya", (char *)"doc",
                         (char *)path, NULL};
@@ -627,7 +627,7 @@ static void test_test_command(void) {
     write_fixture(path,
                   "PRIVATE FUNCTION double(n: integer) RETURNS integer:\n"
                   "\tRETURN n * 2\n"
-                  "END\n"
+                  "END FUNCTION double\n"
                   "TEST \"doubles\":\n"
                   "\tassert_eq(double(21), 42)\n"
                   "END\n"
@@ -1000,11 +1000,11 @@ static void test_declared_project_and_pkg(void) {
                   "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
                   "\td.package(\"greeter\", version: \"0.2.0\")\n"
                   "\tRETURN d.manifest(ARRAY END)\n"
-                  "END\n");
+                  "END FUNCTION manifest\n");
     write_fixture("test_cli_greeter_tmp/mod.frey",
-                  "PUBLIC FUNCTION greet() RETURNS string:\n"
+                  "EXPORT FUNCTION greet() RETURNS string:\n"
                   "\tRETURN \"hi\"\n"
-                  "END\n");
+                  "END FUNCTION greet\n");
     TEST_ASSERT_EQUAL_INT(0, cli_chdir(dir));
 #if defined(_WIN32)
     _putenv_s("FREYA_PACKAGES", "../test_cli_store_tmp");
@@ -1075,13 +1075,13 @@ static void test_declared_project_and_pkg(void) {
                   "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
                   "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
                   "\tRETURN b.graph(ARRAY app END)\n"
-                  "END\n");
+                  "END FUNCTION targets\n");
     write_fixture("src/main.frey",
                   "IMPORT greeter FROM greeter AS g\n"
                   "\n"
                   "PRIVATE FUNCTION main() RETURNS void:\n"
                   "\tprint(g::greet())\n"
-                  "END\n");
+                  "END FUNCTION main\n");
     {
         char *argv[] = {(char *)"freya", (char *)"run",
                         (char *)"src/main.frey", NULL};
@@ -1254,7 +1254,7 @@ static void test_cli_usage_codes_and_cannot_read(void) {
                   "PRIVATE FUNCTION main() RETURNS void:\n"
                   "\tprint(len(args()))\n"
                   "\tprint(args() AT 0)\n"
-                  "END\n");
+                  "END FUNCTION main\n");
     {
         char *argv[] = {(char *)"freya", (char *)"run",
                         (char *)path, (char *)"--help",

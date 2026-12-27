@@ -54,9 +54,9 @@ static const char *overlay_read(void *context, const char *path,
     (void)context;
     if (strcmp(path, msi_build_path) == 0 ||
         strcmp(path, deep_probe_path) == 0) {
-        text = "PUBLIC FUNCTION marker095() RETURNS integer:\n"
+        text = "EXPORT FUNCTION marker095() RETURNS integer:\n"
         	"\tRETURN 95\n"
-        	"END\n";
+        	"END FUNCTION marker095\n";
     }
     if (text == NULL) {
         return NULL;
@@ -228,19 +228,19 @@ void test_regression_095_windows_std_discovery(void) {
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(probe::marker095())\n"
-        "END\n";
+        "END FUNCTION main\n";
     const char *uses_deep =
         "IMPORT std::deepprobe FROM std AS deep\n"
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(deep::marker095())\n"
-        "END\n";
+        "END FUNCTION main\n";
     const char *uses_missing =
         "IMPORT std::nosuch095 FROM std AS missing\n"
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(0)\n"
-        "END\n";
+        "END FUNCTION main\n";
 
     TEST_ASSERT_TRUE(executable_dir(exe_dir, sizeof exe_dir));
     /* The MSI layout: share/freya/std beside the exe. */

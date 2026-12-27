@@ -19,7 +19,7 @@ void test_regression_021_jit_loop_in_main(void) {
         "\t\tBIND total + (i % 7) TO total\n"
         "\tEND\n"
         "\tprint(total)\n"
-        "END\n";
+        "END FUNCTION main\n";
     const char *error =
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
@@ -27,13 +27,13 @@ void test_regression_021_jit_loop_in_main(void) {
         "\t\tBIND total + (10 / (3 - i)) TO total\n"
         "\tEND\n"
         "\tprint(total)\n"
-        "END\n";
+        "END FUNCTION main\n";
     const char *recursion =
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tFOR i: integer IN 0..1:\n"
         "\t\tmain()\n"
         "\tEND\n"
-        "END\n";
+        "END FUNCTION main\n";
     RunResult jit =
         run_source_options(loop, 1, FREYA_JIT_DEFAULT_THRESHOLD);
     RunResult plain = run_source_options(loop, 0, 1);

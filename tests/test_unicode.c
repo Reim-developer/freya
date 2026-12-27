@@ -20,17 +20,17 @@ static void test_codepoint_semantics(void) {
         "\tprint(s.characters() AT 5)\n"
         "\tprint(s.bytes() AT 1)\n"
         "\tprint(s.byte_at(0))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "6\n10\n\xc3\xa9\n\xf0\x9f\x98\x80\n\xc3\xa9l\nh\xc3\xa9\n"
         "h\n\xc3\xa9\nl\nl\no\n\xf0\x9f\x98\x80\n"
         "\xf0\x9f\x98\x80\n195\n104\n");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(\"h\xc3\xa9\" AT 2)\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "string index 2 is out of bounds for length 2");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(\"hi\".byte_at(2))\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "byte index 2 is out of bounds");
 }
 
@@ -40,8 +40,8 @@ static void test_character_type(void) {
         "\tVARIABLE a: character = 'a'\n"
         "\tprint(a)\n"
         "\tprint('\\u{1F600}')\n"
-        "\tprint(integer(a))\n"
-        "\tprint(character(233))\n"
+        "\tprint((a AS integer))\n"
+        "\tprint((233 AS character))\n"
         "\tprint('a' LESS THAN 'b')\n"
         "\tprint('a' EQUAL 'a')\n"
         "\tprint(\"x\" + 'y' + \"z\")\n"
@@ -57,32 +57,32 @@ static void test_character_type(void) {
         "\t\t\tprint(\"other\")\n"
         "\t\tEND\n"
         "\tEND\n"
-        "END\n",
+        "END FUNCTION main\n",
         "a\n\xf0\x9f\x98\x80\n97\n\xc3\xa9\ntrue\ntrue\nxyz\n"
         "true\nabc\nmatched\n");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint('ab')\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "exactly one character");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint('')\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "empty character literal");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint('\\u{D800}')\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "surrogate");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(\"\\u{110000}\")\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "above U+10FFFF");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
-    	"\tprint(character(-1))\n"
-    	"END\n",
+    	"\tprint((-1 AS character))\n"
+    	"END FUNCTION main\n",
                  "Unicode scalar");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
-    	"\tprint(character(55296))\n"
-    	"END\n",
+    	"\tprint((55296 AS character))\n"
+    	"END FUNCTION main\n",
                  "Unicode scalar");
 }
 
@@ -97,22 +97,22 @@ static void test_invalid_utf8_explicit(void) {
         "\tprint(strings::from_bytes(ARRAY 256 END).is_failure())\n"
         "\tprint(strings::from_bytes(ARRAY -1 END).is_failure())\n"
         "\tprint(strings::from_bytes(ARRAY END).value_or(\"bad\"))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "h\xc3\xa9\ntrue\ntrue\ntrue\ntrue\ntrue\n\n");
 }
 
 static void test_string_methods_unicode(void) {
     expect_output(
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(\"a\xc3\xa9" "b\".split(\"\") AT 1)\n"
-        "\tprint(len(\"\".split(\"\")))\n"
+        "\tprint(\"a\xc3\xa9" "b\".split(EMPTY STRING) AT 1)\n"
+        "\tprint(len(EMPTY STRING.split(EMPTY STRING)))\n"
         "\tprint(\"x\xc3\xa9y\xc3\xa9z\".split(\"\xc3\xa9\") AT 1)\n"
         "\tprint(\"\xce\xb1\xce\xb2\xce\xb3\".upper())\n"
         "\tprint(\"\xd0\x9f\xd0\xa0\xd0\x98\xd0\x92\xd0\x95\xd0\xa2\".lower())\n"
         "\tprint(\"\xc2\xa0hi\xe3\x80\x80\".trim())\n"
         "\tprint(\"caf\xc3\xa9\".contains(\"\xc3\xa9\"))\n"
         "\tprint(\"caf\xc3\xa9\".replace(\"\xc3\xa9\", \"e\"))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "\xc3\xa9\n0\ny\n"
         "\xce\x91\xce\x92\xce\x93\n"
         "\xd0\xbf\xd1\x80\xd0\xb8\xd0\xb2\xd0\xb5\xd1\x82\n"
@@ -129,16 +129,16 @@ static void test_interpolation_format_specs(void) {
         "\tprint(\"{\"ab\":5}|\")\n"
         "\tprint(\"{TRUE:6}|\")\n"
         "\tprint(\"{'x':3}|\")\n"
-        "END\n",
+        "END FUNCTION main\n",
         "   42|\n3.14\n    3.14|\nh\xc3\xa9\n   ab|\n  true|\n"
         "  x|\n");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(\"{1:.2}\")\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "format precision");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(\"{1:1001}\")\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "at most 1000");
 }
 
@@ -146,9 +146,9 @@ static void test_adapters_over_string(void) {
     expect_output(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(\"a\xc3\xa9" "b\".count())\n"
-        "\tprint(\"abc\".map(ANONYMOUS FUNCTION (c: character) RETURNS integer THEN integer(c)).sum())\n"
+        "\tprint(\"abc\".map(ANONYMOUS FUNCTION (c: character) RETURNS integer THEN (c AS integer)).sum())\n"
         "\tprint(\"h\xc3\xa9\".collect() AT 1)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "3\n294\n\xc3\xa9\n");
 }
 
@@ -170,9 +170,9 @@ static void test_full_unicode_case_mapping(void) {
         "\tprint(\"\\u{FB00}\\u{DF}\".lower())\n"
         "\tprint(\"\\u{B5}\\u{212A}\\u{212B}\".upper())\n"
         "\tprint(\"\\u{B5}\\u{212A}\\u{212B}\".lower())\n"
-        "\tprint(\"\".upper())\n"
-        "\tprint(len(\"\".lower()))\n"
-        "END\n",
+        "\tprint(EMPTY STRING.upper())\n"
+        "\tprint(len(EMPTY STRING.lower()))\n"
+        "END FUNCTION main\n",
         "STRASSE\n"
         "i\xcc\x87i\xc4\xb1i\n"
         "\xc4\xb0III\n"
@@ -202,7 +202,7 @@ static void test_trim_unicode_whitespace(void) {
         "\tprint(\"\\u{2028}hi\\u{2029}\".trim())\n"
         "\tprint(\"\\u{2007}hi\\u{202F}\".trim())\n"
         "\tprint(len(\" \\t\\n\\r\\u{B}\\u{C}\".trim()))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "2\n4\n3\nhi\nhi\nhi\n0\n");
 }
 

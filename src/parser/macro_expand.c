@@ -272,9 +272,24 @@ static void expand_type(Expand *expand, FreyaType **slot, int depth, int nest) {
         expanded = freya_parse_type_tokens(expand->arena, emit.tokens,
                                            emit.count, &scratch);
         if (expanded == NULL) {
-            expand_diag(expand, type->span,
-                        "expansion of macro '%s' is not a valid type",
-                        display_name(type->macro_name));
+            /* A depth refusal inside the expansion is the
+               diagnostic, not a generic invalid type. */
+            const FreyaDiag *inner =
+                scratch.items.count > 0
+                    ? (const FreyaDiag *)freya_vec_get(
+                          &scratch.items, 0)
+                    : NULL;
+            if (inner != NULL && inner->message != NULL &&
+                strstr(inner->message, "nested too deeply") !=
+                    NULL) {
+                expand_diag(expand, type->span, "%s",
+                            inner->message);
+            } else {
+                expand_diag(expand, type->span,
+                            "expansion of macro '%s' is not a "
+                            "valid type",
+                            display_name(type->macro_name));
+            }
             free(emit.tokens);
             return;
         }

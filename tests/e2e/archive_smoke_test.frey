@@ -33,8 +33,9 @@ PRIVATE FUNCTION main() RETURNS integer:
 		extract_archive(h, "archive-extract")
 	BIND first.0 TO h
 	VARIABLE root: string = first.2
-	VARIABLE archive_exe: string = root EQUAL "" ? "" : path::join(root, "bin/{exe_name}")
-	MUTABLE VARIABLE shape: boolean = first.1 EQUAL 0 AND root NOT EQUAL "" AND h
+	VARIABLE archive_exe: string = root EQUAL
+		EMPTY STRING ? EMPTY STRING : path::join(root, "bin/{exe_name}")
+	MUTABLE VARIABLE shape: boolean = first.1 EQUAL 0 AND root NOT EQUAL EMPTY STRING AND h
 		.exists(archive_exe) AND h.exists(path::join(root, "bin/{lsp_name}")) AND h
 		.is_dir(path::join(root, "share/freya/std"))
 	IF h.exists(archive_exe):
@@ -58,10 +59,11 @@ PRIVATE FUNCTION main() RETURNS integer:
 	VARIABLE staging: string = second.2
 	VARIABLE msi_root: string = h.temp_dir("msi-layout")
 	VARIABLE msi_exe: string = path::join(msi_root, exe_name)
-	MUTABLE VARIABLE assembled: boolean = staging NOT EQUAL "" AND
+	MUTABLE VARIABLE assembled: boolean = staging NOT EQUAL EMPTY STRING AND
 		rename_ok(path::join(staging, "bin/{exe_name}"), msi_exe) AND
 		rename_ok(path::join(staging, "share"), path::join(msi_root, "share"))
-	VARIABLE dll: string = staging EQUAL "" ? "" : path::join(staging, "bin/libfreya.dll")
+	VARIABLE dll: string = staging EQUAL
+		EMPTY STRING ? EMPTY STRING : path::join(staging, "bin/libfreya.dll")
 	IF assembled AND h.exists(dll):
 		BIND rename_ok(dll, path::join(msi_root, "libfreya.dll")) TO assembled
 	END
@@ -74,7 +76,7 @@ PRIVATE FUNCTION main() RETURNS integer:
 		BIND skipped_layout(h, "msi", "tar rc={second.1} err={second.3} staging={staging}") TO h
 	END
 	RETURN h.finish("archive_smoke", 13)
-END
+END FUNCTION main
 
 // Extracts the subject archive into a fresh directory and
 // returns the tar status, the single extracted root (""
@@ -85,20 +87,20 @@ PRIVATE FUNCTION extract_archive(MUTABLE VARIABLE h: harness::Harness,
 	VARIABLE extract: string = h.temp_dir(label)
 	VARIABLE extracted: process::Output =
 		h.run_program_full(tar_program(h), ARRAY "-xzf", h.subject, "-C", extract END, ARRAY END,
-		ARRAY END, "", 180000)
+		ARRAY END, EMPTY STRING, 180000)
 	MUTABLE VARIABLE roots: ARRAY OF string = ARRAY END
 	FOR name: string IN h.list_dir(extract):
 		IF h.is_dir(path::join(extract, name)):
 			roots.push(name)
 		END
 	END
-	VARIABLE root: string = len(roots) EQUAL 1 ? path::join(extract, roots AT 0) : ""
+	VARIABLE root: string = len(roots) EQUAL 1 ? path::join(extract, roots AT 0) : EMPTY STRING
 	RETURN (h, extracted.status, root, extracted.stderr)
-END
+END FUNCTION extract_archive
 
 PRIVATE FUNCTION rename_ok(from_file: string, to_file: string) RETURNS boolean:
 	RETURN NOT fs::rename(from_file, to_file).is_failure()
-END
+END FUNCTION rename_ok
 
 // One layout under FREYA_STD unset and empty: a std-import
 // program, `freya new`, and `freya build` on the scaffold,
@@ -110,7 +112,8 @@ PRIVATE FUNCTION smoke_layout(MUTABLE VARIABLE h: harness::Harness, label: strin
 	VARIABLE program: string = "IMPORT std::strings FROM std AS strings\n" +
 		"IMPORT std::random FROM std AS random\n" + "\n" +
 		"PRIVATE FUNCTION main() RETURNS void:\n" + "\trandom::seed(7)\n" +
-		"\tprint(strings::capitalize(\"freya\"))\n" + "\tprint(random::integer(1, 1))\n" + "END\n"
+		"\tprint(strings::capitalize(\"freya\"))\n" + "\tprint(random::integer(1, 1))\n" +
+		"END FUNCTION main\n"
 	FOR env_label: string IN ARRAY "unset", "empty" END:
 		VARIABLE env_pairs: ARRAY OF string = env_label EQUAL
 			"empty" ? ARRAY "FREYA_STD=" END : ARRAY END
@@ -140,7 +143,7 @@ PRIVATE FUNCTION smoke_layout(MUTABLE VARIABLE h: harness::Harness, label: strin
 		END
 	END
 	RETURN h
-END
+END FUNCTION smoke_layout
 
 // The six checks of a layout whose executable never
 // materialized, recorded as failures so the pinned total
@@ -154,7 +157,7 @@ PRIVATE FUNCTION skipped_layout(MUTABLE VARIABLE h: harness::Harness, label: str
 		END
 	END
 	RETURN h
-END
+END FUNCTION skipped_layout
 
 // The extracted and copied executables need their execute
 // bit on POSIX (tar preserves it, a byte copy does not);
@@ -165,7 +168,7 @@ PRIVATE FUNCTION make_executable(h: harness::Harness, file: string) RETURNS bool
 		RETURN TRUE
 	END
 	RETURN h.run_program("chmod", ARRAY "+x", file END).status EQUAL 0
-END
+END FUNCTION make_executable
 
 // The tar to extract with. On Windows the system tar is
 // named explicitly: PATH there can resolve a GNU tar (the
@@ -175,8 +178,8 @@ END
 // as given. Elsewhere the PATH tar is the platform tar.
 PRIVATE FUNCTION tar_program(h: harness::Harness) RETURNS string:
 	IF h.is_windows():
-		VARIABLE system_root: string = env("SystemRoot").value_or("")
-		IF system_root NOT EQUAL "":
+		VARIABLE system_root: string = env("SystemRoot").value_or(EMPTY STRING)
+		IF system_root NOT EQUAL EMPTY STRING:
 			VARIABLE candidate: string = path::join(system_root, "System32/tar.exe")
 			IF h.exists(candidate):
 				RETURN candidate
@@ -184,4 +187,4 @@ PRIVATE FUNCTION tar_program(h: harness::Harness) RETURNS string:
 		END
 	END
 	RETURN "tar"
-END
+END FUNCTION tar_program

@@ -16,16 +16,16 @@ static void test_lambda_and_function_values(void) {
     expect_output(
         "PRIVATE FUNCTION double(n: integer) RETURNS integer:\n"
         "\tRETURN n * 2\n"
-        "END\n"
+        "END FUNCTION double\n"
         "PRIVATE FUNCTION apply(f: Function(integer) RETURNS integer, value: integer) RETURNS integer:\n"
         "\tRETURN f(value)\n"
-        "END\n"
+        "END FUNCTION apply\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE add: Function(integer) RETURNS integer = ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x + 1\n"
         "\tprint(add(41))\n"
         "\tprint(apply(double, 21))\n"
         "\tprint(apply(add, 1))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "42\n42\n2\n");
 }
 
@@ -47,7 +47,7 @@ static void test_capture_semantics(void) {
         "\tprint(inc())\n"
         "\tprint(read_count())\n"
         "\tprint(count)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "10\n41\n41\n41\n");
     /* Nested lambda captures propagate through the outer lambda. */
     expect_output(
@@ -61,7 +61,7 @@ static void test_capture_semantics(void) {
         "\tVARIABLE inner: Function() RETURNS integer = outer()\n"
         "\tprint(inner())\n"
         "\tprint(total)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "11\n11\n");
 }
 
@@ -69,14 +69,14 @@ static void test_escaping_and_storage(void) {
     expect_no_leak(
         "PRIVATE STRUCTURE Holder:\n"
         "\tPUBLIC FIELD callback: Function(integer) RETURNS integer\n"
-        "END\n"
+        "END STRUCTURE Holder\n"
         "PRIVATE ENUMERATION MaybeFn:\n"
         "\tSomeFn(Function(integer) RETURNS integer)\n"
         "\tNoFn\n"
-        "END\n"
+        "END ENUMERATION MaybeFn\n"
         "PRIVATE FUNCTION make_adder(amount: integer) RETURNS Function(integer) RETURNS integer:\n"
         "\tRETURN ANONYMOUS FUNCTION CAPTURE amount (x: integer) RETURNS integer THEN x + amount\n"
-        "END\n"
+        "END FUNCTION make_adder\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE adders: ARRAY OF (Function(integer) RETURNS integer) = ARRAY make_adder(1), make_adder(10) END\n"
         "\tVARIABLE holder: Holder = NEW Holder(callback: adders AT 1)\n"
@@ -84,7 +84,7 @@ static void test_escaping_and_storage(void) {
         "\tprint(adders AT 0(41))\n"
         "\tprint(holder.callback(32))\n"
         "\tprint(MATCH maybe { CASE SomeFn(f) THEN f(0), CASE NoFn THEN -1 })\n"
-        "END\n",
+        "END FUNCTION main\n",
         "42\n42\n1\n");
 }
 
@@ -93,10 +93,10 @@ static void test_recursive_closure_and_generic_hof(void) {
         "IMPORT std::typing FROM std AS typing\n"
         "PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:\n"
         "\tRETURN value\n"
-        "END\n"
+        "END FUNCTION identity\n"
         "PRIVATE GENERIC FUNCTION apply(f: Function(T) RETURNS T, value: T) WHERE T: typing::AnyType RETURNS T:\n"
         "\tRETURN f(value)\n"
-        "END\n"
+        "END FUNCTION apply\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE fact: Function(integer) RETURNS integer = ANONYMOUS FUNCTION CAPTURE fact (n: integer) RETURNS integer THEN\n"
         "\t\tn LESS THAN OR EQUAL 1 ? 1 : n * fact(n - 1)\n"
@@ -104,7 +104,7 @@ static void test_recursive_closure_and_generic_hof(void) {
         "\tVARIABLE id: Function(integer) RETURNS integer = identity OF integer\n"
         "\tprint(apply OF integer(id, 42))\n"
         "\tprint(apply OF string(ANONYMOUS FUNCTION (s: string) RETURNS string THEN s + \"!\", \"hi\"))\n"
-        "END\n",
+        "END FUNCTION main\n",
         "720\n42\nhi!\n");
 }
 
@@ -121,7 +121,7 @@ static void test_closure_cycle_collected(void) {
         "\t\tBIND total + box AT 0() TO total\n"
         "\tEND\n"
         "\tprint(total GREATER THAN 0)\n"
-        "END\n",
+        "END FUNCTION main\n",
         "true\n");
 }
 
@@ -129,24 +129,24 @@ static void test_closure_type_errors(void) {
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tVARIABLE f: Function(integer) RETURNS integer = ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x\n"
     	"\tprint(f(1, 2))\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "expects 1 argument");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tVARIABLE f: Function(integer) RETURNS integer = ANONYMOUS FUNCTION (x: string) RETURNS integer THEN 1\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "expected Function(integer) RETURNS integer");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tVARIABLE f: Function(integer) RETURNS integer = ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x\n"
     	"\tprint(f(\"x\"))\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "argument type mismatch");
     expect_error("IMPORT std::typing FROM std AS typing\n"
     	"PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:\n"
     	"\tRETURN value\n"
-    	"END\n"
+    	"END FUNCTION identity\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tVARIABLE f: Function(integer) RETURNS integer = identity\n"
-    	"END\n",
+    	"END FUNCTION main\n",
                  "explicit type argument");
 }
 
@@ -158,7 +158,7 @@ static void test_jit_differential_with_closures(void) {
         "\t\tBIND total + i TO total\n"
         "\tEND\n"
         "\tRETURN total\n"
-        "END\n"
+        "END FUNCTION hot\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE add: Function(integer) RETURNS integer = ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x + hot(10)\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
@@ -166,7 +166,7 @@ static void test_jit_differential_with_closures(void) {
         "\t\tBIND total + add(i) TO total\n"
         "\tEND\n"
         "\tprint(total)\n"
-        "END\n";
+        "END FUNCTION main\n";
     RunResult jit = run_source_options(source, 1, 1);
     RunResult vm = run_source_options(source, 0, 1);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, jit.status, jit.diagnostics);

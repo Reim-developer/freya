@@ -1,3 +1,3 @@
 PRIVATE FUNCTION main() RETURNS void:
     print("unterminated)
-END
+END FUNCTION main

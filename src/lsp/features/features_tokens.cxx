@@ -376,38 +376,17 @@ JsonBuilder::Value Features::codeActions(
             diagnostic.range.offset > end) {
             continue;
         }
-        /* Removed-syntax and mutability quickfixes. */
+        /* Visibility and mutability quickfixes. */
         if (diagnostic.message.find(
-                "'init' constructor spelling was removed") !=
-            std::string::npos) {
-            addAction("Change 'init' to 'CONSTRUCTOR'",
-                      "quickfix", diagnostic.range,
-                      "CONSTRUCTOR");
-            continue;
-        }
-        if (diagnostic.message.find(
-                "must declare 'PUBLIC' or 'PRIVATE'") !=
+                "must declare 'PRIVATE', 'PUBLIC', or "
+                "'EXPORT'") !=
             std::string::npos) {
             addAction("Declare 'PUBLIC'", "quickfix",
                       {diagnostic.range.offset, 0}, "PUBLIC ");
             addAction("Declare 'PRIVATE'", "quickfix",
                       {diagnostic.range.offset, 0}, "PRIVATE ");
-            continue;
-        }
-        if (diagnostic.message.find(
-                "constructor spelling was removed") !=
-            std::string::npos) {
-            /* Point::new(args) to new Point(args): replace the
-               Type::new span the diagnostic points at. */
-            std::string text = snapshot->text().substr(
-                diagnostic.range.offset, diagnostic.range.length);
-            std::size_t colon = text.rfind("::NEW");
-            if (colon != std::string::npos) {
-                addAction("Change to 'NEW " + text.substr(0, colon) +
-                              "(...)'",
-                          "quickfix", diagnostic.range,
-                          "NEW " + text.substr(0, colon));
-            }
+            addAction("Declare 'EXPORT'", "quickfix",
+                      {diagnostic.range.offset, 0}, "EXPORT ");
             continue;
         }
         if (diagnostic.message.find("because it is immutable") !=

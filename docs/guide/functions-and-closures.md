@@ -12,11 +12,11 @@ PRIVATE FUNCTION fib(n: integer) RETURNS integer:
         RETURN n
     END
     RETURN fib(n - 1) + fib(n - 2)
-END
+END FUNCTION fib
 
 PRIVATE FUNCTION main() RETURNS void:
     print(fib(20))
-END
+END FUNCTION main
 // output:
 // 6765
 ```
@@ -33,7 +33,7 @@ collecting the trailing arguments into an array:
 ```freya run
 PRIVATE FUNCTION greet(name: string = "world", punct: string = "!") RETURNS string:
     RETURN "hello, " + name + punct
-END
+END FUNCTION greet
 
 PRIVATE FUNCTION sum(values: integer...) RETURNS integer:
     MUTABLE VARIABLE total: integer = 0
@@ -41,14 +41,14 @@ PRIVATE FUNCTION sum(values: integer...) RETURNS integer:
         BIND total + v TO total
     END
     RETURN total
-END
+END FUNCTION sum
 
 PRIVATE FUNCTION main() RETURNS void:
     print(greet())
     print(greet(punct: "?"))
     print(greet(punct: ".", name: "tuple"))
     print(sum(1, 2, 3, 4))
-END
+END FUNCTION main
 // output:
 // hello, world!
 // hello, world?
@@ -68,13 +68,13 @@ affects the caller:
 PRIVATE FUNCTION bump(MUTABLE VARIABLE n: integer) RETURNS integer:
     BIND n + 1 TO n
     RETURN n
-END
+END FUNCTION bump
 
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE start: integer = 41
     print(bump(start))
     print(start)
-END
+END FUNCTION main
 // output:
 // 42
 // 41
@@ -90,33 +90,33 @@ comes after the visibility and before `ASYNCHRONOUS`, `GENERATOR`, or
 ```freya run
 PRIVATE TRAIT Show:
     PUBLIC FUNCTION show(SELF: SELF) RETURNS string
-END
+END TRAIT Show
 
 PRIVATE STRUCTURE Vec:
     PUBLIC FIELD x: integer
-END
+END STRUCTURE Vec
 
 IMPLEMENT Show FOR Vec:
     PUBLIC FUNCTION show(SELF: Vec) RETURNS string:
         RETURN "vec"
-    END
-END
+    END FUNCTION show
+END IMPLEMENT Vec
 
 PRIVATE OVERLOAD FUNCTION render(value: integer) RETURNS string:
     RETURN "integer {value}"
-END
+END FUNCTION render
 
 PRIVATE OVERLOAD FUNCTION render(value: string) RETURNS string:
     RETURN "string {value}"
-END
+END FUNCTION render
 
 PRIVATE OVERLOAD FUNCTION describe(value: Vec) RETURNS string:
     RETURN "concrete vec"
-END
+END FUNCTION describe
 
 PRIVATE OVERLOAD FUNCTION describe(value: DYNAMIC Show) RETURNS string:
     RETURN "dynamic {value.show()}"
-END
+END FUNCTION describe
 
 PRIVATE FUNCTION main() RETURNS void:
     print(render(42))
@@ -127,7 +127,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(describe(shown))
     VARIABLE render_integer: Function(integer) RETURNS string = render
     print(render_integer(1))
-END
+END FUNCTION main
 // output:
 // integer 42
 // string freya
@@ -172,18 +172,18 @@ return value, in an array, a structure field, or a match arm.
 ```freya run
 PRIVATE FUNCTION double(n: integer) RETURNS integer:
     RETURN n * 2
-END
+END FUNCTION double
 
 PRIVATE FUNCTION apply(f: Function(integer) RETURNS integer, value: integer) RETURNS integer:
     RETURN f(value)
-END
+END FUNCTION apply
 
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE f: Function(integer) RETURNS integer = double
     print(apply(f, 21))
     print(apply(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x * x, 6))
     print((ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x + 1)(41))
-END
+END FUNCTION main
 // output:
 // 42
 // 36
@@ -208,7 +208,7 @@ PRIVATE TYPE IntegerFunction = Function(integer) RETURNS integer
 
 PRIVATE FUNCTION apply(f: IntegerFunction, value: integer) RETURNS integer:
     RETURN f(value)
-END
+END FUNCTION apply
 
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE total: integer = 40
@@ -216,7 +216,7 @@ PRIVATE FUNCTION main() RETURNS void:
         ANONYMOUS FUNCTION CAPTURE total (x: integer) RETURNS integer THEN x + total
     VARIABLE plain: Function(integer) RETURNS integer = add_total
     print(apply(plain, 2))
-END
+END FUNCTION main
 // output:
 // 42
 ```
@@ -266,7 +266,7 @@ PRIVATE FUNCTION make_counter(start: integer) RETURNS Function() RETURNS integer
         BIND count + 1 TO count
         RETURN count
     END
-END
+END FUNCTION make_counter
 
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE counter: Function() RETURNS integer = make_counter(40)
@@ -280,7 +280,7 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE add_total: Function(integer) RETURNS integer =
         ANONYMOUS FUNCTION CAPTURE total (x: integer) RETURNS integer THEN x + total
     print(add_total(1))
-END
+END FUNCTION main
 // output:
 // 41
 // 42
@@ -298,7 +298,7 @@ PRIVATE FUNCTION main() RETURNS void:
     MUTABLE VARIABLE fact: Function(integer) RETURNS integer = ANONYMOUS FUNCTION CAPTURE fact (n: integer) RETURNS integer THEN
         n LESS THAN OR EQUAL 1 ? 1 : n * fact(n - 1)
     print(fact(5))
-END
+END FUNCTION main
 // output:
 // 120
 ```
@@ -324,7 +324,7 @@ PRIVATE FUNCTION main() RETURNS void:
         ANONYMOUS FUNCTION AUTO CAPTURE (x: integer) RETURNS integer THEN x + total + count
     BIND 2 TO count
     print(add(0))
-END
+END FUNCTION main
 // output:
 // 42
 ```
@@ -338,7 +338,7 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE add: Function(integer) RETURNS integer =
         ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x + total
     print(add(2))
-END
+END FUNCTION main
 // error: captures 'total' without declaring it in the capture list
 ```
 

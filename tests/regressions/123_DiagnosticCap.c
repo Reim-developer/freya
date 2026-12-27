@@ -86,7 +86,7 @@ void test_regression_123_diagnostic_cap(void) {
        468 suppressed. */
     source = repeat_join(
         "PRIVATE FUNCTION main() RETURNS void:\n",
-        "\tprint(unknown_variable_xyz)\n", 500, "END\n");
+        "\tprint(unknown_variable_xyz)\n", 500, "END FUNCTION main\n");
     arena = check_source(source, &diags);
     TEST_ASSERT_EQUAL_UINT(33, (unsigned)diags.items.count);
     summary = diag_at(&diags, 32);
@@ -102,7 +102,7 @@ void test_regression_123_diagnostic_cap(void) {
        the bound and the note are the contract. */
     source = repeat_join(
         "PRIVATE FUNCTION main() RETURNS void:\n",
-        "\tVARIABLE x: integer = = 3\n", 200, "END\n");
+        "\tVARIABLE x: integer = = 3\n", 200, "END FUNCTION main\n");
     arena = check_source(source, &diags);
     TEST_ASSERT_EQUAL_UINT(33, (unsigned)diags.items.count);
     summary = diag_at(&diags, 32);
@@ -119,26 +119,28 @@ void test_regression_123_diagnostic_cap(void) {
         "\tprint(first_unknown)\n"
         "\tprint(second_unknown)\n"
         "\tprint(third_unknown)\n"
-        "END\n",
+        "END FUNCTION main\n",
         &diags);
     TEST_ASSERT_EQUAL_UINT(3, (unsigned)diags.items.count);
     TEST_ASSERT_TRUE(freya_diag_has_errors(&diags));
     freya_arena_free(arena);
 
     /* Warnings have their own budget: 40 discarded
-       @must_use results cap at 32 plus a warning summary,
+       must_use() results cap at 32 plus a warning summary,
        and the error after them is still reported. The
        annotated function returns a plain integer: a
        discarded Result is the must-use error instead. */
     source = repeat_join(
-        "@must_use\n"
+        "ANNOTATIONS\n"
+        "\tmust_use()\n"
+        "END\n"
         "PRIVATE FUNCTION counted() RETURNS integer:\n"
         "\tRETURN 1\n"
-        "END\n"
+        "END FUNCTION counted\n"
         "PRIVATE FUNCTION main() RETURNS void:\n",
         "\tcounted()\n", 40,
         "\tprint(unknown_variable_xyz)\n"
-        "END\n");
+        "END FUNCTION main\n");
     arena = check_source(source, &diags);
     /* 32 warnings + warning summary + 1 error. */
     TEST_ASSERT_EQUAL_UINT(34, (unsigned)diags.items.count);

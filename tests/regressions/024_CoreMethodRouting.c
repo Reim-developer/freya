@@ -4,7 +4,7 @@
 /* Regression: core methods appended after the collection range
    (Task/Future/Channel/JoinHandle) were routed to the
    collection handler by a >= comparison, returning void where
-   an Option payload was expected. Channel send/recv and task
+   a Maybe payload was expected. Channel send/recv and task
    cancel must reach their own handlers. */
 void test_regression_024_core_method_routing(void) {
     RunResult result = run_source(
@@ -20,7 +20,7 @@ void test_regression_024_core_method_routing(void) {
         "\t\tEND\n"
         "\tEND\n"
         "\tprint(ch.is_closed())\n"
-        "END\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("true\n7\nfalse\n", result.output);
