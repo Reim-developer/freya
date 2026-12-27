@@ -610,8 +610,8 @@ static void compile_function(Compiler *compiler,
     out->inline_hint = function->inline_hint;
     out->is_generator = function->is_generator;
     out->is_async = function->is_async;
-    out->is_extern = function->is_extern;
-    out->is_host = function->is_host;
+    out->is_foreign = function->is_foreign;
+    out->is_native = function->is_native;
     out->is_stdlib = function->in_stdlib_module;
     out->has_reference_signature = function->return_is_reference;
     for (i = 0; i < function->params.count; i++) {

@@ -931,23 +931,23 @@ struct FreyaFunction {
     int is_lambda;
     int is_generator; /* generator function/lambda: yield, Iterator<T> */
     int is_async; /* async function/lambda: await, Future<T> */
-    /* FFI declaration: unsafe extern function with no body.
-       extern_library is the dlopen name ("c" for the process
-       C library) and extern_symbol the C symbol. */
-    int is_extern;
-    int is_extern_variadic; /* extern declaration ends in ... */
-    const char *extern_library;
-    const char *extern_symbol;
-    /* Host function: declared in source with host function, or
+    /* FFI declaration: unsafe foreign function with no body.
+       foreign_library is the dlopen name ("c" for the process
+       C library) and foreign_symbol the C symbol. */
+    int is_foreign;
+    int is_foreign_variadic; /* foreign declaration ends in ... */
+    const char *foreign_library;
+    const char *foreign_symbol;
+    /* Native function: declared in source with native function, or
        synthesized for a native registered through the embedding
-       API. host_name is the registration name, preserved when
-       the loader qualifies name with its module; host_index
+       API. native_name is the registration name, preserved when
+       the loader qualifies name with its module; native_index
        selects the registered native callback, and is
        (size_t)-1 in a source declaration until the checker
        assigns an index no synthesized declaration uses. */
-    int is_host;
-    const char *host_name;
-    size_t host_index;
+    int is_native;
+    const char *native_name;
+    size_t native_index;
     int has_body; /* 0 for a trait method signature without a default */
     /* Native testing: a test block, or the per-file setup/teardown
        block, lowered to a void function with an internal name that

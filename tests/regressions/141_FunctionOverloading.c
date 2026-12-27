@@ -231,23 +231,23 @@ void test_regression_141_function_overloading(void) {
         "end\n",
         "implements a trait and cannot be overloaded");
     expect_error(
-        "private overload unsafe extern function labs(x: integer) returns integer from \"c\" symbol \"labs\"\n"
+        "private overload unsafe foreign function labs(x: integer) returns integer from library \"c\" symbol \"labs\"\n"
         "private overload function labs(x: string) returns integer:\n"
         "\treturn len(x)\n"
         "end\n"
         "private function main() returns void:\n"
         "\tprint(labs(\"a\"))\n"
         "end\n",
-        "unsafe extern function 'labs' cannot be overloaded");
+        "unsafe foreign function 'labs' cannot be overloaded");
     expect_error(
-        "private overload host function host_fn(x: integer) returns integer\n"
+        "private overload native function host_fn(x: integer) returns integer\n"
         "private overload function host_fn(x: string) returns integer:\n"
         "\treturn len(x)\n"
         "end\n"
         "private function main() returns void:\n"
         "\tprint(host_fn(\"a\"))\n"
         "end\n",
-        "host function 'host_fn' cannot be overloaded");
+        "native function 'host_fn' cannot be overloaded");
     expect_error(
         "private overload function f(x: integer) returns integer:\n"
         "\treturn x\n"

@@ -100,7 +100,7 @@ FreyaType *freya_checker_check_function_ref(FreyaChecker *checker,
         freya_checker_annotation_use_site(
             checker, expr->span, &function->annotations,
             "function", expr->text, function->name);
-        if (function->is_extern || function->is_unsafe) {
+        if (function->is_foreign || function->is_unsafe) {
             freya_checker_diag(
                 checker, expr->span,
                 FREYA_DIAG_FFI_UNSAFE_REQUIRED,
@@ -134,10 +134,10 @@ FreyaType *freya_checker_check_function_ref(FreyaChecker *checker,
     freya_checker_annotation_use_site(
         checker, expr->span, &function->annotations, "function",
         expr->text, function->name);
-    if (function->is_extern) {
+    if (function->is_foreign) {
         freya_checker_diag(
             checker, expr->span, FREYA_DIAG_FFI_UNSAFE_REQUIRED,
-            "extern function '%s' cannot be used as a value; call "
+            "foreign function '%s' cannot be used as a value; call "
             "it directly inside an unsafe expression",
             expr->text);
         return freya_checker_error_type(checker, expr->span);

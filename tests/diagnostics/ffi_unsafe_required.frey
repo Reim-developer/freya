@@ -1,4 +1,4 @@
-private unsafe extern function labs(x: integer) returns integer from "c" symbol "labs"
+private unsafe foreign function labs(x: integer) returns integer from library "c" symbol "labs"
 private function main() returns void:
     print(labs(-1))
 end

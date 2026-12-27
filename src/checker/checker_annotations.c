@@ -429,7 +429,7 @@ static void validate_one(FreyaChecker *checker,
                 "annotation '@%s' takes no arguments", name);
         }
         if (strcmp(name, "inline") == 0 && function != NULL &&
-            (function->is_extern || function->is_host ||
+            (function->is_foreign || function->is_native ||
              function->is_generator || function->is_async)) {
             freya_checker_diag_ex(
                 checker, annotation->span, FREYA_DIAG_ANNOTATION_INVALID,
@@ -439,8 +439,8 @@ static void validate_one(FreyaChecker *checker,
                 "annotation '@inline' on '%s' cannot be "
                 "honored: %s functions have no inlinable body",
                 short_name(function->name),
-                function->is_extern ? "extern"
-                : function->is_host ? "host"
+                function->is_foreign ? "foreign"
+                : function->is_native ? "native"
                 : function->is_generator ? "generator"
                                          : "asynchronous");
         }

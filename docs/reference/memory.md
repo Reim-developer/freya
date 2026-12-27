@@ -149,7 +149,7 @@ The rules are explicit:
   cut at the thread boundary, and two sends produce
   independent graphs. A literal closure capturing a reference
   in `thread_spawn` is diagnosed, like a mutable capture.
-- Reference parameters and returns have no FFI or host
+- Reference parameters and returns have no FFI or native
   mapping and are rejected there; a `repr(c)` struct cannot
   contain a reference field. Passing a reference binding as a
   plain value dereferences and copies, as usual.

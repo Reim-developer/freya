@@ -267,18 +267,18 @@ static void validate_excluded(FreyaChecker *checker,
                            "property '%s' cannot be overloaded",
                            function->name);
     }
-    if (function->is_extern) {
+    if (function->is_foreign) {
         freya_checker_diag(checker, function->span,
                            FREYA_DIAG_OVERLOAD_INVALID,
-                           "unsafe extern function '%s' cannot "
+                           "unsafe foreign function '%s' cannot "
                            "be overloaded; the C symbol is one "
                            "concrete signature",
                            function->name);
     }
-    if (function->is_host) {
+    if (function->is_native) {
         freya_checker_diag(checker, function->span,
                            FREYA_DIAG_OVERLOAD_INVALID,
-                           "host function '%s' cannot be "
+                           "native function '%s' cannot be "
                            "overloaded; the registration name "
                            "is one concrete signature",
                            function->name);

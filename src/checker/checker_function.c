@@ -197,20 +197,20 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                 "reference; yield values, not places",
                 function->name);
         }
-        if (function->is_extern) {
+        if (function->is_foreign) {
             freya_checker_diag(
                 checker, function->span, FREYA_DIAG_FFI_SIGNATURE,
-                "extern function '%s' cannot return a reference; "
+                "foreign function '%s' cannot return a reference; "
                 "a reference has no C ABI mapping and is not a "
                 "pointer",
                 function->name);
         }
-        if (function->is_host) {
+        if (function->is_native) {
             freya_checker_diag(
                 checker, function->span,
-                FREYA_DIAG_FFI_HOST_DECLARATION,
-                "host function '%s' cannot return a reference; "
-                "the host boundary passes values",
+                FREYA_DIAG_FFI_NATIVE_DECLARATION,
+                "native function '%s' cannot return a reference; "
+                "the native boundary passes values",
                 function->name);
         }
         if (function->is_constructor) {
@@ -247,20 +247,20 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                     "the collected array holds values, not places",
                     param->name);
             }
-            if (function->is_extern) {
+            if (function->is_foreign) {
                 freya_checker_diag(
                     checker, param->span, FREYA_DIAG_FFI_SIGNATURE,
-                    "extern parameter '%s' cannot be a reference; "
+                    "foreign parameter '%s' cannot be a reference; "
                     "a reference has no C ABI mapping and is not "
                     "a pointer (use ptr for foreign memory)",
                     param->name);
             }
-            if (function->is_host) {
+            if (function->is_native) {
                 freya_checker_diag(
                     checker, param->span,
-                    FREYA_DIAG_FFI_HOST_DECLARATION,
-                    "host parameter '%s' cannot be a reference; "
-                    "the host boundary passes values",
+                    FREYA_DIAG_FFI_NATIVE_DECLARATION,
+                    "native parameter '%s' cannot be a reference; "
+                    "the native boundary passes values",
                     param->name);
             }
             if (r == 0 && param->is_mutable &&
@@ -274,35 +274,35 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
             }
         }
     }
-    if (function->is_extern) {
+    if (function->is_foreign) {
         size_t e;
         if (function->type_params.count > 0) {
             freya_checker_diag(
                 checker, function->span, FREYA_DIAG_TYPE_ARGUMENT_COUNT,
-                "extern function '%s' cannot be generic; the C ABI "
+                "foreign function '%s' cannot be generic; the C ABI "
                 "has one concrete signature",
                 function->name);
         }
         if (function->params.count > 12) {
             freya_checker_diag(
                 checker, function->span, FREYA_DIAG_FFI_SIGNATURE,
-                "extern function '%s' has %zu parameters; the FFI "
+                "foreign function '%s' has %zu parameters; the FFI "
                 "supports at most 12",
                 function->name, function->params.count);
         }
-        if (function->is_extern_variadic &&
+        if (function->is_foreign_variadic &&
             function->params.count == 0) {
             freya_checker_diag(
                 checker, function->span, FREYA_DIAG_FFI_SIGNATURE,
-                "variadic extern function '%s' needs at least "
+                "variadic foreign function '%s' needs at least "
                 "one fixed parameter, as in C",
                 function->name);
         }
-        if (function->is_extern_variadic &&
+        if (function->is_foreign_variadic &&
             function->params.count > 6) {
             freya_checker_diag(
                 checker, function->span, FREYA_DIAG_FFI_SIGNATURE,
-                "variadic extern function '%s' has %zu fixed "
+                "variadic foreign function '%s' has %zu fixed "
                 "parameters; the FFI supports at most 6",
                 function->name, function->params.count);
         }
@@ -324,7 +324,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
             if (float_params > 8 || integer_params > 12) {
                 freya_checker_diag(
                     checker, function->span, FREYA_DIAG_FFI_SIGNATURE,
-                    "extern function '%s' has %zu integer-class "
+                    "foreign function '%s' has %zu integer-class "
                     "and %zu float-class parameters; the FFI "
                     "supports at most 12 integer-class "
                     "and 8 float-class",
@@ -338,7 +338,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                 param->is_mutable) {
                 freya_checker_diag(
                     checker, param->span, FREYA_DIAG_FFI_SIGNATURE,
-                    "extern parameter '%s' cannot be variadic, "
+                    "foreign parameter '%s' cannot be variadic, "
                     "defaulted, or mutable variable; write a trailing ... for "
                     "a variadic C function",
                     param->name);
@@ -348,7 +348,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                 char name_buffer[160];
                 freya_checker_diag(
                     checker, param->span, FREYA_DIAG_FFI_SIGNATURE,
-                    "extern parameter '%s' has type %s, which has "
+                    "foreign parameter '%s' has type %s, which has "
                     "no C ABI mapping; use integer, i32, u32, u64, "
                     "float, f32, boolean, character, string, ptr, a "
                     "repr(c) struct of at most 16 bytes, or a "
@@ -363,7 +363,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
             char name_buffer[160];
             freya_checker_diag(
                 checker, function->span, FREYA_DIAG_FFI_SIGNATURE,
-                "extern function '%s' returns %s, which has no C "
+                "foreign function '%s' returns %s, which has no C "
                 "ABI mapping; use void, integer, i32, u32, u64, float, "
                 "f32, boolean, character, string, ptr, or a repr(c) "
                 "struct of at most 16 bytes",
@@ -371,25 +371,25 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                 freya_type_name(function->return_type, name_buffer,
                                 sizeof name_buffer));
         }
-        if (function->extern_library == NULL ||
-            function->extern_library[0] == '\0' ||
-            function->extern_symbol == NULL ||
-            function->extern_symbol[0] == '\0') {
+        if (function->foreign_library == NULL ||
+            function->foreign_library[0] == '\0' ||
+            function->foreign_symbol == NULL ||
+            function->foreign_symbol[0] == '\0') {
             freya_checker_diag(
                 checker, function->span, FREYA_DIAG_FFI_SIGNATURE,
-                "extern function '%s' needs a non-empty library "
+                "foreign function '%s' needs a non-empty library "
                 "and symbol",
                 function->name);
         }
     }
-    if (function->is_host) {
+    if (function->is_native) {
         size_t h;
         if (function->type_params.count > 0) {
             freya_checker_diag(
                 checker, function->span, FREYA_DIAG_TYPE_ARGUMENT_COUNT,
-                "host function '%s' cannot be generic; the host "
+                "native function '%s' cannot be generic; the native "
                 "callback has one concrete signature",
-                function->host_name != NULL ? function->host_name
+                function->native_name != NULL ? function->native_name
                                             : function->name);
         }
         for (h = 0; h < function->params.count; h++) {
@@ -400,8 +400,8 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                 param->is_mutable) {
                 freya_checker_diag(
                     checker, param->span, FREYA_DIAG_FFI_SIGNATURE,
-                    "host parameter '%s' cannot be variadic, "
-                    "defaulted, or mutable variable; the host callback "
+                    "native parameter '%s' cannot be variadic, "
+                    "defaulted, or mutable variable; the native callback "
                     "receives exactly the declared parameters",
                     param->name);
             }

@@ -350,13 +350,13 @@ FREYA_API void freya_embed_destroy(FreyaEmbedVm *vm);
    the declared scalar signature; calls are type-checked like
    Freya functions. Register before loading source. Source may
    declare the same boundary explicitly, as in
-   host function host_add(x: integer, y: integer) returns integer: a
+   native function native_add(x: integer, y: integer) returns integer: a
    declaration of the registered name with a matching
    signature is satisfied by the registration, and a
    declaration whose signature differs is an error when the
-   source loads. A host declaration with no
+   source loads. A native declaration with no
    registration loads and type-checks; calling it is the
-   runtime error "host function is not registered". */
+   runtime error "native function is not registered". */
 FREYA_API FreyaEmbedStatus freya_embed_register_native(
     FreyaEmbedVm *vm, const char *name,
     const FreyaEmbedKind *param_kinds, size_t param_count,

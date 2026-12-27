@@ -5,21 +5,21 @@
 #include "unity.h"
 #include "../test_util.h"
 
-/* Regression: a host function could only enter a program by
+/* Regression: a native function could only enter a program by
    registering a native through the embedding API, so source
    had no declaration naming the safe host boundary the way
    unsafe extern names the unsafe one. A source declaration,
-   host function name(params) returns type, now does: it
+   native function name(params) returns type, now does: it
    type-checks like any function, and an unregistered call
-   is the runtime error "host function is not registered" at
+   is the runtime error "native function is not registered" at
    the call site in the VM, with and without the JIT. */
 
 static const char *host_program =
-    "private host function host_add(x: integer, y: integer) returns integer\n"
+    "private native function native_add(x: integer, y: integer) returns integer\n"
     "\n"
     "private function main() returns void:\n"
     "\tprint(\"before\")\n"
-    "\tprint(host_add(20, 22))\n"
+    "\tprint(native_add(20, 22))\n"
     "end\n";
 
 static void expect_rejected(const char *source,
@@ -37,56 +37,56 @@ void test_regression_073_host_function_declarations(void) {
         const char *source;
         const char *needle;
     } rejected[] = {
-        {"import std::typing from std as typing\n" "private generic host function f(x: T) where T: typing::AnyType returns T\n"
+        {"import std::typing from std as typing\n" "private generic native function f(x: T) where T: typing::AnyType returns T\n"
          "private function main() returns void:\n"
          "\tprint(1)\n"
          "end\n",
-         "host function 'f' cannot be generic"},
-        {"private host function f(x: integer = 1) returns integer\n"
+         "native function 'f' cannot be generic"},
+        {"private native function f(x: integer = 1) returns integer\n"
          "private function main() returns void:\n"
          "\tprint(f())\n"
          "end\n",
-         "host parameter 'x' cannot be variadic, defaulted, "
+         "native parameter 'x' cannot be variadic, defaulted, "
          "or mutable variable"},
-        {"private host function f(xs: integer...) returns integer\n"
+        {"private native function f(xs: integer...) returns integer\n"
          "private function main() returns void:\n"
          "\tprint(f(1))\n"
          "end\n",
-         "host parameter 'xs' cannot be variadic, defaulted, "
+         "native parameter 'xs' cannot be variadic, defaulted, "
          "or mutable variable"},
-        {"private host function f(mutable variable x: integer) returns integer\n"
+        {"private native function f(mutable variable x: integer) returns integer\n"
          "private function main() returns void:\n"
          "\tmutable variable y: integer = 1\n"
          "\tprint(f(y))\n"
          "end\n",
-         "host parameter 'x' cannot be variadic, defaulted, "
+         "native parameter 'x' cannot be variadic, defaulted, "
          "or mutable variable"},
-        {"private host function f(x: integer) returns integer\n"
-         "private host function f(x: integer) returns integer\n"
+        {"private native function f(x: integer) returns integer\n"
+         "private native function f(x: integer) returns integer\n"
          "private function main() returns void:\n"
          "\tprint(f(1))\n"
          "end\n",
          "function 'f' is already declared"},
-        {"private host function main() returns void\n",
-         "main cannot be an extern or host function"},
-        {"private host function f(x: integer) returns integer:\n"
+        {"private native function main() returns void\n",
+         "main cannot be a foreign or native function"},
+        {"private native function f(x: integer) returns integer:\n"
          "\treturn x\n"
          "end\n"
          "private function main() returns void:\n"
          "\tprint(f(1))\n"
          "end\n",
          "expected a declaration"},
-        {"private unsafe host function f(x: integer) returns integer\n"
+        {"private unsafe native function f(x: integer) returns integer\n"
          "private function main() returns void:\n"
          "\tprint(unsafe f(1))\n"
          "end\n",
-         "'function' or 'extern function' after 'unsafe'"},
-        {"private host function f(x: Nope) returns integer\n"
+         "'function' or 'foreign function' after 'unsafe'"},
+        {"private native function f(x: Nope) returns integer\n"
          "private function main() returns void:\n"
          "\tprint(f(1))\n"
          "end\n",
          "unknown type 'Nope'"},
-        {"private host function f(x: integer) returns string\n"
+        {"private native function f(x: integer) returns string\n"
          "private function main() returns void:\n"
          "\tprint(f(1) + 1)\n"
          "end\n",
@@ -102,23 +102,23 @@ void test_regression_073_host_function_declarations(void) {
         TEST_ASSERT_EQUAL_STRING("before\n", result.output);
         TEST_ASSERT_NOT_NULL(strstr(
             result.diagnostics,
-            "test.frey:5:8: error[E1006]: host function is "
+            "test.frey:5:8: error[E1006]: native function is "
             "not registered"));
     }
 
-    /* A host function used as a value behaves like a
+    /* A native function used as a value behaves like a
        registered one: the VM reports the call through the
        value at that call site. */
     result = run_source(
-        "private host function host_add(x: integer, y: integer) returns integer\n"
+        "private native function native_add(x: integer, y: integer) returns integer\n"
         "private function main() returns void:\n"
-        "\tvariable f: Function(integer, integer) returns integer = host_add\n"
+        "\tvariable f: Function(integer, integer) returns integer = native_add\n"
         "\tprint(f(20, 22))\n"
         "end\n");
     TEST_ASSERT_NOT_EQUAL_INT(0, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
-        "test.frey:4:8: error[E1006]: host function is not "
+        "test.frey:4:8: error[E1006]: native function is not "
         "registered"));
 
     /* host stays an ordinary identifier outside the
@@ -142,11 +142,11 @@ void test_regression_073_host_function_declarations(void) {
         expect_rejected(rejected[i].source, rejected[i].needle);
     }
 
-    /* An unreachable host declaration with no value-tree
+    /* An unreachable native declaration with no value-tree
        form is silent: only reachable declarations are
        diagnosed, exactly as for a registered native. */
     result = run_source(
-        "private host function host_wait(ch: Channel<integer>) returns integer\n"
+        "private native function host_wait(ch: Channel<integer>) returns integer\n"
         "private function main() returns void:\n"
         "\tprint(42)\n"
         "end\n");

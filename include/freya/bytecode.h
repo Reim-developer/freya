@@ -240,8 +240,8 @@ typedef struct {
                                     or return: scalar JIT and
                                     inlining must not treat the
                                     signature as plain values */
-    int is_extern; /* FFI declaration, no chunk body */
-    int is_host;   /* embedding host function, no chunk body */
+    int is_foreign; /* FFI declaration, no chunk body */
+    int is_native;   /* embedding native function, no chunk body */
     int is_stdlib; /* defined in a std module: runtime errors
                       raised inside it re-anchor to the first
                       non-std caller, so the user sees their

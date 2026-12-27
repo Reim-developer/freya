@@ -2,14 +2,19 @@
 
 ## Calling C from Freya
 
-An `extern` declaration names a C function with an explicit
-Freya signature, a library, and a symbol. It has no body, and
-every call site must be inside an `unsafe` expression: the
-unsafe boundary is named, never implied.
+A `foreign` declaration names a C function with an explicit
+Freya signature and a mandatory library clause:
+`private foreign function sqrt(value: float) returns float from library "m"`.
+The symbol is the function name unless an explicit
+`symbol "c_name"` clause after the library clause renames it.
+It has no body, and every call site must be inside an `unsafe`
+expression: the unsafe trust boundary is named, never implied,
+and the declared signature is trusted, never verified against
+the C library.
 
 ```freya run
-private unsafe extern function labs(x: integer) returns integer from "c" symbol "labs"
-private unsafe extern function c_strlen(s: string) returns u64 from "c" symbol "strlen"
+private unsafe foreign function labs(x: integer) returns integer from library "c" symbol "labs"
+private unsafe foreign function c_strlen(s: string) returns u64 from library "c" symbol "strlen"
 
 private function main() returns void:
     print(unsafe labs(-42))
@@ -58,7 +63,7 @@ private repr(c) struct DivResult:
     public rem: i32
 end
 
-private unsafe extern function c_div(numer: i32, denom: i32) returns DivResult from "c" symbol "div"
+private unsafe foreign function c_div(numer: i32, denom: i32) returns DivResult from library "c" symbol "div"
 
 private function main() returns void:
     variable d: DivResult = unsafe c_div(i32(17), i32(5))
@@ -71,7 +76,7 @@ end
 ```
 
 An ordinary struct has no C layout guarantee and is rejected
-at an extern boundary. Declare the fields exactly as the C
+at a foreign boundary. Declare the fields exactly as the C
 struct declares them, including widths: `long` is 64-bit on
 POSIX and 32-bit on Windows, so a struct mirroring `ldiv_t`
 differs by platform. A variadic C function ends its parameter list
@@ -80,7 +85,7 @@ with `...`:
 ```freya check
 import std::ffi from std as ffi
 
-private unsafe extern function sprintf(buf: ptr, fmt: string, ...) returns i32 from "c" symbol "sprintf"
+private unsafe foreign function sprintf(buf: ptr, fmt: string, ...) returns i32 from library "c" symbol "sprintf"
 
 private function main() returns void:
     variable buf: ptr = unsafe ffi::alloc(128)
@@ -98,7 +103,7 @@ Variadic arguments are scalar C types checked at the call, with C
 default promotions: `f32` promotes to `double`, and narrower integers
 travel in a 64-bit slot, so the declared format or signature must still
 match what the C function expects. Named arguments are not accepted at
-an extern call. A `string` argument is borrowed for the call only; a
+an foreign call. A `string` argument is borrowed for the call only; a
 Freya string containing a NUL byte is a runtime error rather than a
 truncated C string. A `string` return is copied out of a borrowed `const
 char *` the C side keeps owning - it is never freed by Freya - and a
@@ -108,12 +113,12 @@ null return is a runtime error.
 
 A parameter of function type `Function(...) returns T` passes a Freya
 closure as a C function pointer, so C code can call back during
-the extern call:
+the foreign call:
 
 ```freya run
 import std::ffi from std as ffi
 
-private unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) returns integer) returns void from "c" symbol "qsort"
+private unsafe foreign function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) returns integer) returns void from library "c" symbol "qsort"
 
 private function main() returns void:
     variable p: ptr = unsafe ffi::alloc(40)
@@ -147,9 +152,9 @@ end
 
 Callback parameters and results may be integer-class,
 `float`/`f32`, `string`, or `ptr`. The function pointer is
-valid only for the duration of the extern call. A runtime
+valid only for the duration of the foreign call. A runtime
 error inside a callback returns the default value to C and
-propagates as the extern call's error afterwards; `exit`
+propagates as the foreign call's error afterwards; `exit`
 inside a callback is reported the same way and does not end
 the process from inside C.
 
@@ -159,7 +164,7 @@ a comparator stored by a library - create an explicit handle:
 ```freya run
 import std::ffi from std as ffi
 
-private unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) returns integer) returns void from "c" symbol "qsort"
+private unsafe foreign function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) returns integer) returns void from library "c" symbol "qsort"
 
 private function main() returns void:
     variable cmp: Callback<Function(ptr, ptr) returns integer> = unsafe ffi::callback<Function(ptr, ptr) returns integer>(anonymous function (a: ptr, b: ptr) returns integer:
@@ -196,13 +201,13 @@ end
 
 The handle owns the closure until `release()`; dropping the
 handle does not release it, because C may still hold the
-pointer. A handle fills an extern callback parameter
+pointer. A handle fills an foreign callback parameter
 directly, as above; it is not a Freya function value and
 cannot be assigned to, passed as, or returned as an
 `Function(...) returns T`. `release()` returns whether this call
 released it, and a released or wrong-thread invocation
 returns the default value to C instead of touching a dead
-heap. Passing a released handle to an extern call is a
+heap. Passing a released handle to an foreign call is a
 runtime error. `unsafe cmp.ptr()` exposes the raw C
 function pointer for APIs that take `ptr`, and returns a
 null pointer after release. At most 32 callbacks are in
@@ -221,49 +226,49 @@ a runtime error, never a crash. `ffi::null()` and
 `ffi::is_null(p)` need no unsafe block. A wild non-null
 pointer remains the program's responsibility.
 
-## Declaring host functions in source
+## Declaring native functions in source
 
-A `host function` declaration names a function the host
+A `native function` declaration names a function the embedding
 program supplies, with an explicit Freya signature and no
-body. It is the safe counterpart of `unsafe extern`: values
+body. It is the safe counterpart of `unsafe foreign`: values
 cross as checked embedding trees, so calls need no `unsafe`,
 and the signature is verified against the registration
 instead of trusted.
 
 ```freya check
-private host function host_add(x: integer, y: integer) returns integer
+private native function native_add(x: integer, y: integer) returns integer
 
 private function compute(x: integer) returns integer:
-    return host_add(x, 22)
+    return native_add(x, 22)
 end
 ```
 
 The declaration type-checks like any function, including as a value:
-`variable add: Function(integer, integer) returns integer = host_add` binds
-the host function itself. It may be `public` and imported like any other
-declaration, so a module declares its host boundary once and importers
-call it as `lib::host_add(...)`. The registration name is the declared
-name and is global across modules: declaring the same host name in two
-modules is an error, because both would compete for one host callback.
-Declare it in one module and import it. A host function cannot be
+`variable add: Function(integer, integer) returns integer = native_add` binds
+the native function itself. It may be `public` and imported like any other
+declaration, so a module declares its native boundary once and importers
+call it as `lib::native_add(...)`. The registration name is the declared
+name and is global across modules: declaring the same native name in two
+modules is an error, because both would compete for one native callback.
+Declare it in one module and import it. A native function cannot be
 generic and its parameters cannot be variadic, defaulted, or `mutable
-variable`, because the host callback receives exactly the declared
-parameters; `main` cannot be a host function.
+variable`, because the native callback receives exactly the declared
+parameters; `main` cannot be a native function.
 
 Who supplies the implementation depends on how the program
 runs:
 
-- Under `freya run` there is no host registration, so
-  calling a declared host function is a runtime error at
+- Under `freya run` there is no native registration, so
+  calling a declared native function is a runtime error at
   the call site, never an unknown-name diagnostic:
 
 ```freya runtime-error
-private host function host_add(x: integer, y: integer) returns integer
+private native function native_add(x: integer, y: integer) returns integer
 
 private function main() returns void:
-    print(host_add(20, 22))
+    print(native_add(20, 22))
 end
-// error: host function is not registered
+// error: native function is not registered
 ```
 
 - Under the embedding API, registering a native of the same
@@ -271,19 +276,19 @@ end
   A declaration whose signature differs from the
   registration is an error when the source loads, and a
   declaration nobody registered loads and
-  type-checks, then reports `host function is not
+  type-checks, then reports `native function is not
   registered` when called, exactly as under the CLI.
 
-## Embedding Freya in a C host
+## Embedding Freya in a C program
 
 The public header is `<Freya.h>`, and it is the entire
 public C API, like `Python.h`: the `freya_embed` Bazel target
 is the supported dependency, and the internal headers in the
 source tree are not installed and may change without notice.
-A host creates a VM,
+An embedder creates a VM,
 registers native functions Freya code calls by name, loads
 source, and calls functions. Source may declare the same
-boundary with `host function`, as above; a registration of
+boundary with `native function`, as above; a registration of
 the declared name and signature satisfies the declaration.
 Every failure is a status value plus a message from
 `freya_embed_last_error`; the embedding layer never exits the
@@ -293,7 +298,7 @@ process on a Freya error.
 #include <stdio.h>
 #include <Freya.h>
 
-static int host_add(void *userdata, const FreyaEmbedValue *args,
+static int native_add(void *userdata, const FreyaEmbedValue *args,
                     size_t argc, FreyaEmbedValue *result_out,
                     char *error, size_t error_capacity) {
     *result_out =
@@ -313,12 +318,12 @@ int main(void) {
     config.jit_enabled = 1;
     config.output = stdout;
     vm = freya_embed_create(&config);
-    freya_embed_register_native(vm, "host_add", params, 2,
-                                FREYA_EMBED_INTEGER, host_add, NULL);
+    freya_embed_register_native(vm, "native_add", params, 2,
+                                FREYA_EMBED_INTEGER, native_add, NULL);
     freya_embed_load_source(
         vm, "example.frey",
         "function compute(x: integer) returns integer:\n"
-        "\treturn host_add(x, 22)\n"
+        "\treturn native_add(x, 22)\n"
         "end\n");
     freya_embed_call(vm, "compute", args, 1, &result, NULL);
     printf("%lld\n", (long long)result.integer_value); /* 42 */
@@ -385,7 +390,7 @@ supported API. The surface is:
 
 | Declaration | Purpose |
 | --- | --- |
-| `FreyaEmbedVm` | Opaque host VM handle. |
+| `FreyaEmbedVm` | Opaque embedding VM handle. |
 | `FreyaEmbedConfig` | Explicit capabilities, instruction budget, memory cap, JIT switch, and output stream. |
 | `FREYA_EMBED_CAP_*` | Capability bits for the config mask. |
 | `FreyaEmbedStatus` | `FREYA_EMBED_OK`, `FREYA_EMBED_ERROR`, `FREYA_EMBED_EXITED`. |

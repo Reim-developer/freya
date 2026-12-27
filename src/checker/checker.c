@@ -1259,12 +1259,12 @@ static void expect_type(FreyaChecker *checker, FreyaSpan span,
                             sizeof expected_name),
             freya_type_name(actual, actual_name,
                             sizeof actual_name),
-            "pass a Callback handle only to an extern "
+            "pass a Callback handle only to a foreign "
             "callback parameter, or a Freya function value "
             "here",
             "%s: expected %s, found %s; a Callback handle is "
             "not a Freya function value and can only fill an "
-            "extern callback parameter directly",
+            "foreign callback parameter directly",
             context,
             freya_type_name(expected, expected_name,
                             sizeof expected_name),

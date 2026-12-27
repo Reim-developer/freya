@@ -586,12 +586,12 @@ int freya_vm_enter_function(FreyaVm *vm, size_t index, size_t argc,
         freya_vm_make_future(vm, index, argc, closure_env);
         return 1;
     }
-    if (callee->is_extern) {
+    if (callee->is_foreign) {
         freya_vm_call_extern(vm, index, argc, span);
         return 1;
     }
-    if (callee->is_host) {
-        freya_vm_call_host(vm, index, argc, span);
+    if (callee->is_native) {
+        freya_vm_call_native(vm, index, argc, span);
         return 1;
     }
     if (callee->is_generator) {

@@ -148,6 +148,7 @@ void test_regression_160_returns_constant_old_keywords(void);
 void test_regression_161_generic_where_any_type(void);
 void test_regression_162_asynchronous_keyword(void);
 void test_regression_163_shadow_keyword(void);
+void test_regression_164_native_foreign_functions(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -298,5 +299,6 @@ int main(void) {
     RUN_TEST(test_regression_161_generic_where_any_type);
     RUN_TEST(test_regression_162_asynchronous_keyword);
     RUN_TEST(test_regression_163_shadow_keyword);
+    RUN_TEST(test_regression_164_native_foreign_functions);
     return UNITY_END();
 }

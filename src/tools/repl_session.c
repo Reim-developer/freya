@@ -562,8 +562,8 @@ static void copy_function(FreyaCompiledFunction *dst,
     /* Bodyless declarations dispatch on these flags and the
        borrowed declaration; dropping them would turn a host
        or extern call into a silent void return. */
-    dst->is_extern = src->is_extern;
-    dst->is_host = src->is_host;
+    dst->is_foreign = src->is_foreign;
+    dst->is_native = src->is_native;
     dst->decl = src->decl;
     dst->max_locals = src->max_locals;
     dst->param_kinds = (FreyaTypeKind *)freya_repl_xrealloc(

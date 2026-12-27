@@ -155,7 +155,7 @@ return type is not part of the signature. Methods overload
 within their receiver type, static methods form their own
 set, and `self` is not part of a method signature. Generic
 members, default and variadic parameters, constructors, trait
-methods, and `unsafe extern` functions cannot be overloaded.
+methods, and `unsafe foreign` functions cannot be overloaded.
 The full rules are in
 [Declarations](../reference/declarations.md#overloading).
 

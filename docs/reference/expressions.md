@@ -292,7 +292,7 @@ deferred path. `Option` is not must-use.
 function or anonymous function; its operand is a
 `Future<T>` or `Task<T>`
 and its type is `T`. `unsafe expr` marks the FFI boundary: an
-extern call, an unsafe function call, or an `ffi` pointer
+foreign call, an unsafe function call, or an `ffi` pointer
 operation is a type error outside it, and the expression itself has the operand's type.
 A macro invocation `name!(...)` (or through a bound module
 name, `alias::name!(...)` or `crate::module::name!(...)`) is

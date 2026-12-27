@@ -2,7 +2,7 @@
 
 #include <Freya.h>
 
-/* Regression: a host function with more than 16 parameters read
+/* Regression: a native function with more than 16 parameters read
    uninitialized argument slots (and leaked the references past
    the sixteenth), because the call path copied arguments into a
    fixed 16-slot buffer while passing the full argc through.

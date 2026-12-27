@@ -178,11 +178,11 @@ std::string functionDetail(const FreyaFunction *fn,
     if (fn->is_unsafe) {
         result += "unsafe ";
     }
-    if (fn->is_extern) {
-        result += "extern ";
+    if (fn->is_foreign) {
+        result += "foreign ";
     }
-    if (fn->is_host) {
-        result += "host ";
+    if (fn->is_native) {
+        result += "native ";
     }
     result += "function ";
     if (!container.empty()) {
@@ -418,7 +418,7 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
         symbol.nameRange = entry.range;
         symbol.fullRange = {import->span.offset,
                             lineEnd - import->span.offset};
-        symbol.detail = "import " + entry.path + " from " +
+        symbol.detail = "import " + entry.path + " from library " +
                         entry.crateName;
         if (entry.alias != entry.path) {
             symbol.detail += " as " + entry.alias;

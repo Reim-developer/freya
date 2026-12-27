@@ -92,7 +92,7 @@ The `std` namespace needs no import and holds exactly the
 language builtins: `args`, `env`, `exit`,
 `spawn`, `block_on`, `channel`, and
 `thread_spawn`. Everything else is a module, so a
-program's host surface is visible in its imports.
+program's native surface is visible in its imports.
 
 ```freya run
 import std::random from std as random

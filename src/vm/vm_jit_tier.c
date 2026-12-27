@@ -566,7 +566,7 @@ int64_t freya_jit_call_helper(FreyaJitContext *context,
         context->error_offset = call_offset;
         return 0;
     }
-    if (callee->is_extern || callee->is_host) {
+    if (callee->is_foreign || callee->is_native) {
         /* No native code exists for a C or host callee: enter
            through the VM, which performs the FFI or host call
            and pushes the scalar result. */

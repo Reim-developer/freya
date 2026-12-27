@@ -24,6 +24,15 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- The bodyless declarations are `native function` and
+  `foreign function`: `private native function add(x:
+  integer, y: integer) returns integer` is registered by the
+  embedder through the C embedding API, and `private foreign
+  function sqrt(value: float) returns float from library
+  "m"` names a library symbol, with an optional `symbol
+  "..."` clause after the mandatory library clause renaming
+  it. The `host` and `extern` spellings are plain errors.
+
 - Shadowing a visible outer binding must be declared with
   the `shadow` keyword, in modifier order mutable, shadow,
   reference, variable: `shadow variable count: integer =

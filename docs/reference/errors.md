@@ -93,7 +93,7 @@ same code, label, expected, found, and help for each diagnostic.
 | `E1003` | assertion failure |
 | `E1004` | call depth exceeded |
 | `E1005` | conversion out of range |
-| `E1006` | host or FFI failure |
+| `E1006` | native or FFI failure |
 | `E1007` | runtime failure |
 | `E1008` | resource limit exceeded |
 | `E1009` | concurrency failure |
@@ -112,7 +112,7 @@ same code, label, expected, found, and help for each diagnostic.
 | `E1402` | invalid capture list |
 | `E1501` | unsafe expression required |
 | `E1502` | invalid FFI signature |
-| `E1503` | invalid host declaration |
+| `E1503` | invalid native declaration |
 | `E1601` | value cannot cross a thread boundary |
 | `E1602` | invalid asynchronous use |
 | `E1603` | invalid select statement |

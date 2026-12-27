@@ -114,7 +114,7 @@ instead of passing it to libuv's own parsing, where 0 and
 non-numeric text would silently become a pool of 1 and a
 negative value would wrap to 1024. Changing the variable
 after the pool has initialized has no effect, and a pool an
-embedding host initialized before Freya's first asynchronous
+embedder initialized before Freya's first asynchronous
 operation keeps its size: the size is fixed for the life of
 the process.
 

@@ -57,7 +57,7 @@ static void test_call_and_native(void) {
     TEST_ASSERT_NOT_NULL(vm);
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
-        freya_embed_register_native(vm, "host_add", params, 2,
+        freya_embed_register_native(vm, "native_add", params, 2,
                                     FREYA_EMBED_INTEGER, native_add,
                                     NULL));
     TEST_ASSERT_EQUAL_INT(
@@ -65,7 +65,7 @@ static void test_call_and_native(void) {
         freya_embed_load_source(
             vm, "test.frey",
             "private function compute(x: integer) returns integer:\n"
-            "\treturn host_add(x, 22)\n"
+            "\treturn native_add(x, 22)\n"
             "end\n"
             "private function greet() returns string:\n"
             "\treturn \"hi\"\n"
@@ -328,11 +328,11 @@ static int native_identity(void *userdata,
     return 0;
 }
 
-/* A source host declaration and a registration of the same
-   name and signature are one host function: the declaration
+/* A source native declaration and a registration of the same
+   name and signature are one native function: the declaration
    is satisfied, never duplicated. A declaration nobody
    registered loads and type-checks, and calling it is the
-   runtime error "host function is not registered", without
+   runtime error "native function is not registered", without
    disturbing the indices of registered natives beside it. */
 static void test_declared_host_functions(void) {
     FreyaEmbedVm *vm = freya_embed_create(NULL);
@@ -342,7 +342,7 @@ static void test_declared_host_functions(void) {
     TEST_ASSERT_NOT_NULL(vm);
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
-        freya_embed_register_native(vm, "host_add", params, 2,
+        freya_embed_register_native(vm, "native_add", params, 2,
                                     FREYA_EMBED_INTEGER, native_add,
                                     NULL));
     TEST_ASSERT_EQUAL_INT(
@@ -359,13 +359,13 @@ static void test_declared_host_functions(void) {
         freya_embed_load_source(
             vm, "declared.frey",
             "private type Count = integer\n"
-            "private host function host_count(x: Count) returns Count\n"
+            "private native function host_count(x: Count) returns Count\n"
 
-            "private host function host_missing(x: integer) returns integer\n"
-            "private host function host_add(x: integer, y: integer) returns integer\n"
-            "private host function host_sum(xs: integer[]) returns integer\n"
+            "private native function host_missing(x: integer) returns integer\n"
+            "private native function native_add(x: integer, y: integer) returns integer\n"
+            "private native function host_sum(xs: integer[]) returns integer\n"
             "private function compute(x: integer) returns integer:\n"
-            "\tvariable add: Function(integer, integer) returns integer = host_add\n"
+            "\tvariable add: Function(integer, integer) returns integer = native_add\n"
             "\treturn add(x, 22) + host_sum([1, 2, 3]) - 6"
             " + host_count(0)\n"
             "end\n"
@@ -380,7 +380,7 @@ static void test_declared_host_functions(void) {
                           freya_embed_call(vm, "missing", args, 1,
                                            &result, NULL));
     TEST_ASSERT_NOT_NULL(strstr(freya_embed_last_error(vm),
-                                "host function is not "
+                                "native function is not "
                                 "registered"));
     freya_embed_destroy(vm);
 }
@@ -410,7 +410,7 @@ static int native_shift(void *userdata,
     return 0;
 }
 
-/* A public host declaration in an imported module registers
+/* A public native declaration in an imported module registers
    under its declared name, and a typed registration written
    with the bare struct name matches the module-qualified
    declared type. */
@@ -433,7 +433,7 @@ static void test_imported_declared_host_function(void) {
           "\tpublic y: integer\n"
           "end\n"
           "\n"
-          "public host function host_shift(p: Point) returns Point\n"
+          "public native function host_shift(p: Point) returns Point\n"
           "\n"
           "public function shifted() returns Point:\n"
           "\treturn host_shift(new Point(x: 1, y: 2))\n"
@@ -481,17 +481,17 @@ static void test_imported_declared_host_function(void) {
 static void test_declared_host_signature_mismatch(void) {
     static const char *const sources[] = {
         /* Return kind differs from the scalar registration. */
-        "private host function host_add(x: integer, y: integer) returns string\n"
+        "private native function native_add(x: integer, y: integer) returns string\n"
         "private function f() returns string:\n"
-        "\treturn host_add(1, 2)\n"
+        "\treturn native_add(1, 2)\n"
         "end\n",
         /* Arity differs from the scalar registration. */
-        "private host function host_add(x: integer) returns integer\n"
+        "private native function native_add(x: integer) returns integer\n"
         "private function f() returns integer:\n"
-        "\treturn host_add(1)\n"
+        "\treturn native_add(1)\n"
         "end\n",
         /* Parameter type differs from the typed registration. */
-        "private host function host_sum(xs: string[]) returns integer\n"
+        "private native function host_sum(xs: string[]) returns integer\n"
         "private function f() returns integer:\n"
         "\treturn host_sum([\"a\"])\n"
         "end\n",
@@ -504,7 +504,7 @@ static void test_declared_host_signature_mismatch(void) {
         TEST_ASSERT_NOT_NULL(vm);
         TEST_ASSERT_EQUAL_INT(
             FREYA_EMBED_OK,
-            freya_embed_register_native(vm, "host_add", params,
+            freya_embed_register_native(vm, "native_add", params,
                                         2, FREYA_EMBED_INTEGER,
                                         native_add, NULL));
         TEST_ASSERT_EQUAL_INT(
@@ -611,7 +611,7 @@ static void test_embed_null_and_registration_edges(void) {
             FREYA_EMBED_ERROR,
             freya_embed_load_source(
                 bad, "t.frey",
-                "private host function broken(x: integer) returns "
+                "private native function broken(x: integer) returns "
                 "integer\n"
                 "private function f(x: integer) returns integer:\n"
                 "\treturn broken(x)\n"

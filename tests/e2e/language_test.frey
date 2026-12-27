@@ -44,13 +44,13 @@ private function main() returns integer:
 	return h.finish("language", 50)
 end
 
-// A declared host function type-checks from source alone.
+// A declared native function type-checks from source alone.
 // Running it with no host registration is a runtime error at
 // the call site, with and without the JIT.
 private function host_declaration(mutable variable h: harness::Harness) returns harness::Harness:
 	variable dir: string = h.temp_dir("host")
 	h.write(path::join(dir, "lib.frey"),
-		"public host function host_add(x: integer, y: integer) returns integer\n")
+		"public native function host_add(x: integer, y: integer) returns integer\n")
 	h.write(path::join(dir, "build.frey"),
 		"import std::build from std as build\n\npublic function targets(b: build::Builder) returns build::Graph:\n\tb.crate(\"lib\", root: \"lib.frey\")\n\treturn b.graph([])\nend\n")
 	h.write(path::join(dir, "main.frey"),
@@ -61,33 +61,33 @@ private function host_declaration(mutable variable h: harness::Harness) returns 
 	variable jit: process::Output = h.run(["run", path::join(dir, "main.frey")])
 	h.check("host declaration unregistered jit", jit.status == 1 and jit.stdout == "" and not jit
 		.stderr.contains("lib.frey") and jit.stderr
-		.contains(":4:8: error[E1006]: host function is not registered"),
+		.contains(":4:8: error[E1006]: native function is not registered"),
 		"rc={jit.status} out={jit.stdout} err={jit.stderr}")
 	variable no_jit: process::Output = h.run(["run", "--no-jit", path::join(dir, "main.frey")])
 	h.check("host declaration unregistered no-jit", no_jit.status == 1 and no_jit.stdout == "" and
 		not no_jit.stderr.contains("lib.frey") and no_jit.stderr
-		.contains(":4:8: error[E1006]: host function is not registered"),
+		.contains(":4:8: error[E1006]: native function is not registered"),
 		"rc={no_jit.status} out={no_jit.stdout} err={no_jit.stderr}")
 	// The same registration name declared in two modules is a
 	// checker error: registration names are global.
 	h.write(path::join(dir, "other.frey"),
-		"public host function host_add(x: integer, y: integer) returns integer\n")
+		"public native function host_add(x: integer, y: integer) returns integer\n")
 	h.write(path::join(dir, "build.frey"),
 		"import std::build from std as build\n\npublic function targets(b: build::Builder) returns build::Graph:\n\tb.crate(\"lib\", root: \"lib.frey\")\n\tb.crate(\"other\", root: \"other.frey\")\n\treturn b.graph([])\nend\n")
 	h.write(path::join(dir, "dup.frey"),
 		"import lib from lib\nimport other from other\n\nprivate function main() returns void:\n\tprint(lib::host_add(1, 2) + other::host_add(3, 4))\nend\n")
 	variable dup: process::Output = h.run(["check", path::join(dir, "dup.frey")])
 	h.check("duplicate host registration name", dup.status == 1 and dup.stderr
-		.contains("host function 'host_add' is already declared"),
+		.contains("native function 'host_add' is already declared"),
 		"rc={dup.status} err={dup.stderr}")
 	// The formatter keeps the declaration on one line with
 	// canonical spacing.
 	h.write(path::join(dir, "fmt.frey"),
-		"public host function host_add( x:integer,y:integer ) returns integer\n\nprivate function main() returns void:\n\tprint(host_add(20,22))\nend\n")
+		"public native function host_add( x:integer,y:integer ) returns integer\n\nprivate function main() returns void:\n\tprint(host_add(20,22))\nend\n")
 	variable formatted_run: process::Output = h.run(["fmt", path::join(dir, "fmt.frey")])
 	variable formatted: string = h.read(path::join(dir, "fmt.frey"))
 	h.check("host declaration formats", formatted_run.status == 0 and formatted
-		.starts_with("public host function host_add(x: integer, y: integer) returns integer\n"),
+		.starts_with("public native function host_add(x: integer, y: integer) returns integer\n"),
 		"rc={formatted_run.status} formatted={formatted}")
 	return h
 

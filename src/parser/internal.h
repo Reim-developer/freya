@@ -279,7 +279,7 @@ void freya_parser_parse_function_into(Parser *parser, FreyaVec *out,
                                       int is_generic);
 void freya_parser_parse_bodyless_function(Parser *parser,
                                           FreyaProgram *program,
-                                          int is_pub, int is_host,
+                                          int is_pub, int is_native,
                                           int is_overload,
                                           int is_generic);
 void freya_parser_parse_struct(Parser *parser,

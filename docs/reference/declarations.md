@@ -7,8 +7,8 @@ named on the command line; it imports other modules with `import`.
 A module is a sequence of imports and declarations. There are no
 top-level statements. Execution starts at `main` in the entry
 module, which must take no parameters, must not be generic, and
-must return `void` or `integer`, and must not be asynchronous, extern, or
-host. An `integer` result becomes the process
+must return `void` or `integer`, and must not be asynchronous, foreign, or
+native. An `integer` result becomes the process
 exit status. A `main` in an imported module is an ordinary
 function, never an entry point.
 
@@ -17,8 +17,8 @@ module      = { import | declaration | test-block } ;
 import      = "import" string-literal "as" ident ;
 visibility  = "public" | "private" ;
 declaration = visibility ( function | generator-function
-            | asynchronous-function | unsafe-function | extern-function
-            | host-function | macro-decl
+            | asynchronous-function | unsafe-function | foreign-function
+            | native-function | macro-decl
             | struct | class | enum | trait | alias | constant
             | annotation )
             | implement | visibility use ;
@@ -31,10 +31,11 @@ generator-function = "generator" function ;
 asynchronous-function = "asynchronous" [ "unsafe" ] function
             | "unsafe" "asynchronous" function ;
 unsafe-function = "unsafe" function ;
-extern-function = "unsafe" "extern" "function" ident
+foreign-function = [ "unsafe" ] "foreign" "function" ident
               "(" [ params ] ")" "returns" type
-              "from" string-literal "symbol" string-literal ;
-host-function = "host" "function" ident
+              "from" "library" string-literal
+              [ "symbol" string-literal ] ;
+native-function = "native" "function" ident
               "(" [ params ] ")" "returns" type ;
 macro-decl = "macro_rules" "!" ident ":"
               { matcher "=>" transcriber } "end" ;
@@ -153,22 +154,26 @@ operation inside it is written with its own `unsafe`. The
 standard library uses unsafe functions for the raw pointer
 operations in [std/ffi](../stdlib/ffi.md).
 
-An extern declaration,
-`unsafe extern function name(params) returns type from "library" symbol "symbol"`,
-names a C function with no body. Every call site must be inside
-an `unsafe` expression, and the signature restrictions and type
-mapping are specified in
+A foreign declaration,
+`unsafe foreign function name(params) returns type from library "library"`,
+names a C function with no body. The library clause is
+mandatory; an explicit `symbol "c_name"` clause after it renames
+the symbol, and without one the symbol is the function name.
+The declaration is a trust boundary: the signature is trusted,
+never verified against the C library. Every call site must be
+inside an `unsafe` expression, and the signature restrictions
+and type mapping are specified in
 [FFI and embedding](../guide/ffi-and-embedding.md).
 
-A host declaration, `host function name(params) returns type`, names
-a function the host program supplies, with no body and no
+A native declaration, `native function name(params) returns type`, names
+a function the embedding program supplies, with no body and no
 `unsafe` at call sites: values cross as checked embedding
 trees. It may be `public` and imported. The declared name is the
 registration name and is global across modules, so the same
-host name declared in two modules is an error. A host function
+native name declared in two modules is an error. A native function
 must not be generic, and its parameters must not be variadic,
 defaulted, or `variable`. Calling one nobody registered is the
-runtime error `host function is not registered` at the call
+runtime error `native function is not registered` at the call
 site. The registration contract is specified
 in [FFI and embedding](../guide/ffi-and-embedding.md). A macro
 declaration is `macro_rules! name:` followed by
@@ -206,8 +211,8 @@ error. For methods the receiver type is part of the set
 identity and `self` is excluded from the signature; instance
 and static methods form separate sets. Generic members,
 default parameters, variadic parameters, constructors, trait
-methods, trait-implementation methods, host functions, and
-`unsafe extern` functions cannot carry the marker.
+methods, trait-implementation methods, native functions, and
+`unsafe foreign` functions cannot carry the marker.
 
 A call selects the member whose parameter types match the
 argument types exactly. Resolution performs no implicit
