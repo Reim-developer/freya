@@ -528,8 +528,10 @@ void test_regression_155_async_tcp_reactor(void) {
     /* Cancelled connect to a filled backlog, and connect
        deadline expiry against the same backlog. A platform
        whose backlog absorbs every filler completes the
-       connect instead; either outcome must be clean and
-       prompt, never a hang or a leaked stream. */
+       connect instead, and one that resets connections past
+       a full backlog (FreeBSD) fails it immediately; every
+       outcome must be clean and prompt, never a hang or a
+       leaked stream. */
     TEST_ASSERT_TRUE(filled_backlog_start(&filled));
     snprintf(
         source, sizeof source,
@@ -599,10 +601,12 @@ void test_regression_155_async_tcp_reactor(void) {
         RunResult result = run_source(source);
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                       result.diagnostics);
-        TEST_ASSERT_TRUE(
+        TEST_ASSERT_TRUE_MESSAGE(
             strstr(result.output, "connect timeout exceeded") !=
-                NULL ||
-            strstr(result.output, "connected") != NULL);
+                    NULL ||
+                strstr(result.output, "connected") != NULL ||
+                strstr(result.output, "tcp connect") != NULL,
+            result.output);
     }
     TEST_ASSERT_TRUE(elapsed_ms_since(start) < 10000);
     freya_vm_tcp_async_set_timeout_for_test(0);
