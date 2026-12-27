@@ -157,7 +157,7 @@ EXPORT FUNCTION type_names() RETURNS ARRAY OF string:
 END FUNCTION type_names
 
 // Registry entry for a declared type, by exact registry name
-// ("Point", "mod.Box", "Box<integer>") or by a unique unqualified
+// ("Point", "mod.Box", "Box OF integer") or by a unique unqualified
 // name. Unknown or ambiguous names return None.
 ANNOTATIONS
 	must_use()
@@ -265,7 +265,7 @@ EXPORT FUNCTION method(info: TypeInfo, name: string) RETURNS Maybe OF MethodInfo
 END FUNCTION method
 
 // Declared type name of a value. A dynamic value reports its concrete
-// type; a generic instantiation reports "Box<integer>".
+// type; a generic instantiation reports "Box OF integer".
 EXPORT GENERIC FUNCTION type_name(value: T) WHERE T: typing::AnyType RETURNS string:
 	RETURN builtin::reflect_type_name(value)
 END FUNCTION type_name
