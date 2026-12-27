@@ -1492,9 +1492,16 @@ int freya_checker_type_is_result(const FreyaType *type) {
            type->type_args.count == 2;
 }
 
-void freya_checker_declare_symbol_reference(
+/* Declares one scoped symbol. is_shadow is 1 for a binding
+   written with 'shadow', 0 for a binding written without it,
+   and -1 for a synthetic binding the shadow rule does not
+   govern. A binding that shadows a visible outer name must
+   be written with 'shadow', and 'shadow' on a binding that
+   shadows nothing is an error; macro-generated bindings are
+   exempt because the writer did not type them. */
+void freya_checker_declare_symbol_shadow(
     FreyaChecker *checker, const char *name, FreyaType *type,
-    int mutable, int is_reference, FreyaSpan span,
+    int mutable, int is_reference, int is_shadow, FreyaSpan span,
     int *captured_flag, int *result_used_flag) {
     FreyaCheckerSymbol symbol;
     const FreyaCheckerSymbol *existing =
@@ -1510,6 +1517,26 @@ void freya_checker_declare_symbol_reference(
             "'%s' is already declared in this scope",
              name);
         return;
+    }
+    if (is_shadow >= 0 && !span.macro_origin) {
+        int shadows = existing != NULL &&
+                      existing->depth < checker->scope_depth;
+        if (shadows && !is_shadow) {
+            freya_checker_diag_ex(checker, span,
+                FREYA_DIAG_NAME_SHADOW,
+                "shadowing must be declared with 'shadow'",
+                "write 'shadow' on the binding, or rename it",
+                "'%s' shadows the binding declared at line %zu, "
+                "column %zu",
+                name, existing->span.line, existing->span.column);
+        } else if (!shadows && is_shadow) {
+            freya_checker_diag_ex(checker, span,
+                FREYA_DIAG_NAME_SHADOW,
+                "'shadow' shadows nothing here",
+                "remove 'shadow', or rename the binding",
+                "'%s' does not shadow any visible binding",
+                name);
+        }
     }
     symbol.name = name;
     symbol.type = type;
@@ -1532,6 +1559,15 @@ void freya_checker_declare_symbol_reference(
         suggest_trie_insert(&checker->symbol_trie, name,
                             checker->symbols.count - 1);
     }
+}
+
+void freya_checker_declare_symbol_reference(
+    FreyaChecker *checker, const char *name, FreyaType *type,
+    int mutable, int is_reference, FreyaSpan span,
+    int *captured_flag, int *result_used_flag) {
+    freya_checker_declare_symbol_shadow(
+        checker, name, type, mutable, is_reference, -1, span,
+        captured_flag, result_used_flag);
 }
 
 void freya_checker_declare_symbol_used(FreyaChecker *checker, const char *name,

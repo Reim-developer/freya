@@ -45,11 +45,11 @@ static void declare_pattern_binding(FreyaChecker *checker,
             checker, type, pattern->span,
             "a reference pattern binding");
     }
-    freya_checker_declare_symbol_reference(
+    freya_checker_declare_symbol_shadow(
         checker, pattern->name, type,
         pattern->is_reference ? pattern->is_mutable : 0,
-        pattern->is_reference, pattern->span, &pattern->is_captured,
-        NULL);
+        pattern->is_reference, pattern->is_shadow, pattern->span,
+        &pattern->is_captured, NULL);
 }
 
 static void validate_pattern(FreyaChecker *checker, FreyaPattern *pattern,

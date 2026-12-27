@@ -563,10 +563,10 @@ void freya_checker_check_function_body(FreyaChecker *checker,
                                                  param->span);
             local_type->elem = param->type;
         }
-        freya_checker_declare_symbol_reference(
+        freya_checker_declare_symbol_shadow(
             checker, param->name, local_type, param->is_mutable,
-            param->is_reference, param->span, &param->is_captured,
-            NULL);
+            param->is_reference, param->is_shadow, param->span,
+            &param->is_captured, NULL);
     }
     mark = freya_checker_scope_enter(checker);
     if (function->is_constructor && function->body.count > 0) {

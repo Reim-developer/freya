@@ -38,7 +38,7 @@ private function main_text() returns string:
 		"// greet is mentioned in a comment and a string below.\n" +
 		"private function greet(name: string) returns string:\n" + "\treturn \"hi \" + name\nend\n\n" +
 		"private function shadow(value: integer) returns integer:\n" +
-		"\tvariable value: integer = value + 1\n\treturn value\nend\n\n" +
+		"\tshadow variable value: integer = value + 1\n\treturn value\nend\n\n" +
 		"private function main() returns void:\n" + "\tvariable total: integer = lib::add(20, 22)\n" +
 		"\tvariable point: lib::Point = new lib::Point(x: 3, y: 4)\n" +
 		"\tvariable shape: lib::Shape = lib::Shape::Circle(1.5)\n" + "\tprint(std::strings::capitalize(greet(\"greet\")))\n" +

@@ -51,7 +51,7 @@ inline const std::vector<std::string> &keywords() {
         "constructor", "macro", "match", "mutable", "new", "not",
         "overload",
         "or", "private", "property", "public", "return", "returns",
-        "self",
+        "self", "shadow",
         "static", "struct",
         "trait",
         "true", "type", "unsafe", "use", "using", "variable",

@@ -369,6 +369,12 @@ void freya_checker_declare_symbol_reference(
     FreyaChecker *checker, const char *name, FreyaType *type,
     int mutable, int is_reference, FreyaSpan span,
     int *captured_flag, int *result_used_flag);
+/* A user-written binding: is_shadow records the 'shadow'
+   keyword, checked against the visible outer bindings. */
+void freya_checker_declare_symbol_shadow(
+    FreyaChecker *checker, const char *name, FreyaType *type,
+    int mutable, int is_reference, int is_shadow, FreyaSpan span,
+    int *captured_flag, int *result_used_flag);
 /* Reference binding checking (checker_reference.c). */
 int freya_checker_reference_kind_allowed(FreyaChecker *checker,
                                          const FreyaType *type,

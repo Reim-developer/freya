@@ -9,12 +9,15 @@ statement  = variable | assign | compound | incdec | expr-stmt
            | "break" | "continue" | return | yield
            | defer | using ;
 defer      = "defer" expr ;
-using      = "using" ident ":" type "=" expr ":" block "end" ;
+using      = "using" [ "shadow" ] ident ":" type "=" expr ":" block
+             "end" ;
 yield      = "yield" expr ;
-variable        = [ "mutable" ] "variable" ident ":" type "=" expr
+variable        = [ "mutable" ] [ "shadow" ] [ "reference" ]
+             "variable" ident ":" type "=" expr
            | [ "mutable" ] "variable" "(" bindings ")" "=" expr ;
 bindings   = binding { "," binding } [ "," ] ;
-binding    = ident ":" type | "_" ;
+binding    = [ "mutable" ] [ "shadow" ] [ "reference" ] ident
+             ":" type | "_" ;
 assign     = target "=" expr ;
 compound   = target compound-op expr ;
 compound-op = "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^="
@@ -25,7 +28,8 @@ if         = "if" expr ":" block
              { "elif" expr ":" block }
              [ "else" ":" block ] "end" ;
 while      = "while" expr ":" block "end" ;
-for        = "for" [ "mutable" "variable" ] ident ":" type "in" expr
+for        = "for" [ "mutable" ] [ "shadow" ]
+             [ "reference" | "variable" ] ident ":" type "in" expr
              ":" block "end" ;
 match-stmt = "match" expr ":"
              { "case" pattern [ "if" expr ]
@@ -37,7 +41,7 @@ select-case = "case" [ select-binding "=" ] expr "." "recv" "(" ")" ":"
                 ":" block "end"
             | "case" "after" "(" expr ")" ":" block "end"
             | "default" ":" block "end" ;
-select-binding = ident | "_" ;
+select-binding = [ "shadow" ] ident | "_" ;
 return     = "return" [ expr ] ;
 ```
 
@@ -68,6 +72,20 @@ makes every named binding immutable; `mutable variable` destructuring
 makes every named binding mutable. Destructuring is not nested: a
 binding is a name, not a pattern. The initializer evaluates once, before
 any binding is declared, so bindings cannot refer to each other.
+
+A binding that shadows a visible outer name must say so with
+`shadow`, in modifier order mutable, shadow, reference, variable:
+`shadow variable count: integer = count + 1` reads the outer
+`count` in its initializer, binds the new one for the rest of the
+scope, and restores the outer binding at scope exit. The same
+marker applies to parameters (`shadow width: integer`), loop
+variables (`for shadow item: string in items:`), pattern bindings
+(`case Success(shadow value):`), destructuring bindings, select
+bindings, and `using` resources. Shadowing without `shadow` is a
+compile error naming the shadowed binding and its declaration
+position, `shadow` on a binding that shadows nothing is a compile
+error, and redeclaration in the same scope is a duplicate even
+with `shadow`. Macro-generated bindings are exempt.
 
 A reference binding aliases a place instead of copying it:
 `reference variable name: T = place`, or `mutable reference

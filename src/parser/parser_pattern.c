@@ -60,12 +60,21 @@ static FreyaPattern *parse_struct_pattern_fields(Parser *parser,
         }
         {
             FreyaPatternField field;
-            const FreyaToken *field_name =
+            const FreyaToken *field_name;
+            int shorthand_shadow = 0;
+            if (at_word(parser, 0, "shadow") &&
+                peek_at(parser, 1)->kind == FREYA_TOK_IDENT &&
+                (peek_at(parser, 2)->kind == FREYA_TOK_COMMA ||
+                 peek_at(parser, 2)->kind == FREYA_TOK_RBRACE)) {
+                advance(parser); /* shadow */
+                shorthand_shadow = 1;
+            }
+            field_name =
                 freya_parser_expect(parser, FREYA_TOK_IDENT, "a field name");
             memset(&field, 0, sizeof field);
             field.name = field_name->text;
             field.span = field_name->span;
-            if (match(parser, FREYA_TOK_COLON)) {
+            if (!shorthand_shadow && match(parser, FREYA_TOK_COLON)) {
                 skip_newlines(parser);
                 field.pattern = freya_parser_parse_pattern(parser);
             } else {
@@ -73,6 +82,7 @@ static FreyaPattern *parse_struct_pattern_fields(Parser *parser,
                 field.pattern = freya_parser_new_pattern(parser, FREYA_PATTERN_BINDING,
                                             field_name->span);
                 field.pattern->name = field_name->text;
+                field.pattern->is_shadow = shorthand_shadow;
             }
             FREYA_VEC_PUSH(parser->arena, &pattern->fields,
                            FreyaPatternField, field);
@@ -137,14 +147,56 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
         return freya_parser_new_pattern(parser, FREYA_PATTERN_WILDCARD, token->span);
     }
     parser->depth++;
-    if ((check(parser, FREYA_TOK_MUTABLE) &&
-         freya_parser_at_reference(parser, 1) &&
-         peek_at(parser, 2)->kind == FREYA_TOK_IDENT) ||
-        freya_parser_reference_prefix_ahead(parser)) {
-        int is_mutable = check(parser, FREYA_TOK_MUTABLE);
+    if (at_word(parser, 0, "shadow") &&
+        peek_at(parser, 1)->kind == FREYA_TOK_IDENT &&
+        !freya_parser_at_reference(parser, 1)) {
+        /* shadow name: a plain binding that shadows. A
+           following '(' or '{' would make it a variant or
+           struct pattern, which binds nothing itself. */
+        const FreyaToken *name;
+        advance(parser); /* shadow */
+        name = advance(parser);
+        if (match(parser, FREYA_TOK_AT)) {
+            pattern = freya_parser_new_pattern(parser, FREYA_PATTERN_AT,
+                                              name->span);
+            pattern->name = name->text;
+            pattern->is_shadow = 1;
+            skip_newlines(parser);
+            pattern->sub = freya_parser_parse_pattern(parser);
+        } else {
+            pattern = freya_parser_new_pattern(parser,
+                                              FREYA_PATTERN_BINDING,
+                                              name->span);
+            pattern->name = name->text;
+            pattern->is_shadow = 1;
+        }
+        parser->depth--;
+        return pattern;
+    }
+    {
+        /* [mutable] [shadow] reference name, in modifier
+           order. */
+        size_t ahead = 0;
+        int prefix_mutable = 0;
+        int prefix_shadow = 0;
+        if (peek_at(parser, ahead)->kind == FREYA_TOK_MUTABLE) {
+            prefix_mutable = 1;
+            ahead++;
+        }
+        if (at_word(parser, ahead, "shadow") &&
+            peek_at(parser, ahead + 1)->kind == FREYA_TOK_IDENT) {
+            prefix_shadow = 1;
+            ahead++;
+        }
+        if (freya_parser_at_reference(parser, ahead) &&
+            peek_at(parser, ahead + 1)->kind == FREYA_TOK_IDENT) {
+        int is_mutable = prefix_mutable;
         const FreyaToken *name;
         if (is_mutable) {
             advance(parser); /* mutable */
+        }
+        if (prefix_shadow) {
+            advance(parser); /* shadow */
         }
         advance(parser); /* reference */
         name = advance(parser);
@@ -154,6 +206,7 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
             pattern->name = name->text;
             pattern->is_reference = 1;
             pattern->is_mutable = is_mutable;
+            pattern->is_shadow = prefix_shadow;
             skip_newlines(parser);
             pattern->sub = freya_parser_parse_pattern(parser);
         } else {
@@ -163,9 +216,11 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
             pattern->name = name->text;
             pattern->is_reference = 1;
             pattern->is_mutable = is_mutable;
+            pattern->is_shadow = prefix_shadow;
         }
         parser->depth--;
         return pattern;
+        }
     }
     switch (token->kind) {
     case FREYA_TOK_INTEGER: {

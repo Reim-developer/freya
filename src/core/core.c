@@ -467,6 +467,10 @@ static const FreyaDiagCodeInfo DIAG_CODES[] = {
     {FREYA_DIAG_NAME_DUPLICATE, "E0305", "duplicate declaration",
      "declared more than once",
      "rename or remove one of the declarations"},
+    {FREYA_DIAG_NAME_SHADOW, "E0306", "shadow declaration",
+     "shadowing must be declared",
+     "declare a shadowing binding with 'shadow', and write "
+     "'shadow' only on a binding that shadows a visible name"},
     {FREYA_DIAG_TYPE_MISMATCH, "E0401", "type mismatch",
      "type mismatch",
      "change the value to the expected type"},

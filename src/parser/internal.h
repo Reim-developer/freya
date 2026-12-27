@@ -168,6 +168,7 @@ int freya_parser_reference_prefix_ahead(const Parser *parser);
    none. Stores both modes; a parameter named reference (colon
    follows) is not a prefix. */
 void freya_parser_parse_param_prefix(Parser *parser, int *is_mutable,
+                                    int *is_shadow,
                                     int *is_reference);
 /* Field prefix: [mutable] reference or none. A field named
    reference (colon follows) is not a prefix. */

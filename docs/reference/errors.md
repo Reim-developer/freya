@@ -62,6 +62,7 @@ same code, label, expected, found, and help for each diagnostic.
 | `E0303` | unknown type |
 | `E0304` | unknown member |
 | `E0305` | duplicate declaration |
+| `E0306` | shadow declaration |
 | `E0401` | type mismatch |
 | `E0402` | invalid type |
 | `E0403` | wrong number of type arguments |

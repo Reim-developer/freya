@@ -24,6 +24,15 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- Shadowing a visible outer binding must be declared with
+  the `shadow` keyword, in modifier order mutable, shadow,
+  reference, variable: `shadow variable count: integer =
+  count + 1`, `for shadow item: string in items:`, `case
+  Success(shadow value):`. Shadowing without `shadow` is a
+  compile error naming the original declaration, and
+  `shadow` on a binding that shadows nothing is a compile
+  error. Same-scope redeclaration remains a duplicate.
+
 - The `async` keyword is spelled `asynchronous`:
   `private asynchronous function`, `asynchronous anonymous
   function`, and the `std/asynchronous` module imported with
