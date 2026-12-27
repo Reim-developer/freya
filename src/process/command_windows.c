@@ -58,7 +58,7 @@ static int append_quoted(Capture *line, const char *argument) {
    The .exe form wins over the bare name: Git for Windows
    ships an extensionless shell script beside git.exe, and
    CreateProcess on the script fails with access denied. */
-static char *resolve_program(const char *program, const EnvList *env) {
+char *freya_cmd_resolve_program(const char *program, const EnvList *env) {
     const char *path;
     const char *cursor;
     int has_separator = strchr(program, '/') != NULL ||
@@ -222,7 +222,7 @@ int freya_cmd_windows_spawn(const FreyaCommandSpec *spec,
             "process::command environment entry must be NAME=value");
         return 0;
     }
-    program = resolve_program(spec->argv[0], &env);
+    program = freya_cmd_resolve_program(spec->argv[0], &env);
     if (program == NULL) {
         *error_out = freya_cmd_error_format(spec->argv[0],
                                   "program not found in PATH");

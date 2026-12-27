@@ -126,6 +126,14 @@ const char *freya_cmd_env_list_get(const EnvList *list,
    failure or a malformed override (no '=' or an empty
    name). */
 int freya_cmd_env_build(const FreyaCommandSpec *spec, EnvList *out);
+/* Resolves argv[0] against the effective PATH in env, as
+   Rust's Command does when the caller overrides PATH. A name
+   with a path separator is used as given. Returns an owned
+   path, or NULL when no PATH entry names an executable.
+   Shared by the synchronous spawn and the async reactor
+   spawn so both resolve identically. */
+char *freya_cmd_resolve_program(const char *program,
+                                const EnvList *env);
 
 void freya_cmd_children_lock_acquire(void);
 void freya_cmd_children_lock_release(void);

@@ -337,7 +337,20 @@ typedef enum {
     FREYA_STD_ASYNC_TCP_WRITE,
     FREYA_STD_ASYNC_TCP_READ_BYTES,
     FREYA_STD_ASYNC_TCP_WRITE_BYTES,
-    FREYA_STD_ASYNC_TCP_ACCEPT
+    FREYA_STD_ASYNC_TCP_ACCEPT,
+    /* Async child processes (std/process output_async,
+       status_async, spawn_async, spawn_piped_async,
+       wait_async, write_stdin_async, read_stdout_async,
+       read_stderr_async): the same Result contract as the
+       synchronous forms, driven by uv_spawn and uv_pipe on
+       the libuv reactor. Appended for the same
+       bytecode-numbering reason. */
+    FREYA_STD_ASYNC_PROCESS_COMMAND,
+    FREYA_STD_ASYNC_PROCESS_SPAWN,
+    FREYA_STD_ASYNC_PROCESS_SPAWN_PIPED,
+    FREYA_STD_ASYNC_PROCESS_WAIT,
+    FREYA_STD_ASYNC_PROCESS_WRITE_STDIN,
+    FREYA_STD_ASYNC_PROCESS_READ_PIPE
 } FreyaStdFn;
 
 /* Core method ids: the checker resolves a method call to one of

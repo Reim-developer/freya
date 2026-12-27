@@ -1683,6 +1683,48 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                               vm, primitive, aux, enum_index));
         break;
     }
+    case FREYA_STD_ASYNC_PROCESS_COMMAND:
+    case FREYA_STD_ASYNC_PROCESS_SPAWN:
+    case FREYA_STD_ASYNC_PROCESS_SPAWN_PIPED:
+    case FREYA_STD_ASYNC_PROCESS_WAIT:
+    case FREYA_STD_ASYNC_PROCESS_WRITE_STDIN:
+    case FREYA_STD_ASYNC_PROCESS_READ_PIPE: {
+        /* Aux is the argument list, in the synchronous
+           builtin shape; the first poll converts it to the
+           operation state (vm_process_async.c), so calling
+           the async form never spawns before it is awaited
+           or spawned, like every other primitive future. */
+        FreyaValue aux;
+        size_t arg_index;
+        int primitive;
+        if (!freya_vm_has_capability(vm, FREYA_CAP_FILE, span,
+                                     "process::command")) {
+            for (arg_index = 0; arg_index < argc; arg_index++) {
+                freya_value_release(args[arg_index]);
+            }
+            freya_vm_push(vm, freya_value_void());
+            break;
+        }
+        aux = freya_value_array(argc);
+        for (arg_index = 0; arg_index < argc; arg_index++) {
+            aux.array->items[arg_index] = args[arg_index];
+        }
+        primitive =
+            id == FREYA_STD_ASYNC_PROCESS_COMMAND
+                ? FREYA_PRIM_PROCESS_COMMAND
+            : id == FREYA_STD_ASYNC_PROCESS_SPAWN
+                ? FREYA_PRIM_PROCESS_SPAWN
+            : id == FREYA_STD_ASYNC_PROCESS_SPAWN_PIPED
+                ? FREYA_PRIM_PROCESS_SPAWN_PIPED
+            : id == FREYA_STD_ASYNC_PROCESS_WAIT
+                ? FREYA_PRIM_PROCESS_WAIT
+            : id == FREYA_STD_ASYNC_PROCESS_WRITE_STDIN
+                ? FREYA_PRIM_PROCESS_WRITE_STDIN
+                : FREYA_PRIM_PROCESS_READ_PIPE;
+        freya_vm_push(vm, freya_vm_future_primitive(
+                              vm, primitive, aux, enum_index));
+        break;
+    }
     case FREYA_STD_STRING_REVERSE: {
         const char *data = args[0].string->data;
         size_t length = args[0].string->length;

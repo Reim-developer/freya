@@ -131,7 +131,9 @@ enum {
     PRIM_HTTPS_GET = 7,
     PRIM_SELECT = 8,
     PRIM_TCP_CONNECT = FREYA_PRIM_TCP_CONNECT,
-    PRIM_TCP_ACCEPT = FREYA_PRIM_TCP_ACCEPT
+    PRIM_TCP_ACCEPT = FREYA_PRIM_TCP_ACCEPT,
+    PRIM_PROCESS_COMMAND = FREYA_PRIM_PROCESS_COMMAND,
+    PRIM_PROCESS_READ_PIPE = FREYA_PRIM_PROCESS_READ_PIPE
 };
 
 /* Blocking-select condition: one process-wide condition for
@@ -750,6 +752,11 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
             primitive <= PRIM_TCP_ACCEPT) {
             return freya_vm_tcp_async_poll(vm, future, span);
         }
+        if (primitive >= PRIM_PROCESS_COMMAND &&
+            primitive <= PRIM_PROCESS_READ_PIPE) {
+            return freya_vm_process_async_poll(vm, future,
+                                               span);
+        }
         return 0;
     }
 }
@@ -1082,7 +1089,10 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
    already running is detached and its result discarded
    when it finishes (the blocking work itself is not
    interrupted); an HTTPS transfer leaves the libcurl
-   multi handle mid-transfer for real. The future fails
+   multi handle mid-transfer for real; an async process
+   wait, read, or write leaves its child running, and an
+   async command kills and discards its child. The future
+   fails
    cancelled at once, without
    waiting for any close callback; deferred cleanup runs in
    the cancelling poll, never in a libuv callback. A
@@ -1118,6 +1128,9 @@ static void primitive_cancel(FreyaVm *vm, FreyaValue future) {
     } else if (primitive >= PRIM_TCP_CONNECT &&
                primitive <= PRIM_TCP_ACCEPT) {
         freya_vm_tcp_async_cancel(vm, future);
+    } else if (primitive >= PRIM_PROCESS_COMMAND &&
+               primitive <= PRIM_PROCESS_READ_PIPE) {
+        freya_vm_process_async_cancel(vm, future);
     } else if (primitive == PRIM_CHANNEL_SEND &&
                aux.kind == FREYA_TYPE_ARRAY) {
         void *pending =

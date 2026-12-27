@@ -133,6 +133,22 @@ in the superseded 0.2.0 section.
   awaits, so a cancelled helper awaiting an async
   operation no longer leaves the operation armed.
 
+- `std/process` gains async forms: `Command::output_async`,
+  `status_async`, `spawn_async`, and `spawn_piped_async`,
+  and `Child::wait_async`, `wait_timeout_async`,
+  `write_stdin_async`, `read_stdout_async`, and
+  `read_stderr_async`, with the synchronous `Result`
+  contract, error text, capture bound, and deadlines
+  unchanged, driven by libuv spawn and pipes on the event
+  loop instead of blocking it. An async child is bound to
+  the loop that spawned it; cancelling an output or status
+  form kills and discards its child, cancelling a wait,
+  read, or write leaves the child usable, a write chunk in
+  flight at its deadline keeps delivering and must not be
+  rewritten, and a deadline discards the capture pipes so
+  a grandchild holding them cannot stretch the wait. The
+  synchronous forms are unchanged.
+
 - The trait implementation keyword is `implement`
   (`implement Show for Vec:`, inherent `implement Counter:`,
   generic `implement<T> Show for Box<T>:`), the trait object
