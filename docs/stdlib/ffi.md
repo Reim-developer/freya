@@ -3,7 +3,7 @@
 Raw pointer operations for the FFI boundary. Every operation
 except `null` and `is_null` is an unsafe function: each call
 site must be written inside an `unsafe` expression, exactly
-like an extern call. The unsafe boundary is named, never
+like an foreign call. The unsafe boundary is named, never
 implied. See [FFI and embedding](../guide/ffi-and-embedding.md).
 
 ```text

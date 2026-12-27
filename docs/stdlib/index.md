@@ -9,7 +9,7 @@ builtin types and iterator adapters are specified in
 [Core methods](core-methods.md).
 
 Everything else is a module of the builtin `std` crate, so a
-program's host surface is visible in its imports. Modules ship
+program's native surface is visible in its imports. Modules ship
 as source in the `std/` directory; algorithms and high-level
 API are written in Freya, and native hot paths sit behind the
 module's typed surface. Import one by crate and module:

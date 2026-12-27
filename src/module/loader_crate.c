@@ -1289,7 +1289,7 @@ static int load_dependency_crate(Loader *loader,
             if (strcmp(lock->hash, "-") == 0) {
                 snprintf(message, sizeof message,
                          "dependency '%s' %s is locked "
-                         "without a hash but resolves from "
+                         "without a hash but resolves from library "
                          "the FreyaPackages store at '%s'; "
                          "only a path dependency the consumer "
                          "project itself declares stays in "

@@ -15,7 +15,7 @@
 
 /* Embedding implementation. See Freya.h for the contract.
  *
- * Native registrations become is_host function declarations
+ * Native registrations become is_native function declarations
  * appended to the loaded program before checking, so Freya
  * calls them by name with full type checking; a source host
  * declaration of the same name and signature is satisfied by
@@ -862,10 +862,10 @@ static FreyaType *registration_fn_type(
    registration when the signatures match, and keeps its
    declared signature for checking; a mismatch is an error
    here, never a duplicate declaration. A registration with no
-   declaration appends a synthesized is_host declaration, as
+   declaration appends a synthesized is_native declaration, as
    before. A declaration with no registration keeps no index
    until the checker assigns one past every registration, so
-   calling it reports "host function is not registered".
+   calling it reports "native function is not registered".
    Returns 0 with the error set on a signature mismatch. */
 static int synthesize_host_decls(FreyaEmbedVm *vm,
                                  FreyaArena *arena,
@@ -881,9 +881,9 @@ static int synthesize_host_decls(FreyaEmbedVm *vm,
             FreyaFunction *function =
                 (FreyaFunction *)freya_vec_get(
                     &program->functions, j);
-            if (function->is_host &&
-                function->host_name != NULL &&
-                strcmp(function->host_name,
+            if (function->is_native &&
+                function->native_name != NULL &&
+                strcmp(function->native_name,
                        registration->name) == 0) {
                 declared = function;
                 break;
@@ -907,13 +907,13 @@ static int synthesize_host_decls(FreyaEmbedVm *vm,
             }
             if (!matches) {
                 snprintf(vm->error, sizeof vm->error,
-                         "host function '%s' declaration does "
+                         "native function '%s' declaration does "
                          "not match the registered native "
                          "signature",
                          registration->name);
                 return 0;
             }
-            declared->host_index = i;
+            declared->native_index = i;
             registration->fn_type = fn_type;
             registration->param_count = fn_type->params.count;
             continue;
@@ -924,9 +924,9 @@ static int synthesize_host_decls(FreyaEmbedVm *vm,
             function.name = registration->name;
             function.span = freya_span_make(0, 0, 1, 1);
             function.is_pub = 1;
-            function.is_host = 1;
-            function.host_name = registration->name;
-            function.host_index = i;
+            function.is_native = 1;
+            function.native_name = registration->name;
+            function.native_index = i;
             function.has_body = 0;
             function.return_type =
                 make_type(arena, registration->return_kind);
@@ -1045,7 +1045,7 @@ static int host_trampoline(void *userdata, const FreyaValue *args,
 }
 
 static FreyaVmOptions embed_vm_options(FreyaEmbedVm *vm,
-                                       FreyaHostFunction *host_table) {
+                                       FreyaNativeFunction *host_table) {
     FreyaVmOptions options;
     size_t i;
     memset(&options, 0, sizeof options);
@@ -1064,8 +1064,8 @@ static FreyaVmOptions embed_vm_options(FreyaEmbedVm *vm,
         host_table[i].callback = host_trampoline;
         host_table[i].userdata = &vm->natives[i];
     }
-    options.host_functions = host_table;
-    options.host_function_count = vm->native_count;
+    options.native_functions = host_table;
+    options.native_function_count = vm->native_count;
     return options;
 }
 
@@ -1078,13 +1078,13 @@ static FreyaEmbedStatus run_function(FreyaEmbedVm *vm,
                                      FreyaValue *args, size_t argc,
                                      FreyaValue *result_out,
                                      int *exit_code_out) {
-    FreyaHostFunction *host_table = NULL;
+    FreyaNativeFunction *host_table = NULL;
     FreyaVmOptions options;
     FreyaDiagList diags;
     FreyaValue result = freya_value_void();
     int status;
     if (vm->native_count > 0) {
-        host_table = (FreyaHostFunction *)malloc(
+        host_table = (FreyaNativeFunction *)malloc(
             vm->native_count * sizeof *host_table);
         if (host_table == NULL) {
             exit(1);
@@ -1174,8 +1174,8 @@ static FreyaEmbedStatus load_common(FreyaEmbedVm *vm,
             for (j = 0; j < compiled->function_count; j++) {
                 const FreyaIrFunction *decl =
                     compiled->functions[j].decl;
-                if (decl != NULL && decl->is_host &&
-                    decl->host_index == i) {
+                if (decl != NULL && decl->is_native &&
+                    decl->native_index == i) {
                     vm->natives[i].ir_return_type =
                         decl->return_type;
                 }
@@ -1315,9 +1315,9 @@ FreyaEmbedStatus freya_embed_call(FreyaEmbedVm *vm, const char *name,
     }
     function = &vm->compiled->functions[index];
     if (function->is_async || function->is_generator ||
-        function->is_extern || function->is_host) {
+        function->is_foreign || function->is_native) {
         return set_error(vm, "function is asynchronous, a generator, "
-                             "extern, or native; call a plain "
+                             "foreign, or native; call a plain "
                              "Freya function (block_on inside "
                              "Freya for asynchronous)");
     }

@@ -7,7 +7,7 @@
 
 #include <Freya.h>
 
-static int host_add(void *userdata, const FreyaEmbedValue *args,
+static int native_add(void *userdata, const FreyaEmbedValue *args,
                     size_t argc, FreyaEmbedValue *result_out,
                     char *error, size_t error_capacity) {
     (void)userdata;
@@ -36,14 +36,14 @@ int main(void) {
     if (vm == NULL) {
         return 1;
     }
-    if (freya_embed_register_native(vm, "host_add", params, 2,
-                                    FREYA_EMBED_INTEGER, host_add,
+    if (freya_embed_register_native(vm, "native_add", params, 2,
+                                    FREYA_EMBED_INTEGER, native_add,
                                     NULL) != FREYA_EMBED_OK ||
         freya_embed_load_source(
             vm, "example.frey",
-            "private host function host_add(x: integer, y: integer) returns integer\n"
+            "private native function native_add(x: integer, y: integer) returns integer\n"
             "private function compute(x: integer) returns integer:\n"
-            "\treturn host_add(x, 22)\n"
+            "\treturn native_add(x, 22)\n"
             "end\n") != FREYA_EMBED_OK ||
         freya_embed_call(vm, "compute", args, 1, &result, NULL) !=
             FREYA_EMBED_OK) {

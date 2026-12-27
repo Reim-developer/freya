@@ -578,7 +578,7 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
             freya_checker_annotation_use_site(
                 checker, expr->span, &function->annotations,
                 "function", name, function->name);
-            if ((function->is_unsafe || function->is_extern) &&
+            if ((function->is_unsafe || function->is_foreign) &&
                 !checker->in_unsafe) {
                 char display[192];
                 const char *shown = display_qualified_name(
@@ -663,18 +663,18 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
                 "boundary",
                 shown, shown);
         }
-        if (function->is_extern && !checker->in_unsafe) {
+        if (function->is_foreign && !checker->in_unsafe) {
             char display[192];
             const char *shown =
                 display_qualified_name(display, sizeof display, name);
             freya_checker_diag(
                 checker, expr->span, FREYA_DIAG_FFI_UNSAFE_REQUIRED,
-                "call to extern function '%s' is outside an unsafe "
+                "call to foreign function '%s' is outside an unsafe "
                 "expression; write unsafe %s(...) at the FFI "
                 "boundary",
                 shown, shown);
         }
-        if (function->is_extern_variadic) {
+        if (function->is_foreign_variadic) {
             /* Fixed parameters check against their declared
                types; the variadic tail accepts scalar C types
                with default promotions (f32 promotes to double
@@ -684,18 +684,18 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
             size_t integer_count = 0;
             size_t float_count = 0;
             freya_checker_reject_named_args(checker, expr,
-                                            "an extern function");
+                                            "an foreign function");
             if (expr->args.count < fixed) {
                 freya_checker_diag(
                     checker, expr->span, FREYA_DIAG_ARG_COUNT,
-                    "extern function '%s' expects at least %zu "
+                    "foreign function '%s' expects at least %zu "
                     "argument(s), found %zu",
                     name, fixed, expr->args.count);
             }
             if (expr->args.count > 8) {
                 freya_checker_diag(
                     checker, expr->span, FREYA_DIAG_FFI_SIGNATURE,
-                    "variadic extern call to '%s' has %zu "
+                    "variadic foreign call to '%s' has %zu "
                     "arguments; the FFI supports at most 8",
                     name, expr->args.count);
             }
@@ -738,7 +738,7 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
             if (integer_count > 12 || float_count > 8) {
                 freya_checker_diag(
                     checker, expr->span, FREYA_DIAG_FFI_SIGNATURE,
-                    "extern call to '%s' has %zu integer-class "
+                    "foreign call to '%s' has %zu integer-class "
                     "and %zu float-class arguments; the FFI "
                     "supports at most 12 integer-class "
                     "and 8 float-class",
@@ -750,7 +750,7 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
                                          &function->type_params,
                                          &expr->type_args,
                                          "function", name,
-                                         function->is_extern);
+                                         function->is_foreign);
         }
         if (function->type_params.count > 0 &&
             expr->type_args.count == function->type_params.count) {

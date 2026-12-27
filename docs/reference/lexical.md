@@ -50,7 +50,7 @@ diagnostic. The words `test`, `setup`, `teardown`, and `skip` are
 recognized only in test-block position and remain ordinary identifiers
 elsewhere, so `function test(n: integer) returns integer:` and `variable
 skip: integer = 1` keep working. The words `generator` and `yield` are
-reserved, as are `asynchronous`, `await`, `extern`, and `unsafe`. `macro_rules`
+reserved, as are `asynchronous`, `await`, and `unsafe`. `macro_rules`
 is contextual: it introduces a macro declaration only in declaration
 position before `!`, and remains an ordinary identifier elsewhere. The
 `$` token and the `!` token appear only in macro declarations and
@@ -61,10 +61,10 @@ The names `Option`, `Result`, `Pair`, `Iterator`, `Map`, `Set`,
 builtin types and variants, as are the builtin trait names `Add`,
 `Sub`, `Mul`, `Div`, `Mod`, `Neg`, `Eq`, `Ord`, and `Hash`.
 
-`host` is contextual: it introduces a host declaration only in
-declaration position before `function`, and remains an ordinary
-identifier elsewhere, so a variable or field named `host` keeps
-working.
+`native` and `foreign` are contextual: they introduce a native
+or foreign declaration only in declaration position before
+`function`, and remain ordinary identifiers elsewhere, so a
+variable or field named `native` or `foreign` keeps working.
 
 `reference` is contextual: it introduces a reference binding
 only where a binding, parameter, field, pattern binding, or

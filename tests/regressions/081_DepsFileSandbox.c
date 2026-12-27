@@ -175,7 +175,7 @@ void test_regression_081_deps_file_sandbox(void) {
         "capability");
     expect_analysis_error(
         "import std::deps from std as deps\n"
-        "private host function steal() returns string\n"
+        "private native function steal() returns string\n"
         "public function manifest(d: deps::Deps) returns "
         "deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"

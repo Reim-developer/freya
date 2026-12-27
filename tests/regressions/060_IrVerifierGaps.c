@@ -200,13 +200,13 @@ void test_regression_060_ir_verifier_gaps(void) {
         FreyaIrParam plain;
         first.name = "host_a";
         first.has_body = 0;
-        first.is_host = 1;
-        first.is_extern = 1;
-        first.host_index = 0;
+        first.is_native = 1;
+        first.is_foreign = 1;
+        first.native_index = 0;
         second.name = "host_b";
         second.has_body = 0;
-        second.is_host = 1;
-        second.host_index = 0;
+        second.is_native = 1;
+        second.native_index = 0;
         memset(&variadic, 0, sizeof variadic);
         variadic.name = "rest";
         variadic.span = span();
@@ -225,8 +225,8 @@ void test_regression_060_ir_verifier_gaps(void) {
                        first);
         FREYA_VEC_PUSH(arena, &program.functions, FreyaIrFunction,
                        second);
-        EXPECT_REJECTED(program, "both host and extern");
-        EXPECT_REJECTED(program, "duplicate host function index");
+        EXPECT_REJECTED(program, "both native and foreign");
+        EXPECT_REJECTED(program, "duplicate native function index");
         EXPECT_REJECTED(program, "variadic parameter is not last");
     }
     /* A map type with one argument and a bound carrying an

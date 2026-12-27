@@ -31,7 +31,7 @@ bytecode compiler consumes it:
 - A module qualifier appears nowhere except the `builtin::`
   marker on a native primitive call.
 - An enum variant node has its variant index set.
-- A function has a body unless it is extern, host, or a trait
+- A function has a body unless it is foreign, native, or a trait
   method signature.
 - Type nodes carry no macro invocation.
 

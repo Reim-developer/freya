@@ -188,7 +188,7 @@ Comptime helpers belong to the module that defines them, and
 a cross-module AST macro carries its defining module's
 helpers with it.
 
-Two host functions are available in every macro body.
+Two native functions are available in every macro body.
 `ast_gensym(prefix)` returns a fresh identifier name that no
 source code can spell, for names that must not collide with
 anything. `ast_error(message)` fails expansion with that

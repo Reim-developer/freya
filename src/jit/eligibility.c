@@ -729,7 +729,7 @@ static int analyze_path(const FreyaCompiledProgram *program,
     size_t ip;
     int ok = 0;
     if ((scalar_only && (function->is_generator || function->is_async)) ||
-        function->is_extern || function->is_host ||
+        function->is_foreign || function->is_native ||
         function->arity > 1024 ||
         function->capture_count > 1024 ||
         function->arity + function->capture_count >

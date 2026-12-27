@@ -567,11 +567,11 @@ JsonBuilder::Value Features::codeActions(
                     if (alreadyImported) {
                         continue;
                     }
-                    addAction("Import '" + name + "' from " +
+                    addAction("Import '" + name + "' from library " +
                                   importPath + " as " + stem +
                                   " and qualify the use",
                               "quickfix", {0, 0},
-                              "import " + importPath + " from " +
+                              "import " + importPath + " from library " +
                                   crate + " as " + stem + "\n");
                     addAction("Qualify as " + stem + "::" + name,
                               "quickfix", word, stem + "::" + name);

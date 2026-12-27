@@ -198,7 +198,8 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
              peek_at(&parser, 1)->kind == FREYA_TOK_IMPLEMENT ||
              (peek_at(&parser, 1)->kind == FREYA_TOK_IDENT &&
               (strcmp(peek_at(&parser, 1)->text, "overload") == 0 ||
-               strcmp(peek_at(&parser, 1)->text, "host") == 0 ||
+               (strcmp(peek_at(&parser, 1)->text, "native") == 0 ||
+                strcmp(peek_at(&parser, 1)->text, "foreign") == 0) ||
                strcmp(peek_at(&parser, 1)->text, "class") == 0 ||
                strcmp(peek_at(&parser, 1)->text, "repr") == 0)))) {
             advance(&parser); /* generic */
@@ -219,9 +220,11 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                       FREYA_TOK_GENERATOR ||
                   peek_at(&parser, 1)->kind == FREYA_TOK_UNSAFE ||
                   (peek_at(&parser, 1)->kind == FREYA_TOK_IDENT &&
-                   strcmp(peek_at(&parser, 1)->text, "host") == 0))) ||
+                   (strcmp(peek_at(&parser, 1)->text, "native") == 0 ||
+                strcmp(peek_at(&parser, 1)->text, "foreign") == 0)))) ||
                 (check(&parser, FREYA_TOK_IDENT) &&
-                 ((strcmp(peek(&parser)->text, "host") == 0 &&
+                 (((strcmp(peek(&parser)->text, "native") == 0 ||
+                   strcmp(peek(&parser)->text, "foreign") == 0) &&
                    peek_at(&parser, 1)->kind ==
                        FREYA_TOK_FUNCTION) ||
                   (strcmp(peek(&parser)->text, "comptime") == 0 &&
@@ -309,7 +312,8 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                  peek_at(&parser, 1)->kind == FREYA_TOK_GENERATOR ||
                  peek_at(&parser, 1)->kind == FREYA_TOK_UNSAFE ||
                  (peek_at(&parser, 1)->kind == FREYA_TOK_IDENT &&
-                  strcmp(peek_at(&parser, 1)->text, "host") == 0 &&
+                  (strcmp(peek_at(&parser, 1)->text, "native") == 0 ||
+                strcmp(peek_at(&parser, 1)->text, "foreign") == 0) &&
                   peek_at(&parser, 2)->kind ==
                       FREYA_TOK_FUNCTION))) {
                 advance(&parser); /* overload */
@@ -339,13 +343,17 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             }
             freya_parser_parse_function_into(&parser, &result.program.functions,
                                 is_pub, 0, 0, 1, is_unsafe, is_overload, is_generic);
-        } else if (check(&parser, FREYA_TOK_UNSAFE) &&
-                   peek_at(&parser, 1)->kind == FREYA_TOK_EXTERN) {
+        } else if ((check(&parser, FREYA_TOK_UNSAFE) &&
+                    at_word(&parser, 1, "foreign") &&
+                    peek_at(&parser, 2)->kind ==
+                        FREYA_TOK_FUNCTION) ||
+                   (at_word(&parser, 0, "foreign") &&
+                    peek_at(&parser, 1)->kind ==
+                        FREYA_TOK_FUNCTION)) {
             freya_parser_parse_bodyless_function(&parser, &result.program,
                                     is_pub, 0, is_overload,
                                     is_generic);
-        } else if (check(&parser, FREYA_TOK_IDENT) &&
-                   strcmp(peek(&parser)->text, "host") == 0 &&
+        } else if (at_word(&parser, 0, "native") &&
                    peek_at(&parser, 1)->kind ==
                        FREYA_TOK_FUNCTION) {
             freya_parser_parse_bodyless_function(&parser, &result.program,
@@ -360,7 +368,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             if (!check(&parser, FREYA_TOK_FUNCTION)) {
                 freya_parser_error_at(&parser, peek(&parser)->span,
                     FREYA_DIAG_PARSE_UNEXPECTED,
-                         "'function' or 'extern function' after "
+                         "'function' or 'foreign function' after "
                          "'unsafe' in a function declaration");
             }
             freya_parser_parse_function_into(&parser, &result.program.functions,
@@ -455,7 +463,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                     arena, diags, peek(&parser)->span,
                         FREYA_DIAG_PARSE_EXPECTED,
                     "expected a declaration", NULL,
-                    "expected an import, uses, use, function, host function, struct, class, enum, trait, type, constant, test, setup, teardown, macro, template, or "
+                    "expected an import, uses, use, function, native function, foreign function, struct, class, enum, trait, type, constant, test, setup, teardown, macro, template, or "
                     "implement declaration, found %s",
                     freya_token_kind_name(peek(&parser)->kind));
             }

@@ -152,7 +152,7 @@ void test_regression_078_build_file_sandbox(void) {
         "capability");
     expect_analysis_error(
         "import std::build from std as build\n"
-        "private host function steal() returns string\n"
+        "private native function steal() returns string\n"
         "public function targets(b: build::Builder) returns "
         "build::Graph:\n"
         "\tvariable app: build::Target = b.freya_test("

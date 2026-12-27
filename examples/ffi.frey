@@ -4,8 +4,8 @@
 
 import std::ffi from std as ffi
 
-private unsafe extern function labs(x: integer) returns integer from "c" symbol "labs"
-private unsafe extern function c_strlen(s: string) returns u64 from "c" symbol "strlen"
+private unsafe foreign function labs(x: integer) returns integer from library "c" symbol "labs"
+private unsafe foreign function c_strlen(s: string) returns u64 from library "c" symbol "strlen"
 
 private function main() returns void:
 	print(unsafe labs(-42))

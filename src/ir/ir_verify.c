@@ -458,23 +458,23 @@ static void verify_function(Verify *verify,
         verify_fail(verify, function->span,
                     "bodyless function carries statements");
     }
-    if (function->is_host && function->is_extern) {
+    if (function->is_native && function->is_foreign) {
         verify_fail(verify, function->span,
-                    "function is both host and extern");
+                    "function is both native and foreign");
     }
-    if ((function->is_host || function->is_extern) &&
+    if ((function->is_native || function->is_foreign) &&
         function->has_body) {
         verify_fail(verify, function->span,
-                    "host or extern function carries a body");
+                    "native or foreign function carries a body");
     }
-    if (function->is_extern &&
-        (function->extern_library == NULL ||
-         function->extern_symbol == NULL)) {
+    if (function->is_foreign &&
+        (function->foreign_library == NULL ||
+         function->foreign_symbol == NULL)) {
         verify_fail(verify, function->span,
-                    "extern function has no library or symbol");
+                    "foreign function has no library or symbol");
     }
     if (function->return_is_reference &&
-        (function->is_host || function->is_extern ||
+        (function->is_native || function->is_foreign ||
          function->is_async || function->is_generator ||
          function->is_constructor || function->is_lambda)) {
         verify_fail(verify, function->span,
@@ -497,8 +497,8 @@ static void verify_function(Verify *verify,
         }
         if (param->is_reference &&
             (param->is_variadic ||
-             param->default_value != NULL || function->is_host ||
-             function->is_extern || function->is_lambda)) {
+             param->default_value != NULL || function->is_native ||
+             function->is_foreign || function->is_lambda)) {
             verify_fail(verify, param->span,
                         "reference parameter on a function kind "
                         "that cannot take a place");
@@ -593,15 +593,15 @@ int freya_ir_verify(FreyaArena *arena, const FreyaIrProgram *program,
             (const FreyaIrFunction *)freya_vec_get(
                 &program->functions, i);
         size_t j;
-        if (!function->is_host) continue;
+        if (!function->is_native) continue;
         for (j = i + 1; j < program->functions.count; j++) {
             const FreyaIrFunction *other =
                 (const FreyaIrFunction *)freya_vec_get(
                     &program->functions, j);
-            if (other->is_host &&
-                other->host_index == function->host_index) {
+            if (other->is_native &&
+                other->native_index == function->native_index) {
                 verify_fail(&verify, other->span,
-                            "duplicate host function index");
+                            "duplicate native function index");
             }
         }
     }

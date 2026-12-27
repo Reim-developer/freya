@@ -19,9 +19,9 @@ static int test_block_included(const FreyaChecker *checker,
            function->in_entry_module;
 }
 
-/* Source host declarations carry no index until here. Assign
+/* Source native declarations carry no index until here. Assign
    each one past every index a synthesized declaration already
-   owns (embedding registrations, macro host functions), so an
+   owns (embedding registrations, macro native functions), so an
    unregistered declaration selects no callback and the VM
    reports it at the call site, and a registered declaration
    the embedding layer already matched keeps its index. */
@@ -32,18 +32,18 @@ static void assign_host_indices(FreyaProgram *program) {
         const FreyaFunction *function =
             (const FreyaFunction *)freya_vec_get(
                 &program->functions, i);
-        if (function->is_host &&
-            function->host_index != (size_t)-1 &&
-            function->host_index >= next) {
-            next = function->host_index + 1;
+        if (function->is_native &&
+            function->native_index != (size_t)-1 &&
+            function->native_index >= next) {
+            next = function->native_index + 1;
         }
     }
     for (i = 0; i < program->functions.count; i++) {
         FreyaFunction *function =
             (FreyaFunction *)freya_vec_get(&program->functions, i);
-        if (function->is_host &&
-            function->host_index == (size_t)-1) {
-            function->host_index = next++;
+        if (function->is_native &&
+            function->native_index == (size_t)-1) {
+            function->native_index = next++;
         }
     }
 }
@@ -1299,9 +1299,9 @@ static void validate_functions(FreyaChecker *checker) {
                     FREYA_CHECKER_DUP_TEARDOWN_WALK, checker->program, function);
         freya_checker_dup_collect(checker->arena, &events, &name_chain, function->name,
                     FREYA_CHECKER_DUP_NAME, checker->program, function);
-        if (function->is_host) {
+        if (function->is_native) {
             freya_checker_dup_collect(checker->arena, &events, &host_chain,
-                        function->host_name, FREYA_CHECKER_DUP_HOST, checker->program,
+                        function->native_name, FREYA_CHECKER_DUP_HOST, checker->program,
                         function);
         }
         if (events.count > 1) {
@@ -1334,18 +1334,18 @@ static void validate_functions(FreyaChecker *checker) {
                 freya_checker_diag(
                     checker, function->span,
                     FREYA_DIAG_NAME_DUPLICATE,
-                    "host function '%s' is already declared; "
-                    "host registration names are global, so "
+                    "native function '%s' is already declared; "
+                    "native registration names are global, so "
                     "declare it in one module and import it",
-                    function->host_name);
+                    function->native_name);
             }
         }
         freya_checker_dup_chain_record(&test_chain, test_key, i);
         freya_checker_dup_chain_record(&setup_chain, setup_key, i);
         freya_checker_dup_chain_record(&teardown_chain, teardown_key, i);
         freya_checker_dup_chain_record(&name_chain, function->name, i);
-        if (function->is_host) {
-            freya_checker_dup_chain_record(&host_chain, function->host_name, i);
+        if (function->is_native) {
+            freya_checker_dup_chain_record(&host_chain, function->native_name, i);
         }
     }
     freya_checker_dup_chain_free(&test_chain);
@@ -1420,14 +1420,14 @@ static void validate_main(FreyaChecker *checker) {
                 "main cannot be an asynchronous function; run the future "
                 "explicitly with block_on");
         }
-        if (main_function->is_extern || main_function->is_host) {
+        if (main_function->is_foreign || main_function->is_native) {
             freya_checker_diag_ex(
                 checker, main_function->span,
-                FREYA_DIAG_FFI_HOST_DECLARATION,
+                FREYA_DIAG_FFI_NATIVE_DECLARATION,
                 "invalid main signature",
-                "declare main in Freya and call the extern or "
-                "host function from it",
-                "main cannot be an extern or host function");
+                "declare main in Freya and call the foreign or "
+                "native function from it",
+                "main cannot be a foreign or native function");
         }
         if (main_function->return_type->kind != FREYA_TYPE_VOID &&
             main_function->return_type->kind != FREYA_TYPE_INTEGER) {
@@ -1457,7 +1457,7 @@ static void check_bodies(FreyaChecker *checker) {
         function->body_checked = 1;
         checker->extra_type_params = NULL;
         checker->current_class_name = NULL;
-        if (!function->is_extern && !function->is_host) {
+        if (!function->is_foreign && !function->is_native) {
             freya_checker_check_function_body(checker, function);
         }
     }

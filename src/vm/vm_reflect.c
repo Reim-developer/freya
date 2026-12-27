@@ -926,7 +926,7 @@ static int json_to_value(FreyaVm *vm,
         if (descriptor->arg_count != 2 ||
             descriptor->args[0]->kind != FREYA_TYPE_STRING) {
             return json_fail(error_out,
-                             "only Map<string, V> deserializes from "
+                             "only Map<string, V> deserializes from library "
                              "a JSON object");
         }
         if (!json_is(json, JSON_OBJECT)) {

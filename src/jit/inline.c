@@ -133,7 +133,7 @@ static int callee_inlinable(const FreyaCompiledProgram *program,
         return 0;
     }
     if (callee->is_generator || callee->is_async ||
-        callee->is_extern || callee->is_host ||
+        callee->is_foreign || callee->is_native ||
         callee->arity != argc ||
         callee->capture_count != 0 ||
         callee->chunk.count >

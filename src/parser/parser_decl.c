@@ -171,33 +171,40 @@ static int parse_method_into(Parser *parser, FreyaVec *out,
 }
 
 /* The two bodyless function declarations share one signature
-   shape. unsafe extern function name(params) returns type from
-   "library" symbol "c_name" is the named unsafe boundary: the
+   shape. foreign function name(params) returns type from
+   library "library" is the named unsafe boundary, written
+   with the unsafe marker as unsafe foreign function: the
    signature is trusted, never verified against the C library,
    and every call site must be written inside an unsafe
    expression; the library is loaded lazily at the first call.
-   host function name(params) returns type is the safe host
-   boundary: the host program supplies the implementation by
-   registering a callback under the declared name, values cross
-   as checked embedding trees, and calls need no unsafe. host
-   is contextual, like class and repr, so it stays an ordinary
-   identifier everywhere else. */
+   An explicit symbol "c_name" clause after the library clause
+   renames the symbol; without it the symbol is the function
+   name. native function name(params) returns type is the
+   embedder boundary: the embedding program supplies the
+   implementation by registering a callback under the declared
+   name, values cross as checked embedding trees, and calls
+   need no unsafe. native and foreign are contextual, like
+   class and repr, so they stay ordinary identifiers
+   everywhere else. */
 void freya_parser_parse_bodyless_function(Parser *parser,
                                     FreyaProgram *program,
-                                    int is_pub, int is_host,
+                                    int is_pub, int is_native,
                                     int is_overload,
                                     int is_generic) {
-    FreyaSpan span = advance(parser)->span; /* unsafe or host */
+    FreyaSpan span = peek(parser)->span;
     const FreyaToken *name;
     FreyaFunction function;
-    if (is_host) {
+    if (is_native) {
+        advance(parser); /* native */
         freya_parser_expect(parser, FREYA_TOK_FUNCTION,
-               "'function' after 'host'");
+               "'function' after 'native'");
     } else {
-        freya_parser_expect(parser, FREYA_TOK_EXTERN,
-                            "'extern' after 'unsafe'");
+        match(parser, FREYA_TOK_UNSAFE);
+        freya_parser_expect_word(parser, "foreign",
+                                 "'foreign' in a foreign function "
+                                 "declaration");
         freya_parser_expect(parser, FREYA_TOK_FUNCTION,
-               "'function' after 'unsafe extern'");
+               "'function' after 'foreign'");
     }
     name = freya_parser_expect(parser, FREYA_TOK_IDENT,
                                "a function name");
@@ -205,24 +212,26 @@ void freya_parser_parse_bodyless_function(Parser *parser,
     freya_parser_take_annotations(parser, &function.annotations);
     function.is_pub = is_pub;
     function.is_overload = is_overload;
-    function.is_extern = !is_host;
-    function.is_host = is_host;
-    if (is_host) {
-        function.host_name = name->text;
+    function.is_foreign = !is_native;
+    function.is_native = is_native;
+    if (is_native) {
+        function.native_name = name->text;
         /* Assigned by the checker, after every synthesized
-           host declaration, so a source declaration never
+           native declaration, so a source declaration never
            selects a callback registered for another name. */
-        function.host_index = (size_t)-1;
+        function.native_index = (size_t)-1;
+    } else {
+        function.foreign_symbol = name->text;
     }
     function.has_body = 0;
     /* A where clause is parsed so the checker can name the
-       restriction: a host or extern signature is one concrete
-       callback signature. */
-    if (is_host) {
+       restriction: a native or foreign signature is one
+       concrete callback signature. */
+    if (is_native) {
         parse_params(parser, &function.params);
     } else {
         parse_params_variadic(parser, &function.params,
-                              &function.is_extern_variadic);
+                              &function.is_foreign_variadic);
     }
     freya_parser_parse_where_clause(parser, &function.type_params,
                                     is_generic, span, "function");
@@ -239,36 +248,31 @@ void freya_parser_parse_bodyless_function(Parser *parser,
         function.return_type = freya_parser_parse_return_type(
             parser, &function.return_is_reference);
     }
-    if (!is_host) {
+    if (!is_native) {
         const FreyaToken *library;
-        const FreyaToken *symbol;
-        if (!(check(parser, FREYA_TOK_IDENT) &&
-              strcmp(peek(parser)->text, "from") == 0)) {
+        if (!at_word(parser, 0, "from") ||
+            !at_word(parser, 1, "library")) {
             freya_parser_error_at(parser, peek(parser)->span,
                 FREYA_DIAG_PARSE_EXPECTED,
-                     "expected 'from' and a library name after "
-                     "the extern return type, as in from \"c\" "
-                     "symbol \"labs\"");
+                     "expected a library clause after the "
+                     "foreign return type, as in from library "
+                     "\"c\"");
         } else {
-            advance(parser);
+            advance(parser); /* from */
+            advance(parser); /* library */
         }
         library = freya_parser_expect(
             parser, FREYA_TOK_STRING,
-            "a library name string after 'from'");
-        function.extern_library = library->text;
-        if (!(check(parser, FREYA_TOK_IDENT) &&
-              strcmp(peek(parser)->text, "symbol") == 0)) {
-            freya_parser_error_at(parser, peek(parser)->span,
-                FREYA_DIAG_PARSE_EXPECTED,
-                     "expected 'symbol' and a C symbol name "
-                     "after the extern library");
-        } else {
-            advance(parser);
+            "a library name string after 'from library'");
+        function.foreign_library = library->text;
+        if (at_word(parser, 0, "symbol")) {
+            const FreyaToken *symbol;
+            advance(parser); /* symbol */
+            symbol = freya_parser_expect(
+                parser, FREYA_TOK_STRING,
+                "a C symbol name string after 'symbol'");
+            function.foreign_symbol = symbol->text;
         }
-        symbol = freya_parser_expect(
-            parser, FREYA_TOK_STRING,
-            "a C symbol name string after 'symbol'");
-        function.extern_symbol = symbol->text;
     }
     FREYA_VEC_PUSH(parser->arena, &program->functions,
                    FreyaFunction, function);

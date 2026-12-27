@@ -80,7 +80,7 @@ Analysis runs `targets` in the embedding sandbox with no
 file, environment, process, stdin, thread, FFI, or
 network capability, an instruction budget, and a memory
 cap. The only import a build file may make is
-`std::build`; host and extern declarations are rejected.
+`std::build`; native and foreign declarations are rejected.
 The graph it returns is therefore a pure function of the
 build file text.
 

@@ -491,7 +491,7 @@ void freya_vm_future_enqueue(FreyaVm *vm, FreyaValue future);
    top of the stack, push one owned result. */
 void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
                           FreyaSpan span);
-void freya_vm_call_host(FreyaVm *vm, size_t index, size_t argc,
+void freya_vm_call_native(FreyaVm *vm, size_t index, size_t argc,
                         FreyaSpan span);
 FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
                                   size_t descriptor_index,

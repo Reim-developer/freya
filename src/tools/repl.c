@@ -156,7 +156,7 @@ static FreyaTokenKind first_token_kind(const char *chunk) {
 }
 
 /* Contextual declaration words start with an identifier
-   token: host function ..., constant NAME ... . */
+   token: native function ..., constant NAME ... . */
 static int chunk_starts_word(const char *chunk, const char *word,
                              FreyaTokenKind second_kind) {
     FreyaArena *arena = freya_arena_new();
@@ -357,7 +357,8 @@ static void eval_chunk(FreyaReplSession *session, const char *chunk, FILE *in,
         return;
     }
     if (is_declaration_start(first) ||
-        chunk_starts_word(chunk, "host", FREYA_TOK_FUNCTION) ||
+        chunk_starts_word(chunk, "native", FREYA_TOK_FUNCTION) ||
+        chunk_starts_word(chunk, "foreign", FREYA_TOK_FUNCTION) ||
         chunk_starts_word(chunk, "constant", FREYA_TOK_IDENT) ||
         (first == FREYA_TOK_IDENT &&
          strncmp(chunk, "class", 5) == 0)) {

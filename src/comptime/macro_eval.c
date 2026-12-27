@@ -81,7 +81,7 @@ static FreyaType *simple_type(FreyaArena *arena, FreyaTypeKind kind,
 }
 
 static void append_host_decl(FreyaArena *arena, FreyaProgram *program,
-                             const char *name, size_t host_index,
+                             const char *name, size_t native_index,
                              FreyaTypeKind return_kind) {
     FreyaFunction function;
     FreyaParam param;
@@ -89,9 +89,9 @@ static void append_host_decl(FreyaArena *arena, FreyaProgram *program,
     function.name = name;
     function.span = freya_span_make(0, 0, 1, 1);
     function.is_pub = 1;
-    function.is_host = 1;
-    function.host_name = name;
-    function.host_index = host_index;
+    function.is_native = 1;
+    function.native_name = name;
+    function.native_index = native_index;
     function.has_body = 0;
     function.return_type = simple_type(arena, return_kind, NULL);
     freya_vec_init(&function.type_params, sizeof(FreyaTypeParam));
@@ -438,7 +438,7 @@ static int evaluate_macro(FreyaArena *arena,
     {
         size_t function_index = compiled->function_count;
         GensymContext gensym;
-        FreyaHostFunction hosts[2];
+        FreyaNativeFunction hosts[2];
         FreyaVmOptions options;
         jmp_buf jump;
         int cap_exceeded = 0;
@@ -496,8 +496,8 @@ static int evaluate_macro(FreyaArena *arena,
            high bit keeps the mask nonzero, which the VM reads
            as "explicit mask" rather than "grant all". */
         options.capabilities = (1u << 31);
-        options.host_functions = hosts;
-        options.host_function_count = 2;
+        options.native_functions = hosts;
+        options.native_function_count = 2;
         options.memory_cap_jump = &jump;
         options.memory_cap_exceeded = &cap_exceeded;
         freya_diag_init(&scratch);

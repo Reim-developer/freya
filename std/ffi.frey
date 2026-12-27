@@ -1,7 +1,7 @@
 // Raw pointer operations for the FFI boundary. Every operation
 // except null and is_null is an unsafe function: each call site
 // must be written inside an unsafe expression, exactly like an
-// extern call. The unsafe boundary is named, never implied.
+// foreign call. The unsafe boundary is named, never implied.
 // Import with: import std::ffi from std as ffi
 
 // The null pointer. Needs no unsafe.
@@ -65,7 +65,7 @@ end
 // A persistent C callback from a closure whose parameters and
 // result have C ABI mappings. The callback value keeps the
 // closure alive; its ptr() method exposes the C function
-// pointer for extern calls.
+// pointer for foreign calls.
 public generic unsafe function callback(closure: F) where F: typing::AnyType returns Callback<F>:
 	return unsafe builtin::ffi_callback(closure)
 end

@@ -96,14 +96,14 @@ int freya_declared_run_sandbox(
             (const FreyaFunction *)freya_vec_get(
                 &program.functions, i);
         if (!function->in_entry_module) continue;
-        if (function->is_host || function->is_extern) {
+        if (function->is_native || function->is_foreign) {
             diags->current_file = path;
             freya_diag_add(
                 arena, diags, function->span, FREYA_DIAG_BUILD_SANDBOX,
                 "%s function '%s' is not allowed in a %s "
                 "file: analysis declares data in the "
-                "sandbox and calls no host code",
-                function->is_host ? "host" : "extern",
+                "sandbox and calls no native code",
+                function->is_native ? "native" : "foreign",
                 function->name, file_kind);
             diags->current_file = NULL;
             ok = 0;

@@ -59,15 +59,15 @@ static void test_format_indentation_and_spacing(void) {
 
 static void test_format_host_declaration(void) {
     expect_format(
-        "public host function host_add( x:integer,y:integer ) returns integer\n"
+        "public native function native_add( x:integer,y:integer ) returns integer\n"
         "\n"
         "private function main() returns void:\n"
-        "\tprint(host_add(20,22))\n"
+        "\tprint(native_add(20,22))\n"
         "end\n",
-        "public host function host_add(x: integer, y: integer) returns integer\n"
+        "public native function native_add(x: integer, y: integer) returns integer\n"
         "\n"
         "private function main() returns void:\n"
-        "\tprint(host_add(20, 22))\n"
+        "\tprint(native_add(20, 22))\n"
         "end\n");
 }
 
@@ -412,10 +412,10 @@ static void test_repl_persistent_bindings_and_multiline(void) {
 }
 
 static void test_repl_host_declaration(void) {
-    expect_repl("private host function host_add(x: integer, y: integer) returns integer\n"
-                "print(host_add(20, 22))\n"
+    expect_repl("private native function native_add(x: integer, y: integer) returns integer\n"
+                "print(native_add(20, 22))\n"
                 "print(42)\n",
-                "42\n", "host function is not registered");
+                "42\n", "native function is not registered");
 }
 
 static void test_repl_errors_do_not_commit(void) {

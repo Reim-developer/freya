@@ -6,11 +6,11 @@ void tearDown(void) {}
 
 static void test_c_library_calls(void) {
     expect_output(
-        "private unsafe extern function labs(x: integer) returns integer from \"c\" "
+        "private unsafe foreign function labs(x: integer) returns integer from library \"c\" "
         "symbol \"labs\"\n"
-        "private unsafe extern function c_strlen(s: string) returns u64 from "
+        "private unsafe foreign function c_strlen(s: string) returns u64 from library "
         "\"c\" symbol \"strlen\"\n"
-        "private unsafe extern function c_sqrt(x: float) returns float from "
+        "private unsafe foreign function c_sqrt(x: float) returns float from library "
         "\"c\" symbol \"sqrt\"\n"
         "private function main() returns void:\n"
         "\tprint(unsafe labs(-42))\n"
@@ -41,7 +41,7 @@ static void test_pointer_primitives(void) {
 
 static void test_unsafe_boundary_required(void) {
     expect_error(
-        "private unsafe extern function labs(x: integer) returns integer from \"c\" "
+        "private unsafe foreign function labs(x: integer) returns integer from library \"c\" "
         "symbol \"labs\"\n"
         "private function main() returns void:\n"
         "\tprint(labs(-1))\n"
@@ -78,14 +78,14 @@ static void test_hostile_inputs_are_errors(void) {
         "end\n",
         "ffi::alloc");
     expect_error(
-        "private unsafe extern function nope(x: integer) returns integer from \"c\" "
+        "private unsafe foreign function nope(x: integer) returns integer from library \"c\" "
         "symbol \"freya_no_such_symbol_xyz\"\n"
         "private function main() returns void:\n"
         "\tprint(unsafe nope(1))\n"
         "end\n",
         "symbol");
     expect_error(
-        "private unsafe extern function nope(x: integer) returns integer from "
+        "private unsafe foreign function nope(x: integer) returns integer from library "
         "\"libfreya_no_such_library_xyz\" symbol \"nope\"\n"
         "private function main() returns void:\n"
         "\tprint(unsafe nope(1))\n"
@@ -98,16 +98,16 @@ static void test_signature_rejections(void) {
         "private struct Point:\n"
         "\tpublic x: integer\n"
         "end\n"
-        "private unsafe extern function f(p: Point) returns integer from \"c\" "
+        "private unsafe foreign function f(p: Point) returns integer from library \"c\" "
         "symbol \"f\"\n"
         "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
-        "extern");
+        "foreign");
     expect_error(
-        "private unsafe extern function f(a: float, b: float, c: float, "
+        "private unsafe foreign function f(a: float, b: float, c: float, "
         "d: float, e: float, g: float, h: float, i: float, "
-        "j: float) returns float from \"c\" symbol \"f\"\n"
+        "j: float) returns float from library \"c\" symbol \"f\"\n"
         "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
@@ -118,8 +118,8 @@ static void test_qsort_callback(void) {
     /* C calls back into Freya during the extern call. */
     expect_output(
         "import std::ffi from std as ffi\n"
-        "private unsafe extern function c_qsort(base: ptr, count: u64, "
-        "size: u64, compare: Function(ptr, ptr) returns integer) returns void from "
+        "private unsafe foreign function c_qsort(base: ptr, count: u64, "
+        "size: u64, compare: Function(ptr, ptr) returns integer) returns void from library "
         "\"c\" symbol \"qsort\"\n"
         "private function main() returns void:\n"
         "\tvariable p: ptr = unsafe ffi::alloc(40)\n"
@@ -154,8 +154,8 @@ static void test_callback_error_propagates(void) {
        join reports the failure as a value. */
     expect_output(
         "import std::ffi from std as ffi\n"
-        "private unsafe extern function c_qsort(base: ptr, count: u64, "
-        "size: u64, compare: Function(ptr, ptr) returns integer) returns void from "
+        "private unsafe foreign function c_qsort(base: ptr, count: u64, "
+        "size: u64, compare: Function(ptr, ptr) returns integer) returns void from library "
         "\"c\" symbol \"qsort\"\n"
         "private function main() returns void:\n"
         "\tvariable p: ptr = unsafe ffi::alloc(16)\n"
@@ -187,8 +187,8 @@ static void test_variadic_extern(void) {
        the tail stays integer and string. */
     expect_output(
         "import std::ffi from std as ffi\n"
-        "private unsafe extern function wsprintf(buf: ptr, "
-        "fmt: string, ...) returns i32 from \"user32.dll\" symbol "
+        "private unsafe foreign function wsprintf(buf: ptr, "
+        "fmt: string, ...) returns i32 from library \"user32.dll\" symbol "
         "\"wsprintfA\"\n"
         "private function main() returns void:\n"
         "\tvariable buf: ptr = unsafe ffi::alloc(128)\n"
@@ -202,8 +202,8 @@ static void test_variadic_extern(void) {
 #else
     expect_output(
         "import std::ffi from std as ffi\n"
-        "private unsafe extern function sprintf(buf: ptr, "
-        "fmt: string, ...) returns i32 from \"c\" symbol \"sprintf\"\n"
+        "private unsafe foreign function sprintf(buf: ptr, "
+        "fmt: string, ...) returns i32 from library \"c\" symbol \"sprintf\"\n"
         "private function main() returns void:\n"
         "\tvariable buf: ptr = unsafe ffi::alloc(128)\n"
         "\tvariable written: i32 = unsafe sprintf(buf, "
@@ -216,8 +216,8 @@ static void test_variadic_extern(void) {
 #endif
     expect_error(
         "import std::ffi from std as ffi\n"
-        "private unsafe extern function sprintf(buf: ptr, "
-        "fmt: string, ...) returns i32 from \"c\" symbol \"sprintf\"\n"
+        "private unsafe foreign function sprintf(buf: ptr, "
+        "fmt: string, ...) returns i32 from library \"c\" symbol \"sprintf\"\n"
         "private function main() returns void:\n"
         "\tvariable buf: ptr = unsafe ffi::alloc(8)\n"
         "\tprint(unsafe sprintf(buf, \"%d\", [1, 2]))\n"
@@ -231,8 +231,8 @@ static void test_repr_c_struct_by_value(void) {
         "\tpublic quot: i32\n"
         "\tpublic rem: i32\n"
         "end\n"
-        "private unsafe extern function c_div(numer: i32, denom: i32) "
-        "returns DivResult from \"c\" symbol \"div\"\n"
+        "private unsafe foreign function c_div(numer: i32, denom: i32) "
+        "returns DivResult from library \"c\" symbol \"div\"\n"
         "private function main() returns void:\n"
         "\tvariable d: DivResult = unsafe c_div(i32(17), i32(5))\n"
         "\tprint(d.quot)\n"
@@ -246,8 +246,8 @@ static void test_repr_c_struct_by_value(void) {
         "\tpublic quot: integer\n"
         "\tpublic rem: integer\n"
         "end\n"
-        "private unsafe extern function c_ldiv(numer: integer, denom: integer) "
-        "returns LDivResult from \"c\" symbol \"ldiv\"\n"
+        "private unsafe foreign function c_ldiv(numer: integer, denom: integer) "
+        "returns LDivResult from library \"c\" symbol \"ldiv\"\n"
         "private function main() returns void:\n"
         "\tvariable l: LDivResult = unsafe c_ldiv(100, 7)\n"
         "\tprint(l.quot)\n"
@@ -260,11 +260,11 @@ static void test_repr_c_struct_by_value(void) {
         "\tpublic re: float\n"
         "\tpublic im: float\n"
         "end\n"
-        "private unsafe extern function c_carg(z: Complex) returns float "
+        "private unsafe foreign function c_carg(z: Complex) returns float "
 #if defined(__APPLE__)
-        "from \"libm.dylib\" symbol \"carg\"\n"
+        "from library \"libm.dylib\" symbol \"carg\"\n"
 #else
-        "from \"libm.so.6\" symbol \"carg\"\n"
+        "from library \"libm.so.6\" symbol \"carg\"\n"
 #endif
         "private function main() returns void:\n"
         "\tvariable z: Complex = new Complex(re: 1.0, im: 0.0)\n"
@@ -278,7 +278,7 @@ static void test_repr_c_struct_by_value(void) {
         "\tpublic b: integer\n"
         "\tpublic c: integer\n"
         "end\n"
-        "private unsafe extern function f(x: Big) returns integer from \"c\" "
+        "private unsafe foreign function f(x: Big) returns integer from library \"c\" "
         "symbol \"f\"\n"
         "private function main() returns void:\n"
         "\tprint(1)\n"
@@ -288,7 +288,7 @@ static void test_repr_c_struct_by_value(void) {
         "private repr(c) struct Named:\n"
         "\tpublic name: string\n"
         "end\n"
-        "private unsafe extern function f(x: Named) returns integer from \"c\" "
+        "private unsafe foreign function f(x: Named) returns integer from library \"c\" "
         "symbol \"f\"\n"
         "private function main() returns void:\n"
         "\tprint(1)\n"
@@ -299,8 +299,8 @@ static void test_repr_c_struct_by_value(void) {
 static void test_persistent_callback_handle(void) {
     expect_output(
         "import std::ffi from std as ffi\n"
-        "private unsafe extern function c_qsort(base: ptr, count: u64, "
-        "size: u64, compare: Function(ptr, ptr) returns integer) returns void from "
+        "private unsafe foreign function c_qsort(base: ptr, count: u64, "
+        "size: u64, compare: Function(ptr, ptr) returns integer) returns void from library "
         "\"c\" symbol \"qsort\"\n"
         "private function main() returns void:\n"
         "\tvariable cmp: Callback<Function(ptr, ptr) returns integer> = unsafe "

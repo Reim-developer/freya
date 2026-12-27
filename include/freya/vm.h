@@ -197,15 +197,15 @@ enum {
    receives borrowed argument values and writes an owned result;
    returning nonzero with a message in error makes the call a
    runtime error at the call site, never a process exit. */
-typedef int (*FreyaHostCallback)(void *userdata,
+typedef int (*FreyaNativeCallback)(void *userdata,
                                  const FreyaValue *args, size_t argc,
                                  FreyaValue *result, char *error,
                                  size_t error_capacity);
 typedef struct {
     const char *name;
-    FreyaHostCallback callback;
+    FreyaNativeCallback callback;
     void *userdata;
-} FreyaHostFunction;
+} FreyaNativeFunction;
 
 typedef struct {
     int jit_enabled;
@@ -232,8 +232,8 @@ typedef struct {
     size_t instruction_budget;
     size_t memory_cap;
     unsigned capabilities; /* 0 means FREYA_CAP_ALL */
-    const FreyaHostFunction *host_functions;
-    size_t host_function_count;
+    const FreyaNativeFunction *native_functions;
+    size_t native_function_count;
     /* Memory-cap recovery, for the embedding layer:
        freya_vm_call_function arms setjmp on this buffer when
        non-NULL, and a cap breach longjmps back into it, which

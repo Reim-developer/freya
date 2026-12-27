@@ -512,7 +512,7 @@ static void test_reference_trait_mode_mismatch_rejected(void) {
 
 static void test_reference_extern_reference_rejected(void) {
     expect_error(
-        "private unsafe extern function labs(reference x: integer) returns integer from \"c\" symbol \"labs\"\n"
+        "private unsafe foreign function labs(reference x: integer) returns integer from library \"c\" symbol \"labs\"\n"
         "private function main() returns void:\n"
         "\tmutable variable n: integer = -5\n"
         "\tprint(labs(n))\n"
