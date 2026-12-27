@@ -13,13 +13,14 @@
 /* The libuv reactor behind block_on.
  *
  * Ownership is unambiguous: libuv owns the OS readiness
- * machinery (epoll, kqueue, IOCP), one-shot timers, and the
- * cross-thread async wakeup; the VM scheduler in vm_async.c
- * owns tasks, futures, channels, select, cooperative
- * cancellation, deadlock detection, and error capture. No
- * uv handle ever reaches the public API: this file is the
- * only place that names uv types, and the reactor is an
- * opaque pointer in the VM.
+ * machinery (epoll, kqueue, IOCP), one-shot timers, the
+ * cross-thread async wakeup, and the threadpool that runs
+ * blocking file and HTTP work through uv_queue_work; the
+ * VM scheduler in vm_async.c owns tasks, futures, channels,
+ * select, cooperative cancellation, deadlock detection, and
+ * error capture. No uv handle ever reaches the public API:
+ * this file is the only place that names uv types, and the
+ * reactor is an opaque pointer in the VM.
  *
  * One loop per VM, created lazily at the first block_on,
  * never the default loop: thread VMs each run their own
@@ -34,22 +35,48 @@
  * scheduler to poll, so error capture and deferred cleanup
  * keep running exactly where they ran before.
  *
- * Cross-thread lifetime: channel interest registrations and
- * file/HTTP worker states hold a counted reference to the
- * reactor, so a sender or worker on another thread can
- * always wake it safely. Waking a reactor that is closing
- * is a no-op serialized by the reactor mutex against the
- * close, so uv_async_send never touches a closing handle.
- * The loop, the timer list, and the pending-io counter are
- * touched only on the VM thread.
+ * Cross-thread lifetime: channel interest registrations
+ * hold a counted reference to the reactor, so a sender on
+ * another thread can always wake it safely. Waking a
+ * reactor that is closing is a no-op serialized by the
+ * reactor mutex against the close, so uv_async_send never
+ * touches a closing handle. The loop, the timer list, the
+ * work list, and the pending-io counter are touched only
+ * on the VM thread, with one exception at destroy below.
  *
- * GC roots: each armed timer glue retains the future it
- * will enqueue, so a pending timer keeps its future (and
- * the suspended task waiting on it) alive even when user
- * code drops every reference. The reference is released
- * exactly once, in the timer handle's close callback on
- * the loop thread; finishing a glue (fire, cancel, or VM
+ * GC roots: each armed timer glue and each queued work
+ * glue retains the future it will enqueue, so pending work
+ * keeps its future (and the suspended task waiting on it)
+ * alive even when user code drops every reference. The
+ * timer reference is released exactly once in the timer
+ * handle's close callback on the loop thread, and the work
+ * reference exactly once in the after-work callback on the
+ * loop thread; finishing a glue (fire, cancel, or VM
  * destroy) is idempotent, so no path releases twice.
+ *
+ * The threadpool is process-global: every VM loop queues
+ * onto the same libuv pool, sized by libuv's
+ * UV_THREADPOOL_SIZE environment variable (default 4),
+ * which libuv reads once when the pool first initializes.
+ * Freya validates the variable before the first queue so
+ * an invalid value is an explicit operation failure, never
+ * libuv's silent atoi outcome (0 or non-numeric text
+ * becomes 1, a negative value wraps to the 1024 maximum,
+ * an over-maximum value clamps to 1024). A value changed
+ * after the pool initializes has no effect, and a pool an
+ * embedder initialized before Freya's first queue keeps
+ * its size; both are the documented process-global scope.
+ *
+ * VM destroy with work still queued or running cancels
+ * what has not started (its after callback is delivered
+ * by the destroy drain), detaches the glue futures on the
+ * VM thread while the heap is whole, and never waits for
+ * running work: a detached reaper thread adopts the loop,
+ * runs it until the running work's after callbacks land,
+ * and closes it. Those after callbacks touch no future
+ * and no VM state, only the work argument's release, so
+ * destroying a VM cannot free memory under a pool thread
+ * and cannot hang program exit on a slow transfer.
  */
 
 typedef struct TimerGlue TimerGlue;
@@ -63,6 +90,29 @@ struct TimerGlue {
     TimerGlue *next;
 };
 
+/* One queued file or HTTP operation. The glue is reference
+   counted between the future slot and the after callback,
+   so cancelling or observing the future can drop the slot
+   reference while the request is still queued or running,
+   and the request memory stays valid until the after
+   callback returns, as libuv requires. */
+struct FreyaWork {
+    uv_work_t request;
+    FreyaReactor *reactor; /* held reference */
+    FreyaVm *vm; /* loop thread only; NULL once detached */
+    FreyaValue future; /* owned; released in the after
+                          callback, or by destroy detach */
+    FreyaWorkFn work;
+    FreyaWorkFn release_arg;
+    void *argument;
+    FreyaMutex mutex; /* refcount, detached vs slot release */
+    size_t refcount;
+    int detached; /* destroy took the future; after callback
+                     releases only the argument */
+    int accounted; /* pending-io already settled */
+    struct FreyaWork *next;
+};
+
 struct FreyaReactor {
     uv_loop_t loop;
     uv_async_t async;
@@ -71,8 +121,10 @@ struct FreyaReactor {
     int closing;
     FreyaVm *vm; /* VM thread only; NULL once destroy begins */
     size_t pending_io; /* VM thread only: armed timers and
-                          file/HTTP workers not yet observed */
+                          queued work not yet observed */
     TimerGlue *timers;
+    FreyaWork *works; /* queued or running, after callback
+                         not yet delivered */
     void **selects; /* tracked async selects, for destroy */
     size_t select_count;
     size_t select_capacity;
@@ -185,6 +237,225 @@ void freya_vm_reactor_pending_io_add(FreyaVm *vm, int delta) {
     } else {
         vm->reactor->pending_io = 0;
     }
+}
+
+/* UV_THREADPOOL_SIZE is libuv's variable and the pool is
+   libuv's, but its parsing is atoi into an unsigned count:
+   unset is the default 4, 0 and non-numeric text become 1,
+   a negative value wraps past the maximum and clamps to
+   1024, trailing junk is ignored, and an over-maximum
+   value clamps to 1024 (src/threadpool.c in the pinned
+   libuv 1.48.0). None of that is explicit, so Freya accepts
+   only unset or decimal digits forming 1 to 1024 and fails
+   the operation otherwise, before the pool can initialize
+   on a value the operator did not write. */
+int freya_vm_threadpool_size_valid(const char *value) {
+    long size = 0;
+    const char *at;
+    if (value == NULL) {
+        return 1;
+    }
+    if (*value == '\0') {
+        return 0;
+    }
+    for (at = value; *at != '\0'; at++) {
+        if (*at < '0' || *at > '9') {
+            return 0;
+        }
+        size = size * 10 + (*at - '0');
+        if (size > 1024) {
+            return 0;
+        }
+    }
+    return size >= 1;
+}
+
+/* Pool initialization gate: the first successful queue
+   initializes the process-global pool and fixes its size,
+   so validation and that queue are serialized across VM
+   threads. An invalid value leaves the pool uninitialized,
+   so correcting the variable lets a later operation
+   initialize it; once initialized, the variable is never
+   read again. The lock is held only around the check and
+   the non-blocking enqueue, and neither callback queues
+   work, so it cannot deadlock. */
+static uv_once_t pool_gate_once = UV_ONCE_INIT;
+static uv_mutex_t pool_gate_lock;
+static int pool_initialized;
+
+static void pool_gate_init(void) {
+    uv_mutex_init(&pool_gate_lock);
+}
+
+static void work_glue_release(FreyaWork *glue) {
+    int last;
+    freya_mutex_lock(&glue->mutex);
+    last = --glue->refcount == 0;
+    freya_mutex_unlock(&glue->mutex);
+    if (!last) {
+        return;
+    }
+    freya_vm_reactor_release(glue->reactor);
+    freya_mutex_destroy(&glue->mutex);
+    free(glue);
+}
+
+static void work_run(uv_work_t *request) {
+    FreyaWork *glue = (FreyaWork *)request->data;
+    /* Pool thread: the argument only, never Freya values,
+       never the VM. Queued work cancelled before it starts
+       never reaches here; libuv substitutes its own
+       cancelled stub. */
+    glue->work(glue->argument);
+}
+
+static void work_after(uv_work_t *request, int status) {
+    FreyaWork *glue = (FreyaWork *)request->data;
+    FreyaReactor *reactor = glue->reactor;
+    FreyaWork **link;
+    int detached;
+    /* Loop thread, or the destroy reaper thread when
+       detached. Unlink first so destroy and the reaper see
+       the remaining work accurately. */
+    for (link = &reactor->works; *link != NULL;
+         link = &(*link)->next) {
+        if (*link == glue) {
+            *link = glue->next;
+            break;
+        }
+    }
+    glue->next = NULL;
+    freya_mutex_lock(&glue->mutex);
+    detached = glue->detached;
+    freya_mutex_unlock(&glue->mutex);
+    if (!detached) {
+        FreyaValue future = glue->future;
+        glue->future = freya_value_void();
+        if (!glue->accounted) {
+            glue->accounted = 1;
+            if (reactor->pending_io > 0) {
+                reactor->pending_io--;
+            }
+        }
+        if (status != UV_ECANCELED) {
+            /* Enqueue only: the scheduler polls the future
+               next turn and completes it there, so no Freya
+               code and no completion logic runs inside a
+               libuv callback. A cancelled future is already
+               failed by the cancelling poll and is not
+               enqueued again. */
+            freya_vm_future_enqueue(glue->vm, future);
+        }
+        freya_value_release(future);
+    }
+    /* Exactly once on every ending: completed, cancelled
+       while queued, discarded while running, or detached
+       at destroy. */
+    glue->release_arg(glue->argument);
+    work_glue_release(glue); /* the after-callback reference */
+}
+
+int freya_vm_reactor_queue_work(FreyaVm *vm, FreyaValue future,
+                                FreyaWorkFn work,
+                                FreyaWorkFn release_arg,
+                                void *argument,
+                                FreyaWork **work_out,
+                                const char **error_out) {
+    FreyaReactor *reactor = freya_vm_reactor_ensure(vm);
+    FreyaWork *glue;
+    int queued;
+    if (reactor == NULL) {
+        *error_out = "could not create the async reactor";
+        return 0;
+    }
+    glue = (FreyaWork *)freya_xrealloc(NULL, sizeof *glue);
+    memset(glue, 0, sizeof *glue);
+    freya_mutex_init(&glue->mutex);
+    glue->reactor = reactor;
+    freya_vm_reactor_retain(reactor);
+    glue->vm = vm;
+    glue->future = freya_value_retain(future);
+    glue->work = work;
+    glue->release_arg = release_arg;
+    glue->argument = argument;
+    glue->refcount = 2; /* the future slot and the after
+                           callback */
+    glue->request.data = glue;
+    uv_once(&pool_gate_once, pool_gate_init);
+    uv_mutex_lock(&pool_gate_lock);
+    if (!pool_initialized &&
+        !freya_vm_threadpool_size_valid(
+            getenv("UV_THREADPOOL_SIZE"))) {
+        uv_mutex_unlock(&pool_gate_lock);
+        freya_value_release(glue->future);
+        freya_vm_reactor_release(reactor);
+        freya_mutex_destroy(&glue->mutex);
+        free(glue);
+        *error_out = "UV_THREADPOOL_SIZE must be a decimal "
+                     "integer from 1 to 1024";
+        return 0;
+    }
+    /* Link and account before queueing so a completion can
+       never be observed unlisted, and queue under the gate
+       so the first queue's pool initialization cannot race
+       another VM thread's validation. */
+    glue->next = reactor->works;
+    reactor->works = glue;
+    reactor->pending_io++;
+    queued = uv_queue_work(&reactor->loop, &glue->request,
+                           work_run, work_after) == 0;
+    if (queued) {
+        pool_initialized = 1;
+    }
+    uv_mutex_unlock(&pool_gate_lock);
+    if (!queued) {
+        FreyaWork **link;
+        for (link = &reactor->works; *link != NULL;
+             link = &(*link)->next) {
+            if (*link == glue) {
+                *link = glue->next;
+                break;
+            }
+        }
+        if (reactor->pending_io > 0) {
+            reactor->pending_io--;
+        }
+        freya_value_release(glue->future);
+        freya_vm_reactor_release(reactor);
+        freya_mutex_destroy(&glue->mutex);
+        free(glue);
+        *error_out = "could not queue work on the threadpool";
+        return 0;
+    }
+    *work_out = glue;
+    return 1;
+}
+
+void *freya_vm_reactor_work_argument(FreyaWork *work) {
+    return work->argument;
+}
+
+void freya_vm_reactor_work_cancel(FreyaWork *work) {
+    /* Loop thread only, like every uv request operation.
+       Queued work is removed and its after callback reports
+       UV_ECANCELED; running work reports failure here and
+       finishes, with the caller discarding its result.
+       Either way the pending-io accounting settles now: the
+       cancelled wait is no longer a readiness source, so it
+       must not mask deadlock detection while running work
+       drains. The after callback sees accounted set and
+       does not settle it twice. */
+    (void)uv_cancel((uv_req_t *)&work->request);
+    if (!work->accounted) {
+        work->accounted = 1;
+        if (work->reactor->pending_io > 0) {
+            work->reactor->pending_io--;
+        }
+    }
+}
+
+void freya_vm_reactor_work_release(FreyaWork *work) {
+    work_glue_release(work); /* the future slot reference */
 }
 
 static uint64_t timer_arm_timeout(int64_t deadline_ms) {
@@ -356,15 +627,45 @@ static void reactor_close_handle(uv_handle_t *handle, void *arg) {
     }
 }
 
+static void reactor_loop_close_or_abort(FreyaReactor *reactor) {
+    int error = uv_loop_close(&reactor->loop);
+    if (error != 0) {
+        /* A UV_EBUSY here is a glue bug (a handle or request
+           was left alive), never a condition to swallow. */
+        fprintf(stderr,
+                "freya: internal error: uv_loop_close failed: %s\n",
+                uv_strerror(error));
+        abort();
+    }
+}
+
+/* Destroy reaper: adopts a loop whose running work has not
+   finished, runs it until every after callback lands (the
+   handles are already closing, so the pending requests are
+   the only thing keeping the loop alive), closes the loop,
+   and releases the VM's reactor reference. Detached after
+   callbacks release only their work argument, so nothing
+   here touches the destroyed VM or its heap. */
+static void *reactor_reaper_main(void *argument) {
+    FreyaReactor *reactor = (FreyaReactor *)argument;
+    uv_run(&reactor->loop, UV_RUN_DEFAULT);
+    reactor_loop_close_or_abort(reactor);
+    freya_vm_reactor_release(reactor);
+    return NULL;
+}
+
 /* VM destroy: close every handle, run the closing
-   callbacks, and close the loop. A UV_EBUSY from
-   uv_loop_close is a glue bug (a handle or request was
-   left alive), never a condition to swallow. Safe to call
-   when no reactor was created, and safe to call again
-   after finalizers created a fresh one. */
+   callbacks, and close the loop. Queued work is cancelled
+   and its after callback drains here; running work is
+   detached and adopted by a reaper thread, so destroy
+   never waits for a transfer and never frees memory under
+   a pool thread. Safe to call when no reactor was created,
+   and safe to call again after finalizers created a fresh
+   one. */
 void freya_vm_reactor_destroy(FreyaVm *vm) {
     FreyaReactor *reactor = vm->reactor;
-    int error;
+    FreyaWork *glue;
+    FreyaThread reaper;
     if (reactor == NULL) {
         return;
     }
@@ -385,20 +686,60 @@ void freya_vm_reactor_destroy(FreyaVm *vm) {
     while (reactor->timers != NULL) {
         timer_glue_finish(reactor->timers);
     }
+    /* Cancel and detach every queued or running operation:
+       queued work never runs, running work finishes into
+       the discard, and each glue future reference is
+       released here exactly once, on the VM thread while
+       the heap is whole, so the after callback (here in
+       the drain, or on the reaper) releases only the work
+       argument. */
+    for (glue = reactor->works; glue != NULL; glue = glue->next) {
+        FreyaValue future;
+        (void)uv_cancel((uv_req_t *)&glue->request);
+        freya_mutex_lock(&glue->mutex);
+        glue->detached = 1;
+        glue->accounted = 1;
+        glue->vm = NULL;
+        future = glue->future;
+        glue->future = freya_value_void();
+        freya_mutex_unlock(&glue->mutex);
+        freya_value_release(future);
+    }
     uv_walk(&reactor->loop, reactor_close_handle, NULL);
+    /* Drain closing callbacks and cancelled-work after
+       callbacks without parking: each NOWAIT pass delivers
+       what is ready, and the loop stops being alive or the
+       work list stops shrinking when only running work
+       remains. */
     while (uv_loop_alive(&reactor->loop)) {
-        /* Every handle is closing and there are no libuv
-           requests (file and HTTP workers are plain threads
-           that only wake the reactor), so each iteration
-           runs closing callbacks and the loop drains. */
+        FreyaWork *before = reactor->works;
         uv_run(&reactor->loop, UV_RUN_NOWAIT);
+        if (reactor->works == before && reactor->works != NULL) {
+            break; /* only running work remains */
+        }
     }
-    error = uv_loop_close(&reactor->loop);
-    if (error != 0) {
-        fprintf(stderr,
-                "freya: internal error: uv_loop_close failed: %s\n",
-                uv_strerror(error));
-        abort();
+    if (reactor->works == NULL) {
+        reactor_loop_close_or_abort(reactor);
+        freya_vm_reactor_release(reactor);
+        return;
     }
+    if (freya_thread_start(&reaper, reactor_reaper_main,
+                           reactor)) {
+        /* Detached in effect: the reaper owns the VM's
+           reactor reference and closes the loop when the
+           running work lands. */
+#if !defined(_WIN32)
+        pthread_detach(reaper);
+#else
+        CloseHandle(reaper);
+#endif
+        return;
+    }
+    /* No reaper thread could start: park here until the
+       running work lands rather than closing a loop with
+       live requests. Correct, merely blocking, and reached
+       only when thread creation itself fails. */
+    uv_run(&reactor->loop, UV_RUN_DEFAULT);
+    reactor_loop_close_or_abort(reactor);
     freya_vm_reactor_release(reactor);
 }
