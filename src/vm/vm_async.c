@@ -43,14 +43,17 @@
  * that nobody drives does not run, and pending tasks left when
  * main returns are dropped. The loop is cooperative and
  * single-threaded per VM; timers, channel readiness, and file
- * reads (on a worker thread) are the readiness sources. The
- * readiness machinery is libuv (vm_reactor.c): one loop per
- * VM, driven by block_on with UV_RUN_NOWAIT while work is
- * runnable and UV_RUN_ONCE to park, never UV_RUN_DEFAULT.
- * Timers are one-shot uv_timer handles, cross-thread channel
- * readiness wakes only the VMs registered on that channel
- * through uv_async, and callbacks only enqueue futures, so
- * every semantic above runs exactly where it ran before.
+ * and HTTP work queued on the libuv threadpool are the
+ * readiness sources. The readiness machinery is libuv
+ * (vm_reactor.c): one loop per VM, driven by block_on with
+ * UV_RUN_NOWAIT while work is runnable and UV_RUN_ONCE to
+ * park, never UV_RUN_DEFAULT. Timers are one-shot uv_timer
+ * handles, cross-thread channel readiness wakes only the
+ * VMs registered on that channel through uv_async, blocking
+ * file and HTTP operations queue through uv_queue_work on
+ * the process-global pool (UV_THREADPOOL_SIZE, default 4),
+ * and callbacks only enqueue futures, so every semantic
+ * above runs exactly where it ran before.
  *
  * Errors are captured into the future, not raised into the
  * loop: a failing task stores its message, and the error
@@ -92,7 +95,7 @@ enum {
     FUT_RESULT = 5,
     FUT_WAITING_ON = 6,
     FUT_PRIMITIVE = 7,
-    FUT_AUX = 8,
+    FUT_AUX = FREYA_FUT_SLOT_AUX,
     FUT_ENUM_INDEX = 9,
     FUT_CANCEL = 10,
     FUT_WAITERS = 11,
@@ -131,7 +134,8 @@ enum {
    channel_signal in vm_thread.c) in addition to waking the
    reactors registered on that channel. block_on itself
    parks on the VM's libuv loop, never here, so an async
-   loop is woken only by its own timers, its own workers,
+   loop is woken only by its own timers, its own queued
+   work,
    and the channels it registered interest on. */
 #if defined(_WIN32)
 static SRWLOCK reactor_lock = SRWLOCK_INIT;
@@ -408,15 +412,18 @@ FreyaValue freya_vm_spawn(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
     return task;
 }
 
-/* File worker: the read or write runs on its own thread and
-   completion wakes the owning VM's reactor, so the event
-   loop parks instead of polling and never blocks on file
-   IO. The state is reference counted between the future
-   slot and the worker: cancelling or abandoning the future
+/* File work: the read or write runs on the libuv
+   threadpool through the reactor queue, and the
+   after-work callback enqueues the future on the loop
+   thread, so the event loop parks instead of polling and
+   never blocks on file IO. The state is reference counted
+   between the future slot and the queued work: cancelling
    detaches the slot reference and discards the result,
-   while the worker keeps the state (and a reactor
-   reference) alive until it finishes, so VM destroy with a
-   read still in flight cannot free memory under it. */
+   queued work that has not started never runs, running
+   work keeps the state alive until it finishes, and VM
+   destroy with a read still in flight cannot free memory
+   under it. The work callback touches only this state,
+   never Freya values. */
 typedef struct {
     FreyaMutex mutex;
     int done;
@@ -427,10 +434,10 @@ typedef struct {
     char *error;
     char *path;
     size_t refcount;
-    FreyaReactor *reactor; /* held reference, for the wake */
 } FileReadState;
 
-static void file_state_release(FileReadState *state) {
+static void file_state_release(void *argument) {
+    FileReadState *state = (FileReadState *)argument;
     int last;
     freya_mutex_lock(&state->mutex);
     last = --state->refcount == 0;
@@ -441,7 +448,6 @@ static void file_state_release(FileReadState *state) {
     free(state->data);
     free(state->error);
     free(state->path);
-    freya_vm_reactor_release(state->reactor);
     freya_mutex_destroy(&state->mutex);
     free(state);
 }
@@ -453,18 +459,16 @@ static void file_state_finish(FileReadState *state, int ok,
     state->error = error;
     state->done = 1;
     freya_mutex_unlock(&state->mutex);
-    freya_vm_reactor_wake(state->reactor);
-    file_state_release(state); /* the worker reference */
 }
 
-static void *file_read_main(void *argument) {
+static void file_work(void *argument) {
     FileReadState *state = (FileReadState *)argument;
     FILE *file = fopen(state->path, state->is_write ? "wb" : "rb");
     if (file == NULL) {
         char *error = (char *)freya_xrealloc(NULL, 128);
         snprintf(error, 128, "%s: cannot open file", state->path);
         file_state_finish(state, 0, error);
-        return NULL;
+        return;
     }
     if (state->is_write) {
         size_t written =
@@ -478,7 +482,7 @@ static void *file_read_main(void *argument) {
         } else {
             file_state_finish(state, 1, NULL);
         }
-        return NULL;
+        return;
     }
     {
         size_t capacity = 8192;
@@ -503,19 +507,18 @@ static void *file_read_main(void *argument) {
         freya_mutex_unlock(&state->mutex);
         file_state_finish(state, 1, NULL);
     }
-    return NULL;
 }
 
-/* HTTP worker: like the file worker, the blocking fetch runs
-   on its own thread and completion wakes the owning VM's
-   reactor, so awaiting https::get_async or
+/* HTTP work: like the file work, the blocking fetch runs
+   on the libuv threadpool, so awaiting https::get_async or
    https::request_async never blocks the event loop. The
    request is converted from Freya values on the polling
-   thread; the worker touches only this state, never Freya
-   values. The state is reference counted between the
-   future slot and the worker exactly like the file state:
-   cancellation detaches and discards, the transfer itself
-   runs to completion on its thread. */
+   thread; the work callback touches only this state, never
+   Freya values. The state is reference counted between the
+   future slot and the queued work exactly like the file
+   state: queued cancellation prevents the transfer,
+   running cancellation detaches and discards while the
+   transfer itself runs to completion on its pool thread. */
 typedef struct {
     FreyaMutex mutex;
     int done;
@@ -523,10 +526,10 @@ typedef struct {
     FreyaHttpRequest request;
     FreyaHttpResult result;
     size_t refcount;
-    FreyaReactor *reactor; /* held reference, for the wake */
 } HttpsState;
 
-static void https_state_release(HttpsState *state) {
+static void https_state_release(void *argument) {
+    HttpsState *state = (HttpsState *)argument;
     int last;
     freya_mutex_lock(&state->mutex);
     last = --state->refcount == 0;
@@ -538,12 +541,11 @@ static void https_state_release(HttpsState *state) {
        the completion poll consumed the result is safe. */
     freya_http_request_free(&state->request);
     freya_http_result_free(&state->result);
-    freya_vm_reactor_release(state->reactor);
     freya_mutex_destroy(&state->mutex);
     free(state);
 }
 
-static void *https_get_main(void *argument) {
+static void https_work(void *argument) {
     HttpsState *state = (HttpsState *)argument;
     FreyaHttpResult result;
     freya_http_request_execute(&state->request, &result);
@@ -551,9 +553,43 @@ static void *https_get_main(void *argument) {
     state->result = result;
     state->done = 1;
     freya_mutex_unlock(&state->mutex);
-    freya_vm_reactor_wake(state->reactor);
-    https_state_release(state); /* the worker reference */
-    return NULL;
+}
+
+/* Queues one file or HTTP operation on the threadpool.
+   The state carries two references, the future slot and
+   the queued work; the slot holds the work handle, whose
+   argument is the state. A queue failure (an invalid
+   UV_THREADPOOL_SIZE before the pool initializes, or a
+   libuv queue error) completes the future with the same
+   Failure shape as an operation error, releases both
+   state references, and consumes aux. Returns 1 when the
+   work is queued and the future waits, 0 when it already
+   completed. */
+static int queue_primitive_work(FreyaVm *vm, FreyaValue future,
+                                size_t enum_index,
+                                FreyaWorkFn work,
+                                FreyaWorkFn release_state,
+                                void *state, FreyaValue aux) {
+    FreyaWork *handle = NULL;
+    const char *error = NULL;
+    if (!freya_vm_reactor_queue_work(vm, future, work,
+                                     release_state, state,
+                                     &handle, &error)) {
+        FreyaValue message =
+            freya_value_string(error, strlen(error));
+        future_complete(vm, future,
+                        freya_value_enum(
+                            vm->program->enums[enum_index], 1,
+                            message));
+        future.array->items[FUT_AUX] = freya_value_void();
+        freya_value_release(aux);
+        release_state(state); /* the queued-work reference */
+        release_state(state); /* the slot reference */
+        return 0;
+    }
+    future.array->items[FUT_AUX] = freya_value_ptr(handle);
+    freya_value_release(aux);
+    return 1;
 }
 
 static int poll_primitive(FreyaVm *vm, FreyaValue future,
@@ -646,9 +682,8 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
         int done;
         if (aux.kind == FREYA_TYPE_STRING ||
             aux.kind == FREYA_TYPE_ARRAY) {
-            /* First poll starts the worker. Read aux is the
+            /* First poll queues the work. Read aux is the
                path; write aux is [path, text]. */
-            FreyaThread thread;
             FreyaValue path = primitive == PRIM_FILE_WRITE
                                   ? aux.array->items[0]
                                   : aux;
@@ -668,38 +703,16 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
                        text.string->length);
                 state->length = text.string->length;
             }
-            /* Two references: the future slot and the worker.
-               The worker also holds a reactor reference so
-               its completion wake is safe after VM destroy. */
-            state->refcount = 2;
-            state->reactor = freya_vm_reactor_ensure(vm);
-            freya_vm_reactor_retain(state->reactor);
-            freya_vm_reactor_pending_io_add(vm, 1);
-            future.array->items[FUT_AUX] = freya_value_ptr(state);
-            freya_value_release(aux);
-            if (!freya_thread_start(&thread, file_read_main, state)) {
-                freya_vm_reactor_pending_io_add(vm, -1);
-                future.array->items[FUT_AUX] = freya_value_void();
-                future_fail(vm, future,
-                            "could not start a file thread", 0);
-                file_state_release(state); /* worker reference */
-                file_state_release(state); /* slot reference */
-                return 1;
-            }
-            /* Detached in effect: the state outlives the worker
-               through the reference count, and the worker only
-               touches the state. Joining happens implicitly by
-               observing done; the OS thread is reaped by the
-               process. On POSIX a detached thread is required
-               to avoid a zombie, so detach explicitly. */
-#if !defined(_WIN32)
-            pthread_detach(thread);
-#else
-            CloseHandle(thread);
-#endif
-            return 0;
+            state->refcount = 2; /* slot and queued work */
+            return queue_primitive_work(vm, future, enum_index,
+                                        file_work,
+                                        file_state_release,
+                                        state, aux)
+                       ? 0
+                       : 1;
         }
-        state = (FileReadState *)freya_value_as_ptr(aux);
+        state = (FileReadState *)freya_vm_reactor_work_argument(
+            (FreyaWork *)freya_value_as_ptr(aux));
         freya_mutex_lock(&state->mutex);
         done = state->done;
         freya_mutex_unlock(&state->mutex);
@@ -725,8 +738,9 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
                                  error));
         }
         future.array->items[FUT_AUX] = freya_value_void();
-        freya_vm_reactor_pending_io_add(vm, -1);
         file_state_release(state); /* the slot reference */
+        freya_vm_reactor_work_release(
+            (FreyaWork *)freya_value_as_ptr(aux));
         return 1;
     }
     case PRIM_HTTPS_GET: {
@@ -736,12 +750,11 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
             (size_t)future.array->items[FUT_ENUM_INDEX].integer_value;
         int done;
         if (aux.kind == FREYA_TYPE_ARRAY) {
-            /* First poll starts the worker. Aux is [url, ca]
+            /* First poll queues the work. Aux is [url, ca]
                for the legacy GET forms (an empty ca string
                means system roots), the twenty-one
                http_request arguments, or those twenty-one
                plus a trailing full-result flag. */
-            FreyaThread thread;
             const char *error = NULL;
             state = (HttpsState *)freya_xrealloc(NULL, sizeof *state);
             memset(state, 0, sizeof *state);
@@ -811,31 +824,16 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
                 return 1;
             }
             state->full = aux.array->length == 22;
-            /* Two references: the future slot and the worker,
-               plus a reactor reference for the wake. */
-            state->refcount = 2;
-            state->reactor = freya_vm_reactor_ensure(vm);
-            freya_vm_reactor_retain(state->reactor);
-            freya_vm_reactor_pending_io_add(vm, 1);
-            future.array->items[FUT_AUX] = freya_value_ptr(state);
-            freya_value_release(aux);
-            if (!freya_thread_start(&thread, https_get_main, state)) {
-                freya_vm_reactor_pending_io_add(vm, -1);
-                future.array->items[FUT_AUX] = freya_value_void();
-                future_fail(vm, future,
-                            "could not start an http thread", 0);
-                https_state_release(state); /* worker reference */
-                https_state_release(state); /* slot reference */
-                return 1;
-            }
-#if !defined(_WIN32)
-            pthread_detach(thread);
-#else
-            CloseHandle(thread);
-#endif
-            return 0;
+            state->refcount = 2; /* slot and queued work */
+            return queue_primitive_work(vm, future, enum_index,
+                                        https_work,
+                                        https_state_release,
+                                        state, aux)
+                       ? 0
+                       : 1;
         }
-        state = (HttpsState *)freya_value_as_ptr(aux);
+        state = (HttpsState *)freya_vm_reactor_work_argument(
+            (FreyaWork *)freya_value_as_ptr(aux));
         freya_mutex_lock(&state->mutex);
         done = state->done;
         freya_mutex_unlock(&state->mutex);
@@ -847,8 +845,9 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
             freya_http_result_value(vm, enum_index, &state->result,
                                     state->full));
         future.array->items[FUT_AUX] = freya_value_void();
-        freya_vm_reactor_pending_io_add(vm, -1);
         https_state_release(state); /* the slot reference */
+        freya_vm_reactor_work_release(
+            (FreyaWork *)freya_value_as_ptr(aux));
         return 1;
     }
     case PRIM_SELECT: {
@@ -1219,10 +1218,11 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
    task's wait never completes or delivers later: a select
    drops its interest, its deadline timer, and any unlanded
    pending send; an async send unlinks its pending send; a
-   timer stops its uv_timer; a file or HTTP worker is
-   detached and its result discarded when it finishes (the
-   blocking work itself is not interrupted, exactly as
-   before). The future fails cancelled at once, without
+   timer stops its uv_timer; queued file or HTTP work that
+   has not started is cancelled and never runs, while work
+   already running is detached and its result discarded
+   when it finishes (the blocking work itself is not
+   interrupted). The future fails cancelled at once, without
    waiting for any close callback; deferred cleanup runs in
    the cancelling poll, never in a libuv callback. A
    channel receive keeps its waiter-queue place until it
@@ -1235,19 +1235,20 @@ static void primitive_cancel(FreyaVm *vm, FreyaValue future) {
         freya_vm_reactor_timer_cancel(vm, future);
         future_fail(vm, future, "task cancelled", 1);
     } else if ((primitive == PRIM_FILE_READ ||
-                primitive == PRIM_FILE_WRITE) &&
+                primitive == PRIM_FILE_WRITE ||
+                primitive == PRIM_HTTPS_GET) &&
                aux.kind == FREYA_TYPE_PTR) {
+        FreyaWork *work = (FreyaWork *)freya_value_as_ptr(aux);
         future.array->items[FUT_AUX] = freya_value_void();
-        freya_vm_reactor_pending_io_add(vm, -1);
-        file_state_release(
-            (FileReadState *)freya_value_as_ptr(aux));
-        future_fail(vm, future, "task cancelled", 1);
-    } else if (primitive == PRIM_HTTPS_GET &&
-               aux.kind == FREYA_TYPE_PTR) {
-        future.array->items[FUT_AUX] = freya_value_void();
-        freya_vm_reactor_pending_io_add(vm, -1);
-        https_state_release(
-            (HttpsState *)freya_value_as_ptr(aux));
+        freya_vm_reactor_work_cancel(work);
+        if (primitive == PRIM_HTTPS_GET) {
+            https_state_release(
+                freya_vm_reactor_work_argument(work));
+        } else {
+            file_state_release(
+                freya_vm_reactor_work_argument(work));
+        }
+        freya_vm_reactor_work_release(work);
         future_fail(vm, future, "task cancelled", 1);
     } else if (primitive == PRIM_SELECT &&
                aux.kind == FREYA_TYPE_PTR) {
@@ -1644,7 +1645,7 @@ static FreyaValue block_on_inner(FreyaVm *vm, FreyaValue future,
                 } else {
                     /* Select, file, and HTTP primitives wait
                        on channel interest, a deadline timer,
-                       or a worker wakeup. */
+                       or queued-work completion. */
                     has_readiness = 1;
                 }
             }
@@ -1656,8 +1657,8 @@ static FreyaValue block_on_inner(FreyaVm *vm, FreyaValue future,
                deadlock and is reported, never spun on.
                Readiness is a channel waiter (a counterpart
                may act from another thread), pending io (an
-               armed timer or an unobserved file/HTTP
-               worker), or a waiting select/file/HTTP
+               armed timer or unobserved queued file/HTTP
+               work), or a waiting select/file/HTTP
                primitive above. */
             if (has_channel_waiters(vm) ||
                 freya_vm_reactor_pending_io(vm) > 0) {
@@ -1692,7 +1693,8 @@ static FreyaValue block_on_inner(FreyaVm *vm, FreyaValue future,
                 return freya_value_void();
             }
             /* Park in the reactor until a timer fires or a
-               registered channel or worker wakes this VM.
+               registered channel wakes this VM, or queued work
+               completes.
                UV_RUN_ONCE, never UV_RUN_DEFAULT: one batch of
                callbacks, then the scheduler takes its turn
                and rechecks deadlock and spawned-task drop.

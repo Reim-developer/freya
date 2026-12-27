@@ -99,7 +99,14 @@ in the superseded 0.2.0 section.
   spawned-task-drop semantics are unchanged; a blocking
   select outside `block_on` still blocks its thread. A
   huge `async::sleep` duration now waits instead of
-  overflowing into the past.
+  overflowing into the past. Async file and HTTP work now
+  queues on the libuv threadpool instead of spawning a
+  thread per operation: the pool is process-global, sized
+  by `UV_THREADPOOL_SIZE` (default 4, read once when the
+  pool initializes, decimal digits from 1 to 1024, every
+  other value an explicit operation `Failure`), queued
+  work that is cancelled never runs, and running work
+  that is cancelled discards its result.
 
 - The trait implementation keyword is `implement`
   (`implement Show for Vec:`, inherent `implement Counter:`,

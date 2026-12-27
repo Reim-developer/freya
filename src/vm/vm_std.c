@@ -1606,9 +1606,9 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
            roots), or the twenty-one http_request arguments,
            plus
            a trailing full-result flag for
-           async_http_request_full. The fetch runs on a worker
-           thread (vm_async.c), so the event loop never blocks
-           on the network. */
+           async_http_request_full. The fetch queues on the
+           libuv threadpool (vm_async.c), so the event loop
+           never blocks on the network. */
         FreyaValue aux;
         size_t arg_index;
         if (!freya_vm_has_capability(vm, FREYA_CAP_NET, span,

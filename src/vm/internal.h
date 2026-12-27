@@ -463,14 +463,59 @@ void freya_vm_reactor_retain(FreyaReactor *reactor);
 void freya_vm_reactor_release(FreyaReactor *reactor);
 /* Thread-safe wakeup through uv_async; a no-op once the
    reactor is closing. The caller holds a reactor reference
-   (channel interest or a worker state) across the call. */
+   (channel interest) across the call. */
 void freya_vm_reactor_wake(FreyaReactor *reactor);
 void freya_vm_reactor_run_nowait(FreyaVm *vm);
 void freya_vm_reactor_run_once(FreyaVm *vm);
 /* Pending-io count for deadlock detection: armed timers and
-   file/HTTP workers whose completion nobody has observed. */
+   queued file/HTTP work whose completion nobody has
+   observed. */
 size_t freya_vm_reactor_pending_io(FreyaVm *vm);
 void freya_vm_reactor_pending_io_add(FreyaVm *vm, int delta);
+/* Queued blocking work on the libuv threadpool: file and
+   HTTP operations run through uv_queue_work, never a thread
+   per operation. The pool is process-global and shared by
+   every VM loop; its size is libuv's UV_THREADPOOL_SIZE
+   environment variable, default 4, read once when the pool
+   first initializes. Freya validates the variable before
+   that first queue (see freya_vm_threadpool_size_valid) so
+   an invalid value fails the operation explicitly instead
+   of reaching libuv's atoi parsing, where 0 and
+   non-numeric text silently become 1 and a negative value
+   wraps to the 1024 maximum. The work callback runs on a
+   pool thread and touches only its argument, never Freya
+   values; the after callback runs on the loop thread,
+   enqueues the future for the scheduler, releases the
+   glue's owned future reference exactly once, and calls
+   release_arg exactly once, including when queued work is
+   cancelled before it starts. Neither callback runs Freya
+   code. The returned handle carries the caller's slot
+   reference; release it once the result is observed or the
+   wait is cancelled. */
+typedef struct FreyaWork FreyaWork;
+typedef void (*FreyaWorkFn)(void *argument);
+int freya_vm_reactor_queue_work(FreyaVm *vm, FreyaValue future,
+                                FreyaWorkFn work,
+                                FreyaWorkFn release_arg,
+                                void *argument,
+                                FreyaWork **work_out,
+                                const char **error_out);
+void *freya_vm_reactor_work_argument(FreyaWork *work);
+/* Requests cancellation of queued work: work that has not
+   started never runs, work already running finishes and
+   its result is discarded by the caller. Also settles the
+   pending-io accounting at once, so a cancelled wait does
+   not mask deadlock detection while running work drains.
+   Loop thread only. */
+void freya_vm_reactor_work_cancel(FreyaWork *work);
+void freya_vm_reactor_work_release(FreyaWork *work);
+/* UV_THREADPOOL_SIZE validation: NULL (unset, libuv default
+   4) is valid; a set value is valid only as decimal digits
+   forming 1 to 1024, libuv's documented maximum. Empty,
+   signed, spaced, trailing-junk, zero, and over-maximum
+   values are invalid. Pure; exposed for the regression
+   suite because the pool initializes once per process. */
+int freya_vm_threadpool_size_valid(const char *value);
 /* Arms a one-shot uv_timer that enqueues future at the
    deadline. Idempotent per future; the glue retains the
    future and releases it exactly once in the close

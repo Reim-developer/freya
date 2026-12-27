@@ -56,10 +56,10 @@ string>`, the byte count), and HTTP/HTTPS fetches
 `https::request_async(...)` with its explicit redirect and proxy policy,
 completing with `Result<string, string>`; see [HTTP and
 HTTPS](../stdlib/https.md)) are the readiness sources. The loop parks
-in the libuv reactor until a timer fires or a channel or worker wakes
-it, and file and HTTP work runs on worker threads, so the loop never
-blocks on it. Cancelling a running request completes its future and
-discards the result. Waiting costs no polling. An async anonymous function uses
+in the libuv reactor until a timer fires, a channel wakes it, or
+queued work completes, and file and HTTP work runs on the libuv
+threadpool, so the loop never blocks on it. Waiting costs no polling.
+An async anonymous function uses
 the same capture rules as any other: `async anonymous function [capture
 total] (x: integer) -> Future<integer> => x + total`, or the block form
 ending with `end`. The expression body may `await`; its value is the
@@ -72,6 +72,35 @@ other tasks keep running. Cancelling the task removes a
 select send that has not landed. In synchronous code the
 same statement blocks the current thread. See
 [Threads and channels](threads-and-channels.md#select).
+
+## The threadpool
+
+Async file and HTTP operations queue on the libuv threadpool
+instead of spawning a thread per operation. The pool is
+process-global: every event loop in the process shares it, so
+at most pool-size operations run at once and the rest queue in
+order. Its size is libuv's `UV_THREADPOOL_SIZE` environment
+variable, default 4, read once when the pool first initializes
+(at the first async file or HTTP operation). Set it in the
+environment that starts the process:
+
+```sh
+UV_THREADPOOL_SIZE=16 freya run main.frey
+```
+
+A set value must be decimal digits forming 1 to 1024, the
+libuv maximum. Any other value - empty, zero, negative,
+signed, spaced, non-numeric, trailing junk, or above 1024 -
+fails the operation with a `Failure` naming the variable,
+before the pool initializes; correcting the variable lets a
+later operation initialize it. Freya validates the value
+instead of passing it to libuv's own parsing, where 0 and
+non-numeric text would silently become a pool of 1 and a
+negative value would wrap to 1024. Changing the variable
+after the pool has initialized has no effect, and a pool an
+embedding host initialized before Freya's first async
+operation keeps its size: the size is fixed for the life of
+the process.
 
 Methods can be async in implement blocks, class bodies (including
 `static async function`), and trait declarations:
@@ -96,6 +125,11 @@ fails with `task cancelled`. Code between await points always
 runs to the next suspension, so cancellation never interrupts a
 half-updated structure. Deferred cleanups (`defer` and `using`)
 registered by the task run when cancellation is delivered.
+For async file and HTTP work the distinction is queued versus
+running: work still queued on the threadpool is cancelled and
+never runs, so a cancelled queued write does not land; work
+already running is not interrupted, completes its future as
+cancelled at once, and discards its result when it finishes.
 `task.is_done()` and
 `future.is_done()` report completion without suspending.
 
