@@ -107,10 +107,11 @@ static int https_state_build(FreyaVm *vm, FreyaValue future,
            their synchronous counterparts. */
         if (url.string->length < 8 ||
             memcmp(url.string->data, "https://", 8) != 0) {
-            return https_complete_failure(
+            https_complete_failure(
                 state,
                 "https_get requires an https:// URL; "
                 "use https::get_any_scheme for plain HTTP");
+            return 0;
         }
         state->request.method =
             (char *)freya_xrealloc(NULL, 4);
@@ -137,7 +138,8 @@ static int https_state_build(FreyaVm *vm, FreyaValue future,
                    aux.array->length == 22 ? 21
                                            : aux.array->length,
                    &state->request, &error)) {
-        return https_complete_failure(state, error);
+        https_complete_failure(state, error);
+        return 0;
     }
     state->full = aux.array->length == 22;
     return 1;
