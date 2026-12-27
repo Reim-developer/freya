@@ -16,17 +16,18 @@
  * Ownership is unambiguous: libuv owns the OS readiness
  * machinery (epoll, kqueue, IOCP), one-shot timers, the
  * cross-thread async wakeup, uv_poll readiness for async
- * TCP (vm_reactor_tcp.c) and for the libcurl multi handle
- * behind async HTTPS (vm_reactor_curl.c), and the
+ * TCP (vm_reactor_tcp.c), uv_poll readiness for the
+ * libcurl multi handle behind async HTTPS
+ * (vm_reactor_curl.c), uv_spawn and uv_pipe for async
+ * child processes (vm_reactor_process.c), and the
  * threadpool that runs blocking file and DNS resolution
- * work through uv_queue_work; the
- * VM scheduler in vm_async.c owns tasks, futures, channels,
+ * work through uv_queue_work; the VM scheduler in
+ * vm_async.c owns tasks, futures, channels,
  * select, cooperative cancellation, deadlock detection, and
  * error capture. No uv handle ever reaches the public API:
- * this file, vm_reactor_tcp.c, and vm_reactor_curl.c are
- * the only places that name uv types, and the reactor is
- * an opaque pointer in
- * the VM.
+ * this file, vm_reactor_tcp.c, vm_reactor_curl.c, and
+ * vm_reactor_process.c are the only places that name uv
+ * types, and the reactor is an opaque pointer in the VM.
  *
  * One loop per VM, created lazily at the first block_on,
  * never the default loop: thread VMs each run their own
@@ -51,10 +52,11 @@
  * on the VM thread, with one exception at destroy below.
  *
  * GC roots: each armed timer glue, each queued work glue,
- * each armed tcp wait, and each in-flight https transfer
- * retains the future it will
- * enqueue, so pending work keeps its future (and the
- * suspended task waiting on it) alive even when user code
+ * each armed tcp wait, each in-flight https transfer, and
+ * each pending async process operation retains the future
+ * it will enqueue, so pending work keeps its future (and
+ * the suspended task waiting on it) alive even when user
+ * code
  * drops every reference. The timer reference is released
  * exactly once in the timer handle's close callback on the
  * loop thread, the work reference exactly once in the
@@ -65,7 +67,8 @@
  * destroy) is idempotent, so no path releases twice. The
  * https wait reference is released exactly once when its
  * result is taken, it is cancelled, or it is detached at
- * VM destroy, always on the loop thread.
+ * VM destroy, always on the loop thread, and so is the
+ * process operation reference.
  *
  * The threadpool is process-global: every VM loop queues
  * onto the same libuv pool, sized by libuv's
@@ -93,7 +96,11 @@
  * in-flight https transfer needs no reaper: destroy
  * removes its handle from the multi handle on the VM
  * thread, libcurl closes its sockets, and the state
- * detaches while the heap is whole.
+ * detaches while the heap is whole. A running async child
+ * is killed and detached the same way, but its process
+ * handle stays open until the exit callback reaps it, in
+ * the destroy drain or on the reaper, so destroy never
+ * hangs on it and never strands a zombie.
  */
 
 typedef struct TimerGlue TimerGlue;
@@ -616,6 +623,13 @@ void freya_vm_reactor_select_untrack(FreyaVm *vm, void *select) {
 
 static void reactor_close_handle(uv_handle_t *handle, void *arg) {
     (void)arg;
+    if (freya_vm_reactor_process_is_process_handle(handle)) {
+        /* Only the exit callback closes a process handle:
+           closing it here would strand the killed child as
+           a zombie nobody reaps. The drain or the reaper
+           runs the loop until the exit callback lands. */
+        return;
+    }
     if (!uv_is_closing(handle)) {
         /* Timer handles carry their glue in data and release
            it in timer_glue_close; the async handle has no
@@ -645,12 +659,14 @@ static void reactor_loop_close_or_abort(FreyaReactor *reactor) {
 }
 
 /* Destroy reaper: adopts a loop whose running work has not
-   finished, runs it until every after callback lands (the
-   handles are already closing, so the pending requests are
-   the only thing keeping the loop alive), closes the loop,
-   and releases the VM's reactor reference. Detached after
-   callbacks release only their work argument, so nothing
-   here touches the destroyed VM or its heap. */
+   finished or whose killed async children have not exited
+   yet, runs it until every after and exit callback lands
+   (the other handles are already closing, so the pending
+   requests and process handles are the only things keeping
+   the loop alive), closes the loop, and releases the VM's
+   reactor reference. Detached callbacks release only their
+   work argument or child glue, so nothing here touches the
+   destroyed VM or its heap. */
 static void *reactor_reaper_main(void *argument) {
     FreyaReactor *reactor = (FreyaReactor *)argument;
     uv_run(&reactor->loop, UV_RUN_DEFAULT);
@@ -702,6 +718,12 @@ void freya_vm_reactor_destroy(FreyaVm *vm) {
        entries close before the walk below, so the walk
        never mistakes them for timer or tcp glue. */
     freya_vm_reactor_https_destroy(reactor);
+    /* Async children next: each pending operation detaches
+       while the heap is whole, the child is killed, and
+       its pipes and operation timers close before the walk
+       below. The process handles stay open for their exit
+       callbacks, which the drain or the reaper delivers. */
+    freya_vm_reactor_process_destroy(reactor);
     /* Cancel and detach every queued or running operation:
        queued work never runs, running work finishes into
        the discard, and each glue future reference is
@@ -747,16 +769,23 @@ void freya_vm_reactor_destroy(FreyaVm *vm) {
     /* Drain closing callbacks and cancelled-work after
        callbacks without parking: each NOWAIT pass delivers
        what is ready, and the loop stops being alive or the
-       work list stops shrinking when only running work
-       remains. */
+       remaining work and children stop shrinking when only
+       running work or a killed child awaiting its exit
+       callback remains. */
     while (uv_loop_alive(&reactor->loop)) {
         FreyaWork *before = reactor->works;
+        size_t children_before =
+            freya_vm_reactor_process_remaining(reactor);
         uv_run(&reactor->loop, UV_RUN_NOWAIT);
-        if (reactor->works == before && reactor->works != NULL) {
-            break; /* only running work remains */
+        if (reactor->works == before &&
+            freya_vm_reactor_process_remaining(reactor) ==
+                children_before &&
+            (reactor->works != NULL || children_before > 0)) {
+            break; /* only running work or children remain */
         }
     }
-    if (reactor->works == NULL) {
+    if (reactor->works == NULL &&
+        freya_vm_reactor_process_remaining(reactor) == 0) {
         reactor_loop_close_or_abort(reactor);
         freya_vm_reactor_release(reactor);
         return;

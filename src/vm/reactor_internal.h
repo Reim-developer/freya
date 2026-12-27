@@ -8,9 +8,11 @@
 
 /* The libuv reactor shared by vm_reactor.c (loop, timers,
    threadpool work, select tracking, destroy),
-   vm_reactor_tcp.c (uv_poll readiness for async TCP), and
+   vm_reactor_tcp.c (uv_poll readiness for async TCP),
    vm_reactor_curl.c (uv_poll and one uv_timer for the
-   libcurl multi handle behind async HTTPS).
+   libcurl multi handle behind async HTTPS), and
+   vm_reactor_process.c (uv_spawn and uv_pipe for async
+   child processes).
    These files are the only places that name uv types:
    the reactor is an opaque pointer everywhere else and no
    uv handle reaches the public API. The loop, the timer,
@@ -25,6 +27,7 @@ typedef struct FreyaTcpTrack FreyaTcpTrack;
 typedef struct FreyaCurlPoll FreyaCurlPoll;
 typedef struct FreyaHttpsWait FreyaHttpsWait;
 typedef struct FreyaHttpMulti FreyaHttpMulti;
+typedef struct FreyaProcChild FreyaProcChild;
 
 struct FreyaReactor {
     uv_loop_t loop;
@@ -50,6 +53,8 @@ struct FreyaReactor {
                                       0 for none */
     FreyaCurlPoll *http_polls; /* cached uv_poll per socket */
     FreyaHttpsWait *https_waits; /* every live https wait */
+    FreyaProcChild *proc_children; /* every async child not
+                                      yet freed, for destroy */
     void **selects; /* tracked async selects, for destroy */
     size_t select_count;
     size_t select_capacity;
@@ -67,6 +72,22 @@ void freya_vm_reactor_tcp_destroy(FreyaReactor *reactor);
    cached poll entries. Called by
    freya_vm_reactor_destroy before the handle walk. */
 void freya_vm_reactor_https_destroy(FreyaReactor *reactor);
+
+/* vm_reactor_process.c: kills every async child at VM
+   destroy, detaching each pending operation while the heap
+   is whole and closing its pipes and operation timers. The
+   process handles stay open until their exit callbacks
+   reap the children, so the destroy drain or its reaper
+   finishes them; returns how many children are not yet
+   freed. Called by freya_vm_reactor_destroy before the
+   handle walk, which must skip process handles. */
+size_t freya_vm_reactor_process_destroy(FreyaReactor *reactor);
+size_t freya_vm_reactor_process_remaining(
+    FreyaReactor *reactor);
+/* Whether a handle is an async child process handle, for
+   the destroy walk. */
+int freya_vm_reactor_process_is_process_handle(
+    uv_handle_t *handle);
 
 /* The poll handle close callback, for the destroy walk:
    a poll handle the tcp destroy already closed is skipped

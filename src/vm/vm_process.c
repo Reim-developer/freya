@@ -7,13 +7,18 @@
 #include <string.h>
 
 /* std/process Command dispatch: Freya value conversion and the
-   capability gate at the VM edge; spawning, capture, timeout,
-   and kill live in the shared engine (src/process/command.c).
-   Ownership:
+   capability gate at the VM edge; synchronous spawning,
+   capture, timeout, and kill live in the shared engine
+   (src/process/command.c), and the async forms live on the
+   reactor (vm_reactor_process.c) behind the primitive
+   futures in vm_process_async.c. The value conversion here
+   is shared by both, so their Result values and error text
+   cannot drift. Ownership:
    freya_vm_process_call consumes the args it is given. */
 
-static FreyaValue process_err(FreyaVm *vm, size_t enum_index,
-                              const char *message) {
+FreyaValue freya_vm_process_error_value(FreyaVm *vm,
+                                        size_t enum_index,
+                                        const char *message) {
     return freya_vm_result_value(
         vm, enum_index, 0,
         freya_value_string(message, strlen(message)));
@@ -21,7 +26,7 @@ static FreyaValue process_err(FreyaVm *vm, size_t enum_index,
 
 /* NUL-terminated copy; embedded NUL bytes make it NULL, since
    an argv or environment entry with one is never valid. */
-static char *string_copy(FreyaValue value) {
+char *freya_vm_process_string_copy(FreyaValue value) {
     char *copy;
     if (memchr(value.string->data, '\0', value.string->length) !=
         NULL) {
@@ -34,7 +39,7 @@ static char *string_copy(FreyaValue value) {
     return copy;
 }
 
-static int string_array_copy(FreyaValue value, char ***out,
+int freya_vm_process_string_array_copy(FreyaValue value, char ***out,
                              size_t *count_out) {
     size_t i;
     *count_out = value.array->length;
@@ -42,13 +47,13 @@ static int string_array_copy(FreyaValue value, char ***out,
                            sizeof **out);
     if (*out == NULL) return 0;
     for (i = 0; i < *count_out; i++) {
-        (*out)[i] = string_copy(value.array->items[i]);
+        (*out)[i] = freya_vm_process_string_copy(value.array->items[i]);
         if ((*out)[i] == NULL) return 0;
     }
     return 1;
 }
 
-static void string_array_free(char **items, size_t count) {
+void freya_vm_process_string_array_free(char **items, size_t count) {
     size_t i;
     if (items == NULL) return;
     for (i = 0; i < count; i++) {
@@ -57,7 +62,7 @@ static void string_array_free(char **items, size_t count) {
     free(items);
 }
 
-static FreyaValue output_value(FreyaVm *vm, size_t enum_index,
+FreyaValue freya_vm_process_output_value(FreyaVm *vm, size_t enum_index,
                                FreyaCommandOutput *output) {
     FreyaValue tuple;
     /* An interactive child's unread remainder is raw bytes:
@@ -70,7 +75,7 @@ static FreyaValue output_value(FreyaVm *vm, size_t enum_index,
          !freya_utf8_is_valid(output->stderr_data,
                               output->stderr_length))) {
         freya_command_output_free(output);
-        return process_err(
+        return freya_vm_process_error_value(
             vm, enum_index,
             "process::command captured output is not valid UTF-8");
     }
@@ -92,7 +97,14 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
     FreyaValue result;
     size_t i;
     if (id == FREYA_STD_PROCESS_ID) {
-        int64_t pid = freya_command_id(args[0].integer_value);
+        /* An async child has a negative handle; its id is
+           the one read that works from any loop. */
+        int64_t pid =
+            freya_vm_reactor_process_is_async_handle(
+                args[0].integer_value)
+                ? freya_vm_reactor_process_id(
+                      args[0].integer_value)
+                : freya_command_id(args[0].integer_value);
         freya_value_release(args[0]);
         return freya_value_integer(pid);
     }
@@ -105,24 +117,47 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
     }
     if (id == FREYA_STD_PROCESS_WAIT) {
         FreyaCommandOutput output;
-        int ok = freya_command_wait(args[0].integer_value,
-                                    args[1].integer_value, &output);
+        /* A synchronous wait on an async child pumps this
+           VM's reactor until the child is collected; a
+           synchronous child waits in the shared engine. */
+        int ok =
+            freya_vm_reactor_process_is_async_handle(
+                args[0].integer_value)
+                ? freya_vm_reactor_process_wait_sync(
+                      vm, args[0].integer_value,
+                      args[1].integer_value, &output)
+                : freya_command_wait(args[0].integer_value,
+                                     args[1].integer_value,
+                                     &output);
         freya_value_release(args[0]);
         freya_value_release(args[1]);
         if (!ok) {
-            result = process_err(vm, enum_index,
+            result = freya_vm_process_error_value(vm, enum_index,
                                  output.error != NULL
                                      ? output.error
                                      : "process::command wait failed");
             freya_command_output_free(&output);
             return result;
         }
-        return output_value(vm, enum_index, &output);
+        return freya_vm_process_output_value(vm, enum_index, &output);
     }
     if (id == FREYA_STD_PROCESS_WRITE_STDIN) {
         char *error = NULL;
         int64_t written = 0;
-        int ok = freya_command_write_stdin(
+        int ok;
+        if (freya_vm_reactor_process_is_async_handle(
+                args[0].integer_value)) {
+            /* The synchronous pipe forms do not drive the
+               reactor; the async child has its own. */
+            for (i = 0; i < argc; i++) {
+                freya_value_release(args[i]);
+            }
+            return freya_vm_process_error_value(
+                vm, enum_index,
+                "process::command child was spawned "
+                "asynchronously; use write_stdin_async");
+        }
+        ok = freya_command_write_stdin(
             args[0].integer_value, args[1].string->data,
             args[1].string->length, args[2].integer_value, &written,
             &error);
@@ -130,7 +165,7 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
         freya_value_release(args[1]);
         freya_value_release(args[2]);
         if (!ok) {
-            result = process_err(
+            result = freya_vm_process_error_value(
                 vm, enum_index,
                 error != NULL ? error
                               : "process::command write stdin failed");
@@ -142,7 +177,19 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
     }
     if (id == FREYA_STD_PROCESS_READ_PIPE) {
         FreyaPipeRead pipe_read;
-        int ok = freya_command_read_pipe(
+        int ok;
+        if (freya_vm_reactor_process_is_async_handle(
+                args[0].integer_value)) {
+            for (i = 0; i < argc; i++) {
+                freya_value_release(args[i]);
+            }
+            return freya_vm_process_error_value(
+                vm, enum_index,
+                "process::command child was spawned "
+                "asynchronously; use read_stdout_async or "
+                "read_stderr_async");
+        }
+        ok = freya_command_read_pipe(
             args[0].integer_value, (int)args[1].integer_value,
             args[2].integer_value, args[3].integer_value, &pipe_read);
         FreyaValue tuple;
@@ -151,7 +198,7 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
         freya_value_release(args[2]);
         freya_value_release(args[3]);
         if (!ok) {
-            result = process_err(
+            result = freya_vm_process_error_value(
                 vm, enum_index,
                 pipe_read.error != NULL
                     ? pipe_read.error
@@ -170,11 +217,16 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
     }
     if (id == FREYA_STD_PROCESS_CLOSE_STDIN) {
         char *error = NULL;
-        int ok = freya_command_close_stdin(args[0].integer_value,
-                                           &error);
+        int ok =
+            freya_vm_reactor_process_is_async_handle(
+                args[0].integer_value)
+                ? freya_vm_reactor_process_close_stdin(
+                      vm, args[0].integer_value, &error)
+                : freya_command_close_stdin(
+                      args[0].integer_value, &error);
         freya_value_release(args[0]);
         if (!ok) {
-            result = process_err(
+            result = freya_vm_process_error_value(
                 vm, enum_index,
                 error != NULL ? error
                               : "process::command close stdin failed");
@@ -186,10 +238,16 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
     }
     if (id == FREYA_STD_PROCESS_KILL) {
         char *error = NULL;
-        int ok = freya_command_kill(args[0].integer_value, &error);
+        int ok =
+            freya_vm_reactor_process_is_async_handle(
+                args[0].integer_value)
+                ? freya_vm_reactor_process_kill(
+                      vm, args[0].integer_value, &error)
+                : freya_command_kill(args[0].integer_value,
+                                     &error);
         freya_value_release(args[0]);
         if (!ok) {
-            result = process_err(vm, enum_index,
+            result = freya_vm_process_error_value(vm, enum_index,
                                  error != NULL ? error
                                                : "process::command kill failed");
             free(error);
@@ -208,14 +266,14 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
         char *cwd = NULL;
         int valid;
         memset(&spec, 0, sizeof spec);
-        valid = string_array_copy(args[0], &argv, &spec.argc) &&
-                string_array_copy(args[3], &env, &spec.env_count) &&
-                string_array_copy(args[4], &env_remove,
+        valid = freya_vm_process_string_array_copy(args[0], &argv, &spec.argc) &&
+                freya_vm_process_string_array_copy(args[3], &env, &spec.env_count) &&
+                freya_vm_process_string_array_copy(args[4], &env_remove,
                                   &spec.env_remove_count);
-        cwd = string_copy(args[6]);
+        cwd = freya_vm_process_string_copy(args[6]);
         valid = valid && cwd != NULL;
         if (!valid) {
-            result = process_err(
+            result = freya_vm_process_error_value(
                 vm, enum_index,
                 "process::command argument contains a NUL byte");
         } else {
@@ -237,14 +295,14 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
                 spec.capture = args[8].boolean_value;
                 ok = freya_command_run(&spec, &output);
                 if (!ok) {
-                    result = process_err(
+                    result = freya_vm_process_error_value(
                         vm, enum_index,
                         output.error != NULL
                             ? output.error
                             : "process::command failed");
                     freya_command_output_free(&output);
                 } else {
-                    result = output_value(vm, enum_index, &output);
+                    result = freya_vm_process_output_value(vm, enum_index, &output);
                 }
             } else {
                 int64_t handle = 0;
@@ -253,7 +311,7 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
                     result = freya_vm_result_value(
                         vm, enum_index, 1, freya_value_integer(handle));
                 } else {
-                    result = process_err(
+                    result = freya_vm_process_error_value(
                         vm, enum_index,
                         error != NULL ? error
                                       : "process::command spawn failed");
@@ -261,9 +319,9 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
                 }
             }
         }
-        string_array_free(argv, spec.argc);
-        string_array_free(env, spec.env_count);
-        string_array_free(env_remove, spec.env_remove_count);
+        freya_vm_process_string_array_free(argv, spec.argc);
+        freya_vm_process_string_array_free(env, spec.env_count);
+        freya_vm_process_string_array_free(env_remove, spec.env_remove_count);
         free(cwd);
     }
     for (i = 0; i < argc; i++) {

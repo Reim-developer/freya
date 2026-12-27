@@ -236,7 +236,7 @@ static void verify_expr(Verify *verify, const FreyaIrExpr *expr) {
                     "core method id on a non-method-call");
     }
     if (expr->std_id < FREYA_STD_NONE ||
-        expr->std_id > FREYA_STD_ASYNC_TCP_ACCEPT) {
+        expr->std_id > FREYA_STD_ASYNC_PROCESS_READ_PIPE) {
         verify_fail(verify, expr->span,
                     "std primitive id is out of range");
     }

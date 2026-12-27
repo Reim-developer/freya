@@ -495,6 +495,34 @@ static const StdSignature STD_SIGNATURES[] = {
     {"tls_write_bytes", FREYA_STD_TLS_WRITE_BYTES, 2,
      {FREYA_TYPE_INTEGER, FREYA_TYPE_ARRAY, 0}, 0, "tls",
      "stream::write_bytes"},
+    {"async_process_command", FREYA_STD_ASYNC_PROCESS_COMMAND, 9,
+     {FREYA_TYPE_ARRAY, FREYA_TYPE_STRING, FREYA_TYPE_BOOLEAN,
+      FREYA_TYPE_ARRAY, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOLEAN,
+      FREYA_TYPE_STRING, FREYA_TYPE_INTEGER, FREYA_TYPE_BOOLEAN},
+     0, "process", "process::command"},
+    {"async_process_spawn", FREYA_STD_ASYNC_PROCESS_SPAWN, 7,
+     {FREYA_TYPE_ARRAY, FREYA_TYPE_STRING, FREYA_TYPE_BOOLEAN,
+      FREYA_TYPE_ARRAY, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOLEAN,
+      FREYA_TYPE_STRING},
+     0, "process", "process::command"},
+    {"async_process_spawn_piped",
+     FREYA_STD_ASYNC_PROCESS_SPAWN_PIPED, 7,
+     {FREYA_TYPE_ARRAY, FREYA_TYPE_STRING, FREYA_TYPE_BOOLEAN,
+      FREYA_TYPE_ARRAY, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOLEAN,
+      FREYA_TYPE_STRING},
+     0, "process", "process::command"},
+    {"async_process_wait", FREYA_STD_ASYNC_PROCESS_WAIT, 2,
+     {FREYA_TYPE_INTEGER, FREYA_TYPE_INTEGER, 0}, 0, "process",
+     "process::Child::wait_async"},
+    {"async_process_write_stdin",
+     FREYA_STD_ASYNC_PROCESS_WRITE_STDIN, 3,
+     {FREYA_TYPE_INTEGER, FREYA_TYPE_STRING, FREYA_TYPE_INTEGER, 0},
+     0, "process", "process::Child::write_stdin_async"},
+    {"async_process_read_pipe",
+     FREYA_STD_ASYNC_PROCESS_READ_PIPE, 4,
+     {FREYA_TYPE_INTEGER, FREYA_TYPE_INTEGER, FREYA_TYPE_INTEGER,
+      FREYA_TYPE_INTEGER},
+     0, "process", "process::Child::read_stdout_async"},
     {"fs_glob_match", FREYA_STD_FS_GLOB_MATCH, 2,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "fs",
      "fs::glob"},
@@ -752,7 +780,12 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             }
             if ((signature->id == FREYA_STD_PROCESS_COMMAND ||
                  signature->id == FREYA_STD_PROCESS_SPAWN ||
-                 signature->id == FREYA_STD_PROCESS_SPAWN_PIPED) &&
+                 signature->id == FREYA_STD_PROCESS_SPAWN_PIPED ||
+                 signature->id ==
+                     FREYA_STD_ASYNC_PROCESS_COMMAND ||
+                 signature->id == FREYA_STD_ASYNC_PROCESS_SPAWN ||
+                 signature->id ==
+                     FREYA_STD_ASYNC_PROCESS_SPAWN_PIPED) &&
                 (i == 0 || i == 3 || i == 4)) {
                 param->elem = freya_checker_make_type(
                     checker, FREYA_TYPE_STRING, expr->span);
@@ -1296,6 +1329,35 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                            checker, FREYA_TYPE_STRING,
                            expr->span));
         type->elem = result;
+        return type;
+    }
+    case FREYA_STD_ASYNC_PROCESS_COMMAND:
+    case FREYA_STD_ASYNC_PROCESS_WAIT: {
+        /* Future<Result<(status, signal, stdout, stderr,
+           timed_out), string>>, as the synchronous builtin
+           returns it to the std/process wrapper. */
+        FreyaType *type = freya_checker_make_type(
+            checker, FREYA_TYPE_FUTURE, expr->span);
+        type->elem = std_process_output_type(checker, expr->span);
+        return type;
+    }
+    case FREYA_STD_ASYNC_PROCESS_SPAWN:
+    case FREYA_STD_ASYNC_PROCESS_SPAWN_PIPED:
+    case FREYA_STD_ASYNC_PROCESS_WRITE_STDIN: {
+        /* Future<Result<integer, string>>: the child handle
+           (spawn) or the bytes written (write_stdin). */
+        FreyaType *type = freya_checker_make_type(
+            checker, FREYA_TYPE_FUTURE, expr->span);
+        type->elem = std_enum_type(checker, "Result",
+                                   FREYA_TYPE_INTEGER,
+                                   FREYA_TYPE_STRING, expr->span);
+        return type;
+    }
+    case FREYA_STD_ASYNC_PROCESS_READ_PIPE: {
+        FreyaType *type = freya_checker_make_type(
+            checker, FREYA_TYPE_FUTURE, expr->span);
+        type->elem =
+            std_process_pipe_read_type(checker, expr->span);
         return type;
     }
     case FREYA_STD_FFI_NULL:

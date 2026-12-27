@@ -300,6 +300,16 @@ static void compile_call(Compiler *compiler, FreyaIrExpr *expr) {
                    expr->std_id ==
                        FREYA_STD_ASYNC_TCP_WRITE_BYTES ||
                    expr->std_id == FREYA_STD_ASYNC_TCP_ACCEPT ||
+                   expr->std_id ==
+                       FREYA_STD_ASYNC_PROCESS_COMMAND ||
+                   expr->std_id == FREYA_STD_ASYNC_PROCESS_SPAWN ||
+                   expr->std_id ==
+                       FREYA_STD_ASYNC_PROCESS_SPAWN_PIPED ||
+                   expr->std_id == FREYA_STD_ASYNC_PROCESS_WAIT ||
+                   expr->std_id ==
+                       FREYA_STD_ASYNC_PROCESS_WRITE_STDIN ||
+                   expr->std_id ==
+                       FREYA_STD_ASYNC_PROCESS_READ_PIPE ||
                    expr->std_id == FREYA_STD_ASYNC_RECV) {
             /* The result enum is the Future element type; its
                declaration name is the monomorphized

@@ -32,7 +32,7 @@ static int set_nonblock(int fd) {
 /* Resolves argv[0] against the effective PATH, as Rust's
    Command does when the caller overrides PATH. A name with a
    slash is used as given. Returns an owned path or NULL. */
-static char *resolve_program(const char *program, const EnvList *env) {
+char *freya_cmd_resolve_program(const char *program, const EnvList *env) {
     const char *path;
     const char *cursor;
     if (strchr(program, '/') != NULL) {
@@ -85,7 +85,7 @@ int freya_cmd_posix_spawn(const FreyaCommandSpec *spec, Child *child,
             "process::command environment entry must be NAME=value");
         return 0;
     }
-    program = resolve_program(spec->argv[0], &env);
+    program = freya_cmd_resolve_program(spec->argv[0], &env);
     if (program == NULL) {
         *error_out = freya_cmd_error_format(spec->argv[0],
                                   "program not found in PATH");

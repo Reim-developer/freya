@@ -331,6 +331,22 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
 FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
                                  size_t argc, size_t enum_index,
                                  FreyaValue *args, FreyaSpan span);
+/* Shared std/process value conversion (vm_process.c), used
+   by the synchronous dispatch and the async primitive
+   futures (vm_process_async.c) so both forms build the same
+   Result values and error text. string_copy returns NULL on
+   an embedded NUL byte; output_value consumes output. */
+char *freya_vm_process_string_copy(FreyaValue value);
+int freya_vm_process_string_array_copy(FreyaValue value,
+                                       char ***out,
+                                       size_t *count_out);
+void freya_vm_process_string_array_free(char **items,
+                                        size_t count);
+FreyaValue freya_vm_process_error_value(FreyaVm *vm,
+                                        size_t enum_index,
+                                        const char *message);
+FreyaValue freya_vm_process_output_value(
+    FreyaVm *vm, size_t enum_index, FreyaCommandOutput *output);
 FreyaValue freya_vm_reflect_call(FreyaVm *vm, FreyaStdFn id,
                                 FreyaValue *args, size_t argc,
                                 size_t enum_index, FreyaSpan span);
@@ -424,7 +440,14 @@ enum {
     FREYA_PRIM_TCP_WRITE = 11,
     FREYA_PRIM_TCP_READ_BYTES = 12,
     FREYA_PRIM_TCP_WRITE_BYTES = 13,
-    FREYA_PRIM_TCP_ACCEPT = 14
+    FREYA_PRIM_TCP_ACCEPT = 14,
+    /* Async child processes (vm_process_async.c). */
+    FREYA_PRIM_PROCESS_COMMAND = 15,
+    FREYA_PRIM_PROCESS_SPAWN = 16,
+    FREYA_PRIM_PROCESS_SPAWN_PIPED = 17,
+    FREYA_PRIM_PROCESS_WAIT = 18,
+    FREYA_PRIM_PROCESS_WRITE_STDIN = 19,
+    FREYA_PRIM_PROCESS_READ_PIPE = 20
 };
 /* Polls one async TCP primitive future: 1 when it completed
    (the Result is in the future), 0 when it waits on reactor
@@ -441,6 +464,15 @@ void freya_vm_tcp_async_cancel(FreyaVm *vm, FreyaValue future);
    the call; 0 restores the documented 30 seconds. Not part
    of the public API and never called by production code. */
 void freya_vm_tcp_async_set_timeout_for_test(int64_t timeout_ms);
+/* Polls one async process primitive future
+   (vm_process_async.c): 1 when it completed (the Result is
+   in the future), 0 when it waits on the reactor child.
+   Cancel fails the future cancelled at once and tears the
+   operation down; neither runs inside a libuv callback. */
+int freya_vm_process_async_poll(FreyaVm *vm, FreyaValue future,
+                                FreyaSpan span);
+void freya_vm_process_async_cancel(FreyaVm *vm,
+                                   FreyaValue future);
 int freya_vm_task_cancel(FreyaVm *vm, FreyaValue task);
 void freya_vm_future_enqueue(FreyaVm *vm, FreyaValue future);
 /* FFI (vm_ffi.c) and host dispatch: consume argc owned args on
@@ -650,6 +682,83 @@ void freya_vm_reactor_https_cancel(FreyaHttpsWait *wait);
    runs inside a libuv or libcurl callback. */
 int freya_vm_https_async_poll(FreyaVm *vm, FreyaValue future);
 void freya_vm_https_async_cancel(FreyaVm *vm, FreyaValue future);
+/* Async child processes on the reactor
+   (vm_reactor_process.c): uv_spawn and uv_pipe own spawn,
+   pipe, and exit semantics; this boundary is the thin
+   explicit wrapper. An async child is a negative integer
+   handle, distinct from the synchronous child table, and
+   is bound to the reactor that spawned it: operations from
+   another VM fail instead of touching its handles off the
+   loop thread. Spawn borrows spec for the call and reports
+   failure with a malloc'd message, exactly as the
+   synchronous spawn does. */
+typedef struct FreyaProcOp FreyaProcOp;
+typedef void (*FreyaProcDetachFn)(void *argument);
+int freya_vm_reactor_process_spawn(FreyaVm *vm,
+                                   const FreyaCommandSpec *spec,
+                                   int64_t *handle_out,
+                                   char **error_out);
+int freya_vm_reactor_process_is_async_handle(int64_t handle);
+int64_t freya_vm_reactor_process_id(int64_t handle);
+int freya_vm_reactor_process_kill(FreyaVm *vm, int64_t handle,
+                                  char **error_out);
+int freya_vm_reactor_process_close_stdin(FreyaVm *vm,
+                                         int64_t handle,
+                                         char **error_out);
+/* Synchronous wait on an async child: pumps this VM's loop
+   (never the scheduler) until the child is collected, with
+   the synchronous wait contract and output ownership. */
+int freya_vm_reactor_process_wait_sync(
+    FreyaVm *vm, int64_t handle, int64_t timeout_ms,
+    FreyaCommandOutput *output);
+/* One pending async operation on a child: wait (with the
+   output deadline in timeout_ms, 0 for none), one pipe
+   read, or one stdin write. The operation retains its
+   future (a GC root) and counts as pending io until it is
+   finished, cancelled, or detached at VM destroy,
+   releasing the future exactly once on the loop thread.
+   Callbacks only record state and enqueue the future; the
+   scheduler poll that follows takes the outcome through
+   op_poll and then finishes the operation. Start returns
+   the operation, or NULL with a malloc'd failure message.
+   argument and detach belong to the operation state:
+   detach runs at VM destroy while the heap is whole. */
+FreyaProcOp *freya_vm_reactor_process_wait_start(
+    FreyaVm *vm, FreyaValue future, int64_t handle,
+    int64_t timeout_ms, void *argument,
+    FreyaProcDetachFn detach, char **error_out);
+FreyaProcOp *freya_vm_reactor_process_read_start(
+    FreyaVm *vm, FreyaValue future, int64_t handle, int stream,
+    int64_t max_bytes, int64_t timeout_ms, void *argument,
+    FreyaProcDetachFn detach, char **error_out);
+FreyaProcOp *freya_vm_reactor_process_write_start(
+    FreyaVm *vm, FreyaValue future, int64_t handle,
+    const char *data, size_t length, int64_t timeout_ms,
+    void *argument, FreyaProcDetachFn detach, char **error_out);
+/* 1 when the operation outcome is ready: a wait fills
+   output (consuming the child on success and on the
+   capture-limit failure alike, as the synchronous wait
+   does), a read fills pipe_read, a write fills written.
+   0 with a malloc'd message in error_out is a Failure
+   outcome; -1 means still pending. Exactly one outcome is
+   taken, then op_finish releases the operation. */
+int freya_vm_reactor_process_op_poll(FreyaProcOp *op,
+                                     FreyaCommandOutput *output,
+                                     FreyaPipeRead *pipe_read,
+                                     int64_t *written_out,
+                                     char **error_out);
+/* Finishes a taken operation, or cancels a pending one.
+   Cancelling a wait, read, or write leaves the child
+   running and usable; kill_child is for the output form,
+   whose child nobody else can collect, and discards it. */
+void freya_vm_reactor_process_op_finish(FreyaProcOp *op);
+/* Kills and discards a child nobody can collect (a command
+   form whose wait could not start): the handle goes stale
+   and the glue frees when the exit callback reaps it. */
+void freya_vm_reactor_process_discard(FreyaVm *vm,
+                                      int64_t handle);
+void freya_vm_reactor_process_op_cancel(FreyaProcOp *op,
+                                        int kill_child);
 void freya_vm_reactor_select_track(FreyaVm *vm, void *select);
 void freya_vm_reactor_select_untrack(FreyaVm *vm, void *select);
 /* Closes every handle, runs the closing callbacks, and

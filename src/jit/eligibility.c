@@ -105,8 +105,10 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_REFLECT_CALL_DYNAMIC:
     case FREYA_STD_TLS_LISTEN:
     case FREYA_STD_PROCESS_WRITE_STDIN:
+    case FREYA_STD_ASYNC_PROCESS_WRITE_STDIN:
         return argc == 3;
     case FREYA_STD_PROCESS_READ_PIPE:
+    case FREYA_STD_ASYNC_PROCESS_READ_PIPE:
         return argc == 4;
     case FREYA_STD_HTTP_REQUEST:
     case FREYA_STD_ASYNC_HTTP_REQUEST:
@@ -114,12 +116,16 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_ASYNC_HTTP_REQUEST_FULL:
         return argc == 11;
     case FREYA_STD_PROCESS_COMMAND:
+    case FREYA_STD_ASYNC_PROCESS_COMMAND:
         return argc == 9;
     case FREYA_STD_PROCESS_SPAWN:
     case FREYA_STD_PROCESS_SPAWN_PIPED:
+    case FREYA_STD_ASYNC_PROCESS_SPAWN:
+    case FREYA_STD_ASYNC_PROCESS_SPAWN_PIPED:
         return argc == 7;
     case FREYA_STD_REFLECT_GET_FIELD:
     case FREYA_STD_PROCESS_WAIT:
+    case FREYA_STD_ASYNC_PROCESS_WAIT:
     case FREYA_STD_FS_WRITE_BYTES:
     case FREYA_STD_FS_RENAME:
     case FREYA_STD_FS_SET_MODIFIED_MS:
