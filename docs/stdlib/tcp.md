@@ -29,6 +29,53 @@ import std::tcp from std as tcp
 | `listener.local_port()` | `Result<integer, string>` | The port the listener is bound to: the assigned port when `bind` asked for port 0. |
 | `listener.accept()` | `Result<tcp::TcpStream, string>` | The next connection; blocks until one arrives. |
 | `listener.close()` | `void` | Closes the listener; closing twice is a no-op. |
+| `tcp::TcpStream::connect_async(host, port)` | `Future<Result<tcp::TcpStream, string>>` | The async form of `connect`: the same 30 second budget shared by resolution and connection establishment, waited for on the event loop. |
+| `stream.read_async(max)` | `Future<Result<string, string>>` | The async form of `read`: up to `max` bytes, empty at end of stream, the same 30 second inactivity bound. |
+| `stream.write_async(text)` | `Future<Result<integer, string>>` | The async form of `write`: bytes sent, possibly fewer than the text length. |
+| `stream.read_bytes_async(max)` | `Future<Result<integer[], string>>` | The async form of `read_bytes`. |
+| `stream.write_bytes_async(bytes)` | `Future<Result<integer, string>>` | The async form of `write_bytes`; every value is validated before sending. |
+| `listener.accept_async()` | `Future<Result<tcp::TcpStream, string>>` | The async form of `accept`: the next connection, waited for on the event loop with no deadline. |
+
+## Async forms
+
+The `*_async` forms carry the synchronous contract exactly:
+the same `Result` values, error text, partial read and write
+counts, end-of-stream emptiness, and deadlines (30 seconds
+shared by resolution and connection establishment for
+`connect_async`, 30 seconds of inactivity for reads and
+writes, no deadline for `accept_async`). They wait on the
+libuv reactor behind `block_on` instead of blocking the
+event loop, so other tasks keep running. A stream or
+listener is the same value in both forms and moves between
+them freely: a stream from `connect_async` reads
+synchronously, and a stream from `accept` reads with
+`read_async`. A read and a write on one stream may wait at
+once; concurrent operations in the same direction on one
+stream race for the bytes, as concurrent synchronous calls
+do.
+
+Cancelling the awaiting task cancels the operation: a
+cancelled connect creates no stream, a cancelled accept
+takes no connection, and a cancelled read or write leaves
+the stream usable. Closing a stream or listener with an
+operation pending fails that operation with the
+closed-handle `Failure` promptly; closing twice is a
+no-op. An operation still pending when the outermost
+`block_on` returns is dropped with its task, as other
+async work is.
+
+Name resolution for `connect_async` is the c-ares
+resolution below. A numeric literal resolves locally and
+never touches the network or the threadpool. A name queues
+resolution on the libuv threadpool (see the threadpool
+section of [Async and await](../guide/async.md), including
+`UV_THREADPOOL_SIZE` validation), where expiry of the
+shared deadline cancels the in-flight query; connection
+establishment then tries every resolved address in order
+on the event loop. Cancelling during resolution completes
+the future cancelled at once: queued resolution never
+runs, and running resolution finishes into the discard
+with no socket created.
 
 ## Name resolution
 

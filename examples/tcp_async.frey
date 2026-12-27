@@ -1,0 +1,37 @@
+// Async TCP: an echo server and client on one event loop.
+// Run with: freya run examples/tcp_async.frey
+
+import std::tcp from std as tcp
+
+private async function echo_server(listener: tcp::TcpListener) -> Future<Result<void, string>>:
+	variable stream: tcp::TcpStream = await listener.accept_async() otherwise error
+	variable text: string = await stream.read_async(64) otherwise error
+	variable sent: integer = await stream.write_async(text + "!") otherwise error
+	print(sent)
+	stream.close()
+	return Success()
+end
+
+private async function client(port: integer) -> Future<Result<string, string>>:
+	variable stream: tcp::TcpStream = await tcp::TcpStream::connect_async("127.0.0.1", port) otherwise error
+	variable sent: integer = await stream.write_async("ping") otherwise error
+	print(sent)
+	variable reply: string = await stream.read_async(64) otherwise error
+	stream.close()
+	return Success(reply)
+end
+
+private async function run() -> Future<Result<string, string>>:
+	variable listener: tcp::TcpListener = tcp::TcpListener::bind(0) otherwise error
+	variable port: integer = listener.local_port() otherwise error
+	variable server: Task<Result<void, string>> = spawn(echo_server(listener))
+	variable reply: string = await client(port) otherwise error
+	variable served: Result<void, string> = await server
+	print(served.is_success())
+	listener.close()
+	return Success(reply)
+end
+
+private function main() -> void:
+	print(block_on(run()).value_or("failed"))
+end

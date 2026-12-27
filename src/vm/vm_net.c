@@ -208,6 +208,11 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
     }
     case FREYA_STD_TCP_CLOSE:
         freya_tcp_close(args[0].integer_value);
+        /* Wake pending async operations on the handle so
+           they fail with the closed-handle Failure now, not
+           at their deadline. */
+        freya_vm_reactor_tcp_close_notify(
+            args[0].integer_value);
         freya_value_release(args[0]);
         return freya_value_void();
     case FREYA_STD_TLS_LISTEN: {

@@ -55,7 +55,19 @@
 #define FREYA_SOCKET_TIMEOUT_MS 30000
 
 static FreyaNetLock socket_table_lock = FREYA_NET_LOCK_INIT;
-static FreyaSocket socket_table[FREYA_SOCKET_TABLE_SIZE];
+/* One slot per handle. generation increments on every store
+   so an async borrow can tell its socket from a later socket
+   that reused the slot; async_refs counts outstanding async
+   borrows (the socket is nonblocking while any borrow is
+   out); closing marks a handle closed while borrows remain,
+   deferring the actual close to the last release. */
+typedef struct {
+    FreyaSocket sock;
+    uint64_t generation;
+    int async_refs;
+    int closing;
+} SocketSlot;
+static SocketSlot socket_table[FREYA_SOCKET_TABLE_SIZE];
 static int socket_table_ready;
 
 void freya_net_close(FreyaSocket sock) {
@@ -135,7 +147,7 @@ static void socket_table_init_locked(void) {
         return;
     }
     for (i = 0; i < FREYA_SOCKET_TABLE_SIZE; i++) {
-        socket_table[i] = FREYA_INVALID_SOCKET;
+        socket_table[i].sock = FREYA_INVALID_SOCKET;
     }
     socket_table_ready = 1;
 }
@@ -151,8 +163,14 @@ static int socket_store(FreyaSocket sock) {
     freya_net_lock(&socket_table_lock);
     socket_table_init_locked();
     for (i = 0; i < FREYA_SOCKET_TABLE_SIZE; i++) {
-        if (socket_table[i] == FREYA_INVALID_SOCKET) {
-            socket_table[i] = sock;
+        if (socket_table[i].sock == FREYA_INVALID_SOCKET) {
+            socket_table[i].sock = sock;
+            socket_table[i].generation++;
+            if (socket_table[i].generation == 0) {
+                socket_table[i].generation = 1;
+            }
+            socket_table[i].async_refs = 0;
+            socket_table[i].closing = 0;
             handle = (int)i + 1;
             break;
         }
@@ -165,8 +183,8 @@ static FreyaSocket socket_lookup(int64_t handle) {
     FreyaSocket sock = FREYA_INVALID_SOCKET;
     freya_net_lock(&socket_table_lock);
     if (handle >= 1 && handle <= FREYA_SOCKET_TABLE_SIZE &&
-        socket_table_ready) {
-        sock = socket_table[handle - 1];
+        socket_table_ready && !socket_table[handle - 1].closing) {
+        sock = socket_table[handle - 1].sock;
     }
     freya_net_unlock(&socket_table_lock);
     return sock;
@@ -175,16 +193,37 @@ static FreyaSocket socket_lookup(int64_t handle) {
 /* Removes handle from the table and returns its socket, or
    FREYA_INVALID_SOCKET when the handle names no socket. The
    removal is atomic, so of two concurrent closes of one handle
-   exactly one caller receives the socket to close. */
+   exactly one caller receives the socket to close. A handle
+   with async borrows outstanding is marked closing instead:
+   the shutdown wakes every poller on the socket, lookups
+   already fail, and the last borrow release performs the
+   actual close, so no pending async operation ever touches
+   a closed descriptor. */
 static FreyaSocket socket_take(int64_t handle) {
     FreyaSocket sock = FREYA_INVALID_SOCKET;
+    FreyaSocket shutdown_sock = FREYA_INVALID_SOCKET;
     freya_net_lock(&socket_table_lock);
     if (handle >= 1 && handle <= FREYA_SOCKET_TABLE_SIZE &&
-        socket_table_ready) {
-        sock = socket_table[handle - 1];
-        socket_table[handle - 1] = FREYA_INVALID_SOCKET;
+        socket_table_ready &&
+        socket_table[handle - 1].sock != FREYA_INVALID_SOCKET &&
+        !socket_table[handle - 1].closing) {
+        if (socket_table[handle - 1].async_refs > 0) {
+            socket_table[handle - 1].closing = 1;
+            shutdown_sock = socket_table[handle - 1].sock;
+        } else {
+            sock = socket_table[handle - 1].sock;
+            socket_table[handle - 1].sock =
+                FREYA_INVALID_SOCKET;
+        }
     }
     freya_net_unlock(&socket_table_lock);
+    if (shutdown_sock != FREYA_INVALID_SOCKET) {
+#if defined(_WIN32)
+        shutdown(shutdown_sock, SD_BOTH);
+#else
+        shutdown(shutdown_sock, SHUT_RDWR);
+#endif
+    }
     return sock;
 }
 
@@ -732,4 +771,275 @@ void freya_tcp_close(int64_t handle) {
     if (sock != FREYA_INVALID_SOCKET) {
         freya_net_close_graceful(sock);
     }
+}
+
+/* ---------------------------------------------------------------- */
+/* Async TCP attempts (net_internal.h): the reactor waits for
+   readiness, these functions make one nonblocking attempt.
+   Error text is shared with the synchronous forms above so
+   both surfaces fail identically. */
+
+const char *freya_tcp_stale_failure(const char *operation,
+                                    const char *kind,
+                                    int64_t handle) {
+    return freya_net_error_format(
+        "%s failed: handle %lld is not an open %s", operation,
+        (long long)handle, kind);
+}
+
+int freya_tcp_async_borrow(int64_t handle, const char *operation,
+                           const char *kind,
+                           FreyaSocket *sock_out,
+                           uint64_t *generation_out,
+                           const char **error_out) {
+    FreyaSocket sock = FREYA_INVALID_SOCKET;
+    int first = 0;
+    freya_net_init();
+    freya_net_lock(&socket_table_lock);
+    socket_table_init_locked();
+    if (handle >= 1 && handle <= FREYA_SOCKET_TABLE_SIZE &&
+        socket_table[handle - 1].sock != FREYA_INVALID_SOCKET &&
+        !socket_table[handle - 1].closing) {
+        sock = socket_table[handle - 1].sock;
+        *generation_out = socket_table[handle - 1].generation;
+        first = socket_table[handle - 1].async_refs == 0;
+        socket_table[handle - 1].async_refs++;
+    }
+    freya_net_unlock(&socket_table_lock);
+    if (sock == FREYA_INVALID_SOCKET) {
+        *error_out =
+            freya_tcp_stale_failure(operation, kind, handle);
+        return 0;
+    }
+    if (first && !freya_net_set_nonblocking(sock, 1)) {
+        int code = freya_net_last_os_code();
+        freya_tcp_async_release(handle, *generation_out);
+        *error_out = freya_net_error_format(
+            "%s failed: %s", operation,
+            freya_net_os_error_text(code));
+        return 0;
+    }
+    *sock_out = sock;
+    return 1;
+}
+
+int freya_tcp_async_still_open(int64_t handle,
+                               uint64_t generation) {
+    int open = 0;
+    freya_net_lock(&socket_table_lock);
+    if (handle >= 1 && handle <= FREYA_SOCKET_TABLE_SIZE &&
+        socket_table_ready &&
+        socket_table[handle - 1].sock != FREYA_INVALID_SOCKET &&
+        !socket_table[handle - 1].closing &&
+        socket_table[handle - 1].generation == generation) {
+        open = 1;
+    }
+    freya_net_unlock(&socket_table_lock);
+    return open;
+}
+
+void freya_tcp_async_release(int64_t handle,
+                             uint64_t generation) {
+    FreyaSocket sock = FREYA_INVALID_SOCKET;
+    int close_now = 0;
+    int restore_blocking = 0;
+    freya_net_lock(&socket_table_lock);
+    if (handle >= 1 && handle <= FREYA_SOCKET_TABLE_SIZE &&
+        socket_table_ready &&
+        socket_table[handle - 1].sock != FREYA_INVALID_SOCKET &&
+        socket_table[handle - 1].generation == generation &&
+        socket_table[handle - 1].async_refs > 0) {
+        sock = socket_table[handle - 1].sock;
+        socket_table[handle - 1].async_refs--;
+        if (socket_table[handle - 1].async_refs == 0) {
+            if (socket_table[handle - 1].closing) {
+                close_now = 1;
+                socket_table[handle - 1].sock =
+                    FREYA_INVALID_SOCKET;
+                socket_table[handle - 1].closing = 0;
+            } else {
+                restore_blocking = 1;
+            }
+        }
+    }
+    freya_net_unlock(&socket_table_lock);
+    if (close_now) {
+        /* The close that marked the slot closing already
+           shut the socket down; this is the deferred actual
+           close, exactly once. */
+        freya_net_close(sock);
+    } else if (restore_blocking) {
+        /* The last borrow ends: the socket is blocking again
+           for the synchronous forms, with the timeouts it
+           already carries. */
+        freya_net_set_nonblocking(sock, 0);
+    }
+}
+
+static int socket_would_block(void) {
+#if defined(_WIN32)
+    return WSAGetLastError() == WSAEWOULDBLOCK;
+#else
+    return errno == EAGAIN || errno == EWOULDBLOCK;
+#endif
+}
+
+int freya_tcp_try_read(FreyaSocket sock, char *data, size_t length,
+                       size_t *got_out, int *os_code_out) {
+    int got;
+    *got_out = 0;
+    *os_code_out = 0;
+    if (length == 0) {
+        return 1;
+    }
+    do {
+        /* One recv of up to the caller's byte count, as the
+           synchronous read does; the caller validated the
+           count to 0..1048576. */
+        got = (int)recv(sock, data, (int)length, 0);
+    } while (got < 0 && socket_error_is_interrupted());
+    if (got >= 0) {
+        *got_out = (size_t)got;
+        return 1;
+    }
+    if (socket_would_block()) {
+        return 0;
+    }
+    *os_code_out = freya_net_last_os_code();
+    return -1;
+}
+
+int freya_tcp_try_write(FreyaSocket sock, const char *data,
+                        size_t length, int64_t *sent_out,
+                        int *os_code_out) {
+    int sent;
+    size_t capped = length > 2147483647u ? 2147483647u : length;
+    *sent_out = 0;
+    *os_code_out = 0;
+    if (length == 0) {
+        return 1;
+    }
+    do {
+        sent = (int)send(sock, data, (int)capped, 0);
+    } while (sent < 0 && socket_error_is_interrupted());
+    if (sent >= 0) {
+        *sent_out = sent;
+        return 1;
+    }
+    if (socket_would_block()) {
+        return 0;
+    }
+    *os_code_out = freya_net_last_os_code();
+    return -1;
+}
+
+int freya_tcp_try_accept(FreyaSocket listener,
+                         int64_t *handle_out, int *os_code_out) {
+    FreyaSocket sock;
+    int handle;
+    *os_code_out = 0;
+    do {
+        sock = accept(listener, NULL, NULL);
+    } while (sock == FREYA_INVALID_SOCKET &&
+             socket_error_is_interrupted());
+    if (sock == FREYA_INVALID_SOCKET) {
+        if (socket_would_block()) {
+            return 0;
+        }
+        *os_code_out = freya_net_last_os_code();
+        return -1;
+    }
+    /* The accepted stream carries the same inactivity
+       timeout as the synchronous accept, and starts
+       blocking: an async read on it borrows and switches it
+       nonblocking like any other stream. */
+    freya_net_set_timeouts(sock, FREYA_SOCKET_TIMEOUT_MS);
+    freya_net_set_nonblocking(sock, 0);
+    handle = socket_store(sock);
+    if (handle == 0) {
+        freya_net_close(sock);
+        return -1; /* os_code 0: too many open sockets */
+    }
+    *handle_out = handle;
+    return 1;
+}
+
+const char *freya_tcp_read_failure(FreyaSocket sock, int os_code,
+                                   int timed_out) {
+    char peer_buffer[96];
+    const char *peer =
+        peer_text(sock, peer_buffer, sizeof peer_buffer);
+    if (timed_out) {
+        return freya_net_error_format(
+            "tcp read from %s timed out after %d ms of "
+            "inactivity",
+            peer == NULL ? "peer" : peer,
+            FREYA_SOCKET_TIMEOUT_MS);
+    }
+    return freya_net_error_format(
+        "tcp read from %s failed: %s",
+        peer == NULL ? "peer" : peer,
+        freya_net_os_error_text(os_code));
+}
+
+const char *freya_tcp_write_failure(FreyaSocket sock, int os_code,
+                                    int timed_out) {
+    char peer_buffer[96];
+    const char *peer =
+        peer_text(sock, peer_buffer, sizeof peer_buffer);
+    if (timed_out) {
+        return freya_net_error_format(
+            "tcp write to %s timed out after %d ms of "
+            "inactivity",
+            peer == NULL ? "peer" : peer,
+            FREYA_SOCKET_TIMEOUT_MS);
+    }
+    return freya_net_error_format(
+        "tcp write to %s failed: %s",
+        peer == NULL ? "peer" : peer,
+        freya_net_os_error_text(os_code));
+}
+
+const char *freya_tcp_accept_failure(int os_code) {
+    if (os_code == 0) {
+        return "tcp accept failed: too many open sockets";
+    }
+    return freya_net_error_format("tcp accept failed: %s",
+                                  freya_net_os_error_text(os_code));
+}
+
+const char *freya_tcp_connect_failure(const char *host, int64_t port,
+                                      int os_code, int timed_out) {
+    if (timed_out) {
+        return "connect timeout exceeded";
+    }
+    if (os_code != 0) {
+        return freya_net_error_format(
+            "connect to %s:%lld failed: %s", host,
+            (long long)port, freya_net_os_error_text(os_code));
+    }
+    return freya_net_error_format("connect to %s:%lld failed", host,
+                                  (long long)port);
+}
+
+int freya_tcp_store_connected(FreyaSocket sock, const char *host,
+                              int64_t port, int64_t *handle_out,
+                              const char **error_out) {
+    int handle;
+    if (!freya_net_set_nonblocking(sock, 0)) {
+        int code = freya_net_last_os_code();
+        *error_out = freya_tcp_connect_failure(host, port, code, 0);
+        return 0;
+    }
+    freya_net_set_timeouts(sock, FREYA_SOCKET_TIMEOUT_MS);
+    handle = socket_store(sock);
+    if (handle == 0) {
+        *error_out = freya_net_error_format(
+            "tcp connect to %s:%lld failed: too many open "
+            "sockets",
+            host, (long long)port);
+        return 0;
+    }
+    *handle_out = handle;
+    return 1;
 }

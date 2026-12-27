@@ -1,6 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 
-#include "vm/internal.h"
+#include "vm/reactor_internal.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,13 +15,16 @@
  *
  * Ownership is unambiguous: libuv owns the OS readiness
  * machinery (epoll, kqueue, IOCP), one-shot timers, the
- * cross-thread async wakeup, and the threadpool that runs
- * blocking file and HTTP work through uv_queue_work; the
+ * cross-thread async wakeup, uv_poll readiness for async
+ * TCP (vm_reactor_tcp.c), and the threadpool that runs
+ * blocking file, HTTP, and DNS resolution work through
+ * uv_queue_work; the
  * VM scheduler in vm_async.c owns tasks, futures, channels,
  * select, cooperative cancellation, deadlock detection, and
  * error capture. No uv handle ever reaches the public API:
- * this file is the only place that names uv types, and the
- * reactor is an opaque pointer in the VM.
+ * this file and vm_reactor_tcp.c are the only places that
+ * name uv types, and the reactor is an opaque pointer in
+ * the VM.
  *
  * One loop per VM, created lazily at the first block_on,
  * never the default loop: thread VMs each run their own
@@ -45,13 +48,16 @@
  * work list, and the pending-io counter are touched only
  * on the VM thread, with one exception at destroy below.
  *
- * GC roots: each armed timer glue and each queued work
- * glue retains the future it will enqueue, so pending work
- * keeps its future (and the suspended task waiting on it)
- * alive even when user code drops every reference. The
- * timer reference is released exactly once in the timer
- * handle's close callback on the loop thread, and the work
- * reference exactly once in the after-work callback on the
+ * GC roots: each armed timer glue, each queued work glue,
+ * and each armed tcp wait retains the future it will
+ * enqueue, so pending work keeps its future (and the
+ * suspended task waiting on it) alive even when user code
+ * drops every reference. The timer reference is released
+ * exactly once in the timer handle's close callback on the
+ * loop thread, the work reference exactly once in the
+ * after-work callback on the loop thread, and the tcp wait
+ * reference exactly once when the wait finishes, is
+ * cancelled, or is detached at VM destroy, always on the
  * loop thread; finishing a glue (fire, cancel, or VM
  * destroy) is idempotent, so no path releases twice.
  *
@@ -114,22 +120,6 @@ struct FreyaWork {
     struct FreyaWork *next;
 };
 
-struct FreyaReactor {
-    uv_loop_t loop;
-    uv_async_t async;
-    FreyaMutex mutex; /* refcount, closing, wake serialization */
-    size_t refcount;
-    int closing;
-    FreyaVm *vm; /* VM thread only; NULL once destroy begins */
-    size_t pending_io; /* VM thread only: armed timers and
-                          queued work not yet observed */
-    TimerGlue *timers;
-    FreyaWork *works; /* queued or running, after callback
-                         not yet delivered */
-    void **selects; /* tracked async selects, for destroy */
-    size_t select_count;
-    size_t select_capacity;
-};
 
 /* The longest single uv_timer arm. A deadline further out
    re-arms on fire instead of handing libuv a timeout whose
@@ -624,7 +614,11 @@ static void reactor_close_handle(uv_handle_t *handle, void *arg) {
            the async handle, but the walk is the guarantee
            that no handle outlives the loop. */
         uv_close(handle,
-                 handle->data != NULL ? timer_glue_close : NULL);
+                 uv_handle_get_type(handle) == UV_TIMER
+                     ? timer_glue_close
+                 : uv_handle_get_type(handle) == UV_POLL
+                     ? freya_vm_reactor_tcp_poll_close
+                     : NULL);
     }
 }
 
@@ -687,6 +681,11 @@ void freya_vm_reactor_destroy(FreyaVm *vm) {
     while (reactor->timers != NULL) {
         timer_glue_finish(reactor->timers);
     }
+    /* Armed tcp waits next: each detach releases its socket
+       borrow (or closes its in-progress connect socket) and
+       its future reference while the heap is whole, and
+       every poll handle closes before the walk below. */
+    freya_vm_reactor_tcp_destroy(reactor);
     /* Cancel and detach every queued or running operation:
        queued work never runs, running work finishes into
        the discard, and each glue future reference is

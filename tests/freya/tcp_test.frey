@@ -2,6 +2,7 @@
 //   freya test tests/freya/tcp_test.frey
 // or the whole suite: freya test tests/freya
 import std::tcp from std as tcp
+import std::async from std as async
 
 private function bind_ephemeral() -> (tcp::TcpListener, integer):
 	// Port 0 plus local_port: a guessed fixed port in
@@ -96,4 +97,63 @@ test "tcp byte loopback":
 			assert_eq(message, "")
 		end
 	end
+end
+
+
+private async function accept_once(listener: tcp::TcpListener) -> Future<Result<tcp::TcpStream, string>>:
+	return await listener.accept_async()
+end
+
+private async function read_once(stream: tcp::TcpStream) -> Future<Result<string, string>>:
+	return await stream.read_async(64)
+end
+
+private async function async_loopback(listener: tcp::TcpListener, port: integer) -> Future<Result<string, string>>:
+	variable server: Task<Result<tcp::TcpStream, string>> = spawn(accept_once(listener))
+	variable stream: tcp::TcpStream = await tcp::TcpStream::connect_async("127.0.0.1", port) otherwise error
+	variable accepted: tcp::TcpStream = await server otherwise error
+	variable sent: integer = await stream.write_async("ping") otherwise error
+	assert_eq(sent, 4)
+	variable text: string = await accepted.read_async(64) otherwise error
+	assert_eq(text, "ping")
+	variable byte_sent: integer = await accepted.write_bytes_async([0, 255]) otherwise error
+	assert_eq(byte_sent, 2)
+	variable bytes: integer[] = await stream.read_bytes_async(64) otherwise error
+	assert_eq(bytes, [0, 255])
+	stream.close()
+	accepted.close()
+	listener.close()
+	return Success("done")
+end
+
+test "tcp async loopback":
+	variable bound: (tcp::TcpListener, integer) = bind_ephemeral()
+	assert_eq(block_on(async_loopback(bound.0, bound.1)).value_or("failed"), "done")
+end
+
+private async function cancel_and_close(listener: tcp::TcpListener, port: integer) -> Future<Result<string, string>>:
+	// A cancelled accept takes no connection: the accept
+	// after it still gets the client.
+	variable pending: Task<Result<tcp::TcpStream, string>> = spawn(accept_once(listener))
+	await async::sleep(50)
+	assert_true(pending.cancel())
+	await async::sleep(50)
+	variable server: Task<Result<tcp::TcpStream, string>> = spawn(accept_once(listener))
+	variable client: tcp::TcpStream = await tcp::TcpStream::connect_async("127.0.0.1", port) otherwise error
+	variable accepted: Result<tcp::TcpStream, string> = await server
+	assert_true(accepted.is_success())
+	// Closing a stream fails its pending read promptly.
+	variable pending_read: Task<Result<string, string>> = spawn(read_once(client))
+	await async::sleep(50)
+	client.close()
+	client.close()
+	variable read_result: Result<string, string> = await pending_read
+	assert_true(read_result.is_failure())
+	listener.close()
+	return Success("done")
+end
+
+test "tcp async cancel and close pending":
+	variable bound: (tcp::TcpListener, integer) = bind_ephemeral()
+	assert_eq(block_on(cancel_and_close(bound.0, bound.1)).value_or("failed"), "done")
 end

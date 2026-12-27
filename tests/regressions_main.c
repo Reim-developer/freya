@@ -139,6 +139,7 @@ void test_regression_151_channel_wake_cross_thread(void);
 void test_regression_152_async_deadlock_reactor(void);
 void test_regression_153_spawned_drop_reactor(void);
 void test_regression_154_threadpool_queue_work(void);
+void test_regression_155_async_tcp_reactor(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -280,5 +281,6 @@ int main(void) {
     RUN_TEST(test_regression_152_async_deadlock_reactor);
     RUN_TEST(test_regression_153_spawned_drop_reactor);
     RUN_TEST(test_regression_154_threadpool_queue_work);
+    RUN_TEST(test_regression_155_async_tcp_reactor);
     return UNITY_END();
 }

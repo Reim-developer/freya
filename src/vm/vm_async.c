@@ -42,9 +42,9 @@
  * future completes. There is no hidden executor: a spawned task
  * that nobody drives does not run, and pending tasks left when
  * main returns are dropped. The loop is cooperative and
- * single-threaded per VM; timers, channel readiness, and file
- * and HTTP work queued on the libuv threadpool are the
- * readiness sources. The readiness machinery is libuv
+ * single-threaded per VM; timers, channel readiness, TCP
+ * socket readiness, and file, HTTP, and DNS work queued on
+ * the libuv threadpool are the readiness sources. The readiness machinery is libuv
  * (vm_reactor.c): one loop per VM, driven by block_on with
  * UV_RUN_NOWAIT while work is runnable and UV_RUN_ONCE to
  * park, never UV_RUN_DEFAULT. Timers are one-shot uv_timer
@@ -74,7 +74,8 @@
  *   [6] future being awaited, or void
  *   [7] primitive kind: 0 frame, 1 timer, 2 yield, 3 channel
  *       recv, 4 file read, 5 channel send, 6 file write,
- *       7 https get, 8 select
+ *       7 https get, 8 select, 9..14 async TCP (connect,
+ *       read, write, read_bytes, write_bytes, accept)
  *   [8] primitive aux: deadline, channel, path, or [url, ca]
  *   [9] enum index for primitive results
  *   [10] cancel requested flag
@@ -125,7 +126,9 @@ enum {
     PRIM_CHANNEL_SEND = 5,
     PRIM_FILE_WRITE = 6,
     PRIM_HTTPS_GET = 7,
-    PRIM_SELECT = 8
+    PRIM_SELECT = 8,
+    PRIM_TCP_CONNECT = FREYA_PRIM_TCP_CONNECT,
+    PRIM_TCP_ACCEPT = FREYA_PRIM_TCP_ACCEPT
 };
 
 /* Blocking-select condition: one process-wide condition for
@@ -343,7 +346,7 @@ static void wake_waiters(FreyaVm *vm, FreyaValue future) {
     freya_value_release(waiters);
 }
 
-static void future_complete(FreyaVm *vm, FreyaValue future,
+void freya_vm_future_complete(FreyaVm *vm, FreyaValue future,
                             FreyaValue result) {
     FreyaValue old = future.array->items[FUT_RESULT];
     future.array->items[FUT_RESULT] = result;
@@ -352,7 +355,7 @@ static void future_complete(FreyaVm *vm, FreyaValue future,
     wake_waiters(vm, future);
 }
 
-static void future_fail(FreyaVm *vm, FreyaValue future,
+void freya_vm_future_fail(FreyaVm *vm, FreyaValue future,
                         const char *message, int cancelled) {
     FreyaValue old = future.array->items[FUT_RESULT];
     future.array->items[FUT_RESULT] =
@@ -577,7 +580,7 @@ static int queue_primitive_work(FreyaVm *vm, FreyaValue future,
                                      &handle, &error)) {
         FreyaValue message =
             freya_value_string(error, strlen(error));
-        future_complete(vm, future,
+        freya_vm_future_complete(vm, future,
                         freya_value_enum(
                             vm->program->enums[enum_index], 1,
                             message));
@@ -600,7 +603,7 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
         int64_t deadline =
             future.array->items[FUT_AUX].integer_value;
         if (freya_now_ms() >= deadline) {
-            future_complete(vm, future, freya_value_void());
+            freya_vm_future_complete(vm, future, freya_value_void());
             return 1;
         }
         /* Arm the one-shot uv_timer; its callback enqueues
@@ -609,13 +612,13 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
            idempotent, so a re-poll before the deadline (a
            wake for another readiness source) is harmless. */
         if (!freya_vm_reactor_timer_start(vm, future, deadline)) {
-            future_fail(vm, future, "could not start a timer", 0);
+            freya_vm_future_fail(vm, future, "could not start a timer", 0);
             return 1;
         }
         return 0;
     }
     case PRIM_YIELD:
-        future_complete(vm, future, freya_value_void());
+        freya_vm_future_complete(vm, future, freya_value_void());
         return 1;
     case PRIM_CHANNEL_RECV: {
         FreyaValue channel = future.array->items[FUT_AUX];
@@ -625,14 +628,14 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
             (size_t)future.array->items[FUT_ENUM_INDEX].integer_value;
         if (freya_vm_channel_try_recv_value(vm, channel, &value,
                                             &closed)) {
-            future_complete(
+            freya_vm_future_complete(
                 vm, future,
                 freya_value_enum(vm->program->enums[enum_index], 0,
                                  value));
             return 1;
         }
         if (closed) {
-            future_complete(
+            freya_vm_future_complete(
                 vm, future,
                 freya_value_enum(vm->program->enums[enum_index], 1,
                                  freya_value_void()));
@@ -667,7 +670,7 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
                 return 0;
             }
         }
-        future_complete(vm, future,
+        freya_vm_future_complete(vm, future,
                         freya_value_boolean(sent == 1));
         future.array->items[FUT_AUX] = freya_value_void();
         freya_value_release(aux);
@@ -725,14 +728,14 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
                     ? freya_value_integer((int64_t)state->length)
                     : freya_value_string(state->data,
                                          state->length);
-            future_complete(
+            freya_vm_future_complete(
                 vm, future,
                 freya_value_enum(vm->program->enums[enum_index], 0,
                                  payload));
         } else {
             FreyaValue error = freya_value_string(
                 state->error, strlen(state->error));
-            future_complete(
+            freya_vm_future_complete(
                 vm, future,
                 freya_value_enum(vm->program->enums[enum_index], 1,
                                  error));
@@ -773,7 +776,7 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
                         freya_value_string(text, strlen(text));
                     freya_mutex_destroy(&state->mutex);
                     free(state);
-                    future_complete(
+                    freya_vm_future_complete(
                         vm, future,
                         freya_value_enum(
                             vm->program->enums[enum_index], 1,
@@ -815,7 +818,7 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
                     freya_value_string(error, strlen(error));
                 freya_mutex_destroy(&state->mutex);
                 free(state);
-                future_complete(
+                freya_vm_future_complete(
                     vm, future,
                     freya_value_enum(
                         vm->program->enums[enum_index], 1, message));
@@ -840,7 +843,7 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
         if (!done) {
             return 0;
         }
-        future_complete(
+        freya_vm_future_complete(
             vm, future,
             freya_http_result_value(vm, enum_index, &state->result,
                                     state->full));
@@ -873,7 +876,7 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
                 freya_vm_reactor_select_untrack(vm, select);
                 future.array->items[FUT_AUX] = freya_value_void();
                 freya_vm_select_destroy(select);
-                future_fail(vm, future,
+                freya_vm_future_fail(vm, future,
                             "could not start a timer", 0);
                 return 1;
             }
@@ -884,13 +887,17 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
         future.array->items[FUT_AUX] = freya_value_void();
         freya_vm_select_destroy(select);
         if (tried < 0) {
-            future_fail(vm, future, error, 0);
+            freya_vm_future_fail(vm, future, error, 0);
         } else {
-            future_complete(vm, future, result);
+            freya_vm_future_complete(vm, future, result);
         }
         return 1;
     }
     default:
+        if (primitive >= PRIM_TCP_CONNECT &&
+            primitive <= PRIM_TCP_ACCEPT) {
+            return freya_vm_tcp_async_poll(vm, future, span);
+        }
         return 0;
     }
 }
@@ -1116,7 +1123,7 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
             freya_vm_defer_run_all(vm);
             freya_value_release(awaited);
             future_drop_stack(future);
-            future_fail(vm, future, "task cancelled", 1);
+            freya_vm_future_fail(vm, future, "task cancelled", 1);
         } else {
             FreyaValue waiters;
             future.array->items[FUT_WAITING_ON] = awaited;
@@ -1157,13 +1164,13 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
             freya_value_release(vm->stack[i]);
         }
         vm->failed = 0;
-        future_fail(vm, future, message, 0);
+        freya_vm_future_fail(vm, future, message, 0);
     } else if (vm->exited) {
         freya_vm_defer_run_all(vm);
         for (i = 0; i < vm->stack_count; i++) {
             freya_value_release(vm->stack[i]);
         }
-        future_fail(vm, future, "task exited", 0);
+        freya_vm_future_fail(vm, future, "task exited", 0);
         /* vm->failed and vm->exited stay set: exit in a task
            exits the program, and block_on observes it. */
     } else {
@@ -1173,7 +1180,7 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
         for (i = 0; i < vm->stack_count; i++) {
             freya_value_release(vm->stack[i]);
         }
-        future_complete(vm, future, result);
+        freya_vm_future_complete(vm, future, result);
     }
 
     if (vm->poll_stack == NULL) {
@@ -1233,7 +1240,7 @@ static void primitive_cancel(FreyaVm *vm, FreyaValue future) {
     FreyaValue aux = future.array->items[FUT_AUX];
     if (primitive == PRIM_TIMER) {
         freya_vm_reactor_timer_cancel(vm, future);
-        future_fail(vm, future, "task cancelled", 1);
+        freya_vm_future_fail(vm, future, "task cancelled", 1);
     } else if ((primitive == PRIM_FILE_READ ||
                 primitive == PRIM_FILE_WRITE ||
                 primitive == PRIM_HTTPS_GET) &&
@@ -1249,7 +1256,7 @@ static void primitive_cancel(FreyaVm *vm, FreyaValue future) {
                 freya_vm_reactor_work_argument(work));
         }
         freya_vm_reactor_work_release(work);
-        future_fail(vm, future, "task cancelled", 1);
+        freya_vm_future_fail(vm, future, "task cancelled", 1);
     } else if (primitive == PRIM_SELECT &&
                aux.kind == FREYA_TYPE_PTR) {
         freya_vm_reactor_timer_cancel(vm, future);
@@ -1257,7 +1264,10 @@ static void primitive_cancel(FreyaVm *vm, FreyaValue future) {
             vm, freya_value_as_ptr(aux));
         future.array->items[FUT_AUX] = freya_value_void();
         freya_vm_select_destroy(freya_value_as_ptr(aux));
-        future_fail(vm, future, "task cancelled", 1);
+        freya_vm_future_fail(vm, future, "task cancelled", 1);
+    } else if (primitive >= PRIM_TCP_CONNECT &&
+               primitive <= PRIM_TCP_ACCEPT) {
+        freya_vm_tcp_async_cancel(vm, future);
     } else if (primitive == PRIM_CHANNEL_SEND &&
                aux.kind == FREYA_TYPE_ARRAY) {
         void *pending =
@@ -1267,8 +1277,86 @@ static void primitive_cancel(FreyaVm *vm, FreyaValue future) {
             freya_vm_channel_send_cancel(pending);
         }
         freya_value_release(aux);
-        future_fail(vm, future, "task cancelled", 1);
+        freya_vm_future_fail(vm, future, "task cancelled", 1);
     }
+}
+
+/* Runs one cancelled frame future's deferred cleanups
+   against its suspended stack, in local-declaration order,
+   suppressing cleanup failure or exit under the
+   cancellation outcome. */
+static void cancel_frame_defers(FreyaVm *vm, FreyaValue future) {
+    FreyaValue task_defers = future.array->items[FUT_DEFERS];
+    FreyaValue stack_array = future.array->items[FUT_STACK];
+    size_t count =
+        (size_t)future.array->items[FUT_STACK_COUNT].integer_value;
+    future.array->items[FUT_DEFERS] = freya_value_void();
+    future.array->items[FUT_STACK] = freya_value_void();
+    future.array->items[FUT_STACK_COUNT] =
+        freya_value_integer(0);
+    vm->failed = 1; /* original outcome wins */
+    freya_vm_defer_run_saved(vm, stack_array, count, task_defers);
+    vm->failed = 0;
+    freya_value_release(task_defers);
+    freya_value_release(stack_array);
+}
+
+/* Cancels the wait chain under a cancelled task: the
+   intermediate frame futures it awaits (an async wrapper
+   awaiting a read_async frame awaiting the TCP primitive,
+   say) and the primitive at the end. Cancelling only the
+   first waiting future left the operation armed: a
+   cancelled accept kept waiting and took the next
+   connection from the accept that replaced it. Propagation
+   stops at a spawned task, which runs independently of its
+   awaiter, and at a future with other waiters, which other
+   tasks still await; both keep their operation. Frames
+   cancel innermost first, so deferred cleanups run in
+   nesting order before the task's own. */
+static void cancel_waiting_chain(FreyaVm *vm, FreyaValue future) {
+    FreyaValue *chain = NULL;
+    size_t count = 0;
+    size_t capacity = 0;
+    FreyaValue at = future;
+    size_t i;
+    for (;;) {
+        FreyaValue waiting = at.array->items[FUT_WAITING_ON];
+        FreyaValue waiters;
+        if (waiting.kind != FREYA_TYPE_FUTURE) {
+            break; /* a spawned task or no wait: independent */
+        }
+        waiters = waiting.array->items[FUT_WAITERS];
+        if (waiters.kind == FREYA_TYPE_ARRAY &&
+            waiters.array->length > 1) {
+            break; /* shared with other awaiters */
+        }
+        if (count == capacity) {
+            capacity = capacity == 0 ? 8 : capacity * 2;
+            chain = (FreyaValue *)freya_vm_xrealloc(
+                chain, capacity * sizeof *chain);
+        }
+        chain[count++] = waiting;
+        if (waiting.array->items[FUT_PRIMITIVE].integer_value !=
+            PRIM_FRAME) {
+            break; /* the primitive at the end of the chain */
+        }
+        at = waiting;
+    }
+    for (i = count; i-- > 0;) {
+        FreyaValue link = chain[i];
+        if (freya_vm_future_is_done(link)) {
+            continue;
+        }
+        if (link.array->items[FUT_PRIMITIVE].integer_value !=
+            PRIM_FRAME) {
+            primitive_cancel(vm, link);
+        } else {
+            cancel_frame_defers(vm, link);
+            future_drop_stack(link);
+            freya_vm_future_fail(vm, link, "task cancelled", 1);
+        }
+    }
+    free(chain);
 }
 
 static int poll_future(FreyaVm *vm, FreyaValue future,
@@ -1278,12 +1366,7 @@ static int poll_future(FreyaVm *vm, FreyaValue future,
         return 0;
     }
     if (future.array->items[FUT_CANCEL].integer_value != 0) {
-        FreyaValue waiting =
-            future.array->items[FUT_WAITING_ON];
-        if (waiting.kind == FREYA_TYPE_FUTURE ||
-            waiting.kind == FREYA_TYPE_TASK) {
-            primitive_cancel(vm, waiting);
-        }
+        cancel_waiting_chain(vm, future);
         primitive_cancel(vm, future);
         if (freya_vm_future_is_done(future)) {
             return 1;
@@ -1292,26 +1375,8 @@ static int poll_future(FreyaVm *vm, FreyaValue future,
            deferred cleanups against its suspended stack, in
            local-declaration order. Cancellation is the original
            outcome: cleanup failure or exit is suppressed. */
-        {
-            FreyaValue task_defers =
-                future.array->items[FUT_DEFERS];
-            FreyaValue stack_array =
-                future.array->items[FUT_STACK];
-            size_t count =
-                (size_t)future.array->items[FUT_STACK_COUNT]
-                    .integer_value;
-            future.array->items[FUT_DEFERS] = freya_value_void();
-            future.array->items[FUT_STACK] = freya_value_void();
-            future.array->items[FUT_STACK_COUNT] =
-                freya_value_integer(0);
-            vm->failed = 1; /* original outcome wins */
-            freya_vm_defer_run_saved(vm, stack_array, count,
-                                     task_defers);
-            vm->failed = 0;
-            freya_value_release(task_defers);
-            freya_value_release(stack_array);
-        }
-        future_fail(vm, future, "task cancelled", 1);
+        cancel_frame_defers(vm, future);
+        freya_vm_future_fail(vm, future, "task cancelled", 1);
         return 1;
     }
     if (future.array->items[FUT_PRIMITIVE].integer_value != PRIM_FRAME) {
@@ -1643,9 +1708,10 @@ static FreyaValue block_on_inner(FreyaVm *vm, FreyaValue future,
                     primitive == PRIM_CHANNEL_SEND) {
                     runnable = 1;
                 } else {
-                    /* Select, file, and HTTP primitives wait
-                       on channel interest, a deadline timer,
-                       or queued-work completion. */
+                    /* Select, file, HTTP, and TCP primitives
+                       wait on channel interest, a deadline
+                       timer, queued-work completion, or
+                       socket readiness. */
                     has_readiness = 1;
                 }
             }
@@ -1657,9 +1723,9 @@ static FreyaValue block_on_inner(FreyaVm *vm, FreyaValue future,
                deadlock and is reported, never spun on.
                Readiness is a channel waiter (a counterpart
                may act from another thread), pending io (an
-               armed timer or unobserved queued file/HTTP
-               work), or a waiting select/file/HTTP
-               primitive above. */
+               armed timer, unobserved queued work, or an
+               armed tcp wait), or a waiting primitive
+               above. */
             if (has_channel_waiters(vm) ||
                 freya_vm_reactor_pending_io(vm) > 0) {
                 has_readiness = 1;

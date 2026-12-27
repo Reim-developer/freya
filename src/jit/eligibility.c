@@ -140,6 +140,11 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_TCP_WRITE:
     case FREYA_STD_TCP_READ_BYTES:
     case FREYA_STD_TCP_WRITE_BYTES:
+    case FREYA_STD_ASYNC_TCP_CONNECT:
+    case FREYA_STD_ASYNC_TCP_READ:
+    case FREYA_STD_ASYNC_TCP_WRITE:
+    case FREYA_STD_ASYNC_TCP_READ_BYTES:
+    case FREYA_STD_ASYNC_TCP_WRITE_BYTES:
     case FREYA_STD_TLS_READ:
     case FREYA_STD_TLS_WRITE:
     case FREYA_STD_TLS_READ_BYTES:
@@ -189,6 +194,7 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_RANDOM_BYTES:
     case FREYA_STD_TCP_LISTEN:
     case FREYA_STD_TCP_ACCEPT:
+    case FREYA_STD_ASYNC_TCP_ACCEPT:
     case FREYA_STD_TCP_CLOSE:
     case FREYA_STD_TLS_ACCEPT:
     case FREYA_STD_TLS_CLOSE:

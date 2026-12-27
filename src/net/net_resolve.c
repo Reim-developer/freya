@@ -552,3 +552,153 @@ int freya_net_resolve_for_test(const char *host, int64_t port,
     *address_count_out = count;
     return 1;
 }
+
+/* ---------------------------------------------------------------- */
+/* Async connect pieces (net_internal.h): resolution is the
+   same c-ares path as the synchronous connect, run by the
+   caller on a threadpool thread so the event loop never
+   parks on DNS; connection establishment itself is one
+   nonblocking attempt at a time, polled by the reactor. */
+
+_Static_assert(sizeof(struct sockaddr_storage) <=
+                   sizeof(((FreyaResolvedAddress *)0)->storage),
+               "resolved address storage holds a sockaddr_storage");
+
+int freya_net_resolve_addresses(const char *host, int64_t port,
+                                int64_t deadline_ms,
+                                FreyaResolvedAddress **list_out,
+                                size_t *count_out, int *is_literal,
+                                const char **error_out) {
+    struct sockaddr_storage literal;
+    struct ares_addrinfo *addresses = NULL;
+    struct ares_addrinfo_node *node;
+    FreyaResolvedAddress *list;
+    size_t count = 0;
+    size_t at = 0;
+    int literal_length;
+    int resolve_timed_out = 0;
+    *list_out = NULL;
+    *count_out = 0;
+    *is_literal = 0;
+    if (!freya_net_init()) {
+        *error_out = "cannot initialize networking";
+        return 0;
+    }
+    literal_length = parse_literal(host, (int)port, &literal);
+    if (literal_length > 0) {
+        list = (FreyaResolvedAddress *)malloc(sizeof *list);
+        if (list == NULL) {
+            *error_out = "out of memory";
+            return 0;
+        }
+        memset(list, 0, sizeof *list);
+        memcpy(list->storage, &literal, (size_t)literal_length);
+        list->length = literal_length;
+        list->family = literal.ss_family;
+        *list_out = list;
+        *count_out = 1;
+        *is_literal = 1;
+        return 1;
+    }
+    if (!resolve_bounded(host, (int)port, deadline_ms, NULL, 0,
+                         &addresses, error_out,
+                         &resolve_timed_out)) {
+        return 0;
+    }
+    for (node = addresses->nodes; node != NULL;
+         node = node->ai_next) {
+        count++;
+    }
+    list = (FreyaResolvedAddress *)malloc(
+        (count == 0 ? 1 : count) * sizeof *list);
+    if (list == NULL) {
+        ares_freeaddrinfo(addresses);
+        *error_out = "out of memory";
+        return 0;
+    }
+    for (node = addresses->nodes; node != NULL;
+         node = node->ai_next) {
+        memset(&list[at], 0, sizeof list[at]);
+        if (node->ai_addrlen <= sizeof list[at].storage) {
+            memcpy(list[at].storage, node->ai_addr,
+                   node->ai_addrlen);
+            list[at].length = (int)node->ai_addrlen;
+            list[at].family = node->ai_family;
+            at++;
+        }
+    }
+    ares_freeaddrinfo(addresses);
+    if (at == 0) {
+        free(list);
+        *error_out = freya_net_error_format(
+            "cannot resolve host '%s': no addresses returned",
+            host);
+        return 0;
+    }
+    *list_out = list;
+    *count_out = at;
+    return 1;
+}
+
+int freya_net_connect_start(const FreyaResolvedAddress *address,
+                            FreyaSocket *sock_out,
+                            int *os_code_out) {
+    FreyaSocket sock;
+    *sock_out = FREYA_INVALID_SOCKET;
+    *os_code_out = 0;
+    sock = socket(address->family, SOCK_STREAM, 0);
+    if (sock == FREYA_INVALID_SOCKET) {
+        *os_code_out = freya_net_last_os_code();
+        return -1;
+    }
+    if (!freya_net_set_nonblocking(sock, 1)) {
+        *os_code_out = freya_net_last_os_code();
+        freya_net_close(sock);
+        return -1;
+    }
+    if (connect(sock, (const struct sockaddr *)address->storage,
+                address->length) == 0) {
+        *sock_out = sock;
+        return 1;
+    }
+#if defined(_WIN32)
+    if (WSAGetLastError() == WSAEWOULDBLOCK) {
+        *sock_out = sock;
+        return 0;
+    }
+#else
+    if (errno == EINPROGRESS) {
+        *sock_out = sock;
+        return 0;
+    }
+#endif
+    *os_code_out = freya_net_last_os_code();
+    freya_net_close(sock);
+    return -1;
+}
+
+int freya_net_connect_check(FreyaSocket sock, int *os_code_out) {
+    int error = 0;
+#if defined(_WIN32)
+    int error_length = (int)sizeof error;
+#else
+    socklen_t error_length = sizeof error;
+#endif
+    *os_code_out = 0;
+    if (getsockopt(sock, SOL_SOCKET, SO_ERROR, (char *)&error,
+                   &error_length) != 0) {
+        *os_code_out = freya_net_last_os_code();
+        return 0;
+    }
+    if (error != 0) {
+        *os_code_out = error;
+        return 0;
+    }
+    return 1;
+}
+
+int freya_net_host_is_literal(const char *host, int64_t port) {
+    struct sockaddr_storage literal;
+    return host != NULL &&
+           parse_literal(host, (int)port, &literal) > 0;
+}

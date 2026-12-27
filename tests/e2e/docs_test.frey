@@ -33,14 +33,14 @@ private const PIN_COMPILE_ERROR: integer = 11
 private const PIN_RUNTIME_ERROR: integer = 5
 private const PIN_TEST: integer = 3
 private const PIN_FILE: integer = 7
-private const PIN_LINKS: integer = 406
+private const PIN_LINKS: integer = 408
 private const PIN_ANCHORS: integer = 41
 // Hippo checks recorded by a clean run: ASCII prose per
 // page, declaration per example, one per internal link,
 // one per anchor, SUMMARY listing and navigation per docs
 // page, one per group, companion file, and executed
 // example, and the eleven count pins above.
-private const PIN_TOTAL: integer = 950
+private const PIN_TOTAL: integer = 952
 
 private class Docs:
 	private h: harness::Harness

@@ -55,9 +55,16 @@ string>`, the byte count), and HTTP/HTTPS fetches
 (`https::get_async(url)`, `https::get_ca_async(url, ca_pem)`, and
 `https::request_async(...)` with its explicit redirect and proxy policy,
 completing with `Result<string, string>`; see [HTTP and
-HTTPS](../stdlib/https.md)) are the readiness sources. The loop parks
-in the libuv reactor until a timer fires, a channel wakes it, or
-queued work completes, and file and HTTP work runs on the libuv
+HTTPS](../stdlib/https.md)), and TCP socket operations
+(`tcp::TcpStream::connect_async(host, port)`, `stream.read_async(max)`,
+`stream.write_async(text)`, the `*_bytes_async` forms, and
+`listener.accept_async()`, completing with the same `Result` values as
+the synchronous forms; see [std/tcp](../stdlib/tcp.md)) are the
+readiness sources. The loop parks
+in the libuv reactor until a timer fires, a channel wakes it, a socket
+is ready, or
+queued work completes, and file, HTTP, and TCP name-resolution work
+runs on the libuv
 threadpool, so the loop never blocks on it. Waiting costs no polling.
 An async anonymous function uses
 the same capture rules as any other: `async anonymous function [capture
@@ -130,6 +137,14 @@ running: work still queued on the threadpool is cancelled and
 never runs, so a cancelled queued write does not land; work
 already running is not interrupted, completes its future as
 cancelled at once, and discards its result when it finishes.
+For async TCP the operation itself is cancelled: a cancelled
+connect creates no stream, a cancelled accept takes no
+connection, and a cancelled read or write leaves the stream
+usable. Cancellation propagates through the futures a task
+awaits, so cancelling a task that awaits a helper awaiting
+`read_async` cancels the read; it does not cancel a spawned
+task the cancelled task was awaiting, or an operation other
+tasks still await.
 `task.is_done()` and
 `future.is_done()` report completion without suspending.
 

@@ -406,6 +406,40 @@ FreyaValue freya_vm_block_on(FreyaVm *vm, FreyaValue future,
                              FreyaSpan span);
 FreyaValue freya_vm_spawn(FreyaVm *vm, FreyaValue future, FreyaSpan span);
 int freya_vm_future_is_done(FreyaValue future);
+/* Completes or fails a primitive future and wakes its
+   waiters (vm_async.c). Loop thread only; a libuv callback
+   never calls these, it only enqueues the future for the
+   scheduler to poll. */
+void freya_vm_future_complete(FreyaVm *vm, FreyaValue future,
+                              FreyaValue result);
+void freya_vm_future_fail(FreyaVm *vm, FreyaValue future,
+                          const char *message, int cancelled);
+/* Async TCP primitive kinds (vm_tcp_async.c), after the
+   frame, timer, yield, channel, file, HTTP, and select
+   kinds vm_async.c defines. */
+enum {
+    FREYA_PRIM_TCP_CONNECT = 9,
+    FREYA_PRIM_TCP_READ = 10,
+    FREYA_PRIM_TCP_WRITE = 11,
+    FREYA_PRIM_TCP_READ_BYTES = 12,
+    FREYA_PRIM_TCP_WRITE_BYTES = 13,
+    FREYA_PRIM_TCP_ACCEPT = 14
+};
+/* Polls one async TCP primitive future: 1 when it completed
+   (the Result is in the future), 0 when it waits on reactor
+   readiness. Cancel fails the future cancelled at once and
+   tears the wait down; neither runs inside a libuv
+   callback. */
+int freya_vm_tcp_async_poll(FreyaVm *vm, FreyaValue future,
+                            FreyaSpan span);
+void freya_vm_tcp_async_cancel(FreyaVm *vm, FreyaValue future);
+/* Test seam for the async TCP deadlines: the regression
+   suite drives expiry deterministically, which the 30
+   second connect and inactivity budgets cannot. A positive
+   value replaces the budget for operations started after
+   the call; 0 restores the documented 30 seconds. Not part
+   of the public API and never called by production code. */
+void freya_vm_tcp_async_set_timeout_for_test(int64_t timeout_ms);
 int freya_vm_task_cancel(FreyaVm *vm, FreyaValue task);
 void freya_vm_future_enqueue(FreyaVm *vm, FreyaValue future);
 /* FFI (vm_ffi.c) and host dispatch: consume argc owned args on
@@ -467,9 +501,9 @@ void freya_vm_reactor_release(FreyaReactor *reactor);
 void freya_vm_reactor_wake(FreyaReactor *reactor);
 void freya_vm_reactor_run_nowait(FreyaVm *vm);
 void freya_vm_reactor_run_once(FreyaVm *vm);
-/* Pending-io count for deadlock detection: armed timers and
-   queued file/HTTP work whose completion nobody has
-   observed. */
+/* Pending-io count for deadlock detection: armed timers,
+   queued file/HTTP/DNS work, and armed tcp waits whose
+   completion nobody has observed. */
 size_t freya_vm_reactor_pending_io(FreyaVm *vm);
 void freya_vm_reactor_pending_io_add(FreyaVm *vm, int delta);
 /* Queued blocking work on the libuv threadpool: file and
@@ -527,6 +561,56 @@ void freya_vm_reactor_timer_cancel(FreyaVm *vm, FreyaValue future);
 /* Tracks an async select so VM destroy can destroy it
    (removing its channel interest) even when its future was
    abandoned pending. */
+/* Async TCP readiness (vm_reactor_tcp.c): one uv_poll
+   handle per socket per reactor, multiplexing every wait
+   on that socket, because libuv forbids multiple active
+   poll handles for one socket and a stream read and write
+   wait at once in the full-duplex shape. A wait retains
+   its future (a GC root) and counts as pending io until it
+   finishes, is cancelled, or is detached at VM destroy,
+   releasing the future exactly once on the loop thread.
+   The poll callback only marks waits ready and enqueues
+   their futures; it never runs Freya code and never
+   completes an operation, so cancellation racing readiness
+   is resolved by scheduler poll order on one thread.
+   Events are 1 readable, 2 writable. socket_value is the
+   platform socket as an integer; handle_key is the std/tcp
+   handle for close notification, or 0 for a connect socket
+   not yet in the table. argument and detach belong to the
+   operation state: detach runs at VM destroy while the
+   heap is whole. Returns NULL with a static message in
+   *error_out when the poll handle cannot start. */
+typedef struct FreyaTcpWait FreyaTcpWait;
+typedef void (*FreyaTcpDetachFn)(void *argument);
+FreyaTcpWait *freya_vm_reactor_tcp_wait_start(
+    FreyaVm *vm, FreyaValue future, uint64_t socket_value,
+    int64_t handle_key, int events, void *argument,
+    FreyaTcpDetachFn detach, const char **error_out);
+/* Finishes a wait on the loop thread: unlinks it, settles
+   pending io, releases its future reference, and frees it.
+   The caller then releases its socket borrow, so the poll
+   handle is stopped before the descriptor can close. */
+void freya_vm_reactor_tcp_wait_finish(FreyaTcpWait *wait);
+/* Whether the poll callback fired since the last take, for
+   operations whose attempt is not self-distinguishing: a
+   connect in progress and a connect that landed both report
+   no socket error, so only readiness settles it. Taking
+   clears the flag; level-triggered readiness fires again
+   while the socket stays ready. */
+int freya_vm_reactor_tcp_wait_take_ready(FreyaTcpWait *wait);
+/* Wakes every reactor waiting on handle, from any thread:
+   closing a stream or listener fails its pending async
+   operations promptly instead of leaving them to their
+   deadline. A no-op when nothing waits on the handle. */
+void freya_vm_reactor_tcp_close_notify(int64_t handle);
+/* Tracks one live async TCP operation state so VM destroy
+   detaches it even before any wait is armed (a connect
+   still resolving its hostname on the threadpool has no
+   socket to poll yet). Untrack on completion or
+   cancellation; detach at destroy untracks itself. */
+void freya_vm_reactor_tcp_track(FreyaVm *vm, void *argument,
+                                FreyaTcpDetachFn detach);
+void freya_vm_reactor_tcp_untrack(FreyaVm *vm, void *argument);
 void freya_vm_reactor_select_track(FreyaVm *vm, void *select);
 void freya_vm_reactor_select_untrack(FreyaVm *vm, void *select);
 /* Closes every handle, runs the closing callbacks, and
