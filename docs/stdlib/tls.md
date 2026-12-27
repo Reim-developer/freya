@@ -75,4 +75,4 @@ end
 
 ---
 
-Previous: [std/tcp](tcp.md) | Next: [std/testing](testing.md)
+Previous: [std/tcp](tcp.md) | Next: [std/typing](typing.md)

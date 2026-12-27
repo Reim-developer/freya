@@ -58,10 +58,10 @@ static void test_tuple_mutation_and_equality(void) {
 
 static void test_tuple_in_containers(void) {
     RunResult result = run_source(
-        "private struct Entry:\n"
+        "import std::typing from std as typing\n" "private struct Entry:\n"
         "\tpublic key: (string, integer)\n"
         "end\n"
-        "private function identity<T>(value: T) returns T:\n"
+        "private generic function identity(value: T) where T: typing::AnyType returns T:\n"
         "\treturn value\n"
         "end\n"
         "private function main() returns void:\n"

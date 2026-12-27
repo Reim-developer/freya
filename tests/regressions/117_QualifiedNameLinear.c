@@ -96,8 +96,9 @@ void test_regression_117_qualified_name_linear(void) {
     TEST_ASSERT_EQUAL_INT(1, result.status);
 
     /* Trait bound qualifier chain. */
-    source = repeat_join("private function f<T: ", "a::", 60000,
-                         "Trait>(x: T) returns integer:\n\treturn 1\nend\n"
+    source = repeat_join("private generic function f(x: T) where T: ",
+                         "a::", 60000,
+                         "Trait returns integer:\n\treturn 1\nend\n"
                          "private function main() returns void:\n"
                          "\tprint(1)\nend\n");
     start = clock();

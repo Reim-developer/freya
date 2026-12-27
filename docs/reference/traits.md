@@ -8,7 +8,7 @@ required method; a method with a body is a default method that an implement
 may override. Default methods are checked once against `Self` bounded by
 the trait itself, so they may call other methods of the same trait on
 `self` but not inherent methods of any concrete type. A trait may
-declare type parameters (`trait Convert<T>:`) and may be empty (a marker
+declare type parameters (`private generic trait Convert where T: typing::AnyType:`) and may be empty (a marker
 trait). Trait methods declare no type parameters of their own, and
 neither trait signatures nor trait implement methods take default or variadic
 parameters.
@@ -32,7 +32,7 @@ implement Show for Vec:
     end
 end
 
-private function describe<T: Show>(value: T) returns string:
+private generic function describe(value: T) where T: Show returns string:
     return value.label()
 end
 
@@ -46,7 +46,7 @@ end
 ## Implementing traits
 
 `implement Trait for Type:` implements a trait for a struct or enum
-receiver; `implement<T: Show> Show for Box<T>:` implements it
+receiver; `generic implement Show for Box<T> where T: Show:` implements it
 generically, with the receiver applying the implement parameters in
 order. The implement must provide every required method with exactly the
 trait signature (with `Self` replaced by the receiver and trait
@@ -74,7 +74,7 @@ explicit trait object type, `dynamic Show`, covered in
 `trait Named: Show + Eq:` declares supertraits. A bound on `Named`
 implies each supertrait: `T: Named` may call `Show` and `Eq`
 methods and satisfies a `Show` bound, with supertrait type
-arguments substituted (`trait Convert<T>: Iterator<T>:`). An implement
+arguments substituted (`private generic trait Convert where T: typing::AnyType: Iterator<T>:`). An implement
 of `Named` requires an implement of every supertrait for the same
 receiver; a missing supertrait implement is an error at the implement.
 Default methods of `Named` may call supertrait methods on `self`.
@@ -112,7 +112,7 @@ implement Named for Tag:
     end
 end
 
-private function render<T: Named>(value: T) returns string:
+private generic function render(value: T) where T: Named returns string:
     return value.describe() + " " + value.show()
 end
 
@@ -139,8 +139,8 @@ including a generator `Iterator<T>`. Containers are invariant:
 `Vec[]` does not coerce to `dynamic Show[]`; write the elements where
 `dynamic Show` is expected. A `dynamic Iterator<T>` is itself iterable and
 takes iterator adapters, and a trait object satisfies its own
-trait bound, so `dynamic Iterator<integer>` can instantiate
-`I: Iterator<integer>`.
+trait bound, so `dynamic Iterator<integer>` can instantiate a parameter
+bounded `where I: Iterator<integer>`.
 
 Only trait methods are accessible through a `dynamic` value; field access is
 an error. A `mutable variable self` method still requires a mutable
@@ -223,7 +223,7 @@ Primitive types implement the builtin traits as builtin implement blocks:
 `integer` and `float` implement `Add`, `Sub`, `Mul`, `Div`, `Neg`,
 `Eq`, and `Ord`, and `integer` also `Mod`; `string` implements `Add`,
 `Eq`, and `Ord`; `boolean` and `range` implement `Eq`. So
-`total<integer>(2, 3)` satisfies a `T: Add` bound, and the trait
+`total<integer>(2, 3)` satisfies a `where T: Add` bound, and the trait
 methods are callable directly: `5.add(2)`, `5.cmp(3)`.
 
 ```freya run

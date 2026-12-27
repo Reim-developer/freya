@@ -259,6 +259,9 @@ void freya_checker_check_function_body(FreyaChecker *checker,
 void freya_checker_validate_type_params(FreyaChecker *checker,
                                         const FreyaVec *params,
                                         const char *owner);
+void freya_checker_check_unused_type_params(
+    FreyaChecker *checker, const FreyaVec *params, const char *owner,
+    const FreyaVec *types);
 
 /* Declaration validation helpers (checker_decl_validation.c):
    by-value struct containment cycles and duplicate
@@ -469,6 +472,8 @@ const FreyaTypeParam *freya_checker_find_type_param(
     const FreyaChecker *checker, const char *name);
 FreyaVec *freya_checker_trait_context(FreyaChecker *checker,
                                       const FreyaTraitDecl *trait);
+int freya_checker_is_any_type_bound(FreyaChecker *checker,
+                                    const FreyaBound *bound);
 void freya_checker_validate_bounds(FreyaChecker *checker,
                                    const FreyaVec *params);
 void freya_checker_check_bounds(FreyaChecker *checker,

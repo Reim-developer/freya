@@ -2,21 +2,25 @@
 
 ## Generic functions and structs
 
-A function, struct, enum, implement, or trait may declare type
-parameters in angle brackets. Type arguments are always explicit at
-call, construction, and annotation sites; there is no inference to
-guess what was meant.
+A function, struct, class, enum, implement, method, or trait
+declares type parameters with the `generic` keyword and a `where`
+clause giving every parameter an explicit bound. The
+unconstrained bound is `typing::AnyType` from `std/typing`. Type
+arguments are always explicit at call, construction, and
+annotation sites; there is no inference to guess what was meant.
 
 ```freya run
-private struct Box<T>:
+import std::typing from std as typing
+
+private generic struct Box where T: typing::AnyType:
     public value: T
 end
 
-private function identity<T>(value: T) returns T:
+private generic function identity(value: T) where T: typing::AnyType returns T:
     return value
 end
 
-private function wrap<T>(value: T) returns Box<T>:
+private generic function wrap(value: T) where T: typing::AnyType returns Box<T>:
     return new Box<T>(value: value)
 end
 
@@ -42,7 +46,9 @@ field access, and `print` on a bare `T` are type errors unless a
 trait bound grants the operation.
 
 ```freya compile-error
-private function show<T>(value: T) returns void:
+import std::typing from std as typing
+
+private generic function show(value: T) where T: typing::AnyType returns void:
     print(value)
 end
 // error: print
@@ -52,7 +58,10 @@ end
 
 A trait declares method signatures, required or with a default
 body. An `implement Trait for Type` block provides the required
-methods. Bounds are written `T: Show` and combined with `+`.
+methods. Bounds are written in the `where` clause, `where T: Show`,
+combined with `and`, or with `or` for a closed set of concrete
+types (`where T: integer or string`); mixing `and` and `or`
+requires explicit parentheses.
 Dispatch on a bounded `T` is static: a method call resolves at
 monomorphization to the concrete implement. Dynamic dispatch is also
 available through an explicit trait object type, `dynamic Show`; a
@@ -81,7 +90,7 @@ implement Show for Vec:
     end
 end
 
-private function describe<T: Show>(value: T) returns string:
+private generic function describe(value: T) where T: Show returns string:
     return value.label()
 end
 
@@ -128,7 +137,7 @@ implement Eq for Vec:
     end
 end
 
-private function total<T: Add>(a: T, b: T) returns T:
+private generic function total(a: T, b: T) where T: Add returns T:
     return a + b
 end
 
@@ -152,16 +161,19 @@ returning negative, zero, or positive. Compound assignments
 
 ## Generic methods
 
-Methods may declare their own type parameters, written after the
-method name at the call site. Implement parameters come first:
+Methods may declare their own type parameters with `generic` and a
+`where` clause; type arguments are written after the method name
+at the call site. Implement parameters come first:
 
 ```freya run
+import std::typing from std as typing
+
 private struct Repeat:
     public value: integer
 end
 
 implement Repeat:
-    public function peek<T>(self: Repeat, fallback: T) returns T:
+    public generic function peek(self: Repeat, fallback: T) where T: typing::AnyType returns T:
         return fallback
     end
 end

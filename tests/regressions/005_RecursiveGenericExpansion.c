@@ -7,10 +7,10 @@
    names truncated, so distinct instantiations deduplicated into one. */
 void test_regression_005_recursive_generic_expansion(void) {
     RunResult result = run_source(
-        "private struct Box<T>:\n"
+        "import std::typing from std as typing\n" "private generic struct Box where T: typing::AnyType:\n"
         "\tpublic value: T\n"
         "end\n"
-        "private function f<T>(value: T) returns integer:\n"
+        "private generic function f(value: T) where T: typing::AnyType returns integer:\n"
         "\tvariable b: Box<T> = new Box<T>(value: value)\n"
         "\treturn f<Box<T>>(b)\n"
         "end\n"

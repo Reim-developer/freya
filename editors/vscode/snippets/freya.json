@@ -50,6 +50,15 @@
     "description": "Function declaration",
     "prefix": "function"
   },
+  "Generic function": {
+    "body": [
+      "private generic function ${1:name}(value: T) where T: ${2:typing::AnyType} returns T:",
+      "\t$0",
+      "end"
+    ],
+    "description": "Generic function with a where clause",
+    "prefix": "generic function"
+  },
   "Function type": {
     "body": [
       "Function(${1:integer}) returns ${2:integer}"

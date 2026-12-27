@@ -871,10 +871,37 @@ typedef struct {
     FreyaSpan span;
 } FreyaBound;
 
+/* One bound expression from a where clause: a trait bound
+   (T: Show), a closed-set member type (T: integer or string),
+   or an and/or combination. Mixing and with or requires
+   explicit parentheses, as in (Show and Eq) or Clone. */
+typedef enum {
+    FREYA_BOUND_EXPR_TRAIT,
+    FREYA_BOUND_EXPR_TYPE,
+    FREYA_BOUND_EXPR_AND,
+    FREYA_BOUND_EXPR_OR
+} FreyaBoundExprKind;
+
+typedef struct FreyaBoundExpr {
+    FreyaBoundExprKind kind;
+    FreyaSpan span;
+    FreyaBound bound;   /* TRAIT */
+    FreyaType *type;    /* TYPE: the closed-set member */
+    struct FreyaBoundExpr *left;  /* AND / OR */
+    struct FreyaBoundExpr *right; /* AND / OR */
+} FreyaBoundExpr;
+
 typedef struct {
     const char *name;
     FreyaSpan span;
+    /* The trait bounds every alternative guarantees: the
+       intersection over or branches of the and leaves. The
+       checker uses these for capability inside the body;
+       bound_expr is the full written constraint checked at
+       each instantiation. bound_expr is NULL only on
+       synthetic builtin parameters. */
     FreyaVec bounds; /* FreyaBound */
+    FreyaBoundExpr *bound_expr;
 } FreyaTypeParam;
 
 struct FreyaFunction {

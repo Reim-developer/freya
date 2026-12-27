@@ -1,5 +1,7 @@
+import std::typing from std as typing
+
 import math from math
-public struct Pair<A, B>:
+public generic struct Pair where A: typing::AnyType, B: typing::AnyType:
 	public first: A
 	public second: B
 end

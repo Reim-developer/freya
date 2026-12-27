@@ -576,10 +576,214 @@ const FreyaImplementDecl *freya_checker_find_trait_implement(
     return NULL;
 }
 
+
+/* typing::AnyType from std/typing: the explicitly
+   unconstrained bound. Every type satisfies it, it
+   guarantees no capability, and it cannot be implemented
+   by hand. Recognized by the written typing qualifier
+   before loading and by the std typing declaration after
+   the loader qualifies the name. */
+int freya_checker_is_any_type_bound(FreyaChecker *checker,
+                                    const FreyaBound *bound) {
+    const FreyaTraitDecl *trait;
+    size_t name_length;
+    if (bound == NULL || bound->trait_name == NULL) {
+        return 0;
+    }
+    if (bound->module_alias != NULL) {
+        return strcmp(bound->trait_name, "AnyType") == 0 &&
+               (strcmp(bound->module_alias, "typing") == 0 ||
+                strcmp(bound->module_alias, "std::typing") == 0);
+    }
+    name_length = strlen(bound->trait_name);
+    if (name_length < 8 ||
+        strcmp(bound->trait_name + name_length - 8, ".AnyType") != 0) {
+        return 0;
+    }
+    trait = freya_checker_find_trait(checker, bound->trait_name);
+    if (trait == NULL || trait->file == NULL) {
+        return 0;
+    }
+    {
+        size_t file_length = strlen(trait->file);
+        return file_length >= 11 &&
+               strcmp(trait->file + file_length - 11,
+                      "typing.frey") == 0;
+    }
+}
+
+static int satisfies_depth(FreyaChecker *checker, const FreyaType *type,
+                           const FreyaBound *bound, int depth);
+static int bound_expr_satisfies(FreyaChecker *checker,
+                                const FreyaType *type,
+                                const FreyaBoundExpr *expr, int depth);
+
+/* Whether a type parameter's own bound expression implies
+   the needed one: T: integer or string may instantiate
+   U: integer or string, and T: Show and Eq may instantiate
+   U: Show. */
+static int bound_expr_implies(FreyaChecker *checker,
+                              const FreyaType *type,
+                              const FreyaBoundExpr *own,
+                              const FreyaBoundExpr *needed, int depth) {
+    if (depth > 64 || own == NULL || needed == NULL) {
+        return 0;
+    }
+    if (needed->kind == FREYA_BOUND_EXPR_AND) {
+        return bound_expr_implies(checker, type, own, needed->left,
+                                  depth + 1) &&
+               bound_expr_implies(checker, type, own, needed->right,
+                                  depth + 1);
+    }
+    if (own->kind == FREYA_BOUND_EXPR_OR) {
+        return bound_expr_implies(checker, type, own->left, needed,
+                                  depth + 1) &&
+               bound_expr_implies(checker, type, own->right, needed,
+                                  depth + 1);
+    }
+    if (needed->kind == FREYA_BOUND_EXPR_OR) {
+        return bound_expr_implies(checker, type, own, needed->left,
+                                  depth + 1) ||
+               bound_expr_implies(checker, type, own, needed->right,
+                                  depth + 1);
+    }
+    if (own->kind == FREYA_BOUND_EXPR_AND) {
+        return bound_expr_implies(checker, type, own->left, needed,
+                                  depth + 1) ||
+               bound_expr_implies(checker, type, own->right, needed,
+                                  depth + 1);
+    }
+    if (needed->kind == FREYA_BOUND_EXPR_TRAIT) {
+        return satisfies_depth(checker, type, &needed->bound,
+                               depth + 1);
+    }
+    /* Needed is a closed-set member: only the same member
+       in the parameter's own bound implies it. */
+    return own->kind == FREYA_BOUND_EXPR_TYPE && own->type != NULL &&
+           needed->type != NULL &&
+           freya_type_equal(own->type, needed->type);
+}
+
+static int bound_expr_satisfies(FreyaChecker *checker,
+                                const FreyaType *type,
+                                const FreyaBoundExpr *expr, int depth) {
+    if (depth > 64 || expr == NULL) {
+        return 0;
+    }
+    if (type->kind == FREYA_TYPE_PARAM) {
+        const FreyaTypeParam *param =
+            freya_checker_find_type_param(checker, type->struct_name);
+        if (param != NULL && param->bound_expr != NULL) {
+            return bound_expr_implies(checker, type,
+                                      param->bound_expr, expr,
+                                      depth + 1);
+        }
+    }
+    switch (expr->kind) {
+    case FREYA_BOUND_EXPR_AND:
+        return bound_expr_satisfies(checker, type, expr->left,
+                                    depth + 1) &&
+               bound_expr_satisfies(checker, type, expr->right,
+                                    depth + 1);
+    case FREYA_BOUND_EXPR_OR:
+        return bound_expr_satisfies(checker, type, expr->left,
+                                    depth + 1) ||
+               bound_expr_satisfies(checker, type, expr->right,
+                                    depth + 1);
+    case FREYA_BOUND_EXPR_TRAIT:
+        return satisfies_depth(checker, type, &expr->bound,
+                               depth + 1);
+    case FREYA_BOUND_EXPR_TYPE:
+        if (type->kind == FREYA_TYPE_PARAM) {
+            const FreyaTypeParam *param =
+                freya_checker_find_type_param(checker,
+                                             type->struct_name);
+            if (param == NULL || param->bound_expr == NULL) {
+                return 0;
+            }
+            return bound_expr_implies(checker, type,
+                                      param->bound_expr, expr,
+                                      depth + 1);
+        }
+        return expr->type != NULL &&
+               freya_type_equal(type, expr->type);
+    }
+    return 0;
+}
+
+/* Clones a bound expression substituting type parameters in
+   its trait arguments and closed-set members. */
+static FreyaBoundExpr *substitute_bound_expr(
+    FreyaChecker *checker, const FreyaBoundExpr *expr,
+    const FreyaVec *params, const FreyaVec *args) {
+    FreyaBoundExpr *result;
+    if (expr == NULL) {
+        return NULL;
+    }
+    result = (FreyaBoundExpr *)freya_arena_alloc(checker->arena,
+                                                sizeof *result);
+    *result = *expr;
+    if (expr->kind == FREYA_BOUND_EXPR_TRAIT) {
+        result->bound = substitute_bound(checker, &expr->bound,
+                                         params, args);
+    } else if (expr->kind == FREYA_BOUND_EXPR_TYPE &&
+               expr->type != NULL) {
+        result->type = freya_checker_substitute_type(
+            checker, expr->type, params, args);
+    } else if (expr->left != NULL) {
+        result->left =
+            substitute_bound_expr(checker, expr->left, params, args);
+        result->right =
+            substitute_bound_expr(checker, expr->right, params, args);
+    }
+    return result;
+}
+
+static void bound_expr_name(const FreyaBoundExpr *expr, char *buffer,
+                            size_t size) {
+    size_t used = strlen(buffer);
+    if (expr == NULL || used + 1 >= size) {
+        return;
+    }
+    switch (expr->kind) {
+    case FREYA_BOUND_EXPR_TRAIT: {
+        char inner[192];
+        bound_name(&expr->bound, inner, sizeof inner);
+        snprintf(buffer + used, size - used, "%s", inner);
+        break;
+    }
+    case FREYA_BOUND_EXPR_TYPE: {
+        char inner[128];
+        freya_type_name(expr->type, inner, sizeof inner);
+        snprintf(buffer + used, size - used, "%s", inner);
+        break;
+    }
+    case FREYA_BOUND_EXPR_AND:
+    case FREYA_BOUND_EXPR_OR:
+        snprintf(buffer + used, size - used, "(");
+        bound_expr_name(expr->left, buffer, size);
+        used = strlen(buffer);
+        if (used + 1 < size) {
+            snprintf(buffer + used, size - used, " %s ",
+                     expr->kind == FREYA_BOUND_EXPR_AND ? "and"
+                                                        : "or");
+        }
+        bound_expr_name(expr->right, buffer, size);
+        used = strlen(buffer);
+        if (used + 1 < size) {
+            snprintf(buffer + used, size - used, ")");
+        }
+        break;
+    }
+}
+
 static int satisfies_depth(FreyaChecker *checker, const FreyaType *type,
                            const FreyaBound *bound, int depth) {
     size_t i;
     size_t j;
+    if (freya_checker_is_any_type_bound(checker, bound)) {
+        return 1;
+    }
     if (depth > 64 || bound->trait_name == NULL ||
         freya_checker_find_trait(checker, bound->trait_name) == NULL) {
         return 0;
@@ -672,15 +876,25 @@ static int satisfies_depth(FreyaChecker *checker, const FreyaType *type,
             const FreyaTypeParam *param =
                 (const FreyaTypeParam *)freya_vec_get(
                     &implement->type_params, i);
+            FreyaType *arg =
+                *(FreyaType *const *)freya_vec_get(&implement_args, i);
+            if (param->bound_expr != NULL) {
+                FreyaBoundExpr *needed = substitute_bound_expr(
+                    checker, param->bound_expr,
+                    &implement->type_params, &implement_args);
+                if (!bound_expr_satisfies(checker, arg, needed,
+                                          depth + 1)) {
+                    return 0;
+                }
+                continue;
+            }
             for (j = 0; j < param->bounds.count; j++) {
                 FreyaBound needed = substitute_bound(
                     checker,
                     (const FreyaBound *)freya_vec_get(&param->bounds, j),
                     &implement->type_params, &implement_args);
-                if (!satisfies_depth(
-                        checker,
-                        *(FreyaType *const *)freya_vec_get(&implement_args, i),
-                        &needed, depth + 1)) {
+                if (!satisfies_depth(checker, arg, &needed,
+                                     depth + 1)) {
                     return 0;
                 }
             }
@@ -728,6 +942,24 @@ void freya_checker_check_bounds(FreyaChecker *checker,
         const FreyaTypeParam *param =
             (const FreyaTypeParam *)freya_vec_get(params, i);
         FreyaType *arg = *(FreyaType **)freya_vec_get(args, i);
+        if (param->bound_expr != NULL) {
+            FreyaBoundExpr *needed = substitute_bound_expr(
+                checker, param->bound_expr, params, args);
+            if (!bound_expr_satisfies(checker, arg, needed, 0)) {
+                char type_buffer[160];
+                char bound_buffer[256];
+                bound_buffer[0] = '\0';
+                bound_expr_name(needed, bound_buffer,
+                                sizeof bound_buffer);
+                freya_checker_diag(
+                    checker, span, FREYA_DIAG_TYPE_BOUND,
+                    "type %s does not satisfy bound %s required by "
+                    "type parameter '%s' of '%s'",
+                    freya_type_name(arg, type_buffer, sizeof type_buffer),
+                    bound_buffer, param->name, owner);
+            }
+            continue;
+        }
         for (j = 0; j < param->bounds.count; j++) {
             FreyaBound needed = substitute_bound(
                 checker,
@@ -748,6 +980,149 @@ void freya_checker_check_bounds(FreyaChecker *checker,
     }
 }
 
+/* One trait leaf of a bound expression. A leaf naming a
+   struct or enum type is a closed-set member and is
+   reclassified in place; AnyType is accepted as the
+   unconstrained bound. and_leaves collects the trait leaves
+   joined by and at this level for duplicate detection. */
+static void validate_bound_leaf(FreyaChecker *checker,
+                                const FreyaTypeParam *param,
+                                FreyaBoundExpr *expr,
+                                FreyaVec *and_leaves) {
+    FreyaBound *bound = &expr->bound;
+    const FreyaTraitDecl *trait;
+    size_t k;
+    if (bound->trait_name != NULL &&
+        strcmp(bound->trait_name, "Function") == 0) {
+        freya_checker_diag(
+            checker, bound->span,
+            FREYA_DIAG_PARSE_INVALID_DECLARATION,
+            "'Function' is reserved for the function type "
+            "Function(A) returns B and cannot name a trait");
+        return;
+    }
+    if (freya_checker_is_any_type_bound(checker, bound)) {
+        if (bound->module_alias != NULL) {
+            /* Written typing::AnyType without the import: the
+               loader left the qualifier unresolved. */
+            freya_checker_diag(
+                checker, bound->span, FREYA_DIAG_MODULE_NOT_FOUND,
+                "unknown module '%s'; import it with 'import "
+                "std::typing from std as typing'",
+                bound->module_alias);
+        }
+        if (bound->type_args.count != 0) {
+            freya_checker_diag(
+                checker, bound->span, FREYA_DIAG_TYPE_BOUND,
+                "typing::AnyType takes no type arguments");
+        }
+        return;
+    }
+    if (bound->module_alias != NULL) {
+        freya_checker_diag(checker, bound->span,
+            FREYA_DIAG_MODULE_NOT_FOUND,
+                           "unknown module '%s'",
+                           bound->module_alias);
+        return;
+    }
+    trait = freya_checker_find_trait(checker, bound->trait_name);
+    if (trait == NULL) {
+        const FreyaStructDecl *struct_decl =
+            freya_checker_find_struct(checker, bound->trait_name);
+        const FreyaEnumDecl *enum_decl =
+            freya_checker_find_enum(checker, bound->trait_name);
+        if (struct_decl != NULL || enum_decl != NULL) {
+            /* A closed-set member: T: Vec or string. */
+            FreyaType *type = freya_checker_make_type(
+                checker,
+                struct_decl != NULL ? FREYA_TYPE_STRUCT
+                                    : FREYA_TYPE_ENUM,
+                bound->span);
+            type->struct_name = bound->trait_name;
+            type->type_args = bound->type_args;
+            expr->kind = FREYA_BOUND_EXPR_TYPE;
+            expr->type = type;
+            freya_checker_validate_type(checker, type, 0,
+                                        "a bound type");
+            return;
+        }
+        freya_checker_diag(checker, bound->span,
+            FREYA_DIAG_NAME_UNKNOWN_TYPE,
+                           "unknown trait '%s' in bound on type "
+                           "parameter '%s'",
+                           bound->trait_name, param->name);
+        return;
+    }
+    if (and_leaves != NULL) {
+        for (k = 0; k < and_leaves->count; k++) {
+            const FreyaBound *other =
+                (const FreyaBound *)freya_vec_get(and_leaves, k);
+            if (other->trait_name != NULL &&
+                strcmp(other->trait_name, bound->trait_name) == 0) {
+                freya_checker_diag(
+                    checker, bound->span, FREYA_DIAG_NAME_DUPLICATE,
+                    "bound '%s' is declared twice on type "
+                    "parameter '%s'",
+                    bound->trait_name, param->name);
+            }
+        }
+        FREYA_VEC_PUSH(checker->arena, and_leaves, FreyaBound,
+                       *bound);
+    }
+    if (bound->type_args.count != trait->type_params.count) {
+        freya_checker_diag(
+            checker, bound->span, FREYA_DIAG_TYPE_BOUND,
+            "trait '%s' requires %zu type argument(s) in a "
+            "bound, found %zu",
+            trait->name, trait->type_params.count,
+            bound->type_args.count);
+    }
+    for (k = 0; k < bound->type_args.count; k++) {
+        freya_checker_validate_type(
+            checker,
+            *(FreyaType **)freya_vec_get(&bound->type_args, k), 0,
+            "a bound type argument");
+    }
+    freya_checker_check_bounds(checker, &trait->type_params,
+                               &bound->type_args, bound->span,
+                               trait->name);
+}
+
+static void validate_bound_expr(FreyaChecker *checker,
+                                const FreyaTypeParam *param,
+                                FreyaBoundExpr *expr,
+                                FreyaVec *and_leaves) {
+    if (expr == NULL) {
+        return;
+    }
+    switch (expr->kind) {
+    case FREYA_BOUND_EXPR_TRAIT:
+        validate_bound_leaf(checker, param, expr, and_leaves);
+        break;
+    case FREYA_BOUND_EXPR_TYPE:
+        if (expr->type != NULL) {
+            freya_checker_validate_type(checker, expr->type, 0,
+                                        "a bound type");
+        }
+        break;
+    case FREYA_BOUND_EXPR_AND:
+        validate_bound_expr(checker, param, expr->left, and_leaves);
+        validate_bound_expr(checker, param, expr->right, and_leaves);
+        break;
+    case FREYA_BOUND_EXPR_OR: {
+        FreyaVec left_leaves;
+        FreyaVec right_leaves;
+        freya_vec_init(&left_leaves, sizeof(FreyaBound));
+        freya_vec_init(&right_leaves, sizeof(FreyaBound));
+        validate_bound_expr(checker, param, expr->left,
+                            &left_leaves);
+        validate_bound_expr(checker, param, expr->right,
+                            &right_leaves);
+        break;
+    }
+    }
+}
+
 /* Validates the bounds written on a parameter list: the trait
    exists, argument counts match, argument types are valid, and the
    trait's own parameter bounds hold for the bound arguments. The
@@ -755,72 +1130,38 @@ void freya_checker_check_bounds(FreyaChecker *checker,
 void freya_checker_validate_bounds(FreyaChecker *checker,
                                    const FreyaVec *params) {
     size_t i;
-    size_t j;
-    size_t k;
     if (params == NULL) {
         return;
     }
     for (i = 0; i < params->count; i++) {
-        const FreyaTypeParam *param =
-            (const FreyaTypeParam *)freya_vec_get(params, i);
-        for (j = 0; j < param->bounds.count; j++) {
-            const FreyaBound *bound =
-                (const FreyaBound *)freya_vec_get(&param->bounds, j);
-            const FreyaTraitDecl *trait;
-            if (bound->trait_name != NULL &&
-                strcmp(bound->trait_name, "Function") == 0) {
-                freya_checker_diag(
-                    checker, bound->span,
-                    FREYA_DIAG_PARSE_INVALID_DECLARATION,
-                    "'Function' is reserved for the function type "
-                    "Function(A) returns B and cannot name a trait");
-                continue;
-            }
-            if (bound->module_alias != NULL) {
-                freya_checker_diag(checker, bound->span,
-                    FREYA_DIAG_MODULE_NOT_FOUND,
-                                   "unknown module '%s'",
-                                   bound->module_alias);
-                continue;
-            }
-            trait = freya_checker_find_trait(checker, bound->trait_name);
-            if (trait == NULL) {
-                freya_checker_diag(checker, bound->span,
-                    FREYA_DIAG_NAME_UNKNOWN_TYPE,
-                                   "unknown trait '%s' in bound on type "
-                                   "parameter '%s'",
-                                   bound->trait_name, param->name);
-                continue;
-            }
-            for (k = 0; k < j; k++) {
-                const FreyaBound *other =
-                    (const FreyaBound *)freya_vec_get(&param->bounds, k);
-                if (other->trait_name != NULL &&
-                    strcmp(other->trait_name, bound->trait_name) == 0) {
-                    freya_checker_diag(
-                        checker, bound->span, FREYA_DIAG_NAME_DUPLICATE,
-                        "bound '%s' is declared twice on type "
-                        "parameter '%s'",
-                        bound->trait_name, param->name);
+        FreyaTypeParam *param =
+            (FreyaTypeParam *)freya_vec_get(params, i);
+        FreyaVec and_leaves;
+        size_t j;
+        freya_vec_init(&and_leaves, sizeof(FreyaBound));
+        validate_bound_expr(checker, param, param->bound_expr,
+                            &and_leaves);
+        /* Drop guaranteed bounds that validation reclassified
+           as closed-set members or recognized as AnyType
+           under another import alias: they guarantee no
+           trait capability. */
+        {
+            FreyaVec kept;
+            freya_vec_init(&kept, sizeof(FreyaBound));
+            for (j = 0; j < param->bounds.count; j++) {
+                FreyaBound *bound =
+                    (FreyaBound *)freya_vec_get(&param->bounds, j);
+                if (freya_checker_is_any_type_bound(checker, bound) ||
+                    (bound->module_alias == NULL &&
+                     freya_checker_find_trait(checker,
+                                              bound->trait_name) ==
+                         NULL)) {
+                    continue;
                 }
+                FREYA_VEC_PUSH(checker->arena, &kept, FreyaBound,
+                               *bound);
             }
-            if (bound->type_args.count != trait->type_params.count) {
-                freya_checker_diag(
-                    checker, bound->span, FREYA_DIAG_TYPE_BOUND,
-                    "trait '%s' requires %zu type argument(s) in a "
-                    "bound, found %zu",
-                    trait->name, trait->type_params.count,
-                    bound->type_args.count);
-            }
-            for (k = 0; k < bound->type_args.count; k++) {
-                freya_checker_validate_type(
-                    checker,
-                    *(FreyaType **)freya_vec_get(&bound->type_args, k), 0,
-                    "a bound type argument");
-            }
-            freya_checker_check_bounds(checker, &trait->type_params,
-                                       &bound->type_args, bound->span,
-                                       trait->name);
+            param->bounds = kept;
         }
     }
 }

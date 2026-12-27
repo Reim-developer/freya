@@ -8,7 +8,7 @@
    migration help, and a bare variable parameter is not valid. */
 void test_regression_087_explicit_constructors_and_mutability(void) {
     RunResult result = run_source(
-        "private struct Point:\n"
+        "import std::typing from std as typing\n" "private struct Point:\n"
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
@@ -21,7 +21,7 @@ void test_regression_087_explicit_constructors_and_mutability(void) {
         "\t\tself.value = self.value + 1\n"
         "\tend\n"
         "end\n"
-        "private class Box<T>:\n"
+        "private generic class Box where T: typing::AnyType:\n"
         "\tprivate value: T\n"
         "\tpublic constructor(value: T)\n"
         "\tpublic function get(self: Self) returns T:\n"

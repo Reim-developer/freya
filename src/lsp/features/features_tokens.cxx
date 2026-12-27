@@ -160,6 +160,7 @@ JsonBuilder::Value Features::semanticTokens(
             }
             if (token.text == "static" || token.text == "overload" ||
                 token.text == "returns" || token.text == "constant" ||
+                token.text == "generic" || token.text == "where" ||
                 token.text == "property" ||
                 token.text == "constructor" || token.text == "self" ||
                 token.text == "set" || token.text == "test" ||

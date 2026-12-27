@@ -2,8 +2,10 @@
 // Import with: import std::iter from std as iter
 
 // Yields elements while the predicate holds, then stops.
-public generator function take_while<T>(mutable variable source: Iterator<T>,
-	keep: Function(T) returns boolean) returns Iterator<T>:
+import std::typing from std as typing
+
+public generic generator function take_while(mutable variable source: Iterator<T>,
+	keep: Function(T) returns boolean) where T: typing::AnyType returns Iterator<T>:
 	for value: T in source:
 		if not keep(value):
 			return
@@ -13,8 +15,8 @@ public generator function take_while<T>(mutable variable source: Iterator<T>,
 end
 
 // Skips elements while the predicate holds, then yields the rest.
-public generator function drop_while<T>(mutable variable source: Iterator<T>,
-	skip: Function(T) returns boolean) returns Iterator<T>:
+public generic generator function drop_while(mutable variable source: Iterator<T>,
+	skip: Function(T) returns boolean) where T: typing::AnyType returns Iterator<T>:
 	mutable variable dropping: boolean = true
 	for value: T in source:
 		if dropping and skip(value):
@@ -26,8 +28,9 @@ public generator function drop_while<T>(mutable variable source: Iterator<T>,
 end
 
 // Running fold: yields the accumulator after each element.
-public generator function scan<T, A>(mutable variable source: Iterator<T>, init: A,
-	step: Function(A, T) returns A) returns Iterator<A>:
+public generic generator function scan(mutable variable source: Iterator<T>, init: A,
+	step: Function(A,
+	T) returns A) where T: typing::AnyType, A: typing::AnyType returns Iterator<A>:
 	mutable variable acc: A = init
 	for value: T in source:
 		acc = step(acc, value)
@@ -50,7 +53,7 @@ public generator function range_step(start: integer, stop: integer,
 end
 
 // The same value forever; consume through take.
-public generator function repeat<T>(value: T) returns Iterator<T>:
+public generic generator function repeat(value: T) where T: typing::AnyType returns Iterator<T>:
 	while true:
 		yield value
 	end
@@ -58,7 +61,7 @@ end
 
 // Cycles through a non-empty array forever; an empty array
 // yields nothing.
-public generator function cycle<T>(xs: T[]) returns Iterator<T>:
+public generic generator function cycle(xs: T[]) where T: typing::AnyType returns Iterator<T>:
 	if len(xs) == 0:
 		return
 	end
@@ -71,7 +74,7 @@ end
 
 // Consecutive non-overlapping chunks; the last may be short.
 // A non-positive size yields an empty array of chunks.
-public function chunks<T>(xs: T[], size: integer) returns T[][]:
+public generic function chunks(xs: T[], size: integer) where T: typing::AnyType returns T[][]:
 	mutable variable result: T[][] = []
 	if size <= 0:
 		return result
@@ -86,7 +89,7 @@ public function chunks<T>(xs: T[], size: integer) returns T[][]:
 end
 
 // Overlapping windows of the given size, in order.
-public function windows<T>(xs: T[], size: integer) returns T[][]:
+public generic function windows(xs: T[], size: integer) where T: typing::AnyType returns T[][]:
 	mutable variable result: T[][] = []
 	if size <= 0 or size > len(xs):
 		return result
@@ -98,7 +101,7 @@ public function windows<T>(xs: T[], size: integer) returns T[][]:
 end
 
 // First occurrence of each element, order preserved.
-public function unique<T: Hash>(xs: T[]) returns T[]:
+public generic function unique(xs: T[]) where T: Hash returns T[]:
 	variable seen: Set<T> = Set<T> {}
 	mutable variable result: T[] = []
 	for x: T in xs:
@@ -110,7 +113,8 @@ public function unique<T: Hash>(xs: T[]) returns T[]:
 end
 
 // Splits into (matching, not matching), order preserved in both.
-public function partition<T>(xs: T[], keep: Function(T) returns boolean) returns(T[], T[]):
+public generic function partition(xs: T[],
+	keep: Function(T) returns boolean) where T: typing::AnyType returns(T[], T[]):
 	mutable variable yes: T[] = []
 	mutable variable no: T[] = []
 	for x: T in xs:

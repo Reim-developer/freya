@@ -174,11 +174,34 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     while (!check(&parser, FREYA_TOK_EOF)) {
         int is_pub;
         int visibility_written;
+        int is_generic = 0;
         int test_kind = 0;
         freya_parser_parse_annotations(&parser);
         visibility_written =
             freya_parser_parse_visibility(&parser, &is_pub);
         freya_parser_parse_annotations(&parser);
+        /* The contextual generic marker follows visibility:
+           public generic function, generic implement. It is
+           special only before a declaration that can declare
+           type parameters, so generic stays an ordinary
+           identifier everywhere else. */
+        if (at_word(&parser, 0, "generic") &&
+            (peek_at(&parser, 1)->kind == FREYA_TOK_FUNCTION ||
+             peek_at(&parser, 1)->kind == FREYA_TOK_ASYNC ||
+             peek_at(&parser, 1)->kind == FREYA_TOK_GENERATOR ||
+             peek_at(&parser, 1)->kind == FREYA_TOK_UNSAFE ||
+             peek_at(&parser, 1)->kind == FREYA_TOK_STRUCT ||
+             peek_at(&parser, 1)->kind == FREYA_TOK_ENUM ||
+             peek_at(&parser, 1)->kind == FREYA_TOK_TRAIT ||
+             peek_at(&parser, 1)->kind == FREYA_TOK_IMPLEMENT ||
+             (peek_at(&parser, 1)->kind == FREYA_TOK_IDENT &&
+              (strcmp(peek_at(&parser, 1)->text, "overload") == 0 ||
+               strcmp(peek_at(&parser, 1)->text, "host") == 0 ||
+               strcmp(peek_at(&parser, 1)->text, "class") == 0 ||
+               strcmp(peek_at(&parser, 1)->text, "repr") == 0)))) {
+            advance(&parser); /* generic */
+            is_generic = 1;
+        }
         {
             const char *what = NULL;
             const char *no_visibility = NULL;
@@ -299,7 +322,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                          "function declaration");
             }
             freya_parser_parse_function_into(&parser, &result.program.functions,
-                                is_pub, 0, 1, 0, 0, is_overload);
+                                is_pub, 0, 1, 0, 0, is_overload, is_generic);
         } else if (check(&parser, FREYA_TOK_ASYNC)) {
             int is_unsafe = 0;
             advance(&parser);
@@ -313,17 +336,19 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                          "function declaration");
             }
             freya_parser_parse_function_into(&parser, &result.program.functions,
-                                is_pub, 0, 0, 1, is_unsafe, is_overload);
+                                is_pub, 0, 0, 1, is_unsafe, is_overload, is_generic);
         } else if (check(&parser, FREYA_TOK_UNSAFE) &&
                    peek_at(&parser, 1)->kind == FREYA_TOK_EXTERN) {
             freya_parser_parse_bodyless_function(&parser, &result.program,
-                                    is_pub, 0, is_overload);
+                                    is_pub, 0, is_overload,
+                                    is_generic);
         } else if (check(&parser, FREYA_TOK_IDENT) &&
                    strcmp(peek(&parser)->text, "host") == 0 &&
                    peek_at(&parser, 1)->kind ==
                        FREYA_TOK_FUNCTION) {
             freya_parser_parse_bodyless_function(&parser, &result.program,
-                                    is_pub, 1, is_overload);
+                                    is_pub, 1, is_overload,
+                                    is_generic);
         } else if (check(&parser, FREYA_TOK_UNSAFE)) {
             int is_async = 0;
             advance(&parser); /* unsafe */
@@ -337,12 +362,12 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                          "'unsafe' in a function declaration");
             }
             freya_parser_parse_function_into(&parser, &result.program.functions,
-                                is_pub, 0, 0, is_async, 1, is_overload);
+                                is_pub, 0, 0, is_async, 1, is_overload, is_generic);
         } else if (check(&parser, FREYA_TOK_FUNCTION)) {
             freya_parser_parse_function_into(&parser, &result.program.functions,
-                                is_pub, 0, 0, 0, 0, is_overload);
+                                is_pub, 0, 0, 0, 0, is_overload, is_generic);
         } else if (check(&parser, FREYA_TOK_STRUCT)) {
-            freya_parser_parse_struct(&parser, &result.program, is_pub);
+            freya_parser_parse_struct(&parser, &result.program, is_pub, is_generic);
         } else if (check(&parser, FREYA_TOK_IDENT) &&
                    strcmp(peek(&parser)->text, "repr") == 0 &&
                    peek_at(&parser, 1)->kind == FREYA_TOK_LPAREN &&
@@ -354,16 +379,16 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             advance(&parser); /* ( */
             advance(&parser); /* c */
             advance(&parser); /* ) */
-            freya_parser_parse_struct_repr(&parser, &result.program, is_pub, 1);
+            freya_parser_parse_struct_repr(&parser, &result.program, is_pub, 1, is_generic);
         } else if (check(&parser, FREYA_TOK_IDENT) &&
                    strcmp(peek(&parser)->text, "class") == 0) {
-            freya_parser_parse_class(&parser, &result.program, is_pub);
+            freya_parser_parse_class(&parser, &result.program, is_pub, is_generic);
         } else if (check(&parser, FREYA_TOK_ENUM)) {
-            freya_parser_parse_enum(&parser, &result.program, is_pub);
+            freya_parser_parse_enum(&parser, &result.program, is_pub, is_generic);
         } else if (check(&parser, FREYA_TOK_IMPLEMENT)) {
-            freya_parser_parse_implement(&parser, &result.program);
+            freya_parser_parse_implement(&parser, &result.program, is_generic);
         } else if (check(&parser, FREYA_TOK_TRAIT)) {
-            freya_parser_parse_trait(&parser, &result.program, is_pub);
+            freya_parser_parse_trait(&parser, &result.program, is_pub, is_generic);
         } else if (check(&parser, FREYA_TOK_TYPE)) {
             freya_parser_parse_alias(&parser, &result.program, is_pub);
         } else if (at_word(&parser, 0, "constant") &&

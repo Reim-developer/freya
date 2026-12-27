@@ -10,13 +10,13 @@ import std::option from std as option
 
 | Function | Semantics |
 | --- | --- |
-| `zip<A, B>(a: Option<A>, b: Option<B>) returns Option<(A, B)>` | `Some` of the pair when both are `Some`, else `None`. |
-| `flatten<T>(value: Option<Option<T>>) returns Option<T>` | Removes one level of nesting. |
-| `filter<T>(value: Option<T>, keep: Function(T) returns boolean) returns Option<T>` | Keeps the value when the predicate holds, else `None`. |
-| `or_else<T>(value: Option<T>, fallback: Function() returns Option<T>) returns Option<T>` | The value, or the lazily computed alternative. |
-| `map_or<T, U>(value: Option<T>, fallback: U, f: Function(T) returns U) returns U` | Applies `f` to the value, or returns the fallback. |
-| `contains<T: Eq>(value: Option<T>, target: T) returns boolean` | Whether the value is `Some(target)`. |
-| `transpose<T, E>(value: Option<Result<T, E>>) returns Result<Option<T>, E>` | `Some(Failure(e))` becomes `Failure(e)`; `None` becomes `Success(None)`. |
+| `zip(a: Option<A>, b: Option<B>) where A: typing::AnyType, B: typing::AnyType returns Option<(A, B)>` | `Some` of the pair when both are `Some`, else `None`. |
+| `flatten(value: Option<Option<T>>) where T: typing::AnyType returns Option<T>` | Removes one level of nesting. |
+| `filter(value: Option<T>, keep: Function(T) returns boolean) where T: typing::AnyType returns Option<T>` | Keeps the value when the predicate holds, else `None`. |
+| `or_else(value: Option<T>, fallback: Function() returns Option<T>) where T: typing::AnyType returns Option<T>` | The value, or the lazily computed alternative. |
+| `map_or(value: Option<T>, fallback: U, f: Function(T) returns U) where T: typing::AnyType, U: typing::AnyType returns U` | Applies `f` to the value, or returns the fallback. |
+| `contains(value: Option<T>, target: T) where T: Eq returns boolean` | Whether the value is `Some(target)`. |
+| `transpose(value: Option<Result<T, E>>) where T: typing::AnyType, E: typing::AnyType returns Result<Option<T>, E>` | `Some(Failure(e))` becomes `Failure(e)`; `None` becomes `Success(None)`. |
 
 ```freya run
 import std::option from std as option

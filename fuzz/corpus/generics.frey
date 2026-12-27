@@ -1,7 +1,9 @@
-private struct Box<T>:
+import std::typing from std as typing
+
+private generic struct Box where T: typing::AnyType:
 	public value: T
 end
-private function identity<T>(value: T) returns T:
+private generic function identity(value: T) where T: typing::AnyType returns T:
 	return value
 end
 private function main() returns void:

@@ -274,23 +274,28 @@ void freya_parser_parse_function_into(Parser *parser, FreyaVec *out,
                                       int is_pub,
                                       int allow_signature_only,
                                       int is_generator, int is_async,
-                                      int is_unsafe, int is_overload);
+                                      int is_unsafe, int is_overload,
+                                      int is_generic);
 void freya_parser_parse_bodyless_function(Parser *parser,
                                           FreyaProgram *program,
                                           int is_pub, int is_host,
-                                          int is_overload);
+                                          int is_overload,
+                                          int is_generic);
 void freya_parser_parse_struct(Parser *parser,
-                               FreyaProgram *program, int is_pub);
+                               FreyaProgram *program, int is_pub,
+                               int is_generic);
 void freya_parser_parse_struct_repr(Parser *parser,
                                     FreyaProgram *program,
-                                    int is_pub, int is_repr_c);
+                                    int is_pub, int is_repr_c,
+                                    int is_generic);
 void freya_parser_parse_enum(Parser *parser, FreyaProgram *program,
-                             int is_pub);
+                             int is_pub, int is_generic);
 void freya_parser_parse_trait(Parser *parser, FreyaProgram *program,
-                              int is_pub);
-void freya_parser_parse_implement(Parser *parser, FreyaProgram *program);
+                              int is_pub, int is_generic);
+void freya_parser_parse_implement(Parser *parser, FreyaProgram *program,
+                                  int is_generic);
 void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
-                              int is_pub);
+                              int is_pub, int is_generic);
 void freya_parser_parse_import(Parser *parser,
                                FreyaProgram *program);
 void freya_parser_parse_use(Parser *parser, FreyaProgram *program,
@@ -391,7 +396,14 @@ FreyaMatchArm freya_parser_parse_match_arm(Parser *parser,
 FreyaType *freya_parser_parse_type(Parser *parser);
 int freya_parser_try_parse_type_args(Parser *parser, FreyaVec *out);
 void freya_parser_parse_trait_ref(Parser *parser, FreyaBound *bound);
-void freya_parser_parse_type_params(Parser *parser, FreyaVec *out);
+/* The where clause declaring a generic declaration's type
+   parameters: where T: Show and Eq, U: typing::AnyType.
+   is_generic records the generic keyword; a where clause
+   without it, and the keyword without a where clause, are
+   both errors. what names the declaration kind. */
+void freya_parser_parse_where_clause(Parser *parser, FreyaVec *out,
+                                     int is_generic, FreyaSpan span,
+                                     const char *what);
 
 /* Macro, template, and comptime declarations
    (parser_macro_decl.c). */

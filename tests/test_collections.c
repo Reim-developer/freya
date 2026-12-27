@@ -141,7 +141,7 @@ static void test_unhashable_keys_rejected(void) {
                  "Set<Map<string, integer>> {}\nend\n",
                  "not hashable");
     expect_error(
-        "private function first_key<T>(m: Map<T, integer>) returns integer:\n"
+        "import std::typing from std as typing\n" "private generic function first_key(m: Map<T, integer>) where T: typing::AnyType returns integer:\n"
         "\treturn len(m)\nend\n"
         "private function main() returns void:\n\tprint(1)\nend\n",
         "not hashable");
@@ -156,7 +156,7 @@ static void test_unhashable_keys_rejected(void) {
 
 static void test_hash_bound_generic(void) {
     expect_output(
-        "private function count_keys<T: Hash>(m: Map<T, integer>) returns integer:\n"
+        "private generic function count_keys(m: Map<T, integer>) where T: Hash returns integer:\n"
         "\treturn len(m)\nend\n"
         "private function main() returns void:\n"
         "\tprint(count_keys<string>(Map<string, integer> "

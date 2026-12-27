@@ -59,7 +59,7 @@ static void test_propagation_mid_expression(void) {
 
 static void test_propagation_in_lambda_and_generic(void) {
     RunResult result = run_source(
-        "private function value_or<T>(value: Option<T>, fallback: T) returns T:\n"
+        "import std::typing from std as typing\n" "private generic function value_or(value: Option<T>, fallback: T) where T: typing::AnyType returns T:\n"
         "\tvariable f: Function(Option<T>) returns Option<T> =\n"
         "\t\tanonymous function (v: Option<T>) returns Option<T>:\n"
         "\t\t\tvariable inner: T = v otherwise absent\n"

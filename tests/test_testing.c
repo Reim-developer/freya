@@ -487,7 +487,7 @@ static void test_generic_code_from_tests(void) {
     char output[256];
     char diagnostics[1024];
     size_t count = run_tests(
-        "private function identity<T>(value: T) returns T:\n"
+        "import std::typing from std as typing\n" "private generic function identity(value: T) where T: typing::AnyType returns T:\n"
         "\treturn value\n"
         "end\n"
         "test \"generic\":\n"

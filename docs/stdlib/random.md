@@ -14,9 +14,9 @@ import std::random from std as random
 | --- | --- |
 | `seed(value: integer) returns void` | Reseeds the generator. Seed 0 selects the default state. |
 | `integer(min: integer, max: integer) returns integer` | Uniform in the inclusive range, without modulo bias. `min > max` is a runtime error. |
-| `shuffle<T>(mutable variable xs: T[]) returns void` | Fisher-Yates shuffle in place; the caller observes the new order through the shared array. |
-| `choice<T>(xs: T[]) returns Option<T>` | A uniformly chosen element, or `None` for an empty array. |
-| `sample<T>(xs: T[], k: integer) returns T[]` | `k` distinct elements in random order. `k` is clamped to the array length; a non-positive `k` yields an empty array. The input array is not modified. |
+| `shuffle(mutable variable xs: T[]) where T: typing::AnyType returns void` | Fisher-Yates shuffle in place; the caller observes the new order through the shared array. |
+| `choice(xs: T[]) where T: typing::AnyType returns Option<T>` | A uniformly chosen element, or `None` for an empty array. |
+| `sample(xs: T[], k: integer) where T: typing::AnyType returns T[]` | `k` distinct elements in random order. `k` is clamped to the array length; a non-positive `k` yields an empty array. The input array is not modified. |
 | `boolean() returns boolean` | A uniformly chosen boolean. |
 
 ```freya run

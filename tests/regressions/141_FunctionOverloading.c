@@ -159,7 +159,7 @@ void test_regression_141_function_overloading(void) {
         "end\n",
         "same visibility");
     expect_error(
-        "private overload function f<T>(x: T) returns integer:\n"
+        "import std::typing from std as typing\n" "private generic overload function f(x: T) where T: typing::AnyType returns integer:\n"
         "\treturn 1\n"
         "end\n"
         "private overload function f(x: string) returns integer:\n"
@@ -317,7 +317,7 @@ void test_regression_141_function_overloading(void) {
         "end\n",
         "has no partner");
     expect_error(
-        "private class Box<T>:\n"
+        "import std::typing from std as typing\n" "private generic class Box where T: typing::AnyType:\n"
         "\tprivate value: T\n"
         "\tpublic constructor(value: T)\n"
         "\tpublic overload function get(self: Self, key: integer) returns integer:\n"

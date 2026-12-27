@@ -5,6 +5,8 @@
 // Import with: import std::ffi from std as ffi
 
 // The null pointer. Needs no unsafe.
+import std::typing from std as typing
+
 @inline
 public function null() returns ptr:
 	return builtin::ffi_null()
@@ -64,6 +66,6 @@ end
 // result have C ABI mappings. The callback value keeps the
 // closure alive; its ptr() method exposes the C function
 // pointer for extern calls.
-public unsafe function callback<F>(closure: F) returns Callback<F>:
+public generic unsafe function callback(closure: F) where F: typing::AnyType returns Callback<F>:
 	return unsafe builtin::ffi_callback(closure)
 end

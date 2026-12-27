@@ -8,7 +8,7 @@ import std::math from std as math
 
 | Function | Semantics |
 | --- | --- |
-| `clamp<T: Ord>(value: T, low: T, high: T) returns T` | `value` bounded to the `low..=high` range. |
+| `clamp(value: T, low: T, high: T) where T: Ord returns T` | `value` bounded to the `low..=high` range. |
 | `sign(value: integer) returns integer` | 1, -1, or 0. |
 | `gcd(a: integer, b: integer) returns integer` | Greatest common divisor of the absolute values. `gcd(0, 0)` is 0. |
 | `lcm(a: integer, b: integer) returns integer` | Least common multiple; 0 when either input is 0. Overflow of the result is a runtime error, like all `integer` arithmetic. |

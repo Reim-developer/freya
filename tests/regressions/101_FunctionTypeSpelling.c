@@ -144,7 +144,7 @@ void test_regression_101_function_type_spelling(void) {
         "end\n",
         "'Function' is reserved for the function type");
     expect_error(
-        "private function identity<Function>(x: Function) returns Function:\n"
+        "import std::typing from std as typing\n" "private generic function identity(x: Function) where Function: typing::AnyType returns Function:\n"
         "\treturn x\n"
         "end\n"
         "private function main() returns void:\n"
@@ -152,7 +152,7 @@ void test_regression_101_function_type_spelling(void) {
         "end\n",
         "reserved for the function type");
     expect_error(
-        "private function apply<T: Function>(x: T) returns T:\n"
+        "private generic function apply(x: T) where T: Function returns T:\n"
         "\treturn x\n"
         "end\n"
         "private function main() returns void:\n"

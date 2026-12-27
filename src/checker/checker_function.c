@@ -83,6 +83,25 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
     size_t j;
     freya_checker_validate_type_params(checker, &function->type_params, function->name);
     freya_checker_validate_bounds(checker, &function->type_params);
+    {
+        FreyaVec types;
+        size_t t;
+        freya_vec_init(&types, sizeof(FreyaType *));
+        for (t = 0; t < function->params.count; t++) {
+            const FreyaParam *param = (const FreyaParam *)
+                freya_vec_get(&function->params, t);
+            if (param->type != NULL) {
+                FREYA_VEC_PUSH(checker->arena, &types, FreyaType *,
+                               param->type);
+            }
+        }
+        if (function->return_type != NULL) {
+            FREYA_VEC_PUSH(checker->arena, &types, FreyaType *,
+                           function->return_type);
+        }
+        freya_checker_check_unused_type_params(
+            checker, &function->type_params, function->name, &types);
+    }
     if (function->name != NULL &&
         (freya_checker_is_builtin_name(function->name) ||
          strcmp(function->name, "Some") == 0 ||

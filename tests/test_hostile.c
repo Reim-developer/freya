@@ -254,7 +254,7 @@ static void test_checker_hostile(void) {
                     "private function main() returns void:\n\tprint(1)\nend\n");
     /* Mutually recursive generics expanding without bound. */
     expect_rejected(
-        "private struct Wrap<T>:\n\tpublic inner: Wrap<Wrap<T>>\nend\n"
+        "import std::typing from std as typing\n" "private generic struct Wrap where T: typing::AnyType:\n\tpublic inner: Wrap<Wrap<T>>\nend\n"
         "private function main() returns void:\n"
         "\tvariable w: Wrap<integer> = new Wrap<integer>(inner: 1)\n"
         "end\n");

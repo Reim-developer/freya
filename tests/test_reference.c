@@ -608,10 +608,10 @@ static void test_reference_property_setter_through_reference(void) {
 
 static void test_reference_generic_reference(void) {
     expect_output(
-        "private struct Box<T>:\n"
+        "import std::typing from std as typing\n" "private generic struct Box where T: typing::AnyType:\n"
         "\tpublic value: T\n"
         "end\n"
-        "private function set<T>(reference x: Box<T>, value: T) returns void:\n"
+        "private generic function set(reference x: Box<T>, value: T) where T: typing::AnyType returns void:\n"
         "\tx.value = value\n"
         "end\n"
         "private function main() returns void:\n"

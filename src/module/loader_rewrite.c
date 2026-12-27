@@ -677,6 +677,32 @@ void freya_loader_rewrite_trait_ref(Rewrite *rewrite, const char **name,
     }
 }
 
+static void rewrite_bound_expr(Rewrite *rewrite,
+                               FreyaBoundExpr *expr) {
+    size_t k;
+    if (expr == NULL) {
+        return;
+    }
+    if (expr->kind == FREYA_BOUND_EXPR_TRAIT) {
+        freya_loader_rewrite_trait_ref(rewrite,
+                                       &expr->bound.trait_name,
+                                       &expr->bound.module_alias);
+        for (k = 0; k < expr->bound.type_args.count; k++) {
+            freya_loader_rewrite_type(
+                rewrite,
+                *(FreyaType **)freya_vec_get(
+                    &expr->bound.type_args, k));
+        }
+    } else if (expr->kind == FREYA_BOUND_EXPR_TYPE) {
+        if (expr->type != NULL) {
+            freya_loader_rewrite_type(rewrite, expr->type);
+        }
+    } else {
+        rewrite_bound_expr(rewrite, expr->left);
+        rewrite_bound_expr(rewrite, expr->right);
+    }
+}
+
 void freya_loader_rewrite_bounds(Rewrite *rewrite, FreyaVec *params) {
     size_t i;
     size_t j;
@@ -698,6 +724,7 @@ void freya_loader_rewrite_bounds(Rewrite *rewrite, FreyaVec *params) {
                                  &bound->type_args, k));
             }
         }
+        rewrite_bound_expr(rewrite, param->bound_expr);
     }
 }
 

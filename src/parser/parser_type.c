@@ -627,35 +627,243 @@ void freya_parser_parse_trait_ref(Parser *parser, FreyaBound *bound) {
     }
 }
 
-void freya_parser_parse_type_params(Parser *parser, FreyaVec *out) {
-    freya_vec_init(out, sizeof(FreyaTypeParam));
-    if (!match(parser, FREYA_TOK_LT)) {
+/* One bound expression leaf: a trait reference, a builtin
+   type naming a closed-set member, or a parenthesized bound
+   expression. A capitalized name is read as a trait here;
+   the checker reclassifies it as a closed-set member when
+   it names a struct or enum type instead. */
+static FreyaBoundExpr *parse_bound_expr(Parser *parser);
+
+static FreyaBoundExpr *new_bound_expr(Parser *parser,
+                                      FreyaBoundExprKind kind,
+                                      FreyaSpan span) {
+    FreyaBoundExpr *expr = (FreyaBoundExpr *)freya_arena_alloc(
+        parser->arena, sizeof *expr);
+    memset(expr, 0, sizeof *expr);
+    expr->kind = kind;
+    expr->span = span;
+    freya_vec_init(&expr->bound.type_args, sizeof(FreyaType *));
+    return expr;
+}
+
+static FreyaBoundExpr *parse_bound_atom(Parser *parser) {
+    if (check(parser, FREYA_TOK_LPAREN)) {
+        FreyaSpan span = advance(parser)->span;
+        FreyaBoundExpr *inner;
+        skip_newlines(parser);
+        parser->depth++;
+        inner = parse_bound_expr(parser);
+        parser->depth--;
+        skip_newlines(parser);
+        freya_parser_expect(parser, FREYA_TOK_RPAREN,
+                            "')' after the bound expression");
+        inner->span = span;
+        return inner;
+    }
+    {
+        FreyaBound bound;
+        FreyaTypeKind builtin;
+        freya_parser_parse_trait_ref(parser, &bound);
+        if (bound.module_alias == NULL &&
+            bound.type_args.count == 0 &&
+            freya_parser_builtin_type_kind(bound.trait_name,
+                                           &builtin)) {
+            FreyaBoundExpr *expr = new_bound_expr(
+                parser, FREYA_BOUND_EXPR_TYPE, bound.span);
+            expr->type = freya_parser_new_type(parser, builtin,
+                                               bound.span);
+            return expr;
+        }
+        {
+            FreyaBoundExpr *expr = new_bound_expr(
+                parser, FREYA_BOUND_EXPR_TRAIT, bound.span);
+            expr->bound = bound;
+            return expr;
+        }
+    }
+}
+
+/* A bound expression is a chain of atoms joined by one
+   operator, and or or. Mixing the two without parentheses
+   is an error: (Show and Eq) or Clone states the grouping
+   explicitly. */
+static FreyaBoundExpr *parse_bound_expr(Parser *parser) {
+    FreyaBoundExpr *left;
+    int op = 0; /* FREYA_TOK_AND or FREYA_TOK_OR once seen */
+    if (parser->depth > FREYA_MAX_EXPR_DEPTH) {
+        freya_parser_error_at(parser, peek(parser)->span,
+                              FREYA_DIAG_PARSE_TOO_DEEP,
+                              "bound expression is nested too deeply");
+        return new_bound_expr(parser, FREYA_BOUND_EXPR_TYPE,
+                              peek(parser)->span);
+    }
+    left = parse_bound_atom(parser);
+    for (;;) {
+        FreyaSpan span;
+        FreyaBoundExpr *right;
+        FreyaBoundExpr *joined;
+        skip_newlines(parser);
+        if (!check(parser, FREYA_TOK_AND) &&
+            !check(parser, FREYA_TOK_OR)) {
+            return left;
+        }
+        span = peek(parser)->span;
+        if (op != 0 && peek(parser)->kind != (FreyaTokenKind)op) {
+            freya_parser_error_ex(
+                parser, span, FREYA_DIAG_PARSE_INVALID_DECLARATION,
+                "mixed 'and' and 'or' in a bound",
+                "parenthesize the grouping, as in "
+                "'(Show and Eq) or Clone'",
+                "a bound mixing 'and' and 'or' needs explicit "
+                "parentheses");
+        }
+        op = peek(parser)->kind;
+        advance(parser); /* and / or */
+        skip_newlines(parser);
+        right = parse_bound_atom(parser);
+        joined = new_bound_expr(
+            parser,
+            op == FREYA_TOK_AND ? FREYA_BOUND_EXPR_AND
+                                : FREYA_BOUND_EXPR_OR,
+            span);
+        joined->left = left;
+        joined->right = right;
+        left = joined;
+    }
+}
+
+static int bound_is_any_type(const FreyaBound *bound) {
+    return bound->trait_name != NULL &&
+           strcmp(bound->trait_name, "AnyType") == 0 &&
+           bound->module_alias != NULL &&
+           (strcmp(bound->module_alias, "typing") == 0 ||
+            strcmp(bound->module_alias, "std::typing") == 0);
+}
+
+static int bounds_contain(const FreyaVec *bounds,
+                          const FreyaBound *bound) {
+    size_t i;
+    for (i = 0; i < bounds->count; i++) {
+        const FreyaBound *other =
+            (const FreyaBound *)freya_vec_get(bounds, i);
+        if (other->trait_name != NULL &&
+            bound->trait_name != NULL &&
+            strcmp(other->trait_name, bound->trait_name) == 0 &&
+            ((other->module_alias == NULL &&
+              bound->module_alias == NULL) ||
+             (other->module_alias != NULL &&
+              bound->module_alias != NULL &&
+              strcmp(other->module_alias, bound->module_alias) ==
+                  0))) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* The trait bounds an expression guarantees on every
+   alternative: and unions, or intersects. Closed-set
+   members and AnyType guarantee no trait. */
+static void guaranteed_bounds(Parser *parser,
+                              const FreyaBoundExpr *expr,
+                              FreyaVec *out) {
+    freya_vec_init(out, sizeof(FreyaBound));
+    if (expr == NULL) {
         return;
     }
+    switch (expr->kind) {
+    case FREYA_BOUND_EXPR_TRAIT:
+        if (!bound_is_any_type(&expr->bound)) {
+            FREYA_VEC_PUSH(parser->arena, out, FreyaBound,
+                           expr->bound);
+        }
+        break;
+    case FREYA_BOUND_EXPR_TYPE:
+        break;
+    case FREYA_BOUND_EXPR_AND: {
+        FreyaVec right;
+        size_t i;
+        guaranteed_bounds(parser, expr->left, out);
+        guaranteed_bounds(parser, expr->right, &right);
+        for (i = 0; i < right.count; i++) {
+            const FreyaBound *bound =
+                (const FreyaBound *)freya_vec_get(&right, i);
+            if (!bounds_contain(out, bound)) {
+                FREYA_VEC_PUSH(parser->arena, out, FreyaBound,
+                               *bound);
+            }
+        }
+        break;
+    }
+    case FREYA_BOUND_EXPR_OR: {
+        FreyaVec left;
+        FreyaVec right;
+        size_t i;
+        guaranteed_bounds(parser, expr->left, &left);
+        guaranteed_bounds(parser, expr->right, &right);
+        for (i = 0; i < left.count; i++) {
+            const FreyaBound *bound =
+                (const FreyaBound *)freya_vec_get(&left, i);
+            if (bounds_contain(&right, bound)) {
+                FREYA_VEC_PUSH(parser->arena, out, FreyaBound,
+                               *bound);
+            }
+        }
+        break;
+    }
+    }
+}
+
+void freya_parser_parse_where_clause(Parser *parser, FreyaVec *out,
+                                     int is_generic, FreyaSpan span,
+                                     const char *what) {
+    freya_vec_init(out, sizeof(FreyaTypeParam));
+    if (!at_word(parser, 0, "where")) {
+        if (is_generic) {
+            char message[192];
+            snprintf(message, sizeof message,
+                     "a generic %s must declare at least one "
+                     "type parameter in a where clause",
+                     what);
+            freya_parser_error_ex(
+                parser, span, FREYA_DIAG_PARSE_INVALID_DECLARATION,
+                "'generic' without type parameters",
+                "declare the parameters in a where clause, as "
+                "in 'where T: typing::AnyType', or drop "
+                "'generic'",
+                message);
+        }
+        return;
+    }
+    if (!is_generic) {
+        char message[192];
+        snprintf(message, sizeof message,
+                 "a %s declaring type parameters must be "
+                 "marked 'generic'",
+                 what);
+        freya_parser_error_ex(
+            parser, peek(parser)->span,
+            FREYA_DIAG_PARSE_INVALID_DECLARATION,
+            "type parameters without 'generic'",
+            "write 'generic' before the declaration, as in "
+            "'private generic function'",
+            message);
+    }
+    advance(parser); /* where */
     skip_newlines(parser);
     for (;;) {
-        const FreyaToken *name =
-            freya_parser_expect(parser, FREYA_TOK_IDENT, "a type parameter name");
+        const FreyaToken *name = freya_parser_expect(
+            parser, FREYA_TOK_IDENT, "a type parameter name");
         FreyaTypeParam param;
         memset(&param, 0, sizeof param);
         param.name = name->text;
         param.span = name->span;
-        freya_vec_init(&param.bounds, sizeof(FreyaBound));
-        if (match(parser, FREYA_TOK_COLON)) {
-            /* Bounds: T: Show + Iterator<integer> */
-            skip_newlines(parser);
-            for (;;) {
-                FreyaBound bound;
-                freya_parser_parse_trait_ref(parser, &bound);
-                FREYA_VEC_PUSH(parser->arena, &param.bounds, FreyaBound,
-                               bound);
-                skip_newlines(parser);
-                if (!match(parser, FREYA_TOK_PLUS)) {
-                    break;
-                }
-                skip_newlines(parser);
-            }
-        }
+        freya_parser_expect(parser, FREYA_TOK_COLON,
+                            "':' and a bound after the type "
+                            "parameter name");
+        skip_newlines(parser);
+        param.bound_expr = parse_bound_expr(parser);
+        guaranteed_bounds(parser, param.bound_expr, &param.bounds);
         FREYA_VEC_PUSH(parser->arena, out, FreyaTypeParam, param);
         skip_newlines(parser);
         if (!match(parser, FREYA_TOK_COMMA)) {
@@ -663,8 +871,6 @@ void freya_parser_parse_type_params(Parser *parser, FreyaVec *out) {
         }
         skip_newlines(parser);
     }
-    skip_newlines(parser);
-    freya_parser_expect_gt(parser);
 }
 
 

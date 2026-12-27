@@ -170,11 +170,11 @@ static void test_user_iterator(void) {
 
 static void test_generic_iterator_and_method(void) {
     expect_output(
-        "private struct Repeat<T>:\n"
+        "import std::typing from std as typing\n" "private generic struct Repeat where T: typing::AnyType:\n"
         "\tpublic value: T\n"
         "\tpublic remaining: integer\n"
         "end\n"
-        "implement<T> Iterator<T> for Repeat<T>:\n"
+        "generic implement Iterator<T> for Repeat<T> where T: typing::AnyType:\n"
         "\tpublic function next(mutable variable self: Repeat<T>) returns Option<T>:\n"
         "\t\tif self.remaining <= 0:\n"
         "\t\t\treturn None\n"
@@ -183,8 +183,8 @@ static void test_generic_iterator_and_method(void) {
         "\t\treturn Some(self.value)\n"
         "\tend\n"
         "end\n"
-        "implement<T> Repeat<T>:\n"
-        "\tpublic function peek<U>(self: Repeat<T>, fallback: U) returns U:\n"
+        "generic implement Repeat<T> where T: typing::AnyType:\n"
+        "\tpublic generic function peek(self: Repeat<T>, fallback: U) where U: typing::AnyType returns U:\n"
         "\t\treturn fallback\n"
         "\tend\n"
         "end\n"

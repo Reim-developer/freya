@@ -185,10 +185,10 @@ static void test_diamond_imports_share_one_module(void) {
                    "\tb.crate(\"left\", root: \"sub/left.frey\")\n"
                    "\tb.crate(\"right\", root: \"sub/right.frey\")\n");
     test_write_file_in(test_dir, "math.frey",
-               "public struct Box<T>:\n"
+               "import std::typing from std as typing\n" "public generic struct Box where T: typing::AnyType:\n"
                "\tpublic value: T\n"
                "end\n"
-               "public function identity<T>(value: T) returns T:\n"
+               "public generic function identity(value: T) where T: typing::AnyType returns T:\n"
                "\treturn value\n"
                "end\n"
                "private function secret() returns integer:\n"
@@ -829,7 +829,7 @@ static void test_crate_imports_resolve_through_build_tree(void) {
        module: its generic instantiation is shared, not
        duplicated. */
     test_write_file_in(test_dir, "lib/core.frey",
-               "public function identity<T>(value: T) returns T:\n"
+               "import std::typing from std as typing\n" "public generic function identity(value: T) where T: typing::AnyType returns T:\n"
                "\treturn value\n"
                "end\n");
     test_write_file_in(test_dir, "src/deep/main.frey",

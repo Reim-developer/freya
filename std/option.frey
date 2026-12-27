@@ -1,7 +1,10 @@
 // Option combinators beyond the core methods, written in Freya.
 // Import with: import std::option from std as option
 
-public function zip<A, B>(a: Option<A>, b: Option<B>) returns Option<(A, B)>:
+import std::typing from std as typing
+
+public generic function zip(a: Option<A>,
+	b: Option<B>) where A: typing::AnyType, B: typing::AnyType returns Option<(A, B)>:
 	match a:
 		case Some(left):
 			match b:
@@ -19,7 +22,7 @@ public function zip<A, B>(a: Option<A>, b: Option<B>) returns Option<(A, B)>:
 	end
 end
 
-public function flatten<T>(value: Option<Option<T>>) returns Option<T>:
+public generic function flatten(value: Option<Option<T>>) where T: typing::AnyType returns Option<T>:
 	match value:
 		case Some(inner):
 			return inner
@@ -30,7 +33,8 @@ public function flatten<T>(value: Option<Option<T>>) returns Option<T>:
 	end
 end
 
-public function filter<T>(value: Option<T>, keep: Function(T) returns boolean) returns Option<T>:
+public generic function filter(value: Option<T>,
+	keep: Function(T) returns boolean) where T: typing::AnyType returns Option<T>:
 	match value:
 		case Some(inner):
 			return keep(inner) ? Some(inner) : None
@@ -42,15 +46,16 @@ public function filter<T>(value: Option<T>, keep: Function(T) returns boolean) r
 end
 
 // The value, or the lazily computed alternative.
-public function or_else<T>(value: Option<T>,
-	fallback: Function() returns Option<T>) returns Option<T>:
+public generic function or_else(value: Option<T>,
+	fallback: Function() returns Option<T>) where T: typing::AnyType returns Option<T>:
 	if value.is_some():
 		return value
 	end
 	return fallback()
 end
 
-public function map_or<T, U>(value: Option<T>, fallback: U, f: Function(T) returns U) returns U:
+public generic function map_or(value: Option<T>, fallback: U,
+	f: Function(T) returns U) where T: typing::AnyType, U: typing::AnyType returns U:
 	match value:
 		case Some(inner):
 			return f(inner)
@@ -61,7 +66,7 @@ public function map_or<T, U>(value: Option<T>, fallback: U, f: Function(T) retur
 	end
 end
 
-public function contains<T: Eq>(value: Option<T>, target: T) returns boolean:
+public generic function contains(value: Option<T>, target: T) where T: Eq returns boolean:
 	match value:
 		case Some(inner):
 			return inner == target
@@ -73,7 +78,7 @@ public function contains<T: Eq>(value: Option<T>, target: T) returns boolean:
 end
 
 // Option<Result<T, E>> becomes Result<Option<T>, E>.
-public function transpose<T, E>(value: Option<Result<T, E>>) returns Result<Option<T>, E>:
+public generic function transpose(value: Option<Result<T, E>>) where T: typing::AnyType, E: typing::AnyType returns Result<Option<T>, E>:
 	match value:
 		case Some(Success(inner)):
 			return Success(Some(inner))
