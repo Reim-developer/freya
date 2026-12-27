@@ -527,6 +527,7 @@ struct FreyaPattern {
     FreyaType *type; /* matched type, filled by checker */
     int is_reference; /* BINDING/AT: alias the matched place */
     int is_mutable; /* reference binding may rebind */
+    int is_shadow; /* binding shadows a visible outer name */
     int is_captured; /* checker: mutable reference captured */
     /* Macro invocation in pattern position (MACRO): name is the
        macro name, module_alias its qualifier. */
@@ -586,6 +587,7 @@ typedef struct {
     int result_used; /* checker: a Result binding was read */
     int is_reference; /* alias the tuple element place */
     int is_mutable; /* reference binding may rebind */
+    int is_shadow; /* binding shadows a visible outer name */
 } FreyaBinding;
 
 struct FreyaExpr {
@@ -719,6 +721,7 @@ typedef struct {
     FreyaSpan binding_span;
     FreyaType *binding_type; /* filled by the checker */
     int binding_is_captured;
+    int binding_is_shadow; /* binding shadows an outer name */
     FreyaExpr *channel;
     FreyaExpr *value;
     FreyaVec body; /* FreyaStmt* */
@@ -737,6 +740,7 @@ struct FreyaStmt {
                              only; mutation through the alias is
                              always allowed. */
     int is_reference;     /* reference variable / for reference */
+    int is_shadow;        /* binding shadows a visible outer name */
     int is_rebind;        /* checker: assignment rebinds a mutable
                              reference binding or field */
     int annotation_missing; /* no ': type' written */
@@ -855,6 +859,7 @@ typedef struct {
                        self); with is_reference, the alias may
                        rebind locally */
     int is_reference; /* reference parameter or reference self */
+    int is_shadow; /* parameter shadows a visible outer name */
     int annotation_missing; /* no ': type' written */
     int is_captured;
     FreyaExpr *default_value; /* literal default, or NULL */

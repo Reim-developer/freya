@@ -679,7 +679,7 @@ static void test_debug_shadowing_innermost_wins(void) {
     run_debug("private function main() returns void:\n"
               "\tmutable variable x: integer = 1\n"
               "\tif x == 1:\n"
-              "\t\tmutable variable x: integer = 2\n"
+              "\t\tmutable shadow variable x: integer = 2\n"
               "\t\tprint(x)\n"
               "\tend\n"
               "\tprint(x)\n"

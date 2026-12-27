@@ -41,6 +41,7 @@ static void parse_params_variadic(Parser *parser, FreyaVec *params,
             freya_parser_take_annotations(parser,
                                           &param.annotations);
             freya_parser_parse_param_prefix(parser, &param.is_mutable,
+                                           &param.is_shadow,
                                            &param.is_reference);
             param_name =
                 freya_parser_expect(parser, FREYA_TOK_IDENT, "a parameter name");

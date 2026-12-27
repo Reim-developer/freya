@@ -282,7 +282,7 @@ static void test_shadowing_and_slot_reuse(void) {
         "private function main() returns void:\n"
         "\tmutable variable x: integer = 1\n"
         "\tif true:\n"
-        "\t\tvariable x: string = \"inner\"\n"
+        "\t\tshadow variable x: string = \"inner\"\n"
         "\t\tprint(x)\n"
         "\tend\n"
         "\tif true:\n"

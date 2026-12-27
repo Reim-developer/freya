@@ -296,6 +296,7 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
             const FreyaToken *param_name;
             memset(&param, 0, sizeof param);
             freya_parser_parse_param_prefix(parser, &param.is_mutable,
+                                           &param.is_shadow,
                                            &param.is_reference);
             param_name = freya_parser_expect(parser, FREYA_TOK_IDENT, "a parameter name");
             param.name = param_name->text;

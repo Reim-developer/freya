@@ -237,10 +237,10 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
     for (i = 0; i < function->params.count; i++) {
         FreyaParam *param =
             (FreyaParam *)freya_vec_get(&function->params, i);
-        freya_checker_declare_symbol_reference(
+        freya_checker_declare_symbol_shadow(
             checker, param->name, param->type, param->is_mutable,
-            param->is_reference, param->span, &param->is_captured,
-            NULL);
+            param->is_reference, param->is_shadow, param->span,
+            &param->is_captured, NULL);
     }
     checker->return_type =
         function->is_async &&

@@ -120,12 +120,13 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                         checker, binding->type, binding->span,
                         "a destructured reference binding");
                 }
-                freya_checker_declare_symbol_reference(
+                freya_checker_declare_symbol_shadow(
                     checker, binding->name, binding->type,
                     binding->is_reference
                         ? binding->is_mutable
                         : stmt->is_mutable,
-                    binding->is_reference, binding->span,
+                    binding->is_reference, binding->is_shadow,
+                    binding->span,
                     &binding->is_captured, &binding->result_used);
             }
             return 0;
@@ -137,8 +138,9 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             freya_checker_validate_type(checker, stmt->declared, 0, "a variable");
         }
         if (recursive) {
-            freya_checker_declare_symbol_used(
-                checker, stmt->name, stmt->declared, 1, stmt->span,
+            freya_checker_declare_symbol_shadow(
+                checker, stmt->name, stmt->declared, 1, 0,
+                stmt->is_shadow, stmt->name_span,
                 &stmt->is_captured, &stmt->result_used);
         }
         if (stmt->is_reference && stmt->declared != NULL) {
@@ -171,9 +173,10 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                         "initializer type mismatch");
         }
         if (!recursive) {
-            freya_checker_declare_symbol_reference(
+            freya_checker_declare_symbol_shadow(
                 checker, stmt->name, stmt->declared,
-                stmt->is_mutable, stmt->is_reference, stmt->span,
+                stmt->is_mutable, stmt->is_reference,
+                stmt->is_shadow, stmt->name_span,
                 &stmt->is_captured, &stmt->result_used);
         }
         return 0;
@@ -510,10 +513,10 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             mark = freya_checker_scope_enter(checker);
             if (arm->binding != NULL &&
                 arm->binding_type != NULL) {
-                freya_checker_declare_symbol_flag(
-                    checker, arm->binding, arm->binding_type, 0,
-                    arm->binding_span,
-                    &arm->binding_is_captured);
+                freya_checker_declare_symbol_shadow(
+                    checker, arm->binding, arm->binding_type, 0, 0,
+                    arm->binding_is_shadow, arm->binding_span,
+                    &arm->binding_is_captured, NULL);
             }
             body_returns =
                 freya_checker_check_block(checker, &arm->body);
@@ -567,9 +570,10 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
         }
         mark = freya_checker_scope_enter(checker);
         /* Mutable so close may take mutable variable self. */
-        freya_checker_declare_symbol_flag(
-            checker, stmt->name, stmt->declared, 1, stmt->span,
-            &stmt->is_captured);
+        freya_checker_declare_symbol_shadow(
+            checker, stmt->name, stmt->declared, 1, 0,
+            stmt->is_shadow, stmt->name_span,
+            &stmt->is_captured, NULL);
         /* Checking the synthesized close lambda here gives a
            missing close method an ordinary diagnostic at the
            using statement. */
@@ -831,10 +835,10 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                 "a reference loop variable");
         }
         mark = freya_checker_scope_enter(checker);
-        freya_checker_declare_symbol_reference(
+        freya_checker_declare_symbol_shadow(
             checker, stmt->name, stmt->declared, stmt->is_mutable,
-            stmt->is_reference, stmt->span, &stmt->is_captured,
-            NULL);
+            stmt->is_reference, stmt->is_shadow, stmt->name_span,
+            &stmt->is_captured, NULL);
         checker->loop_depth++;
         freya_checker_check_block(checker, &stmt->body);
         checker->loop_depth--;

@@ -268,7 +268,7 @@
           "name": "keyword.declaration.freya"
         },
         {
-          "match": "\\b(function|struct|enum|implement|trait|class|type|constant|returns|generic|where|variable|mutable|new|generator|asynchronous|extern|unsafe|using|use|public|private|host|static|overload|property|constructor)\\b",
+          "match": "\\b(function|struct|enum|implement|trait|class|type|constant|returns|generic|where|variable|mutable|shadow|new|generator|asynchronous|extern|unsafe|using|use|public|private|host|static|overload|property|constructor)\\b",
           "name": "keyword.declaration.freya"
         },
         {
