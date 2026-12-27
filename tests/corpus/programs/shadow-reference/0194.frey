@@ -1,0 +1,21 @@
+// expect-output: 98\n97\ntrue\nfalse\n
+PRIVATE CLASS Node:
+	PUBLIC MUTABLE FIELD value: integer
+
+	PUBLIC CONSTRUCTOR(value: integer):
+		BIND value TO SELF.value
+	END CONSTRUCTOR
+END CLASS Node
+
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE total: integer = 97
+	IF TRUE:
+		SHADOW VARIABLE total: integer = total + 1
+		print(total)
+	END
+	print(total)
+	MUTABLE VARIABLE node: Node = NEW Node(value: 97)
+	REFERENCE VARIABLE alias: Node = node
+	print(alias IDENTICAL TO node)
+	print(alias NOT IDENTICAL TO node)
+END FUNCTION main

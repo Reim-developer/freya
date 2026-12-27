@@ -1,0 +1,4 @@
+// expect-error: error[
+PRIVATE FUNCTION main() RETURNS void:
+	print(93 == 93)
+END FUNCTION main

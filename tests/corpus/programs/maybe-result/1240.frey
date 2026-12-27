@@ -1,0 +1,12 @@
+// expect-output: 256\n256\n
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE value: Maybe OF (Result OF integer AND string) = Some(Success(256))
+	MATCH value:
+		CASE Some(Success(inner)) THEN print(inner)
+		CASE Some(Failure(message)) THEN print(message)
+		CASE None THEN print("none")
+	END
+	VARIABLE maybe: Maybe OF integer = Some(256)
+	VARIABLE fallback: integer = maybe OTHERWISE ABSENT
+	print(fallback)
+END FUNCTION main

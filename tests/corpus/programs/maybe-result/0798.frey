@@ -1,0 +1,12 @@
+// expect-output: 37\n37\n
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE value: Maybe OF (Result OF integer AND string) = Some(Success(37))
+	MATCH value:
+		CASE Some(Success(inner)) THEN print(inner)
+		CASE Some(Failure(message)) THEN print(message)
+		CASE None THEN print("none")
+	END
+	VARIABLE maybe: Maybe OF integer = Some(37)
+	VARIABLE fallback: integer = maybe OTHERWISE ABSENT
+	print(fallback)
+END FUNCTION main

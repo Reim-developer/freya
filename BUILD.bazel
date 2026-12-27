@@ -1770,3 +1770,34 @@ py_test(
     main = "tests/e2e/launcher.py",
     size = "large",
 )
+
+# Generated end-to-end corpus: 28000 Freya programs in
+# fourteen categories under tests/corpus/programs, each
+# stating its expected outcome on its first line, run
+# against the real binary. Regenerate deterministically
+# with tests/corpus/generate_corpus.py.
+py_test(
+    name = "e2e_corpus",
+    srcs = ["tests/corpus/run_corpus.py"],
+    args = [
+        "$(rootpath :freya)",
+        "tests/corpus/programs",
+    ],
+    data = [
+        ":freya",
+    ] + glob([
+        "std/*.frey",
+        "tests/corpus/programs/**/*.frey",
+    ]),
+    env_inherit = [
+        "PATH",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "SystemRoot",
+        "TEMP",
+        "TMP",
+    ],
+    legacy_create_init = 0,
+    main = "tests/corpus/run_corpus.py",
+    size = "large",
+)

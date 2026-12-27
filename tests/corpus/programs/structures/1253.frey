@@ -1,0 +1,17 @@
+// expect-output: 86\n86\n
+EXPORT STRUCTURE Point:
+	EXPORT FIELD x: integer
+	PUBLIC FIELD y: integer
+END STRUCTURE Point
+
+IMPLEMENT Point:
+	PUBLIC FUNCTION sum(SELF: Point) RETURNS integer:
+		RETURN SELF.x + SELF.y
+	END FUNCTION sum
+END IMPLEMENT Point
+
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE point: Point = NEW Point(x: 60, y: 26)
+	print(point.x + point.y)
+	print(point.sum())
+END FUNCTION main

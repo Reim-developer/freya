@@ -1,0 +1,5 @@
+// expect-error: unknown type 'Option'
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE value: Option OF integer = None
+	print(50)
+END FUNCTION main

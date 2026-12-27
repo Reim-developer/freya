@@ -1,0 +1,9 @@
+// expect-output: 32\n
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE channel: Channel OF integer = NEW Channel OF integer(capacity: unbounded)
+	channel.send(24)
+	channel.send(8)
+	VARIABLE first: integer = channel.recv() OTHERWISE ABSENT
+	VARIABLE second: integer = channel.recv() OTHERWISE ABSENT
+	print(first + second)
+END FUNCTION main

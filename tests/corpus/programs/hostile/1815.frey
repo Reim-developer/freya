@@ -1,0 +1,8 @@
+// expect-error: visibility is declared more than once
+EXPORT PUBLIC FUNCTION answer() RETURNS integer:
+	RETURN 68
+END FUNCTION answer
+
+PRIVATE FUNCTION main() RETURNS void:
+	print(answer())
+END FUNCTION main

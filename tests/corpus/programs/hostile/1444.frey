@@ -1,0 +1,4 @@
+// expect-error: empty string literal
+PRIVATE FUNCTION main() RETURNS void:
+	print("")
+END FUNCTION main

@@ -1,0 +1,18 @@
+// expect-output: 206\n
+ANNOTATIONS
+	must_use()
+	AND inline()
+END
+PRIVATE FUNCTION answer() RETURNS integer:
+	RETURN 206
+END FUNCTION answer
+
+PRIVATE FUNCTION main() RETURNS void:
+	print(answer())
+	IF FALSE:
+		DO NOTHING
+	END
+	WHILE FALSE:
+		DO NOTHING
+	END
+END FUNCTION main

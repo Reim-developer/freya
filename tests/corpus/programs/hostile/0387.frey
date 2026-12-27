@@ -1,0 +1,4 @@
+// expect-error: bare 'END'
+PRIVATE FUNCTION main() RETURNS void:
+	print(12)
+END

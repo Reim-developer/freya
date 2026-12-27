@@ -1,0 +1,9 @@
+// expect-output: false\ntrue\nfalse\ntrue\n
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE left: integer = -65
+	VARIABLE right: integer = 57
+	print(left EQUAL right)
+	print(left NOT EQUAL right)
+	print(left GREATER THAN right)
+	print(left LESS THAN OR EQUAL right)
+END FUNCTION main
