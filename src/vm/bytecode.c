@@ -45,6 +45,7 @@ size_t freya_bytecode_instruction_length(const FreyaChunk *chunk,
     case FREYA_OPCODE_CALL_BUILTIN:
     case FREYA_OPCODE_DEFER_PUSH:
     case FREYA_OPCODE_DEFER_RUN:
+    case FREYA_OPCODE_STORE_RAW_LOCAL:
         length = 3;
         break;
     case FREYA_OPCODE_JUMP:
@@ -89,6 +90,8 @@ size_t freya_bytecode_instruction_length(const FreyaChunk *chunk,
         length = 5 + (size_t)freya_bytecode_read_u16(chunk, offset + 3) * 2;
         break;
     case FREYA_OPCODE_STORE_PATH:
+    case FREYA_OPCODE_LOAD_REFERENCE_PATH:
+    case FREYA_OPCODE_STORE_PATH_RAW:
         if (offset + 5 > chunk->count) {
             return 0;
         }

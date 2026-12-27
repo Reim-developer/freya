@@ -385,6 +385,12 @@ static int embed_to_value(FreyaEmbedVm *vm,
                 freya_value_release(value);
                 return 0;
             }
+            if (field->is_reference) {
+                FreyaValue cell =
+                    freya_value_heap(FREYA_TYPE_REFERENCE, 1);
+                cell.array->items[0] = value.struct_fields[i];
+                value.struct_fields[i] = cell;
+            }
         }
         *out = value;
         return 1;
@@ -475,6 +481,9 @@ static int value_to_embed(FreyaEmbedVm *vm, FreyaValue value,
                           int depth, FreyaEmbedValue *out) {
     size_t i;
     *out = freya_embed_void();
+    while (value.kind == FREYA_TYPE_REFERENCE) {
+        value = value.array->items[0];
+    }
     if (depth > 64) {
         set_error(vm, "result value is nested too deeply");
         return 0;

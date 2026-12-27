@@ -15,6 +15,71 @@
    runtime error), which is the ownership contract both callers rely
    on for frame cleanup. */
 
+/* A place slot may hold a capture cell, a reference cell, or
+   both (a captured mutable reference). Traversal and ordinary
+   stores dereference both; only a raw store replaces the final
+   slot itself, which is how a mutable reference rebinds. */
+static FreyaValue *deref_slot(FreyaValue *slot) {
+    while (slot->kind == FREYA_TYPE_CELL ||
+           slot->kind == FREYA_TYPE_REFERENCE) {
+        slot = &slot->array->items[0];
+    }
+    return slot;
+}
+
+/* Value-context dereference of an owned reference cell: the
+   pointee is retained and the cell released. */
+static FreyaValue deref_value(FreyaValue value) {
+    while (value.kind == FREYA_TYPE_REFERENCE) {
+        FreyaValue pointee =
+            freya_value_retain(value.array->items[0]);
+        freya_value_release(value);
+        value = pointee;
+    }
+    return value;
+}
+
+/* Walks path steps from a root slot to the destination slot.
+   Index operands sit on the stack from index_pos in path order.
+   Step kinds: 0 field/tuple, 1 index, 2 enum payload. Returns
+   NULL after recording a bounds error. */
+static FreyaValue *walk_path(FreyaVm *vm, const FreyaChunk *chunk,
+                             size_t steps_offset, FreyaValue *slot,
+                             uint16_t step_count, size_t index_pos,
+                             FreyaSpan span) {
+    uint16_t i;
+    for (i = 0; i < step_count; i++) {
+        uint8_t kind = chunk->code[steps_offset + i * 3];
+        uint16_t field = (uint16_t)(
+            chunk->code[steps_offset + i * 3 + 1] |
+            ((uint16_t)chunk->code[steps_offset + i * 3 + 2] << 8));
+        slot = deref_slot(slot);
+        if (kind == 1) {
+            FreyaValue index = vm->stack[index_pos++];
+            if (index.integer_value < 0 ||
+                (uint64_t)index.integer_value >= slot->array->length) {
+                char message[128];
+                snprintf(message, sizeof message,
+                         "array index %lld is out of bounds for "
+                         "length %zu",
+                         (long long)index.integer_value,
+                         slot->array->length);
+                freya_vm_runtime_error(vm, span,
+                    FREYA_DIAG_RUNTIME_BOUNDS, message);
+                return NULL;
+            }
+            slot = &slot->array->items[index.integer_value];
+        } else if (kind == 2) {
+            slot = slot->enum_payload;
+        } else if (slot->kind == FREYA_TYPE_TUPLE) {
+            slot = &slot->tuple_fields[field];
+        } else {
+            slot = &slot->struct_fields[field];
+        }
+    }
+    return slot;
+}
+
 /* STORE_PATH: stack holds [value, index0, index1, ...] for the index
    steps in path order. Traverses from the root local through field
    and index steps to the destination slot, then stores value,
@@ -24,58 +89,33 @@
    The new value is stored before the old one is released: release
    can collect synchronously, and the slot is a heap edge, so a
    stale slot would make trial deletion subtract the old edge
-   twice and collect a cycle still live through another reference. */
-void freya_vm_op_store_path(FreyaVm *vm, size_t base, const FreyaChunk *chunk,
-                            size_t steps_offset, uint16_t root_slot,
-                            uint16_t step_count, FreyaSpan span) {
+   twice and collect a cycle still live through another reference.
+   An ordinary store writes through a reference cell in the final
+   slot; STORE_PATH_RAW replaces the final slot itself, rebinding
+   a mutable reference field. */
+static void store_path(FreyaVm *vm, size_t base, const FreyaChunk *chunk,
+                       size_t steps_offset, uint16_t root_slot,
+                       uint16_t step_count, FreyaSpan span, int raw) {
     size_t index_count = 0;
     size_t i;
     size_t value_pos;
     FreyaValue *slot;
-    int ok = 1;
     for (i = 0; i < step_count; i++) {
         if (chunk->code[steps_offset + i * 3] == 1) {
             index_count++;
         }
     }
     value_pos = vm->stack_count - 1 - index_count;
-    slot = &vm->stack[base + root_slot];
-    if (slot->kind == FREYA_TYPE_CELL) {
-        slot = &slot->array->items[0];
-    }
-    {
-        size_t index_pos = value_pos + 1;
-        for (i = 0; i < step_count && ok; i++) {
-            uint8_t is_index = chunk->code[steps_offset + i * 3];
-            uint16_t field = (uint16_t)(
-                chunk->code[steps_offset + i * 3 + 1] |
-                ((uint16_t)chunk->code[steps_offset + i * 3 + 2] << 8));
-            if (is_index) {
-                FreyaValue index = vm->stack[index_pos++];
-                if (index.integer_value < 0 ||
-                    (uint64_t)index.integer_value >= slot->array->length) {
-                    char message[128];
-                    snprintf(message, sizeof message,
-                             "array index %lld is out of bounds for "
-                             "length %zu",
-                             (long long)index.integer_value,
-                             slot->array->length);
-                    freya_vm_runtime_error(vm, span,
-                        FREYA_DIAG_RUNTIME_BOUNDS, message);
-                    ok = 0;
-                } else {
-                    slot = &slot->array->items[index.integer_value];
-                }
-            } else if (slot->kind == FREYA_TYPE_TUPLE) {
-                slot = &slot->tuple_fields[field];
-            } else {
-                slot = &slot->struct_fields[field];
-            }
-        }
-    }
-    if (ok) {
+    slot = walk_path(vm, chunk, steps_offset,
+                     &vm->stack[base + root_slot], step_count,
+                     value_pos + 1, span);
+    if (slot != NULL) {
         FreyaValue value = vm->stack[value_pos];
-        FreyaValue old = *slot;
+        FreyaValue old;
+        if (!raw) {
+            slot = deref_slot(slot);
+        }
+        old = *slot;
         *slot = value; /* ownership moves into the slot */
         vm->stack[value_pos] = freya_value_void();
         freya_value_release(old);
@@ -83,6 +123,67 @@ void freya_vm_op_store_path(FreyaVm *vm, size_t base, const FreyaChunk *chunk,
     while (vm->stack_count > value_pos) {
         freya_value_release(freya_vm_pop(vm));
     }
+}
+
+void freya_vm_op_store_path(FreyaVm *vm, size_t base, const FreyaChunk *chunk,
+                            size_t steps_offset, uint16_t root_slot,
+                            uint16_t step_count, FreyaSpan span) {
+    store_path(vm, base, chunk, steps_offset, root_slot, step_count,
+               span, 0);
+}
+
+void freya_vm_op_store_path_raw(FreyaVm *vm, size_t base,
+                                const FreyaChunk *chunk,
+                                size_t steps_offset,
+                                uint16_t root_slot,
+                                uint16_t step_count,
+                                FreyaSpan span) {
+    store_path(vm, base, chunk, steps_offset, root_slot, step_count,
+               span, 1);
+}
+
+/* LOAD_REFERENCE_PATH: stack holds the index operands in path
+   order. Promotes the destination slot in place: a slot already
+   holding a reference cell yields that cell; any other slot is
+   wrapped in a fresh cell stored back into the slot, so every
+   later access through the slot and through the alias names the
+   same place. The pointee ownership moves into the cell, so
+   nothing is released. Pushes a retained reference cell. */
+void freya_vm_op_load_reference_path(FreyaVm *vm, size_t base,
+                                     const FreyaChunk *chunk,
+                                     size_t steps_offset,
+                                     uint16_t root_slot,
+                                     uint16_t step_count,
+                                     FreyaSpan span) {
+    size_t index_count = 0;
+    size_t i;
+    size_t index_pos;
+    FreyaValue *slot;
+    for (i = 0; i < step_count; i++) {
+        if (chunk->code[steps_offset + i * 3] == 1) {
+            index_count++;
+        }
+    }
+    index_pos = vm->stack_count - index_count;
+    slot = walk_path(vm, chunk, steps_offset,
+                     &vm->stack[base + root_slot], step_count,
+                     index_pos, span);
+    while (vm->stack_count > index_pos) {
+        freya_value_release(freya_vm_pop(vm));
+    }
+    if (slot == NULL) {
+        freya_vm_push(vm, freya_value_void());
+        return;
+    }
+    if (slot->kind == FREYA_TYPE_CELL) {
+        slot = &slot->array->items[0];
+    }
+    if (slot->kind != FREYA_TYPE_REFERENCE) {
+        FreyaValue cell = freya_value_heap(FREYA_TYPE_REFERENCE, 1);
+        cell.array->items[0] = *slot;
+        *slot = cell;
+    }
+    freya_vm_push(vm, freya_value_retain(*slot));
 }
 
 /* Opcode handler groups. vm_execute is dispatch only; each group
@@ -442,6 +543,12 @@ void freya_vm_op_float_arithmetic(FreyaVm *vm, FreyaOpcode opcode,
 
 int freya_vm_scalar_equal(const FreyaValue *left,
                                const FreyaValue *right) {
+    while (left->kind == FREYA_TYPE_REFERENCE) {
+        left = &left->array->items[0];
+    }
+    while (right->kind == FREYA_TYPE_REFERENCE) {
+        right = &right->array->items[0];
+    }
     if (left->kind != right->kind) {
         return 0;
     }
@@ -665,17 +772,17 @@ void freya_vm_op_index_load(FreyaVm *vm, FreyaSpan span) {
                 FreyaValue element = freya_value_retain(
                     base.array->items[index.integer_value]);
                 freya_value_release(base);
-                freya_vm_push(vm, element);
+                freya_vm_push(vm, deref_value(element));
             }
 }
 
 void freya_vm_op_field_load(FreyaVm *vm, uint16_t field) {
-            FreyaValue base = freya_vm_pop(vm);
+            FreyaValue base = deref_value(freya_vm_pop(vm));
             FreyaValue value = freya_value_retain(
                 base.kind == FREYA_TYPE_TUPLE ? base.tuple_fields[field]
                                               : base.struct_fields[field]);
             freya_value_release(base);
-            freya_vm_push(vm, value);
+            freya_vm_push(vm, deref_value(value));
 }
 
 
@@ -825,10 +932,10 @@ void freya_vm_op_enum_tag(FreyaVm *vm) {
 }
 
 void freya_vm_op_enum_payload(FreyaVm *vm) {
-    FreyaValue value = freya_vm_pop(vm);
+    FreyaValue value = deref_value(freya_vm_pop(vm));
     FreyaValue payload = freya_value_retain(*value.enum_payload);
     freya_value_release(value);
-    freya_vm_push(vm, payload);
+    freya_vm_push(vm, deref_value(payload));
 }
 
 void freya_vm_op_collection_compare(FreyaVm *vm, FreyaOpcode opcode) {

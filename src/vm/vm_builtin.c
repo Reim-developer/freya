@@ -115,6 +115,12 @@ void freya_vm_format_value(FreyaVm *vm, unsigned width,
 static int assert_values_equal(const FreyaValue *left,
                                const FreyaValue *right, size_t depth) {
     size_t i;
+    while (left->kind == FREYA_TYPE_REFERENCE) {
+        left = &left->array->items[0];
+    }
+    while (right->kind == FREYA_TYPE_REFERENCE) {
+        right = &right->array->items[0];
+    }
     if (depth > FREYA_ASSERT_MAX_DEPTH || left->kind != right->kind) {
         return 0;
     }
@@ -231,6 +237,9 @@ static void display_value(AssertDisplay *display,
                           const FreyaValue *value, size_t depth) {
     size_t i;
     char scalar[64];
+    while (value->kind == FREYA_TYPE_REFERENCE) {
+        value = &value->array->items[0];
+    }
     if (display->truncated) return;
     if (depth > 16) {
         display_text(display, "...");

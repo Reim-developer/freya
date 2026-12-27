@@ -545,6 +545,10 @@ void freya_compiler_emit_zero_value(Compiler *compiler, const FreyaIrType *type,
                 (const FreyaIrStructField *)freya_vec_get(&decl->fields,
                                                         i);
             freya_compiler_emit_zero_value(compiler, field->type, span, depth + 1);
+            if (field->is_reference) {
+                freya_compiler_emit_op(
+                    compiler, FREYA_OPCODE_MAKE_REFERENCE, span);
+            }
         }
         freya_compiler_emit_op(compiler, FREYA_OPCODE_BUILD_STRUCT, span);
         freya_compiler_emit_u16(compiler, (size_t)index, span);
@@ -609,6 +613,15 @@ static void compile_function(Compiler *compiler,
     out->is_extern = function->is_extern;
     out->is_host = function->is_host;
     out->is_stdlib = function->in_stdlib_module;
+    out->has_reference_signature = function->return_is_reference;
+    for (i = 0; i < function->params.count; i++) {
+        const FreyaIrParam *param =
+            (const FreyaIrParam *)freya_vec_get(&function->params,
+                                               i);
+        if (param->is_reference) {
+            out->has_reference_signature = 1;
+        }
+    }
     out->decl = function;
     out->param_kinds = (FreyaTypeKind *)freya_xrealloc(
         NULL, (out->arity == 0 ? 1 : out->arity) * sizeof *out->param_kinds);
@@ -644,7 +657,15 @@ static void compile_function(Compiler *compiler,
         const FreyaIrParam *param =
             (const FreyaIrParam *)freya_vec_get(&function->params, i);
         if (param->is_mutable && param->is_captured) {
-            freya_compiler_emit_load_local(compiler, i, function->span);
+            if (param->is_reference) {
+                freya_compiler_emit_op(
+                    compiler, FREYA_OPCODE_LOAD_RAW_LOCAL,
+                    function->span);
+                freya_compiler_emit_u16(compiler, i,
+                                        function->span);
+            } else {
+                freya_compiler_emit_load_local(compiler, i, function->span);
+            }
             freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_CELL, function->span);
             /* Raw store: slot does not hold a cell yet. */
             freya_compiler_emit_op(compiler, FREYA_OPCODE_RELEASE_LOCAL, function->span);

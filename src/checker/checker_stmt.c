@@ -40,6 +40,20 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                         any_reference = 1;
                     }
                 }
+                if (stmt->is_mutable && any_reference) {
+                    freya_checker_diag_ex(
+                        checker, stmt->span,
+                        FREYA_DIAG_MUTABILITY_IMMUTABLE,
+                        "ambiguous mutable destructuring",
+                        "write 'mutable reference' on the "
+                        "reference binding itself, and "
+                        "'mutable variable' only when every "
+                        "binding is plain",
+                        "'mutable variable' destructuring with a "
+                        "reference binding is ambiguous: mutable "
+                        "governs rebinding, which is per-binding "
+                        "for references");
+                }
                 actual = any_reference
                              ? freya_checker_check_reference_expr(
                                    checker, stmt->expr, expected, 0,

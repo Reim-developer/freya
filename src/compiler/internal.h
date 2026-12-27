@@ -100,9 +100,11 @@ typedef struct {
     int failed;
 } Compiler;
 
-/* One step of an assignment path from a root local. */
+/* One step of a place path from a root local. Kinds match the
+   path opcode encoding: 0 field/tuple, 1 index, 2 enum payload. */
 typedef struct {
     int is_index;
+    int kind;
     size_t field;     /* field steps only */
     FreyaIrExpr *index; /* index steps only */
 } PathStep;
@@ -185,10 +187,18 @@ int freya_compiler_is_user_type(const FreyaIrType *type);
 size_t freya_compiler_collect_path(Compiler *compiler,
                                    FreyaIrStmt *stmt, PathStep *steps,
                                    size_t *root_slot_out);
+size_t freya_compiler_collect_path_expr(Compiler *compiler,
+                                        FreyaIrExpr *expr,
+                                        PathStep *steps,
+                                        size_t *root_slot_out);
 void freya_compiler_emit_store_path(Compiler *compiler,
                                     FreyaIrStmt *stmt, PathStep *steps,
                                     size_t step_count,
                                     size_t root_slot);
+void freya_compiler_emit_path_op(Compiler *compiler,
+                                 FreyaOpcode opcode, FreyaSpan span,
+                                 PathStep *steps, size_t step_count,
+                                 size_t root_slot);
 
 /* Statements (compiler_stmt.c). */
 void freya_compiler_compile_block(Compiler *compiler,

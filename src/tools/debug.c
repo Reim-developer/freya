@@ -71,7 +71,9 @@ static void describe_value(FILE *out, const FreyaValue *value,
     case FREYA_TYPE_ITERATOR:
     case FREYA_TYPE_DYNAMIC:
     case FREYA_TYPE_CELL:
-        if (value->kind == FREYA_TYPE_CELL &&
+    case FREYA_TYPE_REFERENCE:
+        if ((value->kind == FREYA_TYPE_CELL ||
+             value->kind == FREYA_TYPE_REFERENCE) &&
             value->array->length > 0) {
             describe_value(out, &value->array->items[0], depth);
             break;

@@ -260,10 +260,27 @@ FreyaType *freya_checker_check_reference_expr(FreyaChecker *checker,
                                               FreyaType *expected,
                                               int allow_wrap,
                                               const char *what) {
-    FreyaType *actual = freya_checker_check_expr(checker, expr, NULL);
+    /* A deferred literal (None, an empty collection) needs the
+       expected type to check at all; it is a temporary, so the
+       place validation below still applies. */
+    int deferred =
+        (expr->kind == FREYA_EXPR_ARRAY_LITERAL &&
+         expr->args.count == 0) ||
+        (expr->kind == FREYA_EXPR_COLLECTION_LITERAL &&
+         expr->args.count == 0) ||
+        (expr->kind == FREYA_EXPR_ENUM_VARIANT &&
+         expr->text != NULL && strcmp(expr->text, "None") == 0 &&
+         expr->type_args.count == 0 && expr->args.count == 0);
+    FreyaType *actual = freya_checker_check_expr(
+        checker, expr, deferred ? expected : NULL);
     freya_checker_mark_reference_place(checker, expr, expected,
                                        allow_wrap, what);
-    if (expected != NULL) {
+    if (expected != NULL &&
+        !(expected->kind == FREYA_TYPE_DYNAMIC &&
+          actual != NULL && actual->kind != FREYA_TYPE_ERROR &&
+          !freya_type_equal(expected, actual))) {
+        /* A dynamic mismatch was already diagnosed as a
+           coercion that cannot alias; do not repeat it. */
         freya_checker_expect_type(checker, expr->span, expected,
                                   actual, "reference type mismatch");
     }

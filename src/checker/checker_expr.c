@@ -605,6 +605,11 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                                         sizeof name_buffer),
                         field->name, field->name);
                 }
+            } else if (!found && field->is_reference &&
+                       freya_checker_type_has_zero(checker, field_type,
+                                                   NULL, 0)) {
+                /* An omitted reference field gets a fresh
+                   wrapped zero cell per instance. */
             } else if (!found) {
                 {
                     char help[256];

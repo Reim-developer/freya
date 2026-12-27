@@ -789,7 +789,8 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
         case FREYA_OPCODE_LOAD_LOCAL: {
             uint16_t slot = freya_vm_read_u16(chunk, &frame->ip);
             FreyaValue value = vm->stack[frame->base + slot];
-            if (value.kind == FREYA_TYPE_CELL) {
+            while (value.kind == FREYA_TYPE_CELL ||
+                   value.kind == FREYA_TYPE_REFERENCE) {
                 value = value.array->items[0];
             }
             freya_vm_push(vm, freya_value_retain(value));
@@ -807,6 +808,40 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
             freya_vm_push(vm, cell);
             break;
         }
+        case FREYA_OPCODE_MAKE_REFERENCE: {
+            FreyaValue value = freya_vm_pop(vm);
+            FreyaValue cell =
+                freya_value_heap(FREYA_TYPE_REFERENCE, 1);
+            cell.array->items[0] = value;
+            freya_vm_push(vm, cell);
+            break;
+        }
+        case FREYA_OPCODE_DEREF_REFERENCE: {
+            FreyaValue value = freya_vm_pop(vm);
+            while (value.kind == FREYA_TYPE_REFERENCE) {
+                FreyaValue pointee =
+                    freya_value_retain(value.array->items[0]);
+                freya_value_release(value);
+                value = pointee;
+            }
+            freya_vm_push(vm, value);
+            break;
+        }
+        case FREYA_OPCODE_EQ_IDENTITY:
+        case FREYA_OPCODE_NE_IDENTITY: {
+            FreyaValue right = freya_vm_pop(vm);
+            FreyaValue left = freya_vm_pop(vm);
+            int same = left.kind == FREYA_TYPE_REFERENCE &&
+                       right.kind == FREYA_TYPE_REFERENCE &&
+                       left.array == right.array;
+            freya_value_release(left);
+            freya_value_release(right);
+            freya_vm_push(
+                vm, freya_value_boolean(
+                        opcode == FREYA_OPCODE_EQ_IDENTITY ? same
+                                                           : !same));
+            break;
+        }
         case FREYA_OPCODE_STORE_LOCAL: {
             uint16_t slot = freya_vm_read_u16(chunk, &frame->ip);
             FreyaValue value = freya_vm_pop(vm);
@@ -815,16 +850,37 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
                collect synchronously, and a stale heap slot (a cell)
                still holding the old value would make trial
                deletion subtract that edge twice. */
-            if (target->kind == FREYA_TYPE_CELL &&
-                value.kind != FREYA_TYPE_CELL) {
-                FreyaValue old = target->array->items[0];
-                target->array->items[0] = value;
-                freya_value_release(old);
-            } else {
+            /* An ordinary store writes through capture and
+               reference cells: assignment to a promoted place
+               or through an alias updates the pointee. Storing
+               a cell of the same kind replaces the slot, which
+               is how a fresh binding takes a reused slot. */
+            while ((target->kind == FREYA_TYPE_CELL ||
+                    target->kind == FREYA_TYPE_REFERENCE) &&
+                   value.kind != target->kind) {
+                target = &target->array->items[0];
+            }
+            {
                 FreyaValue old = *target;
                 *target = value;
                 freya_value_release(old);
             }
+            break;
+        }
+        case FREYA_OPCODE_STORE_RAW_LOCAL: {
+            /* Rebind a mutable reference: replace the cell in
+               the binding slot (inside its capture cell when
+               captured), never the pointee. */
+            uint16_t slot = freya_vm_read_u16(chunk, &frame->ip);
+            FreyaValue value = freya_vm_pop(vm);
+            FreyaValue *target = &vm->stack[frame->base + slot];
+            FreyaValue old;
+            if (target->kind == FREYA_TYPE_CELL) {
+                target = &target->array->items[0];
+            }
+            old = *target;
+            *target = value;
+            freya_value_release(old);
             break;
         }
         case FREYA_OPCODE_RELEASE_LOCAL: {
@@ -837,7 +893,8 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
         case FREYA_OPCODE_INC_LOCAL: {
             uint16_t slot = freya_vm_read_u16(chunk, &frame->ip);
             FreyaValue *target = &vm->stack[frame->base + slot];
-            if (target->kind == FREYA_TYPE_CELL) {
+            while (target->kind == FREYA_TYPE_CELL ||
+                   target->kind == FREYA_TYPE_REFERENCE) {
                 target = &target->array->items[0];
             }
             target->integer_value++;
@@ -946,9 +1003,11 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
                     ((uint16_t)chunk->code[frame->ip + 2] << 8));
                 FreyaValue left = vm->stack[vm->stack_count - 2];
                 FreyaValue *target = &vm->stack[frame->base + slot];
-                FreyaValue *held = target->kind == FREYA_TYPE_CELL
-                                       ? &target->array->items[0]
-                                       : target;
+                FreyaValue *held = target;
+                while (held->kind == FREYA_TYPE_CELL ||
+                       held->kind == FREYA_TYPE_REFERENCE) {
+                    held = &held->array->items[0];
+                }
                 if (left.kind == FREYA_TYPE_STRING &&
                     left.string->refcount == 2 &&
                     held->kind == FREYA_TYPE_STRING &&
@@ -1113,7 +1172,8 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
             FreyaValue value = freya_vm_pop(vm);
             size_t i;
             FreyaValue self_value = vm->stack[frame->base];
-            if (self_value.kind == FREYA_TYPE_CELL) {
+            while (self_value.kind == FREYA_TYPE_CELL ||
+                   self_value.kind == FREYA_TYPE_REFERENCE) {
                 self_value = self_value.array->items[0];
             }
             /* The writeback target can be a heap slot (iterator or
@@ -1121,8 +1181,13 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
                the old value, which can collect synchronously. */
             if (frame->writeback_value != NULL) {
                 FreyaValue self_copy = freya_value_retain(self_value);
-                FreyaValue old = *frame->writeback_value;
-                *frame->writeback_value = self_copy;
+                FreyaValue *target = frame->writeback_value;
+                FreyaValue old;
+                while (target->kind == FREYA_TYPE_REFERENCE) {
+                    target = &target->array->items[0];
+                }
+                old = *target;
+                *target = self_copy;
                 freya_value_release(old);
             } else if (frame->writeback_slot != (size_t)-1 &&
                        vm->frame_count > 1) {
@@ -1130,11 +1195,11 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
                 FreyaValue self_copy = freya_value_retain(self_value);
                 FreyaValue *target =
                     &vm->stack[caller->base + frame->writeback_slot];
-                if (target->kind == FREYA_TYPE_CELL) {
-                    FreyaValue old = target->array->items[0];
-                    target->array->items[0] = self_copy;
-                    freya_value_release(old);
-                } else {
+                while (target->kind == FREYA_TYPE_CELL ||
+                       target->kind == FREYA_TYPE_REFERENCE) {
+                    target = &target->array->items[0];
+                }
+                {
                     FreyaValue old = *target;
                     *target = self_copy;
                     freya_value_release(old);
@@ -1200,11 +1265,23 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
             freya_vm_op_field_load(
                 vm, freya_vm_read_u16(chunk, &frame->ip));
             break;
-        case FREYA_OPCODE_STORE_PATH: {
+        case FREYA_OPCODE_STORE_PATH:
+        case FREYA_OPCODE_STORE_PATH_RAW:
+        case FREYA_OPCODE_LOAD_REFERENCE_PATH: {
             uint16_t root = freya_vm_read_u16(chunk, &frame->ip);
             uint16_t steps = freya_vm_read_u16(chunk, &frame->ip);
-            freya_vm_op_store_path(vm, frame->base, chunk, frame->ip,
-                                   root, steps, span);
+            if (opcode == FREYA_OPCODE_STORE_PATH) {
+                freya_vm_op_store_path(vm, frame->base, chunk,
+                                       frame->ip, root, steps, span);
+            } else if (opcode == FREYA_OPCODE_STORE_PATH_RAW) {
+                freya_vm_op_store_path_raw(vm, frame->base, chunk,
+                                           frame->ip, root, steps,
+                                           span);
+            } else {
+                freya_vm_op_load_reference_path(
+                    vm, frame->base, chunk, frame->ip, root, steps,
+                    span);
+            }
             frame->ip += (size_t)steps * 3;
             break;
         }

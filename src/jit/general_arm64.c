@@ -1200,7 +1200,7 @@ FreyaJitCode *freya_jit_compile_general(
                the array already a buffered purple GC root so the
                skipped decrement hook only delays a collection
                trigger. Everything else takes the helper. */
-            size_t helper[9];
+            size_t helper[10];
             size_t done;
             size_t range_done;
             size_t next;
@@ -1234,6 +1234,8 @@ FreyaJitCode *freya_jit_compile_general(
             helper[7] = freya_a64_b_cond(&gen, FREYA_A64_EQ);
             freya_a64_cmp_imm(&gen, 11, FREYA_TYPE_TUPLE);
             helper[8] = freya_a64_b_cond(&gen, FREYA_A64_EQ);
+            freya_a64_cmp_imm(&gen, 11, FREYA_TYPE_REFERENCE);
+            helper[9] = freya_a64_b_cond(&gen, FREYA_A64_EQ);
             freya_a64_ldr(&gen, 11, 10, 0);
             freya_a64_sub_imm(&gen, 11, 11, 1, 17);
             freya_a64_str(&gen, 11, 10, 0);           /* release base */
@@ -1262,7 +1264,7 @@ FreyaJitCode *freya_jit_compile_general(
             freya_a64_patch_here(&gen, done);
             freya_a64_sub_imm(&gen, TOP, TOP, 32, 17);
             next = freya_a64_b_local(&gen);
-            for (i = 0; i < 9; i++) {
+            for (i = 0; i < 10; i++) {
                 freya_a64_patch_here(&gen, helper[i]);
             }
             emit_helper_call(&gen, (uintptr_t)&freya_jit_op_binary,

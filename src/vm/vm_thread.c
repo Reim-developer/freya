@@ -435,6 +435,7 @@ static Serial *serialize_value(SerializeState *state, FreyaValue value,
     case FREYA_TYPE_ARRAY:
     case FREYA_TYPE_FUNCTION:
     case FREYA_TYPE_CELL:
+    case FREYA_TYPE_REFERENCE:
     case FREYA_TYPE_MAP:
     case FREYA_TYPE_SET:
     case FREYA_TYPE_DYNAMIC: {
@@ -579,6 +580,7 @@ static FreyaValue materialize_value(MaterializeState *state,
     case FREYA_TYPE_ARRAY:
     case FREYA_TYPE_FUNCTION:
     case FREYA_TYPE_CELL:
+    case FREYA_TYPE_REFERENCE:
     case FREYA_TYPE_MAP:
     case FREYA_TYPE_SET:
     case FREYA_TYPE_DYNAMIC:

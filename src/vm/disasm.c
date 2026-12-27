@@ -215,7 +215,9 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                 fputc(']', out);
                 break;
             }
-            case FREYA_OPCODE_STORE_PATH: {
+            case FREYA_OPCODE_STORE_PATH:
+            case FREYA_OPCODE_LOAD_REFERENCE_PATH:
+            case FREYA_OPCODE_STORE_PATH_RAW: {
                 uint16_t root = peek_u16(chunk, offset);
                 uint16_t count = peek_u16(chunk, offset + 2);
                 size_t i;
@@ -224,8 +226,10 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                     uint8_t is_index = chunk->code[offset + 4 + i * 3];
                     uint16_t field =
                         peek_u16(chunk, offset + 4 + i * 3 + 1);
-                    if (is_index) {
+                    if (is_index == 1) {
                         fprintf(out, "%sindex", i == 0 ? "" : " ");
+                    } else if (is_index == 2) {
+                        fprintf(out, "%spayload", i == 0 ? "" : " ");
                     } else {
                         fprintf(out, "%sfield %u", i == 0 ? "" : " ", field);
                     }

@@ -245,8 +245,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                     param->name);
             }
             if (r == 0 && param->is_mutable &&
-                strcmp(param->name, "self") == 0 &&
-                function->is_class_member) {
+                strcmp(param->name, "self") == 0) {
                 freya_checker_diag(
                     checker, param->span, FREYA_DIAG_TYPE_INVALID,
                     "mutable reference self is meaningless: "
