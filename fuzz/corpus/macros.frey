@@ -7,27 +7,27 @@ private macro_rules! sum:
 	($first:expr $(, $rest:expr)*) => { $first + sum!($($rest),*) }
 end
 
-private template twice(x: integer) -> integer:
+private template twice(x: integer) returns integer:
 	return x + x
 end
 
-private comptime function double_node(node: Ast) -> Ast:
+private comptime function double_node(node: Ast) returns Ast:
 	return quote($(node) + $(node))
 end
 
-private macro doubled(node: ast) -> ast:
+private macro doubled(node: ast) returns ast:
 	return double_node(node)
 end
 
 private template make_getter(name: ident, value: expr):
-	private function name() -> integer:
+	private function name() returns integer:
 		return value
 	end
 end
 
 make_getter!(answer, 42)
 
-private function main() -> void:
+private function main() returns void:
 	print(sum!(1, 2, 3, 4))
 	print(twice!(21))
 	print(doubled!(21))

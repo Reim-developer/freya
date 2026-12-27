@@ -26,7 +26,7 @@ module, and a `tests/<name>_test.frey` test module.
 ```text
 import std::build from std as build
 
-public function targets(b: build::Builder) -> build::Graph:
+public function targets(b: build::Builder) returns build::Graph:
     b.crate("core", root: "lib/core.frey")
     b.public_module("core::net",
         files: ["lib/core/net/tcp.frey",

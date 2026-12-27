@@ -363,19 +363,14 @@ static int tentative_generic_depth(const FreyaToken *tokens,
 
 /* Whether the statement's last token is an anonymous
    function block colon: anonymous function [capture x]
-   ( params ) -> Type : with no assignment, fat arrow, or
-   argument comma between the arrow and the colon. The
-   removed fn spelling is recognized too, so formatting a
-   file that still uses it keeps its block shape. */
+   ( params ) returns Type : with no assignment, fat arrow,
+   or argument comma between returns and the colon. */
 static int is_lambda_colon(const FreyaToken *tokens, size_t count) {
     size_t i;
     for (i = 0; i < count; i++) {
         size_t j;
         int bracket = 0;
-        if (tokens[i].kind == FREYA_TOK_FN && i + 1 < count &&
-            tokens[i + 1].kind == FREYA_TOK_LPAREN) {
-            j = i + 1;
-        } else if (freya_format_ident_is(&tokens[i], "anonymous") &&
+        if (freya_format_ident_is(&tokens[i], "anonymous") &&
                    i + 2 < count &&
                    tokens[i + 1].kind == FREYA_TOK_FUNCTION) {
             j = i + 2;
@@ -404,7 +399,8 @@ static int is_lambda_colon(const FreyaToken *tokens, size_t count) {
             }
             j++;
         } while (j < count && bracket > 0);
-        if (j >= count || tokens[j].kind != FREYA_TOK_ARROW) {
+        if (j >= count ||
+            !freya_format_ident_is(&tokens[j], "returns")) {
             continue;
         }
         bracket = 0;

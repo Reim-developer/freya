@@ -5,7 +5,7 @@ import std::fs from std as fs
 import std::path from std as path
 import std::process from std as process
 
-private function main() -> integer:
+private function main() returns integer:
 	mutable variable h: harness::Harness = harness::harness_new()
 	h = stdlib_io(h)
 	h = native_testing(h)
@@ -14,13 +14,13 @@ private function main() -> integer:
 	return h.finish("cli", 37)
 end
 
-private function stdlib_io(mutable variable h: harness::Harness) -> harness::Harness:
+private function stdlib_io(mutable variable h: harness::Harness) returns harness::Harness:
 	// Stdlib through the real binary: argv, env, stdin, file
 	// round-trip, file error as Result, and exit code.
 	variable dir: string = h.temp_dir("stdlib")
 	variable data_path: string = path::join(dir, "data.txt")
 	variable source: string =
-		"import std::fs from std as fs\nimport std::io from std as io\nprivate function main() -> void:\n\tprint(len(args()))\n\tprint(args()[0])\n\tmatch env(\"FREYA_E2E_ENV\"):\n\t\tcase Some(value):\n\t\t\tprint(value)\n\t\tend\n\t\tcase None:\n\t\t\tprint(\"missing\")\n\t\tend\n\tend\n\tmatch io::read_line():\n\t\tcase Some(line):\n\t\t\tprint(line)\n\t\tend\n\t\tcase None:\n\t\t\tprint(\"eof\")\n\t\tend\n\tend\n\tmatch fs::write(" +
+		"import std::fs from std as fs\nimport std::io from std as io\nprivate function main() returns void:\n\tprint(len(args()))\n\tprint(args()[0])\n\tmatch env(\"FREYA_E2E_ENV\"):\n\t\tcase Some(value):\n\t\t\tprint(value)\n\t\tend\n\t\tcase None:\n\t\t\tprint(\"missing\")\n\t\tend\n\tend\n\tmatch io::read_line():\n\t\tcase Some(line):\n\t\t\tprint(line)\n\t\tend\n\t\tcase None:\n\t\t\tprint(\"eof\")\n\t\tend\n\tend\n\tmatch fs::write(" +
 		harness::string_literal(data_path) +
 		", \"payload\\n\"):\n\t\tcase Success(n):\n\t\t\tprint(n)\n\t\tend\n\t\tcase Failure(message):\n\t\t\tprint(message)\n\t\tend\n\tend\n\tmatch fs::read(" +
 		harness::string_literal(data_path) +
@@ -34,7 +34,7 @@ private function stdlib_io(mutable variable h: harness::Harness) -> harness::Har
 		.starts_with("2\nalpha\npresent\nstdin line\n8\npayload\n\n/nonexistent/freya-e2e: "),
 		"rc={ran.status} out={ran.stdout} err={ran.stderr}")
 	variable exited: process::Output =
-		h.program("private function main() -> void:\n\tprint(\"before\")\n\texit(5)\nend\n", "run")
+		h.program("private function main() returns void:\n\tprint(\"before\")\n\texit(5)\nend\n", "run")
 	h.check("std exit code", exited.status == 5 and exited.stdout == "before\n" and exited.stderr ==
 		"", "rc={exited.status} out={exited.stdout} err={exited.stderr}")
 	// Newline translation is explicit. The plain file pair
@@ -46,7 +46,7 @@ private function stdlib_io(mutable variable h: harness::Harness) -> harness::Har
 	variable text_path: string = path::join(dir, "text.txt")
 	variable content: string = "a\\r\\nb\\nc\\rd"
 	variable newline_source: string =
-		"import std::fs from std as fs\nprivate function main() -> void:\n\tprint(fs::write(" +
+		"import std::fs from std as fs\nprivate function main() returns void:\n\tprint(fs::write(" +
 		harness::string_literal(exact_path) + ", \"{content}\").value_or(-1))\n\tprint(fs::read(" +
 		harness::string_literal(exact_path) +
 		").value_or(\"?\") == \"{content}\")\n\tprint(fs::read_text(" +
@@ -74,9 +74,9 @@ private function stdlib_io(mutable variable h: harness::Harness) -> harness::Har
 	// and a negative value would wrap to 1024.
 	variable pool_path: string = path::join(dir, "pool.txt")
 	variable pool_source: string =
-		"import std::fs from std as fs\nprivate async function run() -> Future<void>:\n\tmatch await fs::write_async(" +
+		"import std::fs from std as fs\nprivate async function run() returns Future<void>:\n\tmatch await fs::write_async(" +
 		harness::string_literal(pool_path) +
-		", \"pool\"):\n\t\tcase Success(bytes):\n\t\t\tprint(bytes)\n\t\tend\n\t\tcase Failure(message):\n\t\t\tprint(message)\n\t\tend\n\tend\nend\nprivate function main() -> void:\n\tblock_on(run())\nend\n"
+		", \"pool\"):\n\t\tcase Success(bytes):\n\t\t\tprint(bytes)\n\t\tend\n\t\tcase Failure(message):\n\t\t\tprint(message)\n\t\tend\n\tend\nend\nprivate function main() returns void:\n\tblock_on(run())\nend\n"
 	h.write(file, pool_source)
 	mutable variable pool_ok: boolean = true
 	mutable variable pool_detail: string = ""
@@ -103,7 +103,7 @@ private function stdlib_io(mutable variable h: harness::Harness) -> harness::Har
 	// UV_THREADPOOL_SIZE does not fail a fetch, which
 	// reaches the connection attempt instead.
 	variable https_source: string =
-		"import std::https from std as https\nprivate async function run() -> Future<void>:\n\tmatch await https::request_async(\"GET\", \"http://127.0.0.1:1/\", [], \"\", 0, false, \"\", \"\", \"\", \"\", false, 0, 0, 5000, \"auto\", \"\", \"\", \"\", false, []):\n\t\tcase Success(body):\n\t\t\tprint(body)\n\t\tend\n\t\tcase Failure(message):\n\t\t\tprint(message.contains(\"cannot connect\"))\n\t\tend\n\tend\nend\nprivate function main() -> void:\n\tblock_on(run())\nend\n"
+		"import std::https from std as https\nprivate async function run() returns Future<void>:\n\tmatch await https::request_async(\"GET\", \"http://127.0.0.1:1/\", [], \"\", 0, false, \"\", \"\", \"\", \"\", false, 0, 0, 5000, \"auto\", \"\", \"\", \"\", false, []):\n\t\tcase Success(body):\n\t\t\tprint(body)\n\t\tend\n\t\tcase Failure(message):\n\t\t\tprint(message.contains(\"cannot connect\"))\n\t\tend\n\tend\nend\nprivate function main() returns void:\n\tblock_on(run())\nend\n"
 	h.write(file, https_source)
 	variable https_run: process::Output =
 		h.run_full(["run", file], ["UV_THREADPOOL_SIZE=abc"], "", true, "", 30000)
@@ -113,7 +113,7 @@ private function stdlib_io(mutable variable h: harness::Harness) -> harness::Har
 	// print writes string bytes exactly and terminates with
 	// one LF, even when the string itself contains CRLF.
 	variable printed: process::Output =
-		h.program("private function main() -> void:\n\tprint(\"a\\r\\nb\")\nend\n", "run")
+		h.program("private function main() returns void:\n\tprint(\"a\\r\\nb\")\nend\n", "run")
 	h.check("print exact bytes, LF terminator", printed.status == 0 and printed.stdout ==
 		"a\r\nb\n", "rc={printed.status} out={printed.stdout} err={printed.stderr}")
 	// io::read_line accepts LF, CRLF, and CR terminators, a
@@ -121,7 +121,7 @@ private function stdlib_io(mutable variable h: harness::Harness) -> harness::Har
 	// None.
 	variable reader: string = path::join(dir, "reader.frey")
 	h.write(reader,
-		"import std::io from std as io\nprivate function main() -> void:\n\tprint(io::read_line().value_or(\"<eof>\"))\n\tprint(io::read_line().value_or(\"<eof>\"))\n\tprint(io::read_line().value_or(\"<eof>\"))\n\tprint(io::read_line().value_or(\"<eof>\"))\n\tprint(io::read_line().value_or(\"<eof>\"))\nend\n")
+		"import std::io from std as io\nprivate function main() returns void:\n\tprint(io::read_line().value_or(\"<eof>\"))\n\tprint(io::read_line().value_or(\"<eof>\"))\n\tprint(io::read_line().value_or(\"<eof>\"))\n\tprint(io::read_line().value_or(\"<eof>\"))\n\tprint(io::read_line().value_or(\"<eof>\"))\nend\n")
 	variable terminators: process::Output =
 		h.run_full(["run", reader], [], "one\r\ntwo\rthree\nfour", true, "", 30000)
 	h.check("read_line terminators", terminators.status == 0 and terminators.stdout ==
@@ -133,7 +133,7 @@ private function stdlib_io(mutable variable h: harness::Harness) -> harness::Har
 		"rc={empty_lines.status} out={empty_lines.stdout} err={empty_lines.stderr}")
 	// main returning integer sets the exit status.
 	variable main_integer: process::Output =
-		h.program("private function main() -> integer:\n\treturn 7\nend\n", "run")
+		h.program("private function main() returns integer:\n\treturn 7\nend\n", "run")
 	h.check("main integer exit", main_integer.status == 7, "rc={main_integer.status}")
 	// The per-module Freya test suite run from a foreign
 	// working directory: std imports resolve through the
@@ -161,14 +161,14 @@ private function stdlib_io(mutable variable h: harness::Harness) -> harness::Har
 	// offers no migration spelling.
 	variable escape: process::Output =
 		h
-		.program("import \"std/../examples/hello.frey\" as escape\nprivate function main() -> void:\n\tprint(1)\nend\n",
+		.program("import \"std/../examples/hello.frey\" as escape\nprivate function main() returns void:\n\tprint(1)\nend\n",
 		"run")
 	h.check("string import rejected plainly", escape.status == 1 and escape.stderr
 		.contains("a string is not an import path") and not escape.stderr.contains("write 'import"),
 		"rc={escape.status} err={escape.stderr}")
 	variable missing: process::Output =
 		h
-		.program("import std::no_such_module from std as missing\nprivate function main() -> void:\n\tprint(1)\nend\n",
+		.program("import std::no_such_module from std as missing\nprivate function main() returns void:\n\tprint(1)\nend\n",
 		"run")
 	h.check("std import missing diagnosed", missing.status == 1 and missing.stderr
 		.contains("module 'std::no_such_module' not found in the standard library") and missing.stderr
@@ -178,7 +178,7 @@ private function stdlib_io(mutable variable h: harness::Harness) -> harness::Har
 	return h
 end
 
-private function bytes_equal(left: integer[], right: integer[]) -> boolean:
+private function bytes_equal(left: integer[], right: integer[]) returns boolean:
 	if len(left) != len(right):
 		return false
 	end
@@ -195,10 +195,10 @@ end
 // Native testing: discovery, isolation, capture, filter,
 // list, skip, setup/teardown, exit codes, and entry-file-only
 // tests.
-private function native_testing(mutable variable h: harness::Harness) -> harness::Harness:
+private function native_testing(mutable variable h: harness::Harness) returns harness::Harness:
 	variable root: string = h.temp_dir("native-testing")
 	h.write(path::join(root, "math_test.frey"),
-		"private function double(n: integer) -> integer:\n\treturn n * 2\nend\nsetup:\n\tprint(\"setup\")\nend\ntest \"doubles\":\n\tprint(\"hidden on pass\")\n\tassert_eq(double(21), 42)\nend\ntest \"fails\":\n\tprint(\"shown on failure\")\n\tassert_eq(double(2), 5, \"math\")\nend\ntest \"later\" skip:\n\tassert_eq(1, 2)\nend\n")
+		"private function double(n: integer) returns integer:\n\treturn n * 2\nend\nsetup:\n\tprint(\"setup\")\nend\ntest \"doubles\":\n\tprint(\"hidden on pass\")\n\tassert_eq(double(21), 42)\nend\ntest \"fails\":\n\tprint(\"shown on failure\")\n\tassert_eq(double(2), 5, \"math\")\nend\ntest \"later\" skip:\n\tassert_eq(1, 2)\nend\n")
 	h.write(path::join(root, "sub/other_test.frey"), "test \"other\":\n\tassert_true(true)\nend\n")
 	h.write(path::join(root, "plain.frey"), "test \"not discovered\":\n\tassert_eq(1, 2)\nend\n")
 	variable discovered: process::Output = h.run(["test", root])
@@ -251,8 +251,8 @@ private function native_testing(mutable variable h: harness::Harness) -> harness
 	// and a broken test does not affect freya run.
 	variable entry_only: process::Output =
 		h.module_program(["lib.frey", "main_test.frey"],
-		["public function answer() -> integer:\n\treturn 42\nend\ntest \"lib test\":\n\tassert_eq(1, 2)\nend\n",
-		"import lib from lib\nprivate function main() -> void:\n\tprint(\"main\")\nend\ntest \"uses lib\":\n\tassert_eq(lib::answer(), 42)\nend\n"],
+		["public function answer() returns integer:\n\treturn 42\nend\ntest \"lib test\":\n\tassert_eq(1, 2)\nend\n",
+		"import lib from lib\nprivate function main() returns void:\n\tprint(\"main\")\nend\ntest \"uses lib\":\n\tassert_eq(lib::answer(), 42)\nend\n"],
 		"main_test.frey", "test")
 	h.check("freya test entry file only", entry_only.status == 0 and entry_only.stdout
 		.contains("::uses lib ... ok") and not entry_only.stdout.contains("lib test") and
@@ -260,7 +260,7 @@ private function native_testing(mutable variable h: harness::Harness) -> harness
 		"rc={entry_only.status} out={entry_only.stdout} err={entry_only.stderr}")
 	variable broken: process::Output =
 		h
-		.program("private function main() -> void:\n\tprint(\"main\")\nend\ntest \"broken\":\n\tvariable x: integer = \"nope\"\nend\n",
+		.program("private function main() returns void:\n\tprint(\"main\")\nend\ntest \"broken\":\n\tvariable x: integer = \"nope\"\nend\n",
 		"run")
 	h.check("broken test does not affect run", broken.status == 0 and broken.stdout == "main\n",
 		"rc={broken.status} out={broken.stdout} err={broken.stderr}")
@@ -269,12 +269,12 @@ end
 
 // Declared test targets: in a project, freya test with no
 // path runs exactly the build.frey freya_test entries.
-private function declared_test_targets(mutable variable h: harness::Harness) -> harness::Harness:
+private function declared_test_targets(mutable variable h: harness::Harness) returns harness::Harness:
 	variable root: string = h.temp_dir("declared-tests")
-	h.write(path::join(root, "src/main.frey"), "private function main() -> void:\n\tprint(1)\nend\n")
+	h.write(path::join(root, "src/main.frey"), "private function main() returns void:\n\tprint(1)\nend\n")
 	h.write(path::join(root, "tests/math_test.frey"), "test \"adds\":\n\tassert_eq(1 + 1, 2)\nend\n")
 	h.write(path::join(root, "build.frey"),
-		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvariable tests: build::Target = b.freya_test(\"app-tests\", entry: \"tests/math_test.frey\")\n\treturn b.graph([tests])\nend\n")
+		"import std::build from std as build\npublic function targets(b: build::Builder) returns build::Graph:\n\tvariable tests: build::Target = b.freya_test(\"app-tests\", entry: \"tests/math_test.frey\")\n\treturn b.graph([tests])\nend\n")
 	variable declared: process::Output = h.run_full(["test"], [], "", false, root, 30000)
 	h.check("freya test declared project targets", declared.status == 0 and declared.stdout
 		.contains("tests/math_test.frey::adds ... ok") and declared.stdout
@@ -315,7 +315,7 @@ private function declared_test_targets(mutable variable h: harness::Harness) -> 
 		"rc={build_test.status} out={build_test.stdout} err={build_test.stderr}")
 	// A removed target kind is a plain analysis error.
 	h.write(path::join(root, "build.frey"),
-		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvariable tests: build::Target = b.freya_test(\"app-tests\", entry: \"tests/math_test.frey\")\n\tvariable app: build::Target = b.freya_" + "binary(\"app\", entry: \"src/main.frey\", deps: [\":app-tests\"])\n\treturn b.graph([app, tests])\nend\n")
+		"import std::build from std as build\npublic function targets(b: build::Builder) returns build::Graph:\n\tvariable tests: build::Target = b.freya_test(\"app-tests\", entry: \"tests/math_test.frey\")\n\tvariable app: build::Target = b.freya_" + "binary(\"app\", entry: \"src/main.frey\", deps: [\":app-tests\"])\n\treturn b.graph([app, tests])\nend\n")
 	variable dependent: process::Output = h.run_full(["test"], [], "", false, root, 30000)
 	h.check("removed target kind diagnosed", dependent.status == 1 and dependent.stderr
 		.contains("freya_" + "binary"),
@@ -323,7 +323,7 @@ private function declared_test_targets(mutable variable h: harness::Harness) -> 
 	// A project declaring no test target says so instead of
 	// discovering whatever the filesystem holds.
 	h.write(path::join(root, "build.frey"),
-		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\treturn b.graph([])\nend\n")
+		"import std::build from std as build\npublic function targets(b: build::Builder) returns build::Graph:\n\treturn b.graph([])\nend\n")
 	variable removed_again: Result<integer, string> = fs::remove(path::join(root, "tests/math_test.frey"))
 	variable none_declared: process::Output = h.run_full(["test"], [], "", false, root, 30000)
 	h.check("freya test project without test targets", removed_again.is_success() and none_declared
@@ -332,7 +332,7 @@ private function declared_test_targets(mutable variable h: harness::Harness) -> 
 	return h
 end
 
-private function cli_contract(mutable variable h: harness::Harness) -> harness::Harness:
+private function cli_contract(mutable variable h: harness::Harness) returns harness::Harness:
 	variable version: process::Output = h.run(["--version"])
 	// The expected version comes from MODULE.bazel through
 	// the py_test environment (see FREYA_VERSION in
@@ -357,7 +357,7 @@ private function cli_contract(mutable variable h: harness::Harness) -> harness::
 	return h
 end
 
-private function version_shape(text: string) -> boolean:
+private function version_shape(text: string) returns boolean:
 	if not text.starts_with("freya ") or not text.ends_with("\n"):
 		return false
 	end

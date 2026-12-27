@@ -37,7 +37,7 @@
 // yourself, or do not put it in the string at all. Prefer
 // Command, whose argv needs no quoting.
 @must_use
-public function run_shell(command: string) -> Result<integer, string>:
+public function run_shell(command: string) returns Result<integer, string>:
 	return builtin::process_run(command)
 end
 
@@ -65,11 +65,11 @@ public struct PipeRead:
 	public timed_out: boolean
 end
 
-private function pipe_read_from(raw: (string, boolean, boolean)) -> PipeRead:
+private function pipe_read_from(raw: (string, boolean, boolean)) returns PipeRead:
 	return new PipeRead(data: raw.0, eof: raw.1, timed_out: raw.2)
 end
 
-private function output_from(raw: (integer, integer, string, string, boolean)) -> Output:
+private function output_from(raw: (integer, integer, string, string, boolean)) returns Output:
 	return new Output(status: raw.0, signal: raw.1, stdout: raw.2, stderr: raw.3, timed_out: raw.4)
 end
 
@@ -98,13 +98,13 @@ public class Command:
 		self.timeout = 0
 	end
 	// Appends one argument.
-	public function arg(mutable variable self: Self, argument: string) -> void:
+	public function arg(mutable variable self: Self, argument: string) returns void:
 		mutable variable arguments: string[] = self.arguments
 		arguments.push(argument)
 		self.arguments = arguments
 	end
 	// Appends several arguments.
-	public function args(mutable variable self: Self, arguments: string[]) -> void:
+	public function args(mutable variable self: Self, arguments: string[]) returns void:
 		mutable variable collected: string[] = self.arguments
 		for argument: string in arguments:
 			collected.push(argument)
@@ -113,39 +113,39 @@ public class Command:
 	end
 	// Pipes text to the child's stdin and closes it. Without
 	// this, stdin is the null device.
-	public function stdin_data(mutable variable self: Self, text: string) -> void:
+	public function stdin_data(mutable variable self: Self, text: string) returns void:
 		self.stdin_text = text
 		self.stdin_piped = true
 	end
 	// Sets one environment variable for the child, overriding
 	// any inherited value of the same name.
-	public function env(mutable variable self: Self, name: string, value: string) -> void:
+	public function env(mutable variable self: Self, name: string, value: string) returns void:
 		mutable variable pairs: string[] = self.env_pairs
 		pairs.push("{name}={value}")
 		self.env_pairs = pairs
 	end
 	// Removes one variable from the child's environment.
-	public function env_remove(mutable variable self: Self, name: string) -> void:
+	public function env_remove(mutable variable self: Self, name: string) returns void:
 		mutable variable removals: string[] = self.env_removals
 		removals.push(name)
 		self.env_removals = removals
 	end
 	// Starts from an empty environment instead of inheriting.
 	// Explicit env entries still apply.
-	public function env_clear(mutable variable self: Self) -> void:
+	public function env_clear(mutable variable self: Self) returns void:
 		self.env_cleared = true
 	end
 	// Runs the child in dir instead of the current directory.
-	public function current_dir(mutable variable self: Self, dir: string) -> void:
+	public function current_dir(mutable variable self: Self, dir: string) returns void:
 		self.working_dir = dir
 	end
 	// Bounds the whole run; on expiry the child is killed and
 	// the Output reports timed_out. Zero, the default, is no
 	// deadline. A negative value is a Failure at run time.
-	public function timeout_ms(mutable variable self: Self, milliseconds: integer) -> void:
+	public function timeout_ms(mutable variable self: Self, milliseconds: integer) returns void:
 		self.timeout = milliseconds
 	end
-	private function argv(self: Self) -> string[]:
+	private function argv(self: Self) returns string[]:
 		mutable variable argv: string[] = [self.program]
 		for argument: string in self.arguments:
 			argv.push(argument)
@@ -155,7 +155,7 @@ public class Command:
 	// Spawns the child, captures stdout and stderr, feeds any
 	// stdin_data, and waits. Failure to spawn is Failure; a child
 	// that exits nonzero is Success with its status.
-	public function output(self: Self) -> Result<Output, string>:
+	public function output(self: Self) returns Result<Output, string>:
 		if self.timeout < 0:
 			return Failure("process::command timeout_ms must not be negative")
 		end
@@ -172,7 +172,7 @@ public class Command:
 	// Spawns the child with stdout and stderr inherited and
 	// waits; the Output carries only status, signal, and
 	// timed_out.
-	public function status(self: Self) -> Result<Output, string>:
+	public function status(self: Self) returns Result<Output, string>:
 		if self.timeout < 0:
 			return Failure("process::command timeout_ms must not be negative")
 		end
@@ -190,7 +190,7 @@ public class Command:
 	// returns it running; wait or wait_timeout collects it
 	// exactly once. timeout_ms does not apply to a spawned
 	// child: bound the wait instead.
-	public function spawn(self: Self) -> Result<Child, string>:
+	public function spawn(self: Self) returns Result<Child, string>:
 		match builtin::process_spawn(self.argv(), self.stdin_text, self.stdin_piped, self.env_pairs,
 			self.env_removals, self.env_cleared, self.working_dir):
 			case Success(handle):
@@ -209,7 +209,7 @@ public class Command:
 	// left unread. stdin_data is a Failure here, because the
 	// caller owns stdin; timeout_ms does not apply, bound
 	// each pipe operation and the wait instead.
-	public function spawn_piped(self: Self) -> Result<Child, string>:
+	public function spawn_piped(self: Self) returns Result<Child, string>:
 		if self.stdin_piped:
 			return Failure("process::command spawn_piped owns stdin; write with write_stdin instead of stdin_data")
 		end
@@ -230,7 +230,7 @@ public class Command:
 	// output's. Cancelling the awaiting task kills and
 	// discards the child, because nobody else can collect
 	// it; the future fails cancelled at once.
-	public async function output_async(self: Self) -> Future<Result<Output, string>>:
+	public async function output_async(self: Self) returns Future<Result<Output, string>>:
 		if self.timeout < 0:
 			return Failure("process::command timeout_ms must not be negative")
 		end
@@ -249,7 +249,7 @@ public class Command:
 	// inherited and the Output carries only status, signal,
 	// and timed_out. Cancellation kills and discards the
 	// child, as output_async.
-	public async function status_async(self: Self) -> Future<Result<Output, string>>:
+	public async function status_async(self: Self) returns Future<Result<Output, string>>:
 		if self.timeout < 0:
 			return Failure("process::command timeout_ms must not be negative")
 		end
@@ -270,7 +270,7 @@ public class Command:
 	// caller doing other work. Collect the child with
 	// wait_async or wait; timeout_ms does not apply, bound
 	// the wait instead.
-	public async function spawn_async(self: Self) -> Future<Result<Child, string>>:
+	public async function spawn_async(self: Self) returns Future<Result<Child, string>>:
 		match await builtin::async_process_spawn(self.argv(), self.stdin_text, self.stdin_piped,
 			self.env_pairs, self.env_removals, self.env_cleared, self.working_dir):
 			case Success(handle):
@@ -289,7 +289,7 @@ public class Command:
 	// wait_async or wait to collect the exit and any output
 	// left unread. stdin_data is a Failure here, as
 	// spawn_piped; timeout_ms does not apply.
-	public async function spawn_piped_async(self: Self) -> Future<Result<Child, string>>:
+	public async function spawn_piped_async(self: Self) returns Future<Result<Child, string>>:
 		if self.stdin_piped:
 			return Failure("process::command spawn_piped_async owns stdin; write with write_stdin_async instead of stdin_data")
 		end
@@ -313,7 +313,7 @@ public class Child:
 	// The handle is opaque: obtain children from spawn.
 	private constructor(handle: integer)
 	// The operating-system process id, or 0 once waited on.
-	public function id(self: Self) -> integer:
+	public function id(self: Self) returns integer:
 		return builtin::process_id(self.handle)
 	end
 	// Writes text to a spawn_piped child's stdin, waiting at
@@ -323,7 +323,8 @@ public class Child:
 	// timeout expired; write the remainder again to finish.
 	// Writing after close_stdin, or to a child that has
 	// exited, is Failure.
-	public function write_stdin(self: Self, text: string, timeout_ms: integer) -> Result<integer, string>:
+	public function write_stdin(self: Self, text: string,
+		timeout_ms: integer) returns Result<integer, string>:
 		return builtin::process_write_stdin(self.handle, text, timeout_ms)
 	end
 	// Reads up to max_bytes from a spawn_piped child's
@@ -334,7 +335,7 @@ public class Child:
 	// cannot deadlock a stdout read; unread buffered output
 	// is bounded at 64 MiB per stream.
 	public function read_stdout(self: Self, max_bytes: integer,
-		timeout_ms: integer) -> Result<PipeRead, string>:
+		timeout_ms: integer) returns Result<PipeRead, string>:
 		match builtin::process_read_pipe(self.handle, 0, max_bytes, timeout_ms):
 			case Success(raw):
 				return Success(pipe_read_from(raw))
@@ -347,7 +348,7 @@ public class Child:
 	// Reads up to max_bytes from a spawn_piped child's
 	// stderr; the read_stdout contract, streams swapped.
 	public function read_stderr(self: Self, max_bytes: integer,
-		timeout_ms: integer) -> Result<PipeRead, string>:
+		timeout_ms: integer) returns Result<PipeRead, string>:
 		match builtin::process_read_pipe(self.handle, 1, max_bytes, timeout_ms):
 			case Success(raw):
 				return Success(pipe_read_from(raw))
@@ -361,11 +362,11 @@ public class Child:
 	// to end of file can finish. Closing twice is Success; the
 	// streams stay readable and wait still collects the
 	// exit.
-	public function close_stdin(self: Self) -> Result<integer, string>:
+	public function close_stdin(self: Self) returns Result<integer, string>:
 		return builtin::process_close_stdin(self.handle)
 	end
 	// Kills the child. The exit is still collected with wait.
-	public function kill(self: Self) -> Result<integer, string>:
+	public function kill(self: Self) returns Result<integer, string>:
 		return builtin::process_kill(self.handle)
 	end
 	// Waits without a deadline and collects the captured
@@ -375,12 +376,12 @@ public class Child:
 	// spawning loop until the child is collected; inside an
 	// async function prefer wait_async, which lets other
 	// tasks run.
-	public function wait(self: Self) -> Result<Output, string>:
+	public function wait(self: Self) returns Result<Output, string>:
 		return self.wait_timeout(0)
 	end
 	// Waits at most milliseconds (0 is no deadline); on expiry
 	// the child is killed and the Output reports timed_out.
-	public function wait_timeout(self: Self, milliseconds: integer) -> Result<Output, string>:
+	public function wait_timeout(self: Self, milliseconds: integer) returns Result<Output, string>:
 		if milliseconds < 0:
 			return Failure("process::command timeout_ms must not be negative")
 		end
@@ -403,7 +404,7 @@ public class Child:
 	// Cancelling the awaiting task has the same in-flight
 	// shape and leaves the child usable.
 	public async function write_stdin_async(self: Self, text: string,
-		timeout_ms: integer) -> Future<Result<integer, string>>:
+		timeout_ms: integer) returns Future<Result<integer, string>>:
 		return await builtin::async_process_write_stdin(self.handle, text, timeout_ms)
 	end
 	// The async form of read_stdout, for a
@@ -414,7 +415,7 @@ public class Child:
 	// once. Cancelling leaves the child usable and the
 	// buffered output unread.
 	public async function read_stdout_async(self: Self, max_bytes: integer,
-		timeout_ms: integer) -> Future<Result<PipeRead, string>>:
+		timeout_ms: integer) returns Future<Result<PipeRead, string>>:
 		match await builtin::async_process_read_pipe(self.handle, 0, max_bytes, timeout_ms):
 			case Success(raw):
 				return Success(pipe_read_from(raw))
@@ -427,7 +428,7 @@ public class Child:
 	// The async form of read_stderr; the read_stdout_async
 	// contract, streams swapped.
 	public async function read_stderr_async(self: Self, max_bytes: integer,
-		timeout_ms: integer) -> Future<Result<PipeRead, string>>:
+		timeout_ms: integer) returns Future<Result<PipeRead, string>>:
 		match await builtin::async_process_read_pipe(self.handle, 1, max_bytes, timeout_ms):
 			case Success(raw):
 				return Success(pipe_read_from(raw))
@@ -442,13 +443,13 @@ public class Child:
 	// collects the captured output, closing stdin first for
 	// an interactive child. Cancelling the awaiting task
 	// leaves the child running; wait again to collect it.
-	public async function wait_async(self: Self) -> Future<Result<Output, string>>:
+	public async function wait_async(self: Self) returns Future<Result<Output, string>>:
 		return await self.wait_timeout_async(0)
 	end
 	// The async form of wait_timeout: on expiry the child
 	// is killed and the Output reports timed_out.
 	public async function wait_timeout_async(self: Self,
-		milliseconds: integer) -> Future<Result<Output, string>>:
+		milliseconds: integer) returns Future<Result<Output, string>>:
 		if milliseconds < 0:
 			return Failure("process::command timeout_ms must not be negative")
 		end
@@ -466,6 +467,6 @@ end
 // Starts a Command for program, resolved against the
 // effective PATH at spawn time. A program containing a path
 // separator is used as given.
-public function command(program: string) -> Command:
+public function command(program: string) returns Command:
 	return new Command(program)
 end

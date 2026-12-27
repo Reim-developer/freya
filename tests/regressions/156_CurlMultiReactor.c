@@ -236,7 +236,7 @@ static void drip_server_join(DripServer *server) {
 #define FETCH_SOURCE                                                    \
     "import std::https from std as https\n"                              \
     "private async function fetch(port: integer, path: string, "        \
-    "read_ms: integer, total_ms: integer) -> Future<string>:\n"         \
+    "read_ms: integer, total_ms: integer) returns Future<string>:\n"         \
     "\tvariable result: Result<string, string> = await "                \
     "https::request_async(\"GET\", "                                     \
     "\"http://127.0.0.1:{port}\" + path, [], \"\", 0, false, "           \
@@ -276,7 +276,7 @@ void test_regression_156_curl_multi_reactor(void) {
             "import std::fs from std as fs\n"
             "import std::time from std as time\n"
             "private async function run(port: integer, "
-            "blockers: integer) -> Future<void>:\n"
+            "blockers: integer) returns Future<void>:\n"
             "\tmutable variable tasks: Task<string>[] = []\n"
             "\tmutable variable i: integer = 0\n"
             "\twhile i < blockers:\n"
@@ -299,7 +299,7 @@ void test_regression_156_curl_multi_reactor(void) {
             "\tend\n"
             "\tprint(cancels)\n"
             "end\n"
-            "private function main() -> void:\n"
+            "private function main() returns void:\n"
             "\tblock_on(run(%d, %d))\n"
             "end\n",
             hold.port, pool);
@@ -338,14 +338,14 @@ void test_regression_156_curl_multi_reactor(void) {
             "import std::fs from std as fs\n"
             "import std::time from std as time\n"
             "private async function fifo_writer(n: integer) "
-            "-> Future<boolean>:\n"
+            "returns Future<boolean>:\n"
             "\tvariable result: Result<integer, string> = "
             "await fs::write_async("
             "\"freya-regression-fifo-156-{n}\", \"fifo\")\n"
             "\treturn result.is_success()\n"
             "end\n"
             "private async function run(port: integer, "
-            "blockers: integer) -> Future<void>:\n"
+            "blockers: integer) returns Future<void>:\n"
             "\tmutable variable tasks: Task<boolean>[] = []\n"
             "\tmutable variable i: integer = 0\n"
             "\twhile i < blockers:\n"
@@ -364,7 +364,7 @@ void test_regression_156_curl_multi_reactor(void) {
             "\tend\n"
             "\tprint(successes)\n"
             "end\n"
-            "private function main() -> void:\n"
+            "private function main() returns void:\n"
             "\tblock_on(run(%d, %d))\n"
             "end\n",
             server.port, pool);
@@ -392,7 +392,7 @@ void test_regression_156_curl_multi_reactor(void) {
             source, sizeof source,
             FETCH_SOURCE
             "private async function run(port: integer, "
-            "count: integer) -> Future<void>:\n"
+            "count: integer) returns Future<void>:\n"
             "\tmutable variable tasks: Task<string>[] = []\n"
             "\tmutable variable i: integer = 0\n"
             "\twhile i < count:\n"
@@ -409,7 +409,7 @@ void test_regression_156_curl_multi_reactor(void) {
             "\tend\n"
             "\tprint(timeouts)\n"
             "end\n"
-            "private function main() -> void:\n"
+            "private function main() returns void:\n"
             "\tblock_on(run(%d, %d))\n"
             "end\n",
             hold.port, count);
@@ -438,7 +438,7 @@ void test_regression_156_curl_multi_reactor(void) {
             FETCH_SOURCE
             "import std::async from std as async\n"
             "private async function run(port: integer) "
-            "-> Future<void>:\n"
+            "returns Future<void>:\n"
             "\tprint(await fetch(port, \"/stall\", 400, 0))\n"
             "\tprint(await fetch(port, \"/drip\", 400, 0))\n"
             "\tvariable task: Task<string> = spawn(fetch("
@@ -449,7 +449,7 @@ void test_regression_156_curl_multi_reactor(void) {
             "\tprint(task.is_done())\n"
             "\tprint(await fetch(port, \"/ok\", 0, 0))\n"
             "end\n"
-            "private function main() -> void:\n"
+            "private function main() returns void:\n"
             "\tblock_on(run(%d))\n"
             "end\n",
             drip.port);
@@ -484,7 +484,7 @@ void test_regression_156_curl_multi_reactor(void) {
             source, sizeof source,
             "import std::https from std as https\n"
             "private async function fetch(port: integer) "
-            "-> Future<string>:\n"
+            "returns Future<string>:\n"
             "\tvariable result: Result<string, string> = "
             "await https::request_async(\"GET\", "
             "\"http://127.0.0.1:{port}/loop\", [], \"\", 3, "
@@ -499,7 +499,7 @@ void test_regression_156_curl_multi_reactor(void) {
             "\t\tend\n"
             "\tend\n"
             "end\n"
-            "private function main() -> void:\n"
+            "private function main() returns void:\n"
             "\tprint(block_on(fetch(%d)))\n"
             "end\n",
             server.port);
@@ -522,12 +522,12 @@ void test_regression_156_curl_multi_reactor(void) {
             FETCH_SOURCE
             "import std::async from std as async\n"
             "private async function run(port: integer) "
-            "-> Future<void>:\n"
+            "returns Future<void>:\n"
             "\tvariable held: Task<string> = spawn(fetch("
             "port, \"/hold\", 0, 10000))\n"
             "\tawait async::sleep(200)\n"
             "end\n"
-            "private function main() -> void:\n"
+            "private function main() returns void:\n"
             "\tblock_on(run(%d))\n"
             "\tprint(\"main done\")\n"
             "end\n",
@@ -540,7 +540,7 @@ void test_regression_156_curl_multi_reactor(void) {
         snprintf(
             source, sizeof source,
             FETCH_SOURCE
-            "private function main() -> void:\n"
+            "private function main() returns void:\n"
             "\tprint(block_on(fetch(%d, \"/ok\", 0, 0)))\n"
             "end\n",
             server.port);

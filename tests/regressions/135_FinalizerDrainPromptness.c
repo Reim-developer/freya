@@ -17,19 +17,19 @@
    the drops so the fast path cannot skip work. */
 void test_regression_135_finalizer_drain_promptness(void) {
     const char *source =
-        "private generator function g(n: integer) -> Iterator<integer>:\n"
+        "private generator function g(n: integer) returns Iterator<integer>:\n"
         "\tdefer print(\"cleanup {n}\")\n"
         "\tyield n\n"
         "\tyield n + 100\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable it: Iterator<integer> = [0].map("
-        "anonymous function (x: integer) -> integer => x)\n"
+        "anonymous function (x: integer) returns integer => x)\n"
         "\tmutable variable i: integer = 0\n"
         "\twhile i < 3:\n"
         "\t\tit = g(i)\n"
         "\t\tprint(it.take(1).sum())\n"
-        "\t\tit = [0].map(anonymous function (x: integer) -> integer "
+        "\t\tit = [0].map(anonymous function (x: integer) returns integer "
         "=> x)\n"
         "\t\tprint(\"after {i}\")\n"
         "\t\ti = i + 1\n"

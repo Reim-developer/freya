@@ -9,7 +9,7 @@
 void test_regression_026_jit_ptr_retain(void) {
     const char *source =
         "import std::ffi from std as ffi\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable p: ptr = unsafe ffi::alloc(40)\n"
         "\tfor i: integer in 0..5:\n"
         "\t\tunsafe ffi::write_integer("

@@ -24,6 +24,14 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- Return types are written with `returns` and constants with
+  `constant`: `private function main() returns void:`,
+  `Function(integer) returns integer`, and
+  `private constant LIMIT: integer = 100`. The `->` arrow and
+  the `const`, `pub`, `let`, and `fn` spellings are plain
+  errors with no migration hint; `pub`, `let`, and `fn` are
+  ordinary identifiers again.
+
 - Reference binding is added. `reference` is a binding
   property, not a type: `reference variable alias: Counter =
   counter` aliases a place so mutation through either name is

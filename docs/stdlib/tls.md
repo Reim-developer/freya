@@ -54,7 +54,7 @@ is ever answered in plaintext on a TLS listener.
 import std::fs from std as fs
 import std::tls from std as tls
 
-private function serve_once(port: integer) -> Result<string, string>:
+private function serve_once(port: integer) returns Result<string, string>:
     variable cert_pem: string = fs::read("cert.pem") otherwise error
     variable key_pem: string = fs::read("key.pem") otherwise error
     variable listener: tls::TlsListener =
@@ -68,7 +68,7 @@ private function serve_once(port: integer) -> Result<string, string>:
     return Success(request)
 end
 
-private function main() -> void:
+private function main() returns void:
     print(serve_once(8443).is_success())
 end
 ```

@@ -372,8 +372,8 @@ static void validate_constants(FreyaChecker *checker) {
     FreyaNameIndex seen;
     freya_name_index_init(&seen, checker->program->constants.count);
     for (i = 0; i < checker->program->constants.count; i++) {
-        FreyaConstDecl *decl =
-            (FreyaConstDecl *)freya_vec_get(&checker->program->constants, i);
+        FreyaConstantDecl *decl =
+            (FreyaConstantDecl *)freya_vec_get(&checker->program->constants, i);
         FreyaType *actual;
         checker->diags->current_file = decl->file;
         checker->type_params = NULL;
@@ -705,7 +705,7 @@ static void validate_impls(FreyaChecker *checker) {
                     checker, implement->span,
                     FREYA_DIAG_PARSE_INVALID_DECLARATION,
                     "'Function' is reserved for the function type "
-                    "Function(A) -> B and cannot name a trait");
+                    "Function(A) returns B and cannot name a trait");
             } else if (trait == NULL) {
                 freya_checker_diag(checker, implement->span,
                     FREYA_DIAG_NAME_UNKNOWN_TYPE,
@@ -1208,8 +1208,8 @@ static void validate_main(FreyaChecker *checker) {
             checker, freya_span_make(0, 0, 1, 1),
             FREYA_DIAG_NAME_UNKNOWN_FUNCTION,
             "missing entry point",
-            "declare 'private function main() -> void:' or "
-            "'private function main() -> integer:'",
+            "declare 'private function main() returns void:' or "
+            "'private function main() returns integer:'",
             "program has no main function");
     } else {
         checker->diags->current_file = main_function->file;
@@ -1218,8 +1218,8 @@ static void validate_main(FreyaChecker *checker) {
                 checker, main_function->span,
                 FREYA_DIAG_TYPE_MISMATCH, "invalid main signature",
                 "remove the type parameters: declare "
-                "'private function main() -> void:' or "
-                "'private function main() -> integer:'",
+                "'private function main() returns void:' or "
+                "'private function main() returns integer:'",
                 "main must not be generic");
         }
         if (main_function->params.count != 0) {
@@ -1227,8 +1227,8 @@ static void validate_main(FreyaChecker *checker) {
                 checker, main_function->span,
                 FREYA_DIAG_TYPE_MISMATCH, "invalid main signature",
                 "remove the parameters: declare 'private "
-                "function main() -> void:' or 'private "
-                "function main() -> integer:' and read program "
+                "function main() returns void:' or 'private "
+                "function main() returns integer:' and read program "
                 "arguments with args()",
                 "main must take no parameters");
         }

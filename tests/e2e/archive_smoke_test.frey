@@ -25,7 +25,7 @@ import std::fs from std as fs
 import std::path from std as path
 import std::process from std as process
 
-private function main() -> integer:
+private function main() returns integer:
 	mutable variable h: harness::Harness = harness::harness_new()
 	variable exe_name: string = h.is_windows() ? "freya.exe" : "freya"
 	variable lsp_name: string = h.is_windows() ? "freya-lsp.exe" : "freya-lsp"
@@ -88,7 +88,7 @@ end
 // when the archive does not hold exactly one), and tar's
 // stderr for the failure detail.
 private function extract_archive(mutable variable h: harness::Harness,
-	label: string) -> (harness::Harness, integer, string, string):
+	label: string) returns (harness::Harness, integer, string, string):
 	variable extract: string = h.temp_dir(label)
 	variable extracted: process::Output = h.run_program_full(tar_program(h),
 		["-xzf", h.subject, "-C", extract], [], [], "", 180000)
@@ -103,7 +103,7 @@ private function extract_archive(mutable variable h: harness::Harness,
 	return (h, extracted.status, root, extracted.stderr)
 end
 
-private function rename_ok(from_file: string, to_file: string) -> boolean:
+private function rename_ok(from_file: string, to_file: string) returns boolean:
 	return not fs::rename(from_file, to_file).is_failure()
 end
 
@@ -113,12 +113,12 @@ end
 // check as failed instead of skipping it, so the pinned
 // total holds on every path.
 private function smoke_layout(mutable variable h: harness::Harness, label: string,
-	exe: string) -> harness::Harness:
+	exe: string) returns harness::Harness:
 	variable program: string =
 		"import std::strings from std as strings\n" +
 		"import std::random from std as random\n" +
 		"\n" +
-		"private function main() -> void:\n" +
+		"private function main() returns void:\n" +
 		"\trandom::seed(7)\n" +
 		"\tprint(strings::capitalize(\"freya\"))\n" +
 		"\tprint(random::integer(1, 1))\n" +
@@ -159,7 +159,7 @@ end
 // materialized, recorded as failures so the pinned total
 // holds and the shape check above carries the cause.
 private function skipped_layout(mutable variable h: harness::Harness,
-	label: string, cause: string) -> harness::Harness:
+	label: string, cause: string) returns harness::Harness:
 	for env_label: string in ["unset", "empty"]:
 		for step: string in ["std import", "freya new", "freya build"]:
 			h.check("{label} {step} (FREYA_STD {env_label})", false,
@@ -173,7 +173,7 @@ end
 // bit on POSIX (tar preserves it, a byte copy does not);
 // Windows has no such bit. std/fs has no chmod, so the host
 // chmod is the explicit tool, as tar is for extraction.
-private function make_executable(h: harness::Harness, file: string) -> boolean:
+private function make_executable(h: harness::Harness, file: string) returns boolean:
 	if h.is_windows():
 		return true
 	end
@@ -186,7 +186,7 @@ end
 // path's drive letter as a remote host name and refuses
 // the file, while the system bsdtar takes the drive path
 // as given. Elsewhere the PATH tar is the platform tar.
-private function tar_program(h: harness::Harness) -> string:
+private function tar_program(h: harness::Harness) returns string:
 	if h.is_windows():
 		variable system_root: string = env("SystemRoot").value_or("")
 		if system_root != "":

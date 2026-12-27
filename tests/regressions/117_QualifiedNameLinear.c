@@ -53,7 +53,7 @@ void test_regression_117_qualified_name_linear(void) {
        type name. */
     result = run_source(
         "import std::build from std\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
@@ -62,8 +62,8 @@ void test_regression_117_qualified_name_linear(void) {
 
     /* Type qualifier: the audited form. */
     source = repeat_join("public function f(x: ", "a::", 60000,
-                         "T) -> integer:\n\treturn 1\nend\n"
-                         "private function main() -> void:\n"
+                         "T) returns integer:\n\treturn 1\nend\n"
+                         "private function main() returns void:\n"
                          "\tprint(1)\nend\n");
     start = clock();
     result = run_source(source);
@@ -75,7 +75,7 @@ void test_regression_117_qualified_name_linear(void) {
 
     /* Expression qualifier chain. */
     source = repeat_join(
-        "private function main() -> void:\n\tprint(", "a::", 60000,
+        "private function main() returns void:\n\tprint(", "a::", 60000,
         "f())\nend\n");
     start = clock();
     result = run_source(source);
@@ -85,7 +85,7 @@ void test_regression_117_qualified_name_linear(void) {
 
     /* Pattern qualifier chain. */
     source = repeat_join(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable x: integer = 1\n\tmatch x:\n\t\t",
         "a::", 60000,
         "V:\n\t\t\tprint(1)\n\t\t_:\n\t\t\tprint(0)\n\tend\nend\n");
@@ -97,8 +97,8 @@ void test_regression_117_qualified_name_linear(void) {
 
     /* Trait bound qualifier chain. */
     source = repeat_join("private function f<T: ", "a::", 60000,
-                         "Trait>(x: T) -> integer:\n\treturn 1\nend\n"
-                         "private function main() -> void:\n"
+                         "Trait>(x: T) returns integer:\n\treturn 1\nend\n"
+                         "private function main() returns void:\n"
                          "\tprint(1)\nend\n");
     start = clock();
     result = run_source(source);
@@ -109,7 +109,7 @@ void test_regression_117_qualified_name_linear(void) {
     /* Import path chain. */
     source = repeat_join("import ", "a::", 60000,
                          "b from a\n"
-                         "private function main() -> void:\n"
+                         "private function main() returns void:\n"
                          "\tprint(1)\nend\n");
     start = clock();
     result = run_source(source);
@@ -120,7 +120,7 @@ void test_regression_117_qualified_name_linear(void) {
     /* Annotation name chain. */
     source = repeat_join("@", "a::", 60000,
                          "note\n"
-                         "private function main() -> void:\n"
+                         "private function main() returns void:\n"
                          "\tprint(1)\nend\n");
     start = clock();
     result = run_source(source);

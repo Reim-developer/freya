@@ -7,12 +7,12 @@ failure is `Result<T, E>`, and both are handled explicitly with
 ## Option and Result
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     variable parsed: Result<integer, string> = "42".parse_integer()
-    print(parsed.map(anonymous function (n: integer) -> integer => n + 1).value_or(0))
+    print(parsed.map(anonymous function (n: integer) returns integer => n + 1).value_or(0))
     print("nope".parse_integer().is_failure())
     variable maybe: Option<integer> = Some(41)
-    print(maybe.map(anonymous function (n: integer) -> integer => n + 1).value_or(0))
+    print(maybe.map(anonymous function (n: integer) returns integer => n + 1).value_or(0))
     variable missing: Option<integer> = None
     print(missing.is_none())
 end
@@ -44,7 +44,7 @@ value, or returns `None` from an enclosing `Option`-returning
 function.
 
 ```freya run
-private function parse_positive(text: string) -> Result<integer, string>:
+private function parse_positive(text: string) returns Result<integer, string>:
     variable value: integer = text.parse_integer() otherwise error
     if value <= 0:
         return Failure("not positive")
@@ -52,7 +52,7 @@ private function parse_positive(text: string) -> Result<integer, string>:
     return Success(value)
 end
 
-private function main() -> void:
+private function main() returns void:
     print(parse_positive("42").value_or(-1))
     print(parse_positive("x").value_or(-1))
     print(parse_positive("-3").is_failure())
@@ -86,7 +86,7 @@ enums, structs, maps, and sets built from scalars all compare, and
 a failure reports both values.
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     assert_eq([1, 2], [1, 2])
     assert_ne("freya", "other")
     assert_true(3 > 2)
@@ -104,7 +104,7 @@ by `freya test`. There is no harness to import and no `main` to
 write for a test file.
 
 ```freya test
-private function clamp(value: integer, low: integer, high: integer) -> integer:
+private function clamp(value: integer, low: integer, high: integer) returns integer:
     if value < low:
         return low
     end
@@ -152,7 +152,7 @@ Checked arithmetic, bounds checks, and the call-depth limit make
 runtime errors explicit and located instead of crashes:
 
 ```freya runtime-error
-private function main() -> void:
+private function main() returns void:
     variable values: integer[] = [1, 2, 3]
     print(values[10])
 end

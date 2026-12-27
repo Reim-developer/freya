@@ -9,11 +9,11 @@ import std::json from std as json
 import std::reflect from std as reflect
 
 private trait Named:
-	public function name(self: Self) -> string
+	public function name(self: Self) returns string
 end
 
 private trait Tagged: Named:
-	public function tag(self: Self) -> string:
+	public function tag(self: Self) returns string:
 		return "tag=" + self.name()
 	end
 end
@@ -22,13 +22,13 @@ private class Item:
 	public id: integer
 	private secret: string
 	public constructor(id: integer, secret: string)
-	public function label(self: Self) -> string:
+	public function label(self: Self) returns string:
 		return self.secret
 	end
 end
 
 implement Named for Item:
-	public function name(self: Item) -> string:
+	public function name(self: Item) returns string:
 		return "item"
 	end
 end
@@ -42,13 +42,13 @@ private struct Config:
 	public tags: string[]
 end
 
-private function main() -> void:
+private function main() returns void:
 	match reflect::type_info("Item"):
 		case Some(info):
 			print(info.kind)
 			print(len(info.fields))
-			print(reflect::field(info, "secret").map(anonymous function (f: reflect::FieldInfo) -> boolean => f.is_public).value_or(true))
-			print(reflect::method(info, "tag").map(anonymous function (m: reflect::MethodInfo) -> string => m.declaring_trait.value_or("?")).value_or("?"))
+			print(reflect::field(info, "secret").map(anonymous function (f: reflect::FieldInfo) returns boolean => f.is_public).value_or(true))
+			print(reflect::method(info, "tag").map(anonymous function (m: reflect::MethodInfo) returns string => m.declaring_trait.value_or("?")).value_or("?"))
 		end
 		case None:
 			print("missing")

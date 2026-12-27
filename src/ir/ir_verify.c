@@ -638,8 +638,8 @@ int freya_ir_verify(FreyaArena *arena, const FreyaIrProgram *program,
         }
     }
     for (i = 0; i < program->constants.count; i++) {
-        const FreyaIrConstDecl *constant =
-            (const FreyaIrConstDecl *)freya_vec_get(
+        const FreyaIrConstantDecl *constant =
+            (const FreyaIrConstantDecl *)freya_vec_get(
                 &program->constants, i);
         if (constant->name == NULL || constant->type == NULL ||
             constant->value == NULL) {

@@ -35,7 +35,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     freya_vec_init(&result.program.implement_blocks, sizeof(FreyaImplementDecl));
     freya_vec_init(&result.program.traits, sizeof(FreyaTraitDecl));
     freya_vec_init(&result.program.aliases, sizeof(FreyaAliasDecl));
-    freya_vec_init(&result.program.constants, sizeof(FreyaConstDecl));
+    freya_vec_init(&result.program.constants, sizeof(FreyaConstantDecl));
     freya_vec_init(&result.program.macros, sizeof(FreyaMacroDecl));
     freya_vec_init(&result.program.item_macros, sizeof(FreyaItemMacro));
     freya_vec_init(&result.program.comptime_functions,
@@ -216,8 +216,9 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                 what = "trait declaration";
             } else if (check(&parser, FREYA_TOK_TYPE)) {
                 what = "type alias";
-            } else if (check(&parser, FREYA_TOK_CONST)) {
-                what = "const declaration";
+            } else if (at_word(&parser, 0, "constant") &&
+                       peek_at(&parser, 1)->kind == FREYA_TOK_IDENT) {
+                what = "constant declaration";
             } else if (check(&parser, FREYA_TOK_USE)) {
                 what = "use binding";
             } else if (check(&parser, FREYA_TOK_IDENT) &&
@@ -274,7 +275,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             /* The contextual overload marker precedes the
                optional async/generator/unsafe prefix:
                public overload function render(value: integer)
-               -> string: */
+               returns string: */
             int is_overload = 0;
             if (check(&parser, FREYA_TOK_IDENT) &&
                 strcmp(peek(&parser)->text, "overload") == 0 &&
@@ -365,8 +366,9 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             freya_parser_parse_trait(&parser, &result.program, is_pub);
         } else if (check(&parser, FREYA_TOK_TYPE)) {
             freya_parser_parse_alias(&parser, &result.program, is_pub);
-        } else if (check(&parser, FREYA_TOK_CONST)) {
-            freya_parser_parse_const(&parser, &result.program, is_pub);
+        } else if (at_word(&parser, 0, "constant") &&
+                   peek_at(&parser, 1)->kind == FREYA_TOK_IDENT) {
+            freya_parser_parse_constant(&parser, &result.program, is_pub);
         } else if (check(&parser, FREYA_TOK_IMPORT)) {
             freya_parser_parse_import(&parser, &result.program);
         } else if (freya_parser_at_uses(&parser)) {
@@ -413,7 +415,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                 FREYA_DIAG_PARSE_INVALID_DECLARATION,
                 "module-level variables do not exist",
                 "declare the binding inside a function, or a "
-                "'const' for a compile-time literal",
+                "'constant' for a compile-time literal",
                 "a reference binding cannot live at module level; "
                 "Freya has no module-level variables");
             while (!check(&parser, FREYA_TOK_NEWLINE) &&
@@ -426,7 +428,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                     arena, diags, peek(&parser)->span,
                         FREYA_DIAG_PARSE_EXPECTED,
                     "expected a declaration", NULL,
-                    "expected an import, uses, use, function, host function, struct, class, enum, trait, type, const, test, setup, teardown, macro, template, or "
+                    "expected an import, uses, use, function, host function, struct, class, enum, trait, type, constant, test, setup, teardown, macro, template, or "
                     "implement declaration, found %s",
                     freya_token_kind_name(peek(&parser)->kind));
             }

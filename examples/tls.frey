@@ -9,7 +9,7 @@
 // server with routing on top.
 import std::tls from std as tls
 
-private function main() -> void:
+private function main() returns void:
 	// Empty certificate or key text is refused, never a
 	// search for a certificate on disk.
 	print(tls::TlsListener::bind(8443, "", "").is_failure())

@@ -14,7 +14,7 @@ void test_regression_004_two_node_cycle_collect(void) {
         "\tpublic items: Node[]\n"
         "\tpublic value: integer\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable a: Node[] = [new Node(items: [], value: 1)]\n"
         "\tmutable variable b: Node[] = [new Node(items: a, value: 2)]\n"
         "\ta[0].items = b\n"

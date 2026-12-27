@@ -33,7 +33,7 @@ static void expect_format(const char *source, const char *expected) {
 
 static void test_format_indentation_and_spacing(void) {
     expect_format(
-        "private function main( )->void:\n"
+        "private function main( )returns void:\n"
         "mutable variable total:integer=0\n"
         "for i:integer in 0..10:\n"
         "if i%2==0:\n"
@@ -44,7 +44,7 @@ static void test_format_indentation_and_spacing(void) {
         "end\n"
         "print(total)\n"
         "end\n",
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable total: integer = 0\n"
         "\tfor i: integer in 0..10:\n"
         "\t\tif i % 2 == 0:\n"
@@ -59,14 +59,14 @@ static void test_format_indentation_and_spacing(void) {
 
 static void test_format_host_declaration(void) {
     expect_format(
-        "public host function host_add( x:integer,y:integer )->integer\n"
+        "public host function host_add( x:integer,y:integer ) returns integer\n"
         "\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(host_add(20,22))\n"
         "end\n",
-        "public host function host_add(x: integer, y: integer) -> integer\n"
+        "public host function host_add(x: integer, y: integer) returns integer\n"
         "\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(host_add(20, 22))\n"
         "end\n");
 }
@@ -76,28 +76,28 @@ static void test_format_comments_and_blank_lines(void) {
         "// header\n"
         "\n"
         "\n"
-        "private function main() -> void: // entry\n"
+        "private function main() returns void: // entry\n"
         "        // body comment\n"
         "        print(1)   // trailing\n"
         "end\n"
         "// footer\n",
         "// header\n"
         "\n"
-        "private function main() -> void:  // entry\n"
+        "private function main() returns void:  // entry\n"
         "\t// body comment\n"
         "\tprint(1)  // trailing\n"
         "end\n"
         "// footer\n");
     expect_format(
         "/* header /* nested */ still */\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1) /* trailing */\n"
         "\t/* standalone\n"
         "\t   spanning lines */\n"
         "\tprint(2)\n"
         "end\n",
         "/* header /* nested */ still */\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)  /* trailing */\n"
         "\t/* standalone\n"
         "\t   spanning lines */\n"
@@ -107,18 +107,18 @@ static void test_format_comments_and_blank_lines(void) {
 
 static void test_format_generics_and_comparisons(void) {
     expect_format(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable values: Map < string , integer > = new Map<string, integer>()\n"
         "\tmutable variable nested: Iterator < Iterator < integer > > = "
-        "repeat<integer>(1).map(anonymous function (x: integer) -> integer => x)\n"
+        "repeat<integer>(1).map(anonymous function (x: integer) returns integer => x)\n"
         "\tif len(values) > 0 and 1 < 2:\n"
         "\t\tprint(values)\n"
         "\tend\n"
         "end\n",
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable values: Map<string, integer> = new Map<string, integer>()\n"
         "\tmutable variable nested: Iterator<Iterator<integer>> = repeat<integer>(1)\n"
-        "\t\t.map(anonymous function (x: integer) -> integer => x)\n"
+        "\t\t.map(anonymous function (x: integer) returns integer => x)\n"
         "\tif len(values) > 0 and 1 < 2:\n"
         "\t\tprint(values)\n"
         "\tend\n"
@@ -127,13 +127,13 @@ static void test_format_generics_and_comparisons(void) {
 
 static void test_format_literals_unchanged(void) {
     expect_format(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(\"a {1 + 2} b\")\n"
         "\tprint(31)\n"
         "\tprint(- 3)\n"
         "\tprint(not true)\n"
         "end\n",
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(\"a {1 + 2} b\")\n"
         "\tprint(31)\n"
         "\tprint(-3)\n"
@@ -148,7 +148,7 @@ static void test_format_preserves_behavior(void) {
         "public x:integer\n"
         "public y:integer\n"
         "end\n"
-        "private function main()->void:\n"
+        "private function main()returns void:\n"
         "mutable variable p:Point=new Point(x:1,y:2)\n"
         "print(match p { case Point { x: 1, y } => y, case Point { x, .. } => x })\n"
         "end\n";
@@ -166,21 +166,21 @@ static void test_format_preserves_behavior(void) {
    when the joined line fits the width. */
 static void test_format_reflow_joins_split_lines(void) {
     expect_format(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable total: integer = first_value + second_value +\n"
         "\t\tthird_value\n"
         "\tprint(values\n"
-        "\t\t.map(anonymous function (x: integer) -> integer => x * x)\n"
-        "\t\t.filter(anonymous function (x: integer) -> boolean => x % 2 == 0)\n"
+        "\t\t.map(anonymous function (x: integer) returns integer => x * x)\n"
+        "\t\t.filter(anonymous function (x: integer) returns boolean => x % 2 == 0)\n"
         "\t\t.sum())\n"
         "\tmutable variable xs: integer[] = [1,\n"
         "\t\t2, 3]\n"
         "\tprint(total + xs[0])\n"
         "end\n",
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable total: integer = first_value + second_value + third_value\n"
-        "\tprint(values.map(anonymous function (x: integer) -> integer => x * x)\n"
-        "\t\t.filter(anonymous function (x: integer) -> boolean => x % 2 == 0).sum())\n"
+        "\tprint(values.map(anonymous function (x: integer) returns integer => x * x)\n"
+        "\t\t.filter(anonymous function (x: integer) returns boolean => x % 2 == 0).sum())\n"
         "\tmutable variable xs: integer[] = [1, 2, 3]\n"
         "\tprint(total + xs[0])\n"
         "end\n");
@@ -190,13 +190,13 @@ static void test_format_reflow_joins_split_lines(void) {
    the first line before breaking. */
 static void test_format_reflow_wraps_long_binary(void) {
     expect_format(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable combined: integer = alpha_value + beta_value + "
         "gamma_value + delta_value + epsilon_value + zeta_value + "
         "eta_value\n"
         "\tprint(combined)\n"
         "end\n",
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable combined: integer = alpha_value + beta_value + "
         "gamma_value + delta_value +\n"
         "\t\tepsilon_value + zeta_value + eta_value\n"
@@ -208,21 +208,21 @@ static void test_format_reflow_wraps_long_binary(void) {
    method chain wraps before a method dot. */
 static void test_format_reflow_wraps_call_args_and_chain(void) {
     expect_format(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(compute_something(first_argument, "
         "second_argument, third_argument, fourth_argument, "
         "fifth_argument))\n"
-        "\tprint(source_values.map(anonymous function (x: integer) -> integer => x * x)"
-        ".filter(anonymous function (x: integer) -> boolean => x % 2 == 0)"
-        ".fold(0, anonymous function (acc: integer, x: integer) -> integer => acc + x))\n"
+        "\tprint(source_values.map(anonymous function (x: integer) returns integer => x * x)"
+        ".filter(anonymous function (x: integer) returns boolean => x % 2 == 0)"
+        ".fold(0, anonymous function (acc: integer, x: integer) returns integer => acc + x))\n"
         "end\n",
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(compute_something(first_argument, "
         "second_argument, third_argument, fourth_argument,\n"
         "\t\tfifth_argument))\n"
-        "\tprint(source_values.map(anonymous function (x: integer) -> integer => x * x)\n"
-        "\t\t.filter(anonymous function (x: integer) -> boolean => x % 2 == 0)\n"
-        "\t\t.fold(0, anonymous function (acc: integer, x: integer) -> integer => acc + x))\n"
+        "\tprint(source_values.map(anonymous function (x: integer) returns integer => x * x)\n"
+        "\t\t.filter(anonymous function (x: integer) returns boolean => x % 2 == 0)\n"
+        "\t\t.fold(0, anonymous function (acc: integer, x: integer) returns integer => acc + x))\n"
         "end\n");
 }
 
@@ -230,7 +230,7 @@ static void test_format_reflow_wraps_call_args_and_chain(void) {
    to the segment it followed; nothing joins across it. */
 static void test_format_reflow_comments_force_breaks(void) {
     expect_format(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable total: integer = 1 + // add two\n"
         "\t\t2\n"
         "\tmutable variable xs: integer[] = [\n"
@@ -238,7 +238,7 @@ static void test_format_reflow_comments_force_breaks(void) {
         "\t\t1, 2]\n"
         "\tprint(total + xs[0])\n"
         "end\n",
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable total: integer = 1 +  // add two\n"
         "\t\t2\n"
         "\tmutable variable xs: integer[] = [\n"
@@ -253,7 +253,7 @@ static void test_format_reflow_comments_force_breaks(void) {
    wraps after the assignment instead of inside its angles. */
 static void test_format_reflow_never_splits_string_or_generic(void) {
     expect_format(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         "aaaaaaaaaaaaaaaaaa\")\n"
@@ -265,7 +265,7 @@ static void test_format_reflow_never_splits_string_or_generic(void) {
         "new Map<string, integer>()\n"
         "\tprint(len(table))\n"
         "end\n",
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         "aaaaaaaaaaaaaaaaaa\")\n"
@@ -283,7 +283,7 @@ static void test_format_reflow_never_splits_string_or_generic(void) {
    the arm colon; the body stays on its own lines. */
 static void test_format_reflow_match_colon(void) {
     expect_format(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmatch Some(3):\n"
         "\t\tcase Some(value) if value > 1 and value < 10 and "
         "value != 5 and value != 6 and value != 7 and "
@@ -295,7 +295,7 @@ static void test_format_reflow_match_colon(void) {
         "\t\tend\n"
         "\tend\n"
         "end\n",
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmatch Some(3):\n"
         "\t\tcase Some(value) if value > 1 and value < 10 and "
         "value != 5 and value != 6 and value !=\n"
@@ -314,12 +314,12 @@ static void test_format_reflow_match_colon(void) {
    expect_format case above checks this too. */
 static void test_format_reflow_idempotent(void) {
     const char *source =
-        "private function main( )->void:\n"
+        "private function main( )returns void:\n"
         "mutable variable total:integer=alpha_value+beta_value+\n"
         "gamma_value div partial\n"
         "print(source_values\n"
-        ".map(anonymous function (x: integer) -> integer => x * x)\n"
-        ".filter(anonymous function (x: integer) -> boolean => x % 2 == 0).sum())\n"
+        ".map(anonymous function (x: integer) returns integer => x * x)\n"
+        ".filter(anonymous function (x: integer) returns boolean => x % 2 == 0).sum())\n"
         "mutable variable combined: integer = alpha_value + beta_value + "
         "gamma_value + delta_value + epsilon_value + zeta_value + "
         "eta_value\n"
@@ -339,10 +339,10 @@ static void test_format_reflow_idempotent(void) {
 static void test_format_reflow_preserves_behavior(void) {
     const char *source =
         "private function compute(first: integer, second: integer, third: integer, "
-        "fourth: integer) -> integer:\n"
+        "fourth: integer) returns integer:\n"
         "\treturn first + second + third + fourth\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable values: integer[] = [1, 2, 3, 4, 5, 6]\n"
         "\tmutable variable first_argument_value: integer = 1000\n"
         "\tmutable variable second_argument_value: integer = 2000\n"
@@ -351,8 +351,8 @@ static void test_format_reflow_preserves_behavior(void) {
         "\tmutable variable total: integer = compute(first_argument_value, "
         "second_argument_value, third_argument_value, "
         "fourth_argument_value)\n"
-        "\tprint(total + values.map(anonymous function (x: integer) -> integer => x * x)"
-        ".filter(anonymous function (x: integer) -> boolean => x % 2 == 0).sum())\n"
+        "\tprint(total + values.map(anonymous function (x: integer) returns integer => x * x)"
+        ".filter(anonymous function (x: integer) returns boolean => x % 2 == 0).sum())\n"
         "end\n";
     char *formatted = format(source);
     RunResult before = run_source(source);
@@ -399,7 +399,7 @@ static void expect_repl(const char *input, const char *expected_out,
 static void test_repl_persistent_bindings_and_multiline(void) {
     expect_repl("variable x: integer = 40\n"
                 "x + 2\n"
-                "private function double(n: integer) -> integer:\n"
+                "private function double(n: integer) returns integer:\n"
                 "\treturn n * 2\n"
                 "end\n"
                 "double(x)\n"
@@ -412,7 +412,7 @@ static void test_repl_persistent_bindings_and_multiline(void) {
 }
 
 static void test_repl_host_declaration(void) {
-    expect_repl("private host function host_add(x: integer, y: integer) -> integer\n"
+    expect_repl("private host function host_add(x: integer, y: integer) returns integer\n"
                 "print(host_add(20, 22))\n"
                 "print(42)\n",
                 "42\n", "host function is not registered");
@@ -429,7 +429,7 @@ static void test_repl_errors_do_not_commit(void) {
    replayed input is visible in both the file and the output. */
 static const char *repl_append_x_decl =
     "import std::fs from std as fs\n"
-    "private function append_x(path: string) -> void:\n"
+    "private function append_x(path: string) returns void:\n"
     "\tvariable old: string = fs::read(path).value_or(\"\")\n"
     "\tvariable written: Result<integer, string> = "
     "fs::write(path, old + \"x\")\n"
@@ -548,10 +548,10 @@ static void test_repl_error_rolls_back_bindings_once(void) {
 
 static void test_repl_closure_over_session_variable(void) {
     expect_repl("mutable variable x: integer = 1\n"
-                "variable f: Function() -> integer = anonymous function [capture x] () -> integer => x\n"
+                "variable f: Function() returns integer = anonymous function [capture x] () returns integer => x\n"
                 "x = 2\n"
                 "f()\n"
-                "variable g: Function() -> integer = anonymous function [capture x] () -> integer:\n"
+                "variable g: Function() returns integer = anonymous function [capture x] () returns integer:\n"
                 "\tx += 10\n"
                 "\treturn x\n"
                 "end\n"
@@ -564,9 +564,9 @@ static void test_repl_lambda_identity_across_declaration(void) {
     /* The declaration's lambda renumbers the session lambda in
        the fresh compilation; each must keep its own body. */
     expect_repl("mutable variable x: integer = 5\n"
-                "variable f: Function() -> integer = anonymous function [capture x] () -> integer => x\n"
-                "private function g() -> integer:\n"
-                "\tvariable h: Function() -> integer = anonymous function () -> integer => 100\n"
+                "variable f: Function() returns integer = anonymous function [capture x] () returns integer => x\n"
+                "private function g() returns integer:\n"
+                "\tvariable h: Function() returns integer = anonymous function () returns integer => 100\n"
                 "\treturn h()\n"
                 "end\n"
                 "g()\n"
@@ -577,7 +577,7 @@ static void test_repl_lambda_identity_across_declaration(void) {
 }
 
 static void test_repl_generic_instantiated_later(void) {
-    expect_repl("private function id<T>(v: T) -> T:\n"
+    expect_repl("private function id<T>(v: T) returns T:\n"
                 "\treturn v\n"
                 "end\n"
                 "id<integer>(41) + 1\n"
@@ -589,10 +589,10 @@ static void test_repl_redeclaration_is_error(void) {
     expect_repl("variable x: integer = 40\n"
                 "variable x: integer = 1\n"
                 "x + 2\n"
-                "private function double(n: integer) -> integer:\n"
+                "private function double(n: integer) returns integer:\n"
                 "\treturn n * 2\n"
                 "end\n"
-                "private function double(n: integer) -> integer:\n"
+                "private function double(n: integer) returns integer:\n"
                 "\treturn n + n\n"
                 "end\n"
                 "double(x)\n",
@@ -641,11 +641,11 @@ static size_t count_occurrences(const char *text, const char *needle) {
 
 static void test_debug_breakpoint_step_locals(void) {
     char buffer[8192];
-    run_debug("private function add(a: integer, b: integer) -> integer:\n"
+    run_debug("private function add(a: integer, b: integer) returns integer:\n"
               "\tmutable variable sum: integer = a + b\n"
               "\treturn sum\n"
               "end\n"
-              "private function main() -> void:\n"
+              "private function main() returns void:\n"
               "\tmutable variable total: integer = add(20, 22)\n"
               "\tprint(total)\n"
               "end\n",
@@ -676,7 +676,7 @@ static void test_debug_breakpoint_step_locals(void) {
 
 static void test_debug_shadowing_innermost_wins(void) {
     char buffer[8192];
-    run_debug("private function main() -> void:\n"
+    run_debug("private function main() returns void:\n"
               "\tmutable variable x: integer = 1\n"
               "\tif x == 1:\n"
               "\t\tmutable variable x: integer = 2\n"
@@ -703,7 +703,7 @@ static void test_debug_shadowing_innermost_wins(void) {
 
 static void test_debug_out_of_scope_locals_absent(void) {
     char buffer[8192];
-    run_debug("private function main() -> void:\n"
+    run_debug("private function main() returns void:\n"
               "\tmutable variable total: integer = 0\n"
               "\tif total == 0:\n"
               "\t\tmutable variable inner: integer = 5\n"
@@ -730,7 +730,7 @@ static void test_debug_out_of_scope_locals_absent(void) {
 
 static void test_debug_for_variable_named_hidden_absent(void) {
     char buffer[8192];
-    run_debug("private function main() -> void:\n"
+    run_debug("private function main() returns void:\n"
               "\tmutable variable total: integer = 0\n"
               "\tfor i: integer in [10, 20, 30]:\n"
               "\t\ttotal += i\n"
@@ -749,7 +749,7 @@ static void test_debug_for_variable_named_hidden_absent(void) {
        never appear in the named listing. */
     TEST_ASSERT_NULL(strchr(buffer, '$'));
     /* After the loop the loop variable is out of scope. */
-    run_debug("private function main() -> void:\n"
+    run_debug("private function main() returns void:\n"
               "\tmutable variable total: integer = 0\n"
               "\tfor i: integer in [10, 20, 30]:\n"
               "\t\ttotal += i\n"
@@ -769,10 +769,10 @@ static void test_debug_for_variable_named_hidden_absent(void) {
 
 static void test_debug_captured_local_named(void) {
     char buffer[8192];
-    run_debug("private function main() -> void:\n"
+    run_debug("private function main() returns void:\n"
               "\tmutable variable base: integer = 40\n"
-              "\tvariable add_base: Function(integer) -> integer = "
-              "anonymous function [capture base] (step: integer) -> integer:\n"
+              "\tvariable add_base: Function(integer) returns integer = "
+              "anonymous function [capture base] (step: integer) returns integer:\n"
               "\t\treturn base + step\n"
               "\tend\n"
               "\tprint(add_base(2))\n"
@@ -795,9 +795,9 @@ static void test_debug_captured_local_named(void) {
 
 static void test_format_select_arms(void) {
 	expect_format(
-		"private function main() -> void:\n"
+		"private function main() returns void:\n"
 		"variable ch: Channel<integer> = new Channel<integer>(0)\n"
-		"variable handle: JoinHandle<integer> = thread_spawn(anonymous function [capture ch] () -> integer:\n"
+		"variable handle: JoinHandle<integer> = thread_spawn(anonymous function [capture ch] () returns integer:\n"
 		"select:\n"
 		"case value=ch.recv():\n"
 		"return value.value_or(-1)\n"
@@ -809,10 +809,10 @@ static void test_format_select_arms(void) {
 		"end)\n"
 		"print(handle.join().value_or(-1))\n"
 		"end\n",
-		"private function main() -> void:\n"
+		"private function main() returns void:\n"
 		"\tvariable ch: Channel<integer> = new Channel<integer>(0)\n"
 		"\tvariable handle: JoinHandle<integer> =\n"
-		"\t\tthread_spawn(anonymous function [capture ch] () -> integer:\n"
+		"\t\tthread_spawn(anonymous function [capture ch] () returns integer:\n"
 		"\t\tselect:\n"
 		"\t\t\tcase value = ch.recv():\n"
 		"\t\t\t\treturn value.value_or(-1)\n"
@@ -870,10 +870,10 @@ static void test_debug_command_edges(void) {
     char buffer[8192];
     char err[4096];
     const char *source =
-        "private function add(a: integer, b: integer) -> integer:\n"
+        "private function add(a: integer, b: integer) returns integer:\n"
         "\treturn a + b\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable total: integer = add(20, 22)\n"
         "\tprint(total)\n"
         "end\n";
@@ -961,7 +961,7 @@ static void test_debug_command_edges(void) {
         fclose(err_file);
     }
     status = run_debug_status(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable x: integer = \"nope\"\n"
         "end\n",
         "continue\n", buffer, sizeof buffer, err, sizeof err);
@@ -976,10 +976,10 @@ static void test_debug_command_edges(void) {
 static void test_format_edges(void) {
     expect_format("", "\n");
     expect_format("// only a comment\n", "// only a comment\n");
-    expect_format("private function main() -> void:\r\n"
+    expect_format("private function main() returns void:\r\n"
                   "\tprint(1)\r\n"
                   "end\r\n",
-                  "private function main() -> void:\n"
+                  "private function main() returns void:\n"
                   "\tprint(1)\n"
                   "end\n");
     expect_format(
@@ -987,7 +987,7 @@ static void test_format_edges(void) {
         "Circle(float)\n"
         "Point\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "variable s: Shape = Circle(2.0)\n"
         "match s:\n"
         "case Circle(r):\n"
@@ -1002,7 +1002,7 @@ static void test_format_edges(void) {
         "\tCircle(float)\n"
         "\tPoint\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable s: Shape = Circle(2.0)\n"
         "\tmatch s:\n"
         "\t\tcase Circle(r):\n"

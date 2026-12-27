@@ -26,7 +26,7 @@ the line break it spans. An unterminated block comment is a
 diagnostic at its opening span. There is no `#` comment.
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     // A line comment runs to the end of the line.
     /* A block comment /* nests */ like this. */
     variable total: integer = 1 +
@@ -48,7 +48,7 @@ codepoint; non-ASCII text belongs in a string or comment, where UTF-8 is
 ordinary text. Source files are UTF-8; invalid UTF-8 is a single `E0105`
 diagnostic. The words `test`, `setup`, `teardown`, and `skip` are
 recognized only in test-block position and remain ordinary identifiers
-elsewhere, so `function test(n: integer) -> integer:` and `variable
+elsewhere, so `function test(n: integer) returns integer:` and `variable
 skip: integer = 1` keep working. The words `generator` and `yield` are
 reserved, as are `async`, `await`, `extern`, and `unsafe`. `macro_rules`
 is contextual: it introduces a macro declaration only in declaration
@@ -75,17 +75,18 @@ field, parameter, or type named `reference` keeps working.
 `new`, `mutable`, and `variable` are reserved keywords: `new`
 introduces a constructor expression (`new Point(10, 20)`), and
 `mutable` and `variable` introduce binding declarations. The
-names `var` and `int` are ordinary identifiers. `let` is reserved
-only so the removed spelling can be diagnosed with a migration
-suggestion; it does not declare a binding.
+names `var`, `int`, `pub`, `let`, and `fn` are ordinary
+identifiers.
 
 `use` is a reserved keyword: it introduces a use binding or a
 re-export (see [Modules](modules.md)) and cannot name a variable,
 parameter, field, function, or type. `public` and `private` are
 reserved keywords: they declare visibility and cannot name a
-variable, parameter, field, function, or type. The removed `pub`
-spelling is reserved only so it can be diagnosed with a migration
-suggestion. The words `class`, `static`, `property`,
+variable, parameter, field, function, or type. The words
+`returns` and `constant` are contextual: `returns` introduces a
+return type after a parameter list, and `constant` introduces a
+constant declaration after a visibility; elsewhere each remains
+an ordinary identifier. The words `class`, `static`, `property`,
 `constructor`, and `dynamic` are contextual. `class` is special
 only in declaration position, `static`, `property`, and
 `constructor` only
@@ -106,7 +107,7 @@ minima written with a leading `-`: `-2147483648i32` and
 `-9223372036854775808`.
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     variable answer: i32 = 40i32 + 2i32
     variable biggest: u64 = 18446744073709551615u64
     print(answer)
@@ -145,7 +146,7 @@ places for `float` and `f32`, and a maximum codepoint count for
 Width and precision are at most 1000.
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     variable name: string = "freya"
     variable n: integer = 42
     print("hello, {name}! n={n + 1}")

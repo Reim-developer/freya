@@ -122,7 +122,7 @@ typedef struct {
     FreyaNameIndex enum_index;
     FreyaNameIndex trait_index;
     FreyaNameIndex alias_index;
-    FreyaNameIndex const_index;
+    FreyaNameIndex constant_index;
     FreyaNameIndex symbol_index;
     FreyaVec symbol_undo; /* FreyaCheckerSymbolUndo */
     /* Overload set members collected by validation, so call
@@ -350,7 +350,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
                                     FreyaType *receiver, FreyaType **result_out);
 int freya_checker_iterable_elem(FreyaChecker *checker, FreyaExpr *expr,
                                 FreyaType *receiver, FreyaType **elem_out);
-const FreyaConstDecl *freya_checker_find_const(const FreyaChecker *checker,
+const FreyaConstantDecl *freya_checker_find_constant(const FreyaChecker *checker,
                                                const char *name);
 void freya_checker_declare_symbol(FreyaChecker *checker, const char *name,
                                   FreyaType *type, int mutable,

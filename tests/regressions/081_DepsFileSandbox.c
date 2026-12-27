@@ -77,7 +77,7 @@ static void expect_analysis_error(const char *source,
 
 #define DEPS_HEAD                                                  \
     "import std::deps from std as deps\n"                                 \
-    "public function manifest(d: deps::Deps) -> "                     \
+    "public function manifest(d: deps::Deps) returns "                     \
     "deps::Manifest:\n"                                            \
     "\td.package(\"app\", version: \"0.1.0\")\n"
 
@@ -157,7 +157,7 @@ void test_regression_081_deps_file_sandbox(void) {
     expect_analysis_error(
         "import std::deps from std as deps\n"
         "import std::fs from std as fs\n"
-        "public function manifest(d: deps::Deps) -> "
+        "public function manifest(d: deps::Deps) returns "
         "deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
         "\treturn d.manifest([])\n"
@@ -165,7 +165,7 @@ void test_regression_081_deps_file_sandbox(void) {
         "not allowed in a deps file");
     expect_analysis_error(
         "import std::deps from std as deps\n"
-        "public function manifest(d: deps::Deps) -> "
+        "public function manifest(d: deps::Deps) returns "
         "deps::Manifest:\n"
         "\tvariable home: string = env(\"HOME\")"
         ".value_or(\"\")\n"
@@ -175,8 +175,8 @@ void test_regression_081_deps_file_sandbox(void) {
         "capability");
     expect_analysis_error(
         "import std::deps from std as deps\n"
-        "private host function steal() -> string\n"
-        "public function manifest(d: deps::Deps) -> "
+        "private host function steal() returns string\n"
+        "public function manifest(d: deps::Deps) returns "
         "deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
         "\treturn d.manifest([])\n"
@@ -203,14 +203,14 @@ void test_regression_081_deps_file_sandbox(void) {
                  "depends on itself");
     expect_analysis_error(
         "import std::deps from std as deps\n"
-        "public function manifest(d: deps::Deps) -> "
+        "public function manifest(d: deps::Deps) returns "
         "deps::Manifest:\n"
         "\treturn d.manifest([])\n"
         "end\n",
         "declares no package");
     expect_analysis_error(
         "import std::deps from std as deps\n"
-        "public function manifest(d: deps::Deps) -> "
+        "public function manifest(d: deps::Deps) returns "
         "deps::Manifest:\n"
         "\td.package(\"app\", version: \"latest\")\n"
         "\treturn d.manifest([])\n"

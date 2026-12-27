@@ -1,8 +1,8 @@
 private class C:
-	public generator foo() -> integer:
+	public generator foo() returns integer:
 		return 1
 	end
 end
-private function main() -> void:
+private function main() returns void:
 	print(1)
 end

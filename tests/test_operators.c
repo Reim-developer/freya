@@ -5,7 +5,7 @@ void setUp(void) {}
 void tearDown(void) {}
 
 static void test_bitwise_and_shift(void) {
-    expect_output("private function main() -> void:\n"
+    expect_output("private function main() returns void:\n"
                   "\tprint(6 & 3)\n"
                   "\tprint(6 | 3)\n"
                   "\tprint(6 ^ 3)\n"
@@ -20,16 +20,16 @@ static void test_bitwise_and_shift(void) {
                   "end\n",
                   "2\n7\n5\n-6\n1024\n-4\n-1\n"
                   "-9223372036854775808\ntrue\n24\n8\n");
-    expect_error("private function main() -> void:\n\tprint(1 << 64)\nend\n",
+    expect_error("private function main() returns void:\n\tprint(1 << 64)\nend\n",
                  "shift count out of range");
-    expect_error("private function main() -> void:\n\tprint(1 >> -1)\nend\n",
+    expect_error("private function main() returns void:\n\tprint(1 >> -1)\nend\n",
                  "shift count out of range");
-    expect_error("private function main() -> void:\n\tprint(1.5 & 2)\nend\n",
+    expect_error("private function main() returns void:\n\tprint(1.5 & 2)\nend\n",
                  "bitwise operators require two integer operands of the same type");
 }
 
 static void test_exponent_and_floor_division(void) {
-    expect_output("private function main() -> void:\n"
+    expect_output("private function main() returns void:\n"
                   "\tprint(2 ** 10)\n"
                   "\tprint(-2 ** 2)\n"
                   "\tprint((-2) ** 2)\n"
@@ -42,25 +42,25 @@ static void test_exponent_and_floor_division(void) {
                   "\tprint(-7.0 div 2.0)\n"
                   "end\n",
                   "1024\n-4\n4\n512\n1\n0.25\n3\n-4\n-4\n-4\n");
-    expect_error("private function main() -> void:\n\tprint(2 ** -1)\nend\n",
+    expect_error("private function main() returns void:\n\tprint(2 ** -1)\nend\n",
                  "negative exponent");
-    expect_error("private function main() -> void:\n\tprint(10 ** 30)\nend\n",
+    expect_error("private function main() returns void:\n\tprint(10 ** 30)\nend\n",
                  "integer overflow");
-    expect_error("private function main() -> void:\n\tprint(1 div 0)\nend\n",
+    expect_error("private function main() returns void:\n\tprint(1 div 0)\nend\n",
                  "division by zero");
 }
 
 static void test_string_repeat_and_index(void) {
-    expect_output("private function main() -> void:\n"
+    expect_output("private function main() returns void:\n"
                   "\tprint(\"ab\" * 3)\n"
                   "\tprint(2 * \"xy\")\n"
                   "\tprint(\"ab\" * 0)\n"
                   "\tprint(\"hello\"[1])\n"
                   "end\n",
                   "ababab\nxyxy\n\ne\n");
-    expect_error("private function main() -> void:\n\tprint(\"ab\" * -1)\nend\n",
+    expect_error("private function main() returns void:\n\tprint(\"ab\" * -1)\nend\n",
                  "repeat count is negative");
-    expect_error("private function main() -> void:\n\tprint(\"hi\"[2])\nend\n",
+    expect_error("private function main() returns void:\n\tprint(\"hi\"[2])\nend\n",
                  "string index 2 is out of bounds");
 }
 
@@ -69,11 +69,11 @@ static void test_compound_assignment(void) {
         "private struct Point:\n"
         "\tpublic x: integer\n"
         "end\n"
-        "private function next(mutable variable state: integer[]) -> integer:\n"
+        "private function next(mutable variable state: integer[]) returns integer:\n"
         "\tstate[0] = state[0] + 1\n"
         "\treturn state[0] - 1\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable x: integer = 10\n"
         "\tx += 5\n"
         "\tx -= 3\n"
@@ -110,12 +110,12 @@ static void test_compound_assignment(void) {
         "\tprint(x)\n"
         "end\n",
         "69\n42\n110\n20\n2\nababc\n1.5\n71\n");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tvariable x: integer = 1\n"
                  "\tx += 1\n"
                  "end\n",
                  "immutable");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tmutable variable x: integer = 1\n"
                  "\tprint(x++)\n"
                  "end\n",
@@ -124,11 +124,11 @@ static void test_compound_assignment(void) {
 
 static void test_ternary_short_circuit(void) {
     expect_output(
-        "private function bump(mutable variable state: integer[]) -> integer:\n"
+        "private function bump(mutable variable state: integer[]) returns integer:\n"
         "\tstate[0] = state[0] + 1\n"
         "\treturn state[0]\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable state: integer[] = [0]\n"
         "\tprint(true ? bump(state) : bump(state))\n"
         "\tprint(false ? bump(state) : bump(state))\n"
@@ -136,18 +136,18 @@ static void test_ternary_short_circuit(void) {
         "\tprint(1 < 2 ? 3 < 4 ? \"a\" : \"b\" : \"c\")\n"
         "end\n",
         "1\n2\n2\na\n");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(true ? 1 : \"x\")\n"
                  "end\n",
                  "conditional branch type mismatch");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(1 ? 2 : 3)\n"
                  "end\n",
                  "conditional condition must be boolean");
 }
 
 static void test_membership(void) {
-    expect_output("private function main() -> void:\n"
+    expect_output("private function main() returns void:\n"
                   "\tvariable xs: integer[] = [1, 2, 3]\n"
                   "\tprint(2 in xs)\n"
                   "\tprint(9 in xs)\n"
@@ -163,14 +163,14 @@ static void test_membership(void) {
                   "end\n",
                   "true\nfalse\ntrue\ntrue\ntrue\ntrue\n"
                   "true\nfalse\ntrue\ntrue\n");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(\"x\" in [1, 2])\n"
                  "end\n",
                  "membership in an array");
 }
 
 static void test_slicing(void) {
-    expect_output("private function main() -> void:\n"
+    expect_output("private function main() returns void:\n"
                   "\tvariable xs: integer[] = [1, 2, 3, 4]\n"
                   "\tvariable mid: integer[] = xs[1..3]\n"
                   "\tprint(len(mid))\n"
@@ -187,23 +187,23 @@ static void test_slicing(void) {
                   "\tprint(xs[0])\n"
                   "end\n",
                   "2\n2\n3\n2\n3\n4\nell\nhe\nlo\n1\n");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tvariable xs: integer[] = [1, 2]\n"
                  "\tprint(xs[0..3][0])\n"
                  "end\n",
                  "slice bounds 0..3 are out of range");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(\"hi\"[2..1])\n"
                  "end\n",
                  "slice bounds 2..1 are out of range");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(\"hi\"[-1..1])\n"
                  "end\n",
                  "slice bounds -1..1 are out of range");
 }
 
 static void test_range_values(void) {
-    expect_output("private function main() -> void:\n"
+    expect_output("private function main() returns void:\n"
                   "\tvariable r: range = 2..5\n"
                   "\tprint(len(r))\n"
                   "\tprint(len(2..=5))\n"

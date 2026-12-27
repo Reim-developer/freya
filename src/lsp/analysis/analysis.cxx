@@ -225,7 +225,7 @@ std::string functionDetail(const FreyaFunction *fn,
             result += "...";
         }
     }
-    result += ") -> ";
+    result += ") returns ";
     if (fn->return_is_reference) {
         result += "reference ";
     }
@@ -669,8 +669,8 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
         walkType(builder, decl->type, 0);
     }
     for (std::size_t i = 0; i < program.constants.count; i++) {
-        const FreyaConstDecl *decl =
-            vecAt<FreyaConstDecl>(program.constants, i);
+        const FreyaConstantDecl *decl =
+            vecAt<FreyaConstantDecl>(program.constants, i);
         Symbol symbol;
         symbol.name = textOf(decl->name);
         symbol.kind = SymbolKind::Constant;

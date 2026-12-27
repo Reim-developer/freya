@@ -9,7 +9,7 @@ exist for exact-width work; see
 [Types](../reference/types.md#numeric-types).
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     variable answer: integer = 6 * 7
     variable ratio: float = 1.0 / 4.0
     variable ready: boolean = answer > 40 and not false
@@ -39,7 +39,7 @@ and `>>` work on the 64-bit pattern of an `integer`.
 Conversions are explicit builtin calls and are range-checked:
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     print(integer(2.9))
     print(float(3) / 2.0)
     print(integer('a'))
@@ -60,7 +60,7 @@ copies a substring. Byte access is explicit through `byte_len()`,
 `bytes()`, and `byte_at(i)`.
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     variable greeting: string = "hello"
     print(len(greeting))
     print(greeting[1])
@@ -96,7 +96,7 @@ back to it, so aliases do not observe the mutation. That rule keeps
 mutation visible at the assignment site.
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     mutable variable words: string[] = ["pear", "apple", "fig"]
     print(words.sort().join(", "))
     words.push("kiwi")
@@ -125,7 +125,7 @@ must be `boolean`; there is no truthiness. The conditional expression
 evaluates only the chosen branch.
 
 ```freya run
-private function classify(n: integer) -> string:
+private function classify(n: integer) returns string:
     if n < 0:
         return "negative"
     elif n == 0:
@@ -135,7 +135,7 @@ private function classify(n: integer) -> string:
     end
 end
 
-private function main() -> void:
+private function main() returns void:
     print(classify(-1))
     print(classify(0))
     print(classify(7))
@@ -160,7 +160,7 @@ variable is immutable and its type is annotated. `break` and
 `continue` work as usual.
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     for word: string in ["one", "two"]:
         print(word)
     end
@@ -189,14 +189,14 @@ expressions, so they produce no value to misuse.
 
 ## Constants and aliases
 
-A `const` names a literal value and a `type` declaration names
+A `constant` names a literal value and a `type` declaration names
 another type. Both are declarations, usable anywhere in the module:
 
 ```freya run
-private const LIMIT: integer = 100
+private constant LIMIT: integer = 100
 private type Scores = integer[]
 
-private function main() -> void:
+private function main() returns void:
     variable scores: Scores = [10, 20, 30]
     print(min(LIMIT, scores.sum()))
 end
@@ -206,7 +206,7 @@ end
 
 A type alias is written `type Name = Type` and names any type:
 a scalar, an array, a tuple, a `Map` or `Set`, a struct or
-class, or a function type such as `Function(integer) -> integer`. It is
+class, or a function type such as `Function(integer) returns integer`. It is
 transparent, not a new type: a value of the alias type is a
 value of the target type and the other way round, with no
 conversion, and aliases may chain through other aliases. An
@@ -220,7 +220,7 @@ bound module name, as in `lib::Meters` or
 
 ```freya run
 private type Scores = integer[]
-private type IntegerFunction = Function(integer) -> integer
+private type IntegerFunction = Function(integer) returns integer
 private type Transform = IntegerFunction
 
 private struct Point:
@@ -230,17 +230,17 @@ end
 
 private type Location = Point
 
-private function apply(f: Transform, value: integer) -> integer:
+private function apply(f: Transform, value: integer) returns integer:
     return f(value)
 end
 
-private function main() -> void:
+private function main() returns void:
     variable raw: integer[] = [10, 20, 30]
     variable scores: Scores = raw
     print(scores.sum())
     variable total: integer = 40
     variable add_total: IntegerFunction =
-        anonymous function [capture total] (x: integer) -> integer => x + total
+        anonymous function [capture total] (x: integer) returns integer => x + total
     print(apply(add_total, 2))
     variable here: Location = new Location(3, 4)
     variable point: Point = here
@@ -261,7 +261,7 @@ directly or through other aliases or a container:
 private type A = B
 private type B = A
 
-private function main() -> void:
+private function main() returns void:
     variable x: A = 1
     print(x)
 end

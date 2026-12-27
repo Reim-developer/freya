@@ -309,7 +309,7 @@ static int evaluate_macro(FreyaArena *arena,
         }
     }
     freya_macro_tv_kind(&assembled, FREYA_TOK_RPAREN, span);
-    freya_macro_tv_kind(&assembled, FREYA_TOK_ARROW, span);
+    freya_macro_tv_ident(&assembled, "returns", span);
     freya_macro_tv_ident(&assembled, "Ast", span);
     freya_macro_tv_kind(&assembled, FREYA_TOK_COLON, span);
     freya_macro_tv_kind(&assembled, FREYA_TOK_NEWLINE, span);

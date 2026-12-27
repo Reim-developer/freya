@@ -1,10 +1,10 @@
 private struct Box<T>:
 	public value: T
 end
-private function identity<T>(value: T) -> T:
+private function identity<T>(value: T) returns T:
 	return value
 end
-private function main() -> void:
+private function main() returns void:
 	variable b: Box<Box<integer>> = new Box<Box<integer>>(value: new Box<integer>(value: 1))
 	print(identity<integer>(b.value.value))
 end

@@ -10,10 +10,10 @@ import hippo::assert from hippo as assert
 
 public struct TestCase:
 	public name: string
-	public run: Function() -> assert::Outcome
+	public run: Function() returns assert::Outcome
 end
 
-public function test_case(name: string, run: Function() -> assert::Outcome) -> TestCase:
+public function test_case(name: string, run: Function() returns assert::Outcome) returns TestCase:
 	return new TestCase(name: name, run: run)
 end
 
@@ -23,23 +23,23 @@ public struct Suite:
 	// failure message; teardown always runs after setup
 	// was attempted, so fixtures release what they took
 	// even when a test or the setup itself failed.
-	public setup: Function() -> string
-	public teardown: Function() -> void
+	public setup: Function() returns string
+	public teardown: Function() returns void
 	public tests: TestCase[]
 end
 
-private function no_setup() -> string:
+private function no_setup() returns string:
 	return ""
 end
 
-private function no_teardown() -> void:
+private function no_teardown() returns void:
 end
 
-public function suite(name: string, tests: TestCase[]) -> Suite:
+public function suite(name: string, tests: TestCase[]) returns Suite:
 	return new Suite(name: name, setup: no_setup, teardown: no_teardown, tests: tests)
 end
 
-public function suite_with_fixture(name: string, setup: Function() -> string,
-	teardown: Function() -> void, tests: TestCase[]) -> Suite:
+public function suite_with_fixture(name: string, setup: Function() returns string,
+	teardown: Function() returns void, tests: TestCase[]) returns Suite:
 	return new Suite(name: name, setup: setup, teardown: teardown, tests: tests)
 end

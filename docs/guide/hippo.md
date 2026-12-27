@@ -20,7 +20,7 @@ revision in `deps.frey`:
 ```text
 import std::deps from std as deps
 
-public function manifest(d: deps::Deps) -> deps::Manifest:
+public function manifest(d: deps::Deps) returns deps::Manifest:
     d.package("app", version: "0.1.0")
     variable hippo: deps::Dependency = d.git("hippo",
         "https://github.com/Reim-developer/freya.git",
@@ -53,7 +53,7 @@ not just the first.
 ```text
 import hippo from hippo
 
-private function adds() -> hippo::Outcome:
+private function adds() returns hippo::Outcome:
     mutable variable ctx: hippo::Context = hippo::context()
     ctx.eq_integer("addition", 1 + 2, 3)
     ctx.eq_string("concatenation", "hip" + "po", "hippo")
@@ -62,7 +62,7 @@ private function adds() -> hippo::Outcome:
     return ctx.outcome()
 end
 
-private function main() -> integer:
+private function main() returns integer:
     return hippo::run_main([
         hippo::suite("example", [
             hippo::test_case("adds", adds),
@@ -99,7 +99,7 @@ working directory, and a timeout that kills.
 ```text
 import hippo from hippo
 
-private function version() -> hippo::Outcome:
+private function version() returns hippo::Outcome:
     mutable variable ctx: hippo::Context = hippo::context()
     mutable variable spec: hippo::Spec = hippo::spec("freya", ["--version"])
     spec.timeout_ms = 30000

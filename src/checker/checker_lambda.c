@@ -60,7 +60,7 @@ static void validate_declared_captures(FreyaChecker *checker,
             } else if (freya_checker_find_function(checker,
                                                    decl->name) !=
                            NULL ||
-                       freya_checker_find_const(checker,
+                       freya_checker_find_constant(checker,
                                                 decl->name) !=
                            NULL ||
                        freya_checker_is_builtin_name(decl->name)) {
@@ -144,7 +144,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
                         FREYA_DIAG_TYPE_MISSING_ANNOTATION,
                         "missing type annotation",
                     "annotate it, as in 'anonymous function "
-                    "(name: integer) -> integer:', "
+                    "(name: integer) returns integer:', "
                     "or use it where the expected type is "
                     "known",
                     "cannot infer the type of parameter '%s'; "
@@ -173,7 +173,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
         freya_checker_diag(
             checker, expr->span, FREYA_DIAG_TYPE_INVALID,
             "an anonymous function cannot return a reference; "
-            "Function(...) -> T cannot express the mode, so "
+            "Function(...) returns T cannot express the mode, so "
             "declare a named function");
     }
     for (i = 0; i < function->params.count; i++) {
@@ -184,7 +184,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
             freya_checker_diag(
                 checker, param->span, FREYA_DIAG_TYPE_INVALID,
                 "an anonymous function cannot take a reference "
-                "parameter; Function(...) -> T cannot express "
+                "parameter; Function(...) returns T cannot express "
                 "the mode, so declare a named function");
         }
         freya_checker_validate_type(checker, param->type, 0, "a parameter");
@@ -205,11 +205,11 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
         freya_checker_diag_ex(
             checker, expr->span,
                 FREYA_DIAG_TYPE_MISSING_ANNOTATION, "missing type annotation",
-            "write 'anonymous function (...) -> type:'; "
+            "write 'anonymous function (...) returns type:'; "
             "return annotations are required",
             "missing return type annotation for anonymous "
             "function: expected "
-            "an explicit '-> type' annotation, found none");
+            "an explicit 'returns type' annotation, found none");
     }
     if (function->is_generator &&
         function->return_type->kind != FREYA_TYPE_ITERATOR) {

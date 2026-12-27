@@ -6,7 +6,7 @@
    Found by libFuzzer over the core example seed. */
 void test_regression_012_core_method_arity(void) {
     RunResult result = run_source(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(Some(1).value_or())\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

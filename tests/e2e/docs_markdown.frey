@@ -70,12 +70,12 @@ public struct Page:
 	public parse_issues: string[]
 end
 
-private const MODES: string =
+private constant MODES: string =
 	"check, compile-error, file, run, runtime-error, test"
 
 // Parses one Markdown page. rel is the repo-relative path
 // used in issue spellings.
-public function parse_page(rel: string, text: string) -> Page:
+public function parse_page(rel: string, text: string) returns Page:
 	variable lines: string[] = strings::lines(text)
 	mutable variable page: Page = new Page( examples: [], links: [], prose_issues: [],
 		parse_issues: [] )
@@ -131,7 +131,7 @@ end
 // lowercased, punctuation dropped, spaces become hyphens,
 // and repeated headings gain -1, -2, ... suffixes.
 // Headings inside fenced blocks do not count.
-public function anchors(text: string) -> string[]:
+public function anchors(text: string) returns string[]:
 	mutable variable result: string[] = []
 	mutable variable bases: string[] = []
 	mutable variable counts: integer[] = []
@@ -165,7 +165,7 @@ public function anchors(text: string) -> string[]:
 	return result
 end
 
-private function is_mode(mode: string) -> boolean:
+private function is_mode(mode: string) returns boolean:
 	variable modes: string[] = ["run", "check", "compile-error", "runtime-error",
 		"test", "file"]
 	return modes.contains(mode)
@@ -173,7 +173,7 @@ end
 
 // Repo prose uses ASCII quotes and hyphens. One issue per
 // forbidden character present on the line.
-private function prose_issues(rel: string, number: integer, line: string) -> string[]:
+private function prose_issues(rel: string, number: integer, line: string) returns string[]:
 	variable characters: string[] = ["\u{2018}", "\u{2019}", "\u{201c}", "\u{201d}",
 		"\u{2013}", "\u{2014}", "\u{2026}"]
 	variable names: string[] = ["left single quote", "right single quote",
@@ -191,7 +191,7 @@ end
 
 // Link targets on one non-fence line: the "(target)" of
 // every "](target)" whose target holds no whitespace.
-private function link_targets(line: string) -> string[]:
+private function link_targets(line: string) returns string[]:
 	mutable variable targets: string[] = []
 	mutable variable i: integer = 0
 	while i + 1 < len(line):
@@ -215,7 +215,7 @@ end
 // The heading text of an ATX heading line ("## Title" is
 // "Title"), or "" when the line is not a heading. One to
 // six "#" followed by whitespace; seven is not a heading.
-private function heading_text(line: string) -> string:
+private function heading_text(line: string) returns string:
 	mutable variable hashes: integer = 0
 	while hashes < len(line) and line[hashes..hashes + 1] == "#":
 		hashes += 1
@@ -230,7 +230,7 @@ private function heading_text(line: string) -> string:
 	return line[hashes..]
 end
 
-private function slug(heading: string) -> string:
+private function slug(heading: string) returns string:
 	mutable variable result: string = ""
 	for c: character in heading.trim().characters():
 		if c >= 'a' and c <= 'z' or c >= '0' and c <= '9' or c == '_' or c == '-':
@@ -249,7 +249,7 @@ end
 // directives are lifted out of the source, then the
 // declaration is validated against its mode.
 private function make_example(where: string, info: string[],
-	body: string[]) -> Example:
+	body: string[]) returns Example:
 	variable mode: string = info[1]
 	mutable variable group: string = ""
 	mutable variable file: string = ""
@@ -317,7 +317,7 @@ end
 
 private function validate(mode: string, group: string, file: string,
 	source: string, has_output: boolean, error: string,
-	contains: string[]) -> string[]:
+	contains: string[]) returns string[]:
 	mutable variable issues: string[] = []
 	if mode == "run" and not has_output:
 		issues.push("run example needs a // output: section")
@@ -350,7 +350,7 @@ private function validate(mode: string, group: string, file: string,
 	return issues
 end
 
-private function index_of(text: string, needle: string) -> integer:
+private function index_of(text: string, needle: string) returns integer:
 	mutable variable i: integer = 0
 	while i + len(needle) <= len(text):
 		if text[i..i + len(needle)] == needle:

@@ -18,7 +18,7 @@ void test_regression_019_overwrite_cycle_edge(void) {
         "\tpublic table: Map<string, Node[]>\n"
         "\tpublic value: integer\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable nodes: Node[] = [new Node( items: [], "
         "table: Map<string, Node[]> {}, value: 7 )]\n"
         "\tnodes[0].items = nodes\n"

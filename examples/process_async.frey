@@ -4,7 +4,7 @@
 
 import std::process from std as process
 
-private async function run() -> Future<Result<string, string>>:
+private async function run() returns Future<Result<string, string>>:
 	mutable variable cmd: process::Command = process::command("git")
 	cmd.args(["--version"])
 	cmd.timeout_ms(10000)
@@ -14,6 +14,6 @@ private async function run() -> Future<Result<string, string>>:
 	return Success("done")
 end
 
-private function main() -> void:
+private function main() returns void:
 	print(block_on(run()).value_or("failed"))
 end

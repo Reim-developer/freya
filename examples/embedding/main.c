@@ -41,8 +41,8 @@ int main(void) {
                                     NULL) != FREYA_EMBED_OK ||
         freya_embed_load_source(
             vm, "example.frey",
-            "private host function host_add(x: integer, y: integer) -> integer\n"
-            "private function compute(x: integer) -> integer:\n"
+            "private host function host_add(x: integer, y: integer) returns integer\n"
+            "private function compute(x: integer) returns integer:\n"
             "\treturn host_add(x, 22)\n"
             "end\n") != FREYA_EMBED_OK ||
         freya_embed_call(vm, "compute", args, 1, &result, NULL) !=

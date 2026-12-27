@@ -78,5 +78,5 @@ void freya_ir_program_init(FreyaIrProgram *program) {
     freya_vec_init(&program->implement_blocks, sizeof(FreyaIrImplementDecl));
     freya_vec_init(&program->traits, sizeof(FreyaIrTraitDecl));
     freya_vec_init(&program->aliases, sizeof(FreyaIrAliasDecl));
-    freya_vec_init(&program->constants, sizeof(FreyaIrConstDecl));
+    freya_vec_init(&program->constants, sizeof(FreyaIrConstantDecl));
 }

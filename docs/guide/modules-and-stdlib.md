@@ -22,13 +22,13 @@ This example is three files. First `math.frey`, the root of
 the `math` crate:
 
 ```freya file group=guide-modules file=math.frey
-public const ANSWER: integer = 42
+public constant ANSWER: integer = 42
 
-public function add(a: integer, b: integer) -> integer:
+public function add(a: integer, b: integer) returns integer:
     return a + b
 end
 
-private function hidden() -> integer:
+private function hidden() returns integer:
     return 0
 end
 ```
@@ -38,7 +38,7 @@ The crate is declared in `build.frey`:
 ```freya file group=guide-modules file=build.frey
 import std::build from std as build
 
-public function targets(b: build::Builder) -> build::Graph:
+public function targets(b: build::Builder) returns build::Graph:
     b.crate("math", root: "math.frey")
     return b.graph([])
 end
@@ -51,7 +51,7 @@ import math from math
 
 private use math::add as sum
 
-private function main() -> void:
+private function main() returns void:
     print(math::add(1, 2))
     print(sum(3, 4))
     print(math::ANSWER)
@@ -97,7 +97,7 @@ program's host surface is visible in its imports.
 ```freya run
 import std::random from std as random
 
-private function main() -> void:
+private function main() returns void:
     random::seed(42)
     print(random::integer(1, 100))
     print(len(args()))
@@ -136,7 +136,7 @@ import std::math from std as math
 import std::iter from std as iter
 import std::path from std as path
 
-private function main() -> void:
+private function main() returns void:
     mutable variable heap: collections::Heap<integer> = collections::heap_new<integer>()
     for n: integer in [5, 1, 9, 3]:
         heap.push<integer>(n)
@@ -173,7 +173,7 @@ preserves object insertion order.
 ```freya run
 import std::json from std as json
 
-private function main() -> void:
+private function main() returns void:
     variable text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
     match json::parse(text):
         case Success(value):

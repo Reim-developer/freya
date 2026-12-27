@@ -304,14 +304,14 @@ static void connect_echo(const char *host) {
     RunResult result;
     snprintf(source, sizeof source,
              "import std::tcp from std as tcp\n"
-             "private function main() -> void:\n"
+             "private function main() returns void:\n"
              "\tvariable listener: tcp::TcpListener = "
              "tcp::TcpListener::bind(0) otherwise error\n"
              "\tvariable port: integer = "
              "listener.local_port() otherwise error\n"
              "\tvariable handle: JoinHandle<string> = "
              "thread_spawn(anonymous function "
-             "[capture listener] () -> string:\n"
+             "[capture listener] () returns string:\n"
              "\t\tmatch listener.accept():\n"
              "\t\t\tcase Success(stream):\n"
              "\t\t\t\tvariable text: string = "

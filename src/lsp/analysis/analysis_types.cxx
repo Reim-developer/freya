@@ -52,7 +52,7 @@ std::string renderType(const FreyaType *type) {
         return renderTypeList(type->params, "(", ")");
     case FREYA_TYPE_FUNCTION: {
         std::string result = "Function" + renderTypeList(type->params, "(", ")");
-        result += " -> " + renderType(type->return_type);
+        result += " returns " + renderType(type->return_type);
         return result;
     }
     case FREYA_TYPE_MAP:

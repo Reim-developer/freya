@@ -156,7 +156,7 @@ void test_regression_051_dns_resolution_timeout(void) {
        establishment (the stalled TLS handshake). */
     snprintf(source, sizeof source,
              "import std::https from std as https\n"
-             "private function main() -> void:\n"
+             "private function main() returns void:\n"
              "\tmatch https::request(\"GET\", "
              "\"https://127.0.0.1:%d/\", [], "
              "connect_timeout_ms: 300, "
@@ -185,7 +185,7 @@ void test_regression_051_dns_resolution_timeout(void) {
     /* Total deadline expires first during establishment. */
     snprintf(source, sizeof source,
              "import std::https from std as https\n"
-             "private function main() -> void:\n"
+             "private function main() returns void:\n"
              "\tmatch https::request(\"GET\", "
              "\"https://127.0.0.1:%d/\", [], "
              "connect_timeout_ms: 30000, "

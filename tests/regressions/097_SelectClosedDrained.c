@@ -13,10 +13,10 @@
 void test_regression_097_select_closed_drained(void) {
     expect_output(
 		"import std::time from std as time\n"
-		"private function main() -> void:\n"
+		"private function main() returns void:\n"
 		"\tvariable ch: Channel<integer> = new Channel<integer>(0)\n"
 		"\tvariable done: Channel<integer> = Channel<integer>::unbounded()\n"
-		"\tvariable handle: JoinHandle<integer> = thread_spawn(anonymous function [capture ch, done] () -> integer:\n"
+		"\tvariable handle: JoinHandle<integer> = thread_spawn(anonymous function [capture ch, done] () returns integer:\n"
 		"\t\tvariable ok: boolean = ch.send(9)\n"
 		"\t\tdone.send(1)\n"
 		"\t\tif ok:\n"

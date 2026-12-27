@@ -5,7 +5,7 @@ Freya has native tests: `test` blocks in `.frey` files, run with
 for a test file.
 
 ```freya test
-private function double(n: integer) -> integer:
+private function double(n: integer) returns integer:
 	return n * 2
 end
 
@@ -49,7 +49,7 @@ In a project, tests are declared like every other target.
 ```text
 import std::build from std as build
 
-public function targets(b: build::Builder) -> build::Graph:
+public function targets(b: build::Builder) returns build::Graph:
     variable tests: build::Target = b.freya_test("app-tests",
         entry: "tests/app_test.frey")
     return b.graph([tests])
@@ -122,7 +122,7 @@ as a file error, and the remaining files still run.
 
 `test`, `setup`, `teardown`, and `skip` are recognized only in these
 positions; they remain ordinary identifiers everywhere else, so
-`function test(n: integer) -> integer:` and `variable skip: integer = 1`
+`function test(n: integer) returns integer:` and `variable skip: integer = 1`
 keep working.
 
 A test body is a void block: bare `return` ends the test early,

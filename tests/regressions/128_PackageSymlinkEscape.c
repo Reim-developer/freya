@@ -99,7 +99,7 @@ static void remove_tree(const char *path) {
 static const char *GREETER_DEPS =
     "import std::deps from std as deps\n"
     "\n"
-    "public function manifest(d: deps::Deps) -> "
+    "public function manifest(d: deps::Deps) returns "
     "deps::Manifest:\n"
     "\td.package(\"greeter\", version: \"0.1.0\")\n"
     "\treturn d.manifest([])\n"
@@ -108,7 +108,7 @@ static const char *GREETER_DEPS =
 static const char *APP_DEPS =
     "import std::deps from std as deps\n"
     "\n"
-    "public function manifest(d: deps::Deps) -> "
+    "public function manifest(d: deps::Deps) returns "
     "deps::Manifest:\n"
     "\td.package(\"app\", version: \"0.1.0\")\n"
     "\tvariable greeter: deps::Dependency = "
@@ -119,7 +119,7 @@ static const char *APP_DEPS =
 static const char *APP_BUILD =
     "import std::build from std as build\n"
     "\n"
-    "public function targets(b: build::Builder) -> "
+    "public function targets(b: build::Builder) returns "
     "build::Graph:\n"
     "\tvariable app: build::Target = b.freya_test(\"app\", "
     "entry: \"src/main.frey\")\n"
@@ -129,17 +129,17 @@ static const char *APP_BUILD =
 static const char *APP_MAIN =
     "import greeter from greeter\n"
     "\n"
-    "private function main() -> void:\n"
+    "private function main() returns void:\n"
     "\tprint(greeter::greet())\n"
     "end\n";
 
 static const char *PACKAGE_SOURCE =
-    "public function greet() -> string:\n"
+    "public function greet() returns string:\n"
     "\treturn \"PACKAGE-RAN\"\n"
     "end\n";
 
 static const char *ESCAPED_SOURCE =
-    "public function greet() -> string:\n"
+    "public function greet() returns string:\n"
     "\treturn \"ESCAPED-RAN\"\n"
     "end\n";
 

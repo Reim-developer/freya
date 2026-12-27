@@ -16,7 +16,7 @@ void test_regression_018_generator_cycle_threshold(void) {
         "\tpublic items: Node[]\n"
         "\tpublic value: integer\n"
         "end\n"
-        "private generator function live_cycle() -> Iterator<integer>:\n"
+        "private generator function live_cycle() returns Iterator<integer>:\n"
         "\tmutable variable nodes: Node[] = [new Node(items: [], value: 7)]\n"
         "\tnodes[0].items = nodes\n"
         "\tyield nodes[0].items[0].value\n"
@@ -25,7 +25,7 @@ void test_regression_018_generator_cycle_threshold(void) {
         "\tnodes[0].items = nodes\n"
         "\tyield nodes[0].items[0].items[0].value\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(live_cycle().sum())\n"
         "end\n";
     size_t baseline = freya_runtime_live_objects();

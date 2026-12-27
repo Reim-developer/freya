@@ -163,14 +163,14 @@ static void remove_tree(const char *path) {
 #if defined(_WIN32)
 static const char *APP_DEPS =
     "import std::deps from std as deps\n"
-    "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
+    "public function manifest(d: deps::Deps) returns deps::Manifest:\n"
     "\td.package(\"app\", version: \"0.1.0\")\n"
     "\tvariable wrapper: deps::Dependency = d.path(\"wrapper\", \"../wrapper\")\n"
     "\treturn d.manifest([wrapper])\n"
     "end\n";
 static const char *WRAPPER_DEPS =
     "import std::deps from std as deps\n"
-    "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
+    "public function manifest(d: deps::Deps) returns deps::Manifest:\n"
     "\td.package(\"wrapper\", version: \"0.1.0\")\n"
     "\tvariable greeter: deps::Dependency = d.path(\"greeter\", \"../" HOSTILE_DIR "\")\n"
     "\treturn d.manifest([greeter])\n"
@@ -181,14 +181,14 @@ static const char *WRAPPER_DEPS =
    receives is the unescaped name. */
 static const char *APP_DEPS =
     "import std::deps from std as deps\n"
-    "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
+    "public function manifest(d: deps::Deps) returns deps::Manifest:\n"
     "\td.package(\"app\", version: \"0.1.0\")\n"
     "\tvariable wrapper: deps::Dependency = d.path(\"wrapper\", \"../wrapper\")\n"
     "\treturn d.manifest([wrapper])\n"
     "end\n";
 static const char *WRAPPER_DEPS =
     "import std::deps from std as deps\n"
-    "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
+    "public function manifest(d: deps::Deps) returns deps::Manifest:\n"
     "\td.package(\"wrapper\", version: \"0.1.0\")\n"
     "\tvariable greeter: deps::Dependency = d.path(\"greeter\", \"../greeter "
     "dir\\\";touch pwned;echo \\\" '$(touch pwned2)' "
@@ -199,14 +199,14 @@ static const char *WRAPPER_DEPS =
 
 static const char *GREETER_DEPS =
     "import std::deps from std as deps\n"
-    "public function manifest(d: deps::Deps) -> deps::Manifest:\n"
+    "public function manifest(d: deps::Deps) returns deps::Manifest:\n"
     "\td.package(\"greeter\", version: \"0.2.0\")\n"
     "\treturn d.manifest([])\n"
     "end\n";
 
 static const char *BUILD_FILE =
     "import std::build from std as build\n"
-    "public function targets(b: build::Builder) -> build::Graph:\n"
+    "public function targets(b: build::Builder) returns build::Graph:\n"
     "\tvariable app: build::Target = b.freya_test(\"app\", "
     "entry: \"src/main.frey\")\n"
     "\treturn b.graph([app])\n"
@@ -245,7 +245,7 @@ void test_regression_088_pkg_hostile_paths(void) {
     TEST_ASSERT_TRUE(test_make_dir(path));
     join(nested, sizeof nested, path, "greeter.frey");
     TEST_ASSERT_TRUE(write_text(nested, "public function greet() "
-                                        "-> string:\n"
+                                        "returns string:\n"
                                         "\treturn \"hi\"\nend\n"));
     join(path, sizeof path, HOSTILE_DIR, "sub dir");
     TEST_ASSERT_TRUE(test_make_dir(path));
@@ -277,7 +277,7 @@ void test_regression_088_pkg_hostile_paths(void) {
     TEST_ASSERT_TRUE(write_text("wrapper/deps.frey", WRAPPER_DEPS));
     TEST_ASSERT_TRUE(write_text(
         "wrapper/mod.frey",
-        "public function wrap() -> integer:\n\treturn 1\nend\n"));
+        "public function wrap() returns integer:\n\treturn 1\nend\n"));
 #if defined(_WIN32)
     _putenv_s("FREYA_PACKAGES", "../store");
 #else
@@ -323,7 +323,7 @@ void test_regression_088_pkg_hostile_paths(void) {
        hidden files and the empty directory, read-only. */
     TEST_ASSERT_TRUE(read_equals(
         "../store/greeter@0.2.0/src/greeter.frey",
-                                 "public function greet() -> "
+                                 "public function greet() returns "
                                  "string:\n\treturn \"hi\"\nend\n"));
     TEST_ASSERT_TRUE(read_equals(
         "../store/greeter@0.2.0/sub dir/$(touch pwned2).txt", "nested\n"));

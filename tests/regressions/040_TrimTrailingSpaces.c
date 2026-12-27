@@ -7,7 +7,7 @@
    codepoint boundaries for multi-byte spaces). */
 void test_regression_040_trim_trailing_spaces(void) {
     RunResult result = run_source(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable padded: string = \"hi\"\n"
         "\tmutable variable i: integer = 0\n"
         "\twhile i < 20000:\n"

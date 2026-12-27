@@ -118,10 +118,10 @@ static FreyaType *parse_mangled_type(Mono *mono, const char **cursor) {
                 break;
             }
         }
-        if (strncmp(*cursor, ")->", 3) != 0) {
+        if (strncmp(*cursor, ") returns ", 10) != 0) {
             return NULL;
         }
-        *cursor += 3;
+        *cursor += 10;
         type->return_type = parse_mangled_type(mono, cursor);
         if (type->return_type == NULL) {
             return NULL;

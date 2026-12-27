@@ -1,8 +1,8 @@
 // Multi-file example: the defining module of the re-export
 // chain. Run examples/reexport/main.frey.
 
-public const ANSWER: integer = 42
+public constant ANSWER: integer = 42
 
-public function add(a: integer, b: integer) -> integer:
+public function add(a: integer, b: integer) returns integer:
 	return a + b
 end

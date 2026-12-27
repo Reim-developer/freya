@@ -13,7 +13,7 @@ private struct Counter:
 end
 
 implement Iterator<integer> for Counter:
-	public function next(mutable variable self: Counter) -> Option<integer>:
+	public function next(mutable variable self: Counter) returns Option<integer>:
 		if self.current >= self.limit:
 			return None
 		end
@@ -23,7 +23,7 @@ implement Iterator<integer> for Counter:
 	end
 end
 
-private function main() -> void:
+private function main() returns void:
 	variable shape: Shape = Shape::Circle(2.0)
 	print(match shape { case Circle(radius) => radius * radius, case Point => 0.0 })
 	variable maybe: Option<integer> = Some(41)

@@ -14,7 +14,7 @@ void test_regression_138_internal_std_surface(void) {
        every handle type. */
     expect_error(
         "import std::tcp from std as tcp\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable stream: tcp::TcpStream = "
         "new tcp::TcpStream(999999)\n"
         "end\n",
@@ -22,28 +22,28 @@ void test_regression_138_internal_std_surface(void) {
         "is private");
     expect_error(
         "import std::tcp from std as tcp\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable listener: tcp::TcpListener = "
         "new tcp::TcpListener(999999)\n"
         "end\n",
         "class 'TcpListener' is private");
     expect_error(
         "import std::tls from std as tls\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable stream: tls::TlsStream = "
         "new tls::TlsStream(999999)\n"
         "end\n",
         "class 'TlsStream' is private");
     expect_error(
         "import std::tls from std as tls\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable listener: tls::TlsListener = "
         "new tls::TlsListener(999999)\n"
         "end\n",
         "class 'TlsListener' is private");
     expect_error(
         "import std::process from std as process\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable child: process::Child = "
         "new process::Child(999999)\n"
         "end\n",
@@ -54,7 +54,7 @@ void test_regression_138_internal_std_surface(void) {
        constructors from inside std. */
     expect_output(
         "import std::tcp from std as tcp\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable listener: tcp::TcpListener = "
         "tcp::TcpListener::bind(0) otherwise error\n"
         "\tvariable port: integer = listener.local_port() otherwise error\n"

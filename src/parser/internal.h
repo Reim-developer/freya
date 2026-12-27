@@ -3,6 +3,8 @@
 
 #include "freya/parser.h"
 
+#include <string.h>
+
 /* Parser internals shared by the translation units that split
    the recursive descent parser by responsibility:
      parser.c            diagnostics and statements
@@ -107,6 +109,27 @@ static inline int match(Parser *parser, FreyaTokenKind kind) {
     return 0;
 }
 
+/* Contextual keywords (returns, constant, generic, where,
+   shadow, native, foreign, class, reference, ...): ordinary
+   identifiers that are special only in the position that
+   introduces them, so existing names keep working elsewhere. */
+static inline int at_word(const Parser *parser, size_t ahead,
+                          const char *word) {
+    const FreyaToken *token = peek_at(parser, ahead);
+    return token->kind == FREYA_TOK_IDENT && token->text != NULL &&
+           strcmp(token->text, word) == 0;
+}
+
+static inline int match_word(Parser *parser, const char *word) {
+    if (at_word(parser, 0, word)) {
+        advance(parser);
+        return 1;
+    }
+    return 0;
+}
+
+
+
 static inline void skip_newlines(Parser *parser) {
     while (check(parser, FREYA_TOK_NEWLINE)) {
         advance(parser);
@@ -121,15 +144,10 @@ void freya_parser_error_at(Parser *parser, FreyaSpan span,
 void freya_parser_error_ex(Parser *parser, FreyaSpan span,
                            FreyaDiagCode code, const char *label,
                            const char *help, const char *message);
-/* Removed-syntax diagnostics with migration help: 'let' bindings
-   and bare 'variable' parameters. Parsing continues with the new
-   meaning so one error does not cascade. */
-void freya_parser_error_let(Parser *parser, FreyaSpan span);
-/* One explicit visibility prefix: 'public' or 'private' (the
-   removed 'pub' spelling still parses as public here and is
-   diagnosed by the migration round). Returns 1 when a prefix
-   was written and stores the decision in *is_pub; a repeated
-   prefix is diagnosed and the first decision wins. */
+/* One explicit visibility prefix: 'public' or 'private'.
+   Returns 1 when a prefix was written and stores the decision
+   in *is_pub; a repeated prefix is diagnosed and the first
+   decision wins. */
 int freya_parser_parse_visibility(Parser *parser, int *is_pub);
 void freya_parser_error_ex_recoverable(Parser *parser,
                                        FreyaSpan span,
@@ -155,7 +173,7 @@ void freya_parser_parse_param_prefix(Parser *parser, int *is_mutable,
    reference (colon follows) is not a prefix. */
 void freya_parser_parse_field_prefix(Parser *parser, int *is_mutable,
                                     int *is_reference);
-/* Return type after '->': optional reference mode, then the type.
+/* Return type after 'returns': optional reference mode, then the type.
    'mutable reference' is diagnosed; the receiving binding decides
    rebindability. A return type named reference still parses. */
 FreyaType *freya_parser_parse_return_type(Parser *parser,
@@ -180,6 +198,10 @@ int freya_parser_report_error(Parser *parser);
 void freya_parser_synchronize_line(Parser *parser);
 void freya_parser_synchronize_member(Parser *parser);
 void freya_parser_synchronize_item(Parser *parser);
+/* Expect a contextual keyword; a plain expected diagnostic
+   when it is absent, with no migration hint for old forms. */
+void freya_parser_expect_word(Parser *parser, const char *word,
+                              const char *what);
 const FreyaToken *freya_parser_expect(Parser *parser,
                                       FreyaTokenKind kind,
                                       const char *what);
@@ -314,7 +336,7 @@ void freya_parser_parse_test_block(Parser *parser,
 int freya_parser_at_test_block(const Parser *parser, int *kind);
 void freya_parser_parse_alias(Parser *parser, FreyaProgram *program,
                               int is_pub);
-void freya_parser_parse_const(Parser *parser, FreyaProgram *program,
+void freya_parser_parse_constant(Parser *parser, FreyaProgram *program,
                               int is_pub);
 FreyaType *freya_parser_builtin_named_type(Parser *parser,
                                            const char *name);

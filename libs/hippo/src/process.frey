@@ -28,12 +28,12 @@ public struct Spec:
 	public timeout_ms: integer
 end
 
-public function spec(program: string, args: string[]) -> Spec:
-	return new Spec( program: program, args: args, cwd: "", env: [], clear_env: false, stdin: "",
-		timeout_ms: 0 )
+public function spec(program: string, args: string[]) returns Spec:
+	return new Spec(program: program, args: args, cwd: "", env: [], clear_env: false, stdin: "",
+		timeout_ms: 0)
 end
 
-public function run(spec: Spec) -> Result<Ran, string>:
+public function run(spec: Spec) returns Result<Ran, string>:
 	mutable variable cmd: process::Command = process::command(spec.program)
 	cmd.args(spec.args)
 	if spec.cwd != "":
@@ -54,8 +54,8 @@ public function run(spec: Spec) -> Result<Ran, string>:
 	cmd.timeout_ms(spec.timeout_ms)
 	match cmd.output():
 		case Success(out):
-			return Success(new Ran( status: out.status, signal: out.signal, stdout: out.stdout,
-				stderr: out.stderr, timed_out: out.timed_out ))
+			return Success(new Ran(status: out.status, signal: out.signal, stdout: out.stdout,
+				stderr: out.stderr, timed_out: out.timed_out))
 		end
 		case Failure(message):
 			return Failure(message)
@@ -63,7 +63,7 @@ public function run(spec: Spec) -> Result<Ran, string>:
 	end
 end
 
-private function pair_index(pair: string) -> integer:
+private function pair_index(pair: string) returns integer:
 	variable characters: character[] = pair.characters()
 	for i: integer in 0..len(characters):
 		if characters[i] == '=':
@@ -73,7 +73,7 @@ private function pair_index(pair: string) -> integer:
 	return -1
 end
 
-public function expect_status(ran: Ran, expected: integer) -> string:
+public function expect_status(ran: Ran, expected: integer) returns string:
 	if ran.timed_out:
 		return "timed out, expected exit {expected}; stdout \"{ran.stdout}\" stderr \"{ran.stderr}\""
 	end
@@ -83,21 +83,21 @@ public function expect_status(ran: Ran, expected: integer) -> string:
 	return ""
 end
 
-public function expect_stdout(ran: Ran, expected: string) -> string:
+public function expect_stdout(ran: Ran, expected: string) returns string:
 	if ran.stdout != expected:
 		return "expected stdout \"{expected}\", got \"{ran.stdout}\" (exit {ran.status}, stderr \"{ran.stderr}\")"
 	end
 	return ""
 end
 
-public function expect_stdout_contains(ran: Ran, needle: string) -> string:
+public function expect_stdout_contains(ran: Ran, needle: string) returns string:
 	if not ran.stdout.contains(needle):
 		return "expected stdout to contain \"{needle}\", got \"{ran.stdout}\""
 	end
 	return ""
 end
 
-public function expect_stderr_contains(ran: Ran, needle: string) -> string:
+public function expect_stderr_contains(ran: Ran, needle: string) returns string:
 	if not ran.stderr.contains(needle):
 		return "expected stderr to contain \"{needle}\", got \"{ran.stderr}\""
 	end

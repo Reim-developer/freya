@@ -279,7 +279,7 @@ function Invoke-InstalledFreya {
             'import std::strings from std as strings',
             'import std::random from std as random',
             '',
-            'private function main() -> void:',
+            'private function main() returns void:',
             "`trandom::seed(7)",
             "`tprint(strings::capitalize(`"freya`"))",
             "`tprint(random::integer(1, 1))",
@@ -314,7 +314,7 @@ function New-StdProbeProject {
     $buildFrey = @'
 import std::build from std as build
 
-public function targets(b: build::Builder) -> build::Graph:
+public function targets(b: build::Builder) returns build::Graph:
 `tb.crate("core", root: "lib/core.frey")
 `tvariable tests: build::Target = b.freya_test("core-tests", entry: "src/main.frey")
 `treturn b.graph([tests])
@@ -326,7 +326,7 @@ end
     Set-Content -Path (Join-Path $probe 'build.frey') `
         -Value $buildFrey -Encoding utf8
     $coreFrey = @'
-public function answer() -> integer:
+public function answer() returns integer:
 `treturn 42
 end
 '@
@@ -336,7 +336,7 @@ end
 import std::collections from std as collections
 import core from core
 
-private function main() -> void:
+private function main() returns void:
 `tmutable variable heap: collections::Heap<integer> = collections::heap_new<integer>()
 `theap.push<integer>(3)
 `theap.push<integer>(9)

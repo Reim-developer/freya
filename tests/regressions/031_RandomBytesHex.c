@@ -10,7 +10,7 @@
 void test_regression_031_random_bytes_hex(void) {
     RunResult result = run_source(
         "import std::crypto from std as crypto\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable a: string = crypto::random_bytes(32)\n"
         "\tvariable b: string = crypto::random_bytes(32)\n"
         "\tprint(len(a))\n"

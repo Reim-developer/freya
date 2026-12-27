@@ -10,12 +10,12 @@ public struct Outcome:
 	public failures: string[]
 end
 
-public function outcome_new() -> Outcome:
+public function outcome_new() returns Outcome:
 	return new Outcome(checks: 0, failures: [])
 end
 
 implement Outcome:
-	public function absorb(mutable variable self: Outcome, other: Outcome) -> void:
+	public function absorb(mutable variable self: Outcome, other: Outcome) returns void:
 		self.checks += other.checks
 		mutable variable failures: string[] = self.failures
 		for failure: string in other.failures:
@@ -23,7 +23,7 @@ implement Outcome:
 		end
 		self.failures = failures
 	end
-	public function passed(self: Outcome) -> boolean:
+	public function passed(self: Outcome) returns boolean:
 		return len(self.failures) == 0
 	end
 end
@@ -36,7 +36,7 @@ public class Context:
 	// Records one named check. detail is shown only on
 	// failure, so put the observed values there.
 	public function check(mutable variable self: Self, name: string, condition: boolean,
-		detail: string) -> void:
+		detail: string) returns void:
 		self.recorded.checks += 1
 		if not condition:
 			mutable variable failures: string[] = self.recorded.failures
@@ -50,33 +50,34 @@ public class Context:
 	end
 	// Records a failure message from a helper: the empty
 	// string is a pass, anything else is the failure text.
-	public function check_message(mutable variable self: Self, name: string, message: string) -> void:
+	public function check_message(mutable variable self: Self, name: string,
+		message: string) returns void:
 		self.check(name, message == "", message)
 	end
 	public function eq_integer(mutable variable self: Self, name: string, actual: integer,
-		expected: integer) -> void:
+		expected: integer) returns void:
 		self.check(name, actual == expected, "expected {expected}, got {actual}")
 	end
 	public function eq_string(mutable variable self: Self, name: string, actual: string,
-		expected: string) -> void:
+		expected: string) returns void:
 		self.check(name, actual == expected, "expected \"{expected}\", got \"{actual}\"")
 	end
 	public function eq_boolean(mutable variable self: Self, name: string, actual: boolean,
-		expected: boolean) -> void:
+		expected: boolean) returns void:
 		self.check(name, actual == expected, "expected {expected}, got {actual}")
 	end
 	public function contains(mutable variable self: Self, name: string, haystack: string,
-		needle: string) -> void:
+		needle: string) returns void:
 		self.check(name, haystack.contains(needle),
 			"expected to contain \"{needle}\", got \"{haystack}\"")
 	end
 	public function not_contains(mutable variable self: Self, name: string, haystack: string,
-		needle: string) -> void:
+		needle: string) returns void:
 		self.check(name, not haystack.contains(needle),
 			"expected not to contain \"{needle}\", got \"{haystack}\"")
 	end
 	public function starts_with(mutable variable self: Self, name: string, text: string,
-		prefix: string) -> void:
+		prefix: string) returns void:
 		self.check(name, text.starts_with(prefix),
 			"expected to start with \"{prefix}\", got \"{text}\"")
 	end
@@ -84,21 +85,21 @@ public class Context:
 	// offset named, for binary outputs text comparison
 	// would mangle.
 	public function eq_bytes(mutable variable self: Self, name: string, actual: integer[],
-		expected: integer[]) -> void:
+		expected: integer[]) returns void:
 		self.check_message(name, bytes_message(actual, expected))
 	end
-	public function outcome(self: Self) -> Outcome:
+	public function outcome(self: Self) returns Outcome:
 		return self.recorded
 	end
 end
 
-public function context() -> Context:
+public function context() returns Context:
 	return new Context()
 end
 
 // The empty string when the byte lists are equal, else a
 // message naming the first difference.
-public function bytes_message(actual: integer[], expected: integer[]) -> string:
+public function bytes_message(actual: integer[], expected: integer[]) returns string:
 	variable shared: integer = len(actual) < len(expected) ? len(actual) : len(expected)
 	for i: integer in 0..shared:
 		if actual[i] != expected[i]:

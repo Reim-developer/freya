@@ -18,7 +18,7 @@ void test_regression_131_std_discovery_diagnostics(void) {
     RunResult result = run_source(
         "import std::fss from std as fss\n"
         "\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n");
     const char *newline;
@@ -50,7 +50,7 @@ void test_regression_131_std_discovery_diagnostics(void) {
     result = run_source(
         "import std::string from std as string\n"
         "\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

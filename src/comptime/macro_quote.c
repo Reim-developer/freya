@@ -152,9 +152,9 @@ const char *freya_macro_token_spelling(FreyaArena *arena,
             {FREYA_TOK_NEWLINE, "\n"}, {FREYA_TOK_FUNCTION, "function"},
             {FREYA_TOK_STRUCT, "struct"}, {FREYA_TOK_ENUM, "enum"},
             {FREYA_TOK_MATCH, "match"}, {FREYA_TOK_IMPLEMENT, "implement"},
-            {FREYA_TOK_PUB, "pub"}, {FREYA_TOK_PUBLIC, "public"},
+            {FREYA_TOK_PUBLIC, "public"},
             {FREYA_TOK_PRIVATE, "private"}, {FREYA_TOK_IMPORT, "import"},
-            {FREYA_TOK_AS, "as"}, {FREYA_TOK_LET, "let"},
+            {FREYA_TOK_AS, "as"},
             {FREYA_TOK_NEW, "new"},
             {FREYA_TOK_MUTABLE, "mutable"},
             {FREYA_TOK_VARIABLE, "variable"}, {FREYA_TOK_IF, "if"},
@@ -165,8 +165,8 @@ const char *freya_macro_token_spelling(FreyaArena *arena,
             {FREYA_TOK_RETURN, "return"}, {FREYA_TOK_END, "end"},
             {FREYA_TOK_TRUE, "true"}, {FREYA_TOK_FALSE, "false"},
             {FREYA_TOK_AND, "and"}, {FREYA_TOK_OR, "or"},
-            {FREYA_TOK_NOT, "not"}, {FREYA_TOK_FN, "fn"},
-            {FREYA_TOK_TYPE, "type"}, {FREYA_TOK_CONST, "const"},
+            {FREYA_TOK_NOT, "not"},
+            {FREYA_TOK_TYPE, "type"},
             {FREYA_TOK_TRAIT, "trait"}, {FREYA_TOK_YIELD, "yield"},
             {FREYA_TOK_GENERATOR, "generator"},
             {FREYA_TOK_ASYNC, "async"}, {FREYA_TOK_AWAIT, "await"},
@@ -176,7 +176,7 @@ const char *freya_macro_token_spelling(FreyaArena *arena,
             {FREYA_TOK_LPAREN, "("}, {FREYA_TOK_RPAREN, ")"},
             {FREYA_TOK_LBRACKET, "["}, {FREYA_TOK_RBRACKET, "]"},
             {FREYA_TOK_LBRACE, "{"}, {FREYA_TOK_RBRACE, "}"},
-            {FREYA_TOK_ARROW, "->"}, {FREYA_TOK_ASSIGN, "="},
+            {FREYA_TOK_ASSIGN, "="},
             {FREYA_TOK_EQ, "=="}, {FREYA_TOK_NE, "!="},
             {FREYA_TOK_LT, "<"}, {FREYA_TOK_LE, "<="},
             {FREYA_TOK_GT, ">"}, {FREYA_TOK_GE, ">="},
@@ -259,57 +259,57 @@ const char *FREYA_MACRO_AST_PRELUDE =
     "\tpublic origin: integer\n"
     "end\n"
     "private function ast_node(kind: string, text: string, "
-    "children: Ast[]) -> Ast:\n"
+    "children: Ast[]) returns Ast:\n"
     "\treturn new Ast( kind: kind, text: text, children: children, "
     "line: 0, col: 0, origin: 1 )\n"
     "end\n"
-    "private function ast_ident(name: string) -> Ast:\n"
+    "private function ast_ident(name: string) returns Ast:\n"
     "\treturn ast_node(\"ident\", name, [])\n"
     "end\n"
-    "private function ast_integer(value: integer) -> Ast:\n"
+    "private function ast_integer(value: integer) returns Ast:\n"
     "\treturn ast_node(\"integer\", \"{value}\", [])\n"
     "end\n"
-    "private function ast_string(value: string) -> Ast:\n"
+    "private function ast_string(value: string) returns Ast:\n"
     "\treturn ast_node(\"string\", value, [])\n"
     "end\n"
-    "private function ast_boolean(value: boolean) -> Ast:\n"
+    "private function ast_boolean(value: boolean) returns Ast:\n"
     "\treturn ast_node(\"boolean\", value ? \"true\" : \"false\", [])\n"
     "end\n"
-    "private function ast_binary(op: string, left: Ast, right: Ast) -> Ast:\n"
+    "private function ast_binary(op: string, left: Ast, right: Ast) returns Ast:\n"
     "\treturn ast_node(\"binary\", op, [left, right])\n"
     "end\n"
-    "private function ast_unary(op: string, operand: Ast) -> Ast:\n"
+    "private function ast_unary(op: string, operand: Ast) returns Ast:\n"
     "\treturn ast_node(\"unary\", op, [operand])\n"
     "end\n"
-    "private function ast_call(callee: Ast, args: Ast[]) -> Ast:\n"
+    "private function ast_call(callee: Ast, args: Ast[]) returns Ast:\n"
     "\tmutable variable children: Ast[] = [callee]\n"
     "\tfor arg: Ast in args:\n"
     "\t\tchildren.push(arg)\n"
     "\tend\n"
     "\treturn ast_node(\"call\", \"\", children)\n"
     "end\n"
-    "private function ast_field(object: Ast, name: string) -> Ast:\n"
+    "private function ast_field(object: Ast, name: string) returns Ast:\n"
     "\treturn ast_node(\"field\", name, [object])\n"
     "end\n"
-    "private function ast_index(object: Ast, index: Ast) -> Ast:\n"
+    "private function ast_index(object: Ast, index: Ast) returns Ast:\n"
     "\treturn ast_node(\"index\", \"\", [object, index])\n"
     "end\n"
-    "private function ast_array(items: Ast[]) -> Ast:\n"
+    "private function ast_array(items: Ast[]) returns Ast:\n"
     "\treturn ast_node(\"array\", \"\", items)\n"
     "end\n"
-    "private function ast_block(statements: Ast[]) -> Ast:\n"
+    "private function ast_block(statements: Ast[]) returns Ast:\n"
     "\treturn ast_node(\"block\", \"\", statements)\n"
     "end\n"
-    "private function ast_items(items: Ast[]) -> Ast:\n"
+    "private function ast_items(items: Ast[]) returns Ast:\n"
     "\treturn ast_node(\"items\", \"\", items)\n"
     "end\n"
-    "private function ast_tokens(children: Ast[]) -> Ast:\n"
+    "private function ast_tokens(children: Ast[]) returns Ast:\n"
     "\treturn ast_node(\"tokens\", \"\", children)\n"
     "end\n"
-    "private function ast_token(text: string) -> Ast:\n"
+    "private function ast_token(text: string) returns Ast:\n"
     "\treturn ast_node(\"token\", text, [])\n"
     "end\n"
-    "private function ast_join(left: Ast, right: Ast) -> Ast:\n"
+    "private function ast_join(left: Ast, right: Ast) returns Ast:\n"
     "\tmutable variable children: Ast[] = []\n"
     "\tfor child: Ast in left.children:\n"
     "\t\tchildren.push(child)\n"

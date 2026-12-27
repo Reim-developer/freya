@@ -149,7 +149,7 @@ parse or type error in an imported module, are reported with that
 file's path and location.
 
 ```freya compile-error
-private function main() -> void:
+private function main() returns void:
     print("before")
     variable count: integer = "three"
     print(count)
@@ -202,7 +202,7 @@ machine. The conditions are:
   deeper than 128.
 
 ```freya runtime-error
-private function main() -> void:
+private function main() returns void:
     variable biggest: integer = 9223372036854775807
     print(biggest + 1)
 end

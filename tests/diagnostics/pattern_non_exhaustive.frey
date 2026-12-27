@@ -2,7 +2,7 @@ private enum Shape:
     Circle(float)
     Square(float)
 end
-private function main() -> void:
+private function main() returns void:
     variable s: Shape = Shape::Circle(1.0)
     match s:
         case Shape::Circle(r):

@@ -37,14 +37,14 @@ import it by crate name:
 ```text
 import hippo from hippo
 
-private function adds() -> hippo::Outcome:
+private function adds() returns hippo::Outcome:
     mutable variable ctx: hippo::Context = hippo::context()
     ctx.eq_integer("addition", 1 + 2, 3)
     ctx.contains("substring", "hippopotamus", "popo")
     return ctx.outcome()
 end
 
-private function main() -> integer:
+private function main() returns integer:
     return hippo::run_main([
         hippo::suite("example", [
             hippo::test_case("adds", adds),

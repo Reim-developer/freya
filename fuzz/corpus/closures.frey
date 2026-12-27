@@ -1,23 +1,23 @@
 // Closures capture immutable bindings by value and variable bindings
 // through a shared cell, so a counter keeps its state between calls.
-private function make_counter(start: integer) -> Function() -> integer:
+private function make_counter(start: integer) returns Function() returns integer:
 	mutable variable count: integer = start
-	return anonymous function [capture count] () -> integer:
+	return anonymous function [capture count] () returns integer:
 		count += 1
 		return count
 	end
 end
 
-private function apply(f: Function(integer) -> integer, value: integer) -> integer:
+private function apply(f: Function(integer) returns integer, value: integer) returns integer:
 	return f(value)
 end
 
-private function main() -> void:
-	variable counter: Function() -> integer = make_counter(40)
+private function main() returns void:
+	variable counter: Function() returns integer = make_counter(40)
 	print(counter())
 	print(counter())
-	print(apply(anonymous function (x: integer) -> integer => x * x, 6))
-	mutable variable fact: Function(integer) -> integer = anonymous function [capture fact] (n: integer) -> integer =>
+	print(apply(anonymous function (x: integer) returns integer => x * x, 6))
+	mutable variable fact: Function(integer) returns integer = anonymous function [capture fact] (n: integer) returns integer =>
 		n <= 1 ? 1 : n * fact(n - 1)
 	print(fact(5))
 end

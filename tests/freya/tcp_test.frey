@@ -4,7 +4,7 @@
 import std::tcp from std as tcp
 import std::async from std as async
 
-private function bind_ephemeral() -> (tcp::TcpListener, integer):
+private function bind_ephemeral() returns (tcp::TcpListener, integer):
 	// Port 0 plus local_port: a guessed fixed port in
 	// the ephemeral range can already be another
 	// process's assigned port.
@@ -17,7 +17,7 @@ end
 test "tcp loopback":
 	variable bound: (tcp::TcpListener, integer) = bind_ephemeral()
 	variable listener: tcp::TcpListener = bound.0
-	variable handle: JoinHandle<string> = thread_spawn(anonymous function [capture listener] () -> string:
+	variable handle: JoinHandle<string> = thread_spawn(anonymous function [capture listener] () returns string:
 		match listener.accept():
 			case Success(stream):
 				variable text: string = stream.read(64).value_or("?")
@@ -57,7 +57,7 @@ test "tcp byte loopback":
 	// for the next write.
 	variable bound: (tcp::TcpListener, integer) = bind_ephemeral()
 	variable listener: tcp::TcpListener = bound.0
-	variable handle: JoinHandle<integer[]> = thread_spawn(anonymous function [capture listener] () -> integer[]:
+	variable handle: JoinHandle<integer[]> = thread_spawn(anonymous function [capture listener] () returns integer[]:
 		match listener.accept():
 			case Success(stream):
 				variable bytes: integer[] = stream.read_bytes(64).value_or([])
@@ -100,15 +100,15 @@ test "tcp byte loopback":
 end
 
 
-private async function accept_once(listener: tcp::TcpListener) -> Future<Result<tcp::TcpStream, string>>:
+private async function accept_once(listener: tcp::TcpListener) returns Future<Result<tcp::TcpStream, string>>:
 	return await listener.accept_async()
 end
 
-private async function read_once(stream: tcp::TcpStream) -> Future<Result<string, string>>:
+private async function read_once(stream: tcp::TcpStream) returns Future<Result<string, string>>:
 	return await stream.read_async(64)
 end
 
-private async function async_loopback(listener: tcp::TcpListener, port: integer) -> Future<Result<string, string>>:
+private async function async_loopback(listener: tcp::TcpListener, port: integer) returns Future<Result<string, string>>:
 	variable server: Task<Result<tcp::TcpStream, string>> = spawn(accept_once(listener))
 	variable stream: tcp::TcpStream = await tcp::TcpStream::connect_async("127.0.0.1", port) otherwise error
 	variable accepted: tcp::TcpStream = await server otherwise error
@@ -131,7 +131,7 @@ test "tcp async loopback":
 	assert_eq(block_on(async_loopback(bound.0, bound.1)).value_or("failed"), "done")
 end
 
-private async function cancel_and_close(listener: tcp::TcpListener, port: integer) -> Future<Result<string, string>>:
+private async function cancel_and_close(listener: tcp::TcpListener, port: integer) returns Future<Result<string, string>>:
 	// A cancelled accept takes no connection: the accept
 	// after it still gets the client.
 	variable pending: Task<Result<tcp::TcpStream, string>> = spawn(accept_once(listener))

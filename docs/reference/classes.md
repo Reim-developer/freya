@@ -17,7 +17,7 @@ private class Counter:
     public constructor(name: string):
         self.n = 10
     end
-    public function get(self: Self) -> integer:
+    public function get(self: Self) returns integer:
         return self.n
     end
     public property doubled: integer:
@@ -26,14 +26,14 @@ private class Counter:
     public property doubled set(value: integer):
         self.n = value / 2
     end
-    public static function starting_at(n: integer) -> Self:
+    public static function starting_at(n: integer) returns Self:
         mutable variable counter: Counter = new Counter("seed")
         counter.doubled = n * 2
         return counter
     end
 end
 
-private function main() -> void:
+private function main() returns void:
     mutable variable counter: Counter = new Counter("main")
     print(counter.get())
     counter.doubled = 50
@@ -114,7 +114,7 @@ private class Point:
     public constructor(x: integer)
 end
 
-private function main() -> void:
+private function main() returns void:
     variable point: Point = new Point(1)
     print(point.x)
 end

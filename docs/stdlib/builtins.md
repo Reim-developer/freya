@@ -24,7 +24,7 @@ value. Named arguments are not accepted for these functions.
 | `thread_spawn(closure)` | `JoinHandle<T>` | Runs the closure on a new OS thread with an isolated heap; captures are deep-copied. |
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     print(len(args()))
     print(env("FREYA_EXAMPLE_UNSET").is_none())
     variable channel: Channel<integer> = Channel<integer>::unbounded()

@@ -3,7 +3,7 @@
 
 import std::tcp from std as tcp
 
-private async function echo_server(listener: tcp::TcpListener) -> Future<Result<void, string>>:
+private async function echo_server(listener: tcp::TcpListener) returns Future<Result<void, string>>:
 	variable stream: tcp::TcpStream = await listener.accept_async() otherwise error
 	variable text: string = await stream.read_async(64) otherwise error
 	variable sent: integer = await stream.write_async(text + "!") otherwise error
@@ -12,8 +12,9 @@ private async function echo_server(listener: tcp::TcpListener) -> Future<Result<
 	return Success()
 end
 
-private async function client(port: integer) -> Future<Result<string, string>>:
-	variable stream: tcp::TcpStream = await tcp::TcpStream::connect_async("127.0.0.1", port) otherwise error
+private async function client(port: integer) returns Future<Result<string, string>>:
+	variable stream: tcp::TcpStream =
+		await tcp::TcpStream::connect_async("127.0.0.1", port) otherwise error
 	variable sent: integer = await stream.write_async("ping") otherwise error
 	print(sent)
 	variable reply: string = await stream.read_async(64) otherwise error
@@ -21,7 +22,7 @@ private async function client(port: integer) -> Future<Result<string, string>>:
 	return Success(reply)
 end
 
-private async function run() -> Future<Result<string, string>>:
+private async function run() returns Future<Result<string, string>>:
 	variable listener: tcp::TcpListener = tcp::TcpListener::bind(0) otherwise error
 	variable port: integer = listener.local_port() otherwise error
 	variable server: Task<Result<void, string>> = spawn(echo_server(listener))
@@ -32,6 +33,6 @@ private async function run() -> Future<Result<string, string>>:
 	return Success(reply)
 end
 
-private function main() -> void:
+private function main() returns void:
 	print(block_on(run()).value_or("failed"))
 end

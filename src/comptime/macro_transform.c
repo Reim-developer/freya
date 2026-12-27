@@ -27,42 +27,6 @@ static int token_opens_block(const FreyaToken *tokens, size_t count,
     case FREYA_TOK_MATCH:
     case FREYA_TOK_GENERATOR:
         return 1;
-    case FREYA_TOK_FN: {
-        /* The removed fn(...) -> T: lambda spelling opens; a
-           function type does not end in a colon at this
-           nesting. */
-        int depth = 0;
-        size_t j;
-        for (j = i + 1; j < count; j++) {
-            if (tokens[j].kind == FREYA_TOK_LPAREN ||
-                tokens[j].kind == FREYA_TOK_LBRACKET ||
-                tokens[j].kind == FREYA_TOK_LT) {
-                depth++;
-            } else if (tokens[j].kind == FREYA_TOK_RPAREN ||
-                       tokens[j].kind == FREYA_TOK_RBRACKET ||
-                       tokens[j].kind == FREYA_TOK_GT) {
-                depth--;
-                if (depth == 0 && tokens[j].kind == FREYA_TOK_RPAREN) {
-                    size_t k = j + 1;
-                    if (k < count &&
-                        tokens[k].kind == FREYA_TOK_ARROW) {
-                        k++;
-                        while (k < count &&
-                               tokens[k].kind != FREYA_TOK_COLON &&
-                               tokens[k].kind != FREYA_TOK_NEWLINE) {
-                            k++;
-                        }
-                    }
-                    return k < count &&
-                           tokens[k].kind == FREYA_TOK_COLON;
-                }
-            } else if (tokens[j].kind == FREYA_TOK_NEWLINE &&
-                       depth == 0) {
-                return 0;
-            }
-        }
-        return 0;
-    }
     default:
         break;
     }

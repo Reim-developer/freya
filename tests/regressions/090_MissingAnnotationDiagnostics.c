@@ -7,7 +7,7 @@
    type when known, a caret label, and a concrete help line. */
 void test_regression_090_missing_annotation_diagnostics(void) {
     RunResult result = run_source(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable x = 1\n"
         "\tprint(x)\n"
         "end\n");
@@ -24,10 +24,10 @@ void test_regression_090_missing_annotation_diagnostics(void) {
         result.diagnostics, "= help: write 'variable x: integer = value'"));
 
     result = run_source(
-        "private function f(x) -> integer:\n"
+        "private function f(x) returns integer:\n"
         "\treturn x\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(f(1))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -41,17 +41,17 @@ void test_regression_090_missing_annotation_diagnostics(void) {
         "private function f(x: integer):\n"
         "\treturn x\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(f(1))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics, "missing return type annotation"));
     TEST_ASSERT_NOT_NULL(strstr(
-        result.diagnostics, "expected an explicit '-> type'"));
+        result.diagnostics, "expected an explicit 'returns type'"));
 
     result = run_source(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tfor i in 0..3:\n"
         "\t\tprint(i)\n"
         "\tend\n"
@@ -64,8 +64,8 @@ void test_regression_090_missing_annotation_diagnostics(void) {
         result.diagnostics, "= help: write 'for i: integer in iterable:'"));
 
     result = run_source(
-        "private const LIMIT = 3\n"
-        "private function main() -> void:\n"
+        "private constant LIMIT = 3\n"
+        "private function main() returns void:\n"
         "\tprint(LIMIT)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

@@ -8,12 +8,12 @@ private struct Point:
 	public y: integer
 end
 
-private function classify(value: Option<Option<integer>>) -> string:
-	return match value { case Some(Some(0)) => "zero", case Some(Some(n)) if n > 10 => "big", case Some(Some(n)) =>
-		"small", case Some(None) => "inner none", case None => "none" }
+private function classify(value: Option<Option<integer>>) returns string:
+	return match value { case Some(Some(0)) => "zero", case Some(Some(n)) if n > 10 => "big",
+		case Some(Some(n)) => "small", case Some(None) => "inner none", case None => "none" }
 end
 
-private function main() -> void:
+private function main() returns void:
 	print(classify(Some(Some(0))))
 	print(classify(Some(Some(20))))
 	print(classify(Some(Some(3))))

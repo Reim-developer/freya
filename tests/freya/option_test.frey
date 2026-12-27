@@ -5,7 +5,7 @@ import std::option from std as option
 
 test "option zip":
 	assert_eq(option::zip<integer, integer>(Some(2), Some(3))
-		.map(anonymous function (pair: (integer, integer)) -> integer => pair.0 * pair.1).value_or(0), 6)
+		.map(anonymous function (pair: (integer, integer)) returns integer => pair.0 * pair.1).value_or(0), 6)
 end
 
 test "option flatten":
@@ -13,11 +13,11 @@ test "option flatten":
 end
 
 test "option filter":
-	assert_true(option::filter<integer>(Some(3), anonymous function (n: integer) -> boolean => n > 5).is_none())
+	assert_true(option::filter<integer>(Some(3), anonymous function (n: integer) returns boolean => n > 5).is_none())
 end
 
 test "option or_else":
-	assert_eq(option::or_else<integer>(None, anonymous function () -> Option<integer> => Some(9)).value_or(0), 9)
+	assert_eq(option::or_else<integer>(None, anonymous function () returns Option<integer> => Some(9)).value_or(0), 9)
 end
 
 test "option transpose err":

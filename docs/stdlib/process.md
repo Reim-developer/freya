@@ -140,7 +140,7 @@ program ends is killed and reaped, never left as a zombie.
 ```freya check
 import std::process from std as process
 
-private function main() -> void:
+private function main() returns void:
     mutable variable cmd: process::Command = process::command("git")
     cmd.args(["status", "--porcelain"])
     cmd.timeout_ms(10000)

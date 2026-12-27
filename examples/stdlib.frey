@@ -4,7 +4,7 @@
 
 import std::random from std as random
 
-private function main() -> void:
+private function main() returns void:
 	random::seed(42)
 	print(random::integer(1, 100))
 	print(len(args()))

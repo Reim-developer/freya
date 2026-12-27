@@ -207,7 +207,7 @@ static void print_function(FILE *out,
     }
     fputc(')', out);
     if (function->return_type != NULL) {
-        fprintf(out, " -> %s%s",
+        fprintf(out, " returns %s%s",
                 function->return_is_reference ? "reference " : "",
                 freya_ir_type_name(function->return_type, type_buffer,
                                    sizeof type_buffer));

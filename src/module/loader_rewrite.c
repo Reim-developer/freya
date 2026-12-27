@@ -93,7 +93,7 @@ static const OwnDeclTable *own_decl_table(DeclKind kind) {
         {offsetof(FreyaProgram, aliases), -1,
          offsetof(FreyaAliasDecl, is_pub)},
         {offsetof(FreyaProgram, constants), -1,
-         offsetof(FreyaConstDecl, is_pub)},
+         offsetof(FreyaConstantDecl, is_pub)},
         {offsetof(FreyaProgram, traits),
          (long)offsetof(FreyaTraitDecl, is_builtin),
          offsetof(FreyaTraitDecl, is_pub)},
@@ -108,7 +108,7 @@ static const OwnDeclTable *own_decl_table(DeclKind kind) {
     _Static_assert(offsetof(FreyaEnumDecl, name) == 0, "name first");
     _Static_assert(offsetof(FreyaTraitDecl, name) == 0, "name first");
     _Static_assert(offsetof(FreyaAliasDecl, name) == 0, "name first");
-    _Static_assert(offsetof(FreyaConstDecl, name) == 0, "name first");
+    _Static_assert(offsetof(FreyaConstantDecl, name) == 0, "name first");
     _Static_assert(offsetof(FreyaMacroDecl, name) == 0, "name first");
     return &TABLES[kind];
 }
@@ -1346,8 +1346,8 @@ void freya_loader_rewrite_program_annotations(Loader *loader,
         rewrite_annotations(loader, module, &decl->annotations);
     }
     for (i = 0; i < program->constants.count; i++) {
-        FreyaConstDecl *decl =
-            (FreyaConstDecl *)freya_vec_get(&program->constants, i);
+        FreyaConstantDecl *decl =
+            (FreyaConstantDecl *)freya_vec_get(&program->constants, i);
         rewrite_annotations(loader, module, &decl->annotations);
     }
 }

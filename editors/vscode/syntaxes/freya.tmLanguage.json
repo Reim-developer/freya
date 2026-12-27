@@ -152,13 +152,13 @@
         {
           "captures": {
             "1": {
-              "name": "keyword.declaration.const.freya"
+              "name": "keyword.declaration.constant.freya"
             },
             "2": {
               "name": "variable.other.constant.freya"
             }
           },
-          "match": "\\b(const)\\s+([A-Za-z_][A-Za-z0-9_]*)"
+          "match": "\\b(constant)\\s+([A-Za-z_][A-Za-z0-9_]*)"
         },
         {
           "captures": {
@@ -268,7 +268,7 @@
           "name": "keyword.declaration.freya"
         },
         {
-          "match": "\\b(function|struct|enum|implement|trait|class|type|const|variable|mutable|new|generator|async|extern|unsafe|using|use|public|private|host|static|overload|property|constructor)\\b",
+          "match": "\\b(function|struct|enum|implement|trait|class|type|constant|returns|variable|mutable|new|generator|async|extern|unsafe|using|use|public|private|host|static|overload|property|constructor)\\b",
           "name": "keyword.declaration.freya"
         },
         {
@@ -312,7 +312,7 @@
           "name": "keyword.operator.arithmetic.freya"
         },
         {
-          "match": "->|=>|>>|\\.\\.|::",
+          "match": "=>|>>|\\.\\.|::",
           "name": "keyword.operator.arrow.freya"
         },
         {

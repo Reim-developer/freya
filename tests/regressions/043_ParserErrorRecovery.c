@@ -25,7 +25,7 @@ void test_regression_043_parser_error_recovery(void) {
         "\tpublic b: integer\n"
         "\tc boolean\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable x: integer = * 1\n"
         "\tvariable y: integer = * 2\n"
         "end\n"
@@ -47,7 +47,7 @@ void test_regression_043_parser_error_recovery(void) {
     /* One mistake, one diagnostic: the missing ':' does not
        cascade into the block or the closing 'end'. */
     result = run_source(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tif true\n"
         "\t\tprint(1)\n"
         "\tend\n"

@@ -1,0 +1,3 @@
+pub function main() returns void:
+	print(1)
+end

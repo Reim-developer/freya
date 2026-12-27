@@ -13,7 +13,7 @@ private struct Countdown:
 end
 
 implement Iterator<integer> for Countdown:
-    public function next(mutable variable self: Countdown) -> Option<integer>:
+    public function next(mutable variable self: Countdown) returns Option<integer>:
         if self.current <= 0:
             return None
         end
@@ -23,7 +23,7 @@ implement Iterator<integer> for Countdown:
     end
 end
 
-private function main() -> void:
+private function main() returns void:
     mutable variable countdown: Countdown = new Countdown(current: 3)
     for n: integer in countdown:
         print(n)
@@ -40,7 +40,7 @@ end
 A named iterator variable advances in place through `mutable variable
 self` write-back, so after the loop it holds its final state. Generic
 code can bound a parameter by the protocol: `function drain<I:
-Iterator<integer>>(mutable variable it: I) -> integer:`.
+Iterator<integer>>(mutable variable it: I) returns integer:`.
 
 ## Lazy adapters
 
@@ -52,13 +52,13 @@ terminal operation (`collect`, `count`, `sum`, `any`, `all`,
 `find`, `for_each`, `fold`) or a `for` loop pulls elements.
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     variable values: integer[] = [1, 2, 3, 4, 5, 6]
     print(values
-        .map(anonymous function (x: integer) -> integer => x * x)
-        .filter(anonymous function (x: integer) -> boolean => x % 2 == 0)
+        .map(anonymous function (x: integer) returns integer => x * x)
+        .filter(anonymous function (x: integer) returns boolean => x % 2 == 0)
         .sum())
-    print((0..100).take(4).fold(0, anonymous function (acc: integer, x: integer) -> integer => acc + x))
+    print((0..100).take(4).fold(0, anonymous function (acc: integer, x: integer) returns integer => acc + x))
     for pair: Pair<integer, string> in ["a", "b"].enumerate():
         print(pair.first)
         print(pair.second)
@@ -85,13 +85,13 @@ ever pulled.
 ## Generators
 
 A generator is declared explicitly with `generator function` (or a
-`generator anonymous function [capture name] (...) -> Iterator<T>:`
+`generator anonymous function [capture name] (...) returns Iterator<T>:`
 block) and suspends at `yield` statements.
 Calling one runs no body code; it returns a lazy `Iterator<T>` that
 composes with `for` and every adapter.
 
 ```freya run
-private generator function fibonacci() -> Iterator<integer>:
+private generator function fibonacci() returns Iterator<integer>:
     mutable variable a: integer = 0
     mutable variable b: integer = 1
     while true:
@@ -102,13 +102,13 @@ private generator function fibonacci() -> Iterator<integer>:
     end
 end
 
-private generator function squares(limit: integer) -> Iterator<integer>:
+private generator function squares(limit: integer) returns Iterator<integer>:
     for i: integer in 0..limit:
         yield i * i
     end
 end
 
-private function main() -> void:
+private function main() returns void:
     print(fibonacci().take(7).sum())
     for x: integer in squares(4):
         print(x)

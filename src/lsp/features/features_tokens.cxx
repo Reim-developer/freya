@@ -159,6 +159,7 @@ JsonBuilder::Value Features::semanticTokens(
                 continue;
             }
             if (token.text == "static" || token.text == "overload" ||
+                token.text == "returns" || token.text == "constant" ||
                 token.text == "property" ||
                 token.text == "constructor" || token.text == "self" ||
                 token.text == "set" || token.text == "test" ||
@@ -376,13 +377,6 @@ JsonBuilder::Value Features::codeActions(
         }
         /* Removed-syntax and mutability quickfixes. */
         if (diagnostic.message.find(
-                "'pub' visibility spelling was removed") !=
-            std::string::npos) {
-            addAction("Change 'pub' to 'public'", "quickfix",
-                      diagnostic.range, "public");
-            continue;
-        }
-        if (diagnostic.message.find(
                 "'init' constructor spelling was removed") !=
             std::string::npos) {
             addAction("Change 'init' to 'constructor'",
@@ -399,16 +393,10 @@ JsonBuilder::Value Features::codeActions(
                       {diagnostic.range.offset, 0}, "private ");
             continue;
         }
-        if (diagnostic.message.find("'let' keyword was removed") !=
-            std::string::npos) {
-            addAction("Change 'let' to 'variable'", "quickfix",
-                      diagnostic.range, "variable");
-            continue;
-        }
         if (diagnostic.message.find(
                 "constructor spelling was removed") !=
             std::string::npos) {
-            /* Point::new(args) -> new Point(args): replace the
+            /* Point::new(args) to new Point(args): replace the
                Type::new span the diagnostic points at. */
             std::string text = snapshot->text().substr(
                 diagnostic.range.offset, diagnostic.range.length);

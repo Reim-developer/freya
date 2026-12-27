@@ -1,8 +1,8 @@
-private function greet(name: string = "world", punct: string = "!") -> string:
+private function greet(name: string = "world", punct: string = "!") returns string:
 	return "hello, " + name + punct
 end
 
-private function sum(values: integer...) -> integer:
+private function sum(values: integer...) returns integer:
 	mutable variable total: integer = 0
 	for v: integer in values:
 		total += v
@@ -10,7 +10,7 @@ private function sum(values: integer...) -> integer:
 	return total
 end
 
-private function main() -> void:
+private function main() returns void:
 	print(greet())
 	print(greet(punct: "?"))
 	print(sum(1, 2, 3, 4))

@@ -9,7 +9,7 @@ static void test_expression_macro(void) {
         "private macro_rules! twice:\n"
         "\t($e:expr) => { $e + $e }\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(twice!(21))\n"
         "\tprint(twice![1 + 2])\n"
         "end\n",
@@ -26,7 +26,7 @@ static void test_repetition_and_recursion(void) {
         "private macro_rules! count:\n"
         "\t($($e:expr),*) => { len([$($e),*]) }\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(sum!(1, 2, 3, 4))\n"
         "\tprint(sum!())\n"
         "\tprint(count!(9, 8, 7))\n"
@@ -41,7 +41,7 @@ static void test_nested_repetition(void) {
         "private macro_rules! grid:\n"
         "\t($([$($e:expr),*]),*) => { [$([$($e),*]),*] }\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable rows: integer[][] = grid!([1, 2], [3, 4, 5])\n"
         "\tprint(rows[0][1] + rows[1][2])\n"
         "end\n",
@@ -53,12 +53,12 @@ static void test_hygiene(void) {
        temp, and the argument still sees the call site's. */
     expect_output(
         "private macro_rules! with_temp:\n"
-        "\t($e:expr) => { (anonymous function [auto capture] () -> integer:\n"
+        "\t($e:expr) => { (anonymous function [auto capture] () returns integer:\n"
         "\t\tvariable temp: integer = $e\n"
         "\t\treturn temp * 2\n"
         "\tend)() }\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable temp: integer = 100\n"
         "\tprint(with_temp!(temp + 1))\n"
         "\tprint(temp)\n"
@@ -75,11 +75,11 @@ static void test_statement_macro_and_fragments(void) {
         "\t}\n"
         "end\n"
         "private macro_rules! typed:\n"
-        "\t($t:ty, $v:literal) => { (anonymous function (x: $t) -> $t:\n"
+        "\t($t:ty, $v:literal) => { (anonymous function (x: $t) returns $t:\n"
         "\t\treturn x\n"
         "\tend)($v) }\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable who: string = \"freya\"\n"
         "\tgreet!(who)\n"
         "\tprint(typed!(integer, 7))\n"
@@ -89,7 +89,7 @@ static void test_statement_macro_and_fragments(void) {
 
 static void test_expansion_errors(void) {
     expect_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(nope!(1))\n"
         "end\n",
         "unknown macro");
@@ -97,7 +97,7 @@ static void test_expansion_errors(void) {
         "private macro_rules! one:\n"
         "\t($e:expr) => { $e }\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(one!(1, 2))\n"
         "end\n",
         "no rule");
@@ -105,7 +105,7 @@ static void test_expansion_errors(void) {
         "private macro_rules! loop_forever:\n"
         "\t() => { loop_forever!() }\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(loop_forever!())\n"
         "end\n",
         "too deeply");
@@ -113,7 +113,7 @@ static void test_expansion_errors(void) {
         "private macro_rules! bad:\n"
         "\t($e:expr) => { $missing }\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(bad!(1))\n"
         "end\n",
         "missing");
@@ -124,7 +124,7 @@ static void test_tt_fragment(void) {
         "private macro_rules! list:\n"
         "\t($($e:tt),*) => { [$($e),*] }\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(list!(10, 20, 30)[2])\n"
         "end\n",
         "30\n");
@@ -132,14 +132,14 @@ static void test_tt_fragment(void) {
 
 static void test_template_typed_and_fragment(void) {
     expect_output(
-        "private template twice(x: integer) -> integer:\n"
+        "private template twice(x: integer) returns integer:\n"
         "\treturn x + x\n"
         "end\n"
-        "private template with_temp(e: expr) -> integer:\n"
+        "private template with_temp(e: expr) returns integer:\n"
         "\tvariable temp: integer = e\n"
         "\treturn temp * 2\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable temp: integer = 100\n"
         "\tprint(twice!(21))\n"
         "\tprint(with_temp!(temp + 1))\n"
@@ -148,10 +148,10 @@ static void test_template_typed_and_fragment(void) {
         "42\n202\n100\n");
     /* A typed parameter type-checks its argument. */
     expect_error(
-        "private template twice(x: integer) -> integer:\n"
+        "private template twice(x: integer) returns integer:\n"
         "\treturn x + x\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(twice!(\"nope\"))\n"
         "end\n",
         "expected integer, found string");
@@ -159,7 +159,7 @@ static void test_template_typed_and_fragment(void) {
 
 static void test_template_variadic_and_statement(void) {
     expect_output(
-        "private template sum_all(values: integer...) -> integer:\n"
+        "private template sum_all(values: integer...) returns integer:\n"
         "\tmutable variable total: integer = 0\n"
         "\tfor v: integer in values:\n"
         "\t\ttotal += v\n"
@@ -169,7 +169,7 @@ static void test_template_variadic_and_statement(void) {
         "private template add_to(target: expr, amount: integer):\n"
         "\ttarget += amount\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(sum_all!(1, 2, 3, 4))\n"
         "\tmutable variable total: integer = 10\n"
         "\tadd_to!(total, 5)\n"
@@ -181,7 +181,7 @@ static void test_template_variadic_and_statement(void) {
 static void test_item_type_pattern_positions(void) {
     expect_output(
         "private template make_getter(name: ident, value: expr):\n"
-        "\tprivate function name() -> integer:\n"
+        "\tprivate function name() returns integer:\n"
         "\t\treturn value\n"
         "\tend\n"
         "end\n"
@@ -195,7 +195,7 @@ static void test_item_type_pattern_positions(void) {
         "\tt[]\n"
         "end\n"
         "make_getter!(answer, 42)\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(answer())\n"
         "\tvariable x: integer_type!() = 7\n"
         "\tprint(x)\n"
@@ -215,30 +215,30 @@ static void test_item_type_pattern_positions(void) {
 
 static void test_ast_macro_quote_and_comptime(void) {
     expect_output(
-        "private comptime function double_node(node: Ast) -> Ast:\n"
+        "private comptime function double_node(node: Ast) returns Ast:\n"
         "\treturn quote($(node) + $(node))\n"
         "end\n"
-        "private macro twice(node: ast) -> ast:\n"
+        "private macro twice(node: ast) returns ast:\n"
         "\treturn double_node(node)\n"
         "end\n"
-        "private macro sum_list(items: ast...) -> ast:\n"
+        "private macro sum_list(items: ast...) returns ast:\n"
         "\tmutable variable total: Ast = ast_integer(0)\n"
         "\tfor item: Ast in items:\n"
         "\t\ttotal = ast_binary(\"+\", total, item)\n"
         "\tend\n"
         "\treturn total\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(twice!(21))\n"
         "\tprint(sum_list!(1, 2, 3, 4))\n"
         "end\n",
         "42\n10\n");
     /* Comptime helpers are not runtime functions. */
     expect_error(
-        "private comptime function helper(x: integer) -> integer:\n"
+        "private comptime function helper(x: integer) returns integer:\n"
         "\treturn x + 1\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(helper(1))\n"
         "end\n",
         "unknown function 'helper'");
@@ -246,22 +246,22 @@ static void test_ast_macro_quote_and_comptime(void) {
 
 static void test_ast_macro_gensym_and_items(void) {
     expect_output(
-        "private macro with_temp(node: ast) -> ast:\n"
+        "private macro with_temp(node: ast) returns ast:\n"
         "\tvariable name: string = ast_gensym(\"tmp\")\n"
         "\treturn quote_block:\n"
         "\t\tvariable $(ast_ident(name)): integer = $(node)\n"
         "\t\tprint($(ast_ident(name)) + 1)\n"
         "\tend\n"
         "end\n"
-        "private macro make_fn(name: ast, value: ast) -> ast:\n"
+        "private macro make_fn(name: ast, value: ast) returns ast:\n"
         "\treturn quote_item:\n"
-        "\t\tprivate function $(name)() -> integer:\n"
+        "\t\tprivate function $(name)() returns integer:\n"
         "\t\t\treturn $(value)\n"
         "\t\tend\n"
         "\tend\n"
         "end\n"
         "make_fn!(answer, 42)\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable tmp: integer = 100\n"
         "\twith_temp!(tmp)\n"
         "\tprint(tmp)\n"
@@ -272,33 +272,33 @@ static void test_ast_macro_gensym_and_items(void) {
 
 static void test_ast_macro_errors(void) {
     expect_error(
-        "private macro bad(node: ast) -> ast:\n"
+        "private macro bad(node: ast) returns ast:\n"
         "\tast_error(\"wrong shape\")\n"
         "\treturn node\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(bad!(1))\n"
         "end\n",
         "wrong shape");
     expect_error(
-        "private macro broken(node: ast) -> ast:\n"
+        "private macro broken(node: ast) returns ast:\n"
         "\treturn ast_node(\"nonsense\", \"\", [])\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(broken!(1))\n"
         "end\n",
         "unknown Ast kind");
     /* Compile-time evaluation is sandboxed and budgeted: an
        endless macro body is a diagnostic, not a hung build. */
     expect_error(
-        "private macro spin(node: ast) -> ast:\n"
+        "private macro spin(node: ast) returns ast:\n"
         "\tmutable variable x: integer = 0\n"
         "\twhile true:\n"
         "\t\tx += 1\n"
         "\tend\n"
         "\treturn node\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(spin!(1))\n"
         "end\n",
         "instruction budget");
@@ -306,40 +306,40 @@ static void test_ast_macro_errors(void) {
 
 static void test_template_typed_parameter_types(void) {
     expect_output(
-        "private template id_integer(x: integer) -> integer:\n"
+        "private template id_integer(x: integer) returns integer:\n"
         "\treturn x\n"
         "end\n"
-        "private template id_boolean(x: boolean) -> boolean:\n"
+        "private template id_boolean(x: boolean) returns boolean:\n"
         "\treturn x\n"
         "end\n"
-        "private template id_string(x: string) -> string:\n"
+        "private template id_string(x: string) returns string:\n"
         "\treturn x\n"
         "end\n"
-        "private template id_float(x: float) -> float:\n"
+        "private template id_float(x: float) returns float:\n"
         "\treturn x\n"
         "end\n"
-        "private template id_array(x: integer[]) -> integer:\n"
+        "private template id_array(x: integer[]) returns integer:\n"
         "\treturn x[0] + x[1]\n"
         "end\n"
-        "private template id_option(x: Option<integer>) -> integer:\n"
+        "private template id_option(x: Option<integer>) returns integer:\n"
         "\treturn x.value_or(0)\n"
         "end\n"
-        "private template id_tuple(x: (integer, string)) -> integer:\n"
+        "private template id_tuple(x: (integer, string)) returns integer:\n"
         "\treturn x.0\n"
         "end\n"
-        "private template apply_fn(f: Function(integer) -> integer) -> integer:\n"
+        "private template apply_fn(f: Function(integer) returns integer) returns integer:\n"
         "\treturn f(41)\n"
         "end\n"
-        "private template sum_iter(x: Iterator<integer>) -> integer:\n"
+        "private template sum_iter(x: Iterator<integer>) returns integer:\n"
         "\treturn x.sum()\n"
         "end\n"
-        "private template id_map(x: Map<string, integer>) -> integer:\n"
+        "private template id_map(x: Map<string, integer>) returns integer:\n"
         "\treturn x[\"a\"]\n"
         "end\n"
-        "private function inc(x: integer) -> integer:\n"
+        "private function inc(x: integer) returns integer:\n"
         "\treturn x + 1\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(id_integer!(7))\n"
         "\tprint(id_boolean!(true))\n"
         "\tprint(id_string!(\"hi\"))\n"
@@ -352,7 +352,7 @@ static void test_template_typed_parameter_types(void) {
         "Map<string, integer> { \"a\": 3 }\n"
         "\tprint(id_map!(m))\n"
         "\tvariable it: Iterator<integer> = "
-        "[1, 2, 3].map(anonymous function (x: integer) -> integer => x)\n"
+        "[1, 2, 3].map(anonymous function (x: integer) returns integer => x)\n"
         "\tprint(sum_iter!(it))\n"
         "end\n",
         "7\ntrue\nhi\n1.5\n42\n9\n5\n42\n3\n6\n");
@@ -367,10 +367,10 @@ static void test_template_invalid_fragments(void) {
         char source[512];
         char needle[128];
         snprintf(source, sizeof source,
-                 "private template bad(e: %s) -> integer:\n"
+                 "private template bad(e: %s) returns integer:\n"
                  "\treturn 1\n"
                  "end\n"
-                 "private function main() -> void:\n"
+                 "private function main() returns void:\n"
                  "\tprint(bad!(1 +))\n"
                  "end\n",
                  KINDS[i]);
@@ -388,7 +388,7 @@ static void test_template_invalid_fragments(void) {
    child, or loses the operator spelling fails here. */
 static void test_ast_node_shapes(void) {
     expect_output(
-        "private macro describe(node: ast) -> ast:\n"
+        "private macro describe(node: ast) returns ast:\n"
         "\treturn ast_string(node.kind + \":\" + node.text + "
         "\":\" + \"{len(node.children)}\")\n"
         "end\n"
@@ -396,7 +396,7 @@ static void test_ast_node_shapes(void) {
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(describe!(42))\n"
         "\tprint(describe!(1.5))\n"
         "\tprint(describe!(\"hi\"))\n"
@@ -448,11 +448,11 @@ static void test_ast_node_shapes(void) {
        invocation position and origin 0, so a macro can
        point its own diagnostics at the call site. */
     expect_output(
-        "private macro locate(node: ast) -> ast:\n"
+        "private macro locate(node: ast) returns ast:\n"
         "\treturn ast_string(\"{node.line}:{node.col}:"
         "{node.origin}\")\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(locate!(1))\n"
         "end\n",
         "5:16:0\n");
@@ -468,7 +468,7 @@ static void test_ast_constructors_evaluate(void) {
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
-        "private macro build(node: ast) -> ast:\n"
+        "private macro build(node: ast) returns ast:\n"
         "\tvariable point: Ast = ast_node(\"struct\", \"Point\", [\n"
         "\t\tast_node(\"field_init\", \"x\", [ast_integer(3)]),\n"
         "\t\tast_node(\"field_init\", \"y\", [ast_integer(4)])])\n"
@@ -476,7 +476,7 @@ static void test_ast_constructors_evaluate(void) {
         "\t\tast_field(point, \"x\"),\n"
         "\t\tast_field(point, \"y\"))\n"
         "end\n"
-        "private macro ops(node: ast) -> ast:\n"
+        "private macro ops(node: ast) returns ast:\n"
         "\treturn ast_array([\n"
         "\t\tast_binary(\"div\", ast_integer(7), ast_integer(2)),\n"
         "\t\tast_unary(\"-\", ast_integer(5)),\n"
@@ -492,15 +492,15 @@ static void test_ast_constructors_evaluate(void) {
         "\t\t\tast_array([ast_integer(1), ast_integer(2), "
         "ast_integer(3)])])])\n"
         "end\n"
-        "private macro joined(node: ast) -> ast:\n"
+        "private macro joined(node: ast) returns ast:\n"
         "\treturn ast_join(ast_tokens([ast_integer(1)]),\n"
         "\t\tast_tokens([ast_token(\"+\"), ast_integer(2)]))\n"
         "end\n"
-        "private macro pair(node: ast) -> ast:\n"
+        "private macro pair(node: ast) returns ast:\n"
         "\treturn ast_node(\"tuple\", \"\", [ast_integer(40), "
         "ast_string(\"xy\")])\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(build!(0))\n"
         "\tvariable values: integer[] = ops!(0)\n"
         "\tfor value: integer in values:\n"
@@ -516,17 +516,17 @@ static void test_ast_constructors_evaluate(void) {
        constructed nodes, and a string node whose text
        needs escaping in source but is a value here. */
     expect_output(
-        "private macro make(node: ast) -> ast:\n"
+        "private macro make(node: ast) returns ast:\n"
         "\treturn ast_binary(\"not in\", ast_integer(5),\n"
         "\t\tast_array([ast_integer(1), ast_integer(2)]))\n"
         "end\n"
-        "private macro truthy(node: ast) -> ast:\n"
+        "private macro truthy(node: ast) returns ast:\n"
         "\treturn ast_node(\"boolean\", \"yes\", [])\n"
         "end\n"
-        "private macro text(node: ast) -> ast:\n"
+        "private macro text(node: ast) returns ast:\n"
         "\treturn ast_string(\"a\\\"b\\\\c\\nd\")\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(make!(0))\n"
         "\tprint(truthy!(0))\n"
         "\tprint(len(text!(0)))\n"
@@ -541,7 +541,7 @@ static void test_ast_constructors_evaluate(void) {
    prints a different number. */
 static void test_ast_rewrite_walk(void) {
     expect_output(
-        "private comptime function swap(node: Ast) -> Ast:\n"
+        "private comptime function swap(node: Ast) returns Ast:\n"
         "\tmutable variable children: Ast[] = []\n"
         "\tfor child: Ast in node.children:\n"
         "\t\tchildren.push(swap(child))\n"
@@ -554,10 +554,10 @@ static void test_ast_rewrite_walk(void) {
         "\tend\n"
         "\treturn ast_node(node.kind, node.text, children)\n"
         "end\n"
-        "private macro swapped(node: ast) -> ast:\n"
+        "private macro swapped(node: ast) returns ast:\n"
         "\treturn swap(node)\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(swapped!((1 + 2) * (3 + 4)))\n"
         "\tprint(swapped!(2 * 3 + 4 * 5))\n"
         "\tprint(swapped!(-(1 + 2)))\n"
@@ -570,13 +570,13 @@ static void test_ast_rewrite_walk(void) {
    statement and declaration sequences. */
 static void test_quote_type_pattern_and_compose(void) {
     expect_output(
-        "private macro integer_list(node: ast) -> ast:\n"
+        "private macro integer_list(node: ast) returns ast:\n"
         "\treturn quote_type(integer[])\n"
         "end\n"
-        "private macro some_value(node: ast) -> ast:\n"
+        "private macro some_value(node: ast) returns ast:\n"
         "\treturn quote_pattern(Some(v))\n"
         "end\n"
-        "private macro two_prints(node: ast) -> ast:\n"
+        "private macro two_prints(node: ast) returns ast:\n"
         "\treturn ast_block([ast_tokens(["
         "ast_token(\"print\"), ast_token(\"(\"), "
         "ast_integer(1), ast_token(\")\"), "
@@ -584,21 +584,21 @@ static void test_quote_type_pattern_and_compose(void) {
         "ast_token(\"(\"), ast_integer(2), "
         "ast_token(\")\")])])\n"
         "end\n"
-        "private macro two_fns(node: ast) -> ast:\n"
+        "private macro two_fns(node: ast) returns ast:\n"
         "\treturn ast_items([\n"
         "\t\tquote_item:\n"
-        "\t\t\tprivate function first() -> integer:\n"
+        "\t\t\tprivate function first() returns integer:\n"
         "\t\t\t\treturn 10\n"
         "\t\t\tend\n"
         "\t\tend,\n"
         "\t\tquote_item:\n"
-        "\t\t\tprivate function second() -> integer:\n"
+        "\t\t\tprivate function second() returns integer:\n"
         "\t\t\t\treturn 32\n"
         "\t\t\tend\n"
         "\t\tend])\n"
         "end\n"
         "two_fns!(0)\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable xs: integer_list!(0) = [20, 22]\n"
         "\tprint(xs[0] + xs[1])\n"
         "\tmatch Some(9):\n"
@@ -620,7 +620,7 @@ static void test_quote_type_pattern_and_compose(void) {
    neither captures the call-site name. */
 static void test_ast_gensym_freshness(void) {
     expect_output(
-        "private macro declare(node: ast) -> ast:\n"
+        "private macro declare(node: ast) returns ast:\n"
         "\tvariable a: string = ast_gensym(\"tmp\")\n"
         "\tvariable b: string = ast_gensym(\"tmp\")\n"
         "\treturn quote_block:\n"
@@ -629,7 +629,7 @@ static void test_ast_gensym_freshness(void) {
         "\t\tprint($(ast_ident(a)) + $(ast_ident(b)))\n"
         "\tend\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable tmp: integer = 100\n"
         "\tdeclare!(10)\n"
         "\tdeclare!(20)\n"
@@ -675,10 +675,10 @@ static void test_ast_malformed_nodes(void) {
     for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
         char source[1024];
         snprintf(source, sizeof source,
-                 "private macro bad(node: ast) -> ast:\n"
+                 "private macro bad(node: ast) returns ast:\n"
                  "\t%s\n"
                  "end\n"
-                 "private function main() -> void:\n"
+                 "private function main() returns void:\n"
                  "\tprint(bad!(1))\n"
                  "end\n",
                  cases[i].body);
@@ -687,17 +687,17 @@ static void test_ast_malformed_nodes(void) {
     /* An overlong integer literal and a node nested past
        the depth bound are refused by name. */
     expect_error(
-        "private macro bad(node: ast) -> ast:\n"
+        "private macro bad(node: ast) returns ast:\n"
         "\treturn ast_node(\"integer\", "
         "\"1111111111111111111111111111111111111111"
         "1111111111111111111111111111111111111111\", [])\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(bad!(1))\n"
         "end\n",
         "integer literal in Ast is too long");
     expect_error(
-        "private macro deep(node: ast) -> ast:\n"
+        "private macro deep(node: ast) returns ast:\n"
         "\tmutable variable current: Ast = ast_integer(1)\n"
         "\tmutable variable i: integer = 0\n"
         "\twhile i < 600:\n"
@@ -706,18 +706,18 @@ static void test_ast_malformed_nodes(void) {
         "\tend\n"
         "\treturn current\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(deep!(1))\n"
         "end\n",
         "too large or too deep");
     /* A macro body that fails at runtime reports the
        failure at the invocation, naming the macro. */
     expect_error(
-        "private macro boom(node: ast) -> ast:\n"
+        "private macro boom(node: ast) returns ast:\n"
         "\tvariable xs: integer[] = [1]\n"
         "\treturn ast_integer(xs[5])\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(boom!(1))\n"
         "end\n",
         "boom");

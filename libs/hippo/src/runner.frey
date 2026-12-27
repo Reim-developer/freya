@@ -19,7 +19,7 @@ private struct Selection:
 	private error: string
 end
 
-private function parse_args(args: string[]) -> Selection:
+private function parse_args(args: string[]) returns Selection:
 	mutable variable selection: Selection =
 		new Selection(list_only: false, filter: "", shard_index: 1, shard_count: 1, error: "")
 	mutable variable i: integer = 0
@@ -59,7 +59,7 @@ private function parse_args(args: string[]) -> Selection:
 	return selection
 end
 
-private function parse_shard(selection: Selection, text: string) -> Selection:
+private function parse_shard(selection: Selection, text: string) returns Selection:
 	mutable variable result: Selection = selection
 	variable parts: string[] = text.split("/")
 	if len(parts) != 2:
@@ -75,7 +75,7 @@ private function parse_shard(selection: Selection, text: string) -> Selection:
 end
 
 private function selected(selection: Selection, suite_name: string, test_name: string,
-	position: integer) -> boolean:
+	position: integer) returns boolean:
 	if selection.filter != "" and not "{suite_name}::{test_name}".contains(selection.filter):
 		return false
 	end
@@ -88,7 +88,7 @@ end
 // failure prints as it is found; the summary line is
 // "<passed>/<checks> checks passed, <failed> failed" over
 // the selected tests, plus the selected test count.
-public function run_suites(suites: Suite[], args: string[]) -> integer:
+public function run_suites(suites: Suite[], args: string[]) returns integer:
 	variable selection: Selection = parse_args(args)
 	if selection.error != "":
 		print("hippo: {selection.error}")
@@ -100,7 +100,7 @@ public function run_suites(suites: Suite[], args: string[]) -> integer:
 	for current: Suite in suites:
 		mutable variable suite_selected: boolean = false
 		for case: TestCase in current.tests:
-			if selected(selection, current.name, case.name, position):
+			if selected(selection, current.name, case .name, position):
 				suite_selected = true
 			end
 			position += 1
@@ -111,7 +111,7 @@ public function run_suites(suites: Suite[], args: string[]) -> integer:
 		if selection.list_only:
 			position = position - len(current.tests)
 			for case: TestCase in current.tests:
-				if selected(selection, current.name, case.name, position):
+				if selected(selection, current.name, case .name, position):
 					print("{current.name}::{case.name}")
 					selected_tests += 1
 				end
@@ -129,7 +129,7 @@ public function run_suites(suites: Suite[], args: string[]) -> integer:
 		else:
 			position = position - len(current.tests)
 			for case: TestCase in current.tests:
-				if selected(selection, current.name, case.name, position):
+				if selected(selection, current.name, case .name, position):
 					selected_tests += 1
 					variable outcome: assert::Outcome = case.run()
 					for failure: string in outcome.failures:
@@ -153,6 +153,6 @@ end
 
 // run with the process arguments: the suite program's
 // main is `return hippo::run_main(suites)`.
-public function run_main(suites: Suite[]) -> integer:
+public function run_main(suites: Suite[]) returns integer:
 	return run_suites(suites, args())
 end

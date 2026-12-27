@@ -42,14 +42,14 @@ line endings as CRLF on disk and reads them back as LF.
 ```freya check
 import std::fs from std as fs
 
-private function load(path: string) -> Result<string, string>:
+private function load(path: string) returns Result<string, string>:
     variable text: string = fs::read(path) otherwise error
     variable written: integer = fs::write(path + ".copy", text) otherwise error
     print(written)
     return Success(text)
 end
 
-private function main() -> void:
+private function main() returns void:
     print(load("notes.txt").is_success())
     print(fs::exists("notes.txt"))
 end

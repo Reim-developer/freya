@@ -10,17 +10,17 @@ import std::collections from std as collections
 
 | Function | Semantics |
 | --- | --- |
-| `lower_bound<T: Ord>(xs: T[], target: T) -> integer` | First index whose element is not less than `target`, in a sorted array. Returns `len(xs)` when every element is less. |
-| `upper_bound<T: Ord>(xs: T[], target: T) -> integer` | First index whose element is greater than `target`, in a sorted array. Returns `len(xs)` when no element is greater. |
-| `binary_search<T: Ord>(xs: T[], target: T) -> Option<integer>` | Index of `target` in a sorted array, or `None`. With duplicates the first matching index is returned. |
+| `lower_bound<T: Ord>(xs: T[], target: T) returns integer` | First index whose element is not less than `target`, in a sorted array. Returns `len(xs)` when every element is less. |
+| `upper_bound<T: Ord>(xs: T[], target: T) returns integer` | First index whose element is greater than `target`, in a sorted array. Returns `len(xs)` when no element is greater. |
+| `binary_search<T: Ord>(xs: T[], target: T) returns Option<integer>` | Index of `target` in a sorted array, or `None`. With duplicates the first matching index is returned. |
 
 ## Heap
 
 `Heap<T: Ord>` is a binary max-heap. Construct with
-`heap_new<T: Ord>() -> Heap<T>`. Methods take explicit type
-arguments: `push<T>(value: T) -> void` and `pop<T>() -> Option<T>`
-are O(log n); `peek<T>() -> Option<T>` is O(1);
-`size<T>() -> integer` and `is_empty<T>() -> boolean` report occupancy.
+`heap_new<T: Ord>() returns Heap<T>`. Methods take explicit type
+arguments: `push<T>(value: T) returns void` and `pop<T>() returns Option<T>`
+are O(log n); `peek<T>() returns Option<T>` is O(1);
+`size<T>() returns integer` and `is_empty<T>() returns boolean` report occupancy.
 `pop` and `peek` on an empty heap return `None`. `push` and `pop`
 are `mutable variable self` methods, so the heap variable must be
 declared `mutable variable`.
@@ -28,12 +28,12 @@ declared `mutable variable`.
 ## Deque
 
 `Deque<T>` is a double-ended queue over an array with a head
-offset. Construct with `deque_new<T>() -> Deque<T>`. Methods:
+offset. Construct with `deque_new<T>() returns Deque<T>`. Methods:
 `push_back<T>(value)`, `push_front<T>(value)`,
-`pop_front<T>() -> Option<T>`, `pop_back<T>() -> Option<T>`,
-`peek_front<T>() -> Option<T>`, `peek_back<T>() -> Option<T>`,
-`to_array<T>() -> T[]`, `clear<T>()`, `size<T>() -> integer`, and
-`is_empty<T>() -> boolean`. `push_back`, `pop_front`, and `pop_back`
+`pop_front<T>() returns Option<T>`, `pop_back<T>() returns Option<T>`,
+`peek_front<T>() returns Option<T>`, `peek_back<T>() returns Option<T>`,
+`to_array<T>() returns T[]`, `clear<T>()`, `size<T>() returns integer`, and
+`is_empty<T>() returns boolean`. `push_back`, `pop_front`, and `pop_back`
 are amortized O(1); `push_front` is O(n). The backing array
 compacts when the dead prefix grows past half of it.
 
@@ -41,13 +41,13 @@ compacts when the dead prefix grows past half of it.
 
 | Function | Semantics |
 | --- | --- |
-| `frequencies<T: Hash>(xs: T[]) -> Map<T, integer>` | Counts occurrences of each element, in first-seen order. |
-| `group_by<T, K: Hash>(xs: T[], key: Function(T) -> K) -> Map<K, T[]>` | Groups elements by a key function, preserving first-seen key order and element order within each group. |
+| `frequencies<T: Hash>(xs: T[]) returns Map<T, integer>` | Counts occurrences of each element, in first-seen order. |
+| `group_by<T, K: Hash>(xs: T[], key: Function(T) returns K) returns Map<K, T[]>` | Groups elements by a key function, preserving first-seen key order and element order within each group. |
 
 ```freya run
 import std::collections from std as collections
 
-private function main() -> void:
+private function main() returns void:
     variable sorted: integer[] = [1, 2, 2, 4]
     print(collections::lower_bound<integer>(sorted, 2))
     print(collections::upper_bound<integer>(sorted, 2))
@@ -65,7 +65,7 @@ private function main() -> void:
     print(deque.to_array<integer>().sum())
     print(collections::frequencies<string>(["a", "b", "a"])["a"])
     variable groups: Map<integer, integer[]> =
-        collections::group_by<integer, integer>([1, 2, 3, 4], anonymous function (n: integer) -> integer => n % 2)
+        collections::group_by<integer, integer>([1, 2, 3, 4], anonymous function (n: integer) returns integer => n % 2)
     print(groups[0].sum())
 end
 // output:

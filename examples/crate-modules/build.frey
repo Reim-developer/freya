@@ -5,7 +5,7 @@
 // file no declaration names is not part of any crate.
 import std::build from std as build
 
-public function targets(b: build::Builder) -> build::Graph:
+public function targets(b: build::Builder) returns build::Graph:
 	b.crate("core", root: "lib/core.frey")
 	b.public_module("core::net", files: ["lib/core/net.frey", "lib/core/net/extra.frey"])
 	b.public_module("core::net::http", files: ["lib/core/net/http.frey"])

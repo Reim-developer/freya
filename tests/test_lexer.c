@@ -14,7 +14,7 @@ static void test_keywords_and_symbols(void) {
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
     FreyaLexResult result =
-        lex("private function greet(name: string) -> void:", arena, &diags);
+        lex("private function greet(name: string) returns void:", arena, &diags);
     TEST_ASSERT_FALSE(freya_diag_has_errors(&diags));
     TEST_ASSERT_EQUAL_INT(FREYA_TOK_PRIVATE,
                           ((FreyaToken *)freya_vec_get(&result.tokens, 0))->kind);
@@ -22,7 +22,7 @@ static void test_keywords_and_symbols(void) {
                           ((FreyaToken *)freya_vec_get(&result.tokens, 1))->kind);
     TEST_ASSERT_EQUAL_INT(FREYA_TOK_IDENT,
                           ((FreyaToken *)freya_vec_get(&result.tokens, 2))->kind);
-    TEST_ASSERT_EQUAL_INT(FREYA_TOK_ARROW,
+    TEST_ASSERT_EQUAL_INT(FREYA_TOK_IDENT,
                           ((FreyaToken *)freya_vec_get(&result.tokens, 8))->kind);
     freya_arena_free(arena);
 }
@@ -68,7 +68,7 @@ static void test_comment_and_newline(void) {
     FreyaLexResult result = lex("// note\nlet", arena, &diags);
     TEST_ASSERT_EQUAL_INT(FREYA_TOK_NEWLINE,
                           ((FreyaToken *)freya_vec_get(&result.tokens, 0))->kind);
-    TEST_ASSERT_EQUAL_INT(FREYA_TOK_LET,
+    TEST_ASSERT_EQUAL_INT(FREYA_TOK_IDENT,
                           ((FreyaToken *)freya_vec_get(&result.tokens, 1))->kind);
     freya_arena_free(arena);
 }
@@ -129,7 +129,7 @@ static void test_newline_forms_lex_identically(void) {
         TEST_ASSERT_EQUAL_UINT(15, newline->span.column);
         TEST_ASSERT_EQUAL_UINT(strlen(eol), newline->span.length);
         second = token_at(&result, 5);
-        TEST_ASSERT_EQUAL_INT(FREYA_TOK_LET, second->kind);
+        TEST_ASSERT_EQUAL_INT(FREYA_TOK_IDENT, second->kind);
         TEST_ASSERT_EQUAL_UINT(2, second->span.line);
         TEST_ASSERT_EQUAL_UINT(1, second->span.column);
         eof = token_at(&result, 10);
@@ -191,7 +191,7 @@ static void test_comment_ends_at_any_newline(void) {
         TEST_ASSERT_EQUAL_UINT(3, result.tokens.count);
         TEST_ASSERT_EQUAL_INT(FREYA_TOK_NEWLINE,
                               token_at(&result, 0)->kind);
-        TEST_ASSERT_EQUAL_INT(FREYA_TOK_LET, token_at(&result, 1)->kind);
+        TEST_ASSERT_EQUAL_INT(FREYA_TOK_IDENT, token_at(&result, 1)->kind);
         TEST_ASSERT_EQUAL_UINT(2, token_at(&result, 1)->span.line);
         freya_arena_free(arena);
     }
@@ -323,7 +323,7 @@ static void test_programs_run_identically_with_any_newlines(void) {
         char source[256];
         RunResult result;
         snprintf(source, sizeof source,
-                 "// heading%sprivate function main() -> void:%s"
+                 "// heading%sprivate function main() returns void:%s"
                  "    print(\"a{1 +%s2}b\")%s"
                  "    print(\"x\\ny\")%send%s",
                  eol, eol, eol, eol, eol, eol);
@@ -334,7 +334,7 @@ static void test_programs_run_identically_with_any_newlines(void) {
     /* Mixed endings in one file, no trailing newline. */
     {
         RunResult result = run_source(
-            "private function main() -> void:\r\n"
+            "private function main() returns void:\r\n"
             "    print(1)\r"
             "    print(2)\n"
             "end");
@@ -350,7 +350,7 @@ static void test_diagnostic_position_with_any_newlines(void) {
         char source[256];
         RunResult result;
         snprintf(source, sizeof source,
-                 "private function main() -> void:%s"
+                 "private function main() returns void:%s"
                  "    print(unknown_name)%send%s",
                  eol, eol, eol);
         result = run_source(source);

@@ -1395,14 +1395,14 @@ FreyaEmbedStatus freya_embed_eval(FreyaEmbedVm *vm,
             exit(1);
         }
         snprintf(source, capacity,
-                 "%s\nprivate function __freya_embed_eval() -> %s:\n"
+                 "%s\nprivate function __freya_embed_eval() returns %s:\n"
                  "\treturn %s\nend\n",
                  vm->source_text == NULL ? "" : vm->source_text,
                  type_names[attempt], expression);
         if (attempt == 4) {
             /* void: the expression is a statement. */
             snprintf(source, capacity,
-                     "%s\nprivate function __freya_embed_eval() -> void:\n"
+                     "%s\nprivate function __freya_embed_eval() returns void:\n"
                      "\t%s\nend\n",
                      vm->source_text == NULL ? ""
                                              : vm->source_text,

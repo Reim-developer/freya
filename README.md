@@ -12,11 +12,11 @@ baseline JIT. Freya is VM and JIT only: programs run with
 program sources. Source files use the `.frey` extension.
 
 ```freya run
-private function greet(name: string) -> void:
+private function greet(name: string) returns void:
     print("hello, " + name)
 end
 
-private function main() -> void:
+private function main() returns void:
     greet("freya")
 end
 // output:

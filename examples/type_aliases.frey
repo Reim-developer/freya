@@ -2,7 +2,7 @@
 // an alias and its target are interchangeable, aliases may
 // chain, and an alias may name a Function type or a struct.
 private type Scores = integer[]
-private type IntegerFunction = Function(integer) -> integer
+private type IntegerFunction = Function(integer) returns integer
 private type Transform = IntegerFunction
 
 private struct Point:
@@ -12,18 +12,19 @@ end
 
 private type Location = Point
 
-private function apply(f: Transform, value: integer) -> integer:
+private function apply(f: Transform, value: integer) returns integer:
 	return f(value)
 end
 
-private function main() -> void:
+private function main() returns void:
 	variable scores: Scores = [10, 20, 30]
 	variable raw: integer[] = scores
 	variable again: Scores = raw
 	print(again.sum())
 	variable total: integer = 40
-	variable add_total: IntegerFunction = anonymous function [capture total] (x: integer) -> integer => x + total
-	variable plain: Function(integer) -> integer = add_total
+	variable add_total: IntegerFunction =
+		anonymous function [capture total] (x: integer) returns integer => x + total
+	variable plain: Function(integer) returns integer = add_total
 	print(apply(plain, 2))
 	variable here: Location = new Location(3, 4)
 	variable point: Point = here

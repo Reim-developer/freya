@@ -54,7 +54,7 @@ static const char *overlay_read(void *context, const char *path,
     (void)context;
     if (strcmp(path, msi_build_path) == 0 ||
         strcmp(path, deep_probe_path) == 0) {
-        text = "public function marker095() -> integer:\n"
+        text = "public function marker095() returns integer:\n"
                "\treturn 95\n"
                "end\n";
     }
@@ -226,19 +226,19 @@ void test_regression_095_windows_std_discovery(void) {
     const char *uses_build =
         "import std::msiprobe from std as probe\n"
         "\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(probe::marker095())\n"
         "end\n";
     const char *uses_deep =
         "import std::deepprobe from std as deep\n"
         "\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(deep::marker095())\n"
         "end\n";
     const char *uses_missing =
         "import std::nosuch095 from std as missing\n"
         "\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(0)\n"
         "end\n";
 

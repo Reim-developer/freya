@@ -1,4 +1,4 @@
-private function main() -> void:
+private function main() returns void:
     variable xs: integer[] = [1, 2]
     print(xs[5])
 end

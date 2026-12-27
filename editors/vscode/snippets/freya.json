@@ -1,7 +1,7 @@
 {
   "Anonymous function": {
     "body": [
-      "anonymous function [capture ${1:name}] (${2:x}: ${3:integer}) -> ${4:integer} => $0"
+      "anonymous function [capture ${1:name}] (${2:x}: ${3:integer}) returns ${4:integer} => $0"
     ],
     "description": "Anonymous function with explicit captures",
     "prefix": "anonymous"
@@ -43,7 +43,7 @@
   },
   "Function": {
     "body": [
-      "private function ${1:name}(${2}) -> ${3:void}:",
+      "private function ${1:name}(${2}) returns ${3:void}:",
       "\t$0",
       "end"
     ],
@@ -52,7 +52,7 @@
   },
   "Function type": {
     "body": [
-      "Function(${1:integer}) -> ${2:integer}"
+      "Function(${1:integer}) returns ${2:integer}"
     ],
     "description": "Function type",
     "prefix": "Function"
@@ -69,7 +69,7 @@
   "Implement": {
     "body": [
       "implement ${1:Type}:",
-      "\tpublic function ${2:method}(self: $1) -> ${3:void}:",
+      "\tpublic function ${2:method}(self: $1) returns ${3:void}:",
       "\t\t$0",
       "\tend",
       "end"
@@ -100,7 +100,7 @@
   },
   "Main": {
     "body": [
-      "private function main() -> void:",
+      "private function main() returns void:",
       "\t$0",
       "end"
     ],

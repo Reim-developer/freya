@@ -35,14 +35,14 @@ static void expect_rejected_plain(const char *source,
 void test_regression_144_full_word_keywords(void) {
     expect_output(
         "private trait Show:\n"
-        "\tpublic function show(self: Self) -> string\n"
+        "\tpublic function show(self: Self) returns string\n"
         "end\n"
         "private struct Vec:\n"
         "\tpublic x: integer\n"
         "\tpublic visible: boolean\n"
         "end\n"
         "implement Show for Vec:\n"
-        "\tpublic function show(self: Vec) -> string:\n"
+        "\tpublic function show(self: Vec) returns string:\n"
         "\t\treturn \"vec\"\n"
         "\tend\n"
         "end\n"
@@ -51,7 +51,7 @@ void test_regression_144_full_word_keywords(void) {
         "end\n"
         "implement Counter:\n"
         "\tpublic function bump(mutable variable self: Counter,"
-        " by: boolean) -> boolean:\n"
+        " by: boolean) returns boolean:\n"
         "\t\tself.n += 1\n"
         "\t\treturn by\n"
         "\tend\n"
@@ -60,7 +60,7 @@ void test_regression_144_full_word_keywords(void) {
         "\tpublic value: T\n"
         "end\n"
         "implement<T> Show for Box<T>:\n"
-        "\tpublic function show(self: Box<T>) -> string:\n"
+        "\tpublic function show(self: Box<T>) returns string:\n"
         "\t\treturn \"box\"\n"
         "\tend\n"
         "end\n"
@@ -69,7 +69,7 @@ void test_regression_144_full_word_keywords(void) {
         "end\n"
         "implement Iterator<integer> for Countdown:\n"
         "\tpublic function next(mutable variable self: Countdown)"
-        " -> Option<integer>:\n"
+        " returns Option<integer>:\n"
         "\t\tif self.n <= 0:\n"
         "\t\t\treturn None\n"
         "\t\tend\n"
@@ -77,7 +77,7 @@ void test_regression_144_full_word_keywords(void) {
         "\t\treturn Some(self.n)\n"
         "\tend\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable impl: integer = 1\n"
         "\tvariable dyn: integer = 2\n"
         "\tvariable bool: integer = 3\n"
@@ -105,69 +105,69 @@ void test_regression_144_full_word_keywords(void) {
         "10\nvec\ntrue\ntrue\nbox\n1\na\nb\nb\nx\ny\n");
     expect_rejected_plain(
         "private trait Show:\n"
-        "\tpublic function show(self: Self) -> string\n"
+        "\tpublic function show(self: Self) returns string\n"
         "end\n"
         "private struct S:\n"
         "\tpublic x: integer\n"
         "end\n"
         "impl Show for S:\n"
-        "\tpublic function show(self: S) -> string:\n"
+        "\tpublic function show(self: S) returns string:\n"
         "\t\treturn \"s\"\n"
         "\tend\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
         "error");
     expect_rejected_plain(
         "private trait Show:\n"
-        "\tpublic function show(self: Self) -> string\n"
+        "\tpublic function show(self: Self) returns string\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable d: dyn Show = 1\n"
         "\tprint(1)\n"
         "end\n",
         "error");
     expect_rejected_plain(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable b: bool = true\n"
         "\tprint(b)\n"
         "end\n",
         "unknown type 'bool'");
     expect_rejected_plain(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable c: char = 'a'\n"
         "\tprint(c)\n"
         "end\n",
         "unknown type 'char'");
     expect_rejected_plain(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(char(98))\n"
         "end\n",
         "unknown function 'char'");
     expect_rejected_plain(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(\"ab\".chars()[0])\n"
         "end\n",
         "has no method 'chars'");
     expect_rejected_plain(
         "private trait Show:\n"
-        "\tpublic function show(self: Self) -> string\n"
+        "\tpublic function show(self: Self) returns string\n"
         "end\n"
         "private struct S:\n"
         "\tpublic x: integer\n"
         "end\n"
         "implement Show for S:\n"
-        "\tpublic function show(self: S) -> string:\n"
+        "\tpublic function show(self: S) returns string:\n"
         "\t\treturn \"s\"\n"
         "\tend\n"
         "end\n"
         "implement Show for S:\n"
-        "\tpublic function show(self: S) -> string:\n"
+        "\tpublic function show(self: S) returns string:\n"
         "\t\treturn \"s\"\n"
         "\tend\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
         "duplicate implement of trait 'Show'");

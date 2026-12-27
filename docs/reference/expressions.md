@@ -49,7 +49,7 @@ primary     = integer-literal | float-literal | string-literal
 match-arm   = "case" pattern [ "if" expr ] "=>" expr ;
 anonymous-function
             = [ "async" | "generator" ] "anonymous" "function"
-              [ capture-list ] "(" [ params ] ")" "->" type
+              [ capture-list ] "(" [ params ] ")" "returns" type
               ( "=>" expr | ":" block "end" ) ;
 capture-list
             = "[" "capture" [ ident { "," ident } [ "," ] ] "]"
@@ -113,7 +113,7 @@ conditional colon is consumed first: `if cond ? a : b:` needs both
 colons.
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     print(2 + 3 * 4)
     print(2 ** 3 ** 2)
     print(true or false and false)
@@ -164,7 +164,7 @@ end
   Ranges support equality and membership and are iterable.
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     print(6 & 3)
     print(1 << 10)
     print(-16 >> 2)
@@ -198,7 +198,7 @@ clamped: `0 <= start <= end <= len` must hold or the slice is a
 runtime error. String slice bounds count codepoints.
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     variable xs: integer[] = [1, 2, 3, 4]
     print(xs[1..3][0])
     print(xs[2..].sum())

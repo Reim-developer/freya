@@ -33,19 +33,19 @@ public class TlsStream:
 	// not finish the handshake within 10 seconds, is a Failure
 	// naming the handshake failure here, and later reads
 	// and writes return the same diagnostic.
-	public function read(self: Self, max: integer) -> Result<string, string>:
+	public function read(self: Self, max: integer) returns Result<string, string>:
 		return builtin::tls_read(self.handle, max)
 	end
 	// Writes all of text or fails; Success is the byte count.
 	// Like read, the first write completes the handshake.
-	public function write(self: Self, text: string) -> Result<integer, string>:
+	public function write(self: Self, text: string) returns Result<integer, string>:
 		return builtin::tls_write(self.handle, text)
 	end
 	// Up to max bytes as values 0..255; empty at end of
 	// stream. The byte form of read, for binary protocols
 	// whose payload is not UTF-8 text. Like read, the first
 	// call completes the handshake.
-	public function read_bytes(self: Self, max: integer) -> Result<integer[], string>:
+	public function read_bytes(self: Self, max: integer) returns Result<integer[], string>:
 		return builtin::tls_read_bytes(self.handle, max)
 	end
 	// Sends byte values 0..255; Success is the count sent. Every
@@ -53,12 +53,12 @@ public class TlsStream:
 	// value is Failure and sends nothing, never a partial
 	// prefix. Like write, the first call completes the
 	// handshake.
-	public function write_bytes(self: Self, bytes: integer[]) -> Result<integer, string>:
+	public function write_bytes(self: Self, bytes: integer[]) returns Result<integer, string>:
 		return builtin::tls_write_bytes(self.handle, bytes)
 	end
 	// Closes the stream, sending close_notify when the
 	// handshake completed; closing twice is a no-op.
-	public function close(self: Self) -> void:
+	public function close(self: Self) returns void:
 		builtin::tls_close(self.handle)
 	end
 end
@@ -78,7 +78,7 @@ public class TlsListener:
 	// never has to guess a fixed port another process may
 	// already hold.
 	public static function bind(port: integer, cert_pem: string,
-		key_pem: string) -> Result<TlsListener, string>:
+		key_pem: string) returns Result<TlsListener, string>:
 		match builtin::tls_listen(port, cert_pem, key_pem):
 			case Success(handle):
 				return Success(new TlsListener(handle))
@@ -93,7 +93,7 @@ public class TlsListener:
 	// stream's first read or write, in that caller's
 	// thread, so a hostile peer cannot stall the accept
 	// loop.
-	public function accept(self: Self) -> Result<TlsStream, string>:
+	public function accept(self: Self) returns Result<TlsStream, string>:
 		match builtin::tls_accept(self.handle):
 			case Success(handle):
 				return Success(new TlsStream(handle))
@@ -105,12 +105,12 @@ public class TlsListener:
 	end
 	// The port this listener is bound to: the assigned
 	// port when bind asked for port 0.
-	public function local_port(self: Self) -> Result<integer, string>:
+	public function local_port(self: Self) returns Result<integer, string>:
 		return builtin::tls_local_port(self.handle)
 	end
 	// Closes the listener; closing twice is a no-op.
 	// Streams already accepted keep serving.
-	public function close(self: Self) -> void:
+	public function close(self: Self) returns void:
 		builtin::tls_close(self.handle)
 	end
 end

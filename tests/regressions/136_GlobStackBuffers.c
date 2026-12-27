@@ -50,7 +50,7 @@ void test_regression_136_glob_stack_buffers(void) {
     }
     result = run_source_options(
         "import std::fs from std as fs\n"
-        "private function show(pattern: string) -> void:\n"
+        "private function show(pattern: string) returns void:\n"
         "\tmatch fs::glob(\"freya-regression-136-glob\", pattern):\n"
         "\t\tcase Success(names):\n"
         "\t\t\tprint(len(names))\n"
@@ -60,7 +60,7 @@ void test_regression_136_glob_stack_buffers(void) {
         "\t\tend\n"
         "\tend\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tshow(\"*.txt\")\n"
         "\tshow(\"*.log\")\n"
         "\tshow(\"?????.txt\")\n"

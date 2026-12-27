@@ -23,8 +23,7 @@
    that carries a visibility decision now writes 'public' or
    'private' explicitly, a constructor is declared
    'constructor(...)' and called with 'new Type(...)', and
-   the removed spellings are caret diagnostics naming the
-   migration. 'private' is the smallest enclosing scope: the
+   'private' is the smallest enclosing scope: the
    declaring module for top-level declarations, struct
    fields, and inherent implement methods, and the class body for
    class members. A trait is a public contract, so trait and
@@ -69,7 +68,7 @@ static int check_with_lib(const char *dir, const char *lib_source,
     file = fopen(path, "wb");
     TEST_ASSERT_NOT_NULL(file);
     fputs("import std::build from std as build\n\n"
-          "public function targets(b: build::Builder) -> "
+          "public function targets(b: build::Builder) returns "
           "build::Graph:\n"
           "\tb.crate(\"lib\", root: \"lib.frey\")\n"
           "\tvariable app: build::Target = b.freya_test(\"app\", "
@@ -118,31 +117,31 @@ void test_regression_103_explicit_visibility(void) {
         "\tpublic x: integer\n"
         "\tprivate y: integer\n"
         "end\n"
-        "public function make_point(x: integer, y: integer) -> Point:\n"
+        "public function make_point(x: integer, y: integer) returns Point:\n"
         "\treturn new Point(x: x, y: y)\n"
         "end\n"
         "implement Point:\n"
-        "\tprivate function secret(self: Point) -> integer:\n"
+        "\tprivate function secret(self: Point) returns integer:\n"
         "\t\treturn self.y\n"
         "\tend\n"
-        "\tpublic function total(self: Point) -> integer:\n"
+        "\tpublic function total(self: Point) returns integer:\n"
         "\t\treturn self.x + self.secret()\n"
         "\tend\n"
         "end\n"
         "public class Box:\n"
         "\tprivate value: integer\n"
         "\tprivate constructor(value: integer)\n"
-        "\tpublic static function make(value: integer) -> Box:\n"
+        "\tpublic static function make(value: integer) returns Box:\n"
         "\t\treturn new Box(value)\n"
         "\tend\n"
-        "\tpublic function get(self: Self) -> integer:\n"
+        "\tpublic function get(self: Self) returns integer:\n"
         "\t\treturn self.value\n"
         "\tend\n"
         "end\n"
-        "private function helper() -> integer:\n"
+        "private function helper() returns integer:\n"
         "\treturn 1\n"
         "end\n"
-        "public function answer() -> integer:\n"
+        "public function answer() returns integer:\n"
         "\treturn helper() + 41\n"
         "end\n";
 
@@ -150,7 +149,7 @@ void test_regression_103_explicit_visibility(void) {
        carries the decision; there is no default to fall
        back to. */
     expect_error_contains(
-        "function main() -> void:\n"
+        "function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
         "error[E0209]: a function declaration must declare "
@@ -159,7 +158,7 @@ void test_regression_103_explicit_visibility(void) {
         "struct Point:\n"
         "\tpublic x: integer\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
         "a struct declaration must declare");
@@ -167,7 +166,7 @@ void test_regression_103_explicit_visibility(void) {
         "private struct Point:\n"
         "\tx: integer\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
         "a struct field must declare");
@@ -176,7 +175,7 @@ void test_regression_103_explicit_visibility(void) {
         "\tvalue: integer\n"
         "\tpublic constructor(value: integer)\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(new Box(1).value)\n"
         "end\n",
         "a class member must declare");
@@ -185,7 +184,7 @@ void test_regression_103_explicit_visibility(void) {
         "\tprivate value: integer\n"
         "\tconstructor(value: integer)\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
         "a class member must declare");
@@ -194,49 +193,47 @@ void test_regression_103_explicit_visibility(void) {
         "\tpublic x: integer\n"
         "end\n"
         "implement Point:\n"
-        "\tfunction get(self: Point) -> integer:\n"
+        "\tfunction get(self: Point) returns integer:\n"
         "\t\treturn self.x\n"
         "\tend\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
         "an implement method must declare");
     expect_error_contains(
         "import std::math from std as math\n"
         "use math::gcd\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(gcd(4, 6))\n"
         "end\n",
         "a use binding must declare");
     expect_error_contains(
         "public implement Point:\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
         "an implement block declares no visibility");
     expect_error_contains(
-        "public private function main() -> void:\n"
+        "public private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
         "visibility is declared more than once");
 
-    /* The removed spellings name their migration and the
-       declaration still parses, so one pass reports every
-       site. */
+    /* pub is an ordinary identifier, so a pub declaration is
+       a plain parse error with no migration hint. */
     expect_error_contains(
-        "pub function main() -> void:\n"
+        "pub function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
-        "error[E0203]: the 'pub' visibility spelling was "
-        "removed");
+        "error[E0201]: expected an import");
     expect_error_contains(
         "private class Box:\n"
         "\tprivate value: integer\n"
         "\tprivate init(value: integer)\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
         "error[E0203]: the 'init' constructor spelling was "
@@ -246,41 +243,41 @@ void test_regression_103_explicit_visibility(void) {
         "\tprivate value: integer\n"
         "\tpub init(value: integer)\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
-        "'pub' visibility spelling was removed");
+        "error[");
 
     /* A trait is a public contract in both directions. */
     expect_error_contains(
         "private trait Named:\n"
-        "\tprivate function name(self: Self) -> string\n"
+        "\tprivate function name(self: Self) returns string\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
         "a trait method cannot be 'private'");
     expect_error_contains(
         "private trait Named:\n"
-        "\tfunction name(self: Self) -> string\n"
+        "\tfunction name(self: Self) returns string\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
         "a trait method must declare");
     expect_error_contains(
         "private trait Named:\n"
-        "\tpublic function name(self: Self) -> string\n"
+        "\tpublic function name(self: Self) returns string\n"
         "end\n"
         "private struct Item:\n"
         "\tpublic id: integer\n"
         "end\n"
         "implement Named for Item:\n"
-        "\tprivate function name(self: Item) -> string:\n"
+        "\tprivate function name(self: Item) returns string:\n"
         "\t\treturn \"item\"\n"
         "\tend\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
         "a trait implementation method cannot be 'private'");
@@ -293,10 +290,10 @@ void test_regression_103_explicit_visibility(void) {
         "private class Box:\n"
         "\tprivate value: integer\n"
         "\tprivate constructor(value: integer)\n"
-        "\tpublic static function make(value: integer) -> Box:\n"
+        "\tpublic static function make(value: integer) returns Box:\n"
         "\t\treturn new Box(value)\n"
         "\tend\n"
-        "\tpublic function get(self: Self) -> integer:\n"
+        "\tpublic function get(self: Self) returns integer:\n"
         "\t\treturn self.value\n"
         "\tend\n"
         "end\n"
@@ -305,11 +302,11 @@ void test_regression_103_explicit_visibility(void) {
         "\tprivate y: integer\n"
         "end\n"
         "implement Point:\n"
-        "\tprivate function secret(self: Point) -> integer:\n"
+        "\tprivate function secret(self: Point) returns integer:\n"
         "\t\treturn self.y\n"
         "\tend\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable p: Point = new Point(x: 40, y: 2)\n"
         "\tprint(Box::make(p.x + p.secret()).get())\n"
         "end\n",
@@ -319,7 +316,7 @@ void test_regression_103_explicit_visibility(void) {
         "\tprivate value: integer\n"
         "\tprivate constructor(value: integer)\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(new Box(1).value)\n"
         "end\n",
         "private");
@@ -344,7 +341,7 @@ void test_regression_103_explicit_visibility(void) {
         0, check_with_lib(
                dir, lib,
                "import lib from lib\n"
-               "private function main() -> void:\n"
+               "private function main() returns void:\n"
                "\tvariable p: lib::Point = lib::make_point(40, 2)\n"
                "\tprint(p.total() + lib::Box::make(0).get() + "
                "lib::answer())\n"
@@ -354,7 +351,7 @@ void test_regression_103_explicit_visibility(void) {
         1, check_with_lib(
                dir, lib,
                "import lib from lib\n"
-               "private function main() -> void:\n"
+               "private function main() returns void:\n"
                "\tvariable p: lib::Point = lib::make_point(40, 2)\n"
                "\tprint(p.y)\n"
                "end\n",
@@ -365,7 +362,7 @@ void test_regression_103_explicit_visibility(void) {
         1, check_with_lib(
                dir, lib,
                "import lib from lib\n"
-               "private function main() -> void:\n"
+               "private function main() returns void:\n"
                "\tvariable p: lib::Point = lib::make_point(40, 2)\n"
                "\tprint(p.secret())\n"
                "end\n",
@@ -376,7 +373,7 @@ void test_regression_103_explicit_visibility(void) {
         1, check_with_lib(
                dir, lib,
                "import lib from lib\n"
-               "private function main() -> void:\n"
+               "private function main() returns void:\n"
                "\tprint(new lib::Box(1).get())\n"
                "end\n",
                diagnostics, sizeof diagnostics));
@@ -386,7 +383,7 @@ void test_regression_103_explicit_visibility(void) {
         1, check_with_lib(
                dir, lib,
                "import lib from lib\n"
-               "private function main() -> void:\n"
+               "private function main() returns void:\n"
                "\tprint(lib::helper())\n"
                "end\n",
                diagnostics, sizeof diagnostics));

@@ -17,18 +17,18 @@ void test_regression_087_explicit_constructors_and_mutability(void) {
         "\tpublic constructor(start: integer):\n"
         "\t\tself.value = start\n"
         "\tend\n"
-        "\tpublic function inc(mutable variable self: Self) -> void:\n"
+        "\tpublic function inc(mutable variable self: Self) returns void:\n"
         "\t\tself.value = self.value + 1\n"
         "\tend\n"
         "end\n"
         "private class Box<T>:\n"
         "\tprivate value: T\n"
         "\tpublic constructor(value: T)\n"
-        "\tpublic function get(self: Self) -> T:\n"
+        "\tpublic function get(self: Self) returns T:\n"
         "\t\treturn self.value\n"
         "\tend\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable p: Point = new Point(10, 20)\n"
         "\tvariable q: Point = new Point(y: 2, x: 1)\n"
         "\tmutable variable c: Counter = new Counter(41)\n"
@@ -45,7 +45,7 @@ void test_regression_087_explicit_constructors_and_mutability(void) {
         "\tpublic y: integer\n"
         "end\n"
         "private type Location = Point\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable p: Point = new Location(3, 4)\n"
         "\tprint(p.x + p.y)\n"
         "end\n");
@@ -53,25 +53,20 @@ void test_regression_087_explicit_constructors_and_mutability(void) {
     TEST_ASSERT_EQUAL_STRING("7\n", result.output);
 
     result = run_source(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tlet x: integer = 1\n"
         "\tprint(x)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0203]"));
-    TEST_ASSERT_NOT_NULL(strstr(
-        result.diagnostics, "the 'let' keyword was removed"));
-    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
-                                "^^^ 'let' is not a binding keyword"));
-    TEST_ASSERT_NOT_NULL(strstr(
-        result.diagnostics, "= help: write 'variable name: type = value'"));
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0201]"));
+    TEST_ASSERT_NULL(strstr(result.diagnostics, "was removed"));
 
     result = run_source(
         "private struct Point:\n"
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable p: Point = Point::new(1, 2)\n"
         "\tprint(p.x)\n"
         "end\n");
@@ -82,7 +77,7 @@ void test_regression_087_explicit_constructors_and_mutability(void) {
         result.diagnostics, "= help: write 'new Point(...)'"));
 
     result = run_source(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable x: integer = 1\n"
         "\tx = 2\n"
         "end\n");
@@ -96,10 +91,10 @@ void test_regression_087_explicit_constructors_and_mutability(void) {
         result.diagnostics, "declare 'x' with 'mutable variable'"));
 
     result = run_source(
-        "private function bump(variable x: integer) -> integer:\n"
+        "private function bump(variable x: integer) returns integer:\n"
         "\treturn x + 1\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(bump(1))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

@@ -50,7 +50,7 @@ registry name, qualified for imported annotations) and `arguments`, a
 `Map<string, JsonValue>` with declared defaults materialized for omitted
 arguments. Integer arguments are JSON numbers, so integers above 2^53
 lose precision. `MethodInfo` carries `name`, `signature` (rendered
-`name(param: Type, ...) -> Return`, prefixed with `mutable variable
+`name(param: Type, ...) returns Return`, prefixed with `mutable variable
 self` for a mutating receiver), `declaring_trait` (`None` for inherent
 and class-body methods), `param_type_names`, `return_type_name`, and the
 flags `is_public`, `is_static`, `is_property`, `is_property_setter`,
@@ -68,17 +68,17 @@ Freya: `reflect::to_json<Config>(config)`.
 
 | Function | Semantics |
 | --- | --- |
-| `type_names() -> string[]` | Every registry name, in registry order. |
-| `annotations(info: TypeInfo, name: string) -> AnnotationInfo[]` | Runtime-retention annotations on the type with that name, matching the exact registry name or its unqualified suffix, in declaration order. |
-| `type_info(name: string) -> Option<TypeInfo>` | Registry entry by exact or unique unqualified name; `None` when unknown or ambiguous. |
-| `field(info: TypeInfo, name: string) -> Option<FieldInfo>` | Field by name, or `None`. |
-| `variant(info: TypeInfo, name: string) -> Option<VariantInfo>` | Enum variant by name, or `None`. |
-| `method(info: TypeInfo, name: string) -> Option<MethodInfo>` | Method by name, walking supertraits for trait types, or `None`. |
-| `type_name<T>(value: T) -> string` | Declared type name of a value. A `dynamic` value reports its concrete type; a generic instantiation reports `Box<integer>`; scalars report `integer`, `string`, and so on; arrays, tuples, maps, and sets report `array`, `tuple`, `Map`, and `Set`. |
-| `get_field<T>(value: T, name: string) -> Result<JsonValue, string>` | Public field of a struct or class value by name, converted to `JsonValue`. Private fields, unknown fields, `dynamic` values, and non-struct values are `Failure`. |
-| `call_dynamic<T>(value: T, name: string, args: JsonValue[]) -> Result<JsonValue, string>` | Trait or supertrait method of a `dynamic` value by name. Arguments convert from `JsonValue` by the registry signature; a `mutable variable self` method writes back into the `dynamic` value; the return converts to `JsonValue`. Unknown methods, wrong argument counts, and shape mismatches are `Failure`. |
-| `to_json<T>(value: T) -> Result<JsonValue, string>` | Serialize by reflection (below). |
-| `from_json<T>(value: JsonValue) -> Result<T, string>` | Deserialize by reflection (below). |
+| `type_names() returns string[]` | Every registry name, in registry order. |
+| `annotations(info: TypeInfo, name: string) returns AnnotationInfo[]` | Runtime-retention annotations on the type with that name, matching the exact registry name or its unqualified suffix, in declaration order. |
+| `type_info(name: string) returns Option<TypeInfo>` | Registry entry by exact or unique unqualified name; `None` when unknown or ambiguous. |
+| `field(info: TypeInfo, name: string) returns Option<FieldInfo>` | Field by name, or `None`. |
+| `variant(info: TypeInfo, name: string) returns Option<VariantInfo>` | Enum variant by name, or `None`. |
+| `method(info: TypeInfo, name: string) returns Option<MethodInfo>` | Method by name, walking supertraits for trait types, or `None`. |
+| `type_name<T>(value: T) returns string` | Declared type name of a value. A `dynamic` value reports its concrete type; a generic instantiation reports `Box<integer>`; scalars report `integer`, `string`, and so on; arrays, tuples, maps, and sets report `array`, `tuple`, `Map`, and `Set`. |
+| `get_field<T>(value: T, name: string) returns Result<JsonValue, string>` | Public field of a struct or class value by name, converted to `JsonValue`. Private fields, unknown fields, `dynamic` values, and non-struct values are `Failure`. |
+| `call_dynamic<T>(value: T, name: string, args: JsonValue[]) returns Result<JsonValue, string>` | Trait or supertrait method of a `dynamic` value by name. Arguments convert from `JsonValue` by the registry signature; a `mutable variable self` method writes back into the `dynamic` value; the return converts to `JsonValue`. Unknown methods, wrong argument counts, and shape mismatches are `Failure`. |
+| `to_json<T>(value: T) returns Result<JsonValue, string>` | Serialize by reflection (below). |
+| `from_json<T>(value: JsonValue) returns Result<T, string>` | Deserialize by reflection (below). |
 
 ## Serialization
 
@@ -123,7 +123,7 @@ private struct Config:
     public port: integer
 end
 
-private function main() -> void:
+private function main() returns void:
     match reflect::type_info("Config"):
         case Some(info):
             print(info.kind)

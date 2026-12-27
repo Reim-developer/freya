@@ -8,11 +8,11 @@ private struct Point:
 	public y: integer
 end
 
-private function manhattan(p: Point) -> integer:
+private function manhattan(p: Point) returns integer:
 	return p.x + p.y
 end
 
-private function main() -> void:
+private function main() returns void:
 	variable points: Point[] = [new Point(1, 2), new Point(y: 4, x: 3)]
 	mutable variable total: integer = 0
 	for i: integer in 0..len(points):

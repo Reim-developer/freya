@@ -51,9 +51,9 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                 *symbol->result_used_flag = 1;
             }
             result = symbol->type;
-        } else if (freya_checker_find_const(checker, expr->text) != NULL) {
-            const FreyaConstDecl *decl =
-                freya_checker_find_const(checker, expr->text);
+        } else if (freya_checker_find_constant(checker, expr->text) != NULL) {
+            const FreyaConstantDecl *decl =
+                freya_checker_find_constant(checker, expr->text);
             expr->resolved_name = decl->name;
             freya_checker_annotation_use_site(
                 checker, expr->span, &decl->annotations,

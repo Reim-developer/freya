@@ -2,15 +2,16 @@
 // with a comparator, and interpolation. Deterministic output.
 // Run with: freya run examples/word_count.frey
 
-private function main() -> void:
-	variable text: string = "the quick brown fox jumps over the lazy dog the fox runs and the dog sleeps"
+private function main() returns void:
+	variable text: string =
+		"the quick brown fox jumps over the lazy dog the fox runs and the dog sleeps"
 	mutable variable counts: Map<string, integer> = Map<string, integer> {}
 	for word: string in text.split(" "):
 		counts.insert(word, counts.get(word).value_or(0) + 1)
 	end
 	mutable variable words: string[] = counts.keys()
-	words.sort(anonymous function [capture counts] (a: string, b: string) -> integer => counts.get(b)
-		.value_or(0) - counts.get(a).value_or(0))
+	words.sort(anonymous function [capture counts] (a: string, b: string) returns integer => counts
+		.get(b).value_or(0) - counts.get(a).value_or(0))
 	for word: string in words:
 		print("{word}: {counts.get(word).value_or(0)}")
 	end

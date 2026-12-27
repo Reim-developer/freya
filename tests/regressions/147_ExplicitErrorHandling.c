@@ -15,17 +15,17 @@ void test_regression_147_explicit_error_handling(void) {
         "private struct Error:\n"
         "\tpublic message: string\n"
         "end\n"
-        "private function load(ok: boolean) -> Result<void, Error>:\n"
+        "private function load(ok: boolean) returns Result<void, Error>:\n"
         "\tif ok:\n"
         "\t\treturn Success()\n"
         "\tend\n"
         "\treturn Failure(new Error(message: \"nope\"))\n"
         "end\n"
-        "private function run(ok: boolean) -> Result<integer, Error>:\n"
+        "private function run(ok: boolean) returns Result<integer, Error>:\n"
         "\tload(ok) otherwise error\n"
         "\treturn Success(42)\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(run(true).value_or(-1))\n"
         "\tmatch run(false):\n"
         "\t\tcase Success(value) => print(value)\n"
@@ -40,14 +40,14 @@ void test_regression_147_explicit_error_handling(void) {
     /* Void boundary: Failure becomes a runtime error carrying
        the error value; absent names the absent value. */
     expect_error_after_output(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(\"before\")\n"
         "\tvariable n: integer = \"x\".parse_integer() otherwise error\n"
         "\tprint(n)\n"
         "end\n",
         "before\n", "unhandled Failure:");
     expect_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable none: Option<integer> = None\n"
         "\tvariable n: integer = none otherwise absent\n"
         "\tprint(n)\n"
@@ -56,22 +56,22 @@ void test_regression_147_explicit_error_handling(void) {
 
     /* Option propagation and async propagation. */
     expect_output(
-        "private function head(xs: integer[]) -> Option<integer>:\n"
+        "private function head(xs: integer[]) returns Option<integer>:\n"
         "\tmutable variable copy: integer[] = xs\n"
         "\tvariable first: integer = copy.pop() otherwise absent\n"
         "\treturn Some(first)\n"
         "end\n"
-        "private async function fetch(ok: boolean) -> Future<Result<integer, string>>:\n"
+        "private async function fetch(ok: boolean) returns Future<Result<integer, string>>:\n"
         "\tif ok:\n"
         "\t\treturn Success(7)\n"
         "\tend\n"
         "\treturn Failure(\"down\")\n"
         "end\n"
-        "private async function load(ok: boolean) -> Future<Result<integer, string>>:\n"
+        "private async function load(ok: boolean) returns Future<Result<integer, string>>:\n"
         "\tvariable value: integer = await fetch(ok) otherwise error\n"
         "\treturn Success(value + 1)\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(head([9]).value_or(-1))\n"
         "\tprint(head([]).value_or(-1))\n"
         "\tprint(block_on(load(true)).value_or(-1))\n"
@@ -82,11 +82,11 @@ void test_regression_147_explicit_error_handling(void) {
     /* Wrong error type names both types. */
     expect_error(
         "private function f(value: Result<integer, string>)"
-        " -> Result<integer, integer>:\n"
+        " returns Result<integer, integer>:\n"
         "\tvariable n: integer = value otherwise error\n"
         "\treturn Success(n)\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(f(Success(1)).value_or(-1))\n"
         "end\n",
         "error type mismatch: operand Result<integer, string> has "
@@ -95,29 +95,29 @@ void test_regression_147_explicit_error_handling(void) {
 
     /* Removed spellings are plain errors, no migration hints. */
     expect_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable n: integer = \"42\".parse_integer()?\n"
         "\tprint(n)\n"
         "end\n",
         "unexpected '?'");
     expect_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(Some(1).unwrap())\n"
         "end\n",
         "has no method 'unwrap'");
     expect_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable good: Result<integer, string> = Success(1)\n"
         "\tprint(good.expect(\"value\"))\n"
         "end\n",
         "has no method 'expect'");
     expect_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(Ok(1).value_or(0))\n"
         "end\n",
         "Ok");
     expect_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmatch Some(1):\n"
         "\t\tSome(n):\n"
         "\t\t\tprint(n)\n"
@@ -131,12 +131,12 @@ void test_regression_147_explicit_error_handling(void) {
 
     /* Must-use: discarded statement and unused binding. */
     expect_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\t\"42\".parse_integer()\n"
         "end\n",
         "discarded Result value");
     expect_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable parsed: Result<integer, string> ="
         " \"42\".parse_integer()\n"
         "\tprint(1)\n"
@@ -145,14 +145,14 @@ void test_regression_147_explicit_error_handling(void) {
 
     /* Exhaustiveness is enforced with case arms. */
     expect_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(match Some(1) { case Some(n) => n })\n"
         "end\n",
         "not exhaustive");
 
     /* Manual panic path. */
     expect_error_after_output(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable bad: Result<integer, string> = Failure(\"boom\")\n"
         "\tmatch bad:\n"
         "\t\tcase Success(value) => print(value)\n"

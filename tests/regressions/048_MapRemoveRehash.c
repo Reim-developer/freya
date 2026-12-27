@@ -10,7 +10,7 @@
    wrong loses or resurrects keys after growth. */
 void test_regression_048_map_remove_rehash(void) {
     RunResult result = run_source(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable scores: Map<string, integer> = Map<string, integer> {}\n"
         "\tmutable variable i: integer = 0\n"
         "\twhile i < 500:\n"

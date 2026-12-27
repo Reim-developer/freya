@@ -1,4 +1,4 @@
-private function main() -> void:
+private function main() returns void:
     variable x: integer = await 1
     print(x)
 end

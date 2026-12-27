@@ -4,7 +4,7 @@
 
 import containers from containers
 
-private function main() -> void:
+private function main() returns void:
 	variable boxed: containers::Box<containers::Box<integer>> =
 		containers::wrap<containers::Box<integer>>(new containers::Box<integer>(value: 42))
 	print(containers::identity<integer>(boxed.value.value))

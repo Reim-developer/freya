@@ -10,13 +10,13 @@
 void test_regression_027_async_recv_enum_index(void) {
     RunResult result = run_source(
         "import std::async from std as async\n"
-        "private async function produce(ch: Channel<integer>) -> "
+        "private async function produce(ch: Channel<integer>) returns "
         "Future<void>:\n"
         "\tawait async::sleep(1)\n"
         "\tch.send(7)\n"
         "\tch.close()\n"
         "end\n"
-        "private async function run() -> Future<void>:\n"
+        "private async function run() returns Future<void>:\n"
         "\tvariable ch: Channel<integer> = Channel<integer>::unbounded()\n"
         "\tvariable task: Task<void> = spawn(produce(ch))\n"
         "\tmatch await async::recv<integer>(ch):\n"
@@ -29,7 +29,7 @@ void test_regression_027_async_recv_enum_index(void) {
         "\tend\n"
         "\tawait task\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tblock_on(run())\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,

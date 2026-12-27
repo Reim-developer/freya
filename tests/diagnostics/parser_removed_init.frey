@@ -2,6 +2,6 @@ private class Box:
 	private value: integer
 	private init(value: integer)
 end
-private function main() -> void:
+private function main() returns void:
 	print(1)
 end

@@ -35,7 +35,7 @@ static void stamp_program_files(FreyaProgram *program,
         {offsetof(FreyaProgram, aliases),
          offsetof(FreyaAliasDecl, file)},
         {offsetof(FreyaProgram, constants),
-         offsetof(FreyaConstDecl, file)},
+         offsetof(FreyaConstantDecl, file)},
         {offsetof(FreyaProgram, macros),
          offsetof(FreyaMacroDecl, file)},
         {offsetof(FreyaProgram, comptime_functions),
@@ -105,7 +105,7 @@ static void check_merge_duplicates(Loader *loader,
     _Static_assert(offsetof(FreyaEnumDecl, name) == 0, "name first");
     _Static_assert(offsetof(FreyaTraitDecl, name) == 0, "name first");
     _Static_assert(offsetof(FreyaAliasDecl, name) == 0, "name first");
-    _Static_assert(offsetof(FreyaConstDecl, name) == 0, "name first");
+    _Static_assert(offsetof(FreyaConstantDecl, name) == 0, "name first");
     _Static_assert(offsetof(FreyaMacroDecl, name) == 0, "name first");
     _Static_assert(offsetof(FreyaAnnotationDecl, name) == 0,
                    "name first");
@@ -129,7 +129,7 @@ static void check_merge_duplicates(Loader *loader,
     _Static_assert(offsetof(FreyaAliasDecl, span) ==
                        sizeof(const char *),
                    "span second");
-    _Static_assert(offsetof(FreyaConstDecl, span) ==
+    _Static_assert(offsetof(FreyaConstantDecl, span) ==
                        sizeof(const char *),
                    "span second");
     _Static_assert(offsetof(FreyaMacroDecl, span) ==
@@ -161,7 +161,7 @@ static void check_merge_duplicates(Loader *loader,
         {offsetof(FreyaProgram, aliases), -1,
          offsetof(FreyaAliasDecl, file), "type alias"},
         {offsetof(FreyaProgram, constants), -1,
-         offsetof(FreyaConstDecl, file), "constant"},
+         offsetof(FreyaConstantDecl, file), "constant"},
         {offsetof(FreyaProgram, macros), -1,
          offsetof(FreyaMacroDecl, file), "macro"},
         {offsetof(FreyaProgram, annotation_decls), -1,

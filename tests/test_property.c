@@ -303,7 +303,7 @@ static int expr_case_passes(Expr *expr) {
     rendered[0] = '\0';
     render_expr(expr, rendered, sizeof rendered, &used);
     snprintf(source, sizeof source,
-             "private function main() -> void:\n\tprint(%s)\nend\n",
+             "private function main() returns void:\n\tprint(%s)\nend\n",
              rendered);
     for (mode = 0; mode < 2; mode++) {
         RunResult result = run_source_options(
@@ -496,7 +496,7 @@ static void test_generated_strings(void) {
         b_points = codepoints(b);
         slice_end = a_points / 2;
         snprintf(source, sizeof source,
-                 "private function main() -> void:\n"
+                 "private function main() returns void:\n"
                  "\tvariable a: string = \"%s\"\n"
                  "\tvariable b: string = \"%s\"\n"
                  "\tprint(len(a))\n"
@@ -550,7 +550,7 @@ static void test_generated_arrays_sort_and_sum(void) {
         }
         qsort(values, count, sizeof values[0], compare_int64);
         snprintf(source, sizeof source,
-                 "private function main() -> void:\n"
+                 "private function main() returns void:\n"
                  "\tmutable variable xs: integer[] = [%s]\n"
                  "\tvariable sorted: integer[] = xs.sort()\n"
                  "\tprint(sorted[0])\n"
@@ -606,7 +606,7 @@ static void test_generated_maps(void) {
                 if (keys[j] == 0) last = (int)j;
             }
             snprintf(source, sizeof source,
-                     "private function main() -> void:\n"
+                     "private function main() returns void:\n"
                      "\tmutable variable m: Map<string, integer> = "
                      "Map<string, integer> {}\n"
                      "%s"
@@ -635,7 +635,7 @@ static void test_random_integer_uniform_chi_square(void) {
        with probability 0.001 under uniformity. */
     RunResult result = run_source(
         "import std::random from std as random\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\trandom::seed(20261223)\n"
         "\tmutable variable counts: integer[] = "
         "[0, 0, 0, 0, 0, 0, 0, 0, 0, 0]\n"
@@ -670,7 +670,7 @@ static void test_random_boolean_fair(void) {
        below 1e-6 over seed choice. */
     RunResult result = run_source(
         "import std::random from std as random\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\trandom::seed(987654321)\n"
         "\tmutable variable heads: integer = 0\n"
         "\tmutable variable i: integer = 0\n"
@@ -698,7 +698,7 @@ static void test_random_shuffle_is_permutation(void) {
        0.001 under uniformity. */
     RunResult result = run_source(
         "import std::random from std as random\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\trandom::seed(424242)\n"
         "\tmutable variable positions: integer[] = []\n"
         "\tmutable variable p: integer = 0\n"
@@ -779,14 +779,14 @@ static void test_generated_macro_sums(void) {
                  "\t($first:expr $(, $rest:expr)*) => "
                  "{ $first + sum!($($rest),*) }\n"
                  "end\n"
-                 "private macro fold(items: ast...) -> ast:\n"
+                 "private macro fold(items: ast...) returns ast:\n"
                  "\tmutable variable total: Ast = ast_integer(0)\n"
                  "\tfor item: Ast in items:\n"
                  "\t\ttotal = ast_binary(\"+\", total, item)\n"
                  "\tend\n"
                  "\treturn total\n"
                  "end\n"
-                 "private function main() -> void:\n"
+                 "private function main() returns void:\n"
                  "\tprint(sum!(%s))\n"
                  "\tprint(fold!(%s))\n"
                  "end\n",
@@ -908,7 +908,7 @@ static void test_generated_json_round_trip(void) {
         escape_for_freya(json, escaped, sizeof escaped);
         snprintf(source, sizeof source,
                  "import std::json from std as json\n"
-                 "private function main() -> void:\n"
+                 "private function main() returns void:\n"
                  "\tmatch json::parse(\"%s\"):\n"
                  "\t\tcase Success(value):\n"
                  "\t\t\tprint(json::stringify(value))\n"
@@ -942,7 +942,7 @@ static void test_generated_json_round_trip(void) {
             escape_for_freya(prefix, escaped, sizeof escaped);
             snprintf(source, sizeof source,
                      "import std::json from std as json\n"
-                     "private function main() -> void:\n"
+                     "private function main() returns void:\n"
                      "\tprint(json::parse(\"%s\").is_failure())\n"
                      "end\n",
                      escaped);
@@ -976,7 +976,7 @@ static void test_generated_format_fixed_point(void) {
         RunResult before;
         RunResult after;
         snprintf(source, sizeof source,
-                 "private function main( )->void:\n"
+                 "private function main( )returns void:\n"
                  "mutable variable total:integer=%" PRId64 " +  %" PRId64
                  " *%" PRId64 "\n"
                  "if total>0:\n"

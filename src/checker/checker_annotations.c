@@ -846,8 +846,8 @@ void freya_checker_validate_annotations(FreyaChecker *checker) {
                       decl->file, NULL);
     }
     for (i = 0; i < program->constants.count; i++) {
-        const FreyaConstDecl *decl =
-            (const FreyaConstDecl *)freya_vec_get(
+        const FreyaConstantDecl *decl =
+            (const FreyaConstantDecl *)freya_vec_get(
                 &program->constants, i);
         char owner[224];
         snprintf(owner, sizeof owner, "constant '%s'",

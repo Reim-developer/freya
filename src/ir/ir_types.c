@@ -131,7 +131,7 @@ char *freya_ir_type_name(const FreyaIrType *type, char *buffer, size_t size) {
         }
         freya_ir_type_name(type->return_type, inner, sizeof inner);
         used = strlen(buffer);
-        if (used + 1 < size) snprintf(buffer+used, size-used, ") -> %s", inner);
+        if (used + 1 < size) snprintf(buffer+used, size-used, ") returns %s", inner);
         break;
     }
     case FREYA_TYPE_PARAM:
@@ -266,7 +266,7 @@ char *freya_ir_type_mangled_name(const FreyaIrType *type, char *buffer,
         }
         freya_ir_type_mangled_name(type->return_type, inner, sizeof inner);
         used = strlen(buffer);
-        if (used + 1 < size) snprintf(buffer+used, size-used, ")->%s", inner);
+        if (used + 1 < size) snprintf(buffer+used, size-used, ") returns %s", inner);
         break;
     }
     case FREYA_TYPE_DYNAMIC: {

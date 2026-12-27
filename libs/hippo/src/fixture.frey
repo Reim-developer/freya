@@ -12,29 +12,31 @@ public class TempDir:
 	public constructor(path: string):
 		self.path = path
 	end
-	public function write(self: Self, name: string, content: string) -> Result<integer, string>:
+	public function write(self: Self, name: string,
+		content: string) returns Result<integer, string>:
 		return fs::write("{self.path}/{name}", content)
 	end
-	public function write_bytes(self: Self, name: string, bytes: integer[]) -> Result<integer, string>:
+	public function write_bytes(self: Self, name: string,
+		bytes: integer[]) returns Result<integer, string>:
 		return fs::write_bytes("{self.path}/{name}", bytes)
 	end
-	public function read(self: Self, name: string) -> Result<string, string>:
+	public function read(self: Self, name: string) returns Result<string, string>:
 		return fs::read("{self.path}/{name}")
 	end
-	public function exists(self: Self, name: string) -> boolean:
+	public function exists(self: Self, name: string) returns boolean:
 		return fs::exists("{self.path}/{name}")
 	end
-	public function join(self: Self, name: string) -> string:
+	public function join(self: Self, name: string) returns string:
 		return "{self.path}/{name}"
 	end
 	// Removes the tree. A missing tree is Success, so teardown
 	// may call it unconditionally.
-	public function cleanup(self: Self) -> Result<integer, string>:
+	public function cleanup(self: Self) returns Result<integer, string>:
 		return fs::remove_all(self.path)
 	end
 end
 
-public function temp_dir(prefix: string) -> Result<TempDir, string>:
+public function temp_dir(prefix: string) returns Result<TempDir, string>:
 	match fs::temp_dir(prefix):
 		case Success(path):
 			return Success(new TempDir(path))
@@ -47,7 +49,7 @@ end
 
 // The empty string when both files hold identical bytes,
 // else the first difference or the read failure.
-public function files_message(actual_path: string, expected_path: string) -> string:
+public function files_message(actual_path: string, expected_path: string) returns string:
 	match fs::read_bytes(actual_path):
 		case Success(actual):
 			match fs::read_bytes(expected_path):

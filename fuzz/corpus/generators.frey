@@ -1,5 +1,5 @@
 // Generators: lazy Iterator<T> values produced with yield.
-private generator function fibonacci() -> Iterator<integer>:
+private generator function fibonacci() returns Iterator<integer>:
 	mutable variable a: integer = 0
 	mutable variable b: integer = 1
 	while true:
@@ -10,13 +10,13 @@ private generator function fibonacci() -> Iterator<integer>:
 	end
 end
 
-private generator function squares(limit: integer) -> Iterator<integer>:
+private generator function squares(limit: integer) returns Iterator<integer>:
 	for i: integer in 0..limit:
 		yield i * i
 	end
 end
 
-private function main() -> void:
+private function main() returns void:
 	print(fibonacci().take(7).sum())
 	for x: integer in squares(4):
 		print(x)

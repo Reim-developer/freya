@@ -11,7 +11,7 @@
    through a nested path, with a diagnostic naming insert. */
 void test_regression_053_map_index_assignment(void) {
     RunResult result = run_source(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable m: Map<string, integer> = Map<string, integer> { \"a\": 1 }\n"
         "\tm[\"a\"] = 2\n"
         "\tprint(m[\"a\"])\n"
@@ -25,7 +25,7 @@ void test_regression_053_map_index_assignment(void) {
         "private struct Point:\n"
         "\tpublic x: integer\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable m: Map<string, Point> = "
         "Map<string, Point> { \"a\": new Point(x: 1) }\n"
         "\tm[\"a\"].x = 2\n"
@@ -37,7 +37,7 @@ void test_regression_053_map_index_assignment(void) {
 
     /* The documented write path still works. */
     result = run_source(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable m: Map<string, integer> = Map<string, integer> { \"a\": 1 }\n"
         "\tvariable previous: Option<integer> = m.insert(\"a\", 2)\n"
         "\tprint(m[\"a\"])\n"

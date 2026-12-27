@@ -37,9 +37,9 @@ void test_regression_106_trait_param_missing_annotation(
        in the check that emits it. */
     expect_error_contains(
         "private trait Show:\n"
-        "\tpublic function show(self) -> string\n"
+        "\tpublic function show(self) returns string\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
         "must be self: Self");
@@ -49,7 +49,7 @@ void test_regression_106_trait_param_missing_annotation(
        parameter types and must not dereference NULL. */
     expect_error_contains(
         "private trait Show:\n"
-        "\tpublic function show(selfdivelf) -> string\n"
+        "\tpublic function show(selfdivelf) returns string\n"
         "end\n"
         "private class Counter:\n"
         "\tpublic name: string\n"
@@ -58,11 +58,11 @@ void test_regression_106_trait_param_missing_annotation(
         "\tend\n"
         "end\n"
         "implement Show for Counter:\n"
-        "\tpublic function show(self: Counter) -> string:\n"
+        "\tpublic function show(self: Counter) returns string:\n"
         "\t\treturn self.name\n"
         "\tend\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
         "must be self: Self");
@@ -71,15 +71,15 @@ void test_regression_106_trait_param_missing_annotation(
        with or without an implement to compare against. */
     expect_error_contains(
         "private trait Show:\n"
-        "\tpublic function show(self: Self, x) -> string\n"
+        "\tpublic function show(self: Self, x) returns string\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
         "missing type annotation for parameter 'x'");
     expect_error_contains(
         "private trait Show:\n"
-        "\tpublic function show(self: Self, x) -> string\n"
+        "\tpublic function show(self: Self, x) returns string\n"
         "end\n"
         "private class Counter:\n"
         "\tpublic constructor():\n"
@@ -87,11 +87,11 @@ void test_regression_106_trait_param_missing_annotation(
         "end\n"
         "implement Show for Counter:\n"
         "\tpublic function show(self: Counter, "
-        "x: string) -> string:\n"
+        "x: string) returns string:\n"
         "\t\treturn x\n"
         "\tend\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
         "missing type annotation for parameter 'x'");
@@ -101,7 +101,7 @@ void test_regression_106_trait_param_missing_annotation(
         RunResult result = run_source(
             "private trait Show:\n"
             "\tpublic function show(self: Self, x: string) "
-            "-> string\n"
+            "returns string\n"
             "end\n"
             "private class Counter:\n"
             "\tpublic constructor():\n"
@@ -109,11 +109,11 @@ void test_regression_106_trait_param_missing_annotation(
             "end\n"
             "implement Show for Counter:\n"
             "\tpublic function show(self: Counter, "
-            "x: string) -> string:\n"
+            "x: string) returns string:\n"
             "\t\treturn x\n"
             "\tend\n"
             "end\n"
-            "private function main() -> void:\n"
+            "private function main() returns void:\n"
             "\tvariable counter: Counter = new Counter()\n"
             "\tvariable shown: dynamic Show = counter\n"
             "\tprint(shown.show(\"hi\"))\n"

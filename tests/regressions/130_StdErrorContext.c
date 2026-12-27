@@ -17,7 +17,7 @@ void test_regression_130_std_error_context(void) {
         "import std::fs from std as fs\n"
         "\n"
         "private function show_integer(value: Result<integer, string>)"
-        " -> void:\n"
+        " returns void:\n"
         "\tmatch value:\n"
         "\t\tcase Success(_):\n"
         "\t\t\tprint(\"OK\")\n"
@@ -28,7 +28,7 @@ void test_regression_130_std_error_context(void) {
         "\tend\n"
         "end\n"
         "\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmatch tcp::TcpStream::connect(\"127.0.0.1\", 1):\n"
         "\t\tcase Success(_):\n"
         "\t\t\tprint(\"OK\")\n"
@@ -193,7 +193,7 @@ void test_regression_130_std_error_context(void) {
     result = run_source(
         "import std::crypto from std as crypto\n"
         "\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable bytes: string = crypto::random_bytes(-1)\n"
         "\tprint(bytes)\n"
         "end\n");

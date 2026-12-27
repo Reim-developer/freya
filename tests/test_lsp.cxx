@@ -71,7 +71,7 @@ static void frame(std::FILE *in, const std::string &body) {
 
 static const char *LIB =
     "// Adds two numbers.\n"
-    "public function add(left: integer, right: integer) -> integer:\n"
+    "public function add(left: integer, right: integer) returns integer:\n"
     "\treturn left + right\n"
     "end\n"
     "\n"
@@ -81,21 +81,21 @@ static const char *LIB =
     "end\n"
     "\n"
     "implement Point:\n"
-    "\tpublic function norm2(self: Point) -> integer:\n"
+    "\tpublic function norm2(self: Point) returns integer:\n"
     "\t\treturn self.x * self.x + self.y * self.y\n"
     "\tend\n"
     "end\n"
     "\n"
-    "public const ANSWER: integer = 42\n";
+    "public constant ANSWER: integer = 42\n";
 
 static const char *MAIN =
     "import lib from lib\n"
     "\n"
-    "private function greet(name: string) -> string:\n"
+    "private function greet(name: string) returns string:\n"
     "\treturn \"hi \" + name\n"
     "end\n"
     "\n"
-    "private function main() -> void:\n"
+    "private function main() returns void:\n"
     "\tvariable total: integer = lib::add(20, 22)\n"
     "\tvariable point: lib::Point = new lib::Point(x: 3, y: 4)\n"
     "\tprint(greet(\"greet\"))\n"
@@ -128,8 +128,8 @@ static const char *RICH =
     "end\n"
     "\n"
     "private trait Show:\n"
-    "\tpublic function show(self: Self) -> string\n"
-    "\tpublic function label(self: Self) -> string:\n"
+    "\tpublic function show(self: Self) returns string\n"
+    "\tpublic function label(self: Self) returns string:\n"
     "\t\treturn \"[\" + self.show() + \"]\"\n"
     "\tend\n"
     "end\n"
@@ -140,22 +140,22 @@ static const char *RICH =
     "\tpublic mutable reference next: Option<Vec>\n"
     "end\n"
     "\n"
-    "private function bump(reference vec: Vec) -> reference Vec:\n"
+    "private function bump(reference vec: Vec) returns reference Vec:\n"
     "\tvec.x += 1\n"
     "\treturn vec\n"
     "end\n"
     "\n"
     "implement Show for Vec:\n"
-    "\tpublic function show(self: Vec) -> string:\n"
+    "\tpublic function show(self: Vec) returns string:\n"
     "\t\treturn \"vec {self.x},{self.y}\"\n"
     "\tend\n"
     "end\n"
     "\n"
-    "private function describe<T: Show>(value: T) -> string:\n"
+    "private function describe<T: Show>(value: T) returns string:\n"
     "\treturn value.label()\n"
     "end\n"
     "\n"
-    "private generator function squares(limit: integer) -> "
+    "private generator function squares(limit: integer) returns "
     "Iterator<integer>:\n"
     "\tfor i: integer in 0..limit:\n"
     "\t\tyield i * i\n"
@@ -166,7 +166,7 @@ static const char *RICH =
     "\t($e:expr) => { $e + $e }\n"
     "end\n"
     "\n"
-    "private function classify(shape: Shape) -> integer:\n"
+    "private function classify(shape: Shape) returns integer:\n"
     "\tmatch shape:\n"
     "\t\tcase Circle(radius) if radius > 1.0:\n"
     "\t\t\treturn 2\n"
@@ -180,13 +180,13 @@ static const char *RICH =
     "\tend\n"
     "end\n"
     "\n"
-    "private function main() -> void:\n"
+    "private function main() returns void:\n"
     "\tvariable vec: Vec = new Vec(x: 3, y: 4)\n"
     "\tvariable total: integer = twice!(vec.x) + vec.y\n"
     "\tvariable shapes: Shape[] = [Circle(2.0), Point]\n"
     "\tvariable pair: (integer, string) = (total, describe(vec))\n"
-    "\tvariable add: Function(integer) -> integer = anonymous function "
-    "[capture total] (step: integer) -> integer => total + step\n"
+    "\tvariable add: Function(integer) returns integer = anonymous function "
+    "[capture total] (step: integer) returns integer => total + step\n"
     "\tprint(pair.1)\n"
     "\tprint(add(classify(shapes[0])))\n"
     "\tprint(squares(4).sum())\n"
@@ -256,7 +256,7 @@ static void rich_session(const std::string &root) {
     check(write_file(dir + "/build.frey",
                      "import std::build from std as build\n\n"
                      "public function targets(b: build::Builder) "
-                     "-> build::Graph:\n"
+                     "returns build::Graph:\n"
                      "\tvariable app: build::Target = "
                      "b.freya_test(\"app\", entry: "
                      "\"rich.frey\")\n"
@@ -506,7 +506,7 @@ static void rich_session(const std::string &root) {
           "reference field detail");
     check(contains(output, "reference vec"),
           "reference parameter detail");
-    check(contains(output, "-> reference Vec"),
+    check(contains(output, "returns reference Vec"),
           "reference return detail");
     /* Rename produced edits under the new name and the
        invalid name was refused by name. */
@@ -558,7 +558,7 @@ int main() {
     check(write_file(root + "/build.frey",
                      "import std::build from std as build\n\n"
                      "public function targets(b: build::Builder) "
-                     "-> build::Graph:\n"
+                     "returns build::Graph:\n"
                      "\tb.crate(\"lib\", root: \"lib.frey\")\n"
                      "\tvariable app: build::Target = "
                      "b.freya_test(\"app\", "

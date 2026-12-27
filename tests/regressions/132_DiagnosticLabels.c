@@ -25,7 +25,7 @@ void test_regression_132_diagnostic_labels(void) {
 
     /* Not callable: E0503, no self-suggestion. */
     result = run_source(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable x: integer = 1\n"
         "\tprint(x())\n"
         "end\n");
@@ -43,7 +43,7 @@ void test_regression_132_diagnostic_labels(void) {
     result = run_source(
         "import std::fs from std as fs\n"
         "\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(fs::nosuch())\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -64,7 +64,7 @@ void test_regression_132_diagnostic_labels(void) {
     expect_diag(
         "import std::fs from std as fs\n"
         "\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(fs::glob_normalize(\"x\"))\n"
         "end\n",
         "error[E0701]: function 'glob_normalize' is private "
@@ -72,22 +72,22 @@ void test_regression_132_diagnostic_labels(void) {
 
     /* No main and main signature. */
     expect_diag(
-        "private function helper() -> void:\n"
+        "private function helper() returns void:\n"
         "\tprint(1)\n"
         "end\n",
         "missing entry point");
     expect_diag(
-        "private function helper() -> void:\n"
+        "private function helper() returns void:\n"
         "\tprint(1)\n"
         "end\n",
-        "declare 'private function main() -> void:'");
+        "declare 'private function main() returns void:'");
     expect_diag(
-        "private function main(n: integer) -> void:\n"
+        "private function main(n: integer) returns void:\n"
         "\tprint(n)\n"
         "end\n",
         "invalid main signature");
     result = run_source(
-        "private function main(n: integer) -> void:\n"
+        "private function main(n: integer) returns void:\n"
         "\tprint(n)\n"
         "end\n");
     TEST_ASSERT_NULL(
@@ -96,11 +96,11 @@ void test_regression_132_diagnostic_labels(void) {
     /* otherwise absent in a void function is the panic
        boundary: the runtime error names the absent value. */
     result = run_source(
-        "private function value() -> Option<integer>:\n"
+        "private function value() returns Option<integer>:\n"
         "\treturn None\n"
         "end\n"
         "\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable n: integer = value() otherwise absent\n"
         "\tprint(n)\n"
         "end\n");
@@ -111,7 +111,7 @@ void test_regression_132_diagnostic_labels(void) {
     /* expect is removed: plain unknown-method error, no
        migration hint. */
     result = run_source(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable v: Option<integer> = None\n"
         "\tprint(v.expect(\"need a value\"))\n"
         "end\n");
@@ -122,7 +122,7 @@ void test_regression_132_diagnostic_labels(void) {
 
     /* Missing map key names the key. */
     result = run_source(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable m: Map<string, integer> = "
         "Map<string, integer> { \"a\": 1 }\n"
         "\tprint(m[\"missing\"])\n"
@@ -141,11 +141,11 @@ void test_regression_132_diagnostic_labels(void) {
 
     /* Argument mismatch help mentions no annotation. */
     result = run_source(
-        "private function f(n: integer) -> integer:\n"
+        "private function f(n: integer) returns integer:\n"
         "\treturn n\n"
         "end\n"
         "\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(f(\"x\"))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -161,7 +161,7 @@ void test_regression_132_diagnostic_labels(void) {
         "import std::fs from std as fs\n"
         "import std::fs from std as fs\n"
         "\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
         "duplicate import");
@@ -169,7 +169,7 @@ void test_regression_132_diagnostic_labels(void) {
         "import std::fs from std as fs\n"
         "import std::fs from std as fs\n"
         "\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
         "remove one of the duplicate imports");
@@ -178,7 +178,7 @@ void test_regression_132_diagnostic_labels(void) {
     result = run_source(
         "import std::tcp from std as tcp\n"
         "\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable s: integer = "
         "tcp::TcpStream::connect(\"127.0.0.1\", 1)\n"
         "\tprint(s)\n"
@@ -190,7 +190,7 @@ void test_regression_132_diagnostic_labels(void) {
 
     /* Did-you-mean once, in the help. */
     result = run_source(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable count: integer = 1\n"
         "\tprint(cuont)\n"
         "end\n");

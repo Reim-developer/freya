@@ -18,7 +18,7 @@ import std::crypto from std as crypto
 ```freya run
 import std::crypto from std as crypto
 
-private function main() -> void:
+private function main() returns void:
     print(len(crypto::sha256("freya")))
     print(len(crypto::hmac_sha256("key", "freya")))
     print(len(crypto::random_bytes(16)))

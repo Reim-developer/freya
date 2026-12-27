@@ -11,7 +11,7 @@ import hippo from hippo
 import std::env from std as env
 import std::fs from std as fs
 
-private function setup() -> string:
+private function setup() returns string:
 	match hippo::temp_dir("hippo-example"):
 		case Success(dir):
 			env::set("HIPPO_EXAMPLE_DIR", dir.path)
@@ -30,7 +30,7 @@ private function setup() -> string:
 	end
 end
 
-private function teardown() -> void:
+private function teardown() returns void:
 	variable dir: string = env("HIPPO_EXAMPLE_DIR").value_or("")
 	if dir != "":
 		variable removed: Result<integer, string> = fs::remove_all(dir)
@@ -40,7 +40,7 @@ private function teardown() -> void:
 	end
 end
 
-private function arithmetic() -> hippo::Outcome:
+private function arithmetic() returns hippo::Outcome:
 	mutable variable ctx: hippo::Context = hippo::context()
 	ctx.eq_integer("addition", 1 + 2, 3)
 	ctx.eq_string("concatenation", "hip" + "po", "hippo")
@@ -49,7 +49,7 @@ private function arithmetic() -> hippo::Outcome:
 	return ctx.outcome()
 end
 
-private function fixture_files() -> hippo::Outcome:
+private function fixture_files() returns hippo::Outcome:
 	mutable variable ctx: hippo::Context = hippo::context()
 	variable dir: string = env("HIPPO_EXAMPLE_DIR").value_or("")
 	ctx.check("fixture directory set", dir != "", "setup did not run")
@@ -72,7 +72,7 @@ private function fixture_files() -> hippo::Outcome:
 	return ctx.outcome()
 end
 
-private function main() -> integer:
+private function main() returns integer:
 	return hippo::run_main([hippo::suite_with_fixture("example", setup, teardown,
 		[hippo::test_case("arithmetic", arithmetic),
 		hippo::test_case("fixture files", fixture_files),]),])

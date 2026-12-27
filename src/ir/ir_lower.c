@@ -125,8 +125,8 @@ static FreyaIrType *parse_mangled_type(Lower *lower,
                 break;
             }
         }
-        if (strncmp(*cursor, ")->", 3) != 0) return NULL;
-        *cursor += 3;
+        if (strncmp(*cursor, ") returns ", 10) != 0) return NULL;
+        *cursor += 10;
         type->return_type = parse_mangled_type(lower, cursor, span);
         if (type->return_type == NULL) return NULL;
     } else {
@@ -797,10 +797,10 @@ void freya_ir_lower_program(FreyaArena *arena,
                        out_decl);
     }
     for (i = 0; i < program->constants.count; i++) {
-        const FreyaConstDecl *decl =
-            (const FreyaConstDecl *)freya_vec_get(&program->constants,
+        const FreyaConstantDecl *decl =
+            (const FreyaConstantDecl *)freya_vec_get(&program->constants,
                                                   i);
-        FreyaIrConstDecl out_decl;
+        FreyaIrConstantDecl out_decl;
         memset(&out_decl, 0, sizeof out_decl);
         out_decl.name = decl->name;
         out_decl.span = decl->span;
@@ -808,7 +808,7 @@ void freya_ir_lower_program(FreyaArena *arena,
         out_decl.file = decl->file;
         out_decl.type = lower_type(&lower, decl->type);
         out_decl.value = lower_expr(&lower, decl->value);
-        FREYA_VEC_PUSH(arena, &out->constants, FreyaIrConstDecl,
+        FREYA_VEC_PUSH(arena, &out->constants, FreyaIrConstantDecl,
                        out_decl);
     }
 }

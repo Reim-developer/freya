@@ -14,11 +14,11 @@ private struct Point:
     public y: integer
 end
 
-private function manhattan(p: Point) -> integer:
+private function manhattan(p: Point) returns integer:
     return p.x + p.y
 end
 
-private function main() -> void:
+private function main() returns void:
     variable points: Point[] = [new Point(1, 2), new Point(3, 4)]
     mutable variable total: integer = 0
     for p: Point in points:
@@ -41,17 +41,17 @@ private struct Counter:
 end
 
 implement Counter:
-    public function advance(mutable variable self: Counter) -> integer:
+    public function advance(mutable variable self: Counter) returns integer:
         variable value: integer = self.current
         self.current += 1
         return value
     end
-    public function remaining(self: Counter) -> integer:
+    public function remaining(self: Counter) returns integer:
         return self.limit - self.current
     end
 end
 
-private function main() -> void:
+private function main() returns void:
     mutable variable counter: Counter = new Counter(current: 0, limit: 3)
     print(counter.advance())
     print(counter.advance())
@@ -77,7 +77,7 @@ private class Account:
     public constructor(owner: string, opening: integer):
         self.balance = opening
     end
-    public function describe(self: Account) -> string:
+    public function describe(self: Account) returns string:
         return "{self.owner}: {self.balance}"
     end
 end
@@ -87,7 +87,7 @@ private class Duo:
     public second: integer
 end
 
-private function main() -> void:
+private function main() returns void:
     variable account: Account = new Account(opening: 7, owner: "ada")
     variable duo: Duo = new Duo(second: 2, first: 1)
     print(account.describe())
@@ -106,11 +106,11 @@ element at once. A one-element tuple is written `(integer,)`; there is
 no zero-element tuple, because `void` is that type.
 
 ```freya run
-private function divmod(a: integer, b: integer) -> (integer, integer):
+private function divmod(a: integer, b: integer) returns (integer, integer):
     return (a / b, a % b)
 end
 
-private function main() -> void:
+private function main() returns void:
     variable pair: (integer, string) = (42, "freya")
     print(pair.0)
     print(pair.1)
@@ -137,11 +137,11 @@ private enum Shape:
     Point
 end
 
-private function area(shape: Shape) -> float:
+private function area(shape: Shape) returns float:
     return match shape { case Circle(radius) => radius * radius, case Point => 0.0 }
 end
 
-private function main() -> void:
+private function main() returns void:
     print(area(Shape::Circle(2.0)))
     print(area(Shape::Point))
     variable maybe: Option<integer> = Some(41)
@@ -168,7 +168,7 @@ private struct Point:
     public y: integer
 end
 
-private function classify(value: Option<Option<integer>>) -> string:
+private function classify(value: Option<Option<integer>>) returns string:
     return match value {
         case Some(Some(0)) => "zero",
         case Some(Some(n)) if n > 10 => "big",
@@ -178,7 +178,7 @@ private function classify(value: Option<Option<integer>>) -> string:
     }
 end
 
-private function main() -> void:
+private function main() returns void:
     print(classify(Some(Some(0))))
     print(classify(Some(Some(20))))
     print(classify(None))
@@ -201,7 +201,7 @@ anything without binding.
 Forgetting a case is caught before the program runs:
 
 ```freya compile-error
-private function describe(value: Option<integer>) -> string:
+private function describe(value: Option<integer>) returns string:
     return match value { case Some(n) => "some" }
 end
 // error: not exhaustive
@@ -215,7 +215,7 @@ references: `insert` and `add` mutate in place and aliases observe
 the change, unlike array write-back.
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     variable scores: Map<string, integer> = Map<string, integer> { "b": 2, "a": 1 }
     print(len(scores))
     for entry: (string, integer) in scores:

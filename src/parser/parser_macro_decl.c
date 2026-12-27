@@ -235,13 +235,13 @@ void freya_parser_parse_macro_decl(Parser *parser, FreyaProgram *program,
 
 /* Templates, AST macros, and comptime functions (after Nim).
  *
- *   template name(x: expr, y: integer, rest: expr...) -> integer:
+ *   template name(x: expr, y: integer, rest: expr...) returns integer:
  *       body statements; return gives the value
  *   end
- *   macro name(node: ast) -> ast:
+ *   macro name(node: ast) returns ast:
  *       body statements running at compile time; return an Ast
  *   end
- *   comptime function helper(x: integer) -> integer:
+ *   comptime function helper(x: integer) returns integer:
  *       body statements, callable only from AST macros
  *   end
  *
@@ -251,66 +251,6 @@ void freya_parser_parse_macro_decl(Parser *parser, FreyaProgram *program,
  * a token slice; expansion (src/parser/macro.c) substitutes
  * template parameters and the compile-time evaluator
  * (src/comptime/macro_eval.c) runs AST macro bodies. */
-
-/* Whether the fn token at pos opens a removed-spelling
-   lambda body (fn(...) -> T: ... end) rather than a
-   function type. */
-static int fn_opens_lambda(const Parser *parser, size_t pos) {
-    size_t i = pos + 1;
-    int depth = 0;
-    if (i >= parser->count ||
-        parser->tokens[i].kind != FREYA_TOK_LPAREN) {
-        return 0;
-    }
-    for (; i < parser->count; i++) {
-        FreyaTokenKind kind = parser->tokens[i].kind;
-        if (kind == FREYA_TOK_LPAREN || kind == FREYA_TOK_LBRACKET ||
-            kind == FREYA_TOK_LBRACE) {
-            depth++;
-        } else if (kind == FREYA_TOK_RPAREN ||
-                   kind == FREYA_TOK_RBRACKET ||
-                   kind == FREYA_TOK_RBRACE) {
-            depth--;
-            if (depth == 0) {
-                i++;
-                break;
-            }
-        }
-    }
-    if (i < parser->count &&
-        parser->tokens[i].kind == FREYA_TOK_ARROW) {
-        i++;
-        depth = 0;
-        for (; i < parser->count; i++) {
-            FreyaTokenKind kind = parser->tokens[i].kind;
-            if (kind == FREYA_TOK_LPAREN ||
-                kind == FREYA_TOK_LBRACKET ||
-                kind == FREYA_TOK_LBRACE ||
-                kind == FREYA_TOK_LT) {
-                depth++;
-            } else if (kind == FREYA_TOK_RPAREN ||
-                       kind == FREYA_TOK_RBRACKET ||
-                       kind == FREYA_TOK_RBRACE ||
-                       kind == FREYA_TOK_GT) {
-                if (depth == 0) {
-                    return 0;
-                }
-                depth--;
-            } else if (depth == 0 && kind == FREYA_TOK_COLON) {
-                return 1;
-            } else if (depth == 0 &&
-                       (kind == FREYA_TOK_NEWLINE ||
-                        kind == FREYA_TOK_COMMA ||
-                        kind == FREYA_TOK_ASSIGN ||
-                        kind == FREYA_TOK_EOF)) {
-                return 0;
-            }
-        }
-        return 0;
-    }
-    return i < parser->count &&
-           parser->tokens[i].kind == FREYA_TOK_COLON;
-}
 
 /* Whether the token at pos opens a block closed by end. The
    body collector counts these against end tokens; every end in
@@ -328,8 +268,6 @@ static int token_opens_block(const Parser *parser, size_t pos) {
     case FREYA_TOK_FOR:
     case FREYA_TOK_MATCH:
         return 1;
-    case FREYA_TOK_FN:
-        return fn_opens_lambda(parser, pos);
     case FREYA_TOK_IDENT:
         if (token->text == NULL) {
             return 0;
@@ -521,7 +459,7 @@ void freya_parser_parse_template_decl(Parser *parser,
     decl.name = name->text;
     decl.span = name->span;
     parse_macro_params(parser, &decl, is_ast_macro);
-    if (match(parser, FREYA_TOK_ARROW)) {
+    if (match_word(parser, "returns")) {
         if (is_ast_macro) {
             const FreyaToken *ret = freya_parser_expect(
                 parser, FREYA_TOK_IDENT,
@@ -537,7 +475,7 @@ void freya_parser_parse_template_decl(Parser *parser,
     } else if (is_ast_macro) {
         freya_parser_error_at(parser, name->span,
             FREYA_DIAG_PARSE_INVALID_DECLARATION,
-                 "an AST macro declares -> ast");
+                 "an AST macro declares returns ast");
     }
     freya_parser_expect(parser, FREYA_TOK_COLON,
            "':' after the macro or template signature");

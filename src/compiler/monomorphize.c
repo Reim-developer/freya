@@ -142,7 +142,7 @@ static void append_type_name(Mono *mono, FreyaVec *buffer,
             append_type_name(mono, buffer,
                 *(FreyaType *const *)freya_vec_get(&type->params, i));
         }
-        append_text(mono, buffer, ")->");
+        append_text(mono, buffer, ") returns ");
         append_type_name(mono, buffer, type->return_type);
         return;
     default:

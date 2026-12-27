@@ -685,8 +685,8 @@ static void merge_generated_items(Expand *expand,
     }
     for (i = 0; i < generated->constants.count; i++) {
         FREYA_VEC_PUSH(expand->arena, &program->constants,
-                       FreyaConstDecl,
-                       *(FreyaConstDecl *)freya_vec_get(
+                       FreyaConstantDecl,
+                       *(FreyaConstantDecl *)freya_vec_get(
                            &generated->constants, i));
     }
     for (i = 0; i < generated->macros.count; i++) {
@@ -845,7 +845,7 @@ int freya_expand_macros_with(FreyaArena *arena, FreyaProgram *program,
     }
     for (i = 0; i < program->constants.count && !expand.failed;
          i++) {
-        FreyaConstDecl *decl = (FreyaConstDecl *)freya_vec_get(
+        FreyaConstantDecl *decl = (FreyaConstantDecl *)freya_vec_get(
             &program->constants, i);
         expand_type(&expand, &decl->type, 0, -1);
         expand_expr(&expand, &decl->value, 0, -1);

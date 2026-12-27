@@ -1,7 +1,8 @@
 // Result combinators beyond the core methods, written in Freya.
 // Import with: import std::result from std as result
 
-public function map_err<T, E, F>(value: Result<T, E>, f: Function(E) -> F) -> Result<T, F>:
+public function map_err<T, E, F>(value: Result<T, E>,
+	f: Function(E) returns F) returns Result<T, F>:
 	match value:
 		case Success(inner):
 			return Success(inner)
@@ -12,7 +13,8 @@ public function map_err<T, E, F>(value: Result<T, E>, f: Function(E) -> F) -> Re
 	end
 end
 
-public function or_else<T, E>(value: Result<T, E>, fallback: Function(E) -> Result<T, E>) -> Result<T, E>:
+public function or_else<T, E>(value: Result<T, E>,
+	fallback: Function(E) returns Result<T, E>) returns Result<T, E>:
 	match value:
 		case Success(inner):
 			return Success(inner)
@@ -23,7 +25,7 @@ public function or_else<T, E>(value: Result<T, E>, fallback: Function(E) -> Resu
 	end
 end
 
-public function value_or_else<T, E>(value: Result<T, E>, fallback: Function(E) -> T) -> T:
+public function value_or_else<T, E>(value: Result<T, E>, fallback: Function(E) returns T) returns T:
 	match value:
 		case Success(inner):
 			return inner
@@ -34,7 +36,8 @@ public function value_or_else<T, E>(value: Result<T, E>, fallback: Function(E) -
 	end
 end
 
-public function is_success_and<T, E>(value: Result<T, E>, check: Function(T) -> boolean) -> boolean:
+public function is_success_and<T, E>(value: Result<T, E>,
+	check: Function(T) returns boolean) returns boolean:
 	match value:
 		case Success(inner):
 			return check(inner)
@@ -46,7 +49,7 @@ public function is_success_and<T, E>(value: Result<T, E>, check: Function(T) -> 
 end
 
 // Result<Option<T>, E> becomes Option<Result<T, E>>.
-public function transpose<T, E>(value: Result<Option<T>, E>) -> Option<Result<T, E>>:
+public function transpose<T, E>(value: Result<Option<T>, E>) returns Option<Result<T, E>>:
 	match value:
 		case Success(Some(inner)):
 			return Some(Success(inner))
@@ -62,7 +65,7 @@ end
 
 // Collects results into one Result of an array, stopping at the
 // first Failure.
-public function collect<T, E>(values: Result<T, E>[]) -> Result<T[], E>:
+public function collect<T, E>(values: Result<T, E>[]) returns Result<T[], E>:
 	mutable variable collected: T[] = []
 	for value: Result<T, E> in values:
 		match value:

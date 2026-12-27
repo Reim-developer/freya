@@ -14,14 +14,14 @@ static void expect_no_leak(const char *source, const char *expected) {
 
 static void test_lambda_and_function_values(void) {
     expect_output(
-        "private function double(n: integer) -> integer:\n"
+        "private function double(n: integer) returns integer:\n"
         "\treturn n * 2\n"
         "end\n"
-        "private function apply(f: Function(integer) -> integer, value: integer) -> integer:\n"
+        "private function apply(f: Function(integer) returns integer, value: integer) returns integer:\n"
         "\treturn f(value)\n"
         "end\n"
-        "private function main() -> void:\n"
-        "\tvariable add: Function(integer) -> integer = anonymous function (x: integer) -> integer => x + 1\n"
+        "private function main() returns void:\n"
+        "\tvariable add: Function(integer) returns integer = anonymous function (x: integer) returns integer => x + 1\n"
         "\tprint(add(41))\n"
         "\tprint(apply(double, 21))\n"
         "\tprint(apply(add, 1))\n"
@@ -33,15 +33,15 @@ static void test_capture_semantics(void) {
     /* Immutable captures copy at creation; mutable variable captures share one
        cell across the enclosing scope and every closure. */
     expect_output(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable base: integer = 10\n"
-        "\tvariable read_base: Function() -> integer = anonymous function [capture base] () -> integer => base\n"
+        "\tvariable read_base: Function() returns integer = anonymous function [capture base] () returns integer => base\n"
         "\tmutable variable count: integer = 0\n"
-        "\tvariable inc: Function() -> integer = anonymous function [capture count] () -> integer:\n"
+        "\tvariable inc: Function() returns integer = anonymous function [capture count] () returns integer:\n"
         "\t\tcount += 1\n"
         "\t\treturn count\n"
         "\tend\n"
-        "\tvariable read_count: Function() -> integer = anonymous function [capture count] () -> integer => count\n"
+        "\tvariable read_count: Function() returns integer = anonymous function [capture count] () returns integer => count\n"
         "\tcount = 40\n"
         "\tprint(read_base())\n"
         "\tprint(inc())\n"
@@ -51,15 +51,15 @@ static void test_capture_semantics(void) {
         "10\n41\n41\n41\n");
     /* Nested lambda captures propagate through the outer lambda. */
     expect_output(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable total: integer = 1\n"
-        "\tvariable outer: Function() -> Function() -> integer = anonymous function "
-        "[capture total] () -> Function() -> integer =>\n"
-        "\t\tanonymous function [capture total] () -> integer:\n"
+        "\tvariable outer: Function() returns Function() returns integer = anonymous function "
+        "[capture total] () returns Function() returns integer =>\n"
+        "\t\tanonymous function [capture total] () returns integer:\n"
         "\t\t\ttotal += 10\n"
         "\t\t\treturn total\n"
         "\t\tend\n"
-        "\tvariable inner: Function() -> integer = outer()\n"
+        "\tvariable inner: Function() returns integer = outer()\n"
         "\tprint(inner())\n"
         "\tprint(total)\n"
         "end\n",
@@ -69,17 +69,17 @@ static void test_capture_semantics(void) {
 static void test_escaping_and_storage(void) {
     expect_no_leak(
         "private struct Holder:\n"
-        "\tpublic callback: Function(integer) -> integer\n"
+        "\tpublic callback: Function(integer) returns integer\n"
         "end\n"
         "private enum MaybeFn:\n"
-        "\tSomeFn(Function(integer) -> integer)\n"
+        "\tSomeFn(Function(integer) returns integer)\n"
         "\tNoFn\n"
         "end\n"
-        "private function make_adder(amount: integer) -> Function(integer) -> integer:\n"
-        "\treturn anonymous function [capture amount] (x: integer) -> integer => x + amount\n"
+        "private function make_adder(amount: integer) returns Function(integer) returns integer:\n"
+        "\treturn anonymous function [capture amount] (x: integer) returns integer => x + amount\n"
         "end\n"
-        "private function main() -> void:\n"
-        "\tvariable adders: (Function(integer) -> integer)[] = [make_adder(1), make_adder(10)]\n"
+        "private function main() returns void:\n"
+        "\tvariable adders: (Function(integer) returns integer)[] = [make_adder(1), make_adder(10)]\n"
         "\tvariable holder: Holder = new Holder(callback: adders[1])\n"
         "\tvariable maybe: MaybeFn = MaybeFn::SomeFn(adders[0])\n"
         "\tprint(adders[0](41))\n"
@@ -91,19 +91,19 @@ static void test_escaping_and_storage(void) {
 
 static void test_recursive_closure_and_generic_hof(void) {
     expect_output(
-        "private function identity<T>(value: T) -> T:\n"
+        "private function identity<T>(value: T) returns T:\n"
         "\treturn value\n"
         "end\n"
-        "private function apply<T>(f: Function(T) -> T, value: T) -> T:\n"
+        "private function apply<T>(f: Function(T) returns T, value: T) returns T:\n"
         "\treturn f(value)\n"
         "end\n"
-        "private function main() -> void:\n"
-        "\tmutable variable fact: Function(integer) -> integer = anonymous function [capture fact] (n: integer) -> integer =>\n"
+        "private function main() returns void:\n"
+        "\tmutable variable fact: Function(integer) returns integer = anonymous function [capture fact] (n: integer) returns integer =>\n"
         "\t\tn <= 1 ? 1 : n * fact(n - 1)\n"
         "\tprint(fact(6))\n"
-        "\tvariable id: Function(integer) -> integer = identity<integer>\n"
+        "\tvariable id: Function(integer) returns integer = identity<integer>\n"
         "\tprint(apply<integer>(id, 42))\n"
-        "\tprint(apply<string>(anonymous function (s: string) -> string => s + \"!\", \"hi\"))\n"
+        "\tprint(apply<string>(anonymous function (s: string) returns string => s + \"!\", \"hi\"))\n"
         "end\n",
         "720\n42\nhi!\n");
 }
@@ -112,11 +112,11 @@ static void test_closure_cycle_collected(void) {
     /* Closure -> captured mutable variable cell -> array -> closure is a cycle;
        churn must return live objects to baseline. */
     expect_no_leak(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable total: integer = 0\n"
         "\tfor i: integer in 0..2000:\n"
-        "\t\tmutable variable box: (Function() -> integer)[] = []\n"
-        "\t\tvariable f: Function() -> integer = anonymous function [capture box, i] () -> integer => len(box) + i\n"
+        "\t\tmutable variable box: (Function() returns integer)[] = []\n"
+        "\t\tvariable f: Function() returns integer = anonymous function [capture box, i] () returns integer => len(box) + i\n"
         "\t\tbox.push(f)\n"
         "\t\ttotal += box[0]()\n"
         "\tend\n"
@@ -126,40 +126,40 @@ static void test_closure_cycle_collected(void) {
 }
 
 static void test_closure_type_errors(void) {
-    expect_error("private function main() -> void:\n"
-                 "\tvariable f: Function(integer) -> integer = anonymous function (x: integer) -> integer => x\n"
+    expect_error("private function main() returns void:\n"
+                 "\tvariable f: Function(integer) returns integer = anonymous function (x: integer) returns integer => x\n"
                  "\tprint(f(1, 2))\n"
                  "end\n",
                  "expects 1 argument");
-    expect_error("private function main() -> void:\n"
-                 "\tvariable f: Function(integer) -> integer = anonymous function (x: string) -> integer => 1\n"
+    expect_error("private function main() returns void:\n"
+                 "\tvariable f: Function(integer) returns integer = anonymous function (x: string) returns integer => 1\n"
                  "end\n",
-                 "expected Function(integer) -> integer");
-    expect_error("private function main() -> void:\n"
-                 "\tvariable f: Function(integer) -> integer = anonymous function (x: integer) -> integer => x\n"
+                 "expected Function(integer) returns integer");
+    expect_error("private function main() returns void:\n"
+                 "\tvariable f: Function(integer) returns integer = anonymous function (x: integer) returns integer => x\n"
                  "\tprint(f(\"x\"))\n"
                  "end\n",
                  "argument type mismatch");
-    expect_error("private function identity<T>(value: T) -> T:\n"
+    expect_error("private function identity<T>(value: T) returns T:\n"
                  "\treturn value\n"
                  "end\n"
-                 "private function main() -> void:\n"
-                 "\tvariable f: Function(integer) -> integer = identity\n"
+                 "private function main() returns void:\n"
+                 "\tvariable f: Function(integer) returns integer = identity\n"
                  "end\n",
                  "explicit type argument");
 }
 
 static void test_jit_differential_with_closures(void) {
     const char *source =
-        "private function hot(n: integer) -> integer:\n"
+        "private function hot(n: integer) returns integer:\n"
         "\tmutable variable total: integer = 0\n"
         "\tfor i: integer in 0..n:\n"
         "\t\ttotal += i\n"
         "\tend\n"
         "\treturn total\n"
         "end\n"
-        "private function main() -> void:\n"
-        "\tvariable add: Function(integer) -> integer = anonymous function (x: integer) -> integer => x + hot(10)\n"
+        "private function main() returns void:\n"
+        "\tvariable add: Function(integer) returns integer = anonymous function (x: integer) returns integer => x + hot(10)\n"
         "\tmutable variable total: integer = 0\n"
         "\tfor i: integer in 0..200:\n"
         "\t\ttotal += add(i)\n"

@@ -15,7 +15,7 @@ fields that kind needs:
 ```text
 import std::deps from std as deps
 
-public function manifest(d: deps::Deps) -> deps::Manifest:
+public function manifest(d: deps::Deps) returns deps::Manifest:
     d.package("app", version: "0.1.0")
     variable greeter: deps::Dependency = d.path("greeter", "../greeter")
     variable helper: deps::Dependency = d.git("helper",

@@ -7,11 +7,11 @@
 void test_regression_011_function_field_call(void) {
     RunResult result = run_source(
         "private struct Holder:\n"
-        "\tpublic callback: Function(integer) -> integer\n"
+        "\tpublic callback: Function(integer) returns integer\n"
         "end\n"
-        "private function main() -> void:\n"
-        "\tvariable fns: (Function(integer) -> integer)[] = "
-        "[anonymous function (x: integer) -> integer => x + 1]\n"
+        "private function main() returns void:\n"
+        "\tvariable fns: (Function(integer) returns integer)[] = "
+        "[anonymous function (x: integer) returns integer => x + 1]\n"
         "\tvariable holder: Holder = new Holder(callback: fns[0])\n"
         "\tprint(holder.callback(41))\n"
         "end\n");

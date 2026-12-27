@@ -14,7 +14,7 @@
 //
 //   import hippo from hippo
 //
-//   private function main() -> integer:
+//   private function main() returns integer:
 //       return hippo::run_main([hippo::suite("example", [
 //           hippo::test_case("adds", adds),
 //       ])])

@@ -43,7 +43,7 @@ void test_regression_057_ir_lowering_verifier(void) {
         "\tCircle(float)\n"
         "\tUnit\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable p: Point = new Point(x: math::gcd(48, 36), y: 2)\n"
         "\tvariable s: Shape = Shape::Circle(1.5)\n"
         "\tprint(p.x)\n"
@@ -73,7 +73,7 @@ void test_regression_057_ir_lowering_verifier(void) {
     TEST_ASSERT_EQUAL_STRING(first, second);
     TEST_ASSERT_NOT_NULL(strstr(first, "struct Point fields=2"));
     TEST_ASSERT_NOT_NULL(strstr(first, "enum Shape variants=2"));
-    TEST_ASSERT_NOT_NULL(strstr(first, "function main() -> void"));
+    TEST_ASSERT_NOT_NULL(strstr(first, "function main() returns void"));
     TEST_ASSERT_NOT_NULL(strstr(first, "resolved="));
     free(first);
     free(second);

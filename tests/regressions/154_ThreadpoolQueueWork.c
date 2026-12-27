@@ -71,7 +71,7 @@ static int pool_size_for_test(void) {
     "import std::fs from std as fs\n"                                     \
     "import std::https from std as https\n"                               \
     "private async function blocker(port: integer) "                      \
-    "-> Future<boolean>:\n"                                               \
+    "returns Future<boolean>:\n"                                               \
     "\tvariable result: Result<string, string> = await "                  \
     "https::request_async(\"GET\", "                                      \
     "\"http://127.0.0.1:{port}/hold\", [], \"\", 0, false, "              \
@@ -129,14 +129,14 @@ void test_regression_154_threadpool_queue_work(void) {
             "import std::async from std as async\n"
             "import std::fs from std as fs\n"
             "private async function fifo_writer(n: integer) "
-            "-> Future<boolean>:\n"
+            "returns Future<boolean>:\n"
             "\tvariable result: Result<integer, string> = "
             "await fs::write_async("
             "\"freya-regression-fifo-154-{n}\", \"fifo\")\n"
             "\treturn result.is_success()\n"
             "end\n"
             "private async function run(blockers: integer) "
-            "-> Future<void>:\n"
+            "returns Future<void>:\n"
             "\tmutable variable tasks: Task<boolean>[] = []\n"
             "\tmutable variable i: integer = 0\n"
             "\twhile i < blockers:\n"
@@ -174,7 +174,7 @@ void test_regression_154_threadpool_queue_work(void) {
             "\"freya-regression-154-queued.txt\")"
             ".value_or(\"missing\"))\n"
             "end\n"
-            "private function main() -> void:\n"
+            "private function main() returns void:\n"
             "\tblock_on(run(%d))\n"
             "end\n",
             pool);
@@ -199,12 +199,12 @@ void test_regression_154_threadpool_queue_work(void) {
         source, sizeof source,
         BLOCKER_SOURCE
         "private async function slow(port: integer) "
-        "-> Future<boolean>:\n"
+        "returns Future<boolean>:\n"
         "\tdefer print(\"defer slow\")\n"
         "\treturn await blocker(port)\n"
         "end\n"
         "private async function run(port: integer) "
-        "-> Future<void>:\n"
+        "returns Future<void>:\n"
         "\tvariable task: Task<boolean> = spawn(slow(port))\n"
         "\tawait async::sleep(200)\n"
         "\tprint(task.cancel())\n"
@@ -212,7 +212,7 @@ void test_regression_154_threadpool_queue_work(void) {
         "\tprint(task.is_done())\n"
         "\tprint(\"run done\")\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tblock_on(run(%d))\n"
         "\tprint(\"main done\")\n"
         "end\n",
@@ -241,7 +241,7 @@ void test_regression_154_threadpool_queue_work(void) {
             "import std::fs from std as fs\n"
             "import std::https from std as https\n"
             "private async function writer(n: integer) "
-            "-> Future<integer>:\n"
+            "returns Future<integer>:\n"
             "\tvariable written: Result<integer, string> = "
             "await fs::write_async("
             "\"freya-regression-154-{n}.txt\", \"data-{n}\")\n"
@@ -255,7 +255,7 @@ void test_regression_154_threadpool_queue_work(void) {
             "\treturn written.value_or(0)\n"
             "end\n"
             "private async function fetch(port: integer) "
-            "-> Future<string>:\n"
+            "returns Future<string>:\n"
             "\tvariable result: Result<string, string> = "
             "await https::request_async(\"GET\", "
             "\"http://127.0.0.1:{port}/ok\", [], \"\", 0, "
@@ -264,7 +264,7 @@ void test_regression_154_threadpool_queue_work(void) {
             "\treturn result.value_or(\"ERR\")\n"
             "end\n"
             "private async function run(port: integer) "
-            "-> Future<void>:\n"
+            "returns Future<void>:\n"
             "\tmutable variable writers: Task<integer>[] = []\n"
             "\tmutable variable fetches: Task<string>[] = []\n"
             "\tmutable variable i: integer = 0\n"
@@ -286,7 +286,7 @@ void test_regression_154_threadpool_queue_work(void) {
             "\t\tprint(await task)\n"
             "\tend\n"
             "end\n"
-            "private function main() -> void:\n"
+            "private function main() returns void:\n"
             "\tblock_on(run(%d))\n"
             "end\n",
             server.port);
@@ -317,14 +317,14 @@ void test_regression_154_threadpool_queue_work(void) {
             "import std::async from std as async\n"
             "import std::fs from std as fs\n"
             "private async function fifo_writer(n: integer) "
-            "-> Future<boolean>:\n"
+            "returns Future<boolean>:\n"
             "\tvariable result: Result<integer, string> = "
             "await fs::write_async("
             "\"freya-regression-fifo-154d-{n}\", \"fifo\")\n"
             "\treturn result.is_success()\n"
             "end\n"
             "private async function run(blockers: integer) "
-            "-> Future<void>:\n"
+            "returns Future<void>:\n"
             "\tmutable variable i: integer = 0\n"
             "\twhile i < blockers:\n"
             "\t\tvariable held: Task<boolean> = "
@@ -338,7 +338,7 @@ void test_regression_154_threadpool_queue_work(void) {
             "\"destroy\"))\n"
             "\tawait async::sleep(100)\n"
             "end\n"
-            "private function main() -> void:\n"
+            "private function main() returns void:\n"
             "\tblock_on(run(%d))\n"
             "\tprint(\"main done\")\n"
             "end\n",
@@ -359,7 +359,7 @@ void test_regression_154_threadpool_queue_work(void) {
         }
         expect_output(
             "import std::fs from std as fs\n"
-            "private async function run() -> Future<void>:\n"
+            "private async function run() returns Future<void>:\n"
             "\tmatch await fs::write_async("
             "\"freya-regression-154-destroy.txt\", \"after\"):\n"
             "\t\tcase Success(bytes):\n"
@@ -370,7 +370,7 @@ void test_regression_154_threadpool_queue_work(void) {
             "\t\tend\n"
             "\tend\n"
             "end\n"
-            "private function main() -> void:\n"
+            "private function main() returns void:\n"
             "\tblock_on(run())\n"
             "end\n",
             "5\n");

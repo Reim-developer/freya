@@ -11,7 +11,7 @@ import e2e from e2e as harness
 import std::path from std as path
 import std::process from std as process
 
-private function main() -> integer:
+private function main() returns integer:
 	mutable variable h: harness::Harness = harness::harness_new()
 	variable root: string = h.temp_dir("hippo-native")
 	variable tests_run: process::Output = h.run_full(

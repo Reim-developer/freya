@@ -527,7 +527,7 @@ static void run_ntlm_case(int mode, const char *target_url,
     TEST_ASSERT_TRUE(ntlm_server_start(&server, mode));
     snprintf(source, sizeof source,
              "import std::https from std as https\n"
-             "private function main() -> void:\n"
+             "private function main() returns void:\n"
              "\tmatch https::request(\"GET\", \"%s\", [], "
              "proxy_url: \"http://127.0.0.1:%d\", "
              "proxy_username: \"Domain\\\\User\", "
@@ -596,7 +596,7 @@ void test_regression_052_ntlm_proxy_auth(void) {
        proxy, is an explicit error before any socket opens. */
     result = run_source(
         "import std::https from std as https\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(https::request(\"GET\", \"http://example.com/\", "
         "[], proxy_url: \"http://127.0.0.1:8080\", "
         "allow_ntlm_proxy_auth: true).is_failure())\n"

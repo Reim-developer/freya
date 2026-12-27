@@ -1,6 +1,6 @@
 # Threads and channels
 
-`thread_spawn(closure)` runs a `Function() -> T` closure on a real
+`thread_spawn(closure)` runs a `Function() returns T` closure on a real
 OS thread and returns a `JoinHandle<T>`. `handle.join()` waits
 and returns `Result<T, string>`: `Success` with the closure result,
 or `Failure` with the thread's runtime error message. Joining twice
@@ -9,9 +9,9 @@ detaches the thread. A thread calling `exit(code)` joins as
 `Failure("thread exited with code N")`; it cannot exit the process.
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     variable ch: Channel<integer> = Channel<integer>::unbounded()
-    variable handle: JoinHandle<integer> = thread_spawn(anonymous function [capture ch] () -> integer:
+    variable handle: JoinHandle<integer> = thread_spawn(anonymous function [capture ch] () returns integer:
         mutable variable total: integer = 0
         for i: integer in 0..5:
             match ch.recv():
@@ -122,7 +122,7 @@ program's explicit `join()`; structured concurrency with an
 automatic join is a separate facility, not part of `using`.
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     variable ch: Channel<integer> = new Channel<integer>(2)
     print(ch.try_recv().is_some())
     print(ch.send(7))
@@ -153,7 +153,7 @@ rotates between executions instead of following source order,
 so a busy first case cannot starve the rest.
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     variable jobs: Channel<integer> = new Channel<integer>(1)
     variable results: Channel<integer> = new Channel<integer>(1)
     print(jobs.send(20))

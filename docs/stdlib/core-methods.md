@@ -12,15 +12,15 @@ value.
 | `is_some()` / `is_none()` | `boolean` | Whether an `Option` holds a value. |
 | `is_success()` / `is_failure()` | `boolean` | Whether a `Result` holds a value. |
 | `value_or(default)` | `T` | The value, or the default. |
-| `map(Function(T) -> U)` | `Option<U>` / `Result<U, E>` | Transform the value when present. |
-| `and_then(Function(T) -> Option<U>)` | `Option<U>` | Chain a fallible step. |
-| `and_then(Function(T) -> Result<U, E>)` | `Result<U, E>` | Chain a fallible step. |
+| `map(Function(T) returns U)` | `Option<U>` / `Result<U, E>` | Transform the value when present. |
+| `and_then(Function(T) returns Option<U>)` | `Option<U>` | Chain a fallible step. |
+| `and_then(Function(T) returns Result<U, E>)` | `Result<U, E>` | Chain a fallible step. |
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     variable parsed: Result<integer, string> = "42".parse_integer()
-    print(parsed.map(anonymous function (n: integer) -> integer => n + 1).value_or(0))
-    print(parsed.and_then(anonymous function (n: integer) -> Result<integer, string> =>
+    print(parsed.map(anonymous function (n: integer) returns integer => n + 1).value_or(0))
+    print(parsed.and_then(anonymous function (n: integer) returns Result<integer, string> =>
         n > 0 ? Success(n) : Failure("not positive")).is_success())
     variable maybe: Option<integer> = Some(41)
     variable present: integer = maybe otherwise absent
@@ -45,14 +45,14 @@ for `Option`; the manual panic path is a match arm such as
 | Method | Meaning |
 | --- | --- |
 | `push(value)` | Append. Requires a `variable` receiver; writes back a new array. |
-| `pop() -> Option<T>` | Remove and return the last element; `None` when empty. |
+| `pop() returns Option<T>` | Remove and return the last element; `None` when empty. |
 | `insert(index, value)` | Insert at `index`; out of range is a runtime error. |
-| `remove(index) -> Option<T>` | Remove and return the element; `None` out of range. |
-| `contains(value) -> boolean` | Membership for scalar elements. |
+| `remove(index) returns Option<T>` | Remove and return the element; `None` out of range. |
+| `contains(value) returns boolean` | Membership for scalar elements. |
 | `sort()` | Stable sort for `integer`, `float`, or `string` elements. Returns the receiver array for chaining. |
-| `sort(Function(T, T) -> integer)` | Stable sort with a comparator returning negative, zero, or positive. |
+| `sort(Function(T, T) returns integer)` | Stable sort with a comparator returning negative, zero, or positive. |
 | `reverse()` | Reverse in write-back form. Returns the receiver array for chaining. |
-| `join(separator) -> string` | Join a `string[]` with a separator. |
+| `join(separator) returns string` | Join a `string[]` with a separator. |
 
 The mutating methods (`push`, `pop`, `insert`, `remove`, `sort`,
 `reverse`) require a mutable variable receiver and write the result back
@@ -61,7 +61,7 @@ to it, so other aliases of the old array do not observe the mutation
 unaliased). Sorting is stable: equal elements keep their original order.
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     mutable variable words: string[] = ["pear", "apple", "fig"]
     print(words.sort().join(", "))
     words.push("kiwi")
@@ -71,7 +71,7 @@ private function main() -> void:
     print(words.remove(10).is_none())
     print(words.contains("fig"))
     mutable variable numbers: integer[] = [3, 1, 2]
-    print(numbers.sort(anonymous function (a: integer, b: integer) -> integer => b - a)[0])
+    print(numbers.sort(anonymous function (a: integer, b: integer) returns integer => b - a)[0])
     print(numbers.reverse()[0])
 end
 // output:
@@ -90,13 +90,13 @@ Codepoint semantics throughout.
 
 | Method | Meaning |
 | --- | --- |
-| `split(separator) -> string[]` | Split on a separator. Splitting on an empty separator yields one-codepoint strings, and the empty string split on an empty separator yields an empty array; otherwise empty parts are kept, so `"".split(",")` is one empty string. |
-| `trim() -> string` | Remove Unicode whitespace (the White_Space property): U+0009..U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000..U+200A, U+2028, U+2029, U+202F, U+205F, and U+3000. |
+| `split(separator) returns string[]` | Split on a separator. Splitting on an empty separator yields one-codepoint strings, and the empty string split on an empty separator yields an empty array; otherwise empty parts are kept, so `"".split(",")` is one empty string. |
+| `trim() returns string` | Remove Unicode whitespace (the White_Space property): U+0009..U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000..U+200A, U+2028, U+2029, U+202F, U+205F, and U+3000. |
 | `starts_with(prefix)`, `ends_with(suffix)`, `contains(needle)` | `boolean` tests. |
-| `replace(old, new) -> string` | Replace occurrences. Replacing an empty needle returns the original string. |
+| `replace(old, new) returns string` | Replace occurrences. Replacing an empty needle returns the original string. |
 | `upper()`, `lower()` | Full Unicode case mapping (the locale-independent Default Case Conversion, Unicode 18.0.0 via utf8proc). Mappings may change the codepoint count: sharp s uppercases to `SS`, U+0130 lowercases to `i` plus combining dot above, and word-final sigma lowercases to the final form. Locale rules (such as Turkish dotted I) are not applied, so `I` lowercases to `i`. |
-| `byte_len() -> integer`, `bytes() -> integer[]`, `byte_at(index) -> integer`, `characters() -> character[]` | Explicit byte and codepoint access. |
-| `parse_integer() -> Result<integer, string>` | Strict whole-string parse. |
+| `byte_len() returns integer`, `bytes() returns integer[]`, `byte_at(index) returns integer`, `characters() returns character[]` | Explicit byte and codepoint access. |
+| `parse_integer() returns Result<integer, string>` | Strict whole-string parse. |
 | `parse_i32()`, `parse_u32()`, `parse_u64()` | Sized integer parses returning `Result`. |
 | `parse_float()`, `parse_f32()` | Float parses returning `Result`. |
 
@@ -109,7 +109,7 @@ byte 2`, `invalid integer '': input is empty`, or `invalid float
 '1e999': value is out of range for float`.
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     print("a,b,c".split(",")[1])
     print("  freya  ".trim().upper())
     print("hello".replace("l", "L"))
@@ -128,15 +128,15 @@ end
 
 ## Maps and sets
 
-Map methods: `get(key) -> Option<V>`, `insert(key, value) ->
-Option<V>` (the previous value), `remove(key) -> Option<V>`,
-`contains(key) -> boolean` (also spelled `contains_key`),
-`keys() -> K[]`, `values() -> V[]`, `entries() -> (K, V)[]`,
-`is_empty() -> boolean`, and `clear()`. Indexing `m[key]` returns the
+Map methods: `get(key) returns Option<V>`, `insert(key, value) returns
+Option<V>` (the previous value), `remove(key) returns Option<V>`,
+`contains(key) returns boolean` (also spelled `contains_key`),
+`keys() returns K[]`, `values() returns V[]`, `entries() returns (K, V)[]`,
+`is_empty() returns boolean`, and `clear()`. Indexing `m[key]` returns the
 value and is a runtime error when the key is absent.
 
-Set methods: `add(x) -> boolean` (whether it was newly inserted),
-`remove(x) -> boolean`, `contains(x) -> boolean`, `elements() -> T[]`,
+Set methods: `add(x) returns boolean` (whether it was newly inserted),
+`remove(x) returns boolean`, `contains(x) returns boolean`, `elements() returns T[]`,
 `is_empty()`, and `clear()`. `len` counts entries, and `key in map`
 and `element in set` test membership.
 
@@ -159,7 +159,7 @@ deterministic with a fixed seed, so iteration order never depends
 on hash values; hash-flooding resistance is not claimed.
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     variable scores: Map<string, integer> = Map<string, integer> { "b": 2, "a": 1 }
     print(scores.insert("b", 20).value_or(0))
     print(scores["b"])
@@ -195,8 +195,8 @@ types; there are no explicit type arguments on adapters.
 
 | Method | Result | Meaning |
 | --- | --- | --- |
-| `map(Function(T) -> U)` | `Iterator<U>` | Apply the function per element. |
-| `filter(Function(T) -> boolean)` | `Iterator<T>` | Keep elements passing the predicate. |
+| `map(Function(T) returns U)` | `Iterator<U>` | Apply the function per element. |
+| `filter(Function(T) returns boolean)` | `Iterator<T>` | Keep elements passing the predicate. |
 | `take(integer)` | `Iterator<T>` | At most that many elements; a negative count yields none. |
 | `skip(integer)` | `Iterator<T>` | Drop that many elements; a negative count drops none. |
 | `enumerate()` | `Iterator<Pair<integer, T>>` | Pair each element with its index from 0. |
@@ -204,11 +204,11 @@ types; there are no explicit type arguments on adapters.
 | `collect()` | `T[]` | Consume into a new array. |
 | `count()` | `integer` | Consume and count. |
 | `sum()` | `integer` or `float` | Consume and add; element type must be numeric. |
-| `any(Function(T) -> boolean)` | `boolean` | Short-circuits on the first true. |
-| `all(Function(T) -> boolean)` | `boolean` | Short-circuits on the first false. |
-| `find(Function(T) -> boolean)` | `Option<T>` | First matching element, short-circuiting. |
-| `for_each(Function(T) -> void)` | `void` | Call per element. |
-| `fold(init, Function(A, T) -> A)` | `A` | Left fold with an explicit initial value; `reduce` is an alias with the same signature. |
+| `any(Function(T) returns boolean)` | `boolean` | Short-circuits on the first true. |
+| `all(Function(T) returns boolean)` | `boolean` | Short-circuits on the first false. |
+| `find(Function(T) returns boolean)` | `Option<T>` | First matching element, short-circuiting. |
+| `for_each(Function(T) returns void)` | `void` | Call per element. |
+| `fold(init, Function(A, T) returns A)` | `A` | Left fold with an explicit initial value; `reduce` is an alias with the same signature. |
 
 Laziness is observable: the `map` function is not called until
 consumption, and `take` on an infinite user iterator terminates. An
@@ -221,12 +221,12 @@ adapter does not write back to the original variable, unlike direct
 `for` over a named iterator.
 
 ```freya run
-private function main() -> void:
-    print([1, 2, 3, 4].filter(anonymous function (x: integer) -> boolean => x % 2 == 0).collect()[1])
+private function main() returns void:
+    print([1, 2, 3, 4].filter(anonymous function (x: integer) returns boolean => x % 2 == 0).collect()[1])
     print((0..10).skip(8).count())
-    print([5, 6, 7].find(anonymous function (x: integer) -> boolean => x > 5).value_or(0))
-    print([1, 2, 3].any(anonymous function (x: integer) -> boolean => x == 2))
-    print([1, 2, 3].all(anonymous function (x: integer) -> boolean => x > 0))
+    print([5, 6, 7].find(anonymous function (x: integer) returns boolean => x > 5).value_or(0))
+    print([1, 2, 3].any(anonymous function (x: integer) returns boolean => x == 2))
+    print([1, 2, 3].all(anonymous function (x: integer) returns boolean => x > 0))
 end
 // output:
 // 4
@@ -243,7 +243,7 @@ and `wrapping_mul(other)` methods reducing modulo 2^width, the
 explicit alternative to checked arithmetic.
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     variable biggest: u64 = 18446744073709551615u64
     print(biggest.wrapping_add(1u64))
     print("42".parse_u32().value_or(0u32))

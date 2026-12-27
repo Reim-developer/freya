@@ -1,4 +1,4 @@
-private function main() -> void:
+private function main() returns void:
 	variable name: string = "freya"
 	variable n: integer = 42
 	print("hello, {name}! n={n + 1}")

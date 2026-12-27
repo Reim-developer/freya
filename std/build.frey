@@ -4,7 +4,7 @@
 //
 //   import std::build from std as build
 //
-//   public function targets(b: build::Builder) -> build::Graph:
+//   public function targets(b: build::Builder) returns build::Graph:
 //       b.crate("core", root: "lib/core.frey")
 //       b.public_module("core::net",
 //           files: ["lib/core/net/tcp.frey",
@@ -71,7 +71,7 @@ public class Builder:
 	// path relative to the importing file. The root file
 	// stays thin: declarations and re-exports, with logic
 	// in the named module files below it.
-	public function crate(self: Self, name: string, root: string) -> void:
+	public function crate(self: Self, name: string, root: string) returns void:
 		self.declare_module(name, [root], true)
 	end
 	// Declares a public module in the tree. Every parent
@@ -82,17 +82,17 @@ public class Builder:
 	// one module, their declarations merge, and private
 	// declarations are visible across its files and
 	// nowhere else.
-	public function public_module(self: Self, path: string, files: string[]) -> void:
+	public function public_module(self: Self, path: string, files: string[]) returns void:
 		self.declare_module(path, files, true)
 	end
 	// Declares a private module in the tree: importable
 	// only from modules inside the same crate. Its files
 	// merge into one module, as with public_module.
-	public function module(self: Self, path: string, files: string[]) -> void:
+	public function module(self: Self, path: string, files: string[]) returns void:
 		self.declare_module(path, files, false)
 	end
 	private function declare_module(self: Self, path: string, files: string[],
-			is_public: boolean) -> void:
+		is_public: boolean) returns void:
 		assert(len(path) > 0, "module declaration names no path")
 		assert(len(files) > 0, "module '" + path + "' declares no files")
 		assert(self.module_entries.get(path).is_none(), "module '" + path +
@@ -110,7 +110,7 @@ public class Builder:
 	// needs no main. `freya build` checks the entry with
 	// its test blocks and builds no artifact for it;
 	// running the tests is `freya test` alone.
-	public function freya_test(self: Self, name: string, entry: string) -> Target:
+	public function freya_test(self: Self, name: string, entry: string) returns Target:
 		return self.declare(new Target(name: name, entry: entry))
 	end
 	// Assembles the graph from the declared targets, in
@@ -118,23 +118,21 @@ public class Builder:
 	// have been declared through this builder. A project
 	// that declares only a module tree returns an empty
 	// list.
-	public function graph(self: Self, targets: Target[]) -> Graph:
+	public function graph(self: Self, targets: Target[]) returns Graph:
 		mutable variable seen: Map<string, integer> = Map<string, integer> {}
 		for target: Target in targets:
-			assert(self.declared.get(target.name).is_some(),
-				"target '" + target.name + "' was not declared through the builder")
-			assert(seen.get(target.name).is_none(),
-				"target '" + target.name + "' is listed twice in the graph")
+			assert(self.declared.get(target.name).is_some(), "target '" + target.name +
+				"' was not declared through the builder")
+			assert(seen.get(target.name).is_none(), "target '" + target.name +
+				"' is listed twice in the graph")
 			seen.insert(target.name, 1)
 		end
-		return new Graph(
-			targets: targets,
-			modules: self.module_entries.values() )
+		return new Graph(targets: targets, modules: self.module_entries.values())
 	end
-	private function declare(self: Self, target: Target) -> Target:
+	private function declare(self: Self, target: Target) returns Target:
 		assert(len(target.name) > 0, "build target declares no name")
-		assert(self.declared.get(target.name).is_none(),
-			"duplicate build target '" + target.name + "'")
+		assert(self.declared.get(target.name).is_none(), "duplicate build target '" + target.name +
+			"'")
 		variable declared: Map<string, integer> = self.declared
 		declared.insert(target.name, 1)
 		return target

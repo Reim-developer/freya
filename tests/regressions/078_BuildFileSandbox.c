@@ -92,12 +92,12 @@ void test_regression_078_build_file_sandbox(void) {
     test_make_dir_in(work_dir, "src");
     test_make_dir_in(work_dir, "lib");
     test_write_file_in(work_dir, "lib/core.frey",
-               "public function answer() -> integer:\n"
+               "public function answer() returns integer:\n"
                "\treturn 42\n"
                "end\n");
     test_write_file_in(work_dir, "src/main.frey",
                "import core from core\n"
-               "private function main() -> void:\n"
+               "private function main() returns void:\n"
                "\tprint(core::answer())\n"
                "end\n");
 
@@ -105,7 +105,7 @@ void test_regression_078_build_file_sandbox(void) {
        declared test target. */
     result = analyze(
         "import std::build from std as build\n"
-        "public function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) returns "
         "build::Graph:\n"
         "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
         "\tvariable tests: build::Target = b.freya_test("
@@ -133,7 +133,7 @@ void test_regression_078_build_file_sandbox(void) {
     expect_analysis_error(
         "import std::build from std as build\n"
         "import std::fs from std as fs\n"
-        "public function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) returns "
         "build::Graph:\n"
         "\tvariable app: build::Target = b.freya_test("
         "\"app\", entry: \"src/main.frey\")\n"
@@ -142,7 +142,7 @@ void test_regression_078_build_file_sandbox(void) {
         "not allowed in a build file");
     expect_analysis_error(
         "import std::build from std as build\n"
-        "public function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) returns "
         "build::Graph:\n"
         "\tvariable home: string = env(\"HOME\").value_or(\"\")\n"
         "\tvariable app: build::Target = b.freya_test(home, "
@@ -152,8 +152,8 @@ void test_regression_078_build_file_sandbox(void) {
         "capability");
     expect_analysis_error(
         "import std::build from std as build\n"
-        "private host function steal() -> string\n"
-        "public function targets(b: build::Builder) -> "
+        "private host function steal() returns string\n"
+        "public function targets(b: build::Builder) returns "
         "build::Graph:\n"
         "\tvariable app: build::Target = b.freya_test("
         "\"app\", entry: \"src/main.frey\")\n"
@@ -164,7 +164,7 @@ void test_regression_078_build_file_sandbox(void) {
     /* Graph validation: glob, escape, and duplicate. */
     expect_analysis_error(
         "import std::build from std as build\n"
-        "public function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) returns "
         "build::Graph:\n"
         "\tvariable app: build::Target = b.freya_test("
         "\"app\", entry: \"src/*.frey\")\n"
@@ -173,7 +173,7 @@ void test_regression_078_build_file_sandbox(void) {
         "glob");
     expect_analysis_error(
         "import std::build from std as build\n"
-        "public function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) returns "
         "build::Graph:\n"
         "\tvariable app: build::Target = b.freya_test("
         "\"app\", entry: \"../outside.frey\")\n"
@@ -182,7 +182,7 @@ void test_regression_078_build_file_sandbox(void) {
         "escapes the project root");
     expect_analysis_error(
         "import std::build from std as build\n"
-        "public function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) returns "
         "build::Graph:\n"
         "\tvariable a: build::Target = b.freya_test("
         "\"app\", entry: \"src/main.frey\")\n"

@@ -10,7 +10,7 @@ import std::crypto from std as crypto
 import std::env from std as env
 import std::time from std as time
 
-private function main() -> void:
+private function main() returns void:
 	mutable variable heap: collections::Heap<integer> = collections::heap_new<integer>()
 	for n: integer in [5, 1, 9, 3]:
 		heap.push<integer>(n)

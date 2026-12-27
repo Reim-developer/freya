@@ -13,7 +13,7 @@ import std::fs from std as fs
 import std::path from std as path
 import std::process from std as process
 
-private function main() -> integer:
+private function main() returns integer:
 	mutable variable h: harness::Harness = harness::harness_new()
 	for name: string in h.list_dir(h.subject):
 		if not name.ends_with(".frey"):

@@ -3,7 +3,7 @@
 // "/". These functions never touch the filesystem.
 // Import with: import std::path from std as path
 
-private function last_separator(text: string) -> integer:
+private function last_separator(text: string) returns integer:
 	mutable variable found: integer = -1
 	variable characters: character[] = text.characters()
 	for i: integer in 0..len(characters):
@@ -16,7 +16,7 @@ end
 
 // Final component: basename("a/b/c.txt") is "c.txt". A trailing
 // separator is ignored; the root has an empty basename.
-public function basename(path: string) -> string:
+public function basename(path: string) returns string:
 	mutable variable text: string = path
 	while len(text) > 1 and (text.ends_with("/") or text.ends_with("\\")):
 		text = text[0..len(text) - 1]
@@ -30,7 +30,7 @@ end
 
 // Everything before the final component: dirname("a/b") is "a",
 // dirname("b") is ".", dirname("/b") is "/".
-public function dirname(path: string) -> string:
+public function dirname(path: string) returns string:
 	mutable variable text: string = path
 	while len(text) > 1 and (text.ends_with("/") or text.ends_with("\\")):
 		text = text[0..len(text) - 1]
@@ -47,7 +47,7 @@ end
 
 // Extension without the dot, or "" when there is none. A leading
 // dot in the basename does not start an extension.
-public function extension(path: string) -> string:
+public function extension(path: string) returns string:
 	variable base: string = basename(path)
 	mutable variable found: integer = -1
 	variable characters: character[] = base.characters()
@@ -63,7 +63,7 @@ public function extension(path: string) -> string:
 end
 
 // Basename without its extension.
-public function stem(path: string) -> string:
+public function stem(path: string) returns string:
 	variable base: string = basename(path)
 	variable ext: string = extension(path)
 	if len(ext) == 0:
@@ -72,13 +72,14 @@ public function stem(path: string) -> string:
 	return base[0..len(base) - len(ext) - 1]
 end
 
-public function is_absolute(path: string) -> boolean:
+public function is_absolute(path: string) returns boolean:
 	if path.starts_with("/") or path.starts_with("\\"):
 		return true
 	end
 	// Windows drive form "C:/..." or "C:\\...".
 	variable characters: character[] = path.characters()
-	if len(characters) >= 3 and characters[1] == ':' and (characters[2] == '/' or characters[2] == '\\'):
+	if len(characters) >= 3 and characters[1] == ':' and
+		(characters[2] == '/' or characters[2] == '\\'):
 		variable letter: character = characters[0]
 		return (letter >= 'a' and letter <= 'z') or (letter >= 'A' and letter <= 'Z')
 	end
@@ -86,7 +87,7 @@ public function is_absolute(path: string) -> boolean:
 end
 
 // Joins with "/". An absolute right side replaces the left.
-public function join(left: string, right: string) -> string:
+public function join(left: string, right: string) returns string:
 	if len(right) == 0:
 		return left
 	end
@@ -102,7 +103,7 @@ end
 // Lexical normalization: "." components drop, ".." cancels a
 // preceding normal component and is kept only when it would
 // escape a relative path::The result uses "/".
-public function normalize(path: string) -> string:
+public function normalize(path: string) returns string:
 	variable absolute: boolean = is_absolute(path)
 	mutable variable parts: string[] = []
 	for part: string in path.replace("\\", "/").split("/"):

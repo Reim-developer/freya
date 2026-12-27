@@ -39,12 +39,12 @@ static const char *overlay_read(void *context, const char *path,
     (void)context;
     if (strcmp(path, overlay_lib_path) == 0) {
         /* The buffer renamed the export; disk still has add. */
-        text = "public function add2(left: integer, right: integer) -> integer:\n"
+        text = "public function add2(left: integer, right: integer) returns integer:\n"
                "\treturn left + right\n"
                "end\n";
     } else if (strcmp(path, overlay_ghost_path) == 0) {
         /* A module that exists only as an unsaved buffer. */
-        text = "public function answer() -> integer:\n"
+        text = "public function answer() returns integer:\n"
                "\treturn 42\n"
                "end\n";
     }
@@ -88,13 +88,13 @@ void test_regression_080_loader_source_overlay(void) {
     const char *uses_add =
         "import lib from lib\n"
         "\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(lib::add(1, 2))\n"
         "end\n";
     const char *uses_ghost =
         "import ghost from ghost\n"
         "\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(ghost::answer())\n"
         "end\n";
 #if defined(_WIN32)
@@ -113,7 +113,7 @@ void test_regression_080_loader_source_overlay(void) {
     snprintf(path, sizeof path, "%s/lib.frey", work_dir);
     file = fopen(path, "wb");
     TEST_ASSERT_NOT_NULL(file);
-    fputs("public function add(left: integer, right: integer) -> integer:\n"
+    fputs("public function add(left: integer, right: integer) returns integer:\n"
           "\treturn left + right\n"
           "end\n",
           file);
@@ -122,7 +122,7 @@ void test_regression_080_loader_source_overlay(void) {
     file = fopen(path, "wb");
     TEST_ASSERT_NOT_NULL(file);
     fputs("import std::build from std as build\n\n"
-          "public function targets(b: build::Builder) -> "
+          "public function targets(b: build::Builder) returns "
           "build::Graph:\n"
           "\tb.crate(\"lib\", root: \"lib.frey\")\n"
           "\tb.crate(\"ghost\", root: \"ghost.frey\")\n"
