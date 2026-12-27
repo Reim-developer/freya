@@ -80,7 +80,7 @@ def main():
         env.setdefault("FREYA_STD", str(std))
     jobs = [(freya, path, env) for path in selected]
     failures = []
-    with ThreadPoolExecutor(max_workers=16) as pool:
+    with ThreadPoolExecutor(max_workers=4) as pool:
         for result in pool.map(run_one, jobs):
             if result is not None:
                 failures.append(result)
