@@ -173,8 +173,8 @@ static const char *WRAPPER_DEPS =
     "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
     "\td.package(\"wrapper\", version: \"0.1.0\")\n"
     "\tVARIABLE greeter: deps::Dependency = d.path(\"greeter\", \"../" HOSTILE_DIR "\")\n"
-    	"\tRETURN d.manifest(ARRAY greeter END)\n"
-    	"END\n";
+    "\tRETURN d.manifest(ARRAY greeter END)\n"
+    "END FUNCTION manifest\n";
 #else
 /* The POSIX name carries a double quote, which the manifest
    string literal must escape; the path the package manager
