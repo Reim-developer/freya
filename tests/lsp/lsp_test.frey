@@ -816,6 +816,21 @@ PRIVATE FUNCTION change_lib(MUTABLE VARIABLE s: Suite, version: integer, needle:
 	RETURN s
 END FUNCTION change_lib
 
+// Rename a lib function in one full-text change, so the
+// declaration and its END FUNCTION name move together and
+// no intermediate mismatched state is ever published.
+PRIVATE FUNCTION rename_lib(MUTABLE VARIABLE s: Suite, version: integer,
+	from_name: string, to_name: string) RETURNS Suite:
+	BIND s.lib_now.replace("PUBLIC FUNCTION {from_name}(",
+		"PUBLIC FUNCTION {to_name}(") TO s.lib_now
+	BIND s.lib_now.replace("END FUNCTION {from_name}",
+		"END FUNCTION {to_name}") TO s.lib_now
+	BIND did_change(s, s.lib_uri, version,
+		JsonValue::Array(ARRAY client::obj(ARRAY "text" END,
+		ARRAY JsonValue::String(s.lib_now) END) END)) TO s
+	RETURN s
+END FUNCTION rename_lib
+
 PRIVATE FUNCTION queued_diagnostics(MUTABLE VARIABLE s: Suite, uri: string) RETURNS(Suite, integer):
 	MUTABLE VARIABLE count: integer = 0
 	FOR note: JsonValue IN s.queued():
@@ -855,8 +870,7 @@ PRIVATE FUNCTION phase_firewall(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	VARIABLE leaked: (Suite, integer) = queued_diagnostics(s, s.main_uri)
 	BIND leaked.0 TO s
 	s.check("body edit republishes nothing for importer", leaked.1 EQUAL 0, "{leaked.1} queued")
-	BIND change_lib(s, 3, "PUBLIC FUNCTION add(", "PUBLIC FUNCTION add2(") TO s
-	BIND change_lib(s, 4, "END FUNCTION add", "END FUNCTION add2") TO s
+	BIND rename_lib(s, 3, "add", "add2") TO s
 	s.check_no_diagnostics("signature edit lib diagnostics", s.lib_uri)
 	// Workspace symbol search reflects the rename at once:
 	// the cached linkage set must not pin stale symbols, and
@@ -873,17 +887,16 @@ PRIVATE FUNCTION phase_firewall(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	s.check("signature edit rechecks importer", client::jlen(importer) GREATER THAN 0 AND
 		client::jnum(client::jget(client::jat(importer, 0), "severity")) EQUAL 1.0,
 		json::stringify(importer))
-	BIND change_lib(s, 5, "PUBLIC FUNCTION add2(", "PUBLIC FUNCTION add(") TO s
-	BIND change_lib(s, 6, "END FUNCTION add2", "END FUNCTION add") TO s
+	BIND rename_lib(s, 4, "add2", "add") TO s
 	s.check_no_diagnostics("restored lib diagnostics", s.lib_uri)
 	s.check_no_diagnostics("restored main diagnostics", s.main_uri)
-	BIND did_change(s, s.lib_uri, 7,
+	BIND did_change(s, s.lib_uri, 5,
 		JsonValue::Array(ARRAY client::obj(ARRAY "text" END,
 		ARRAY JsonValue::String(s.lib_now) END) END)) TO s
 	MUTABLE VARIABLE note: JsonValue =
 		s.wait_notification("textDocument/publishDiagnostics", s.lib_uri)
 	s.check("identical text republishes new version",
-		client::jnum(client::jget(client::jget(note, "params"), "version")) EQUAL 7.0,
+		client::jnum(client::jget(client::jget(note, "params"), "version")) EQUAL 5.0,
 		json::stringify(note))
 	s.check_empty_diagnostics("identical text diagnostics",
 		client::jget(client::jget(note, "params"), "diagnostics"))
