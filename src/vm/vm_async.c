@@ -43,16 +43,19 @@
  * that nobody drives does not run, and pending tasks left when
  * main returns are dropped. The loop is cooperative and
  * single-threaded per VM; timers, channel readiness, TCP
- * socket readiness, and file, HTTP, and DNS work queued on
- * the libuv threadpool are the readiness sources. The readiness machinery is libuv
+ * socket readiness, HTTPS transfers on the libcurl multi
+ * handle, and file and DNS work queued on the libuv
+ * threadpool are the readiness sources. The readiness machinery is libuv
  * (vm_reactor.c): one loop per VM, driven by block_on with
  * UV_RUN_NOWAIT while work is runnable and UV_RUN_ONCE to
  * park, never UV_RUN_DEFAULT. Timers are one-shot uv_timer
  * handles, cross-thread channel readiness wakes only the
  * VMs registered on that channel through uv_async, blocking
- * file and HTTP operations queue through uv_queue_work on
- * the process-global pool (UV_THREADPOOL_SIZE, default 4),
- * and callbacks only enqueue futures, so every semantic
+ * file operations queue through uv_queue_work on the
+ * process-global pool (UV_THREADPOOL_SIZE, default 4),
+ * HTTPS transfers drive libcurl's multi handle through
+ * uv_poll socket readiness and one uv_timer, and
+ * callbacks only enqueue futures, so every semantic
  * above runs exactly where it ran before.
  *
  * Errors are captured into the future, not raised into the
@@ -512,53 +515,7 @@ static void file_work(void *argument) {
     }
 }
 
-/* HTTP work: like the file work, the blocking fetch runs
-   on the libuv threadpool, so awaiting https::get_async or
-   https::request_async never blocks the event loop. The
-   request is converted from Freya values on the polling
-   thread; the work callback touches only this state, never
-   Freya values. The state is reference counted between the
-   future slot and the queued work exactly like the file
-   state: queued cancellation prevents the transfer,
-   running cancellation detaches and discards while the
-   transfer itself runs to completion on its pool thread. */
-typedef struct {
-    FreyaMutex mutex;
-    int done;
-    int full; /* Success((status, headers, body, cookies, version)) */
-    FreyaHttpRequest request;
-    FreyaHttpResult result;
-    size_t refcount;
-} HttpsState;
-
-static void https_state_release(void *argument) {
-    HttpsState *state = (HttpsState *)argument;
-    int last;
-    freya_mutex_lock(&state->mutex);
-    last = --state->refcount == 0;
-    freya_mutex_unlock(&state->mutex);
-    if (!last) {
-        return;
-    }
-    /* Both frees memset their struct, so releasing after
-       the completion poll consumed the result is safe. */
-    freya_http_request_free(&state->request);
-    freya_http_result_free(&state->result);
-    freya_mutex_destroy(&state->mutex);
-    free(state);
-}
-
-static void https_work(void *argument) {
-    HttpsState *state = (HttpsState *)argument;
-    FreyaHttpResult result;
-    freya_http_request_execute(&state->request, &result);
-    freya_mutex_lock(&state->mutex);
-    state->result = result;
-    state->done = 1;
-    freya_mutex_unlock(&state->mutex);
-}
-
-/* Queues one file or HTTP operation on the threadpool.
+/* Queues one file operation on the threadpool.
    The state carries two references, the future slot and
    the queued work; the slot holds the work handle, whose
    argument is the state. A queue failure (an invalid
@@ -746,113 +703,8 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
             (FreyaWork *)freya_value_as_ptr(aux));
         return 1;
     }
-    case PRIM_HTTPS_GET: {
-        FreyaValue aux = future.array->items[FUT_AUX];
-        HttpsState *state;
-        size_t enum_index =
-            (size_t)future.array->items[FUT_ENUM_INDEX].integer_value;
-        int done;
-        if (aux.kind == FREYA_TYPE_ARRAY) {
-            /* First poll queues the work. Aux is [url, ca]
-               for the legacy GET forms (an empty ca string
-               means system roots), the twenty-one
-               http_request arguments, or those twenty-one
-               plus a trailing full-result flag. */
-            const char *error = NULL;
-            state = (HttpsState *)freya_xrealloc(NULL, sizeof *state);
-            memset(state, 0, sizeof *state);
-            freya_mutex_init(&state->mutex);
-            if (aux.array->length == 2) {
-                FreyaValue url = aux.array->items[0];
-                FreyaValue ca = aux.array->items[1];
-                /* The legacy async forms are https-only, like
-                   their synchronous counterparts. */
-                if (url.string->length < 8 ||
-                    memcmp(url.string->data, "https://", 8) != 0) {
-                    const char *text =
-                        "https_get requires an https:// URL; "
-                        "use https::get_any_scheme for plain HTTP";
-                    FreyaValue message =
-                        freya_value_string(text, strlen(text));
-                    freya_mutex_destroy(&state->mutex);
-                    free(state);
-                    freya_vm_future_complete(
-                        vm, future,
-                        freya_value_enum(
-                            vm->program->enums[enum_index], 1,
-                            message));
-                    future.array->items[FUT_AUX] =
-                        freya_value_void();
-                    freya_value_release(aux);
-                    return 1;
-                }
-                state->request.method =
-                    (char *)freya_xrealloc(NULL, 4);
-                memcpy(state->request.method, "GET", 4);
-                state->request.url = (char *)freya_xrealloc(
-                    NULL, url.string->length + 1);
-                memcpy(state->request.url, url.string->data,
-                       url.string->length + 1);
-                state->request.body =
-                    (char *)freya_xrealloc(NULL, 1);
-                state->request.body[0] = '\0';
-                state->request.accept_encoding =
-                    (char *)freya_xrealloc(
-                        NULL, sizeof "gzip, deflate, br");
-                memcpy(state->request.accept_encoding,
-                       "gzip, deflate, br",
-                       sizeof "gzip, deflate, br");
-                if (ca.string->length > 0) {
-                    state->request.ca_pem = (char *)freya_xrealloc(
-                        NULL, ca.string->length + 1);
-                    memcpy(state->request.ca_pem, ca.string->data,
-                           ca.string->length + 1);
-                }
-            } else if (!freya_http_request_from_values(
-                           aux.array->items,
-                           aux.array->length == 22
-                               ? 21
-                               : aux.array->length,
-                           &state->request, &error)) {
-                FreyaValue message =
-                    freya_value_string(error, strlen(error));
-                freya_mutex_destroy(&state->mutex);
-                free(state);
-                freya_vm_future_complete(
-                    vm, future,
-                    freya_value_enum(
-                        vm->program->enums[enum_index], 1, message));
-                future.array->items[FUT_AUX] = freya_value_void();
-                freya_value_release(aux);
-                return 1;
-            }
-            state->full = aux.array->length == 22;
-            state->refcount = 2; /* slot and queued work */
-            return queue_primitive_work(vm, future, enum_index,
-                                        https_work,
-                                        https_state_release,
-                                        state, aux)
-                       ? 0
-                       : 1;
-        }
-        state = (HttpsState *)freya_vm_reactor_work_argument(
-            (FreyaWork *)freya_value_as_ptr(aux));
-        freya_mutex_lock(&state->mutex);
-        done = state->done;
-        freya_mutex_unlock(&state->mutex);
-        if (!done) {
-            return 0;
-        }
-        freya_vm_future_complete(
-            vm, future,
-            freya_http_result_value(vm, enum_index, &state->result,
-                                    state->full));
-        future.array->items[FUT_AUX] = freya_value_void();
-        https_state_release(state); /* the slot reference */
-        freya_vm_reactor_work_release(
-            (FreyaWork *)freya_value_as_ptr(aux));
-        return 1;
-    }
+    case PRIM_HTTPS_GET:
+        return freya_vm_https_async_poll(vm, future);
     case PRIM_SELECT: {
         void *select =
             freya_value_as_ptr(future.array->items[FUT_AUX]);
@@ -1241,20 +1093,16 @@ static void primitive_cancel(FreyaVm *vm, FreyaValue future) {
     if (primitive == PRIM_TIMER) {
         freya_vm_reactor_timer_cancel(vm, future);
         freya_vm_future_fail(vm, future, "task cancelled", 1);
+    } else if (primitive == PRIM_HTTPS_GET) {
+        freya_vm_https_async_cancel(vm, future);
     } else if ((primitive == PRIM_FILE_READ ||
-                primitive == PRIM_FILE_WRITE ||
-                primitive == PRIM_HTTPS_GET) &&
+                primitive == PRIM_FILE_WRITE) &&
                aux.kind == FREYA_TYPE_PTR) {
         FreyaWork *work = (FreyaWork *)freya_value_as_ptr(aux);
         future.array->items[FUT_AUX] = freya_value_void();
         freya_vm_reactor_work_cancel(work);
-        if (primitive == PRIM_HTTPS_GET) {
-            https_state_release(
-                freya_vm_reactor_work_argument(work));
-        } else {
-            file_state_release(
-                freya_vm_reactor_work_argument(work));
-        }
+        file_state_release(
+            freya_vm_reactor_work_argument(work));
         freya_vm_reactor_work_release(work);
         freya_vm_future_fail(vm, future, "task cancelled", 1);
     } else if (primitive == PRIM_SELECT &&
@@ -1708,10 +1556,10 @@ static FreyaValue block_on_inner(FreyaVm *vm, FreyaValue future,
                     primitive == PRIM_CHANNEL_SEND) {
                     runnable = 1;
                 } else {
-                    /* Select, file, HTTP, and TCP primitives
-                       wait on channel interest, a deadline
-                       timer, queued-work completion, or
-                       socket readiness. */
+                    /* Select, file, HTTPS, and TCP
+                       primitives wait on channel interest,
+                       a deadline timer, queued-work
+                       completion, or socket readiness. */
                     has_readiness = 1;
                 }
             }
@@ -1723,8 +1571,9 @@ static FreyaValue block_on_inner(FreyaVm *vm, FreyaValue future,
                deadlock and is reported, never spun on.
                Readiness is a channel waiter (a counterpart
                may act from another thread), pending io (an
-               armed timer, unobserved queued work, or an
-               armed tcp wait), or a waiting primitive
+               armed timer, unobserved queued work, an
+               armed tcp wait, or an in-flight https
+               transfer), or a waiting primitive
                above. */
             if (has_channel_waiters(vm) ||
                 freya_vm_reactor_pending_io(vm) > 0) {

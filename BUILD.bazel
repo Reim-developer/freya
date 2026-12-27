@@ -601,9 +601,11 @@ cc_library(
 )
 
 # The VM, including the libuv reactor behind block_on
-# (src/vm/vm_reactor.c and vm_reactor_tcp.c): libuv owns OS
-# readiness, one-shot timers, uv_poll socket readiness, and
-# the cross-thread async wakeup; the scheduler in
+# (src/vm/vm_reactor.c, vm_reactor_tcp.c, and
+# vm_reactor_curl.c): libuv owns OS readiness, one-shot
+# timers, uv_poll socket readiness for async TCP and for
+# the libcurl multi handle behind async HTTPS, and the
+# cross-thread async wakeup; the scheduler in
 # vm_async.c owns task, channel, select, cancellation, and
 # deadlock semantics, and no uv handle reaches the public
 # API.
@@ -625,10 +627,12 @@ cc_library(
         "src/vm/vm_glob.c",
         "src/vm/vm_json.c",
         "src/vm/vm_http.c",
+        "src/vm/vm_https_async.c",
         "src/vm/vm_net.c",
         "src/vm/vm_ops.c",
         "src/vm/vm_process.c",
         "src/vm/vm_reactor.c",
+        "src/vm/vm_reactor_curl.c",
         "src/vm/vm_reactor_tcp.c",
         "src/vm/vm_tcp_async.c",
         "src/vm/vm_reflect.c",
