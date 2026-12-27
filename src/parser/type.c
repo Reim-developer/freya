@@ -122,9 +122,11 @@ static int type_needs_of_parens(const FreyaType *type) {
 
 static void type_arg_name(const FreyaType *type, char *buffer,
                           size_t size) {
-    char inner[128];
+    char inner[120];
     freya_type_name(type, inner, sizeof inner);
     if (type_needs_of_parens(type)) {
+        /* inner is bounded so the parentheses always fit a
+           128-byte caller buffer without truncation. */
         snprintf(buffer, size, "(%s)", inner);
     } else {
         snprintf(buffer, size, "%s", inner);
