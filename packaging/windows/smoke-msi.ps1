@@ -276,14 +276,14 @@ function Invoke-InstalledFreya {
              [Guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $project | Out-Null
         $program = @(
-            'import std::strings from std as strings',
-            'import std::random from std as random',
+            'IMPORT std::strings FROM std AS strings',
+            'IMPORT std::random FROM std AS random',
             '',
-            'private function main() returns void:',
+            'PRIVATE FUNCTION main() RETURNS void:',
             "`trandom::seed(7)",
             "`tprint(strings::capitalize(`"freya`"))",
             "`tprint(random::integer(1, 1))",
-            'end'
+            'END FUNCTION main'
         ) -join "`n"
         Set-Content -Path (Join-Path $project 'main.frey') `
             -Value $program -Encoding utf8
@@ -312,13 +312,13 @@ function New-StdProbeProject {
     New-Item -ItemType Directory -Path (Join-Path $probe 'lib') `
         -Force | Out-Null
     $buildFrey = @'
-import std::build from std as build
+IMPORT std::build FROM std AS build
 
-public function targets(b: build::Builder) returns build::Graph:
+PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
 `tb.crate("core", root: "lib/core.frey")
-`tvariable tests: build::Target = b.freya_test("core-tests", entry: "src/main.frey")
-`treturn b.graph([tests])
-end
+`tVARIABLE tests: build::Target = b.freya_test("core-tests", entry: "src/main.frey")
+`tRETURN b.graph(ARRAY tests END)
+END FUNCTION targets
 '@
     # Freya blocks are tab-indented; the here-string above
     # writes `t escapes literally, so expand them here.
@@ -326,22 +326,22 @@ end
     Set-Content -Path (Join-Path $probe 'build.frey') `
         -Value $buildFrey -Encoding utf8
     $coreFrey = @'
-public function answer() returns integer:
-`treturn 42
-end
+PUBLIC FUNCTION answer() RETURNS integer:
+`tRETURN 42
+END FUNCTION answer
 '@
     Set-Content -Path (Join-Path $probe 'lib\core.frey') `
         -Value $coreFrey.Replace('`t', "`t") -Encoding utf8
     $mainFrey = @'
-import std::collections from std as collections
-import core from core
+IMPORT std::collections FROM std AS collections
+IMPORT core FROM core
 
-private function main() returns void:
-`tmutable variable heap: collections::Heap<integer> = collections::heap_new<integer>()
-`theap.push<integer>(3)
-`theap.push<integer>(9)
-`tprint(heap.pop<integer>().value_or(0))
-end
+PRIVATE FUNCTION main() RETURNS void:
+`tMUTABLE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()
+`theap.push(3)
+`theap.push(9)
+`tprint(heap.pop().value_or(0))
+END FUNCTION main
 '@
     Set-Content -Path (Join-Path $probe 'src\main.frey') `
         -Value $mainFrey.Replace('`t', "`t") -Encoding utf8
