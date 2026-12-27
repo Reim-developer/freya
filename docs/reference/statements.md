@@ -70,6 +70,15 @@ makes every named binding mutable. Destructuring is not nested: a
 binding is a name, not a pattern. The initializer evaluates once, before
 any binding is declared, so bindings cannot refer to each other.
 
+A reference binding aliases a place instead of copying it:
+`reference variable name: T = place`, or `mutable reference
+variable` when the binding may rebind to another place.
+Destructuring marks each reference binding individually,
+`variable (reference a: Counter, b: integer) = pair`, and
+`for reference item: T in xs:` aliases each array element.
+Pattern bindings take the same prefix: `case Some(reference
+n):`. See [Memory and sharing](memory.md#reference-binding).
+
 ```freya run
 private function divmod(a: integer, b: integer) -> (integer, integer):
     return (a / b, a % b)

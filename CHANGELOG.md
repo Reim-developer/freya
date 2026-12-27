@@ -24,6 +24,18 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- Reference binding is added. `reference` is a binding
+  property, not a type: `reference variable alias: Counter =
+  counter` aliases a place so mutation through either name is
+  visible through both, while a plain copy still copies.
+  `mutable reference` governs rebinding only. Reference
+  parameters, fields (`public reference next: Option<Node>`),
+  returns (`-> reference T`), reference self, pattern,
+  destructuring, and for-reference bindings are included, and
+  `==` compares place identity when an operand is a reference
+  place. Channel sends snapshot the graph and cut identity at
+  the thread boundary.
+
 - Error handling is explicit and spelled in full words. The
   `Result` variants are `Success(value)` and `Failure(error)`
   (the old `Ok` and `Err` are gone; `Error` remains a free

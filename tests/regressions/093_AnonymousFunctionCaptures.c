@@ -267,6 +267,6 @@ void test_regression_093_anonymous_function_captures(void) {
         "=> count + 2)\n"
         "\tprint(handle.join().value_or(-1))\n"
         "end\n",
-        "error[E1402]: thread_spawn capture of mutable "
-        "'count' shares one cell");
+        "error[E1402]: thread_spawn capture of "
+        "'count' shares a place");
 }

@@ -143,6 +143,7 @@ void test_regression_155_async_tcp_reactor(void);
 void test_regression_156_curl_multi_reactor(void);
 void test_regression_157_async_https_validation(void);
 void test_regression_158_async_process_reactor(void);
+void test_regression_159_reference_binding_edges(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -288,5 +289,6 @@ int main(void) {
     RUN_TEST(test_regression_156_curl_multi_reactor);
     RUN_TEST(test_regression_157_async_https_validation);
     RUN_TEST(test_regression_158_async_process_reactor);
+    RUN_TEST(test_regression_159_reference_binding_edges);
     return UNITY_END();
 }

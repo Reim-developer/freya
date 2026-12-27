@@ -303,9 +303,10 @@ statement, item, type, and pattern position. See [Async and await](../guide/asyn
 
 ## Deliberately absent operators
 
-- Identity `is`: values have no observable identity beyond sharing
-  of arrays and strings, and equality already covers scalars,
-  ranges, and scalar-payload enums.
+- Identity `is`: there is no separate identity operator.
+  `==` and `!=` compare place identity when at least one
+  operand is a reference place; see
+  [Memory and sharing](memory.md#reference-binding).
 - Chained comparisons (`1 < x < 10`): write `1 < x and x < 10`.
 - Elvis and null-coalescing (`?:`, `??`): there is no null;
   `Option` with `match` is the explicit form.

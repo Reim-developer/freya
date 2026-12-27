@@ -66,6 +66,12 @@ declaration position before `function`, and remains an ordinary
 identifier elsewhere, so a variable or field named `host` keeps
 working.
 
+`reference` is contextual: it introduces a reference binding
+only where a binding, parameter, field, pattern binding, or
+return mode is expected and another identifier follows, and
+remains an ordinary identifier elsewhere, so a variable,
+field, parameter, or type named `reference` keeps working.
+
 `new`, `mutable`, and `variable` are reserved keywords: `new`
 introduces a constructor expression (`new Point(10, 20)`), and
 `mutable` and `variable` introduce binding declarations. The

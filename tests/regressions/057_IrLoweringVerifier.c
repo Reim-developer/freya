@@ -73,7 +73,7 @@ void test_regression_057_ir_lowering_verifier(void) {
     TEST_ASSERT_EQUAL_STRING(first, second);
     TEST_ASSERT_NOT_NULL(strstr(first, "struct Point fields=2"));
     TEST_ASSERT_NOT_NULL(strstr(first, "enum Shape variants=2"));
-    TEST_ASSERT_NOT_NULL(strstr(first, "function main -> void"));
+    TEST_ASSERT_NOT_NULL(strstr(first, "function main() -> void"));
     TEST_ASSERT_NOT_NULL(strstr(first, "resolved="));
     free(first);
     free(second);
