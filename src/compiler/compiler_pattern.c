@@ -233,12 +233,12 @@ static void compile_pattern_bindings(Compiler *compiler,
         size_t slot = freya_compiler_declare_local(compiler, pattern->name);
         if (pattern->is_reference) {
             PathStep path[256];
-            size_t i;
-            for (i = 0; i < step_count; i++) {
-                path[i].is_index = 0;
-                path[i].kind = steps[i].is_payload ? 2 : 0;
-                path[i].field = steps[i].field;
-                path[i].index = NULL;
+            size_t step;
+            for (step = 0; step < step_count; step++) {
+                path[step].is_index = 0;
+                path[step].kind = steps[step].is_payload ? 2 : 0;
+                path[step].field = steps[step].field;
+                path[step].index = NULL;
             }
             freya_compiler_emit_path_op(
                 compiler, FREYA_OPCODE_LOAD_REFERENCE_PATH, span,
@@ -259,12 +259,12 @@ static void compile_pattern_bindings(Compiler *compiler,
         size_t slot = freya_compiler_declare_local(compiler, pattern->name);
         if (pattern->is_reference) {
             PathStep path[256];
-            size_t i;
-            for (i = 0; i < step_count; i++) {
-                path[i].is_index = 0;
-                path[i].kind = steps[i].is_payload ? 2 : 0;
-                path[i].field = steps[i].field;
-                path[i].index = NULL;
+            size_t step;
+            for (step = 0; step < step_count; step++) {
+                path[step].is_index = 0;
+                path[step].kind = steps[step].is_payload ? 2 : 0;
+                path[step].field = steps[step].field;
+                path[step].index = NULL;
             }
             freya_compiler_emit_path_op(
                 compiler, FREYA_OPCODE_LOAD_REFERENCE_PATH, span,
