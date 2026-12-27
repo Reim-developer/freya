@@ -103,6 +103,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
                                       FreyaType *expected) {
     FreyaFunction *function = expr->lambda;
     FreyaType *saved_return = checker->return_type;
+    int saved_return_is_reference = checker->return_is_reference;
     FreyaType *saved_yield = checker->yield_type;
     int saved_async = checker->in_async;
     int saved_unsafe = checker->in_unsafe;
@@ -168,10 +169,24 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
                 "");
         }
     }
+    if (function->return_is_reference) {
+        freya_checker_diag(
+            checker, expr->span, FREYA_DIAG_TYPE_INVALID,
+            "an anonymous function cannot return a reference; "
+            "Function(...) -> T cannot express the mode, so "
+            "declare a named function");
+    }
     for (i = 0; i < function->params.count; i++) {
         FreyaParam *param =
             (FreyaParam *)freya_vec_get(&function->params, i);
         size_t j;
+        if (param->is_reference) {
+            freya_checker_diag(
+                checker, param->span, FREYA_DIAG_TYPE_INVALID,
+                "an anonymous function cannot take a reference "
+                "parameter; Function(...) -> T cannot express "
+                "the mode, so declare a named function");
+        }
         freya_checker_validate_type(checker, param->type, 0, "a parameter");
         for (j = 0; j < i; j++) {
             if (strcmp(param->name,
@@ -222,15 +237,17 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
     for (i = 0; i < function->params.count; i++) {
         FreyaParam *param =
             (FreyaParam *)freya_vec_get(&function->params, i);
-        freya_checker_declare_symbol_flag(checker, param->name, param->type,
-                                          param->is_mutable, param->span,
-                                          &param->is_captured);
+        freya_checker_declare_symbol_reference(
+            checker, param->name, param->type, param->is_mutable,
+            param->is_reference, param->span, &param->is_captured,
+            NULL);
     }
     checker->return_type =
         function->is_async &&
                 function->return_type->kind == FREYA_TYPE_FUTURE
             ? function->return_type->elem
             : function->return_type;
+    checker->return_is_reference = 0;
     checker->in_async = function->is_async;
     checker->in_unsafe = 0;
     checker->yield_type =
@@ -247,6 +264,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
         checker->current_is_constructor = saved_constructor;
     }
     checker->return_type = saved_return;
+    checker->return_is_reference = saved_return_is_reference;
     checker->yield_type = saved_yield;
     checker->in_async = saved_async;
     checker->in_unsafe = saved_unsafe;

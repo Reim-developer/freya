@@ -232,6 +232,12 @@ static FreyaExpr *wrap_coercion(FreyaChecker *checker, FreyaExpr *expr,
     expr->std_id = FREYA_STD_NONE;
     expr->variant_index = (size_t)-1;
     expr->dynamic_mode = mode;
+    expr->is_reference_context = 0;
+    expr->reference_wrap = 0;
+    expr->is_reference_result = 0;
+    expr->identity_equality = 0;
+    expr->receiver_is_reference = 0;
+    expr->receiver_is_reference_self = 0;
     freya_vec_init(&expr->args, sizeof(FreyaExpr *));
     freya_vec_init(&expr->fields, sizeof(FreyaFieldInit));
     freya_vec_init(&expr->type_args, sizeof(FreyaType *));
@@ -501,28 +507,11 @@ int freya_checker_check_dynamic_method_call(FreyaChecker *checker,
                 (const FreyaParam *)freya_vec_get(
                     &entry->method->params, 0);
             expr->inclusive = self_param->is_mutable;
-            if (self_param->is_mutable) {
-                if (expr->left->kind != FREYA_EXPR_NAME) {
-                    freya_checker_diag(
-                        checker, expr->span, FREYA_DIAG_MUTABILITY_RECEIVER,
-                        "method '%s' takes mutable variable self and must be "
-                        "called on a mutable variable",
-                        expr->text);
-                } else {
-                    const FreyaCheckerSymbol *symbol =
-                        freya_checker_lookup_symbol(checker,
-                                                    expr->left->text,
-                                                    expr->left->span);
-                    if (symbol != NULL && !symbol->mutable) {
-                        freya_checker_diag_immutable(
-                            checker, expr->span, expr->left->text,
-                            "method '%s' takes mutable variable self but "
-                            "'%s' is immutable",
-                            expr->text, expr->left->text);
-                    }
-                }
-            }
+            freya_checker_check_receiver_mode(
+                checker, expr, self_param, expr->text, 0);
         }
+        expr->is_reference_result =
+            entry->method->return_is_reference;
         memset(&match, 0, sizeof match);
         match.trait = entry->trait;
         match.method = entry->method;

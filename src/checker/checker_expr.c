@@ -573,10 +573,21 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                 FreyaFieldInit *init =
                     (FreyaFieldInit *)freya_vec_get(&expr->fields, j);
                 if (strcmp(init->name, field->name) == 0) {
-                    FreyaType *actual =
-                        freya_checker_check_expr(checker, init->value, field_type);
-                    freya_checker_expect_type(checker, init->value->span, field_type,
-                                actual, "field type mismatch");
+                    if (field->is_reference) {
+                        freya_checker_reference_kind_allowed(
+                            checker, field_type, init->span,
+                            "a reference field");
+                        freya_checker_check_reference_expr(
+                            checker, init->value, field_type, 1,
+                            "a reference field initializer");
+                    } else {
+                        FreyaType *actual =
+                            freya_checker_check_expr(
+                                checker, init->value, field_type);
+                        freya_checker_expect_type(
+                            checker, init->value->span, field_type,
+                            actual, "field type mismatch");
+                    }
                     found = 1;
                 }
             }
@@ -755,8 +766,9 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         break;
     case FREYA_EXPR_MATCH: {
         FreyaType *scrutinee = freya_checker_check_expr(checker, expr->left, NULL);
-        result = freya_checker_check_match_arms(checker, scrutinee, &expr->arms,
-                                  expected, 1, expr->span, NULL);
+        result = freya_checker_check_match_arms(
+            checker, expr->left, scrutinee, &expr->arms, expected,
+            1, expr->span, NULL);
         break;
     }
     case FREYA_EXPR_OTHERWISE: {

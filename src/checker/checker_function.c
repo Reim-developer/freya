@@ -158,6 +158,104 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
             freya_type_name(function->return_type, name_buffer,
                             sizeof name_buffer));
     }
+    if (function->return_is_reference) {
+        freya_checker_reference_kind_allowed(
+            checker, function->return_type, function->span,
+            "a reference return");
+        if (function->is_async) {
+            freya_checker_diag(
+                checker, function->span,
+                FREYA_DIAG_CONCURRENCY_ASYNC,
+                "async function '%s' cannot return a reference; "
+                "the place cannot cross the suspension boundary "
+                "as a Future element",
+                function->name);
+        }
+        if (function->is_generator) {
+            freya_checker_diag(
+                checker, function->span, FREYA_DIAG_TYPE_INVALID,
+                "generator function '%s' cannot return a "
+                "reference; yield values, not places",
+                function->name);
+        }
+        if (function->is_extern) {
+            freya_checker_diag(
+                checker, function->span, FREYA_DIAG_FFI_SIGNATURE,
+                "extern function '%s' cannot return a reference; "
+                "a reference has no C ABI mapping and is not a "
+                "pointer",
+                function->name);
+        }
+        if (function->is_host) {
+            freya_checker_diag(
+                checker, function->span,
+                FREYA_DIAG_FFI_HOST_DECLARATION,
+                "host function '%s' cannot return a reference; "
+                "the host boundary passes values",
+                function->name);
+        }
+        if (function->is_constructor) {
+            freya_checker_diag(
+                checker, function->span, FREYA_DIAG_TYPE_INVALID,
+                "a constructor cannot return a reference; it "
+                "returns the new instance",
+                function->name);
+        }
+    }
+    {
+        size_t r;
+        for (r = 0; r < function->params.count; r++) {
+            const FreyaParam *param = (const FreyaParam *)
+                freya_vec_get(&function->params, r);
+            if (!param->is_reference) {
+                continue;
+            }
+            freya_checker_reference_kind_allowed(
+                checker, param->type, param->span,
+                "a reference parameter");
+            if (param->default_value != NULL) {
+                freya_checker_diag(
+                    checker, param->span, FREYA_DIAG_TYPE_INVALID,
+                    "reference parameter '%s' cannot have a "
+                    "default value; a default is a temporary, "
+                    "not a place",
+                    param->name);
+            }
+            if (param->is_variadic) {
+                freya_checker_diag(
+                    checker, param->span, FREYA_DIAG_TYPE_INVALID,
+                    "reference parameter '%s' cannot be variadic; "
+                    "the collected array holds values, not places",
+                    param->name);
+            }
+            if (function->is_extern) {
+                freya_checker_diag(
+                    checker, param->span, FREYA_DIAG_FFI_SIGNATURE,
+                    "extern parameter '%s' cannot be a reference; "
+                    "a reference has no C ABI mapping and is not "
+                    "a pointer (use ptr for foreign memory)",
+                    param->name);
+            }
+            if (function->is_host) {
+                freya_checker_diag(
+                    checker, param->span,
+                    FREYA_DIAG_FFI_HOST_DECLARATION,
+                    "host parameter '%s' cannot be a reference; "
+                    "the host boundary passes values",
+                    param->name);
+            }
+            if (r == 0 && param->is_mutable &&
+                strcmp(param->name, "self") == 0 &&
+                function->is_class_member) {
+                freya_checker_diag(
+                    checker, param->span, FREYA_DIAG_TYPE_INVALID,
+                    "mutable reference self is meaningless: "
+                    "reference self already allows mutation, and "
+                    "the receiver binding is the caller's, not "
+                    "the method's to rebind");
+            }
+        }
+    }
     if (function->is_extern) {
         size_t e;
         if (function->type_params.count > 0) {
@@ -425,6 +523,7 @@ void freya_checker_check_function_body(FreyaChecker *checker,
                 function->return_type->kind == FREYA_TYPE_ITERATOR
             ? function->return_type->elem
             : NULL;
+    checker->return_is_reference = function->return_is_reference;
     checker->in_async = function->is_async;
     checker->in_unsafe = 0;
     checker->in_stdlib_module = function->in_stdlib_module;
@@ -446,9 +545,10 @@ void freya_checker_check_function_body(FreyaChecker *checker,
                                                  param->span);
             local_type->elem = param->type;
         }
-        freya_checker_declare_symbol_flag(checker, param->name, local_type,
-                                          param->is_mutable, param->span,
-                                          &param->is_captured);
+        freya_checker_declare_symbol_reference(
+            checker, param->name, local_type, param->is_mutable,
+            param->is_reference, param->span, &param->is_captured,
+            NULL);
     }
     mark = freya_checker_scope_enter(checker);
     if (function->is_constructor && function->body.count > 0) {

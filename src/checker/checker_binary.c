@@ -248,6 +248,34 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
 FreyaType *freya_checker_check_binary(FreyaChecker *checker, FreyaExpr *expr) {
     FreyaType *left = freya_checker_check_expr(checker, expr->left, NULL);
     FreyaType *right = freya_checker_check_expr(checker, expr->right, NULL);
+    if ((expr->op == FREYA_OP_EQ || expr->op == FREYA_OP_NE) &&
+        (freya_checker_expr_is_reference_place(checker, expr->left) ||
+         freya_checker_expr_is_reference_place(checker, expr->right))) {
+        /* Identity equality: at least one operand is a reference
+           place, so == compares places, not values, and wins
+           over an Eq implement. The other operand must also be
+           a place of the same type; it is promoted. */
+        if (!freya_type_equal(left, right) &&
+            left->kind != FREYA_TYPE_ERROR &&
+            right->kind != FREYA_TYPE_ERROR) {
+            char left_name[160];
+            char right_name[160];
+            freya_checker_diag(
+                checker, expr->span, FREYA_DIAG_TYPE_OPERATOR,
+                "identity equality requires two places of the "
+                "same type, found %s and %s",
+                freya_type_name(left, left_name, sizeof left_name),
+                freya_type_name(right, right_name,
+                                sizeof right_name));
+        }
+        freya_checker_mark_reference_place(
+            checker, expr->left, left, 0, "identity equality");
+        freya_checker_mark_reference_place(
+            checker, expr->right, right, 0, "identity equality");
+        expr->identity_equality = 1;
+        return freya_checker_make_type(checker, FREYA_TYPE_BOOLEAN,
+                                       expr->span);
+    }
     const char *trait_name = NULL;
     const char *method_name = NULL;
     FreyaTraitMethodMatch tmatch;

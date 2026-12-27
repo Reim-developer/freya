@@ -33,8 +33,18 @@ static FreyaType *expected_param_type(FreyaChecker *checker,
 }
 
 static void check_one_arg(FreyaChecker *checker, FreyaExpr *arg,
-                          FreyaType *expected, int allow_callback) {
-    FreyaType *actual = freya_checker_check_expr(checker, arg, expected);
+                          FreyaType *expected, int allow_callback,
+                          const FreyaParam *param) {
+    FreyaType *actual;
+    if (param != NULL && param->is_reference) {
+        freya_checker_reference_kind_allowed(
+            checker, expected, arg->span, "a reference parameter");
+        freya_checker_check_reference_expr(
+            checker, arg, expected, 0,
+            "an argument to a reference parameter");
+        return;
+    }
+    actual = freya_checker_check_expr(checker, arg, expected);
     if (allow_callback) {
         freya_checker_expect_extern_arg(checker, arg->span, expected,
                                         actual);
@@ -191,7 +201,7 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
         check_one_arg(checker, slots[i],
                       expected_param_type(checker, param, type_params,
                                           type_args),
-                      allow_callback);
+                      allow_callback, param);
     }
     if (variadic) {
         FreyaType *elem = expected_param_type(checker, last, type_params,
@@ -200,7 +210,7 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
             check_one_arg(
                 checker,
                 *(FreyaExpr **)freya_vec_get(&variadic_args, i), elem,
-                0);
+                0, NULL);
         }
     }
     expr->args.count = 0;
@@ -1168,7 +1178,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                     FreyaCapture *capture =
                         (FreyaCapture *)freya_vec_get(
                             &closure->captures, capture_index);
-                    if (capture->is_mutable) {
+                    if (capture->is_mutable || capture->is_reference) {
                         char type_buffer[160];
                         char help[384];
                         snprintf(
@@ -1185,10 +1195,10 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                             capture->name, capture->name);
                         freya_checker_diag_ex(
                             checker, closure->span, FREYA_DIAG_CAPTURE_INVALID,
-                            "mutable capture across threads", help,
-                            "thread_spawn capture of mutable "
-                            "'%s' shares one cell, which cannot "
-                            "cross to the worker heap",
+                            "shared capture across threads", help,
+                            "thread_spawn capture of '%s' shares "
+                            "a place, which cannot cross to the "
+                            "worker heap",
                             capture->name);
                     }
                 }

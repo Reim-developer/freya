@@ -1,0 +1,530 @@
+#include "checker/internal.h"
+
+/* Reference binding checking: place capability, identity
+   equality operands, receiver modes, and assignment rebind
+   analysis.
+ *
+ * A reference is a binding property, not a type. The checker
+ * marks an expression is_reference_context when it must compile
+ * to the place cell instead of a copy: a reference initializer,
+ * an argument to a reference parameter, a reference return, a
+ * reference field initializer, a mutable reference rebind, both
+ * identity-equality operands, a match scrutinee or destructuring
+ * initializer with a reference binding, and a receiver through a
+ * reference field or reference self.
+ *
+ * Place capability: a mutable or reference root grants it, and
+ * traversing a non-final reference field grants it for deeper
+ * steps because traversal enters the shared cell. A final
+ * reference field may be aliased or mutated through even from an
+ * immutable root, because its cell already exists; rebinding it
+ * replaces the slot in the containing value and still needs
+ * container capability. */
+
+int freya_checker_reference_kind_allowed(FreyaChecker *checker,
+                                         const FreyaType *type,
+                                         FreyaSpan span,
+                                         const char *what) {
+    const char *reason = NULL;
+    if (type == NULL) {
+        return 1;
+    }
+    switch (type->kind) {
+    case FREYA_TYPE_VOID:
+        reason = "void has no value to alias";
+        break;
+    case FREYA_TYPE_PTR:
+        reason = "a ptr already names foreign memory; aliasing "
+                 "the pointer value would not alias the pointee";
+        break;
+    case FREYA_TYPE_CALLBACK:
+        reason = "a Callback is a persistent FFI handle with "
+                 "its own lifetime rules";
+        break;
+    case FREYA_TYPE_FUTURE:
+        reason = "a Future is suspended execution, not data";
+        break;
+    case FREYA_TYPE_TASK:
+        reason = "a Task is suspended execution, not data";
+        break;
+    case FREYA_TYPE_ITERATOR:
+        reason = "an Iterator is a stateful cursor; aliasing "
+                 "it would split its advancement";
+        break;
+    default:
+        break;
+    }
+    if (reason == NULL) {
+        return 1;
+    }
+    {
+        char name_buffer[160];
+        freya_checker_diag(
+            checker, span, FREYA_DIAG_TYPE_INVALID,
+            "%s cannot be a reference: %s (found %s)", what, reason,
+            freya_type_name(type, name_buffer, sizeof name_buffer));
+    }
+    return 0;
+}
+
+static const FreyaStructField *field_of(FreyaChecker *checker,
+                                        const FreyaExpr *expr) {
+    const FreyaType *base;
+    const FreyaStructDecl *decl;
+    size_t i;
+    if (expr->kind != FREYA_EXPR_FIELD || expr->text == NULL ||
+        expr->left == NULL || expr->left->type == NULL) {
+        return NULL;
+    }
+    base = expr->left->type;
+    if (base->kind != FREYA_TYPE_STRUCT) {
+        return NULL;
+    }
+    decl = freya_checker_find_struct(checker, base->struct_name);
+    if (decl == NULL) {
+        return NULL;
+    }
+    for (i = 0; i < decl->fields.count; i++) {
+        const FreyaStructField *field =
+            (const FreyaStructField *)freya_vec_get(&decl->fields, i);
+        if (strcmp(field->name, expr->text) == 0) {
+            return field;
+        }
+    }
+    return NULL;
+}
+
+/* Whether a checked expression already denotes a shared place:
+   a reference binding, a reference field, or a reference
+   result. Identity equality triggers on this. */
+int freya_checker_expr_is_reference_place(FreyaChecker *checker,
+                                          const FreyaExpr *expr) {
+    if (expr->is_reference_result) {
+        return 1;
+    }
+    if (expr->kind == FREYA_EXPR_NAME && expr->text != NULL) {
+        const FreyaCheckerSymbol *symbol =
+            freya_checker_find_symbol(checker, expr->text);
+        return symbol != NULL && symbol->is_reference;
+    }
+    if (expr->kind == FREYA_EXPR_FIELD) {
+        const FreyaStructField *field = field_of(checker, expr);
+        return field != NULL && field->is_reference;
+    }
+    return 0;
+}
+
+static void diag_temporary(FreyaChecker *checker, FreyaExpr *expr,
+                           const char *what) {
+    freya_checker_diag_ex(
+        checker, expr->span, FREYA_DIAG_MUTABILITY_IMMUTABLE,
+        "not a place",
+        "bind the value to a 'mutable variable' first, then "
+        "alias that binding",
+        "%s requires a place: a mutable variable, a reference "
+        "binding or parameter, a reference field, or an array "
+        "element of one; a temporary value has no place to alias",
+        what);
+}
+
+static void mark_wrap(FreyaExpr *expr) {
+    expr->is_reference_context = 1;
+    expr->reference_wrap = 1;
+}
+
+/* Validates a checked expression as a reference source and
+   marks it to compile to its cell. allow_wrap is the reference
+   field construction and rebind context, where a temporary or
+   an unpromotable value wraps in a fresh cell instead of
+   aliasing. */
+void freya_checker_mark_reference_place(FreyaChecker *checker,
+                                        FreyaExpr *expr,
+                                        const FreyaType *expected,
+                                        int allow_wrap,
+                                        const char *what) {
+    FreyaExpr *root = expr;
+    FreyaExpr *steps[128];
+    size_t step_count = 0;
+    size_t i;
+    int capability;
+    int final_is_reference_field = 0;
+    const FreyaCheckerSymbol *symbol;
+    if (expected != NULL && expected->kind == FREYA_TYPE_DYNAMIC &&
+        expr->type != NULL &&
+        !freya_type_equal(expected, expr->type) &&
+        expr->type->kind != FREYA_TYPE_ERROR) {
+        char expected_name[160];
+        char actual_name[160];
+        freya_checker_diag_ex(
+            checker, expr->span, FREYA_DIAG_TYPE_MISMATCH,
+            "dynamic coercion cannot alias",
+            "bind the value to a dynamic variable first, then "
+            "alias that binding",
+            "%s: a %s cannot coerce to %s in reference context; "
+            "the alias would name the coercion, not the place",
+            what,
+            freya_type_name(expr->type, actual_name,
+                            sizeof actual_name),
+            freya_type_name(expected, expected_name,
+                            sizeof expected_name));
+    }
+    if (expr->is_reference_result) {
+        expr->is_reference_context = 1;
+        expr->reference_wrap = 0;
+        return;
+    }
+    while (root->kind == FREYA_EXPR_FIELD ||
+           root->kind == FREYA_EXPR_INDEX) {
+        if (step_count < sizeof steps / sizeof steps[0]) {
+            steps[step_count++] = root;
+        }
+        root = root->left;
+    }
+    if (root->kind != FREYA_EXPR_NAME || root->text == NULL) {
+        if (allow_wrap) {
+            mark_wrap(expr);
+        } else {
+            diag_temporary(checker, expr, what);
+        }
+        return;
+    }
+    symbol = freya_checker_lookup_symbol(checker, root->text,
+                                         root->span);
+    if (symbol == NULL) {
+        if (allow_wrap) {
+            mark_wrap(expr);
+        } else {
+            diag_temporary(checker, expr, what);
+        }
+        return;
+    }
+    capability = symbol->mutable || symbol->is_reference;
+    /* Steps were collected outermost first; walk root outward. */
+    for (i = step_count; i-- > 0;) {
+        FreyaExpr *step = steps[i];
+        int is_final = i == 0;
+        if (step->kind == FREYA_EXPR_INDEX) {
+            const FreyaType *base =
+                step->left != NULL ? step->left->type : NULL;
+            if (base == NULL || base->kind != FREYA_TYPE_ARRAY) {
+                if (allow_wrap) {
+                    mark_wrap(expr);
+                    return;
+                }
+                freya_checker_diag(
+                    checker, step->span,
+                    FREYA_DIAG_MUTABILITY_IMMUTABLE,
+                    "%s cannot alias this element: only an array "
+                    "element is a place; map entries, set "
+                    "elements, and string elements are not",
+                    what);
+                return;
+            }
+            continue;
+        }
+        {
+            const FreyaStructField *field = field_of(checker, step);
+            if (field != NULL && field->is_reference) {
+                if (is_final) {
+                    final_is_reference_field = 1;
+                } else {
+                    capability = 1;
+                }
+            }
+        }
+    }
+    if (!capability && !final_is_reference_field) {
+        if (allow_wrap) {
+            mark_wrap(expr);
+            return;
+        }
+        freya_checker_diag_ex(
+            checker, expr->span, FREYA_DIAG_MUTABILITY_IMMUTABLE,
+            "immutable place",
+            "declare the root 'mutable variable', or alias a "
+            "reference field of it",
+            "%s cannot alias '%s' because it is immutable; "
+            "aliasing would allow mutation through the reference",
+            what, root->text);
+        return;
+    }
+    expr->is_reference_context = 1;
+    expr->reference_wrap = 0;
+}
+
+/* Checks an expression in reference context. The expected type
+   is not threaded into the check, so no dynamic coercion wraps
+   the place; the type must match exactly. */
+FreyaType *freya_checker_check_reference_expr(FreyaChecker *checker,
+                                              FreyaExpr *expr,
+                                              FreyaType *expected,
+                                              int allow_wrap,
+                                              const char *what) {
+    FreyaType *actual = freya_checker_check_expr(checker, expr, NULL);
+    freya_checker_mark_reference_place(checker, expr, expected,
+                                       allow_wrap, what);
+    if (expected != NULL) {
+        freya_checker_expect_type(checker, expr->span, expected,
+                                  actual, "reference type mismatch");
+    }
+    return actual;
+}
+
+int freya_checker_pattern_has_reference(const FreyaPattern *pattern) {
+    size_t i;
+    if (pattern == NULL) {
+        return 0;
+    }
+    if (pattern->is_reference) {
+        return 1;
+    }
+    if (freya_checker_pattern_has_reference(pattern->sub)) {
+        return 1;
+    }
+    for (i = 0; i < pattern->fields.count; i++) {
+        const FreyaPatternField *field =
+            (const FreyaPatternField *)freya_vec_get(&pattern->fields,
+                                                    i);
+        if (freya_checker_pattern_has_reference(field->pattern)) {
+            return 1;
+        }
+    }
+    for (i = 0; i < pattern->elems.count; i++) {
+        if (freya_checker_pattern_has_reference(
+                *(FreyaPattern *const *)freya_vec_get(&pattern->elems,
+                                                     i))) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int freya_checker_function_has_reference_signature(
+    const FreyaFunction *function) {
+    size_t i;
+    if (function->return_is_reference) {
+        return 1;
+    }
+    for (i = 0; i < function->params.count; i++) {
+        const FreyaParam *param =
+            (const FreyaParam *)freya_vec_get(&function->params, i);
+        if (param->is_reference) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void freya_checker_reject_reference_function_value(
+    FreyaChecker *checker, const FreyaFunction *function,
+    FreyaSpan span, const char *name) {
+    if (!freya_checker_function_has_reference_signature(function)) {
+        return;
+    }
+    freya_checker_diag_ex(
+        checker, span, FREYA_DIAG_TYPE_INVALID,
+        "reference signature has no function type",
+        "call it directly, or wrap it in an anonymous function "
+        "that takes plain values",
+        "'%s' has a reference parameter or return and cannot be "
+        "used as a value; Function(...) -> T cannot express the "
+        "reference mode",
+        name);
+}
+
+/* Receiver mode for a method, property, trait, or dynamic call.
+   The receiver expression is already checked. */
+void freya_checker_check_receiver_mode(FreyaChecker *checker,
+                                       FreyaExpr *expr,
+                                       const FreyaParam *self_param,
+                                       const char *method_name,
+                                       int allow_reference_self) {
+    FreyaExpr *receiver = expr->left;
+    if (self_param == NULL || receiver == NULL) {
+        return;
+    }
+    if (self_param->is_reference) {
+        if (!allow_reference_self) {
+            freya_checker_diag(
+                checker, expr->span, FREYA_DIAG_TYPE_INVALID,
+                "method '%s' takes reference self, which trait "
+                "and dynamic dispatch cannot express; declare "
+                "reference self only on an inherent or class "
+                "method",
+                method_name);
+            return;
+        }
+        expr->receiver_is_reference = 1;
+        expr->receiver_is_reference_self = 1;
+        freya_checker_mark_reference_place(
+            checker, receiver, receiver->type, 0,
+            "a reference self receiver");
+        return;
+    }
+    if (!self_param->is_mutable) {
+        return;
+    }
+    if (receiver->kind == FREYA_EXPR_NAME) {
+        const FreyaCheckerSymbol *symbol =
+            freya_checker_lookup_symbol(checker, receiver->text,
+                                        receiver->span);
+        if (symbol != NULL && !symbol->mutable &&
+            !symbol->is_reference) {
+            freya_checker_diag_immutable(
+                checker, expr->span, receiver->text,
+                "method '%s' takes mutable variable self but '%s' "
+                "is immutable",
+                method_name, receiver->text);
+        }
+        return;
+    }
+    if (freya_checker_expr_is_reference_place(checker, receiver) &&
+        receiver->kind == FREYA_EXPR_FIELD) {
+        expr->receiver_is_reference = 1;
+        receiver->is_reference_context = 1;
+        receiver->reference_wrap = 0;
+        return;
+    }
+    freya_checker_diag(
+        checker, expr->span, FREYA_DIAG_MUTABILITY_RECEIVER,
+        "method '%s' takes mutable variable self and must be "
+        "called on a mutable variable, a reference binding, or "
+        "a reference field",
+        method_name);
+}
+
+/* Assignment target analysis: checks the target, validates
+   capability, sets stmt->is_rebind for a mutable reference
+   binding or field, and returns the target type. */
+FreyaType *freya_checker_analyze_assignment(FreyaChecker *checker,
+                                            FreyaStmt *stmt) {
+    FreyaExpr *target = stmt->target;
+    FreyaExpr *root = target;
+    FreyaExpr *steps[128];
+    size_t step_count = 0;
+    size_t i;
+    FreyaType *type;
+    const FreyaCheckerSymbol *symbol;
+    int capability;
+    stmt->is_rebind = 0;
+    while (root->kind == FREYA_EXPR_FIELD ||
+           root->kind == FREYA_EXPR_INDEX) {
+        if (step_count < sizeof steps / sizeof steps[0]) {
+            steps[step_count++] = root;
+        }
+        root = root->left;
+    }
+    type = freya_checker_check_expr(checker, target, NULL);
+    /* String elements and map entries are not assignable. */
+    for (i = 0; i < step_count; i++) {
+        FreyaExpr *step = steps[i];
+        if (step->kind == FREYA_EXPR_INDEX &&
+            step->left->type != NULL &&
+            step->left->type->kind == FREYA_TYPE_STRING) {
+            freya_checker_diag(
+                checker, step->span, FREYA_DIAG_MUTABILITY_IMMUTABLE,
+                "cannot assign to a string element; strings are "
+                "immutable");
+        }
+        if (step->kind == FREYA_EXPR_INDEX &&
+            step->left->type != NULL &&
+            step->left->type->kind == FREYA_TYPE_MAP) {
+            freya_checker_diag(
+                checker, step->span, FREYA_DIAG_TYPE_INVALID,
+                "cannot assign to a map entry; use "
+                "insert(key, value) to write map entries");
+        }
+    }
+    if (root->kind != FREYA_EXPR_NAME || root->text == NULL) {
+        freya_checker_diag(
+            checker, target->span, FREYA_DIAG_TYPE_INVALID,
+            "the left side of an assignment must start from a "
+            "variable");
+        return type;
+    }
+    symbol = freya_checker_lookup_symbol(checker, root->text,
+                                         root->span);
+    if (symbol == NULL) {
+        return type;
+    }
+    if (step_count == 0) {
+        if (stmt->is_compound) {
+            if (!symbol->mutable && !symbol->is_reference) {
+                freya_checker_diag_immutable(
+                    checker, target->span, root->text,
+                    "cannot assign to '%s' because it is immutable",
+                    root->text);
+            }
+        } else if (symbol->is_reference && !symbol->mutable) {
+            freya_checker_diag_ex(
+                checker, target->span, FREYA_DIAG_MUTABILITY_IMMUTABLE,
+                "reference binding cannot rebind",
+                "declare it 'mutable reference variable' to "
+                "rebind, or assign through a field to mutate the "
+                "pointee",
+                "cannot rebind reference '%s'; a plain reference "
+                "binding is fixed to its place (mutation through "
+                "it is always allowed)",
+                root->text);
+        } else if (!symbol->mutable) {
+            freya_checker_diag_immutable(
+                checker, target->span, root->text,
+                "cannot assign to '%s' because it is immutable",
+                root->text);
+        } else if (symbol->is_reference) {
+            stmt->is_rebind = 1;
+        }
+        return type;
+    }
+    capability = symbol->mutable || symbol->is_reference;
+    for (i = step_count; i-- > 0;) {
+        FreyaExpr *step = steps[i];
+        int is_final = i == 0;
+        const FreyaStructField *field;
+        if (step->kind != FREYA_EXPR_FIELD) {
+            continue;
+        }
+        field = field_of(checker, step);
+        if (field == NULL || !field->is_reference) {
+            continue;
+        }
+        if (!is_final) {
+            capability = 1;
+            continue;
+        }
+        /* Final reference field. */
+        if (stmt->is_compound) {
+            return type; /* mutation through the cell */
+        }
+        if (!field->is_mutable) {
+            freya_checker_diag_ex(
+                checker, target->span, FREYA_DIAG_MUTABILITY_IMMUTABLE,
+                "reference field cannot rebind",
+                "declare the field 'mutable reference' to "
+                "rebind it, or assign through it to mutate the "
+                "pointee",
+                "cannot rebind reference field '%s'; a plain "
+                "reference field is fixed to its cell (mutation "
+                "through it is always allowed)",
+                field->name);
+            return type;
+        }
+        if (!capability) {
+            freya_checker_diag_immutable(
+                checker, target->span, root->text,
+                "cannot rebind a reference field of '%s' because "
+                "it is immutable",
+                root->text);
+            return type;
+        }
+        stmt->is_rebind = 1;
+        return type;
+    }
+    if (!capability) {
+        freya_checker_diag_immutable(
+            checker, target->span, root->text,
+            "cannot assign to '%s' because it is immutable",
+            root->text);
+    }
+    return type;
+}

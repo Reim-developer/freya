@@ -1405,7 +1405,10 @@ static void diag_undeclared_capture(FreyaChecker *checker,
              "capture]' to capture every free variable the body "
              "uses%s",
              symbol->name, symbol->name,
-             symbol->mutable
+             symbol->is_reference
+                 ? "; a reference capture shares the place, so "
+                   "mutation inside is visible outside"
+                 : symbol->mutable
                  ? "; a 'mutable variable' capture shares one cell, "
                    "so assignment inside is visible outside"
                  : "; a 'variable' capture copies the value at "
@@ -1426,7 +1429,16 @@ const FreyaCheckerSymbol *freya_checker_lookup_symbol(FreyaChecker *checker,
     const FreyaCheckerSymbol *symbol = freya_checker_find_symbol(checker, name);
     size_t depth;
     if (symbol == NULL) return NULL;
-    if (symbol->mutable && symbol->captured_flag != NULL &&
+    if (symbol->mutable && symbol->is_reference &&
+        symbol->captured_flag != NULL &&
+        symbol->lambda_depth < checker->lambdas.count) {
+        /* A mutable reference capture shares the binding itself:
+           the declaration wraps the cell in a capture cell. A
+           plain reference capture shares only the cell. */
+        *symbol->captured_flag = 1;
+    }
+    if (symbol->mutable && !symbol->is_reference &&
+        symbol->captured_flag != NULL &&
         symbol->lambda_depth < checker->lambdas.count) {
         *symbol->captured_flag = 1;
     }
@@ -1442,6 +1454,7 @@ const FreyaCheckerSymbol *freya_checker_lookup_symbol(FreyaChecker *checker,
             capture.name = symbol->name;
             capture.type = symbol->type;
             capture.is_mutable = symbol->mutable;
+            capture.is_reference = symbol->is_reference;
             FREYA_VEC_PUSH(checker->arena, &lambda->captures, FreyaCapture, capture);
             if (lambda->lambda != NULL &&
                 lambda->lambda->capture_mode ==
@@ -1479,9 +1492,10 @@ int freya_checker_type_is_result(const FreyaType *type) {
            type->type_args.count == 2;
 }
 
-void freya_checker_declare_symbol_used(FreyaChecker *checker, const char *name,
-                           FreyaType *type, int mutable, FreyaSpan span,
-                           int *captured_flag, int *result_used_flag) {
+void freya_checker_declare_symbol_reference(
+    FreyaChecker *checker, const char *name, FreyaType *type,
+    int mutable, int is_reference, FreyaSpan span,
+    int *captured_flag, int *result_used_flag) {
     FreyaCheckerSymbol symbol;
     const FreyaCheckerSymbol *existing =
         freya_checker_find_symbol(checker, name);
@@ -1500,6 +1514,7 @@ void freya_checker_declare_symbol_used(FreyaChecker *checker, const char *name,
     symbol.name = name;
     symbol.type = type;
     symbol.mutable = mutable;
+    symbol.is_reference = is_reference;
     symbol.depth = checker->scope_depth;
     symbol.lambda_depth = checker->lambdas.count;
     symbol.captured_flag = captured_flag;
@@ -1517,6 +1532,14 @@ void freya_checker_declare_symbol_used(FreyaChecker *checker, const char *name,
         suggest_trie_insert(&checker->symbol_trie, name,
                             checker->symbols.count - 1);
     }
+}
+
+void freya_checker_declare_symbol_used(FreyaChecker *checker, const char *name,
+                           FreyaType *type, int mutable, FreyaSpan span,
+                           int *captured_flag, int *result_used_flag) {
+    freya_checker_declare_symbol_reference(
+        checker, name, type, mutable, 0, span, captured_flag,
+        result_used_flag);
 }
 
 void freya_checker_declare_symbol_flag(FreyaChecker *checker, const char *name,

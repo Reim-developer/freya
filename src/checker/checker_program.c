@@ -128,6 +128,20 @@ static void validate_structs(FreyaChecker *checker) {
                     (FreyaStructField *)freya_vec_get(&decl->fields, j);
                 size_t dups;
                 freya_checker_validate_type(checker, field->type, 0, "a struct field");
+                if (field->is_reference) {
+                    freya_checker_reference_kind_allowed(
+                        checker, field->type, field->span,
+                        "a reference field");
+                    if (decl->is_repr_c) {
+                        freya_checker_diag(
+                            checker, field->span,
+                            FREYA_DIAG_FFI_SIGNATURE,
+                            "repr(c) struct '%s' cannot have "
+                            "reference field '%s'; a reference "
+                            "cell has no C layout",
+                            decl->name, field->name);
+                    }
+                }
                 dups = freya_checker_member_duplicates(&field_seen, field_index,
                                          &decl->fields, j,
                                          field->name);
@@ -579,6 +593,15 @@ static void validate_traits(FreyaChecker *checker) {
                          "default value or be variadic",
                          param->name);
                 }
+                if (k == 0 && param->is_reference) {
+                    freya_checker_diag(
+                        checker, param->span, FREYA_DIAG_TYPE_INVALID,
+                        "trait method '%s' cannot take reference "
+                        "self; trait and dynamic dispatch cannot "
+                        "express it, so declare reference self "
+                        "only on an inherent or class method",
+                        method->name);
+                }
                 if (k == 0 &&
                     (strcmp(param->name, "self") != 0 ||
                      param->type->kind != FREYA_TYPE_PARAM ||
@@ -868,11 +891,13 @@ static void validate_impls(FreyaChecker *checker) {
                     FreyaParam *value = (FreyaParam *)freya_vec_get(
                         &method->params, 1);
                     if (value->default_value != NULL ||
-                        value->is_variadic || value->is_mutable) {
+                        value->is_variadic || value->is_mutable ||
+                        value->is_reference) {
                         freya_checker_diag(
                             checker, value->span, FREYA_DIAG_TYPE_MISMATCH,
                             "property '%s' setter value cannot be "
-                            "mutable variable, variadic, or have a default",
+                            "mutable variable, reference, variadic, "
+                            "or have a default",
                             prop);
                     }
                 }
@@ -941,7 +966,9 @@ static void validate_impls(FreyaChecker *checker) {
                             trait_method->return_type);
                     if (expected_params.count != method->params.count ||
                         !freya_type_equal(expected_return,
-                                          method->return_type)) {
+                                          method->return_type) ||
+                        trait_method->return_is_reference !=
+                            method->return_is_reference) {
                         matches = 0;
                     }
                     for (k = 0; matches &&
@@ -954,6 +981,8 @@ static void validate_impls(FreyaChecker *checker) {
                             (const FreyaParam *)freya_vec_get(
                                 &method->params, k);
                         if (expected->is_mutable != actual->is_mutable ||
+                            expected->is_reference !=
+                                actual->is_reference ||
                             !freya_type_equal(expected->type,
                                               actual->type)) {
                             matches = 0;
@@ -1202,6 +1231,14 @@ static void validate_main(FreyaChecker *checker) {
                 "function main() -> integer:' and read program "
                 "arguments with args()",
                 "main must take no parameters");
+        }
+        if (main_function->return_is_reference) {
+            freya_checker_diag_ex(
+                checker, main_function->span,
+                FREYA_DIAG_TYPE_MISMATCH, "invalid main signature",
+                "return a value from main; there is no caller "
+                "place to alias",
+                "main cannot return a reference");
         }
         if (main_function->is_generator) {
             freya_checker_diag_ex(

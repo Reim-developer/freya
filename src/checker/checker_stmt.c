@@ -2,62 +2,6 @@
 
 /* Statement checking: assignments, control flow, blocks. */
 
-/* Rejects assignment steps the store path cannot honor: string
-   elements are immutable, and map entries are written with
-   insert(key, value), never by index assignment. */
-static void check_assign_path_steps(FreyaChecker *checker,
-                                    FreyaExpr *target) {
-    FreyaExpr *step = target;
-    while (step->kind == FREYA_EXPR_FIELD ||
-           step->kind == FREYA_EXPR_INDEX) {
-        if (step->kind == FREYA_EXPR_INDEX &&
-            step->left->type != NULL &&
-            step->left->type->kind == FREYA_TYPE_STRING) {
-            freya_checker_diag(checker, step->span,
-                FREYA_DIAG_MUTABILITY_IMMUTABLE,
-                 "cannot assign to a string element; strings are "
-                 "immutable");
-        }
-        if (step->kind == FREYA_EXPR_INDEX &&
-            step->left->type != NULL &&
-            step->left->type->kind == FREYA_TYPE_MAP) {
-            freya_checker_diag(checker, step->span, FREYA_DIAG_TYPE_INVALID,
-                 "cannot assign to a map entry; use "
-                 "insert(key, value) to write map entries");
-        }
-        step = step->left;
-    }
-}
-
-/* Checks an assignment target and returns its type. */
-static FreyaType *check_target(FreyaChecker *checker, FreyaExpr *target) {
-    FreyaExpr *root = target;
-    const FreyaCheckerSymbol *symbol;
-    while (root->kind == FREYA_EXPR_FIELD ||
-           root->kind == FREYA_EXPR_INDEX) {
-        root = root->left;
-    }
-    if (root->kind != FREYA_EXPR_NAME) {
-        freya_checker_diag(checker, target->span, FREYA_DIAG_TYPE_INVALID,
-             "the left side of an assignment must start from a variable");
-    }
-    if (root->kind == FREYA_EXPR_NAME) {
-        symbol = freya_checker_lookup_symbol(checker, root->text,
-                                        root->span);
-        if (symbol != NULL && !symbol->mutable) {
-            freya_checker_diag_immutable(
-                checker, target->span, root->text,
-                "cannot assign to '%s' because it is immutable",
-                root->text);
-        }
-    }
-    {
-        FreyaType *type = freya_checker_check_expr(checker, target, NULL);
-        check_assign_path_steps(checker, target);
-        return type;
-    }
-}
-
 /* Returns 1 when the block definitely returns on every path. */
 static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
     size_t i;
@@ -87,7 +31,23 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                                    FreyaType *, binding->type);
                 }
             }
-            actual = freya_checker_check_expr(checker, stmt->expr, expected);
+            {
+                int any_reference = 0;
+                for (i = 0; i < stmt->bindings.count; i++) {
+                    FreyaBinding *binding =
+                        (FreyaBinding *)freya_vec_get(&stmt->bindings, i);
+                    if (binding->is_reference) {
+                        any_reference = 1;
+                    }
+                }
+                actual = any_reference
+                             ? freya_checker_check_reference_expr(
+                                   checker, stmt->expr, expected, 0,
+                                   "a destructuring reference "
+                                   "binding")
+                             : freya_checker_check_expr(
+                                   checker, stmt->expr, expected);
+            }
             if (actual->kind != FREYA_TYPE_TUPLE &&
                 actual->kind != FREYA_TYPE_ERROR) {
                 char name_buffer[160];
@@ -141,14 +101,22 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                         checker, binding->span, what, binding->type,
                         prefix, "");
                 }
-                freya_checker_declare_symbol_used(
+                if (binding->is_reference) {
+                    freya_checker_reference_kind_allowed(
+                        checker, binding->type, binding->span,
+                        "a destructured reference binding");
+                }
+                freya_checker_declare_symbol_reference(
                     checker, binding->name, binding->type,
-                    stmt->is_mutable, binding->span,
+                    binding->is_reference
+                        ? binding->is_mutable
+                        : stmt->is_mutable,
+                    binding->is_reference, binding->span,
                     &binding->is_captured, &binding->result_used);
             }
             return 0;
         }
-        int recursive = stmt->is_mutable &&
+        int recursive = stmt->is_mutable && !stmt->is_reference &&
                         stmt->expr->kind == FREYA_EXPR_LAMBDA &&
                         stmt->declared != NULL;
         if (stmt->declared != NULL) {
@@ -159,7 +127,17 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                 checker, stmt->name, stmt->declared, 1, stmt->span,
                 &stmt->is_captured, &stmt->result_used);
         }
-        actual = freya_checker_check_expr(checker, stmt->expr, stmt->declared);
+        if (stmt->is_reference && stmt->declared != NULL) {
+            freya_checker_reference_kind_allowed(
+                checker, stmt->declared, stmt->span,
+                "a reference binding");
+        }
+        actual = stmt->is_reference
+                     ? freya_checker_check_reference_expr(
+                           checker, stmt->expr, stmt->declared, 0,
+                           "a reference binding initializer")
+                     : freya_checker_check_expr(checker, stmt->expr,
+                                                stmt->declared);
         if (stmt->declared == NULL) {
             stmt->declared = actual;
             if (stmt->annotation_missing) {
@@ -179,10 +157,10 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                         "initializer type mismatch");
         }
         if (!recursive) {
-            freya_checker_declare_symbol_used(
+            freya_checker_declare_symbol_reference(
                 checker, stmt->name, stmt->declared,
-                stmt->is_mutable, stmt->span, &stmt->is_captured,
-                &stmt->result_used);
+                stmt->is_mutable, stmt->is_reference, stmt->span,
+                &stmt->is_captured, &stmt->result_used);
         }
         return 0;
     }
@@ -217,47 +195,14 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                     }
                 }
                 if (decl != NULL && field != NULL) {
-                    FreyaExpr *root = stmt->target;
                     if (!freya_checker_field_accessible(
                             checker, decl, field->is_pub)) {
                         freya_checker_diag_private_member(
                             checker, stmt->target->span, "field",
                             decl->name, field->name, decl->is_class);
                     }
-                    while (root->kind == FREYA_EXPR_FIELD ||
-                           root->kind == FREYA_EXPR_INDEX) {
-                        root = root->left;
-                    }
-                    if (root->kind != FREYA_EXPR_NAME) {
-                        freya_checker_diag(
-                            checker, stmt->target->span,
-                                FREYA_DIAG_TYPE_INVALID,
-                            "the left side of an assignment must "
-                            "start from a variable");
-                    } else {
-                        const FreyaCheckerSymbol *symbol =
-                            freya_checker_lookup_symbol(checker,
-                                                        root->text,
-                                                        root->span);
-                        if (symbol != NULL && !symbol->mutable) {
-                            freya_checker_diag_immutable(
-                                checker, stmt->target->span,
-                                root->text,
-                                "cannot assign to '%s' because it "
-                                "is immutable",
-                                root->text);
-                        }
-                    }
-                    target_type = field->type;
-                    if (decl->type_params.count > 0 &&
-                        base->type_args.count ==
-                            decl->type_params.count) {
-                        target_type = freya_checker_substitute_type(
-                            checker, target_type, &decl->type_params,
-                            &base->type_args);
-                    }
-                    stmt->target->type = target_type;
-                    check_assign_path_steps(checker, stmt->target);
+                    target_type =
+                        freya_checker_analyze_assignment(checker, stmt);
                     target_checked = 1;
                 } else if (decl != NULL && decl->is_class) {
                     FreyaMethodMatch getter;
@@ -365,7 +310,8 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             }
         }
         if (!target_checked) {
-            target_type = check_target(checker, stmt->target);
+            target_type =
+                freya_checker_analyze_assignment(checker, stmt);
         }
         if (stmt->is_compound) {
             /* ++/-- on a float target steps by 1.0. */
@@ -430,6 +376,15 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                         "compound assignment type mismatch");
                 }
             }
+        } else if (stmt->is_rebind) {
+            /* A mutable reference field rebind may wrap a
+               temporary; a mutable reference binding rebind
+               must name a place. */
+            int field_rebind =
+                stmt->target->kind == FREYA_EXPR_FIELD;
+            actual = freya_checker_check_reference_expr(
+                checker, stmt->expr, target_type, field_rebind,
+                "a mutable reference rebind");
         } else {
             actual = freya_checker_check_expr(checker, stmt->expr, target_type);
             freya_checker_expect_type(checker, stmt->expr->span, target_type, actual,
@@ -558,7 +513,8 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
     case FREYA_STMT_MATCH: {
         FreyaType *scrutinee = freya_checker_check_expr(checker, stmt->expr, NULL);
         int all_return = 0;
-        freya_checker_check_match_arms(checker, scrutinee, &stmt->arms, NULL, 0,
+        freya_checker_check_match_arms(checker, stmt->expr, scrutinee,
+                                       &stmt->arms, NULL, 0,
                          stmt->span, &all_return);
         return all_return;
     }
@@ -738,7 +694,8 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                     freya_checker_lookup_symbol(checker,
                                                 stmt->expr->text,
                                                 stmt->expr->span);
-                if (symbol != NULL && !symbol->mutable) {
+                if (symbol != NULL && !symbol->mutable &&
+                        !symbol->is_reference) {
                     freya_checker_diag_immutable(
                         checker, stmt->expr->span, stmt->expr->text,
                         "iterator '%s' is immutable but its next "
@@ -843,10 +800,27 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             freya_checker_expect_type(checker, stmt->declared->span, elem,
                         stmt->declared, "loop variable type mismatch");
         }
+        if (stmt->is_reference) {
+            if (iterable->kind != FREYA_TYPE_ARRAY &&
+                iterable->kind != FREYA_TYPE_ERROR) {
+                char name_buffer[160];
+                freya_checker_diag(
+                    checker, stmt->expr->span, FREYA_DIAG_TYPE_MISMATCH,
+                    "for reference requires an array of element "
+                    "places, found %s; strings, ranges, maps, "
+                    "sets, and iterators yield values, not places",
+                    freya_type_name(iterable, name_buffer,
+                                    sizeof name_buffer));
+            }
+            freya_checker_reference_kind_allowed(
+                checker, stmt->declared, stmt->span,
+                "a reference loop variable");
+        }
         mark = freya_checker_scope_enter(checker);
-        freya_checker_declare_symbol(checker, stmt->name,
-                                     stmt->declared,
-                                     stmt->is_mutable, stmt->span);
+        freya_checker_declare_symbol_reference(
+            checker, stmt->name, stmt->declared, stmt->is_mutable,
+            stmt->is_reference, stmt->span, &stmt->is_captured,
+            NULL);
         checker->loop_depth++;
         freya_checker_check_block(checker, &stmt->body);
         checker->loop_depth--;
@@ -933,6 +907,10 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                      checker->function_name,
                      freya_type_name(checker->return_type, name_buffer,
                                      sizeof name_buffer));
+            } else if (checker->return_is_reference) {
+                freya_checker_check_reference_expr(
+                    checker, stmt->expr, checker->return_type, 0,
+                    "a reference return");
             } else {
                 FreyaType *actual =
                     freya_checker_check_expr(checker, stmt->expr, checker->return_type);
