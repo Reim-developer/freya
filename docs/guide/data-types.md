@@ -10,8 +10,8 @@ return; arrays, strings, maps, and sets are shared references.
 
 ```freya run
 private structure Point:
-    public x: integer
-    public y: integer
+    public field x: integer
+    public field y: integer
 end
 
 private function manhattan(p: Point) returns integer:
@@ -36,8 +36,8 @@ variable when it returns, so it must be called on a mutable variable.
 
 ```freya run
 private structure Counter:
-    public current: integer
-    public limit: integer
+    public field current: integer
+    public field limit: integer
 end
 
 implement Counter:
@@ -72,8 +72,8 @@ name, exactly like a structure.
 
 ```freya run
 private class Account:
-    private owner: string
-    private balance: integer
+    private field owner: string
+    private field balance: integer
     public constructor(owner: string, opening: integer):
         self.balance = opening
     end
@@ -83,8 +83,8 @@ private class Account:
 end
 
 private class Duo:
-    public first: integer
-    public second: integer
+    public field first: integer
+    public field second: integer
 end
 
 private function main() returns void:
@@ -164,8 +164,8 @@ an unreachable-arm error.
 
 ```freya run
 private structure Point:
-    public x: integer
-    public y: integer
+    public field x: integer
+    public field y: integer
 end
 
 private function classify(value: Option<Option<integer>>) returns string:

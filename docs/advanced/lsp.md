@@ -194,7 +194,7 @@ Analysis is a query database, not a pipeline. Inputs are
 file texts -- open buffers, workspace files, standard
 library modules -- set only from outside a query. Derived
 queries are memoized: `syntax` (lex, parse, extract),
-`signature` (a fingerprint of the public surface: exported
+`signature` (a fingerprint of the public field surface: exported
 names, kinds, parameter and return types, fields, variants,
 re-exports), and `checked` (the loader and checker, with
 the signatures of everything the file transitively imports

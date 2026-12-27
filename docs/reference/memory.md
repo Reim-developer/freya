@@ -69,7 +69,7 @@ type such as `Option<reference Node>`.
 
 ```freya run
 private structure Counter:
-    public value: integer
+    public field value: integer
 end
 
 private function bump(reference counter: Counter) returns void:
@@ -124,8 +124,8 @@ The rules are explicit:
   trait and needs no `Eq` implementation. The other operand
   must be a place of the same type; a temporary is rejected.
   Plain value equality is unchanged.
-- A field may be declared `public reference next: Option<Node>`
-  or `public mutable reference next: Option<Node>`. A place
+- A field may be declared `public reference field next: Option<Node>`
+  or `public mutable reference field next: Option<Node>`. A place
   initializer aliases that place; a temporary initializer
   wraps a fresh cell; an omitted reference field takes a
   fresh wrapped zero cell per instance. Copying a structure
@@ -182,8 +182,8 @@ correctness.
 
 ```freya run
 private structure Node:
-    public items: Node[]
-    public value: integer
+    public field items: Node[]
+    public field value: integer
 end
 
 private function main() returns void:

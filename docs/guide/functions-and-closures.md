@@ -93,7 +93,7 @@ private trait Show:
 end
 
 private structure Vec:
-    public x: integer
+    public field x: integer
 end
 
 implement Show for Vec:

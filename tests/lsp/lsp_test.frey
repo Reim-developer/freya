@@ -24,7 +24,7 @@ import std::time from std as time
 private function lib_text() returns string:
 	return "// Adds two numbers.\n" + "public function add(left: integer, right: integer) returns integer:\n" +
 		"\treturn left + right\nend\n\n" +
-		"public structure Point:\n\tpublic x: integer\n\tpublic y: integer\nend\n\n" + "implement Point:\n" +
+		"public structure Point:\n\tpublic field x: integer\n\tpublic field y: integer\nend\n\n" + "implement Point:\n" +
 		"\tpublic function norm2(self: Point) returns integer:\n" +
 		"\t\treturn self.x * self.x + self.y * self.y\n\tend\nend\n\n" +
 		"public enumeration Shape:\n\tCircle(float)\n\tSquare(float)\nend\n\n" +
@@ -61,15 +61,15 @@ end
 // copy, so every wrapper copies the client or context out,
 // mutates it, and assigns it back.
 private class Suite:
-	private context: hippo::Context
-	private conn: client::Client
-	public root: string
-	public lib_uri: string
-	public main_uri: string
-	public other_uri: string
-	public other_path: string
-	public caps: JsonValue
-	public lib_now: string
+	private field context: hippo::Context
+	private field conn: client::Client
+	public field root: string
+	public field lib_uri: string
+	public field main_uri: string
+	public field other_uri: string
+	public field other_path: string
+	public field caps: JsonValue
+	public field lib_now: string
 	public constructor(conn: client::Client, root: string):
 		self.context = hippo::context()
 		self.conn = conn

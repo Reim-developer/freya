@@ -47,7 +47,7 @@ end
 
 // A binary max-heap. push and pop are O(log n); peek is O(1).
 public generic structure Heap where T: Ord:
-	public items: T[]
+	public field items: T[]
 end
 
 public generic function heap_new() where T: Ord returns Heap<T>:
@@ -123,8 +123,8 @@ end
 // push_front is O(n). The backing array compacts when the dead
 // prefix grows past half of it.
 public generic structure Deque where T: typing::AnyType:
-	public items: T[]
-	public head: integer
+	public field items: T[]
+	public field head: integer
 end
 
 public generic function deque_new() where T: typing::AnyType returns Deque<T>:

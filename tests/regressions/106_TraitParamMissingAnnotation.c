@@ -52,7 +52,7 @@ void test_regression_106_trait_param_missing_annotation(
         "\tpublic function show(selfdivelf) returns string\n"
         "end\n"
         "private class Counter:\n"
-        "\tpublic name: string\n"
+        "\tpublic field name: string\n"
         "\tpublic constructor(name: string):\n"
         "\t\tself.name = name\n"
         "\tend\n"

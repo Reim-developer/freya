@@ -28,15 +28,15 @@ static void expect_rejected_plain(const char *source,
 void test_regression_143_variable_integer_new_construction(void) {
     expect_output(
         "import std::typing from std as typing\n" "private structure Point:\n"
-        "\tpublic x: integer\n"
-        "\tpublic y: integer\n"
+        "\tpublic field x: integer\n"
+        "\tpublic field y: integer\n"
         "end\n"
         "private generic structure Box where T: typing::AnyType:\n"
-        "\tpublic value: T\n"
+        "\tpublic field value: T\n"
         "end\n"
         "private class Account:\n"
-        "\tprivate owner: string\n"
-        "\tprivate balance: integer\n"
+        "\tprivate field owner: string\n"
+        "\tprivate field balance: integer\n"
         "\tpublic constructor(owner: string, opening: integer):\n"
         "\t\tself.balance = opening\n"
         "\tend\n"
@@ -45,14 +45,14 @@ void test_regression_143_variable_integer_new_construction(void) {
         "\tend\n"
         "end\n"
         "private class Duo:\n"
-        "\tpublic first: integer\n"
-        "\tpublic second: integer\n"
+        "\tpublic field first: integer\n"
+        "\tpublic field second: integer\n"
         "end\n"
         "private trait Show:\n"
         "\tpublic function show(self: Self) returns string\n"
         "end\n"
         "private structure Tag:\n"
-        "\tprivate text: string\n"
+        "\tprivate field text: string\n"
         "end\n"
         "implement Show for Tag:\n"
         "\tpublic function show(self: Tag) returns string:\n"
@@ -128,8 +128,8 @@ void test_regression_143_variable_integer_new_construction(void) {
        class, generic, and nested forms all reject plainly. */
     expect_rejected_plain(
         "private structure Point:\n"
-        "\tpublic x: integer\n"
-        "\tpublic y: integer\n"
+        "\tpublic field x: integer\n"
+        "\tpublic field y: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tvariable p: Point = Point { x: 1, y: 2 }\n"
@@ -138,8 +138,8 @@ void test_regression_143_variable_integer_new_construction(void) {
         "expected a newline after the statement, found '{'");
     expect_rejected_plain(
         "private class Duo:\n"
-        "\tpublic first: integer\n"
-        "\tpublic second: integer\n"
+        "\tpublic field first: integer\n"
+        "\tpublic field second: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tvariable d: Duo = Duo { first: 1, second: 2 }\n"
@@ -148,7 +148,7 @@ void test_regression_143_variable_integer_new_construction(void) {
         "expected a newline after the statement, found '{'");
     expect_rejected_plain(
         "private class Secret:\n"
-        "\tprivate value: integer\n"
+        "\tprivate field value: integer\n"
         "\tpublic constructor(value: integer)\n"
         "end\n"
         "private function main() returns void:\n"
@@ -158,7 +158,7 @@ void test_regression_143_variable_integer_new_construction(void) {
         "expected a newline after the statement, found '{'");
     expect_rejected_plain(
         "import std::typing from std as typing\n" "private generic structure Box where T: typing::AnyType:\n"
-        "\tpublic value: T\n"
+        "\tpublic field value: T\n"
         "end\n"
         "private function main() returns void:\n"
         "\tvariable b: Box<integer> ="
@@ -168,8 +168,8 @@ void test_regression_143_variable_integer_new_construction(void) {
         "expected a newline after the statement, found '{'");
     expect_rejected_plain(
         "private structure Point:\n"
-        "\tpublic x: integer\n"
-        "\tpublic y: integer\n"
+        "\tpublic field x: integer\n"
+        "\tpublic field y: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tprint([Point { x: 1, y: 2 }][0].x)\n"
@@ -179,7 +179,7 @@ void test_regression_143_variable_integer_new_construction(void) {
     /* Class construction boundaries. */
     expect_error(
         "private class Secret:\n"
-        "\tprivate value: integer\n"
+        "\tprivate field value: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tvariable s: Secret = new Secret(value: 1)\n"
@@ -188,8 +188,8 @@ void test_regression_143_variable_integer_new_construction(void) {
         "has private fields and no constructor");
     expect_error(
         "private class Account:\n"
-        "\tprivate owner: string\n"
-        "\tprivate balance: integer\n"
+        "\tprivate field owner: string\n"
+        "\tprivate field balance: integer\n"
         "\tpublic constructor(owner: string, opening: integer):\n"
         "\t\tself.balance = opening\n"
         "\tend\n"
@@ -202,8 +202,8 @@ void test_regression_143_variable_integer_new_construction(void) {
         "unknown argument name 'balance'");
     expect_error(
         "private structure Point:\n"
-        "\tpublic x: integer\n"
-        "\tpublic y: integer\n"
+        "\tpublic field x: integer\n"
+        "\tpublic field y: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tvariable p: Point = new Point(x: 1)\n"
@@ -212,7 +212,7 @@ void test_regression_143_variable_integer_new_construction(void) {
         "constructor is missing field 'y'");
     expect_error(
         "private structure Point:\n"
-        "\tpublic x: integer\n"
+        "\tpublic field x: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tvariable p: Point = new Point(x: 1, z: 2)\n"

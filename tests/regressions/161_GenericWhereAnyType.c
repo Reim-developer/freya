@@ -31,7 +31,7 @@ void test_regression_161_generic_where_any_type(void) {
         "\tpublic function clone(self: Self) returns Self\n"
         "end\n"
         "private structure Vec:\n"
-        "\tpublic x: integer\n"
+        "\tpublic field x: integer\n"
         "end\n"
         "implement Show for Vec:\n"
         "\tpublic function show(self: Vec) returns string:\n"
@@ -44,7 +44,7 @@ void test_regression_161_generic_where_any_type(void) {
         "\tend\n"
         "end\n"
         "private generic structure Box where T: typing::AnyType:\n"
-        "\tpublic value: T\n"
+        "\tpublic field value: T\n"
         "end\n"
         "generic implement Box<T> where T: typing::AnyType:\n"
         "\tpublic generic function map(self: Box<T>, f: Function(T) returns U)"
@@ -53,7 +53,7 @@ void test_regression_161_generic_where_any_type(void) {
         "\tend\n"
         "end\n"
         "private generic class Holder where T: typing::AnyType:\n"
-        "\tprivate value: T\n"
+        "\tprivate field value: T\n"
         "\tpublic constructor(value: T)\n"
         "\tpublic function get(self: Self) returns T:\n"
         "\t\treturn self.value\n"
@@ -130,11 +130,11 @@ void test_regression_161_generic_where_any_type(void) {
         "end\n");
     expect_plain_error(
         "private structure Box<T>:\n"
-        "\tpublic value: T\n"
+        "\tpublic field value: T\n"
         "end\n");
     expect_plain_error(
         "private structure Box:\n"
-        "\tpublic value: integer\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "implement<T> Box:\n"
         "\tpublic function get(self: Box) returns integer:\n"
@@ -160,7 +160,7 @@ void test_regression_161_generic_where_any_type(void) {
     expect_plain_error(
         "import std::typing from std as typing\n"
         "private generic structure Box:\n"
-        "\tpublic value: integer\n"
+        "\tpublic field value: integer\n"
         "end\n");
 
     /* A bare parameter with no bound entry. */
@@ -208,7 +208,7 @@ void test_regression_161_generic_where_any_type(void) {
         "\treturn x\n"
         "end\n"
         "private structure Vec:\n"
-        "\tpublic x: integer\n"
+        "\tpublic field x: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tprint(f<Vec>(new Vec(x: 1)).x)\n"
@@ -219,7 +219,7 @@ void test_regression_161_generic_where_any_type(void) {
     expect_plain_error(
         "import std::typing from std as typing\n"
         "private structure Vec:\n"
-        "\tpublic x: integer\n"
+        "\tpublic field x: integer\n"
         "end\n"
         "implement typing::AnyType for Vec:\n"
         "end\n");

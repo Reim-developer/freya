@@ -29,7 +29,7 @@ static void expect_error_no_leak(const char *source) {
 static void test_self_assignment(void) {
     expect_no_leak(
         "private structure Box:\n"
-        "\tpublic items: string[]\n"
+        "\tpublic field items: string[]\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable s: string = \"fre\" + \"ya\"\n"
@@ -67,8 +67,8 @@ static void test_aliasing_overwrite(void) {
 static void test_struct_copy_retains_fields(void) {
     expect_no_leak(
         "private structure Bag:\n"
-        "\tpublic name: string\n"
-        "\tpublic items: integer[]\n"
+        "\tpublic field name: string\n"
+        "\tpublic field items: integer[]\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable a: Bag = new Bag(name: \"a\" + \"b\", items: [1, 2])\n"
@@ -169,8 +169,8 @@ static void test_reassignment_churn_bounded(void) {
     size_t allocated_before = freya_runtime_total_allocations();
     RunResult result = run_source(
         "private structure Bag:\n"
-        "\tpublic name: string\n"
-        "\tpublic items: string[]\n"
+        "\tpublic field name: string\n"
+        "\tpublic field items: string[]\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable bag: Bag = new Bag(name: \"\", items: [])\n"
@@ -210,8 +210,8 @@ static void test_self_loop_cycle_collected(void) {
     size_t collected_before = freya_gc_cycle_objects_collected();
     expect_no_leak(
         "private structure Node:\n"
-        "\tpublic items: Node[]\n"
-        "\tpublic value: integer\n"
+        "\tpublic field items: Node[]\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable nodes: Node[] = [new Node(items: [], value: 7)]\n"
@@ -225,8 +225,8 @@ static void test_self_loop_cycle_collected(void) {
 static void test_two_node_and_disjoint_cycles_collected(void) {
     expect_no_leak(
         "private structure Node:\n"
-        "\tpublic items: Node[]\n"
-        "\tpublic value: integer\n"
+        "\tpublic field items: Node[]\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable a: Node[] = [new Node(items: [], value: 1)]\n"
@@ -250,8 +250,8 @@ static void test_long_chain_cycle_collected(void) {
        bounded by the C call stack. */
     expect_no_leak(
         "private structure Node:\n"
-        "\tpublic items: Node[]\n"
-        "\tpublic value: integer\n"
+        "\tpublic field items: Node[]\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable head: Node[] = [new Node(items: [], value: 0)]\n"
@@ -270,9 +270,9 @@ static void test_long_chain_cycle_collected(void) {
 static void test_cycle_with_hanging_tree_collected(void) {
     expect_no_leak(
         "private structure Node:\n"
-        "\tpublic items: Node[]\n"
-        "\tpublic tags: string[]\n"
-        "\tpublic value: integer\n"
+        "\tpublic field items: Node[]\n"
+        "\tpublic field tags: string[]\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable shared: string = \"shared\" + \"tag\"\n"
@@ -293,8 +293,8 @@ static void test_reachable_cycle_survives_collection(void) {
     size_t collections_before = freya_gc_collections();
     expect_no_leak(
         "private structure Node:\n"
-        "\tpublic items: Node[]\n"
-        "\tpublic value: integer\n"
+        "\tpublic field items: Node[]\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable keep: Node[] = [new Node(items: [], value: 1)]\n"
@@ -324,8 +324,8 @@ static void test_collection_mid_expression_temporaries(void) {
     size_t previous = freya_gc_set_root_threshold(1);
     expect_no_leak(
         "private structure Node:\n"
-        "\tpublic items: Node[]\n"
-        "\tpublic value: integer\n"
+        "\tpublic field items: Node[]\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private function total(nodes: Node[]) returns integer:\n"
         "\treturn nodes[0].value + nodes[0].items[0].value\n"
@@ -344,8 +344,8 @@ static void test_collection_mid_expression_temporaries(void) {
 static void test_error_path_with_live_cycle(void) {
     expect_error_no_leak(
         "private structure Node:\n"
-        "\tpublic items: Node[]\n"
-        "\tpublic value: integer\n"
+        "\tpublic field items: Node[]\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable nodes: Node[] = [new Node(items: [], value: 1)]\n"
@@ -360,8 +360,8 @@ static void test_cycle_churn_bounded(void) {
     size_t collections_before = freya_gc_collections();
     RunResult result = run_source(
         "private structure Node:\n"
-        "\tpublic items: Node[]\n"
-        "\tpublic value: integer\n"
+        "\tpublic field items: Node[]\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable total: integer = 0\n"

@@ -4,8 +4,8 @@
 // Run with: freya run examples/structures.frey
 
 private structure Point:
-	public x: integer
-	public y: integer
+	public field x: integer
+	public field y: integer
 end
 
 private function manhattan(p: Point) returns integer:

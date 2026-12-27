@@ -170,8 +170,8 @@ int freya_parser_reference_prefix_ahead(const Parser *parser);
 void freya_parser_parse_param_prefix(Parser *parser, int *is_mutable,
                                     int *is_shadow,
                                     int *is_reference);
-/* Field prefix: [mutable] reference or none. A field named
-   reference (colon follows) is not a prefix. */
+/* Field prefix: [mutable] [reference] field, in that order.
+   The field keyword is mandatory on every storage member. */
 void freya_parser_parse_field_prefix(Parser *parser, int *is_mutable,
                                     int *is_reference);
 /* Return type after 'returns': optional reference mode, then the type.

@@ -17,11 +17,11 @@
 void test_regression_114_thread_shared_string_constants(void) {
     expect_output(
         "public structure Case:\n"
-        "\tpublic kind: integer\n"
-        "\tpublic name: string\n"
-        "\tpublic source: string\n"
-        "\tpublic args: string[]\n"
-        "\tpublic files: string[]\n"
+        "\tpublic field kind: integer\n"
+        "\tpublic field name: string\n"
+        "\tpublic field source: string\n"
+        "\tpublic field args: string[]\n"
+        "\tpublic field files: string[]\n"
         "end\n"
         "\n"
         "private function work(n: integer) returns integer:\n"

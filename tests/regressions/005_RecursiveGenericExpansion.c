@@ -8,7 +8,7 @@
 void test_regression_005_recursive_generic_expansion(void) {
     RunResult result = run_source(
         "import std::typing from std as typing\n" "private generic structure Box where T: typing::AnyType:\n"
-        "\tpublic value: T\n"
+        "\tpublic field value: T\n"
         "end\n"
         "private generic function f(value: T) where T: typing::AnyType returns integer:\n"
         "\tvariable b: Box<T> = new Box<T>(value: value)\n"

@@ -1,5 +1,5 @@
 // TCP sockets. A stream and a listener are distinct types with
-// private handles: an arbitrary integer is never a socket, and a
+// private field handles: an arbitrary integer is never a socket, and a
 // listener cannot be read from. Values copy like other class
 // values, so a copy names the same socket; closing twice is a
 // no-op. The asynchronous forms (connect_asynchronous, read_asynchronous,
@@ -11,7 +11,7 @@
 // Import with: import std::tcp from std as tcp
 
 public class TcpStream:
-	private handle: integer
+	private field handle: integer
 	// The handle is opaque: obtain streams from connect and
 	// accept, listeners from bind.
 	private constructor(handle: integer)
@@ -96,7 +96,7 @@ public class TcpStream:
 end
 
 public class TcpListener:
-	private handle: integer
+	private field handle: integer
 	// The handle is opaque: obtain streams from connect and
 	// accept, listeners from bind.
 	private constructor(handle: integer)

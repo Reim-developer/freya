@@ -231,7 +231,7 @@ static void test_gc_pressure_and_cycles(void) {
     RunResult result = run_source(
         "import std::asynchronous from std as asynchronous\n"
         "private structure Node:\n"
-        "\tpublic next: Node[]\n"
+        "\tpublic field next: Node[]\n"
         "end\n"
         "private asynchronous function hold(n: Node) returns Future<integer>:\n"
         "\tawait asynchronous::sleep(1)\n"
@@ -261,7 +261,7 @@ static void test_async_methods(void) {
     expect_output(
         "import std::asynchronous from std as asynchronous\n"
         "private structure Counter:\n"
-        "\tpublic value: integer\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "implement Counter:\n"
         "\tpublic asynchronous function doubled(self: Counter) returns Future<integer>:\n"
@@ -270,7 +270,7 @@ static void test_async_methods(void) {
         "\tend\n"
         "end\n"
         "private class Greeter:\n"
-        "\tprivate name: string\n"
+        "\tprivate field name: string\n"
         "\tpublic constructor(name: string):\n"
         "\t\tself.name = name\n"
         "\tend\n"

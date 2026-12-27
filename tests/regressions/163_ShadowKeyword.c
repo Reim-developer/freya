@@ -13,7 +13,7 @@
 void test_regression_163_shadow_keyword(void) {
     expect_output(
         "private structure Counter:\n"
-        "\tpublic n: integer\n"
+        "\tpublic field n: integer\n"
         "end\n"
         "private function pair() returns (integer, integer):\n"
         "\treturn (3, 4)\n"

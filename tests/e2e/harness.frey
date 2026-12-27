@@ -25,12 +25,12 @@ import std::process from std as process
 import std::time from std as time
 
 public class Harness:
-	public binary: string
-	public subject: string
-	public work: string
-	public root: string
-	private context: hippo::Context
-	private counter: integer
+	public field binary: string
+	public field subject: string
+	public field work: string
+	public field root: string
+	private field context: hippo::Context
+	private field counter: integer
 	public constructor(binary: string, subject: string, work: string, root: string):
 		self.binary = binary
 		self.subject = subject

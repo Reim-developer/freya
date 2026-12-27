@@ -186,7 +186,7 @@ static void test_diamond_imports_share_one_module(void) {
                    "\tb.crate(\"right\", root: \"sub/right.frey\")\n");
     test_write_file_in(test_dir, "math.frey",
                "import std::typing from std as typing\n" "public generic structure Box where T: typing::AnyType:\n"
-               "\tpublic value: T\n"
+               "\tpublic field value: T\n"
                "end\n"
                "public generic function identity(value: T) where T: typing::AnyType returns T:\n"
                "\treturn value\n"
@@ -234,7 +234,7 @@ static void test_private_declarations_are_hidden(void) {
                "\treturn 99\n"
                "end\n"
                "private structure Hidden:\n"
-               "\tpublic value: integer\n"
+               "\tpublic field value: integer\n"
                "end\n");
     test_write_file_in(test_dir, "main.frey",
                "import math from math\n"
@@ -406,8 +406,8 @@ static void write_lib(void) {
                "\treturn 1\n"
                "end\n"
                "public structure Point:\n"
-               "\tpublic x: integer\n"
-               "\tpublic y: integer\n"
+               "\tpublic field x: integer\n"
+               "\tpublic field y: integer\n"
                "end\n"
                "public enumeration Shape:\n"
                "\tCircle(float)\n"
@@ -736,7 +736,7 @@ static void test_alias_and_macro_name_collisions(void) {
     test_write_file_in(test_dir, "main.frey",
                "import lib from lib as Point\n"
                "private structure Point:\n"
-               "\tpublic x: integer\n"
+               "\tpublic field x: integer\n"
                "end\n"
                "private function main() returns void:\n"
                "\tprint(1)\n"

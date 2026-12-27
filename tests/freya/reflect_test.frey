@@ -5,8 +5,8 @@ import std::reflect from std as reflect
 import std::json from std as json
 
 private structure ReflectPoint:
-	public x: integer
-	public y: integer
+	public field x: integer
+	public field y: integer
 end
 
 test "reflect type_info":
@@ -72,8 +72,8 @@ end
 @annotations[StdRoute(path = "/point")]
 private structure AnnotatedPoint:
 	@StdRoute(path = "/x", priority = 1)
-	public x: integer
-	public y: integer
+	public field x: integer
+	public field y: integer
 end
 
 test "reflect runtime annotations":

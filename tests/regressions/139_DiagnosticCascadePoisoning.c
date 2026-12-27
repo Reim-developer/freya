@@ -31,10 +31,10 @@ static int count_occurrences(const char *text,
 void test_regression_139_diagnostic_cascade_poisoning(void) {
     RunResult result = run_source(
         "import std::typing from std as typing\n" "private generic structure Box where T: typing::AnyType:\n"
-        "\tpublic value: T\n"
+        "\tpublic field value: T\n"
         "end\n"
         "private generic class Cell where T: typing::AnyType:\n"
-        "\tprivate value: T\n"
+        "\tprivate field value: T\n"
         "\tpublic constructor(value: T)\n"
         "\tpublic function get(self: Self) returns T:\n"
         "\t\treturn self.value\n"
@@ -45,7 +45,7 @@ void test_regression_139_diagnostic_cascade_poisoning(void) {
         "\tEmpty\n"
         "end\n"
         "private structure Plain:\n"
-        "\tpublic x: integer\n"
+        "\tpublic field x: integer\n"
         "end\n"
         "private generic function identity(value: T) where T: typing::AnyType returns T:\n"
         "\treturn value\n"

@@ -3,7 +3,7 @@
 // Run with: freya run examples/defer.frey
 
 private structure Connection:
-	public name: string
+	public field name: string
 end
 
 implement Connection:

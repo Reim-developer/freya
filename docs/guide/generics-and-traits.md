@@ -13,7 +13,7 @@ annotation sites; there is no inference to guess what was meant.
 import std::typing from std as typing
 
 private generic structure Box where T: typing::AnyType:
-    public value: T
+    public field value: T
 end
 
 private generic function identity(value: T) where T: typing::AnyType returns T:
@@ -80,8 +80,8 @@ private trait Show:
 end
 
 private structure Vec:
-    public x: integer
-    public y: integer
+    public field x: integer
+    public field y: integer
 end
 
 implement Show for Vec:
@@ -121,8 +121,8 @@ builtin traits, so generic code works over `integer` and `string` too.
 
 ```freya run
 private structure Vec:
-    public x: integer
-    public y: integer
+    public field x: integer
+    public field y: integer
 end
 
 implement Add for Vec:
@@ -169,7 +169,7 @@ at the call site. Implement parameters come first:
 import std::typing from std as typing
 
 private structure Repeat:
-    public value: integer
+    public field value: integer
 end
 
 implement Repeat:

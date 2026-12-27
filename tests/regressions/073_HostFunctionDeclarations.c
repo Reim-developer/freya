@@ -125,7 +125,7 @@ void test_regression_073_host_function_declarations(void) {
        declaration: a local and a field keep the name. */
     result = run_source(
         "private structure Config:\n"
-        "\tpublic host: string\n"
+        "\tpublic field host: string\n"
         "end\n"
         "\n"
         "private function main() returns void:\n"

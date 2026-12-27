@@ -251,12 +251,12 @@ const char *freya_macro_op_spelling(FreyaOp op) {
    identifiers as hygienic; argument nodes carry origin 0. */
 const char *FREYA_MACRO_AST_PRELUDE =
     "private structure Ast:\n"
-    "\tpublic kind: string\n"
-    "\tpublic text: string\n"
-    "\tpublic children: Ast[]\n"
-    "\tpublic line: integer\n"
-    "\tpublic col: integer\n"
-    "\tpublic origin: integer\n"
+    "\tpublic field kind: string\n"
+    "\tpublic field text: string\n"
+    "\tpublic field children: Ast[]\n"
+    "\tpublic field line: integer\n"
+    "\tpublic field col: integer\n"
+    "\tpublic field origin: integer\n"
     "end\n"
     "private function ast_node(kind: string, text: string, "
     "children: Ast[]) returns Ast:\n"

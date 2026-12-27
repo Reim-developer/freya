@@ -69,7 +69,7 @@ static void test_capture_semantics(void) {
 static void test_escaping_and_storage(void) {
     expect_no_leak(
         "private structure Holder:\n"
-        "\tpublic callback: Function(integer) returns integer\n"
+        "\tpublic field callback: Function(integer) returns integer\n"
         "end\n"
         "private enumeration MaybeFn:\n"
         "\tSomeFn(Function(integer) returns integer)\n"

@@ -4,8 +4,8 @@
 // Run with: freya run examples/patterns.frey
 
 private structure Point:
-	public x: integer
-	public y: integer
+	public field x: integer
+	public field y: integer
 end
 
 private function classify(value: Option<Option<integer>>) returns string:

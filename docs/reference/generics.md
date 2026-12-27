@@ -18,8 +18,8 @@ brackets and may nest: `Box<Box<integer>>`, `identity<integer[]>`,
 import std::typing from std as typing
 
 private generic structure Duo where A: typing::AnyType, B: typing::AnyType:
-    public first: A
-    public second: B
+    public field first: A
+    public field second: B
 end
 
 private generic function identity(value: T) where T: typing::AnyType returns T:
@@ -100,7 +100,7 @@ implemented by hand.
 
 ```freya check
 private generic structure Heap where T: Ord:
-    public items: T[]
+    public field items: T[]
 end
 
 private generic function largest(a: T, b: T) where T: Ord returns T:

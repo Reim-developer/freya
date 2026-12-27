@@ -39,35 +39,35 @@
 import std::strings from std as strings
 
 public structure Example:
-	public where: string
-	public mode: string
-	public group: string
-	public file: string
-	public source: string
-	public has_output: boolean
-	public output: string[]
-	public error: string
-	public contains: string[]
+	public field where: string
+	public field mode: string
+	public field group: string
+	public field file: string
+	public field source: string
+	public field has_output: boolean
+	public field output: string[]
+	public field error: string
+	public field contains: string[]
 	// Declaration problems found while parsing and
 	// validating this block; empty is a well-formed
 	// declaration.
-	public issues: string[]
+	public field issues: string[]
 end
 
 public structure Link:
-	public line: integer
-	public target: string
+	public field line: integer
+	public field target: string
 end
 
 public structure Page:
-	public examples: Example[]
-	public links: Link[]
+	public field examples: Example[]
+	public field links: Link[]
 	// One entry per forbidden character per line, spelled
 	// "path:line: non-ASCII <name> in repo prose".
-	public prose_issues: string[]
+	public field prose_issues: string[]
 	// Structural problems with no example to attach to
 	// (unclosed fence, missing mode), same spelling.
-	public parse_issues: string[]
+	public field parse_issues: string[]
 end
 
 private constant MODES: string =

@@ -13,7 +13,7 @@ void test_regression_147_explicit_error_handling(void) {
        void success, and a user-defined Error type. */
     expect_output(
         "private structure Error:\n"
-        "\tpublic message: string\n"
+        "\tpublic field message: string\n"
         "end\n"
         "private function load(ok: boolean) returns Result<void, Error>:\n"
         "\tif ok:\n"

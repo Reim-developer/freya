@@ -19,8 +19,8 @@ private trait Tagged: Named:
 end
 
 private class Item:
-	public id: integer
-	private secret: string
+	public field id: integer
+	private field secret: string
 	public constructor(id: integer, secret: string)
 	public function label(self: Self) returns string:
 		return self.secret
@@ -37,9 +37,9 @@ implement Tagged for Item:
 end
 
 private structure Config:
-	public host: string
-	public port: integer
-	public tags: string[]
+	public field host: string
+	public field port: integer
+	public field tags: string[]
 end
 
 private function main() returns void:

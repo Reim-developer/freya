@@ -114,8 +114,8 @@ void test_regression_103_explicit_visibility(void) {
     long pid;
     const char *lib =
         "public structure Point:\n"
-        "\tpublic x: integer\n"
-        "\tprivate y: integer\n"
+        "\tpublic field x: integer\n"
+        "\tprivate field y: integer\n"
         "end\n"
         "public function make_point(x: integer, y: integer) returns Point:\n"
         "\treturn new Point(x: x, y: y)\n"
@@ -129,7 +129,7 @@ void test_regression_103_explicit_visibility(void) {
         "\tend\n"
         "end\n"
         "public class Box:\n"
-        "\tprivate value: integer\n"
+        "\tprivate field value: integer\n"
         "\tprivate constructor(value: integer)\n"
         "\tpublic static function make(value: integer) returns Box:\n"
         "\t\treturn new Box(value)\n"
@@ -156,7 +156,7 @@ void test_regression_103_explicit_visibility(void) {
         "'public' or 'private'");
     expect_error_contains(
         "structure Point:\n"
-        "\tpublic x: integer\n"
+        "\tpublic field x: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tprint(1)\n"
@@ -181,7 +181,7 @@ void test_regression_103_explicit_visibility(void) {
         "a class member must declare");
     expect_error_contains(
         "private class Box:\n"
-        "\tprivate value: integer\n"
+        "\tprivate field value: integer\n"
         "\tconstructor(value: integer)\n"
         "end\n"
         "private function main() returns void:\n"
@@ -190,7 +190,7 @@ void test_regression_103_explicit_visibility(void) {
         "a class member must declare");
     expect_error_contains(
         "private structure Point:\n"
-        "\tpublic x: integer\n"
+        "\tpublic field x: integer\n"
         "end\n"
         "implement Point:\n"
         "\tfunction get(self: Point) returns integer:\n"
@@ -230,7 +230,7 @@ void test_regression_103_explicit_visibility(void) {
         "error[E0201]: expected an import");
     expect_error_contains(
         "private class Box:\n"
-        "\tprivate value: integer\n"
+        "\tprivate field value: integer\n"
         "\tprivate init(value: integer)\n"
         "end\n"
         "private function main() returns void:\n"
@@ -240,7 +240,7 @@ void test_regression_103_explicit_visibility(void) {
         "removed");
     expect_error_contains(
         "private class Box:\n"
-        "\tprivate value: integer\n"
+        "\tprivate field value: integer\n"
         "\tpub init(value: integer)\n"
         "end\n"
         "private function main() returns void:\n"
@@ -270,7 +270,7 @@ void test_regression_103_explicit_visibility(void) {
         "\tpublic function name(self: Self) returns string\n"
         "end\n"
         "private structure Item:\n"
-        "\tpublic id: integer\n"
+        "\tpublic field id: integer\n"
         "end\n"
         "implement Named for Item:\n"
         "\tprivate function name(self: Item) returns string:\n"
@@ -288,7 +288,7 @@ void test_regression_103_explicit_visibility(void) {
        their scope. */
     expect_output_is(
         "private class Box:\n"
-        "\tprivate value: integer\n"
+        "\tprivate field value: integer\n"
         "\tprivate constructor(value: integer)\n"
         "\tpublic static function make(value: integer) returns Box:\n"
         "\t\treturn new Box(value)\n"
@@ -298,8 +298,8 @@ void test_regression_103_explicit_visibility(void) {
         "\tend\n"
         "end\n"
         "private structure Point:\n"
-        "\tpublic x: integer\n"
-        "\tprivate y: integer\n"
+        "\tpublic field x: integer\n"
+        "\tprivate field y: integer\n"
         "end\n"
         "implement Point:\n"
         "\tprivate function secret(self: Point) returns integer:\n"
@@ -313,7 +313,7 @@ void test_regression_103_explicit_visibility(void) {
         "42\n");
     expect_error_contains(
         "private class Box:\n"
-        "\tprivate value: integer\n"
+        "\tprivate field value: integer\n"
         "\tprivate constructor(value: integer)\n"
         "end\n"
         "private function main() returns void:\n"

@@ -14,7 +14,7 @@ void tearDown(void) {}
 static void test_reference_alias_mutation_and_copy(void) {
     expect_output(
         "private structure Counter:\n"
-        "\tpublic value: integer\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable counter: Counter = new Counter(value: 1)\n"
@@ -114,7 +114,7 @@ static void test_reference_reference_named_identifier(void) {
 static void test_reference_parameter_copy_vs_reference(void) {
     expect_output(
         "private structure Counter:\n"
-        "\tpublic value: integer\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private function bump_copy(mutable variable counter: Counter) returns void:\n"
         "\tcounter.value += 100\n"
@@ -154,7 +154,7 @@ static void test_reference_temporary_argument_rejected(void) {
 static void test_reference_identity_equality(void) {
     expect_output(
         "private structure Counter:\n"
-        "\tpublic value: integer\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable a: Counter = new Counter(value: 1)\n"
@@ -175,8 +175,8 @@ static void test_reference_identity_equality(void) {
 static void test_reference_field_graph_and_omitted(void) {
     expect_output(
         "private structure Node:\n"
-        "\tpublic value: integer\n"
-        "\tpublic mutable reference next: Option<Node>\n"
+        "\tpublic field value: integer\n"
+        "\tpublic mutable reference field next: Option<Node>\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable tail: Node = new Node(value: 2)\n"
@@ -208,8 +208,8 @@ static void test_reference_field_graph_and_omitted(void) {
 static void test_reference_plain_reference_field_rebind_rejected(void) {
     expect_error(
         "private structure Node:\n"
-        "\tpublic value: integer\n"
-        "\tpublic reference next: Option<Node>\n"
+        "\tpublic field value: integer\n"
+        "\tpublic reference field next: Option<Node>\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable node: Node = new Node(value: 1, next: None)\n"
@@ -221,14 +221,14 @@ static void test_reference_plain_reference_field_rebind_rejected(void) {
 static void test_reference_constructor_parameter_modes(void) {
     expect_output(
         "private structure Node:\n"
-        "\tpublic value: integer\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private class Box:\n"
-        "\tpublic mutable reference held: Node\n"
+        "\tpublic mutable reference field held: Node\n"
         "\tpublic constructor(held: Node)\n"
         "end\n"
         "private class AliasBox:\n"
-        "\tpublic mutable reference held: Node\n"
+        "\tpublic mutable reference field held: Node\n"
         "\tpublic constructor(reference held: Node)\n"
         "end\n"
         "private function main() returns void:\n"
@@ -246,8 +246,8 @@ static void test_reference_constructor_parameter_modes(void) {
 static void test_reference_pattern_destructuring_for(void) {
     expect_output(
         "private structure Node:\n"
-        "\tpublic value: integer\n"
-        "\tpublic mutable reference next: Option<Node>\n"
+        "\tpublic field value: integer\n"
+        "\tpublic mutable reference field next: Option<Node>\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable head: Node = new Node(value: 1, next: Some(new Node(value: 2, next: None)))\n"
@@ -312,8 +312,8 @@ static void test_reference_for_reference_non_array_rejected(void) {
 static void test_reference_return_reference(void) {
     expect_output(
         "private structure Node:\n"
-        "\tpublic value: integer\n"
-        "\tpublic mutable reference next: Option<Node>\n"
+        "\tpublic field value: integer\n"
+        "\tpublic mutable reference field next: Option<Node>\n"
         "end\n"
         "private function next_ref(reference node: Node) returns reference Option<Node>:\n"
         "\treturn node.next\n"
@@ -372,8 +372,8 @@ static void test_reference_capture_reference(void) {
 static void test_reference_channel_snapshot(void) {
     expect_output(
         "private structure Node:\n"
-        "\tpublic value: integer\n"
-        "\tpublic mutable reference next: Option<Node>\n"
+        "\tpublic field value: integer\n"
+        "\tpublic mutable reference field next: Option<Node>\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable head: Node = new Node(value: 1, next: Some(new Node(value: 2, next: None)))\n"
@@ -470,7 +470,7 @@ static void test_reference_array_element_promotion(void) {
 static void test_reference_reference_self_reentrancy(void) {
     expect_output(
         "private structure Counter:\n"
-        "\tpublic value: integer\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "implement Counter:\n"
         "\tpublic function bump(reference self: Counter) returns void:\n"
@@ -496,7 +496,7 @@ static void test_reference_trait_mode_mismatch_rejected(void) {
         "\tpublic function bump(reference self: Self) returns void\n"
         "end\n"
         "private structure Counter:\n"
-        "\tpublic value: integer\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "implement Bump for Counter:\n"
         "\tpublic function bump(mutable variable self: Counter) returns void:\n"
@@ -545,7 +545,7 @@ static void test_reference_reference_not_a_type(void) {
 static void test_reference_mutable_reference_self_rejected(void) {
     expect_error(
         "private structure Counter:\n"
-        "\tpublic value: integer\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "implement Counter:\n"
         "\tpublic function bump(mutable reference self: Counter) returns void:\n"
@@ -562,7 +562,7 @@ static void test_reference_mutable_reference_self_rejected(void) {
 static void test_reference_ambiguous_mutable_destructuring_rejected(void) {
     expect_error(
         "private structure Counter:\n"
-        "\tpublic value: integer\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable pair: (Counter, integer) = (new Counter(value: 1), 2)\n"
@@ -586,7 +586,7 @@ static void test_reference_thread_spawn_reference_capture_rejected(void) {
 static void test_reference_property_setter_through_reference(void) {
     expect_output(
         "private class Counter:\n"
-        "\tprivate n: integer\n"
+        "\tprivate field n: integer\n"
         "\tpublic constructor(n: integer):\n"
         "\t\tself.n = n\n"
         "\tend\n"
@@ -609,7 +609,7 @@ static void test_reference_property_setter_through_reference(void) {
 static void test_reference_generic_reference(void) {
     expect_output(
         "import std::typing from std as typing\n" "private generic structure Box where T: typing::AnyType:\n"
-        "\tpublic value: T\n"
+        "\tpublic field value: T\n"
         "end\n"
         "private generic function set(reference x: Box<T>, value: T) where T: typing::AnyType returns void:\n"
         "\tx.value = value\n"
@@ -646,8 +646,8 @@ static void test_reference_alias_after_scope_exit(void) {
 static void test_reference_core_mutation_through_reference_field(void) {
     expect_output(
         "private structure Bag:\n"
-        "\tpublic mutable reference items: integer[]\n"
-        "\tpublic mutable reference counts: Map<string, integer>\n"
+        "\tpublic mutable reference field items: integer[]\n"
+        "\tpublic mutable reference field counts: Map<string, integer>\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable bag: Bag = new Bag(items: [1, 2], counts: Map<string, integer> { \"a\": 1 })\n"
@@ -677,8 +677,8 @@ static void test_reference_field_cycle_collected(void) {
        reference cell and return live objects to baseline. */
     expect_output(
         "private structure Node:\n"
-        "\tpublic items: Node[]\n"
-        "\tpublic value: integer\n"
+        "\tpublic field items: Node[]\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable nodes: Node[] = "

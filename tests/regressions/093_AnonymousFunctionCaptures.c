@@ -15,7 +15,7 @@ void test_regression_093_anonymous_function_captures(void) {
        positions; variable by value, mutable variable by shared cell. */
     expect_output(
         "private structure Box:\n"
-        "\tpublic f: Function(integer) returns integer\n"
+        "\tpublic field f: Function(integer) returns integer\n"
         "end\n"
         "private function make(total: integer) returns Function(integer) returns integer:\n"
         "\treturn anonymous function [capture total] "
@@ -90,7 +90,7 @@ void test_regression_093_anonymous_function_captures(void) {
     /* self is captured explicitly inside a method. */
     expect_output(
         "private structure Counter:\n"
-        "\tpublic base: integer\n"
+        "\tpublic field base: integer\n"
         "end\n"
         "implement Counter:\n"
         "\tpublic function adder(self: Counter) returns Function(integer) returns integer:\n"

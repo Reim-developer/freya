@@ -103,8 +103,8 @@ void test_regression_022_osr_loop_in_helper(void) {
         "\tSquare(integer)\n"
         "end\n"
         "private structure Bag:\n"
-        "\tpublic name: string\n"
-        "\tpublic count: integer\n"
+        "\tpublic field name: string\n"
+        "\tpublic field count: integer\n"
         "end\n"
         "private function helper() returns integer:\n"
         "\tmutable variable bag: Bag = new Bag(name: \"\", count: 0)\n"
@@ -138,7 +138,7 @@ void test_regression_022_osr_loop_in_helper(void) {
        mutated receiver back on return. */
     expect_osr(
         "private structure Counter:\n"
-        "\tpublic current: integer\n"
+        "\tpublic field current: integer\n"
         "end\n"
         "implement Counter:\n"
         "\tpublic function advance_many(mutable variable self: Counter, n: integer) returns integer:\n"
@@ -206,8 +206,8 @@ void test_regression_022_osr_loop_in_helper(void) {
     {
         const char *source =
             "private structure Node:\n"
-            "\tpublic items: Node[]\n"
-            "\tpublic value: integer\n"
+            "\tpublic field items: Node[]\n"
+            "\tpublic field value: integer\n"
             "end\n"
             "private function helper() returns integer:\n"
             "\tmutable variable keep: Node[] = [new Node(items: [], value: 7)]\n"

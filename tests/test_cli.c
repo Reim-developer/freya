@@ -560,7 +560,7 @@ static void test_lint_and_doc_commands(void) {
                   "\n"
                   "// A point.\n"
                   "public structure Point:\n"
-                  "\tpublic x: integer\n"
+                  "\tpublic field x: integer\n"
                   "end\n");
     {
         char *argv[] = {(char *)"freya", (char *)"doc",

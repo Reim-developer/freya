@@ -393,8 +393,8 @@ static void test_ast_node_shapes(void) {
         "\":\" + \"{len(node.children)}\")\n"
         "end\n"
         "private structure Point:\n"
-        "\tpublic x: integer\n"
-        "\tpublic y: integer\n"
+        "\tpublic field x: integer\n"
+        "\tpublic field y: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tprint(describe!(42))\n"
@@ -465,8 +465,8 @@ static void test_ast_node_shapes(void) {
 static void test_ast_constructors_evaluate(void) {
     expect_output(
         "private structure Point:\n"
-        "\tpublic x: integer\n"
-        "\tpublic y: integer\n"
+        "\tpublic field x: integer\n"
+        "\tpublic field y: integer\n"
         "end\n"
         "private macro build(node: ast) returns ast:\n"
         "\tvariable point: Ast = ast_node(\"structure\", \"Point\", [\n"

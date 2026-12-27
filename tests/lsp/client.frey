@@ -195,14 +195,14 @@ end
 // ---- The client ----
 
 public class Client:
-	private child: process::Child
-	private buffer: string
-	private notifications: JsonValue[]
-	private next_id: integer
-	private dead: boolean
-	private failure_reason: string
-	private failure_detail: string
-	private last_seen: string
+	private field child: process::Child
+	private field buffer: string
+	private field notifications: JsonValue[]
+	private field next_id: integer
+	private field dead: boolean
+	private field failure_reason: string
+	private field failure_detail: string
+	private field last_seen: string
 	public constructor(child: process::Child):
 		self.child = child
 		self.buffer = ""

@@ -23,7 +23,7 @@
 // Import with: import std::tls from std as tls
 
 public class TlsStream:
-	private handle: integer
+	private field handle: integer
 	// The handle is opaque: obtain streams from accept,
 	// listeners from bind.
 	private constructor(handle: integer)
@@ -64,7 +64,7 @@ public class TlsStream:
 end
 
 public class TlsListener:
-	private handle: integer
+	private field handle: integer
 	// The handle is opaque: obtain streams from accept,
 	// listeners from bind.
 	private constructor(handle: integer)

@@ -63,7 +63,7 @@ static void test_variadic(void) {
 static void test_default_and_variadic_and_method(void) {
     RunResult result = run_source(
         "private structure Acc:\n"
-        "\tpublic base: integer\n"
+        "\tpublic field base: integer\n"
         "end\n"
         "implement Acc:\n"
         "\tpublic function add(self: Acc, factor: integer = 1, "

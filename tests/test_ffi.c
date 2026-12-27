@@ -96,7 +96,7 @@ static void test_hostile_inputs_are_errors(void) {
 static void test_signature_rejections(void) {
     expect_error(
         "private structure Point:\n"
-        "\tpublic x: integer\n"
+        "\tpublic field x: integer\n"
         "end\n"
         "private unsafe foreign function f(p: Point) returns integer from library \"c\" "
         "symbol \"f\"\n"
@@ -228,8 +228,8 @@ static void test_variadic_extern(void) {
 static void test_repr_c_struct_by_value(void) {
     expect_output(
         "private repr(c) structure DivResult:\n"
-        "\tpublic quot: i32\n"
-        "\tpublic rem: i32\n"
+        "\tpublic field quot: i32\n"
+        "\tpublic field rem: i32\n"
         "end\n"
         "private unsafe foreign function c_div(numer: i32, denom: i32) "
         "returns DivResult from library \"c\" symbol \"div\"\n"
@@ -243,8 +243,8 @@ static void test_repr_c_struct_by_value(void) {
     /* ldiv_t is two longs: 16 bytes on POSIX, 8 on Windows. */
     expect_output(
         "private repr(c) structure LDivResult:\n"
-        "\tpublic quot: integer\n"
-        "\tpublic rem: integer\n"
+        "\tpublic field quot: integer\n"
+        "\tpublic field rem: integer\n"
         "end\n"
         "private unsafe foreign function c_ldiv(numer: integer, denom: integer) "
         "returns LDivResult from library \"c\" symbol \"ldiv\"\n"
@@ -257,8 +257,8 @@ static void test_repr_c_struct_by_value(void) {
     /* A double complex is a struct of two doubles by value. */
     expect_output(
         "private repr(c) structure Complex:\n"
-        "\tpublic re: float\n"
-        "\tpublic im: float\n"
+        "\tpublic field re: float\n"
+        "\tpublic field im: float\n"
         "end\n"
         "private unsafe foreign function c_carg(z: Complex) returns float "
 #if defined(__APPLE__)
@@ -274,9 +274,9 @@ static void test_repr_c_struct_by_value(void) {
 #endif
     expect_error(
         "private repr(c) structure Big:\n"
-        "\tpublic a: integer\n"
-        "\tpublic b: integer\n"
-        "\tpublic c: integer\n"
+        "\tpublic field a: integer\n"
+        "\tpublic field b: integer\n"
+        "\tpublic field c: integer\n"
         "end\n"
         "private unsafe foreign function f(x: Big) returns integer from library \"c\" "
         "symbol \"f\"\n"
@@ -286,7 +286,7 @@ static void test_repr_c_struct_by_value(void) {
         "no C ABI mapping");
     expect_error(
         "private repr(c) structure Named:\n"
-        "\tpublic name: string\n"
+        "\tpublic field name: string\n"
         "end\n"
         "private unsafe foreign function f(x: Named) returns integer from library \"c\" "
         "symbol \"f\"\n"

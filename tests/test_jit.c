@@ -316,8 +316,8 @@ static void test_scalar_peephole_differential(void) {
 static void test_index_load_fast_path_differential(void) {
     expect_differential(
         "private structure Point:\n"
-        "\tpublic x: integer\n"
-        "\tpublic y: integer\n"
+        "\tpublic field x: integer\n"
+        "\tpublic field y: integer\n"
         "end\n"
         "private function work(n: integer) returns integer:\n"
         "\tvariable values: integer[] = [10, 20, 30, 40]\n"
@@ -670,8 +670,8 @@ static void expect_heap_differential(const char *source) {
 static void test_heap_strings_arrays_structs_tuples(void) {
     expect_heap_differential(
         "private structure Point:\n"
-        "\tpublic x: integer\n"
-        "\tpublic label: string\n"
+        "\tpublic field x: integer\n"
+        "\tpublic field label: string\n"
         "end\n"
         "private function describe(p: Point, scale: integer) returns string:\n"
         "\tmutable variable points: Point[] = [p, new Point( x: p.x * scale, "
@@ -778,7 +778,7 @@ static void test_heap_closures_cells(void) {
 static void test_heap_methods_writeback(void) {
     expect_heap_differential(
         "private structure Counter:\n"
-        "\tpublic value: integer\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "implement Counter:\n"
         "\tpublic function bump(mutable variable self: Counter, by: integer) returns integer:\n"
@@ -941,8 +941,8 @@ static void expect_jit_gc_no_leak(const char *source,
 static void test_jit_gc_cycle_churn(void) {
     expect_jit_gc_no_leak(
         "private structure Node:\n"
-        "\tpublic items: Node[]\n"
-        "\tpublic value: integer\n"
+        "\tpublic field items: Node[]\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private function churn(n: integer) returns integer:\n"
         "\tmutable variable total: integer = 0\n"
@@ -962,8 +962,8 @@ static void test_jit_gc_cycle_churn(void) {
 static void test_jit_gc_reachable_cycle_in_native_frame(void) {
     expect_jit_gc_no_leak(
         "private structure Node:\n"
-        "\tpublic items: Node[]\n"
-        "\tpublic value: integer\n"
+        "\tpublic field items: Node[]\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private function probe(keep: Node[], n: integer) returns integer:\n"
         "\tmutable variable total: integer = 0\n"
@@ -1006,8 +1006,8 @@ static void test_jit_gc_closure_array_cycle(void) {
 static void test_jit_gc_map_value_cycle(void) {
     expect_jit_gc_no_leak(
         "private structure Node:\n"
-        "\tpublic items: Node[]\n"
-        "\tpublic value: integer\n"
+        "\tpublic field items: Node[]\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private function build(n: integer) returns integer:\n"
         "\tmutable variable table: Map<string, Node[]> = "
@@ -1032,8 +1032,8 @@ static void test_jit_gc_error_with_live_cycle(void) {
     size_t previous = freya_gc_set_root_threshold(1);
     RunResult jit = run_source_options(
         "private structure Node:\n"
-        "\tpublic items: Node[]\n"
-        "\tpublic value: integer\n"
+        "\tpublic field items: Node[]\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private function boom(n: integer) returns integer:\n"
         "\tmutable variable nodes: Node[] = [new Node(items: [], value: n)]\n"

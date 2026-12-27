@@ -7,7 +7,7 @@
 void test_regression_010_user_iterator_adapter(void) {
     RunResult result = run_source(
         "private structure Naturals:\n"
-        "\tpublic current: integer\n"
+        "\tpublic field current: integer\n"
         "end\n"
         "implement Iterator<integer> for Naturals:\n"
         "\tpublic function next(mutable variable self: Naturals) returns Option<integer>:\n"

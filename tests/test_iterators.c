@@ -16,8 +16,8 @@ static void expect_no_leak(const char *source, const char *expected) {
 
 static const char *COUNTER =
     "private structure Counter:\n"
-    "\tpublic current: integer\n"
-    "\tpublic limit: integer\n"
+    "\tpublic field current: integer\n"
+    "\tpublic field limit: integer\n"
     "end\n"
     "implement Iterator<integer> for Counter:\n"
     "\tpublic function next(mutable variable self: Counter) returns Option<integer>:\n"
@@ -171,8 +171,8 @@ static void test_user_iterator(void) {
 static void test_generic_iterator_and_method(void) {
     expect_output(
         "import std::typing from std as typing\n" "private generic structure Repeat where T: typing::AnyType:\n"
-        "\tpublic value: T\n"
-        "\tpublic remaining: integer\n"
+        "\tpublic field value: T\n"
+        "\tpublic field remaining: integer\n"
         "end\n"
         "generic implement Iterator<T> for Repeat<T> where T: typing::AnyType:\n"
         "\tpublic function next(mutable variable self: Repeat<T>) returns Option<T>:\n"
@@ -213,7 +213,7 @@ static void test_iterator_errors(void) {
              COUNTER);
     expect_error(source, "immutable");
     expect_error("private structure Plain:\n"
-                 "\tpublic value: integer\n"
+                 "\tpublic field value: integer\n"
                  "end\n"
                  "private function main() returns void:\n"
                  "\tmutable variable plain: Plain = new Plain(value: 1)\n"
@@ -227,8 +227,8 @@ static void test_iterator_errors(void) {
 static void test_enum_cycle_collected(void) {
     expect_no_leak(
         "private structure Node:\n"
-        "\tpublic items: Node[]\n"
-        "\tpublic value: integer\n"
+        "\tpublic field items: Node[]\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private enumeration Wrap:\n"
         "\tNode(Node)\n"

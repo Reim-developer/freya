@@ -236,18 +236,19 @@ void freya_parser_parse_field_prefix(Parser *parser, int *is_mutable,
                                     int *is_reference) {
     *is_mutable = 0;
     *is_reference = 0;
-    if (check(parser, FREYA_TOK_MUTABLE) &&
-        freya_parser_at_reference(parser, 1) &&
-        peek_at(parser, 2)->kind == FREYA_TOK_IDENT) {
+    if (check(parser, FREYA_TOK_MUTABLE)) {
         advance(parser); /* mutable */
-        advance(parser); /* reference */
         *is_mutable = 1;
-        *is_reference = 1;
-        return;
     }
-    if (freya_parser_reference_prefix_ahead(parser)) {
+    if (at_word(parser, 0, "reference") &&
+        at_word(parser, 1, "field")) {
         advance(parser); /* reference */
         *is_reference = 1;
+    }
+    if (!match_word(parser, "field")) {
+        freya_parser_error_at(parser, peek(parser)->span,
+                              FREYA_DIAG_PARSE_EXPECTED,
+                              "expected 'field' before the field name");
     }
 }
 

@@ -18,7 +18,7 @@ void test_regression_101_function_type_spelling(void) {
     expect_output(
         "import std::reflect from std as reflect\n"
         "private structure Handler:\n"
-        "\tpublic f: Function(integer) returns integer\n"
+        "\tpublic field f: Function(integer) returns integer\n"
         "end\n"
         "private function apply(f: Function(integer) returns integer, x: integer) returns integer:\n"
         "\treturn f(x)\n"
@@ -115,7 +115,7 @@ void test_regression_101_function_type_spelling(void) {
         "'Function' is reserved for the function type");
     expect_error(
         "private structure Function:\n"
-        "\tpublic x: integer\n"
+        "\tpublic field x: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tprint(1)\n"

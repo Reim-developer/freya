@@ -7,11 +7,11 @@
 import std::process from std as process
 
 public structure Ran:
-	public status: integer
-	public signal: integer
-	public stdout: string
-	public stderr: string
-	public timed_out: boolean
+	public field status: integer
+	public field signal: integer
+	public field stdout: string
+	public field stderr: string
+	public field timed_out: boolean
 end
 
 // One explicit child specification. Empty cwd inherits
@@ -19,13 +19,13 @@ end
 // strings applied over the inherited environment unless
 // clear_env is set; timeout_ms 0 is no deadline.
 public structure Spec:
-	public program: string
-	public args: string[]
-	public cwd: string
-	public env: string[]
-	public clear_env: boolean
-	public stdin: string
-	public timeout_ms: integer
+	public field program: string
+	public field args: string[]
+	public field cwd: string
+	public field env: string[]
+	public field clear_env: boolean
+	public field stdin: string
+	public field timeout_ms: integer
 end
 
 public function spec(program: string, args: string[]) returns Spec:
