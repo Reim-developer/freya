@@ -74,6 +74,7 @@ typedef struct {
     const char *name;
     FreyaIrType *type;
     int is_mutable;
+    int is_reference;
 } FreyaIrCapture;
 
 typedef struct {
@@ -108,6 +109,9 @@ struct FreyaIrPattern {
     int has_rest; /* STRUCT: .. allows unlisted fields */
     size_t variant_index; /* VARIANT, filled by checker */
     FreyaIrType *type; /* matched type, filled by checker */
+    int is_reference;
+    int is_mutable;
+    int is_captured;
 };
 
 typedef struct {
@@ -148,6 +152,8 @@ typedef struct {
     FreyaSpan span;
     FreyaIrType *type; /* NULL for a discard */
     int is_captured;
+    int is_reference;
+    int is_mutable;
 } FreyaIrBinding;
 
 struct FreyaIrExpr {
@@ -202,6 +208,12 @@ struct FreyaIrExpr {
                            function or constant reference */
     int is_new_expr; /* new Type(...) before checker desugaring;
                         never set on a lowered constructor call */
+    int is_reference_context;
+    int reference_wrap;
+    int is_reference_result;
+    int identity_equality;
+    int receiver_is_reference;
+    int receiver_is_reference_self;
 };
 
 typedef struct {
@@ -227,6 +239,8 @@ struct FreyaIrStmt {
     const char *name;     /* variable/for/using variable name */
     FreyaIrType *declared;  /* variable/for/using annotation */
     int is_mutable;       /* mutable variable binding */
+    int is_reference;
+    int is_rebind;
     FreyaIrExpr *expr;      /* initializer, condition, value, return value */
     FreyaIrExpr *target;    /* assignment target */
     FreyaIrExpr *range_end; /* for loop upper bound */
@@ -252,6 +266,7 @@ typedef struct {
     FreyaSpan span;
     FreyaIrType *type; /* element type when is_variadic; local is type[] */
     int is_mutable;
+    int is_reference;
     int is_captured;
     FreyaIrExpr *default_value; /* literal default, or NULL */
     int is_variadic; /* last parameter, collects trailing arguments */
@@ -281,6 +296,7 @@ struct FreyaIrFunction {
     FreyaVec params; /* FreyaIrParam */
     FreyaVec captures; /* FreyaIrCapture for lambdas */
     FreyaIrType *return_type;
+    int return_is_reference;
     FreyaVec body; /* FreyaIrStmt* */
     int inline_hint; /* @inline 1, @noinline -1, neither 0 */
     int is_method; /* lowered implement method: self writes back */
@@ -338,6 +354,8 @@ typedef struct {
     FreyaIrType *type;
     int is_pub; /* struct fields are public; class fields are
                    private unless declared public */
+    int is_reference;
+    int is_mutable;
 } FreyaIrStructField;
 
 typedef struct FreyaIrStructDecl {

@@ -402,6 +402,24 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             freya_parser_parse_comptime_decl(&parser, &result.program, is_pub);
         } else if (freya_parser_at_macro_invocation(&parser)) {
             freya_parser_parse_item_macro(&parser, &result.program);
+        } else if ((freya_parser_at_reference(&parser, 0) &&
+                    peek_at(&parser, 1)->kind == FREYA_TOK_VARIABLE) ||
+                   (check(&parser, FREYA_TOK_MUTABLE) &&
+                    freya_parser_at_reference(&parser, 1)) ||
+                   check(&parser, FREYA_TOK_VARIABLE) ||
+                   check(&parser, FREYA_TOK_MUTABLE)) {
+            freya_parser_error_ex(
+                &parser, peek(&parser)->span,
+                FREYA_DIAG_PARSE_INVALID_DECLARATION,
+                "module-level variables do not exist",
+                "declare the binding inside a function, or a "
+                "'const' for a compile-time literal",
+                "a reference binding cannot live at module level; "
+                "Freya has no module-level variables");
+            while (!check(&parser, FREYA_TOK_NEWLINE) &&
+                   !check(&parser, FREYA_TOK_EOF)) {
+                advance(&parser);
+            }
         } else {
             if (freya_parser_report_error(&parser)) {
                 freya_diag_add_ex(

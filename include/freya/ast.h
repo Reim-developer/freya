@@ -453,7 +453,8 @@ typedef struct FreyaFunction FreyaFunction;
 typedef struct {
     const char *name;
     FreyaType *type;
-    int is_mutable;
+    int is_mutable; /* mutable binding, or rebindable reference */
+    int is_reference; /* capture shares the reference cell */
 } FreyaCapture;
 
 /* How an anonymous function declares the outer bindings it
@@ -524,6 +525,9 @@ struct FreyaPattern {
     int has_rest; /* STRUCT: .. allows unlisted fields */
     size_t variant_index; /* VARIANT, filled by checker */
     FreyaType *type; /* matched type, filled by checker */
+    int is_reference; /* BINDING/AT: alias the matched place */
+    int is_mutable; /* reference binding may rebind */
+    int is_captured; /* checker: mutable reference captured */
     /* Macro invocation in pattern position (MACRO): name is the
        macro name, module_alias its qualifier. */
     const void *macro_tokens; /* FreyaToken array */
@@ -580,6 +584,8 @@ typedef struct {
     int is_captured;
     int annotation_missing; /* no ': type' written */
     int result_used; /* checker: a Result binding was read */
+    int is_reference; /* alias the tuple element place */
+    int is_mutable; /* reference binding may rebind */
 } FreyaBinding;
 
 struct FreyaExpr {
@@ -643,6 +649,21 @@ struct FreyaExpr {
                         (text is "new", resolved_name the type);
                         a Type::new(...) node without it is the
                         removed spelling and is diagnosed */
+    /* Reference modes, set by the checker. is_reference_context:
+       compile to the place cell, not a copy. reference_wrap:
+       a temporary or unpromotable value wraps in a fresh cell
+       (reference field construction and rebind only).
+       is_reference_result: a call returning reference; value
+       context dereferences it. identity_equality: == or !=
+       comparing place identity. receiver_is_reference: a
+       method/property/core receiver through a reference field
+       or reference self, compiled via a hidden cell local. */
+    int is_reference_context;
+    int reference_wrap;
+    int is_reference_result;
+    int identity_equality;
+    int receiver_is_reference;
+    int receiver_is_reference_self;
 };
 
 typedef enum {
@@ -711,7 +732,13 @@ struct FreyaStmt {
     FreyaType *declared;  /* variable/for/using annotation; NULL until
                              the checker fills an omitted one */
     int is_mutable;       /* mutable variable / mutable variable for target;
-                             plain variable is immutable */
+                             plain variable is immutable. With
+                             is_reference, mutable governs rebinding
+                             only; mutation through the alias is
+                             always allowed. */
+    int is_reference;     /* reference variable / for reference */
+    int is_rebind;        /* checker: assignment rebinds a mutable
+                             reference binding or field */
     int annotation_missing; /* no ': type' written */
     FreyaExpr *expr;      /* initializer, condition, value, return value */
     FreyaExpr *target;    /* assignment target */
@@ -824,7 +851,10 @@ typedef struct {
     const char *name;
     FreyaSpan span;
     FreyaType *type; /* element type when is_variadic; local is type[] */
-    int is_mutable; /* mutable variable parameter (mutable variable self) */
+    int is_mutable; /* mutable variable parameter (mutable variable
+                       self); with is_reference, the alias may
+                       rebind locally */
+    int is_reference; /* reference parameter or reference self */
     int annotation_missing; /* no ': type' written */
     int is_captured;
     FreyaExpr *default_value; /* literal default, or NULL */
@@ -859,6 +889,8 @@ struct FreyaFunction {
     FreyaVec declared_captures; /* FreyaCaptureDecl, source list */
     FreyaSpan capture_list_span; /* the [capture ...] list, if any */
     FreyaType *return_type;
+    int return_is_reference; /* -> reference T: caller may alias
+                                the returned place */
     int return_annotation_missing; /* no
                                       '-> type' written */
     int body_checked; /* checker: body already checked */
@@ -936,6 +968,8 @@ typedef struct {
     FreyaType *type;
     int is_pub; /* struct fields are public; class fields are
                    private unless declared public */
+    int is_reference; /* field slot holds a shared reference cell */
+    int is_mutable; /* reference field may rebind to another cell */
     FreyaVec annotations; /* FreyaAnnotation */
 } FreyaStructField;
 

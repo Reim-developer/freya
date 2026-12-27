@@ -268,7 +268,8 @@ static inline int freya_value_is_array_like(FreyaTypeKind kind) {
                           (1u << FREYA_TYPE_TASK) |
                           (1u << FREYA_TYPE_CHANNEL) |
                           (1u << FREYA_TYPE_JOIN_HANDLE) |
-                          (1u << FREYA_TYPE_CALLBACK);
+                          (1u << FREYA_TYPE_CALLBACK) |
+                          (1u << FREYA_TYPE_REFERENCE);
     /* The range check keeps a stray kind value (a stack slot the
        JIT left unwritten, say) from shifting past the mask. */
     return (unsigned)kind < 32 && ((mask >> (unsigned)kind) & 1u);

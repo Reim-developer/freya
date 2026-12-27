@@ -221,6 +221,7 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
         }
         break;
     }
+    case FREYA_TYPE_REFERENCE:
     case FREYA_TYPE_ERROR:
     default: snprintf(buffer, size, "<error>"); break;
     }
