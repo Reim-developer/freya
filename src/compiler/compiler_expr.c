@@ -292,6 +292,14 @@ static void compile_call(Compiler *compiler, FreyaIrExpr *expr) {
                    expr->std_id == FREYA_STD_ASYNC_HTTP_REQUEST ||
                    expr->std_id ==
                        FREYA_STD_ASYNC_HTTP_REQUEST_FULL ||
+                   expr->std_id == FREYA_STD_ASYNC_TCP_CONNECT ||
+                   expr->std_id == FREYA_STD_ASYNC_TCP_READ ||
+                   expr->std_id == FREYA_STD_ASYNC_TCP_WRITE ||
+                   expr->std_id ==
+                       FREYA_STD_ASYNC_TCP_READ_BYTES ||
+                   expr->std_id ==
+                       FREYA_STD_ASYNC_TCP_WRITE_BYTES ||
+                   expr->std_id == FREYA_STD_ASYNC_TCP_ACCEPT ||
                    expr->std_id == FREYA_STD_ASYNC_RECV) {
             /* The result enum is the Future element type; its
                declaration name is the monomorphized

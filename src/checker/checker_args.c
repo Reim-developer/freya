@@ -471,6 +471,24 @@ static const StdSignature STD_SIGNATURES[] = {
     {"tcp_write_bytes", FREYA_STD_TCP_WRITE_BYTES, 2,
      {FREYA_TYPE_INTEGER, FREYA_TYPE_ARRAY, 0}, 0, "tcp",
      "stream::write_bytes"},
+    {"async_tcp_connect", FREYA_STD_ASYNC_TCP_CONNECT, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_INTEGER, 0}, 0, "tcp",
+     "tcp::TcpStream::connect_async"},
+    {"async_tcp_read", FREYA_STD_ASYNC_TCP_READ, 2,
+     {FREYA_TYPE_INTEGER, FREYA_TYPE_INTEGER, 0}, 0, "tcp",
+     "stream::read_async"},
+    {"async_tcp_write", FREYA_STD_ASYNC_TCP_WRITE, 2,
+     {FREYA_TYPE_INTEGER, FREYA_TYPE_STRING, 0}, 0, "tcp",
+     "stream::write_async"},
+    {"async_tcp_read_bytes", FREYA_STD_ASYNC_TCP_READ_BYTES, 2,
+     {FREYA_TYPE_INTEGER, FREYA_TYPE_INTEGER, 0}, 0, "tcp",
+     "stream::read_bytes_async"},
+    {"async_tcp_write_bytes", FREYA_STD_ASYNC_TCP_WRITE_BYTES, 2,
+     {FREYA_TYPE_INTEGER, FREYA_TYPE_ARRAY, 0}, 0, "tcp",
+     "stream::write_bytes_async"},
+    {"async_tcp_accept", FREYA_STD_ASYNC_TCP_ACCEPT, 1,
+     {FREYA_TYPE_INTEGER, 0, 0}, 0, "tcp",
+     "listener::accept_async"},
     {"tls_read_bytes", FREYA_STD_TLS_READ_BYTES, 2,
      {FREYA_TYPE_INTEGER, FREYA_TYPE_INTEGER, 0}, 0, "tls",
      "stream::read_bytes"},
@@ -725,6 +743,8 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             if (signature->id == FREYA_STD_STRING_FROM_BYTES ||
                 ((signature->id == FREYA_STD_FS_WRITE_BYTES ||
                   signature->id == FREYA_STD_TCP_WRITE_BYTES ||
+                  signature->id ==
+                      FREYA_STD_ASYNC_TCP_WRITE_BYTES ||
                   signature->id == FREYA_STD_TLS_WRITE_BYTES) &&
                  i == 1)) {
                 param->elem = freya_checker_make_type(
@@ -1233,6 +1253,49 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         FreyaType *type = freya_checker_make_type(
             checker, FREYA_TYPE_FUTURE, expr->span);
         type->elem = std_http_full_type(checker, expr->span);
+        return type;
+    }
+    case FREYA_STD_ASYNC_TCP_CONNECT:
+    case FREYA_STD_ASYNC_TCP_ACCEPT:
+    case FREYA_STD_ASYNC_TCP_WRITE:
+    case FREYA_STD_ASYNC_TCP_WRITE_BYTES: {
+        /* Future<Result<integer, string>>: the integer is the
+           stream handle (connect, accept) or the byte count
+           (write, write_bytes), exactly as the synchronous
+           builtin returns it to the std/tcp wrapper. */
+        FreyaType *type = freya_checker_make_type(
+            checker, FREYA_TYPE_FUTURE, expr->span);
+        type->elem = std_enum_type(checker, "Result",
+                                   FREYA_TYPE_INTEGER,
+                                   FREYA_TYPE_STRING, expr->span);
+        return type;
+    }
+    case FREYA_STD_ASYNC_TCP_READ: {
+        FreyaType *type = freya_checker_make_type(
+            checker, FREYA_TYPE_FUTURE, expr->span);
+        type->elem = std_enum_type(checker, "Result",
+                                   FREYA_TYPE_STRING,
+                                   FREYA_TYPE_STRING, expr->span);
+        return type;
+    }
+    case FREYA_STD_ASYNC_TCP_READ_BYTES: {
+        FreyaType *type = freya_checker_make_type(
+            checker, FREYA_TYPE_FUTURE, expr->span);
+        FreyaType *result = freya_checker_make_type(
+            checker, FREYA_TYPE_ENUM, expr->span);
+        FreyaType *bytes = freya_checker_make_type(
+            checker, FREYA_TYPE_ARRAY, expr->span);
+        result->struct_name = "Result";
+        bytes->elem = freya_checker_make_type(
+            checker, FREYA_TYPE_INTEGER, expr->span);
+        FREYA_VEC_PUSH(checker->arena, &result->type_args,
+                       FreyaType *, bytes);
+        FREYA_VEC_PUSH(checker->arena, &result->type_args,
+                       FreyaType *,
+                       freya_checker_make_type(
+                           checker, FREYA_TYPE_STRING,
+                           expr->span));
+        type->elem = result;
         return type;
     }
     case FREYA_STD_FFI_NULL:

@@ -1642,6 +1642,47 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         break;
     }
 
+    case FREYA_STD_ASYNC_TCP_CONNECT:
+    case FREYA_STD_ASYNC_TCP_READ:
+    case FREYA_STD_ASYNC_TCP_WRITE:
+    case FREYA_STD_ASYNC_TCP_READ_BYTES:
+    case FREYA_STD_ASYNC_TCP_WRITE_BYTES:
+    case FREYA_STD_ASYNC_TCP_ACCEPT: {
+        /* Aux is the argument list; the first poll converts
+           it to the operation state (vm_tcp_async.c), so
+           calling the async form never blocks and never
+           starts the operation before it is awaited or
+           spawned, like every other primitive future. */
+        FreyaValue aux;
+        size_t arg_index;
+        int primitive;
+        if (!freya_vm_has_capability(vm, FREYA_CAP_NET, span,
+                                     "std async networking")) {
+            for (arg_index = 0; arg_index < argc; arg_index++) {
+                freya_value_release(args[arg_index]);
+            }
+            freya_vm_push(vm, freya_value_void());
+            break;
+        }
+        aux = freya_value_array(argc);
+        for (arg_index = 0; arg_index < argc; arg_index++) {
+            aux.array->items[arg_index] = args[arg_index];
+        }
+        primitive = id == FREYA_STD_ASYNC_TCP_CONNECT
+                        ? FREYA_PRIM_TCP_CONNECT
+                    : id == FREYA_STD_ASYNC_TCP_READ
+                        ? FREYA_PRIM_TCP_READ
+                    : id == FREYA_STD_ASYNC_TCP_WRITE
+                        ? FREYA_PRIM_TCP_WRITE
+                    : id == FREYA_STD_ASYNC_TCP_READ_BYTES
+                        ? FREYA_PRIM_TCP_READ_BYTES
+                    : id == FREYA_STD_ASYNC_TCP_WRITE_BYTES
+                        ? FREYA_PRIM_TCP_WRITE_BYTES
+                        : FREYA_PRIM_TCP_ACCEPT;
+        freya_vm_push(vm, freya_vm_future_primitive(
+                              vm, primitive, aux, enum_index));
+        break;
+    }
     case FREYA_STD_STRING_REVERSE: {
         const char *data = args[0].string->data;
         size_t length = args[0].string->length;
