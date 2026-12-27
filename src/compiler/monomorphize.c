@@ -411,6 +411,8 @@ int freya_monomorphize(FreyaArena *arena, FreyaProgram *program,
                     freya_vec_init(&lowered.body, sizeof(FreyaStmt *));
                     lowered.return_type = freya_mono_clone_type(
                         &mono, method->return_type, &names, &args);
+                    lowered.return_is_reference =
+                        method->return_is_reference;
                     for (k = 0; k < method->params.count; k++) {
                         FreyaParam param = *(FreyaParam *)freya_vec_get(
                             &method->params, k);
@@ -577,6 +579,7 @@ int freya_monomorphize(FreyaArena *arena, FreyaProgram *program,
             clone.return_type = freya_mono_clone_type(&mono, decl->return_type,
                                            &decl->type_params,
                                            &request.args);
+            clone.return_is_reference = decl->return_is_reference;
             for (i = 0; i < decl->params.count; i++) {
                 const FreyaParam *param =
                     (const FreyaParam *)freya_vec_get(&decl->params, i);

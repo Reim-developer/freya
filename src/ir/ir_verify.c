@@ -47,6 +47,11 @@ static void verify_type(Verify *verify, const FreyaIrType *type) {
         verify_fail(verify, type->span,
                     "type kind is out of range");
     }
+    if (type->kind == FREYA_TYPE_REFERENCE) {
+        verify_fail(verify, type->span,
+                    "reference is a binding property and "
+                    "reached the IR as a type");
+    }
     if (type->kind == FREYA_TYPE_MACRO) {
         verify_fail(verify, type->span,
                     "macro type reached the IR");
@@ -468,6 +473,14 @@ static void verify_function(Verify *verify,
         verify_fail(verify, function->span,
                     "extern function has no library or symbol");
     }
+    if (function->return_is_reference &&
+        (function->is_host || function->is_extern ||
+         function->is_async || function->is_generator ||
+         function->is_constructor || function->is_lambda)) {
+        verify_fail(verify, function->span,
+                    "reference return on a function kind that "
+                    "cannot return a place");
+    }
     if (function->is_async && function->is_generator) {
         verify_fail(verify, function->span,
                     "function is both async and a generator");
@@ -481,6 +494,14 @@ static void verify_function(Verify *verify,
         if (param->name == NULL || param->type == NULL) {
             verify_fail(verify, param->span,
                         "parameter has no name or type");
+        }
+        if (param->is_reference &&
+            (param->is_variadic ||
+             param->default_value != NULL || function->is_host ||
+             function->is_extern || function->is_lambda)) {
+            verify_fail(verify, param->span,
+                        "reference parameter on a function kind "
+                        "that cannot take a place");
         }
         if (param->is_variadic &&
             i + 1 != function->params.count) {

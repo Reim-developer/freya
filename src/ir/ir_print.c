@@ -61,6 +61,22 @@ static void print_expr(FILE *out, const FreyaIrExpr *expr, int depth) {
     if (expr->core_method >= 0) {
         fprintf(out, " core_method=%d", expr->core_method);
     }
+    if (expr->is_reference_context) {
+        fputs(expr->reference_wrap ? " reference-wrap"
+                                   : " reference",
+              out);
+    }
+    if (expr->is_reference_result) {
+        fputs(" reference-result", out);
+    }
+    if (expr->identity_equality) {
+        fputs(" identity", out);
+    }
+    if (expr->receiver_is_reference_self) {
+        fputs(" reference-self", out);
+    } else if (expr->receiver_is_reference) {
+        fputs(" reference-receiver", out);
+    }
     if (expr->type != NULL) {
         fprintf(out, " : %s",
                 freya_ir_type_name(expr->type, type_buffer,
@@ -104,8 +120,14 @@ static void print_stmt(FILE *out, const FreyaIrStmt *stmt, int depth) {
     }
     print_indent(out, depth);
     fprintf(out, "%s", STMT_KIND_NAMES[stmt->kind]);
-    if (stmt->kind == FREYA_STMT_VARIABLE && stmt->is_mutable) {
+    if (stmt->is_mutable) {
         fputs(" mutable", out);
+    }
+    if (stmt->is_reference) {
+        fputs(" reference", out);
+    }
+    if (stmt->is_rebind) {
+        fputs(" rebind", out);
     }
     if (stmt->name != NULL) {
         fprintf(out, " %s", stmt->name);
@@ -165,9 +187,28 @@ static void print_function(FILE *out,
                            const FreyaIrFunction *function) {
     char type_buffer[256];
     size_t i;
-    fprintf(out, "function %s", function->name);
+    fprintf(out, "function %s(", function->name);
+    for (i = 0; i < function->params.count; i++) {
+        const FreyaIrParam *param =
+            (const FreyaIrParam *)freya_vec_get(&function->params,
+                                               i);
+        fprintf(out, "%s%s%s%s", i > 0 ? ", " : "",
+                param->is_reference
+                    ? (param->is_mutable ? "mutable reference "
+                                         : "reference ")
+                    : "",
+                param->name,
+                param->type != NULL ? ": " : "");
+        if (param->type != NULL) {
+            fprintf(out, "%s",
+                    freya_ir_type_name(param->type, type_buffer,
+                                       sizeof type_buffer));
+        }
+    }
+    fputc(')', out);
     if (function->return_type != NULL) {
-        fprintf(out, " -> %s",
+        fprintf(out, " -> %s%s",
+                function->return_is_reference ? "reference " : "",
                 freya_ir_type_name(function->return_type, type_buffer,
                                    sizeof type_buffer));
     }
