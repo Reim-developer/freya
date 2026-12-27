@@ -11,7 +11,7 @@ private function main() -> integer:
 	h = native_testing(h)
 	h = declared_test_targets(h)
 	h = cli_contract(h)
-	return h.finish("cli", 36)
+	return h.finish("cli", 37)
 end
 
 private function stdlib_io(mutable variable h: harness::Harness) -> harness::Harness:
@@ -66,7 +66,7 @@ private function stdlib_io(mutable variable h: harness::Harness) -> harness::Har
 		bytes_equal(text_bytes, [97, 13, 10, 98, 13, 10, 99, 13, 100]),
 		"rc={newline_run.status} out={newline_run.stdout} err={newline_run.stderr}")
 	// UV_THREADPOOL_SIZE sizes the libuv threadpool behind
-	// async file and HTTP work, default 4, read once when
+	// async file work, default 4, read once when
 	// the pool initializes in each child process. Values
 	// outside decimal digits forming 1 to 1024 fail the
 	// operation explicitly instead of reaching libuv,
@@ -98,6 +98,18 @@ private function stdlib_io(mutable variable h: harness::Harness) -> harness::Har
 		end
 	end
 	h.check("UV_THREADPOOL_SIZE validation", pool_ok, pool_detail)
+	// Async HTTPS runs on libcurl's multi handle in the
+	// reactor, never the threadpool: an invalid
+	// UV_THREADPOOL_SIZE does not fail a fetch, which
+	// reaches the connection attempt instead.
+	variable https_source: string =
+		"import std::https from std as https\nprivate async function run() -> Future<void>:\n\tmatch await https::request_async(\"GET\", \"http://127.0.0.1:1/\", [], \"\", 0, false, \"\", \"\", \"\", \"\", false, 0, 0, 5000, \"auto\", \"\", \"\", \"\", false, []):\n\t\tcase Success(body):\n\t\t\tprint(body)\n\t\tend\n\t\tcase Failure(message):\n\t\t\tprint(message.contains(\"cannot connect\"))\n\t\tend\n\tend\nend\nprivate function main() -> void:\n\tblock_on(run())\nend\n"
+	h.write(file, https_source)
+	variable https_run: process::Output =
+		h.run_full(["run", file], ["UV_THREADPOOL_SIZE=abc"], "", true, "", 30000)
+	h.check("async https ignores UV_THREADPOOL_SIZE",
+		https_run.status == 0 and https_run.stdout == "true\n",
+		"rc={https_run.status} out={https_run.stdout} err={https_run.stderr}")
 	// print writes string bytes exactly and terminates with
 	// one LF, even when the string itself contains CRLF.
 	variable printed: process::Output =

@@ -5,7 +5,7 @@
 
 #include <time.h>
 
-/* Regression: async file and HTTP work queues on the
+/* Regression: async file work queues on the
    libuv threadpool instead of spawning a thread per
    operation. The pool is process-global, sized by
    UV_THREADPOOL_SIZE (default 4, read once at pool
@@ -19,15 +19,19 @@
    queued work; the invalid-value operation failure is
    exercised through the real binary in the e2e suite,
    where each child process starts with a fresh pool.
-   Saturation uses HTTP requests to a listener that never
-   answers, occupying every pool thread until their total
-   timeout: a write queued behind them and then cancelled
-   must never run, a running request cancelled must
-   complete its future at once and discard its result,
-   concurrent file and HTTP work beyond the pool size must
-   all complete, and VM destroy with queued and running
-   work must return promptly, drop the queued write, and
-   leave the pool usable for the next VM. */
+   Saturation uses file writes to FIFOs, whose fopen
+   blocks until a reader opens the other end, occupying
+   every pool thread: a write queued behind them and then
+   cancelled must never run, and VM destroy with queued
+   and running work must return promptly, drop the queued
+   write, and leave the pool usable for the next VM.
+   Async HTTPS no longer occupies the pool (regression
+   156), so it cannot saturate it here; the FIFO phases
+   are POSIX-only and skipped on Windows, which has no
+   FIFO file shape. A running HTTPS request cancelled
+   must complete its future at once, and concurrent file
+   and HTTPS work beyond the pool size must all
+   complete. */
 
 static int64_t elapsed_ms_since(struct timespec start) {
     struct timespec now;
@@ -45,43 +49,6 @@ static void sleep_ms(int64_t ms) {
     delay.tv_usec = (suseconds_t)(ms % 1000) * 1000;
     select(0, NULL, NULL, NULL, &delay);
 #endif
-}
-
-/* A listener that never accepts: connections complete in
-   the kernel backlog, requests are sent, and no response
-   ever arrives, so each fetch occupies its pool thread
-   until the request total timeout. */
-typedef struct {
-    RegressionSocket listener;
-    int port;
-} HoldListener;
-
-static int hold_listener_start(HoldListener *hold) {
-    struct sockaddr_in address;
-    socklen_t address_length = sizeof address;
-#if defined(_WIN32)
-    WSADATA data;
-    WSAStartup(MAKEWORD(2, 2), &data);
-#endif
-    hold->listener = socket(AF_INET, SOCK_STREAM, 0);
-    if (hold->listener == REGRESSION_INVALID_SOCKET) {
-        return 0;
-    }
-    memset(&address, 0, sizeof address);
-    address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(0x7f000001u);
-    address.sin_port = 0;
-    if (bind(hold->listener, (struct sockaddr *)&address,
-             sizeof address) != 0 ||
-        listen(hold->listener, 128) != 0 ||
-        getsockname(hold->listener,
-                    (struct sockaddr *)&address,
-                    &address_length) != 0) {
-        regression_close(hold->listener);
-        return 0;
-    }
-    hold->port = (int)ntohs(address.sin_port);
-    return 1;
 }
 
 /* Pool threads the saturation phases must occupy: the
@@ -114,9 +81,11 @@ static int pool_size_for_test(void) {
     "end\n"
 
 void test_regression_154_threadpool_queue_work(void) {
-    HoldListener hold;
+    RegressionHoldListener hold;
     int pool = pool_size_for_test();
     char source[8192];
+    /* Only the POSIX FIFO phases size by the pool. */
+    (void)pool;
     struct timespec start;
 
     /* The exact validation table: unset is the default,
@@ -140,25 +109,38 @@ void test_regression_154_threadpool_queue_work(void) {
     TEST_ASSERT_FALSE(
         freya_vm_threadpool_size_valid("99999999999999999999"));
 
-    TEST_ASSERT_TRUE(hold_listener_start(&hold));
+    TEST_ASSERT_TRUE(regression_hold_listener_start(&hold));
     remove("freya-regression-154-queued.txt");
     remove("freya-regression-154-destroy.txt");
 
+#if !defined(_WIN32)
     if (pool <= 64) {
-        /* Saturation: every pool thread held by a fetch
-           that cannot answer, a write queued behind them,
-           then cancelled. The write must never run: after
-           the blockers time out the file is still absent,
-           and the same write queued afterwards lands. */
+        /* Saturation: every pool thread held by a FIFO
+           write blocked in fopen, a write queued behind
+           them, then cancelled. The queued write must
+           never run: after the readers release the FIFO
+           writers the file is still absent, and the same
+           write queued afterwards lands. */
+        RegressionFifoBlockers fifos;
+        TEST_ASSERT_TRUE(regression_fifo_blockers_start(
+            &fifos, "154", pool, 1500));
         snprintf(
             source, sizeof source,
-            BLOCKER_SOURCE
-            "private async function run(port: integer, "
-            "blockers: integer) -> Future<void>:\n"
+            "import std::async from std as async\n"
+            "import std::fs from std as fs\n"
+            "private async function fifo_writer(n: integer) "
+            "-> Future<boolean>:\n"
+            "\tvariable result: Result<integer, string> = "
+            "await fs::write_async("
+            "\"freya-regression-fifo-154-{n}\", \"fifo\")\n"
+            "\treturn result.is_success()\n"
+            "end\n"
+            "private async function run(blockers: integer) "
+            "-> Future<void>:\n"
             "\tmutable variable tasks: Task<boolean>[] = []\n"
             "\tmutable variable i: integer = 0\n"
             "\twhile i < blockers:\n"
-            "\t\ttasks.push(spawn(blocker(port)))\n"
+            "\t\ttasks.push(spawn(fifo_writer(i)))\n"
             "\t\ti = i + 1\n"
             "\tend\n"
             "\tawait async::sleep(200)\n"
@@ -169,13 +151,13 @@ void test_regression_154_threadpool_queue_work(void) {
             "\tprint(write_task.cancel())\n"
             "\tawait async::sleep(50)\n"
             "\tprint(write_task.is_done())\n"
-            "\tmutable variable failures: integer = 0\n"
+            "\tmutable variable successes: integer = 0\n"
             "\tfor task: Task<boolean> in tasks:\n"
             "\t\tif await task:\n"
-            "\t\t\tfailures = failures + 1\n"
+            "\t\t\tsuccesses = successes + 1\n"
             "\t\tend\n"
             "\tend\n"
-            "\tprint(failures)\n"
+            "\tprint(successes)\n"
             "\tprint(fs::read("
             "\"freya-regression-154-queued.txt\")"
             ".is_failure())\n"
@@ -193,9 +175,9 @@ void test_regression_154_threadpool_queue_work(void) {
             ".value_or(\"missing\"))\n"
             "end\n"
             "private function main() -> void:\n"
-            "\tblock_on(run(%d, %d))\n"
+            "\tblock_on(run(%d))\n"
             "end\n",
-            hold.port, pool);
+            pool);
         timespec_get(&start, TIME_UTC);
         {
             char expected[128];
@@ -204,14 +186,15 @@ void test_regression_154_threadpool_queue_work(void) {
             expect_output(source, expected);
         }
         TEST_ASSERT_TRUE(elapsed_ms_since(start) < 15000);
+        regression_fifo_blockers_join(&fifos);
         remove("freya-regression-154-queued.txt");
     }
+#endif
 
-    /* Running cancellation: the fetch is already on a pool
-       thread, so cancelling completes the future at once,
-       runs the deferred cleanup once, and discards the
-       result when the transfer times out in the
-       background. block_on must not wait out the timeout. */
+    /* Running cancellation: cancelling completes the
+       future at once, runs the deferred cleanup once, and
+       removes the transfer from the multi handle.
+       block_on must not wait out the timeout. */
     snprintf(
         source, sizeof source,
         BLOCKER_SOURCE
@@ -317,23 +300,35 @@ void test_regression_154_threadpool_queue_work(void) {
         }
     }
 
+#if !defined(_WIN32)
     if (pool <= 64) {
-        /* Destroy with queued and running work: the
-           blockers are running, the write is queued behind
+        /* Destroy with queued and running work: the FIFO
+           writes are running, the write is queued behind
            them, and main returns while all of it is still
            pending. The spawned drop cancels the queued
            write so it never runs, destroy detaches the
-           running fetches instead of waiting out their
-           timeout, and the next VM queues work normally. */
+           running writes instead of waiting for a reader,
+           and the next VM queues work normally. */
+        RegressionFifoBlockers fifos;
+        TEST_ASSERT_TRUE(regression_fifo_blockers_start(
+            &fifos, "154d", pool, 1500));
         snprintf(
             source, sizeof source,
-            BLOCKER_SOURCE
-            "private async function run(port: integer, "
-            "blockers: integer) -> Future<void>:\n"
+            "import std::async from std as async\n"
+            "import std::fs from std as fs\n"
+            "private async function fifo_writer(n: integer) "
+            "-> Future<boolean>:\n"
+            "\tvariable result: Result<integer, string> = "
+            "await fs::write_async("
+            "\"freya-regression-fifo-154d-{n}\", \"fifo\")\n"
+            "\treturn result.is_success()\n"
+            "end\n"
+            "private async function run(blockers: integer) "
+            "-> Future<void>:\n"
             "\tmutable variable i: integer = 0\n"
             "\twhile i < blockers:\n"
             "\t\tvariable held: Task<boolean> = "
-            "spawn(blocker(port))\n"
+            "spawn(fifo_writer(i))\n"
             "\t\ti = i + 1\n"
             "\tend\n"
             "\tawait async::sleep(200)\n"
@@ -344,18 +339,19 @@ void test_regression_154_threadpool_queue_work(void) {
             "\tawait async::sleep(100)\n"
             "end\n"
             "private function main() -> void:\n"
-            "\tblock_on(run(%d, %d))\n"
+            "\tblock_on(run(%d))\n"
             "\tprint(\"main done\")\n"
             "end\n",
-            hold.port, pool);
+            pool);
         timespec_get(&start, TIME_UTC);
         expect_output(source, "main done\n");
         TEST_ASSERT_TRUE(elapsed_ms_since(start) < 1500);
-        /* Let the detached transfers time out and the
-           reaper close the loop, then prove the queued
+        /* Let the readers release the detached writes and
+           the reaper close the loop, then prove the queued
            write never landed and the pool still serves a
            fresh VM. */
-        sleep_ms(2500);
+        regression_fifo_blockers_join(&fifos);
+        sleep_ms(500);
         {
             FILE *file =
                 fopen("freya-regression-154-destroy.txt", "rb");
@@ -380,6 +376,7 @@ void test_regression_154_threadpool_queue_work(void) {
             "5\n");
         remove("freya-regression-154-destroy.txt");
     }
+#endif
 
     regression_close(hold.listener);
 }

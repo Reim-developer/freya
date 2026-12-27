@@ -430,12 +430,26 @@ static int validate_request(const FreyaHttpRequest *request,
     return 1;
 }
 
-void freya_http_request_execute(const FreyaHttpRequest *request,
-                                FreyaHttpResult *result) {
+/* The wrapper's prepare entry (http_curl.c), declared
+   here because the timing and header shapes it takes are
+   internal: validates nothing, maps the explicit policy
+   to libcurl options, and returns a transfer ready to
+   drive or a final Failure in result. */
+int freya_http_transfer_prepare(const FreyaHttpRequest *request,
+                                const HttpTiming *timing,
+                                const HeaderList *headers,
+                                FreyaHttpTransfer **transfer_out,
+                                FreyaHttpResult *result);
+
+int freya_http_request_begin(const FreyaHttpRequest *request,
+                             FreyaHttpTransfer **transfer_out,
+                             FreyaHttpResult *result) {
     HeaderList headers;
     const char *error = NULL;
     HttpTiming timing;
+    int begun;
 
+    *transfer_out = NULL;
     memset(result, 0, sizeof *result);
     timing.connect_timeout_ms = request->connect_timeout_ms > 0
                                     ? request->connect_timeout_ms
@@ -449,10 +463,25 @@ void freya_http_request_execute(const FreyaHttpRequest *request,
                              : 0;
     if (!validate_request(request, &headers, &error)) {
         result->error = freya_http_dup_error(error);
+        return 0;
+    }
+    begun = freya_http_transfer_prepare(request, &timing,
+                                        &headers, transfer_out,
+                                        result);
+    freya_http_headers_free(&headers);
+    if (!begun && result->error == NULL) {
+        result->error = freya_http_dup_error("out of memory");
+    }
+    return begun;
+}
+
+void freya_http_request_execute(const FreyaHttpRequest *request,
+                                FreyaHttpResult *result) {
+    FreyaHttpTransfer *transfer = NULL;
+    if (!freya_http_request_begin(request, &transfer, result)) {
         return;
     }
-    freya_http_transfer(request, &timing, &headers, result);
-    freya_http_headers_free(&headers);
+    freya_http_transfer_run_sync(transfer, result);
     if (result->body == NULL && result->error == NULL) {
         result->error = freya_http_dup_error("out of memory");
     }

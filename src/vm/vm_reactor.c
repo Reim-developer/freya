@@ -16,14 +16,16 @@
  * Ownership is unambiguous: libuv owns the OS readiness
  * machinery (epoll, kqueue, IOCP), one-shot timers, the
  * cross-thread async wakeup, uv_poll readiness for async
- * TCP (vm_reactor_tcp.c), and the threadpool that runs
- * blocking file, HTTP, and DNS resolution work through
- * uv_queue_work; the
+ * TCP (vm_reactor_tcp.c) and for the libcurl multi handle
+ * behind async HTTPS (vm_reactor_curl.c), and the
+ * threadpool that runs blocking file and DNS resolution
+ * work through uv_queue_work; the
  * VM scheduler in vm_async.c owns tasks, futures, channels,
  * select, cooperative cancellation, deadlock detection, and
  * error capture. No uv handle ever reaches the public API:
- * this file and vm_reactor_tcp.c are the only places that
- * name uv types, and the reactor is an opaque pointer in
+ * this file, vm_reactor_tcp.c, and vm_reactor_curl.c are
+ * the only places that name uv types, and the reactor is
+ * an opaque pointer in
  * the VM.
  *
  * One loop per VM, created lazily at the first block_on,
@@ -49,7 +51,8 @@
  * on the VM thread, with one exception at destroy below.
  *
  * GC roots: each armed timer glue, each queued work glue,
- * and each armed tcp wait retains the future it will
+ * each armed tcp wait, and each in-flight https transfer
+ * retains the future it will
  * enqueue, so pending work keeps its future (and the
  * suspended task waiting on it) alive even when user code
  * drops every reference. The timer reference is released
@@ -59,7 +62,10 @@
  * reference exactly once when the wait finishes, is
  * cancelled, or is detached at VM destroy, always on the
  * loop thread; finishing a glue (fire, cancel, or VM
- * destroy) is idempotent, so no path releases twice.
+ * destroy) is idempotent, so no path releases twice. The
+ * https wait reference is released exactly once when its
+ * result is taken, it is cancelled, or it is detached at
+ * VM destroy, always on the loop thread.
  *
  * The threadpool is process-global: every VM loop queues
  * onto the same libuv pool, sized by libuv's
@@ -83,7 +89,11 @@
  * and closes it. Those after callbacks touch no future
  * and no VM state, only the work argument's release, so
  * destroying a VM cannot free memory under a pool thread
- * and cannot hang program exit on a slow transfer.
+ * and cannot hang program exit on a slow transfer. An
+ * in-flight https transfer needs no reaper: destroy
+ * removes its handle from the multi handle on the VM
+ * thread, libcurl closes its sockets, and the state
+ * detaches while the heap is whole.
  */
 
 typedef struct TimerGlue TimerGlue;
@@ -97,7 +107,7 @@ struct TimerGlue {
     TimerGlue *next;
 };
 
-/* One queued file or HTTP operation. The glue is reference
+/* One queued file or DNS operation. The glue is reference
    counted between the future slot and the after callback,
    so cancelling or observing the future can drop the slot
    reference while the request is still queued or running,
@@ -686,6 +696,12 @@ void freya_vm_reactor_destroy(FreyaVm *vm) {
        its future reference while the heap is whole, and
        every poll handle closes before the walk below. */
     freya_vm_reactor_tcp_destroy(reactor);
+    /* In-flight https transfers next: each handle leaves
+       the multi handle and its state detaches while the
+       heap is whole, and the curl timer and cached poll
+       entries close before the walk below, so the walk
+       never mistakes them for timer or tcp glue. */
+    freya_vm_reactor_https_destroy(reactor);
     /* Cancel and detach every queued or running operation:
        queued work never runs, running work finishes into
        the discard, and each glue future reference is

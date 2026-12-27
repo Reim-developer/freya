@@ -14,7 +14,7 @@
 #include <wincrypt.h>
 #endif
 
-#include "curl/curl.h"
+#include "net/http_curl_internal.h"
 
 #if defined(_MSC_VER)
 /* mbedTLS PSA headers use a zero-sized array member, which
@@ -50,13 +50,19 @@
  * codings, CA policy, timeouts, response caps, and error
  * mapping into the established vocabulary.
  *
- * The transfer runs on the multi interface in the calling
- * (worker) thread so read inactivity and the total deadline
- * are enforced at millisecond precision by poll timeout,
- * not by curl's coarse low-speed window. Cancellation is
- * unchanged: the async surface runs the whole request on a
- * blocking-pool worker and discards a cancelled future's
- * result. */
+ * The multi handle and transfer lifecycle live in
+ * http_multi.c; this file owns policy mapping, prepare,
+ * the synchronous drive, and finish. A prepared transfer
+ * runs on the multi interface either
+ * synchronously in the calling thread (the sync surface,
+ * polling the multi handle so read inactivity and the
+ * total deadline are enforced at millisecond precision,
+ * not by curl's coarse low-speed window) or asynchronously
+ * on the VM reactor's multi handle through the socket and
+ * timer callbacks in http_internal.h, where cancellation
+ * removes the easy handle for real. Both drives share the
+ * prepare and finish paths, so policy, caps, and error
+ * mapping cannot drift between them. */
 
 #define FREYA_HTTP_MAX_RESPONSE_HEADERS 1024u
 #define FREYA_HTTP_MAX_INTERIM_RESPONSES 16
@@ -65,7 +71,7 @@ static FreyaNetLock curl_init_lock = FREYA_NET_LOCK_INIT;
 static int curl_ready = 0;
 static int curl_failed = 0;
 
-static int ensure_curl(void) {
+int freya_http_ensure_curl(void) {
     int ready;
     freya_net_lock(&curl_init_lock);
     if (!curl_ready && !curl_failed) {
@@ -98,12 +104,7 @@ static int ensure_curl(void) {
    other platforms the first readable candidate bundle is
    named. Loading failure is an error, never a fallback to
    unverified TLS. */
-typedef struct {
-    char *blob; /* malloc'd PEM, or NULL */
-    const char *file; /* borrowed path, or NULL */
-} TrustRoots;
-
-static void trust_roots_free(TrustRoots *roots) {
+void freya_http_trust_roots_free(TrustRoots *roots) {
     free(roots->blob);
     roots->blob = NULL;
     roots->file = NULL;
@@ -279,7 +280,7 @@ int freya_http_check_url(const char *text, int *is_https_out,
         *error_out = "URL contains whitespace or control bytes";
         return 0;
     }
-    if (!ensure_curl()) {
+    if (!freya_http_ensure_curl()) {
         *error_out = "https setup failed";
         return 0;
     }
@@ -359,14 +360,7 @@ int freya_http_check_url(const char *text, int *is_https_out,
    single default); no_proxy is the NO_PROXY value libcurl
    matches against, only for an environment-selected proxy:
    an explicit proxy_url is never bypassed. */
-typedef struct {
-    int kind;
-    int is_https;
-    char *text;
-    const char *no_proxy;
-} ProxyChoice;
-
-static void proxy_choice_free(ProxyChoice *choice) {
+void freya_http_proxy_choice_free(ProxyChoice *choice) {
     free(choice->text);
     memset(choice, 0, sizeof *choice);
     choice->kind = -1;
@@ -431,7 +425,7 @@ static int check_proxy_text(const char *text, int allow_bare,
                  text);
         url_text = with_scheme;
     }
-    if (!ensure_curl()) {
+    if (!freya_http_ensure_curl()) {
         *error_out = "https setup failed";
         goto fail;
     }
@@ -542,7 +536,7 @@ fail:
         curl_url_cleanup(url);
     }
     free(with_scheme);
-    proxy_choice_free(choice);
+    freya_http_proxy_choice_free(choice);
     return 0;
 }
 
@@ -557,7 +551,7 @@ int freya_http_check_proxy(const char *text, int allow_bare,
     }
     *kind_out = choice.kind;
     *is_https_proxy_out = choice.is_https;
-    proxy_choice_free(&choice);
+    freya_http_proxy_choice_free(&choice);
     return 1;
 }
 
@@ -622,27 +616,7 @@ static int choose_proxy(const FreyaHttpRequest *request,
    wire order are preserved, values trimmed. The body
    callback enforces the response cap on the decoded body
    libcurl delivers. */
-typedef struct {
-    CURL *curl;
-    FreyaHttpResult result;
-    StrBuf body;
-    int status;
-    int interim_count;
-    int header_overflow;
-    int body_overflow;
-    int allow_https_downgrade;
-    int current_https;
-    char *policy_error;
-    char *content_encoding;
-    const char *upload_data;
-    size_t upload_length;
-    size_t upload_sent;
-    int64_t last_activity_ms;
-    curl_off_t last_downloaded;
-    curl_off_t last_uploaded;
-} Transfer;
-
-static void transfer_clear_headers(Transfer *transfer) {
+void freya_http_transfer_clear_headers(FreyaHttpTransfer *transfer) {
     size_t i;
     for (i = 0; i < transfer->result.header_count; i++) {
         free(transfer->result.headers[i]);
@@ -660,7 +634,7 @@ static void transfer_clear_headers(Transfer *transfer) {
    is rejected. libcurl resolves and follows the Location;
    this only refuses the two shapes policy forbids, from
    the header libcurl is already delivering. */
-static void check_redirect_location(Transfer *transfer,
+static void check_redirect_location(FreyaHttpTransfer *transfer,
                                     const char *value,
                                     size_t length) {
     /* The current scheme is tracked from the initial URL
@@ -715,7 +689,7 @@ static void check_redirect_location(Transfer *transfer,
 
 static size_t header_callback(char *data, size_t size,
                               size_t count, void *context) {
-    Transfer *transfer = (Transfer *)context;
+    FreyaHttpTransfer *transfer = (FreyaHttpTransfer *)context;
     size_t length = size * count;
     const char *line = data;
     size_t line_length = length;
@@ -747,7 +721,7 @@ static size_t header_callback(char *data, size_t size,
             }
         }
         transfer->status = status;
-        transfer_clear_headers(transfer);
+        freya_http_transfer_clear_headers(transfer);
         return length;
     }
     if (line_length == 0) {
@@ -829,7 +803,7 @@ static size_t header_callback(char *data, size_t size,
 
 static size_t body_callback(char *data, size_t size,
                             size_t count, void *context) {
-    Transfer *transfer = (Transfer *)context;
+    FreyaHttpTransfer *transfer = (FreyaHttpTransfer *)context;
     size_t length = size * count;
     transfer->last_activity_ms = freya_net_now_ms();
     if (transfer->body.length + length >
@@ -847,7 +821,7 @@ static size_t body_callback(char *data, size_t size,
 
 static size_t read_callback(char *buffer, size_t size,
                             size_t count, void *context) {
-    Transfer *transfer = (Transfer *)context;
+    FreyaHttpTransfer *transfer = (FreyaHttpTransfer *)context;
     size_t room = size * count;
     size_t remaining =
         transfer->upload_length - transfer->upload_sent;
@@ -862,7 +836,7 @@ static size_t read_callback(char *buffer, size_t size,
 
 static int seek_callback(void *context, curl_off_t offset,
                          int origin) {
-    Transfer *transfer = (Transfer *)context;
+    FreyaHttpTransfer *transfer = (FreyaHttpTransfer *)context;
     (void)origin;
     if (offset < 0 ||
         (size_t)offset > transfer->upload_length) {
@@ -877,7 +851,7 @@ static int progress_callback(void *context,
                              curl_off_t downloaded,
                              curl_off_t upload_total,
                              curl_off_t uploaded) {
-    Transfer *transfer = (Transfer *)context;
+    FreyaHttpTransfer *transfer = (FreyaHttpTransfer *)context;
     (void)download_total;
     (void)upload_total;
     if (downloaded != transfer->last_downloaded ||
@@ -1346,62 +1320,60 @@ static int set_option_text(CURL *curl, CURLoption option,
     return curl_easy_setopt(curl, option, value) == CURLE_OK;
 }
 
-void freya_http_transfer(const FreyaHttpRequest *request,
-                         const HttpTiming *timing,
-                         const HeaderList *headers,
-                         FreyaHttpResult *result) {
-    Transfer transfer;
-    ProxyChoice proxy;
+/* Prepares one transfer: every policy decision mapped to
+   libcurl options, no socket opened yet. Returns 1 with
+   the transfer ready to add to a multi handle, or 0 with
+   result holding the final Failure. */
+int freya_http_transfer_prepare(const FreyaHttpRequest *request,
+                                const HttpTiming *timing,
+                                const HeaderList *headers,
+                                FreyaHttpTransfer **transfer_out,
+                                FreyaHttpResult *result) {
+    FreyaHttpTransfer *transfer;
     CURL *curl = NULL;
-    CURLM *multi = NULL;
-    struct curl_slist *header_list = NULL;
-    char *host = NULL;
     int is_https = 0;
-    int port = 0;
     const char *error = NULL;
-    char error_buffer[CURL_ERROR_SIZE];
-    TrustRoots roots;
-    int have_roots = 0;
-    CURLcode code = CURLE_OK;
-    int timed_out_kind = 0;
-    int dns_phase = 0;
-    int64_t started_ms = freya_net_now_ms();
     const char *accepted_encoding = request->accept_encoding;
     size_t i;
 
-    memset(&transfer, 0, sizeof transfer);
-    memset(&proxy, 0, sizeof proxy);
-    proxy.kind = -1;
-    memset(&roots, 0, sizeof roots);
+    *transfer_out = NULL;
     memset(result, 0, sizeof *result);
-    error_buffer[0] = '\0';
-    transfer.last_activity_ms = started_ms;
-    transfer.allow_https_downgrade =
+    transfer = (FreyaHttpTransfer *)calloc(1, sizeof *transfer);
+    if (transfer == NULL) {
+        result->error = freya_http_dup_error("out of memory");
+        return 0;
+    }
+    transfer->request = request;
+    transfer->timing = *timing;
+    transfer->proxy.kind = -1;
+    transfer->started_ms = freya_net_now_ms();
+    transfer->last_activity_ms = transfer->started_ms;
+    transfer->allow_https_downgrade =
         request->allow_https_downgrade;
 
-    if (!freya_http_check_url(request->url, &is_https, &host,
-                              &port, &error)) {
+    if (!freya_http_check_url(request->url, &is_https, &transfer->host,
+                              &transfer->port, &error)) {
         result->error = freya_http_dup_error(error);
-        return;
+        goto fail;
     }
-    transfer.current_https = is_https;
+    transfer->current_https = is_https;
     if (request->client_cert_pem != NULL &&
         request->client_cert_pem[0] != '\0' && !is_https) {
         result->error = freya_http_dup_error(
             "a client certificate requires an https:// URL");
-        goto done;
+        goto fail;
     }
-    if (!choose_proxy(request, is_https, &proxy, &error)) {
+    if (!choose_proxy(request, is_https, &transfer->proxy, &error)) {
         result->error = freya_http_dup_error(error);
-        goto done;
+        goto fail;
     }
-    if (proxy.kind == CURLPROXY_SOCKS5 ||
-        proxy.kind == CURLPROXY_SOCKS5_HOSTNAME) {
+    if (transfer->proxy.kind == CURLPROXY_SOCKS5 ||
+        transfer->proxy.kind == CURLPROXY_SOCKS5_HOSTNAME) {
         if (request->allow_ntlm_proxy_auth) {
             result->error = freya_http_dup_error(
                 "allow_ntlm_proxy_auth requires an http:// or "
                 "https:// proxy");
-            goto done;
+            goto fail;
         }
         if ((request->proxy_username != NULL &&
              strlen(request->proxy_username) > 255) ||
@@ -1409,12 +1381,12 @@ void freya_http_transfer(const FreyaHttpRequest *request,
              strlen(request->proxy_password) > 255)) {
             result->error = freya_http_dup_error(
                 "proxy credentials are too long for SOCKS5");
-            goto done;
+            goto fail;
         }
     }
     if (request->http_version == FREYA_HTTP_VERSION_2 &&
-        (proxy.kind == CURLPROXY_HTTP ||
-         proxy.kind == CURLPROXY_HTTPS) &&
+        (transfer->proxy.kind == CURLPROXY_HTTP ||
+         transfer->proxy.kind == CURLPROXY_HTTPS) &&
         !is_https) {
         /* A plain HTTP proxy speaks HTTP/1.1 absolute-form;
            requiring HTTP/2 there cannot be honored, and
@@ -1424,37 +1396,37 @@ void freya_http_transfer(const FreyaHttpRequest *request,
         result->error = freya_http_dup_error(
             "http_version 2 is not available through a plain "
             "http proxy");
-        goto done;
+        goto fail;
     }
-    if (!ensure_curl()) {
+    if (!freya_http_ensure_curl()) {
         result->error = freya_http_dup_error("https setup failed");
-        goto done;
+        goto fail;
     }
     curl = curl_easy_init();
     if (curl == NULL) {
         result->error = freya_http_dup_error("out of memory");
-        goto done;
+        goto fail;
     }
-    transfer.curl = curl;
+    transfer->curl = curl;
 
     /* Trust roots: loaded before any socket opens when a
        TLS layer will run. For a plain http start that may
        redirect to https, roots are applied when they load;
        an explicit bundle or SSL_CERT_FILE always applies,
        so an upgrade hop verifies against the named roots. */
-    if (is_https || proxy.is_https ||
+    if (is_https || transfer->proxy.is_https ||
         (request->ca_pem != NULL &&
          request->ca_pem[0] != '\0') ||
         getenv("SSL_CERT_FILE") != NULL) {
-        if (!load_trust_roots(request->ca_pem, &roots,
+        if (!load_trust_roots(request->ca_pem, &transfer->roots,
                               &result->error)) {
-            goto done;
+            goto fail;
         }
-        have_roots = 1;
+        transfer->have_roots = 1;
     } else {
         char *ignored = NULL;
-        if (load_trust_roots(request->ca_pem, &roots, &ignored)) {
-            have_roots = 1;
+        if (load_trust_roots(request->ca_pem, &transfer->roots, &ignored)) {
+            transfer->have_roots = 1;
         }
         free(ignored);
     }
@@ -1465,19 +1437,21 @@ void freya_http_transfer(const FreyaHttpRequest *request,
         curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION,
                          progress_callback) != CURLE_OK ||
         curl_easy_setopt(curl, CURLOPT_XFERINFODATA,
-                         &transfer) != CURLE_OK ||
+                         transfer) != CURLE_OK ||
         curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION,
                          body_callback) != CURLE_OK ||
-        curl_easy_setopt(curl, CURLOPT_WRITEDATA, &transfer) !=
+        curl_easy_setopt(curl, CURLOPT_WRITEDATA, transfer) !=
             CURLE_OK ||
         curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION,
                          header_callback) != CURLE_OK ||
-        curl_easy_setopt(curl, CURLOPT_HEADERDATA, &transfer) !=
+        curl_easy_setopt(curl, CURLOPT_HEADERDATA, transfer) !=
             CURLE_OK ||
         curl_easy_setopt(curl, CURLOPT_ERRORBUFFER,
-                         error_buffer) != CURLE_OK) {
+                         transfer->error_buffer) != CURLE_OK ||
+        curl_easy_setopt(curl, CURLOPT_PRIVATE, transfer) !=
+            CURLE_OK) {
         result->error = freya_http_dup_error("https setup failed");
-        goto done;
+        goto fail;
     }
 
     /* Redirects are libcurl's: following, Location
@@ -1534,10 +1508,22 @@ void freya_http_transfer(const FreyaHttpRequest *request,
             accepted_encoding = headers->items[i].value;
         }
     }
-    if (accepted_encoding != NULL &&
-        accepted_encoding[0] != '\0') {
+    if (accepted_encoding != NULL) {
+        /* The caller's header list dies with prepare; the
+           finish path still needs the accepted list for
+           the content-encoding policy check. */
+        transfer->accepted_encoding =
+            freya_http_dup_text(accepted_encoding);
+        if (transfer->accepted_encoding == NULL) {
+            result->error =
+                freya_http_dup_error("out of memory");
+            goto fail;
+        }
+    }
+    if (transfer->accepted_encoding != NULL &&
+        transfer->accepted_encoding[0] != '\0') {
         (void)set_option_text(curl, CURLOPT_ACCEPT_ENCODING,
-                              accepted_encoding);
+                              transfer->accepted_encoding);
     }
 
     /* Headers: the caller's, plus the Accept default the
@@ -1551,23 +1537,23 @@ void freya_http_transfer(const FreyaHttpRequest *request,
        extends it with matching jar cookies instead of the
        custom header replacing them. */
     if (!freya_http_headers_has(headers, "accept")) {
-        header_list =
-            curl_slist_append(header_list, "Accept: */*");
+        transfer->header_list =
+            curl_slist_append(transfer->header_list, "Accept: */*");
     }
     if (!freya_http_headers_has(headers, "expect")) {
-        header_list = curl_slist_append(header_list, "Expect:");
+        transfer->header_list = curl_slist_append(transfer->header_list, "Expect:");
     }
     if (!freya_http_headers_has(headers, "content-type")) {
-        header_list =
-            curl_slist_append(header_list, "Content-Type:");
+        transfer->header_list =
+            curl_slist_append(transfer->header_list, "Content-Type:");
     }
-    if (accepted_encoding == NULL ||
-        accepted_encoding[0] == '\0') {
+    if (transfer->accepted_encoding == NULL ||
+        transfer->accepted_encoding[0] == '\0') {
         /* No accepted codings: no header, no decoding. An
            empty CURLOPT_ACCEPT_ENCODING would instead ask
            libcurl to advertise every coding it supports. */
-        header_list =
-            curl_slist_append(header_list, "Accept-Encoding:");
+        transfer->header_list =
+            curl_slist_append(transfer->header_list, "Accept-Encoding:");
     }
     for (i = 0; i < headers->count; i++) {
         StrBuf line;
@@ -1592,13 +1578,13 @@ void freya_http_transfer(const FreyaHttpRequest *request,
                                        headers->items[i].value);
         }
         if (!line.failed) {
-            header_list = curl_slist_append(header_list, line.data);
+            transfer->header_list = curl_slist_append(transfer->header_list, line.data);
         }
         free(line.data);
     }
-    if (header_list != NULL) {
+    if (transfer->header_list != NULL) {
         (void)curl_easy_setopt(curl, CURLOPT_HTTPHEADER,
-                               header_list);
+                               transfer->header_list);
     }
 
     /* Method and body, in the shapes libcurl rewrites on
@@ -1619,16 +1605,16 @@ void freya_http_transfer(const FreyaHttpRequest *request,
                                (curl_off_t)request->body_length);
     } else if (freya_http_text_equal_ci(request->method,
                                         "PUT")) {
-        transfer.upload_data =
+        transfer->upload_data =
             request->body == NULL ? "" : request->body;
-        transfer.upload_length = request->body_length;
+        transfer->upload_length = request->body_length;
         (void)set_option(curl, CURLOPT_UPLOAD, 1L);
         (void)curl_easy_setopt(curl, CURLOPT_READFUNCTION,
                                read_callback);
-        (void)curl_easy_setopt(curl, CURLOPT_READDATA, &transfer);
+        (void)curl_easy_setopt(curl, CURLOPT_READDATA, transfer);
         (void)curl_easy_setopt(curl, CURLOPT_SEEKFUNCTION,
                                seek_callback);
-        (void)curl_easy_setopt(curl, CURLOPT_SEEKDATA, &transfer);
+        (void)curl_easy_setopt(curl, CURLOPT_SEEKDATA, transfer);
         (void)curl_easy_setopt(curl, CURLOPT_INFILESIZE_LARGE,
                                (curl_off_t)request->body_length);
     } else if (freya_http_text_equal_ci(request->method,
@@ -1658,7 +1644,7 @@ void freya_http_transfer(const FreyaHttpRequest *request,
                 request->cookie_jar[i], &error);
             if (line == NULL) {
                 result->error = freya_http_dup_error(error);
-                goto done;
+                goto fail;
             }
             (void)set_option_text(curl, CURLOPT_COOKIELIST, line);
             free(line);
@@ -1670,18 +1656,18 @@ void freya_http_transfer(const FreyaHttpRequest *request,
        own environment reading; the environment was already
        consulted, under the caller's opt-in only, above.
        NO_PROXY matching is libcurl's, per hop. */
-    if (proxy.kind < 0) {
+    if (transfer->proxy.kind < 0) {
         (void)set_option_text(curl, CURLOPT_PROXY, "");
         (void)set_option_text(curl, CURLOPT_NOPROXY, "");
     } else {
-        (void)set_option_text(curl, CURLOPT_PROXY, proxy.text);
-        (void)set_option(curl, CURLOPT_PROXYTYPE, proxy.kind);
+        (void)set_option_text(curl, CURLOPT_PROXY, transfer->proxy.text);
+        (void)set_option(curl, CURLOPT_PROXYTYPE, transfer->proxy.kind);
         (void)set_option_text(curl, CURLOPT_NOPROXY,
-                              proxy.no_proxy == NULL
+                              transfer->proxy.no_proxy == NULL
                                   ? ""
-                                  : proxy.no_proxy);
-        if (proxy.kind == CURLPROXY_SOCKS5 ||
-            proxy.kind == CURLPROXY_SOCKS5_HOSTNAME) {
+                                  : transfer->proxy.no_proxy);
+        if (transfer->proxy.kind == CURLPROXY_SOCKS5 ||
+            transfer->proxy.kind == CURLPROXY_SOCKS5_HOSTNAME) {
             /* Username/password is the only method offered
                when credentials are set, so an authenticated
                request never silently downgrades to no-auth;
@@ -1707,8 +1693,8 @@ void freya_http_transfer(const FreyaHttpRequest *request,
                response: Digest before NTLM before Basic,
                NTLM only under the explicit opt-in. No
                credential is sent preemptively. */
-            if (proxy.kind == CURLPROXY_SOCKS5 ||
-                proxy.kind == CURLPROXY_SOCKS5_HOSTNAME) {
+            if (transfer->proxy.kind == CURLPROXY_SOCKS5 ||
+                transfer->proxy.kind == CURLPROXY_SOCKS5_HOSTNAME) {
                 auth = CURLAUTH_BASIC;
             } else if (request->allow_ntlm_proxy_auth) {
                 auth = CURLAUTH_DIGEST | CURLAUTH_NTLM |
@@ -1718,15 +1704,15 @@ void freya_http_transfer(const FreyaHttpRequest *request,
             }
             (void)curl_easy_setopt(curl, CURLOPT_PROXYAUTH, auth);
         }
-        if (proxy.is_https) {
+        if (transfer->proxy.is_https) {
             (void)set_option(curl, CURLOPT_PROXY_SSL_VERIFYPEER,
                              1L);
             (void)set_option(curl, CURLOPT_PROXY_SSL_VERIFYHOST,
                              2L);
             (void)set_option(curl, CURLOPT_PROXY_SSLVERSION,
                              CURL_SSLVERSION_TLSv1_2);
-            if (have_roots) {
-                apply_trust_roots(curl, &roots, 1);
+            if (transfer->have_roots) {
+                apply_trust_roots(curl, &transfer->roots, 1);
             }
         }
     }
@@ -1740,8 +1726,8 @@ void freya_http_transfer(const FreyaHttpRequest *request,
     (void)set_option(curl, CURLOPT_SSL_VERIFYHOST, 2L);
     (void)set_option(curl, CURLOPT_SSLVERSION,
                      CURL_SSLVERSION_TLSv1_2);
-    if (have_roots) {
-        apply_trust_roots(curl, &roots, 0);
+    if (transfer->have_roots) {
+        apply_trust_roots(curl, &transfer->roots, 0);
     }
     if (request->client_cert_pem != NULL &&
         request->client_cert_pem[0] != '\0') {
@@ -1786,7 +1772,7 @@ void freya_http_transfer(const FreyaHttpRequest *request,
         mbedtls_entropy_free(&entropy);
         if (parse_error != NULL) {
             result->error = freya_http_dup_error(parse_error);
-            goto done;
+            goto fail;
         }
         {
             struct curl_blob cert;
@@ -1807,179 +1793,167 @@ void freya_http_transfer(const FreyaHttpRequest *request,
                                  &key) != CURLE_OK) {
                 result->error = freya_http_dup_error(
                     "client certificate did not parse");
-                goto done;
+                goto fail;
             }
         }
     }
 
     /* Timeouts: connect bounds resolution and connection
-       establishment per connection; the poll loop below
+       establishment per connection; the drive below
        bounds read inactivity and the total deadline. */
     (void)curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS,
-                           (long)timing->connect_timeout_ms);
-    if (timing->deadline_ms > 0) {
-        int64_t remaining = timing->deadline_ms - started_ms;
+                           (long)transfer->timing.connect_timeout_ms);
+    if (transfer->timing.deadline_ms > 0) {
+        int64_t remaining = transfer->timing.deadline_ms - transfer->started_ms;
         if (remaining <= 0) {
             result->error =
                 freya_http_dup_error("total timeout exceeded");
-            goto done;
+            goto fail;
         }
         (void)curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS,
                                (long)remaining);
     }
 
-    multi = curl_multi_init();
+    *transfer_out = transfer;
+    return 1;
+fail:
+    freya_http_transfer_free(transfer);
+    return 0;
+}
+
+/* The synchronous drive: its own callback-free multi
+   handle, performed and polled in the calling thread so
+   read inactivity and the total deadline keep their
+   millisecond precision. Consumes the transfer. */
+void freya_http_transfer_run_sync(FreyaHttpTransfer *transfer,
+                                  FreyaHttpResult *result) {
+    FreyaHttpMulti *multi =
+        freya_http_multi_new(NULL, NULL, NULL);
+    memset(result, 0, sizeof *result);
     if (multi == NULL ||
-        curl_multi_add_handle(multi, curl) != CURLM_OK) {
+        !freya_http_multi_add(multi, transfer)) {
+        freya_http_multi_free(multi);
         result->error = freya_http_dup_error("out of memory");
-        goto done;
+        freya_http_transfer_free(transfer);
+        return;
     }
     {
         int running = 1;
-        int connected_seen = 0;
         while (running > 0) {
             CURLMcode multi_code =
-                curl_multi_perform(multi, &running);
+                curl_multi_perform(multi->multi, &running);
             int64_t now;
             int64_t wait_ms;
-            int64_t inactivity_deadline;
+            int64_t deadline;
             if (multi_code != CURLM_OK) {
-                code = CURLE_FAILED_INIT;
+                transfer->code = CURLE_FAILED_INIT;
                 break;
             }
             if (running == 0) {
                 break;
             }
             now = freya_net_now_ms();
-            if (!connected_seen) {
-                curl_off_t connect_time = 0;
-                if (curl_easy_getinfo(curl,
-                                      CURLINFO_CONNECT_TIME_T,
-                                      &connect_time) == CURLE_OK &&
-                    connect_time > 0) {
-                    connected_seen = 1;
-                    if (transfer.last_activity_ms < started_ms) {
-                        transfer.last_activity_ms = now;
-                    }
-                }
-            }
-            /* Read inactivity counts from the last byte or
-               header once connected; before that the connect
-               budget governs resolution and connection. On a
-               redirect hop libcurl reconnects inside the same
-               transfer; activity timestamps keep the bound. */
-            inactivity_deadline =
-                transfer.last_activity_ms +
-                timing->read_timeout_ms;
-            if (timing->deadline_ms > 0 &&
-                now >= timing->deadline_ms) {
-                timed_out_kind = 2;
-                code = CURLE_OPERATION_TIMEDOUT;
+            if (freya_http_transfer_check_deadline(transfer,
+                                                   now)) {
                 break;
             }
-            if (connected_seen && now >= inactivity_deadline) {
-                timed_out_kind = 1;
-                code = CURLE_OPERATION_TIMEDOUT;
-                break;
-            }
+            deadline =
+                freya_http_transfer_policy_deadline_ms(transfer);
             wait_ms = 100;
-            if (connected_seen &&
-                inactivity_deadline - now < wait_ms) {
-                wait_ms = inactivity_deadline - now;
-            }
-            if (timing->deadline_ms > 0 &&
-                timing->deadline_ms - now < wait_ms) {
-                wait_ms = timing->deadline_ms - now;
+            if (deadline > 0 && deadline - now < wait_ms) {
+                wait_ms = deadline - now;
             }
             if (wait_ms < 0) {
                 wait_ms = 0;
             }
-            (void)curl_multi_poll(multi, NULL, 0, (int)wait_ms,
-                                  NULL);
-        }
-        if (code == CURLE_OK) {
-            CURLMsg *message;
-            int queued = 0;
-            while ((message =
-                        curl_multi_info_read(multi, &queued)) !=
-                   NULL) {
-                if (message->msg == CURLMSG_DONE) {
-                    code = message->data.result;
-                }
-            }
-        }
-        if (code == CURLE_OPERATION_TIMEDOUT &&
-            timed_out_kind == 0) {
-            curl_off_t lookup_time = 0;
-            curl_off_t connect_time = 0;
-            (void)curl_easy_getinfo(curl,
-                                    CURLINFO_NAMELOOKUP_TIME_T,
-                                    &lookup_time);
-            (void)curl_easy_getinfo(curl,
-                                    CURLINFO_CONNECT_TIME_T,
-                                    &connect_time);
-            if (timing->deadline_ms > 0 &&
-                freya_net_now_ms() >= timing->deadline_ms) {
-                timed_out_kind = 2;
-            } else if (lookup_time == 0 && connect_time == 0) {
-                dns_phase = 1;
-            } else if (connect_time == 0) {
-                dns_phase = 0;
-            } else {
-                timed_out_kind = 1;
-            }
+            (void)curl_multi_poll(multi->multi, NULL, 0,
+                                  (int)wait_ms, NULL);
         }
     }
+    freya_http_multi_drain_done(multi);
+    freya_http_multi_remove(multi, transfer);
+    freya_http_multi_free(multi);
+    freya_http_transfer_finish(transfer, result);
+}
 
-    if (transfer.policy_error != NULL) {
-        result->error = transfer.policy_error;
-        transfer.policy_error = NULL;
-        goto done;
+/* Maps a finished transfer to the API result, consuming
+   it: policy errors and caps first, then the libcurl code
+   through the established error vocabulary, then the
+   success shape with cookies and negotiated version. The
+   synchronous and asynchronous drives both end here. */
+void freya_http_transfer_finish(FreyaHttpTransfer *transfer,
+                                FreyaHttpResult *result) {
+    memset(result, 0, sizeof *result);
+    if (transfer->code == CURLE_OPERATION_TIMEDOUT &&
+        transfer->timed_out_kind == 0) {
+        curl_off_t lookup_time = 0;
+        curl_off_t connect_time = 0;
+        (void)curl_easy_getinfo(transfer->curl,
+                                CURLINFO_NAMELOOKUP_TIME_T,
+                                &lookup_time);
+        (void)curl_easy_getinfo(transfer->curl,
+                                CURLINFO_CONNECT_TIME_T,
+                                &connect_time);
+        if (transfer->timing.deadline_ms > 0 &&
+            freya_net_now_ms() >= transfer->timing.deadline_ms) {
+            transfer->timed_out_kind = 2;
+        } else if (lookup_time == 0 && connect_time == 0) {
+            transfer->dns_phase = 1;
+        } else if (connect_time == 0) {
+            transfer->dns_phase = 0;
+        } else {
+            transfer->timed_out_kind = 1;
+        }
     }
-    if (transfer.header_overflow) {
+    if (transfer->policy_error != NULL) {
+        result->error = transfer->policy_error;
+        transfer->policy_error = NULL;
+        goto out;
+    }
+    if (transfer->header_overflow) {
         result->error = freya_http_dup_error(
             "response has too many headers");
-        goto done;
+        goto out;
     }
-    if (transfer.body_overflow) {
+    if (transfer->body_overflow) {
         result->error =
             freya_http_dup_error("response is too large");
-        goto done;
+        goto out;
     }
     {
         long status = 0;
         long connect_status = 0;
         long version = 0;
-        (void)curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE,
+        (void)curl_easy_getinfo(transfer->curl, CURLINFO_RESPONSE_CODE,
                                 &status);
-        (void)curl_easy_getinfo(curl, CURLINFO_HTTP_CONNECTCODE,
+        (void)curl_easy_getinfo(transfer->curl, CURLINFO_HTTP_CONNECTCODE,
                                 &connect_status);
-        (void)curl_easy_getinfo(curl, CURLINFO_HTTP_VERSION,
+        (void)curl_easy_getinfo(transfer->curl, CURLINFO_HTTP_VERSION,
                                 &version);
-        transfer.result.status = (int)status;
-        if (code != CURLE_OK) {
+        transfer->result.status = (int)status;
+        if (transfer->code != CURLE_OK) {
             /* A content-encoding policy rejection names the
                coding even when libcurl also failed decoding
                it; a corrupt accepted coding is libcurl's
                error, mapped below. */
             char *encoding_error = NULL;
-            if (code == CURLE_BAD_CONTENT_ENCODING) {
+            if (transfer->code == CURLE_BAD_CONTENT_ENCODING) {
                 encoding_error = content_encoding_policy_error(
-                    accepted_encoding,
-                    transfer.content_encoding);
+                    transfer->accepted_encoding,
+                    transfer->content_encoding);
             }
             if (encoding_error != NULL) {
                 result->error = encoding_error;
-            } else if (status == 407 && proxy.kind >= 0 &&
-                       proxy.kind != CURLPROXY_SOCKS5 &&
-                       proxy.kind !=
+            } else if (status == 407 && transfer->proxy.kind >= 0 &&
+                       transfer->proxy.kind != CURLPROXY_SOCKS5 &&
+                       transfer->proxy.kind !=
                            CURLPROXY_SOCKS5_HOSTNAME) {
                 result->error = freya_http_dup_error(
                     "proxy authentication required (407)");
             } else if (connect_status != 0 &&
                        connect_status != 200 &&
-                       (proxy.kind == CURLPROXY_HTTP ||
-                        proxy.kind == CURLPROXY_HTTPS)) {
+                       (transfer->proxy.kind == CURLPROXY_HTTP ||
+                        transfer->proxy.kind == CURLPROXY_HTTPS)) {
                 /* The proxy refused the CONNECT tunnel
                    itself; name its status, as the client
                    always has. */
@@ -1998,63 +1972,63 @@ void freya_http_transfer(const FreyaHttpRequest *request,
                 }
             } else {
                 result->error = map_curl_error(
-                    code, error_buffer, host, port,
-                    timed_out_kind, dns_phase, proxy.kind,
-                    request->max_redirects);
+                    transfer->code, transfer->error_buffer, transfer->host, transfer->port,
+                    transfer->timed_out_kind, transfer->dns_phase, transfer->proxy.kind,
+                    transfer->request->max_redirects);
             }
-            goto done;
+            goto out;
         }
-        if (status == 407 && proxy.kind >= 0 &&
-            proxy.kind != CURLPROXY_SOCKS5 &&
-            proxy.kind != CURLPROXY_SOCKS5_HOSTNAME) {
+        if (status == 407 && transfer->proxy.kind >= 0 &&
+            transfer->proxy.kind != CURLPROXY_SOCKS5 &&
+            transfer->proxy.kind != CURLPROXY_SOCKS5_HOSTNAME) {
             /* A 407 the proxy authentication could not answer
                is an error, never a body. */
             result->error = freya_http_dup_error(
                 "proxy authentication required (407)");
-            goto done;
+            goto out;
         }
-        if (!freya_http_text_equal_ci(request->method, "HEAD") &&
+        if (!freya_http_text_equal_ci(transfer->request->method, "HEAD") &&
             status != 204 && status != 304) {
             char *encoding_error = content_encoding_policy_error(
-                accepted_encoding, transfer.content_encoding);
+                transfer->accepted_encoding, transfer->content_encoding);
             if (encoding_error != NULL) {
                 result->error = encoding_error;
-                goto done;
+                goto out;
             }
         }
-        if (request->http_version == FREYA_HTTP_VERSION_2 &&
+        if (transfer->request->http_version == FREYA_HTTP_VERSION_2 &&
             version != CURL_HTTP_VERSION_2_0) {
             result->error = freya_http_dup_error(
                 "server did not negotiate http/2");
-            goto done;
+            goto out;
         }
-        transfer.result.version = freya_http_dup_text(
+        transfer->result.version = freya_http_dup_text(
             version == CURL_HTTP_VERSION_2_0
                 ? "HTTP/2"
                 : version == CURL_HTTP_VERSION_1_0
                       ? "HTTP/1.0"
                       : "HTTP/1.1");
-        if (transfer.result.version == NULL) {
+        if (transfer->result.version == NULL) {
             result->error = freya_http_dup_error("out of memory");
-            goto done;
+            goto out;
         }
     }
-    transfer.result.body =
-        transfer.body.data == NULL
+    transfer->result.body =
+        transfer->body.data == NULL
             ? freya_http_copy_range("", 0)
-            : transfer.body.data;
-    transfer.result.body_length = transfer.body.length;
-    transfer.body.data = NULL;
-    transfer.body.length = 0;
-    transfer.body.capacity = 0;
-    if (transfer.result.body == NULL) {
+            : transfer->body.data;
+    transfer->result.body_length = transfer->body.length;
+    transfer->body.data = NULL;
+    transfer->body.length = 0;
+    transfer->body.capacity = 0;
+    if (transfer->result.body == NULL) {
         result->error = freya_http_dup_error("out of memory");
-        goto done;
+        goto out;
     }
-    if (request->use_cookie_jar) {
+    if (transfer->request->use_cookie_jar) {
         struct curl_slist *cookies = NULL;
         struct curl_slist *at;
-        if (curl_easy_getinfo(curl, CURLINFO_COOKIELIST,
+        if (curl_easy_getinfo(transfer->curl, CURLINFO_COOKIELIST,
                               &cookies) == CURLE_OK) {
             for (at = cookies; at != NULL; at = at->next) {
                 char *entry =
@@ -2064,46 +2038,26 @@ void freya_http_transfer(const FreyaHttpRequest *request,
                     continue;
                 }
                 grown = (char **)realloc(
-                    transfer.result.cookies,
-                    (transfer.result.cookie_count + 1) *
+                    transfer->result.cookies,
+                    (transfer->result.cookie_count + 1) *
                         sizeof *grown);
                 if (grown == NULL) {
                     free(entry);
                     break;
                 }
-                transfer.result.cookies = grown;
-                transfer.result
-                    .cookies[transfer.result.cookie_count++] =
+                transfer->result.cookies = grown;
+                transfer->result
+                    .cookies[transfer->result.cookie_count++] =
                     entry;
             }
             curl_slist_free_all(cookies);
         }
     }
-    *result = transfer.result;
-    memset(&transfer.result, 0, sizeof transfer.result);
+    *result = transfer->result;
+    memset(&transfer->result, 0, sizeof transfer->result);
 
-done:
-    if (multi != NULL) {
-        (void)curl_multi_remove_handle(multi, curl);
-        curl_multi_cleanup(multi);
-    }
-    if (curl != NULL) {
-        curl_easy_cleanup(curl);
-    }
-    curl_slist_free_all(header_list);
-    proxy_choice_free(&proxy);
-    trust_roots_free(&roots);
-    free(host);
-    free(transfer.body.data);
-    free(transfer.policy_error);
-    /* On success the result headers moved to the caller and
-       transfer.result is zeroed, so this releases only the
-       content-encoding note; on failure it also releases
-       the unsurfaced headers. */
-    transfer_clear_headers(&transfer);
-    if (result->error != NULL) {
-        freya_http_result_free(&transfer.result);
-    }
+out:
+    freya_http_transfer_free(transfer);
 }
 
 void freya_http_result_free(FreyaHttpResult *result) {

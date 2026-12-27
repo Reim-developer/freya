@@ -217,10 +217,12 @@ static int vm_run_entry(FreyaVm *vm, size_t index, int is_main) {
    their interest, then every reactor handle (tracked
    selects, armed timers, the async wakeup) with its
    closing callbacks, so no handle or interest outlives
-   the VM. Queued file and HTTP work still in flight is
-   cancelled or detached by reactor destroy and discards
-   its result; destroying the reactor never waits for it
-   and never frees memory under a pool thread. */
+   the VM. Queued file work still in flight is cancelled
+   or detached by reactor destroy and discards its
+   result, and an in-flight HTTPS transfer is removed
+   from the libcurl multi handle; destroying the reactor
+   never waits for either and never frees memory under a
+   pool thread. */
 static void vm_release_async(FreyaVm *vm) {
     size_t q;
     for (q = vm->run_queue_head; q < vm->run_queue_count; q++) {

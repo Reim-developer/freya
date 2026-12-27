@@ -4,6 +4,7 @@
 #include "freya/vm.h"
 
 #include "core/checked.h"
+#include "freya/support.h"
 #include "freya/value.h"
 
 #define FREYA_MAX_CALL_DEPTH 256
@@ -502,12 +503,12 @@ void freya_vm_reactor_wake(FreyaReactor *reactor);
 void freya_vm_reactor_run_nowait(FreyaVm *vm);
 void freya_vm_reactor_run_once(FreyaVm *vm);
 /* Pending-io count for deadlock detection: armed timers,
-   queued file/HTTP/DNS work, and armed tcp waits whose
-   completion nobody has observed. */
+   queued file/DNS work, armed tcp waits, and in-flight
+   https transfers whose completion nobody has observed. */
 size_t freya_vm_reactor_pending_io(FreyaVm *vm);
 void freya_vm_reactor_pending_io_add(FreyaVm *vm, int delta);
 /* Queued blocking work on the libuv threadpool: file and
-   HTTP operations run through uv_queue_work, never a thread
+   DNS operations run through uv_queue_work, never a thread
    per operation. The pool is process-global and shared by
    every VM loop; its size is libuv's UV_THREADPOOL_SIZE
    environment variable, default 4, read once when the pool
@@ -611,6 +612,44 @@ void freya_vm_reactor_tcp_close_notify(int64_t handle);
 void freya_vm_reactor_tcp_track(FreyaVm *vm, void *argument,
                                 FreyaTcpDetachFn detach);
 void freya_vm_reactor_tcp_untrack(FreyaVm *vm, void *argument);
+/* Async HTTPS on the libcurl multi handle
+   (vm_reactor_curl.c): one multi handle per reactor,
+   socket interest mapped to uv_poll, libcurl's timeout
+   and the Freya policy deadlines mapped to one uv_timer.
+   Async HTTPS never queues on the threadpool. A wait
+   retains its future (a GC root) and counts as pending
+   io until it finishes, is cancelled, or is detached at
+   VM destroy, releasing the future exactly once on the
+   loop thread. Cancellation removes the easy handle from
+   the multi handle for real. The request is borrowed by
+   the transfer until the result is taken or the wait is
+   cancelled; detach at destroy runs after the transfer
+   is freed, while the heap is whole. Start returns 1
+   started, 0 with early_result holding the final
+   validation or setup Failure, or -1 with a static
+   message in *error_out. */
+typedef struct FreyaHttpsWait FreyaHttpsWait;
+typedef void (*FreyaHttpsDetachFn)(void *argument);
+int freya_vm_reactor_https_start(FreyaVm *vm, FreyaValue future,
+                                 const FreyaHttpRequest *request,
+                                 void *argument,
+                                 FreyaHttpsDetachFn detach,
+                                 FreyaHttpsWait **wait_out,
+                                 FreyaHttpResult *early_result,
+                                 const char **error_out);
+int freya_vm_reactor_https_is_done(FreyaHttpsWait *wait);
+/* Takes the finished result and frees the wait. */
+void freya_vm_reactor_https_take_result(
+    FreyaHttpsWait *wait, FreyaHttpResult *result);
+/* Cancels the transfer for real and frees the wait. */
+void freya_vm_reactor_https_cancel(FreyaHttpsWait *wait);
+/* Polls one async HTTPS primitive future
+   (vm_https_async.c): 1 when it completed, 0 when it
+   waits on the multi handle. Cancel fails the future
+   cancelled at once and removes the transfer; neither
+   runs inside a libuv or libcurl callback. */
+int freya_vm_https_async_poll(FreyaVm *vm, FreyaValue future);
+void freya_vm_https_async_cancel(FreyaVm *vm, FreyaValue future);
 void freya_vm_reactor_select_track(FreyaVm *vm, void *select);
 void freya_vm_reactor_select_untrack(FreyaVm *vm, void *select);
 /* Closes every handle, runs the closing callbacks, and

@@ -22,10 +22,12 @@ typedef SOCKET RegressionSocket;
 #define REGRESSION_INVALID_SOCKET INVALID_SOCKET
 #else
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <pthread.h>
 #include <sys/select.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <unistd.h>
 typedef int RegressionSocket;
 #define REGRESSION_INVALID_SOCKET (-1)
@@ -354,5 +356,128 @@ static void regression_server_join(RegressionServer *server) {
         _Exit(1);
     }
 }
+
+
+/* A listener that never accepts: connections complete in
+   the kernel backlog, requests are sent, and no response
+   ever arrives, so each fetch waits until its timeout or
+   cancellation. Shared by the threadpool and curl multi
+   regressions. */
+typedef struct {
+    RegressionSocket listener;
+    int port;
+} RegressionHoldListener;
+
+static inline int regression_hold_listener_start(
+    RegressionHoldListener *hold) {
+    struct sockaddr_in address;
+    socklen_t address_length = sizeof address;
+#if defined(_WIN32)
+    WSADATA data;
+    WSAStartup(MAKEWORD(2, 2), &data);
+#endif
+    hold->listener = socket(AF_INET, SOCK_STREAM, 0);
+    if (hold->listener == REGRESSION_INVALID_SOCKET) {
+        return 0;
+    }
+    memset(&address, 0, sizeof address);
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(0x7f000001u);
+    address.sin_port = 0;
+    if (bind(hold->listener, (struct sockaddr *)&address,
+             sizeof address) != 0 ||
+        listen(hold->listener, 128) != 0 ||
+        getsockname(hold->listener,
+                    (struct sockaddr *)&address,
+                    &address_length) != 0) {
+        regression_close(hold->listener);
+        return 0;
+    }
+    hold->port = (int)ntohs(address.sin_port);
+    return 1;
+}
+
+#if !defined(_WIN32)
+/* File writes that occupy threadpool threads: opening a
+   FIFO for writing blocks until a reader opens it, so a
+   write_async to each FIFO parks one pool thread in
+   fopen. The reader thread opens every FIFO after the
+   delay and drains it, releasing the writers. Paths are
+   freya-regression-fifo-<tag>-<i> in the working
+   directory, the shape the Freya programs build by
+   interpolation. POSIX only; Windows has no FIFO file
+   shape, so phases using this are skipped there. */
+typedef struct {
+    char paths[64][64];
+    int count;
+    int delay_ms;
+    volatile int done;
+    pthread_t thread;
+} RegressionFifoBlockers;
+
+static void *regression_fifo_reader_main(void *argument) {
+    RegressionFifoBlockers *blockers =
+        (RegressionFifoBlockers *)argument;
+    struct timeval delay;
+    int i;
+    delay.tv_sec = blockers->delay_ms / 1000;
+    delay.tv_usec = (blockers->delay_ms % 1000) * 1000;
+    select(0, NULL, NULL, NULL, &delay);
+    for (i = 0; i < blockers->count; i++) {
+        /* O_RDWR never blocks and pairs with the blocked
+           writer; a plain O_RDONLY open would wait forever
+           for a writer that was cancelled while queued,
+           deadlocking the writers behind it. Wait bounded
+           for the writer's bytes, then close. */
+        int fd = open(blockers->paths[i], O_RDWR);
+        if (fd >= 0) {
+            char buffer[64];
+            fd_set readable;
+            struct timeval timeout;
+            FD_ZERO(&readable);
+            FD_SET(fd, &readable);
+            timeout.tv_sec = 5;
+            timeout.tv_usec = 0;
+            if (select(fd + 1, &readable, NULL, NULL,
+                       &timeout) > 0) {
+                (void)read(fd, buffer, sizeof buffer);
+            }
+            close(fd);
+        }
+        unlink(blockers->paths[i]);
+    }
+    blockers->done = 1;
+    return NULL;
+}
+
+static inline int regression_fifo_blockers_start(
+    RegressionFifoBlockers *blockers, const char *tag,
+    int count, int delay_ms) {
+    int i;
+    memset(blockers, 0, sizeof *blockers);
+    if (count < 1 || count > 64) {
+        return 0;
+    }
+    blockers->count = count;
+    blockers->delay_ms = delay_ms;
+    for (i = 0; i < count; i++) {
+        snprintf(blockers->paths[i],
+                 sizeof blockers->paths[i],
+                 "freya-regression-fifo-%s-%d", tag, i);
+        unlink(blockers->paths[i]);
+        if (mkfifo(blockers->paths[i], 0600) != 0) {
+            return 0;
+        }
+    }
+    return pthread_create(&blockers->thread, NULL,
+                          regression_fifo_reader_main,
+                          blockers) == 0;
+}
+
+static inline void regression_fifo_blockers_join(
+    RegressionFifoBlockers *blockers) {
+    pthread_join(blockers->thread, NULL);
+}
+#endif
 
 #endif

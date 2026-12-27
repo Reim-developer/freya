@@ -1,0 +1,552 @@
+#include "../test_util.h"
+#include "http_server.h"
+#include "unity.h"
+#include "vm/internal.h"
+
+#include <time.h>
+
+/* Regression: async HTTPS drives libcurl's multi handle
+   through the reactor (socket interest as uv_poll, one
+   uv_timer for libcurl's timeout and the Freya policy
+   deadlines) instead of queueing the whole transfer on
+   the libuv threadpool. The phases pin the consequences:
+   a file write lands while pool-size transfers are held
+   open, and a fetch lands while every pool thread is
+   saturated by FIFO file writes, so HTTPS neither
+   consumes nor waits for the pool; concurrent transfers
+   beyond the pool size all run at once; cancelling
+   mid-transfer closes the socket the server is holding,
+   so the next fetch is served at once; a stalled body
+   fails on the read inactivity deadline while a slow
+   drip inside it succeeds; a redirect loop exhausts the
+   budget with the established text; and VM destroy with
+   a transfer in flight returns promptly and leaves the
+   next VM able to fetch. Before the multi drive, the
+   held transfers occupied the pool, the concurrent
+   transfers serialized in pool-size batches, and a
+   cancelled transfer kept its socket until its timeout. */
+
+static int64_t elapsed_ms_since(struct timespec start) {
+    struct timespec now;
+    timespec_get(&now, TIME_UTC);
+    return (int64_t)(now.tv_sec - start.tv_sec) * 1000 +
+           (now.tv_nsec - start.tv_nsec) / 1000000;
+}
+
+static void sleep_ms(int64_t ms) {
+#if defined(_WIN32)
+    Sleep((DWORD)ms);
+#else
+    struct timeval delay;
+    delay.tv_sec = (time_t)(ms / 1000);
+    delay.tv_usec = (suseconds_t)(ms % 1000) * 1000;
+    select(0, NULL, NULL, NULL, &delay);
+#endif
+}
+
+static int pool_size_for_test(void) {
+    const char *value = getenv("UV_THREADPOOL_SIZE");
+    if (value == NULL ||
+        !freya_vm_threadpool_size_valid(value)) {
+        return 4;
+    }
+    return atoi(value);
+}
+
+/* Scripted drip server: /stall sends a partial body and
+   then holds the socket, /drip sends one byte every 150
+   ms, /partial sends a partial body and records whether
+   the client closes the socket (real cancellation), and
+   every other path answers "ok". One thread serves the
+   connections in order; the test joins it. */
+typedef struct {
+    RegressionSocket listener;
+    int port;
+    int connections;
+    volatile int done;
+    volatile int accepted;
+    volatile int partial_closed;
+#if defined(_WIN32)
+    HANDLE thread;
+#else
+    pthread_t thread;
+#endif
+} DripServer;
+
+static void drip_sleep_ms(int64_t ms) {
+    sleep_ms(ms);
+}
+
+#if defined(_WIN32)
+static DWORD WINAPI drip_server_main(LPVOID argument)
+#else
+static void *drip_server_main(void *argument)
+#endif
+{
+    DripServer *server = (DripServer *)argument;
+    int i;
+    for (i = 0; i < server->connections; i++) {
+        RegressionSocket client;
+        char request[8192];
+        size_t used;
+        fd_set readable;
+        struct timeval timeout;
+        int ready;
+        FD_ZERO(&readable);
+        FD_SET(server->listener, &readable);
+        timeout.tv_sec = REGRESSION_ACCEPT_TIMEOUT_MS / 1000;
+        timeout.tv_usec = 0;
+#if defined(_WIN32)
+        ready = select(0, &readable, NULL, NULL, &timeout);
+#else
+        ready = select(server->listener + 1, &readable, NULL,
+                       NULL, &timeout);
+#endif
+        if (ready <= 0) {
+            break;
+        }
+        client = accept(server->listener, NULL, NULL);
+        if (client == REGRESSION_INVALID_SOCKET) {
+            break;
+        }
+        server->accepted = i + 1;
+        regression_set_timeouts(client,
+                                REGRESSION_IO_TIMEOUT_MS);
+        used = regression_read_request(client, request,
+                                       sizeof request);
+        request[used < sizeof request ? used
+                                      : sizeof request - 1] =
+            '\0';
+        if (strstr(request, " /stall ") != NULL) {
+            const char *head =
+                "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n"
+                "Connection: close\r\n\r\n0123";
+            char buffer[64];
+            regression_send_all(client, head, strlen(head));
+            /* Hold until the client read deadline closes
+               the socket, bounded so the suite never
+               hangs on a client that keeps waiting. */
+            regression_set_timeouts(client, 5000);
+            (void)recv(client, buffer, sizeof buffer, 0);
+        } else if (strstr(request, " /drip ") != NULL) {
+            const char *head =
+                "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n"
+                "Connection: close\r\n\r\n";
+            const char *letters = "abcde";
+            int byte;
+            regression_send_all(client, head, strlen(head));
+            for (byte = 0; byte < 5; byte++) {
+                drip_sleep_ms(150);
+                if (!regression_send_all(
+                        client, letters + byte, 1)) {
+                    break;
+                }
+            }
+        } else if (strstr(request, " /partial ") != NULL) {
+            const char *head =
+                "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n"
+                "Connection: close\r\n\r\n0123";
+            char buffer[64];
+            int got;
+            regression_send_all(client, head, strlen(head));
+            regression_set_timeouts(client, 5000);
+            got = (int)recv(client, buffer, sizeof buffer, 0);
+            if (got <= 0) {
+                server->partial_closed = 1;
+            }
+        } else {
+            const char *ok =
+                "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n"
+                "Connection: close\r\n\r\nok";
+            regression_send_all(client, ok, strlen(ok));
+        }
+        regression_close(client);
+    }
+    regression_close(server->listener);
+    server->done = 1;
+#if defined(_WIN32)
+    return 0;
+#else
+    return NULL;
+#endif
+}
+
+static int drip_server_start(DripServer *server,
+                             int connections) {
+    struct sockaddr_in address;
+    socklen_t address_length = sizeof address;
+#if defined(_WIN32)
+    WSADATA data;
+    WSAStartup(MAKEWORD(2, 2), &data);
+#endif
+    memset(server, 0, sizeof *server);
+    server->connections = connections;
+    server->listener = socket(AF_INET, SOCK_STREAM, 0);
+    if (server->listener == REGRESSION_INVALID_SOCKET) {
+        return 0;
+    }
+    memset(&address, 0, sizeof address);
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(0x7f000001u);
+    address.sin_port = 0;
+    if (bind(server->listener, (struct sockaddr *)&address,
+             sizeof address) != 0 ||
+        listen(server->listener, 128) != 0 ||
+        getsockname(server->listener,
+                    (struct sockaddr *)&address,
+                    &address_length) != 0) {
+        regression_close(server->listener);
+        return 0;
+    }
+    server->port = (int)ntohs(address.sin_port);
+#if defined(_WIN32)
+    server->thread =
+        CreateThread(NULL, 0, drip_server_main, server, 0,
+                     NULL);
+    return server->thread != NULL;
+#else
+    return pthread_create(&server->thread, NULL,
+                          drip_server_main, server) == 0;
+#endif
+}
+
+static void drip_server_join(DripServer *server) {
+    int64_t deadline =
+        regression_now_ms() + REGRESSION_JOIN_TIMEOUT_MS;
+    while (!server->done) {
+        if (regression_now_ms() >= deadline) {
+            fprintf(stderr,
+                    "drip server on port %d did not finish "
+                    "(accepted %d of %d connections)\n",
+                    server->port, server->accepted,
+                    server->connections);
+            fflush(stderr);
+            _Exit(1);
+        }
+        sleep_ms(5);
+    }
+#if defined(_WIN32)
+    WaitForSingleObject(server->thread, INFINITE);
+    CloseHandle(server->thread);
+#else
+    pthread_join(server->thread, NULL);
+#endif
+}
+
+#define FETCH_SOURCE                                                    \
+    "import std::https from std as https\n"                              \
+    "private async function fetch(port: integer, path: string, "        \
+    "read_ms: integer, total_ms: integer) -> Future<string>:\n"         \
+    "\tvariable result: Result<string, string> = await "                \
+    "https::request_async(\"GET\", "                                     \
+    "\"http://127.0.0.1:{port}\" + path, [], \"\", 0, false, "           \
+    "\"\", \"\", \"\", \"\", false, 0, read_ms, total_ms, \"auto\", "     \
+    "\"\", \"\", \"\", false, [])\n"                                     \
+    "\tmatch result:\n"                                                 \
+    "\t\tcase Success(body):\n"                                         \
+    "\t\t\treturn body\n"                                               \
+    "\t\tend\n"                                                         \
+    "\t\tcase Failure(message):\n"                                      \
+    "\t\t\treturn message\n"                                            \
+    "\t\tend\n"                                                         \
+    "\tend\n"                                                           \
+    "end\n"
+
+void test_regression_156_curl_multi_reactor(void) {
+    RegressionHoldListener hold;
+    int pool = pool_size_for_test();
+    char source[16384];
+    struct timespec start;
+
+    TEST_ASSERT_TRUE(regression_hold_listener_start(&hold));
+    remove("freya-regression-156-write.txt");
+
+    if (pool <= 64) {
+        /* Pool independence, held transfers: pool-size
+           fetches to a listener that never answers stay
+           in flight, a file write lands at once, and the
+           held fetches then cancel for real. On the
+           threadpool drive the write queued behind the
+           fetches until their total timeout and the
+           cancels found them already done. */
+        snprintf(
+            source, sizeof source,
+            FETCH_SOURCE
+            "import std::async from std as async\n"
+            "import std::fs from std as fs\n"
+            "import std::time from std as time\n"
+            "private async function run(port: integer, "
+            "blockers: integer) -> Future<void>:\n"
+            "\tmutable variable tasks: Task<string>[] = []\n"
+            "\tmutable variable i: integer = 0\n"
+            "\twhile i < blockers:\n"
+            "\t\ttasks.push(spawn(fetch(port, \"/hold\", 0, "
+            "10000)))\n"
+            "\t\ti = i + 1\n"
+            "\tend\n"
+            "\tawait async::sleep(200)\n"
+            "\tvariable began: float = time::now()\n"
+            "\tvariable written: Result<integer, string> = "
+            "await fs::write_async("
+            "\"freya-regression-156-write.txt\", \"landed\")\n"
+            "\tprint(written.value_or(0))\n"
+            "\tprint(time::elapsed_ms(began) < 1000)\n"
+            "\tmutable variable cancels: integer = 0\n"
+            "\tfor task: Task<string> in tasks:\n"
+            "\t\tif task.cancel():\n"
+            "\t\t\tcancels = cancels + 1\n"
+            "\t\tend\n"
+            "\tend\n"
+            "\tprint(cancels)\n"
+            "end\n"
+            "private function main() -> void:\n"
+            "\tblock_on(run(%d, %d))\n"
+            "end\n",
+            hold.port, pool);
+        timespec_get(&start, TIME_UTC);
+        {
+            char expected[128];
+            snprintf(expected, sizeof expected,
+                     "6\ntrue\n%d\n", pool);
+            expect_output(source, expected);
+        }
+        TEST_ASSERT_TRUE(elapsed_ms_since(start) < 5000);
+        remove("freya-regression-156-write.txt");
+    }
+
+#if !defined(_WIN32)
+    if (pool <= 64) {
+        /* Pool independence, saturated pool: every pool
+           thread blocked in a FIFO write, a fetch still
+           lands at once. On the threadpool drive the
+           fetch queued behind the writes until a reader
+           released them. */
+        RegressionServer server;
+        RegressionFifoBlockers fifos;
+        const char *responses[1];
+        responses[0] =
+            "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n"
+            "Connection: close\r\n\r\nok";
+        TEST_ASSERT_TRUE(
+            regression_server_start(&server, 1, responses));
+        TEST_ASSERT_TRUE(regression_fifo_blockers_start(
+            &fifos, "156", pool, 2500));
+        snprintf(
+            source, sizeof source,
+            FETCH_SOURCE
+            "import std::async from std as async\n"
+            "import std::fs from std as fs\n"
+            "import std::time from std as time\n"
+            "private async function fifo_writer(n: integer) "
+            "-> Future<boolean>:\n"
+            "\tvariable result: Result<integer, string> = "
+            "await fs::write_async("
+            "\"freya-regression-fifo-156-{n}\", \"fifo\")\n"
+            "\treturn result.is_success()\n"
+            "end\n"
+            "private async function run(port: integer, "
+            "blockers: integer) -> Future<void>:\n"
+            "\tmutable variable tasks: Task<boolean>[] = []\n"
+            "\tmutable variable i: integer = 0\n"
+            "\twhile i < blockers:\n"
+            "\t\ttasks.push(spawn(fifo_writer(i)))\n"
+            "\t\ti = i + 1\n"
+            "\tend\n"
+            "\tawait async::sleep(200)\n"
+            "\tvariable began: float = time::now()\n"
+            "\tprint(await fetch(port, \"/ok\", 0, 0))\n"
+            "\tprint(time::elapsed_ms(began) < 1000)\n"
+            "\tmutable variable successes: integer = 0\n"
+            "\tfor task: Task<boolean> in tasks:\n"
+            "\t\tif await task:\n"
+            "\t\t\tsuccesses = successes + 1\n"
+            "\t\tend\n"
+            "\tend\n"
+            "\tprint(successes)\n"
+            "end\n"
+            "private function main() -> void:\n"
+            "\tblock_on(run(%d, %d))\n"
+            "end\n",
+            server.port, pool);
+        {
+            char expected[128];
+            snprintf(expected, sizeof expected,
+                     "ok\ntrue\n%d\n", pool);
+            expect_output(source, expected);
+        }
+        regression_fifo_blockers_join(&fifos);
+        regression_server_join(&server);
+    }
+#endif
+
+    {
+        /* Concurrent transfers beyond the pool size: all
+           of them wait on the multi handle at once and
+           hit the same total deadline together, instead
+           of serializing in pool-size batches. The
+           pending transfers are also the deadlock
+           readiness source: block_on parks, never
+           reports a deadlock. */
+        int count = pool + 8;
+        snprintf(
+            source, sizeof source,
+            FETCH_SOURCE
+            "private async function run(port: integer, "
+            "count: integer) -> Future<void>:\n"
+            "\tmutable variable tasks: Task<string>[] = []\n"
+            "\tmutable variable i: integer = 0\n"
+            "\twhile i < count:\n"
+            "\t\ttasks.push(spawn(fetch(port, \"/hold\", 0, "
+            "700)))\n"
+            "\t\ti = i + 1\n"
+            "\tend\n"
+            "\tmutable variable timeouts: integer = 0\n"
+            "\tfor task: Task<string> in tasks:\n"
+            "\t\tif await task == \"total timeout "
+            "exceeded\":\n"
+            "\t\t\ttimeouts = timeouts + 1\n"
+            "\t\tend\n"
+            "\tend\n"
+            "\tprint(timeouts)\n"
+            "end\n"
+            "private function main() -> void:\n"
+            "\tblock_on(run(%d, %d))\n"
+            "end\n",
+            hold.port, count);
+        timespec_get(&start, TIME_UTC);
+        {
+            char expected[64];
+            snprintf(expected, sizeof expected, "%d\n", count);
+            expect_output(source, expected);
+        }
+        if (pool <= 8) {
+            TEST_ASSERT_TRUE(elapsed_ms_since(start) < 1600);
+        }
+    }
+
+    {
+        /* Cancellation mid-transfer, read deadline, and
+           slow drip on one scripted server: the stalled
+           body fails on read inactivity, the drip inside
+           the deadline succeeds byte by byte, and the
+           cancelled partial transfer closes its socket
+           so the server serves the next fetch at once. */
+        DripServer drip;
+        TEST_ASSERT_TRUE(drip_server_start(&drip, 4));
+        snprintf(
+            source, sizeof source,
+            FETCH_SOURCE
+            "import std::async from std as async\n"
+            "private async function run(port: integer) "
+            "-> Future<void>:\n"
+            "\tprint(await fetch(port, \"/stall\", 400, 0))\n"
+            "\tprint(await fetch(port, \"/drip\", 400, 0))\n"
+            "\tvariable task: Task<string> = spawn(fetch("
+            "port, \"/partial\", 0, 10000))\n"
+            "\tawait async::sleep(300)\n"
+            "\tprint(task.cancel())\n"
+            "\tawait async::sleep(100)\n"
+            "\tprint(task.is_done())\n"
+            "\tprint(await fetch(port, \"/ok\", 0, 0))\n"
+            "end\n"
+            "private function main() -> void:\n"
+            "\tblock_on(run(%d))\n"
+            "end\n",
+            drip.port);
+        timespec_get(&start, TIME_UTC);
+        expect_output(source,
+                      "read timeout exceeded\n"
+                      "abcde\n"
+                      "true\n"
+                      "true\n"
+                      "ok\n");
+        TEST_ASSERT_TRUE(elapsed_ms_since(start) < 6000);
+        drip_server_join(&drip);
+        TEST_ASSERT_TRUE(drip.partial_closed);
+    }
+
+    {
+        /* Redirect loop: the budget exhausts with the
+           established text on the async drive, exactly
+           as on the synchronous one. */
+        RegressionServer server;
+        const char *responses[4];
+        int i;
+        for (i = 0; i < 4; i++) {
+            responses[i] =
+                "HTTP/1.1 302 Found\r\nLocation: /loop\r\n"
+                "Content-Length: 0\r\n"
+                "Connection: close\r\n\r\n";
+        }
+        TEST_ASSERT_TRUE(
+            regression_server_start(&server, 4, responses));
+        snprintf(
+            source, sizeof source,
+            "import std::https from std as https\n"
+            "private async function fetch(port: integer) "
+            "-> Future<string>:\n"
+            "\tvariable result: Result<string, string> = "
+            "await https::request_async(\"GET\", "
+            "\"http://127.0.0.1:{port}/loop\", [], \"\", 3, "
+            "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, "
+            "\"auto\", \"\", \"\", \"\", false, [])\n"
+            "\tmatch result:\n"
+            "\t\tcase Success(body):\n"
+            "\t\t\treturn body\n"
+            "\t\tend\n"
+            "\t\tcase Failure(message):\n"
+            "\t\t\treturn message\n"
+            "\t\tend\n"
+            "\tend\n"
+            "end\n"
+            "private function main() -> void:\n"
+            "\tprint(block_on(fetch(%d)))\n"
+            "end\n",
+            server.port);
+        expect_output(source, "too many redirects (max 3)\n");
+        regression_server_join(&server);
+    }
+
+    {
+        /* Destroy with a transfer in flight: main returns
+           while the fetch is held open, destroy removes
+           the handle instead of waiting out the total
+           timeout, and the next VM fetches normally. */
+        RegressionServer server;
+        const char *responses[1];
+        responses[0] =
+            "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n"
+            "Connection: close\r\n\r\nok";
+        snprintf(
+            source, sizeof source,
+            FETCH_SOURCE
+            "import std::async from std as async\n"
+            "private async function run(port: integer) "
+            "-> Future<void>:\n"
+            "\tvariable held: Task<string> = spawn(fetch("
+            "port, \"/hold\", 0, 10000))\n"
+            "\tawait async::sleep(200)\n"
+            "end\n"
+            "private function main() -> void:\n"
+            "\tblock_on(run(%d))\n"
+            "\tprint(\"main done\")\n"
+            "end\n",
+            hold.port);
+        timespec_get(&start, TIME_UTC);
+        expect_output(source, "main done\n");
+        TEST_ASSERT_TRUE(elapsed_ms_since(start) < 2000);
+        TEST_ASSERT_TRUE(
+            regression_server_start(&server, 1, responses));
+        snprintf(
+            source, sizeof source,
+            FETCH_SOURCE
+            "private function main() -> void:\n"
+            "\tprint(block_on(fetch(%d, \"/ok\", 0, 0)))\n"
+            "end\n",
+            server.port);
+        expect_output(source, "ok\n");
+        regression_server_join(&server);
+    }
+
+    regression_close(hold.listener);
+}

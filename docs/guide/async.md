@@ -62,10 +62,10 @@ HTTPS](../stdlib/https.md)), and TCP socket operations
 the synchronous forms; see [std/tcp](../stdlib/tcp.md)) are the
 readiness sources. The loop parks
 in the libuv reactor until a timer fires, a channel wakes it, a socket
-is ready, or
-queued work completes, and file, HTTP, and TCP name-resolution work
-runs on the libuv
-threadpool, so the loop never blocks on it. Waiting costs no polling.
+is ready, or queued work completes. File and TCP name-resolution work
+runs on the libuv threadpool, and HTTPS transfers run on libcurl's
+multi handle driven by socket readiness in the reactor, so the loop
+never blocks on either. Waiting costs no polling.
 An async anonymous function uses
 the same capture rules as any other: `async anonymous function [capture
 total] (x: integer) -> Future<integer> => x + total`, or the block form
@@ -82,13 +82,16 @@ same statement blocks the current thread. See
 
 ## The threadpool
 
-Async file and HTTP operations queue on the libuv threadpool
-instead of spawning a thread per operation. The pool is
+Async file operations and TCP name resolution queue on the libuv
+threadpool instead of spawning a thread per operation. Async HTTPS
+does not use the pool: transfers run on libcurl's multi handle in the
+reactor, so a saturated pool cannot delay a fetch and concurrent
+transfers are bounded by sockets, not by the pool size. The pool is
 process-global: every event loop in the process shares it, so
 at most pool-size operations run at once and the rest queue in
 order. Its size is libuv's `UV_THREADPOOL_SIZE` environment
 variable, default 4, read once when the pool first initializes
-(at the first async file or HTTP operation). Set it in the
+(at the first async file operation or TCP name resolution). Set it in the
 environment that starts the process:
 
 ```sh
@@ -132,12 +135,13 @@ fails with `task cancelled`. Code between await points always
 runs to the next suspension, so cancellation never interrupts a
 half-updated structure. Deferred cleanups (`defer` and `using`)
 registered by the task run when cancellation is delivered.
-For async file and HTTP work the distinction is queued versus
-running: work still queued on the threadpool is cancelled and
-never runs, so a cancelled queued write does not land; work
-already running is not interrupted, completes its future as
-cancelled at once, and discards its result when it finishes.
-For async TCP the operation itself is cancelled: a cancelled
+For async file work the distinction is queued versus running: work
+still queued on the threadpool is cancelled and never runs, so a
+cancelled queued write does not land; work already running is not
+interrupted, completes its future as cancelled at once, and discards
+its result when it finishes. For async HTTPS and TCP the operation
+itself is cancelled: a cancelled fetch closes its sockets
+mid-transfer, a cancelled
 connect creates no stream, a cancelled accept takes no
 connection, and a cancelled read or write leaves the stream
 usable. Cancellation propagates through the futures a task
