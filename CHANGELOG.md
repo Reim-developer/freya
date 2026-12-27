@@ -108,6 +108,24 @@ in the superseded 0.2.0 section.
   work that is cancelled never runs, and running work
   that is cancelled discards its result.
 
+- `std/tcp` gains async forms: `TcpStream::connect_async`,
+  `read_async`, `write_async`, `read_bytes_async`,
+  `write_bytes_async`, and `TcpListener::accept_async`,
+  with the synchronous `Result` contract, error text,
+  partial counts, and deadlines unchanged, waiting on
+  libuv socket readiness instead of blocking the event
+  loop. A stream moves between the synchronous and async
+  forms freely, a read and a write on one stream wait at
+  once, cancelling the awaiting task cancels the
+  operation (a cancelled accept takes no connection), and
+  closing a stream or listener fails its pending
+  operations promptly. Hostname resolution for
+  `connect_async` is the same c-ares path, queued on the
+  threadpool; numeric literals resolve locally.
+  Cancellation now propagates through the futures a task
+  awaits, so a cancelled helper awaiting an async
+  operation no longer leaves the operation armed.
+
 - The trait implementation keyword is `implement`
   (`implement Show for Vec:`, inherent `implement Counter:`,
   generic `implement<T> Show for Box<T>:`), the trait object
