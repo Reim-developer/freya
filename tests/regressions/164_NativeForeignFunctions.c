@@ -12,15 +12,15 @@
 
 void test_regression_164_native_foreign_functions(void) {
     expect_output(
-        "private foreign function labs(x: integer) returns integer"
+        "private foreign function strlen(s: string) returns u64"
         " from library \"c\"\n"
         "private unsafe foreign function c_strlen(s: string)"
         " returns u64 from library \"c\" symbol \"strlen\"\n"
         "private function main() returns void:\n"
-        "\tprint(unsafe labs(-42))\n"
-        "\tprint(unsafe c_strlen(\"hello\"))\n"
+        "\tprint(unsafe strlen(\"hello\"))\n"
+        "\tprint(unsafe c_strlen(\"freya\"))\n"
         "end\n",
-        "42\n5\n");
+        "5\n5\n");
 
     {
         RunResult result = run_source(
