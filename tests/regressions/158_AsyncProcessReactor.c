@@ -61,6 +61,14 @@
     "01234567890123456789012345678901234567890123456789"               \
     "01234567890123456789012345678901234567890123456789"
 #define SCRIPT_OK "echo ok"
+/* cmd set /p reads a CRLF-terminated line from a pipe and
+   discards an LF-only partial line at end of file, so the
+   interactive input carries the platform line ending. */
+#define INPUT_HELLO "hello\\r\\n"
+#define INPUT_BYE "bye\\r\\n"
+#define INPUT_LATE "late\\r\\n"
+#define WRITTEN_HELLO "7"
+#define WRITTEN_BYE "5"
 #else
 #define CHILD_PROGRAM "sh"
 #define CHILD_FLAG "-c"
@@ -77,6 +85,11 @@
     "dd if=/dev/zero bs=65536 count=32 2>/dev/null | "                 \
     "tr '\\\\0' x"
 #define SCRIPT_OK "printf ok"
+#define INPUT_HELLO "hello\\n"
+#define INPUT_BYE "bye\\n"
+#define INPUT_LATE "late\\n"
+#define WRITTEN_HELLO "6"
+#define WRITTEN_BYE "4"
 #endif
 
 /* The Freya prelude every phase shares: command_for builds
@@ -123,7 +136,7 @@ void test_regression_158_async_process_reactor(void) {
         "\tmutable variable cmd: process::Command = "
         "command_for(\"" SCRIPT_BASIC "\")\n"
         "\tcmd.env(\"FREYA_X\", \"yes\")\n"
-        "\tcmd.stdin_data(\"hello\\n\")\n"
+        "\tcmd.stdin_data(\"" INPUT_HELLO "\")\n"
         "\tcmd.timeout_ms(30000)\n"
         "\tvariable out: process::Output = await "
         "cmd.output_async() otherwise error\n"
@@ -170,7 +183,7 @@ void test_regression_158_async_process_reactor(void) {
         "child.read_stdout_async(64, 200) otherwise error\n"
         "\tprint(early.timed_out)\n"
         "\tvariable written: integer = await "
-        "child.write_stdin_async(\"hello\\n\", 5000) "
+        "child.write_stdin_async(\"" INPUT_HELLO "\", 5000) "
         "otherwise error\n"
         "\tprint(written)\n"
         "\tmutable variable seen: string = \"\"\n"
@@ -181,12 +194,12 @@ void test_regression_158_async_process_reactor(void) {
         "\tend\n"
         "\tprint(seen.contains(\"got:hello\"))\n"
         "\tvariable written2: integer = await "
-        "child.write_stdin_async(\"bye\\n\", 5000) "
+        "child.write_stdin_async(\"" INPUT_BYE "\", 5000) "
         "otherwise error\n"
         "\tprint(written2)\n"
         "\tprint(child.close_stdin().is_success())\n"
         "\tprint(child.close_stdin().is_success())\n"
-        "\tprint((await child.write_stdin_async(\"late\\n\", "
+        "\tprint((await child.write_stdin_async(\"" INPUT_LATE "\", "
         "1000)).is_failure())\n"
         "\tmutable variable rest: string = \"\"\n"
         "\tmutable variable at_eof: boolean = false\n"
@@ -208,7 +221,7 @@ void test_regression_158_async_process_reactor(void) {
         "private function main() -> void:\n"
         "\tprint(block_on(run()).value_or(\"failed\"))\n"
         "end\n",
-        "true\ntrue\n6\ntrue\n4\ntrue\ntrue\ntrue\ntrue\n"
+        "true\ntrue\n" WRITTEN_HELLO "\ntrue\n" WRITTEN_BYE "\n" "true\ntrue\ntrue\ntrue\n"
         "true\n0\n0\ntrue\npiped done\n");
 
     /* Cancellation: a command form is killed and discarded,
