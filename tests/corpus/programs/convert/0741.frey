@@ -1,0 +1,25 @@
+// expect-output: 84\n82\n179\n
+IMPORT std::typing FROM std AS typing
+
+PRIVATE STRUCTURE Celsius:
+	PUBLIC FIELD degrees: integer
+END STRUCTURE Celsius
+
+PRIVATE STRUCTURE Fahrenheit:
+	PUBLIC FIELD degrees: integer
+END STRUCTURE Fahrenheit
+
+IMPLEMENT typing::Convert OF Fahrenheit FOR Celsius:
+	PUBLIC FUNCTION convert(SELF: Celsius) RETURNS Fahrenheit:
+		RETURN NEW Fahrenheit(degrees: SELF.degrees * 9 / 5 + 32)
+	END FUNCTION convert
+END IMPLEMENT Celsius
+
+PRIVATE FUNCTION main() RETURNS void:
+	MUTABLE VARIABLE ratio: float = 0.0
+	BIND 82 + 2 AS float TO ratio
+	print(ratio)
+	print(82.9 AS integer)
+	VARIABLE warm: Fahrenheit = NEW Celsius(degrees: 82) AS Fahrenheit
+	print(warm.degrees)
+END FUNCTION main

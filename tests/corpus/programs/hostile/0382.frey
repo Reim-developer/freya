@@ -1,0 +1,4 @@
+// expect-error: does not close
+PRIVATE FUNCTION main() RETURNS void:
+	print(41)
+END FUNCTION other

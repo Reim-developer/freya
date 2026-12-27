@@ -1,0 +1,4 @@
+// expect-error: error[
+private function main() returns void:
+	print(32)
+end

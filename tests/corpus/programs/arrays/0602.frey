@@ -1,0 +1,10 @@
+// expect-output: 19\n5\n0\n19\n
+PRIVATE FUNCTION main() RETURNS void:
+	MUTABLE VARIABLE values: ARRAY OF integer = ARRAY 84, 18, -63, 59, -1 END
+	BIND values AT 1 + 1 TO values AT 1
+	print(values AT 1)
+	print(len(values))
+	VARIABLE empty: ARRAY OF integer = EMPTY ARRAY OF integer
+	print(len(empty))
+	print((values AT 1..3) AT 0)
+END FUNCTION main

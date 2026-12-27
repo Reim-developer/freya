@@ -1,0 +1,25 @@
+// expect-output: 0\n0\nbeta\nbeta\n0\n
+IMPORT std::typing FROM std AS typing
+
+PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:
+	PUBLIC FIELD value: T
+END STRUCTURE Box
+
+PRIVATE GENERIC STRUCTURE Duo WHERE T: typing::AnyType, U: typing::AnyType:
+	PUBLIC FIELD first: T
+	PUBLIC FIELD second: U
+END STRUCTURE Duo
+
+PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:
+	RETURN value
+END FUNCTION identity
+
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE boxed: Box OF (Box OF integer) = NEW Box OF (Box OF integer)(value: NEW Box OF integer(value: 0))
+	print(boxed.value.value)
+	print(identity OF integer(0))
+	print(identity OF string("beta"))
+	VARIABLE pair: Duo OF string AND integer = NEW Duo OF string AND integer(first: "beta", second: 0)
+	print(pair.first)
+	print(pair.second)
+END FUNCTION main

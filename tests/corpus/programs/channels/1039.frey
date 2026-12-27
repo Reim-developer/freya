@@ -1,0 +1,8 @@
+// expect-output: true\n
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE channel: Channel OF integer = NEW Channel OF integer(capacity: 0)
+	MATCH channel.try_recv():
+		CASE Some(value) THEN print(value)
+		CASE None THEN print(TRUE)
+	END
+END FUNCTION main

@@ -1,0 +1,12 @@
+// expect-output: export-5\n6\ne\nempty\n
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE word: string = "export"
+	VARIABLE empty: string = EMPTY STRING
+	print(word + empty + "-5")
+	print(len(word))
+	print(word AT 0)
+	MATCH empty:
+		CASE EMPTY STRING THEN print("empty")
+		CASE other THEN print(other)
+	END
+END FUNCTION main

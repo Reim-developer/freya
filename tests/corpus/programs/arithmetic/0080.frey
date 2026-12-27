@@ -1,0 +1,9 @@
+// expect-output: 483\ntrue\ntrue\n
+PRIVATE FUNCTION main() RETURNS void:
+	MUTABLE VARIABLE total: integer = 421
+	BIND total + 27 * 3 - 19 TO total
+	BIND total % 1000 TO total
+	print(total)
+	print(total GREATER THAN OR EQUAL 0)
+	print(total LESS THAN 1000 AND total NOT EQUAL -1)
+END FUNCTION main

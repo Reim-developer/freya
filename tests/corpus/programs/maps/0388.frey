@@ -1,0 +1,10 @@
+// expect-output: 918\n0\n0\n
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE table: Map OF string TO integer = Map OF string TO integer { "a": 332, "b": 586 }
+	VARIABLE found: integer = table.get("a") OTHERWISE ABSENT
+	print(found + 586)
+	VARIABLE empty: Map OF string TO integer = EMPTY MAP OF string TO integer
+	print(len(empty))
+	VARIABLE seen: Set OF integer = EMPTY SET OF integer
+	print(len(seen))
+END FUNCTION main
