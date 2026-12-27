@@ -68,6 +68,9 @@ struct Symbol {
        one name with several signatures. */
     bool isOverload = false;
     bool isMutable = false;
+    /* Reference binding, parameter, or field: the name aliases
+       a place; isMutable then governs rebinding only. */
+    bool isReference = false;
     /* typeName came from the initializer, not an annotation:
        an inlay hint may show it, hover states it as inferred. */
     bool typeIsInferred = false;

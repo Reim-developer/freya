@@ -86,6 +86,8 @@ std::uint64_t Database::signatureOf(const ParsedAst &snapshot) {
         print.addFlag(symbol.isAsync);
         print.addFlag(symbol.isOverload);
         print.addFlag(symbol.isMutable);
+        print.addFlag(symbol.isReference);
+        print.add(symbol.detail);
     }
     return print.value;
 }

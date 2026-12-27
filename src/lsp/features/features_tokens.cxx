@@ -424,6 +424,8 @@ JsonBuilder::Value Features::codeActions(
         if (diagnostic.message.find("because it is immutable") !=
                 std::string::npos ||
             diagnostic.message.find("but it is immutable") !=
+                std::string::npos ||
+            diagnostic.message.find("cannot rebind reference") !=
                 std::string::npos) {
             /* Insert 'mutable ' before the declaration when the
                binding declaration is in this file. */
@@ -437,9 +439,27 @@ JsonBuilder::Value Features::codeActions(
                     (at == 0 ||
                      snapshot->text().compare(
                          at >= 8 ? at - 8 : 0, 8, "mutable ") != 0)) {
-                    addAction("Declare '" + name +
-                                  "' as 'mutable variable'",
-                              "quickfix", {at, 0}, "mutable ");
+                    /* A reference variable takes 'mutable'
+                       before 'reference', never between
+                       'reference' and 'variable'. */
+                    bool reference =
+                        at >= 10 &&
+                        snapshot->text().compare(at - 10, 10,
+                                                "reference ") == 0;
+                    std::size_t insert = reference ? at - 10 : at;
+                    if (!reference ||
+                        insert == 0 ||
+                        snapshot->text().compare(
+                            insert >= 8 ? insert - 8 : 0, 8,
+                            "mutable ") != 0) {
+                        addAction(
+                            "Declare '" + name + "' as '" +
+                                (reference
+                                     ? "mutable reference variable"
+                                     : "mutable variable") +
+                                "'",
+                            "quickfix", {insert, 0}, "mutable ");
+                    }
                 }
             }
             continue;

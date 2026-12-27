@@ -137,6 +137,12 @@ static const char *RICH =
     "private struct Vec:\n"
     "\tpublic x: integer\n"
     "\tpublic y: integer\n"
+    "\tpublic mutable reference next: Option<Vec>\n"
+    "end\n"
+    "\n"
+    "private function bump(reference vec: Vec) -> reference Vec:\n"
+    "\tvec.x += 1\n"
+    "\treturn vec\n"
     "end\n"
     "\n"
     "implement Show for Vec:\n"
@@ -495,6 +501,13 @@ static void rich_session(const std::string &root) {
     check(contains(output, "squares"), "generator function");
     check(contains(output, "classify"), "match function");
     check(contains(output, "main"), "main symbol");
+    /* Reference modes ride in hover and symbol details. */
+    check(contains(output, "mutable reference"),
+          "reference field detail");
+    check(contains(output, "reference vec"),
+          "reference parameter detail");
+    check(contains(output, "-> reference Vec"),
+          "reference return detail");
     /* Rename produced edits under the new name and the
        invalid name was refused by name. */
     check(contains(output, "\"newText\":\"sum\""),
