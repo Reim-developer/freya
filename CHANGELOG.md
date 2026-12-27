@@ -24,6 +24,13 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- Every type annotation involving generics carries the
+  full explicit type arguments, including the builtin
+  generic types `Map`, `Set`, `Channel`, `Future`, `Task`,
+  `JoinHandle`, `Iterator`, and `Callback`. An omitted
+  argument list is an error naming the type and the
+  expected argument count.
+
 - A channel is constructed only with `new` and an explicit
   named capacity: `new Channel<integer>(capacity:
   unbounded)`, `new Channel<integer>(capacity: 16)`, and
