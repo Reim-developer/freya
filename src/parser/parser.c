@@ -334,14 +334,13 @@ const FreyaToken *freya_parser_expect(Parser *parser, FreyaTokenKind kind,
     return peek(parser);
 }
 
-/* Member loops (struct, enum, trait, implement, class) have no
-   else/elif of their own: synchronize_line stopping at one
+/* Member loops (structure, enumeration, trait, implement,
+   class) have no else of their own: synchronize_line stopping at one
    would loop forever on the same token, so member recovery
    consumes it and resynchronizes at the next line. */
 void freya_parser_synchronize_member(Parser *parser) {
     freya_parser_synchronize_line(parser);
-    if (check(parser, FREYA_TOK_ELSE) ||
-        check(parser, FREYA_TOK_ELIF)) {
+    if (check(parser, FREYA_TOK_ELSE)) {
         advance(parser);
         parser->suppress = 1;
         freya_parser_synchronize_line(parser);
@@ -351,7 +350,6 @@ void freya_parser_synchronize_member(Parser *parser) {
 void freya_parser_synchronize_line(Parser *parser) {
     while (!check(parser, FREYA_TOK_NEWLINE) &&
            !check(parser, FREYA_TOK_END) &&
-           !check(parser, FREYA_TOK_ELIF) &&
            !check(parser, FREYA_TOK_ELSE) &&
            !check(parser, FREYA_TOK_EOF)) {
         advance(parser);
@@ -440,7 +438,7 @@ void freya_parser_expect_statement_end(Parser *parser) {
         skip_newlines(parser);
         return;
     }
-    if (check(parser, FREYA_TOK_END) || check(parser, FREYA_TOK_ELIF) ||
+    if (check(parser, FREYA_TOK_END) ||
         check(parser, FREYA_TOK_ELSE) || check(parser, FREYA_TOK_EOF)) {
         return;
     }
@@ -465,7 +463,10 @@ static FreyaStmt *parse_if(Parser *parser) {
         freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the condition");
         freya_parser_parse_block(parser, &branch.body);
         FREYA_VEC_PUSH(parser->arena, &stmt->branches, FreyaBranch, branch);
-        if (match(parser, FREYA_TOK_ELIF)) {
+        if (check(parser, FREYA_TOK_ELSE) &&
+            peek_at(parser, 1)->kind == FREYA_TOK_IF) {
+            advance(parser); /* else */
+            advance(parser); /* if */
             continue;
         }
         break;
@@ -1237,7 +1238,7 @@ void freya_parser_parse_block(Parser *parser, FreyaVec *body) {
         return;
     }
     skip_newlines(parser);
-    while (!check(parser, FREYA_TOK_END) && !check(parser, FREYA_TOK_ELIF) &&
+    while (!check(parser, FREYA_TOK_END) &&
            !check(parser, FREYA_TOK_ELSE) && !check(parser, FREYA_TOK_EOF)) {
         FreyaStmt *stmt = freya_parser_parse_stmt(parser);
         FREYA_VEC_PUSH(parser->arena, body, FreyaStmt *, stmt);

@@ -27,7 +27,7 @@ static void test_nested_variant_and_guard(void) {
 
 static void test_tuple_and_struct_patterns(void) {
     expect_output(
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
@@ -80,7 +80,7 @@ static void test_binding_and_at_patterns(void) {
 
 static void test_match_statement_guard_and_return(void) {
     expect_output(
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
@@ -188,7 +188,7 @@ static void test_guard_type_error(void) {
 
 static void test_pattern_errors(void) {
     expect_error(
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
@@ -198,7 +198,7 @@ static void test_pattern_errors(void) {
         "end\n",
         "does not match field 'y'");
     expect_error(
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "end\n"
         "private function main() returns void:\n"

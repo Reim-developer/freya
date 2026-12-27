@@ -91,7 +91,7 @@ static void describe_value(FILE *out, const FreyaValue *value,
         fputc(']', out);
         break;
     case FREYA_TYPE_STRUCT:
-        fputs("struct { ... }", out);
+        fputs("structure { ... }", out);
         break;
     case FREYA_TYPE_TUPLE:
         fputc('(', out);

@@ -420,8 +420,8 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
                 freya_checker_diag_ex(
                     checker, expr->span,
                         FREYA_DIAG_CONSTRUCTOR_INVALID, "not a class", help,
-                    "'%s' is a struct, not a class or enum; :: "
-                    "calls are enum variants or class static "
+                    "'%s' is a structure, not a class or enumeration; :: "
+                    "calls are enumeration variants or class static "
                     "methods",
                     class_decl->name);
             }
@@ -679,18 +679,18 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
                      name, variant);
             freya_checker_diag_ex(
                 checker, expr->span,
-                    FREYA_DIAG_CONSTRUCTOR_INVALID, "enum has no constructor",
+                    FREYA_DIAG_CONSTRUCTOR_INVALID, "enumeration has no constructor",
                 help,
-                "'%s' is an enum and has no constructor; expected "
-                "a struct or class after 'new', found an enum",
+                "'%s' is an enumeration and has no constructor; expected "
+                "a structure or class after 'new', found an enumeration",
                 name);
         } else if (freya_checker_is_type_param(checker, name)) {
             freya_checker_diag_ex(
                 checker, expr->span, FREYA_DIAG_TYPE_MISMATCH, "type parameter",
-                "construct a concrete struct or class type, or "
+                "construct a concrete structure or class type, or "
                 "pass a factory function that builds the value",
                 "cannot construct type parameter '%s' with 'new'; "
-                "expected a concrete struct or class type",
+                "expected a concrete structure or class type",
                 name);
         } else {
             const char *suggestion =
@@ -702,7 +702,7 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
                          suggestion);
             } else {
                 snprintf(help, sizeof help,
-                         "declare a struct or class named '%s' or "
+                         "declare a structure or class named '%s' or "
                          "import the module that declares it",
                          name);
             }
@@ -710,13 +710,13 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
                 checker, expr->span,
                     FREYA_DIAG_CONSTRUCTOR_INVALID, "unknown type", help,
                 "unknown type '%s' in constructor expression; "
-                "expected a struct or class after 'new'",
+                "expected a structure or class after 'new'",
                 name);
         }
         check_constructor_args(checker, expr);
         return freya_checker_error_type(checker, expr->span);
     }
-    freya_checker_reject_named_args(checker, expr, "an enum variant");
+    freya_checker_reject_named_args(checker, expr, "an enumeration variant");
     const FreyaEnumDecl *decl;
     const FreyaEnumVariant *variant = NULL;
     FreyaType *result;
@@ -730,7 +730,7 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
     decl = freya_checker_find_enum(checker, expr->resolved_name);
     if (decl == NULL) {
         freya_checker_diag(checker, expr->span,
-            FREYA_DIAG_NAME_UNKNOWN_TYPE, "unknown enum '%s'",
+            FREYA_DIAG_NAME_UNKNOWN_TYPE, "unknown enumeration '%s'",
              expr->resolved_name == NULL ? "?" : expr->resolved_name);
         for (i = 0; i < expr->args.count; i++) {
             freya_checker_check_expr(checker,
@@ -781,13 +781,13 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
     if (decl->type_params.count == 0 && expr->type_args.count > 0) {
         freya_checker_diag(checker, expr->span,
             FREYA_DIAG_TYPE_ARGUMENT_COUNT,
-            "enum '%s' is not generic", decl->name);
+            "enumeration '%s' is not generic", decl->name);
     }
     if (decl->type_params.count > 0 &&
         expr->type_args.count != decl->type_params.count) {
         freya_checker_diag(checker, expr->span,
              FREYA_DIAG_TYPE_ARGUMENT_COUNT,
-             "generic enum '%s' requires %zu explicit type "
+             "generic enumeration '%s' requires %zu explicit type "
              "argument(s) or an annotated context, found %zu",
              decl->name, decl->type_params.count, expr->type_args.count);
     }
@@ -843,7 +843,7 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
             freya_checker_diag_ex(
                 checker, expr->span,
                     FREYA_DIAG_NAME_UNKNOWN_MEMBER, "no such variant", help,
-                "enum '%s' has no variant '%s'",
+                "enumeration '%s' has no variant '%s'",
                 freya_display_qualified_name(
                     decl->name, display_name,
                     sizeof display_name),
@@ -852,7 +852,7 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
             freya_checker_diag_ex(
                 checker, expr->span,
                     FREYA_DIAG_NAME_UNKNOWN_MEMBER, "no such variant", NULL,
-                "enum '%s' has no variant '%s'",
+                "enumeration '%s' has no variant '%s'",
                 freya_display_qualified_name(
                     decl->name, display_name,
                     sizeof display_name),

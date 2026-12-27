@@ -21,7 +21,7 @@ void test_regression_162_asynchronous_keyword(void) {
         " where T: typing::AnyType returns Future<T>:\n"
         "\treturn value\n"
         "end\n"
-        "private struct Counter:\n"
+        "private structure Counter:\n"
         "\tpublic n: integer\n"
         "end\n"
         "implement Counter:\n"

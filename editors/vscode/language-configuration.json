@@ -64,15 +64,15 @@
     }
   },
   "indentationRules": {
-    "decreaseIndentPattern": "^\\s*(end|elif|else)\\b",
-    "increaseIndentPattern": "^\\s*(function|struct|enum|implement|trait|class|match|if|elif|else|while|for|test|setup|teardown|generator|asynchronous|unsafe|defer|using)\\b.*:\\s*(//.*)?$"
+    "decreaseIndentPattern": "^\\s*(end|else if|else)\\b",
+    "increaseIndentPattern": "^\\s*(function|structure|enumeration|implement|trait|class|match|if|else if|else|while|for|test|setup|teardown|generator|asynchronous|unsafe|defer|using)\\b.*:\\s*(//.*)?$"
   },
   "onEnterRules": [
     {
       "action": {
         "indent": "indent"
       },
-      "beforeText": "^\\s*(function|struct|enum|implement|trait|class|match|if|elif|else|while|for|test|setup|teardown)\\b.*:\\s*(//.*)?$"
+      "beforeText": "^\\s*(function|structure|enumeration|implement|trait|class|match|if|else if|else|while|for|test|setup|teardown)\\b.*:\\s*(//.*)?$"
     },
     {
       "action": {

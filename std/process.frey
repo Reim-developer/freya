@@ -45,7 +45,7 @@ end
 // signal names the terminating signal (POSIX) or the wait
 // timed out. stdout and stderr are empty when the streams
 // were inherited instead of captured.
-public struct Output:
+public structure Output:
 	public status: integer
 	public signal: integer
 	public stdout: string
@@ -59,7 +59,7 @@ end
 // (the deadline passed with no data). Data is raw bytes and
 // may split a multi-byte UTF-8 sequence; frame by length or
 // accumulate before decoding.
-public struct PipeRead:
+public structure PipeRead:
 	public data: string
 	public eof: boolean
 	public timed_out: boolean

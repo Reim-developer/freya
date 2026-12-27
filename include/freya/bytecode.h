@@ -333,7 +333,7 @@ typedef struct {
 
 typedef struct {
     const char *name; /* registry name, e.g. "Point", "mod.Box<integer>" */
-    const char *kind; /* "struct", "class", "enum", or "trait" */
+    const char *kind; /* "structure", "class", "enumeration", or "trait" */
     int is_pub;
     const char **type_params;
     size_t type_param_count;

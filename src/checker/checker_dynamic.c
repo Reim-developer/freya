@@ -456,7 +456,7 @@ FreyaType *freya_checker_maybe_coerce_dynamic(FreyaChecker *checker,
 
     freya_checker_diag(
         checker, expr->span, FREYA_DIAG_TYPE_BOUND,
-        "cannot coerce %s to %s: only a struct or enum value "
+        "cannot coerce %s to %s: only a structure or enumeration value "
         "implementing %s, a type parameter bounded by %s, or a "
         "dynamic value of a subtrait coerces to a trait object",
         actual_name, expected_name, expected->struct_name,

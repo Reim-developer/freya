@@ -35,11 +35,11 @@ void test_regression_023_allocation_pooling(void) {
     /* Churn every pooled shape in one loop, then reuse the same
        pools in a second run of the same program shape. */
     expect_pooled(
-        "private enum Shape:\n"
+        "private enumeration Shape:\n"
         "\tCircle(integer)\n"
         "\tSquare(integer)\n"
         "end\n"
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "\tpublic name: string\n"
@@ -110,7 +110,7 @@ void test_regression_023_allocation_pooling(void) {
     /* Objects above the largest pool class take the malloc path
        and still return the live count to baseline. */
     expect_pooled(
-        "private struct Wide:\n"
+        "private structure Wide:\n"
         "\tpublic a: integer\n"
         "\tpublic b: integer\n"
         "\tpublic c: integer\n"
@@ -156,7 +156,7 @@ void test_regression_023_allocation_pooling(void) {
        live count returns to baseline. */
     {
         const char *source =
-            "private struct Node:\n"
+            "private structure Node:\n"
             "\tpublic items: Node[]\n"
             "\tpublic value: integer\n"
             "end\n"

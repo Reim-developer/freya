@@ -71,7 +71,7 @@ static void test_array_reference_semantics(void) {
 
 static void test_struct_value_semantics(void) {
     expect_output(
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
@@ -137,7 +137,7 @@ static void test_elif_else(void) {
         "private function grade(n: integer) returns string:\n"
         "\tif n >= 90:\n"
         "\t\treturn \"A\"\n"
-        "\telif n >= 50:\n"
+        "\telse if n >= 50:\n"
         "\t\treturn \"B\"\n"
         "\telse:\n"
         "\t\treturn \"C\"\n"
@@ -235,10 +235,10 @@ static void test_nested_loops_break_continue(void) {
 
 static void test_assignment_paths(void) {
     expect_output(
-        "private struct Inner:\n"
+        "private structure Inner:\n"
         "\tpublic value: integer\n"
         "end\n"
-        "private struct Outer:\n"
+        "private structure Outer:\n"
         "\tpublic items: Inner[]\n"
         "\tpublic name: string\n"
         "end\n"
@@ -260,7 +260,7 @@ static void test_evaluation_order_preserved(void) {
     /* Assignment evaluates the value before index expressions, and
        construction fields in source order. */
     expect_output(
-        "private struct Duo:\n"
+        "private structure Duo:\n"
         "\tpublic a: integer\n"
         "\tpublic b: integer\n"
         "end\n"
@@ -354,7 +354,7 @@ static void test_gc_aggressive_collection_under_vm(void) {
     size_t previous = freya_gc_set_root_threshold(1);
     size_t baseline = freya_runtime_live_objects();
     RunResult result = run_source(
-        "private struct Node:\n"
+        "private structure Node:\n"
         "\tpublic items: Node[]\n"
         "\tpublic value: integer\n"
         "end\n"

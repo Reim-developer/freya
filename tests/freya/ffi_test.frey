@@ -5,10 +5,10 @@ import std::ffi from std as ffi
 
 test "ffi pointer round trip":
 	assert_true(ffi::is_null(ffi::null()))
-	variable p: ptr = unsafe ffi::alloc(16)
+	variable p: pointer = unsafe ffi::alloc(16)
 	unsafe ffi::write_integer(p, 42)
 	assert_eq(unsafe ffi::read_integer(p), 42)
-	unsafe ffi::write_byte(unsafe ffi::ptr_add(p, 8), 7)
-	assert_eq(unsafe ffi::read_byte(unsafe ffi::ptr_add(p, 8)), 7)
+	unsafe ffi::write_byte(unsafe ffi::pointer_add(p, 8), 7)
+	assert_eq(unsafe ffi::read_byte(unsafe ffi::pointer_add(p, 8)), 7)
 	unsafe ffi::free(p)
 end

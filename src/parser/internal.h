@@ -191,7 +191,7 @@ void freya_parser_error_module_dot(Parser *parser, FreyaSpan span,
    suppresses it. Sets failed and suppress either way. */
 int freya_parser_report_error(Parser *parser);
 /* Synchronization points. synchronize_line skips to the next
-   newline (consuming it) or to end/elif/else/EOF, then
+   newline (consuming it) or to end/else/EOF, then
    clears suppress unless EOF was reached, so a missing 'end'
    at EOF does not cascade. synchronize_item skips to the
    next top-level declaration starter. Both always make

@@ -46,7 +46,7 @@ public generic function binary_search(xs: T[], target: T) where T: Ord returns O
 end
 
 // A binary max-heap. push and pop are O(log n); peek is O(1).
-public generic struct Heap where T: Ord:
+public generic structure Heap where T: Ord:
 	public items: T[]
 end
 
@@ -122,7 +122,7 @@ end
 // push_back, pop_front, and pop_back are amortized O(1);
 // push_front is O(n). The backing array compacts when the dead
 // prefix grows past half of it.
-public generic struct Deque where T: typing::AnyType:
+public generic structure Deque where T: typing::AnyType:
 	public items: T[]
 	public head: integer
 end

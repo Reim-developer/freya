@@ -34,7 +34,7 @@ int freya_checker_reference_kind_allowed(FreyaChecker *checker,
         reason = "void has no value to alias";
         break;
     case FREYA_TYPE_PTR:
-        reason = "a ptr already names foreign memory; aliasing "
+        reason = "a pointer already names foreign memory; aliasing "
                  "the pointer value would not alias the pointee";
         break;
     case FREYA_TYPE_CALLBACK:

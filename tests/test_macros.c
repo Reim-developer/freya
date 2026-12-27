@@ -392,7 +392,7 @@ static void test_ast_node_shapes(void) {
         "\treturn ast_string(node.kind + \":\" + node.text + "
         "\":\" + \"{len(node.children)}\")\n"
         "end\n"
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
@@ -439,7 +439,7 @@ static void test_ast_node_shapes(void) {
         "range:..:2\n"
         "range:..=:2\n"
         "ternary::3\n"
-        "struct:Point:2\n"
+        "structure:Point:2\n"
         "otherwise:error:1\n"
         "await::1\n"
         "unsafe::1\n"
@@ -464,12 +464,12 @@ static void test_ast_node_shapes(void) {
    child changes the printed result. */
 static void test_ast_constructors_evaluate(void) {
     expect_output(
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
         "private macro build(node: ast) returns ast:\n"
-        "\tvariable point: Ast = ast_node(\"struct\", \"Point\", [\n"
+        "\tvariable point: Ast = ast_node(\"structure\", \"Point\", [\n"
         "\t\tast_node(\"field_init\", \"x\", [ast_integer(3)]),\n"
         "\t\tast_node(\"field_init\", \"y\", [ast_integer(4)])])\n"
         "\treturn ast_binary(\"+\",\n"

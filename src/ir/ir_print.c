@@ -11,7 +11,7 @@
 
 static const char *const EXPR_KIND_NAMES[] = {
     "integer", "float", "boolean", "string", "name", "unary", "binary",
-    "call", "index", "field", "array", "struct", "ternary",
+    "call", "index", "field", "array", "structure", "ternary",
     "slice", "range", "variant", "match", "method_call",
     "lambda", "function_ref", "tuple", "try", "interpolate",
     "collection", "dynamic_coerce", "await", "unsafe", "macro_call",
@@ -227,14 +227,14 @@ void freya_ir_print(const FreyaIrProgram *program, FILE *out) {
         const FreyaIrStructDecl *decl =
             (const FreyaIrStructDecl *)freya_vec_get(
                 &program->structs, i);
-        fprintf(out, "struct %s fields=%zu\n", decl->name,
+        fprintf(out, "structure %s fields=%zu\n", decl->name,
                 decl->fields.count);
     }
     for (i = 0; i < program->enums.count; i++) {
         const FreyaIrEnumDecl *decl =
             (const FreyaIrEnumDecl *)freya_vec_get(&program->enums,
                                                    i);
-        fprintf(out, "enum %s variants=%zu\n", decl->name,
+        fprintf(out, "enumeration %s variants=%zu\n", decl->name,
                 decl->variants.count);
     }
     for (i = 0; i < program->functions.count; i++) {

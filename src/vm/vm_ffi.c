@@ -1159,7 +1159,7 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
             if (struct_decl == NULL) {
                 freya_vm_runtime_error(
                     vm, span,
-                        FREYA_DIAG_RUNTIME_NATIVE, "FFI: unknown repr(c) struct");
+                        FREYA_DIAG_RUNTIME_NATIVE, "FFI: unknown repr(c) structure");
                 failed = 1;
                 break;
             }
@@ -1467,7 +1467,7 @@ FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
         char *base = (char *)freya_value_as_ptr(args[0]);
         if (base == NULL) {
             freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_NATIVE,
-                                   "ffi::ptr_add on a null pointer");
+                                   "ffi::pointer_add on a null pointer");
             return freya_value_void();
         }
         return freya_value_ptr(base + args[1].integer_value);

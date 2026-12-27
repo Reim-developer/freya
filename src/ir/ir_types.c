@@ -107,7 +107,7 @@ char *freya_ir_type_name(const FreyaIrType *type, char *buffer, size_t size) {
         freya_ir_type_name(type->elem, inner, sizeof inner);
         snprintf(buffer, size, "%s<%s>", name, inner); break;
     }
-    case FREYA_TYPE_PTR: snprintf(buffer, size, "ptr"); break;
+    case FREYA_TYPE_PTR: snprintf(buffer, size, "pointer"); break;
     case FREYA_TYPE_TUPLE: {
         size_t used; size_t i; char inner[128];
         snprintf(buffer, size, "(");
@@ -242,7 +242,7 @@ char *freya_ir_type_mangled_name(const FreyaIrType *type, char *buffer,
         snprintf(buffer, size, "%s<%s>", name, inner);
         break;
     }
-    case FREYA_TYPE_PTR: snprintf(buffer, size, "ptr"); break;
+    case FREYA_TYPE_PTR: snprintf(buffer, size, "pointer"); break;
     case FREYA_TYPE_TUPLE: {
         char inner[256]; size_t j;
         snprintf(buffer, size, "(");

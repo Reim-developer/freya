@@ -6,7 +6,7 @@
    parser expected two closing angle brackets. */
 void test_regression_007_nested_generic_shift_token(void) {
     RunResult result = run_source(
-        "import std::typing from std as typing\n" "private generic struct Box where T: typing::AnyType:\n"
+        "import std::typing from std as typing\n" "private generic structure Box where T: typing::AnyType:\n"
         "\tpublic value: T\n"
         "end\n"
         "private generic function wrap(value: T) where T: typing::AnyType returns Box<T>:\n"

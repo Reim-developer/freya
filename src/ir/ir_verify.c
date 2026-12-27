@@ -186,7 +186,7 @@ static void verify_pattern(Verify *verify,
                 &pattern->fields, i);
         if (field->name == NULL || field->pattern == NULL) {
             verify_fail(verify, field->span,
-                        "struct pattern field is incomplete");
+                        "structure pattern field is incomplete");
         }
         verify_pattern(verify, field->pattern);
     }
@@ -315,7 +315,7 @@ static void verify_expr(Verify *verify, const FreyaIrExpr *expr) {
     if (expr->kind == FREYA_EXPR_ENUM_VARIANT &&
         expr->variant_index == (size_t)-1) {
         verify_fail(verify, expr->span,
-                    "enum variant has no variant index");
+                    "enumeration variant has no variant index");
     }
     if (expr->std_id != FREYA_STD_NONE &&
         expr->kind != FREYA_EXPR_CALL) {
@@ -540,7 +540,7 @@ int freya_ir_verify(FreyaArena *arena, const FreyaIrProgram *program,
         size_t j;
         if (decl->name == NULL) {
             verify_fail(&verify, decl->span,
-                        "struct declaration has no name");
+                        "structure declaration has no name");
         }
         verify_type_params(&verify, &decl->type_params);
         for (j = 0; j < decl->fields.count; j++) {
@@ -549,7 +549,7 @@ int freya_ir_verify(FreyaArena *arena, const FreyaIrProgram *program,
                     &decl->fields, j);
             if (field->name == NULL || field->type == NULL) {
                 verify_fail(&verify, field->span,
-                            "struct field has no name or type");
+                            "structure field has no name or type");
             }
             verify_type(&verify, field->type);
         }
@@ -561,7 +561,7 @@ int freya_ir_verify(FreyaArena *arena, const FreyaIrProgram *program,
         size_t j;
         if (decl->name == NULL) {
             verify_fail(&verify, decl->span,
-                        "enum declaration has no name");
+                        "enumeration declaration has no name");
         }
         verify_type_params(&verify, &decl->type_params);
         for (j = 0; j < decl->variants.count; j++) {
@@ -570,7 +570,7 @@ int freya_ir_verify(FreyaArena *arena, const FreyaIrProgram *program,
                     &decl->variants, j);
             if (variant->name == NULL) {
                 verify_fail(&verify, variant->span,
-                            "enum variant has no name");
+                            "enumeration variant has no name");
             }
             verify_type(&verify, variant->payload);
         }

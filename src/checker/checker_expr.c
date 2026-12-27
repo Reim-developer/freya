@@ -372,7 +372,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                         checker, expr->span,
                             FREYA_DIAG_NAME_UNKNOWN_MEMBER,
                             "no such field", help,
-                        "struct '%s' has no field '%s'",
+                        "structure '%s' has no field '%s'",
                         freya_display_qualified_name(
                             base->struct_name, display_name,
                             sizeof display_name),
@@ -382,7 +382,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                         checker, expr->span,
                             FREYA_DIAG_NAME_UNKNOWN_MEMBER,
                             "no such field", NULL,
-                        "struct '%s' has no field '%s'",
+                        "structure '%s' has no field '%s'",
                         freya_display_qualified_name(
                             base->struct_name, display_name,
                             sizeof display_name),
@@ -400,7 +400,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         } else if (base->kind != FREYA_TYPE_ERROR) {
             char name_buffer[160];
             freya_checker_diag(checker, expr->span, FREYA_DIAG_TYPE_MISMATCH,
-                 "field access requires a struct, found %s",
+                 "field access requires a structure, found %s",
                  freya_type_name(base, name_buffer, sizeof name_buffer));
         }
         break;
@@ -478,7 +478,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         if (decl == NULL) {
             freya_checker_diag(checker, expr->span,
                 FREYA_DIAG_NAME_UNKNOWN_TYPE,
-                "unknown struct '%s'", expr->text);
+                "unknown structure '%s'", expr->text);
             for (i = 0; i < expr->fields.count; i++) {
                 freya_checker_check_expr(checker,
                            ((FreyaFieldInit *)freya_vec_get(&expr->fields, i))
@@ -495,14 +495,14 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         }
         if (decl->type_params.count == 0 && expr->type_args.count > 0) {
             freya_checker_diag(checker, expr->span,
-                FREYA_DIAG_TYPE_ARGUMENT_COUNT, "struct '%s' is not generic",
+                FREYA_DIAG_TYPE_ARGUMENT_COUNT, "structure '%s' is not generic",
                  decl->name);
         }
         if (decl->type_params.count > 0 &&
             expr->type_args.count != decl->type_params.count) {
             freya_checker_diag(checker, expr->span,
                 FREYA_DIAG_TYPE_ARGUMENT_COUNT,
-                 "generic struct '%s' requires %zu explicit type "
+                 "generic structure '%s' requires %zu explicit type "
                  "argument(s), found %zu",
                  decl->name, decl->type_params.count,
                  expr->type_args.count);
@@ -542,7 +542,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                             "declare the fields 'public', or "
                             "construct it inside the declaring "
                             "module behind a public function",
-                            "struct '%s' has private fields, so it "
+                            "structure '%s' has private fields, so it "
                             "cannot be constructed outside the "
                             "declaring module",
                             decl->name);
@@ -651,7 +651,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
             if (!known) {
                 freya_checker_diag(checker, init->span,
                     FREYA_DIAG_NAME_UNKNOWN_MEMBER,
-                    "struct '%s' has no field '%s'",
+                    "structure '%s' has no field '%s'",
                      decl->name, init->name);
                 freya_checker_check_expr(checker, init->value, NULL);
             }

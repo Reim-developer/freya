@@ -21,7 +21,7 @@ private trait Show:
     end
 end
 
-private struct Vec:
+private structure Vec:
     public x: integer
     public y: integer
 end
@@ -45,7 +45,7 @@ end
 
 ## Implementing traits
 
-`implement Trait for Type:` implements a trait for a struct or enum
+`implement Trait for Type:` implements a trait for a structure or enumeration
 receiver; `generic implement Show for Box<T> where T: Show:` implements it
 generically, with the receiver applying the implement parameters in
 order. The implement must provide every required method with exactly the
@@ -96,7 +96,7 @@ private trait Named: Show:
     end
 end
 
-private struct Tag:
+private structure Tag:
     public text: string
 end
 
@@ -129,8 +129,8 @@ end
 of the trait's methods (supertrait methods first, in supertrait
 declaration order, then the trait's own). Coercion is implicit
 only where a `dynamic` type is expected -- a declaration, assignment,
-return, argument, struct field, array or tuple element, ternary
-branch, match arm, or enum payload -- and the value must implement
+return, argument, structure field, array or tuple element, ternary
+branch, match arm, or enumeration payload -- and the value must implement
 the trait; a missing implement is an error naming the type and trait.
 A bounded type parameter coerces (`T: Show` to `dynamic Show`), a
 `dynamic Named` coerces to `dynamic Show` when `Show` is a supertrait of
@@ -148,7 +148,7 @@ variable receiver.
 
 A `dynamic` value is a shared heap object, like an array: copying it aliases
 the same concrete value, so a `mutable variable self` call through one
-alias is visible through every alias. This is the one place the struct
+alias is visible through every alias. This is the one place the structure
 copy semantics do not apply; it is also what makes cycles through a
 `dynamic` value collectable by the ordinary cycle collector.
 
@@ -167,11 +167,11 @@ private trait Show:
     public function show(self: Self) returns string
 end
 
-private struct Tag:
+private structure Tag:
     public text: string
 end
 
-private struct Counter:
+private structure Counter:
     public n: integer
 end
 
@@ -212,11 +212,11 @@ redeclared.
 Implementing them overloads the operators `+ - * / %`, unary `-`,
 `==` and `!=` (through `Eq`), `< <= > >=` (through `Ord.cmp`
 compared with zero), and the compound assignments
-`+= -= *= /= %=` for struct and enum receivers, including on a
+`+= -= *= /= %=` for structure and enumeration receivers, including on a
 bounded abstract receiver. `++` and `--` are not overloaded.
 Builtin scalar, string, and range semantics keep precedence: trait
-operators apply only to struct, enum, and abstract receivers, so an
-`Eq` implement on a scalar-payload enum replaces the builtin enum
+operators apply only to structure, enumeration, and abstract receivers, so an
+`Eq` implement on a scalar-payload enumeration replaces the builtin enumeration
 equality.
 
 Primitive types implement the builtin traits as builtin implement blocks:
@@ -227,7 +227,7 @@ Primitive types implement the builtin traits as builtin implement blocks:
 methods are callable directly: `5.add(2)`, `5.cmp(3)`.
 
 ```freya run
-private struct Vec:
+private structure Vec:
     public x: integer
     public y: integer
 end
@@ -259,7 +259,7 @@ end
 ## The iterator protocol
 
 `for x: T in iterable:` accepts an array, a string, a range, a map,
-a set, an `Iterator<T>` value, or a user iterator: a struct or enum
+a set, an `Iterator<T>` value, or a user iterator: a structure or enumeration
 implementing `Iterator<T>`, or a value of abstract type bounded by
 `Iterator<T>`. An inherent `next` method alone does not make a type
 iterable. A generic iterator takes its type arguments from the

@@ -15,7 +15,7 @@ static void expect_no_leak(const char *source, const char *expected) {
 }
 
 static const char *COUNTER =
-    "private struct Counter:\n"
+    "private structure Counter:\n"
     "\tpublic current: integer\n"
     "\tpublic limit: integer\n"
     "end\n"
@@ -32,7 +32,7 @@ static const char *COUNTER =
 
 static void test_enum_and_match(void) {
     expect_output(
-        "private enum Shape:\n"
+        "private enumeration Shape:\n"
         "\tCircle(float)\n"
         "\tRect(float)\n"
         "\tPoint\n"
@@ -58,7 +58,7 @@ static void test_enum_and_match(void) {
         "\tprint(shape != Shape::Point)\n"
         "end\n",
         "circle\nother\n4\ntrue\ntrue\n");
-    expect_error("private enum Shape:\n"
+    expect_error("private enumeration Shape:\n"
                  "\tCircle(float)\n"
                  "\tPoint\n"
                  "end\n"
@@ -68,7 +68,7 @@ static void test_enum_and_match(void) {
                  "\tprint(x)\n"
                  "end\n",
                  "not exhaustive");
-    expect_error("private enum Shape:\n"
+    expect_error("private enumeration Shape:\n"
                  "\tCircle(float)\n"
                  "\tPoint\n"
                  "end\n"
@@ -170,7 +170,7 @@ static void test_user_iterator(void) {
 
 static void test_generic_iterator_and_method(void) {
     expect_output(
-        "import std::typing from std as typing\n" "private generic struct Repeat where T: typing::AnyType:\n"
+        "import std::typing from std as typing\n" "private generic structure Repeat where T: typing::AnyType:\n"
         "\tpublic value: T\n"
         "\tpublic remaining: integer\n"
         "end\n"
@@ -212,7 +212,7 @@ static void test_iterator_errors(void) {
              "end\n",
              COUNTER);
     expect_error(source, "immutable");
-    expect_error("private struct Plain:\n"
+    expect_error("private structure Plain:\n"
                  "\tpublic value: integer\n"
                  "end\n"
                  "private function main() returns void:\n"
@@ -226,11 +226,11 @@ static void test_iterator_errors(void) {
 
 static void test_enum_cycle_collected(void) {
     expect_no_leak(
-        "private struct Node:\n"
+        "private structure Node:\n"
         "\tpublic items: Node[]\n"
         "\tpublic value: integer\n"
         "end\n"
-        "private enum Wrap:\n"
+        "private enumeration Wrap:\n"
         "\tNode(Node)\n"
         "\tEmpty\n"
         "end\n"

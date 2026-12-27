@@ -126,15 +126,15 @@ no file, environment, FFI, thread, stdin, or exit access, an
 instruction budget, and a memory cap. A body that exceeds a
 limit is a diagnostic at the invocation, never a hung build.
 
-`Ast` is a struct with fields `kind: string`, `text: string`,
+`Ast` is a structure with fields `kind: string`, `text: string`,
 `children: Ast[]`, `line: integer`, `col: integer`, and
 `origin: integer`. An argument that parses as a supported
 expression arrives structured - kinds include `integer`, `float`,
 `string`, `boolean`, `ident`, `binary`, `unary`, `call`,
 `method`, `field`, `index`, `array`, `tuple`, `range`,
-`ternary`, `struct`, `try`, `await`, and `unsafe` - and any
+`ternary`, `structure`, `try`, `await`, and `unsafe` - and any
 other argument arrives as a `tokens` node whose children are
-`token` nodes, preserved exactly. A `struct` node is a
+`token` nodes, preserved exactly. A `structure` node is a
 `new Type(...)` construction: its text is the type name,
 module-qualified with a dot when written qualified and
 carrying explicit type arguments in angle brackets, and its

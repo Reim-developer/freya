@@ -114,7 +114,7 @@ scalar slots and no heap references.
 
 The general path compiles every other function, including generator
 bodies, whatever its signature and body: strings and interpolation,
-arrays, structs, tuples, enums including `Option`, `Result`, and `?`
+arrays, structures, tuples, enumerations including `Option`, `Result`, and `?`
 propagation, maps and sets, closures and captured `mutable variable`
 cells, method calls with `mutable variable self` writeback, iterator
 adapters, core methods, builtins, std calls including JSON, sized
@@ -239,16 +239,16 @@ General path:
   fails, so sized numerics and every other kind keep the shared
   helper semantics and diagnostics.
 - Array indexing has a native fast path for an in-bounds `integer`
-  index whose element is not a struct, tuple, or enum, when
+  index whose element is not a structure, tuple, or enumeration, when
   releasing the base array cannot free it and the array is
   already a buffered purple cycle-collector root. In that state
   the collector decrement hook would only possibly trigger a
   collection, so skipping it delays that trigger to a later
   decrement, allocation, or exit; it cannot change which objects
   are collected. Maps, strings, out-of-bounds indexes, and
-  struct/tuple/enum elements take the shared helper.
+  structure/tuple/enumeration elements take the shared helper.
 - Infallible operations that never grow the stack -- field
-  load, enum tag and payload, array, tuple, struct, and enum
+  load, enumeration tag and payload, array, tuple, structure, and enumeration
   construction, cell creation, and concatenation -- call
   specialized helpers with the operand-stack top pointer
   directly, without stack-count synchronization, span lookup,

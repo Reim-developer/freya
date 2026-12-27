@@ -8,7 +8,7 @@
 
 import hippo::assert from hippo as assert
 
-public struct TestCase:
+public structure TestCase:
 	public name: string
 	public run: Function() returns assert::Outcome
 end
@@ -17,7 +17,7 @@ public function test_case(name: string, run: Function() returns assert::Outcome)
 	return new TestCase(name: name, run: run)
 end
 
-public struct Suite:
+public structure Suite:
 	public name: string
 	// Setup returns the empty string on success or the
 	// failure message; teardown always runs after setup

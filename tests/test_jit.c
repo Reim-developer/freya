@@ -78,7 +78,7 @@ static void test_loops_float_boolean_differential(void) {
         "\tfor i: integer in 0..n:\n"
         "\t\tif i % 3 == 0 and not false:\n"
         "\t\t\ttotal = total + 1.5\n"
-        "\t\telif i % 3 == 1 or false:\n"
+        "\t\telse if i % 3 == 1 or false:\n"
         "\t\t\ttotal = total - 0.25\n"
         "\t\telse:\n"
         "\t\t\ttotal = total * 1.0\n"
@@ -315,7 +315,7 @@ static void test_scalar_peephole_differential(void) {
 
 static void test_index_load_fast_path_differential(void) {
     expect_differential(
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
@@ -669,7 +669,7 @@ static void expect_heap_differential(const char *source) {
 
 static void test_heap_strings_arrays_structs_tuples(void) {
     expect_heap_differential(
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "\tpublic label: string\n"
         "end\n"
@@ -688,7 +688,7 @@ static void test_heap_strings_arrays_structs_tuples(void) {
 
 static void test_heap_enums_option_result_propagation(void) {
     expect_heap_differential(
-        "private enum Shape:\n"
+        "private enumeration Shape:\n"
         "\tCircle(float)\n"
         "\tRect((float, float))\n"
         "\tUnit\n"
@@ -777,7 +777,7 @@ static void test_heap_closures_cells(void) {
 
 static void test_heap_methods_writeback(void) {
     expect_heap_differential(
-        "private struct Counter:\n"
+        "private structure Counter:\n"
         "\tpublic value: integer\n"
         "end\n"
         "implement Counter:\n"
@@ -940,7 +940,7 @@ static void expect_jit_gc_no_leak(const char *source,
 
 static void test_jit_gc_cycle_churn(void) {
     expect_jit_gc_no_leak(
-        "private struct Node:\n"
+        "private structure Node:\n"
         "\tpublic items: Node[]\n"
         "\tpublic value: integer\n"
         "end\n"
@@ -961,7 +961,7 @@ static void test_jit_gc_cycle_churn(void) {
 
 static void test_jit_gc_reachable_cycle_in_native_frame(void) {
     expect_jit_gc_no_leak(
-        "private struct Node:\n"
+        "private structure Node:\n"
         "\tpublic items: Node[]\n"
         "\tpublic value: integer\n"
         "end\n"
@@ -1005,7 +1005,7 @@ static void test_jit_gc_closure_array_cycle(void) {
 
 static void test_jit_gc_map_value_cycle(void) {
     expect_jit_gc_no_leak(
-        "private struct Node:\n"
+        "private structure Node:\n"
         "\tpublic items: Node[]\n"
         "\tpublic value: integer\n"
         "end\n"
@@ -1031,7 +1031,7 @@ static void test_jit_gc_error_with_live_cycle(void) {
     size_t baseline = freya_runtime_live_objects();
     size_t previous = freya_gc_set_root_threshold(1);
     RunResult jit = run_source_options(
-        "private struct Node:\n"
+        "private structure Node:\n"
         "\tpublic items: Node[]\n"
         "\tpublic value: integer\n"
         "end\n"
@@ -1163,7 +1163,7 @@ static void test_small_callee_inlining_differential(void) {
         "\tmutable variable adjusted: integer = n\n"
         "\tif adjusted > 10:\n"
         "\t\treturn 10\n"
-        "\telif adjusted < 0:\n"
+        "\telse if adjusted < 0:\n"
         "\t\treturn 0\n"
         "\tend\n"
         "\tadjusted += 1\n"

@@ -281,7 +281,7 @@ private class Docs:
 		for example: markdown::Example in examples:
 			if example.group == "":
 				singles.push(example)
-			elif not groups.contains(example.group):
+			else if not groups.contains(example.group):
 				groups.push(example.group)
 			end
 		end
@@ -368,14 +368,14 @@ private class Docs:
 			self.check(example.where,
 				ran.status == 0 and ran.stdout == expected,
 				"run rc={ran.status} stdout=\"{ran.stdout}\" expected=\"{expected}\" stderr=\"{ran.stderr}\"")
-		elif example.mode == "check":
+		else if example.mode == "check":
 			self.check(example.where, ran.status == 0,
 				"check rc={ran.status} stderr=\"{ran.stderr}\"")
-		elif example.mode == "compile-error":
+		else if example.mode == "compile-error":
 			self.check(example.where, ran.status == 1 and
 				ran.stderr.contains(example.error),
 				"compile-error rc={ran.status} stderr=\"{ran.stderr}\" wanted \"{example.error}\"")
-		elif example.mode == "runtime-error":
+		else if example.mode == "runtime-error":
 			self.check(example.where, ran.status == 1 and
 				ran.stderr.contains(example.error) and
 				(not example.has_output or ran.stdout == expected),
@@ -415,13 +415,13 @@ end
 private function mode_index(mode: string) returns integer:
 	if mode == "run":
 		return 0
-	elif mode == "check":
+	else if mode == "check":
 		return 1
-	elif mode == "compile-error":
+	else if mode == "compile-error":
 		return 2
-	elif mode == "runtime-error":
+	else if mode == "runtime-error":
 		return 3
-	elif mode == "test":
+	else if mode == "test":
 		return 4
 	end
 	return 5

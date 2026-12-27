@@ -11,7 +11,7 @@
 
 import hippo::assert from hippo as assert
 
-private struct Selection:
+private structure Selection:
 	private list_only: boolean
 	private filter: string
 	private shard_index: integer

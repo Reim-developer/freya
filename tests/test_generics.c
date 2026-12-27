@@ -5,7 +5,7 @@ void setUp(void) {}
 void tearDown(void) {}
 
 static void test_identity_and_box(void) {
-    expect_output("import std::typing from std as typing\n" "private generic struct Box where T: typing::AnyType:\n"
+    expect_output("import std::typing from std as typing\n" "private generic structure Box where T: typing::AnyType:\n"
                   "\tpublic value: T\n"
                   "end\n"
                   "private generic function identity(value: T) where T: typing::AnyType returns T:\n"
@@ -20,7 +20,7 @@ static void test_identity_and_box(void) {
 }
 
 static void test_multiple_type_parameters(void) {
-    expect_output("import std::typing from std as typing\n" "private generic struct Duo where A: typing::AnyType, B: typing::AnyType:\n"
+    expect_output("import std::typing from std as typing\n" "private generic structure Duo where A: typing::AnyType, B: typing::AnyType:\n"
                   "\tpublic first: A\n"
                   "\tpublic second: B\n"
                   "end\n"
@@ -39,7 +39,7 @@ static void test_multiple_type_parameters(void) {
 }
 
 static void test_nested_generics_and_arrays(void) {
-    expect_output("import std::typing from std as typing\n" "private generic struct Box where T: typing::AnyType:\n"
+    expect_output("import std::typing from std as typing\n" "private generic structure Box where T: typing::AnyType:\n"
                   "\tpublic value: T\n"
                   "end\n"
                   "private generic function wrap(value: T) where T: typing::AnyType returns Box<T>:\n"
@@ -81,7 +81,7 @@ static void test_explicit_type_arguments_required(void) {
                  "\tprint(identity(42))\n"
                  "end\n",
                  "requires 1 explicit type argument");
-    expect_error("import std::typing from std as typing\n" "private generic struct Box where T: typing::AnyType:\n"
+    expect_error("import std::typing from std as typing\n" "private generic structure Box where T: typing::AnyType:\n"
                  "\tpublic value: T\n"
                  "end\n"
                  "private function main() returns void:\n"
@@ -132,7 +132,7 @@ static void test_operations_on_bare_type_parameter(void) {
                  "private function main() returns void:\n"
                  "\tprint(get<integer>(1))\n"
                  "end\n",
-                 "field access requires a struct, found T");
+                 "field access requires a structure, found T");
     expect_error("import std::typing from std as typing\n" "private generic function show(value: T) where T: typing::AnyType returns void:\n"
                  "\tprint(value)\n"
                  "end\n"
@@ -150,7 +150,7 @@ static void test_duplicate_and_shadowing_type_parameter(void) {
                  "\tprint(f<integer, integer>(1))\n"
                  "end\n",
                  "declared twice");
-    expect_error("import std::typing from std as typing\n" "private struct Box:\n"
+    expect_error("import std::typing from std as typing\n" "private structure Box:\n"
                  "\tpublic value: integer\n"
                  "end\n"
                  "private generic function f(value: Box) where Box: typing::AnyType returns Box:\n"
@@ -159,7 +159,7 @@ static void test_duplicate_and_shadowing_type_parameter(void) {
                  "private function main() returns void:\n"
                  "\tprint(f<integer>(1))\n"
                  "end\n",
-                 "shadows a struct type");
+                 "shadows a structure type");
 }
 
 static void test_non_generic_with_type_arguments(void) {
@@ -173,7 +173,7 @@ static void test_non_generic_with_type_arguments(void) {
 }
 
 static void test_instantiation_explosion_is_bounded(void) {
-    expect_error("import std::typing from std as typing\n" "private generic struct Box where T: typing::AnyType:\n"
+    expect_error("import std::typing from std as typing\n" "private generic structure Box where T: typing::AnyType:\n"
                  "\tpublic value: T\n"
                  "end\n"
                  "private generic function f(value: T) where T: typing::AnyType returns integer:\n"
@@ -187,10 +187,10 @@ static void test_instantiation_explosion_is_bounded(void) {
 }
 
 static void test_generic_container_cycle(void) {
-    expect_output("import std::typing from std as typing\n" "private generic struct Box where T: typing::AnyType:\n"
+    expect_output("import std::typing from std as typing\n" "private generic structure Box where T: typing::AnyType:\n"
                   "\tpublic value: T\n"
                   "end\n"
-                  "private struct Node:\n"
+                  "private structure Node:\n"
                   "\tpublic items: Box<Node>[]\n"
                   "\tpublic value: integer\n"
                   "end\n"

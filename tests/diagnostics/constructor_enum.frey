@@ -1,4 +1,4 @@
-private enum Shape:
+private enumeration Shape:
     Circle(float)
 end
 private function main() returns void:

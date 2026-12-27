@@ -439,7 +439,7 @@ int freya_format_is_block_colon(const FreyaToken *tokens, size_t count,
     }
     head = freya_format_statement_head(tokens, count);
     first = tokens[head].kind;
-    if (first == FREYA_TOK_IF || first == FREYA_TOK_ELIF ||
+    if (first == FREYA_TOK_IF ||
         first == FREYA_TOK_ELSE || first == FREYA_TOK_WHILE ||
         first == FREYA_TOK_FOR || first == FREYA_TOK_MATCH) {
         return 1;
@@ -474,8 +474,7 @@ int freya_format_is_block_colon(const FreyaToken *tokens, size_t count,
            the header colon: function foo<T: Show>(...): */
         return tentative_generic_depth(tokens, count) == 0;
     }
-    if (first == FREYA_TOK_END || first == FREYA_TOK_ELSE ||
-        first == FREYA_TOK_ELIF) {
+    if (first == FREYA_TOK_END || first == FREYA_TOK_ELSE) {
         return 1; /* end closing a lambda in an arm header, etc. */
     }
     if (is_lambda_colon(tokens, count)) {
@@ -502,8 +501,7 @@ int freya_format_statement_continues(const FreyaFormatStatement *stmt, int rel_b
     const FreyaToken *tokens = stmt->tokens;
     size_t count = stmt->count;
     FreyaTokenKind last = tokens[count - 1].kind;
-    if (next->kind == FREYA_TOK_END || next->kind == FREYA_TOK_ELSE ||
-        next->kind == FREYA_TOK_ELIF) {
+    if (next->kind == FREYA_TOK_END || next->kind == FREYA_TOK_ELSE) {
         return 0;
     }
     if (freya_format_is_block_colon(tokens, count, stack, rel_bracket,

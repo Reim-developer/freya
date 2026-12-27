@@ -1,5 +1,5 @@
 exit: 1
-parser_plain_pub.frey:1:1: error[E0201]: expected an import, uses, use, function, native function, foreign function, struct, class, enum, trait, type, constant, test, setup, teardown, macro, template, or implement declaration, found identifier
+parser_plain_pub.frey:1:1: error[E0201]: expected an import, uses, use, function, native function, foreign function, structure, class, enumeration, trait, type, constant, test, setup, teardown, macro, template, or implement declaration, found identifier
   |
 1 | pub function main() returns void:
   | ^^^ expected a declaration

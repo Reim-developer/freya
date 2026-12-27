@@ -375,7 +375,7 @@ static int embed_to_value(FreyaEmbedVm *vm,
                 }
                 if (at == embed->count) {
                     freya_value_release(value);
-                    set_error(vm, "embed struct is missing a field");
+                    set_error(vm, "embed structure is missing a field");
                     return 0;
                 }
             }

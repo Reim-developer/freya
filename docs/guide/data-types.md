@@ -1,15 +1,15 @@
-# Structs, enums, and pattern matching
+# Structures, enumerations, and pattern matching
 
-## Structs and methods
+## Structures and methods
 
-A `struct` groups named fields. Construction is written with
+A `structure` groups named fields. Construction is written with
 `new`, positional arguments in field declaration order or named
 arguments by field name, and sets every field exactly once.
-Structs copy by value on assignment, argument passing, and
+Structures copy by value on assignment, argument passing, and
 return; arrays, strings, maps, and sets are shared references.
 
 ```freya run
-private struct Point:
+private structure Point:
     public x: integer
     public y: integer
 end
@@ -35,7 +35,7 @@ variable self` method writes its mutated copy back to the receiver
 variable when it returns, so it must be called on a mutable variable.
 
 ```freya run
-private struct Counter:
+private structure Counter:
     public current: integer
     public limit: integer
 end
@@ -68,7 +68,7 @@ end
 A `class` is constructed with `new` as well. Named arguments to
 an explicit constructor bind its parameters in any order; a
 class with no constructor is constructed from its fields by
-name, exactly like a struct.
+name, exactly like a structure.
 
 ```freya run
 private class Account:
@@ -125,14 +125,14 @@ end
 // 2
 ```
 
-## Enums and Option
+## Enumerations and Option
 
-An `enum` variant carries zero or one payload value, constructed
+An `enumeration` variant carries zero or one payload value, constructed
 with the qualified name. `Option<T>` and `Result<T, E>` are builtin
-enums for absence and failure; there is no null.
+enumerations for absence and failure; there is no null.
 
 ```freya run
-private enum Shape:
+private enumeration Shape:
     Circle(float)
     Point
 end
@@ -157,13 +157,13 @@ end
 
 `match` is an expression with `=>` arms and a statement with
 colon/`end` arms. Patterns nest, bind names, test literals and
-ranges, destructure tuples and structs, and take guards. Matching
+ranges, destructure tuples and structures, and take guards. Matching
 is exhaustive: a match that does not cover every value is a type
 error naming a witness pattern, and an arm that can never match is
 an unreachable-arm error.
 
 ```freya run
-private struct Point:
+private structure Point:
     public x: integer
     public y: integer
 end
@@ -237,7 +237,7 @@ end
 
 Indexing a map with an absent key is a runtime error; `get` is the
 explicit optional form. Key types must be hashable: scalars,
-strings, characters, ranges, tuples of hashable types, and enums with
+strings, characters, ranges, tuples of hashable types, and enumerations with
 hashable payloads. `float` keys are a type error, because NaN
 cannot be a key.
 

@@ -11,11 +11,11 @@
 // 2
 // 99
 
-private struct Counter:
+private structure Counter:
 	public value: integer
 end
 
-private struct Node:
+private structure Node:
 	public value: integer
 	public mutable reference next: Option<Node>
 end

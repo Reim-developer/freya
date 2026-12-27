@@ -1,7 +1,7 @@
 # std/json
 
 JSON parsing and stringifying over the builtin `JsonValue`
-enum, plus accessors and builders written in Freya. Parsing
+enumeration, plus accessors and builders written in Freya. Parsing
 and stringifying run in yyjson behind the typed surface.
 
 ```text
@@ -15,8 +15,8 @@ import std::json from std as json
 
 ## JsonValue and JSON semantics
 
-`JsonValue` is a builtin enum, constructed and matched like any
-enum: `JsonValue::Null`, `JsonValue::Boolean(boolean)`,
+`JsonValue` is a builtin enumeration, constructed and matched like any
+enumeration: `JsonValue::Null`, `JsonValue::Boolean(boolean)`,
 `JsonValue::Number(float)`, `JsonValue::String(string)`,
 `JsonValue::Array(JsonValue[])`, and
 `JsonValue::Object(Map<string, JsonValue>)`. The name is reserved.

@@ -11,7 +11,7 @@ inherits the same lowering.
 
 The IR is a resolved tree, not a second syntax. Every
 expression carries its checked type, every call carries its
-resolved callee, and every enum variant and pattern carries
+resolved callee, and every enumeration variant and pattern carries
 its variant index. Module qualifiers are gone: names are the
 internal qualified names the loader produced, and the only
 qualifier that remains is the `builtin::` marker on a native
@@ -30,7 +30,7 @@ bytecode compiler consumes it:
   value type.
 - A module qualifier appears nowhere except the `builtin::`
   marker on a native primitive call.
-- An enum variant node has its variant index set.
+- An enumeration variant node has its variant index set.
 - A function has a body unless it is foreign, native, or a trait
   method signature.
 - Type nodes carry no macro invocation.
@@ -46,7 +46,7 @@ freya disasm --ir hello.frey
 ```
 
 This prints the exact IR the bytecode compiler consumes:
-struct and enum declarations in program order, then each
+structure and enumeration declarations in program order, then each
 function as an indented node tree with the checked type of
 every expression and the resolved name of every call. The
 dump is deterministic: two runs of one program print byte-identical text. It is a

@@ -282,7 +282,7 @@ static void test_value_trees_and_typed_native(void) {
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "t.frey",
-            "private struct Point:\n"
+            "private structure Point:\n"
             "\tpublic x: integer\n"
             "\tpublic y: integer\n"
             "end\n"
@@ -428,7 +428,7 @@ static void test_imported_declared_host_function(void) {
     TEST_ASSERT_TRUE(test_make_dir(dir));
     lib = fopen(lib_path, "wb");
     TEST_ASSERT_NOT_NULL(lib);
-    fputs("public struct Point:\n"
+    fputs("public structure Point:\n"
           "\tpublic x: integer\n"
           "\tpublic y: integer\n"
           "end\n"
@@ -848,7 +848,7 @@ static void test_embed_value_tree_kinds(void) {
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "t.frey",
-            "private enum Shape:\n"
+            "private enumeration Shape:\n"
             "\tCircle(float)\n"
             "\tPoint\n"
             "end\n"
@@ -967,7 +967,7 @@ static void test_embed_value_tree_kinds(void) {
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "t.frey",
-            "private struct Point:\n"
+            "private structure Point:\n"
             "\tpublic x: integer\n"
             "\tpublic y: integer\n"
             "end\n"

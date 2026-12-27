@@ -722,7 +722,7 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
                             "variadic argument to '%s' has type "
                             "%s, which has no C ABI mapping; use "
                             "integer, i32, u32, u64, float, f32, "
-                            "boolean, character, string, or ptr",
+                            "boolean, character, string, or pointer",
                             name,
                             freya_type_name(actual, name_buffer,
                                             sizeof name_buffer));

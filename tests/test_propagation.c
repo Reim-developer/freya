@@ -77,7 +77,7 @@ static void test_propagation_in_lambda_and_generic(void) {
 
 static void test_propagation_method_writeback(void) {
     RunResult result = run_source(
-        "private struct Counter:\n"
+        "private structure Counter:\n"
         "\tpublic current: integer\n"
         "end\n"
         "implement Counter:\n"

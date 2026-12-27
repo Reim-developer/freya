@@ -24,6 +24,12 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- The declaration keywords are spelled in full:
+  `structure` and `enumeration` replace the abbreviated
+  spellings, conditional chains use `else if`, and the FFI
+  pointer type is `pointer` with `ffi::pointer_add`. The
+  abbreviated spellings are plain errors.
+
 - The bodyless declarations are `native function` and
   `foreign function`: `private native function add(x:
   integer, y: integer) returns integer` is registered by the

@@ -140,7 +140,7 @@ static FreyaValue expr_ast_value(FreyaArena *arena,
         case FREYA_EXPR_UNSAFE: kind = "unsafe"; break;
         case FREYA_EXPR_CONSTRUCTION:
         case FREYA_EXPR_ENUM_VARIANT:
-            kind = "struct";
+            kind = "structure";
             freya_macro_construction_name(expr, buffer,
                                           sizeof buffer);
             text = buffer;
@@ -608,7 +608,7 @@ void freya_macro_emit_ast_value(AstEmit *emit, TokenVec *out,
         freya_macro_tv_kind(out, FREYA_TOK_UNSAFE, span);
         freya_macro_emit_ast_value(emit, out, &children->array->items[0],
                        depth + 1);
-    } else if (string_is(kind, kind_length, "struct")) {
+    } else if (string_is(kind, kind_length, "structure")) {
         /* The text is the type name, module-qualified with
            dots and carrying explicit type arguments:
            alias.Box<integer>. Lex it back to tokens, turning
@@ -622,7 +622,7 @@ void freya_macro_emit_ast_value(AstEmit *emit, TokenVec *out,
         if (freya_diag_has_errors(&scratch) ||
             lexed.tokens.count < 2) {
             ast_emit_fail(emit,
-                          "Ast struct text '%.*s' is not a type "
+                          "Ast structure text '%.*s' is not a type "
                           "name",
                           (int)text_length, text);
             return;

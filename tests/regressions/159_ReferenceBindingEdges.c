@@ -13,7 +13,7 @@
 
 void test_regression_159_reference_binding_edges(void) {
     expect_output(
-        "private struct Node:\n"
+        "private structure Node:\n"
         "\tpublic value: integer\n"
         "\tpublic mutable reference next: Option<Node>\n"
         "end\n"
@@ -32,7 +32,7 @@ void test_regression_159_reference_binding_edges(void) {
         "end\n",
         "fresh\n");
     expect_error(
-        "private struct Counter:\n"
+        "private structure Counter:\n"
         "\tpublic value: integer\n"
         "end\n"
         "implement Counter:\n"
@@ -47,7 +47,7 @@ void test_regression_159_reference_binding_edges(void) {
         "end\n",
         "mutable reference self");
     expect_error(
-        "private struct Counter:\n"
+        "private structure Counter:\n"
         "\tpublic value: integer\n"
         "end\n"
         "private function main() returns void:\n"

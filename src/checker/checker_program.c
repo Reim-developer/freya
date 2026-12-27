@@ -157,20 +157,20 @@ static void validate_structs(FreyaChecker *checker) {
                 dups--;
                 freya_checker_diag(checker, decl->span,
                     FREYA_DIAG_NAME_DUPLICATE,
-                    "struct '%s' is already declared",
+                    "structure '%s' is already declared",
                      decl->name);
             }
         }
         if (!decl->is_builtin && decl->name != NULL &&
             struct_name_is_reserved(checker, decl->name)) {
             freya_checker_diag(checker, decl->span, FREYA_DIAG_NAME_DUPLICATE,
-                 "struct name '%s' collides with an enum, trait, or "
+                 "structure name '%s' collides with an enumeration, trait, or "
                  "builtin type",
                  decl->name);
         }
         if (decl->fields.count == 0 && !decl->is_class) {
             freya_checker_diag(checker, decl->span, FREYA_DIAG_TYPE_INVALID,
-                 "struct '%s' must declare at least one field", decl->name);
+                 "structure '%s' must declare at least one field", decl->name);
         }
         {
             FreyaNameIndex field_seen;
@@ -184,7 +184,7 @@ static void validate_structs(FreyaChecker *checker) {
                 FreyaStructField *field =
                     (FreyaStructField *)freya_vec_get(&decl->fields, j);
                 size_t dups;
-                freya_checker_validate_type(checker, field->type, 0, "a struct field");
+                freya_checker_validate_type(checker, field->type, 0, "a structure field");
                 if (field->is_reference) {
                     freya_checker_reference_kind_allowed(
                         checker, field->type, field->span,
@@ -193,7 +193,7 @@ static void validate_structs(FreyaChecker *checker) {
                         freya_checker_diag(
                             checker, field->span,
                             FREYA_DIAG_FFI_SIGNATURE,
-                            "repr(c) struct '%s' cannot have "
+                            "repr(c) structure '%s' cannot have "
                             "reference field '%s'; a reference "
                             "cell has no C layout",
                             decl->name, field->name);
@@ -206,7 +206,7 @@ static void validate_structs(FreyaChecker *checker) {
                     dups--;
                     freya_checker_diag(checker, field->span,
                         FREYA_DIAG_NAME_DUPLICATE,
-                         "field '%s' is declared twice in struct '%s'",
+                         "field '%s' is declared twice in structure '%s'",
                          field->name, decl->name);
                 }
             }
@@ -298,7 +298,7 @@ static void validate_structs(FreyaChecker *checker) {
         if (freya_checker_struct_cycle(&cycle, decl)) {
             freya_checker_diag(checker, decl->span,
                 FREYA_DIAG_TYPE_RECURSIVE,
-                 "struct '%s' contains itself by value", decl->name);
+                 "structure '%s' contains itself by value", decl->name);
         }
     }
 
@@ -340,7 +340,7 @@ static void validate_enums(FreyaChecker *checker) {
                 dups--;
                 freya_checker_diag(checker, decl->span,
                     FREYA_DIAG_NAME_DUPLICATE,
-                     "enum '%s' is already declared", decl->name);
+                     "enumeration '%s' is already declared", decl->name);
             }
         }
         if (!decl->is_builtin && decl->name != NULL &&
@@ -359,13 +359,13 @@ static void validate_enums(FreyaChecker *checker) {
              freya_checker_find_trait(checker, decl->name) != NULL ||
              strcmp(decl->name, "Iterator") == 0)) {
             freya_checker_diag(checker, decl->span, FREYA_DIAG_TYPE_INVALID,
-                 "enum name '%s' is reserved for a builtin type, trait, "
+                 "enumeration name '%s' is reserved for a builtin type, trait, "
                  "or variant",
                  decl->name);
         }
         if (decl->variants.count == 0) {
             freya_checker_diag(checker, decl->span, FREYA_DIAG_TYPE_INVALID,
-                 "enum '%s' must declare at least one variant",
+                 "enumeration '%s' must declare at least one variant",
                  decl->name);
         }
         {
@@ -391,7 +391,7 @@ static void validate_enums(FreyaChecker *checker) {
                     dups--;
                     freya_checker_diag(checker, variant->span,
                         FREYA_DIAG_NAME_DUPLICATE,
-                         "variant '%s' is declared twice in enum '%s'",
+                         "variant '%s' is declared twice in enumeration '%s'",
                          variant->name, decl->name);
                 }
             }
@@ -804,7 +804,7 @@ static void validate_impls(FreyaChecker *checker) {
             implement->receiver->kind != FREYA_TYPE_ENUM &&
             implement->receiver->kind != FREYA_TYPE_ERROR) {
             freya_checker_diag(checker, implement->span, FREYA_DIAG_TYPE_MISMATCH,
-                 "implement receiver must be a struct or enum type");
+                 "implement receiver must be a structure or enumeration type");
         }
         if (implement->type_params.count > 0 &&
             (implement->receiver->kind == FREYA_TYPE_STRUCT ||

@@ -16,7 +16,7 @@
 
 void test_regression_114_thread_shared_string_constants(void) {
     expect_output(
-        "public struct Case:\n"
+        "public structure Case:\n"
         "\tpublic kind: integer\n"
         "\tpublic name: string\n"
         "\tpublic source: string\n"

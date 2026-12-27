@@ -45,7 +45,7 @@ The policy arguments of `request`, `request_asynchronous`,
 `total_timeout_ms`, `http_version`, `accept_encoding`,
 `client_cert_pem`, `client_key_pem`, `use_cookie_jar`,
 `cookie_jar`, and `allow_ntlm_proxy_auth`. `request_full` and `request_full_asynchronous` return an
-`https::HttpResponse` struct with `status`, `headers`, `body`,
+`https::HttpResponse` structure with `status`, `headers`, `body`,
 `cookies`, and `version` fields; `https::header(response, name)` returns the
 last value of a response header as an `Option<string>`, and
 `https::headers_all(response, name)` returns every value in

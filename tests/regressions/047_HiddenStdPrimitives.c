@@ -64,7 +64,7 @@ void test_regression_047_hidden_std_primitives(void) {
     result = run_source(
         "import std::ffi from std as ffi\n"
         "private function main() returns void:\n"
-        "\tvariable p: ptr = ffi::alloc(8)\n"
+        "\tvariable p: pointer = ffi::alloc(8)\n"
         "\tprint(ffi::is_null(p))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

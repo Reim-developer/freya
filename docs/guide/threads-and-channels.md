@@ -60,7 +60,7 @@ silently detach the sharing. The same holds for a reference
 binding capture, which shares a place. A literal closure passed
 directly to `thread_spawn` that captures a `mutable variable`
 or a reference binding is therefore a compile error. Sending a
-struct with reference fields over a channel snapshots the
+structure with reference fields over a channel snapshots the
 graph: aliasing and cycles inside the copy are preserved, and
 identity with the sender is cut. Capture a snapshot instead --
 `variable count_snapshot: integer = count`, then
@@ -79,7 +79,7 @@ Three things cross by reference, deliberately:
   it can be sent to another thread and joined there. A second
   `join()` still reports `Failure("join handle was already
   joined")`, and dropping every handle detaches the worker.
-- A `ptr` crosses as a raw address. That is an FFI value; using
+- A `pointer` crosses as a raw address. That is an FFI value; using
   it from two threads is the program's responsibility, inside
   `unsafe`, exactly as in C.
 

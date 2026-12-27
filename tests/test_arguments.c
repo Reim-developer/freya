@@ -62,7 +62,7 @@ static void test_variadic(void) {
 
 static void test_default_and_variadic_and_method(void) {
     RunResult result = run_source(
-        "private struct Acc:\n"
+        "private structure Acc:\n"
         "\tpublic base: integer\n"
         "end\n"
         "implement Acc:\n"

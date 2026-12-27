@@ -252,7 +252,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                     checker, param->span, FREYA_DIAG_FFI_SIGNATURE,
                     "foreign parameter '%s' cannot be a reference; "
                     "a reference has no C ABI mapping and is not "
-                    "a pointer (use ptr for foreign memory)",
+                    "a pointer (use pointer for foreign memory)",
                     param->name);
             }
             if (function->is_native) {
@@ -350,8 +350,8 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                     checker, param->span, FREYA_DIAG_FFI_SIGNATURE,
                     "foreign parameter '%s' has type %s, which has "
                     "no C ABI mapping; use integer, i32, u32, u64, "
-                    "float, f32, boolean, character, string, ptr, a "
-                    "repr(c) struct of at most 16 bytes, or a "
+                    "float, f32, boolean, character, string, pointer, a "
+                    "repr(c) structure of at most 16 bytes, or a "
                     "callback Function type",
                     param->name,
                     freya_type_name(param->type, name_buffer,
@@ -365,8 +365,8 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                 checker, function->span, FREYA_DIAG_FFI_SIGNATURE,
                 "foreign function '%s' returns %s, which has no C "
                 "ABI mapping; use void, integer, i32, u32, u64, float, "
-                "f32, boolean, character, string, ptr, or a repr(c) "
-                "struct of at most 16 bytes",
+                "f32, boolean, character, string, pointer, or a repr(c) "
+                "structure of at most 16 bytes",
                 function->name,
                 freya_type_name(function->return_type, name_buffer,
                                 sizeof name_buffer));

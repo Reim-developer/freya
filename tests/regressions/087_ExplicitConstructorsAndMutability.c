@@ -8,7 +8,7 @@
    migration help, and a bare variable parameter is not valid. */
 void test_regression_087_explicit_constructors_and_mutability(void) {
     RunResult result = run_source(
-        "import std::typing from std as typing\n" "private struct Point:\n"
+        "import std::typing from std as typing\n" "private structure Point:\n"
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
@@ -40,7 +40,7 @@ void test_regression_087_explicit_constructors_and_mutability(void) {
     TEST_ASSERT_EQUAL_STRING("61\n", result.output);
 
     result = run_source(
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
@@ -62,7 +62,7 @@ void test_regression_087_explicit_constructors_and_mutability(void) {
     TEST_ASSERT_NULL(strstr(result.diagnostics, "was removed"));
 
     result = run_source(
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"

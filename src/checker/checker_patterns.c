@@ -64,7 +64,7 @@ static void validate_variant_pattern(FreyaChecker *checker,
     if (type->kind != FREYA_TYPE_ENUM) {
         char name_buffer[160];
         freya_checker_diag(checker, pattern->span, FREYA_DIAG_PATTERN_INVALID,
-                           "variant pattern '%s' requires an enum value, "
+                           "variant pattern '%s' requires an enumeration value, "
                            "found %s",
                            pattern->name,
                            freya_type_name(type, name_buffer,
@@ -74,7 +74,7 @@ static void validate_variant_pattern(FreyaChecker *checker,
     decl = freya_checker_find_enum(checker, type->struct_name);
     if (decl == NULL) {
         freya_checker_diag(checker, pattern->span,
-            FREYA_DIAG_NAME_UNKNOWN_TYPE, "unknown enum '%s'",
+            FREYA_DIAG_NAME_UNKNOWN_TYPE, "unknown enumeration '%s'",
                            type->struct_name);
         return;
     }
@@ -86,8 +86,8 @@ static void validate_variant_pattern(FreyaChecker *checker,
     if (pattern->qualifier != NULL &&
         !qualifier_matches(pattern->qualifier, decl->name)) {
         freya_checker_diag(checker, pattern->span, FREYA_DIAG_PATTERN_INVALID,
-                           "pattern enum '%s' does not match the "
-                           "scrutinee enum '%s'",
+                           "pattern enumeration '%s' does not match the "
+                           "scrutinee enumeration '%s'",
                            pattern->qualifier, short_name(decl->name));
     }
     for (i = 0; i < decl->variants.count; i++) {
@@ -102,7 +102,7 @@ static void validate_variant_pattern(FreyaChecker *checker,
     if (variant == NULL) {
         freya_checker_diag(checker, pattern->span,
             FREYA_DIAG_NAME_UNKNOWN_MEMBER,
-                           "enum '%s' has no variant '%s'",
+                           "enumeration '%s' has no variant '%s'",
                            short_name(decl->name), pattern->name);
         return;
     }
@@ -132,7 +132,7 @@ static void validate_struct_pattern(FreyaChecker *checker,
     if (type->kind != FREYA_TYPE_STRUCT) {
         char name_buffer[160];
         freya_checker_diag(checker, pattern->span, FREYA_DIAG_PATTERN_INVALID,
-                           "struct pattern '%s' requires a struct value, "
+                           "structure pattern '%s' requires a structure value, "
                            "found %s",
                            pattern->name,
                            freya_type_name(type, name_buffer,
@@ -142,7 +142,7 @@ static void validate_struct_pattern(FreyaChecker *checker,
     decl = freya_checker_find_struct(checker, type->struct_name);
     if (decl == NULL) {
         freya_checker_diag(checker, pattern->span,
-            FREYA_DIAG_NAME_UNKNOWN_TYPE, "unknown struct '%s'",
+            FREYA_DIAG_NAME_UNKNOWN_TYPE, "unknown structure '%s'",
                            type->struct_name);
         return;
     }
@@ -154,8 +154,8 @@ static void validate_struct_pattern(FreyaChecker *checker,
     if (pattern->qualifier != NULL &&
         !qualifier_matches(pattern->qualifier, decl->name)) {
         freya_checker_diag(checker, pattern->span, FREYA_DIAG_PATTERN_INVALID,
-                           "pattern struct '%s' does not match the "
-                           "scrutinee struct '%s'",
+                           "pattern structure '%s' does not match the "
+                           "scrutinee structure '%s'",
                            pattern->qualifier, short_name(decl->name));
     }
     for (i = 0; i < pattern->fields.count; i++) {
@@ -175,7 +175,7 @@ static void validate_struct_pattern(FreyaChecker *checker,
         if (decl_field == NULL) {
             freya_checker_diag(checker, field->span,
                 FREYA_DIAG_NAME_UNKNOWN_MEMBER,
-                               "struct '%s' has no field '%s'",
+                               "structure '%s' has no field '%s'",
                                short_name(decl->name), field->name);
             continue;
         }
@@ -194,7 +194,7 @@ static void validate_struct_pattern(FreyaChecker *checker,
                 freya_checker_diag(checker, field->span,
                     FREYA_DIAG_NAME_DUPLICATE,
                                    "field '%s' is matched twice in the "
-                                   "struct pattern",
+                                   "structure pattern",
                                    field->name);
             }
         }
@@ -219,7 +219,7 @@ static void validate_struct_pattern(FreyaChecker *checker,
             if (!listed) {
                 freya_checker_diag(
                     checker, pattern->span, FREYA_DIAG_PATTERN_INVALID,
-                    "struct pattern does not match field '%s' of '%s'; "
+                    "structure pattern does not match field '%s' of '%s'; "
                     "add the field or '..' to ignore the rest",
                     decl_field->name, short_name(decl->name));
             }

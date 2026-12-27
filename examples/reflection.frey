@@ -36,7 +36,7 @@ end
 implement Tagged for Item:
 end
 
-private struct Config:
+private structure Config:
 	public host: string
 	public port: integer
 	public tags: string[]

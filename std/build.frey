@@ -29,14 +29,14 @@
 // One declared test target. The fields are the graph data
 // the host validates; construct targets through Builder
 // methods, not literals.
-public struct Target:
+public structure Target:
 	public name: string
 	public entry: string
 end
 
 // The declarative graph a build file returns: every test
 // target and the declared module tree.
-public struct Graph:
+public structure Graph:
 	public targets: Target[]
 	// The module tree, one entry per declared crate or
 	// module: "public\t<path>\t<file>..." for a public

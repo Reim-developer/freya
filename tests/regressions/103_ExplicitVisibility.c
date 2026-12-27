@@ -113,7 +113,7 @@ void test_regression_103_explicit_visibility(void) {
     char diagnostics[4096];
     long pid;
     const char *lib =
-        "public struct Point:\n"
+        "public structure Point:\n"
         "\tpublic x: integer\n"
         "\tprivate y: integer\n"
         "end\n"
@@ -155,21 +155,21 @@ void test_regression_103_explicit_visibility(void) {
         "error[E0209]: a function declaration must declare "
         "'public' or 'private'");
     expect_error_contains(
-        "struct Point:\n"
+        "structure Point:\n"
         "\tpublic x: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
-        "a struct declaration must declare");
+        "a structure declaration must declare");
     expect_error_contains(
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tx: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
-        "a struct field must declare");
+        "a structure field must declare");
     expect_error_contains(
         "private class Box:\n"
         "\tvalue: integer\n"
@@ -189,7 +189,7 @@ void test_regression_103_explicit_visibility(void) {
         "end\n",
         "a class member must declare");
     expect_error_contains(
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "end\n"
         "implement Point:\n"
@@ -269,7 +269,7 @@ void test_regression_103_explicit_visibility(void) {
         "private trait Named:\n"
         "\tpublic function name(self: Self) returns string\n"
         "end\n"
-        "private struct Item:\n"
+        "private structure Item:\n"
         "\tpublic id: integer\n"
         "end\n"
         "implement Named for Item:\n"
@@ -297,7 +297,7 @@ void test_regression_103_explicit_visibility(void) {
         "\t\treturn self.value\n"
         "\tend\n"
         "end\n"
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "\tprivate y: integer\n"
         "end\n"

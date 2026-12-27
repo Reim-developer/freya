@@ -12,7 +12,7 @@ void test_regression_015_long_witness(void) {
     int i;
     RunResult result;
     used += (size_t)snprintf(source + used, sizeof source - used,
-                             "private struct Big:\n");
+                             "private structure Big:\n");
     for (i = 0; i < 80; i++) {
         used += (size_t)snprintf(
             source + used, sizeof source - used,

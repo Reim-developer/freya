@@ -12,10 +12,10 @@ These are the only places a type is taken from context instead of
 being written out:
 
 - - Enum variant construction: the type arguments come from an annotated
-  context of the same enum type (annotation, parameter, return, or
+  context of the same enumeration type (annotation, parameter, return, or
   field), so `variable x: Option<integer> = None` and a `Result` return
   of `Success(value)` or `Failure(error)` need no type arguments. A variant of a
-  one-parameter enum whose payload is exactly that parameter also infers
+  one-parameter enumeration whose payload is exactly that parameter also infers
   it from the payload, as `Some(value)` does with no context. Otherwise
   the type arguments are explicit, as in `None<integer>()` and
   `Success<integer, string>(1)`; without a context and without explicit type
@@ -51,7 +51,7 @@ base-type  = "void" | "integer" | "float" | "i32" | "u32" | "u64"
            | "Task" "<" type ">"
            | "Channel" "<" type ">"
            | "JoinHandle" "<" type ">"
-           | "ptr"
+           | "pointer"
            | "Map" "<" type "," type ">"
            | "Set" "<" type ">"
            | "dynamic" ident [ "." ident ] [ type-args ]
@@ -81,11 +81,11 @@ checking and creates no new type: the alias and its target are
 interchangeable in every type position, including through a
 chain of aliases, and no conversion exists or is needed between
 them. The target may be any type, including an array, tuple,
-`Map`, `Set`, struct, class, enum, or `Function(A) returns B` type.
+`Map`, `Set`, structure, class, enumeration, or `Function(A) returns B` type.
 An alias takes no type parameters, so `type Name<T> = T[]` is a
 syntax error; name a concrete instantiation instead. A recursive
 alias, direct or through other aliases or a container such as
-`type A = A[]`, is an error. An alias to a struct or class can
+`type A = A[]`, is an error. An alias to a structure or class can
 be constructed with `new Alias(...)`, which constructs the
 aliased type. A `public` alias is named from another module as
 `alias::Name` or `crate::module::Name`, or bound into scope with
@@ -187,9 +187,9 @@ UTF-8 there is a runtime error naming the source.
 ## Composite types
 
 - Arrays `T[]` are shared references.
-- Structs, classes, and enums copy by value. A `dynamic Trait` value
+- Structures, classes, and enumerations copy by value. A `dynamic Trait` value
   is a shared heap object: copying it aliases the same concrete
-  value; see [Memory and sharing](memory.md). A struct must declare
+  value; see [Memory and sharing](memory.md). A structure must declare
   at least one field and must not contain itself by value, directly or
   through a tuple element; containing itself through an array is
   allowed. Construction with `new` must set every field exactly
@@ -200,9 +200,9 @@ UTF-8 there is a runtime error naming the source.
 - `Map<K, V>` and `Set<T>` are shared mutable references with
   insertion-order iteration. Hashable key and element types are
   `integer`, `i32`, `u32`, `u64`, `boolean`, `character`, `string`, `range`,
-  tuples of hashable types, enums whose payloads are all hashable,
+  tuples of hashable types, enumerations whose payloads are all hashable,
   and type parameters bounded by `Hash`. Any other key type,
-  including `float`, arrays, maps, sets, structs, and functions, is
+  including `float`, arrays, maps, sets, structures, and functions, is
   a type error wherever the collection type appears.
 - Function types `Function(A) returns B` are values. A variadic function value
   takes the collected array, and defaults are not applied through a
@@ -210,7 +210,7 @@ UTF-8 there is a runtime error naming the source.
 - `Iterator<T>` is a lazy shared cursor. Aliasing it shares the
   position; a consumed iterator stays consumed.
 - `Option<T>`, `Result<T, E>`, `Pair<A, B>`, and `JsonValue` are
-  builtin. `Pair` is a generic struct with fields `first` and
+  builtin. `Pair` is a generic structure with fields `first` and
   `second`.
 - `Future<T>` is a suspended asynchronous computation producing a `T`;
   `Task<T>` is a future scheduled on the event loop by
@@ -224,8 +224,8 @@ UTF-8 there is a runtime error naming the source.
   `Channel<T>::unbounded()` never blocks a sender for space.
   `JoinHandle<T>` owns one spawned thread's result. See
   [Threads and channels](../guide/threads-and-channels.md).
-- `ptr` is an opaque C pointer for the FFI boundary. It supports
-  no arithmetic in Freya; `ffi::ptr_add` inside `unsafe` is
+- `pointer` is an opaque C pointer for the FFI boundary. It supports
+  no arithmetic in Freya; `ffi::pointer_add` inside `unsafe` is
   the explicit form. See
   [FFI and embedding](../guide/ffi-and-embedding.md).
 
@@ -234,15 +234,15 @@ UTF-8 there is a runtime error naming the source.
 Equality requires two values of the same type where the type is a
 scalar (`integer`, `i32`, `u32`, `u64`, `float`, `f32`, `boolean`,
 `string`), a `range`, a tuple whose elements all support equality,
-or an enum whose variant payloads are all scalar. Arrays and
-structs have no equality. Maps and sets compare order-insensitively
+or an enumeration whose variant payloads are all scalar. Arrays and
+structures have no equality. Maps and sets compare order-insensitively
 when their values support scalar equality. `assert_eq` is the
 explicit structural comparison and is wider; see
 [Builtins](builtins.md#assertions).
 
 Comparison requires two operands of the same numeric type, or two
 strings, or two characters by codepoint. String comparison is byte-wise
-lexicographic, which orders by codepoint for UTF-8. Struct and enum
+lexicographic, which orders by codepoint for UTF-8. Struct and enumeration
 receivers compare through an `Ord` implement; see [Traits](traits.md).
 
 ---

@@ -12,7 +12,7 @@
    overwrite, with the JIT on and off, and leak nothing. */
 void test_regression_018_generator_cycle_threshold(void) {
     const char *source =
-        "private struct Node:\n"
+        "private structure Node:\n"
         "\tpublic items: Node[]\n"
         "\tpublic value: integer\n"
         "end\n"

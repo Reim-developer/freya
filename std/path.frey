@@ -114,7 +114,7 @@ public function normalize(path: string) returns string:
 			if len(parts) > 0 and parts[len(parts) - 1] != "..":
 				variable dropped: Option<string> = parts.pop()
 				assert(dropped.is_some())
-			elif not absolute:
+			else if not absolute:
 				parts.push(part)
 			end
 		else:

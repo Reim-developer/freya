@@ -6,7 +6,7 @@
    spelling distinct from a function returning an array. */
 void test_regression_011_function_field_call(void) {
     RunResult result = run_source(
-        "private struct Holder:\n"
+        "private structure Holder:\n"
         "\tpublic callback: Function(integer) returns integer\n"
         "end\n"
         "private function main() returns void:\n"

@@ -372,7 +372,7 @@ $ freya repl
 ```
 
 An interactive session in the shape of the Python REPL.
-Declarations (functions, structs, imports, and the rest) and
+Declarations (functions, structures, imports, and the rest) and
 bindings persist across inputs, a bare expression prints its
 value, and a multiline block continues with the `...` prompt
 until its `end`. Prompts appear only on a terminal; piped input

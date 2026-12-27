@@ -30,10 +30,10 @@ const char *symbolKindName(SymbolKind kind) {
     switch (kind) {
     case SymbolKind::Function: return "function";
     case SymbolKind::Method: return "method";
-    case SymbolKind::Struct: return "struct";
+    case SymbolKind::Struct: return "structure";
     case SymbolKind::Class: return "class";
-    case SymbolKind::Enum: return "enum";
-    case SymbolKind::EnumVariant: return "enum variant";
+    case SymbolKind::Enum: return "enumeration";
+    case SymbolKind::EnumVariant: return "enumeration variant";
     case SymbolKind::Trait: return "trait";
     case SymbolKind::Field: return "field";
     case SymbolKind::Property: return "property";

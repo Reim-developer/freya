@@ -2,8 +2,8 @@
 
 ## Copy and share
 
-Structs, classes, enums, and tuples copy by value on assignment,
-argument passing, and return: a class value is a struct value, so
+Structures, classes, enumerations, and tuples copy by value on assignment,
+argument passing, and return: a class value is a structure value, so
 mutating a copy through a `mutable variable self` method or a property
 setter does not affect the original, apart from shared fields inside it.
 Scalars are values. Arrays, strings, maps, sets, trait objects (`dynamic
@@ -12,7 +12,7 @@ captured `mutable variable` cells are shared references: assigning one
 binds another name to the same heap value. Copying a `dynamic` value aliases
 the same concrete value, so a `mutable variable self` trait method call
 through one alias is visible through every alias; this is the shared,
-dynamically dispatched form of a struct or class value. See
+dynamically dispatched form of a structure or class value. See
 [Classes](classes.md) and [Traits](traits.md#trait-objects-dynamic-trait).
 
 Mutation rules differ by type, and the difference is explicit:
@@ -68,7 +68,7 @@ both. The declared type is the pointee type; there is no
 type such as `Option<reference Node>`.
 
 ```freya run
-private struct Counter:
+private structure Counter:
     public value: integer
 end
 
@@ -128,7 +128,7 @@ The rules are explicit:
   or `public mutable reference next: Option<Node>`. A place
   initializer aliases that place; a temporary initializer
   wraps a fresh cell; an omitted reference field takes a
-  fresh wrapped zero cell per instance. Copying a struct
+  fresh wrapped zero cell per instance. Copying a structure
   shares its reference fields: this is the one explicit
   exception to copy semantics, and it is what makes linked
   structures and graphs expressible. Rebinding a `mutable
@@ -150,10 +150,10 @@ The rules are explicit:
   independent graphs. A literal closure capturing a reference
   in `thread_spawn` is diagnosed, like a mutable capture.
 - Reference parameters and returns have no FFI or native
-  mapping and are rejected there; a `repr(c)` struct cannot
+  mapping and are rejected there; a `repr(c)` structure cannot
   contain a reference field. Passing a reference binding as a
   plain value dereferences and copies, as usual.
-- `void`, `ptr`, `Callback`, `Future`, `Task`, and
+- `void`, `pointer`, `Callback`, `Future`, `Task`, and
   `Iterator` cannot be aliased. A concrete value cannot
   coerce to `dynamic Trait` in reference context; bind the
   dynamic value first, then alias that binding.
@@ -162,12 +162,12 @@ The rules are explicit:
 
 Heap values are reference-counted and released deterministically
 when their last reference goes away: at scope exit, on
-reassignment, and when a containing array or struct is released. A
+reassignment, and when a containing array or structure is released. A
 long-running program that drops its references runs in bounded
 memory.
 
 Reference cycles are collected automatically. A cycle is
-constructible, for example a `struct Node` with an `items: Node[]`
+constructible, for example a `structure Node` with an `items: Node[]`
 field stored into its own array; when the last external reference
 to such a cycle goes away, the cycle collector reclaims it without
 user action. A cycle that is still reachable is never collected,
@@ -181,7 +181,7 @@ for collection. There are no weak references; none are needed for
 correctness.
 
 ```freya run
-private struct Node:
+private structure Node:
     public items: Node[]
     public value: integer
 end
@@ -203,7 +203,7 @@ Reference counting and cycle collection are per-thread and
 non-atomic. Each OS thread owns an isolated heap; values cross
 threads only as deep copies, so no count is ever shared. The
 exceptions are channels, whose synchronized queue is shared by
-design, `ptr` values, which cross as raw addresses inside
+design, `pointer` values, which cross as raw addresses inside
 the unsafe boundary, and string literals, which live in the
 compiled program's constant pool shared by every thread: at
 the first `thread_spawn` the literals become immortal, their

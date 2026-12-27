@@ -10,7 +10,7 @@ private unsafe foreign function c_strlen(s: string) returns u64 from library "c"
 private function main() returns void:
 	print(unsafe labs(-42))
 	print(unsafe c_strlen("hello"))
-	variable p: ptr = unsafe ffi::alloc(8)
+	variable p: pointer = unsafe ffi::alloc(8)
 	unsafe ffi::write_integer(p, 1234)
 	print(unsafe ffi::read_integer(p))
 	unsafe ffi::free(p)

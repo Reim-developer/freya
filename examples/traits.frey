@@ -11,7 +11,7 @@ private trait Show:
 	end
 end
 
-private struct Vec:
+private structure Vec:
 	public x: integer
 	public y: integer
 end
@@ -43,7 +43,7 @@ implement Ord for Vec:
 	end
 end
 
-private struct Countdown:
+private structure Countdown:
 	public current: integer
 end
 

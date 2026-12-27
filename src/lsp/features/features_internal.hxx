@@ -44,15 +44,15 @@ inline const std::vector<std::string> &keywords() {
     static const std::vector<std::string> words = {
         "and", "annotation", "annotations", "as", "asynchronous",
         "await", "break", "class",
-        "constant", "continue", "defer", "elif", "else", "end",
-        "enum", "false", "foreign", "for", "function",
+        "constant", "continue", "defer", "else if", "else", "end",
+        "enumeration", "false", "foreign", "for", "function",
         "generator", "generic", "if", "implement", "import",
         "in",
         "constructor", "macro", "match", "mutable", "new", "not",
         "native", "overload",
         "or", "private", "property", "public", "return", "returns",
         "self", "shadow",
-        "static", "struct",
+        "static", "structure",
         "trait",
         "true", "type", "unsafe", "use", "using", "variable",
         "where", "while", "yield",
@@ -115,7 +115,7 @@ inline const std::vector<Builtin> &builtinAnnotations() {
 
 inline const std::vector<std::string> &builtinTypes() {
     static const std::vector<std::string> types = {
-        "boolean", "character", "f32", "float", "i32", "integer", "ptr",
+        "boolean", "character", "f32", "float", "i32", "integer", "pointer",
         "range", "string", "u32", "u64", "void", "Option",
         "Result", "Map", "Set", "Iterator", "Future", "Task",
         "Channel", "JoinHandle", "Callback", "Pair", "Function",

@@ -98,11 +98,11 @@ void test_regression_022_osr_loop_in_helper(void) {
     /* General path: heap locals (array, string, map, enum,
        struct) live across the transfer. */
     expect_osr(
-        "private enum Shape:\n"
+        "private enumeration Shape:\n"
         "\tCircle(integer)\n"
         "\tSquare(integer)\n"
         "end\n"
-        "private struct Bag:\n"
+        "private structure Bag:\n"
         "\tpublic name: string\n"
         "\tpublic count: integer\n"
         "end\n"
@@ -137,7 +137,7 @@ void test_regression_022_osr_loop_in_helper(void) {
     /* A variable-self method whose loop tiers up still writes the
        mutated receiver back on return. */
     expect_osr(
-        "private struct Counter:\n"
+        "private structure Counter:\n"
         "\tpublic current: integer\n"
         "end\n"
         "implement Counter:\n"
@@ -205,7 +205,7 @@ void test_regression_022_osr_loop_in_helper(void) {
        baseline. */
     {
         const char *source =
-            "private struct Node:\n"
+            "private structure Node:\n"
             "\tpublic items: Node[]\n"
             "\tpublic value: integer\n"
             "end\n"

@@ -234,12 +234,12 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             } else if (check(&parser, FREYA_TOK_STRUCT) ||
                        (check(&parser, FREYA_TOK_IDENT) &&
                         strcmp(peek(&parser)->text, "repr") == 0)) {
-                what = "struct declaration";
+                what = "structure declaration";
             } else if (check(&parser, FREYA_TOK_IDENT) &&
                        strcmp(peek(&parser)->text, "class") == 0) {
                 what = "class declaration";
             } else if (check(&parser, FREYA_TOK_ENUM)) {
-                what = "enum declaration";
+                what = "enumeration declaration";
             } else if (check(&parser, FREYA_TOK_TRAIT)) {
                 what = "trait declaration";
             } else if (check(&parser, FREYA_TOK_TYPE)) {
@@ -463,7 +463,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                     arena, diags, peek(&parser)->span,
                         FREYA_DIAG_PARSE_EXPECTED,
                     "expected a declaration", NULL,
-                    "expected an import, uses, use, function, native function, foreign function, struct, class, enum, trait, type, constant, test, setup, teardown, macro, template, or "
+                    "expected an import, uses, use, function, native function, foreign function, structure, class, enumeration, trait, type, constant, test, setup, teardown, macro, template, or "
                     "implement declaration, found %s",
                     freya_token_kind_name(peek(&parser)->kind));
             }

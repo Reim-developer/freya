@@ -741,7 +741,7 @@ void freya_checker_diag_private_member(FreyaChecker *checker,
             checker, span, FREYA_DIAG_PRIVACY_PRIVATE, "private member",
             "declare the member 'public' or access it from inside "
             "the declaring module",
-            "%s '%s' of struct '%s' is private; declare it public "
+            "%s '%s' of structure '%s' is private; declare it public "
             "or access it from inside the declaring module",
             kind, member_name, short_decl);
     }
@@ -928,7 +928,7 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
                 checker, type->span, FREYA_DIAG_FFI_SIGNATURE,
                 "Callback signature %s has no C ABI mapping; "
                 "parameters and result must be integer, i32, u32, "
-                "u64, float, f32, boolean, character, string, ptr, or "
+                "u64, float, f32, boolean, character, string, pointer, or "
                 "void (result only), at most 6 parameters",
                 freya_type_name(type->elem, name_buffer,
                                 sizeof name_buffer));
@@ -1056,7 +1056,7 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
         }
         if (decl->type_params.count == 0 && type->type_args.count > 0) {
             freya_checker_diag(checker, type->span,
-                FREYA_DIAG_TYPE_ARGUMENT_COUNT, "enum '%s' is not generic",
+                FREYA_DIAG_TYPE_ARGUMENT_COUNT, "enumeration '%s' is not generic",
                  decl->name);
             /* The type itself is known exactly; dropping the
                stray arguments recovers it, so downstream
@@ -1068,7 +1068,7 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
             type->type_args.count != decl->type_params.count) {
             freya_checker_diag(checker, type->span,
                 FREYA_DIAG_TYPE_ARGUMENT_COUNT,
-                 "generic enum '%s' requires %zu explicit type "
+                 "generic enumeration '%s' requires %zu explicit type "
                  "argument(s), found %zu",
                  decl->name, decl->type_params.count,
                  type->type_args.count);
@@ -1156,7 +1156,7 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
             freya_checker_diag(checker, type->span,
                 FREYA_DIAG_TYPE_ARGUMENT_COUNT,
                 decl->is_class ? "class '%s' is not generic"
-                               : "struct '%s' is not generic",
+                               : "structure '%s' is not generic",
                  decl->name);
             type->type_args.count = 0;
         }
@@ -1167,7 +1167,7 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
                  decl->is_class
                      ? "generic class '%s' requires %zu "
                        "explicit type argument(s), found %zu"
-                     : "generic struct '%s' requires %zu "
+                     : "generic structure '%s' requires %zu "
                        "explicit type argument(s), found %zu",
                  decl->name, decl->type_params.count,
                  type->type_args.count);

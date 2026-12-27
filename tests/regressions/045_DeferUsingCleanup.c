@@ -10,7 +10,7 @@
    both run last-registered first on normal exit, return, break,
    error propagation, panic unwind, and async cancellation. */
 static const char *cleanup_source =
-    "private struct Res:\n"
+    "private structure Res:\n"
     "\tpublic name: string\n"
     "end\n"
     "implement Res:\n"

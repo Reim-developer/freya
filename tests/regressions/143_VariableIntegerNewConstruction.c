@@ -27,11 +27,11 @@ static void expect_rejected_plain(const char *source,
 
 void test_regression_143_variable_integer_new_construction(void) {
     expect_output(
-        "import std::typing from std as typing\n" "private struct Point:\n"
+        "import std::typing from std as typing\n" "private structure Point:\n"
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
-        "private generic struct Box where T: typing::AnyType:\n"
+        "private generic structure Box where T: typing::AnyType:\n"
         "\tpublic value: T\n"
         "end\n"
         "private class Account:\n"
@@ -51,7 +51,7 @@ void test_regression_143_variable_integer_new_construction(void) {
         "private trait Show:\n"
         "\tpublic function show(self: Self) returns string\n"
         "end\n"
-        "private struct Tag:\n"
+        "private structure Tag:\n"
         "\tprivate text: string\n"
         "end\n"
         "implement Show for Tag:\n"
@@ -127,7 +127,7 @@ void test_regression_143_variable_integer_new_construction(void) {
     /* Brace construction: struct, all-public class, private
        class, generic, and nested forms all reject plainly. */
     expect_rejected_plain(
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
@@ -157,7 +157,7 @@ void test_regression_143_variable_integer_new_construction(void) {
         "end\n",
         "expected a newline after the statement, found '{'");
     expect_rejected_plain(
-        "import std::typing from std as typing\n" "private generic struct Box where T: typing::AnyType:\n"
+        "import std::typing from std as typing\n" "private generic structure Box where T: typing::AnyType:\n"
         "\tpublic value: T\n"
         "end\n"
         "private function main() returns void:\n"
@@ -167,7 +167,7 @@ void test_regression_143_variable_integer_new_construction(void) {
         "end\n",
         "expected a newline after the statement, found '{'");
     expect_rejected_plain(
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
@@ -201,7 +201,7 @@ void test_regression_143_variable_integer_new_construction(void) {
         "end\n",
         "unknown argument name 'balance'");
     expect_error(
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
@@ -211,7 +211,7 @@ void test_regression_143_variable_integer_new_construction(void) {
         "end\n",
         "constructor is missing field 'y'");
     expect_error(
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "end\n"
         "private function main() returns void:\n"

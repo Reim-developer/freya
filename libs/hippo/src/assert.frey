@@ -5,7 +5,7 @@
 // broken checks in one run, like the e2e suite this
 // framework replaces.
 
-public struct Outcome:
+public structure Outcome:
 	public checks: integer
 	public failures: string[]
 end

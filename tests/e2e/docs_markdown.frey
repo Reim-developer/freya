@@ -38,7 +38,7 @@
 
 import std::strings from std as strings
 
-public struct Example:
+public structure Example:
 	public where: string
 	public mode: string
 	public group: string
@@ -54,12 +54,12 @@ public struct Example:
 	public issues: string[]
 end
 
-public struct Link:
+public structure Link:
 	public line: integer
 	public target: string
 end
 
-public struct Page:
+public structure Page:
 	public examples: Example[]
 	public links: Link[]
 	// One entry per forbidden character per line, spelled
@@ -139,7 +139,7 @@ public function anchors(text: string) returns string[]:
 	for line: string in strings::lines(text):
 		if line.starts_with("```"):
 			in_fence = not in_fence
-		elif not in_fence:
+		else if not in_fence:
 			variable heading: string = heading_text(line)
 			if heading != "":
 				variable base: string = slug(heading)
@@ -235,9 +235,9 @@ private function slug(heading: string) returns string:
 	for c: character in heading.trim().characters():
 		if c >= 'a' and c <= 'z' or c >= '0' and c <= '9' or c == '_' or c == '-':
 			result += "{c}"
-		elif c >= 'A' and c <= 'Z':
+		else if c >= 'A' and c <= 'Z':
 			result += "{c}".lower()
-		elif c == ' ':
+		else if c == ' ':
 			result += "-"
 		end
 	end
@@ -259,9 +259,9 @@ private function make_example(where: string, info: string[],
 		variable at: integer = index_of(token, "=")
 		if at < 0:
 			issues.push("unknown option '{token}'")
-		elif token[0..at] == "group":
+		else if token[0..at] == "group":
 			group = token[at + 1..]
-		elif token[0..at] == "file":
+		else if token[0..at] == "file":
 			file = token[at + 1..]
 		end
 		// Other key=value options are not read; group and
@@ -283,23 +283,23 @@ private function make_example(where: string, info: string[],
 			output = []
 			has_output = true
 			in_output = true
-		elif line == "// output: (none)":
+		else if line == "// output: (none)":
 			output = []
 			has_output = true
 			in_output = false
-		elif in_output:
+		else if in_output:
 			if line.starts_with("// "):
 				output.push(line[3..])
-			elif line == "//":
+			else if line == "//":
 				output.push("")
 			else:
 				issues.push("// output: section must end the block")
 				in_output = false
 				source_lines.push(line)
 			end
-		elif line.starts_with("// error: "):
+		else if line.starts_with("// error: "):
 			error = line[10..]
-		elif line.starts_with("// output-contains: "):
+		else if line.starts_with("// output-contains: "):
 			contains.push(line[20..])
 		else:
 			source_lines.push(line)

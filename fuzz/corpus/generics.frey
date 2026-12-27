@@ -1,6 +1,6 @@
 import std::typing from std as typing
 
-private generic struct Box where T: typing::AnyType:
+private generic structure Box where T: typing::AnyType:
 	public value: T
 end
 private generic function identity(value: T) where T: typing::AnyType returns T:
