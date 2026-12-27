@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "core/alloc.h"
+#include "freya/gc.h"
 #include "uv.h"
 #include "vm/platform.h"
 
@@ -692,9 +693,17 @@ void freya_vm_reactor_destroy(FreyaVm *vm) {
        released here exactly once, on the VM thread while
        the heap is whole, so the after callback (here in
        the drain, or on the reaper) releases only the work
-       argument. */
-    for (glue = reactor->works; glue != NULL; glue = glue->next) {
+       argument. Work whose future was abandoned without
+       cancellation or observation still carries its slot
+       references in the future aux slot; detach releases
+       those too and voids the slot, so an abandoned
+       operation cannot leak its glue or state past the VM
+       that queued it. A slot already voided by cancellation
+       released its references there and is left alone. */
+    for (glue = reactor->works; glue != NULL;) {
+        FreyaWork *next = glue->next;
         FreyaValue future;
+        int abandoned;
         (void)uv_cancel((uv_req_t *)&glue->request);
         freya_mutex_lock(&glue->mutex);
         glue->detached = 1;
@@ -703,7 +712,21 @@ void freya_vm_reactor_destroy(FreyaVm *vm) {
         future = glue->future;
         glue->future = freya_value_void();
         freya_mutex_unlock(&glue->mutex);
+        abandoned =
+            future.array->items[FREYA_FUT_SLOT_AUX].kind ==
+                FREYA_TYPE_PTR &&
+            freya_value_as_ptr(
+                future.array->items[FREYA_FUT_SLOT_AUX]) == glue;
+        if (abandoned) {
+            future.array->items[FREYA_FUT_SLOT_AUX] =
+                freya_value_void();
+            glue->release_arg(glue->argument);
+        }
         freya_value_release(future);
+        if (abandoned) {
+            work_glue_release(glue); /* the slot reference */
+        }
+        glue = next;
     }
     uv_walk(&reactor->loop, reactor_close_handle, NULL);
     /* Drain closing callbacks and cancelled-work after

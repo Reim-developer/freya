@@ -95,7 +95,7 @@ enum {
     FUT_RESULT = 5,
     FUT_WAITING_ON = 6,
     FUT_PRIMITIVE = 7,
-    FUT_AUX = 8,
+    FUT_AUX = FREYA_FUT_SLOT_AUX,
     FUT_ENUM_INDEX = 9,
     FUT_CANCEL = 10,
     FUT_WAITERS = 11,
