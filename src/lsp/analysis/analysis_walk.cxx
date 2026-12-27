@@ -554,7 +554,8 @@ void addLocal(Builder &builder, const std::string &name,
               ByteRange range, const std::string &typeName,
               bool inferred, bool isMutable, std::size_t scope,
               const std::string &container,
-              std::size_t visibleFrom = 0) {
+              std::size_t visibleFrom = 0,
+              const std::string &detailPrefix = "") {
     if (name.empty() || name == "_") {
         return;
     }
@@ -570,8 +571,14 @@ void addLocal(Builder &builder, const std::string &name,
     symbol.container = container;
     symbol.scopeOffset = scope;
     symbol.visibleFrom = visibleFrom;
-    symbol.detail = std::string(isMutable ? "mutable variable " : "variable ") + name +
-                    (typeName.empty() ? "" : ": " + typeName);
+    symbol.isReference =
+        detailPrefix.find("reference") != std::string::npos;
+    symbol.detail =
+        (detailPrefix.empty()
+             ? std::string(isMutable ? "mutable variable "
+                                     : "variable ")
+             : detailPrefix) +
+        name + (typeName.empty() ? "" : ": " + typeName);
     builder.out.file_.symbols.push_back(std::move(symbol));
 }
 
@@ -598,8 +605,13 @@ void walkPattern(Builder &builder, const FreyaPattern *pattern,
                 addLocal(builder, textOf(pattern->name),
                          rangeOf(pattern->span,
                                  std::strlen(textOf(pattern->name).c_str())),
-                         typeName, !typeName.empty(), false, scope,
-                         container);
+                         typeName, !typeName.empty(),
+                         pattern->is_mutable, scope, container, 0,
+                         pattern->is_reference
+                             ? (pattern->is_mutable
+                                    ? "mutable reference "
+                                    : "reference ")
+                             : "");
             } else {
                 builder.addReference(
                     textOf(pattern->name),
@@ -660,7 +672,13 @@ void walkPattern(Builder &builder, const FreyaPattern *pattern,
         addLocal(builder, textOf(pattern->name),
                  rangeOf(pattern->span,
                          std::strlen(textOf(pattern->name).c_str())),
-                 typeName, !typeName.empty(), false, scope, container);
+                 typeName, !typeName.empty(), pattern->is_mutable,
+                 scope, container, 0,
+                 pattern->is_reference
+                     ? (pattern->is_mutable
+                            ? "mutable reference "
+                            : "reference ")
+                     : "");
         walkPattern(builder, pattern->sub, scope, container, typeName);
         break;
     default:
@@ -697,7 +715,12 @@ void walkStmt(Builder &builder, const FreyaStmt *stmt,
                      builder.findName(stmt->span.offset, stmt->name),
                      typeName, inferred,
                      stmt->is_mutable, scope, container,
-                     builder.statementEnd(stmt->span.offset));
+                     builder.statementEnd(stmt->span.offset),
+                     stmt->is_reference
+                         ? (stmt->is_mutable
+                                ? "mutable reference variable "
+                                : "reference variable ")
+                         : "");
         }
         for (std::size_t i = 0; i < stmt->bindings.count; i++) {
             const FreyaBinding *binding =
@@ -707,8 +730,14 @@ void walkStmt(Builder &builder, const FreyaStmt *stmt,
                          rangeOf(binding->span,
                                  std::strlen(binding->name)),
                          renderType(binding->type), false,
-                         stmt->is_mutable, scope,
-                         container);
+                         binding->is_reference ? binding->is_mutable
+                                               : stmt->is_mutable,
+                         scope, container, 0,
+                         binding->is_reference
+                             ? (binding->is_mutable
+                                    ? "mutable reference "
+                                    : "reference ")
+                             : "");
             }
         }
         break;
@@ -736,7 +765,13 @@ void walkStmt(Builder &builder, const FreyaStmt *stmt,
         if (stmt->name != nullptr) {
             addLocal(builder, stmt->name,
                      builder.findName(stmt->span.offset, stmt->name),
-                     typeName, inferred, false, scope, container);
+                     typeName, inferred, stmt->is_mutable, scope,
+                     container, 0,
+                     stmt->is_reference
+                         ? (stmt->is_mutable
+                                ? "mutable reference "
+                                : "reference ")
+                         : "");
         }
         for (std::size_t i = 0; i < stmt->bindings.count; i++) {
             const FreyaBinding *binding =

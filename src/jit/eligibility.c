@@ -30,6 +30,12 @@ static int scalar_kind(FreyaTypeKind kind) {
 
 int freya_jit_scalar_signature(const FreyaCompiledFunction *function) {
     size_t i;
+    /* A reference parameter or return looks like its pointee
+       kind here; the scalar path would copy the value and lose
+       the alias, so it never takes a reference signature. */
+    if (function->has_reference_signature) {
+        return 0;
+    }
     if (!scalar_kind(function->return_kind)) {
         return 0;
     }
@@ -741,6 +747,27 @@ static int analyze_path(const FreyaCompiledProgram *program,
         (!freya_jit_scalar_signature(function) ||
          function->capture_count != 0)) {
         return 0;
+    }
+    /* The general path does not emit the reference opcodes or
+       dereference reference locals yet: a reference signature
+       or capture stays on the VM, where aliasing is exact.
+       Reference fields and promoted elements reached through
+       plain values are handled by the shared helpers. */
+    if (function->has_reference_signature) {
+        return 0;
+    }
+    if (function->decl != NULL) {
+        size_t capture_index;
+        for (capture_index = 0;
+             capture_index < function->decl->captures.count;
+             capture_index++) {
+            const FreyaIrCapture *capture =
+                (const FreyaIrCapture *)freya_vec_get(
+                    &function->decl->captures, capture_index);
+            if (capture->is_reference) {
+                return 0;
+            }
+        }
     }
     depths = (int32_t *)malloc(chunk->count * sizeof *depths);
     boundary = (uint8_t *)calloc(chunk->count, 1);

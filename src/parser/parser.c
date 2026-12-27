@@ -169,6 +169,104 @@ int freya_parser_parse_mutable_param(Parser *parser) {
     return 0;
 }
 
+
+int freya_parser_at_reference(const Parser *parser, size_t ahead) {
+    const FreyaToken *token = peek_at(parser, ahead);
+    return token->kind == FREYA_TOK_IDENT && token->text != NULL &&
+           strcmp(token->text, "reference") == 0;
+}
+
+/* reference followed by a binding name: the prefix form. A
+   following colon, comma, closing delimiter, '@', '::', '{', or
+   '(' means reference is the name itself. */
+int freya_parser_reference_prefix_ahead(const Parser *parser) {
+    return freya_parser_at_reference(parser, 0) &&
+           peek_at(parser, 1)->kind == FREYA_TOK_IDENT;
+}
+
+void freya_parser_parse_param_prefix(Parser *parser, int *is_mutable,
+                                    int *is_reference) {
+    *is_mutable = 0;
+    *is_reference = 0;
+    if (check(parser, FREYA_TOK_MUTABLE)) {
+        if (freya_parser_at_reference(parser, 1) &&
+            peek_at(parser, 2)->kind == FREYA_TOK_IDENT) {
+            advance(parser); /* mutable */
+            advance(parser); /* reference */
+            *is_mutable = 1;
+            *is_reference = 1;
+            return;
+        }
+        *is_mutable = freya_parser_parse_mutable_param(parser);
+        if (freya_parser_reference_prefix_ahead(parser)) {
+            freya_parser_error_ex(
+                parser, peek(parser)->span, FREYA_DIAG_PARSE_UNEXPECTED,
+                "'mutable variable reference' is not a parameter form",
+                "write 'mutable reference name: type' for a "
+                "rebindable alias, or 'reference name: type' for a "
+                "fixed alias",
+                "a reference parameter is written 'reference name: "
+                "type' or 'mutable reference name: type', without "
+                "'variable'");
+            advance(parser); /* reference */
+            *is_reference = 1;
+        }
+        return;
+    }
+    if (freya_parser_reference_prefix_ahead(parser)) {
+        advance(parser); /* reference */
+        *is_reference = 1;
+        return;
+    }
+    *is_mutable = freya_parser_parse_mutable_param(parser);
+}
+
+void freya_parser_parse_field_prefix(Parser *parser, int *is_mutable,
+                                    int *is_reference) {
+    *is_mutable = 0;
+    *is_reference = 0;
+    if (check(parser, FREYA_TOK_MUTABLE) &&
+        freya_parser_at_reference(parser, 1) &&
+        peek_at(parser, 2)->kind == FREYA_TOK_IDENT) {
+        advance(parser); /* mutable */
+        advance(parser); /* reference */
+        *is_mutable = 1;
+        *is_reference = 1;
+        return;
+    }
+    if (freya_parser_reference_prefix_ahead(parser)) {
+        advance(parser); /* reference */
+        *is_reference = 1;
+    }
+}
+
+FreyaType *freya_parser_parse_return_type(Parser *parser,
+                                         int *return_is_reference) {
+    *return_is_reference = 0;
+    if (check(parser, FREYA_TOK_MUTABLE) &&
+        freya_parser_at_reference(parser, 1)) {
+        freya_parser_error_ex(
+            parser, peek(parser)->span, FREYA_DIAG_PARSE_UNEXPECTED,
+            "'mutable reference' return is not a form",
+            "write '-> reference type'; the receiving binding "
+            "decides whether the alias may rebind",
+            "a reference return is written '-> reference type'; "
+            "'mutable' belongs on the receiving binding");
+        advance(parser); /* mutable */
+        advance(parser); /* reference */
+        *return_is_reference = 1;
+        return freya_parser_parse_type(parser);
+    }
+    if (freya_parser_at_reference(parser, 0) &&
+        (peek_at(parser, 1)->kind == FREYA_TOK_IDENT ||
+         peek_at(parser, 1)->kind == FREYA_TOK_LPAREN)) {
+        advance(parser); /* reference */
+        *return_is_reference = 1;
+        return freya_parser_parse_type(parser);
+    }
+    return freya_parser_parse_type(parser);
+}
+
 void freya_parser_error_module_dot(Parser *parser, FreyaSpan span,
                                    const char *alias,
                                    const char *name) {
@@ -572,6 +670,55 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         peek_at(parser, 1)->kind == FREYA_TOK_COLON) {
         return parse_select(parser);
     }
+    if ((freya_parser_at_reference(parser, 0) &&
+         peek_at(parser, 1)->kind == FREYA_TOK_VARIABLE) ||
+        (token->kind == FREYA_TOK_MUTABLE &&
+         freya_parser_at_reference(parser, 1) &&
+         peek_at(parser, 2)->kind == FREYA_TOK_VARIABLE)) {
+        /* reference variable name: type = place, or the mutable
+           form. Handled by the variable case below through a
+           shared flag on the statement. */
+        int is_mutable = token->kind == FREYA_TOK_MUTABLE;
+        const FreyaToken *name;
+        advance(parser); /* mutable or reference */
+        if (is_mutable) {
+            advance(parser); /* reference */
+        }
+        advance(parser); /* variable */
+        stmt = freya_parser_new_stmt(parser, FREYA_STMT_VARIABLE,
+                                     token->span);
+        stmt->is_mutable = is_mutable;
+        stmt->is_reference = 1;
+        name = freya_parser_expect(parser, FREYA_TOK_IDENT,
+                                   "a variable name");
+        stmt->name = name->text;
+        stmt->name_span = name->span;
+        if (check(parser, FREYA_TOK_ASSIGN)) {
+            stmt->declared = NULL;
+            stmt->annotation_missing = 1;
+        } else {
+            freya_parser_expect(parser, FREYA_TOK_COLON,
+                                "':' after the variable name");
+            stmt->declared = freya_parser_parse_type(parser);
+        }
+        freya_parser_expect(parser, FREYA_TOK_ASSIGN,
+                            "'=' before the initializer");
+        skip_newlines(parser);
+        stmt->expr = freya_parser_parse_expr_otherwise(parser);
+        freya_parser_expect_statement_end(parser);
+        return stmt;
+    }
+    if (freya_parser_at_reference(parser, 0) &&
+        peek_at(parser, 1)->kind == FREYA_TOK_MUTABLE) {
+        freya_parser_error_ex(
+            parser, token->span, FREYA_DIAG_PARSE_UNEXPECTED,
+            "'reference mutable variable' is not a binding form",
+            "write 'mutable reference variable name: type = place'",
+            "a rebindable alias is written 'mutable reference "
+            "variable name: type = place'");
+        advance(parser); /* reference; mutable variable case follows */
+        return freya_parser_parse_stmt(parser);
+    }
     switch (token->kind) {
     case FREYA_TOK_LET:
     case FREYA_TOK_VARIABLE:
@@ -595,16 +742,45 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         stmt = freya_parser_new_stmt(parser, FREYA_STMT_VARIABLE,
                                      token->span);
         stmt->is_mutable = is_mutable;
+        if (freya_parser_reference_prefix_ahead(parser) &&
+            !check(parser, FREYA_TOK_LPAREN)) {
+            freya_parser_error_ex(
+                parser, peek(parser)->span, FREYA_DIAG_PARSE_UNEXPECTED,
+                "'variable reference' is not a binding form",
+                "write 'reference variable name: type = place', or "
+                "'mutable reference variable name: type = place' "
+                "for a rebindable alias",
+                "a reference binding is written 'reference variable "
+                "name: type = place'");
+            advance(parser); /* reference */
+            stmt->is_reference = 1;
+        }
         if (match(parser, FREYA_TOK_LPAREN)) {
             /* Destructuring: variable (a: integer, _: string) = tuple */
             skip_newlines(parser);
             for (;;) {
-                const FreyaToken *binding_name =
+                const FreyaToken *binding_name;
+                FreyaBinding binding;
+                int binding_mutable = 0;
+                int binding_reference = 0;
+                if (check(parser, FREYA_TOK_MUTABLE) &&
+                    freya_parser_at_reference(parser, 1) &&
+                    peek_at(parser, 2)->kind == FREYA_TOK_IDENT) {
+                    advance(parser); /* mutable */
+                    advance(parser); /* reference */
+                    binding_mutable = 1;
+                    binding_reference = 1;
+                } else if (freya_parser_reference_prefix_ahead(parser)) {
+                    advance(parser); /* reference */
+                    binding_reference = 1;
+                }
+                binding_name =
                     freya_parser_expect(parser, FREYA_TOK_IDENT,
                            "a binding name or '_' in destructuring");
-                FreyaBinding binding;
                 memset(&binding, 0, sizeof binding);
                 binding.span = binding_name->span;
+                binding.is_mutable = binding_mutable;
+                binding.is_reference = binding_reference;
                 if (binding_name->text != NULL &&
                     strcmp(binding_name->text, "_") != 0) {
                     binding.name = binding_name->text;
@@ -665,7 +841,17 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         const FreyaToken *name;
         advance(parser);
         stmt = freya_parser_new_stmt(parser, FREYA_STMT_FOR, token->span);
-        if (check(parser, FREYA_TOK_MUTABLE)) {
+        if (check(parser, FREYA_TOK_MUTABLE) &&
+            freya_parser_at_reference(parser, 1) &&
+            peek_at(parser, 2)->kind == FREYA_TOK_IDENT) {
+            advance(parser); /* mutable */
+            advance(parser); /* reference */
+            stmt->is_mutable = 1;
+            stmt->is_reference = 1;
+        } else if (freya_parser_reference_prefix_ahead(parser)) {
+            advance(parser); /* reference */
+            stmt->is_reference = 1;
+        } else if (check(parser, FREYA_TOK_MUTABLE)) {
             advance(parser);
             stmt->is_mutable = 1;
             if (!match(parser, FREYA_TOK_VARIABLE)) {
@@ -691,6 +877,19 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         } else if (check(parser, FREYA_TOK_LET)) {
             freya_parser_error_let(parser, peek(parser)->span);
             advance(parser);
+        }
+        if (!stmt->is_reference &&
+            freya_parser_reference_prefix_ahead(parser)) {
+            freya_parser_error_ex(
+                parser, peek(parser)->span, FREYA_DIAG_PARSE_UNEXPECTED,
+                "'mutable variable reference' is not a loop form",
+                "write 'for mutable reference name: type in "
+                "iterable:'",
+                "a reference loop variable is written 'for "
+                "reference name: type in iterable:' or 'for mutable "
+                "reference name: type in iterable:'");
+            advance(parser); /* reference */
+            stmt->is_reference = 1;
         }
         name = freya_parser_expect(parser, FREYA_TOK_IDENT, "a loop variable name");
         stmt->name = name->text;

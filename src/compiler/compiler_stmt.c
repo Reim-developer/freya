@@ -17,7 +17,15 @@ static void compile_assign(Compiler *compiler, FreyaIrStmt *stmt) {
            expressions left to right. */
         freya_compiler_compile_expr(compiler, stmt->expr);
         if (step_count == 0) {
-            freya_compiler_emit_store_local(compiler, root_slot, stmt->span);
+            if (stmt->is_rebind) {
+                freya_compiler_emit_op(
+                    compiler, FREYA_OPCODE_STORE_RAW_LOCAL,
+                    stmt->span);
+                freya_compiler_emit_u16(compiler, root_slot,
+                                        stmt->span);
+            } else {
+                freya_compiler_emit_store_local(compiler, root_slot, stmt->span);
+            }
             return;
         }
         for (i = 0; i < step_count; i++) {
@@ -286,18 +294,36 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
                 if (binding->name == NULL) {
                     continue;
                 }
-                freya_compiler_emit_load_local(compiler, hidden, stmt->span);
-                freya_compiler_emit_op(compiler, FREYA_OPCODE_FIELD_LOAD, stmt->span);
-                freya_compiler_emit_u16(compiler, b, stmt->span);
-                if (stmt->is_mutable && binding->is_captured) {
-                    freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_CELL, stmt->span);
+                if (binding->is_reference) {
+                    PathStep step;
+                    step.is_index = 0;
+                    step.kind = 0;
+                    step.field = b;
+                    step.index = NULL;
+                    freya_compiler_emit_path_op(
+                        compiler,
+                        FREYA_OPCODE_LOAD_REFERENCE_PATH,
+                        stmt->span, &step, 1, hidden);
+                    if (binding->is_mutable &&
+                        binding->is_captured) {
+                        freya_compiler_emit_op(
+                            compiler, FREYA_OPCODE_MAKE_CELL,
+                            stmt->span);
+                    }
+                } else {
+                    freya_compiler_emit_load_local(compiler, hidden, stmt->span);
+                    freya_compiler_emit_op(compiler, FREYA_OPCODE_FIELD_LOAD, stmt->span);
+                    freya_compiler_emit_u16(compiler, b, stmt->span);
+                    if (stmt->is_mutable && binding->is_captured) {
+                        freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_CELL, stmt->span);
+                    }
                 }
                 binding_slot = freya_compiler_declare_local(compiler, binding->name);
                 freya_compiler_emit_store_local(compiler, binding_slot, stmt->span);
             }
             break;
         }
-        if (stmt->is_mutable &&
+        if (stmt->is_mutable && !stmt->is_reference &&
             stmt->expr->kind == FREYA_EXPR_LAMBDA) {
             slot = freya_compiler_declare_local(compiler, stmt->name);
             freya_compiler_emit_op(compiler, FREYA_OPCODE_VOID, stmt->span);
@@ -493,9 +519,26 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
             freya_compiler_emit_op(compiler, FREYA_OPCODE_LT_INTEGER, stmt->span);
             exit_jump =
                 freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP_IF_FALSE, stmt->span);
-            freya_compiler_emit_load_local(compiler, iterable_slot, stmt->span);
-            freya_compiler_emit_load_local(compiler, index_slot, stmt->span);
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_INDEX_LOAD, stmt->span);
+            if (stmt->is_reference) {
+                PathStep step;
+                step.is_index = 1;
+                step.kind = 1;
+                step.field = 0;
+                step.index = NULL;
+                freya_compiler_emit_load_local(compiler, index_slot, stmt->span);
+                freya_compiler_emit_path_op(
+                    compiler, FREYA_OPCODE_LOAD_REFERENCE_PATH,
+                    stmt->span, &step, 1, iterable_slot);
+                if (stmt->is_mutable && stmt->is_captured) {
+                    freya_compiler_emit_op(
+                        compiler, FREYA_OPCODE_MAKE_CELL,
+                        stmt->span);
+                }
+            } else {
+                freya_compiler_emit_load_local(compiler, iterable_slot, stmt->span);
+                freya_compiler_emit_load_local(compiler, index_slot, stmt->span);
+                freya_compiler_emit_op(compiler, FREYA_OPCODE_INDEX_LOAD, stmt->span);
+            }
             freya_compiler_emit_store_local(compiler, variable_slot, stmt->span);
             loop = push_loop(compiler, compiler->local_count, mark);
             {

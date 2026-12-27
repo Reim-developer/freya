@@ -70,7 +70,10 @@ int freya_checker_struct_cycle(FreyaCheckerStructCycle *cycle,
     for (i = 0; i < decl->fields.count; i++) {
         const FreyaStructField *field =
             (const FreyaStructField *)freya_vec_get(&decl->fields, i);
-        if (type_contains_struct(cycle, field->type)) {
+        /* A reference field stores a heap cell, so it breaks
+           a by-value cycle. */
+        if (!field->is_reference &&
+            type_contains_struct(cycle, field->type)) {
             result = 1;
             break;
         }

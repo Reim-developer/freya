@@ -12,7 +12,10 @@
 typedef struct {
     const char *name;
     FreyaType *type;
-    int mutable;
+    int mutable; /* plain binding: rebindable; reference
+                    binding: rebindable alias */
+    int is_reference; /* mutation through the alias is always
+                         allowed; mutable governs rebinding */
     int depth;
     size_t lambda_depth;
     int *captured_flag;
@@ -81,6 +84,7 @@ typedef struct {
     int ast_depth;
     int ast_depth_reported;
     FreyaType *return_type;
+    int return_is_reference;
     FreyaType *yield_type; /* non-NULL inside a generator body */
     int in_async;  /* inside an async function or async lambda */
     int in_unsafe; /* inside an unsafe expression (FFI boundary) */
@@ -358,6 +362,40 @@ void freya_checker_declare_symbol_used(FreyaChecker *checker, const char *name,
                                        FreyaType *type, int mutable,
                                        FreyaSpan span, int *captured_flag,
                                        int *result_used_flag);
+void freya_checker_declare_symbol_reference(
+    FreyaChecker *checker, const char *name, FreyaType *type,
+    int mutable, int is_reference, FreyaSpan span,
+    int *captured_flag, int *result_used_flag);
+/* Reference binding checking (checker_reference.c). */
+int freya_checker_reference_kind_allowed(FreyaChecker *checker,
+                                         const FreyaType *type,
+                                         FreyaSpan span,
+                                         const char *what);
+int freya_checker_expr_is_reference_place(FreyaChecker *checker,
+                                          const FreyaExpr *expr);
+void freya_checker_mark_reference_place(FreyaChecker *checker,
+                                        FreyaExpr *expr,
+                                        const FreyaType *expected,
+                                        int allow_wrap,
+                                        const char *what);
+FreyaType *freya_checker_check_reference_expr(FreyaChecker *checker,
+                                              FreyaExpr *expr,
+                                              FreyaType *expected,
+                                              int allow_wrap,
+                                              const char *what);
+int freya_checker_pattern_has_reference(const FreyaPattern *pattern);
+int freya_checker_function_has_reference_signature(
+    const FreyaFunction *function);
+void freya_checker_reject_reference_function_value(
+    FreyaChecker *checker, const FreyaFunction *function,
+    FreyaSpan span, const char *name);
+void freya_checker_check_receiver_mode(FreyaChecker *checker,
+                                       FreyaExpr *expr,
+                                       const FreyaParam *self_param,
+                                       const char *method_name,
+                                       int allow_reference_self);
+FreyaType *freya_checker_analyze_assignment(FreyaChecker *checker,
+                                            FreyaStmt *stmt);
 int freya_checker_type_is_result(const FreyaType *type);
 size_t freya_checker_scope_enter(FreyaChecker *checker);
 void freya_checker_scope_leave(FreyaChecker *checker, size_t mark);
@@ -387,6 +425,7 @@ int freya_checker_type_has_zero(FreyaChecker *checker,
                                 const char *const *seen,
                                 size_t seen_count);
 FreyaType *freya_checker_check_match_arms(FreyaChecker *checker,
+                                          FreyaExpr *scrutinee_expr,
                                           FreyaType *scrutinee,
                                           FreyaVec *arms,
                                           FreyaType *expected,

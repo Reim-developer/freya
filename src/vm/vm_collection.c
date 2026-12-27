@@ -101,6 +101,9 @@ static uint64_t hash_bytes(uint64_t hash, const char *data,
 static uint64_t hash_value(const FreyaValue *value) {
     uint64_t hash = UINT64_C(0xCBF29CE484222325);
     size_t i;
+    while (value->kind == FREYA_TYPE_REFERENCE) {
+        value = &value->array->items[0];
+    }
     hash = hash_mix(hash ^ (uint64_t)value->kind);
     switch (value->kind) {
     case FREYA_TYPE_STRING:

@@ -231,15 +231,53 @@ static void compile_pattern_bindings(Compiler *compiler,
     case FREYA_PATTERN_BINDING:
     case FREYA_PATTERN_NAME: {
         size_t slot = freya_compiler_declare_local(compiler, pattern->name);
-        emit_pattern_load(compiler, scrutinee_slot, steps, step_count,
-                          span);
+        if (pattern->is_reference) {
+            PathStep path[256];
+            size_t step;
+            for (step = 0; step < step_count; step++) {
+                path[step].is_index = 0;
+                path[step].kind = steps[step].is_payload ? 2 : 0;
+                path[step].field = steps[step].field;
+                path[step].index = NULL;
+            }
+            freya_compiler_emit_path_op(
+                compiler, FREYA_OPCODE_LOAD_REFERENCE_PATH, span,
+                path, step_count, scrutinee_slot);
+            if (pattern->is_mutable && pattern->is_captured) {
+                freya_compiler_emit_op(compiler,
+                                       FREYA_OPCODE_MAKE_CELL,
+                                       span);
+            }
+        } else {
+            emit_pattern_load(compiler, scrutinee_slot, steps, step_count,
+                              span);
+        }
         freya_compiler_emit_store_local(compiler, slot, span);
         break;
     }
     case FREYA_PATTERN_AT: {
         size_t slot = freya_compiler_declare_local(compiler, pattern->name);
-        emit_pattern_load(compiler, scrutinee_slot, steps, step_count,
-                          span);
+        if (pattern->is_reference) {
+            PathStep path[256];
+            size_t step;
+            for (step = 0; step < step_count; step++) {
+                path[step].is_index = 0;
+                path[step].kind = steps[step].is_payload ? 2 : 0;
+                path[step].field = steps[step].field;
+                path[step].index = NULL;
+            }
+            freya_compiler_emit_path_op(
+                compiler, FREYA_OPCODE_LOAD_REFERENCE_PATH, span,
+                path, step_count, scrutinee_slot);
+            if (pattern->is_mutable && pattern->is_captured) {
+                freya_compiler_emit_op(compiler,
+                                       FREYA_OPCODE_MAKE_CELL,
+                                       span);
+            }
+        } else {
+            emit_pattern_load(compiler, scrutinee_slot, steps, step_count,
+                              span);
+        }
         freya_compiler_emit_store_local(compiler, slot, span);
         compile_pattern_bindings(compiler, pattern->sub, scrutinee_slot,
                                  steps, step_count, span);

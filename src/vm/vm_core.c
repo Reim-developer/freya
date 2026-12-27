@@ -100,8 +100,9 @@ static FreyaValue *array_writeback_slot(FreyaVm *vm, FreyaVmFrame *frame,
         return NULL;
     }
     target = &vm->stack[frame->base + writeback];
-    if (target->kind == FREYA_TYPE_CELL) {
-        return &target->array->items[0];
+    while (target->kind == FREYA_TYPE_CELL ||
+           target->kind == FREYA_TYPE_REFERENCE) {
+        target = &target->array->items[0];
     }
     return target;
 }
@@ -1225,11 +1226,11 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         }
         /* Store before releasing the old value: a cell target is a
            heap slot, and release can collect synchronously. */
-        if (target->kind == FREYA_TYPE_CELL) {
-            FreyaValue old = target->array->items[0];
-            target->array->items[0] = updated;
-            freya_value_release(old);
-        } else {
+        while (target->kind == FREYA_TYPE_CELL ||
+               target->kind == FREYA_TYPE_REFERENCE) {
+            target = &target->array->items[0];
+        }
+        {
             FreyaValue old = *target;
             *target = updated;
             freya_value_release(old);

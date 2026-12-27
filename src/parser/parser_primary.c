@@ -302,8 +302,8 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
             FreyaParam param;
             const FreyaToken *param_name;
             memset(&param, 0, sizeof param);
-            param.is_mutable =
-                freya_parser_parse_mutable_param(parser);
+            freya_parser_parse_param_prefix(parser, &param.is_mutable,
+                                           &param.is_reference);
             param_name = freya_parser_expect(parser, FREYA_TOK_IDENT, "a parameter name");
             param.name = param_name->text;
             param.span = param_name->span;
@@ -343,7 +343,8 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
             freya_parser_new_type(parser, FREYA_TYPE_ERROR, span);
     } else {
         freya_parser_expect(parser, FREYA_TOK_ARROW, "'->' before the return type");
-        function->return_type = freya_parser_parse_type(parser);
+        function->return_type = freya_parser_parse_return_type(
+            parser, &function->return_is_reference);
     }
     if (match(parser, FREYA_TOK_FAT_ARROW)) {
         FreyaStmt *stmt = freya_parser_new_stmt(parser, FREYA_STMT_RETURN, span);

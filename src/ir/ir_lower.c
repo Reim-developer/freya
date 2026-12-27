@@ -304,6 +304,7 @@ static void lower_captures(Lower *lower, const FreyaVec *from,
         out.name = capture->name;
         out.type = lower_type(lower, capture->type);
         out.is_mutable = capture->is_mutable;
+        out.is_reference = capture->is_reference;
         FREYA_VEC_PUSH(lower->arena, to, FreyaIrCapture, out);
     }
 }
@@ -353,6 +354,9 @@ static FreyaIrPattern *lower_pattern(Lower *lower,
                        elem);
     }
     out->has_rest = pattern->has_rest;
+    out->is_reference = pattern->is_reference;
+    out->is_mutable = pattern->is_mutable;
+    out->is_captured = pattern->is_captured;
     out->variant_index = pattern->variant_index;
     out->type = lower_type(lower, pattern->type);
     return out;
@@ -473,6 +477,13 @@ static FreyaIrExpr *lower_expr(Lower *lower, const FreyaExpr *expr) {
     out->reflect_type = lower_type(lower, expr->reflect_type);
     out->qualified_call = expr->qualified_call;
     out->is_new_expr = expr->is_new_expr;
+    out->is_reference_context = expr->is_reference_context;
+    out->reference_wrap = expr->reference_wrap;
+    out->is_reference_result = expr->is_reference_result;
+    out->identity_equality = expr->identity_equality;
+    out->receiver_is_reference = expr->receiver_is_reference;
+    out->receiver_is_reference_self =
+        expr->receiver_is_reference_self;
     return out;
 }
 
@@ -485,6 +496,8 @@ static FreyaIrStmt *lower_stmt(Lower *lower, const FreyaStmt *stmt) {
     out = freya_ir_stmt_new(lower->arena, stmt->kind, stmt->span);
     out->name = stmt->name;
     out->is_mutable = stmt->is_mutable;
+    out->is_reference = stmt->is_reference;
+    out->is_rebind = stmt->is_rebind;
     out->declared = lower_type(lower, stmt->declared);
     out->expr = lower_expr(lower, stmt->expr);
     out->target = lower_expr(lower, stmt->target);
@@ -559,6 +572,8 @@ static FreyaIrStmt *lower_stmt(Lower *lower, const FreyaStmt *stmt) {
         out_binding.span = binding->span;
         out_binding.type = lower_type(lower, binding->type);
         out_binding.is_captured = binding->is_captured;
+        out_binding.is_reference = binding->is_reference;
+        out_binding.is_mutable = binding->is_mutable;
         FREYA_VEC_PUSH(lower->arena, &out->bindings, FreyaIrBinding,
                        out_binding);
     }
@@ -585,6 +600,7 @@ static void lower_function(Lower *lower, const FreyaFunction *from,
         out.span = param->span;
         out.type = lower_type(lower, param->type);
         out.is_mutable = param->is_mutable;
+        out.is_reference = param->is_reference;
         out.is_captured = param->is_captured;
         out.default_value = lower_expr(lower, param->default_value);
         out.is_variadic = param->is_variadic;
@@ -592,6 +608,7 @@ static void lower_function(Lower *lower, const FreyaFunction *from,
     }
     lower_captures(lower, &from->captures, &to->captures);
     to->return_type = lower_type(lower, from->return_type);
+    to->return_is_reference = from->return_is_reference;
     freya_vec_init(&to->body, sizeof(FreyaIrStmt *));
     for (i = 0; i < from->body.count; i++) {
         FreyaIrStmt *stmt = lower_stmt(
@@ -668,6 +685,8 @@ void freya_ir_lower_program(FreyaArena *arena,
             out_field.span = field->span;
             out_field.type = lower_type(&lower, field->type);
             out_field.is_pub = field->is_pub;
+            out_field.is_reference = field->is_reference;
+            out_field.is_mutable = field->is_mutable;
             FREYA_VEC_PUSH(arena, &out_decl.fields,
                            FreyaIrStructField, out_field);
         }

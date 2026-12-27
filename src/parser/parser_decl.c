@@ -40,8 +40,8 @@ static void parse_params_variadic(Parser *parser, FreyaVec *params,
             freya_parser_parse_annotations(parser);
             freya_parser_take_annotations(parser,
                                           &param.annotations);
-            param.is_mutable =
-                freya_parser_parse_mutable_param(parser);
+            freya_parser_parse_param_prefix(parser, &param.is_mutable,
+                                           &param.is_reference);
             param_name =
                 freya_parser_expect(parser, FREYA_TOK_IDENT, "a parameter name");
             param.name = param_name->text;
@@ -104,7 +104,8 @@ void freya_parser_parse_function_into(Parser *parser, FreyaVec *out,
         function.return_annotation_missing = 1;
     } else {
         freya_parser_expect(parser, FREYA_TOK_ARROW, "'->' before the return type");
-        function.return_type = freya_parser_parse_type(parser);
+        function.return_type = freya_parser_parse_return_type(
+            parser, &function.return_is_reference);
     }
     if (allow_signature_only && !check(parser, FREYA_TOK_COLON)) {
         /* Trait method signature without a default body. */
@@ -219,7 +220,8 @@ void freya_parser_parse_bodyless_function(Parser *parser,
     } else {
         freya_parser_expect(parser, FREYA_TOK_ARROW,
                             "'->' before the return type");
-        function.return_type = freya_parser_parse_type(parser);
+        function.return_type = freya_parser_parse_return_type(
+            parser, &function.return_is_reference);
     }
     if (!is_host) {
         const FreyaToken *library;
@@ -300,9 +302,24 @@ void freya_parser_parse_struct_repr(Parser *parser, FreyaProgram *program,
             }
         }
         freya_parser_parse_annotations(parser);
+        memset(&field, 0, sizeof field);
+        if (check(parser, FREYA_TOK_IDENT) &&
+            strcmp(peek(parser)->text, "static") == 0 &&
+            peek_at(parser, 1)->kind != FREYA_TOK_COLON) {
+            freya_parser_error_ex(
+                parser, peek(parser)->span,
+                FREYA_DIAG_PARSE_INVALID_DECLARATION,
+                "static fields do not exist",
+                "declare an instance field, as in 'public name: "
+                "type' or 'public reference name: type'",
+                "Freya has no static fields; 'reference' does not "
+                "add one");
+            advance(parser); /* static */
+        }
+        freya_parser_parse_field_prefix(parser, &field.is_mutable,
+                                       &field.is_reference);
         field_name =
             freya_parser_expect(parser, FREYA_TOK_IDENT, "a field name");
-        memset(&field, 0, sizeof field);
         freya_parser_take_annotations(parser, &field.annotations);
         field.name = field_name->text;
         field.span = field_name->span;
@@ -818,6 +835,19 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
             advance(parser); /* overload */
         }
         if (member_is(parser, "static") &&
+            peek_at(parser, 1)->kind == FREYA_TOK_IDENT &&
+            strcmp(peek_at(parser, 1)->text, "reference") == 0) {
+            freya_parser_error_ex(
+                parser, peek(parser)->span,
+                FREYA_DIAG_PARSE_INVALID_DECLARATION,
+                "static fields do not exist",
+                "declare an instance field, as in 'public "
+                "reference name: type'",
+                "Freya has no static fields; 'reference' does not "
+                "add one");
+            advance(parser); /* static; field branch follows */
+        }
+        if (member_is(parser, "static") &&
             (peek_at(parser, 1)->kind == FREYA_TOK_FUNCTION ||
              peek_at(parser, 1)->kind == FREYA_TOK_ASYNC ||
              peek_at(parser, 1)->kind == FREYA_TOK_GENERATOR ||
@@ -866,7 +896,8 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
                 function.name = prop_name->text;
                 freya_parser_expect(parser, FREYA_TOK_COLON,
                        "':' after the property name");
-                function.return_type = freya_parser_parse_type(parser);
+                function.return_type = freya_parser_parse_return_type(
+                    parser, &function.return_is_reference);
                 memset(&self_param, 0, sizeof self_param);
                 self_param.name = "self";
                 self_param.span = member_span;
@@ -922,10 +953,16 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
                 rewrite_self_signature(
                     parser, last_method(&implement.methods), &decl);
             }
-        } else if (check(parser, FREYA_TOK_IDENT)) {
-            const FreyaToken *field_name = advance(parser);
+        } else if (check(parser, FREYA_TOK_IDENT) ||
+                   check(parser, FREYA_TOK_MUTABLE)) {
             FreyaStructField field;
+            const FreyaToken *field_name;
             memset(&field, 0, sizeof field);
+            freya_parser_parse_field_prefix(parser, &field.is_mutable,
+                                           &field.is_reference);
+            field_name =
+                freya_parser_expect(parser, FREYA_TOK_IDENT,
+                                    "a field name");
             freya_parser_take_annotations(parser,
                                           &field.annotations);
             field.name = field_name->text;
@@ -1348,6 +1385,17 @@ void freya_parser_parse_alias(Parser *parser, FreyaProgram *program, int is_pub)
 }
 void freya_parser_parse_const(Parser *parser, FreyaProgram *program, int is_pub) {
     FreyaSpan span = advance(parser)->span;
+    if (freya_parser_reference_prefix_ahead(parser)) {
+        freya_parser_error_ex(
+            parser, peek(parser)->span,
+            FREYA_DIAG_PARSE_INVALID_DECLARATION,
+            "a constant cannot be a reference",
+            "declare a reference binding inside a function, as in "
+            "'reference variable name: type = place'",
+            "'const reference' is not a form; constants are "
+            "compile-time literals and cannot alias a place");
+        advance(parser); /* reference */
+    }
     const FreyaToken *name = freya_parser_expect(parser, FREYA_TOK_IDENT, "a constant name");
     FreyaConstDecl decl;
     memset(&decl, 0, sizeof decl);

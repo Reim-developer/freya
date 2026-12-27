@@ -142,6 +142,24 @@ void freya_parser_require_visibility(Parser *parser, int written,
                                      const char *what,
                                      const char *help);
 int freya_parser_parse_mutable_param(Parser *parser);
+/* Contextual 'reference' binding prefix. reference is an ordinary
+   identifier; it is a prefix only where a binding form follows. */
+int freya_parser_at_reference(const Parser *parser, size_t ahead);
+int freya_parser_reference_prefix_ahead(const Parser *parser);
+/* Parameter prefix: [mutable] reference, mutable variable, or
+   none. Stores both modes; a parameter named reference (colon
+   follows) is not a prefix. */
+void freya_parser_parse_param_prefix(Parser *parser, int *is_mutable,
+                                    int *is_reference);
+/* Field prefix: [mutable] reference or none. A field named
+   reference (colon follows) is not a prefix. */
+void freya_parser_parse_field_prefix(Parser *parser, int *is_mutable,
+                                    int *is_reference);
+/* Return type after '->': optional reference mode, then the type.
+   'mutable reference' is diagnosed; the receiving binding decides
+   rebindability. A return type named reference still parses. */
+FreyaType *freya_parser_parse_return_type(Parser *parser,
+                                         int *return_is_reference);
 /* The removed alias.name module access: a caret diagnostic
    naming the alias::name form. Parsing continues with the
    qualified node so one error does not cascade. */

@@ -57,6 +57,107 @@ end
 // 2
 ```
 
+
+## Reference binding
+
+`reference` is a binding property, not a type. A reference
+binding names the same place as its source instead of copying
+the value, so mutation through either name is visible through
+both. The declared type is the pointee type; there is no
+`Reference<T>`, and a reference cannot appear inside another
+type such as `Option<reference Node>`.
+
+```freya run
+private struct Counter:
+    public value: integer
+end
+
+private function bump(reference counter: Counter) -> void:
+    counter.value += 1
+end
+
+private function main() -> void:
+    mutable variable counter: Counter = new Counter(value: 41)
+    mutable variable copy: Counter = counter
+    reference variable alias: Counter = counter
+    bump(counter)
+    print(alias.value)
+    print(copy.value)
+    print(alias == counter)
+    print(alias == copy)
+end
+// output:
+// 42
+// 41
+// true
+// false
+```
+
+The rules are explicit:
+
+- `reference variable name: T = place` aliases a place: a
+  `mutable variable`, a reference binding or parameter, a
+  reference field, or an array element of one. A temporary, a
+  literal, a call result, and an immutable binding have no
+  place to alias and are rejected.
+- A plain reference binding cannot rebind: `alias = other`
+  is an error. `mutable reference variable` may rebind, and
+  rebinding names a different place; it never copy-assigns
+  into the old pointee. Mutation through the alias (field
+  assignment, compound assignment, a `mutable variable self`
+  method, a property setter) is always allowed. Mutable
+  governs rebinding only.
+- Assigning to the original place writes through the shared
+  cell, so every alias observes the new value and keeps the
+  same identity. Copy-on-write growth through a reference
+  alias is likewise observed, unlike a plain array or string
+  alias.
+- An alias crosses a function boundary only through a
+  `reference` parameter (or `mutable reference`, which may
+  rebind locally without affecting the caller). A plain
+  argument copies. A function may also return a reference
+  with `-> reference T`; the caller decides whether the
+  receiving binding may rebind, and a reference to a local
+  escapes safely.
+- `==` and `!=` compare place identity when at least one
+  operand is a reference place. Identity wins over the `Eq`
+  trait and needs no `Eq` implementation. The other operand
+  must be a place of the same type; a temporary is rejected.
+  Plain value equality is unchanged.
+- A field may be declared `public reference next: Option<Node>`
+  or `public mutable reference next: Option<Node>`. A place
+  initializer aliases that place; a temporary initializer
+  wraps a fresh cell; an omitted reference field takes a
+  fresh wrapped zero cell per instance. Copying a struct
+  shares its reference fields: this is the one explicit
+  exception to copy semantics, and it is what makes linked
+  structures and graphs expressible. Rebinding a `mutable
+  reference` field replaces its cell, so aliases of the old
+  cell keep naming the old place.
+- Pattern bindings (`case Some(reference n):`), destructuring
+  bindings (`variable (reference a: Counter, b: integer) =
+  pair`), and `for reference item: T in xs:` alias the
+  matched place, the tuple element place, and each array
+  element place. A match or destructuring on a temporary
+  cannot bind references.
+- Capturing a reference binding shares its cell; capturing a
+  `mutable reference` binding shares the binding itself, so
+  rebinding inside the closure is visible outside.
+- Sending a value over a channel is a value context: the
+  message is a deep-copy snapshot. Aliasing and cycles inside
+  the copied graph are preserved, identity with the sender is
+  cut at the thread boundary, and two sends produce
+  independent graphs. A literal closure capturing a reference
+  in `thread_spawn` is diagnosed, like a mutable capture.
+- Reference parameters and returns have no FFI or host
+  mapping and are rejected there; a `repr(c)` struct cannot
+  contain a reference field. Passing a reference binding as a
+  plain value dereferences and copies, as usual.
+- `void`, `ptr`, `Callback`, `Future`, `Task`, and
+  `Iterator` cannot be aliased. A concrete value cannot
+  coerce to `dynamic Trait` in reference context; bind the
+  dynamic value first, then alias that binding.
+
 ## Reference counting and cycle collection
 
 Heap values are reference-counted and released deterministically

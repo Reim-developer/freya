@@ -56,9 +56,13 @@ shared mutable state to lock.
 
 A `mutable variable` capture is a shared cell, and a shared cell
 cannot cross to the worker heap: deep-copying it would
-silently detach the sharing. A literal closure passed
-directly to `thread_spawn` that captures a `mutable variable` is
-therefore a compile error. Capture a snapshot instead --
+silently detach the sharing. The same holds for a reference
+binding capture, which shares a place. A literal closure passed
+directly to `thread_spawn` that captures a `mutable variable`
+or a reference binding is therefore a compile error. Sending a
+struct with reference fields over a channel snapshots the
+graph: aliasing and cycles inside the copy are preserved, and
+identity with the sender is cut. Capture a snapshot instead --
 `variable count_snapshot: integer = count`, then
 `[capture count_snapshot]` -- or send updates over a channel.
 A closure value stored in a variable first and then spawned

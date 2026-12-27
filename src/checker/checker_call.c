@@ -571,6 +571,8 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
             }
             function = chosen->function;
             expr->callee_function = function;
+            expr->is_reference_result =
+                function->return_is_reference;
             expr->left->text = function->name;
             expr->resolved_name = function->name;
             freya_checker_annotation_use_site(
@@ -619,6 +621,7 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
             return freya_checker_error_type(checker, expr->span);
         }
         expr->callee_function = function;
+        expr->is_reference_result = function->return_is_reference;
         freya_checker_annotation_use_site(
             checker, expr->span, &function->annotations,
             "function", name, function->name);
@@ -773,6 +776,11 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
             reset_type_spans(result, expr->span);
             freya_checker_validate_type(checker, result, 1,
                                         "a return type");
+            if (function->return_is_reference) {
+                freya_checker_reference_kind_allowed(
+                    checker, result, expr->span,
+                    "a reference return");
+            }
             return result;
         }
         if (function->type_params.count > 0) {

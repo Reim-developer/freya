@@ -488,6 +488,9 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
                 freya_checker_method_signature(
                     checker, &match, &params, &internal_name);
                 expr->callee_function = match.method;
+        expr->is_reference_result = match.method->return_is_reference;
+                expr->is_reference_result =
+                    match.method->return_is_reference;
                 freya_checker_annotation_use_site(
                     checker, expr->span,
                     &match.method->annotations, "method",

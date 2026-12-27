@@ -1337,7 +1337,7 @@ FreyaJitCode *freya_jit_compile_general(
                Everything else -- maps, strings, out-of-bounds,
                struct/tuple/enum elements -- takes the helper,
                which keeps the exact diagnostics. */
-            size_t helper[9];
+            size_t helper[10];
             size_t done;
             size_t range_done;
             size_t next;
@@ -1366,6 +1366,8 @@ FreyaJitCode *freya_jit_compile_general(
             helper[7] = emit_jcc(&gen, 0x84);
             EMIT(&gen, 0x83, 0x3e, FREYA_TYPE_TUPLE);
             helper[8] = emit_jcc(&gen, 0x84);
+            EMIT(&gen, 0x83, 0x3e, FREYA_TYPE_REFERENCE);
+            helper[9] = emit_jcc(&gen, 0x84);
             EMIT(&gen, 0x48, 0xff, 0x09);             /* dec qword [rcx] */
             EMIT(&gen, 0x48, 0x8b, 0x06);             /* copy element */
             EMIT(&gen, 0x49, 0x89, 0x44, 0x24, 0xc0);
@@ -1394,7 +1396,7 @@ FreyaJitCode *freya_jit_compile_general(
             patch_here(&gen, done);
             EMIT(&gen, 0x49, 0x83, 0xec, 0x20);       /* sub r12, 32 */
             next = emit_jmp(&gen);
-            for (i = 0; i < 9; i++) {
+            for (i = 0; i < 10; i++) {
                 patch_here(&gen, helper[i]);
             }
             emit_helper_call(&gen, (uintptr_t)&freya_jit_op_binary,

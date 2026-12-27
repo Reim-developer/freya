@@ -66,6 +66,13 @@ static const char *signature_text(FreyaChecker *checker,
         if (i > offset) {
             freya_vec_append(checker->arena, &text, ", ", 2);
         }
+        if (param->is_reference) {
+            const char *prefix = param->is_mutable
+                                     ? "mutable reference "
+                                     : "reference ";
+            freya_vec_append(checker->arena, &text, prefix,
+                             strlen(prefix));
+        }
         freya_vec_append(checker->arena, &text, param->name,
                          strlen(param->name));
         freya_vec_append(checker->arena, &text, ": ", 2);
@@ -73,7 +80,11 @@ static const char *signature_text(FreyaChecker *checker,
         freya_vec_append(checker->arena, &text, buffer,
                          strlen(buffer));
     }
-    freya_vec_append(checker->arena, &text, ") -> ", 5);
+    freya_vec_append(checker->arena, &text,
+                     function->return_is_reference
+                         ? ") -> reference "
+                         : ") -> ",
+                     function->return_is_reference ? 15 : 5);
     freya_type_name(function->return_type, buffer, sizeof buffer);
     freya_vec_append(checker->arena, &text, buffer, strlen(buffer));
     FREYA_VEC_PUSH(checker->arena, &text, char, '\0');
@@ -210,8 +221,9 @@ static void validate_set(FreyaChecker *checker, const char *name,
                     FREYA_DIAG_OVERLOAD_INVALID,
                     "overload member '%s' duplicates the "
                     "parameter types of another member; "
-                    "parameter names and the return type do "
-                    "not distinguish overload members",
+                    "reference mode, parameter names, and the "
+                    "return type do not distinguish overload "
+                    "members",
                     signature_text(checker, function,
                                    member->implement));
                 break;
@@ -1130,9 +1142,18 @@ const FreyaOverloadCandidate *freya_checker_resolve_overload(
                 freya_checker_expect_type(
                     checker, arg->span, param->type, actual,
                     "argument type mismatch");
-            } else if (scored[chosen_at].scores[j] == 1) {
+            } else if (scored[chosen_at].scores[j] == 1 &&
+                       !param->is_reference) {
                 freya_checker_maybe_coerce_dynamic(
                     checker, arg, param->type, actuals[at]);
+            }
+            if (param->is_reference) {
+                freya_checker_reference_kind_allowed(
+                    checker, param->type, arg->span,
+                    "a reference parameter");
+                freya_checker_mark_reference_place(
+                    checker, arg, param->type, 0,
+                    "an argument to a reference parameter");
             }
             FREYA_VEC_PUSH(checker->arena, &ordered, FreyaExpr *,
                            arg);

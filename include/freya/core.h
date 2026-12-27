@@ -118,6 +118,10 @@ typedef enum {
                          expanded before checking */
     FREYA_TYPE_CALLBACK, /* Callback<Function(...) -> T>: persistent
                             FFI callback handle */
+    /* Runtime-only heap cell for a reference binding: one slot
+       holding the pointee. Never a source type; reference is a
+       binding property, not a type. */
+    FREYA_TYPE_REFERENCE,
     FREYA_TYPE_ERROR
 } FreyaTypeKind;
 

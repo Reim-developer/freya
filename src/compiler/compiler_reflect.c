@@ -228,6 +228,7 @@ static FreyaReflectMethod reflect_method(FreyaArena *arena,
         if (param->name != NULL && strcmp(param->name, "self") == 0) {
             first = 1;
             method.mutable_self = param->is_mutable;
+            method.reference_self = param->is_reference;
         }
     }
     method.param_count = function->params.count - first;
@@ -241,8 +242,12 @@ static FreyaReflectMethod reflect_method(FreyaArena *arena,
     }
     method.return_type_name =
         reflect_type_name(arena, function->return_type);
+    method.return_is_reference = function->return_is_reference;
     snprintf(signature, sizeof signature, "%s%s(",
-             method.mutable_self ? "mutable variable self " : "",
+             method.reference_self
+                 ? "reference self "
+                 : method.mutable_self ? "mutable variable self "
+                                       : "",
              method.name);
     for (i = first; i < function->params.count; i++) {
         const FreyaParam *param =
@@ -252,13 +257,22 @@ static FreyaReflectMethod reflect_method(FreyaArena *arena,
         used = strlen(signature);
         if (used + 1 < sizeof signature) {
             snprintf(signature + used, sizeof signature - used,
-                     "%s%s: %s%s", i == first ? "" : ", ", param->name,
-                     inner, param->is_variadic ? "..." : "");
+                     "%s%s%s: %s%s", i == first ? "" : ", ",
+                     param->is_reference && param->is_mutable
+                         ? "mutable reference "
+                         : param->is_reference ? "reference "
+                                               : param->is_mutable
+                                                     ? "mutable variable "
+                                                     : "",
+                     param->name, inner,
+                     param->is_variadic ? "..." : "");
         }
     }
     used = strlen(signature);
     if (used + 1 < sizeof signature) {
-        snprintf(signature + used, sizeof signature - used, ") -> %s",
+        snprintf(signature + used, sizeof signature - used,
+                 ") -> %s%s",
+                 method.return_is_reference ? "reference " : "",
                  method.return_type_name);
     }
     method.signature = reflect_strdup(arena, signature);
@@ -382,6 +396,8 @@ void freya_compiler_reflect_snapshot(FreyaArena *arena, FreyaProgram *program,
                 type->fields[j].type_name =
                     reflect_type_name(arena, field->type);
                 type->fields[j].is_pub = field->is_pub;
+                type->fields[j].is_reference = field->is_reference;
+                type->fields[j].is_mutable = field->is_mutable;
                 reflect_annotations(
                     arena, program, &field->annotations,
                     &type->fields[j].annotations,
@@ -540,6 +556,8 @@ void freya_compiler_reflect_append_instantiations(FreyaArena *arena,
                 type->fields[j].type_name =
                     reflect_type_name(arena, field->type);
                 type->fields[j].is_pub = field->is_pub;
+                type->fields[j].is_reference = field->is_reference;
+                type->fields[j].is_mutable = field->is_mutable;
                 reflect_annotations(
                     arena, program, &field->annotations,
                     &type->fields[j].annotations,

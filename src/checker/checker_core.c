@@ -112,6 +112,8 @@ FreyaType *freya_checker_check_function_ref(FreyaChecker *checker,
         }
         expr->resolved_name = function->name;
         expr->callee_function = function;
+        freya_checker_reject_reference_function_value(
+            checker, function, expr->span, expr->text);
         return freya_checker_function_type(checker, function,
                                            NULL);
     }
@@ -169,5 +171,8 @@ FreyaType *freya_checker_check_function_ref(FreyaChecker *checker,
                                &expr->type_args, expr->span,
                                function->name);
     expr->resolved_name = function->name;
+    expr->callee_function = function;
+    freya_checker_reject_reference_function_value(
+        checker, function, expr->span, expr->text);
     return freya_checker_function_type(checker, function, &expr->type_args);
 }

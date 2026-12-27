@@ -137,6 +137,36 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
         return freya_parser_new_pattern(parser, FREYA_PATTERN_WILDCARD, token->span);
     }
     parser->depth++;
+    if ((check(parser, FREYA_TOK_MUTABLE) &&
+         freya_parser_at_reference(parser, 1) &&
+         peek_at(parser, 2)->kind == FREYA_TOK_IDENT) ||
+        freya_parser_reference_prefix_ahead(parser)) {
+        int is_mutable = check(parser, FREYA_TOK_MUTABLE);
+        const FreyaToken *name;
+        if (is_mutable) {
+            advance(parser); /* mutable */
+        }
+        advance(parser); /* reference */
+        name = advance(parser);
+        if (match(parser, FREYA_TOK_AT)) {
+            pattern = freya_parser_new_pattern(parser, FREYA_PATTERN_AT,
+                                              name->span);
+            pattern->name = name->text;
+            pattern->is_reference = 1;
+            pattern->is_mutable = is_mutable;
+            skip_newlines(parser);
+            pattern->sub = freya_parser_parse_pattern(parser);
+        } else {
+            pattern = freya_parser_new_pattern(parser,
+                                              FREYA_PATTERN_BINDING,
+                                              name->span);
+            pattern->name = name->text;
+            pattern->is_reference = 1;
+            pattern->is_mutable = is_mutable;
+        }
+        parser->depth--;
+        return pattern;
+    }
     switch (token->kind) {
     case FREYA_TOK_INTEGER: {
         int64_t value;

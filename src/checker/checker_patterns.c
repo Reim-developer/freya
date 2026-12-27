@@ -37,6 +37,21 @@ static FreyaType *substituted(FreyaChecker *checker, FreyaType *type,
     return type;
 }
 
+static void declare_pattern_binding(FreyaChecker *checker,
+                                    FreyaPattern *pattern,
+                                    FreyaType *type) {
+    if (pattern->is_reference) {
+        freya_checker_reference_kind_allowed(
+            checker, type, pattern->span,
+            "a reference pattern binding");
+    }
+    freya_checker_declare_symbol_reference(
+        checker, pattern->name, type,
+        pattern->is_reference ? pattern->is_mutable : 0,
+        pattern->is_reference, pattern->span, &pattern->is_captured,
+        NULL);
+}
+
 static void validate_pattern(FreyaChecker *checker, FreyaPattern *pattern,
                              FreyaType *type);
 
@@ -223,8 +238,7 @@ static void validate_pattern(FreyaChecker *checker, FreyaPattern *pattern,
     case FREYA_PATTERN_WILDCARD:
         break;
     case FREYA_PATTERN_BINDING:
-        freya_checker_declare_symbol(checker, pattern->name, type, 0,
-                                     pattern->span);
+        declare_pattern_binding(checker, pattern, type);
         break;
     case FREYA_PATTERN_NAME: {
         /* A bare name is a variant pattern when the scrutinee enum
@@ -250,14 +264,12 @@ static void validate_pattern(FreyaChecker *checker, FreyaPattern *pattern,
             pattern->kind = FREYA_PATTERN_VARIANT;
         } else {
             pattern->kind = FREYA_PATTERN_BINDING;
-            freya_checker_declare_symbol(checker, pattern->name, type, 0,
-                                         pattern->span);
+            declare_pattern_binding(checker, pattern, type);
         }
         break;
     }
     case FREYA_PATTERN_AT:
-        freya_checker_declare_symbol(checker, pattern->name, type, 0,
-                                     pattern->span);
+        declare_pattern_binding(checker, pattern, type);
         validate_pattern(checker, pattern->sub, type);
         break;
     case FREYA_PATTERN_MACRO:
@@ -1083,6 +1095,7 @@ static int useful(Usefulness *ctx, FreyaPattern **rows, size_t nrows,
 }
 
 FreyaType *freya_checker_check_match_arms(FreyaChecker *checker,
+                                          FreyaExpr *scrutinee_expr,
                                           FreyaType *scrutinee,
                                           FreyaVec *arms,
                                           FreyaType *expected,
@@ -1090,6 +1103,19 @@ FreyaType *freya_checker_check_match_arms(FreyaChecker *checker,
                                           int *all_return_out) {
     FreyaType *result = expected;
     int all_return = arms->count > 0;
+    if (scrutinee_expr != NULL) {
+        size_t arm_index;
+        for (arm_index = 0; arm_index < arms->count; arm_index++) {
+            FreyaMatchArm *arm =
+                (FreyaMatchArm *)freya_vec_get(arms, arm_index);
+            if (freya_checker_pattern_has_reference(arm->pattern)) {
+                freya_checker_mark_reference_place(
+                    checker, scrutinee_expr, scrutinee, 0,
+                    "a match with a reference pattern binding");
+                break;
+            }
+        }
+    }
     int *pattern_valid = (int *)freya_arena_alloc(
         checker->arena, (arms->count == 0 ? 1 : arms->count) * sizeof(int));
     size_t i;

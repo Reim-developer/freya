@@ -128,7 +128,14 @@
     X(CALL_DYNAMIC, DYNAMIC_CALL)                                                     \
     X(AWAIT, NONE)                                                            \
     X(DEFER_PUSH, U16)                                                       \
-    X(DEFER_RUN, U16)
+    X(DEFER_RUN, U16)                                                        \
+    X(MAKE_REFERENCE, NONE)                                                  \
+    X(STORE_RAW_LOCAL, U16)                                                  \
+    X(DEREF_REFERENCE, NONE)                                                 \
+    X(EQ_IDENTITY, NONE)                                                     \
+    X(NE_IDENTITY, NONE)                                                     \
+    X(LOAD_REFERENCE_PATH, PATH)                                             \
+    X(STORE_PATH_RAW, PATH)
 
 typedef enum {
 #define FREYA_OPCODE_ENUM(name, operand) FREYA_OPCODE_##name,
@@ -229,6 +236,10 @@ typedef struct {
                         the JIT inliner honors both */
     int is_generator; /* calling creates a generator, body deferred */
     int is_async; /* calling creates a Future, body deferred */
+    int has_reference_signature; /* any reference parameter, self,
+                                    or return: scalar JIT and
+                                    inlining must not treat the
+                                    signature as plain values */
     int is_extern; /* FFI declaration, no chunk body */
     int is_host;   /* embedding host function, no chunk body */
     int is_stdlib; /* defined in a std module: runtime errors
@@ -287,6 +298,8 @@ typedef struct {
     const char *name;
     const char *type_name;
     int is_pub;
+    int is_reference;
+    int is_mutable; /* reference field may rebind */
     FreyaReflectAnnotation *annotations;
     size_t annotation_count;
 } FreyaReflectField;
@@ -304,6 +317,8 @@ typedef struct {
     int is_property_setter;
     int is_constructor;
     int mutable_self;
+    int reference_self;
+    int return_is_reference;
     int has_default;
     FreyaReflectAnnotation *annotations;
     size_t annotation_count;

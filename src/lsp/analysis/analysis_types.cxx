@@ -90,6 +90,7 @@ std::string renderType(const FreyaType *type) {
     }
     case FREYA_TYPE_MACRO:
         return textOf(type->macro_name) + "!(...)";
+    case FREYA_TYPE_REFERENCE:
     case FREYA_TYPE_ERROR:
         return "?";
     }

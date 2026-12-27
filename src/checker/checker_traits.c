@@ -1167,30 +1167,13 @@ FreyaType *freya_checker_check_trait_method_call(
         expr->type_args.count = 0;
     }
     if (match->method->params.count > 0) {
-        const FreyaParam *self_param = (const FreyaParam *)freya_vec_get(
-            &match->method->params, 0);
-        if (self_param->is_mutable) {
-            if (expr->left->kind != FREYA_EXPR_NAME) {
-                freya_checker_diag(
-                    checker, expr->span, FREYA_DIAG_MUTABILITY_RECEIVER,
-                    "method '%s' takes mutable variable self and must be called "
-                    "on a mutable variable",
-                    expr->text);
-            } else {
-                const FreyaCheckerSymbol *symbol =
-                    freya_checker_lookup_symbol(checker,
-                                                expr->left->text,
-                                                expr->left->span);
-                if (symbol != NULL && !symbol->mutable) {
-                    freya_checker_diag_immutable(
-                        checker, expr->span, expr->left->text,
-                        "method '%s' takes mutable variable self but '%s' "
-                        "is immutable",
-                        expr->text, expr->left->text);
-                }
-            }
-        }
+        freya_checker_check_receiver_mode(
+            checker, expr,
+            (const FreyaParam *)freya_vec_get(&match->method->params,
+                                              0),
+            expr->text, 0);
     }
+    expr->is_reference_result = match->method->return_is_reference;
     expr->callee_function =
         match->implement_method != NULL ? match->implement_method
                                    : match->method;

@@ -262,6 +262,30 @@ static FreyaType *parse_type_depth(Parser *parser, int *depth_out) {
         }
         return error_reserved_function(parser, span, depth_out);
     }
+    if ((check(parser, FREYA_TOK_MUTABLE) &&
+         freya_parser_at_reference(parser, 1)) ||
+        (freya_parser_at_reference(parser, 0) &&
+         (peek_at(parser, 1)->kind == FREYA_TOK_IDENT ||
+          peek_at(parser, 1)->kind == FREYA_TOK_LPAREN))) {
+        /* reference is a binding property, not a type:
+           Option<reference Node> and reference Node[] have no
+           meaning. A type named reference still parses when no
+           second type follows. */
+        FreyaSpan span = peek(parser)->span;
+        freya_parser_error_ex(
+            parser, span, FREYA_DIAG_PARSE_INVALID_DECLARATION,
+            "'reference' is not a type",
+            "put 'reference' on the binding or field, as in "
+            "'reference variable name: type = place' or 'public "
+            "reference name: type'",
+            "'reference' is a binding property, not a type; it "
+            "cannot appear inside a type");
+        if (check(parser, FREYA_TOK_MUTABLE)) {
+            advance(parser); /* mutable */
+        }
+        advance(parser); /* reference */
+        return parse_type_depth(parser, depth_out);
+    }
     if (check(parser, FREYA_TOK_IDENT) &&
         strcmp(peek(parser)->text, "dynamic") == 0 &&
         peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {

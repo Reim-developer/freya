@@ -264,6 +264,10 @@
           "name": "keyword.control.flow.freya"
         },
         {
+          "match": "\\b(mutable\\s+reference|reference)(?=\\s+(variable|[A-Za-z_]))",
+          "name": "keyword.declaration.freya"
+        },
+        {
           "match": "\\b(function|struct|enum|implement|trait|class|type|const|variable|mutable|new|generator|async|extern|unsafe|using|use|public|private|host|static|overload|property|constructor)\\b",
           "name": "keyword.declaration.freya"
         },

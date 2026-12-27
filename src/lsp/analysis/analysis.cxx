@@ -146,7 +146,11 @@ std::string functionDetail(const FreyaFunction *fn,
                 result += ", ";
             }
             first = false;
-            if (param->is_mutable) {
+            if (param->is_reference) {
+                result += param->is_mutable
+                              ? "mutable reference "
+                              : "reference ";
+            } else if (param->is_mutable) {
                 result += "mutable variable ";
             }
             result += textOf(param->name);
@@ -208,7 +212,10 @@ std::string functionDetail(const FreyaFunction *fn,
             result += ", ";
         }
         first = false;
-        if (param->is_mutable) {
+        if (param->is_reference) {
+            result += param->is_mutable ? "mutable reference "
+                                        : "reference ";
+        } else if (param->is_mutable) {
             result += "mutable variable ";
         }
         result += textOf(param->name);
@@ -219,6 +226,9 @@ std::string functionDetail(const FreyaFunction *fn,
         }
     }
     result += ") -> ";
+    if (fn->return_is_reference) {
+        result += "reference ";
+    }
     result += renderType(fn->return_type);
     return result;
 }
@@ -249,11 +259,18 @@ Symbol functionSymbol(Builder &builder, const FreyaFunction *fn,
     symbol.isStatic = fn->is_static != 0;
     symbol.isAsync = fn->is_async != 0;
     symbol.isOverload = fn->is_overload != 0;
-    symbol.returnType = renderType(fn->return_type);
+    symbol.returnType =
+        (fn->return_is_reference ? "reference " : "") +
+        renderType(fn->return_type);
     for (std::size_t i = 0; i < fn->params.count; i++) {
         const FreyaParam *param = vecAt<FreyaParam>(fn->params, i);
         symbol.parameterNames.push_back(textOf(param->name));
-        symbol.parameterTypes.push_back(renderType(param->type));
+        symbol.parameterTypes.push_back(
+            (param->is_reference
+                 ? (param->is_mutable ? "mutable reference "
+                                      : "reference ")
+                 : "") +
+            renderType(param->type));
     }
     return symbol;
 }
@@ -295,10 +312,18 @@ void extractFunctionBody(Builder &builder, const FreyaFunction *fn,
         symbol.fullRange = symbol.nameRange;
         symbol.typeName = renderType(param->type);
         symbol.detail = annotationPrefix(param->annotations) +
+                        (param->is_reference
+                             ? (param->is_mutable
+                                    ? "mutable reference "
+                                    : "reference ")
+                             : param->is_mutable
+                                   ? "mutable variable "
+                                   : "") +
                         symbol.name + ": " + symbol.typeName;
         annotationReferences(builder, param->annotations);
         symbol.container = container;
         symbol.isMutable = param->is_mutable != 0;
+        symbol.isReference = param->is_reference != 0;
         symbol.scopeOffset = scope;
         builder.out.file_.symbols.push_back(symbol);
         walkType(builder, param->type, scope);
@@ -505,6 +530,11 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
             member.typeName = renderType(field->type);
             member.detail = annotationPrefix(field->annotations) +
                             (field->is_pub ? "public " : "private ") +
+                            (field->is_reference
+                                 ? (field->is_mutable
+                                        ? "mutable reference "
+                                        : "reference ")
+                                 : "") +
                             symbol.name + "::" + member.name +
                             ": " + member.typeName;
             annotationReferences(builder, field->annotations);
@@ -512,6 +542,8 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
                 builder.docComment(field->span.offset);
             member.container = symbol.name;
             member.isPublic = field->is_pub != 0;
+            member.isReference = field->is_reference != 0;
+            member.isMutable = field->is_mutable != 0;
             file.symbols.push_back(member);
             walkType(builder, field->type, 0);
         }

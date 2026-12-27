@@ -185,15 +185,25 @@ static FreyaType *closure_arg(FreyaChecker *checker, FreyaExpr *expr,
 static int mutable_receiver(FreyaChecker *checker, FreyaExpr *expr) {
     const FreyaCheckerSymbol *symbol;
     if (expr->left->kind != FREYA_EXPR_NAME) {
+        if (expr->left->kind == FREYA_EXPR_FIELD &&
+            freya_checker_expr_is_reference_place(checker,
+                                                  expr->left)) {
+            expr->receiver_is_reference = 1;
+            expr->left->is_reference_context = 1;
+            expr->left->reference_wrap = 0;
+            return 1;
+        }
         freya_checker_diag(checker, expr->span, FREYA_DIAG_MUTABILITY_RECEIVER,
                            "method '%s' mutates its receiver and must be "
-                           "called on a mutable variable",
+                           "called on a mutable variable, a reference "
+                           "binding, or a reference field",
                            expr->text);
         return 0;
     }
     symbol = freya_checker_lookup_symbol(checker, expr->left->text,
                                          expr->left->span);
-    if (symbol != NULL && !symbol->mutable) {
+    if (symbol != NULL && !symbol->mutable &&
+        !symbol->is_reference) {
         freya_checker_diag_immutable(
             checker, expr->span, expr->left->text,
             "method '%s' mutates '%s' but it is immutable",

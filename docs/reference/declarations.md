@@ -120,6 +120,15 @@ A parameter may declare a literal default: `name: string =
 "world"`. Defaults are literals only (`integer`, `float`, `boolean`,
 `string`, with a leading `-` on numbers), matching constants.
 Parameters with defaults must come after every required parameter.
+A parameter may alias the caller's place instead of copying
+it: `reference name: T`, or `mutable reference name: T` when
+the parameter may rebind locally. A function may return a
+reference with `-> reference T`, and an inherent or class
+method may declare `reference self: Self` to observe the
+receiver place itself, including reentrant mutation. Reference
+parameters cannot have defaults and cannot be variadic.
+Overload members cannot differ only by reference mode, and a
+trait implementation must match the declared reference modes.
 The last parameter may be variadic: `values: integer...` collects the
 trailing positional arguments into an `integer[]` local. It may follow
 defaulted parameters, cannot itself have a default, and cannot be

@@ -197,6 +197,12 @@ static FreyaValue type_info_json(FreyaVm *vm,
         json_object_put(vm, &field, "is_public",
                         json_boolean_value(vm, type->fields[i].is_pub));
         json_object_put(
+            vm, &field, "is_reference",
+            json_boolean_value(vm, type->fields[i].is_reference));
+        json_object_put(
+            vm, &field, "is_mutable",
+            json_boolean_value(vm, type->fields[i].is_mutable));
+        json_object_put(
             vm, &field, "annotations",
             annotations_json(vm, type->fields[i].annotations,
                              type->fields[i].annotation_count));
@@ -234,6 +240,12 @@ static FreyaValue type_info_json(FreyaVm *vm,
                         json_boolean_value(vm, method->is_constructor));
         json_object_put(vm, &entry, "mutable_self",
                         json_boolean_value(vm, method->mutable_self));
+        json_object_put(vm, &entry, "reference_self",
+                        json_boolean_value(vm,
+                                           method->reference_self));
+        json_object_put(
+            vm, &entry, "return_is_reference",
+            json_boolean_value(vm, method->return_is_reference));
         json_object_put(vm, &entry, "has_default",
                         json_boolean_value(vm, method->has_default));
         json_object_put(
@@ -306,6 +318,9 @@ static const char *value_type_name(const FreyaValue *value,
                  value->array->items[2].string->data);
         break;
     case FREYA_TYPE_CELL: snprintf(buffer, size, "cell"); break;
+    case FREYA_TYPE_REFERENCE:
+        return value_type_name(&value->array->items[0], buffer,
+                               size);
     default: snprintf(buffer, size, "unknown"); break;
     }
     return buffer;
@@ -331,6 +346,9 @@ static int value_to_json(FreyaVm *vm, const FreyaValue *value,
         return json_fail(error_out,
                          "value is nested deeper than 128 (or cyclic) "
                          "and cannot be reflected to JSON");
+    }
+    while (value->kind == FREYA_TYPE_REFERENCE) {
+        value = &value->array->items[0];
     }
     switch (value->kind) {
     case FREYA_TYPE_VOID:
@@ -804,6 +822,12 @@ static int json_to_value(FreyaVm *vm,
                 return 0;
             }
             descriptor_free(&field_descriptor);
+            if (field->is_reference) {
+                FreyaValue cell =
+                    freya_value_heap(FREYA_TYPE_REFERENCE, 1);
+                cell.array->items[0] = result.struct_fields[i];
+                result.struct_fields[i] = cell;
+            }
         }
         *out = result;
         return 1;
