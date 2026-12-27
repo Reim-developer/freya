@@ -106,7 +106,14 @@ in the superseded 0.2.0 section.
   pool initializes, decimal digits from 1 to 1024, every
   other value an explicit operation `Failure`), queued
   work that is cancelled never runs, and running work
-  that is cancelled discards its result.
+  that is cancelled discards its result. Async HTTPS then
+  moved off the pool onto libcurl's multi handle in the
+  reactor (socket readiness through libuv, one timer for
+  libcurl's timeout and the policy deadlines): concurrent
+  transfers are bounded by sockets, a saturated pool
+  cannot delay a fetch, and cancelling a fetch closes its
+  sockets mid-transfer. The `std/https` surface, policy,
+  timeouts, and error text are unchanged.
 
 - `std/tcp` gains async forms: `TcpStream::connect_async`,
   `read_async`, `write_async`, `read_bytes_async`,

@@ -1077,11 +1077,13 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
    task's wait never completes or delivers later: a select
    drops its interest, its deadline timer, and any unlanded
    pending send; an async send unlinks its pending send; a
-   timer stops its uv_timer; queued file or HTTP work that
-   has not started is cancelled and never runs, while work
+   timer stops its uv_timer; queued file work that has
+   not started is cancelled and never runs, while work
    already running is detached and its result discarded
    when it finishes (the blocking work itself is not
-   interrupted). The future fails cancelled at once, without
+   interrupted); an HTTPS transfer leaves the libcurl
+   multi handle mid-transfer for real. The future fails
+   cancelled at once, without
    waiting for any close callback; deferred cleanup runs in
    the cancelling poll, never in a libuv callback. A
    channel receive keeps its waiter-queue place until it
@@ -1537,7 +1539,7 @@ static FreyaValue block_on_inner(FreyaVm *vm, FreyaValue future,
             /* Nothing progressed. Futures enqueued during the
                turn that this turn did not poll (woken frames,
                spawns, unpolled primitives) are runnable next
-               turn; requeued select, file, and HTTP
+               turn; requeued select, file, HTTPS, and TCP
                primitives are waiting on readiness, not
                runnable. */
             int runnable = 0;
