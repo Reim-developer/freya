@@ -3,7 +3,7 @@
 An annotation is compile-time metadata written before a
 declaration. Annotations never run code: their arguments are
 constants only (string, integer, float, boolean, or a bare name for an
-enum-like value), positional or named. Builtin annotations are
+enumeration-like value), positional or named. Builtin annotations are
 enforced by the checker and the JIT;
 custom annotations are declared explicitly with their targets,
 retention, and repeatability.
@@ -28,8 +28,8 @@ private function other() returns integer:
 end
 ```
 
-Annotations attach to functions and methods, structs, classes,
-enums, traits, type aliases, constants, fields, enum variants,
+Annotations attach to functions and methods, structures, classes,
+enumerations, traits, type aliases, constants, fields, enumeration variants,
 and parameters. An annotation before anything else (an import,
 a `use`, an `implement`, a test block) is a syntax error. A
 parameter annotation precedes the parameter:
@@ -132,7 +132,7 @@ end
 ```
 
 - `target` (or `targets`) is one target name or a list of
-  them: `function`, `method`, `type` (struct, class, enum,
+  them: `function`, `method`, `type` (structure, class, enumeration,
   trait, or alias), `field`, `parameter`, `variant`, and
   `constant`.
 - `retention` is `source` or `runtime`. Source-retention
@@ -142,7 +142,7 @@ end
 - `repeatable` is `true` or `false`. A non-repeatable
   annotation applied twice to one declaration is an error.
 - Parameter types are `string`, `integer`, `float`, `boolean`, and
-  `name` (a bare enum-like name). An `integer` constant is
+  `name` (a bare enumeration-like name). An `integer` constant is
   accepted for a `float` parameter.
 
 A `public` annotation may be used from another module as
@@ -165,7 +165,7 @@ option in a declaration.
 
 ```freya compile-error
 @must_use
-private struct Point:
+private structure Point:
     public x: integer
 end
 

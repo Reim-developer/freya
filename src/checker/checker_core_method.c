@@ -402,12 +402,12 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             *result_out = boolean_type;
             return 1;
         }
-        if (strcmp(name, "ptr") == 0) {
+        if (strcmp(name, "pointer") == 0) {
             if (!arity(checker, expr, 0)) return 1;
             if (!checker->in_unsafe) {
                 freya_checker_diag(
                     checker, expr->span, FREYA_DIAG_FFI_UNSAFE_REQUIRED,
-                    "Callback.ptr exposes a raw C function pointer "
+                    "Callback.pointer exposes a raw C function pointer "
                     "and must be inside an unsafe expression");
             }
             expr->core_method = FREYA_CORE_CALLBACK_PTR;

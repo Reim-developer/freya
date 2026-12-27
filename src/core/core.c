@@ -488,7 +488,7 @@ static const FreyaDiagCodeInfo DIAG_CODES[] = {
      "use operands the operator is defined for; Freya never converts implicitly"},
     {FREYA_DIAG_TYPE_RECURSIVE, "E0406", "recursive type",
      "recursive type",
-     "break the cycle with an indirection such as an array, map, or enum payload"},
+     "break the cycle with an indirection such as an array, map, or enumeration payload"},
     {FREYA_DIAG_TYPE_CANNOT_INFER, "E0407", "cannot infer a type",
      "cannot infer the type",
      "add an explicit ': type' annotation"},

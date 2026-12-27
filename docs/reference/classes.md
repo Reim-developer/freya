@@ -1,11 +1,11 @@
 # Classes
 
-A class is syntax sugar over a struct and its inherent implement. It is
+A class is syntax sugar over a structure and its inherent implement. It is
 not a second abstraction system and there is no class inheritance:
 composition uses fields, and polymorphism uses traits and trait
-objects ([Traits](traits.md)). A class value is a struct value. It
+objects ([Traits](traits.md)). A class value is a structure value. It
 copies by value on assignment, argument passing, and return, its
-fields are retained and released with the ordinary struct rules,
+fields are retained and released with the ordinary structure rules,
 and cycles through it are collected by the ordinary cycle
 collector. The shared, dynamically dispatched form is `dynamic Trait`,
 whose values alias like arrays.
@@ -54,10 +54,10 @@ end
 
 ## Desugaring
 
-The declaration above desugars to a struct declaration plus one
+The declaration above desugars to a structure declaration plus one
 inherent implement, the class body:
 
-- each field is a struct field carrying member visibility;
+- each field is a structure field carrying member visibility;
 - each method is an inherent implement method;
 - `constructor` declares the constructor, called
   `new Counter(...)`; the removed `Counter::new(...)` and
@@ -74,7 +74,7 @@ special only where a class or a class member is expected, so
 existing identifiers with those names keep working elsewhere. In a
 member signature or field type, `Self` means the class type applied
 to its type parameters, as in `Box<T>`. A class may be generic,
-with bounds on its type parameters exactly as on a struct; static
+with bounds on its type parameters exactly as on a structure; static
 calls supply the class arguments, as in `new Box<integer>(7)`, and a
 method call on a generic receiver takes the implement parameters from
 the receiver type unless the method declares its own.
@@ -82,7 +82,7 @@ the receiver type unless the method declares its own.
 There are no generator methods, constants, or nested declarations
 in a class body. A class implements traits with ordinary
 `implement Trait for Counter:` blocks, and a class value coerces to
-`dynamic Trait` exactly like a struct value.
+`dynamic Trait` exactly like a structure value.
 
 ## Visibility
 
@@ -94,14 +94,14 @@ methods, properties, and closures written there. A trait implement
 for the class and a separate inherent implement do not gain private
 access; they see the public surface only. A private constructor
 is callable only inside the class body, which is the
-factory-only form. The same explicit rule covers struct fields
+factory-only form. The same explicit rule covers structure fields
 and inherent implement methods, whose private scope is the declaring
 module instead of a class body; see
 [Declarations](declarations.md#visibility).
 
 Visibility is enforced on field access, function-field calls,
 method and property access, static calls, construction, and
-struct patterns. Construction is written only with `new`: a
+structure patterns. Construction is written only with `new`: a
 class with a constructor is built through that constructor, and
 a class with no constructor is built from its fields, which is
 rejected outside the class body when any field is private. A
@@ -134,8 +134,8 @@ parameter cannot match a field.
 
 A field with no matching parameter takes its zero value: numeric,
 boolean, and character zero, the empty string, an empty array, map, or set,
-the range `0..0`, a tuple or struct of zero values, `None` for an
-`Option`, and the first variant of an enum when it is a unit
+the range `0..0`, a tuple or structure of zero values, `None` for an
+`Option`, and the first variant of an enumeration when it is a unit
 variant or carries a zero payload. A `dynamic`, function, `Iterator`,
 `Result`, or bare type-parameter field has no zero value; the
 constructor must take a matching parameter for it. That is
@@ -143,10 +143,10 @@ diagnosed at the constructor, naming the field.
 
 A class with no constructor is constructed from its fields with
 `new Point(...)`, positional arguments in field declaration order
-or named arguments by field name, exactly like a struct. When a
+or named arguments by field name, exactly like a structure. When a
 field is private, that construction is rejected outside the class
 body and a constructor or a static factory method is the
-explicit form. Structs use the same constructor syntax:
+explicit form. Structures use the same constructor syntax:
 `new Point(10, 20)` and `new Point(y: 20, x: 10)` build the same
 value. Generic construction supplies the
 class arguments, as in `new Box<integer>(7)`. Declaring the

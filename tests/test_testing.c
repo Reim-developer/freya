@@ -299,7 +299,7 @@ static void test_exit_in_test_is_isolated(void) {
 
 static void test_assert_eq_structural_values(void) {
     RunResult result = run_source(
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
@@ -323,7 +323,7 @@ static void test_assert_eq_structural_values(void) {
 
 static void test_assert_eq_failure_message_formats_values(void) {
     RunResult result = run_source(
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"

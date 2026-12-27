@@ -6,7 +6,7 @@
 
 import std::process from std as process
 
-public struct Ran:
+public structure Ran:
 	public status: integer
 	public signal: integer
 	public stdout: string
@@ -18,7 +18,7 @@ end
 // the working directory; env pairs are "name=value"
 // strings applied over the inherited environment unless
 // clear_env is set; timeout_ms 0 is no deadline.
-public struct Spec:
+public structure Spec:
 	public program: string
 	public args: string[]
 	public cwd: string

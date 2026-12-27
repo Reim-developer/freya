@@ -4,7 +4,7 @@
 import std::reflect from std as reflect
 import std::json from std as json
 
-private struct ReflectPoint:
+private structure ReflectPoint:
 	public x: integer
 	public y: integer
 end
@@ -12,7 +12,7 @@ end
 test "reflect type_info":
 	match reflect::type_info("ReflectPoint"):
 		case Some(info):
-			assert_eq(info.kind, "struct")
+			assert_eq(info.kind, "structure")
 			assert_eq(len(info.fields), 2)
 			assert_true(reflect::field(info, "x").is_some())
 			assert_true(reflect::field(info, "nope").is_none())
@@ -70,7 +70,7 @@ public annotation StdRoute(target = [type, field], retention = runtime, repeatab
 end
 
 @annotations[StdRoute(path = "/point")]
-private struct AnnotatedPoint:
+private structure AnnotatedPoint:
 	@StdRoute(path = "/x", priority = 1)
 	public x: integer
 	public y: integer

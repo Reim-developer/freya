@@ -31,7 +31,7 @@ annotations. Every
 diagnostic carries a caret span with a label and a `= help:` line; type,
 annotation, and syntax mismatches also carry structured `= expected:`
 and `= found:` lines. Did-you-mean suggestions cover unknown variables,
-functions, types, struct fields, enum variants, and `std.` functions
+functions, types, structure fields, enumeration variants, and `std.` functions
 when a close name exists. Tabs in the source line expand to four-column
 tab stops so the carets align, and a very long line is windowed around
 the span instead of printed whole. The language server publishes the
@@ -235,7 +235,7 @@ changing the error. See [std/fs](../stdlib/fs.md) and
 
 Trait objects (`dynamic Trait`) and supertraits are part of the
 language; see [Traits](traits.md). Classes are syntax sugar over a
-struct and its inherent implement, with no class inheritance; see
+structure and its inherent implement, with no class inheritance; see
 [Classes](classes.md). The formatter, REPL, and debugger ship as
 the `freya fmt`, `freya repl`, and `freya debug` commands; see the
 [Command line reference](../cli.md).

@@ -25,12 +25,12 @@
   },
   "Enum": {
     "body": [
-      "private enum ${1:Name}:",
+      "private enumeration ${1:Name}:",
       "\t${2:Variant}(${3:integer})",
       "end"
     ],
     "description": "Enum declaration",
-    "prefix": "enum"
+    "prefix": "enumeration"
   },
   "For": {
     "body": [
@@ -141,12 +141,12 @@
   },
   "Struct": {
     "body": [
-      "private struct ${1:Name}:",
+      "private structure ${1:Name}:",
       "\tpublic ${2:field}: ${3:integer}",
       "end"
     ],
     "description": "Struct declaration",
-    "prefix": "struct"
+    "prefix": "structure"
   },
   "Test": {
     "body": [

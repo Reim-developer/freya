@@ -19,7 +19,7 @@ visibility  = "public" | "private" ;
 declaration = visibility ( function | generator-function
             | asynchronous-function | unsafe-function | foreign-function
             | native-function | macro-decl
-            | struct | class | enum | trait | alias | constant
+            | structure | class | enumeration | trait | alias | constant
             | annotation )
             | implement | visibility use ;
 use         = "use" ident "::"
@@ -48,7 +48,7 @@ type-param  = ident [ ":" trait-bound { "+" trait-bound } ] ;
 trait-bound = ident [ "." ident ] [ type-args ] ;
 params      = param { "," param } ;
 param       = [ "variable" ] ident ":" type [ "..." ] [ "=" literal ] ;
-struct      = "struct" ident [ type-params ] ":"
+structure      = "structure" ident [ type-params ] ":"
               { visibility ident ":" type newline } "end" ;
 class       = "class" ident [ type-params ] ":"
               { class-member } "end" ;
@@ -60,7 +60,7 @@ class-member = visibility ( ident ":" type newline
             | "property" ident "set" "(" param ")"
               ":" block "end"
             | function ) ;
-enum        = "enum" ident [ type-params ] ":"
+enumeration        = "enumeration" ident [ type-params ] ":"
               { ident [ "(" type ")" ] newline } "end" ;
 trait       = "trait" ident [ type-params ]
               [ ":" trait-bound { "+" trait-bound } ] ":"
@@ -72,7 +72,7 @@ implement        = "implement" [ type-params ]
               { visibility function } "end" ;
 ```
 
-A declaration, a class or struct member, an enum variant, and
+A declaration, a class or structure member, an enumeration variant, and
 a parameter may carry annotations, written `@name`,
 `@name(arguments)`, or grouped in `@annotations[...]`. Custom
 annotations are declared with an `annotation` declaration.
@@ -83,14 +83,14 @@ Test blocks are native tests, specified in
 `disasm` ignore them entirely, and `freya test` checks and runs the
 entry file's blocks with no `main` required.
 
-Functions, structs, and enums are visible regardless of definition
+Functions, structures, and enumerations are visible regardless of definition
 order within their module.
 
 ## Visibility
 
 Visibility is explicit everywhere a declaration can be reached
 from outside its smallest enclosing scope: every top-level
-declaration, `use` binding, struct and class field, class
+declaration, `use` binding, structure and class field, class
 method, property, static method and constructor, and implement
 method is declared `public` or `private`. There is no default;
 omitting the keyword is an error naming the two choices.
@@ -105,14 +105,14 @@ top-level declaration, `private use` binding, or `uses` binding
 is visible only in its module; `public` exports a declaration
 to importing modules, and `public use` re-exports it (see
 [Modules](modules.md)). A
-private struct field or inherent implement method is accessible
-only from the module that declares it, so a struct with a
+private structure field or inherent implement method is accessible
+only from the module that declares it, so a structure with a
 private field is constructed inside that module, behind a
 public function when other modules need values. A private
 class member is accessible only from the class body (see
 [Classes](classes.md#visibility)). Enum variants and
 annotation parameters carry no visibility; they follow the
-enum or annotation declaration.
+enumeration or annotation declaration.
 
 ## Functions
 
@@ -239,16 +239,16 @@ end
 // error: has no partner
 ```
 
-## Structs, enums, aliases, and constants
+## Structures, enumerations, aliases, and constants
 
-A struct must declare at least one field and must not contain
+A structure must declare at least one field and must not contain
 itself by value, directly or through a tuple element; containing
 itself through an array is allowed.
 
-An enum variant carries zero or one payload value. Construction is
+An enumeration variant carries zero or one payload value. Construction is
 qualified: `Shape::Circle(1.5)`, `Shape::Point`,
 `Outcome<integer>::Success(7)`, and across modules
-`shapes::Shape::Circle(1.5)` for a `public enum`. Generic type
+`shapes::Shape::Circle(1.5)` for a `public enumeration`. Generic type
 arguments are explicit, apart from the inference exceptions in
 [Types](types.md#inference-exceptions).
 
@@ -258,7 +258,7 @@ Construction is `Some(value)`, `None`, `Success(value)`, and
 `Failure(error)`, or with explicit type arguments: `Some<integer>(1)`,
 `None<integer>()`, `Success<integer, string>(1)`. The void success
 of a `Result<void, E>` is `Success()`, and `Error` is a free type
-name: a user-defined struct or class named `Error` works as the
+name: a user-defined structure or class named `Error` works as the
 error type in `Result<void, Error>`. When the type arguments may
 instead come from context or from the payload is one of the
 inference exceptions stated in
@@ -278,7 +278,7 @@ end
 
 A type alias, `type Name = Type`, declared `public` or `private`, is a
 non-generic transparent name for another type, expanded during
-checking; recursive aliases are an error. An alias to a struct
+checking; recursive aliases are an error. An alias to a structure
 or class can be constructed with `new Alias(...)`, which
 constructs the aliased type. See
 [Types](types.md#type-aliases) for the full statement, and
@@ -290,7 +290,7 @@ immutable variable and cannot be assigned or captured mutably.
 
 ## Implement blocks and methods
 
-An `implement` block declares methods for a struct or enum receiver type. A
+An `implement` block declares methods for a structure or enumeration receiver type. A
 method's first parameter is named `self` and has the receiver type.
 `self` is an immutable copy; `mutable variable self` is a mutable copy
 that is written back to the receiver variable when the method returns,
@@ -300,9 +300,9 @@ calls are `counter.next()`; generic methods take explicit type
 arguments, implement parameters first: `repeat.peek<string, integer>(7)`.
 
 Implement blocks are not exported as declarations; methods travel with
-the receiver type, so a `public struct` iterator can be used by
+the receiver type, so a `public structure` iterator can be used by
 importing modules. Method resolution order is inherent implement method,
-then trait method, then core method, then a struct field holding a
+then trait method, then core method, then a structure field holding a
 function value, which is called with method-call syntax:
 `holder.callback(1)`. If two traits provide the same method name
 for a receiver, the call is ambiguous and is a type error; an
@@ -345,7 +345,7 @@ scrutinee of any type. Patterns nest:
   remaining fields. Without `..` every field must be listed, and
   unknown or repeated fields are type errors. Struct patterns take
   no type arguments; the scrutinee type determines the
-  instantiation, and module structs qualify as
+  instantiation, and module structures qualify as
   `shapes::Point { .. }`.
 - Literal patterns for `integer`, `float`, `boolean`, and `string`,
   including negative numbers and suffixed literals for every sized
@@ -358,7 +358,7 @@ scrutinee of any type. Patterns nest:
 - Binding patterns: a bare name binds the matched value, and
   `name @ pattern` binds the whole value as well as the subpattern
   bindings. `_` matches anything and binds nothing. A bare name
-  that is a variant of the scrutinee enum is a variant pattern, not
+  that is a variant of the scrutinee enumeration is a variant pattern, not
   a binding; rename the binding to shadow it. Bindings are
   immutable, each name binds at most once per pattern, and bindings
   may be captured by lambdas in the guard and arm. There are no

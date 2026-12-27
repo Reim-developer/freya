@@ -122,7 +122,7 @@ static void test_no_main(void) {
 
 static void test_constructor_fields(void) {
     expect_type_error(
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
@@ -132,7 +132,7 @@ static void test_constructor_fields(void) {
         "end\n",
         "missing field 'y'");
     expect_type_error(
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "end\n"
         "private function main() returns void:\n"
@@ -144,7 +144,7 @@ static void test_constructor_fields(void) {
 
 static void test_recursive_struct_by_value(void) {
     expect_type_error(
-        "private struct Node:\n"
+        "private structure Node:\n"
         "\tpublic next: Node\n"
         "end\n"
         "private function main() returns void:\n"

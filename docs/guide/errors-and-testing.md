@@ -82,7 +82,7 @@ type name for user-defined error types.
 
 Assertions are builtins, usable in any code. `assert_eq` and
 `assert_ne` compare structurally, wider than `==`: arrays, tuples,
-enums, structs, maps, and sets built from scalars all compare, and
+enumerations, structures, maps, and sets built from scalars all compare, and
 a failure reports both values.
 
 ```freya run

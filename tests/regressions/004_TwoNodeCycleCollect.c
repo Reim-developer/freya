@@ -10,7 +10,7 @@
 void test_regression_004_two_node_cycle_collect(void) {
     size_t baseline = freya_runtime_live_objects();
     RunResult result = run_source(
-        "private struct Node:\n"
+        "private structure Node:\n"
         "\tpublic items: Node[]\n"
         "\tpublic value: integer\n"
         "end\n"

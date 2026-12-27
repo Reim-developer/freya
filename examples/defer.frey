@@ -2,7 +2,7 @@
 // last-registered first on every exit path.
 // Run with: freya run examples/defer.frey
 
-private struct Connection:
+private structure Connection:
 	public name: string
 end
 

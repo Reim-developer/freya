@@ -351,7 +351,7 @@ static const NamedType BUILTIN_TYPES[] = {
     {"string", FREYA_TYPE_STRING}, {"range", FREYA_TYPE_RANGE},
     {"i32", FREYA_TYPE_I32},       {"u32", FREYA_TYPE_U32},
     {"u64", FREYA_TYPE_U64},       {"f32", FREYA_TYPE_F32},
-    {"character", FREYA_TYPE_CHARACTER},     {"ptr", FREYA_TYPE_PTR},
+    {"character", FREYA_TYPE_CHARACTER},     {"pointer", FREYA_TYPE_PTR},
 };
 
 /* Generic wrappers carrying one element type: Iterator<T>

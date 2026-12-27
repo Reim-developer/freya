@@ -61,9 +61,9 @@ on the right.
 | CALL_BUILTIN | u8 builtin, u8 argc | `arg... -> value` | Call a builtin: `print`, `len`, `integer`, `float`, `assert`, or a math builtin. |
 | RETURN | | `value ->` | Release frame locals and operand temporaries below the value, then return value to the caller. The `?` early return relies on this to fire mid-expression. |
 | BUILD_ARRAY | u16 count | `value... -> array` | Build an array from count values, in order. |
-| BUILD_STRUCT | u16 struct, u16 count, count u16 field indexes | `value... -> struct` | Build a struct; values are in source order and each field index says where it lands. |
+| BUILD_STRUCT | u16 structure, u16 count, count u16 field indexes | `value... -> structure` | Build a structure; values are in source order and each field index says where it lands. |
 | INDEX_LOAD | | `array integer -> value` | Bounds-checked element load, retained. |
-| FIELD_LOAD | u16 field | `struct -> value` | Field load, retained (structs copy). |
+| FIELD_LOAD | u16 field | `structure -> value` | Field load, retained (structures copy). |
 | STORE_PATH | u16 root slot, u16 step count, steps | `value index... ->` | Store value through a field/index path from a root local. Each step is a kind byte (0 field, 1 index) plus a u16 field index; index values are consumed from the stack in path order. Bounds are checked during traversal. |
 | BIT_AND_INTEGER, BIT_OR_INTEGER, BIT_XOR_INTEGER | | `integer integer -> integer` | Bitwise operations on the 64-bit pattern. |
 | BIT_NOT_INTEGER | | `integer -> integer` | Bitwise negation. |
@@ -72,30 +72,30 @@ on the right.
 | POW_FLOAT | | `float float -> float` | C `pow`. |
 | FLOOR_DIV_INTEGER, FLOOR_DIV_FLOAT | | `number number -> number` | Floor division; zero divisor is a runtime error. |
 | REPEAT_STRING | | `string integer -> string` or `integer string -> string` | String repeat; negative count or a result over 64 MiB is a runtime error. |
-| CONTAINS_INTEGER, CONTAINS_FLOAT, CONTAINS_BOOLEAN, CONTAINS_STRING, CONTAINS_ENUM, CONTAINS_RANGE, CONTAINS_TUPLE | | `element array -> boolean` | Array membership by scalar, enum, or range equality. |
+| CONTAINS_INTEGER, CONTAINS_FLOAT, CONTAINS_BOOLEAN, CONTAINS_STRING, CONTAINS_ENUM, CONTAINS_RANGE, CONTAINS_TUPLE | | `element array -> boolean` | Array membership by scalar, enumeration, or range equality. |
 | SUBSTRING | | `string string -> boolean` | Byte-wise substring test. |
 | IN_RANGE | | `integer range -> boolean` | Range membership. |
 | SLICE_ARRAY, SLICE_STRING | u8 flags | `value integer integer -> value` | Copy a slice; flags mark omitted bounds. Out-of-range bounds are a runtime error, never clamped. |
 | BUILD_RANGE | u8 inclusive | `integer integer -> range` | Build a range value. |
 | RANGE_START, RANGE_END, RANGE_INCLUSIVE | | `range -> integer/integer/boolean` | Range parts, for loop compilation. |
-| BUILD_ENUM | u16 enum, u16 variant | `payload -> enum` | Build an enum value; unit variants consume a void payload. |
-| ENUM_TAG | | `enum -> integer` | Variant index, for match dispatch. |
-| ENUM_PAYLOAD | | `enum -> payload` | Retained payload copy, for match binding. |
-| EQ_ENUM, NE_ENUM | | `enum enum -> boolean` | Variant and scalar payload equality. |
+| BUILD_ENUM | u16 enumeration, u16 variant | `payload -> enumeration` | Build an enumeration value; unit variants consume a void payload. |
+| ENUM_TAG | | `enumeration -> integer` | Variant index, for match dispatch. |
+| ENUM_PAYLOAD | | `enumeration -> payload` | Retained payload copy, for match binding. |
+| EQ_ENUM, NE_ENUM | | `enumeration enumeration -> boolean` | Variant and scalar payload equality. |
 | EQ_RANGE, NE_RANGE | | `range range -> boolean` | Range equality. |
 | CALL_METHOD | u16 function, u16 argc, u16 writeback slot | `arg... -> value` | Call an implement method; on return, local 0 (`self`) is copied back into the caller's writeback slot, or discarded when the slot is 0xFFFF. |
-| MAKE_DYNAMIC | u8 mode, u16 count, count u16 entries | `trait-name concrete-name value -> dynamic`, or `trait-name dynamic -> dynamic` for an upcast | Build a trait object: the concrete value plus a vtable of count entries (function indexes, or the `Option<T>` enum index for a `dynamic Iterator<T>` built from an iterable). The mode selects a concrete, abstract, upcast, or iterator coercion; an upcast copies the selected vtable slots from the source `dynamic` value. |
+| MAKE_DYNAMIC | u8 mode, u16 count, count u16 entries | `trait-name concrete-name value -> dynamic`, or `trait-name dynamic -> dynamic` for an upcast | Build a trait object: the concrete value plus a vtable of count entries (function indexes, or the `Option<T>` enumeration index for a `dynamic Iterator<T>` built from an iterable). The mode selects a concrete, abstract, upcast, or iterator coercion; an upcast copies the selected vtable slots from the source `dynamic` value. |
 | CALL_DYNAMIC | u16 slot, u16 argc, u8 variable-self | `dynamic arg... -> value` | Call the trait method in vtable slot of a trait object. When variable-self is set, the mutated concrete value is written back into the shared `dynamic` value, so every alias observes it. |
 | MAKE_CELL | | `value -> cell` | Box a captured `mutable variable` value in a shared cell. Only `mutable variable` bindings captured by an anonymous function are boxed. |
 | LOAD_RAW_LOCAL | u16 slot | `-> value` | Push a local without dereferencing a cell; used to capture a `mutable variable` cell itself. LOAD_LOCAL and STORE_LOCAL dereference cells transparently. |
 | MAKE_CLOSURE | u16 function, u16 capture count | `capture... -> closure` | Build a closure value: function index plus captured values (cells for `mutable variable` captures, copies otherwise). A named function value is a closure with zero captures. |
 | CALL_VALUE | u16 argc | `closure arg... -> value` | Call a closure; captures become locals after the parameters. |
 | MAKE_ITERATOR | u8 source kind, u16 aux | `source -> iterator` | Wrap an array, string, range, or user iterator (aux is the `next` function index) as lazy adapter state. |
-| ITER_NEXT | u16 enum | `iterator -> Option<T>` | Pull one element from adapter state; the operand is the concrete `Option<T>` enum index. |
+| ITER_NEXT | u16 enumeration | `iterator -> Option<T>` | Pull one element from adapter state; the operand is the concrete `Option<T>` enumeration index. |
 | BUILD_TUPLE | u16 count | `value... -> tuple` | Build a tuple from count values, in order. Tuple element load and store reuse FIELD_LOAD and STORE_PATH field steps. |
 | TO_STRING_INTEGER / TO_STRING_FLOAT / TO_STRING_BOOLEAN | - | `scalar -> string` | Format with the same rule as print; interpolation concatenates pieces with CONCAT. |
-| CALL_STD | u8 std function, u8 argc, u16 enum index | `args... -> result` | Core stdlib call. The enum index names the Option/Result instantiation to construct, or 65535 when the result is not an enum. |
-| EQ_TUPLE, NE_TUPLE | | `tuple tuple -> boolean` | Element-wise equality, recursive over scalar, range, enum, and tuple elements. |
+| CALL_STD | u8 std function, u8 argc, u16 enumeration index | `args... -> result` | Core stdlib call. The enumeration index names the Option/Result instantiation to construct, or 65535 when the result is not an enumeration. |
+| EQ_TUPLE, NE_TUPLE | | `tuple tuple -> boolean` | Element-wise equality, recursive over scalar, range, enumeration, and tuple elements. |
 | CONTAINS_TUPLE | | `tuple array -> boolean` | Array membership by tuple equality. |
 | YIELD | | `value ->` | Suspend the running generator, handing the value to the pull that resumed it. Emitted only in generator bodies, where the generator frame is the sole frame at the statement boundary. Generator bodies compile on the general JIT path as native state machines that resume after YIELD; see [Baseline JIT](jit.md). |
 | TO_STRING_CHARACTER | | `character -> string` | Format one codepoint as UTF-8; interpolation concatenates pieces with CONCAT. |
@@ -103,7 +103,7 @@ on the right.
 | BUILD_COLLECTION | u8 is-map, u16 count | `key value... / element... -> collection` | Build a Map (count key/value pairs) or Set (count elements) literal, insertion-ordered with duplicate keys taking the last value at the first position. |
 | EQ_COLLECTION | | `collection collection -> boolean` | Order-insensitive map/set equality. |
 | CONTAINS_COLLECTION | | `element collection -> boolean` | Map key or set element membership (`in`). |
-| CALL_CORE_METHOD | u16 method, u16 argc, u16 writeback slot, u16 aux | `receiver arg... -> value` | Call a builtin iterator, Option/Result, array, or string method. The writeback slot receives the mutated array for mutating array methods (0xFFFF when none); aux is the concrete enum or `Pair` struct index the result needs. |
+| CALL_CORE_METHOD | u16 method, u16 argc, u16 writeback slot, u16 aux | `receiver arg... -> value` | Call a builtin iterator, Option/Result, array, or string method. The writeback slot receives the mutated array for mutating array methods (0xFFFF when none); aux is the concrete enumeration or `Pair` structure index the result needs. |
 
 ## Compilation notes
 

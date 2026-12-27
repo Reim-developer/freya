@@ -49,7 +49,7 @@ static int parse_pattern_integer_kind(Parser *parser, int64_t *out,
 
 static FreyaPattern *parse_struct_pattern_fields(Parser *parser,
                                                  FreyaPattern *pattern) {
-    freya_parser_expect(parser, FREYA_TOK_LBRACE, "'{' after the struct pattern name");
+    freya_parser_expect(parser, FREYA_TOK_LBRACE, "'{' after the structure pattern name");
     skip_newlines(parser);
     while (!check(parser, FREYA_TOK_RBRACE) &&
            !check(parser, FREYA_TOK_EOF)) {
@@ -94,7 +94,7 @@ static FreyaPattern *parse_struct_pattern_fields(Parser *parser,
         skip_newlines(parser);
     }
     skip_newlines(parser);
-    freya_parser_expect(parser, FREYA_TOK_RBRACE, "'}' to close the struct pattern");
+    freya_parser_expect(parser, FREYA_TOK_RBRACE, "'}' to close the structure pattern");
     return pattern;
 }
 

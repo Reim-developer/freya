@@ -230,7 +230,7 @@ static void test_gc_pressure_and_cycles(void) {
     size_t previous = freya_gc_set_root_threshold(1);
     RunResult result = run_source(
         "import std::asynchronous from std as asynchronous\n"
-        "private struct Node:\n"
+        "private structure Node:\n"
         "\tpublic next: Node[]\n"
         "end\n"
         "private asynchronous function hold(n: Node) returns Future<integer>:\n"
@@ -260,7 +260,7 @@ static void test_gc_pressure_and_cycles(void) {
 static void test_async_methods(void) {
     expect_output(
         "import std::asynchronous from std as asynchronous\n"
-        "private struct Counter:\n"
+        "private structure Counter:\n"
         "\tpublic value: integer\n"
         "end\n"
         "implement Counter:\n"

@@ -47,18 +47,18 @@ The type mapping is exact, with no implicit conversions:
 | `boolean` | `_Bool` |
 | `character` | `uint32_t` (one Unicode scalar) |
 | `string` | borrowed `const char *`, NUL-terminated |
-| `ptr` | `void *` |
+| `pointer` | `void *` |
 | `void` return | `void` |
 
 At most 12 parameters, at most 8 of them `float`/`f32`, and no
-array or enum parameters; the checker rejects those
-declarations. A struct passes by value only when it is
+array or enumeration parameters; the checker rejects those
+declarations. A structure passes by value only when it is
 declared `repr(c)`, which fixes its field layout to C rules
-and restricts fields to scalar, `ptr`, and nested `repr(c)`
-struct types, at most 16 bytes in total:
+and restricts fields to scalar, `pointer`, and nested `repr(c)`
+structure types, at most 16 bytes in total:
 
 ```freya run
-private repr(c) struct DivResult:
+private repr(c) structure DivResult:
     public quot: i32
     public rem: i32
 end
@@ -75,20 +75,20 @@ end
 // 2
 ```
 
-An ordinary struct has no C layout guarantee and is rejected
+An ordinary structure has no C layout guarantee and is rejected
 at a foreign boundary. Declare the fields exactly as the C
-struct declares them, including widths: `long` is 64-bit on
-POSIX and 32-bit on Windows, so a struct mirroring `ldiv_t`
+structure declares them, including widths: `long` is 64-bit on
+POSIX and 32-bit on Windows, so a structure mirroring `ldiv_t`
 differs by platform. A variadic C function ends its parameter list
 with `...`:
 
 ```freya check
 import std::ffi from std as ffi
 
-private unsafe foreign function sprintf(buf: ptr, fmt: string, ...) returns i32 from library "c" symbol "sprintf"
+private unsafe foreign function sprintf(buf: pointer, fmt: string, ...) returns i32 from library "c" symbol "sprintf"
 
 private function main() returns void:
-    variable buf: ptr = unsafe ffi::alloc(128)
+    variable buf: pointer = unsafe ffi::alloc(128)
     variable written: i32 = unsafe sprintf(buf, "%d %s %.2f", i32(42), "freya", 1.5)
     print(written)
     unsafe ffi::free(buf)
@@ -118,15 +118,15 @@ the foreign call:
 ```freya run
 import std::ffi from std as ffi
 
-private unsafe foreign function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) returns integer) returns void from library "c" symbol "qsort"
+private unsafe foreign function c_qsort(base: pointer, count: u64, size: u64, compare: Function(pointer, pointer) returns integer) returns void from library "c" symbol "qsort"
 
 private function main() returns void:
-    variable p: ptr = unsafe ffi::alloc(40)
+    variable p: pointer = unsafe ffi::alloc(40)
     mutable variable values: integer[] = [5, 2, 9, 1, 7]
     for i: integer in 0..5:
-        unsafe ffi::write_integer(unsafe ffi::ptr_add(p, i * 8), values[i])
+        unsafe ffi::write_integer(unsafe ffi::pointer_add(p, i * 8), values[i])
     end
-    unsafe c_qsort(p, u64(5), u64(8), anonymous function (a: ptr, b: ptr) returns integer:
+    unsafe c_qsort(p, u64(5), u64(8), anonymous function (a: pointer, b: pointer) returns integer:
         variable x: integer = unsafe ffi::read_integer(a)
         variable y: integer = unsafe ffi::read_integer(b)
         if x < y:
@@ -138,7 +138,7 @@ private function main() returns void:
         return 0
     end)
     for i: integer in 0..5:
-        print(unsafe ffi::read_integer(unsafe ffi::ptr_add(p, i * 8)))
+        print(unsafe ffi::read_integer(unsafe ffi::pointer_add(p, i * 8)))
     end
     unsafe ffi::free(p)
 end
@@ -151,7 +151,7 @@ end
 ```
 
 Callback parameters and results may be integer-class,
-`float`/`f32`, `string`, or `ptr`. The function pointer is
+`float`/`f32`, `string`, or `pointer`. The function pointer is
 valid only for the duration of the foreign call. A runtime
 error inside a callback returns the default value to C and
 propagates as the foreign call's error afterwards; `exit`
@@ -164,10 +164,10 @@ a comparator stored by a library - create an explicit handle:
 ```freya run
 import std::ffi from std as ffi
 
-private unsafe foreign function c_qsort(base: ptr, count: u64, size: u64, compare: Function(ptr, ptr) returns integer) returns void from library "c" symbol "qsort"
+private unsafe foreign function c_qsort(base: pointer, count: u64, size: u64, compare: Function(pointer, pointer) returns integer) returns void from library "c" symbol "qsort"
 
 private function main() returns void:
-    variable cmp: Callback<Function(ptr, ptr) returns integer> = unsafe ffi::callback<Function(ptr, ptr) returns integer>(anonymous function (a: ptr, b: ptr) returns integer:
+    variable cmp: Callback<Function(pointer, pointer) returns integer> = unsafe ffi::callback<Function(pointer, pointer) returns integer>(anonymous function (a: pointer, b: pointer) returns integer:
         variable x: integer = unsafe ffi::read_integer(a)
         variable y: integer = unsafe ffi::read_integer(b)
         if x < y:
@@ -178,14 +178,14 @@ private function main() returns void:
         end
         return 0
     end)
-    variable p: ptr = unsafe ffi::alloc(24)
+    variable p: pointer = unsafe ffi::alloc(24)
     mutable variable values: integer[] = [3, 1, 2]
     for i: integer in 0..3:
-        unsafe ffi::write_integer(unsafe ffi::ptr_add(p, i * 8), values[i])
+        unsafe ffi::write_integer(unsafe ffi::pointer_add(p, i * 8), values[i])
     end
     unsafe c_qsort(p, u64(3), u64(8), cmp)
     for i: integer in 0..3:
-        print(unsafe ffi::read_integer(unsafe ffi::ptr_add(p, i * 8)))
+        print(unsafe ffi::read_integer(unsafe ffi::pointer_add(p, i * 8)))
     end
     print(cmp.release())
     print(cmp.is_released())
@@ -208,8 +208,8 @@ cannot be assigned to, passed as, or returned as an
 released it, and a released or wrong-thread invocation
 returns the default value to C instead of touching a dead
 heap. Passing a released handle to an foreign call is a
-runtime error. `unsafe cmp.ptr()` exposes the raw C
-function pointer for APIs that take `ptr`, and returns a
+runtime error. `unsafe cmp.pointer()` exposes the raw C
+function pointer for APIs that take `pointer`, and returns a
 null pointer after release. At most 32 callbacks are in
 flight at once.
 
@@ -217,10 +217,10 @@ flight at once.
 
 `ffi::alloc(bytes)` returns zeroed memory the program owns
 and must release with `ffi::free`; sizes outside
-1 byte to 256 MiB are runtime errors. `ffi::ptr_add`,
+1 byte to 256 MiB are runtime errors. `ffi::pointer_add`,
 `ffi::read_integer` / `ffi::write_integer`,
 `ffi::read_float` / `ffi::write_float`, and
-`ffi::read_byte` / `ffi::write_byte` operate on `ptr`
+`ffi::read_byte` / `ffi::write_byte` operate on `pointer`
 values; every one requires `unsafe`, and a null dereference is
 a runtime error, never a crash. `ffi::null()` and
 `ffi::is_null(p)` need no unsafe block. A wild non-null
@@ -349,21 +349,21 @@ CI. The sandbox is explicit in `FreyaEmbedConfig`:
   for the next call.
 
 Values crossing the boundary are trees: void, integer, float,
-boolean, string, array, map, struct, tuple, enum (including
-`Option` and `Result`), set, range, and `ptr`. Constructors
+boolean, string, array, map, structure, tuple, enumeration (including
+`Option` and `Result`), set, range, and `pointer`. Constructors
 such as `freya_embed_array`, `freya_embed_struct`,
 `freya_embed_enum`, `freya_embed_set`, `freya_embed_range`,
 and `freya_embed_ptr` allocate an owned tree, released with
-`freya_embed_value_free`. An enum tree (`FREYA_EMBED_ENUM`)
+`freya_embed_value_free`. An enumeration tree (`FREYA_EMBED_ENUM`)
 names its type in `type_name` and its variant in
 `string_value`, and holds the one payload value in `items`,
 or `count` 0 for a variant without a payload. A set tree
 (`FREYA_EMBED_SET`) holds its elements in `items`, in
 insertion order. A range tree (`FREYA_EMBED_RANGE`) holds
 its start in `integer_value`, its end as the one integer in
-`items`, and its inclusive flag in `boolean_value`. A `ptr`
+`items`, and its inclusive flag in `boolean_value`. A `pointer`
 tree (`FREYA_EMBED_PTR`) holds the address bits in
-`integer_value`. A tree whose kind or enum variant does not
+`integer_value`. A tree whose kind or enumeration variant does not
 match the declared type is the error `embed value kind
 does not match the declared type`. Signatures that name
 execution state or a synchronized handle instead of data -

@@ -10,10 +10,10 @@ import std::reflect from std as reflect
 
 ## The registry
 
-At compile time the program's struct, class, enum, and trait
+At compile time the program's structure, class, enumeration, and trait
 declarations are snapshotted into a registry. Ordering is
-deterministic: declaration order within each kind (structs and
-classes, then enums, then traits), with generic instantiations
+deterministic: declaration order within each kind (structures and
+classes, then enumerations, then traits), with generic instantiations
 such as `Box<integer>` appended in monomorphization order. Registry
 names are the declared name for entry-module types, the qualified
 `module::Name` for imported types, and the instantiation name for
@@ -33,8 +33,8 @@ and builtin annotations never appear. See
 
 ## Types
 
-`TypeInfo` carries `name`, `kind` (`"struct"`, `"class"`,
-`"enum"`, or `"trait"`), `is_public`, `type_params`, `fields`,
+`TypeInfo` carries `name`, `kind` (`"structure"`, `"class"`,
+`"enumeration"`, or `"trait"`), `is_public`, `type_params`, `fields`,
 `methods`, `variants`, `supertraits`, `implemented_traits`,
 and `annotations`.
 A generic declaration reflects its parameter types (`Box` has a
@@ -56,7 +56,7 @@ and class-body methods), `param_type_names`, `return_type_name`, and the
 flags `is_public`, `is_static`, `is_property`, `is_property_setter`,
 `is_constructor`, `mutable_self`, `has_default`, and `annotations`. A
 property getter keeps the property name; a setter is named
-`$set$<property>`, which source code cannot spell. For a struct or
+`$set$<property>`, which source code cannot spell. For a structure or
 class, trait implementation methods, including default methods the implement
 does not override, are part of its method list. For a trait, only its
 own methods are listed; `method` walks supertraits.
@@ -75,7 +75,7 @@ Freya: `reflect::to_json<Config>(config)`.
 | `variant(info: TypeInfo, name: string) returns Option<VariantInfo>` | Enum variant by name, or `None`. |
 | `method(info: TypeInfo, name: string) returns Option<MethodInfo>` | Method by name, walking supertraits for trait types, or `None`. |
 | `type_name(value: T) where T: typing::AnyType returns string` | Declared type name of a value. A `dynamic` value reports its concrete type; a generic instantiation reports `Box<integer>`; scalars report `integer`, `string`, and so on; arrays, tuples, maps, and sets report `array`, `tuple`, `Map`, and `Set`. |
-| `get_field(value: T, name: string) where T: typing::AnyType returns Result<JsonValue, string>` | Public field of a struct or class value by name, converted to `JsonValue`. Private fields, unknown fields, `dynamic` values, and non-struct values are `Failure`. |
+| `get_field(value: T, name: string) where T: typing::AnyType returns Result<JsonValue, string>` | Public field of a structure or class value by name, converted to `JsonValue`. Private fields, unknown fields, `dynamic` values, and non-structure values are `Failure`. |
 | `call_dynamic(value: T, name: string, args: JsonValue[]) where T: typing::AnyType returns Result<JsonValue, string>` | Trait or supertrait method of a `dynamic` value by name. Arguments convert from `JsonValue` by the registry signature; a `mutable variable self` method writes back into the `dynamic` value; the return converts to `JsonValue`. Unknown methods, wrong argument counts, and shape mismatches are `Failure`. |
 | `to_json(value: T) where T: typing::AnyType returns Result<JsonValue, string>` | Serialize by reflection (below). |
 | `from_json(value: JsonValue) where T: typing::AnyType returns Result<T, string>` | Deserialize by reflection (below). |
@@ -93,9 +93,9 @@ Freya: `reflect::to_json<Config>(config)`.
 - Arrays, tuples, and sets become arrays, in order.
 - A `Map<string, V>` becomes an object in insertion order; any
   other map is `Failure`.
-- A struct or class becomes an object of its public fields, in
+- A structure or class becomes an object of its public fields, in
   declaration order. Private class fields are excluded.
-- An enum becomes `{"variant": name, "payload": value}`, with
+- An enumeration becomes `{"variant": name, "payload": value}`, with
   `payload` omitted for a unit variant. `Option` is the
   exception: `None` is null and `Some` is its payload.
 - A `dynamic` value serializes its concrete value.
@@ -104,8 +104,8 @@ Freya: `reflect::to_json<Config>(config)`.
 
 `from_json` is the inverse, checked against `T`: numbers must
 be integral and in range for integer types, a `character` is a
-one-character string, tuples require exact length, struct and
-class objects require exactly the declared public fields, enum
+one-character string, tuples require exact length, structure and
+class objects require exactly the declared public fields, enumeration
 objects require a declared variant, and `Option` accepts null
 or a payload. A class with private fields cannot be
 deserialized, because reflection will not invent private state;
@@ -118,7 +118,7 @@ import std::json from std as json
 
 import std::reflect from std as reflect
 
-private struct Config:
+private structure Config:
     public host: string
     public port: integer
 end
@@ -153,7 +153,7 @@ private function main() returns void:
     end
 end
 // output:
-// struct
+// structure
 // 2
 // true
 // {"host":"localhost","port":8080}

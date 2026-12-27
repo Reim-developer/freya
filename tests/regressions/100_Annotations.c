@@ -243,7 +243,7 @@ void test_regression_100_annotations(void) {
                  "end\n",
                  "error[E2001]: unknown annotation '@nope'");
     expect_error("@must_use\n"
-                 "private struct S:\n"
+                 "private structure S:\n"
                  "\tpublic x: integer\n"
                  "end\n"
                  "private function main() returns void:\n"
@@ -378,7 +378,7 @@ void test_regression_100_annotations(void) {
                  "\tpath: string\n"
                  "end\n"
                  "@Route(path = \"/a\")\n"
-                 "private struct S:\n"
+                 "private structure S:\n"
                  "\tpublic x: integer\n"
                  "end\n"
                  "private function main() returns void:\n"

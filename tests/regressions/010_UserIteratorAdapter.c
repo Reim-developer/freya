@@ -6,7 +6,7 @@
    instead of the method-call expression that recorded it. */
 void test_regression_010_user_iterator_adapter(void) {
     RunResult result = run_source(
-        "private struct Naturals:\n"
+        "private structure Naturals:\n"
         "\tpublic current: integer\n"
         "end\n"
         "implement Iterator<integer> for Naturals:\n"

@@ -36,7 +36,7 @@
 // for the default branch; subdir is the package
 // directory inside the repository, "" for its root),
 // constraint for "registry".
-public struct Dependency:
+public structure Dependency:
 	public name: string
 	public kind: string
 	public constraint: string
@@ -49,7 +49,7 @@ end
 // The declarative manifest a deps file returns: the
 // package identity plus every dependency it declares, in
 // declaration order.
-public struct Manifest:
+public structure Manifest:
 	public name: string
 	public version: string
 	public dependencies: Dependency[]

@@ -27,7 +27,6 @@ typedef enum {
     FREYA_TOK_AS,
     FREYA_TOK_VARIABLE,
     FREYA_TOK_IF,
-    FREYA_TOK_ELIF,
     FREYA_TOK_ELSE,
     FREYA_TOK_WHILE,
     FREYA_TOK_FOR,

@@ -12,7 +12,7 @@ void test_regression_147_explicit_error_handling(void) {
     /* Success and failure propagation, statement discard,
        void success, and a user-defined Error type. */
     expect_output(
-        "private struct Error:\n"
+        "private structure Error:\n"
         "\tpublic message: string\n"
         "end\n"
         "private function load(ok: boolean) returns Result<void, Error>:\n"

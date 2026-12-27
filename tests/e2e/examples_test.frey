@@ -6,7 +6,7 @@ import std::process from std as process
 private function main() returns integer:
 	mutable variable h: harness::Harness = harness::harness_new()
 	variable names: string[] =
-		["hello.frey", "fib.frey", "structs.frey", "classes.frey", "reflection.frey",
+		["hello.frey", "fib.frey", "structures.frey", "classes.frey", "reflection.frey",
 		"operators.frey", "iterators.frey", "closures.frey", "adapters.frey", "core.frey",
 		"tuples.frey", "propagation.frey", "arguments.frey", "interpolation.frey", "stdlib.frey",
 		"traits.frey", "numeric.frey", "unicode.frey", "collections.frey", "generators.frey",

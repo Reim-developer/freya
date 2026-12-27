@@ -167,7 +167,7 @@ arguments, as everywhere in Freya.
 ## JSON
 
 JSON goes through `std::json` over the builtin `JsonValue`
-enum. Parsing returns a `Result`; stringifying is compact and
+enumeration. Parsing returns a `Result`; stringifying is compact and
 preserves object insertion order.
 
 ```freya run

@@ -152,8 +152,7 @@ char *freya_format_source(FreyaArena *arena, const char *source,
         }
         head = freya_format_statement_head(stmt.tokens, stmt.count);
         first = stmt.tokens[head].kind;
-        if (first == FREYA_TOK_END || first == FREYA_TOK_ELSE ||
-            first == FREYA_TOK_ELIF) {
+        if (first == FREYA_TOK_END || first == FREYA_TOK_ELSE) {
             stmt_indent = stack.count > 0 ? (int)stack.count - 1 : 0;
         } else {
             stmt_indent = (int)stack.count;
@@ -182,8 +181,7 @@ char *freya_format_source(FreyaArena *arena, const char *source,
                                ? BLOCK_ARM
                                : BLOCK_PLAIN);
             }
-        } else if (first == FREYA_TOK_ELSE ||
-                   first == FREYA_TOK_ELIF) {
+        } else if (first == FREYA_TOK_ELSE) {
             /* The block stays open; only this header dedents. */
         } else if (is_header) {
             FreyaFormatBlockKind kind = BLOCK_PLAIN;

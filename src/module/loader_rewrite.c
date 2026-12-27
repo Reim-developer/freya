@@ -1127,7 +1127,7 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
             if (resolved.kind != DECL_STRUCT || !resolved.is_pub) {
                 freya_loader_diag_module_member(
                     rewrite->loader, rewrite->module->path,
-                    expr->span, expr->module_alias, "struct",
+                    expr->span, expr->module_alias, "structure",
                     expr->text, resolved.kind == DECL_STRUCT);
                 return;
             }

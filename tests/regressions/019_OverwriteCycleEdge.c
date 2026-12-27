@@ -13,7 +13,7 @@
    a map cleared from inside the cycle. */
 void test_regression_019_overwrite_cycle_edge(void) {
     const char *source =
-        "private struct Node:\n"
+        "private structure Node:\n"
         "\tpublic items: Node[]\n"
         "\tpublic table: Map<string, Node[]>\n"
         "\tpublic value: integer\n"

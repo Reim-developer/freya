@@ -22,7 +22,7 @@ void test_regression_053_map_index_assignment(void) {
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "insert"));
 
     result = run_source(
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "end\n"
         "private function main() returns void:\n"

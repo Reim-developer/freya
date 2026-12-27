@@ -261,12 +261,12 @@ void freya_checker_validate_type_params(FreyaChecker *checker, const FreyaVec *p
         }
         if (freya_checker_find_struct(checker, param->name) != NULL) {
             freya_checker_diag(checker, param->span, FREYA_DIAG_NAME_DUPLICATE,
-                 "type parameter '%s' in %s shadows a struct type",
+                 "type parameter '%s' in %s shadows a structure type",
                  param->name, owner);
         }
         if (freya_checker_find_enum(checker, param->name) != NULL) {
             freya_checker_diag(checker, param->span, FREYA_DIAG_NAME_DUPLICATE,
-                 "type parameter '%s' in %s shadows an enum type",
+                 "type parameter '%s' in %s shadows an enumeration type",
                  param->name, owner);
         }
         if (freya_checker_find_trait(checker, param->name) != NULL) {

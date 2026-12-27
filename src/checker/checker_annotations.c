@@ -340,7 +340,7 @@ static void validate_one(FreyaChecker *checker,
                   "the promise would be unenforced"
             : strcmp(name, "thread_safe") == 0
                 ? "values are deep-copied across threads and "
-                  "only Channel, JoinHandle, and ptr cross by "
+                  "only Channel, JoinHandle, and pointer cross by "
                   "reference, so the claim has no meaning here"
                 : "stability is expressed by semantic "
                   "versioning and '@deprecated'";
@@ -792,7 +792,7 @@ void freya_checker_validate_annotations(FreyaChecker *checker) {
             continue;
         }
         snprintf(owner, sizeof owner, "%s '%s'",
-                 decl->is_class ? "class" : "struct",
+                 decl->is_class ? "class" : "structure",
                  short_name(decl->name));
         validate_list(checker, &decl->annotations,
                       FREYA_ANNOTATION_TARGET_TYPE, owner,
@@ -817,7 +817,7 @@ void freya_checker_validate_annotations(FreyaChecker *checker) {
         if (decl->is_builtin) {
             continue;
         }
-        snprintf(owner, sizeof owner, "enum '%s'",
+        snprintf(owner, sizeof owner, "enumeration '%s'",
                  short_name(decl->name));
         validate_list(checker, &decl->annotations,
                       FREYA_ANNOTATION_TARGET_TYPE, owner,

@@ -1,13 +1,13 @@
-// Enums, match, Option, and the iterator protocol: for-in over
+// Enumerations, match, Option, and the iterator protocol: for-in over
 // arrays, strings, ranges, and a user-defined iterator.
 // Run with: freya run examples/iterators.frey
 
-private enum Shape:
+private enumeration Shape:
 	Circle(float)
 	Point
 end
 
-private struct Counter:
+private structure Counter:
 	public current: integer
 	public limit: integer
 end

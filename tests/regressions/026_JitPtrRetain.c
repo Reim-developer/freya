@@ -10,14 +10,14 @@ void test_regression_026_jit_ptr_retain(void) {
     const char *source =
         "import std::ffi from std as ffi\n"
         "private function main() returns void:\n"
-        "\tvariable p: ptr = unsafe ffi::alloc(40)\n"
+        "\tvariable p: pointer = unsafe ffi::alloc(40)\n"
         "\tfor i: integer in 0..5:\n"
         "\t\tunsafe ffi::write_integer("
-        "unsafe ffi::ptr_add(p, i * 8), 100 + i)\n"
+        "unsafe ffi::pointer_add(p, i * 8), 100 + i)\n"
         "\tend\n"
         "\tfor i: integer in 0..5:\n"
         "\t\tprint(unsafe ffi::read_integer("
-        "unsafe ffi::ptr_add(p, i * 8)))\n"
+        "unsafe ffi::pointer_add(p, i * 8)))\n"
         "\tend\n"
         "\tunsafe ffi::free(p)\n"
         "end\n";

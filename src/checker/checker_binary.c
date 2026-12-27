@@ -92,7 +92,7 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
             !scalar_equality_type(checker, left)) {
             freya_checker_diag(checker, span, FREYA_DIAG_TYPE_OPERATOR,
                  "equality requires two values of the same scalar, "
-                 "range, or scalar-payload enum type, found %s and %s",
+                 "range, or scalar-payload enumeration type, found %s and %s",
                  freya_type_name(left, left_name, sizeof left_name),
                  freya_type_name(right, right_name, sizeof right_name));
         }

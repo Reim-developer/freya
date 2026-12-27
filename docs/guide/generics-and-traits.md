@@ -1,8 +1,8 @@
 # Generics and traits
 
-## Generic functions and structs
+## Generic functions and structures
 
-A function, struct, class, enum, implement, method, or trait
+A function, structure, class, enumeration, implement, method, or trait
 declares type parameters with the `generic` keyword and a `where`
 clause giving every parameter an explicit bound. The
 unconstrained bound is `typing::AnyType` from `std/typing`. Type
@@ -12,7 +12,7 @@ annotation sites; there is no inference to guess what was meant.
 ```freya run
 import std::typing from std as typing
 
-private generic struct Box where T: typing::AnyType:
+private generic structure Box where T: typing::AnyType:
     public value: T
 end
 
@@ -37,7 +37,7 @@ end
 Omitting the type arguments of a generic declaration is a type
 error, and so is supplying them to a non-generic one. Compilation
 is by monomorphization: each distinct concrete instantiation
-becomes its own function or struct layout, deduplicated across call
+becomes its own function or structure layout, deduplicated across call
 sites and modules.
 
 A bare type parameter `T` may be assigned, passed, returned, and
@@ -67,8 +67,8 @@ monomorphization to the concrete implement. Dynamic dispatch is also
 available through an explicit trait object type, `dynamic Show`; a
 trait name alone is not a type. See
 [Trait objects](../reference/traits.md#trait-objects-dynamic-trait).
-Classes are sugar over a struct and its inherent implement, and class
-values coerce to `dynamic Trait` like struct values; see
+Classes are sugar over a structure and its inherent implement, and class
+values coerce to `dynamic Trait` like structure values; see
 [Classes](../reference/classes.md).
 
 ```freya run
@@ -79,7 +79,7 @@ private trait Show:
     end
 end
 
-private struct Vec:
+private structure Vec:
     public x: integer
     public y: integer
 end
@@ -114,13 +114,13 @@ and no orphan rule.
 ## Operator traits
 
 The builtin traits `Add`, `Sub`, `Mul`, `Div`, `Mod`, `Neg`, `Eq`,
-and `Ord` overload operators for struct and enum receivers.
+and `Ord` overload operators for structure and enumeration receivers.
 `Iterator<Item>` is the iteration protocol and `Hash` bounds map
 keys and set elements. Primitive types already implement the
 builtin traits, so generic code works over `integer` and `string` too.
 
 ```freya run
-private struct Vec:
+private structure Vec:
     public x: integer
     public y: integer
 end
@@ -168,7 +168,7 @@ at the call site. Implement parameters come first:
 ```freya run
 import std::typing from std as typing
 
-private struct Repeat:
+private structure Repeat:
     public value: integer
 end
 
@@ -193,4 +193,4 @@ pushed with `heap.push<integer>(3)`, never `heap.push(3)`.
 
 ---
 
-Previous: [Structs, enums, and pattern matching](data-types.md) | Next: [Iterators and generators](iterators-and-generators.md)
+Previous: [Structures, enumerations, and pattern matching](data-types.md) | Next: [Iterators and generators](iterators-and-generators.md)

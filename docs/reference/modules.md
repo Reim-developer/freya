@@ -11,7 +11,7 @@ of the `containers` crate:
 ```freya file group=reference-modules file=containers.frey
 import std::typing from std as typing
 
-public generic struct Box where T: typing::AnyType:
+public generic structure Box where T: typing::AnyType:
     public value: T
 end
 
@@ -94,15 +94,15 @@ end
   declaration names, and a declared file that does not exist
   are errors naming the declaration involved.
 - Every declaration states its visibility explicitly.
-  `public function`, `public struct`, `public class`,
-  `public enum`, `public type`, and `public constant` export a
+  `public function`, `public structure`, `public class`,
+  `public enumeration`, `public type`, and `public constant` export a
   declaration, as do `public generator function` and
   `public trait`; the `private` forms are visible only in
   their module. A `public class` exports the class type; its
   members keep their own explicit visibility (see
   [Classes](classes.md#visibility)). Implement blocks are not
   exported as declarations; methods travel with the receiver
-  type, so a `public struct` iterator can be used by importing
+  type, so a `public structure` iterator can be used by importing
   modules.
 - Imported declarations are reached through the bound name:
   the full path (`std::build::Builder`), the alias
@@ -225,7 +225,7 @@ directly under its own name, without binding the module.
 `private use math::add` does the same through a module name
 already bound in this module (an `as` alias or a full path),
 and `private use math::add as plus` binds it under a new name.
-Functions, structs, classes, enums, type aliases, constants,
+Functions, structures, classes, enumerations, type aliases, constants,
 and macros can be bound. A `public` macro
 declaration of any form
 (`macro_rules!`, `template`, or `macro`) is invoked

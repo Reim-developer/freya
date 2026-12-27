@@ -282,7 +282,7 @@ static void test_type_errors(void) {
                  "\tprint(json::stringify(value))\n"
                  "end\n",
                  "expected float, found string");
-    expect_error("private enum JsonValue:\n"
+    expect_error("private enumeration JsonValue:\n"
                  "\tMine\n"
                  "end\n"
                  "private function main() returns void:\n"

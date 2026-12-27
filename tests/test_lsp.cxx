@@ -75,7 +75,7 @@ static const char *LIB =
     "\treturn left + right\n"
     "end\n"
     "\n"
-    "public struct Point:\n"
+    "public structure Point:\n"
     "\tpublic x: integer\n"
     "\tpublic y: integer\n"
     "end\n"
@@ -122,7 +122,7 @@ static bool write_file(const std::string &path, const char *text) {
    must carry, so a walk that drops a form fails. */
 static const char *RICH =
     "// Shapes and vectors.\n"
-    "private enum Shape:\n"
+    "private enumeration Shape:\n"
     "\tCircle(float)\n"
     "\tPoint\n"
     "end\n"
@@ -134,7 +134,7 @@ static const char *RICH =
     "\tend\n"
     "end\n"
     "\n"
-    "private struct Vec:\n"
+    "private structure Vec:\n"
     "\tpublic x: integer\n"
     "\tpublic y: integer\n"
     "\tpublic mutable reference next: Option<Vec>\n"
@@ -493,10 +493,10 @@ static void rich_session(const std::string &root) {
     }
     check(contains(output, "\"id\":299"), "rich shutdown");
     /* The walk found every declaration form. */
-    check(contains(output, "Shape"), "enum symbol");
+    check(contains(output, "Shape"), "enumeration symbol");
     check(contains(output, "Circle"), "variant symbol");
     check(contains(output, "Show"), "trait symbol");
-    check(contains(output, "Vec"), "struct symbol");
+    check(contains(output, "Vec"), "structure symbol");
     check(contains(output, "describe"), "generic function");
     check(contains(output, "squares"), "generator function");
     check(contains(output, "classify"), "match function");

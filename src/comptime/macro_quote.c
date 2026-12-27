@@ -150,7 +150,7 @@ const char *freya_macro_token_spelling(FreyaArena *arena,
             const char *spelling;
         } spellings[] = {
             {FREYA_TOK_NEWLINE, "\n"}, {FREYA_TOK_FUNCTION, "function"},
-            {FREYA_TOK_STRUCT, "struct"}, {FREYA_TOK_ENUM, "enum"},
+            {FREYA_TOK_STRUCT, "structure"}, {FREYA_TOK_ENUM, "enumeration"},
             {FREYA_TOK_MATCH, "match"}, {FREYA_TOK_IMPLEMENT, "implement"},
             {FREYA_TOK_PUBLIC, "public"},
             {FREYA_TOK_PRIVATE, "private"}, {FREYA_TOK_IMPORT, "import"},
@@ -158,7 +158,7 @@ const char *freya_macro_token_spelling(FreyaArena *arena,
             {FREYA_TOK_NEW, "new"},
             {FREYA_TOK_MUTABLE, "mutable"},
             {FREYA_TOK_VARIABLE, "variable"}, {FREYA_TOK_IF, "if"},
-            {FREYA_TOK_ELIF, "elif"}, {FREYA_TOK_ELSE, "else"},
+            {FREYA_TOK_ELSE, "else"},
             {FREYA_TOK_WHILE, "while"}, {FREYA_TOK_FOR, "for"},
             {FREYA_TOK_IN, "in"}, {FREYA_TOK_BREAK, "break"},
             {FREYA_TOK_CONTINUE, "continue"},
@@ -250,7 +250,7 @@ const char *freya_macro_op_spelling(FreyaOp op) {
    in every macro body. Origin 1 marks macro-introduced
    identifiers as hygienic; argument nodes carry origin 0. */
 const char *FREYA_MACRO_AST_PRELUDE =
-    "private struct Ast:\n"
+    "private structure Ast:\n"
     "\tpublic kind: string\n"
     "\tpublic text: string\n"
     "\tpublic children: Ast[]\n"
@@ -634,7 +634,7 @@ void freya_macro_emit_expr_ast(QuoteEmit *quote, TokenVec *out,
         }
         freya_macro_construction_name(expr, name_buffer,
                                       sizeof name_buffer);
-        emit_ast_node(quote, out, "struct", name_buffer,
+        emit_ast_node(quote, out, "structure", name_buffer,
                       strlen(name_buffer), expr->span, children,
                       total, texts);
         free((void *)children);

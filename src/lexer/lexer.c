@@ -83,14 +83,14 @@ typedef struct {
 } Keyword;
 
 static const Keyword KEYWORDS[] = {
-    {"function", 8, FREYA_TOK_FUNCTION}, {"struct", 6, FREYA_TOK_STRUCT},
-    {"enum", 4, FREYA_TOK_ENUM}, {"match", 5, FREYA_TOK_MATCH},
+    {"function", 8, FREYA_TOK_FUNCTION}, {"structure", 9, FREYA_TOK_STRUCT},
+    {"enumeration", 11, FREYA_TOK_ENUM}, {"match", 5, FREYA_TOK_MATCH},
     {"implement", 9, FREYA_TOK_IMPLEMENT},
     {"public", 6, FREYA_TOK_PUBLIC},
     {"private", 7, FREYA_TOK_PRIVATE},   {"import", 6, FREYA_TOK_IMPORT},
     {"as", 2, FREYA_TOK_AS},
     {"variable", 8, FREYA_TOK_VARIABLE},
-    {"if", 2, FREYA_TOK_IF},             {"elif", 4, FREYA_TOK_ELIF},
+    {"if", 2, FREYA_TOK_IF},
     {"else", 4, FREYA_TOK_ELSE},         {"while", 5, FREYA_TOK_WHILE},
     {"for", 3, FREYA_TOK_FOR},           {"in", 2, FREYA_TOK_IN},
     {"break", 5, FREYA_TOK_BREAK},       {"continue", 8, FREYA_TOK_CONTINUE},
@@ -889,9 +889,9 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
 const char *freya_token_kind_name(FreyaTokenKind kind) {
     static const char *const NAMES[] = {
         "end of file", "newline", "identifier", "integer", "float",
-        "string", "character literal", "function", "struct", "enum", "match",
+        "string", "character literal", "function", "structure", "enumeration", "match",
         "implement", "public", "private", "import", "as",
-        "variable", "if", "elif", "else", "while",
+        "variable", "if", "else", "while",
         "for", "in", "break", "continue", "return",
         "end", "true", "false", "and", "or",
         "not", "type", "trait", "yield", "generator", "asynchronous",

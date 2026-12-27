@@ -292,7 +292,7 @@ void freya_parser_parse_struct_repr(Parser *parser, FreyaProgram *program,
                               int is_pub, int is_repr_c,
                               int is_generic) {
     FreyaSpan span = advance(parser)->span; /* struct */
-    const FreyaToken *name = freya_parser_expect(parser, FREYA_TOK_IDENT, "a struct name");
+    const FreyaToken *name = freya_parser_expect(parser, FREYA_TOK_IDENT, "a structure name");
     FreyaStructDecl decl;
     memset(&decl, 0, sizeof decl);
     decl.name = name->text;
@@ -301,9 +301,9 @@ void freya_parser_parse_struct_repr(Parser *parser, FreyaProgram *program,
     decl.is_repr_c = is_repr_c;
     freya_parser_take_annotations(parser, &decl.annotations);
     freya_parser_parse_where_clause(parser, &decl.type_params,
-                                    is_generic, span, "struct");
+                                    is_generic, span, "structure");
     freya_vec_init(&decl.fields, sizeof(FreyaStructField));
-    freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the struct name");
+    freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the structure name");
     skip_newlines(parser);
     while (!check(parser, FREYA_TOK_END) && !check(parser, FREYA_TOK_EOF)) {
         const FreyaToken *field_name;
@@ -318,7 +318,7 @@ void freya_parser_parse_struct_repr(Parser *parser, FreyaProgram *program,
             int written =
                 freya_parser_parse_visibility(parser, &field_pub);
             freya_parser_require_visibility(
-                parser, written, field_span, "struct field",
+                parser, written, field_span, "structure field",
                 "write 'public name: type' or "
                 "'private name: type'");
             if (!written) {
@@ -378,14 +378,14 @@ void freya_parser_parse_struct_repr(Parser *parser, FreyaProgram *program,
             continue;
         }
     }
-    freya_parser_expect(parser, FREYA_TOK_END, "'end' to close the struct declaration");
+    freya_parser_expect(parser, FREYA_TOK_END, "'end' to close the structure declaration");
     FREYA_VEC_PUSH(parser->arena, &program->structs, FreyaStructDecl, decl);
 }
 
 
 void freya_parser_parse_enum(Parser *parser, FreyaProgram *program, int is_pub, int is_generic) {
     FreyaSpan span = advance(parser)->span; /* enum */
-    const FreyaToken *name = freya_parser_expect(parser, FREYA_TOK_IDENT, "an enum name");
+    const FreyaToken *name = freya_parser_expect(parser, FREYA_TOK_IDENT, "an enumeration name");
     FreyaEnumDecl decl;
     memset(&decl, 0, sizeof decl);
     decl.name = name->text;
@@ -393,9 +393,9 @@ void freya_parser_parse_enum(Parser *parser, FreyaProgram *program, int is_pub, 
     decl.is_pub = is_pub;
     freya_parser_take_annotations(parser, &decl.annotations);
     freya_parser_parse_where_clause(parser, &decl.type_params,
-                                    is_generic, span, "enum");
+                                    is_generic, span, "enumeration");
     freya_vec_init(&decl.variants, sizeof(FreyaEnumVariant));
-    freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the enum name");
+    freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the enumeration name");
     skip_newlines(parser);
     while (!check(parser, FREYA_TOK_END) && !check(parser, FREYA_TOK_EOF)) {
         const FreyaToken *variant_name;
@@ -428,7 +428,7 @@ void freya_parser_parse_enum(Parser *parser, FreyaProgram *program, int is_pub, 
             continue;
         }
     }
-    freya_parser_expect(parser, FREYA_TOK_END, "'end' to close the enum declaration");
+    freya_parser_expect(parser, FREYA_TOK_END, "'end' to close the enumeration declaration");
     FREYA_VEC_PUSH(parser->arena, &program->enums, FreyaEnumDecl, decl);
 }
 

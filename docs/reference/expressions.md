@@ -67,9 +67,9 @@ constructor expression is `new
 Type(args)`, with explicit type arguments for a generic type (`new
 Box<integer>(7)`) and a module qualifier for an imported type (`new
 math::Counter("main")`). For a class with a constructor it calls the
-constructor; for a struct, or a class without one, positional arguments
+constructor; for a structure, or a class without one, positional arguments
 fill fields in declaration order and named arguments fill fields by
-name. The `::` form is a static call or an enum variant:
+name. The `::` form is a static call or an enumeration variant:
 `Counter::starting_at(3)`, `shapes::Shape::Circle(1.5)`. The removed
 `Counter::new(...)` spelling is diagnosed with a suggestion to write
 `new Counter(...)`. Map and set literals carry their type arguments
@@ -223,7 +223,7 @@ side, then loads the current target value, applies the operator,
 and stores through the same path.
 
 Named arguments require a named function or an implement method, whose
-parameter names are known. Builtins, core methods, enum variants,
+parameter names are known. Builtins, core methods, enumeration variants,
 function fields, and function values reject named arguments; pass
 positionally. A parameter may declare a literal default; defaults
 must come after every required parameter. The last parameter may be
@@ -235,7 +235,7 @@ be passed by name.
 
 `match` as an expression takes `case pattern => value` arms over a
 scrutinee of any type. Patterns nest: variant patterns, tuple
-patterns, struct patterns, literal patterns, integer range
+patterns, structure patterns, literal patterns, integer range
 patterns, binding patterns, at-patterns (`name @ pattern`), and
 `_`. An arm may carry a guard, `case pattern if condition =>
 value`, checked with the pattern bindings in scope. Matching is

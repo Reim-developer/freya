@@ -9,7 +9,7 @@ private trait Show:
 	public function show(self: Self) returns string
 end
 
-private struct Vec:
+private structure Vec:
 	public x: integer
 end
 

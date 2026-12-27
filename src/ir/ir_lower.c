@@ -75,7 +75,7 @@ static const struct {
     {"u32", FREYA_TYPE_U32},     {"u64", FREYA_TYPE_U64},
     {"f32", FREYA_TYPE_F32},     {"character", FREYA_TYPE_CHARACTER},
     {"boolean", FREYA_TYPE_BOOLEAN},   {"string", FREYA_TYPE_STRING},
-    {"range", FREYA_TYPE_RANGE}, {"ptr", FREYA_TYPE_PTR},
+    {"range", FREYA_TYPE_RANGE}, {"pointer", FREYA_TYPE_PTR},
 };
 
 static FreyaIrType *parse_mangled_type(Lower *lower,

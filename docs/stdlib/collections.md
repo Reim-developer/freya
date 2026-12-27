@@ -16,7 +16,7 @@ import std::collections from std as collections
 
 ## Heap
 
-`Heap` is a generic struct declared `where T: Ord`, a binary
+`Heap` is a generic structure declared `where T: Ord`, a binary
 max-heap. Construct with `heap_new() where T: Ord returns
 Heap<T>`. Methods take the implement type argument explicitly,
 as in `heap.push<integer>(value)`: `push(value: T) returns
@@ -29,7 +29,7 @@ declared `mutable variable`.
 
 ## Deque
 
-`Deque` is a generic struct declared `where T:
+`Deque` is a generic structure declared `where T:
 typing::AnyType`, a double-ended queue over an array with a
 head offset. Construct with `deque_new() where T:
 typing::AnyType returns Deque<T>`. Methods take the implement

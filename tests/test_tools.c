@@ -144,7 +144,7 @@ static void test_format_literals_unchanged(void) {
 /* Formatting a program must not change what it does. */
 static void test_format_preserves_behavior(void) {
     const char *source =
-        "private struct Point:\n"
+        "private structure Point:\n"
         "public x:integer\n"
         "public y:integer\n"
         "end\n"
@@ -983,7 +983,7 @@ static void test_format_edges(void) {
                   "\tprint(1)\n"
                   "end\n");
     expect_format(
-        "private enum Shape:\n"
+        "private enumeration Shape:\n"
         "Circle(float)\n"
         "Point\n"
         "end\n"
@@ -998,7 +998,7 @@ static void test_format_edges(void) {
         "end\n"
         "end\n"
         "end\n",
-        "private enum Shape:\n"
+        "private enumeration Shape:\n"
         "\tCircle(float)\n"
         "\tPoint\n"
         "end\n"

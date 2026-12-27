@@ -6,7 +6,7 @@
    the advanced state back to the receiver variable. */
 void test_regression_008_generic_iterator_writeback(void) {
     RunResult result = run_source(
-        "import std::typing from std as typing\n" "private generic struct Repeat where T: typing::AnyType:\n"
+        "import std::typing from std as typing\n" "private generic structure Repeat where T: typing::AnyType:\n"
         "\tpublic value: T\n"
         "\tpublic remaining: integer\n"
         "end\n"

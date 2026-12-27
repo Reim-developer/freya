@@ -751,7 +751,7 @@ static int json_to_value(FreyaVm *vm,
         const FreyaValue *entries;
         if (decl == NULL) {
             return json_fail(error_out,
-                             "reflected struct type is not declared "
+                             "reflected structure type is not declared "
                              "in this program");
         }
         if (!json_is(json, JSON_OBJECT)) {
@@ -839,7 +839,7 @@ static int json_to_value(FreyaVm *vm,
         int is_option;
         if (decl == NULL) {
             return json_fail(error_out,
-                             "reflected enum type is not declared "
+                             "reflected enumeration type is not declared "
                              "in this program");
         }
         is_option = strcmp(decl->name, "Option") == 0 ||
@@ -865,7 +865,7 @@ static int json_to_value(FreyaVm *vm,
         if (variant_name == NULL ||
             !json_is(variant_name, JSON_STRING)) {
             return shape_fail(error_out,
-                              "enum object {variant, payload}");
+                              "enumeration object {variant, payload}");
         }
         variant_index = decl->variants.count;
         for (i = 0; i < decl->variants.count; i++) {
@@ -883,7 +883,7 @@ static int json_to_value(FreyaVm *vm,
             }
         }
         if (variant_index == decl->variants.count) {
-            return shape_fail(error_out, "declared enum variant");
+            return shape_fail(error_out, "declared enumeration variant");
         }
         {
             const FreyaIrEnumVariant *variant =
@@ -895,7 +895,7 @@ static int json_to_value(FreyaVm *vm,
             if (variant->payload != NULL) {
                 FreyaReflectDescriptor payload_descriptor;
                 if (payload_json == NULL) {
-                    return shape_fail(error_out, "enum payload");
+                    return shape_fail(error_out, "enumeration payload");
                 }
                 memset(&payload_descriptor, 0,
                        sizeof payload_descriptor);

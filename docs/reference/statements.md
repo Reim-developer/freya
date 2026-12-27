@@ -25,7 +25,7 @@ compound-op = "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^="
 incdec     = ( "++" | "--" ) target | target ( "++" | "--" ) ;
 target     = ident { "." ident | "[" expr "]" } ;
 if         = "if" expr ":" block
-             { "elif" expr ":" block }
+             { "else if" expr ":" block }
              [ "else" ":" block ] "end" ;
 while      = "while" expr ":" block "end" ;
 for        = "for" [ "mutable" ] [ "shadow" ]
@@ -124,7 +124,7 @@ then loads the current target value, applies the operator, and
 stores through the same path. `++` and `--` are statements only, in
 prefix or postfix form, and step an `integer` or `float` target by one;
 they are not expressions and produce no value, so there is no
-pre/post value distinction. Assignment through a struct field or
+pre/post value distinction. Assignment through a structure field or
 tuple index requires a `mutable variable` root.
 
 ```freya run
@@ -153,7 +153,7 @@ variable` receiver. See [Memory and sharing](memory.md).
 
 ## Conditionals and loops
 
-`if`/`elif`/`else` conditions must be `boolean`. `while` repeats while
+`if`/`else if`/`else` conditions must be `boolean`. `while` repeats while
 its condition holds. `break` and `continue` apply to the innermost
 loop.
 
@@ -292,7 +292,7 @@ and calls `name.close()` when the block exits; a type without a
 `close` method is a compile error.
 
 ```freya run
-private struct Connection:
+private structure Connection:
     public name: string
 end
 

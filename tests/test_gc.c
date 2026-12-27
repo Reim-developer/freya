@@ -28,7 +28,7 @@ static void expect_error_no_leak(const char *source) {
 
 static void test_self_assignment(void) {
     expect_no_leak(
-        "private struct Box:\n"
+        "private structure Box:\n"
         "\tpublic items: string[]\n"
         "end\n"
         "private function main() returns void:\n"
@@ -66,7 +66,7 @@ static void test_aliasing_overwrite(void) {
 
 static void test_struct_copy_retains_fields(void) {
     expect_no_leak(
-        "private struct Bag:\n"
+        "private structure Bag:\n"
         "\tpublic name: string\n"
         "\tpublic items: integer[]\n"
         "end\n"
@@ -168,7 +168,7 @@ static void test_reassignment_churn_bounded(void) {
     size_t baseline = freya_runtime_live_objects();
     size_t allocated_before = freya_runtime_total_allocations();
     RunResult result = run_source(
-        "private struct Bag:\n"
+        "private structure Bag:\n"
         "\tpublic name: string\n"
         "\tpublic items: string[]\n"
         "end\n"
@@ -209,7 +209,7 @@ static void test_value_api_retain_release(void) {
 static void test_self_loop_cycle_collected(void) {
     size_t collected_before = freya_gc_cycle_objects_collected();
     expect_no_leak(
-        "private struct Node:\n"
+        "private structure Node:\n"
         "\tpublic items: Node[]\n"
         "\tpublic value: integer\n"
         "end\n"
@@ -224,7 +224,7 @@ static void test_self_loop_cycle_collected(void) {
 
 static void test_two_node_and_disjoint_cycles_collected(void) {
     expect_no_leak(
-        "private struct Node:\n"
+        "private structure Node:\n"
         "\tpublic items: Node[]\n"
         "\tpublic value: integer\n"
         "end\n"
@@ -249,7 +249,7 @@ static void test_long_chain_cycle_collected(void) {
        collector worklists are explicit, so chain length is not
        bounded by the C call stack. */
     expect_no_leak(
-        "private struct Node:\n"
+        "private structure Node:\n"
         "\tpublic items: Node[]\n"
         "\tpublic value: integer\n"
         "end\n"
@@ -269,7 +269,7 @@ static void test_long_chain_cycle_collected(void) {
 
 static void test_cycle_with_hanging_tree_collected(void) {
     expect_no_leak(
-        "private struct Node:\n"
+        "private structure Node:\n"
         "\tpublic items: Node[]\n"
         "\tpublic tags: string[]\n"
         "\tpublic value: integer\n"
@@ -292,7 +292,7 @@ static void test_reachable_cycle_survives_collection(void) {
     size_t previous = freya_gc_set_root_threshold(1);
     size_t collections_before = freya_gc_collections();
     expect_no_leak(
-        "private struct Node:\n"
+        "private structure Node:\n"
         "\tpublic items: Node[]\n"
         "\tpublic value: integer\n"
         "end\n"
@@ -323,7 +323,7 @@ static void test_collection_mid_expression_temporaries(void) {
        only references to parts of a live cycle. */
     size_t previous = freya_gc_set_root_threshold(1);
     expect_no_leak(
-        "private struct Node:\n"
+        "private structure Node:\n"
         "\tpublic items: Node[]\n"
         "\tpublic value: integer\n"
         "end\n"
@@ -343,7 +343,7 @@ static void test_collection_mid_expression_temporaries(void) {
 
 static void test_error_path_with_live_cycle(void) {
     expect_error_no_leak(
-        "private struct Node:\n"
+        "private structure Node:\n"
         "\tpublic items: Node[]\n"
         "\tpublic value: integer\n"
         "end\n"
@@ -359,7 +359,7 @@ static void test_cycle_churn_bounded(void) {
     size_t baseline = freya_runtime_live_objects();
     size_t collections_before = freya_gc_collections();
     RunResult result = run_source(
-        "private struct Node:\n"
+        "private structure Node:\n"
         "\tpublic items: Node[]\n"
         "\tpublic value: integer\n"
         "end\n"

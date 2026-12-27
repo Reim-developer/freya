@@ -66,7 +66,7 @@ static void test_string_repeat_and_index(void) {
 
 static void test_compound_assignment(void) {
     expect_output(
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "end\n"
         "private function next(mutable variable state: integer[]) returns integer:\n"

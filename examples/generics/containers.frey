@@ -2,11 +2,11 @@
 
 import std::typing from std as typing
 
-public generic struct Box where T: typing::AnyType:
+public generic structure Box where T: typing::AnyType:
 	public value: T
 end
 
-public generic struct Duo where A: typing::AnyType, B: typing::AnyType:
+public generic structure Duo where A: typing::AnyType, B: typing::AnyType:
 	public first: A
 	public second: B
 end

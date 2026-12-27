@@ -44,7 +44,7 @@ working directory) is a `Failure`; a child that exits nonzero
 is `Success` with its status. A `Command` may be run more than
 once; each run spawns a fresh child.
 
-`Output` is a struct with `status` (the exit code, or -1
+`Output` is a structure with `status` (the exit code, or -1
 when `signal` names the terminating signal on POSIX or the
 wait timed out), `signal`, `stdout`, `stderr`, and
 `timed_out`.
@@ -71,7 +71,7 @@ Waiting twice is a `Failure`, never a crash. Pipe operations on
 a child that was not `spawn_piped`, a non-positive pipe
 timeout, and writing after `close_stdin` are `Failure` values.
 
-`PipeRead` is a struct with `data`, `eof`, and `timed_out`;
+`PipeRead` is a structure with `data`, `eof`, and `timed_out`;
 exactly one outcome holds per read: non-empty `data`, `eof`
 (the stream is closed and drained), or `timed_out` (the
 deadline passed with no data). `data` is raw bytes and may

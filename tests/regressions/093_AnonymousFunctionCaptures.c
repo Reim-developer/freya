@@ -14,7 +14,7 @@ void test_regression_093_anonymous_function_captures(void) {
        field, ternary, match arm, and immediately-called
        positions; variable by value, mutable variable by shared cell. */
     expect_output(
-        "private struct Box:\n"
+        "private structure Box:\n"
         "\tpublic f: Function(integer) returns integer\n"
         "end\n"
         "private function make(total: integer) returns Function(integer) returns integer:\n"
@@ -89,7 +89,7 @@ void test_regression_093_anonymous_function_captures(void) {
 
     /* self is captured explicitly inside a method. */
     expect_output(
-        "private struct Counter:\n"
+        "private structure Counter:\n"
         "\tpublic base: integer\n"
         "end\n"
         "implement Counter:\n"

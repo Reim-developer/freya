@@ -18,7 +18,7 @@
    function must compile per example. */
 
 static const char *const EXAMPLES[] = {
-    "hello.frey",      "fib.frey",        "structs.frey",
+    "hello.frey",      "fib.frey",        "structures.frey",
     "closures.frey",   "adapters.frey",   "collections.frey",
     "core.frey",       "generators.frey", "interpolation.frey",
     "iterators.frey",  "json.frey",       "numeric.frey",

@@ -30,7 +30,7 @@ void test_regression_161_generic_where_any_type(void) {
         "private trait Clone:\n"
         "\tpublic function clone(self: Self) returns Self\n"
         "end\n"
-        "private struct Vec:\n"
+        "private structure Vec:\n"
         "\tpublic x: integer\n"
         "end\n"
         "implement Show for Vec:\n"
@@ -43,7 +43,7 @@ void test_regression_161_generic_where_any_type(void) {
         "\t\treturn self.x == other.x\n"
         "\tend\n"
         "end\n"
-        "private generic struct Box where T: typing::AnyType:\n"
+        "private generic structure Box where T: typing::AnyType:\n"
         "\tpublic value: T\n"
         "end\n"
         "generic implement Box<T> where T: typing::AnyType:\n"
@@ -59,7 +59,7 @@ void test_regression_161_generic_where_any_type(void) {
         "\t\treturn self.value\n"
         "\tend\n"
         "end\n"
-        "private generic enum Outcome where T: typing::AnyType:\n"
+        "private generic enumeration Outcome where T: typing::AnyType:\n"
         "\tOk(T)\n"
         "\tEmpty\n"
         "end\n"
@@ -129,11 +129,11 @@ void test_regression_161_generic_where_any_type(void) {
         "\treturn x\n"
         "end\n");
     expect_plain_error(
-        "private struct Box<T>:\n"
+        "private structure Box<T>:\n"
         "\tpublic value: T\n"
         "end\n");
     expect_plain_error(
-        "private struct Box:\n"
+        "private structure Box:\n"
         "\tpublic value: integer\n"
         "end\n"
         "implement<T> Box:\n"
@@ -159,7 +159,7 @@ void test_regression_161_generic_where_any_type(void) {
         "end\n");
     expect_plain_error(
         "import std::typing from std as typing\n"
-        "private generic struct Box:\n"
+        "private generic structure Box:\n"
         "\tpublic value: integer\n"
         "end\n");
 
@@ -207,7 +207,7 @@ void test_regression_161_generic_where_any_type(void) {
         "private generic function f(x: T) where T: Ord returns T:\n"
         "\treturn x\n"
         "end\n"
-        "private struct Vec:\n"
+        "private structure Vec:\n"
         "\tpublic x: integer\n"
         "end\n"
         "private function main() returns void:\n"
@@ -218,7 +218,7 @@ void test_regression_161_generic_where_any_type(void) {
        import is required to name it. */
     expect_plain_error(
         "import std::typing from std as typing\n"
-        "private struct Vec:\n"
+        "private structure Vec:\n"
         "\tpublic x: integer\n"
         "end\n"
         "implement typing::AnyType for Vec:\n"

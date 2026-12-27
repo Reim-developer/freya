@@ -189,7 +189,7 @@ end
 // and the negotiated protocol, "HTTP/1.1" or "HTTP/2".
 // request_full returns this; request returns the body
 // alone.
-public struct HttpResponse:
+public structure HttpResponse:
 	public status: integer
 	public headers: string[]
 	public body: string
@@ -289,7 +289,7 @@ end
 // beyond the session value the caller holds. Headers named
 // on the session are sent on every request; per-request
 // headers are appended after them.
-public struct Session:
+public structure Session:
 	public headers: string[]
 	public cookies: string[]
 	public max_redirects: integer

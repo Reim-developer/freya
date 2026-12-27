@@ -35,11 +35,11 @@ static char *print_ir(const FreyaIrProgram *ir) {
 void test_regression_057_ir_lowering_verifier(void) {
     const char *source =
         "import std::math from std as math\n"
-        "private struct Point:\n"
+        "private structure Point:\n"
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
-        "private enum Shape:\n"
+        "private enumeration Shape:\n"
         "\tCircle(float)\n"
         "\tUnit\n"
         "end\n"
@@ -71,8 +71,8 @@ void test_regression_057_ir_lowering_verifier(void) {
     first = print_ir(&ir);
     second = print_ir(&ir);
     TEST_ASSERT_EQUAL_STRING(first, second);
-    TEST_ASSERT_NOT_NULL(strstr(first, "struct Point fields=2"));
-    TEST_ASSERT_NOT_NULL(strstr(first, "enum Shape variants=2"));
+    TEST_ASSERT_NOT_NULL(strstr(first, "structure Point fields=2"));
+    TEST_ASSERT_NOT_NULL(strstr(first, "enumeration Shape variants=2"));
     TEST_ASSERT_NOT_NULL(strstr(first, "function main() returns void"));
     TEST_ASSERT_NOT_NULL(strstr(first, "resolved="));
     free(first);

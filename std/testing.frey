@@ -29,7 +29,7 @@ end
 // A counting harness: check records a result and prints only
 // failures; summary prints the totals and returns the exit code
 // main should return (0 when everything passed).
-public struct Harness:
+public structure Harness:
 	public passed: integer
 	public failed: integer
 end

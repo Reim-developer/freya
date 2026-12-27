@@ -124,7 +124,7 @@ void test_regression_073_host_function_declarations(void) {
     /* host stays an ordinary identifier outside the
        declaration: a local and a field keep the name. */
     result = run_source(
-        "private struct Config:\n"
+        "private structure Config:\n"
         "\tpublic host: string\n"
         "end\n"
         "\n"

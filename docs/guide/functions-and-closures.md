@@ -92,7 +92,7 @@ private trait Show:
     public function show(self: Self) returns string
 end
 
-private struct Vec:
+private structure Vec:
     public x: integer
 end
 
@@ -167,7 +167,7 @@ type; an anonymous function value is written with
 `anonymous function`. The expression form uses `=>`; the
 block form ends with `end`. Both are expressions and may
 appear anywhere a value may: inline, as an argument, as a
-return value, in an array, a struct field, or a match arm.
+return value, in an array, a structure field, or a match arm.
 
 ```freya run
 private function double(n: integer) returns integer:
@@ -195,7 +195,7 @@ return type may be `void`: `Function() returns integer`,
 `Function(integer, string) returns boolean`, and `Function(integer) returns void` are
 all function types. A function type may also return a function
 type, as in `Function() returns Function(integer) returns integer`, and may appear
-wherever a type may: a parameter, a return type, a struct field,
+wherever a type may: a parameter, a return type, a structure field,
 a generic argument such as `Channel<Function(integer) returns integer>`, or
 behind a type alias. Parenthesize it before an array suffix:
 `(Function(integer) returns integer)[]` is an array of functions, while
@@ -342,12 +342,12 @@ end
 // error: captures 'total' without declaring it in the capture list
 ```
 
-Closures escape freely: they can be stored in arrays, struct
-fields, and enum payloads, passed, and returned. Their environments
+Closures escape freely: they can be stored in arrays, structure
+fields, and enumeration payloads, passed, and returned. Their environments
 are heap values under the same reference counting and cycle
 collection as arrays, so a closure capturing an array that contains
 the closure forms a collectable cycle.
 
 ---
 
-Previous: [Values and control flow](values-and-control-flow.md) | Next: [Structs, enums, and pattern matching](data-types.md)
+Previous: [Values and control flow](values-and-control-flow.md) | Next: [Structures, enumerations, and pattern matching](data-types.md)

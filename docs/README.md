@@ -30,7 +30,7 @@ Learn Freya in reading order, each chapter with runnable examples.
   scalars, strings, arrays, conditionals, and loops.
 - [Functions and closures](guide/functions-and-closures.md) -
   parameters, function values, and capture rules.
-- [Structs, enums, and pattern matching](guide/data-types.md) -
+- [Structures, enumerations, and pattern matching](guide/data-types.md) -
   data types, methods, tuples, match, maps, and sets.
 - [Generics and traits](guide/generics-and-traits.md) - explicit
   type arguments, bounds, and operator traits.
@@ -54,12 +54,12 @@ The exact rules, chapter by chapter.
 - [Statements](reference/statements.md) - bindings, assignment,
   loops, match statements, return, and yield.
 - [Declarations](reference/declarations.md) - program structure,
-  functions, structs, enums, implement blocks, and patterns.
+  functions, structures, enumerations, implement blocks, and patterns.
 - [Generics](reference/generics.md) - explicit type arguments,
   checking, monomorphization, and limits.
 - [Traits](reference/traits.md) - declaring and implementing
   traits, supertraits, trait objects, and the iterator protocol.
-- [Classes](reference/classes.md) - class sugar over struct and
+- [Classes](reference/classes.md) - class sugar over structure and
   implement: visibility, constructors, static methods, and properties.
 - [Modules](reference/modules.md) - import rules, use, and
   re-export.

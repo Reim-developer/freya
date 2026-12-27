@@ -17,7 +17,7 @@ void test_regression_101_function_type_spelling(void) {
        array; (Function(integer) returns integer)[] is the array form. */
     expect_output(
         "import std::reflect from std as reflect\n"
-        "private struct Handler:\n"
+        "private structure Handler:\n"
         "\tpublic f: Function(integer) returns integer\n"
         "end\n"
         "private function apply(f: Function(integer) returns integer, x: integer) returns integer:\n"
@@ -57,13 +57,13 @@ void test_regression_101_function_type_spelling(void) {
        parameter is a Function type. */
     expect_output(
         "import std::ffi from std as ffi\n"
-        "private unsafe foreign function c_qsort(base: ptr, count: u64, "
-        "size: u64, compare: Function(ptr, ptr) returns integer) returns void "
+        "private unsafe foreign function c_qsort(base: pointer, count: u64, "
+        "size: u64, compare: Function(pointer, pointer) returns integer) returns void "
         "from library \"c\" symbol \"qsort\"\n"
         "private function main() returns void:\n"
-        "\tvariable cmp: Callback<Function(ptr, ptr) returns integer> = "
-        "unsafe ffi::callback<Function(ptr, ptr) returns integer>("
-        "anonymous function (a: ptr, b: ptr) returns integer => 0)\n"
+        "\tvariable cmp: Callback<Function(pointer, pointer) returns integer> = "
+        "unsafe ffi::callback<Function(pointer, pointer) returns integer>("
+        "anonymous function (a: pointer, b: pointer) returns integer => 0)\n"
         "\tprint(cmp.release())\n"
         "end\n",
         "true\n");
@@ -114,21 +114,21 @@ void test_regression_101_function_type_spelling(void) {
         "end\n",
         "'Function' is reserved for the function type");
     expect_error(
-        "private struct Function:\n"
+        "private structure Function:\n"
         "\tpublic x: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
-        "struct name 'Function' collides");
+        "structure name 'Function' collides");
     expect_error(
-        "private enum Function:\n"
+        "private enumeration Function:\n"
         "\tOnly\n"
         "end\n"
         "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
-        "enum name 'Function' is reserved");
+        "enumeration name 'Function' is reserved");
     expect_error(
         "private trait Function:\n"
         "\tpublic function show(self: Self) returns string\n"

@@ -18,7 +18,7 @@ void test_regression_091_rust_quality_diagnostics(void) {
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "= help:"));
 
     result = run_source(
-        "private enum Shape:\n"
+        "private enumeration Shape:\n"
         "\tCircle(float)\n"
         "end\n"
         "private function main() returns void:\n"
@@ -28,7 +28,7 @@ void test_regression_091_rust_quality_diagnostics(void) {
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0801]"));
     TEST_ASSERT_NOT_NULL(strstr(
-        result.diagnostics, "is an enum and has no constructor"));
+        result.diagnostics, "is an enumeration and has no constructor"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
                                 "construct a variant instead"));
 

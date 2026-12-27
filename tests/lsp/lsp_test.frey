@@ -24,10 +24,10 @@ import std::time from std as time
 private function lib_text() returns string:
 	return "// Adds two numbers.\n" + "public function add(left: integer, right: integer) returns integer:\n" +
 		"\treturn left + right\nend\n\n" +
-		"public struct Point:\n\tpublic x: integer\n\tpublic y: integer\nend\n\n" + "implement Point:\n" +
+		"public structure Point:\n\tpublic x: integer\n\tpublic y: integer\nend\n\n" + "implement Point:\n" +
 		"\tpublic function norm2(self: Point) returns integer:\n" +
 		"\t\treturn self.x * self.x + self.y * self.y\n\tend\nend\n\n" +
-		"public enum Shape:\n\tCircle(float)\n\tSquare(float)\nend\n\n" +
+		"public enumeration Shape:\n\tCircle(float)\n\tSquare(float)\nend\n\n" +
 		"public constant ANSWER: integer = 42\n\n" +
 		"public overload function render(value: integer) returns string:\n\treturn \"integer\"\nend\n\n" +
 		"public overload function render(value: string) returns string:\n\treturn value\nend\n"

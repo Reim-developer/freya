@@ -119,7 +119,7 @@ testing](errors-and-testing.md) explains `Option` properly.
 
 ## Conditionals and loops
 
-`if`/`elif`/`else`, `while`, and `for` are statements. Conditions
+`if`/`else if`/`else`, `while`, and `for` are statements. Conditions
 must be `boolean`; there is no truthiness. The conditional expression
 `cond ? a : b` picks one of two values of the same type and
 evaluates only the chosen branch.
@@ -128,7 +128,7 @@ evaluates only the chosen branch.
 private function classify(n: integer) returns string:
     if n < 0:
         return "negative"
-    elif n == 0:
+    else if n == 0:
         return "zero"
     else:
         return n > 100 ? "big" : "positive"
@@ -205,12 +205,12 @@ end
 ```
 
 A type alias is written `type Name = Type` and names any type:
-a scalar, an array, a tuple, a `Map` or `Set`, a struct or
+a scalar, an array, a tuple, a `Map` or `Set`, a structure or
 class, or a function type such as `Function(integer) returns integer`. It is
 transparent, not a new type: a value of the alias type is a
 value of the target type and the other way round, with no
 conversion, and aliases may chain through other aliases. An
-alias to a struct or class is constructed with `new Alias(...)`,
+alias to a structure or class is constructed with `new Alias(...)`,
 which constructs the aliased type. Like other declarations, an
 alias is usable before its declaration in the module, and a
 `public type` alias is reached from another module through its
@@ -223,7 +223,7 @@ private type Scores = integer[]
 private type IntegerFunction = Function(integer) returns integer
 private type Transform = IntegerFunction
 
-private struct Point:
+private structure Point:
     public x: integer
     public y: integer
 end

@@ -1,11 +1,11 @@
 // Type aliases name another type without creating a new one:
 // an alias and its target are interchangeable, aliases may
-// chain, and an alias may name a Function type or a struct.
+// chain, and an alias may name a Function type or a structure.
 private type Scores = integer[]
 private type IntegerFunction = Function(integer) returns integer
 private type Transform = IntegerFunction
 
-private struct Point:
+private structure Point:
 	public x: integer
 	public y: integer
 end

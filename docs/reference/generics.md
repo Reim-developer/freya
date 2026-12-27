@@ -1,6 +1,6 @@
 # Generics
 
-A function, struct, class, enum, implement, method, or trait declares
+A function, structure, class, enumeration, implement, method, or trait declares
 type parameters with the `generic` keyword and a `where` clause.
 The modifier order is visibility, `generic`, then `overload`,
 `asynchronous`, or `generator`, then `function`; an implement writes
@@ -17,7 +17,7 @@ brackets and may nest: `Box<Box<integer>>`, `identity<integer[]>`,
 ```freya run
 import std::typing from std as typing
 
-private generic struct Duo where A: typing::AnyType, B: typing::AnyType:
+private generic structure Duo where A: typing::AnyType, B: typing::AnyType:
     public first: A
     public second: B
 end
@@ -40,7 +40,7 @@ end
 
 Type arguments are always explicit at call, construction, and
 annotation sites. There is no type argument inference: omitting the
-type arguments of a generic function or struct is a type error, and
+type arguments of a generic function or structure is a type error, and
 supplying type arguments to a non-generic declaration is a type
 error. A generic function used as a value requires explicit type
 arguments: `identity<integer>`.
@@ -67,7 +67,7 @@ in [Types](types.md#inference-exceptions).
 
 A generic declaration is type-checked once, with its type parameters
 abstract. A value of bare type parameter type `T` may be assigned,
-passed, returned, and stored in arrays and struct fields. No other
+passed, returned, and stored in arrays and structure fields. No other
 operation is available on `T`: arithmetic, equality, comparison,
 field access, indexing, `print`, `len`, and numeric conversion on a
 bare `T` are type errors unless a trait bound grants the operation;
@@ -76,11 +76,11 @@ concrete instantiations through ordinary typed code, for example by
 passing `Box<integer>` to a function that reads its `integer` field.
 
 A type parameter must not be declared twice, must be used in the
-declaration signature, and must not shadow a builtin type, a struct
-type, or an enum type. Using an undeclared type parameter is an
-unknown-type error. `main` must not be generic. Generic enums and
+declaration signature, and must not shadow a builtin type, a structure
+type, or an enumeration type. Using an undeclared type parameter is an
+unknown-type error. `main` must not be generic. Generic enumerations and
 generic implement blocks follow the same rules:
-`private generic enum Outcome where T: typing::AnyType:`,
+`private generic enumeration Outcome where T: typing::AnyType:`,
 `generic implement Repeat<T> where T: typing::AnyType:`.
 
 A bound is written `T: Show` in the `where` clause. Bounds combine
@@ -92,14 +92,14 @@ Mixing `and` and `or` requires explicit parentheses:
 Inside the declaration, only the bounds every alternative
 guarantees grant capability: `T: (Show and Eq) or Clone` grants
 none of the three. A bound is checked at every instantiation site:
-a generic call, a construction, an enum variant, a method call,
-and a type annotation naming a bounded struct or enum. An abstract
+a generic call, a construction, an enumeration variant, a method call,
+and a type annotation naming a bounded structure or enumeration. An abstract
 parameter satisfies a bound only when its own bound implies it.
 `typing::AnyType` is satisfied by every type and cannot be
 implemented by hand.
 
 ```freya check
-private generic struct Heap where T: Ord:
+private generic structure Heap where T: Ord:
     public items: T[]
 end
 
@@ -115,16 +115,16 @@ end
 
 ## Monomorphization and limits
 
-Generic functions and structs are compiled by monomorphization:
+Generic functions and structures are compiled by monomorphization:
 each distinct concrete instantiation becomes its own function or
-struct layout, named for example `identity<integer>` or
+structure layout, named for example `identity<integer>` or
 `math::Box<Box<integer>>` in `freya disasm` output. Instantiations are
 deduplicated across call sites and across modules. Dispatch on a
 bounded type parameter is static. Dynamic dispatch uses the
 explicit trait object type `dynamic Trait`, specified in
 [Traits](traits.md#trait-objects-dynamic-trait); classes, specified in
-[Classes](classes.md), are sugar over a struct and its inherent
-implement and coerce to `dynamic Trait` like struct values.
+[Classes](classes.md), are sugar over a structure and its inherent
+implement and coerce to `dynamic Trait` like structure values.
 
 Instantiation is bounded so that recursive generic expansion cannot
 hang or crash the compiler: at most 512 distinct instantiations per
@@ -134,7 +134,7 @@ depth limit and is a compile-time error.
 
 Memory behavior is identical for generic containers: reference
 counting and cycle collection apply to `Box<Node[]>` exactly as to
-a hand-written struct.
+a hand-written structure.
 
 ---
 

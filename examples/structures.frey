@@ -1,9 +1,9 @@
-// Structs: declaration, constructor expressions, literals,
+// Structures: declaration, constructor expressions, literals,
 // field access, and an array
-// of struct values.
-// Run with: freya run examples/structs.frey
+// of structure values.
+// Run with: freya run examples/structures.frey
 
-private struct Point:
+private structure Point:
 	public x: integer
 	public y: integer
 end

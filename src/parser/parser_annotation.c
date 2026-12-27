@@ -281,8 +281,8 @@ static const char *target_token_name(const FreyaToken *token) {
     }
     switch (token->kind) {
     case FREYA_TOK_FUNCTION: return "function";
-    case FREYA_TOK_STRUCT: return "struct";
-    case FREYA_TOK_ENUM: return "enum";
+    case FREYA_TOK_STRUCT: return "structure";
+    case FREYA_TOK_ENUM: return "enumeration";
     case FREYA_TOK_TRAIT: return "trait";
     case FREYA_TOK_TYPE: return "type";
     default: return "?";
@@ -297,8 +297,8 @@ static int target_bit(const char *name) {
         return FREYA_ANNOTATION_TARGET_METHOD;
     }
     if (strcmp(name, "type") == 0 || strcmp(name, "class") == 0 ||
-        strcmp(name, "struct") == 0 ||
-        strcmp(name, "enum") == 0 ||
+        strcmp(name, "structure") == 0 ||
+        strcmp(name, "enumeration") == 0 ||
         strcmp(name, "trait") == 0) {
         return FREYA_ANNOTATION_TARGET_TYPE;
     }

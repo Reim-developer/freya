@@ -130,7 +130,7 @@
               "name": "entity.name.type.freya"
             }
           },
-          "match": "\\b(struct|enum|trait|class|type)\\s+([A-Z][A-Za-z0-9_]*)"
+          "match": "\\b(structure|enumeration|trait|class|type)\\s+([A-Z][A-Za-z0-9_]*)"
         },
         {
           "captures": {
@@ -260,7 +260,7 @@
           "name": "support.class.variant.freya"
         },
         {
-          "match": "\\b(if|elif|else|while|for|in|match|case|break|continue|return|yield|await|defer|end)\\b",
+          "match": "\\b(if|else if|else|while|for|in|match|case|break|continue|return|yield|await|defer|end)\\b",
           "name": "keyword.control.flow.freya"
         },
         {
@@ -268,7 +268,7 @@
           "name": "keyword.declaration.freya"
         },
         {
-          "match": "\\b(function|struct|enum|implement|trait|class|type|constant|returns|generic|where|variable|mutable|shadow|new|generator|asynchronous|foreign|native|unsafe|using|use|public|private|static|overload|property|constructor)\\b",
+          "match": "\\b(function|structure|enumeration|implement|trait|class|type|constant|returns|generic|where|variable|mutable|shadow|new|generator|asynchronous|foreign|native|unsafe|using|use|public|private|static|overload|property|constructor)\\b",
           "name": "keyword.declaration.freya"
         },
         {

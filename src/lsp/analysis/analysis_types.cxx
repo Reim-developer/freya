@@ -31,7 +31,7 @@ std::string renderType(const FreyaType *type) {
     case FREYA_TYPE_BOOLEAN: return "boolean";
     case FREYA_TYPE_STRING: return "string";
     case FREYA_TYPE_RANGE: return "range";
-    case FREYA_TYPE_PTR: return "ptr";
+    case FREYA_TYPE_PTR: return "pointer";
     case FREYA_TYPE_ARRAY:
         return renderType(type->elem) + "[]";
     case FREYA_TYPE_ITERATOR:

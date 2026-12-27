@@ -1,4 +1,4 @@
-private struct Point:
+private structure Point:
 	public x: integer
 	public y: integer
 end

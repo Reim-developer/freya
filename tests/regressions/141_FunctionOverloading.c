@@ -21,7 +21,7 @@ void test_regression_141_function_overloading(void) {
         "private trait Show:\n"
         "\tpublic function show(self: Self) returns string\n"
         "end\n"
-        "private struct Vec:\n"
+        "private structure Vec:\n"
         "\tpublic x: integer\n"
         "end\n"
         "implement Show for Vec:\n"
@@ -218,7 +218,7 @@ void test_regression_141_function_overloading(void) {
         "private trait Show:\n"
         "\tpublic function show(self: Self) returns string\n"
         "end\n"
-        "private struct S:\n"
+        "private structure S:\n"
         "\tpublic x: integer\n"
         "end\n"
         "implement Show for S:\n"
@@ -266,7 +266,7 @@ void test_regression_141_function_overloading(void) {
         "private trait B:\n"
         "\tpublic function b(self: Self) returns string\n"
         "end\n"
-        "private struct S:\n"
+        "private structure S:\n"
         "\tpublic x: integer\n"
         "end\n"
         "implement A for S:\n"
@@ -303,7 +303,7 @@ void test_regression_141_function_overloading(void) {
         "end\n",
         "no overload of 'f' has type");
     expect_error(
-        "private struct S:\n"
+        "private structure S:\n"
         "\tpublic x: integer\n"
         "end\n"
         "implement S:\n"

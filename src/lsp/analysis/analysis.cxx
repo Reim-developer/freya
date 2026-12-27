@@ -494,7 +494,7 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
         symbol.fullRange = {decl->span.offset, symbol.name.size()};
         symbol.detail = annotationPrefix(decl->annotations) +
                         std::string(decl->is_pub ? "public " : "private ") +
-                        (decl->is_class ? "class " : "struct ") +
+                        (decl->is_class ? "class " : "structure ") +
                         symbol.name;
         annotationReferences(builder, decl->annotations);
         symbol.documentation = builder.docComment(decl->span.offset);
@@ -563,7 +563,7 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
         symbol.fullRange = {decl->span.offset, symbol.name.size()};
         symbol.detail = annotationPrefix(decl->annotations) +
                         std::string(decl->is_pub ? "public " : "private ") +
-                        "enum " + symbol.name;
+                        "enumeration " + symbol.name;
         annotationReferences(builder, decl->annotations);
         symbol.documentation = builder.docComment(decl->span.offset);
         symbol.isPublic = decl->is_pub != 0;

@@ -2,7 +2,7 @@
 // written in Freya over the native registry.
 // Import with: import std::reflect from std as reflect
 //
-// Reflection is controlled: only struct, class, enum, and trait
+// Reflection is controlled: only structure, class, enumeration, and trait
 // declarations of the compiled program are in the registry, in
 // declaration order (generic instantiations follow in
 // monomorphization order). There is no arbitrary memory access,
@@ -14,19 +14,19 @@
 // Source-retention and builtin annotations never appear.
 import std::typing from std as typing
 
-public struct AnnotationInfo:
+public structure AnnotationInfo:
 	public name: string
 	public arguments: Map<string, JsonValue>
 end
 
-public struct FieldInfo:
+public structure FieldInfo:
 	public name: string
 	public type_name: string
 	public is_public: boolean
 	public annotations: AnnotationInfo[]
 end
 
-public struct MethodInfo:
+public structure MethodInfo:
 	public name: string
 	public signature: string
 	public declaring_trait: Option<string>
@@ -42,13 +42,13 @@ public struct MethodInfo:
 	public annotations: AnnotationInfo[]
 end
 
-public struct VariantInfo:
+public structure VariantInfo:
 	public name: string
 	public payload_type_name: Option<string>
 	public annotations: AnnotationInfo[]
 end
 
-public struct TypeInfo:
+public structure TypeInfo:
 	public name: string
 	public kind: string
 	public is_public: boolean
@@ -223,7 +223,7 @@ public function field(info: TypeInfo, name: string) returns Option<FieldInfo>:
 	return None
 end
 
-// Variant of an enum type by name, or None.
+// Variant of an enumeration type by name, or None.
 public function variant(info: TypeInfo, name: string) returns Option<VariantInfo>:
 	for entry: VariantInfo in info.variants:
 		if entry.name == name:
@@ -234,7 +234,7 @@ public function variant(info: TypeInfo, name: string) returns Option<VariantInfo
 end
 
 // Method of a type by name, walking supertraits for trait types.
-// For a struct or class, trait implementation methods are part of
+// For a structure or class, trait implementation methods are part of
 // its own method list, with declaring_trait set.
 public function method(info: TypeInfo, name: string) returns Option<MethodInfo>:
 	for entry: MethodInfo in info.methods:
@@ -266,9 +266,9 @@ public generic function type_name(value: T) where T: typing::AnyType returns str
 	return builtin::reflect_type_name(value)
 end
 
-// Public field of a struct or class value by name, as JsonValue.
+// Public field of a structure or class value by name, as JsonValue.
 // Private class fields, unknown fields, dynamic values, and
-// non-struct values are Failure values, never crashes.
+// non-structure values are Failure values, never crashes.
 @must_use
 public generic function get_field(value: T,
 	name: string) where T: typing::AnyType returns Result<JsonValue, string>:
@@ -286,7 +286,7 @@ public generic function call_dynamic(value: T, name: string,
 end
 
 // Serialize a value to JsonValue by reflection. Struct and class
-// values become objects of their public fields; enums become
+// values become objects of their public fields; enumerations become
 // {"variant": name, "payload": value} (Option is null or its
 // payload); arrays, tuples, and sets become arrays; a
 // Map<string, V> becomes an object. Function, iterator, and

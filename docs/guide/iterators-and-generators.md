@@ -8,7 +8,7 @@ where `None` ends iteration. An inherent `next` method alone does not
 make a type iterable; the trait implement is the explicit opt-in.
 
 ```freya run
-private struct Countdown:
+private structure Countdown:
     public current: integer
 end
 

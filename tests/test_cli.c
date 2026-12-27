@@ -559,7 +559,7 @@ static void test_lint_and_doc_commands(void) {
                   "end\n"
                   "\n"
                   "// A point.\n"
-                  "public struct Point:\n"
+                  "public structure Point:\n"
                   "\tpublic x: integer\n"
                   "end\n");
     {
@@ -576,7 +576,7 @@ static void test_lint_and_doc_commands(void) {
             strstr(result.out, "Adds two numbers."));
         TEST_ASSERT_NOT_NULL(strstr(result.out, "Exactly."));
         TEST_ASSERT_NOT_NULL(
-            strstr(result.out, "## `public struct Point:`"));
+            strstr(result.out, "## `public structure Point:`"));
         TEST_ASSERT_NOT_NULL(strstr(result.out, "A point."));
         TEST_ASSERT_NULL(strstr(result.out, "helper"));
     }

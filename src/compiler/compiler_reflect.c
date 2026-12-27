@@ -379,7 +379,7 @@ void freya_compiler_reflect_snapshot(FreyaArena *arena, FreyaProgram *program,
             (const FreyaStructDecl *)freya_vec_get(&program->structs, i);
         FreyaReflectType *type = reflect_add_type(
             arena, registry, decl->name,
-            decl->is_class ? "class" : "struct", decl->is_pub);
+            decl->is_class ? "class" : "structure", decl->is_pub);
         reflect_type_params(arena, type, &decl->type_params);
         reflect_annotations(arena, program, &decl->annotations,
                             &type->annotations,
@@ -409,7 +409,7 @@ void freya_compiler_reflect_snapshot(FreyaArena *arena, FreyaProgram *program,
         const FreyaEnumDecl *decl =
             (const FreyaEnumDecl *)freya_vec_get(&program->enums, i);
         FreyaReflectType *type =
-            reflect_add_type(arena, registry, decl->name, "enum",
+            reflect_add_type(arena, registry, decl->name, "enumeration",
                              decl->is_pub);
         reflect_type_params(arena, type, &decl->type_params);
         reflect_annotations(arena, program, &decl->annotations,
@@ -542,7 +542,7 @@ void freya_compiler_reflect_append_instantiations(FreyaArena *arena,
         FreyaReflectType *type;
         if (reflect_find(registry, decl->name) != NULL) continue;
         type = reflect_add_type(arena, registry, decl->name,
-                                decl->is_class ? "class" : "struct",
+                                decl->is_class ? "class" : "structure",
                                 decl->is_pub);
         type->field_count = decl->fields.count;
         if (type->field_count > 0) {
@@ -570,7 +570,7 @@ void freya_compiler_reflect_append_instantiations(FreyaArena *arena,
             (const FreyaEnumDecl *)freya_vec_get(&program->enums, i);
         FreyaReflectType *type;
         if (reflect_find(registry, decl->name) != NULL) continue;
-        type = reflect_add_type(arena, registry, decl->name, "enum",
+        type = reflect_add_type(arena, registry, decl->name, "enumeration",
                                 decl->is_pub);
         type->variant_count = decl->variants.count;
         if (type->variant_count > 0) {

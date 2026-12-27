@@ -1,6 +1,6 @@
-// Classes are syntax sugar over a struct and its inherent implement:
+// Classes are syntax sugar over a structure and its inherent implement:
 // private fields by default, a constructor, static methods, and
-// properties. Class values are struct values, so they copy by
+// properties. Class values are structure values, so they copy by
 // value; trait objects (dynamic) are the shared, dispatched form.
 // Run with: freya run examples/classes.frey
 

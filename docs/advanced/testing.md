@@ -153,9 +153,9 @@ Assertions are builtins, usable in any code, not only in tests:
 | `assert_false(condition)` / `assert_false(condition, message)` | Fail when the condition is true. |
 
 `assert_eq` and `assert_ne` compare structurally: scalars,
-strings, characters, ranges, and arrays, tuples, enums, structs, maps,
+strings, characters, ranges, and arrays, tuples, enumerations, structures, maps,
 and sets built from them. This is wider than `==`, which has no
-array or struct form; the assertion is the explicit structural
+array or structure form; the assertion is the explicit structural
 comparison, and map and set comparison is order-insensitive like
 collection `==`. Function values, iterators, `void`, and bare type
 parameters have no structural equality and are type errors.
@@ -172,7 +172,7 @@ math_test.frey:9:2: error: assert_eq failed: expected 43, got 42
 ```
 
 Values display as Freya literals: strings quoted and escaped,
-arrays as `[1, 2]`, structs as `new Point(x: 1, y: 2)`, enums as
+arrays as `[1, 2]`, structures as `new Point(x: 1, y: 2)`, enumerations as
 `Some(1)`, maps as `{"a": 1}`. Long values are truncated.
 
 ## Setup and teardown

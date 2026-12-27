@@ -2,7 +2,7 @@
 
 Core methods are builtin methods on builtin types. They need no
 import. Method resolution order is inherent implement method, then trait
-method, then core method, then a struct field holding a function
+method, then core method, then a structure field holding a function
 value.
 
 ## Option and Result

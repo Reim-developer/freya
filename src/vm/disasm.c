@@ -159,7 +159,7 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                     "reflect_call_dynamic", "reflect_to_json",
                     "reflect_from_json"};
                 unsigned id = chunk->code[offset];
-                fprintf(out, " std.%s/%u enum=%u",
+                fprintf(out, " std.%s/%u enumeration=%u",
                         id < sizeof std_names / sizeof std_names[0]
                             ? std_names[id]
                             : "?",
