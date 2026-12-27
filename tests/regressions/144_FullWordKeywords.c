@@ -34,7 +34,7 @@ static void expect_rejected_plain(const char *source,
 
 void test_regression_144_full_word_keywords(void) {
     expect_output(
-        "private trait Show:\n"
+        "import std::typing from std as typing\n" "private trait Show:\n"
         "\tpublic function show(self: Self) returns string\n"
         "end\n"
         "private struct Vec:\n"
@@ -56,10 +56,10 @@ void test_regression_144_full_word_keywords(void) {
         "\t\treturn by\n"
         "\tend\n"
         "end\n"
-        "private struct Box<T>:\n"
+        "private generic struct Box where T: typing::AnyType:\n"
         "\tpublic value: T\n"
         "end\n"
-        "implement<T> Show for Box<T>:\n"
+        "generic implement Show for Box<T> where T: typing::AnyType:\n"
         "\tpublic function show(self: Box<T>) returns string:\n"
         "\t\treturn \"box\"\n"
         "\tend\n"

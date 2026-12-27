@@ -254,7 +254,7 @@ FreyaType *freya_parser_make_fn_type(Parser *parser, FreyaType *param,
 /* Zeroes a function and initializes its vectors. has_body
    defaults to 1; bodyless declarations clear it. The type
    parameter vector is initialized here and re-initialized
-   (still empty) by freya_parser_parse_type_params. */
+   (still empty) by the where clause parser. */
 void freya_parser_init_function(FreyaFunction *function,
                                 const char *name, FreyaSpan span) {
     memset(function, 0, sizeof *function);

@@ -95,6 +95,63 @@ static void validate_structs(FreyaChecker *checker) {
         freya_checker_validate_type_params(checker, &decl->type_params, decl->name);
         freya_checker_validate_bounds(checker, &decl->type_params);
         {
+            FreyaVec types;
+            size_t t;
+            freya_vec_init(&types, sizeof(FreyaType *));
+            for (t = 0; t < decl->fields.count; t++) {
+                const FreyaStructField *field =
+                    (const FreyaStructField *)freya_vec_get(
+                        &decl->fields, t);
+                if (field->type != NULL) {
+                    FREYA_VEC_PUSH(checker->arena, &types, FreyaType *,
+                                   field->type);
+                }
+            }
+            if (decl->is_class) {
+                /* A class parameter may be used only by a
+                   method signature. */
+                size_t b;
+                for (b = 0;
+                     b < checker->program->implement_blocks.count;
+                     b++) {
+                    const FreyaImplementDecl *body =
+                        (const FreyaImplementDecl *)freya_vec_get(
+                            &checker->program->implement_blocks, b);
+                    size_t m;
+                    if (!body->is_class_body ||
+                        body->receiver == NULL ||
+                        body->receiver->struct_name == NULL ||
+                        strcmp(body->receiver->struct_name,
+                               decl->name) != 0) {
+                        continue;
+                    }
+                    for (m = 0; m < body->methods.count; m++) {
+                        const FreyaFunction *method =
+                            (const FreyaFunction *)freya_vec_get(
+                                &body->methods, m);
+                        size_t q;
+                        for (q = 0; q < method->params.count; q++) {
+                            const FreyaParam *param =
+                                (const FreyaParam *)freya_vec_get(
+                                    &method->params, q);
+                            if (param->type != NULL) {
+                                FREYA_VEC_PUSH(checker->arena, &types,
+                                               FreyaType *,
+                                               param->type);
+                            }
+                        }
+                        if (method->return_type != NULL) {
+                            FREYA_VEC_PUSH(checker->arena, &types,
+                                           FreyaType *,
+                                           method->return_type);
+                        }
+                    }
+                }
+            }
+            freya_checker_check_unused_type_params(
+                checker, &decl->type_params, decl->name, &types);
+        }
+        {
             size_t dups = freya_checker_seen_record(&seen, decl->name);
             while (dups > 0) {
                 dups--;
@@ -261,6 +318,22 @@ static void validate_enums(FreyaChecker *checker) {
         checker->extra_type_params = NULL;
         freya_checker_validate_type_params(checker, &decl->type_params, decl->name);
         freya_checker_validate_bounds(checker, &decl->type_params);
+        {
+            FreyaVec types;
+            size_t t;
+            freya_vec_init(&types, sizeof(FreyaType *));
+            for (t = 0; t < decl->variants.count; t++) {
+                const FreyaEnumVariant *variant =
+                    (const FreyaEnumVariant *)freya_vec_get(
+                        &decl->variants, t);
+                if (variant->payload != NULL) {
+                    FREYA_VEC_PUSH(checker->arena, &types, FreyaType *,
+                                   variant->payload);
+                }
+            }
+            freya_checker_check_unused_type_params(
+                checker, &decl->type_params, decl->name, &types);
+        }
         {
             size_t dups = freya_checker_seen_record(&seen, decl->name);
             while (dups > 0) {
@@ -461,6 +534,44 @@ static void validate_traits(FreyaChecker *checker) {
         checker->extra_type_params = NULL;
         freya_checker_validate_type_params(checker, &decl->type_params, decl->name);
         freya_checker_validate_bounds(checker, &decl->type_params);
+        {
+            FreyaVec types;
+            size_t t;
+            freya_vec_init(&types, sizeof(FreyaType *));
+            for (t = 0; t < decl->supertraits.count; t++) {
+                const FreyaBound *super =
+                    (const FreyaBound *)freya_vec_get(
+                        &decl->supertraits, t);
+                size_t q;
+                for (q = 0; q < super->type_args.count; q++) {
+                    FREYA_VEC_PUSH(
+                        checker->arena, &types, FreyaType *,
+                        *(FreyaType *const *)freya_vec_get(
+                            &super->type_args, q));
+                }
+            }
+            for (t = 0; t < decl->methods.count; t++) {
+                const FreyaFunction *method =
+                    (const FreyaFunction *)freya_vec_get(
+                        &decl->methods, t);
+                size_t q;
+                for (q = 0; q < method->params.count; q++) {
+                    const FreyaParam *param =
+                        (const FreyaParam *)freya_vec_get(
+                            &method->params, q);
+                    if (param->type != NULL) {
+                        FREYA_VEC_PUSH(checker->arena, &types,
+                                       FreyaType *, param->type);
+                    }
+                }
+                if (method->return_type != NULL) {
+                    FREYA_VEC_PUSH(checker->arena, &types, FreyaType *,
+                                   method->return_type);
+                }
+            }
+            freya_checker_check_unused_type_params(
+                checker, &decl->type_params, decl->name, &types);
+        }
         if (!decl->is_builtin) {
             freya_checker_validate_supertraits(checker, decl);
         }
@@ -651,6 +762,42 @@ static void validate_impls(FreyaChecker *checker) {
         checker->extra_type_params = NULL;
         freya_checker_validate_type_params(checker, &implement->type_params, "implement");
         freya_checker_validate_bounds(checker, &implement->type_params);
+        if (!implement->is_class_body) {
+            FreyaVec types;
+            size_t t;
+            freya_vec_init(&types, sizeof(FreyaType *));
+            if (implement->receiver != NULL) {
+                FREYA_VEC_PUSH(checker->arena, &types, FreyaType *,
+                               implement->receiver);
+            }
+            for (t = 0; t < implement->trait_args.count; t++) {
+                FREYA_VEC_PUSH(checker->arena, &types, FreyaType *,
+                               *(FreyaType *const *)freya_vec_get(
+                                   &implement->trait_args, t));
+            }
+            for (t = 0; t < implement->methods.count; t++) {
+                const FreyaFunction *method =
+                    (const FreyaFunction *)freya_vec_get(
+                        &implement->methods, t);
+                size_t q;
+                for (q = 0; q < method->params.count; q++) {
+                    const FreyaParam *param =
+                        (const FreyaParam *)freya_vec_get(
+                            &method->params, q);
+                    if (param->type != NULL) {
+                        FREYA_VEC_PUSH(checker->arena, &types,
+                                       FreyaType *, param->type);
+                    }
+                }
+                if (method->return_type != NULL) {
+                    FREYA_VEC_PUSH(checker->arena, &types, FreyaType *,
+                                   method->return_type);
+                }
+            }
+            freya_checker_check_unused_type_params(
+                checker, &implement->type_params, "implement",
+                &types);
+        }
         freya_checker_validate_type(checker, implement->receiver, 0,
                                     "an implement receiver");
         if (implement->receiver->kind != FREYA_TYPE_STRUCT &&
@@ -682,8 +829,8 @@ static void validate_impls(FreyaChecker *checker) {
                 freya_checker_diag(checker, implement->span,
                     FREYA_DIAG_TYPE_INVALID,
                      "generic implement receiver must apply the implement type "
-                     "parameters in order, as in implement<T> Box<T>: or "
-                     "implement<T> Show for Box<T>:");
+                     "parameters in order, as in generic implement Box<T> "
+                     "where T: typing::AnyType:");
             }
         }
         if (implement->trait_name != NULL) {
@@ -694,6 +841,21 @@ static void validate_impls(FreyaChecker *checker) {
                      "unknown module '%s'", implement->trait_module_alias);
             }
             trait = freya_checker_find_trait(checker, implement->trait_name);
+            {
+                FreyaBound any_type;
+                memset(&any_type, 0, sizeof any_type);
+                any_type.trait_name = implement->trait_name;
+                any_type.module_alias = implement->trait_module_alias;
+                freya_vec_init(&any_type.type_args,
+                               sizeof(FreyaType *));
+                if (freya_checker_is_any_type_bound(checker,
+                                                    &any_type)) {
+                    freya_checker_diag(
+                        checker, implement->span, FREYA_DIAG_TYPE_BOUND,
+                        "typing::AnyType is satisfied by every type "
+                        "and cannot be implemented");
+                }
+            }
             if (strcmp(implement->trait_name, "Hash") == 0) {
                 freya_checker_diag(
                     checker, implement->span, FREYA_DIAG_TYPE_BOUND,

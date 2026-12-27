@@ -145,6 +145,7 @@ void test_regression_157_async_https_validation(void);
 void test_regression_158_async_process_reactor(void);
 void test_regression_159_reference_binding_edges(void);
 void test_regression_160_returns_constant_old_keywords(void);
+void test_regression_161_generic_where_any_type(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -292,5 +293,6 @@ int main(void) {
     RUN_TEST(test_regression_158_async_process_reactor);
     RUN_TEST(test_regression_159_reference_binding_edges);
     RUN_TEST(test_regression_160_returns_constant_old_keywords);
+    RUN_TEST(test_regression_161_generic_where_any_type);
     return UNITY_END();
 }

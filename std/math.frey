@@ -2,7 +2,7 @@
 // Import with: import std::math from std as math
 
 @inline
-public function clamp<T: Ord>(value: T, low: T, high: T) returns T:
+public generic function clamp(value: T, low: T, high: T) where T: Ord returns T:
 	if value < low:
 		return low
 	end

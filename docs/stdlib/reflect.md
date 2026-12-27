@@ -74,11 +74,11 @@ Freya: `reflect::to_json<Config>(config)`.
 | `field(info: TypeInfo, name: string) returns Option<FieldInfo>` | Field by name, or `None`. |
 | `variant(info: TypeInfo, name: string) returns Option<VariantInfo>` | Enum variant by name, or `None`. |
 | `method(info: TypeInfo, name: string) returns Option<MethodInfo>` | Method by name, walking supertraits for trait types, or `None`. |
-| `type_name<T>(value: T) returns string` | Declared type name of a value. A `dynamic` value reports its concrete type; a generic instantiation reports `Box<integer>`; scalars report `integer`, `string`, and so on; arrays, tuples, maps, and sets report `array`, `tuple`, `Map`, and `Set`. |
-| `get_field<T>(value: T, name: string) returns Result<JsonValue, string>` | Public field of a struct or class value by name, converted to `JsonValue`. Private fields, unknown fields, `dynamic` values, and non-struct values are `Failure`. |
-| `call_dynamic<T>(value: T, name: string, args: JsonValue[]) returns Result<JsonValue, string>` | Trait or supertrait method of a `dynamic` value by name. Arguments convert from `JsonValue` by the registry signature; a `mutable variable self` method writes back into the `dynamic` value; the return converts to `JsonValue`. Unknown methods, wrong argument counts, and shape mismatches are `Failure`. |
-| `to_json<T>(value: T) returns Result<JsonValue, string>` | Serialize by reflection (below). |
-| `from_json<T>(value: JsonValue) returns Result<T, string>` | Deserialize by reflection (below). |
+| `type_name(value: T) where T: typing::AnyType returns string` | Declared type name of a value. A `dynamic` value reports its concrete type; a generic instantiation reports `Box<integer>`; scalars report `integer`, `string`, and so on; arrays, tuples, maps, and sets report `array`, `tuple`, `Map`, and `Set`. |
+| `get_field(value: T, name: string) where T: typing::AnyType returns Result<JsonValue, string>` | Public field of a struct or class value by name, converted to `JsonValue`. Private fields, unknown fields, `dynamic` values, and non-struct values are `Failure`. |
+| `call_dynamic(value: T, name: string, args: JsonValue[]) where T: typing::AnyType returns Result<JsonValue, string>` | Trait or supertrait method of a `dynamic` value by name. Arguments convert from `JsonValue` by the registry signature; a `mutable variable self` method writes back into the `dynamic` value; the return converts to `JsonValue`. Unknown methods, wrong argument counts, and shape mismatches are `Failure`. |
+| `to_json(value: T) where T: typing::AnyType returns Result<JsonValue, string>` | Serialize by reflection (below). |
+| `from_json(value: JsonValue) where T: typing::AnyType returns Result<T, string>` | Deserialize by reflection (below). |
 
 ## Serialization
 
@@ -102,7 +102,7 @@ Freya: `reflect::to_json<Config>(config)`.
 - Function, iterator, and cell values are `Failure`. Nesting deeper
   than 128, which includes cyclic values, is `Failure`.
 
-`from_json<T>` is the inverse, checked against `T`: numbers must
+`from_json` is the inverse, checked against `T`: numbers must
 be integral and in range for integer types, a `character` is a
 one-character string, tuples require exact length, struct and
 class objects require exactly the declared public fields, enum

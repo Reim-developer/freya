@@ -1,8 +1,10 @@
 // Result combinators beyond the core methods, written in Freya.
 // Import with: import std::result from std as result
 
-public function map_err<T, E, F>(value: Result<T, E>,
-	f: Function(E) returns F) returns Result<T, F>:
+import std::typing from std as typing
+
+public generic function map_err(value: Result<T, E>,
+	f: Function(E) returns F) where T: typing::AnyType, E: typing::AnyType, F: typing::AnyType returns Result<T, F>:
 	match value:
 		case Success(inner):
 			return Success(inner)
@@ -13,8 +15,8 @@ public function map_err<T, E, F>(value: Result<T, E>,
 	end
 end
 
-public function or_else<T, E>(value: Result<T, E>,
-	fallback: Function(E) returns Result<T, E>) returns Result<T, E>:
+public generic function or_else(value: Result<T, E>,
+	fallback: Function(E) returns Result<T, E>) where T: typing::AnyType, E: typing::AnyType returns Result<T, E>:
 	match value:
 		case Success(inner):
 			return Success(inner)
@@ -25,7 +27,8 @@ public function or_else<T, E>(value: Result<T, E>,
 	end
 end
 
-public function value_or_else<T, E>(value: Result<T, E>, fallback: Function(E) returns T) returns T:
+public generic function value_or_else(value: Result<T, E>,
+	fallback: Function(E) returns T) where T: typing::AnyType, E: typing::AnyType returns T:
 	match value:
 		case Success(inner):
 			return inner
@@ -36,8 +39,8 @@ public function value_or_else<T, E>(value: Result<T, E>, fallback: Function(E) r
 	end
 end
 
-public function is_success_and<T, E>(value: Result<T, E>,
-	check: Function(T) returns boolean) returns boolean:
+public generic function is_success_and(value: Result<T, E>,
+	check: Function(T) returns boolean) where T: typing::AnyType, E: typing::AnyType returns boolean:
 	match value:
 		case Success(inner):
 			return check(inner)
@@ -49,7 +52,7 @@ public function is_success_and<T, E>(value: Result<T, E>,
 end
 
 // Result<Option<T>, E> becomes Option<Result<T, E>>.
-public function transpose<T, E>(value: Result<Option<T>, E>) returns Option<Result<T, E>>:
+public generic function transpose(value: Result<Option<T>, E>) where T: typing::AnyType, E: typing::AnyType returns Option<Result<T, E>>:
 	match value:
 		case Success(Some(inner)):
 			return Some(Success(inner))
@@ -65,7 +68,7 @@ end
 
 // Collects results into one Result of an array, stopping at the
 // first Failure.
-public function collect<T, E>(values: Result<T, E>[]) returns Result<T[], E>:
+public generic function collect(values: Result<T, E>[]) where T: typing::AnyType, E: typing::AnyType returns Result<T[], E>:
 	mutable variable collected: T[] = []
 	for value: Result<T, E> in values:
 		match value:

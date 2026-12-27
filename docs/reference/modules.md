@@ -9,15 +9,17 @@ This example is three files. First `containers.frey`, the root
 of the `containers` crate:
 
 ```freya file group=reference-modules file=containers.frey
-public struct Box<T>:
+import std::typing from std as typing
+
+public generic struct Box where T: typing::AnyType:
     public value: T
 end
 
-public function identity<T>(value: T) returns T:
+public generic function identity(value: T) where T: typing::AnyType returns T:
     return value
 end
 
-public function wrap<T>(value: T) returns Box<T>:
+public generic function wrap(value: T) where T: typing::AnyType returns Box<T>:
     return new Box<T>(value: value)
 end
 ```

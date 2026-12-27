@@ -10,12 +10,12 @@ import std::result from std as result
 
 | Function | Semantics |
 | --- | --- |
-| `map_err<T, E, F>(value: Result<T, E>, f: Function(E) returns F) returns Result<T, F>` | Transforms the error when present. |
-| `or_else<T, E>(value: Result<T, E>, fallback: Function(E) returns Result<T, E>) returns Result<T, E>` | The value, or the fallback computed from the error. |
-| `value_or_else<T, E>(value: Result<T, E>, fallback: Function(E) returns T) returns T` | The value, or the fallback computed from the error. |
-| `is_success_and<T, E>(value: Result<T, E>, check: Function(T) returns boolean) returns boolean` | Whether the value is `Success` and passes the check. |
-| `transpose<T, E>(value: Result<Option<T>, E>) returns Option<Result<T, E>>` | `Success(None)` becomes `None`; `Failure(e)` becomes `Some(Failure(e))`. |
-| `collect<T, E>(values: Result<T, E>[]) returns Result<T[], E>` | Collects results into one `Result` of an array, stopping at the first `Failure`. |
+| `map_err(value: Result<T, E>, f: Function(E) returns F) where T: typing::AnyType, E: typing::AnyType, F: typing::AnyType returns Result<T, F>` | Transforms the error when present. |
+| `or_else(value: Result<T, E>, fallback: Function(E) returns Result<T, E>) where T: typing::AnyType, E: typing::AnyType returns Result<T, E>` | The value, or the fallback computed from the error. |
+| `value_or_else(value: Result<T, E>, fallback: Function(E) returns T) where T: typing::AnyType, E: typing::AnyType returns T` | The value, or the fallback computed from the error. |
+| `is_success_and(value: Result<T, E>, check: Function(T) returns boolean) where T: typing::AnyType, E: typing::AnyType returns boolean` | Whether the value is `Success` and passes the check. |
+| `transpose(value: Result<Option<T>, E>) where T: typing::AnyType, E: typing::AnyType returns Option<Result<T, E>>` | `Success(None)` becomes `None`; `Failure(e)` becomes `Some(Failure(e))`. |
+| `collect(values: Result<T, E>[]) where T: typing::AnyType, E: typing::AnyType returns Result<T[], E>` | Collects results into one `Result` of an array, stopping at the first `Failure`. |
 
 ```freya run
 import std::result from std as result

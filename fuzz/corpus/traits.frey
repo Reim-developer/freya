@@ -58,11 +58,11 @@ implement Iterator<integer> for Countdown:
 	end
 end
 
-private function describe<T: Show>(value: T) returns string:
+private generic function describe(value: T) where T: Show returns string:
 	return value.label()
 end
 
-private function total<T: Add>(a: T, b: T) returns T:
+private generic function total(a: T, b: T) where T: Add returns T:
 	return a + b
 end
 
@@ -76,7 +76,7 @@ implement Named for Vec:
 	end
 end
 
-private function drain<I: Iterator<integer>>(mutable variable it: I) returns integer:
+private generic function drain(mutable variable it: I) where I: Iterator<integer> returns integer:
 	mutable variable sum: integer = 0
 	for n: integer in it:
 		sum += n

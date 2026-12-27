@@ -24,6 +24,17 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- Type parameters are declared with the `generic` keyword and
+  a `where` clause on every generic declaration:
+  `private generic function identity(value: T) where T:
+  typing::AnyType returns T:` and `private generic class Box
+  where T: typing::AnyType:`. Bounds combine with `and` and
+  `or`, with explicit parentheses for mixed bounds, and a
+  closed set of concrete types is written `where T: integer
+  or string`. The new `std/typing` module provides
+  `typing::AnyType`, the explicitly unconstrained bound.
+  The angle-bracket declaration form is a plain error.
+
 - Return types are written with `returns` and constants with
   `constant`: `private function main() returns void:`,
   `Function(integer) returns integer`, and

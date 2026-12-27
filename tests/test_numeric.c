@@ -148,7 +148,7 @@ static void test_parse_and_core(void) {
 
 static void test_patterns_and_generics(void) {
     expect_output(
-        "private function identity<T>(value: T) returns T:\n"
+        "import std::typing from std as typing\n" "private generic function identity(value: T) where T: typing::AnyType returns T:\n"
         "\treturn value\n"
         "end\n"
         "private function classify(value: i32) returns string:\n"

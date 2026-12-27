@@ -4,6 +4,8 @@
 // value; trait objects (dynamic) are the shared, dispatched form.
 // Run with: freya run examples/classes.frey
 
+import std::typing from std as typing
+
 private trait Show:
 	public function show(self: Self) returns string
 end
@@ -36,7 +38,7 @@ implement Show for Counter:
 	end
 end
 
-private class Box<T>:
+private generic class Box where T: typing::AnyType:
 	private value: T
 	public constructor(value: T)
 	public function get(self: Self) returns T:

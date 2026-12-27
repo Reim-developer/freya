@@ -286,3 +286,100 @@ void freya_checker_validate_type_params(FreyaChecker *checker, const FreyaVec *p
         }
     }
 }
+
+/* Whether a type mentions the named type parameter. */
+static int type_uses_param(const FreyaType *type, const char *name) {
+    size_t i;
+    if (type == NULL || name == NULL) {
+        return 0;
+    }
+    if (type->struct_name != NULL &&
+        strcmp(type->struct_name, name) == 0 &&
+        type->module_alias == NULL) {
+        return 1;
+    }
+    if (type_uses_param(type->elem, name) ||
+        type_uses_param(type->return_type, name)) {
+        return 1;
+    }
+    for (i = 0; i < type->type_args.count; i++) {
+        if (type_uses_param(
+                *(FreyaType *const *)freya_vec_get(&type->type_args, i),
+                name)) {
+            return 1;
+        }
+    }
+    for (i = 0; i < type->params.count; i++) {
+        if (type_uses_param(
+                *(FreyaType *const *)freya_vec_get(&type->params, i),
+                name)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int bound_expr_uses_param(const FreyaBoundExpr *expr,
+                                 const char *name) {
+    size_t i;
+    if (expr == NULL) {
+        return 0;
+    }
+    if (expr->kind == FREYA_BOUND_EXPR_TRAIT) {
+        for (i = 0; i < expr->bound.type_args.count; i++) {
+            if (type_uses_param(
+                    *(FreyaType *const *)freya_vec_get(
+                        &expr->bound.type_args, i),
+                    name)) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    if (expr->kind == FREYA_BOUND_EXPR_TYPE) {
+        return type_uses_param(expr->type, name);
+    }
+    return bound_expr_uses_param(expr->left, name) ||
+           bound_expr_uses_param(expr->right, name);
+}
+
+/* Every declared type parameter must be used: in one of the
+   given signature types, or in a bound of the parameter list
+   (where T: Iterator<U>, U: typing::AnyType uses U). */
+void freya_checker_check_unused_type_params(
+    FreyaChecker *checker, const FreyaVec *params, const char *owner,
+    const FreyaVec *types) {
+    size_t i;
+    size_t j;
+    if (params == NULL) {
+        return;
+    }
+    for (i = 0; i < params->count; i++) {
+        const FreyaTypeParam *param =
+            (const FreyaTypeParam *)freya_vec_get(params, i);
+        int used = 0;
+        if (param->span.length == 0) {
+            continue; /* synthetic builtin parameter */
+        }
+        for (j = 0; types != NULL && j < types->count && !used; j++) {
+            used = type_uses_param(
+                *(FreyaType *const *)freya_vec_get(types, j),
+                param->name);
+        }
+        for (j = 0; j < params->count && !used; j++) {
+            const FreyaTypeParam *other =
+                (const FreyaTypeParam *)freya_vec_get(params, j);
+            used = bound_expr_uses_param(other->bound_expr,
+                                         param->name);
+        }
+        if (!used) {
+            freya_checker_diag_ex(
+                checker, param->span, FREYA_DIAG_NAME_DUPLICATE,
+                "unused type parameter",
+                "use the parameter in the signature, or remove "
+                "it from the where clause",
+                "type parameter '%s' of '%s' is never used",
+                param->name, owner);
+        }
+    }
+}

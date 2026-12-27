@@ -113,7 +113,7 @@ static void test_nested_calls_closures_adapters(void) {
 
 static void test_generic_defaults_variadic_value(void) {
     expect_no_leak(
-        "private generator function repeat<T>(value: T, n: integer) "
+        "import std::typing from std as typing\n" "private generic generator function repeat(value: T, n: integer) where T: typing::AnyType "
         "returns Iterator<T>:\n"
         "\tmutable variable i: integer = 0\n"
         "\twhile i < n:\n"

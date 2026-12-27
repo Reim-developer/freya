@@ -46,7 +46,8 @@ inline const std::vector<std::string> &keywords() {
         "await", "break", "class",
         "constant", "continue", "defer", "elif", "else", "end",
         "enum", "extern", "false", "for", "function",
-        "generator", "host", "if", "implement", "import", "in",
+        "generator", "generic", "host", "if", "implement", "import",
+        "in",
         "constructor", "macro", "match", "mutable", "new", "not",
         "overload",
         "or", "private", "property", "public", "return", "returns",
@@ -54,7 +55,7 @@ inline const std::vector<std::string> &keywords() {
         "static", "struct",
         "trait",
         "true", "type", "unsafe", "use", "using", "variable",
-        "while", "yield",
+        "where", "while", "yield",
     };
     return words;
 }

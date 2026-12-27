@@ -27,11 +27,11 @@ static void expect_rejected_plain(const char *source,
 
 void test_regression_143_variable_integer_new_construction(void) {
     expect_output(
-        "private struct Point:\n"
+        "import std::typing from std as typing\n" "private struct Point:\n"
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
-        "private struct Box<T>:\n"
+        "private generic struct Box where T: typing::AnyType:\n"
         "\tpublic value: T\n"
         "end\n"
         "private class Account:\n"
@@ -157,7 +157,7 @@ void test_regression_143_variable_integer_new_construction(void) {
         "end\n",
         "expected a newline after the statement, found '{'");
     expect_rejected_plain(
-        "private struct Box<T>:\n"
+        "import std::typing from std as typing\n" "private generic struct Box where T: typing::AnyType:\n"
         "\tpublic value: T\n"
         "end\n"
         "private function main() returns void:\n"

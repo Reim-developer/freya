@@ -37,7 +37,7 @@ void test_regression_073_host_function_declarations(void) {
         const char *source;
         const char *needle;
     } rejected[] = {
-        {"private host function f<T>(x: T) returns T\n"
+        {"import std::typing from std as typing\n" "private generic host function f(x: T) where T: typing::AnyType returns T\n"
          "private function main() returns void:\n"
          "\tprint(1)\n"
          "end\n",

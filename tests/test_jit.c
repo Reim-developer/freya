@@ -454,7 +454,7 @@ static void test_jit_calls_vm_callee(void) {
 
 static void test_generic_instantiation_jit(void) {
     const char *source =
-        "private function identity<T>(value: T) returns T:\n"
+        "import std::typing from std as typing\n" "private generic function identity(value: T) where T: typing::AnyType returns T:\n"
         "\treturn value\n"
         "end\n"
         "private function main() returns void:\n"

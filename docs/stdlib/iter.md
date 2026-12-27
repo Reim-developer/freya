@@ -16,12 +16,12 @@ terminate through `take`.
 
 | Function | Semantics |
 | --- | --- |
-| `take_while<T>(mutable variable source: Iterator<T>, keep: Function(T) returns boolean) returns Iterator<T>` | Yields elements while the predicate holds, then stops. |
-| `drop_while<T>(mutable variable source: Iterator<T>, skip: Function(T) returns boolean) returns Iterator<T>` | Skips elements while the predicate holds, then yields the rest. |
-| `scan<T, A>(mutable variable source: Iterator<T>, init: A, step: Function(A, T) returns A) returns Iterator<A>` | Running fold: yields the accumulator after each element. |
+| `take_while(mutable variable source: Iterator<T>, keep: Function(T) returns boolean) where T: typing::AnyType returns Iterator<T>` | Yields elements while the predicate holds, then stops. |
+| `drop_while(mutable variable source: Iterator<T>, skip: Function(T) returns boolean) where T: typing::AnyType returns Iterator<T>` | Skips elements while the predicate holds, then yields the rest. |
+| `scan(mutable variable source: Iterator<T>, init: A, step: Function(A, T) returns A) where T: typing::AnyType, A: typing::AnyType returns Iterator<A>` | Running fold: yields the accumulator after each element. |
 | `range_step(start: integer, stop: integer, step: integer) returns Iterator<integer>` | Integers from `start` toward `stop` (exclusive) by `step`, which may be negative. A zero step yields nothing. |
-| `repeat<T>(value: T) returns Iterator<T>` | The same value forever; consume through `take`. |
-| `cycle<T>(xs: T[]) returns Iterator<T>` | Cycles through a non-empty array forever; an empty array yields nothing. |
+| `repeat(value: T) where T: typing::AnyType returns Iterator<T>` | The same value forever; consume through `take`. |
+| `cycle(xs: T[]) where T: typing::AnyType returns Iterator<T>` | Cycles through a non-empty array forever; an empty array yields nothing. |
 
 An array becomes an `Iterator<T>` through an adapter, for example `[1,
 2, 3].map(anonymous function (x: integer) returns integer => x)`, and a range
@@ -31,10 +31,10 @@ likewise.
 
 | Function | Semantics |
 | --- | --- |
-| `chunks<T>(xs: T[], size: integer) returns T[][]` | Consecutive non-overlapping chunks; the last may be short. A non-positive size yields an empty array of chunks. |
-| `windows<T>(xs: T[], size: integer) returns T[][]` | Overlapping windows of the given size, in order. A non-positive size or a size over the array length yields an empty array. |
-| `unique<T: Hash>(xs: T[]) returns T[]` | First occurrence of each element, order preserved. |
-| `partition<T>(xs: T[], keep: Function(T) returns boolean) returns (T[], T[])` | Splits into (matching, not matching), order preserved in both. |
+| `chunks(xs: T[], size: integer) where T: typing::AnyType returns T[][]` | Consecutive non-overlapping chunks; the last may be short. A non-positive size yields an empty array of chunks. |
+| `windows(xs: T[], size: integer) where T: typing::AnyType returns T[][]` | Overlapping windows of the given size, in order. A non-positive size or a size over the array length yields an empty array. |
+| `unique(xs: T[]) where T: Hash returns T[]` | First occurrence of each element, order preserved. |
+| `partition(xs: T[], keep: Function(T) returns boolean) where T: typing::AnyType returns (T[], T[])` | Splits into (matching, not matching), order preserved in both. |
 
 ```freya run
 import std::iter from std as iter

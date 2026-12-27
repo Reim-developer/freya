@@ -156,7 +156,7 @@ def host_side_checks(freya, work):
           "\tprint(total)\n"
           "end\n")
     churn("generic cycle churn",
-          "private struct Box<T>:\n\tpublic value: T\nend\n"
+          "import std::typing from std as typing\nprivate generic struct Box where T: typing::AnyType:\n\tpublic value: T\nend\n"
           "private struct Node:\n\tpublic items: Box<Node>[]\n\tpublic value: integer\nend\n"
           "private function main() returns void:\n"
           "\tmutable variable total: integer = 0\n"

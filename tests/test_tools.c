@@ -577,7 +577,7 @@ static void test_repl_lambda_identity_across_declaration(void) {
 }
 
 static void test_repl_generic_instantiated_later(void) {
-    expect_repl("private function id<T>(v: T) returns T:\n"
+    expect_repl("import std::typing from std as typing\n" "private generic function id(v: T) where T: typing::AnyType returns T:\n"
                 "\treturn v\n"
                 "end\n"
                 "id<integer>(41) + 1\n"

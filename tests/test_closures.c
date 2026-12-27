@@ -91,10 +91,10 @@ static void test_escaping_and_storage(void) {
 
 static void test_recursive_closure_and_generic_hof(void) {
     expect_output(
-        "private function identity<T>(value: T) returns T:\n"
+        "import std::typing from std as typing\n" "private generic function identity(value: T) where T: typing::AnyType returns T:\n"
         "\treturn value\n"
         "end\n"
-        "private function apply<T>(f: Function(T) returns T, value: T) returns T:\n"
+        "private generic function apply(f: Function(T) returns T, value: T) where T: typing::AnyType returns T:\n"
         "\treturn f(value)\n"
         "end\n"
         "private function main() returns void:\n"
@@ -140,7 +140,7 @@ static void test_closure_type_errors(void) {
                  "\tprint(f(\"x\"))\n"
                  "end\n",
                  "argument type mismatch");
-    expect_error("private function identity<T>(value: T) returns T:\n"
+    expect_error("import std::typing from std as typing\n" "private generic function identity(value: T) where T: typing::AnyType returns T:\n"
                  "\treturn value\n"
                  "end\n"
                  "private function main() returns void:\n"

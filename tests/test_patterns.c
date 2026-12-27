@@ -240,11 +240,11 @@ static void test_pattern_errors(void) {
 
 static void test_generic_match(void) {
     expect_output(
-        "private function value_or<T>(value: Option<T>, fallback: T) returns T:\n"
+        "import std::typing from std as typing\n" "private generic function value_or(value: Option<T>, fallback: T) where T: typing::AnyType returns T:\n"
         "\treturn match value { case Some(inner) => inner, "
         "case None => fallback }\n"
         "end\n"
-        "private function describe<T>(value: T) returns string:\n"
+        "private generic function describe(value: T) where T: typing::AnyType returns string:\n"
         "\treturn match value { case _ => \"anything\" }\n"
         "end\n"
         "private function main() returns void:\n"

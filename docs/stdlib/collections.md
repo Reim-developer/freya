@@ -10,30 +10,35 @@ import std::collections from std as collections
 
 | Function | Semantics |
 | --- | --- |
-| `lower_bound<T: Ord>(xs: T[], target: T) returns integer` | First index whose element is not less than `target`, in a sorted array. Returns `len(xs)` when every element is less. |
-| `upper_bound<T: Ord>(xs: T[], target: T) returns integer` | First index whose element is greater than `target`, in a sorted array. Returns `len(xs)` when no element is greater. |
-| `binary_search<T: Ord>(xs: T[], target: T) returns Option<integer>` | Index of `target` in a sorted array, or `None`. With duplicates the first matching index is returned. |
+| `lower_bound(xs: T[], target: T) where T: Ord returns integer` | First index whose element is not less than `target`, in a sorted array. Returns `len(xs)` when every element is less. |
+| `upper_bound(xs: T[], target: T) where T: Ord returns integer` | First index whose element is greater than `target`, in a sorted array. Returns `len(xs)` when no element is greater. |
+| `binary_search(xs: T[], target: T) where T: Ord returns Option<integer>` | Index of `target` in a sorted array, or `None`. With duplicates the first matching index is returned. |
 
 ## Heap
 
-`Heap<T: Ord>` is a binary max-heap. Construct with
-`heap_new<T: Ord>() returns Heap<T>`. Methods take explicit type
-arguments: `push<T>(value: T) returns void` and `pop<T>() returns Option<T>`
-are O(log n); `peek<T>() returns Option<T>` is O(1);
-`size<T>() returns integer` and `is_empty<T>() returns boolean` report occupancy.
+`Heap` is a generic struct declared `where T: Ord`, a binary
+max-heap. Construct with `heap_new() where T: Ord returns
+Heap<T>`. Methods take the implement type argument explicitly,
+as in `heap.push<integer>(value)`: `push(value: T) returns
+void` and `pop() returns Option<T>` are O(log n);
+`peek() returns Option<T>` is O(1); `size() returns integer`
+and `is_empty() returns boolean` report occupancy.
 `pop` and `peek` on an empty heap return `None`. `push` and `pop`
 are `mutable variable self` methods, so the heap variable must be
 declared `mutable variable`.
 
 ## Deque
 
-`Deque<T>` is a double-ended queue over an array with a head
-offset. Construct with `deque_new<T>() returns Deque<T>`. Methods:
-`push_back<T>(value)`, `push_front<T>(value)`,
-`pop_front<T>() returns Option<T>`, `pop_back<T>() returns Option<T>`,
-`peek_front<T>() returns Option<T>`, `peek_back<T>() returns Option<T>`,
-`to_array<T>() returns T[]`, `clear<T>()`, `size<T>() returns integer`, and
-`is_empty<T>() returns boolean`. `push_back`, `pop_front`, and `pop_back`
+`Deque` is a generic struct declared `where T:
+typing::AnyType`, a double-ended queue over an array with a
+head offset. Construct with `deque_new() where T:
+typing::AnyType returns Deque<T>`. Methods take the implement
+type argument explicitly, as in `deque.push_back<integer>(value)`:
+`push_back(value)`, `push_front(value)`,
+`pop_front() returns Option<T>`, `pop_back() returns Option<T>`,
+`peek_front() returns Option<T>`, `peek_back() returns Option<T>`,
+`to_array() returns T[]`, `clear()`, `size() returns integer`, and
+`is_empty() returns boolean`. `push_back`, `pop_front`, and `pop_back`
 are amortized O(1); `push_front` is O(n). The backing array
 compacts when the dead prefix grows past half of it.
 
@@ -41,8 +46,8 @@ compacts when the dead prefix grows past half of it.
 
 | Function | Semantics |
 | --- | --- |
-| `frequencies<T: Hash>(xs: T[]) returns Map<T, integer>` | Counts occurrences of each element, in first-seen order. |
-| `group_by<T, K: Hash>(xs: T[], key: Function(T) returns K) returns Map<K, T[]>` | Groups elements by a key function, preserving first-seen key order and element order within each group. |
+| `frequencies(xs: T[]) where T: Hash returns Map<T, integer>` | Counts occurrences of each element, in first-seen order. |
+| `group_by(xs: T[], key: Function(T) returns K) where T: typing::AnyType, K: Hash returns Map<K, T[]>` | Groups elements by a key function, preserving first-seen key order and element order within each group. |
 
 ```freya run
 import std::collections from std as collections

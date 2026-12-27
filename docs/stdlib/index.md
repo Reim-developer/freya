@@ -68,7 +68,7 @@ through the tree declared in `build.frey`; see
 
 | Module | Contents |
 | --- | --- |
-| [std/collections](collections.md) | Sorted-array search, `Heap<T: Ord>`, `Deque<T>`, `frequencies`, `group_by` |
+| [std/collections](collections.md) | Sorted-array search, `Heap`, `Deque`, `frequencies`, `group_by` |
 | [std/strings](strings.md) | Padding, lines and words, prefix and suffix stripping, truncation |
 | [std/math](math.md) | `clamp`, `gcd`, `lcm`, `pow_integer`, `factorial`, `is_prime`, statistics |
 | [std/option](option.md) | `Option` combinators beyond the core methods |
@@ -88,6 +88,7 @@ through the tree declared in `build.frey`; see
 | [std/process](process.md) | Child processes: captured, inherited, and interactive pipes |
 | [std/crypto](crypto.md) | SHA-256, HMAC-SHA-256, cryptographic random bytes |
 | [std/tcp](tcp.md) | TCP streams and listeners as distinct types |
+| [std/typing](typing.md) | `typing::AnyType`, the explicitly unconstrained bound |
 | [std/tls](tls.md) | TLS server streams and listeners over mbedTLS, explicit certificate and key |
 | [std/testing](testing.md) | Legacy harness helpers; new tests use native test blocks |
 | [std/build](build.md) | The declarative build graph a `build.frey` file returns |

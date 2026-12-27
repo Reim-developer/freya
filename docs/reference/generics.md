@@ -1,17 +1,28 @@
 # Generics
 
-A function, struct, enum, implement, method, or trait may declare type
-parameters in angle brackets after its name. Multiple type
-parameters are supported, as in `struct Duo<A, B>:`. Type arguments
-may nest: `Box<Box<integer>>`, `identity<integer[]>`, `Box<T>[]`.
+A function, struct, class, enum, implement, method, or trait declares
+type parameters with the `generic` keyword and a `where` clause.
+The modifier order is visibility, `generic`, then `overload`,
+`async`, or `generator`, then `function`; an implement writes
+`generic implement` with no visibility. Every type parameter is
+declared by a `where` entry with an explicit bound, and a generic
+declaration without a `where` clause, or a `where` clause without
+`generic`, is an error. The explicitly unconstrained bound is
+`typing::AnyType` from `std/typing`, imported with
+`import std::typing from std as typing`; every type satisfies it and
+it grants no capability. Type arguments at use sites stay in angle
+brackets and may nest: `Box<Box<integer>>`, `identity<integer[]>`,
+`Box<T>[]`.
 
 ```freya run
-private struct Duo<A, B>:
+import std::typing from std as typing
+
+private generic struct Duo where A: typing::AnyType, B: typing::AnyType:
     public first: A
     public second: B
 end
 
-private function identity<T>(value: T) returns T:
+private generic function identity(value: T) where T: typing::AnyType returns T:
     return value
 end
 
@@ -35,7 +46,9 @@ error. A generic function used as a value requires explicit type
 arguments: `identity<integer>`.
 
 ```freya compile-error
-private function identity<T>(value: T) returns T:
+import std::typing from std as typing
+
+private generic function identity(value: T) where T: typing::AnyType returns T:
     return value
 end
 
@@ -62,27 +75,35 @@ see [Traits](traits.md). Operations also become available on
 concrete instantiations through ordinary typed code, for example by
 passing `Box<integer>` to a function that reads its `integer` field.
 
-A type parameter must not be declared twice, and must not shadow a
-builtin type, a struct type, or an enum type. `main` must not be
-generic. Generic enums and generic implement blocks follow the same
-rules: `enum Outcome<T>:`, `implement<T> Repeat<T>:`.
+A type parameter must not be declared twice, must be used in the
+declaration signature, and must not shadow a builtin type, a struct
+type, or an enum type. Using an undeclared type parameter is an
+unknown-type error. `main` must not be generic. Generic enums and
+generic implement blocks follow the same rules:
+`private generic enum Outcome where T: typing::AnyType:`,
+`generic implement Repeat<T> where T: typing::AnyType:`.
 
-Bounds are written `T: Show`, combined with `+`
-(`T: Show + Add`), and may name a module trait (`T: show.Show`) or
-a generic trait (`I: Iterator<integer>`). Bounds are allowed on
-function, struct, enum, implement, method, and trait type parameters. A
-bound is checked at every instantiation site: a generic call, a
-construction, an enum variant, a method call, and a type
-annotation naming a bounded struct or enum. An abstract parameter
-satisfies a bound only when its own bounds include the same trait
-with equal trait arguments.
+A bound is written `T: Show` in the `where` clause. Bounds combine
+with `and` (`T: Show and Add`) and with `or` for a closed set of
+concrete types (`T: integer or string`) or alternative bounds.
+Mixing `and` and `or` requires explicit parentheses:
+`T: (Show and Eq) or Clone`. A bound may name a module trait
+(`T: show::Show`) or a generic trait (`I: Iterator<integer>`).
+Inside the declaration, only the bounds every alternative
+guarantees grant capability: `T: (Show and Eq) or Clone` grants
+none of the three. A bound is checked at every instantiation site:
+a generic call, a construction, an enum variant, a method call,
+and a type annotation naming a bounded struct or enum. An abstract
+parameter satisfies a bound only when its own bound implies it.
+`typing::AnyType` is satisfied by every type and cannot be
+implemented by hand.
 
 ```freya check
-private struct Heap<T: Ord>:
+private generic struct Heap where T: Ord:
     public items: T[]
 end
 
-private function largest<T: Ord>(a: T, b: T) returns T:
+private generic function largest(a: T, b: T) where T: Ord returns T:
     return a >= b ? a : b
 end
 
@@ -108,7 +129,7 @@ implement and coerce to `dynamic Trait` like struct values.
 Instantiation is bounded so that recursive generic expansion cannot
 hang or crash the compiler: at most 512 distinct instantiations per
 program, and type nesting depth at most 32. A definition such as
-`function f<T>(value: T) returns integer:` calling `f<Box<T>>` exceeds the
+`private generic function f(value: T) where T: typing::AnyType returns integer:` calling `f<Box<T>>` exceeds the
 depth limit and is a compile-time error.
 
 Memory behavior is identical for generic containers: reference

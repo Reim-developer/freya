@@ -7,7 +7,9 @@
 
 // Fisher-Yates shuffle in place; the caller observes the new
 // order through the shared array.
-public function shuffle<T>(mutable variable xs: T[]) returns void:
+import std::typing from std as typing
+
+public generic function shuffle(mutable variable xs: T[]) where T: typing::AnyType returns void:
 	mutable variable i: integer = len(xs) - 1
 	while i > 0:
 		variable j: integer = builtin::random_integer(0, i)
@@ -18,7 +20,7 @@ public function shuffle<T>(mutable variable xs: T[]) returns void:
 	end
 end
 
-public function choice<T>(xs: T[]) returns Option<T>:
+public generic function choice(xs: T[]) where T: typing::AnyType returns Option<T>:
 	if len(xs) == 0:
 		return None
 	end
@@ -28,7 +30,7 @@ end
 // k distinct elements in random order. k is clamped to the
 // array length; a non-positive k yields an empty array. The
 // input array is not modified.
-public function sample<T>(xs: T[], k: integer) returns T[]:
+public generic function sample(xs: T[], k: integer) where T: typing::AnyType returns T[]:
 	mutable variable copy: T[] = []
 	for x: T in xs:
 		copy.push(x)

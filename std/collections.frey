@@ -3,7 +3,9 @@
 
 // First index whose element is not less than target, in a sorted
 // array. Returns len(xs) when every element is less.
-public function lower_bound<T: Ord>(xs: T[], target: T) returns integer:
+import std::typing from std as typing
+
+public generic function lower_bound(xs: T[], target: T) where T: Ord returns integer:
 	mutable variable low: integer = 0
 	mutable variable high: integer = len(xs)
 	while low < high:
@@ -19,7 +21,7 @@ end
 
 // First index whose element is greater than target, in a sorted
 // array. Returns len(xs) when no element is greater.
-public function upper_bound<T: Ord>(xs: T[], target: T) returns integer:
+public generic function upper_bound(xs: T[], target: T) where T: Ord returns integer:
 	mutable variable low: integer = 0
 	mutable variable high: integer = len(xs)
 	while low < high:
@@ -35,7 +37,7 @@ end
 
 // Index of target in a sorted array, or None. With duplicates the
 // first matching index is returned.
-public function binary_search<T: Ord>(xs: T[], target: T) returns Option<integer>:
+public generic function binary_search(xs: T[], target: T) where T: Ord returns Option<integer>:
 	variable at: integer = lower_bound<T>(xs, target)
 	if at < len(xs) and xs[at].cmp(target) == 0:
 		return Some(at)
@@ -44,15 +46,15 @@ public function binary_search<T: Ord>(xs: T[], target: T) returns Option<integer
 end
 
 // A binary max-heap. push and pop are O(log n); peek is O(1).
-public struct Heap<T: Ord>:
+public generic struct Heap where T: Ord:
 	public items: T[]
 end
 
-public function heap_new<T: Ord>() returns Heap<T>:
+public generic function heap_new() where T: Ord returns Heap<T>:
 	return new Heap<T>(items: [])
 end
 
-implement<T: Ord> Heap<T>:
+generic implement Heap<T> where T: Ord:
 	public function size(self: Heap<T>) returns integer:
 		return len(self.items)
 	end
@@ -120,16 +122,16 @@ end
 // push_back, pop_front, and pop_back are amortized O(1);
 // push_front is O(n). The backing array compacts when the dead
 // prefix grows past half of it.
-public struct Deque<T>:
+public generic struct Deque where T: typing::AnyType:
 	public items: T[]
 	public head: integer
 end
 
-public function deque_new<T>() returns Deque<T>:
+public generic function deque_new() where T: typing::AnyType returns Deque<T>:
 	return new Deque<T>(items: [], head: 0)
 end
 
-implement<T> Deque<T>:
+generic implement Deque<T> where T: typing::AnyType:
 	public function size(self: Deque<T>) returns integer:
 		return len(self.items) - self.head
 	end
@@ -194,7 +196,7 @@ implement<T> Deque<T>:
 end
 
 // Counts occurrences of each element, in first-seen order.
-public function frequencies<T: Hash>(xs: T[]) returns Map<T, integer>:
+public generic function frequencies(xs: T[]) where T: Hash returns Map<T, integer>:
 	variable counts: Map<T, integer> = Map<T, integer> {}
 	for x: T in xs:
 		counts.insert(x, counts.get(x).value_or(0) + 1)
@@ -204,7 +206,8 @@ end
 
 // Groups elements by a key function, preserving first-seen key
 // order and element order within each group.
-public function group_by<T, K: Hash>(xs: T[], key: Function(T) returns K) returns Map<K, T[]>:
+public generic function group_by(xs: T[],
+	key: Function(T) returns K) where T: typing::AnyType, K: Hash returns Map<K, T[]>:
 	variable groups: Map<K, T[]> = Map<K, T[]> {}
 	for x: T in xs:
 		variable k: K = key(x)

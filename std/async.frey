@@ -5,6 +5,8 @@
 
 // Timer future; completes after at least ms milliseconds on the
 // event loop. A negative duration is a runtime error.
+import std::typing from std as typing
+
 public async function sleep(ms: integer) returns Future<void>:
 	await builtin::async_sleep(ms)
 end
@@ -17,13 +19,14 @@ end
 
 // Completes with the next message on the channel, or None when
 // the channel is closed and drained, without blocking the loop.
-public async function recv<T>(channel: Channel<T>) returns Future<Option<T>>:
+public generic async function recv(channel: Channel<T>) where T: typing::AnyType returns Future<Option<T>>:
 	return await builtin::async_recv(channel)
 end
 
 // Completes with true once the value is queued or taken,
 // parking while a bounded channel is full or a rendezvous
 // channel has no receiver; false when the channel is closed.
-public async function send<T>(channel: Channel<T>, value: T) returns Future<boolean>:
+public generic async function send(channel: Channel<T>,
+	value: T) where T: typing::AnyType returns Future<boolean>:
 	return await builtin::async_send(channel, value)
 end

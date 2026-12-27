@@ -12,6 +12,8 @@
 // One runtime-retention custom annotation. Arguments are
 // materialized: declared defaults fill omitted arguments.
 // Source-retention and builtin annotations never appear.
+import std::typing from std as typing
+
 public struct AnnotationInfo:
 	public name: string
 	public arguments: Map<string, JsonValue>
@@ -260,7 +262,7 @@ end
 
 // Declared type name of a value. A dynamic value reports its concrete
 // type; a generic instantiation reports "Box<integer>".
-public function type_name<T>(value: T) returns string:
+public generic function type_name(value: T) where T: typing::AnyType returns string:
 	return builtin::reflect_type_name(value)
 end
 
@@ -268,7 +270,8 @@ end
 // Private class fields, unknown fields, dynamic values, and
 // non-struct values are Failure values, never crashes.
 @must_use
-public function get_field<T>(value: T, name: string) returns Result<JsonValue, string>:
+public generic function get_field(value: T,
+	name: string) where T: typing::AnyType returns Result<JsonValue, string>:
 	return builtin::reflect_get_field(value, name)
 end
 
@@ -277,8 +280,8 @@ end
 // back into the dynamic value. Unknown methods and argument shape
 // mismatches are Failure values.
 @must_use
-public function call_dynamic<T>(value: T, name: string,
-	args: JsonValue[]) returns Result<JsonValue, string>:
+public generic function call_dynamic(value: T, name: string,
+	args: JsonValue[]) where T: typing::AnyType returns Result<JsonValue, string>:
 	return builtin::reflect_call_dynamic(value, name, args)
 end
 
@@ -289,7 +292,7 @@ end
 // Map<string, V> becomes an object. Function, iterator, and
 // cyclic values are Failure values.
 @must_use
-public function to_json<T>(value: T) returns Result<JsonValue, string>:
+public generic function to_json(value: T) where T: typing::AnyType returns Result<JsonValue, string>:
 	return builtin::reflect_to_json(value)
 end
 
@@ -298,6 +301,6 @@ end
 // and neither can dynamic, function, or iterator types; shape
 // mismatches are Failure values naming the expected form.
 @must_use
-public function from_json<T>(value: JsonValue) returns Result<T, string>:
+public generic function from_json(value: JsonValue) where T: typing::AnyType returns Result<T, string>:
 	return builtin::reflect_from_json<T>(value)
 end

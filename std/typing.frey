@@ -1,0 +1,13 @@
+// The typing module: names for bounds that state a type
+// parameter constraint explicitly.
+// Import with: import std::typing from std as typing
+//
+// AnyType is the explicitly unconstrained bound: every type
+// satisfies it and it guarantees no capability. A generic
+// declaration writes it where no narrower bound applies, as
+// in: private generic function identity(value: T)
+// where T: typing::AnyType returns T:
+// AnyType cannot be implemented by hand.
+
+public trait AnyType:
+end

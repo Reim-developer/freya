@@ -1,18 +1,20 @@
 // Generic containers shared by the example program.
 
-public struct Box<T>:
+import std::typing from std as typing
+
+public generic struct Box where T: typing::AnyType:
 	public value: T
 end
 
-public struct Duo<A, B>:
+public generic struct Duo where A: typing::AnyType, B: typing::AnyType:
 	public first: A
 	public second: B
 end
 
-public function identity<T>(value: T) returns T:
+public generic function identity(value: T) where T: typing::AnyType returns T:
 	return value
 end
 
-public function wrap<T>(value: T) returns Box<T>:
+public generic function wrap(value: T) where T: typing::AnyType returns Box<T>:
 	return new Box<T>(value: value)
 end

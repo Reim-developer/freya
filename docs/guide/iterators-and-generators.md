@@ -39,8 +39,9 @@ end
 
 A named iterator variable advances in place through `mutable variable
 self` write-back, so after the loop it holds its final state. Generic
-code can bound a parameter by the protocol: `function drain<I:
-Iterator<integer>>(mutable variable it: I) returns integer:`.
+code can bound a parameter by the protocol: `private generic
+function drain(mutable variable it: I) where I: Iterator<integer>
+returns integer:`.
 
 ## Lazy adapters
 

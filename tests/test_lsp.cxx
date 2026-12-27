@@ -151,7 +151,7 @@ static const char *RICH =
     "\tend\n"
     "end\n"
     "\n"
-    "private function describe<T: Show>(value: T) returns string:\n"
+    "private generic function describe(value: T) where T: Show returns string:\n"
     "\treturn value.label()\n"
     "end\n"
     "\n"
