@@ -162,6 +162,109 @@ int freya_net_recv(FreyaSocket sock, char *data, size_t length);
    net_resolve.c. */
 int freya_net_set_nonblocking(FreyaSocket sock, int on);
 
+/* Async TCP over the same handle table (vm_tcp_async.c,
+   driven by the libuv reactor). An async operation borrows
+   the socket behind a handle: the first borrow switches it
+   to nonblocking, the last release switches it back, so a
+   stream or listener moves between the synchronous and
+   async forms with no handle migration. The borrow carries
+   the slot generation; closing the handle while a borrow
+   is outstanding marks the slot closing, shuts the socket
+   down so pollers wake, and defers the actual close until
+   the last release, so a pending operation can never read
+   from a closed descriptor or from a new socket that
+   reused the slot. still_open reports whether handle and
+   generation still name the borrowed socket. The error
+   text is the synchronous form's: operation is "tcp read",
+   "tcp write", or "tcp accept" and kind is "stream" or
+   "listener". */
+int freya_tcp_async_borrow(int64_t handle, const char *operation,
+                           const char *kind,
+                           FreyaSocket *sock_out,
+                           uint64_t *generation_out,
+                           const char **error_out);
+int freya_tcp_async_still_open(int64_t handle,
+                               uint64_t generation);
+void freya_tcp_async_release(int64_t handle, uint64_t generation);
+
+/* One nonblocking attempt on a borrowed socket. Returns 1
+   when the attempt landed (a read of 0 bytes is end of
+   stream), 0 when it would block and the caller must wait
+   for readiness, and -1 on error with the platform code in
+   *os_code_out. A signal interrupting the attempt is
+   retried inside, never reported. try_accept stores the
+   accepted stream in the handle table with the synchronous
+   accept timeout; a full table is -1 with *os_code_out 0,
+   which the failure text renders as too many open
+   sockets. */
+int freya_tcp_try_read(FreyaSocket sock, char *data, size_t length,
+                       size_t *got_out, int *os_code_out);
+int freya_tcp_try_write(FreyaSocket sock, const char *data,
+                        size_t length, int64_t *sent_out,
+                        int *os_code_out);
+int freya_tcp_try_accept(FreyaSocket listener,
+                         int64_t *handle_out, int *os_code_out);
+
+/* The synchronous forms' failure text for an async attempt
+   that landed on an error, a deadline, or a closed handle,
+   so both forms name the operation, the peer or handle, and
+   the OS reason identically. Thread-local, like every
+   error_out above. */
+const char *freya_tcp_read_failure(FreyaSocket sock, int os_code,
+                                   int timed_out);
+const char *freya_tcp_write_failure(FreyaSocket sock, int os_code,
+                                    int timed_out);
+const char *freya_tcp_accept_failure(int os_code);
+const char *freya_tcp_connect_failure(const char *host, int64_t port,
+                                      int os_code, int timed_out);
+const char *freya_tcp_stale_failure(const char *operation,
+                                    const char *kind,
+                                    int64_t handle);
+
+/* One resolved address for an async connect, opaque here:
+   the storage is a sockaddr_storage the resolver fills and
+   connect_start consumes, so no platform socket header
+   crosses into the VM. */
+typedef struct {
+    char storage[128];
+    int length;
+    int family;
+} FreyaResolvedAddress;
+
+/* Resolves host for port exactly as the synchronous
+   connect does (numeric literals locally, names through
+   c-ares, the NSS and mDNS boundary unchanged), bounded by
+   deadline_ms on the freya_net_now_ms scale. On success
+   returns 1 with a malloc'd address list in resolver
+   order; the caller frees it. On failure returns 0 with
+   the synchronous connect error text. is_literal reports
+   the local-parse path, which never touches the network
+   or a threadpool. */
+/* Whether host is a numeric literal the resolver parses
+   locally, so an async connect can resolve it on the loop
+   thread without queueing threadpool work. */
+int freya_net_host_is_literal(const char *host, int64_t port);
+int freya_net_resolve_addresses(const char *host, int64_t port,
+                                int64_t deadline_ms,
+                                FreyaResolvedAddress **list_out,
+                                size_t *count_out, int *is_literal,
+                                const char **error_out);
+
+/* Starts one nonblocking connection attempt to address.
+   Returns 1 with a connected socket, 0 with an in-progress
+   socket the caller polls for writability and then checks
+   with connect_check, and -1 on immediate failure with the
+   platform code. The socket stays nonblocking until
+   store_connected switches it back and applies the stream
+   timeout, as the synchronous connect does. */
+int freya_net_connect_start(const FreyaResolvedAddress *address,
+                            FreyaSocket *sock_out,
+                            int *os_code_out);
+int freya_net_connect_check(FreyaSocket sock, int *os_code_out);
+int freya_tcp_store_connected(FreyaSocket sock, const char *host,
+                              int64_t port, int64_t *handle_out,
+                              const char **error_out);
+
 /* Waits for a nonblocking connect to finish, bounded by
    wait_ms. Returns 1 connected, 0 on timeout, -1 on error
    (net.c, shared with net_resolve.c). */
