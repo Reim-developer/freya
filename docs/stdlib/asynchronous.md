@@ -20,7 +20,7 @@ import std::asynchronous from std as asynchronous
 import std::asynchronous from std as asynchronous
 
 private asynchronous function run() returns Future<integer>:
-    variable channel: Channel<integer> = Channel<integer>::unbounded()
+    variable channel: Channel<integer> = new Channel<integer>(capacity: unbounded)
     channel.send(41)
     await asynchronous::sleep(1)
     await asynchronous::yield_now()

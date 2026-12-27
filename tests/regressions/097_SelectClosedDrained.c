@@ -6,7 +6,7 @@
    only way to wait on several channels was a try_recv loop
    that spun on None once a channel closed and drained.
    Capacity is now explicit (0 rendezvous, unbounded only via
-   Channel::unbounded()), and select excludes a closed and
+   capacity: unbounded), and select excludes a closed and
    drained receive case from its wait set so the timeout arm
    fires instead of spinning. */
 
@@ -14,8 +14,8 @@ void test_regression_097_select_closed_drained(void) {
     expect_output(
 		"import std::time from std as time\n"
 		"private function main() returns void:\n"
-		"\tvariable ch: Channel<integer> = new Channel<integer>(0)\n"
-		"\tvariable done: Channel<integer> = Channel<integer>::unbounded()\n"
+		"\tvariable ch: Channel<integer> = new Channel<integer>(capacity: 0)\n"
+		"\tvariable done: Channel<integer> = new Channel<integer>(capacity: unbounded)\n"
 		"\tvariable handle: JoinHandle<integer> = thread_spawn(anonymous function [capture ch, done] () returns integer:\n"
 		"\t\tvariable ok: boolean = ch.send(9)\n"
 		"\t\tdone.send(1)\n"
@@ -36,7 +36,7 @@ void test_regression_097_select_closed_drained(void) {
 		"\tend\n"
 		"\tprint(done.recv().value_or(0))\n"
 		"\tprint(handle.join().value_or(-1))\n"
-		"\tvariable closed: Channel<integer> = new Channel<integer>(1)\n"
+		"\tvariable closed: Channel<integer> = new Channel<integer>(capacity: 1)\n"
 		"\tclosed.close()\n"
 		"\tmutable variable spins: integer = 0\n"
 		"\tfor i: integer in 0..3:\n"

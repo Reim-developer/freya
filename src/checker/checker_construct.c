@@ -230,76 +230,59 @@ static FreyaType *check_field_constructor(
 }
 
 
-/* Channel construction: new Channel<T>(capacity) with the
-   capacity written explicitly (0 is a rendezvous channel, a
-   positive capacity bounds the queue), or
-   Channel<T>::unbounded() for an unbounded queue. The node
+/* Channel construction: new Channel<T>(capacity: value)
+   with the capacity written explicitly as a named argument:
+   unbounded for an unbounded queue, 0 for a rendezvous
+   channel, a positive capacity bounds the queue. The node
    becomes the internal channel primitive call carrying the
    capacity (a distinct primitive for unbounded, so no written
    capacity value can spell it); the node text marks the
    synthesized call so the primitive checker can tell it from a
    written builtin::channel(...). */
 static FreyaType *check_channel_construction(
-    FreyaChecker *checker, FreyaExpr *expr, FreyaType *expected,
-    int unbounded) {
+    FreyaChecker *checker, FreyaExpr *expr, FreyaType *expected) {
     FreyaExpr *name_expr;
-    size_t i;
-    if (expr->type_args.count == 0 && unbounded &&
-        expected != NULL && expected->kind == FREYA_TYPE_CHANNEL &&
-        expected->elem != NULL) {
-        FREYA_VEC_PUSH(checker->arena, &expr->type_args, FreyaType *,
-                       freya_checker_clone_type(checker,
-                                                expected->elem));
-    }
+    FreyaExpr *capacity = NULL;
+    int unbounded = 0;
     if (expr->type_args.count != 1) {
         freya_checker_diag_ex(
             checker, expr->span, FREYA_DIAG_TYPE_ARGUMENT_COUNT,
             "channel element type is explicit",
-            unbounded ? "write 'Channel<integer>::unbounded()' with the "
-                        "element type, or annotate the binding as "
-                        "Channel<integer>"
-                      : "write 'new Channel<integer>(capacity)' with "
-                        "the element type",
+            "write 'new Channel<integer>(capacity: unbounded)' "
+            "with the element type",
             "channel construction expects exactly one element "
             "type argument, found %zu",
             expr->type_args.count);
     }
-    for (i = 0; i < expr->arg_names.count; i++) {
-        if (*(const char *const *)freya_vec_get(&expr->arg_names,
-                                                i) != NULL) {
-            freya_checker_diag(checker, expr->span,
-                               FREYA_DIAG_ARG_NAMED,
-                               "channel construction takes no named "
-                               "arguments");
-            break;
+    if (expr->args.count == 1 && expr->arg_names.count == 1) {
+        const char *arg_name =
+            *(const char *const *)freya_vec_get(&expr->arg_names, 0);
+        if (arg_name != NULL && strcmp(arg_name, "capacity") == 0) {
+            capacity = *(FreyaExpr **)freya_vec_get(&expr->args, 0);
         }
     }
-    if (unbounded) {
-        if (expr->args.count != 0) {
-            freya_checker_diag_ex(
-                checker, expr->span, FREYA_DIAG_ARG_COUNT,
-                "unbounded takes no capacity",
-                "write 'new Channel<T>(capacity)' for a bounded "
-                "or rendezvous channel",
-                "Channel::unbounded() takes no arguments, found "
-                "%zu",
-                expr->args.count);
-            check_constructor_args(checker, expr);
-        }
-        expr->args.count = 0;
-        expr->arg_names.count = 0;
-    } else if (expr->args.count != 1) {
+    if (capacity == NULL) {
         freya_checker_diag_ex(
             checker, expr->span, FREYA_DIAG_ARG_COUNT,
             "channel capacity is explicit",
-            "write 'new Channel<T>(0)' for a rendezvous channel, "
-            "'new Channel<T>(capacity)' for a bounded channel, "
-            "or 'Channel<T>::unbounded()' for an unbounded one",
-            "new Channel<T>(capacity) expects exactly one "
-            "capacity argument, found %zu",
+            "write 'new Channel<T>(capacity: unbounded)', "
+            "'new Channel<T>(capacity: 0)' for a rendezvous "
+            "channel, or 'new Channel<T>(capacity: 16)' for a "
+            "bounded channel",
+            "new Channel<T> expects exactly one named argument "
+            "'capacity', found %zu arguments",
             expr->args.count);
         check_constructor_args(checker, expr);
         return freya_checker_error_type(checker, expr->span);
+    }
+    if (capacity->kind == FREYA_EXPR_NAME && capacity->text != NULL &&
+        strcmp(capacity->text, "unbounded") == 0 &&
+        freya_checker_find_symbol(checker, "unbounded") == NULL) {
+        unbounded = 1;
+        expr->args.count = 0;
+        expr->arg_names.count = 0;
+    } else {
+        expr->arg_names.count = 0;
     }
     name_expr = (FreyaExpr *)freya_arena_alloc(checker->arena,
                                                sizeof *name_expr);
@@ -384,11 +367,8 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
     if (class_decl == NULL && expr->module_alias == NULL &&
         expr->resolved_name != NULL &&
         strcmp(expr->resolved_name, "Channel") == 0 &&
-        (is_constructor ||
-         (expr->text != NULL &&
-          strcmp(expr->text, "unbounded") == 0))) {
-        return check_channel_construction(checker, expr, expected,
-                                          !is_constructor);
+        is_constructor) {
+        return check_channel_construction(checker, expr, expected);
     }
     if (class_decl != NULL) {
         /* Type::name(...) on a struct/class: a static method call

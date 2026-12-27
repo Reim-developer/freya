@@ -256,7 +256,7 @@ when every arm returns.
 
 ```freya run
 private function main() returns void:
-    variable ch: Channel<integer> = Channel<integer>::unbounded()
+    variable ch: Channel<integer> = new Channel<integer>(capacity: unbounded)
     ch.close()
     select:
         case value = ch.recv():

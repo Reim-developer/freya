@@ -259,7 +259,7 @@ typedef struct {
        alias. Both NULL for the closed list of language builtins
        that stay plain builtins (exit, args, env, block_on,
        spawn, thread_spawn) and for the channel primitive behind
-       new Channel<T>(capacity) / Channel<T>::unbounded(). */
+       new Channel<T>(capacity: value). */
     const char *public_module;
     const char *public_call;
 } StdSignature;
@@ -729,13 +729,10 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         expr->text == NULL) {
         freya_checker_diag_ex(
             checker, expr->span, FREYA_DIAG_PARSE_REMOVED_SPELLING,
-            "removed channel construction",
-            "write 'new Channel<T>(capacity)' (capacity 0 is a "
-            "rendezvous channel) or 'Channel<T>::unbounded()'",
-            "the 'channel<T>(capacity)' construction was "
-            "removed; capacity is explicit in "
-            "'new Channel<T>(capacity)' and unbounded is "
-            "'Channel<T>::unbounded()'");
+            "channel is not a function",
+            "construct a channel with 'new Channel<T>(capacity: "
+            "unbounded)' or a written capacity",
+            "'channel' is not a callable function");
     }
     if (signature->public_module != NULL &&
         !checker->in_stdlib_module) {
@@ -1109,7 +1106,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                 FREYA_DIAG_TYPE_ARGUMENT_COUNT,
                 "channel construction expects exactly one "
                 "element type argument, as in "
-                "new Channel<integer>(16)");
+                "new Channel<integer>(capacity: 16)");
             type->elem =
                 freya_checker_error_type(checker, expr->span);
         } else {

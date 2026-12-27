@@ -259,7 +259,7 @@ typedef enum {
        Appended for the same bytecode-numbering reason. */
     FREYA_STD_HTTP_REQUEST_FULL,
     FREYA_STD_ASYNC_HTTP_REQUEST_FULL,
-    /* Channel<T>::unbounded(): distinct from a written
+    /* capacity: unbounded: distinct from a written
        capacity so no user capacity value can spell unbounded.
        Appended for the same bytecode-numbering reason. */
     FREYA_STD_CHANNEL_UNBOUNDED,

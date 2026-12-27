@@ -198,7 +198,7 @@ static const char *RICH =
     "\t\t\tprint(text)\n"
     "\t\tend\n"
     "\tend\n"
-    "\tvariable jobs: Channel<integer> = new Channel<integer>(1)\n"
+    "\tvariable jobs: Channel<integer> = new Channel<integer>(capacity: 1)\n"
     "\tjobs.send(total)\n"
     "\tselect:\n"
     "\t\tcase value = jobs.recv():\n"

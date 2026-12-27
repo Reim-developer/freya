@@ -2,7 +2,7 @@
 // Run with: freya run examples/threads.frey
 
 private function main() returns void:
-	variable ch: Channel<integer> = Channel<integer>::unbounded()
+	variable ch: Channel<integer> = new Channel<integer>(capacity: unbounded)
 	variable handle: JoinHandle<integer> =
 		thread_spawn(anonymous function [capture ch] () returns integer:
 		mutable variable total: integer = 0

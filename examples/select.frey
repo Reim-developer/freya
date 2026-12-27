@@ -2,8 +2,8 @@
 // Run with: freya run examples/select.frey
 
 private function main() returns void:
-	variable jobs: Channel<integer> = new Channel<integer>(0)
-	variable results: Channel<integer> = Channel<integer>::unbounded()
+	variable jobs: Channel<integer> = new Channel<integer>(capacity: 0)
+	variable results: Channel<integer> = new Channel<integer>(capacity: unbounded)
 	variable worker: JoinHandle<integer> =
 		thread_spawn(anonymous function [capture jobs, results] () returns integer:
 		mutable variable total: integer = 0

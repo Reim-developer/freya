@@ -54,7 +54,7 @@ static void test_thread_error_is_value(void) {
 static void test_channel_across_threads(void) {
     expect_output(
         "private function main() returns void:\n"
-        "\tvariable ch: Channel<integer> = Channel<integer>::unbounded()\n"
+        "\tvariable ch: Channel<integer> = new Channel<integer>(capacity: unbounded)\n"
         "\tvariable handle: JoinHandle<integer> = thread_spawn("
         "anonymous function [capture ch] () returns integer:\n"
         "\t\tmutable variable total: integer = 0\n"
@@ -90,7 +90,7 @@ static void test_bounded_channel_backpressure(void) {
        lands, in order, and close drains to None. */
     expect_output(
         "private function main() returns void:\n"
-        "\tvariable ch: Channel<integer> = new Channel<integer>(2)\n"
+        "\tvariable ch: Channel<integer> = new Channel<integer>(capacity: 2)\n"
         "\tvariable handle: JoinHandle<integer> = thread_spawn("
         "anonymous function [capture ch] () returns integer:\n"
         "\t\tmutable variable total: integer = 0\n"
@@ -128,7 +128,7 @@ static void test_bounded_channel_backpressure(void) {
 static void test_many_producers(void) {
     expect_output(
         "private function main() returns void:\n"
-        "\tvariable ch: Channel<integer> = new Channel<integer>(16)\n"
+        "\tvariable ch: Channel<integer> = new Channel<integer>(capacity: 16)\n"
         "\tmutable variable handles: JoinHandle<void>[] = []\n"
         "\tfor p: integer in 0..8:\n"
         "\t\tvariable base: integer = p * 1000\n"
@@ -165,7 +165,7 @@ static void test_deep_copy_isolation(void) {
        received array cannot touch the sender's. */
     expect_output(
         "private function main() returns void:\n"
-        "\tvariable ch: Channel<integer[]> = Channel<integer[]>::unbounded()\n"
+        "\tvariable ch: Channel<integer[]> = new Channel<integer[]>(capacity: unbounded)\n"
         "\tvariable mine: integer[] = [1, 2, 3]\n"
         "\tvariable handle: JoinHandle<integer> = thread_spawn("
         "anonymous function [capture ch] () returns integer:\n"
@@ -201,7 +201,7 @@ static void test_future_cannot_cross(void) {
         "end\n"
         "private function main() returns void:\n"
         "\tvariable ch: Channel<Future<integer>> = "
-        "Channel<Future<integer>>::unbounded()\n"
+        "new Channel<Future<integer>>(capacity: unbounded)\n"
         "\tprint(ch.send(f()))\n"
         "end\n",
         "cannot");
@@ -210,7 +210,7 @@ static void test_future_cannot_cross(void) {
 static void test_try_recv_and_close(void) {
     expect_output(
         "private function main() returns void:\n"
-        "\tvariable ch: Channel<integer> = Channel<integer>::unbounded()\n"
+        "\tvariable ch: Channel<integer> = new Channel<integer>(capacity: unbounded)\n"
         "\tprint(ch.try_recv().is_some())\n"
         "\tch.send(7)\n"
         "\tprint(ch.try_recv().is_some())\n"
@@ -229,7 +229,7 @@ static void test_join_handle_crosses_by_reference(void) {
         "\tvariable worker: JoinHandle<integer> = thread_spawn(anonymous function () returns integer:\n"
         "\t\treturn 42\n"
         "\tend)\n"
-        "\tvariable channel: Channel<JoinHandle<integer>> = new Channel<JoinHandle<integer>>(1)\n"
+        "\tvariable channel: Channel<JoinHandle<integer>> = new Channel<JoinHandle<integer>>(capacity: 1)\n"
         "\tprint(channel.send(worker))\n"
         "\tvariable joiner: JoinHandle<integer> = thread_spawn(anonymous function [capture channel] () returns integer:\n"
         "\t\tmatch channel.recv():\n"
@@ -263,7 +263,7 @@ static void test_join_handle_crosses_by_reference(void) {
 static void test_flat_scalar_array_crossing(void) {
     expect_output(
         "private function main() returns void:\n"
-        "\tvariable channel: Channel<float[]> = new Channel<float[]>(1)\n"
+        "\tvariable channel: Channel<float[]> = new Channel<float[]>(capacity: 1)\n"
         "\tmutable variable xs: float[] = []\n"
         "\tmutable variable i: integer = 0\n"
         "\twhile i < 1000:\n"
@@ -290,7 +290,7 @@ static void test_nontransferable_rejected_statically(void) {
         "\treturn 1\n"
         "end\n"
         "private function main() returns void:\n"
-        "\tvariable ch: Channel<Future<integer>> = Channel<Future<integer>>::unbounded()\n"
+        "\tvariable ch: Channel<Future<integer>> = new Channel<Future<integer>>(capacity: unbounded)\n"
         "\tprint(ch.send(f()))\n"
         "end\n",
         "cannot carry Future values");
@@ -312,8 +312,8 @@ static void test_rendezvous_channel_blocks_sender(void) {
     expect_output(
         "import std::time from std as time\n"
         "private function main() returns void:\n"
-        "\tvariable ch: Channel<integer> = new Channel<integer>(0)\n"
-        "\tvariable done: Channel<integer> = Channel<integer>::unbounded()\n"
+        "\tvariable ch: Channel<integer> = new Channel<integer>(capacity: 0)\n"
+        "\tvariable done: Channel<integer> = new Channel<integer>(capacity: unbounded)\n"
         "\tvariable handle: JoinHandle<integer> = thread_spawn(anonymous function [capture ch, done] () returns integer:\n"
         "\t\tvariable ok: boolean = ch.send(9)\n"
         "\t\tdone.send(1)\n"
@@ -342,7 +342,7 @@ static void test_rendezvous_close_fails_pending_sender(void) {
     expect_output(
         "import std::time from std as time\n"
         "private function main() returns void:\n"
-        "\tvariable ch: Channel<integer> = new Channel<integer>(0)\n"
+        "\tvariable ch: Channel<integer> = new Channel<integer>(capacity: 0)\n"
         "\tvariable handle: JoinHandle<integer> = thread_spawn(anonymous function [capture ch] () returns integer:\n"
         "\t\tif ch.send(5):\n"
         "\t\t\treturn 1\n"
@@ -367,7 +367,7 @@ static void test_rendezvous_close_fails_pending_sender(void) {
 static void test_unbounded_and_explicit_capacity(void) {
     expect_output(
         "private function main() returns void:\n"
-        "\tvariable un: Channel<integer> = Channel::unbounded()\n"
+        "\tvariable un: Channel<integer> = new Channel<integer>(capacity: unbounded)\n"
         "\tfor i: integer in 0..100:\n"
         "\t\tun.send(i)\n"
         "\tend\n"
@@ -376,7 +376,7 @@ static void test_unbounded_and_explicit_capacity(void) {
         "\t\ttotal += un.recv().value_or(0)\n"
         "\tend\n"
         "\tprint(total)\n"
-        "\tusing jobs: Channel<integer> = new Channel<integer>(1):\n"
+        "\tusing jobs: Channel<integer> = new Channel<integer>(capacity: 1):\n"
         "\t\tjobs.send(3)\n"
         "\t\tprint(jobs.recv().value_or(0))\n"
         "\tend\n"
@@ -387,7 +387,7 @@ static void test_unbounded_and_explicit_capacity(void) {
         "\tvariable ch: Channel<integer> = channel<integer>(0)\n"
         "\tprint(1)\n"
         "end\n",
-        "removed channel construction");
+        "channel is not a function");
     expect_error(
         "private function main() returns void:\n"
         "\tvariable ch: Channel<integer> = new Channel<integer>()\n"
@@ -396,7 +396,7 @@ static void test_unbounded_and_explicit_capacity(void) {
         "channel capacity is explicit");
     expect_error(
         "private function main() returns void:\n"
-        "\tvariable ch: Channel<integer> = new Channel<integer>(-1)\n"
+        "\tvariable ch: Channel<integer> = new Channel<integer>(capacity: -1)\n"
         "\tprint(1)\n"
         "end\n",
         "channel capacity is negative");
@@ -405,8 +405,8 @@ static void test_unbounded_and_explicit_capacity(void) {
 static void test_select_recv_send_default_timeout(void) {
 	expect_output(
 		"private function main() returns void:\n"
-		"\tvariable a: Channel<integer> = new Channel<integer>(1)\n"
-		"\tvariable b: Channel<integer> = new Channel<integer>(1)\n"
+		"\tvariable a: Channel<integer> = new Channel<integer>(capacity: 1)\n"
+		"\tvariable b: Channel<integer> = new Channel<integer>(capacity: 1)\n"
 		"\ta.send(10)\n"
 		"\tselect:\n"
 		"\t\tcase value = a.recv():\n"
@@ -480,7 +480,7 @@ static void test_select_closed_drained_excluded(void) {
 	   A send case on the closed channel binds false. */
 	expect_output(
 		"private function main() returns void:\n"
-		"\tvariable ch: Channel<integer> = new Channel<integer>(2)\n"
+		"\tvariable ch: Channel<integer> = new Channel<integer>(capacity: 2)\n"
 		"\tch.send(5)\n"
 		"\tch.close()\n"
 		"\tselect:\n"
@@ -519,7 +519,7 @@ static void test_select_closed_drained_excluded(void) {
 		"5\ndrained-default\ndrained-timeout\nfalse\n");
 	expect_error(
 		"private function main() returns void:\n"
-		"\tvariable ch: Channel<integer> = Channel<integer>::unbounded()\n"
+		"\tvariable ch: Channel<integer> = new Channel<integer>(capacity: unbounded)\n"
 		"\tch.close()\n"
 		"\tselect:\n"
 		"\t\tcase value = ch.recv():\n"
@@ -537,7 +537,7 @@ static void test_select_rendezvous_pair(void) {
 	expect_output(
 		"import std::time from std as time\n"
 		"private function main() returns void:\n"
-		"\tvariable ch: Channel<integer> = new Channel<integer>(0)\n"
+		"\tvariable ch: Channel<integer> = new Channel<integer>(capacity: 0)\n"
 		"\tvariable handle: JoinHandle<integer> = thread_spawn(anonymous function [capture ch] () returns integer:\n"
 		"\t\tmutable variable got: integer = -1\n"
 		"\t\tselect:\n"
@@ -613,7 +613,7 @@ static void test_select_diagnostics(void) {
 		"needs a Channel<T>");
 	expect_error(
 		"private function main() returns void:\n"
-		"\tvariable ch: Channel<integer> = Channel<integer>::unbounded()\n"
+		"\tvariable ch: Channel<integer> = new Channel<integer>(capacity: unbounded)\n"
 		"\tselect:\n"
 		"\t\tcase ok = ch.send(\"s\"):\n"
 		"\t\t\tprint(ok)\n"
@@ -641,7 +641,7 @@ static void test_select_diagnostics(void) {
 		"select after duration is negative");
 	expect_error(
 		"private function main() returns void:\n"
-		"\tvariable ch: Channel<integer> = Channel<integer>::unbounded()\n"
+		"\tvariable ch: Channel<integer> = new Channel<integer>(capacity: unbounded)\n"
 		"\tselect:\n"
 		"\t\tcase value = ch.peek():\n"
 		"\t\t\tprint(1)\n"

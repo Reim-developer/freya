@@ -19,15 +19,15 @@ value. Named arguments are not accepted for these functions.
 | `exit(code)` | diverging | Ends the program with `code` as the exit status, unwinding and releasing every live value. It has the expected type where one is known, so `variable x: integer = exit(1)` and `return exit(1)` type-check, and a path ending in `exit(...)` counts as returning. |
 | `spawn(future)` | `Task<T>` | Schedules a future on the event loop. Tasks run only while `block_on` drives the loop. |
 | `block_on(future)` | `T` | Drives the event loop until the future or task completes; re-raises its error. A type error inside an asynchronous function. |
-| `new Channel<T>(capacity)` | `Channel<T>` | Message queue with explicit capacity: 0 is a rendezvous channel (a send completes only when a receiver takes the value), a positive capacity bounds the queue and blocks `send` while full. |
-| `Channel<T>::unbounded()` | `Channel<T>` | An unbounded message queue; `send` never blocks for space. The element type may come from the binding annotation: `Channel::unbounded()`. |
+| `new Channel<T>(capacity: capacity)` | `Channel<T>` | Message queue with explicit capacity: 0 is a rendezvous channel (a send completes only when a receiver takes the value), a positive capacity bounds the queue and blocks `send` while full. |
+| `new Channel<T>(capacity: unbounded)` | `Channel<T>` | An unbounded message queue; `send` never blocks for space. |
 | `thread_spawn(closure)` | `JoinHandle<T>` | Runs the closure on a new OS thread with an isolated heap; captures are deep-copied. |
 
 ```freya run
 private function main() returns void:
     print(len(args()))
     print(env("FREYA_EXAMPLE_UNSET").is_none())
-    variable channel: Channel<integer> = Channel<integer>::unbounded()
+    variable channel: Channel<integer> = new Channel<integer>(capacity: unbounded)
     channel.send(7)
     print(channel.recv().value_or(0))
 end
