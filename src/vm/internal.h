@@ -463,7 +463,7 @@ void freya_vm_reactor_retain(FreyaReactor *reactor);
 void freya_vm_reactor_release(FreyaReactor *reactor);
 /* Thread-safe wakeup through uv_async; a no-op once the
    reactor is closing. The caller holds a reactor reference
-   (channel interest or a worker state) across the call. */
+   (channel interest) across the call. */
 void freya_vm_reactor_wake(FreyaReactor *reactor);
 void freya_vm_reactor_run_nowait(FreyaVm *vm);
 void freya_vm_reactor_run_once(FreyaVm *vm);
