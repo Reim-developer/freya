@@ -1888,10 +1888,10 @@ static void test_async_https_get_ca(void) {
     start_server(&running, 1, 1, CHUNKED_RESPONSE);
     snprintf(source, sizeof source,
              "import std::https from std as https\n"
-             "private async function fetch(ca: string) returns Future<string>:\n"
+             "private asynchronous function fetch(ca: string) returns Future<string>:\n"
              "\tvariable result: Result<string, string> = await "
-             "https::get_ca_async("
-             "\"https://127.0.0.1:%d/async\", ca)\n"
+             "https::get_ca_asynchronous("
+             "\"https://127.0.0.1:%d/asynchronous\", ca)\n"
              "\treturn result.value_or(\"ERR\")\n"
              "end\n"
              "private function main() returns void:\n"
@@ -2569,9 +2569,9 @@ static void test_async_http_request_redirect(void) {
     start_scripted(&running, 2, responses);
     snprintf(source, sizeof source,
              "import std::https from std as https\n"
-             "private async function fetch() returns Future<string>:\n"
+             "private asynchronous function fetch() returns Future<string>:\n"
              "\tvariable result: Result<string, string> = await "
-             "https::request_async(\"GET\", "
+             "https::request_asynchronous(\"GET\", "
              "\"http://127.0.0.1:%d/start\", [], \"\", 10, false, "
              "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])\n"
              "\treturn result.value_or(\"ERR\")\n"
@@ -2744,8 +2744,8 @@ static void test_http_request_full_native(void) {
     start_scripted(&running, 2, responses);
     snprintf(source, sizeof source,
              "import std::https from std as https\n"
-             "private async function fetch() returns Future<string>:\n"
-             "\tmatch await https::request_full_async(\"GET\", "
+             "private asynchronous function fetch() returns Future<string>:\n"
+             "\tmatch await https::request_full_asynchronous(\"GET\", "
              "\"http://127.0.0.1:%d/x\", [], \"\", 10, false, \"\", "
              "\"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
              "\t\tcase Success(parts):\n"

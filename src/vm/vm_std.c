@@ -884,7 +884,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
             freya_vm_runtime_error(
                 vm, span,
                     FREYA_DIAG_RUNTIME_ARITHMETIC,
-                    "async::sleep duration is negative");
+                    "asynchronous::sleep duration is negative");
             freya_vm_push(vm, freya_value_void());
             break;
         }
@@ -948,7 +948,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         break;
     case FREYA_STD_ASYNC_READ_FILE:
         if (!freya_vm_has_capability(vm, FREYA_CAP_FILE, span,
-                                     "fs::read_async")) {
+                                     "fs::read_asynchronous")) {
             freya_value_release(args[0]);
             freya_vm_push(vm, freya_value_void());
             break;
@@ -971,7 +971,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
     case FREYA_STD_ASYNC_WRITE_FILE: {
         FreyaValue aux;
         if (!freya_vm_has_capability(vm, FREYA_CAP_FILE, span,
-                                     "fs::write_async")) {
+                                     "fs::write_asynchronous")) {
             freya_value_release(args[0]);
             freya_value_release(args[1]);
             freya_vm_push(vm, freya_value_void());
@@ -1612,7 +1612,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         FreyaValue aux;
         size_t arg_index;
         if (!freya_vm_has_capability(vm, FREYA_CAP_NET, span,
-                                     "std async networking")) {
+                                     "std asynchronous networking")) {
             for (arg_index = 0; arg_index < argc; arg_index++) {
                 freya_value_release(args[arg_index]);
             }
@@ -1657,7 +1657,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         size_t arg_index;
         int primitive;
         if (!freya_vm_has_capability(vm, FREYA_CAP_NET, span,
-                                     "std async networking")) {
+                                     "std asynchronous networking")) {
             for (arg_index = 0; arg_index < argc; arg_index++) {
                 freya_value_release(args[arg_index]);
             }

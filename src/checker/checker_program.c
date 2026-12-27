@@ -1417,7 +1417,7 @@ static void validate_main(FreyaChecker *checker) {
                 "invalid main signature",
                 "declare main as an ordinary function and "
                 "run the future explicitly with block_on",
-                "main cannot be an async function; run the future "
+                "main cannot be an asynchronous function; run the future "
                 "explicitly with block_on");
         }
         if (main_function->is_extern || main_function->is_host) {

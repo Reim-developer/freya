@@ -2,14 +2,18 @@
 //   freya test tests/freya/tcp_test.frey
 // or the whole suite: freya test tests/freya
 import std::tcp from std as tcp
-import std::async from std as async
+import std::asynchronous from std as asynchronous
 
-private function bind_ephemeral() returns (tcp::TcpListener, integer):
+private function bind_ephemeral() returns(tcp::TcpListener, integer):
 	// Port 0 plus local_port: a guessed fixed port in
 	// the ephemeral range can already be another
 	// process's assigned port.
-	variable listener: tcp::TcpListener = match tcp::TcpListener::bind(0) { case Success(value) => value, case Failure(message) => panic(message) }
-	variable port: integer = match listener.local_port() { case Success(value) => value, case Failure(message) => panic(message) }
+	variable listener: tcp::TcpListener =
+		match tcp::TcpListener::bind(0) { case Success(value) => value, case Failure(message) =>
+		panic(message) }
+	variable port: integer =
+		match listener.local_port() { case Success(value) => value, case Failure(message) =>
+		panic(message) }
 	assert_true(port > 0)
 	return (listener, port)
 end
@@ -17,7 +21,8 @@ end
 test "tcp loopback":
 	variable bound: (tcp::TcpListener, integer) = bind_ephemeral()
 	variable listener: tcp::TcpListener = bound.0
-	variable handle: JoinHandle<string> = thread_spawn(anonymous function [capture listener] () returns string:
+	variable handle: JoinHandle<string> =
+		thread_spawn(anonymous function [capture listener] () returns string:
 		match listener.accept():
 			case Success(stream):
 				variable text: string = stream.read(64).value_or("?")
@@ -57,7 +62,8 @@ test "tcp byte loopback":
 	// for the next write.
 	variable bound: (tcp::TcpListener, integer) = bind_ephemeral()
 	variable listener: tcp::TcpListener = bound.0
-	variable handle: JoinHandle<integer[]> = thread_spawn(anonymous function [capture listener] () returns integer[]:
+	variable handle: JoinHandle<integer[]> =
+		thread_spawn(anonymous function [capture listener] () returns integer[]:
 		match listener.accept():
 			case Success(stream):
 				variable bytes: integer[] = stream.read_bytes(64).value_or([])
@@ -99,26 +105,27 @@ test "tcp byte loopback":
 	end
 end
 
-
-private async function accept_once(listener: tcp::TcpListener) returns Future<Result<tcp::TcpStream, string>>:
-	return await listener.accept_async()
+private asynchronous function accept_once(listener: tcp::TcpListener) returns Future<Result<tcp::TcpStream, string>>:
+	return await listener.accept_asynchronous()
 end
 
-private async function read_once(stream: tcp::TcpStream) returns Future<Result<string, string>>:
-	return await stream.read_async(64)
+private asynchronous function read_once(stream: tcp::TcpStream) returns Future<Result<string, string>>:
+	return await stream.read_asynchronous(64)
 end
 
-private async function async_loopback(listener: tcp::TcpListener, port: integer) returns Future<Result<string, string>>:
+private asynchronous function asynchronous_loopback(listener: tcp::TcpListener,
+	port: integer) returns Future<Result<string, string>>:
 	variable server: Task<Result<tcp::TcpStream, string>> = spawn(accept_once(listener))
-	variable stream: tcp::TcpStream = await tcp::TcpStream::connect_async("127.0.0.1", port) otherwise error
+	variable stream: tcp::TcpStream =
+		await tcp::TcpStream::connect_asynchronous("127.0.0.1", port) otherwise error
 	variable accepted: tcp::TcpStream = await server otherwise error
-	variable sent: integer = await stream.write_async("ping") otherwise error
+	variable sent: integer = await stream.write_asynchronous("ping") otherwise error
 	assert_eq(sent, 4)
-	variable text: string = await accepted.read_async(64) otherwise error
+	variable text: string = await accepted.read_asynchronous(64) otherwise error
 	assert_eq(text, "ping")
-	variable byte_sent: integer = await accepted.write_bytes_async([0, 255]) otherwise error
+	variable byte_sent: integer = await accepted.write_bytes_asynchronous([0, 255]) otherwise error
 	assert_eq(byte_sent, 2)
-	variable bytes: integer[] = await stream.read_bytes_async(64) otherwise error
+	variable bytes: integer[] = await stream.read_bytes_asynchronous(64) otherwise error
 	assert_eq(bytes, [0, 255])
 	stream.close()
 	accepted.close()
@@ -126,25 +133,27 @@ private async function async_loopback(listener: tcp::TcpListener, port: integer)
 	return Success("done")
 end
 
-test "tcp async loopback":
+test "tcp asynchronous loopback":
 	variable bound: (tcp::TcpListener, integer) = bind_ephemeral()
-	assert_eq(block_on(async_loopback(bound.0, bound.1)).value_or("failed"), "done")
+	assert_eq(block_on(asynchronous_loopback(bound.0, bound.1)).value_or("failed"), "done")
 end
 
-private async function cancel_and_close(listener: tcp::TcpListener, port: integer) returns Future<Result<string, string>>:
+private asynchronous function cancel_and_close(listener: tcp::TcpListener,
+	port: integer) returns Future<Result<string, string>>:
 	// A cancelled accept takes no connection: the accept
 	// after it still gets the client.
 	variable pending: Task<Result<tcp::TcpStream, string>> = spawn(accept_once(listener))
-	await async::sleep(50)
+	await asynchronous::sleep(50)
 	assert_true(pending.cancel())
-	await async::sleep(50)
+	await asynchronous::sleep(50)
 	variable server: Task<Result<tcp::TcpStream, string>> = spawn(accept_once(listener))
-	variable client: tcp::TcpStream = await tcp::TcpStream::connect_async("127.0.0.1", port) otherwise error
+	variable client: tcp::TcpStream =
+		await tcp::TcpStream::connect_asynchronous("127.0.0.1", port) otherwise error
 	variable accepted: Result<tcp::TcpStream, string> = await server
 	assert_true(accepted.is_success())
 	// Closing a stream fails its pending read promptly.
 	variable pending_read: Task<Result<string, string>> = spawn(read_once(client))
-	await async::sleep(50)
+	await asynchronous::sleep(50)
 	client.close()
 	client.close()
 	variable read_result: Result<string, string> = await pending_read
@@ -153,7 +162,7 @@ private async function cancel_and_close(listener: tcp::TcpListener, port: intege
 	return Success("done")
 end
 
-test "tcp async cancel and close pending":
+test "tcp asynchronous cancel and close pending":
 	variable bound: (tcp::TcpListener, integer) = bind_ephemeral()
 	assert_eq(block_on(cancel_and_close(bound.0, bound.1)).value_or("failed"), "done")
 end

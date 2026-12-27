@@ -2,7 +2,7 @@
 
 The `std` namespace needs no import and holds exactly the
 language builtins below: process entry and exit, environment
-reading, and the async and thread runtime. The list is closed.
+reading, and the asynchronous and thread runtime. The list is closed.
 Everything else in the standard library is a module imported
 with a `std/` path, so a program's host surface is visible in
 its imports: files through `std::fs`, stdin through `std::io`,
@@ -18,7 +18,7 @@ value. Named arguments are not accepted for these functions.
 | `panic(value)` | diverging | Ends the program with a runtime error carrying `value`, displayed structurally. It has the expected type where one is known, so `case Failure(error) => panic(error)` type-checks as a match arm value, and a path ending in `panic(...)` counts as returning. |
 | `exit(code)` | diverging | Ends the program with `code` as the exit status, unwinding and releasing every live value. It has the expected type where one is known, so `variable x: integer = exit(1)` and `return exit(1)` type-check, and a path ending in `exit(...)` counts as returning. |
 | `spawn(future)` | `Task<T>` | Schedules a future on the event loop. Tasks run only while `block_on` drives the loop. |
-| `block_on(future)` | `T` | Drives the event loop until the future or task completes; re-raises its error. A type error inside an async function. |
+| `block_on(future)` | `T` | Drives the event loop until the future or task completes; re-raises its error. A type error inside an asynchronous function. |
 | `new Channel<T>(capacity)` | `Channel<T>` | Message queue with explicit capacity: 0 is a rendezvous channel (a send completes only when a receiver takes the value), a positive capacity bounds the queue and blocks `send` while full. |
 | `Channel<T>::unbounded()` | `Channel<T>` | An unbounded message queue; `send` never blocks for space. The element type may come from the binding annotation: `Channel::unbounded()`. |
 | `thread_spawn(closure)` | `JoinHandle<T>` | Runs the closure on a new OS thread with an isolated heap; captures are deep-copied. |

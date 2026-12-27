@@ -3,7 +3,7 @@
 A function, struct, class, enum, implement, method, or trait declares
 type parameters with the `generic` keyword and a `where` clause.
 The modifier order is visibility, `generic`, then `overload`,
-`async`, or `generator`, then `function`; an implement writes
+`asynchronous`, or `generator`, then `function`; an implement writes
 `generic implement` with no visibility. Every type parameter is
 declared by a `where` entry with an explicit bound, and a generic
 declaration without a `where` clause, or a `where` clause without

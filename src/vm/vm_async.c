@@ -1010,7 +1010,7 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
            failure: the loop keeps running other tasks, and the
            error re-raises where it is observed. */
         char message[512];
-        snprintf(message, sizeof message, "async task failed");
+        snprintf(message, sizeof message, "asynchronous task failed");
         if (vm->diags->items.count >
             diags_before.items_count) {
             FreyaDiag *diag = (FreyaDiag *)freya_vec_get(
@@ -1462,7 +1462,7 @@ static FreyaValue block_on_inner(FreyaVm *vm, FreyaValue future,
         freya_value_release(future);
         freya_vm_runtime_error(
             vm, span, FREYA_DIAG_RUNTIME_CONCURRENCY,
-            "could not create the async reactor");
+            "could not create the asynchronous reactor");
         return freya_value_void();
     }
     freya_vm_future_enqueue(vm, future);
@@ -1616,7 +1616,7 @@ static FreyaValue block_on_inner(FreyaVm *vm, FreyaValue future,
                 (void)cycle;
                 freya_vm_runtime_error(
                     vm, span, FREYA_DIAG_RUNTIME_CONCURRENCY,
-                    "async deadlock: the future waits on a task "
+                    "asynchronous deadlock: the future waits on a task "
                     "that can never run (a wait cycle, or a future "
                     "nobody spawned or awaited)");
                 freya_value_release(future);

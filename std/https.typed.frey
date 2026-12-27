@@ -10,7 +10,7 @@
 // import std::https from std as https
 //
 // Policy is explicit: get and get_ca never follow redirects
-// and always connect directly. request and request_async
+// and always connect directly. request and request_asynchronous
 // follow redirects only up to max_redirects, reject an
 // https-to-http downgrade unless allow_https_downgrade is
 // set, and use a proxy only when proxy_url is given or
@@ -29,7 +29,7 @@
 // request; nothing is persisted or negotiated implicitly
 // beyond the version and encoding the caller accepted.
 
-// The redirect budget request and request_async use when the
+// The redirect budget request and request_asynchronous use when the
 // caller does not name one. Zero disables following: the 3xx
 // body is returned like any other response body.
 public constant DEFAULT_MAX_REDIRECTS: integer = 10
@@ -50,16 +50,16 @@ public function get_ca(url: string, ca_pem: string) returns Result<string, strin
 	return builtin::https_get_ca(url, ca_pem)
 end
 
-// Async form of get: the fetch runs off the event loop and the
+// Asynchronous form of get: the fetch runs off the event loop and the
 // future completes with the same Result.
-public async function get_async(url: string) returns Future<Result<string, string>>:
-	return await builtin::async_https_get(url)
+public asynchronous function get_asynchronous(url: string) returns Future<Result<string, string>>:
+	return await builtin::asynchronous_https_get(url)
 end
 
-// Async form of get_ca.
-public async function get_ca_async(url: string,
+// Asynchronous form of get_ca.
+public asynchronous function get_ca_asynchronous(url: string,
 	ca_pem: string) returns Future<Result<string, string>>:
-	return await builtin::async_https_get_ca(url, ca_pem)
+	return await builtin::asynchronous_https_get_ca(url, ca_pem)
 end
 
 // GET an http:// or https:// URL, verified against the system
@@ -123,18 +123,18 @@ public function request(method: string, url: string, headers: string[], body: st
 		client_key_pem, use_cookie_jar, cookie_jar, allow_ntlm_proxy_auth)
 end
 
-// Async form of request: the whole redirect chain runs off
+// Asynchronous form of request: the whole redirect chain runs off
 // the event loop and the future completes with the same
 // Result.
-public async function request_async(method: string, url: string, headers: string[], body: string =
-	"", max_redirects: integer = 10, allow_https_downgrade: boolean = false, ca_pem: string = "",
-	proxy_url: string = "", proxy_username: string = "", proxy_password: string = "",
-	use_env_proxy: boolean = false, connect_timeout_ms: integer = 30000, read_timeout_ms: integer =
-	30000, total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "",
-	use_cookie_jar: boolean = false, cookie_jar: string[] = [], allow_ntlm_proxy_auth: boolean =
-	false) returns Future<Result<string, string>>:
-	return await builtin::async_http_request(method, url, headers, body, max_redirects,
+public asynchronous function request_asynchronous(method: string, url: string, headers: string[],
+	body: string = "", max_redirects: integer = 10, allow_https_downgrade: boolean = false,
+	ca_pem: string = "", proxy_url: string = "", proxy_username: string = "",
+	proxy_password: string = "", use_env_proxy: boolean = false, connect_timeout_ms: integer =
+	30000, read_timeout_ms: integer = 30000, total_timeout_ms: integer = 0, http_version: string =
+	"auto", accept_encoding: string = "gzip, deflate, br", client_cert_pem: string = "",
+	client_key_pem: string = "", use_cookie_jar: boolean = false, cookie_jar: string[] = [],
+	allow_ntlm_proxy_auth: boolean = false) returns Future<Result<string, string>>:
+	return await builtin::asynchronous_http_request(method, url, headers, body, max_redirects,
 		allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy,
 		connect_timeout_ms, read_timeout_ms, total_timeout_ms, http_version, accept_encoding,
 		client_cert_pem, client_key_pem, use_cookie_jar, cookie_jar, allow_ntlm_proxy_auth)
@@ -162,8 +162,8 @@ public function get_follow(url: string, max_redirects: integer = 10,
 		allow_ntlm_proxy_auth: allow_ntlm_proxy_auth)
 end
 
-// Async form of get_follow.
-public async function get_follow_async(url: string, max_redirects: integer = 10,
+// Asynchronous form of get_follow.
+public asynchronous function get_follow_asynchronous(url: string, max_redirects: integer = 10,
 	allow_https_downgrade: boolean = false, ca_pem: string = "", proxy_url: string = "",
 	proxy_username: string = "", proxy_password: string = "", use_env_proxy: boolean = false,
 	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000,
@@ -171,7 +171,7 @@ public async function get_follow_async(url: string, max_redirects: integer = 10,
 	"gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "",
 	use_cookie_jar: boolean = false, cookie_jar: string[] = [], allow_ntlm_proxy_auth: boolean =
 	false) returns Future<Result<string, string>>:
-	return await request_async("GET", url, [], max_redirects: max_redirects,
+	return await request_asynchronous("GET", url, [], max_redirects: max_redirects,
 		allow_https_downgrade: allow_https_downgrade, ca_pem: ca_pem, proxy_url: proxy_url,
 		proxy_username: proxy_username, proxy_password: proxy_password,
 		use_env_proxy: use_env_proxy, connect_timeout_ms: connect_timeout_ms,
@@ -226,16 +226,17 @@ public function request_full(method: string, url: string, headers: string[], bod
 	end
 end
 
-// Async form of request_full.
-public async function request_full_async(method: string, url: string, headers: string[],
-	body: string = "", max_redirects: integer = 10, allow_https_downgrade: boolean = false,
-	ca_pem: string = "", proxy_url: string = "", proxy_username: string = "",
-	proxy_password: string = "", use_env_proxy: boolean = false, connect_timeout_ms: integer =
-	30000, read_timeout_ms: integer = 30000, total_timeout_ms: integer = 0, http_version: string =
-	"auto", accept_encoding: string = "gzip, deflate, br", client_cert_pem: string = "",
-	client_key_pem: string = "", use_cookie_jar: boolean = false, cookie_jar: string[] = [],
-	allow_ntlm_proxy_auth: boolean = false) returns Future<Result<HttpResponse, string>>:
-	match await builtin::async_http_request_full(method, url, headers, body, max_redirects,
+// Asynchronous form of request_full.
+public asynchronous function request_full_asynchronous(method: string, url: string,
+	headers: string[], body: string = "", max_redirects: integer = 10,
+	allow_https_downgrade: boolean = false, ca_pem: string = "", proxy_url: string = "",
+	proxy_username: string = "", proxy_password: string = "", use_env_proxy: boolean = false,
+	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000,
+	total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
+	"gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "",
+	use_cookie_jar: boolean = false, cookie_jar: string[] = [], allow_ntlm_proxy_auth: boolean =
+	false) returns Future<Result<HttpResponse, string>>:
+	match await builtin::asynchronous_http_request_full(method, url, headers, body, max_redirects,
 		allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy,
 		connect_timeout_ms, read_timeout_ms, total_timeout_ms, http_version, accept_encoding,
 		client_cert_pem, client_key_pem, use_cookie_jar, cookie_jar, allow_ntlm_proxy_auth):

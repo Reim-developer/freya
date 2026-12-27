@@ -30,10 +30,10 @@ program containing a path separator is used as given.
 | `status()` | Spawn with stdout and stderr inherited and wait. The `Output` carries only status, signal, and `timed_out`. |
 | `spawn()` | Spawn with captured stdout and stderr and return the running `Child`. `timeout_ms` does not apply; bound the wait instead. |
 | `spawn_piped()` | Spawn with stdin, stdout, and stderr all piped and open for interactive protocols. `stdin_data` is a `Failure` here; the caller owns stdin. |
-| `output_async()` | The async form of `output()`: `Future<Result<Output, string>>`, waited for on the event loop. |
-| `status_async()` | The async form of `status()`. |
-| `spawn_async()` | The async form of `spawn()`: `Future<Result<Child, string>>` with captured streams draining while the loop is driven. |
-| `spawn_piped_async()` | The async form of `spawn_piped()`. `stdin_data` is a `Failure` here, as `spawn_piped`. |
+| `output_asynchronous()` | The asynchronous form of `output()`: `Future<Result<Output, string>>`, waited for on the event loop. |
+| `status_asynchronous()` | The asynchronous form of `status()`. |
+| `spawn_asynchronous()` | The asynchronous form of `spawn()`: `Future<Result<Child, string>>` with captured streams draining while the loop is driven. |
+| `spawn_piped_asynchronous()` | The asynchronous form of `spawn_piped()`. `stdin_data` is a `Failure` here, as `spawn_piped`. |
 
 The environment is inherited unless `env_clear` opts out;
 `env` and `env_remove` adjust it by name, and an overridden
@@ -61,11 +61,11 @@ wait timed out), `signal`, `stdout`, `stderr`, and
 | `kill()` | Kill the child. The exit is still collected with `wait`. |
 | `wait()` | Wait without a deadline and collect the captured output. |
 | `wait_timeout(milliseconds)` | Wait at most `milliseconds` (0 is no deadline); on expiry the child is killed and the `Output` reports `timed_out`. |
-| `write_stdin_async(text, timeout_ms)` | The async form of `write_stdin` for a `spawn_piped_async` child: `Future<Result<integer, string>>`. |
-| `read_stdout_async(max_bytes, timeout_ms)` | The async form of `read_stdout`: `Future<Result<PipeRead, string>>`. |
-| `read_stderr_async(max_bytes, timeout_ms)` | The async form of `read_stderr`. |
-| `wait_async()` | The async form of `wait` for a `spawn_async` or `spawn_piped_async` child. |
-| `wait_timeout_async(milliseconds)` | The async form of `wait_timeout`. |
+| `write_stdin_asynchronous(text, timeout_ms)` | The asynchronous form of `write_stdin` for a `spawn_piped_asynchronous` child: `Future<Result<integer, string>>`. |
+| `read_stdout_asynchronous(max_bytes, timeout_ms)` | The asynchronous form of `read_stdout`: `Future<Result<PipeRead, string>>`. |
+| `read_stderr_asynchronous(max_bytes, timeout_ms)` | The asynchronous form of `read_stderr`. |
+| `wait_asynchronous()` | The asynchronous form of `wait` for a `spawn_asynchronous` or `spawn_piped_asynchronous` child. |
+| `wait_timeout_asynchronous(milliseconds)` | The asynchronous form of `wait_timeout`. |
 
 Waiting twice is a `Failure`, never a crash. Pipe operations on
 a child that was not `spawn_piped`, a non-positive pipe
@@ -83,44 +83,44 @@ bounded at 64 MiB per stream. `wait` on a `spawn_piped`
 child closes stdin first and collects the output left
 unread, as raw bytes.
 
-## Async forms
+## Asynchronous forms
 
-The async forms carry the same `Result` contract, error
+The asynchronous forms carry the same `Result` contract, error
 text, capture bound, and deadlines as the synchronous
 forms, driven by libuv spawn and pipes on the event loop
 instead of blocking it, so other tasks and other children
-run while one child is waited on. Calling an async form
+run while one child is waited on. Calling an asynchronous form
 does not spawn until the future is awaited or spawned as a
 task. Captured stdout and stderr drain into their buffers
 while the loop is driven, so a child filling a pipe cannot
 deadlock against a caller doing other work; a
-`read_stdout_async`, a `read_stderr_async`, and a
-`write_stdin_async` on one child may wait at once, while a
+`read_stdout_asynchronous`, a `read_stderr_asynchronous`, and a
+`write_stdin_asynchronous` on one child may wait at once, while a
 second operation in the same direction, or any pipe
 operation while a wait is pending, is a `Failure`.
 
-An async child is bound to the event loop that spawned it:
-its async operations, `kill`, `close_stdin`, and a
+An asynchronous child is bound to the event loop that spawned it:
+its asynchronous operations, `kill`, `close_stdin`, and a
 synchronous `wait` belong on that loop and fail from
 another loop instead of touching the child off-thread;
 `id()` works anywhere. A synchronous `spawn` child has no
-async forms and an async child has no synchronous
+asynchronous forms and an asynchronous child has no synchronous
 `write_stdin` or pipe reads; both misuses are `Failure`
 values naming the form to use. A synchronous `wait` on an
-async child pumps the spawning loop until the child is
-collected; inside an async function prefer `wait_async`,
+asynchronous child pumps the spawning loop until the child is
+collected; inside an asynchronous function prefer `wait_asynchronous`,
 which lets other tasks run.
 
 Cancellation follows the operation: cancelling the task
-awaiting `output_async` or `status_async` kills and
+awaiting `output_asynchronous` or `status_asynchronous` kills and
 discards the child, because nobody else can collect it,
 and the future fails cancelled at once while the child is
-reaped in the background. Cancelling a `wait_async`,
-`read_stdout_async`, `read_stderr_async`, or
-`write_stdin_async` leaves the child running and usable;
+reaped in the background. Cancelling a `wait_asynchronous`,
+`read_stdout_asynchronous`, `read_stderr_asynchronous`, or
+`write_stdin_asynchronous` leaves the child running and usable;
 wait or read again to collect what was left. A write chunk
 still in flight at its deadline or at cancellation is not
-recalled: `write_stdin_async` reports the bytes confirmed
+recalled: `write_stdin_asynchronous` reports the bytes confirmed
 written, short of the request only on timeout, and the
 unconfirmed remainder keeps delivering as the child reads,
 so it must not be written again; the next write queues

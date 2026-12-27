@@ -24,6 +24,14 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- The `async` keyword is spelled `asynchronous`:
+  `private asynchronous function`, `asynchronous anonymous
+  function`, and the `std/asynchronous` module imported with
+  `import std::asynchronous from std as asynchronous`. The
+  asynchronous standard library functions carry the full
+  suffix, as in `fs::read_asynchronous`. The `async`
+  spelling is a plain error.
+
 - Type parameters are declared with the `generic` keyword and
   a `where` clause on every generic declaration:
   `private generic function identity(value: T) where T:

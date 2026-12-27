@@ -393,7 +393,7 @@ static FreyaExpr *parse_anonymous_function(Parser *parser,
                                           int is_generator,
                                           int is_async) {
     const char *prefix = is_generator ? "generator "
-                         : is_async   ? "async "
+                         : is_async   ? "asynchronous "
                                       : "";
     if (check(parser, FREYA_TOK_IDENT) &&
         strcmp(peek(parser)->text, "anonymous") == 0 &&
@@ -510,14 +510,14 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
             FreyaVec empty;
             advance(parser);
             freya_vec_init(&empty, sizeof(FreyaType *));
-            return freya_parser_parse_enum_variant_tail(parser, "async", NULL,
+            return freya_parser_parse_enum_variant_tail(parser, "asynchronous", NULL,
                                            empty, token->span);
         }
         if (peek_at(parser, 1)->kind == FREYA_TOK_DOT) {
             advance(parser);
             expr = freya_parser_new_expr(parser, FREYA_EXPR_NAME,
                                          token->span);
-            expr->text = "async";
+            expr->text = "asynchronous";
             return expr;
         }
         advance(parser);

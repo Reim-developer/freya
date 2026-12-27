@@ -172,7 +172,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
         char name_buffer[160];
         freya_checker_diag(
             checker, function->span, FREYA_DIAG_CONCURRENCY_ASYNC,
-            "async function '%s' must return Future<T>, found %s",
+            "asynchronous function '%s' must return Future<T>, found %s",
             function->name,
             freya_type_name(function->return_type, name_buffer,
                             sizeof name_buffer));
@@ -185,7 +185,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
             freya_checker_diag(
                 checker, function->span,
                 FREYA_DIAG_CONCURRENCY_ASYNC,
-                "async function '%s' cannot return a reference; "
+                "asynchronous function '%s' cannot return a reference; "
                 "the place cannot cross the suspension boundary "
                 "as a Future element",
                 function->name);

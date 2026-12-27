@@ -6,7 +6,7 @@ own process, so a timing covers process start, lexing, parsing,
 checking, compiling, JIT tiering, and execution: the cost a
 user pays for running a script. A recursive Fibonacci program
 is deliberately not in the suite; it measures one call-heavy
-shape and says nothing about strings, collections, JSON, async
+shape and says nothing about strings, collections, JSON, asynchronous
 scheduling, or startup, which is where programs spend time.
 
 ## Workloads
@@ -17,7 +17,7 @@ scheduling, or startup, which is where programs spend time.
 | `strings` | Build thousands of words, then repeatedly join, split, count, replace, case-fold, and reverse. |
 | `collections` | Map insert, lookup, and update over thousands of string keys, array push and sort, set membership. |
 | `json` | Parse and stringify a generated array of a thousand objects, the shape of a typical API response. |
-| `async` | Thousands of spawned tasks yielding and sending over a bounded channel, driven by one `block_on`. |
+| `asynchronous` | Thousands of spawned tasks yielding and sending over a bounded channel, driven by one `block_on`. |
 
 Every program prints a checksum of the work it did. The runner
 verifies the checksum on every run, so a fast run that did no

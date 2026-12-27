@@ -196,7 +196,7 @@ static void test_deep_copy_isolation(void) {
 
 static void test_future_cannot_cross(void) {
     expect_error(
-        "private async function f() returns Future<integer>:\n"
+        "private asynchronous function f() returns Future<integer>:\n"
         "\treturn 1\n"
         "end\n"
         "private function main() returns void:\n"
@@ -286,7 +286,7 @@ static void test_flat_scalar_array_crossing(void) {
 
 static void test_nontransferable_rejected_statically(void) {
     expect_error(
-        "private async function f() returns Future<integer>:\n"
+        "private asynchronous function f() returns Future<integer>:\n"
         "\treturn 1\n"
         "end\n"
         "private function main() returns void:\n"
@@ -295,10 +295,10 @@ static void test_nontransferable_rejected_statically(void) {
         "end\n",
         "cannot carry Future values");
     expect_error(
-        "import std::async from std as async\n"
+        "import std::asynchronous from std as asynchronous\n"
         "private function main() returns void:\n"
         "\tvariable handle: JoinHandle<Future<integer>> = thread_spawn(anonymous function () returns Future<integer>:\n"
-        "\t\treturn async::sleep(1)\n"
+        "\t\treturn asynchronous::sleep(1)\n"
         "\tend)\n"
         "\tprint(handle.is_done())\n"
         "end\n",

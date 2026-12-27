@@ -109,8 +109,8 @@ including a rendezvous or bounded send still waiting when
 `None` once the channel is closed and drained. `try_recv`
 never blocks. `close` wakes every waiter; queued messages
 still drain before `recv` reports `None`. `is_closed`
-reports the flag. In async code, `await async::recv(channel)`
-and `await async::send(channel, value)` wait without blocking
+reports the flag. In asynchronous code, `await asynchronous::recv(channel)`
+and `await asynchronous::send(channel, value)` wait without blocking
 the event loop, including on a rendezvous channel.
 
 A `using` binding scopes the close, not the workers:
@@ -195,7 +195,7 @@ send still waiting when its channel closes also binds
 `after`, and an expired `after` wins over `default`, so
 `after(0)` is a non-blocking timeout that beats `default`;
 a `default` next to a positive `after` fires first. Inside
-an async function select suspends the task without blocking
+an asynchronous function select suspends the task without blocking
 the event loop; elsewhere it blocks the current thread like
 `recv`. `break` and `continue` in an arm apply to the
 enclosing loop.
@@ -206,5 +206,5 @@ it; order between threads is not specified.
 
 ---
 
-Previous: [Async and await](async.md) |
+Previous: [Asynchronous and await](asynchronous.md) |
 Next: [Macros](macros.md)

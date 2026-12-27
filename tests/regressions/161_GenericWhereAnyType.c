@@ -91,7 +91,7 @@ void test_regression_161_generic_where_any_type(void) {
         " where T: integer or string returns string:\n"
         "\treturn closed<T>(value)\n"
         "end\n"
-        "private generic async function later(value: T)"
+        "private generic asynchronous function later(value: T)"
         " where T: typing::AnyType returns Future<T>:\n"
         "\treturn value\n"
         "end\n"

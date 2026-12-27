@@ -1,0 +1,17 @@
+// std/asynchronous tests. Run with:
+//   freya test tests/freya/asynchronous_test.frey
+// or the whole suite: freya test tests/freya
+import std::asynchronous from std as asynchronous
+
+test "asynchronous sleep yield recv send":
+	variable run: Function() returns Future<integer> =
+		asynchronous anonymous function () returns Future<integer>:
+		variable channel: Channel<integer> = new Channel<integer>(1)
+		variable sent: boolean = await asynchronous::send<integer>(channel, 41)
+		await asynchronous::sleep(1)
+		await asynchronous::yield_now()
+		variable value: Option<integer> = await asynchronous::recv<integer>(channel)
+		return sent ? value.value_or(0) + 1 : 0
+	end
+	assert_eq(block_on(run()), 42)
+end

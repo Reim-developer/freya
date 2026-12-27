@@ -267,7 +267,7 @@ end
 | `channel.is_closed()` | `boolean` | Whether `close` has run. |
 | `handle.join()` | `Result<T, string>` | Waits for the thread; `Failure` carries its error, a second join, or its `exit` code. |
 
-See [Async and await](../guide/async.md) and
+See [Asynchronous and await](../guide/asynchronous.md) and
 [Threads and channels](../guide/threads-and-channels.md).
 
 ---

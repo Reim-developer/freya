@@ -34,7 +34,8 @@ private function stdlib_io(mutable variable h: harness::Harness) returns harness
 		.starts_with("2\nalpha\npresent\nstdin line\n8\npayload\n\n/nonexistent/freya-e2e: "),
 		"rc={ran.status} out={ran.stdout} err={ran.stderr}")
 	variable exited: process::Output =
-		h.program("private function main() returns void:\n\tprint(\"before\")\n\texit(5)\nend\n", "run")
+		h.program("private function main() returns void:\n\tprint(\"before\")\n\texit(5)\nend\n",
+		"run")
 	h.check("std exit code", exited.status == 5 and exited.stdout == "before\n" and exited.stderr ==
 		"", "rc={exited.status} out={exited.stdout} err={exited.stderr}")
 	// Newline translation is explicit. The plain file pair
@@ -66,7 +67,7 @@ private function stdlib_io(mutable variable h: harness::Harness) returns harness
 		bytes_equal(text_bytes, [97, 13, 10, 98, 13, 10, 99, 13, 100]),
 		"rc={newline_run.status} out={newline_run.stdout} err={newline_run.stderr}")
 	// UV_THREADPOOL_SIZE sizes the libuv threadpool behind
-	// async file work, default 4, read once when
+	// asynchronous file work, default 4, read once when
 	// the pool initializes in each child process. Values
 	// outside decimal digits forming 1 to 1024 fail the
 	// operation explicitly instead of reaching libuv,
@@ -74,7 +75,7 @@ private function stdlib_io(mutable variable h: harness::Harness) returns harness
 	// and a negative value would wrap to 1024.
 	variable pool_path: string = path::join(dir, "pool.txt")
 	variable pool_source: string =
-		"import std::fs from std as fs\nprivate async function run() returns Future<void>:\n\tmatch await fs::write_async(" +
+		"import std::fs from std as fs\nprivate asynchronous function run() returns Future<void>:\n\tmatch await fs::write_asynchronous(" +
 		harness::string_literal(pool_path) +
 		", \"pool\"):\n\t\tcase Success(bytes):\n\t\t\tprint(bytes)\n\t\tend\n\t\tcase Failure(message):\n\t\t\tprint(message)\n\t\tend\n\tend\nend\nprivate function main() returns void:\n\tblock_on(run())\nend\n"
 	h.write(file, pool_source)
@@ -98,18 +99,17 @@ private function stdlib_io(mutable variable h: harness::Harness) returns harness
 		end
 	end
 	h.check("UV_THREADPOOL_SIZE validation", pool_ok, pool_detail)
-	// Async HTTPS runs on libcurl's multi handle in the
+	// Asynchronous HTTPS runs on libcurl's multi handle in the
 	// reactor, never the threadpool: an invalid
 	// UV_THREADPOOL_SIZE does not fail a fetch, which
 	// reaches the connection attempt instead.
 	variable https_source: string =
-		"import std::https from std as https\nprivate async function run() returns Future<void>:\n\tmatch await https::request_async(\"GET\", \"http://127.0.0.1:1/\", [], \"\", 0, false, \"\", \"\", \"\", \"\", false, 0, 0, 5000, \"auto\", \"\", \"\", \"\", false, []):\n\t\tcase Success(body):\n\t\t\tprint(body)\n\t\tend\n\t\tcase Failure(message):\n\t\t\tprint(message.contains(\"cannot connect\"))\n\t\tend\n\tend\nend\nprivate function main() returns void:\n\tblock_on(run())\nend\n"
+		"import std::https from std as https\nprivate asynchronous function run() returns Future<void>:\n\tmatch await https::request_asynchronous(\"GET\", \"http://127.0.0.1:1/\", [], \"\", 0, false, \"\", \"\", \"\", \"\", false, 0, 0, 5000, \"auto\", \"\", \"\", \"\", false, []):\n\t\tcase Success(body):\n\t\t\tprint(body)\n\t\tend\n\t\tcase Failure(message):\n\t\t\tprint(message.contains(\"cannot connect\"))\n\t\tend\n\tend\nend\nprivate function main() returns void:\n\tblock_on(run())\nend\n"
 	h.write(file, https_source)
 	variable https_run: process::Output =
 		h.run_full(["run", file], ["UV_THREADPOOL_SIZE=abc"], "", true, "", 30000)
-	h.check("async https ignores UV_THREADPOOL_SIZE",
-		https_run.status == 0 and https_run.stdout == "true\n",
-		"rc={https_run.status} out={https_run.stdout} err={https_run.stderr}")
+	h.check("asynchronous https ignores UV_THREADPOOL_SIZE", https_run.status == 0 and https_run
+		.stdout == "true\n", "rc={https_run.status} out={https_run.stdout} err={https_run.stderr}")
 	// print writes string bytes exactly and terminates with
 	// one LF, even when the string itself contains CRLF.
 	variable printed: process::Output =
@@ -127,7 +127,8 @@ private function stdlib_io(mutable variable h: harness::Harness) returns harness
 	h.check("read_line terminators", terminators.status == 0 and terminators.stdout ==
 		"one\ntwo\nthree\nfour\n<eof>\n",
 		"rc={terminators.status} out={terminators.stdout} err={terminators.stderr}")
-	variable empty_lines: process::Output = h.run_full(["run", reader], [], "\r\n\r", true, "", 30000)
+	variable empty_lines: process::Output =
+		h.run_full(["run", reader], [], "\r\n\r", true, "", 30000)
 	h.check("read_line empty lines", empty_lines.status == 0 and empty_lines.stdout ==
 		"\n\n<eof>\n<eof>\n<eof>\n",
 		"rc={empty_lines.status} out={empty_lines.stdout} err={empty_lines.stderr}")
@@ -144,15 +145,17 @@ private function stdlib_io(mutable variable h: harness::Harness) returns harness
 	// here is std resolution from a foreign cwd, not
 	// discovery (covered below, and by the std_native gate
 	// running the whole directory).
-	variable std_tests: process::Output = h.run_full(
-		["test",
-		path::join(suite, "async_test.frey"), path::join(suite, "collections_test.frey"), path::join(suite, "crypto_test.frey"),
-		path::join(suite, "env_process_test.frey"), path::join(suite, "ffi_test.frey"), path::join(suite, "fs_test.frey"),
-		path::join(suite, "https_test.frey"), path::join(suite, "iter_test.frey"), path::join(suite, "json_test.frey"),
-		path::join(suite, "math_test.frey"), path::join(suite, "option_test.frey"), path::join(suite, "path_test.frey"),
-		path::join(suite, "random_test.frey"), path::join(suite, "reflect_test.frey"), path::join(suite, "result_test.frey"),
-		path::join(suite, "strings_test.frey"), path::join(suite, "tcp_test.frey"), path::join(suite, "time_test.frey"),
-		path::join(suite, "tls_test.frey")],
+	variable std_tests: process::Output =
+		h.run_full(["test", path::join(suite, "asynchronous_test.frey"),
+		path::join(suite, "collections_test.frey"), path::join(suite, "crypto_test.frey"),
+		path::join(suite, "env_process_test.frey"), path::join(suite, "ffi_test.frey"),
+		path::join(suite, "fs_test.frey"), path::join(suite, "https_test.frey"),
+		path::join(suite, "iter_test.frey"), path::join(suite, "json_test.frey"),
+		path::join(suite, "math_test.frey"), path::join(suite, "option_test.frey"),
+		path::join(suite, "path_test.frey"), path::join(suite, "random_test.frey"),
+		path::join(suite, "reflect_test.frey"), path::join(suite, "result_test.frey"),
+		path::join(suite, "strings_test.frey"), path::join(suite, "tcp_test.frey"),
+		path::join(suite, "time_test.frey"), path::join(suite, "tls_test.frey")],
 		["FREYA_TEST_BINARY={h.binary}"], "", false, foreign, 120000)
 	h.check("std tests from foreign cwd", std_tests.status == 0 and std_tests.stdout
 		.ends_with("119 passed, 0 failed, 0 skipped\n") and not std_tests.stdout.contains("FAILED"),
@@ -171,9 +174,9 @@ private function stdlib_io(mutable variable h: harness::Harness) returns harness
 		.program("import std::no_such_module from std as missing\nprivate function main() returns void:\n\tprint(1)\nend\n",
 		"run")
 	h.check("std import missing diagnosed", missing.status == 1 and missing.stderr
-		.contains("module 'std::no_such_module' not found in the standard library") and missing.stderr
-		.contains("no such module in std") and not missing.stderr.contains("searched for") and not missing.stderr
-		.contains("build.frey"),
+		.contains("module 'std::no_such_module' not found in the standard library") and missing
+		.stderr.contains("no such module in std") and not missing.stderr
+		.contains("searched for") and not missing.stderr.contains("build.frey"),
 		"rc={missing.status} err={missing.stderr}")
 	return h
 end
@@ -221,7 +224,8 @@ private function native_testing(mutable variable h: harness::Harness) returns ha
 	variable nomatch: process::Output = h.run(["test", "--filter=nomatch", root])
 	h.check("freya test filter matching nothing", nomatch.status == 1 and nomatch.stderr
 		.contains("no tests matched the filter"), "rc={nomatch.status} err={nomatch.stderr}")
-	variable nocapture: process::Output = h.run(["test", "--nocapture", "--filter", "doubles", root])
+	variable nocapture: process::Output =
+		h.run(["test", "--nocapture", "--filter", "doubles", root])
 	h.check("freya test nocapture", nocapture.status == 0 and nocapture.stdout
 		.contains("setup\nhidden on pass\n"), "rc={nocapture.status} out={nocapture.stdout}")
 	variable no_jit: process::Output = h.run(["test", "--no-jit", "--filter", "other", root])
@@ -235,8 +239,9 @@ private function native_testing(mutable variable h: harness::Harness) returns ha
 		path::join(root, "sub/other_test.frey")])
 	h.check("freya test explicit files and file errors", explicit.status == 1 and explicit.stdout
 		.contains("::not discovered ... FAILED") and explicit.stdout
-		.contains("expected integer, found string") and explicit.stdout.contains("::other ... ok") and
-		explicit.stdout.contains("1 file error(s)"), "rc={explicit.status} out={explicit.stdout}")
+		.contains("expected integer, found string") and explicit.stdout
+		.contains("::other ... ok") and explicit.stdout.contains("1 file error(s)"),
+		"rc={explicit.status} out={explicit.stdout}")
 	variable empty: string = h.temp_dir("empty-discovery")
 	variable empty_run: process::Output = h.run(["test", empty])
 	h.check("freya test empty discovery", empty_run.status == 1 and empty_run.stderr
@@ -271,8 +276,10 @@ end
 // path runs exactly the build.frey freya_test entries.
 private function declared_test_targets(mutable variable h: harness::Harness) returns harness::Harness:
 	variable root: string = h.temp_dir("declared-tests")
-	h.write(path::join(root, "src/main.frey"), "private function main() returns void:\n\tprint(1)\nend\n")
-	h.write(path::join(root, "tests/math_test.frey"), "test \"adds\":\n\tassert_eq(1 + 1, 2)\nend\n")
+	h.write(path::join(root, "src/main.frey"),
+		"private function main() returns void:\n\tprint(1)\nend\n")
+	h.write(path::join(root, "tests/math_test.frey"),
+		"test \"adds\":\n\tassert_eq(1 + 1, 2)\nend\n")
 	h.write(path::join(root, "build.frey"),
 		"import std::build from std as build\npublic function targets(b: build::Builder) returns build::Graph:\n\tvariable tests: build::Target = b.freya_test(\"app-tests\", entry: \"tests/math_test.frey\")\n\treturn b.graph([tests])\nend\n")
 	variable declared: process::Output = h.run_full(["test"], [], "", false, root, 30000)
@@ -280,42 +287,48 @@ private function declared_test_targets(mutable variable h: harness::Harness) ret
 		.contains("tests/math_test.frey::adds ... ok") and declared.stdout
 		.ends_with("1 passed, 0 failed, 0 skipped\n"),
 		"rc={declared.status} out={declared.stdout} err={declared.stderr}")
-	variable filtered: process::Output = h.run_full(["test", "--filter", "adds"], [], "", false, root, 30000)
+	variable filtered: process::Output =
+		h.run_full(["test", "--filter", "adds"], [], "", false, root, 30000)
 	h.check("freya test declared project filter", filtered.status == 0 and filtered.stdout
 		.contains("1 passed, 0 failed, 0 skipped"),
 		"rc={filtered.status} out={filtered.stdout} err={filtered.stderr}")
 	// An undeclared test file is a diagnostic, never a
 	// silent skip, and nothing runs.
-	h.write(path::join(root, "tests/extra_test.frey"), "test \"extra\":\n\tassert_true(true)\nend\n")
+	h.write(path::join(root, "tests/extra_test.frey"),
+		"test \"extra\":\n\tassert_true(true)\nend\n")
 	variable undeclared: process::Output = h.run_full(["test"], [], "", false, root, 30000)
 	h.check("freya test undeclared file diagnosed", undeclared.status == 1 and undeclared.stderr
 		.contains("tests/extra_test.frey' is not declared") and not undeclared.stdout
-		.contains("adds"),
-		"rc={undeclared.status} out={undeclared.stdout} err={undeclared.stderr}")
-	variable removed_extra: Result<integer, string> = fs::remove(path::join(root, "tests/extra_test.frey"))
+		.contains("adds"), "rc={undeclared.status} out={undeclared.stdout} err={undeclared.stderr}")
+	variable removed_extra: Result<integer, string> =
+		fs::remove(path::join(root, "tests/extra_test.frey"))
 	// A declared entry that does not exist is a diagnostic
 	// naming the target and counts as a file error.
-	variable removed_math: Result<integer, string> = fs::remove(path::join(root, "tests/math_test.frey"))
+	variable removed_math: Result<integer, string> =
+		fs::remove(path::join(root, "tests/math_test.frey"))
 	variable missing: process::Output = h.run_full(["test"], [], "", false, root, 30000)
-	h.check("freya test missing declared entry diagnosed", removed_extra.is_success() and removed_math
-		.is_success() and missing.status == 1 and missing.stderr.contains(
-		"test target 'app-tests' entry 'tests/math_test.frey' does not exist") and missing.stdout
-		.contains("1 file error(s)"),
+	h.check("freya test missing declared entry diagnosed", removed_extra.is_success() and
+		removed_math.is_success() and missing.status == 1 and missing.stderr
+		.contains("test target 'app-tests' entry 'tests/math_test.frey' does not exist") and missing
+		.stdout.contains("1 file error(s)"),
 		"rc={missing.status} out={missing.stdout} err={missing.stderr}")
 	// Explicit paths still discover, project or not.
-	h.write(path::join(root, "tests/math_test.frey"), "test \"adds\":\n\tassert_eq(1 + 1, 2)\nend\n")
+	h.write(path::join(root, "tests/math_test.frey"),
+		"test \"adds\":\n\tassert_eq(1 + 1, 2)\nend\n")
 	variable explicit: process::Output = h.run_full(["test", "tests"], [], "", false, root, 30000)
 	h.check("freya test explicit directory in project", explicit.status == 0 and explicit.stdout
 		.contains("1 passed, 0 failed, 0 skipped"),
 		"rc={explicit.status} out={explicit.stdout} err={explicit.stderr}")
 	// Selecting a test target to build checks it.
-	variable build_test: process::Output = h.run_full(["build", "app-tests"], [], "", false, root, 30000)
-	h.check("freya build checks the selected test target", build_test.status == 0 and build_test.stdout
-		.contains("checked app-tests"),
+	variable build_test: process::Output =
+		h.run_full(["build", "app-tests"], [], "", false, root, 30000)
+	h.check("freya build checks the selected test target", build_test.status == 0 and build_test
+		.stdout.contains("checked app-tests"),
 		"rc={build_test.status} out={build_test.stdout} err={build_test.stderr}")
 	// A removed target kind is a plain analysis error.
 	h.write(path::join(root, "build.frey"),
-		"import std::build from std as build\npublic function targets(b: build::Builder) returns build::Graph:\n\tvariable tests: build::Target = b.freya_test(\"app-tests\", entry: \"tests/math_test.frey\")\n\tvariable app: build::Target = b.freya_" + "binary(\"app\", entry: \"src/main.frey\", deps: [\":app-tests\"])\n\treturn b.graph([app, tests])\nend\n")
+		"import std::build from std as build\npublic function targets(b: build::Builder) returns build::Graph:\n\tvariable tests: build::Target = b.freya_test(\"app-tests\", entry: \"tests/math_test.frey\")\n\tvariable app: build::Target = b.freya_" +
+		"binary(\"app\", entry: \"src/main.frey\", deps: [\":app-tests\"])\n\treturn b.graph([app, tests])\nend\n")
 	variable dependent: process::Output = h.run_full(["test"], [], "", false, root, 30000)
 	h.check("removed target kind diagnosed", dependent.status == 1 and dependent.stderr
 		.contains("freya_" + "binary"),
@@ -324,7 +337,8 @@ private function declared_test_targets(mutable variable h: harness::Harness) ret
 	// discovering whatever the filesystem holds.
 	h.write(path::join(root, "build.frey"),
 		"import std::build from std as build\npublic function targets(b: build::Builder) returns build::Graph:\n\treturn b.graph([])\nend\n")
-	variable removed_again: Result<integer, string> = fs::remove(path::join(root, "tests/math_test.frey"))
+	variable removed_again: Result<integer, string> =
+		fs::remove(path::join(root, "tests/math_test.frey"))
 	variable none_declared: process::Output = h.run_full(["test"], [], "", false, root, 30000)
 	h.check("freya test project without test targets", removed_again.is_success() and none_declared
 		.status == 1 and none_declared.stderr.contains("declares no test targets"),

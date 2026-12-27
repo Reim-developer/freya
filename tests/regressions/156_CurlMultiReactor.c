@@ -235,10 +235,10 @@ static void drip_server_join(DripServer *server) {
 
 #define FETCH_SOURCE                                                    \
     "import std::https from std as https\n"                              \
-    "private async function fetch(port: integer, path: string, "        \
+    "private asynchronous function fetch(port: integer, path: string, "        \
     "read_ms: integer, total_ms: integer) returns Future<string>:\n"         \
     "\tvariable result: Result<string, string> = await "                \
-    "https::request_async(\"GET\", "                                     \
+    "https::request_asynchronous(\"GET\", "                                     \
     "\"http://127.0.0.1:{port}\" + path, [], \"\", 0, false, "           \
     "\"\", \"\", \"\", \"\", false, 0, read_ms, total_ms, \"auto\", "     \
     "\"\", \"\", \"\", false, [])\n"                                     \
@@ -272,10 +272,10 @@ void test_regression_156_curl_multi_reactor(void) {
         snprintf(
             source, sizeof source,
             FETCH_SOURCE
-            "import std::async from std as async\n"
+            "import std::asynchronous from std as asynchronous\n"
             "import std::fs from std as fs\n"
             "import std::time from std as time\n"
-            "private async function run(port: integer, "
+            "private asynchronous function run(port: integer, "
             "blockers: integer) returns Future<void>:\n"
             "\tmutable variable tasks: Task<string>[] = []\n"
             "\tmutable variable i: integer = 0\n"
@@ -284,10 +284,10 @@ void test_regression_156_curl_multi_reactor(void) {
             "10000)))\n"
             "\t\ti = i + 1\n"
             "\tend\n"
-            "\tawait async::sleep(200)\n"
+            "\tawait asynchronous::sleep(200)\n"
             "\tvariable began: float = time::now()\n"
             "\tvariable written: Result<integer, string> = "
-            "await fs::write_async("
+            "await fs::write_asynchronous("
             "\"freya-regression-156-write.txt\", \"landed\")\n"
             "\tprint(written.value_or(0))\n"
             "\tprint(time::elapsed_ms(began) < 1000)\n"
@@ -334,17 +334,17 @@ void test_regression_156_curl_multi_reactor(void) {
         snprintf(
             source, sizeof source,
             FETCH_SOURCE
-            "import std::async from std as async\n"
+            "import std::asynchronous from std as asynchronous\n"
             "import std::fs from std as fs\n"
             "import std::time from std as time\n"
-            "private async function fifo_writer(n: integer) "
+            "private asynchronous function fifo_writer(n: integer) "
             "returns Future<boolean>:\n"
             "\tvariable result: Result<integer, string> = "
-            "await fs::write_async("
+            "await fs::write_asynchronous("
             "\"freya-regression-fifo-156-{n}\", \"fifo\")\n"
             "\treturn result.is_success()\n"
             "end\n"
-            "private async function run(port: integer, "
+            "private asynchronous function run(port: integer, "
             "blockers: integer) returns Future<void>:\n"
             "\tmutable variable tasks: Task<boolean>[] = []\n"
             "\tmutable variable i: integer = 0\n"
@@ -352,7 +352,7 @@ void test_regression_156_curl_multi_reactor(void) {
             "\t\ttasks.push(spawn(fifo_writer(i)))\n"
             "\t\ti = i + 1\n"
             "\tend\n"
-            "\tawait async::sleep(200)\n"
+            "\tawait asynchronous::sleep(200)\n"
             "\tvariable began: float = time::now()\n"
             "\tprint(await fetch(port, \"/ok\", 0, 0))\n"
             "\tprint(time::elapsed_ms(began) < 1000)\n"
@@ -391,7 +391,7 @@ void test_regression_156_curl_multi_reactor(void) {
         snprintf(
             source, sizeof source,
             FETCH_SOURCE
-            "private async function run(port: integer, "
+            "private asynchronous function run(port: integer, "
             "count: integer) returns Future<void>:\n"
             "\tmutable variable tasks: Task<string>[] = []\n"
             "\tmutable variable i: integer = 0\n"
@@ -436,16 +436,16 @@ void test_regression_156_curl_multi_reactor(void) {
         snprintf(
             source, sizeof source,
             FETCH_SOURCE
-            "import std::async from std as async\n"
-            "private async function run(port: integer) "
+            "import std::asynchronous from std as asynchronous\n"
+            "private asynchronous function run(port: integer) "
             "returns Future<void>:\n"
             "\tprint(await fetch(port, \"/stall\", 400, 0))\n"
             "\tprint(await fetch(port, \"/drip\", 400, 0))\n"
             "\tvariable task: Task<string> = spawn(fetch("
             "port, \"/partial\", 0, 10000))\n"
-            "\tawait async::sleep(300)\n"
+            "\tawait asynchronous::sleep(300)\n"
             "\tprint(task.cancel())\n"
-            "\tawait async::sleep(100)\n"
+            "\tawait asynchronous::sleep(100)\n"
             "\tprint(task.is_done())\n"
             "\tprint(await fetch(port, \"/ok\", 0, 0))\n"
             "end\n"
@@ -483,10 +483,10 @@ void test_regression_156_curl_multi_reactor(void) {
         snprintf(
             source, sizeof source,
             "import std::https from std as https\n"
-            "private async function fetch(port: integer) "
+            "private asynchronous function fetch(port: integer) "
             "returns Future<string>:\n"
             "\tvariable result: Result<string, string> = "
-            "await https::request_async(\"GET\", "
+            "await https::request_asynchronous(\"GET\", "
             "\"http://127.0.0.1:{port}/loop\", [], \"\", 3, "
             "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, "
             "\"auto\", \"\", \"\", \"\", false, [])\n"
@@ -520,12 +520,12 @@ void test_regression_156_curl_multi_reactor(void) {
         snprintf(
             source, sizeof source,
             FETCH_SOURCE
-            "import std::async from std as async\n"
-            "private async function run(port: integer) "
+            "import std::asynchronous from std as asynchronous\n"
+            "private asynchronous function run(port: integer) "
             "returns Future<void>:\n"
             "\tvariable held: Task<string> = spawn(fetch("
             "port, \"/hold\", 0, 10000))\n"
-            "\tawait async::sleep(200)\n"
+            "\tawait asynchronous::sleep(200)\n"
             "end\n"
             "private function main() returns void:\n"
             "\tblock_on(run(%d))\n"

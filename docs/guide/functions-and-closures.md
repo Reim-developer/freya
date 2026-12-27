@@ -84,7 +84,7 @@ end
 
 Several functions or methods may share one name when every
 member of the set carries the `overload` marker. The marker
-comes after the visibility and before `async`, `generator`, or
+comes after the visibility and before `asynchronous`, `generator`, or
 `function`:
 
 ```freya run
@@ -230,11 +230,11 @@ type `Function(T) returns U` is always concrete. For a generic function
 value, declare a named generic function and use it with
 explicit type arguments, as in `identity<integer>`.
 
-The `async` and `generator` prefixes work the same way:
-`async anonymous function (x: integer) returns Future<integer> => x + 1`
+The `asynchronous` and `generator` prefixes work the same way:
+`asynchronous anonymous function (x: integer) returns Future<integer> => x + 1`
 and `generator anonymous function () returns Iterator<integer>: ... end`.
 A generator must use the block form, because `yield` is a
-statement; an async anonymous function may use either form.
+statement; an asynchronous anonymous function may use either form.
 
 ## Capture rules
 

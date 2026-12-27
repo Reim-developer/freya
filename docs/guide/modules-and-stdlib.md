@@ -13,9 +13,9 @@ is `std::build::Builder` and no short name is created;
 `import std::build from std as build` binds the alias, so
 access is `build::Builder`; and `uses Builder from
 std::build` binds that one declaration directly. Unqualified
-names never leak on their own. The alias may be `async`, a
-contextual keyword, so `import std::async from std as async`
-keeps the module's natural name beside `async function`
+names never leak on their own. The alias may be `asynchronous`, a
+contextual keyword, so `import std::asynchronous from std as asynchronous`
+keeps the module's natural name beside `asynchronous function`
 declarations.
 
 This example is three files. First `math.frey`, the root of
@@ -157,7 +157,7 @@ end
 
 The modules are `collections`, `strings`, `math`, `option`,
 `result`, `iter`, `json`, `https`, `reflect`, `path`, `random`,
-`time`, `fs`, `io`, `async`, `ffi`, `env`, `process`, `crypto`,
+`time`, `fs`, `io`, `asynchronous`, `ffi`, `env`, `process`, `crypto`,
 `tcp`, and `testing`.
 Each has a reference page under the
 [standard library](../stdlib/index.md), with signatures, semantics,

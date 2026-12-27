@@ -7,7 +7,7 @@ named on the command line; it imports other modules with `import`.
 A module is a sequence of imports and declarations. There are no
 top-level statements. Execution starts at `main` in the entry
 module, which must take no parameters, must not be generic, and
-must return `void` or `integer`, and must not be async, extern, or
+must return `void` or `integer`, and must not be asynchronous, extern, or
 host. An `integer` result becomes the process
 exit status. A `main` in an imported module is an ordinary
 function, never an entry point.
@@ -17,7 +17,7 @@ module      = { import | declaration | test-block } ;
 import      = "import" string-literal "as" ident ;
 visibility  = "public" | "private" ;
 declaration = visibility ( function | generator-function
-            | async-function | unsafe-function | extern-function
+            | asynchronous-function | unsafe-function | extern-function
             | host-function | macro-decl
             | struct | class | enum | trait | alias | constant
             | annotation )
@@ -28,8 +28,8 @@ test-block  = "test" string-literal [ "skip" ] ":" block "end"
             | "setup" ":" block "end"
             | "teardown" ":" block "end" ;
 generator-function = "generator" function ;
-async-function = "async" [ "unsafe" ] function
-            | "unsafe" "async" function ;
+asynchronous-function = "asynchronous" [ "unsafe" ] function
+            | "unsafe" "asynchronous" function ;
 unsafe-function = "unsafe" function ;
 extern-function = "unsafe" "extern" "function" ident
               "(" [ params ] ")" "returns" type
@@ -136,17 +136,17 @@ Anonymous function parameters cannot have defaults or be
 variadic, and an anonymous function declares no type
 parameters.
 
-An async function is declared `async function`, must return
+An asynchronous function is declared `asynchronous function`, must return
 `Future<T>`, and produces a `T` from `return`; calling one
-creates a future and runs no body code. An async anonymous
-function is `async anonymous function [capture name] (params) returns Future<T>`
+creates a future and runs no body code. An asynchronous anonymous
+function is `asynchronous anonymous function [capture name] (params) returns Future<T>`
 with an expression body after `=>` or a block body, and methods in
-implement, class, and trait declarations may be async, capturing
+implement, class, and trait declarations may be asynchronous, capturing
 `self` by value at the call. See
-[Async and await](../guide/async.md).
+[Asynchronous and await](../guide/asynchronous.md).
 
 An unsafe function is declared `unsafe function` (or
-`async unsafe function`). Every call site must be inside an
+`asynchronous unsafe function`). Every call site must be inside an
 `unsafe` expression, and an unsafe function cannot be used as
 a value. Its body is not implicitly unsafe: each unsafe
 operation inside it is written with its own `unsafe`. The
@@ -190,9 +190,9 @@ An overload set is two or more free functions, class methods,
 or inherent implement methods that share one name, one visibility,
 and one module, each declared with the `overload` marker
 after the visibility (and after `static` for a static
-method) and before the optional `async` or `generator`
+method) and before the optional `asynchronous` or `generator`
 prefix: `public overload function render(value: integer) returns
-string:`, `public overload async function fetch(value: integer)
+string:`, `public overload asynchronous function fetch(value: integer)
 returns Future<integer>:`, `public static overload function make(value:
 integer) returns integer:`. A multi-file module is one module for this
 rule. No other module can extend the set, and a plain

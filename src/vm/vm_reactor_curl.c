@@ -288,7 +288,7 @@ int freya_vm_reactor_https_start(FreyaVm *vm, FreyaValue future,
     *error_out = NULL;
     memset(early_result, 0, sizeof *early_result);
     if (reactor == NULL || !https_ensure_multi(reactor)) {
-        *error_out = "could not create the async reactor";
+        *error_out = "could not create the asynchronous reactor";
         return -1;
     }
     if (!freya_http_request_begin(request, &transfer,

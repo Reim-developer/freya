@@ -442,7 +442,7 @@ static void validate_one(FreyaChecker *checker,
                 function->is_extern ? "extern"
                 : function->is_host ? "host"
                 : function->is_generator ? "generator"
-                                         : "async");
+                                         : "asynchronous");
         }
         return;
     }

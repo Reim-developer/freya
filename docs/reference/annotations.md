@@ -80,7 +80,7 @@ Hints for a function or method, with no arguments. They are
 hints, not guarantees, and applying both is an error.
 `@inline` raises the JIT small-callee inlining budgets;
 `@noinline` forbids JIT inlining of the callee. `@inline`
-on an `extern`, `host`, generator, or `async` function is
+on an `extern`, `host`, generator, or `asynchronous` function is
 diagnosed, because the JIT cannot honor it there.
 
 ### Reserved names

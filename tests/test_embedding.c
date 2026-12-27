@@ -659,7 +659,7 @@ static void test_embed_call_edges(void) {
             "private function f(x: integer) returns integer:\n"
             "\treturn x + 1\n"
             "end\n"
-            "private async function fetch(x: integer) returns "
+            "private asynchronous function fetch(x: integer) returns "
             "Future<integer>:\n"
             "\treturn x\n"
             "end\n"
@@ -700,7 +700,7 @@ static void test_embed_call_edges(void) {
         FREYA_EMBED_ERROR,
         freya_embed_call(vm, "fetch", &arg, 1, &result, NULL));
     TEST_ASSERT_NOT_NULL(strstr(freya_embed_last_error(vm),
-                                "async"));
+                                "asynchronous"));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_ERROR,
         freya_embed_call(vm, "gen", NULL, 0, &result, NULL));

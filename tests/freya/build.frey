@@ -8,7 +8,8 @@
 import std::build from std as build
 
 public function targets(b: build::Builder) returns build::Graph:
-	variable async_tests: build::Target = b.freya_test("std-async", entry: "async_test.frey")
+	variable asynchronous_tests: build::Target =
+		b.freya_test("std-asynchronous", entry: "asynchronous_test.frey")
 	variable collections_tests: build::Target =
 		b.freya_test("std-collections", entry: "collections_test.frey")
 	variable crypto_tests: build::Target = b.freya_test("std-crypto", entry: "crypto_test.frey")
@@ -29,7 +30,8 @@ public function targets(b: build::Builder) returns build::Graph:
 	variable tcp_tests: build::Target = b.freya_test("std-tcp", entry: "tcp_test.frey")
 	variable time_tests: build::Target = b.freya_test("std-time", entry: "time_test.frey")
 	variable tls_tests: build::Target = b.freya_test("std-tls", entry: "tls_test.frey")
-	return b.graph([async_tests, collections_tests, crypto_tests, env_process_tests, ffi_tests,
-		fs_tests, https_tests, iter_tests, json_tests, math_tests, option_tests, path_tests,
-		random_tests, reflect_tests, result_tests, strings_tests, tcp_tests, time_tests, tls_tests])
+	return b.graph([asynchronous_tests, collections_tests, crypto_tests, env_process_tests,
+		ffi_tests, fs_tests, https_tests, iter_tests, json_tests, math_tests, option_tests,
+		path_tests, random_tests, reflect_tests, result_tests, strings_tests, tcp_tests, time_tests,
+		tls_tests])
 end

@@ -212,10 +212,10 @@ UTF-8 there is a runtime error naming the source.
 - `Option<T>`, `Result<T, E>`, `Pair<A, B>`, and `JsonValue` are
   builtin. `Pair` is a generic struct with fields `first` and
   `second`.
-- `Future<T>` is a suspended async computation producing a `T`;
+- `Future<T>` is a suspended asynchronous computation producing a `T`;
   `Task<T>` is a future scheduled on the event loop by
   `spawn`. Both are shared references to one computation.
-  See [Async and await](../guide/async.md).
+  See [Asynchronous and await](../guide/asynchronous.md).
 - `Channel<T>` is a handle to a synchronized message queue,
   shared by every copy of the handle, including across threads.
   Construction states the capacity explicitly:

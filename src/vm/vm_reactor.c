@@ -373,7 +373,7 @@ int freya_vm_reactor_queue_work(FreyaVm *vm, FreyaValue future,
     FreyaWork *glue;
     int queued;
     if (reactor == NULL) {
-        *error_out = "could not create the async reactor";
+        *error_out = "could not create the asynchronous reactor";
         return 0;
     }
     glue = (FreyaWork *)freya_xrealloc(NULL, sizeof *glue);

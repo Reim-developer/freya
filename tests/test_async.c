@@ -18,12 +18,12 @@ static void expect_differential(const char *source) {
 
 static void test_await_sleep_and_spawn(void) {
     expect_output(
-        "import std::async from std as async\n"
-        "private async function fetch(x: integer) returns Future<integer>:\n"
-        "\tawait async::sleep(5)\n"
+        "import std::asynchronous from std as asynchronous\n"
+        "private asynchronous function fetch(x: integer) returns Future<integer>:\n"
+        "\tawait asynchronous::sleep(5)\n"
         "\treturn x * 2\n"
         "end\n"
-        "private async function both() returns Future<integer>:\n"
+        "private asynchronous function both() returns Future<integer>:\n"
         "\tvariable a: integer = await fetch(21)\n"
         "\tvariable task: Task<integer> = spawn(fetch(100))\n"
         "\tvariable b: integer = await task\n"
@@ -39,13 +39,13 @@ static void test_yield_interleaving(void) {
     /* Spawned tasks run only inside block_on, in FIFO order;
        a yield requeues behind the other task. */
     expect_output(
-        "import std::async from std as async\n"
-        "private async function worker(name: string) returns Future<void>:\n"
+        "import std::asynchronous from std as asynchronous\n"
+        "private asynchronous function worker(name: string) returns Future<void>:\n"
         "\tprint(name + \"1\")\n"
-        "\tawait async::yield_now()\n"
+        "\tawait asynchronous::yield_now()\n"
         "\tprint(name + \"2\")\n"
         "end\n"
-        "private async function run() returns Future<void>:\n"
+        "private asynchronous function run() returns Future<void>:\n"
         "\tvariable a: Task<void> = spawn(worker(\"a\"))\n"
         "\tvariable b: Task<void> = spawn(worker(\"b\"))\n"
         "\tawait a\n"
@@ -59,9 +59,9 @@ static void test_yield_interleaving(void) {
 
 static void test_error_propagation(void) {
     expect_error(
-        "import std::async from std as async\n"
-        "private async function boom() returns Future<integer>:\n"
-        "\tawait async::yield_now()\n"
+        "import std::asynchronous from std as asynchronous\n"
+        "private asynchronous function boom() returns Future<integer>:\n"
+        "\tawait asynchronous::yield_now()\n"
         "\tvariable xs: integer[] = [1]\n"
         "\treturn xs[5]\n"
         "end\n"
@@ -73,12 +73,12 @@ static void test_error_propagation(void) {
 
 static void test_cancellation(void) {
     expect_output(
-        "import std::async from std as async\n"
-        "private async function slow() returns Future<integer>:\n"
-        "\tawait async::sleep(10000)\n"
+        "import std::asynchronous from std as asynchronous\n"
+        "private asynchronous function slow() returns Future<integer>:\n"
+        "\tawait asynchronous::sleep(10000)\n"
         "\treturn 1\n"
         "end\n"
-        "private async function run() returns Future<void>:\n"
+        "private asynchronous function run() returns Future<void>:\n"
         "\tvariable task: Task<integer> = spawn(slow())\n"
         "\tprint(task.cancel())\n"
         "\tprint(task.cancel())\n"
@@ -89,12 +89,12 @@ static void test_cancellation(void) {
         "true\nfalse\n");
     /* Awaiting a cancelled task fails at the await point. */
     expect_error(
-        "import std::async from std as async\n"
-        "private async function slow() returns Future<integer>:\n"
-        "\tawait async::sleep(10000)\n"
+        "import std::asynchronous from std as asynchronous\n"
+        "private asynchronous function slow() returns Future<integer>:\n"
+        "\tawait asynchronous::sleep(10000)\n"
         "\treturn 1\n"
         "end\n"
-        "private async function run() returns Future<integer>:\n"
+        "private asynchronous function run() returns Future<integer>:\n"
         "\tvariable task: Task<integer> = spawn(slow())\n"
         "\ttask.cancel()\n"
         "\treturn await task\n"
@@ -111,12 +111,12 @@ static void test_deadlock_diagnostic(void) {
        spun. The print emits its newline before the
        deadlock diagnostic, so that stdout is pinned. */
     expect_error_after_output(
-        "import std::async from std as async\n"
+        "import std::asynchronous from std as asynchronous\n"
         "private function main() returns void:\n"
         "\tmutable variable tasks: Task<integer>[] = []\n"
-        "\tvariable stuck: Function() returns Future<integer> = async anonymous function [capture tasks] () returns "
+        "\tvariable stuck: Function() returns Future<integer> = asynchronous anonymous function [capture tasks] () returns "
         "Future<integer>:\n"
-        "\t\tawait async::yield_now()\n"
+        "\t\tawait asynchronous::yield_now()\n"
         "\t\treturn await tasks[0]\n"
         "\tend\n"
         "\tvariable task: Task<integer> = spawn(stuck())\n"
@@ -129,7 +129,7 @@ static void test_deadlock_diagnostic(void) {
 
 static void test_await_outside_async_rejected(void) {
     expect_error(
-        "private async function f() returns Future<integer>:\n"
+        "private asynchronous function f() returns Future<integer>:\n"
         "\treturn 1\n"
         "end\n"
         "private function main() returns void:\n"
@@ -140,10 +140,10 @@ static void test_await_outside_async_rejected(void) {
 
 static void test_block_on_inside_async_rejected(void) {
     expect_error(
-        "private async function f() returns Future<integer>:\n"
+        "private asynchronous function f() returns Future<integer>:\n"
         "\treturn 1\n"
         "end\n"
-        "private async function g() returns Future<integer>:\n"
+        "private asynchronous function g() returns Future<integer>:\n"
         "\treturn block_on(f())\n"
         "end\n"
         "private function main() returns void:\n"
@@ -154,11 +154,11 @@ static void test_block_on_inside_async_rejected(void) {
 
 static void test_async_lambda_and_is_done(void) {
     expect_output(
-        "import std::async from std as async\n"
+        "import std::asynchronous from std as asynchronous\n"
         "private function main() returns void:\n"
-        "\tvariable f: Function(integer) returns Future<integer> = async anonymous function (x: integer) returns "
+        "\tvariable f: Function(integer) returns Future<integer> = asynchronous anonymous function (x: integer) returns "
         "Future<integer>:\n"
-        "\t\tawait async::yield_now()\n"
+        "\t\tawait asynchronous::yield_now()\n"
         "\t\treturn x + 1\n"
         "\tend\n"
         "\tvariable future: Future<integer> = f(41)\n"
@@ -171,16 +171,16 @@ static void test_async_lambda_and_is_done(void) {
 
 static void test_channel_async_recv(void) {
     expect_output(
-        "import std::async from std as async\n"
-        "private async function produce(ch: Channel<integer>) returns Future<void>:\n"
-        "\tawait async::sleep(1)\n"
+        "import std::asynchronous from std as asynchronous\n"
+        "private asynchronous function produce(ch: Channel<integer>) returns Future<void>:\n"
+        "\tawait asynchronous::sleep(1)\n"
         "\tch.send(7)\n"
         "\tch.close()\n"
         "end\n"
-        "private async function run() returns Future<void>:\n"
+        "private asynchronous function run() returns Future<void>:\n"
         "\tvariable ch: Channel<integer> = Channel<integer>::unbounded()\n"
         "\tvariable task: Task<void> = spawn(produce(ch))\n"
-        "\tmatch await async::recv<integer>(ch):\n"
+        "\tmatch await asynchronous::recv<integer>(ch):\n"
         "\t\tcase Some(v):\n"
         "\t\t\tprint(v)\n"
         "\t\tend\n"
@@ -198,13 +198,13 @@ static void test_channel_async_recv(void) {
 
 static void test_jit_differential(void) {
     expect_differential(
-        "import std::async from std as async\n"
-        "private async function step(x: integer) returns Future<integer>:\n"
+        "import std::asynchronous from std as asynchronous\n"
+        "private asynchronous function step(x: integer) returns Future<integer>:\n"
         "\tmutable variable total: integer = 0\n"
         "\tfor i: integer in 0..x:\n"
         "\t\ttotal += i\n"
         "\t\tif i % 3 == 0:\n"
-        "\t\t\tawait async::yield_now()\n"
+        "\t\t\tawait asynchronous::yield_now()\n"
         "\t\tend\n"
         "\tend\n"
         "\treturn total\n"
@@ -214,9 +214,9 @@ static void test_jit_differential(void) {
         "\tprint(block_on(step(0)))\n"
         "end\n");
     expect_differential(
-        "import std::async from std as async\n"
-        "private async function boom() returns Future<integer>:\n"
-        "\tawait async::yield_now()\n"
+        "import std::asynchronous from std as asynchronous\n"
+        "private asynchronous function boom() returns Future<integer>:\n"
+        "\tawait asynchronous::yield_now()\n"
         "\tvariable xs: integer[] = [1]\n"
         "\treturn xs[9]\n"
         "end\n"
@@ -229,12 +229,12 @@ static void test_gc_pressure_and_cycles(void) {
     size_t baseline = freya_runtime_live_objects();
     size_t previous = freya_gc_set_root_threshold(1);
     RunResult result = run_source(
-        "import std::async from std as async\n"
+        "import std::asynchronous from std as asynchronous\n"
         "private struct Node:\n"
         "\tpublic next: Node[]\n"
         "end\n"
-        "private async function hold(n: Node) returns Future<integer>:\n"
-        "\tawait async::sleep(1)\n"
+        "private asynchronous function hold(n: Node) returns Future<integer>:\n"
+        "\tawait asynchronous::sleep(1)\n"
         "\treturn len(n.next)\n"
         "end\n"
         "private function main() returns void:\n"
@@ -254,18 +254,18 @@ static void test_gc_pressure_and_cycles(void) {
     TEST_ASSERT_EQUAL_STRING("50\n", result.output);
     TEST_ASSERT_EQUAL_UINT_MESSAGE(baseline,
                                    freya_runtime_live_objects(),
-                                   "async heap objects leaked");
+                                   "asynchronous heap objects leaked");
 }
 
 static void test_async_methods(void) {
     expect_output(
-        "import std::async from std as async\n"
+        "import std::asynchronous from std as asynchronous\n"
         "private struct Counter:\n"
         "\tpublic value: integer\n"
         "end\n"
         "implement Counter:\n"
-        "\tpublic async function doubled(self: Counter) returns Future<integer>:\n"
-        "\t\tawait async::sleep(1)\n"
+        "\tpublic asynchronous function doubled(self: Counter) returns Future<integer>:\n"
+        "\t\tawait asynchronous::sleep(1)\n"
         "\t\treturn self.value * 2\n"
         "\tend\n"
         "end\n"
@@ -274,12 +274,12 @@ static void test_async_methods(void) {
         "\tpublic constructor(name: string):\n"
         "\t\tself.name = name\n"
         "\tend\n"
-        "\tpublic async function greet(self: Self) returns Future<string>:\n"
-        "\t\tawait async::yield_now()\n"
+        "\tpublic asynchronous function greet(self: Self) returns Future<string>:\n"
+        "\t\tawait asynchronous::yield_now()\n"
         "\t\treturn self.name\n"
         "\tend\n"
         "end\n"
-        "private async function run() returns Future<void>:\n"
+        "private asynchronous function run() returns Future<void>:\n"
         "\tvariable counter: Counter = new Counter(value: 21)\n"
         "\tprint(await counter.doubled())\n"
         "\tvariable greeter: Greeter = new Greeter(\"freya\")\n"
@@ -295,12 +295,12 @@ static void test_async_send_backpressure(void) {
     /* A bounded channel: the second async::send parks until a
        receive frees the slot, then completes with true. */
     expect_output(
-        "import std::async from std as async\n"
-        "private async function run() returns Future<void>:\n"
+        "import std::asynchronous from std as asynchronous\n"
+        "private asynchronous function run() returns Future<void>:\n"
         "\tvariable channel: Channel<integer> = new Channel<integer>(1)\n"
-        "\tprint(await async::send<integer>(channel, 7))\n"
-        "\tvariable sender: Task<boolean> = spawn(async::send<integer>(channel, 8))\n"
-        "\tmatch await async::recv<integer>(channel):\n"
+        "\tprint(await asynchronous::send<integer>(channel, 7))\n"
+        "\tvariable sender: Task<boolean> = spawn(asynchronous::send<integer>(channel, 8))\n"
+        "\tmatch await asynchronous::recv<integer>(channel):\n"
         "\t\tcase Some(value):\n"
         "\t\t\tprint(value)\n"
         "\t\tend\n"
@@ -309,7 +309,7 @@ static void test_async_send_backpressure(void) {
         "\t\tend\n"
         "\tend\n"
         "\tprint(await sender)\n"
-        "\tmatch await async::recv<integer>(channel):\n"
+        "\tmatch await asynchronous::recv<integer>(channel):\n"
         "\t\tcase Some(value):\n"
         "\t\t\tprint(value)\n"
         "\t\tend\n"
@@ -323,10 +323,10 @@ static void test_async_send_backpressure(void) {
         "end\n",
         "true\n7\ntrue\n8\n");
     expect_error(
-        "import std::async from std as async\n"
-        "private async function run() returns Future<void>:\n"
+        "import std::asynchronous from std as asynchronous\n"
+        "private asynchronous function run() returns Future<void>:\n"
         "\tvariable channel: Channel<integer> = new Channel<integer>(1)\n"
-        "\tprint(await async::send<integer>(channel, \"nope\"))\n"
+        "\tprint(await asynchronous::send<integer>(channel, \"nope\"))\n"
         "end\n"
         "private function main() returns void:\n"
         "\tblock_on(run())\n"
@@ -337,8 +337,8 @@ static void test_async_send_backpressure(void) {
 static void test_async_write_then_read_file(void) {
     expect_output(
         "import std::fs from std as fs\n"
-        "private async function run() returns Future<void>:\n"
-        "\tmatch await fs::write_async(\"freya-async-test.txt\", \"hello async\"):\n"
+        "private asynchronous function run() returns Future<void>:\n"
+        "\tmatch await fs::write_asynchronous(\"freya-async-test.txt\", \"hello async\"):\n"
         "\t\tcase Success(bytes):\n"
         "\t\t\tprint(bytes)\n"
         "\t\tend\n"
@@ -346,7 +346,7 @@ static void test_async_write_then_read_file(void) {
         "\t\t\tprint(message)\n"
         "\t\tend\n"
         "\tend\n"
-        "\tmatch await fs::read_async(\"freya-async-test.txt\"):\n"
+        "\tmatch await fs::read_asynchronous(\"freya-async-test.txt\"):\n"
         "\t\tcase Success(text):\n"
         "\t\t\tprint(text)\n"
         "\t\tend\n"
@@ -367,10 +367,10 @@ static void test_channel_wake_from_thread(void) {
        interest (uv_async) from the producer thread, not on
        a polling interval. */
     expect_output(
-        "import std::async from std as async\n"
+        "import std::asynchronous from std as asynchronous\n"
         "import std::time from std as time\n"
-        "private async function waiter(channel: Channel<integer>) returns Future<integer>:\n"
-        "\tmatch await async::recv<integer>(channel):\n"
+        "private asynchronous function waiter(channel: Channel<integer>) returns Future<integer>:\n"
+        "\tmatch await asynchronous::recv<integer>(channel):\n"
         "\t\tcase Some(value):\n"
         "\t\t\treturn value\n"
         "\t\tend\n"
@@ -402,11 +402,11 @@ static void test_async_rendezvous_channel(void) {
     /* Async send on a rendezvous channel parks until an async
        receiver takes the value; neither blocks the loop. */
     expect_output(
-        "import std::async from std as async\n"
-        "private async function run() returns Future<integer>:\n"
+        "import std::asynchronous from std as asynchronous\n"
+        "private asynchronous function run() returns Future<integer>:\n"
         "\tvariable ch: Channel<integer> = new Channel<integer>(0)\n"
-        "\tvariable sender: Task<boolean> = spawn(async::send<integer>(ch, 7))\n"
-        "\tvariable value: Option<integer> = await async::recv<integer>(ch)\n"
+        "\tvariable sender: Task<boolean> = spawn(asynchronous::send<integer>(ch, 7))\n"
+        "\tvariable value: Option<integer> = await asynchronous::recv<integer>(ch)\n"
         "\tvariable sent: boolean = await sender\n"
         "\tif sent:\n"
         "\t\treturn value.value_or(0)\n"
@@ -424,12 +424,12 @@ static void test_async_select_suspends_and_timeout(void) {
 	   until the sender task lands the rendezvous send;
 	   the after arm bounds a receive nobody sends to. */
 	expect_output(
-		"import std::async from std as async\n"
-		"private async function sender(ch: Channel<integer>) returns Future<boolean>:\n"
-		"\tawait async::sleep(20)\n"
-		"\treturn await async::send<integer>(ch, 33)\n"
+		"import std::asynchronous from std as asynchronous\n"
+		"private asynchronous function sender(ch: Channel<integer>) returns Future<boolean>:\n"
+		"\tawait asynchronous::sleep(20)\n"
+		"\treturn await asynchronous::send<integer>(ch, 33)\n"
 		"end\n"
-		"private async function run() returns Future<integer>:\n"
+		"private asynchronous function run() returns Future<integer>:\n"
 		"\tvariable ch: Channel<integer> = new Channel<integer>(0)\n"
 		"\tvariable task: Task<boolean> = spawn(sender(ch))\n"
 		"\tmutable variable got: integer = -1\n"
@@ -447,7 +447,7 @@ static void test_async_select_suspends_and_timeout(void) {
 		"\tend\n"
 		"\treturn -3\n"
 		"end\n"
-		"private async function timeout_run() returns Future<integer>:\n"
+		"private asynchronous function timeout_run() returns Future<integer>:\n"
 		"\tvariable ch: Channel<integer> = Channel<integer>::unbounded()\n"
 		"\tmutable variable got: integer = 0\n"
 		"\tselect:\n"
@@ -472,8 +472,8 @@ static void test_async_select_cancellation(void) {
 	   unlinks the pending send: a later receive sees
 	   nothing and takes the default arm. */
 	expect_output(
-		"import std::async from std as async\n"
-		"private async function blocked(ch: Channel<integer>) returns Future<integer>:\n"
+		"import std::asynchronous from std as asynchronous\n"
+		"private asynchronous function blocked(ch: Channel<integer>) returns Future<integer>:\n"
 		"\tselect:\n"
 		"\t\tcase ok = ch.send(99):\n"
 		"\t\t\tif ok:\n"
@@ -484,12 +484,12 @@ static void test_async_select_cancellation(void) {
 		"\tend\n"
 		"\treturn -1\n"
 		"end\n"
-		"private async function run() returns Future<integer>:\n"
+		"private asynchronous function run() returns Future<integer>:\n"
 		"\tvariable ch: Channel<integer> = new Channel<integer>(0)\n"
 		"\tvariable task: Task<integer> = spawn(blocked(ch))\n"
-		"\tawait async::sleep(20)\n"
+		"\tawait asynchronous::sleep(20)\n"
 		"\ttask.cancel()\n"
-		"\tawait async::sleep(20)\n"
+		"\tawait asynchronous::sleep(20)\n"
 		"\tselect:\n"
 		"\t\tcase value = ch.recv():\n"
 		"\t\t\treturn value.value_or(-1)\n"

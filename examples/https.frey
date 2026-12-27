@@ -10,8 +10,8 @@
 // URL in fetch with a real https:// endpoint to fetch it.
 import std::https from std as https
 
-private async function fetch(url: string) returns Future<string>:
-	variable result: Result<string, string> = await https::get_follow_async(url)
+private asynchronous function fetch(url: string) returns Future<string>:
+	variable result: Result<string, string> = await https::get_follow_asynchronous(url)
 	return result.value_or("fetch failed")
 end
 

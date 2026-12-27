@@ -14,13 +14,13 @@
 
 void test_regression_152_async_deadlock_reactor(void) {
     expect_error_after_output(
-        "import std::async from std as async\n"
+        "import std::asynchronous from std as asynchronous\n"
         "private function main() returns void:\n"
         "\tmutable variable tasks: Task<integer>[] = []\n"
         "\tvariable stuck: Function() returns Future<integer> ="
-        " async anonymous function [capture tasks]"
+        " asynchronous anonymous function [capture tasks]"
         " () returns Future<integer>:\n"
-        "\t\tawait async::yield_now()\n"
+        "\t\tawait asynchronous::yield_now()\n"
         "\t\treturn await tasks[0]\n"
         "\tend\n"
         "\tvariable task: Task<integer> = spawn(stuck())\n"
@@ -28,21 +28,21 @@ void test_regression_152_async_deadlock_reactor(void) {
         "\tprint(block_on(task))\n"
         "end\n",
         "\n",
-        "async deadlock: the future waits on a task that can "
+        "asynchronous deadlock: the future waits on a task that can "
         "never run");
 
     expect_error_after_output(
-        "import std::async from std as async\n"
-        "private async function sleeper() returns Future<void>:\n"
-        "\tawait async::sleep(30)\n"
+        "import std::asynchronous from std as asynchronous\n"
+        "private asynchronous function sleeper() returns Future<void>:\n"
+        "\tawait asynchronous::sleep(30)\n"
         "\tprint(\"sleeper done\")\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable tasks: Task<integer>[] = []\n"
         "\tvariable stuck: Function() returns Future<integer> ="
-        " async anonymous function [capture tasks]"
+        " asynchronous anonymous function [capture tasks]"
         " () returns Future<integer>:\n"
-        "\t\tawait async::yield_now()\n"
+        "\t\tawait asynchronous::yield_now()\n"
         "\t\treturn await tasks[0]\n"
         "\tend\n"
         "\tvariable other: Task<void> = spawn(sleeper())\n"
@@ -51,6 +51,6 @@ void test_regression_152_async_deadlock_reactor(void) {
         "\tprint(block_on(task))\n"
         "end\n",
         "sleeper done\n\n",
-        "async deadlock: the future waits on a task that can "
+        "asynchronous deadlock: the future waits on a task that can "
         "never run");
 }

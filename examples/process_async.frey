@@ -1,14 +1,14 @@
-// Async child processes: run a command without blocking
+// Asynchronous child processes: run a command without blocking
 // the event loop, and collect its captured output.
-// Run with: freya run examples/process_async.frey
+// Run with: freya run examples/process_asynchronous.frey
 
 import std::process from std as process
 
-private async function run() returns Future<Result<string, string>>:
+private asynchronous function run() returns Future<Result<string, string>>:
 	mutable variable cmd: process::Command = process::command("git")
 	cmd.args(["--version"])
 	cmd.timeout_ms(10000)
-	variable out: process::Output = await cmd.output_async() otherwise error
+	variable out: process::Output = await cmd.output_asynchronous() otherwise error
 	print(out.status)
 	print(out.stdout.contains("git"))
 	return Success("done")

@@ -229,8 +229,8 @@ Once a send case is chosen and waiting for a receiver on a
 rendezvous channel, `after` and `default` no longer
 interrupt it; closing the channel resolves it with `false`.
 
-Inside an async function select suspends the task; in other
-code it blocks the current thread. Cancellation of an async
+Inside an asynchronous function select suspends the task; in other
+code it blocks the current thread. Cancellation of an asynchronous
 select removes a send that has not landed and unregisters
 its cases. `break` and `continue` in an arm apply to the
 enclosing loop, and a select returns on every path only
@@ -303,7 +303,7 @@ end
 Cleanups run last-registered first (LIFO) on every exit path:
 falling off the block, `return`, `break`, `continue`, the `?`
 early return, a runtime error unwinding through the frame, and
-async task cancellation. A generator's cleanups run when the
+asynchronous task cancellation. A generator's cleanups run when the
 generator finishes or fails, or when a suspended generator is
 dropped, not when it yields; a suspended future's cleanups run
 when it is dropped or cancelled. The cleanup expression captures

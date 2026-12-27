@@ -1,28 +1,28 @@
-// Async TCP: an echo server and client on one event loop.
-// Run with: freya run examples/tcp_async.frey
+// Asynchronous TCP: an echo server and client on one event loop.
+// Run with: freya run examples/tcp_asynchronous.frey
 
 import std::tcp from std as tcp
 
-private async function echo_server(listener: tcp::TcpListener) returns Future<Result<void, string>>:
-	variable stream: tcp::TcpStream = await listener.accept_async() otherwise error
-	variable text: string = await stream.read_async(64) otherwise error
-	variable sent: integer = await stream.write_async(text + "!") otherwise error
+private asynchronous function echo_server(listener: tcp::TcpListener) returns Future<Result<void, string>>:
+	variable stream: tcp::TcpStream = await listener.accept_asynchronous() otherwise error
+	variable text: string = await stream.read_asynchronous(64) otherwise error
+	variable sent: integer = await stream.write_asynchronous(text + "!") otherwise error
 	print(sent)
 	stream.close()
 	return Success()
 end
 
-private async function client(port: integer) returns Future<Result<string, string>>:
+private asynchronous function client(port: integer) returns Future<Result<string, string>>:
 	variable stream: tcp::TcpStream =
-		await tcp::TcpStream::connect_async("127.0.0.1", port) otherwise error
-	variable sent: integer = await stream.write_async("ping") otherwise error
+		await tcp::TcpStream::connect_asynchronous("127.0.0.1", port) otherwise error
+	variable sent: integer = await stream.write_asynchronous("ping") otherwise error
 	print(sent)
-	variable reply: string = await stream.read_async(64) otherwise error
+	variable reply: string = await stream.read_asynchronous(64) otherwise error
 	stream.close()
 	return Success(reply)
 end
 
-private async function run() returns Future<Result<string, string>>:
+private asynchronous function run() returns Future<Result<string, string>>:
 	variable listener: tcp::TcpListener = tcp::TcpListener::bind(0) otherwise error
 	variable port: integer = listener.local_port() otherwise error
 	variable server: Task<Result<void, string>> = spawn(echo_server(listener))
