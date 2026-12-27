@@ -231,7 +231,7 @@ FreyaTcpWait *freya_vm_reactor_tcp_wait_start(
     FreyaTcpPoll *entry = NULL;
     FreyaTcpWait *wait;
     if (reactor == NULL) {
-        *error_out = "could not create the async reactor";
+        *error_out = "could not create the asynchronous reactor";
         return NULL;
     }
     for (entry = reactor->tcp_polls; entry != NULL;

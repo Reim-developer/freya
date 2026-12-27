@@ -67,13 +67,13 @@ static int pool_size_for_test(void) {
 }
 
 #define BLOCKER_SOURCE                                                    \
-    "import std::async from std as async\n"                               \
+    "import std::asynchronous from std as asynchronous\n"                               \
     "import std::fs from std as fs\n"                                     \
     "import std::https from std as https\n"                               \
-    "private async function blocker(port: integer) "                      \
+    "private asynchronous function blocker(port: integer) "                      \
     "returns Future<boolean>:\n"                                               \
     "\tvariable result: Result<string, string> = await "                  \
-    "https::request_async(\"GET\", "                                      \
+    "https::request_asynchronous(\"GET\", "                                      \
     "\"http://127.0.0.1:{port}/hold\", [], \"\", 0, false, "              \
     "\"\", \"\", \"\", \"\", false, 0, 0, 2000, \"auto\", "               \
     "\"\", \"\", \"\", false, [])\n"                                      \
@@ -126,16 +126,16 @@ void test_regression_154_threadpool_queue_work(void) {
             &fifos, "154", pool, 1500));
         snprintf(
             source, sizeof source,
-            "import std::async from std as async\n"
+            "import std::asynchronous from std as asynchronous\n"
             "import std::fs from std as fs\n"
-            "private async function fifo_writer(n: integer) "
+            "private asynchronous function fifo_writer(n: integer) "
             "returns Future<boolean>:\n"
             "\tvariable result: Result<integer, string> = "
-            "await fs::write_async("
+            "await fs::write_asynchronous("
             "\"freya-regression-fifo-154-{n}\", \"fifo\")\n"
             "\treturn result.is_success()\n"
             "end\n"
-            "private async function run(blockers: integer) "
+            "private asynchronous function run(blockers: integer) "
             "returns Future<void>:\n"
             "\tmutable variable tasks: Task<boolean>[] = []\n"
             "\tmutable variable i: integer = 0\n"
@@ -143,13 +143,13 @@ void test_regression_154_threadpool_queue_work(void) {
             "\t\ttasks.push(spawn(fifo_writer(i)))\n"
             "\t\ti = i + 1\n"
             "\tend\n"
-            "\tawait async::sleep(200)\n"
+            "\tawait asynchronous::sleep(200)\n"
             "\tvariable write_task: Task<Result<integer, "
-            "string>> = spawn(fs::write_async("
+            "string>> = spawn(fs::write_asynchronous("
             "\"freya-regression-154-queued.txt\", \"queued\"))\n"
-            "\tawait async::sleep(50)\n"
+            "\tawait asynchronous::sleep(50)\n"
             "\tprint(write_task.cancel())\n"
-            "\tawait async::sleep(50)\n"
+            "\tawait asynchronous::sleep(50)\n"
             "\tprint(write_task.is_done())\n"
             "\tmutable variable successes: integer = 0\n"
             "\tfor task: Task<boolean> in tasks:\n"
@@ -161,7 +161,7 @@ void test_regression_154_threadpool_queue_work(void) {
             "\tprint(fs::read("
             "\"freya-regression-154-queued.txt\")"
             ".is_failure())\n"
-            "\tmatch await fs::write_async("
+            "\tmatch await fs::write_asynchronous("
             "\"freya-regression-154-queued.txt\", \"landed\"):\n"
             "\t\tcase Success(bytes):\n"
             "\t\t\tprint(bytes)\n"
@@ -198,17 +198,17 @@ void test_regression_154_threadpool_queue_work(void) {
     snprintf(
         source, sizeof source,
         BLOCKER_SOURCE
-        "private async function slow(port: integer) "
+        "private asynchronous function slow(port: integer) "
         "returns Future<boolean>:\n"
         "\tdefer print(\"defer slow\")\n"
         "\treturn await blocker(port)\n"
         "end\n"
-        "private async function run(port: integer) "
+        "private asynchronous function run(port: integer) "
         "returns Future<void>:\n"
         "\tvariable task: Task<boolean> = spawn(slow(port))\n"
-        "\tawait async::sleep(200)\n"
+        "\tawait asynchronous::sleep(200)\n"
         "\tprint(task.cancel())\n"
-        "\tawait async::sleep(50)\n"
+        "\tawait asynchronous::sleep(50)\n"
         "\tprint(task.is_done())\n"
         "\tprint(\"run done\")\n"
         "end\n"
@@ -240,13 +240,13 @@ void test_regression_154_threadpool_queue_work(void) {
             source, sizeof source,
             "import std::fs from std as fs\n"
             "import std::https from std as https\n"
-            "private async function writer(n: integer) "
+            "private asynchronous function writer(n: integer) "
             "returns Future<integer>:\n"
             "\tvariable written: Result<integer, string> = "
-            "await fs::write_async("
+            "await fs::write_asynchronous("
             "\"freya-regression-154-{n}.txt\", \"data-{n}\")\n"
             "\tvariable read_back: Result<string, string> = "
-            "await fs::read_async("
+            "await fs::read_asynchronous("
             "\"freya-regression-154-{n}.txt\")\n"
             "\tif written.is_failure() or "
             "read_back.value_or(\"\") != \"data-{n}\":\n"
@@ -254,16 +254,16 @@ void test_regression_154_threadpool_queue_work(void) {
             "\tend\n"
             "\treturn written.value_or(0)\n"
             "end\n"
-            "private async function fetch(port: integer) "
+            "private asynchronous function fetch(port: integer) "
             "returns Future<string>:\n"
             "\tvariable result: Result<string, string> = "
-            "await https::request_async(\"GET\", "
+            "await https::request_asynchronous(\"GET\", "
             "\"http://127.0.0.1:{port}/ok\", [], \"\", 0, "
             "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, "
             "\"auto\", \"\", \"\", \"\", false, [])\n"
             "\treturn result.value_or(\"ERR\")\n"
             "end\n"
-            "private async function run(port: integer) "
+            "private asynchronous function run(port: integer) "
             "returns Future<void>:\n"
             "\tmutable variable writers: Task<integer>[] = []\n"
             "\tmutable variable fetches: Task<string>[] = []\n"
@@ -314,16 +314,16 @@ void test_regression_154_threadpool_queue_work(void) {
             &fifos, "154d", pool, 1500));
         snprintf(
             source, sizeof source,
-            "import std::async from std as async\n"
+            "import std::asynchronous from std as asynchronous\n"
             "import std::fs from std as fs\n"
-            "private async function fifo_writer(n: integer) "
+            "private asynchronous function fifo_writer(n: integer) "
             "returns Future<boolean>:\n"
             "\tvariable result: Result<integer, string> = "
-            "await fs::write_async("
+            "await fs::write_asynchronous("
             "\"freya-regression-fifo-154d-{n}\", \"fifo\")\n"
             "\treturn result.is_success()\n"
             "end\n"
-            "private async function run(blockers: integer) "
+            "private asynchronous function run(blockers: integer) "
             "returns Future<void>:\n"
             "\tmutable variable i: integer = 0\n"
             "\twhile i < blockers:\n"
@@ -331,12 +331,12 @@ void test_regression_154_threadpool_queue_work(void) {
             "spawn(fifo_writer(i))\n"
             "\t\ti = i + 1\n"
             "\tend\n"
-            "\tawait async::sleep(200)\n"
+            "\tawait asynchronous::sleep(200)\n"
             "\tvariable write_task: Task<Result<integer, "
-            "string>> = spawn(fs::write_async("
+            "string>> = spawn(fs::write_asynchronous("
             "\"freya-regression-154-destroy.txt\", "
             "\"destroy\"))\n"
-            "\tawait async::sleep(100)\n"
+            "\tawait asynchronous::sleep(100)\n"
             "end\n"
             "private function main() returns void:\n"
             "\tblock_on(run(%d))\n"
@@ -359,8 +359,8 @@ void test_regression_154_threadpool_queue_work(void) {
         }
         expect_output(
             "import std::fs from std as fs\n"
-            "private async function run() returns Future<void>:\n"
-            "\tmatch await fs::write_async("
+            "private asynchronous function run() returns Future<void>:\n"
+            "\tmatch await fs::write_asynchronous("
             "\"freya-regression-154-destroy.txt\", \"after\"):\n"
             "\t\tcase Success(bytes):\n"
             "\t\t\tprint(bytes)\n"

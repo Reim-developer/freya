@@ -1290,7 +1290,7 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
             if (vm->frame_count != 1 || !frame->function->is_async) {
                 freya_value_release(future);
                 freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_CONCURRENCY,
-                                       "await outside an async function");
+                                       "await outside an asynchronous function");
             } else if (future.kind != FREYA_TYPE_FUTURE &&
                        future.kind != FREYA_TYPE_TASK) {
                 freya_value_release(future);

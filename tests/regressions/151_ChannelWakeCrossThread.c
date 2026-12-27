@@ -23,12 +23,12 @@ void test_regression_151_channel_wake_cross_thread(void) {
     struct timespec start;
     timespec_get(&start, TIME_UTC);
     expect_output(
-        "import std::async from std as async\n"
+        "import std::asynchronous from std as asynchronous\n"
         "import std::time from std as time\n"
-        "private async function waiter(ch: Channel<integer>)"
+        "private asynchronous function waiter(ch: Channel<integer>)"
         " returns Future<integer>:\n"
         "\tvariable value: Option<integer> ="
-        " await async::recv<integer>(ch)\n"
+        " await asynchronous::recv<integer>(ch)\n"
         "\treturn value.value_or(-1)\n"
         "end\n"
         "private function main() returns void:\n"
@@ -55,11 +55,11 @@ void test_regression_151_channel_wake_cross_thread(void) {
 
     timespec_get(&start, TIME_UTC);
     expect_output(
-        "import std::async from std as async\n"
+        "import std::asynchronous from std as asynchronous\n"
         "import std::time from std as time\n"
-        "private async function sender(ch: Channel<integer>)"
+        "private asynchronous function sender(ch: Channel<integer>)"
         " returns Future<boolean>:\n"
-        "\treturn await async::send<integer>(ch, 5)\n"
+        "\treturn await asynchronous::send<integer>(ch, 5)\n"
         "end\n"
         "private function main() returns void:\n"
         "\tvariable ch: Channel<integer> ="

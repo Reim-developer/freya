@@ -37,7 +37,7 @@ BENCHMARKS = {
     "strings": ("strings.frey", "4115990\n"),
     "collections": ("collections.frey", "3682470\n"),
     "json": ("json.frey", "2210130\n"),
-    "async": ("async.frey", "1999000\n"),
+    "asynchronous": ("asynchronous.frey", "1999000\n"),
 }
 
 

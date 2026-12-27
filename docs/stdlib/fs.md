@@ -30,8 +30,8 @@ import std::fs from std as fs
 | `temp_dir(prefix)` | `Result<string, string>` | Creates a fresh directory under the system temporary directory named `<prefix>-<random hex>`; the caller removes it, typically with `remove_all`. |
 | `glob(dir, pattern)` | `Result<string[], string>` | Entry names in `dir` matching `pattern`, where `*` matches any run of characters and `?` exactly one. Names only; the pattern never crosses a directory boundary. |
 | `walk_files(dir, max_depth)` | `Result<string[], string>` | Every non-directory entry under `dir`, recursively, as paths joined onto `dir` with `/`, visited in sorted name order depth-first. `max_depth` bounds the descent explicitly: 0 lists only entries directly in `dir`, 1 also one directory below; negative is `Failure`. Symlinked directories are followed, so the bound also limits a symlink cycle. An unreadable directory is `Failure`, never silently skipped. |
-| `read_async(path)` | `Future<Result<string, string>>` | Reads the whole file off the event loop; same result contract as `read`. |
-| `write_async(path, content)` | `Future<Result<integer, string>>` | Writes off the event loop; same result contract as `write`. |
+| `read_asynchronous(path)` | `Future<Result<string, string>>` | Reads the whole file off the event loop; same result contract as `read`. |
+| `write_asynchronous(path, content)` | `Future<Result<integer, string>>` | Writes off the event loop; same result contract as `write`. |
 
 Newline translation is never silent: the plain pair moves exact
 bytes on Linux, macOS, and Windows alike, so a CRLF file read

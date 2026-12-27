@@ -20,14 +20,12 @@ test "env platform identity":
 	// exactly one of these holds on every platform, and
 	//
 	variable os_name: string = env::os()
-	assert_true(os_name == "windows" or os_name == "macos" or
-		os_name == "linux" or os_name == "freebsd" or
-		os_name == "netbsd" or os_name == "openbsd" or
-		os_name == "dragonfly" or os_name == "unknown")
+	assert_true(os_name == "windows" or os_name == "macos" or os_name == "linux" or os_name ==
+		"freebsd" or os_name == "netbsd" or os_name == "openbsd" or os_name == "dragonfly" or
+		os_name == "unknown")
 	variable arch_name: string = env::arch()
-	assert_true(arch_name == "x86_64" or arch_name == "aarch64" or
-		arch_name == "x86" or arch_name == "arm" or
-		arch_name == "riscv64" or arch_name == "unknown")
+	assert_true(arch_name == "x86_64" or arch_name == "aarch64" or arch_name == "x86" or
+		arch_name == "arm" or arch_name == "riscv64" or arch_name == "unknown")
 	assert_eq(env::os(), os_name)
 	assert_eq(env::arch(), arch_name)
 end
@@ -297,14 +295,14 @@ test "pipe operations reject explicit misuse":
 	end
 end
 
-private async function async_output_run(binary: string,
+private asynchronous function asynchronous_output_run(binary: string,
 	child: string) returns Future<Result<string, string>>:
 	mutable variable cmd: process::Command = process::command(binary)
 	cmd.args(["run", child, "a b"])
 	cmd.env("FREYA_CHILD_ENV", "yes")
 	cmd.stdin_data("hello stdin\n")
 	cmd.timeout_ms(30000)
-	variable out: process::Output = await cmd.output_async() otherwise error
+	variable out: process::Output = await cmd.output_asynchronous() otherwise error
 	assert_eq(out.status, 3)
 	assert_eq(out.stdout, "a b\nyes\nhello stdin\n")
 	assert_eq(out.stderr, "")
@@ -312,53 +310,56 @@ private async function async_output_run(binary: string,
 	return Success("done")
 end
 
-test "command output_async captures argv env stdin and status":
+test "command output_asynchronous captures argv env stdin and status":
 	variable binary: string = test_binary()
 	if binary == "":
 		return
 	end
 	variable child: string = write_child()
-	assert_eq(block_on(async_output_run(binary, child)).value_or("failed"), "done")
+	assert_eq(block_on(asynchronous_output_run(binary, child)).value_or("failed"), "done")
 	assert_true(fs::remove(child).is_success())
 end
 
-private async function async_piped_run(binary: string,
+private asynchronous function asynchronous_piped_run(binary: string,
 	child: string) returns Future<Result<string, string>>:
 	mutable variable cmd: process::Command = process::command(binary)
 	cmd.args(["run", child])
-	variable running: process::Child = await cmd.spawn_piped_async() otherwise error
+	variable running: process::Child = await cmd.spawn_piped_asynchronous() otherwise error
 	assert_true(running.id() > 0)
-	variable early: process::PipeRead = await running.read_stdout_async(65536, 200) otherwise error
+	variable early: process::PipeRead =
+		await running.read_stdout_asynchronous(65536, 200) otherwise error
 	assert_true(early.timed_out)
-	variable written: integer = await running.write_stdin_async("hello\n", 5000) otherwise error
+	variable written: integer =
+		await running.write_stdin_asynchronous("hello\n", 5000) otherwise error
 	assert_eq(written, 6)
 	mutable variable seen: string = ""
 	while not seen.contains("got:hello\n"):
 		variable chunk: process::PipeRead =
-			await running.read_stdout_async(65536, 5000) otherwise error
+			await running.read_stdout_asynchronous(65536, 5000) otherwise error
 		assert_false(chunk.timed_out)
 		seen = seen + chunk.data
 	end
-	variable written2: integer = await running.write_stdin_async("bye\n", 5000) otherwise error
+	variable written2: integer =
+		await running.write_stdin_asynchronous("bye\n", 5000) otherwise error
 	assert_eq(written2, 4)
 	assert_true(running.close_stdin().is_success())
 	mutable variable rest: string = ""
 	mutable variable at_eof: boolean = false
 	while not at_eof:
 		variable piece: process::PipeRead =
-			await running.read_stdout_async(65536, 5000) otherwise error
+			await running.read_stdout_asynchronous(65536, 5000) otherwise error
 		rest = rest + piece.data
 		at_eof = piece.eof
 	end
 	assert_eq(rest, "got:bye\ndone\n")
-	variable out: process::Output = await running.wait_async() otherwise error
+	variable out: process::Output = await running.wait_asynchronous() otherwise error
 	assert_eq(out.status, 7)
 	assert_eq(running.id(), 0)
-	assert_true((await running.wait_async()).is_failure())
+	assert_true((await running.wait_asynchronous()).is_failure())
 	return Success("done")
 end
 
-test "spawn_piped_async writes then reads interactively":
+test "spawn_piped_asynchronous writes then reads interactively":
 	variable binary: string = test_binary()
 	if binary == "":
 		return
@@ -367,22 +368,22 @@ test "spawn_piped_async writes then reads interactively":
 	assert_true(fs::write(child,
 		"import std::io from std as io\nprivate function main() returns integer:\n\tmutable variable line: Option<string> = io::read_line()\n\twhile line.is_some():\n\t\tprint(\"got:\" + line.value_or(\"\"))\n\t\tline = io::read_line()\n\tend\n\tprint(\"done\")\n\treturn 7\nend\n")
 		.is_success())
-	assert_eq(block_on(async_piped_run(binary, child)).value_or("failed"), "done")
+	assert_eq(block_on(asynchronous_piped_run(binary, child)).value_or("failed"), "done")
 	assert_true(fs::remove(child).is_success())
 end
 
-private async function async_deadline_run(binary: string,
+private asynchronous function asynchronous_deadline_run(binary: string,
 	child: string) returns Future<Result<string, string>>:
 	mutable variable cmd: process::Command = process::command(binary)
 	cmd.args(["run", child])
 	cmd.timeout_ms(300)
-	variable out: process::Output = await cmd.output_async() otherwise error
+	variable out: process::Output = await cmd.output_asynchronous() otherwise error
 	assert_true(out.timed_out)
 	assert_eq(out.status, -1)
 	return Success("done")
 end
 
-test "command output_async deadline kills the child":
+test "command output_asynchronous deadline kills the child":
 	variable binary: string = test_binary()
 	if binary == "":
 		return
@@ -391,16 +392,16 @@ test "command output_async deadline kills the child":
 	assert_true(fs::write(child,
 		"import std::time from std as time\nprivate function main() returns void:\n\ttime::sleep_ms(30000)\nend\n")
 		.is_success())
-	assert_eq(block_on(async_deadline_run(binary, child)).value_or("failed"), "done")
+	assert_eq(block_on(asynchronous_deadline_run(binary, child)).value_or("failed"), "done")
 	assert_true(fs::remove(child).is_success())
 end
 
-private async function async_overflow_run(binary: string,
+private asynchronous function asynchronous_overflow_run(binary: string,
 	child: string) returns Future<Result<string, string>>:
 	mutable variable cmd: process::Command = process::command(binary)
 	cmd.args(["run", child])
 	cmd.timeout_ms(60000)
-	match await cmd.output_async():
+	match await cmd.output_asynchronous():
 		case Success(out):
 			assert_eq(out.status, -999)
 		end
@@ -411,7 +412,7 @@ private async function async_overflow_run(binary: string,
 	return Success("done")
 end
 
-test "command output_async bounds captured output":
+test "command output_asynchronous bounds captured output":
 	variable binary: string = test_binary()
 	if binary == "":
 		return
@@ -420,6 +421,6 @@ test "command output_async bounds captured output":
 	assert_true(fs::write(child,
 		"private function main() returns void:\n\tmutable variable chunk: string = \"0123456789\"\n\twhile len(chunk) < 1048576:\n\t\tchunk = chunk + chunk\n\tend\n\tmutable variable i: integer = 0\n\twhile i < 65:\n\t\tprint(chunk)\n\t\ti = i + 1\n\tend\nend\n")
 		.is_success())
-	assert_eq(block_on(async_overflow_run(binary, child)).value_or("failed"), "done")
+	assert_eq(block_on(asynchronous_overflow_run(binary, child)).value_or("failed"), "done")
 	assert_true(fs::remove(child).is_success())
 end

@@ -1,32 +1,32 @@
 // Event-loop helpers. The runtime builtins spawn and
 // block_on need no import; timers and
 // channel waits are explicit imports.
-// Import with: import std::async from std as async
+// Import with: import std::asynchronous from std as asynchronous
 
 // Timer future; completes after at least ms milliseconds on the
 // event loop. A negative duration is a runtime error.
 import std::typing from std as typing
 
-public async function sleep(ms: integer) returns Future<void>:
-	await builtin::async_sleep(ms)
+public asynchronous function sleep(ms: integer) returns Future<void>:
+	await builtin::asynchronous_sleep(ms)
 end
 
 // Completes on the next poll, requeueing the caller behind other
 // runnable tasks.
-public async function yield_now() returns Future<void>:
-	await builtin::async_yield()
+public asynchronous function yield_now() returns Future<void>:
+	await builtin::asynchronous_yield()
 end
 
 // Completes with the next message on the channel, or None when
 // the channel is closed and drained, without blocking the loop.
-public generic async function recv(channel: Channel<T>) where T: typing::AnyType returns Future<Option<T>>:
-	return await builtin::async_recv(channel)
+public generic asynchronous function recv(channel: Channel<T>) where T: typing::AnyType returns Future<Option<T>>:
+	return await builtin::asynchronous_recv(channel)
 end
 
 // Completes with true once the value is queued or taken,
 // parking while a bounded channel is full or a rendezvous
 // channel has no receiver; false when the channel is closed.
-public generic async function send(channel: Channel<T>,
+public generic asynchronous function send(channel: Channel<T>,
 	value: T) where T: typing::AnyType returns Future<boolean>:
-	return await builtin::async_send(channel, value)
+	return await builtin::asynchronous_send(channel, value)
 end

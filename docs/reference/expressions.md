@@ -48,7 +48,7 @@ primary     = integer-literal | float-literal | string-literal
             | "(" expr "," [ expr { "," expr } [ "," ] ] ")" ;
 match-arm   = "case" pattern [ "if" expr ] "=>" expr ;
 anonymous-function
-            = [ "async" | "generator" ] "anonymous" "function"
+            = [ "asynchronous" | "generator" ] "anonymous" "function"
               [ capture-list ] "(" [ params ] ")" "returns" type
               ( "=>" expr | ":" block "end" ) ;
 capture-list
@@ -255,7 +255,7 @@ function must return `Result<U, E>` with the same error type `E`;
 any other return type is a compile error naming both error types.
 `expr otherwise absent` is the `Option` form: its type is the
 `Some` type, and on `None` the enclosing function returns `None`
-immediately, so it must return an `Option` type. An `async`
+immediately, so it must return an `Option` type. An `asynchronous`
 function returning `Future<Result<T, E>>` propagates the `Failure`
 as the future value, so `await fetch() otherwise error` works
 inside it.
@@ -288,7 +288,7 @@ deferred path. `Option` is not must-use.
 
 ## Await, unsafe, and macro invocation
 
-`await expr` is a unary operator, valid only inside an async
+`await expr` is a unary operator, valid only inside an asynchronous
 function or anonymous function; its operand is a
 `Future<T>` or `Task<T>`
 and its type is `T`. `unsafe expr` marks the FFI boundary: an
@@ -297,7 +297,7 @@ operation is a type error outside it, and the expression itself has the operand'
 A macro invocation `name!(...)` (or through a bound module
 name, `alias::name!(...)` or `crate::module::name!(...)`) is
 expanded before name resolution; macros also expand in
-statement, item, type, and pattern position. See [Async and await](../guide/async.md),
+statement, item, type, and pattern position. See [Asynchronous and await](../guide/asynchronous.md),
 [FFI and embedding](../guide/ffi-and-embedding.md), and
 [Macros](../guide/macros.md).
 

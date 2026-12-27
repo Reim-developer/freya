@@ -226,7 +226,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
         char name_buffer[160];
         freya_checker_diag(
             checker, expr->span, FREYA_DIAG_CONCURRENCY_ASYNC,
-            "an async anonymous function must return "
+            "an asynchronous anonymous function must return "
             "Future<T>, found %s",
             freya_type_name(function->return_type, name_buffer,
                             sizeof name_buffer));

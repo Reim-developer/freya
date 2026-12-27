@@ -16,14 +16,14 @@
 // pipes open for interactive protocols (a language server, a
 // REPL): write_stdin, read_stdout and read_stderr with an
 // explicit positive timeout, close_stdin, then wait collects
-// whatever output remains unread. The async forms
-// (output_async, status_async, spawn_async,
-// spawn_piped_async, and the Child wait, write, and read
+// whatever output remains unread. The asynchronous forms
+// (output_asynchronous, status_asynchronous, spawn_asynchronous,
+// spawn_piped_asynchronous, and the Child wait, write, and read
 // forms) carry the same Result contract on the event loop:
 // the child is bound to the loop that spawned it, so its
-// async operations, kill, close_stdin, and a synchronous
+// asynchronous operations, kill, close_stdin, and a synchronous
 // wait belong on that loop, while id works anywhere. A
-// synchronous spawn has no async forms; spawn_async is the
+// synchronous spawn has no asynchronous forms; spawn_asynchronous is the
 // entry to them.
 
 // Runs a shell command and waits for it. Success is the shell's
@@ -223,20 +223,20 @@ public class Command:
 			end
 		end
 	end
-	// The async form of output: spawn, capture, feed any
+	// The asynchronous form of output: spawn, capture, feed any
 	// stdin_data, and wait without blocking the event loop,
 	// so other tasks and children run meanwhile. The
 	// timeout_ms deadline and the Result contract are
 	// output's. Cancelling the awaiting task kills and
 	// discards the child, because nobody else can collect
 	// it; the future fails cancelled at once.
-	public async function output_async(self: Self) returns Future<Result<Output, string>>:
+	public asynchronous function output_asynchronous(self: Self) returns Future<Result<Output, string>>:
 		if self.timeout < 0:
 			return Failure("process::command timeout_ms must not be negative")
 		end
-		match await builtin::async_process_command(self.argv(), self.stdin_text, self.stdin_piped,
-			self.env_pairs, self.env_removals, self.env_cleared, self.working_dir, self.timeout,
-			true):
+		match await builtin::asynchronous_process_command(self.argv(), self.stdin_text, self
+			.stdin_piped, self.env_pairs, self.env_removals, self.env_cleared, self.working_dir,
+			self.timeout, true):
 			case Success(raw):
 				return Success(output_from(raw))
 			end
@@ -245,17 +245,17 @@ public class Command:
 			end
 		end
 	end
-	// The async form of status: stdout and stderr are
+	// The asynchronous form of status: stdout and stderr are
 	// inherited and the Output carries only status, signal,
 	// and timed_out. Cancellation kills and discards the
-	// child, as output_async.
-	public async function status_async(self: Self) returns Future<Result<Output, string>>:
+	// child, as output_asynchronous.
+	public asynchronous function status_asynchronous(self: Self) returns Future<Result<Output, string>>:
 		if self.timeout < 0:
 			return Failure("process::command timeout_ms must not be negative")
 		end
-		match await builtin::async_process_command(self.argv(), self.stdin_text, self.stdin_piped,
-			self.env_pairs, self.env_removals, self.env_cleared, self.working_dir, self.timeout,
-			false):
+		match await builtin::asynchronous_process_command(self.argv(), self.stdin_text, self
+			.stdin_piped, self.env_pairs, self.env_removals, self.env_cleared, self.working_dir,
+			self.timeout, false):
 			case Success(raw):
 				return Success(output_from(raw))
 			end
@@ -264,15 +264,15 @@ public class Command:
 			end
 		end
 	end
-	// The async form of spawn: captured stdout and stderr
+	// The asynchronous form of spawn: captured stdout and stderr
 	// drain into their buffers while the loop is driven, so
 	// a child filling a pipe cannot deadlock against a
 	// caller doing other work. Collect the child with
-	// wait_async or wait; timeout_ms does not apply, bound
+	// wait_asynchronous or wait; timeout_ms does not apply, bound
 	// the wait instead.
-	public async function spawn_async(self: Self) returns Future<Result<Child, string>>:
-		match await builtin::async_process_spawn(self.argv(), self.stdin_text, self.stdin_piped,
-			self.env_pairs, self.env_removals, self.env_cleared, self.working_dir):
+	public asynchronous function spawn_asynchronous(self: Self) returns Future<Result<Child, string>>:
+		match await builtin::asynchronous_process_spawn(self.argv(), self.stdin_text, self
+			.stdin_piped, self.env_pairs, self.env_removals, self.env_cleared, self.working_dir):
 			case Success(handle):
 				return Success(new Child(handle))
 			end
@@ -281,20 +281,20 @@ public class Command:
 			end
 		end
 	end
-	// The async form of spawn_piped: stdin, stdout, and
+	// The asynchronous form of spawn_piped: stdin, stdout, and
 	// stderr all piped and open. Feed it with
-	// write_stdin_async, drain it with read_stdout_async
-	// and read_stderr_async (the two reads and a write may
+	// write_stdin_asynchronous, drain it with read_stdout_asynchronous
+	// and read_stderr_asynchronous (the two reads and a write may
 	// wait at once), close_stdin when done writing, and
-	// wait_async or wait to collect the exit and any output
+	// wait_asynchronous or wait to collect the exit and any output
 	// left unread. stdin_data is a Failure here, as
 	// spawn_piped; timeout_ms does not apply.
-	public async function spawn_piped_async(self: Self) returns Future<Result<Child, string>>:
+	public asynchronous function spawn_piped_asynchronous(self: Self) returns Future<Result<Child, string>>:
 		if self.stdin_piped:
-			return Failure("process::command spawn_piped_async owns stdin; write with write_stdin_async instead of stdin_data")
+			return Failure("process::command spawn_piped_asynchronous owns stdin; write with write_stdin_asynchronous instead of stdin_data")
 		end
-		match await builtin::async_process_spawn_piped(self.argv(), "", false, self.env_pairs, self
-			.env_removals, self.env_cleared, self.working_dir):
+		match await builtin::asynchronous_process_spawn_piped(self.argv(), "", false, self
+			.env_pairs, self.env_removals, self.env_cleared, self.working_dir):
 			case Success(handle):
 				return Success(new Child(handle))
 			end
@@ -305,7 +305,7 @@ public class Command:
 	end
 end
 
-// A running child from Command::spawn or spawn_async.
+// A running child from Command::spawn or spawn_asynchronous.
 // Values copy like other class values, so a copy names the
 // same child; waiting twice is a Failure, never a crash.
 public class Child:
@@ -372,9 +372,9 @@ public class Child:
 	// Waits without a deadline and collects the captured
 	// output. For a spawn_piped child this closes stdin
 	// first and the Output carries the output left unread,
-	// as raw bytes. On a spawn_async child this pumps the
+	// as raw bytes. On a spawn_asynchronous child this pumps the
 	// spawning loop until the child is collected; inside an
-	// async function prefer wait_async, which lets other
+	// asynchronous function prefer wait_asynchronous, which lets other
 	// tasks run.
 	public function wait(self: Self) returns Result<Output, string>:
 		return self.wait_timeout(0)
@@ -394,7 +394,7 @@ public class Child:
 			end
 		end
 	end
-	// The async form of write_stdin, for a spawn_piped_async
+	// The asynchronous form of write_stdin, for a spawn_piped_asynchronous
 	// child. Success is the bytes confirmed written, short
 	// of len(text) only when the timeout expired. A chunk
 	// still in flight at the deadline is not recalled: it
@@ -403,20 +403,20 @@ public class Child:
 	// behind it or fails while it is still in flight.
 	// Cancelling the awaiting task has the same in-flight
 	// shape and leaves the child usable.
-	public async function write_stdin_async(self: Self, text: string,
+	public asynchronous function write_stdin_asynchronous(self: Self, text: string,
 		timeout_ms: integer) returns Future<Result<integer, string>>:
-		return await builtin::async_process_write_stdin(self.handle, text, timeout_ms)
+		return await builtin::asynchronous_process_write_stdin(self.handle, text, timeout_ms)
 	end
-	// The async form of read_stdout, for a
-	// spawn_piped_async child: the PipeRead contract is
+	// The asynchronous form of read_stdout, for a
+	// spawn_piped_asynchronous child: the PipeRead contract is
 	// read_stdout's, waited for on the event loop. Reading
 	// stderr is drained into its buffer meanwhile, and a
-	// read_stdout_async and a read_stderr_async may wait at
+	// read_stdout_asynchronous and a read_stderr_asynchronous may wait at
 	// once. Cancelling leaves the child usable and the
 	// buffered output unread.
-	public async function read_stdout_async(self: Self, max_bytes: integer,
+	public asynchronous function read_stdout_asynchronous(self: Self, max_bytes: integer,
 		timeout_ms: integer) returns Future<Result<PipeRead, string>>:
-		match await builtin::async_process_read_pipe(self.handle, 0, max_bytes, timeout_ms):
+		match await builtin::asynchronous_process_read_pipe(self.handle, 0, max_bytes, timeout_ms):
 			case Success(raw):
 				return Success(pipe_read_from(raw))
 			end
@@ -425,11 +425,11 @@ public class Child:
 			end
 		end
 	end
-	// The async form of read_stderr; the read_stdout_async
+	// The asynchronous form of read_stderr; the read_stdout_asynchronous
 	// contract, streams swapped.
-	public async function read_stderr_async(self: Self, max_bytes: integer,
+	public asynchronous function read_stderr_asynchronous(self: Self, max_bytes: integer,
 		timeout_ms: integer) returns Future<Result<PipeRead, string>>:
-		match await builtin::async_process_read_pipe(self.handle, 1, max_bytes, timeout_ms):
+		match await builtin::asynchronous_process_read_pipe(self.handle, 1, max_bytes, timeout_ms):
 			case Success(raw):
 				return Success(pipe_read_from(raw))
 			end
@@ -438,22 +438,22 @@ public class Child:
 			end
 		end
 	end
-	// The async form of wait, for a spawn_async or
-	// spawn_piped_async child: waits without a deadline and
+	// The asynchronous form of wait, for a spawn_asynchronous or
+	// spawn_piped_asynchronous child: waits without a deadline and
 	// collects the captured output, closing stdin first for
 	// an interactive child. Cancelling the awaiting task
 	// leaves the child running; wait again to collect it.
-	public async function wait_async(self: Self) returns Future<Result<Output, string>>:
-		return await self.wait_timeout_async(0)
+	public asynchronous function wait_asynchronous(self: Self) returns Future<Result<Output, string>>:
+		return await self.wait_timeout_asynchronous(0)
 	end
-	// The async form of wait_timeout: on expiry the child
+	// The asynchronous form of wait_timeout: on expiry the child
 	// is killed and the Output reports timed_out.
-	public async function wait_timeout_async(self: Self,
+	public asynchronous function wait_timeout_asynchronous(self: Self,
 		milliseconds: integer) returns Future<Result<Output, string>>:
 		if milliseconds < 0:
 			return Failure("process::command timeout_ms must not be negative")
 		end
-		match await builtin::async_process_wait(self.handle, milliseconds):
+		match await builtin::asynchronous_process_wait(self.handle, milliseconds):
 			case Success(raw):
 				return Success(output_from(raw))
 			end

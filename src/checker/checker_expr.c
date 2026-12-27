@@ -95,8 +95,8 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         if (!checker->in_async) {
             freya_checker_diag(
                 checker, expr->span, FREYA_DIAG_CONCURRENCY_ASYNC,
-                "await outside an async function or async anonymous function; "
-                "declare it with 'async function' (or 'async anonymous function') "
+                "await outside an asynchronous function or asynchronous anonymous function; "
+                "declare it with 'asynchronous function' (or 'asynchronous anonymous function') "
                 "returning Future<T>, or drive the future with "
                 "block_on");
         }

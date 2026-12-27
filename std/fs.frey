@@ -58,19 +58,19 @@ public function read_dir(path: string) returns Result<string[], string>:
 	return builtin::fs_read_dir(path)
 end
 
-// Async read: the read runs off the event loop and the future
+// Asynchronous read: the read runs off the event loop and the future
 // completes with the same Result as read.
 @must_use
-public async function read_async(path: string) returns Future<Result<string, string>>:
-	return await builtin::async_read_file(path)
+public asynchronous function read_asynchronous(path: string) returns Future<Result<string, string>>:
+	return await builtin::asynchronous_read_file(path)
 end
 
-// Async write: the write runs off the event loop and the future
+// Asynchronous write: the write runs off the event loop and the future
 // completes with the same Result as write.
 @must_use
-public async function write_async(path: string,
+public asynchronous function write_asynchronous(path: string,
 	content: string) returns Future<Result<integer, string>>:
-	return await builtin::async_write_file(path, content)
+	return await builtin::asynchronous_write_file(path, content)
 end
 
 // Whole file as byte values 0..255, exact bytes with no UTF-8

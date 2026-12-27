@@ -28,23 +28,23 @@ import std::https from std as https
 | `https::get_any_scheme(url)` | `Result<string, string>` | GET an `http://` or `https://` URL. Redirects are not followed and the connection is always direct. |
 | `https::get(url)` | `Result<string, string>` | GET an `https://` URL; an `http://` URL is `Failure`. Redirects are not followed. |
 | `https::get_ca(url, ca_pem)` | `Result<string, string>` | GET an `https://` URL verified against an explicit CA bundle in PEM form. |
-| `https::get_async(url)` | `Future<Result<string, string>>` | Async form of `https::get`; the fetch runs off the event loop. |
-| `https::get_ca_async(url, ca_pem)` | `Future<Result<string, string>>` | Async form of `https::get_ca`. |
+| `https::get_asynchronous(url)` | `Future<Result<string, string>>` | Asynchronous form of `https::get`; the fetch runs off the event loop. |
+| `https::get_ca_asynchronous(url, ca_pem)` | `Future<Result<string, string>>` | Asynchronous form of `https::get_ca`. |
 | `https::request(method, url, headers, body = "", max_redirects = 10, ...)` | `Result<string, string>` | One request with explicit redirect and proxy policy; every policy argument has a name and a default, listed below. |
-| `https::request_async(method, url, headers, ...)` | `Future<Result<string, string>>` | Async form of `https::request` with the same arguments; the whole redirect chain runs off the event loop. |
+| `https::request_asynchronous(method, url, headers, ...)` | `Future<Result<string, string>>` | Asynchronous form of `https::request` with the same arguments; the whole redirect chain runs off the event loop. |
 | `https::request_full(method, url, headers, ...)` | `Result<https::HttpResponse, string>` | The same arguments as `https::request`; `Success` carries `status`, `headers`, `body`, `cookies`, and `version` as typed fields. |
-| `https::request_full_async(method, url, headers, ...)` | `Future<Result<https::HttpResponse, string>>` | Async form of `https::request_full`. |
+| `https::request_full_asynchronous(method, url, headers, ...)` | `Future<Result<https::HttpResponse, string>>` | Asynchronous form of `https::request_full`. |
 | `https::get_follow(url, max_redirects = 10, ...)` | `Result<string, string>` | GET with the redirect and proxy policy of `https::request`. |
-| `https::get_follow_async(url, ...)` | `Future<Result<string, string>>` | Async form of `https::get_follow`. |
+| `https::get_follow_asynchronous(url, ...)` | `Future<Result<string, string>>` | Asynchronous form of `https::get_follow`. |
 
-The policy arguments of `request`, `request_async`,
-`get_follow`, and `get_follow_async` have names and defaults:
+The policy arguments of `request`, `request_asynchronous`,
+`get_follow`, and `get_follow_asynchronous` have names and defaults:
 `body`, `max_redirects`, `allow_https_downgrade`, `ca_pem`,
 `proxy_url`, `proxy_username`, `proxy_password`,
 `use_env_proxy`, `connect_timeout_ms`, `read_timeout_ms`,
 `total_timeout_ms`, `http_version`, `accept_encoding`,
 `client_cert_pem`, `client_key_pem`, `use_cookie_jar`,
-`cookie_jar`, and `allow_ntlm_proxy_auth`. `request_full` and `request_full_async` return an
+`cookie_jar`, and `allow_ntlm_proxy_auth`. `request_full` and `request_full_asynchronous` return an
 `https::HttpResponse` struct with `status`, `headers`, `body`,
 `cookies`, and `version` fields; `https::header(response, name)` returns the
 last value of a response header as an `Option<string>`, and
@@ -350,9 +350,9 @@ and the environment is not consulted.
 ```freya run
 import std::https from std as https
 
-private async function fetch(url: string) returns Future<string>:
+private asynchronous function fetch(url: string) returns Future<string>:
     variable result: Result<string, string> =
-        await https::get_follow_async(url)
+        await https::get_follow_asynchronous(url)
     return result.value_or("fetch failed")
 end
 

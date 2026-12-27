@@ -73,7 +73,7 @@ void test_regression_093_anonymous_function_captures(void) {
         "anonymous function [capture total] (x: integer) returns integer "
         "=> x + total\n"
         "\tprint(outer()(2))\n"
-        "\tvariable f: Function(integer) returns Future<integer> = async anonymous "
+        "\tvariable f: Function(integer) returns Future<integer> = asynchronous anonymous "
         "function [capture total] (x: integer) returns Future<integer> "
         "=> x + total\n"
         "\tprint(block_on(f(2)))\n"

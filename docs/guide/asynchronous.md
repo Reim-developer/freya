@@ -1,22 +1,22 @@
-# Async and await
+# Asynchronous and await
 
-An `async function` declares a return type of `Future<T>` and
+An `asynchronous function` declares a return type of `Future<T>` and
 produces a `T` from its `return` statements, the same convention
 generators use with `Iterator<T>`. Calling it does not run the
-body; it creates a future. Inside an async function, `await`
+body; it creates a future. Inside an asynchronous function, `await`
 suspends until a `Future<T>` or `Task<T>` completes and evaluates
 to its `T`. Outside one, `block_on` drives a future to
 completion and returns its value.
 
 ```freya run
-import std::async from std as async
+import std::asynchronous from std as asynchronous
 
-private async function fetch(x: integer) returns Future<integer>:
-    await async::sleep(1)
+private asynchronous function fetch(x: integer) returns Future<integer>:
+    await asynchronous::sleep(1)
     return x * 2
 end
 
-private async function both() returns Future<integer>:
+private asynchronous function both() returns Future<integer>:
     variable a: integer = await fetch(21)
     variable task: Task<integer> = spawn(fetch(100))
     variable b: integer = await task
@@ -43,27 +43,27 @@ was never spawned schedules it the same way.
 
 Scheduling is cooperative and single-threaded: a task runs until it
 awaits something incomplete, completes, or fails. `await` on an
-already-completed future does not suspend. `async::yield_now()`
+already-completed future does not suspend. `asynchronous::yield_now()`
 completes on the next turn, which requeues the caller behind other
-runnable tasks. Timers (`async::sleep(ms)`), channel receives and sends
-(`async::recv<T>(channel)`, completing with `Option<T>`;
-`async::send<T>(channel, value)`, completing with `boolean` - `false` when
+runnable tasks. Timers (`asynchronous::sleep(ms)`), channel receives and sends
+(`asynchronous::recv<T>(channel)`, completing with `Option<T>`;
+`asynchronous::send<T>(channel, value)`, completing with `boolean` - `false` when
 the channel closed before the send landed), and file reads and writes
-(`fs::read_async(path)`, completing with `Result<string, string>`;
-`fs::write_async(path, text)`, completing with `Result<integer,
+(`fs::read_asynchronous(path)`, completing with `Result<string, string>`;
+`fs::write_asynchronous(path, text)`, completing with `Result<integer,
 string>`, the byte count), and HTTP/HTTPS fetches
-(`https::get_async(url)`, `https::get_ca_async(url, ca_pem)`, and
-`https::request_async(...)` with its explicit redirect and proxy policy,
+(`https::get_asynchronous(url)`, `https::get_ca_asynchronous(url, ca_pem)`, and
+`https::request_asynchronous(...)` with its explicit redirect and proxy policy,
 completing with `Result<string, string>`; see [HTTP and
 HTTPS](../stdlib/https.md)), and TCP socket operations
-(`tcp::TcpStream::connect_async(host, port)`, `stream.read_async(max)`,
-`stream.write_async(text)`, the `*_bytes_async` forms, and
-`listener.accept_async()`, completing with the same `Result` values as
+(`tcp::TcpStream::connect_asynchronous(host, port)`, `stream.read_asynchronous(max)`,
+`stream.write_asynchronous(text)`, the `*_bytes_asynchronous` forms, and
+`listener.accept_asynchronous()`, completing with the same `Result` values as
 the synchronous forms; see [std/tcp](../stdlib/tcp.md)), and child
-processes (`process::Command::output_async`, `status_async`,
-`spawn_async`, and `spawn_piped_async`, and the `Child`
-`wait_async`, `write_stdin_async`, `read_stdout_async`, and
-`read_stderr_async` forms, completing with the same `Result`
+processes (`process::Command::output_asynchronous`, `status_asynchronous`,
+`spawn_asynchronous`, and `spawn_piped_asynchronous`, and the `Child`
+`wait_asynchronous`, `write_stdin_asynchronous`, `read_stdout_asynchronous`, and
+`read_stderr_asynchronous` forms, completing with the same `Result`
 values as the synchronous forms; see
 [std/process](../stdlib/process.md)) are the readiness
 sources. The loop parks
@@ -72,13 +72,13 @@ is ready, or queued work completes. File and TCP name-resolution work
 runs on the libuv threadpool, and HTTPS transfers run on libcurl's
 multi handle driven by socket readiness in the reactor, so the loop
 never blocks on either. Waiting costs no polling.
-An async anonymous function uses
-the same capture rules as any other: `async anonymous function [capture
+An asynchronous anonymous function uses
+the same capture rules as any other: `asynchronous anonymous function [capture
 total] (x: integer) returns Future<integer> => x + total`, or the block form
 ending with `end`. The expression body may `await`; its value is the
 future's result.
 
-A `select` statement inside an async function suspends the
+A `select` statement inside an asynchronous function suspends the
 task until a case is ready, its `after` timeout expires, or
 its `default` arm runs, without blocking the event loop;
 other tasks keep running. Cancelling the task removes a
@@ -88,8 +88,8 @@ same statement blocks the current thread. See
 
 ## The threadpool
 
-Async file operations and TCP name resolution queue on the libuv
-threadpool instead of spawning a thread per operation. Async HTTPS
+Asynchronous file operations and TCP name resolution queue on the libuv
+threadpool instead of spawning a thread per operation. Asynchronous HTTPS
 does not use the pool: transfers run on libcurl's multi handle in the
 reactor, so a saturated pool cannot delay a fetch and concurrent
 transfers are bounded by sockets, not by the pool size. The pool is
@@ -97,7 +97,7 @@ process-global: every event loop in the process shares it, so
 at most pool-size operations run at once and the rest queue in
 order. Its size is libuv's `UV_THREADPOOL_SIZE` environment
 variable, default 4, read once when the pool first initializes
-(at the first async file operation or TCP name resolution). Set it in the
+(at the first asynchronous file operation or TCP name resolution). Set it in the
 environment that starts the process:
 
 ```sh
@@ -114,13 +114,13 @@ instead of passing it to libuv's own parsing, where 0 and
 non-numeric text would silently become a pool of 1 and a
 negative value would wrap to 1024. Changing the variable
 after the pool has initialized has no effect, and a pool an
-embedding host initialized before Freya's first async
+embedding host initialized before Freya's first asynchronous
 operation keeps its size: the size is fixed for the life of
 the process.
 
-Methods can be async in implement blocks, class bodies (including
-`static async function`), and trait declarations:
-`async function name(self: Self) returns Future<T>: ... end`.
+Methods can be asynchronous in implement blocks, class bodies (including
+`static asynchronous function`), and trait declarations:
+`asynchronous function name(self: Self) returns Future<T>: ... end`.
 Calling one creates the future without running the body, and
 `self` is captured by value at the call, so the future may
 outlive the receiver expression; mutations of `self` inside
@@ -141,36 +141,36 @@ fails with `task cancelled`. Code between await points always
 runs to the next suspension, so cancellation never interrupts a
 half-updated structure. Deferred cleanups (`defer` and `using`)
 registered by the task run when cancellation is delivered.
-For async file work the distinction is queued versus running: work
+For asynchronous file work the distinction is queued versus running: work
 still queued on the threadpool is cancelled and never runs, so a
 cancelled queued write does not land; work already running is not
 interrupted, completes its future as cancelled at once, and discards
-its result when it finishes. For async HTTPS and TCP the operation
+its result when it finishes. For asynchronous HTTPS and TCP the operation
 itself is cancelled: a cancelled fetch closes its sockets
 mid-transfer, a cancelled
 connect creates no stream, a cancelled accept takes no
 connection, and a cancelled read or write leaves the stream
-usable. For async child processes the operation itself is
-cancelled the same way: a cancelled `output_async` or
-`status_async` kills and discards its child, while a
-cancelled `wait_async`, pipe read, or pipe write leaves
+usable. For asynchronous child processes the operation itself is
+cancelled the same way: a cancelled `output_asynchronous` or
+`status_asynchronous` kills and discards its child, while a
+cancelled `wait_asynchronous`, pipe read, or pipe write leaves
 the child running and usable. Cancellation propagates through the futures a task
 awaits, so cancelling a task that awaits a helper awaiting
-`read_async` cancels the read; it does not cancel a spawned
+`read_asynchronous` cancels the read; it does not cancel a spawned
 task the cancelled task was awaiting, or an operation other
 tasks still await.
 `task.is_done()` and
 `future.is_done()` report completion without suspending.
 
 ```freya run
-import std::async from std as async
+import std::asynchronous from std as asynchronous
 
-private async function slow() returns Future<integer>:
-    await async::sleep(10000)
+private asynchronous function slow() returns Future<integer>:
+    await asynchronous::sleep(10000)
     return 1
 end
 
-private async function run() returns Future<void>:
+private asynchronous function run() returns Future<void>:
     variable task: Task<integer> = spawn(slow())
     print(task.cancel())
     print(task.cancel())
@@ -191,13 +191,13 @@ result, and no background executor keeps it alive for a later
 `block_on`. Awaiting it afterwards fails with `task cancelled`.
 
 A wait cycle with no readiness source - a task awaiting itself,
-directly or through others - is an `async deadlock` runtime
+directly or through others - is an `asynchronous deadlock` runtime
 error, never a spin. Waiting on a channel is not a deadlock: a
 send from another thread can satisfy it.
 
-`await` outside an async function and `block_on` inside one
+`await` outside an asynchronous function and `block_on` inside one
 are type errors; the diagnostic names the form to use instead.
-`main` cannot be async; drive the entry future with
+`main` cannot be asynchronous; drive the entry future with
 `block_on`.
 
 ---

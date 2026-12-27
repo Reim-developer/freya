@@ -263,7 +263,7 @@ tests colocated with a program.
 | `std/time` | `time_test.frey` | 3 |
 | `std/fs` | `fs_test.frey` | 5 |
 | `std/https` | `https_test.frey` | 2 |
-| `std/async` | `async_test.frey` | 1 |
+| `std/asynchronous` | `asynchronous_test.frey` | 1 |
 | `std/crypto` | `crypto_test.frey` | 1 |
 | `std/env`, `std/process` | `env_process_test.frey` | 8 |
 | `std/ffi` | `ffi_test.frey` | 1 |

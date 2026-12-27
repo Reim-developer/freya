@@ -42,7 +42,7 @@ inline bool containsCursor(ByteRange range, std::size_t offset) {
 
 inline const std::vector<std::string> &keywords() {
     static const std::vector<std::string> words = {
-        "and", "annotation", "annotations", "as", "async",
+        "and", "annotation", "annotations", "as", "asynchronous",
         "await", "break", "class",
         "constant", "continue", "defer", "elif", "else", "end",
         "enum", "extern", "false", "for", "function",

@@ -426,9 +426,9 @@ static void test_reference_kind_allowlist(void) {
 
 static void test_reference_async_generator_reference(void) {
     expect_output(
-        "import std::async from std as async\n"
-        "private async function bump(reference x: integer) returns Future<void>:\n"
-        "\tawait async::sleep(1)\n"
+        "import std::asynchronous from std as asynchronous\n"
+        "private asynchronous function bump(reference x: integer) returns Future<void>:\n"
+        "\tawait asynchronous::sleep(1)\n"
         "\tx += 1\n"
         "end\n"
         "private generator function gen(reference x: integer) returns Iterator<integer>:\n"
@@ -436,7 +436,7 @@ static void test_reference_async_generator_reference(void) {
         "\tx += 10\n"
         "\tyield x\n"
         "end\n"
-        "private async function run() returns Future<void>:\n"
+        "private asynchronous function run() returns Future<void>:\n"
         "\tmutable variable n: integer = 1\n"
         "\tawait bump(n)\n"
         "\tprint(n)\n"

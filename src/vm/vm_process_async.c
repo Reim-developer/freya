@@ -261,9 +261,9 @@ static ProcState *proc_state_create(FreyaVm *vm,
             freya_value_release(aux);
             proc_complete_failure(
                 state,
-                "process::command async operation needs a "
-                "child from spawn_async or "
-                "spawn_piped_async");
+                "process::command asynchronous operation needs a "
+                "child from spawn_asynchronous or "
+                "spawn_piped_asynchronous");
             return NULL;
         }
         if (primitive == FREYA_PRIM_PROCESS_WAIT) {

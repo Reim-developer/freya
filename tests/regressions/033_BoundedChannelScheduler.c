@@ -21,14 +21,14 @@ static double run_senders(int count, RunResult *result) {
     char source[2048];
     clock_t start;
     snprintf(source, sizeof source,
-             "import std::async from std as async\n"
-             "private async function worker(channel: Channel<integer>, "
+             "import std::asynchronous from std as asynchronous\n"
+             "private asynchronous function worker(channel: Channel<integer>, "
              "value: integer) returns Future<void>:\n"
-             "\tawait async::yield_now()\n"
+             "\tawait asynchronous::yield_now()\n"
              "\tvariable sent: boolean = "
-             "await async::send<integer>(channel, value)\n"
+             "await asynchronous::send<integer>(channel, value)\n"
              "end\n"
-             "private async function run() returns Future<integer>:\n"
+             "private asynchronous function run() returns Future<integer>:\n"
              "\tvariable channel: Channel<integer> = "
              "new Channel<integer>(64)\n"
              "\tmutable variable i: integer = 0\n"
@@ -40,7 +40,7 @@ static double run_senders(int count, RunResult *result) {
              "\tmutable variable total: integer = 0\n"
              "\ti = 0\n"
              "\twhile i < %d:\n"
-             "\t\tmatch await async::recv<integer>(channel):\n"
+             "\t\tmatch await asynchronous::recv<integer>(channel):\n"
              "\t\t\tcase Some(value):\n"
              "\t\t\t\ttotal = total + value\n"
              "\t\t\tend\n"

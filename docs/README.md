@@ -75,7 +75,7 @@ The exact rules, chapter by chapter.
 - [Standard library overview](stdlib/index.md) - the closed
   builtin list and module resolution.
 - [Language builtins in std](stdlib/builtins.md) - `args`,
-  `env`, `exit`, and the async and thread runtime.
+  `env`, `exit`, and the asynchronous and thread runtime.
 - [Core methods](stdlib/core-methods.md) - methods on `Option`,
   `Result`, arrays, strings, maps, sets, and iterators.
 - [std/collections](stdlib/collections.md),
@@ -85,7 +85,7 @@ The exact rules, chapter by chapter.
   [std/reflect](stdlib/reflect.md),
   [std/path](stdlib/path.md), [std/random](stdlib/random.md),
   [std/time](stdlib/time.md), [std/fs](stdlib/fs.md),
-  [std/io](stdlib/io.md), [std/async](stdlib/async.md),
+  [std/io](stdlib/io.md), [std/asynchronous](stdlib/asynchronous.md),
   [std/ffi](stdlib/ffi.md), [std/env](stdlib/env.md),
   [std/process](stdlib/process.md),
   [std/crypto](stdlib/crypto.md), [std/tcp](stdlib/tcp.md), and

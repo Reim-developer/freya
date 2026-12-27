@@ -166,15 +166,15 @@ void test_regression_067_generator_drop_defer(void) {
 
     check_both(
         "067g",
-        "import std::async from std as async\n"
-        "private async function work() returns Future<void>:\n"
+        "import std::asynchronous from std as asynchronous\n"
+        "private asynchronous function work() returns Future<void>:\n"
         "\tdefer print(\"task cleanup\")\n"
-        "\tawait async::sleep(1000)\n"
+        "\tawait asynchronous::sleep(1000)\n"
         "\tprint(\"work done\")\n"
         "end\n"
-        "private async function run() returns Future<void>:\n"
+        "private asynchronous function run() returns Future<void>:\n"
         "\tvariable task: Task<void> = spawn(work())\n"
-        "\tawait async::yield_now()\n"
+        "\tawait asynchronous::yield_now()\n"
         "\tprint(\"main done\")\n"
         "end\n"
         "private function main() returns void:\n"

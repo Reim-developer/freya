@@ -334,7 +334,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             if (!check(&parser, FREYA_TOK_FUNCTION)) {
                 freya_parser_error_at(&parser, peek(&parser)->span,
                     FREYA_DIAG_PARSE_EXPECTED,
-                         "'function' after 'async' in an async "
+                         "'function' after 'asynchronous' in an asynchronous "
                          "function declaration");
             }
             freya_parser_parse_function_into(&parser, &result.program.functions,

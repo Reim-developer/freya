@@ -113,7 +113,7 @@ same code, label, expected, found, and help for each diagnostic.
 | `E1502` | invalid FFI signature |
 | `E1503` | invalid host declaration |
 | `E1601` | value cannot cross a thread boundary |
-| `E1602` | invalid async use |
+| `E1602` | invalid asynchronous use |
 | `E1603` | invalid select statement |
 | `E1701` | non-exhaustive match |
 | `E1702` | invalid pattern |
@@ -245,7 +245,7 @@ the `freya fmt`, `freya repl`, and `freya debug` commands; see the
   exceptions, or null: `Option` and `Result` with `match` and
   `?` are the explicit forms.
 - Generators take no sent-back value and have no `yield`
-  delegation syntax or generator methods; async functions are
+  delegation syntax or generator methods; asynchronous functions are
   the readiness-driven suspension mechanism.
 
 ---

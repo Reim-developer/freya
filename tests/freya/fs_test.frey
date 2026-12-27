@@ -13,12 +13,14 @@ test "fs round trip":
 	assert_true(not fs::exists(path))
 end
 
-test "fs async round trip":
-	variable path: string = "freya-std-test-async.txt"
-	variable run: Function() returns Future<boolean> = async anonymous function [capture path] () returns Future<boolean>:
-		variable written: Result<integer, string> = await fs::write_async(path, "async hello")
-		variable read: Result<string, string> = await fs::read_async(path)
-		return written.is_success() and read.value_or("?") == "async hello"
+test "fs asynchronous round trip":
+	variable path: string = "freya-std-test-asynchronous.txt"
+	variable run: Function() returns Future<boolean> =
+		asynchronous anonymous function [capture path] () returns Future<boolean>:
+		variable written: Result<integer, string> =
+			await fs::write_asynchronous(path, "asynchronous hello")
+		variable read: Result<string, string> = await fs::read_asynchronous(path)
+		return written.is_success() and read.value_or("?") == "asynchronous hello"
 	end
 	assert_true(block_on(run()))
 	assert_true(fs::remove(path).is_success())
@@ -32,7 +34,8 @@ test "fs bytes tree and modified time":
 	assert_eq(len(bytes), 3)
 	assert_eq(bytes[1], 255)
 	assert_true(fs::write_bytes("freya-fs-test-tree/sub/bad.bin", [256]).is_failure())
-	assert_true(fs::rename("freya-fs-test-tree/sub/data.bin", "freya-fs-test-tree/sub/moved.bin").is_success())
+	assert_true(fs::rename("freya-fs-test-tree/sub/data.bin", "freya-fs-test-tree/sub/moved.bin")
+		.is_success())
 	assert_true(fs::set_modified_ms("freya-fs-test-tree/sub/moved.bin", 1700000000000).is_success())
 	variable modified: integer = fs::modified_ms("freya-fs-test-tree/sub/moved.bin").value_or(0)
 	assert_true(modified >= 1699999999000 and modified <= 1700000001000)

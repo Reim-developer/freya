@@ -483,7 +483,7 @@ static void verify_function(Verify *verify,
     }
     if (function->is_async && function->is_generator) {
         verify_fail(verify, function->span,
-                    "function is both async and a generator");
+                    "function is both asynchronous and a generator");
     }
     verify_type_params(verify, &function->type_params);
     verify_captures(verify, &function->captures, function->span);

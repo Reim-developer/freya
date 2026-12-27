@@ -155,7 +155,7 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
             return freya_vm_process_error_value(
                 vm, enum_index,
                 "process::command child was spawned "
-                "asynchronously; use write_stdin_async");
+                "asynchronously; use write_stdin_asynchronous");
         }
         ok = freya_command_write_stdin(
             args[0].integer_value, args[1].string->data,
@@ -186,8 +186,8 @@ FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
             return freya_vm_process_error_value(
                 vm, enum_index,
                 "process::command child was spawned "
-                "asynchronously; use read_stdout_async or "
-                "read_stderr_async");
+                "asynchronously; use read_stdout_asynchronous or "
+                "read_stderr_asynchronous");
         }
         ok = freya_command_read_pipe(
             args[0].integer_value, (int)args[1].integer_value,

@@ -170,7 +170,7 @@ std::string functionDetail(const FreyaFunction *fn,
         result += "overload ";
     }
     if (fn->is_async) {
-        result += "async ";
+        result += "asynchronous ";
     }
     if (fn->is_generator) {
         result += "generator ";

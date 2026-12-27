@@ -634,7 +634,7 @@ int freya_vm_reactor_process_spawn(FreyaVm *vm,
     *error_out = NULL;
     if (reactor == NULL) {
         *error_out = freya_cmd_duplicate_text(
-            "could not create the async reactor");
+            "could not create the asynchronous reactor");
         return 0;
     }
     if (spec->argc == 0 || spec->argv[0][0] == '\0') {
@@ -893,7 +893,7 @@ int freya_vm_reactor_process_close_stdin(FreyaVm *vm,
     if (!child->interactive) {
         *error_out = freya_cmd_duplicate_text(
             "process::command child has no interactive "
-            "pipes; use spawn_piped_async");
+            "pipes; use spawn_piped_asynchronous");
         return 0;
     }
     if (child->waiting) {
@@ -1205,7 +1205,7 @@ FreyaProcOp *freya_vm_reactor_process_read_start(
     if (!child->interactive) {
         *error_out = freya_cmd_duplicate_text(
             "process::command child has no interactive "
-            "pipes; use spawn_piped_async");
+            "pipes; use spawn_piped_asynchronous");
         return NULL;
     }
     if (child->waiting) {
@@ -1242,7 +1242,7 @@ FreyaProcOp *freya_vm_reactor_process_write_start(
     if (!child->interactive) {
         *error_out = freya_cmd_duplicate_text(
             "process::command child has no interactive "
-            "pipes; use spawn_piped_async");
+            "pipes; use spawn_piped_asynchronous");
         return NULL;
     }
     if (child->waiting) {

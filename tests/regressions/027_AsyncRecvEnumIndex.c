@@ -9,17 +9,17 @@
    bounds. The index comes from the Future element type. */
 void test_regression_027_async_recv_enum_index(void) {
     RunResult result = run_source(
-        "import std::async from std as async\n"
-        "private async function produce(ch: Channel<integer>) returns "
+        "import std::asynchronous from std as asynchronous\n"
+        "private asynchronous function produce(ch: Channel<integer>) returns "
         "Future<void>:\n"
-        "\tawait async::sleep(1)\n"
+        "\tawait asynchronous::sleep(1)\n"
         "\tch.send(7)\n"
         "\tch.close()\n"
         "end\n"
-        "private async function run() returns Future<void>:\n"
+        "private asynchronous function run() returns Future<void>:\n"
         "\tvariable ch: Channel<integer> = Channel<integer>::unbounded()\n"
         "\tvariable task: Task<void> = spawn(produce(ch))\n"
-        "\tmatch await async::recv<integer>(ch):\n"
+        "\tmatch await asynchronous::recv<integer>(ch):\n"
         "\t\tcase Some(v):\n"
         "\t\t\tprint(v)\n"
         "\t\tend\n"

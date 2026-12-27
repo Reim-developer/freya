@@ -2,9 +2,9 @@
 // private handles: an arbitrary integer is never a socket, and a
 // listener cannot be read from. Values copy like other class
 // values, so a copy names the same socket; closing twice is a
-// no-op. The async forms (connect_async, read_async,
-// write_async, read_bytes_async, write_bytes_async,
-// accept_async) carry the same Result contract and deadlines
+// no-op. The asynchronous forms (connect_asynchronous, read_asynchronous,
+// write_asynchronous, read_bytes_asynchronous, write_bytes_asynchronous,
+// accept_asynchronous) carry the same Result contract and deadlines
 // as the synchronous forms and wait on the event loop instead
 // of blocking it; a stream moves between the two forms
 // freely.
@@ -27,14 +27,14 @@ public class TcpStream:
 			end
 		end
 	end
-	// The async form of connect: name resolution and
+	// The asynchronous form of connect: name resolution and
 	// connection establishment together are bounded by the
 	// same 30 seconds, and the event loop never blocks on
 	// either. Cancelling the awaiting task cancels the
 	// connect; no stream is created for it.
-	public static async function connect_async(host: string,
+	public static asynchronous function connect_asynchronous(host: string,
 		port: integer) returns Future<Result<TcpStream, string>>:
-		match await builtin::async_tcp_connect(host, port):
+		match await builtin::asynchronous_tcp_connect(host, port):
 			case Success(handle):
 				return Success(new TcpStream(handle))
 			end
@@ -47,21 +47,21 @@ public class TcpStream:
 	public function read(self: Self, max: integer) returns Result<string, string>:
 		return builtin::tcp_read(self.handle, max)
 	end
-	// The async form of read: up to max bytes, empty at end
+	// The asynchronous form of read: up to max bytes, empty at end
 	// of stream, the same 30 second inactivity bound.
-	public async function read_async(self: Self,
+	public asynchronous function read_asynchronous(self: Self,
 		max: integer) returns Future<Result<string, string>>:
-		return await builtin::async_tcp_read(self.handle, max)
+		return await builtin::asynchronous_tcp_read(self.handle, max)
 	end
 	// Bytes sent.
 	public function write(self: Self, text: string) returns Result<integer, string>:
 		return builtin::tcp_write(self.handle, text)
 	end
-	// The async form of write: bytes sent, possibly fewer
+	// The asynchronous form of write: bytes sent, possibly fewer
 	// than the text length, as the synchronous form returns.
-	public async function write_async(self: Self,
+	public asynchronous function write_asynchronous(self: Self,
 		text: string) returns Future<Result<integer, string>>:
-		return await builtin::async_tcp_write(self.handle, text)
+		return await builtin::asynchronous_tcp_write(self.handle, text)
 	end
 	// Up to max bytes as values 0..255; empty at end of
 	// stream. The byte form of read, for binary protocols
@@ -69,10 +69,10 @@ public class TcpStream:
 	public function read_bytes(self: Self, max: integer) returns Result<integer[], string>:
 		return builtin::tcp_read_bytes(self.handle, max)
 	end
-	// The async form of read_bytes.
-	public async function read_bytes_async(self: Self,
+	// The asynchronous form of read_bytes.
+	public asynchronous function read_bytes_asynchronous(self: Self,
 		max: integer) returns Future<Result<integer[], string>>:
-		return await builtin::async_tcp_read_bytes(self.handle, max)
+		return await builtin::asynchronous_tcp_read_bytes(self.handle, max)
 	end
 	// Sends byte values 0..255; Success is the count sent. Every
 	// value is validated before sending, so an out-of-range
@@ -80,11 +80,11 @@ public class TcpStream:
 	public function write_bytes(self: Self, bytes: integer[]) returns Result<integer, string>:
 		return builtin::tcp_write_bytes(self.handle, bytes)
 	end
-	// The async form of write_bytes: every value is
+	// The asynchronous form of write_bytes: every value is
 	// validated before sending, as the synchronous form.
-	public async function write_bytes_async(self: Self,
+	public asynchronous function write_bytes_asynchronous(self: Self,
 		bytes: integer[]) returns Future<Result<integer, string>>:
-		return await builtin::async_tcp_write_bytes(self.handle, bytes)
+		return await builtin::asynchronous_tcp_write_bytes(self.handle, bytes)
 	end
 	// Closes the socket gracefully: FIN follows queued
 	// output and pending input is drained briefly, so a
@@ -125,13 +125,13 @@ public class TcpListener:
 			end
 		end
 	end
-	// The async form of accept: the next connection, waited
+	// The asynchronous form of accept: the next connection, waited
 	// for on the event loop with no deadline, as the
 	// synchronous form blocks with none. Cancelling the
 	// awaiting task cancels the wait; closing the listener
 	// fails it.
-	public async function accept_async(self: Self) returns Future<Result<TcpStream, string>>:
-		match await builtin::async_tcp_accept(self.handle):
+	public asynchronous function accept_asynchronous(self: Self) returns Future<Result<TcpStream, string>>:
+		match await builtin::asynchronous_tcp_accept(self.handle):
 			case Success(handle):
 				return Success(new TcpStream(handle))
 			end

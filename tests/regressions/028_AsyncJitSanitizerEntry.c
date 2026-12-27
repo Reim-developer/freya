@@ -10,13 +10,13 @@
    the async body natively at threshold one. */
 void test_regression_028_async_jit_sanitizer_entry(void) {
     const char *source =
-        "import std::async from std as async\n"
-        "private async function step(x: integer) returns Future<integer>:\n"
+        "import std::asynchronous from std as asynchronous\n"
+        "private asynchronous function step(x: integer) returns Future<integer>:\n"
         "\tmutable variable total: integer = 0\n"
         "\tfor i: integer in 0..x:\n"
         "\t\ttotal += i\n"
         "\t\tif i % 3 == 0:\n"
-        "\t\t\tawait async::yield_now()\n"
+        "\t\t\tawait asynchronous::yield_now()\n"
         "\t\tend\n"
         "\tend\n"
         "\treturn total\n"

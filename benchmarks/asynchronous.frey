@@ -1,17 +1,18 @@
 // Async workload: spawn many tasks that yield and exchange
 // values over a channel, driven by one block_on. Prints the
 // summed result as a checksum.
-import std::async from std as async
+import std::asynchronous from std as asynchronous
 
-private async function worker(channel: Channel<integer>, value: integer) returns Future<void>:
-	await async::yield_now()
-	variable sent: boolean = await async::send<integer>(channel, value)
+private asynchronous function worker(channel: Channel<integer>,
+	value: integer) returns Future<void>:
+	await asynchronous::yield_now()
+	variable sent: boolean = await asynchronous::send<integer>(channel, value)
 	if not sent:
 		print("send failed")
 	end
 end
 
-private async function run() returns Future<integer>:
+private asynchronous function run() returns Future<integer>:
 	variable channel: Channel<integer> = new Channel<integer>(64)
 	mutable variable i: integer = 0
 	while i < 2000:
@@ -21,7 +22,7 @@ private async function run() returns Future<integer>:
 	mutable variable total: integer = 0
 	i = 0
 	while i < 2000:
-		match await async::recv<integer>(channel):
+		match await asynchronous::recv<integer>(channel):
 			case Some(value):
 				total = total + value
 			end

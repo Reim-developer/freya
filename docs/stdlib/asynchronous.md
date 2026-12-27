@@ -1,12 +1,12 @@
-# std/async
+# std/asynchronous
 
 Event-loop helpers. The runtime builtins `spawn` and
 `block_on` need no import; timers and
 channel waits are explicit imports. See
-[Async and await](../guide/async.md) for the model.
+[Asynchronous and await](../guide/asynchronous.md) for the model.
 
 ```text
-import std::async from std as async
+import std::asynchronous from std as asynchronous
 ```
 
 | Function | Type | Semantics |
@@ -17,14 +17,14 @@ import std::async from std as async
 | `send(channel, value) where T: typing::AnyType` | `Future<boolean>` | Completes with `true` once the value is queued or taken, parking while a bounded channel is full or a rendezvous channel has no receiver; `false` when the channel is closed. |
 
 ```freya run
-import std::async from std as async
+import std::asynchronous from std as asynchronous
 
-private async function run() returns Future<integer>:
+private asynchronous function run() returns Future<integer>:
     variable channel: Channel<integer> = Channel<integer>::unbounded()
     channel.send(41)
-    await async::sleep(1)
-    await async::yield_now()
-    variable value: Option<integer> = await async::recv<integer>(channel)
+    await asynchronous::sleep(1)
+    await asynchronous::yield_now()
+    variable value: Option<integer> = await asynchronous::recv<integer>(channel)
     return value.value_or(0) + 1
 end
 

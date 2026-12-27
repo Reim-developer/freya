@@ -622,9 +622,9 @@ static const FreyaDiagCodeInfo DIAG_CODES[] = {
     {FREYA_DIAG_CONCURRENCY_SEND, "E1601", "value cannot cross a thread boundary",
      "cannot cross a thread boundary",
      "send data, strings, closures, channels, or join handles instead"},
-    {FREYA_DIAG_CONCURRENCY_ASYNC, "E1602", "invalid async use",
-     "invalid async use",
-     "await futures inside async functions, or drive them with block_on"},
+    {FREYA_DIAG_CONCURRENCY_ASYNC, "E1602", "invalid asynchronous use",
+     "invalid asynchronous use",
+     "await futures inside asynchronous functions, or drive them with block_on"},
     {FREYA_DIAG_CONCURRENCY_SELECT, "E1603", "invalid select statement",
      "invalid select case",
      "write cases as 'case value = channel.recv():', "
