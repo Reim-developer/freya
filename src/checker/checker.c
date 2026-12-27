@@ -1132,6 +1132,37 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
             return;
         }
         decl = freya_checker_find_struct(checker, type->struct_name);
+        if (decl == NULL && type->struct_name != NULL) {
+            /* Builtin generic types carry their arguments
+               explicitly in every annotation; a bare name is
+               an argument-count error naming the type and the
+               expected count, never an unknown type. */
+            static const struct {
+                const char *name;
+                size_t arity;
+            } BUILTIN_GENERIC[] = {
+                {"Map", 2}, {"Set", 1}, {"Channel", 1},
+                {"Future", 1}, {"Task", 1}, {"JoinHandle", 1},
+                {"Iterator", 1}, {"Callback", 1},
+            };
+            size_t b;
+            for (b = 0; b < sizeof BUILTIN_GENERIC /
+                                sizeof BUILTIN_GENERIC[0];
+                 b++) {
+                if (strcmp(type->struct_name,
+                           BUILTIN_GENERIC[b].name) == 0) {
+                    freya_checker_diag(
+                        checker, type->span,
+                        FREYA_DIAG_TYPE_ARGUMENT_COUNT,
+                        "generic type '%s' requires %zu explicit "
+                        "type argument(s), found %zu",
+                        type->struct_name, BUILTIN_GENERIC[b].arity,
+                        type->type_args.count);
+                    type->kind = FREYA_TYPE_ERROR;
+                    return;
+                }
+            }
+        }
         if (decl == NULL) {
             if (freya_checker_find_trait(checker, type->struct_name) !=
                 NULL) {
@@ -1194,22 +1225,6 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
     }
     if (type->kind == FREYA_TYPE_ARRAY) {
         freya_checker_validate_type(checker, type->elem, 0, context);
-    }
-    if (type->kind == FREYA_TYPE_STRUCT && type->struct_name != NULL &&
-        strcmp(type->struct_name, "Iterator") == 0) {
-        freya_checker_diag(checker, type->span,
-                           FREYA_DIAG_TYPE_ARGUMENT_COUNT,
-                           "Iterator requires one element type: "
-                           "Iterator<T>");
-    }
-    if (type->kind == FREYA_TYPE_STRUCT && type->struct_name != NULL &&
-        (strcmp(type->struct_name, "Map") == 0 ||
-         strcmp(type->struct_name, "Set") == 0)) {
-        freya_checker_diag(checker, type->span, FREYA_DIAG_TYPE_ARGUMENT_COUNT,
-            "%s requires explicit type arguments: %s",
-            type->struct_name,
-            strcmp(type->struct_name, "Map") == 0 ? "Map<K, V>"
-                                                  : "Set<T>");
     }
 }
 

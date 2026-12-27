@@ -152,6 +152,7 @@ void test_regression_164_native_foreign_functions(void);
 void test_regression_165_full_word_structure_enumeration_pointer(void);
 void test_regression_166_field_keyword(void);
 void test_regression_167_channel_new_capacity(void);
+void test_regression_168_explicit_generic_arguments(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -306,5 +307,6 @@ int main(void) {
     RUN_TEST(test_regression_165_full_word_structure_enumeration_pointer);
     RUN_TEST(test_regression_166_field_keyword);
     RUN_TEST(test_regression_167_channel_new_capacity);
+    RUN_TEST(test_regression_168_explicit_generic_arguments);
     return UNITY_END();
 }
