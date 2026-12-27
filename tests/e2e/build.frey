@@ -5,7 +5,7 @@
 // libs/hippo.
 import std::build from std as build
 
-public function targets(b: build::Builder) -> build::Graph:
+public function targets(b: build::Builder) returns build::Graph:
 	b.crate("e2e", root: "harness.frey")
 	b.public_module("e2e::docs_markdown", files: ["docs_markdown.frey"])
 	return b.graph([])

@@ -1,15 +1,16 @@
 // Core methods on arrays, strings, Option, and Result, plus
 // constants, type aliases, assert, and math builtins.
-private const LIMIT: integer = 100
+private constant LIMIT: integer = 100
 private type Scores = integer[]
 
-private function main() -> void:
+private function main() returns void:
 	mutable variable words: string[] = ["pear", "apple", "fig"]
 	print(words.sort().join(", "))
 	variable scores: Scores = [10, 20, 30]
 	print(scores.sum())
 	print("  freya  ".trim().upper())
-	print("42".parse_integer().map(anonymous function (n: integer) -> integer => n + 1).value_or(0))
+	print("42".parse_integer().map(anonymous function (n: integer) returns integer => n + 1)
+		.value_or(0))
 	print("nope".parse_integer().is_failure())
 	print(min(LIMIT, max(7, 42)))
 	assert(scores.count() == 3, "three scores")

@@ -22,7 +22,7 @@ static void run_debugger(const char *commands, char *buffer,
     FILE *err = tmpfile();
     size_t got;
     TEST_ASSERT_NOT_NULL(fixture);
-    fputs("private function main() -> void:\n"
+    fputs("private function main() returns void:\n"
           "\tmutable variable total: integer = 40\n"
           "\tmutable variable answer: integer = total + 2\n"
           "\tprint(answer)\n"

@@ -3,6 +3,6 @@
 // ../build.frey, not by a path relative to this file.
 import core from core
 
-private function main() -> void:
+private function main() returns void:
 	print(core::answer())
 end

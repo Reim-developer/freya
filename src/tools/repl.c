@@ -155,9 +155,10 @@ static FreyaTokenKind first_token_kind(const char *chunk) {
     return kind;
 }
 
-/* host is contextual, so a host declaration starts with an
-   identifier token: host function ... . */
-static int chunk_starts_host_function(const char *chunk) {
+/* Contextual declaration words start with an identifier
+   token: host function ..., constant NAME ... . */
+static int chunk_starts_word(const char *chunk, const char *word,
+                             FreyaTokenKind second_kind) {
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
     FreyaLexResult lexed;
@@ -179,8 +180,8 @@ static int chunk_starts_host_function(const char *chunk) {
     }
     result = first != NULL && second != NULL &&
              first->kind == FREYA_TOK_IDENT &&
-             strcmp(first->text, "host") == 0 &&
-             second->kind == FREYA_TOK_FUNCTION;
+             strcmp(first->text, word) == 0 &&
+             second->kind == second_kind;
     freya_arena_free(arena);
     return result;
 }
@@ -195,9 +196,7 @@ static int is_declaration_start(FreyaTokenKind kind) {
     case FREYA_TOK_IMPLEMENT:
     case FREYA_TOK_IMPORT:
     case FREYA_TOK_USE:
-    case FREYA_TOK_CONST:
     case FREYA_TOK_TYPE:
-    case FREYA_TOK_PUB:
     case FREYA_TOK_PUBLIC:
     case FREYA_TOK_PRIVATE:
         return 1;
@@ -208,7 +207,6 @@ static int is_declaration_start(FreyaTokenKind kind) {
 
 static int is_statement_start(FreyaTokenKind kind) {
     switch (kind) {
-    case FREYA_TOK_LET:
     case FREYA_TOK_VARIABLE:
     case FREYA_TOK_MUTABLE:
     case FREYA_TOK_IF:
@@ -359,7 +357,8 @@ static void eval_chunk(FreyaReplSession *session, const char *chunk, FILE *in,
         return;
     }
     if (is_declaration_start(first) ||
-        chunk_starts_host_function(chunk) ||
+        chunk_starts_word(chunk, "host", FREYA_TOK_FUNCTION) ||
+        chunk_starts_word(chunk, "constant", FREYA_TOK_IDENT) ||
         (first == FREYA_TOK_IDENT &&
          strncmp(chunk, "class", 5) == 0)) {
         status = freya_repl_compile_attempt(session, chunk, NULL, &attempt);

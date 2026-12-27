@@ -16,7 +16,7 @@ static void test_reference_alias_mutation_and_copy(void) {
         "private struct Counter:\n"
         "\tpublic value: integer\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable counter: Counter = new Counter(value: 1)\n"
         "\tmutable variable copy: Counter = counter\n"
         "\treference variable alias: Counter = counter\n"
@@ -35,7 +35,7 @@ static void test_reference_alias_mutation_and_copy(void) {
 
 static void test_reference_scalar_string_array_alias(void) {
     expect_output(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable n: integer = 1\n"
         "\treference variable alias: integer = n\n"
         "\talias += 41\n"
@@ -60,7 +60,7 @@ static void test_reference_scalar_string_array_alias(void) {
 
 static void test_reference_mutable_rebind_detaches(void) {
     expect_output(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable a: integer = 1\n"
         "\tmutable variable b: integer = 2\n"
         "\tmutable reference variable alias: integer = a\n"
@@ -78,7 +78,7 @@ static void test_reference_mutable_rebind_detaches(void) {
 
 static void test_reference_plain_reference_rebind_rejected(void) {
     expect_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable a: integer = 1\n"
         "\tmutable variable b: integer = 2\n"
         "\treference variable alias: integer = a\n"
@@ -89,10 +89,10 @@ static void test_reference_plain_reference_rebind_rejected(void) {
 
 static void test_reference_temporary_and_immutable_sources_rejected(void) {
     expect_error(
-        "private function make() -> integer:\n"
+        "private function make() returns integer:\n"
         "\treturn 1\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable fixed: integer = 1\n"
         "\treference variable a: integer = fixed\n"
         "\treference variable b: integer = make()\n"
@@ -103,7 +103,7 @@ static void test_reference_temporary_and_immutable_sources_rejected(void) {
 
 static void test_reference_reference_named_identifier(void) {
     expect_output(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable reference: integer = 5\n"
         "\treference = 6\n"
         "\tprint(reference)\n"
@@ -116,17 +116,17 @@ static void test_reference_parameter_copy_vs_reference(void) {
         "private struct Counter:\n"
         "\tpublic value: integer\n"
         "end\n"
-        "private function bump_copy(mutable variable counter: Counter) -> void:\n"
+        "private function bump_copy(mutable variable counter: Counter) returns void:\n"
         "\tcounter.value += 100\n"
         "end\n"
-        "private function bump(reference counter: Counter) -> void:\n"
+        "private function bump(reference counter: Counter) returns void:\n"
         "\tcounter.value += 1\n"
         "end\n"
-        "private function rebind(mutable reference counter: Counter, reference other: Counter) -> void:\n"
+        "private function rebind(mutable reference counter: Counter, reference other: Counter) returns void:\n"
         "\tcounter = other\n"
         "\tcounter.value += 1000\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable counter: Counter = new Counter(value: 1)\n"
         "\tmutable variable other: Counter = new Counter(value: 2)\n"
         "\tbump_copy(counter)\n"
@@ -142,10 +142,10 @@ static void test_reference_parameter_copy_vs_reference(void) {
 
 static void test_reference_temporary_argument_rejected(void) {
     expect_error(
-        "private function bump(reference x: integer) -> void:\n"
+        "private function bump(reference x: integer) returns void:\n"
         "\tx += 1\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tbump(1)\n"
         "end\n",
         "place");
@@ -156,7 +156,7 @@ static void test_reference_identity_equality(void) {
         "private struct Counter:\n"
         "\tpublic value: integer\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable a: Counter = new Counter(value: 1)\n"
         "\tmutable variable b: Counter = new Counter(value: 1)\n"
         "\treference variable alias: Counter = a\n"
@@ -178,7 +178,7 @@ static void test_reference_field_graph_and_omitted(void) {
         "\tpublic value: integer\n"
         "\tpublic mutable reference next: Option<Node>\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable tail: Node = new Node(value: 2)\n"
         "\tmutable variable head: Node = new Node(value: 1, next: Some(tail))\n"
         "\tmatch head.next:\n"
@@ -211,7 +211,7 @@ static void test_reference_plain_reference_field_rebind_rejected(void) {
         "\tpublic value: integer\n"
         "\tpublic reference next: Option<Node>\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable node: Node = new Node(value: 1, next: None)\n"
         "\tnode.next = None\n"
         "end\n",
@@ -231,7 +231,7 @@ static void test_reference_constructor_parameter_modes(void) {
         "\tpublic mutable reference held: Node\n"
         "\tpublic constructor(reference held: Node)\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable n: Node = new Node(value: 1)\n"
         "\tvariable b: Box = new Box(n)\n"
         "\tn.value = 2\n"
@@ -249,7 +249,7 @@ static void test_reference_pattern_destructuring_for(void) {
         "\tpublic value: integer\n"
         "\tpublic mutable reference next: Option<Node>\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable head: Node = new Node(value: 1, next: Some(new Node(value: 2, next: None)))\n"
         "\tmatch head.next:\n"
         "\t\tcase Some(reference n):\n"
@@ -283,10 +283,10 @@ static void test_reference_pattern_destructuring_for(void) {
 
 static void test_reference_pattern_temporary_rejected(void) {
     expect_error(
-        "private function make() -> Option<integer>:\n"
+        "private function make() returns Option<integer>:\n"
         "\treturn Some(1)\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmatch make():\n"
         "\t\tcase Some(reference n):\n"
         "\t\t\tprint(n)\n"
@@ -301,7 +301,7 @@ static void test_reference_pattern_temporary_rejected(void) {
 
 static void test_reference_for_reference_non_array_rejected(void) {
     expect_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tfor reference item: integer in 0..3:\n"
         "\t\tprint(item)\n"
         "\tend\n"
@@ -315,14 +315,14 @@ static void test_reference_return_reference(void) {
         "\tpublic value: integer\n"
         "\tpublic mutable reference next: Option<Node>\n"
         "end\n"
-        "private function next_ref(reference node: Node) -> reference Option<Node>:\n"
+        "private function next_ref(reference node: Node) returns reference Option<Node>:\n"
         "\treturn node.next\n"
         "end\n"
-        "private function local_ref() -> reference integer:\n"
+        "private function local_ref() returns reference integer:\n"
         "\tmutable variable n: integer = 41\n"
         "\treturn n\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable head: Node = new Node(value: 1, next: Some(new Node(value: 2, next: None)))\n"
         "\treference variable slot: Option<Node> = next_ref(head)\n"
         "\tprint(slot == head.next)\n"
@@ -351,14 +351,14 @@ static void test_reference_return_reference(void) {
 
 static void test_reference_capture_reference(void) {
     expect_output(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable a: integer = 1\n"
         "\tmutable variable b: integer = 2\n"
         "\tmutable reference variable alias: integer = a\n"
-        "\tvariable read: Function() -> integer = anonymous function [capture alias] () -> integer => alias\n"
+        "\tvariable read: Function() returns integer = anonymous function [capture alias] () returns integer => alias\n"
         "\talias = b\n"
         "\tprint(read())\n"
-        "\tvariable rebind: Function() -> void = anonymous function [capture alias, a] () -> void:\n"
+        "\tvariable rebind: Function() returns void = anonymous function [capture alias, a] () returns void:\n"
         "\t\talias = a\n"
         "\tend\n"
         "\trebind()\n"
@@ -375,7 +375,7 @@ static void test_reference_channel_snapshot(void) {
         "\tpublic value: integer\n"
         "\tpublic mutable reference next: Option<Node>\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable head: Node = new Node(value: 1, next: Some(new Node(value: 2, next: None)))\n"
         "\tvariable ch: Channel<Node> = Channel<Node>::unbounded()\n"
         "\tch.send(head)\n"
@@ -402,13 +402,13 @@ static void test_reference_channel_snapshot(void) {
 
 static void test_reference_overload_mode_only_rejected(void) {
     expect_error(
-        "private overload function take(x: integer) -> integer:\n"
+        "private overload function take(x: integer) returns integer:\n"
         "\treturn 1\n"
         "end\n"
-        "private overload function take(reference x: integer) -> integer:\n"
+        "private overload function take(reference x: integer) returns integer:\n"
         "\treturn 2\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable n: integer = 1\n"
         "\tprint(take(n))\n"
         "end\n",
@@ -417,7 +417,7 @@ static void test_reference_overload_mode_only_rejected(void) {
 
 static void test_reference_kind_allowlist(void) {
     expect_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable p: ptr = nullptr\n"
         "\treference variable alias: ptr = p\n"
         "end\n",
@@ -427,16 +427,16 @@ static void test_reference_kind_allowlist(void) {
 static void test_reference_async_generator_reference(void) {
     expect_output(
         "import std::async from std as async\n"
-        "private async function bump(reference x: integer) -> Future<void>:\n"
+        "private async function bump(reference x: integer) returns Future<void>:\n"
         "\tawait async::sleep(1)\n"
         "\tx += 1\n"
         "end\n"
-        "private generator function gen(reference x: integer) -> Iterator<integer>:\n"
+        "private generator function gen(reference x: integer) returns Iterator<integer>:\n"
         "\tyield x\n"
         "\tx += 10\n"
         "\tyield x\n"
         "end\n"
-        "private async function run() -> Future<void>:\n"
+        "private async function run() returns Future<void>:\n"
         "\tmutable variable n: integer = 1\n"
         "\tawait bump(n)\n"
         "\tprint(n)\n"
@@ -445,7 +445,7 @@ static void test_reference_async_generator_reference(void) {
         "\tend\n"
         "\tprint(n)\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tblock_on(run())\n"
         "end\n",
         "2\n2\n12\n12\n");
@@ -453,7 +453,7 @@ static void test_reference_async_generator_reference(void) {
 
 static void test_reference_array_element_promotion(void) {
     expect_output(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable xs: integer[] = [1, 2, 3]\n"
         "\treference variable first: integer = xs[0]\n"
         "\txs[0] = 10\n"
@@ -473,16 +473,16 @@ static void test_reference_reference_self_reentrancy(void) {
         "\tpublic value: integer\n"
         "end\n"
         "implement Counter:\n"
-        "\tpublic function bump(reference self: Counter) -> void:\n"
+        "\tpublic function bump(reference self: Counter) returns void:\n"
         "\t\tself.value += 1\n"
         "\t\tself.poke()\n"
         "\t\tprint(self.value)\n"
         "\tend\n"
-        "\tpublic function poke(mutable variable self: Counter) -> void:\n"
+        "\tpublic function poke(mutable variable self: Counter) returns void:\n"
         "\t\tself.value += 10\n"
         "\tend\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable c: Counter = new Counter(value: 1)\n"
         "\tc.bump()\n"
         "\tprint(c.value)\n"
@@ -493,17 +493,17 @@ static void test_reference_reference_self_reentrancy(void) {
 static void test_reference_trait_mode_mismatch_rejected(void) {
     expect_error(
         "private trait Bump:\n"
-        "\tpublic function bump(reference self: Self) -> void\n"
+        "\tpublic function bump(reference self: Self) returns void\n"
         "end\n"
         "private struct Counter:\n"
         "\tpublic value: integer\n"
         "end\n"
         "implement Bump for Counter:\n"
-        "\tpublic function bump(mutable variable self: Counter) -> void:\n"
+        "\tpublic function bump(mutable variable self: Counter) returns void:\n"
         "\t\tself.value += 1\n"
         "\tend\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable c: Counter = new Counter(value: 1)\n"
         "\tc.bump()\n"
         "end\n",
@@ -512,8 +512,8 @@ static void test_reference_trait_mode_mismatch_rejected(void) {
 
 static void test_reference_extern_reference_rejected(void) {
     expect_error(
-        "private unsafe extern function labs(reference x: integer) -> integer from \"c\" symbol \"labs\"\n"
-        "private function main() -> void:\n"
+        "private unsafe extern function labs(reference x: integer) returns integer from \"c\" symbol \"labs\"\n"
+        "private function main() returns void:\n"
         "\tmutable variable n: integer = -5\n"
         "\tprint(labs(n))\n"
         "end\n",
@@ -522,11 +522,11 @@ static void test_reference_extern_reference_rejected(void) {
 
 static void test_reference_function_value_reference_rejected(void) {
     expect_error(
-        "private function bump(reference x: integer) -> void:\n"
+        "private function bump(reference x: integer) returns void:\n"
         "\tx += 1\n"
         "end\n"
-        "private function main() -> void:\n"
-        "\tvariable f: Function(integer) -> void = bump\n"
+        "private function main() returns void:\n"
+        "\tvariable f: Function(integer) returns void = bump\n"
         "\tmutable variable n: integer = 1\n"
         "\tf(n)\n"
         "end\n",
@@ -535,7 +535,7 @@ static void test_reference_function_value_reference_rejected(void) {
 
 static void test_reference_reference_not_a_type(void) {
     expect_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable n: integer = 1\n"
         "\tvariable alias: reference integer = n\n"
         "end\n",
@@ -548,11 +548,11 @@ static void test_reference_mutable_reference_self_rejected(void) {
         "\tpublic value: integer\n"
         "end\n"
         "implement Counter:\n"
-        "\tpublic function bump(mutable reference self: Counter) -> void:\n"
+        "\tpublic function bump(mutable reference self: Counter) returns void:\n"
         "\t\tself.value += 1\n"
         "\tend\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable c: Counter = new Counter(value: 1)\n"
         "\tc.bump()\n"
         "end\n",
@@ -564,7 +564,7 @@ static void test_reference_ambiguous_mutable_destructuring_rejected(void) {
         "private struct Counter:\n"
         "\tpublic value: integer\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable pair: (Counter, integer) = (new Counter(value: 1), 2)\n"
         "\tmutable variable (reference a: Counter, b: integer) = pair\n"
         "\ta.value = 9\n"
@@ -574,10 +574,10 @@ static void test_reference_ambiguous_mutable_destructuring_rejected(void) {
 
 static void test_reference_thread_spawn_reference_capture_rejected(void) {
     expect_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable n: integer = 1\n"
         "\treference variable alias: integer = n\n"
-        "\tvariable handle: JoinHandle<integer> = thread_spawn(anonymous function [capture alias] () -> integer => alias)\n"
+        "\tvariable handle: JoinHandle<integer> = thread_spawn(anonymous function [capture alias] () returns integer => alias)\n"
         "\tprint(handle.join())\n"
         "end\n",
         "thread");
@@ -597,7 +597,7 @@ static void test_reference_property_setter_through_reference(void) {
         "\t\tself.n = value / 2\n"
         "\tend\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable c: Counter = new Counter(10)\n"
         "\treference variable alias: Counter = c\n"
         "\talias.doubled = 50\n"
@@ -611,10 +611,10 @@ static void test_reference_generic_reference(void) {
         "private struct Box<T>:\n"
         "\tpublic value: T\n"
         "end\n"
-        "private function set<T>(reference x: Box<T>, value: T) -> void:\n"
+        "private function set<T>(reference x: Box<T>, value: T) returns void:\n"
         "\tx.value = value\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable n: Box<integer> = new Box<integer>(value: 1)\n"
         "\tset<integer>(n, 42)\n"
         "\tprint(n.value)\n"
@@ -627,16 +627,16 @@ static void test_reference_generic_reference(void) {
 
 static void test_reference_alias_after_scope_exit(void) {
     expect_output(
-        "private function make() -> Function() -> integer:\n"
+        "private function make() returns Function() returns integer:\n"
         "\tmutable variable n: integer = 41\n"
         "\treference variable alias: integer = n\n"
-        "\treturn anonymous function [capture alias] () -> integer:\n"
+        "\treturn anonymous function [capture alias] () returns integer:\n"
         "\t\talias += 1\n"
         "\t\treturn alias\n"
         "\tend\n"
         "end\n"
-        "private function main() -> void:\n"
-        "\tvariable f: Function() -> integer = make()\n"
+        "private function main() returns void:\n"
+        "\tvariable f: Function() returns integer = make()\n"
         "\tprint(f())\n"
         "\tprint(f())\n"
         "end\n",
@@ -649,7 +649,7 @@ static void test_reference_core_mutation_through_reference_field(void) {
         "\tpublic mutable reference items: integer[]\n"
         "\tpublic mutable reference counts: Map<string, integer>\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable bag: Bag = new Bag(items: [1, 2], counts: Map<string, integer> { \"a\": 1 })\n"
         "\tbag.items.push(3)\n"
         "\tprint(len(bag.items))\n"
@@ -661,8 +661,8 @@ static void test_reference_core_mutation_through_reference_field(void) {
 
 static void test_reference_static_const_module_reference_rejected(void) {
     expect_error(
-        "private const reference limit: integer = 1\n"
-        "private function main() -> void:\n"
+        "private constant reference limit: integer = 1\n"
+        "private function main() returns void:\n"
         "\tprint(limit)\n"
         "end\n",
         "reference");
@@ -680,7 +680,7 @@ static void test_reference_field_cycle_collected(void) {
         "\tpublic items: Node[]\n"
         "\tpublic value: integer\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable nodes: Node[] = "
         "[new Node(items: [], value: 7)]\n"
         "\treference variable alias: Node = nodes[0]\n"

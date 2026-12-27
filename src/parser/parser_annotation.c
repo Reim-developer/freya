@@ -10,7 +10,7 @@
  *                        replacement = "g")
  *   @must_use
  *   @annotations[inline, Route(path = "/health")]
- *   public function f() -> integer: ... end
+ *   public function f() returns integer: ... end
  *
  *   public annotation Route(target = [function, method],
  *                        retention = runtime, repeatable = true):
@@ -259,7 +259,7 @@ void freya_parser_reject_pending_annotations(Parser *parser,
 }
 
 /* Target names include words that are keywords elsewhere
-   (function, struct, enum, trait, const). */
+   (function, struct, enum, trait, constant). */
 static const FreyaToken *parse_target_token(Parser *parser) {
     switch (peek(parser)->kind) {
     case FREYA_TOK_IDENT:
@@ -267,7 +267,6 @@ static const FreyaToken *parse_target_token(Parser *parser) {
     case FREYA_TOK_STRUCT:
     case FREYA_TOK_ENUM:
     case FREYA_TOK_TRAIT:
-    case FREYA_TOK_CONST:
     case FREYA_TOK_TYPE:
         return advance(parser);
     default:
@@ -285,7 +284,6 @@ static const char *target_token_name(const FreyaToken *token) {
     case FREYA_TOK_STRUCT: return "struct";
     case FREYA_TOK_ENUM: return "enum";
     case FREYA_TOK_TRAIT: return "trait";
-    case FREYA_TOK_CONST: return "const";
     case FREYA_TOK_TYPE: return "type";
     default: return "?";
     }
@@ -313,8 +311,7 @@ static int target_bit(const char *name) {
     if (strcmp(name, "variant") == 0) {
         return FREYA_ANNOTATION_TARGET_VARIANT;
     }
-    if (strcmp(name, "constant") == 0 ||
-        strcmp(name, "const") == 0) {
+    if (strcmp(name, "constant") == 0) {
         return FREYA_ANNOTATION_TARGET_CONSTANT;
     }
     return 0;

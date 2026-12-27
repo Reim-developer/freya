@@ -580,7 +580,7 @@ void freya_checker_build_indexes(FreyaChecker *checker) {
                      &checker->program->traits);
     build_decl_index(&checker->alias_index,
                      &checker->program->aliases);
-    build_decl_index(&checker->const_index,
+    build_decl_index(&checker->constant_index,
                      &checker->program->constants);
     freya_name_index_init(&checker->symbol_index, 64);
     freya_vec_init(&checker->symbol_undo,
@@ -600,7 +600,7 @@ void freya_checker_free_indexes(FreyaChecker *checker) {
     freya_name_index_free(&checker->enum_index);
     freya_name_index_free(&checker->trait_index);
     freya_name_index_free(&checker->alias_index);
-    freya_name_index_free(&checker->const_index);
+    freya_name_index_free(&checker->constant_index);
     freya_name_index_free(&checker->symbol_index);
     suggest_trie_free(&checker->function_trie);
     suggest_trie_free(&checker->type_trie);
@@ -764,10 +764,10 @@ int freya_checker_is_builtin_name(const char *name) {
            strcmp(name, "f32") == 0 || strcmp(name, "character") == 0;
 }
 
-const FreyaConstDecl *freya_checker_find_const(const FreyaChecker *checker,
+const FreyaConstantDecl *freya_checker_find_constant(const FreyaChecker *checker,
                                                const char *name) {
-    return (const FreyaConstDecl *)freya_checker_find_decl(
-        &checker->const_index, &checker->program->constants, name);
+    return (const FreyaConstantDecl *)freya_checker_find_decl(
+        &checker->constant_index, &checker->program->constants, name);
 }
 
 FreyaType *freya_checker_clone_type(FreyaChecker *checker, const FreyaType *type) {
@@ -872,7 +872,7 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
             checker, type->span,
             FREYA_DIAG_PARSE_INVALID_DECLARATION,
             "'Function' is reserved for the function type "
-            "Function(A) -> B and cannot name another type");
+            "Function(A) returns B and cannot name another type");
         type->kind = FREYA_TYPE_ERROR;
         return;
     }

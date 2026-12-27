@@ -87,7 +87,7 @@ static int stream_contains(FILE *stream, const char *needle) {
 static const char *DEPS_FILE =
     "import std::deps from std as deps\n"
     "\n"
-    "public function manifest(d: deps::Deps) -> "
+    "public function manifest(d: deps::Deps) returns "
     "deps::Manifest:\n"
     "\td.package(\"app\", version: \"0.1.0\")\n"
     "\treturn d.manifest([])\n"
@@ -96,7 +96,7 @@ static const char *DEPS_FILE =
 static const char *BUILD_FILE =
     "import std::build from std as build\n"
     "\n"
-    "public function targets(b: build::Builder) -> "
+    "public function targets(b: build::Builder) returns "
     "build::Graph:\n"
     "\tvariable app: build::Target = b.freya_test(\"app\", "
     "entry: \"src/main.frey\")\n"
@@ -106,7 +106,7 @@ static const char *BUILD_FILE =
 static const char *HIPPO_DEPS =
     "import std::deps from std as deps\n"
     "\n"
-    "public function manifest(d: deps::Deps) -> "
+    "public function manifest(d: deps::Deps) returns "
     "deps::Manifest:\n"
     "\td.package(\"hippo\", version: \"0.1.0\")\n"
     "\treturn d.manifest([])\n"
@@ -139,7 +139,7 @@ static void make_upstream(void) {
                    HIPPO_DEPS));
     TEST_ASSERT_TRUE(write_text(
         "upstream/libs/hippo/mod.frey",
-        "public function greet() -> string:\n"
+        "public function greet() returns string:\n"
         "\treturn \"hello, hippo\"\n"
         "end\n"));
     TEST_ASSERT_EQUAL_INT(

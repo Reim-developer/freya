@@ -67,7 +67,7 @@ static void expect_string_import_rejected(
     char source[512];
     snprintf(source, sizeof source,
              "%s"
-             "private function main() -> void:\n"
+             "private function main() returns void:\n"
              "\tprint(1)\n"
              "end\n",
              import_line);
@@ -105,7 +105,7 @@ void test_regression_086_string_import_rejected(void) {
     test_make_dir_in(work_dir, "lib/core");
     test_write_file_in(work_dir, "build.frey",
                "import std::build from std as build\n"
-               "public function targets(b: build::Builder) -> "
+               "public function targets(b: build::Builder) returns "
                "build::Graph:\n"
                "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
                "\tb.public_module(\"core::net\", files: ["
@@ -117,17 +117,17 @@ void test_regression_086_string_import_rejected(void) {
                "\treturn b.graph([app])\n"
                "end\n");
     test_write_file_in(work_dir, "lib/core.frey",
-               "public function answer() -> integer:\n"
+               "public function answer() returns integer:\n"
                "\treturn 42\n"
                "end\n");
     test_write_file_in(work_dir, "lib/core/net.frey",
-               "public const NET: integer = 7\n");
+               "public constant NET: integer = 7\n");
     test_write_file_in(work_dir, "lib/core/helper.frey",
-               "public function bonus() -> integer:\n"
+               "public function bonus() returns integer:\n"
                "\treturn 1\n"
                "end\n");
     test_write_file_in(work_dir, "lib/util.frey",
-               "public function util() -> integer:\n"
+               "public function util() returns integer:\n"
                "\treturn 3\n"
                "end\n");
 
@@ -151,7 +151,7 @@ void test_regression_086_string_import_rejected(void) {
     test_write_file_in(work_dir, "src/main.frey",
                "import core from core\n"
                "import core::net from core\n"
-               "private function main() -> void:\n"
+               "private function main() returns void:\n"
                "\tprint(core::answer() + core::net::NET)\n"
                "end\n");
     result = load_entry("src/main.frey");
@@ -162,7 +162,7 @@ void test_regression_086_string_import_rejected(void) {
        import from outside its crate. */
     test_write_file_in(work_dir, "src/main.frey",
                "import core::helper from core as helper\n"
-               "private function main() -> void:\n"
+               "private function main() returns void:\n"
                "\tprint(helper::bonus())\n"
                "end\n");
     result = load_entry("src/main.frey");
@@ -177,7 +177,7 @@ void test_regression_086_string_import_rejected(void) {
        it is laid out in the project. */
     test_write_file_in(work_dir, "src/main.frey",
                "import util from util\n"
-               "private function main() -> void:\n"
+               "private function main() returns void:\n"
                "\tprint(util::util())\n"
                "end\n");
     result = load_entry("src/main.frey");

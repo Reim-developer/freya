@@ -14,7 +14,7 @@
    its snapshot, and builder loops allocate logarithmically. */
 void test_regression_020_copy_on_write_growth(void) {
     const char *source =
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable xs: integer[] = [3, 1, 2]\n"
         "\tmutable variable alias: integer[] = xs\n"
         "\txs[0] = 30\n"
@@ -45,11 +45,11 @@ void test_regression_020_copy_on_write_growth(void) {
         "\tprint(seen)\n"
         "\tprint(len(xs))\n"
         "\tmutable variable captured: integer[] = [1]\n"
-        "\tvariable read_len: Function() -> integer = anonymous function [capture captured] () -> integer => len(captured)\n"
+        "\tvariable read_len: Function() returns integer = anonymous function [capture captured] () returns integer => len(captured)\n"
         "\tcaptured.push(2)\n"
         "\tprint(read_len())\n"
         "\tvariable frozen: integer[] = captured\n"
-        "\tvariable read_frozen: Function() -> integer = anonymous function [capture frozen] () -> integer => len(frozen)\n"
+        "\tvariable read_frozen: Function() returns integer = anonymous function [capture frozen] () returns integer => len(frozen)\n"
         "\tcaptured.push(3)\n"
         "\tprint(read_frozen())\n"
         "\tprint(len(captured))\n"
@@ -83,7 +83,7 @@ void test_regression_020_copy_on_write_growth(void) {
         "33\n6\n2\n2\n3\na\nab\nab\nabc\n5000\n4999\n"
         "12497500\n5000\n";
     const char *growth =
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable grown: integer[] = []\n"
         "\tfor i: integer in 0..5000:\n"
         "\t\tgrown.push(i)\n"

@@ -8,17 +8,17 @@ import std::math from std as math
 
 | Function | Semantics |
 | --- | --- |
-| `clamp<T: Ord>(value: T, low: T, high: T) -> T` | `value` bounded to the `low..=high` range. |
-| `sign(value: integer) -> integer` | 1, -1, or 0. |
-| `gcd(a: integer, b: integer) -> integer` | Greatest common divisor of the absolute values. `gcd(0, 0)` is 0. |
-| `lcm(a: integer, b: integer) -> integer` | Least common multiple; 0 when either input is 0. Overflow of the result is a runtime error, like all `integer` arithmetic. |
-| `pow_integer(base: integer, exponent: integer) -> integer` | Integer power by squaring. A negative exponent fails an assertion; overflow is a runtime error. |
-| `factorial(n: integer) -> integer` | `n!`. A negative `n` fails an assertion; overflow is a runtime error. |
-| `is_prime(n: integer) -> boolean` | Trial division up to the square root. |
-| `sum_to(n: integer) -> integer` | `1 + 2 + ... + n` for `n >= 0`, computed in O(1). A negative `n` fails an assertion. |
-| `lerp(a: float, b: float, t: float) -> float` | Linear interpolation; `t` is not clamped. |
-| `average(xs: integer[]) -> Option<float>` | Mean, or `None` for an empty array. |
-| `median(xs: integer[]) -> Option<float>` | Median of a copy; the input order is preserved. For an even count the mean of the two middle values is returned. `None` for an empty array. |
+| `clamp<T: Ord>(value: T, low: T, high: T) returns T` | `value` bounded to the `low..=high` range. |
+| `sign(value: integer) returns integer` | 1, -1, or 0. |
+| `gcd(a: integer, b: integer) returns integer` | Greatest common divisor of the absolute values. `gcd(0, 0)` is 0. |
+| `lcm(a: integer, b: integer) returns integer` | Least common multiple; 0 when either input is 0. Overflow of the result is a runtime error, like all `integer` arithmetic. |
+| `pow_integer(base: integer, exponent: integer) returns integer` | Integer power by squaring. A negative exponent fails an assertion; overflow is a runtime error. |
+| `factorial(n: integer) returns integer` | `n!`. A negative `n` fails an assertion; overflow is a runtime error. |
+| `is_prime(n: integer) returns boolean` | Trial division up to the square root. |
+| `sum_to(n: integer) returns integer` | `1 + 2 + ... + n` for `n >= 0`, computed in O(1). A negative `n` fails an assertion. |
+| `lerp(a: float, b: float, t: float) returns float` | Linear interpolation; `t` is not clamped. |
+| `average(xs: integer[]) returns Option<float>` | Mean, or `None` for an empty array. |
+| `median(xs: integer[]) returns Option<float>` | Median of a copy; the input order is preserved. For an even count the mean of the two middle values is returned. `None` for an empty array. |
 
 The builtin math functions `abs`, `min`, `max`, `sqrt`, `floor`,
 `ceil`, and `pow` are in [Builtins](../reference/builtins.md#math).
@@ -26,7 +26,7 @@ The builtin math functions `abs`, `min`, `max`, `sqrt`, `floor`,
 ```freya run
 import std::math from std as math
 
-private function main() -> void:
+private function main() returns void:
     print(math::clamp<integer>(42, 0, 10))
     print(math::sign(-7))
     print(math::gcd(48, 36))

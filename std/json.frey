@@ -2,7 +2,7 @@
 // stringifying are the native parse and stringify below.
 // Import with: import std::json from std as json
 
-public function as_string(value: JsonValue) -> Option<string>:
+public function as_string(value: JsonValue) returns Option<string>:
 	match value:
 		case JsonValue::String(text):
 			return Some(text)
@@ -13,7 +13,7 @@ public function as_string(value: JsonValue) -> Option<string>:
 	end
 end
 
-public function as_number(value: JsonValue) -> Option<float>:
+public function as_number(value: JsonValue) returns Option<float>:
 	match value:
 		case JsonValue::Number(number):
 			return Some(number)
@@ -24,7 +24,7 @@ public function as_number(value: JsonValue) -> Option<float>:
 	end
 end
 
-public function as_boolean(value: JsonValue) -> Option<boolean>:
+public function as_boolean(value: JsonValue) returns Option<boolean>:
 	match value:
 		case JsonValue::Boolean(flag):
 			return Some(flag)
@@ -35,7 +35,7 @@ public function as_boolean(value: JsonValue) -> Option<boolean>:
 	end
 end
 
-public function as_array(value: JsonValue) -> Option<JsonValue[]>:
+public function as_array(value: JsonValue) returns Option<JsonValue[]>:
 	match value:
 		case JsonValue::Array(items):
 			return Some(items)
@@ -46,7 +46,7 @@ public function as_array(value: JsonValue) -> Option<JsonValue[]>:
 	end
 end
 
-public function as_object(value: JsonValue) -> Option<Map<string, JsonValue>>:
+public function as_object(value: JsonValue) returns Option<Map<string, JsonValue>>:
 	match value:
 		case JsonValue::Object(fields):
 			return Some(fields)
@@ -58,7 +58,7 @@ public function as_object(value: JsonValue) -> Option<Map<string, JsonValue>>:
 end
 
 @inline
-public function is_null(value: JsonValue) -> boolean:
+public function is_null(value: JsonValue) returns boolean:
 	match value:
 		case JsonValue::Null:
 			return true
@@ -71,7 +71,7 @@ end
 
 // Field of an object value, or None when the value is not an
 // object or the field is absent.
-public function get(value: JsonValue, field: string) -> Option<JsonValue>:
+public function get(value: JsonValue, field: string) returns Option<JsonValue>:
 	match as_object(value):
 		case Some(fields):
 			return fields.get(field)
@@ -82,7 +82,7 @@ public function get(value: JsonValue, field: string) -> Option<JsonValue>:
 	end
 end
 
-public function string_field(value: JsonValue, field: string) -> Option<string>:
+public function string_field(value: JsonValue, field: string) returns Option<string>:
 	match get(value, field):
 		case Some(found):
 			return as_string(found)
@@ -93,7 +93,7 @@ public function string_field(value: JsonValue, field: string) -> Option<string>:
 	end
 end
 
-public function number_field(value: JsonValue, field: string) -> Option<float>:
+public function number_field(value: JsonValue, field: string) returns Option<float>:
 	match get(value, field):
 		case Some(found):
 			return as_number(found)
@@ -105,7 +105,7 @@ public function number_field(value: JsonValue, field: string) -> Option<float>:
 end
 
 // Builds a JsonValue array from strings.
-public function from_strings(values: string[]) -> JsonValue:
+public function from_strings(values: string[]) returns JsonValue:
 	mutable variable items: JsonValue[] = []
 	for value: string in values:
 		items.push(JsonValue::String(value))
@@ -115,7 +115,7 @@ end
 
 // Builds a JsonValue object from parallel key/value arrays.
 // Later duplicate keys win, matching the parser.
-public function from_pairs(keys: string[], values: JsonValue[]) -> JsonValue:
+public function from_pairs(keys: string[], values: JsonValue[]) returns JsonValue:
 	variable fields: Map<string, JsonValue> = Map<string, JsonValue> {}
 	variable count: integer = min(len(keys), len(values))
 	for i: integer in 0..count:

@@ -7,10 +7,10 @@ import e2e from e2e as harness
 import std::path from std as path
 import std::process from std as process
 
-private function main() -> integer:
+private function main() returns integer:
 	mutable variable h: harness::Harness = harness::harness_new()
 	variable work: string = h.temp_dir("build-forms")
-	h.write(path::join(work, "hello.frey"), "private function main() -> void:\n\tprint(1)\nend\n")
+	h.write(path::join(work, "hello.frey"), "private function main() returns void:\n\tprint(1)\nend\n")
 	variable cpp_target: process::Output =
 		h.run_full(["build", "--target", "cpp", "hello.frey"], [], "", false, work, 30000)
 	h.check("build --target cpp is an unknown target", cpp_target.status == 2 and cpp_target.stderr
@@ -46,16 +46,16 @@ private function main() -> integer:
 	return h.finish("build", 13)
 end
 
-private function declared_project(mutable variable h: harness::Harness, work: string) -> harness::Harness:
+private function declared_project(mutable variable h: harness::Harness, work: string) returns harness::Harness:
 	variable project: string = path::join(work, "project")
 	h.write(path::join(project, "lib/core.frey"),
-		"public function answer() -> integer:\n\treturn 42\nend\n")
+		"public function answer() returns integer:\n\treturn 42\nend\n")
 	h.write(path::join(project, "src/main.frey"),
-		"import core from core\nprivate function main() -> void:\n\tprint(core::answer())\nend\n")
+		"import core from core\nprivate function main() returns void:\n\tprint(core::answer())\nend\n")
 	h.write(path::join(project, "tests/core_test.frey"),
 		"import core from core\ntest \"answer\":\n\tassert_eq(core::answer(), 42)\nend\n")
 	h.write(path::join(project, "build.frey"),
-		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.crate(\"core\", root: \"lib/core.frey\")\n\tvariable tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n\treturn b.graph([tests])\nend\n")
+		"import std::build from std as build\npublic function targets(b: build::Builder) returns build::Graph:\n\tb.crate(\"core\", root: \"lib/core.frey\")\n\tvariable tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n\treturn b.graph([tests])\nend\n")
 	variable built: process::Output = h.run_long(["build"], project)
 	h.check("build checks declared test targets", built.status == 0 and built.stdout
 		.contains("checked core-tests (tests/core_test.frey)") and not h
@@ -84,9 +84,9 @@ private function declared_project(mutable variable h: harness::Harness, work: st
 		"rc={broken.status} err={broken.stderr}")
 	variable tree_only: string = path::join(work, "tree-only")
 	h.write(path::join(tree_only, "lib/core.frey"),
-		"public function answer() -> integer:\n\treturn 42\nend\n")
+		"public function answer() returns integer:\n\treturn 42\nend\n")
 	h.write(path::join(tree_only, "build.frey"),
-		"import std::build from std as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.crate(\"core\", root: \"lib/core.frey\")\n\treturn b.graph([])\nend\n")
+		"import std::build from std as build\npublic function targets(b: build::Builder) returns build::Graph:\n\tb.crate(\"core\", root: \"lib/core.frey\")\n\treturn b.graph([])\nend\n")
 	variable tree_built: process::Output = h.run_long(["build"], tree_only)
 	h.check("build checks a module-tree-only project", tree_built.status == 0 and tree_built.stdout
 		.contains("declares no test targets"),

@@ -15,7 +15,7 @@ end
 
 test "fs async round trip":
 	variable path: string = "freya-std-test-async.txt"
-	variable run: Function() -> Future<boolean> = async anonymous function [capture path] () -> Future<boolean>:
+	variable run: Function() returns Future<boolean> = async anonymous function [capture path] () returns Future<boolean>:
 		variable written: Result<integer, string> = await fs::write_async(path, "async hello")
 		variable read: Result<string, string> = await fs::read_async(path)
 		return written.is_success() and read.value_or("?") == "async hello"

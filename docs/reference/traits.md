@@ -15,8 +15,8 @@ parameters.
 
 ```freya run
 private trait Show:
-    public function show(self: Self) -> string
-    public function label(self: Self) -> string:
+    public function show(self: Self) returns string
+    public function label(self: Self) returns string:
         return "[" + self.show() + "]"
     end
 end
@@ -27,16 +27,16 @@ private struct Vec:
 end
 
 implement Show for Vec:
-    public function show(self: Vec) -> string:
+    public function show(self: Vec) returns string:
         return "vec"
     end
 end
 
-private function describe<T: Show>(value: T) -> string:
+private function describe<T: Show>(value: T) returns string:
     return value.label()
 end
 
-private function main() -> void:
+private function main() returns void:
     print(describe<Vec>(new Vec(x: 1, y: 2)))
 end
 // output:
@@ -86,12 +86,12 @@ arguments is one provider, not a collision.
 
 ```freya run
 private trait Show:
-    public function show(self: Self) -> string
+    public function show(self: Self) returns string
 end
 
 private trait Named: Show:
-    public function name(self: Self) -> string
-    public function describe(self: Self) -> string:
+    public function name(self: Self) returns string
+    public function describe(self: Self) returns string:
         return self.name() + "=" + self.show()
     end
 end
@@ -101,22 +101,22 @@ private struct Tag:
 end
 
 implement Show for Tag:
-    public function show(self: Tag) -> string:
+    public function show(self: Tag) returns string:
         return self.text
     end
 end
 
 implement Named for Tag:
-    public function name(self: Tag) -> string:
+    public function name(self: Tag) returns string:
         return "tag"
     end
 end
 
-private function render<T: Named>(value: T) -> string:
+private function render<T: Named>(value: T) returns string:
     return value.describe() + " " + value.show()
 end
 
-private function main() -> void:
+private function main() returns void:
     print(render<Tag>(new Tag(text: "x")))
 end
 // output:
@@ -164,7 +164,7 @@ vtable is empty.
 
 ```freya run
 private trait Show:
-    public function show(self: Self) -> string
+    public function show(self: Self) returns string
 end
 
 private struct Tag:
@@ -176,18 +176,18 @@ private struct Counter:
 end
 
 implement Show for Tag:
-    public function show(self: Tag) -> string:
+    public function show(self: Tag) returns string:
         return self.text
     end
 end
 
 implement Show for Counter:
-    public function show(self: Counter) -> string:
+    public function show(self: Counter) returns string:
         return "counter"
     end
 end
 
-private function main() -> void:
+private function main() returns void:
     variable items: dynamic Show[] = [new Tag(text: "a"), new Counter(n: 2)]
     for item: dynamic Show in items:
         print(item.show())
@@ -201,10 +201,10 @@ end
 ## Builtin traits
 
 The builtin traits are `Add`, `Sub`, `Mul`, `Div`, `Mod`
-(`add`/`sub`/`mul`/`div`/`mod(self, other) -> Self`), `Neg` (`neg(self)
--> Self`), `Eq` (`eq(self, other) -> boolean`), `Ord` (`cmp(self, other) ->
+(`add`/`sub`/`mul`/`div`/`mod(self, other) returns Self`), `Neg` (`neg(self)
+returns Self`), `Eq` (`eq(self, other) returns boolean`), `Ord` (`cmp(self, other) returns
 integer`, returning negative, zero, or positive), `Iterator<Item>`
-(`next(mutable variable self) -> Option<Item>`), and `Hash`, a marker
+(`next(mutable variable self) returns Option<Item>`), and `Hash`, a marker
 bound for map keys and set elements whose `hash` method is not callable
 and which cannot be implemented. Their names are reserved and cannot be
 redeclared.
@@ -233,7 +233,7 @@ private struct Vec:
 end
 
 implement Ord for Vec:
-    public function cmp(self: Vec, other: Vec) -> integer:
+    public function cmp(self: Vec, other: Vec) returns integer:
         if self.x != other.x:
             return self.x < other.x ? -1 : 1
         end
@@ -241,7 +241,7 @@ implement Ord for Vec:
     end
 end
 
-private function main() -> void:
+private function main() returns void:
     variable a: Vec = new Vec(x: 1, y: 2)
     variable b: Vec = new Vec(x: 3, y: 4)
     print(a < b)

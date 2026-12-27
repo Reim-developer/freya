@@ -13,7 +13,7 @@ void test_regression_017_class_init_unnamed_param(void) {
         "\t\tself.n = 1\n"
         "\tend\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

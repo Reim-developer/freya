@@ -48,7 +48,7 @@ static const FreyaParam *param_at(const FreyaFunction *function,
                                              index);
 }
 
-/* "render(value: integer) -> string" for candidate listings. The
+/* "render(value: integer) returns string" for candidate listings. The
    receiver self parameter is not shown for methods. */
 static const char *signature_text(FreyaChecker *checker,
                                   const FreyaFunction *function,
@@ -82,8 +82,8 @@ static const char *signature_text(FreyaChecker *checker,
     }
     freya_vec_append(checker->arena, &text,
                      function->return_is_reference
-                         ? ") -> reference "
-                         : ") -> ",
+                         ? ") returns reference "
+                         : ") returns ",
                      function->return_is_reference ? 15 : 5);
     freya_type_name(function->return_type, buffer, sizeof buffer);
     freya_vec_append(checker->arena, &text, buffer, strlen(buffer));

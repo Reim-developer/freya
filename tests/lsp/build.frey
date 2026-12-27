@@ -3,7 +3,7 @@
 // path dependency on libs/hippo.
 import std::build from std as build
 
-public function targets(b: build::Builder) -> build::Graph:
+public function targets(b: build::Builder) returns build::Graph:
 	b.crate("lsp", root: "client.frey")
 	return b.graph([])
 end

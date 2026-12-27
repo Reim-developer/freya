@@ -9,10 +9,10 @@
 // Import with: import std::json from std as json
 
 @must_use
-public function parse(text: string) -> Result<JsonValue, string>:
+public function parse(text: string) returns Result<JsonValue, string>:
 	return builtin::json_parse(text)
 end
 
-public function stringify(value: JsonValue) -> string:
+public function stringify(value: JsonValue) returns string:
 	return builtin::json_stringify(value)
 end

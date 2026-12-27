@@ -103,7 +103,8 @@ void freya_parser_parse_function_into(Parser *parser, FreyaVec *out,
             freya_parser_new_type(parser, FREYA_TYPE_ERROR, span);
         function.return_annotation_missing = 1;
     } else {
-        freya_parser_expect(parser, FREYA_TOK_ARROW, "'->' before the return type");
+        freya_parser_expect_word(parser, "returns",
+                                 "'returns' before the return type");
         function.return_type = freya_parser_parse_return_type(
             parser, &function.return_is_reference);
     }
@@ -157,12 +158,12 @@ static int parse_method_into(Parser *parser, FreyaVec *out,
 }
 
 /* The two bodyless function declarations share one signature
-   shape. unsafe extern function name(params) -> type from
+   shape. unsafe extern function name(params) returns type from
    "library" symbol "c_name" is the named unsafe boundary: the
    signature is trusted, never verified against the C library,
    and every call site must be written inside an unsafe
    expression; the library is loaded lazily at the first call.
-   host function name(params) -> type is the safe host
+   host function name(params) returns type is the safe host
    boundary: the host program supplies the implementation by
    registering a callback under the declared name, values cross
    as checked embedding trees, and calls need no unsafe. host
@@ -218,8 +219,8 @@ void freya_parser_parse_bodyless_function(Parser *parser,
             freya_parser_new_type(parser, FREYA_TYPE_ERROR, span);
         function.return_annotation_missing = 1;
     } else {
-        freya_parser_expect(parser, FREYA_TOK_ARROW,
-                            "'->' before the return type");
+        freya_parser_expect_word(parser, "returns",
+                                 "'returns' before the return type");
         function.return_type = freya_parser_parse_return_type(
             parser, &function.return_is_reference);
     }
@@ -1383,7 +1384,7 @@ void freya_parser_parse_alias(Parser *parser, FreyaProgram *program, int is_pub)
     decl.type = freya_parser_parse_type(parser);
     FREYA_VEC_PUSH(parser->arena, &program->aliases, FreyaAliasDecl, decl);
 }
-void freya_parser_parse_const(Parser *parser, FreyaProgram *program, int is_pub) {
+void freya_parser_parse_constant(Parser *parser, FreyaProgram *program, int is_pub) {
     FreyaSpan span = advance(parser)->span;
     if (freya_parser_reference_prefix_ahead(parser)) {
         freya_parser_error_ex(
@@ -1392,12 +1393,12 @@ void freya_parser_parse_const(Parser *parser, FreyaProgram *program, int is_pub)
             "a constant cannot be a reference",
             "declare a reference binding inside a function, as in "
             "'reference variable name: type = place'",
-            "'const reference' is not a form; constants are "
+            "'constant reference' is not a form; constants are "
             "compile-time literals and cannot alias a place");
         advance(parser); /* reference */
     }
     const FreyaToken *name = freya_parser_expect(parser, FREYA_TOK_IDENT, "a constant name");
-    FreyaConstDecl decl;
+    FreyaConstantDecl decl;
     memset(&decl, 0, sizeof decl);
     decl.name = name->text; decl.span = span; decl.is_pub = is_pub;
     decl.name_span = name->span;
@@ -1412,7 +1413,7 @@ void freya_parser_parse_const(Parser *parser, FreyaProgram *program, int is_pub)
     freya_parser_expect(parser, FREYA_TOK_ASSIGN, "'=' before the constant value");
     skip_newlines(parser);
     decl.value = freya_parser_parse_expr(parser);
-    FREYA_VEC_PUSH(parser->arena, &program->constants, FreyaConstDecl, decl);
+    FREYA_VEC_PUSH(parser->arena, &program->constants, FreyaConstantDecl, decl);
 }
 
 /* Builtin operator and iterator traits, declared synthetically in

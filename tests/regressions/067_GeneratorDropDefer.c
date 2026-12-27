@@ -37,24 +37,24 @@ static void check_both(const char *tag, const char *source,
 void test_regression_067_generator_drop_defer(void) {
     check_both(
         "067a",
-        "private generator function inner() -> Iterator<integer>:\n"
+        "private generator function inner() returns Iterator<integer>:\n"
         "\tdefer print(\"inner cleanup\")\n"
         "\tyield 1\n"
         "\tyield 2\n"
         "end\n"
-        "private generator function outer() -> Iterator<integer>:\n"
+        "private generator function outer() returns Iterator<integer>:\n"
         "\tdefer print(\"outer cleanup\")\n"
         "\tvariable it: Iterator<integer> = inner()\n"
         "\tprint(it.take(1).sum())\n"
         "\tyield 10\n"
         "\tyield 20\n"
         "end\n"
-        "private function work() -> void:\n"
+        "private function work() returns void:\n"
         "\tdefer print(\"work cleanup\")\n"
         "\tvariable it: Iterator<integer> = inner()\n"
         "\tprint(it.take(1).sum())\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(outer().take(1).sum())\n"
         "\twork()\n"
         "\tprint(\"after\")\n"
@@ -66,13 +66,13 @@ void test_regression_067_generator_drop_defer(void) {
 
     check_both(
         "067b",
-        "private generator function g() -> Iterator<integer>:\n"
+        "private generator function g() returns Iterator<integer>:\n"
         "\tdefer print([1][9])\n"
         "\tdefer print(\"second\")\n"
         "\tyield 1\n"
         "\tyield 2\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(g().take(1).sum())\n"
         "\tprint(\"after\")\n"
         "end\n",
@@ -80,12 +80,12 @@ void test_regression_067_generator_drop_defer(void) {
 
     check_both(
         "067c",
-        "private generator function g() -> Iterator<integer>:\n"
+        "private generator function g() returns Iterator<integer>:\n"
         "\tdefer exit(7)\n"
         "\tyield 1\n"
         "\tyield 2\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(g().take(1).sum())\n"
         "\tprint(\"after\")\n"
         "end\n",
@@ -93,7 +93,7 @@ void test_regression_067_generator_drop_defer(void) {
 
     check_both(
         "067d",
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tdefer print([1][9])\n"
         "\tprint([1][8])\n"
         "end\n",
@@ -112,12 +112,12 @@ void test_regression_067_generator_drop_defer(void) {
         size_t previous = freya_gc_set_root_threshold(1);
         check_both(
         "067e",
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable holder: Iterator<integer> = [0].map("
-        "anonymous function (x: integer) -> integer => x)\n"
+        "anonymous function (x: integer) returns integer => x)\n"
         "\tmutable variable saved: Iterator<integer>[] = []\n"
-        "\tvariable make: Function() -> Iterator<integer> = generator anonymous function [capture holder, saved] () "
-        "-> Iterator<integer>:\n"
+        "\tvariable make: Function() returns Iterator<integer> = generator anonymous function [capture holder, saved] () "
+        "returns Iterator<integer>:\n"
         "\t\tvariable cycle: Iterator<integer>[] = [holder]\n"
         "\t\tdefer saved.push(cycle[0])\n"
         "\t\tyield len(cycle)\n"
@@ -125,7 +125,7 @@ void test_regression_067_generator_drop_defer(void) {
         "\tend\n"
         "\tholder = make()\n"
         "\tprint(holder.take(1).sum())\n"
-        "\tholder = [0].map(anonymous function (x: integer) -> integer => x)\n"
+        "\tholder = [0].map(anonymous function (x: integer) returns integer => x)\n"
         "\tmutable variable sink: integer[][] = []\n"
         "\tmutable variable i: integer = 0\n"
         "\twhile i < 10000:\n"
@@ -144,21 +144,21 @@ void test_regression_067_generator_drop_defer(void) {
 
     check_both(
         "067f",
-        "private generator function g() -> Iterator<integer>:\n"
+        "private generator function g() returns Iterator<integer>:\n"
         "\tdefer print(\"cleanup\")\n"
         "\tyield 1\n"
         "\tyield 2\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable it: Iterator<integer> = [0].map("
-        "anonymous function (x: integer) -> integer => x)\n"
+        "anonymous function (x: integer) returns integer => x)\n"
         "\tit = g()\n"
         "\tprint(it.take(1).sum())\n"
-        "\tit = [0].map(anonymous function (x: integer) -> integer => x)\n"
+        "\tit = [0].map(anonymous function (x: integer) returns integer => x)\n"
         "\tprint(\"after assign\")\n"
         "\tmutable variable jt: Iterator<integer> = [g()][0]\n"
         "\tprint(jt.take(1).sum())\n"
-        "\tjt = [0].map(anonymous function (x: integer) -> integer => x)\n"
+        "\tjt = [0].map(anonymous function (x: integer) returns integer => x)\n"
         "\tprint(\"after decl\")\n"
         "end\n",
         0, "1\ncleanup\nafter assign\n"
@@ -167,17 +167,17 @@ void test_regression_067_generator_drop_defer(void) {
     check_both(
         "067g",
         "import std::async from std as async\n"
-        "private async function work() -> Future<void>:\n"
+        "private async function work() returns Future<void>:\n"
         "\tdefer print(\"task cleanup\")\n"
         "\tawait async::sleep(1000)\n"
         "\tprint(\"work done\")\n"
         "end\n"
-        "private async function run() -> Future<void>:\n"
+        "private async function run() returns Future<void>:\n"
         "\tvariable task: Task<void> = spawn(work())\n"
         "\tawait async::yield_now()\n"
         "\tprint(\"main done\")\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tblock_on(run())\n"
         "\tprint(\"after\")\n"
         "end\n",

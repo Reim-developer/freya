@@ -3,7 +3,7 @@
 // or the whole suite: freya test tests/freya
 import std::json from std as json
 
-private function parsed_json() -> JsonValue:
+private function parsed_json() returns JsonValue:
 	return match json::parse("{{\"name\": \"freya\", \"n\": 42, \"tags\": [\"a\"]}") { case Success(value) => value, case Failure(message) => panic(message) }
 end
 

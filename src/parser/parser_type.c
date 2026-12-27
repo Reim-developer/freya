@@ -54,10 +54,10 @@ static FreyaType *parse_array_suffix(Parser *parser,
     return type;
 }
 
-/* The function type Function(A, B) -> C, after the name. The
-   return type is a full type, so Function(integer) -> integer[] returns
-   an array and an array of functions is parenthesized:
-   (Function(integer) -> integer)[]. */
+/* The function type Function(A, B) returns C, after the name.
+   The return type is a full type, so Function(integer) returns
+   integer[] is an array and an array of functions is
+   parenthesized: (Function(integer) returns integer)[]. */
 static FreyaType *parse_function_type(Parser *parser,
                                       FreyaSpan span,
                                       int *depth_out) {
@@ -87,8 +87,8 @@ static FreyaType *parse_function_type(Parser *parser,
     skip_newlines(parser);
     freya_parser_expect(parser, FREYA_TOK_RPAREN,
                         "')' after function parameter types");
-    freya_parser_expect(parser, FREYA_TOK_ARROW,
-                        "'->' before the function return type");
+    freya_parser_expect_word(parser, "returns",
+                             "'returns' before the function return type");
     {
         int return_depth;
         parser->depth++;
@@ -113,10 +113,10 @@ static FreyaType *error_reserved_function(Parser *parser,
         parser, span, FREYA_DIAG_PARSE_INVALID_DECLARATION,
         "reserved type name 'Function'",
         "write the function type with its parameter and return "
-        "types, as in 'Function(integer) -> integer', and name a user "
+        "types, as in 'Function(integer) returns integer', and name a user "
         "type something else",
         "'Function' is reserved for the function type "
-        "Function(A) -> B and cannot name another type");
+        "Function(A) returns B and cannot name another type");
     while ((check(parser, FREYA_TOK_COLONCOLON) ||
             check(parser, FREYA_TOK_DOT)) &&
            peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
@@ -240,19 +240,6 @@ static FreyaType *parse_type_depth(Parser *parser, int *depth_out) {
         freya_parser_expect(parser, FREYA_TOK_RPAREN, "')' after parenthesized type");
         *depth_out = deepest;
         return parse_array_suffix(parser, type, depth_out);
-    }
-    if (check(parser, FREYA_TOK_FN)) {
-        /* The removed fn(A) -> B type spelling. Parsing
-           continues with the old meaning so the one migration
-           diagnostic does not cascade. */
-        FreyaSpan span = advance(parser)->span;
-        freya_parser_error_ex(
-            parser, span, FREYA_DIAG_PARSE_REMOVED_SPELLING,
-            "removed 'fn' type spelling",
-            "write 'Function(integer) -> integer' for the function type",
-            "the 'fn' function type spelling was removed; the "
-            "type is spelled 'Function(A) -> B'");
-        return parse_function_type(parser, span, depth_out);
     }
     if (check(parser, FREYA_TOK_IDENT) &&
         strcmp(peek(parser)->text, "Function") == 0) {

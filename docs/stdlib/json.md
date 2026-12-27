@@ -50,27 +50,27 @@ Each accessor returns an `Option`: the extracted value when the
 
 | Function | Semantics |
 | --- | --- |
-| `as_string(value: JsonValue) -> Option<string>` | The string payload. |
-| `as_number(value: JsonValue) -> Option<float>` | The number payload. |
-| `as_boolean(value: JsonValue) -> Option<boolean>` | The boolean payload. |
-| `as_array(value: JsonValue) -> Option<JsonValue[]>` | The array payload. |
-| `as_object(value: JsonValue) -> Option<Map<string, JsonValue>>` | The object payload. |
-| `is_null(value: JsonValue) -> boolean` | Whether the value is `JsonValue::Null`. |
-| `get(value: JsonValue, field: string) -> Option<JsonValue>` | Field of an object value, or `None` when the value is not an object or the field is absent. |
-| `string_field(value: JsonValue, field: string) -> Option<string>` | A string field of an object value. |
-| `number_field(value: JsonValue, field: string) -> Option<float>` | A number field of an object value. |
+| `as_string(value: JsonValue) returns Option<string>` | The string payload. |
+| `as_number(value: JsonValue) returns Option<float>` | The number payload. |
+| `as_boolean(value: JsonValue) returns Option<boolean>` | The boolean payload. |
+| `as_array(value: JsonValue) returns Option<JsonValue[]>` | The array payload. |
+| `as_object(value: JsonValue) returns Option<Map<string, JsonValue>>` | The object payload. |
+| `is_null(value: JsonValue) returns boolean` | Whether the value is `JsonValue::Null`. |
+| `get(value: JsonValue, field: string) returns Option<JsonValue>` | Field of an object value, or `None` when the value is not an object or the field is absent. |
+| `string_field(value: JsonValue, field: string) returns Option<string>` | A string field of an object value. |
+| `number_field(value: JsonValue, field: string) returns Option<float>` | A number field of an object value. |
 
 ## Builders
 
 | Function | Semantics |
 | --- | --- |
-| `from_strings(values: string[]) -> JsonValue` | Builds a `JsonValue` array from strings. |
-| `from_pairs(keys: string[], values: JsonValue[]) -> JsonValue` | Builds a `JsonValue` object from parallel key and value arrays. Later duplicate keys win, matching the parser. The shorter array bounds the pairs. |
+| `from_strings(values: string[]) returns JsonValue` | Builds a `JsonValue` array from strings. |
+| `from_pairs(keys: string[], values: JsonValue[]) returns JsonValue` | Builds a `JsonValue` object from parallel key and value arrays. Later duplicate keys win, matching the parser. The shorter array bounds the pairs. |
 
 ```freya run
 import std::json from std as json
 
-private function main() -> void:
+private function main() returns void:
     variable text: string = "{{\"name\": \"freya\", \"count\": 3, \"tags\": [\"a\", \"b\"]}"
     match json::parse(text):
         case Success(value):

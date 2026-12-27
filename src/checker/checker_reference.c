@@ -344,7 +344,7 @@ void freya_checker_reject_reference_function_value(
         "call it directly, or wrap it in an anonymous function "
         "that takes plain values",
         "'%s' has a reference parameter or return and cannot be "
-        "used as a value; Function(...) -> T cannot express the "
+        "used as a value; Function(...) returns T cannot express the "
         "reference mode",
         name);
 }

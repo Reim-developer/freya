@@ -38,7 +38,7 @@ import std::fs from std as fs
 import std::path from std as path
 import std::process from std as process
 
-private function main() -> integer:
+private function main() returns integer:
 	mutable variable h: harness::Harness = harness::harness_new()
 	variable release_file: string =
 		path::join(h.subject, ".github/workflows/release.yml")
@@ -133,7 +133,7 @@ private function main() -> integer:
 end
 
 private function checksum_checks(mutable variable h: harness::Harness,
-	release: string, nightly: string) -> harness::Harness:
+	release: string, nightly: string) returns harness::Harness:
 	h.check("release workflow generates no per-file .sha256 assets",
 		not release.contains(".sha256"),
 		".sha256 appears in release.yml")

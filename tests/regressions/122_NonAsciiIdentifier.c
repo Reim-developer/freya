@@ -71,7 +71,7 @@ void test_regression_122_non_ascii_identifier(void) {
 
     /* Used twice: two diagnostics total, no parser cascade. */
     result = run_source(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable số_lượng: integer = 3\n"
         "\tprint(số_lượng)\n"
         "end\n");
@@ -81,7 +81,7 @@ void test_regression_122_non_ascii_identifier(void) {
                                        "error["));
 
     result = run_source(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable 变量: integer = 3\n"
         "\tprint(变量)\n"
         "end\n");
@@ -93,7 +93,7 @@ void test_regression_122_non_ascii_identifier(void) {
     /* UTF-8 in strings and comments is ordinary text. */
     result = run_source(
         "// số lượng\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(\"số lượng\")\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,

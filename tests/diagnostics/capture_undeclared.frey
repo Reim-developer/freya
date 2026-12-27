@@ -1,5 +1,5 @@
-private function main() -> void:
+private function main() returns void:
     variable total: integer = 1
-    variable f: Function() -> integer = anonymous function [capture] () -> integer => total
+    variable f: Function() returns integer = anonymous function [capture] () returns integer => total
     print(f())
 end

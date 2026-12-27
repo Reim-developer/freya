@@ -12,15 +12,15 @@ private struct Box<T>:
     public value: T
 end
 
-private function identity<T>(value: T) -> T:
+private function identity<T>(value: T) returns T:
     return value
 end
 
-private function wrap<T>(value: T) -> Box<T>:
+private function wrap<T>(value: T) returns Box<T>:
     return new Box<T>(value: value)
 end
 
-private function main() -> void:
+private function main() returns void:
     variable boxed: Box<Box<integer>> = wrap<Box<integer>>(new Box<integer>(value: 42))
     print(identity<integer>(boxed.value.value))
     print(identity<string>("freya"))
@@ -42,7 +42,7 @@ field access, and `print` on a bare `T` are type errors unless a
 trait bound grants the operation.
 
 ```freya compile-error
-private function show<T>(value: T) -> void:
+private function show<T>(value: T) returns void:
     print(value)
 end
 // error: print
@@ -64,8 +64,8 @@ values coerce to `dynamic Trait` like struct values; see
 
 ```freya run
 private trait Show:
-    public function show(self: Self) -> string
-    public function label(self: Self) -> string:
+    public function show(self: Self) returns string
+    public function label(self: Self) returns string:
         return "[" + self.show() + "]"
     end
 end
@@ -76,16 +76,16 @@ private struct Vec:
 end
 
 implement Show for Vec:
-    public function show(self: Vec) -> string:
+    public function show(self: Vec) returns string:
         return "vec"
     end
 end
 
-private function describe<T: Show>(value: T) -> string:
+private function describe<T: Show>(value: T) returns string:
     return value.label()
 end
 
-private function main() -> void:
+private function main() returns void:
     print(describe<Vec>(new Vec(x: 1, y: 2)))
 end
 // output:
@@ -117,22 +117,22 @@ private struct Vec:
 end
 
 implement Add for Vec:
-    public function add(self: Vec, other: Vec) -> Vec:
+    public function add(self: Vec, other: Vec) returns Vec:
         return new Vec(x: self.x + other.x, y: self.y + other.y)
     end
 end
 
 implement Eq for Vec:
-    public function eq(self: Vec, other: Vec) -> boolean:
+    public function eq(self: Vec, other: Vec) returns boolean:
         return self.x == other.x and self.y == other.y
     end
 end
 
-private function total<T: Add>(a: T, b: T) -> T:
+private function total<T: Add>(a: T, b: T) returns T:
     return a + b
 end
 
-private function main() -> void:
+private function main() returns void:
     variable a: Vec = new Vec(x: 1, y: 2)
     variable b: Vec = new Vec(x: 3, y: 4)
     print(total<Vec>(a, b).x)
@@ -161,12 +161,12 @@ private struct Repeat:
 end
 
 implement Repeat:
-    public function peek<T>(self: Repeat, fallback: T) -> T:
+    public function peek<T>(self: Repeat, fallback: T) returns T:
         return fallback
     end
 end
 
-private function main() -> void:
+private function main() returns void:
     variable repeat: Repeat = new Repeat(value: 1)
     print(repeat.peek<string>("fallback"))
     print(repeat.value)

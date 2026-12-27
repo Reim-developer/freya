@@ -15,7 +15,7 @@
 void test_regression_157_async_https_validation(void) {
     expect_output(
         "import std::https from std as https\n"
-        "private async function run() -> Future<void>:\n"
+        "private async function run() returns Future<void>:\n"
         "\tvariable legacy: Result<string, string> = await "
         "https::get_async(\"http://127.0.0.1:9/hold\")\n"
         "\tprint(legacy.is_failure())\n"
@@ -28,7 +28,7 @@ void test_regression_157_async_https_validation(void) {
         "\"\", \"https://127.0.0.1:9/hold\", [])\n"
         "\tprint(malformed.is_failure())\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tblock_on(run())\n"
         "end\n",
         "true\ntrue\ntrue\n");

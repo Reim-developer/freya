@@ -70,7 +70,6 @@ static int is_binary_operator(FreyaTokenKind kind) {
     case FREYA_TOK_SHL:
     case FREYA_TOK_SHR:
     case FREYA_TOK_STARSTAR:
-    case FREYA_TOK_ARROW:
     case FREYA_TOK_FAT_ARROW:
     case FREYA_TOK_PLUS_ASSIGN:
     case FREYA_TOK_MINUS_ASSIGN:
@@ -101,13 +100,20 @@ static int is_binary_operator(FreyaTokenKind kind) {
    closing '>' or '>>': an assignment before the close
    disqualifies every '<' still open, exactly as the
    per-'<' scan that stopped at '=' did. */
-static int generic_after(FreyaTokenKind after) {
+static int generic_after(const FreyaToken *after_token) {
+    FreyaTokenKind after =
+        after_token == NULL ? FREYA_TOK_EOF : after_token->kind;
+    if (after_token != NULL &&
+        (freya_format_ident_is(after_token, "returns") ||
+         freya_format_ident_is(after_token, "where"))) {
+        return 1;
+    }
     return after == FREYA_TOK_LPAREN || after == FREYA_TOK_COLON ||
            after == FREYA_TOK_COMMA || after == FREYA_TOK_RPAREN ||
            after == FREYA_TOK_RBRACKET || after == FREYA_TOK_ASSIGN ||
            after == FREYA_TOK_EOF || after == FREYA_TOK_DOT ||
            after == FREYA_TOK_COLONCOLON ||
-           after == FREYA_TOK_LBRACE || after == FREYA_TOK_ARROW ||
+           after == FREYA_TOK_LBRACE ||
            after == FREYA_TOK_IN || after == FREYA_TOK_FOR ||
            after == FREYA_TOK_LBRACKET ||
            after == FREYA_TOK_FAT_ARROW || after == FREYA_TOK_GT ||
@@ -136,9 +142,8 @@ void freya_format_generic_lt_all(const FreyaToken *tokens,
         } else if (kind == FREYA_TOK_GT ||
                    kind == FREYA_TOK_SHR) {
             size_t closes = kind == FREYA_TOK_GT ? 1 : 2;
-            FreyaTokenKind after = i + 1 < count
-                                       ? tokens[i + 1].kind
-                                       : FREYA_TOK_EOF;
+            const FreyaToken *after =
+                i + 1 < count ? &tokens[i + 1] : NULL;
             while (closes > 0 && depth > 0) {
                 size_t at = stack[--depth];
                 closes--;
@@ -303,7 +308,7 @@ static int space_between(const FreyaToken *tokens, size_t count,
        name(, name[, name<. A bracket after a keyword or operator
        is a literal or grouping and keeps its space. */
     if ((cur == FREYA_TOK_LPAREN || cur == FREYA_TOK_LBRACKET) &&
-        (prev == FREYA_TOK_IDENT || prev == FREYA_TOK_FN ||
+        (prev == FREYA_TOK_IDENT ||
          prev == FREYA_TOK_STRING ||
          prev == FREYA_TOK_RPAREN ||
          prev == FREYA_TOK_RBRACKET || prev == FREYA_TOK_GT ||
@@ -630,8 +635,9 @@ static int can_end_operand(FreyaTokenKind kind) {
 }
 
 /* Whether the parser skips newlines after tokens[at] as a binary
-   operator or assignment, so a line may break after it. The arrow
-   is excluded: no newline may follow -> before a type. Ternary ?
+   operator or assignment, so a line may break after it. The
+   returns keyword is excluded: no newline may follow it before
+   a type. Ternary ?
    and : are excluded by design; the conditional wraps at the
    operators inside its branches. */
 int freya_format_is_break_operator(const FreyaToken *tokens, size_t at) {
@@ -730,7 +736,7 @@ static int dot_break_allowed(const FreyaToken *tokens, size_t count,
     }
     if (at >= 2 &&
         (tokens[at - 2].kind == FREYA_TOK_COLON ||
-         tokens[at - 2].kind == FREYA_TOK_ARROW ||
+         freya_format_ident_is(&tokens[at - 2], "returns") ||
          tokens[at - 2].kind == FREYA_TOK_USE ||
          tokens[at - 2].kind == FREYA_TOK_IMPLEMENT ||
          tokens[at - 2].kind == FREYA_TOK_FOR)) {
@@ -755,8 +761,7 @@ static int dot_break_allowed(const FreyaToken *tokens, size_t count,
 size_t freya_format_statement_head(const FreyaToken *tokens, size_t count) {
     size_t at = 0;
     while (at < count &&
-           (tokens[at].kind == FREYA_TOK_PUB ||
-            tokens[at].kind == FREYA_TOK_PUBLIC ||
+           (tokens[at].kind == FREYA_TOK_PUBLIC ||
             tokens[at].kind == FREYA_TOK_PRIVATE ||
             tokens[at].kind == FREYA_TOK_GENERATOR)) {
         at++;

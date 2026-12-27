@@ -12,7 +12,7 @@ import core::net::http from core
 import core::net from core as net
 uses capitalize from std::strings
 
-private function main() -> void:
+private function main() returns void:
 	print(core::ANSWER + core::net::http::status())
 	print(net::net_status())
 	print(capitalize("freya"))

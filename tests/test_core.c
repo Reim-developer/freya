@@ -20,7 +20,7 @@ static const char *NATURALS =
     "\tpublic current: integer\n"
     "end\n"
     "implement Iterator<integer> for Naturals:\n"
-    "\tpublic function next(mutable variable self: Naturals) -> Option<integer>:\n"
+    "\tpublic function next(mutable variable self: Naturals) returns Option<integer>:\n"
     "\t\tvariable value: integer = self.current\n"
     "\t\tself.current += 1\n"
     "\t\treturn Some(value)\n"
@@ -29,26 +29,26 @@ static const char *NATURALS =
 
 static void test_adapter_chains(void) {
     expect_no_leak(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable values: integer[] = [1, 2, 3, 4, 5, 6]\n"
-        "\tprint(values.map(anonymous function (x: integer) -> integer => x * x)\n"
-        "\t\t.filter(anonymous function (x: integer) -> boolean => x % 2 == 0)\n"
+        "\tprint(values.map(anonymous function (x: integer) returns integer => x * x)\n"
+        "\t\t.filter(anonymous function (x: integer) returns boolean => x % 2 == 0)\n"
         "\t\t.take(2).sum())\n"
         "\tprint(values.skip(4).collect()[0])\n"
         "\tprint((0..100).take(3).count())\n"
-        "\tprint(\"abc\".map(anonymous function (c: character) -> string => \"\" + c + c).collect()[1])\n"
+        "\tprint(\"abc\".map(anonymous function (c: character) returns string => \"\" + c + c).collect()[1])\n"
         "\tvariable pairs: Pair<integer, string>[] =\n"
         "\t\t[\"a\", \"b\"].enumerate().collect()\n"
         "\tprint(pairs[1].first)\n"
         "\tprint(pairs[1].second)\n"
         "\tvariable zipped: Pair<integer, string>[] = [1, 2, 3].zip([\"x\"]).collect()\n"
         "\tprint(len(zipped))\n"
-        "\tprint([1, 2, 3].fold(10, anonymous function (acc: integer, x: integer) -> integer => acc + x))\n"
-        "\tprint([1, 2, 3].find(anonymous function (x: integer) -> boolean => x > 1).value_or(-1))\n"
-        "\tprint([1, 2, 3].any(anonymous function (x: integer) -> boolean => x == 3))\n"
-        "\tprint([1, 2, 3].all(anonymous function (x: integer) -> boolean => x > 0))\n"
+        "\tprint([1, 2, 3].fold(10, anonymous function (acc: integer, x: integer) returns integer => acc + x))\n"
+        "\tprint([1, 2, 3].find(anonymous function (x: integer) returns boolean => x > 1).value_or(-1))\n"
+        "\tprint([1, 2, 3].any(anonymous function (x: integer) returns boolean => x == 3))\n"
+        "\tprint([1, 2, 3].all(anonymous function (x: integer) returns boolean => x > 0))\n"
         "\tmutable variable seen: integer = 0\n"
-        "\t[1, 2, 3].for_each(anonymous function [capture seen] (x: integer) -> void:\n"
+        "\t[1, 2, 3].for_each(anonymous function [capture seen] (x: integer) returns void:\n"
         "\t\tseen += x\n"
         "\tend)\n"
         "\tprint(seen)\n"
@@ -63,10 +63,10 @@ static void test_adapter_laziness_and_infinite(void) {
     char source[4096];
     snprintf(source, sizeof source,
              "%s"
-             "private function main() -> void:\n"
+             "private function main() returns void:\n"
              "\tmutable variable calls: integer = 0\n"
              "\tvariable mapped: Iterator<integer> = [1, 2, 3].map(\n"
-             "\t\tanonymous function [capture calls] (x: integer) -> integer:\n"
+             "\t\tanonymous function [capture calls] (x: integer) returns integer:\n"
              "\t\t\tcalls += 1\n"
              "\t\t\treturn x * 2\n"
              "\t\tend)\n"
@@ -85,23 +85,23 @@ static void test_adapter_laziness_and_infinite(void) {
 
 static void test_option_result_methods(void) {
     expect_no_leak(
-        "private function main() -> void:\n"
-        "\tprint(Some(2).map(anonymous function (x: integer) -> integer => x * 5).value_or(0))\n"
+        "private function main() returns void:\n"
+        "\tprint(Some(2).map(anonymous function (x: integer) returns integer => x * 5).value_or(0))\n"
         "\tvariable none: Option<integer> = None\n"
         "\tprint(none.is_none())\n"
         "\tprint(none.value_or(7))\n"
         "\tprint(Some(3).and_then(\n"
-        "\t\tanonymous function (x: integer) -> Option<integer> => Some(x + 1)).value_or(-1))\n"
+        "\t\tanonymous function (x: integer) returns Option<integer> => Some(x + 1)).value_or(-1))\n"
         "\tvariable success: Result<integer, string> = Success(4)\n"
         "\tprint(success.is_success())\n"
-        "\tprint(success.map(anonymous function (x: integer) -> integer => x + 1).value_or(0))\n"
+        "\tprint(success.map(anonymous function (x: integer) returns integer => x + 1).value_or(0))\n"
         "\tvariable failure: Result<integer, string> = Failure(\"bad\")\n"
         "\tprint(failure.is_failure())\n"
         "\tprint(failure.value_or(-1))\n"
         "\tprint(match failure { case Success(v) => v, case Failure(message) => len(message) })\n"
         "end\n",
         "10\ntrue\n7\n4\ntrue\n5\ntrue\n-1\n3\n");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tvariable none: Option<integer> = None\n"
                  "\tprint(none.expect(\"missing value\"))\n"
                  "end\n",
@@ -110,7 +110,7 @@ static void test_option_result_methods(void) {
 
 static void test_array_methods(void) {
     expect_no_leak(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable values: integer[] = [3, 1, 2]\n"
         "\tvalues.push(4)\n"
         "\tprint(values.pop().value_or(-1))\n"
@@ -130,12 +130,12 @@ static void test_array_methods(void) {
         "\t\tnew Pair<integer, string>(first: 0, second: \"b\"),\n"
         "\t\tnew Pair<integer, string>(first: 1, second: \"c\")]\n"
         "\tpairs.sort(anonymous function (a: Pair<integer, string>, b: Pair<integer, string>)"
-        " -> integer => a.first - b.first)\n"
+        " returns integer => a.first - b.first)\n"
         "\tprint(pairs[1].second)\n"
         "\tprint(pairs[2].second)\n"
         "end\n",
         "4\n9\n9\ntrue\ntrue\n1\n3\ntrue\na-b-c\na\nc\n");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tvariable values: integer[] = [1]\n"
                  "\tvalues.push(2)\n"
                  "end\n",
@@ -144,7 +144,7 @@ static void test_array_methods(void) {
 
 static void test_string_methods_and_parse(void) {
     expect_no_leak(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(\"a,b,,c\".split(\",\").count())\n"
         "\tprint(\"\".split(\",\").count())\n"
         "\tprint(\"abc\".split(\"\").count())\n"
@@ -170,11 +170,11 @@ static void test_string_methods_and_parse(void) {
 
 static void test_builtins_alias_const(void) {
     expect_output(
-        "private const LIMIT: integer = -10\n"
-        "private type IntegerFunction = Function(integer) -> integer\n"
+        "private constant LIMIT: integer = -10\n"
+        "private type IntegerFunction = Function(integer) returns integer\n"
         "private type Scores = integer[]\n"
-        "private function main() -> void:\n"
-        "\tvariable f: IntegerFunction = anonymous function (x: integer) -> integer => x - LIMIT\n"
+        "private function main() returns void:\n"
+        "\tvariable f: IntegerFunction = anonymous function (x: integer) returns integer => x - LIMIT\n"
         "\tvariable scores: Scores = [1, 2]\n"
         "\tprint(f(32))\n"
         "\tprint(scores.sum())\n"
@@ -190,22 +190,22 @@ static void test_builtins_alias_const(void) {
         "\tassert(true, \"ok\")\n"
         "end\n",
         "42\n3\n7\n2.5\n3\n3.5\n4\n1\n2\n8\n");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tassert(false, \"boom\")\n"
                  "end\n",
                  "boom");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(sqrt(-1.0))\n"
                  "end\n",
                  "sqrt of a negative");
     expect_error("private type A = B\n"
                  "private type B = A\n"
-                 "private function main() -> void:\n"
+                 "private function main() returns void:\n"
                  "\tvariable x: A = 1\n"
                  "end\n",
                  "recursive");
-    expect_error("private const X: integer = 1 + 2\n"
-                 "private function main() -> void:\n"
+    expect_error("private constant X: integer = 1 + 2\n"
+                 "private function main() returns void:\n"
                  "end\n",
                  "literal");
 }

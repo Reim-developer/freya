@@ -37,11 +37,11 @@ substitute `bazel-bin/freya` when running from a build tree, or
 Save this program as `hello.frey`:
 
 ```freya run
-private function greet(name: string) -> void:
+private function greet(name: string) returns void:
     print("hello, " + name)
 end
 
-private function main() -> void:
+private function main() returns void:
     greet("freya")
 end
 // output:
@@ -63,7 +63,7 @@ Four ideas are already visible:
 - Blocks open with a colon and close with `end`. Indentation is for
   reading only and carries no meaning.
 - Every parameter, variable, and return type carries an explicit
-  annotation (`name: string`, `-> void`). Freya has no type
+  annotation (`name: string`, `returns void`). Freya has no type
   inference for declarations.
 - `print` writes one value and a newline. The `+` operator
   concatenates strings.
@@ -78,7 +78,7 @@ The next program uses variables, a loop, and string interpolation.
 mutable one:
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     variable limit: integer = 5
     mutable variable total: integer = 0
     for i: integer in 1..=limit:
@@ -100,7 +100,7 @@ Because checking happens first, this program prints nothing at all.
 The diagnostic names the file, line, and column:
 
 ```freya compile-error
-private function main() -> void:
+private function main() returns void:
     print("before")
     variable count: integer = "three"
     print(count)
@@ -111,7 +111,7 @@ end
 Runtime errors are reported the same way and exit with status 1:
 
 ```freya runtime-error
-private function main() -> void:
+private function main() returns void:
     print(1 / 0)
 end
 // error: division by zero

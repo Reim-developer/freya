@@ -32,48 +32,48 @@ void test_regression_140_concise_mode_removed(void) {
     /* Pipeline, dollar application, sections, backslash
        lambdas, and comprehensions. */
     expect_rejected(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint([1, 2] |> print)\n"
         "end\n");
     expect_rejected(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint $ 42\n"
         "end\n");
     expect_rejected(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable xs: integer[] = [1, 2]\n"
         "\tprint(xs.map((+1)).sum())\n"
         "end\n");
     expect_rejected(
-        "private function main() -> void:\n"
-        "\tvariable f: Function(integer) -> integer = \\x -> x + 1\n"
+        "private function main() returns void:\n"
+        "\tvariable f: Function(integer) returns integer = \\x -> x + 1\n"
         "\tprint(f(41))\n"
         "end\n");
     expect_rejected(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable xs: integer[] = [x * x | x <- [1, 2]]\n"
         "\tprint(xs.sum())\n"
         "end\n");
 
     /* Juxtaposition, currying, equations, and guards. */
     expect_rejected(
-        "private function add(x: integer, y: integer) -> integer:\n"
+        "private function add(x: integer, y: integer) returns integer:\n"
         "\treturn x + y\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(add 1 2)\n"
         "end\n");
     expect_rejected(
-        "private function add(x: integer, y: integer) -> integer:\n"
+        "private function add(x: integer, y: integer) returns integer:\n"
         "\treturn x + y\n"
         "end\n"
-        "private function main() -> void:\n"
-        "\tvariable inc: Function(integer) -> integer = add(1)\n"
+        "private function main() returns void:\n"
+        "\tvariable inc: Function(integer) returns integer = add(1)\n"
         "\tprint(inc(41))\n"
         "end\n");
     expect_rejected("fib 0 = 0\nfib n = n\n");
     expect_rejected(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable total: integer = 40\n"
         "\tprint(total)\n"
         "end\n"
@@ -83,37 +83,37 @@ void test_regression_140_concise_mode_removed(void) {
 
     /* Bare prelude names are not values or functions. */
     expect_rejected(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(map(1))\n"
         "end\n");
     expect_rejected(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(filter(1))\n"
         "end\n");
     expect_rejected(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(sum([1, 2]))\n"
         "end\n");
     expect_rejected(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(even(2))\n"
         "end\n");
 
     /* Composition is not an operator; >> is right shift
        and ^ is bitwise xor. */
     expect_rejected(
-        "private function inc(x: integer) -> integer:\n"
+        "private function inc(x: integer) returns integer:\n"
         "\treturn x + 1\n"
         "end\n"
-        "private function main() -> void:\n"
-        "\tvariable f: Function(integer) -> integer = inc >> inc\n"
+        "private function main() returns void:\n"
+        "\tvariable f: Function(integer) returns integer = inc >> inc\n"
         "\tprint(f(40))\n"
         "end\n");
 
     /* Annotation omission is diagnosed without naming a
        mode. */
     result = run_source(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable total = 42\n"
         "\tprint(total)\n"
         "end\n");
@@ -129,14 +129,14 @@ void test_regression_140_concise_mode_removed(void) {
         "\t($first:expr $(, $rest:expr)*) => "
         "{ $first + total!($($rest),*) }\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable base: integer = 40\n"
-        "\tvariable inc: Function(integer) -> integer = anonymous function "
-        "[auto capture] (x: integer) -> integer => x + base\n"
+        "\tvariable inc: Function(integer) returns integer = anonymous function "
+        "[auto capture] (x: integer) returns integer => x + base\n"
         "\tvariable xs: integer[] = [1, -2, 3]\n"
         "\tprint(inc(2))\n"
-        "\tprint(xs.map(anonymous function (x: integer) -> integer "
-        "=> x + 1).filter(anonymous function (x: integer) -> "
+        "\tprint(xs.map(anonymous function (x: integer) returns integer "
+        "=> x + 1).filter(anonymous function (x: integer) returns "
         "boolean => x > 0).sum())\n"
         "\tprint(8 >> 1)\n"
         "\tprint(5 ^ 3)\n"

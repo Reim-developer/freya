@@ -85,7 +85,7 @@ void test_regression_123_diagnostic_cap(void) {
     /* Checker flood: 500 unknown variables, 32 reported and
        468 suppressed. */
     source = repeat_join(
-        "private function main() -> void:\n",
+        "private function main() returns void:\n",
         "\tprint(unknown_variable_xyz)\n", 500, "end\n");
     arena = check_source(source, &diags);
     TEST_ASSERT_EQUAL_UINT(33, (unsigned)diags.items.count);
@@ -101,7 +101,7 @@ void test_regression_123_diagnostic_cap(void) {
        suppressed count is the parser's recovery business;
        the bound and the note are the contract. */
     source = repeat_join(
-        "private function main() -> void:\n",
+        "private function main() returns void:\n",
         "\tvariable x: integer = = 3\n", 200, "end\n");
     arena = check_source(source, &diags);
     TEST_ASSERT_EQUAL_UINT(33, (unsigned)diags.items.count);
@@ -115,7 +115,7 @@ void test_regression_123_diagnostic_cap(void) {
     /* Under the cap nothing changes: every diagnostic is
        reported and there is no summary. */
     arena = check_source(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(first_unknown)\n"
         "\tprint(second_unknown)\n"
         "\tprint(third_unknown)\n"
@@ -132,10 +132,10 @@ void test_regression_123_diagnostic_cap(void) {
        discarded Result is the must-use error instead. */
     source = repeat_join(
         "@must_use\n"
-        "private function counted() -> integer:\n"
+        "private function counted() returns integer:\n"
         "\treturn 1\n"
         "end\n"
-        "private function main() -> void:\n",
+        "private function main() returns void:\n",
         "\tcounted()\n", 40,
         "\tprint(unknown_variable_xyz)\n"
         "end\n");

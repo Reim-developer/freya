@@ -18,12 +18,12 @@ follow `public` or `private`.
 ```freya check
 @must_use
 @inline
-private function answer() -> integer:
+private function answer() returns integer:
     return 42
 end
 
 @annotations[inline, must_use(reason = "use the value")]
-private function other() -> integer:
+private function other() returns integer:
     return 1
 end
 ```
@@ -33,7 +33,7 @@ enums, traits, type aliases, constants, fields, enum variants,
 and parameters. An annotation before anything else (an import,
 a `use`, an `implement`, a test block) is a syntax error. A
 parameter annotation precedes the parameter:
-`function f(@tag mutable variable value: integer) -> void:`.
+`function f(@tag mutable variable value: integer) returns void:`.
 
 ## Builtin annotations
 
@@ -49,15 +49,15 @@ function calling itself does not warn.
 
 ```freya run
 @deprecated::warning(since = "0.2.0", reason = "use greet", replacement = "greet")
-private function old_greet() -> string:
+private function old_greet() returns string:
     return "hi"
 end
 
-private function greet() -> string:
+private function greet() returns string:
     return "hello"
 end
 
-private function main() -> void:
+private function main() returns void:
     print(greet())
 end
 // output:
@@ -115,7 +115,7 @@ private class Server:
     end
 end
 
-private function main() -> void:
+private function main() returns void:
     match reflect::type_info("Server"):
         case Some(info):
             print(len(info.annotations))
@@ -169,7 +169,7 @@ private struct Point:
     public x: integer
 end
 
-private function main() -> void:
+private function main() returns void:
     print(1)
 end
 // error: annotation '@must_use' cannot be applied to a type

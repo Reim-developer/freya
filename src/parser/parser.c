@@ -80,33 +80,12 @@ void freya_parser_error_ex_recoverable(Parser *parser,
                       label, help, "%s", message);
 }
 
-void freya_parser_error_let(Parser *parser, FreyaSpan span) {
-    freya_parser_error_ex(
-        parser, span, FREYA_DIAG_PARSE_REMOVED_SPELLING,
-        "'let' is not a binding keyword",
-        "write 'variable name: type = value' for an immutable binding, "
-        "or 'mutable variable name: type = value' for a mutable one",
-        "the 'let' keyword was removed; bindings are declared "
-        "with 'variable'");
-}
-
 int freya_parser_parse_visibility(Parser *parser, int *is_pub) {
     int written = 0;
     *is_pub = 0;
     while (check(parser, FREYA_TOK_PUBLIC) ||
-           check(parser, FREYA_TOK_PRIVATE) ||
-           check(parser, FREYA_TOK_PUB)) {
+           check(parser, FREYA_TOK_PRIVATE)) {
         const FreyaToken *token = advance(parser);
-        if (token->kind == FREYA_TOK_PUB) {
-            freya_parser_error_ex_recoverable(
-                parser, token->span,
-                FREYA_DIAG_PARSE_REMOVED_SPELLING,
-                "'pub' is not a visibility keyword",
-                "write 'public' for a public declaration, or "
-                "'private' for a private one",
-                "the 'pub' visibility spelling was removed; "
-                "visibility is declared 'public' or 'private'");
-        }
         if (written) {
             freya_parser_error_ex_recoverable(
                 parser, token->span, FREYA_DIAG_PARSE_VISIBILITY,
@@ -248,9 +227,9 @@ FreyaType *freya_parser_parse_return_type(Parser *parser,
         freya_parser_error_ex(
             parser, peek(parser)->span, FREYA_DIAG_PARSE_UNEXPECTED,
             "'mutable reference' return is not a form",
-            "write '-> reference type'; the receiving binding "
+            "write 'returns reference type'; the receiving binding "
             "decides whether the alias may rebind",
-            "a reference return is written '-> reference type'; "
+            "a reference return is written 'returns reference type'; "
             "'mutable' belongs on the receiving binding");
         advance(parser); /* mutable */
         advance(parser); /* reference */
@@ -286,6 +265,23 @@ void freya_parser_error_module_dot(Parser *parser, FreyaSpan span,
                       "module access uses '::', not '.': "
                       "'%s.%s' is not valid",
                       alias, name);
+}
+
+void freya_parser_expect_word(Parser *parser, const char *word,
+                              const char *what) {
+    if (match_word(parser, word)) {
+        return;
+    }
+    if (freya_parser_report_error(parser)) {
+        char label[160];
+        snprintf(label, sizeof label, "expected %s", what);
+        freya_diag_add_expected(
+            parser->arena, parser->diags, peek(parser)->span,
+            FREYA_DIAG_PARSE_EXPECTED, what,
+            freya_token_kind_name(peek(parser)->kind), label, NULL,
+            "expected %s, found %s", what,
+            freya_token_kind_name(peek(parser)->kind));
+    }
 }
 
 const FreyaToken *freya_parser_expect(Parser *parser, FreyaTokenKind kind,
@@ -344,7 +340,6 @@ void freya_parser_synchronize_line(Parser *parser) {
    would have parsed. */
 static int at_item_starter(Parser *parser) {
     switch (peek(parser)->kind) {
-    case FREYA_TOK_PUB:
     case FREYA_TOK_PUBLIC:
     case FREYA_TOK_PRIVATE:
     case FREYA_TOK_FUNCTION:
@@ -353,7 +348,6 @@ static int at_item_starter(Parser *parser) {
     case FREYA_TOK_IMPLEMENT:
     case FREYA_TOK_TRAIT:
     case FREYA_TOK_TYPE:
-    case FREYA_TOK_CONST:
     case FREYA_TOK_IMPORT:
     case FREYA_TOK_USE:
     case FREYA_TOK_GENERATOR:
@@ -720,15 +714,12 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         return freya_parser_parse_stmt(parser);
     }
     switch (token->kind) {
-    case FREYA_TOK_LET:
     case FREYA_TOK_VARIABLE:
     case FREYA_TOK_MUTABLE: {
         const FreyaToken *name;
         int is_mutable = 0;
         advance(parser);
-        if (token->kind == FREYA_TOK_LET) {
-            freya_parser_error_let(parser, token->span);
-        } else if (token->kind == FREYA_TOK_MUTABLE) {
+        if (token->kind == FREYA_TOK_MUTABLE) {
             is_mutable = 1;
             if (!match(parser, FREYA_TOK_VARIABLE)) {
                 freya_parser_error_ex(
@@ -874,9 +865,6 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
                 "'mutable variable'");
             advance(parser);
             stmt->is_mutable = 1;
-        } else if (check(parser, FREYA_TOK_LET)) {
-            freya_parser_error_let(parser, peek(parser)->span);
-            advance(parser);
         }
         if (!stmt->is_reference &&
             freya_parser_reference_prefix_ahead(parser)) {

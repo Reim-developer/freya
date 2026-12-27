@@ -534,11 +534,11 @@ static void compile_expr_inner(Compiler *compiler,
             freya_compiler_emit_op(compiler, FREYA_OPCODE_LOAD_LOCAL, expr->span);
             freya_compiler_emit_u16(compiler, slot, expr->span);
         } else {
-            const FreyaIrConstDecl *decl = NULL;
+            const FreyaIrConstantDecl *decl = NULL;
             size_t k;
             for (k = 0; k < compiler->program->constants.count; k++) {
-                const FreyaIrConstDecl *candidate =
-                    (const FreyaIrConstDecl *)freya_vec_get(
+                const FreyaIrConstantDecl *candidate =
+                    (const FreyaIrConstantDecl *)freya_vec_get(
                         &compiler->program->constants, k);
                 if (strcmp(candidate->name,
                            expr->resolved_name != NULL ? expr->resolved_name

@@ -8,10 +8,10 @@ static void test_identity_and_box(void) {
     expect_output("private struct Box<T>:\n"
                   "\tpublic value: T\n"
                   "end\n"
-                  "private function identity<T>(value: T) -> T:\n"
+                  "private function identity<T>(value: T) returns T:\n"
                   "\treturn value\n"
                   "end\n"
-                  "private function main() -> void:\n"
+                  "private function main() returns void:\n"
                   "\tvariable b: Box<integer> = new Box<integer>(value: 42)\n"
                   "\tprint(identity<integer>(b.value))\n"
                   "\tprint(identity<string>(\"freya\"))\n"
@@ -24,11 +24,11 @@ static void test_multiple_type_parameters(void) {
                   "\tpublic first: A\n"
                   "\tpublic second: B\n"
                   "end\n"
-                  "private function swap<A, B>(pair: Duo<A, B>) -> Duo<B, A>:\n"
+                  "private function swap<A, B>(pair: Duo<A, B>) returns Duo<B, A>:\n"
                   "\treturn new Duo<B, A>( first: pair.second, "
                   "second: pair.first )\n"
                   "end\n"
-                  "private function main() -> void:\n"
+                  "private function main() returns void:\n"
                   "\tvariable p: Duo<integer, string> = "
                   "new Duo<integer, string>(first: 7, second: \"x\")\n"
                   "\tvariable q: Duo<string, integer> = swap<integer, string>(p)\n"
@@ -42,13 +42,13 @@ static void test_nested_generics_and_arrays(void) {
     expect_output("private struct Box<T>:\n"
                   "\tpublic value: T\n"
                   "end\n"
-                  "private function wrap<T>(value: T) -> Box<T>:\n"
+                  "private function wrap<T>(value: T) returns Box<T>:\n"
                   "\treturn new Box<T>(value: value)\n"
                   "end\n"
-                  "private function first<T>(items: T[]) -> T:\n"
+                  "private function first<T>(items: T[]) returns T:\n"
                   "\treturn items[0]\n"
                   "end\n"
-                  "private function main() -> void:\n"
+                  "private function main() returns void:\n"
                   "\tvariable b: Box<Box<integer>> = "
                   "wrap<Box<integer>>(new Box<integer>(value: 42))\n"
                   "\tprint(b.value.value)\n"
@@ -61,30 +61,30 @@ static void test_nested_generics_and_arrays(void) {
 }
 
 static void test_generic_recursion_same_instantiation(void) {
-    expect_output("private function count<T>(value: T, n: integer) -> T:\n"
+    expect_output("private function count<T>(value: T, n: integer) returns T:\n"
                   "\tif n <= 0:\n"
                   "\t\treturn value\n"
                   "\tend\n"
                   "\treturn count<T>(value, n - 1)\n"
                   "end\n"
-                  "private function main() -> void:\n"
+                  "private function main() returns void:\n"
                   "\tprint(count<integer>(42, 100))\n"
                   "end\n",
                   "42\n");
 }
 
 static void test_explicit_type_arguments_required(void) {
-    expect_error("private function identity<T>(value: T) -> T:\n"
+    expect_error("private function identity<T>(value: T) returns T:\n"
                  "\treturn value\n"
                  "end\n"
-                 "private function main() -> void:\n"
+                 "private function main() returns void:\n"
                  "\tprint(identity(42))\n"
                  "end\n",
                  "requires 1 explicit type argument");
     expect_error("private struct Box<T>:\n"
                  "\tpublic value: T\n"
                  "end\n"
-                 "private function main() -> void:\n"
+                 "private function main() returns void:\n"
                  "\tvariable b: Box = new Box(value: 1)\n"
                  "\tprint(b.value)\n"
                  "end\n",
@@ -92,81 +92,81 @@ static void test_explicit_type_arguments_required(void) {
 }
 
 static void test_wrong_type_argument_count(void) {
-    expect_error("private function identity<T>(value: T) -> T:\n"
+    expect_error("private function identity<T>(value: T) returns T:\n"
                  "\treturn value\n"
                  "end\n"
-                 "private function main() -> void:\n"
+                 "private function main() returns void:\n"
                  "\tprint(identity<integer, string>(42))\n"
                  "end\n",
                  "requires 1 explicit type argument(s), found 2");
 }
 
 static void test_unknown_type_argument(void) {
-    expect_error("private function identity<T>(value: T) -> T:\n"
+    expect_error("private function identity<T>(value: T) returns T:\n"
                  "\treturn value\n"
                  "end\n"
-                 "private function main() -> void:\n"
+                 "private function main() returns void:\n"
                  "\tprint(identity<Nope>(42))\n"
                  "end\n",
                  "unknown type 'Nope'");
 }
 
 static void test_operations_on_bare_type_parameter(void) {
-    expect_error("private function add<T>(a: T, b: T) -> T:\n"
+    expect_error("private function add<T>(a: T, b: T) returns T:\n"
                  "\treturn a + b\n"
                  "end\n"
-                 "private function main() -> void:\n"
+                 "private function main() returns void:\n"
                  "\tprint(add<integer>(1, 2))\n"
                  "end\n",
                  "found T and T");
-    expect_error("private function same<T>(a: T, b: T) -> boolean:\n"
+    expect_error("private function same<T>(a: T, b: T) returns boolean:\n"
                  "\treturn a == b\n"
                  "end\n"
-                 "private function main() -> void:\n"
+                 "private function main() returns void:\n"
                  "\tprint(same<integer>(1, 1))\n"
                  "end\n",
                  "equality requires");
-    expect_error("private function get<T>(value: T) -> integer:\n"
+    expect_error("private function get<T>(value: T) returns integer:\n"
                  "\treturn value.x\n"
                  "end\n"
-                 "private function main() -> void:\n"
+                 "private function main() returns void:\n"
                  "\tprint(get<integer>(1))\n"
                  "end\n",
                  "field access requires a struct, found T");
-    expect_error("private function show<T>(value: T) -> void:\n"
+    expect_error("private function show<T>(value: T) returns void:\n"
                  "\tprint(value)\n"
                  "end\n"
-                 "private function main() -> void:\n"
+                 "private function main() returns void:\n"
                  "\tshow<integer>(1)\n"
                  "end\n",
                  "print cannot print a value of type T");
 }
 
 static void test_duplicate_and_shadowing_type_parameter(void) {
-    expect_error("private function f<T, T>(value: T) -> T:\n"
+    expect_error("private function f<T, T>(value: T) returns T:\n"
                  "\treturn value\n"
                  "end\n"
-                 "private function main() -> void:\n"
+                 "private function main() returns void:\n"
                  "\tprint(f<integer, integer>(1))\n"
                  "end\n",
                  "declared twice");
     expect_error("private struct Box:\n"
                  "\tpublic value: integer\n"
                  "end\n"
-                 "private function f<Box>(value: Box) -> Box:\n"
+                 "private function f<Box>(value: Box) returns Box:\n"
                  "\treturn value\n"
                  "end\n"
-                 "private function main() -> void:\n"
+                 "private function main() returns void:\n"
                  "\tprint(f<integer>(1))\n"
                  "end\n",
                  "shadows a struct type");
 }
 
 static void test_non_generic_with_type_arguments(void) {
-    expect_error("private function f(value: integer) -> integer:\n"
+    expect_error("private function f(value: integer) returns integer:\n"
                  "\treturn value\n"
                  "end\n"
-                 "private function main() -> void:\n"
+                 "private function main() returns void:\n"
                  "\tprint(f<integer>(1))\n"
                  "end\n",
                  "is not generic");
@@ -176,11 +176,11 @@ static void test_instantiation_explosion_is_bounded(void) {
     expect_error("private struct Box<T>:\n"
                  "\tpublic value: T\n"
                  "end\n"
-                 "private function f<T>(value: T) -> integer:\n"
+                 "private function f<T>(value: T) returns integer:\n"
                  "\tvariable b: Box<T> = new Box<T>(value: value)\n"
                  "\treturn f<Box<T>>(b)\n"
                  "end\n"
-                 "private function main() -> void:\n"
+                 "private function main() returns void:\n"
                  "\tprint(f<integer>(1))\n"
                  "end\n",
                  "nested too deeply");
@@ -194,7 +194,7 @@ static void test_generic_container_cycle(void) {
                   "\tpublic items: Box<Node>[]\n"
                   "\tpublic value: integer\n"
                   "end\n"
-                  "private function main() -> void:\n"
+                  "private function main() returns void:\n"
                   "\tmutable variable total: integer = 0\n"
                   "\tfor i: integer in 0..100000:\n"
                   "\t\tmutable variable nodes: Node[] = "

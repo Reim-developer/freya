@@ -177,7 +177,7 @@ static void make_readonly(const char *path) {
 static const char *BUILD_FILE =
     "import std::build from std as build\n"
     "\n"
-    "public function targets(b: build::Builder) -> "
+    "public function targets(b: build::Builder) returns "
     "build::Graph:\n"
     "\tvariable app: build::Target = b.freya_test(\"app\", "
     "entry: \"src/main.frey\")\n"
@@ -190,7 +190,7 @@ static void write_app_deps(const char *constraint) {
         snprintf(text, sizeof text,
                  "import std::deps from std as deps\n"
                  "\n"
-                 "public function manifest(d: deps::Deps) -> "
+                 "public function manifest(d: deps::Deps) returns "
                  "deps::Manifest:\n"
                  "\td.package(\"app\", version: \"0.1.0\")\n"
                  "\treturn d.manifest([])\n"
@@ -199,7 +199,7 @@ static void write_app_deps(const char *constraint) {
         snprintf(text, sizeof text,
                  "import std::deps from std as deps\n"
                  "\n"
-                 "public function manifest(d: deps::Deps) -> "
+                 "public function manifest(d: deps::Deps) returns "
                  "deps::Manifest:\n"
                  "\td.package(\"app\", version: \"0.1.0\")\n"
                  "\tvariable greeter: deps::Dependency = "
@@ -221,7 +221,7 @@ static void make_registry_version(const char *version) {
     snprintf(text, sizeof text,
              "import std::deps from std as deps\n"
              "\n"
-             "public function manifest(d: deps::Deps) -> "
+             "public function manifest(d: deps::Deps) returns "
              "deps::Manifest:\n"
              "\td.package(\"greeter\", version: \"%s\")\n"
              "\treturn d.manifest([])\n"
@@ -230,7 +230,7 @@ static void make_registry_version(const char *version) {
     TEST_ASSERT_TRUE(write_text(path, text));
     snprintf(path, sizeof path, "%s/mod.frey", dir);
     snprintf(text, sizeof text,
-             "public function greet() -> string:\n"
+             "public function greet() returns string:\n"
              "\treturn \"hello, greeter %s\"\n"
              "end\n",
              version);
@@ -299,7 +299,7 @@ void test_regression_111_freya_packages_store(void) {
         "src/main.frey",
         "import greeter from greeter\n"
         "\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(greeter::greet())\n"
         "end\n"));
     set_env("FREYA_REGISTRY", "../registry");
@@ -351,7 +351,7 @@ void test_regression_111_freya_packages_store(void) {
         err, "hash mismatch for greeter 0.1.0"));
     TEST_ASSERT_TRUE(write_text(
         "../store/greeter@0.1.0/mod.frey",
-        "public function greet() -> string:\n"
+        "public function greet() returns string:\n"
         "\treturn \"hello, greeter 0.1.0\"\n"
         "end\n"));
     make_readonly("../store/greeter@0.1.0/mod.frey");

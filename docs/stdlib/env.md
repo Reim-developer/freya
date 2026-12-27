@@ -18,7 +18,7 @@ import std::env from std as env
 ```freya run
 import std::env from std as env
 
-private function main() -> void:
+private function main() returns void:
     env::set("FREYA_EXAMPLE_MODE", "on")
     print(env("FREYA_EXAMPLE_MODE").value_or("off"))
     print(env::os() != "")

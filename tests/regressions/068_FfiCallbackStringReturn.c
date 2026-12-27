@@ -67,18 +67,18 @@ void test_regression_068_ffi_callback_string_return(void) {
 
     snprintf(source, sizeof source,
              "private unsafe extern function apply_cb("
-             "cb: Function(string, float) -> float, s: string, "
-             "x: float) -> float from \"%s/libcb.so\" "
+             "cb: Function(string, float) returns float, s: string, "
+             "x: float) returns float from \"%s/libcb.so\" "
              "symbol \"apply_cb\"\n"
              "private unsafe extern function greet("
-             "cb: Function(integer) -> string, n: integer) -> string "
+             "cb: Function(integer) returns string, n: integer) returns string "
              "from \"%s/libcb.so\" symbol \"greet\"\n"
-             "private function main() -> void:\n"
+             "private function main() returns void:\n"
              "\tprint(unsafe apply_cb("
-             "anonymous function (s: string, x: float) -> float => "
+             "anonymous function (s: string, x: float) returns float => "
              "float(len(s)) + x, \"hello\", 1.5))\n"
              "\tprint(unsafe greet("
-             "anonymous function (n: integer) -> string => \"n={n}\", 42))\n"
+             "anonymous function (n: integer) returns string => \"n={n}\", 42))\n"
              "end\n",
              dir, dir);
 

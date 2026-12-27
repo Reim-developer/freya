@@ -19,7 +19,7 @@ visibility  = "public" | "private" ;
 declaration = visibility ( function | generator-function
             | async-function | unsafe-function | extern-function
             | host-function | macro-decl
-            | struct | class | enum | trait | alias | const
+            | struct | class | enum | trait | alias | constant
             | annotation )
             | implement | visibility use ;
 use         = "use" ident "::"
@@ -32,16 +32,16 @@ async-function = "async" [ "unsafe" ] function
             | "unsafe" "async" function ;
 unsafe-function = "unsafe" function ;
 extern-function = "unsafe" "extern" "function" ident
-              "(" [ params ] ")" "->" type
+              "(" [ params ] ")" "returns" type
               "from" string-literal "symbol" string-literal ;
 host-function = "host" "function" ident
-              "(" [ params ] ")" "->" type ;
+              "(" [ params ] ")" "returns" type ;
 macro-decl = "macro_rules" "!" ident ":"
               { matcher "=>" transcriber } "end" ;
 alias       = "type" ident "=" type ;
-const       = "const" ident ":" type "=" [ "-" ] literal ;
+constant    = "constant" ident ":" type "=" [ "-" ] literal ;
 function    = "function" ident [ type-params ]
-              "(" [ params ] ")" "->" type ":" block "end" ;
+              "(" [ params ] ")" "returns" type ":" block "end" ;
 type-params = "<" type-param { "," type-param } ">" ;
 type-param  = ident [ ":" trait-bound { "+" trait-bound } ] ;
 trait-bound = ident [ "." ident ] [ type-args ] ;
@@ -65,7 +65,7 @@ trait       = "trait" ident [ type-params ]
               [ ":" trait-bound { "+" trait-bound } ] ":"
               { trait-method } "end" ;
 trait-method = "public" "function" ident "(" params ")"
-              "->" type ( newline | ":" block "end" ) ;
+              "returns" type ( newline | ":" block "end" ) ;
 implement        = "implement" [ type-params ]
               ( type | trait-bound "for" type ) ":"
               { visibility function } "end" ;
@@ -92,9 +92,8 @@ from outside its smallest enclosing scope: every top-level
 declaration, `use` binding, struct and class field, class
 method, property, static method and constructor, and implement
 method is declared `public` or `private`. There is no default;
-omitting the keyword is an error naming the two choices, and
-the removed `pub` spelling is diagnosed with a suggestion to
-write `public`. `import`, `implement`, and test blocks carry no
+omitting the keyword is an error naming the two choices.
+`import`, `implement`, and test blocks carry no
 visibility of their own: an implement block's methods declare
 theirs, and a trait method is always `public`, because a trait
 is a public contract; a `private` trait method or
@@ -123,7 +122,7 @@ Parameters with defaults must come after every required parameter.
 A parameter may alias the caller's place instead of copying
 it: `reference name: T`, or `mutable reference name: T` when
 the parameter may rebind locally. A function may return a
-reference with `-> reference T`, and an inherent or class
+reference with `returns reference T`, and an inherent or class
 method may declare `reference self: Self` to observe the
 receiver place itself, including reentrant mutation. Reference
 parameters cannot have defaults and cannot be variadic.
@@ -140,7 +139,7 @@ parameters.
 An async function is declared `async function`, must return
 `Future<T>`, and produces a `T` from `return`; calling one
 creates a future and runs no body code. An async anonymous
-function is `async anonymous function [capture name] (params) -> Future<T>`
+function is `async anonymous function [capture name] (params) returns Future<T>`
 with an expression body after `=>` or a block body, and methods in
 implement, class, and trait declarations may be async, capturing
 `self` by value at the call. See
@@ -155,13 +154,13 @@ standard library uses unsafe functions for the raw pointer
 operations in [std/ffi](../stdlib/ffi.md).
 
 An extern declaration,
-`unsafe extern function name(params) -> type from "library" symbol "symbol"`,
+`unsafe extern function name(params) returns type from "library" symbol "symbol"`,
 names a C function with no body. Every call site must be inside
 an `unsafe` expression, and the signature restrictions and type
 mapping are specified in
 [FFI and embedding](../guide/ffi-and-embedding.md).
 
-A host declaration, `host function name(params) -> type`, names
+A host declaration, `host function name(params) returns type`, names
 a function the host program supplies, with no body and no
 `unsafe` at call sites: values cross as checked embedding
 trees. It may be `public` and imported. The declared name is the
@@ -174,7 +173,7 @@ site. The registration contract is specified
 in [FFI and embedding](../guide/ffi-and-embedding.md). A macro
 declaration is `macro_rules! name:` followed by
 matcher/transcriber rules and `end`, `template name(params)`
-with an optional `-> type`, or `macro name(params: ast) -> ast`;
+with an optional `returns type`, or `macro name(params: ast) returns ast`;
 a `comptime function` is callable only from AST macro bodies.
 See [Macros](../guide/macros.md).
 
@@ -183,7 +182,7 @@ A generator function is declared `generator function` (with
 like any function). It must return `Iterator<T>` and the `yield`
 operand must have type `T`. Calling one runs no body code. A
 generator used as a value has the ordinary function type
-`anonymous function (params) -> Iterator<T>`.
+`anonymous function (params) returns Iterator<T>`.
 
 ### Overloading
 
@@ -192,10 +191,10 @@ or inherent implement methods that share one name, one visibility,
 and one module, each declared with the `overload` marker
 after the visibility (and after `static` for a static
 method) and before the optional `async` or `generator`
-prefix: `public overload function render(value: integer) ->
+prefix: `public overload function render(value: integer) returns
 string:`, `public overload async function fetch(value: integer)
--> Future<integer>:`, `public static overload function make(value:
-integer) -> integer:`. A multi-file module is one module for this
+returns Future<integer>:`, `public static overload function make(value:
+integer) returns integer:`. A multi-file module is one module for this
 rule. No other module can extend the set, and a plain
 function or method sharing the set name is an error
 (E2101), as is a lone member with no partner.
@@ -225,11 +224,11 @@ with no expected type, or with one no member has, it is an
 error listing the candidates.
 
 ```freya compile-error
-private overload function render(value: integer) -> string:
+private overload function render(value: integer) returns string:
     return "integer"
 end
 
-private function main() -> void:
+private function main() returns void:
     print(render(1))
 end
 // error: has no partner
@@ -261,7 +260,7 @@ inference exceptions stated in
 [Types](types.md#inference-exceptions).
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     print(Some<integer>(41).value_or(0) + 1)
     print(None<integer>().value_or(7))
     print(Success<integer, string>(3).value_or(0))
@@ -278,7 +277,7 @@ checking; recursive aliases are an error. An alias to a struct
 or class can be constructed with `new Alias(...)`, which
 constructs the aliased type. See
 [Types](types.md#type-aliases) for the full statement, and
-[Types](types.md#function-types) for the `Function(A) -> B`
+[Types](types.md#function-types) for the `Function(A) returns B`
 type an alias commonly names. A constant has an
 `integer`, `float`, `boolean`, or `string` type and a literal value (a
 leading `-` is allowed on numeric literals); it is read like an
@@ -374,7 +373,7 @@ that can never match because earlier unguarded arms already cover
 it is an unreachable-arm type error, whether or not it has a guard.
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     variable whole: Option<integer> = Some(9)
     print(match whole { case value @ Some(n) => n + value.value_or(0), case None => 0 })
     print(match -3 { case ..0 => "negative", case 0 => "zero", case _ => "positive" })

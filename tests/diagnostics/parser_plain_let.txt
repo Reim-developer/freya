@@ -1,0 +1,6 @@
+exit: 1
+parser_plain_let.frey:2:9: error[E0201]: expected a newline after the statement, found identifier
+  |
+2 |     let x: integer = 1
+  |         ^ expected a newline after the statement
+  = help: compare with the grammar in the language reference

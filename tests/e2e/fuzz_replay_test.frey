@@ -17,7 +17,7 @@ import e2e from e2e as harness
 import std::path from std as path
 import std::process from std as process
 
-private function main() -> integer:
+private function main() returns integer:
 	mutable variable h: harness::Harness = harness::harness_new()
 	variable expected_seeds: integer[] = [29, 4, 4, 6, 4]
 	variable work: string = h.temp_dir("fuzz-replay")
@@ -46,7 +46,7 @@ private function main() -> integer:
 	return h.finish("fuzz_replay", 5)
 end
 
-private function colon_index(pair: string) -> integer:
+private function colon_index(pair: string) returns integer:
 	variable characters: character[] = pair.characters()
 	mutable variable i: integer = 0
 	while i < len(characters):

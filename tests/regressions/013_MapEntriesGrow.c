@@ -8,7 +8,7 @@
    corrupted the heap and crashed. Found by a map benchmark. */
 void test_regression_013_map_entries_grow(void) {
     RunResult result = run_source(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable m: Map<string, integer> = Map<string, integer> {}\n"
         "\tfor i: integer in 0..1000:\n"
         "\t\tm.insert(\"key{i}\", i)\n"

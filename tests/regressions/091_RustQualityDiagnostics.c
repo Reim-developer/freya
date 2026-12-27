@@ -7,7 +7,7 @@
    carry a code, caret label, and help line. */
 void test_regression_091_rust_quality_diagnostics(void) {
     RunResult result = run_source(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable x: integer = \"three\"\n"
         "\tprint(x)\n"
         "end\n");
@@ -21,7 +21,7 @@ void test_regression_091_rust_quality_diagnostics(void) {
         "private enum Shape:\n"
         "\tCircle(float)\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable s: Shape = new Shape(1.0)\n"
         "\tprint(s)\n"
         "end\n");
@@ -33,7 +33,7 @@ void test_regression_091_rust_quality_diagnostics(void) {
                                 "construct a variant instead"));
 
     result = run_source(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1 / 0)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

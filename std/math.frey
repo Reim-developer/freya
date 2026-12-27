@@ -2,7 +2,7 @@
 // Import with: import std::math from std as math
 
 @inline
-public function clamp<T: Ord>(value: T, low: T, high: T) -> T:
+public function clamp<T: Ord>(value: T, low: T, high: T) returns T:
 	if value < low:
 		return low
 	end
@@ -13,7 +13,7 @@ public function clamp<T: Ord>(value: T, low: T, high: T) -> T:
 end
 
 @inline
-public function sign(value: integer) -> integer:
+public function sign(value: integer) returns integer:
 	if value > 0:
 		return 1
 	end
@@ -24,7 +24,7 @@ public function sign(value: integer) -> integer:
 end
 
 // Greatest common divisor of the absolute values. gcd(0, 0) is 0.
-public function gcd(a: integer, b: integer) -> integer:
+public function gcd(a: integer, b: integer) returns integer:
 	mutable variable x: integer = abs(a)
 	mutable variable y: integer = abs(b)
 	while y != 0:
@@ -37,7 +37,7 @@ end
 
 // Least common multiple; 0 when either input is 0. Overflow of
 // the result is a runtime error, like all integer arithmetic.
-public function lcm(a: integer, b: integer) -> integer:
+public function lcm(a: integer, b: integer) returns integer:
 	if a == 0 or b == 0:
 		return 0
 	end
@@ -46,7 +46,7 @@ end
 
 // Integer power by squaring. A negative exponent is a runtime
 // error through the checked arithmetic of the loop guard below.
-public function pow_integer(base: integer, exponent: integer) -> integer:
+public function pow_integer(base: integer, exponent: integer) returns integer:
 	assert(exponent >= 0, "pow_integer exponent is negative")
 	mutable variable result: integer = 1
 	mutable variable factor: integer = base
@@ -63,7 +63,7 @@ public function pow_integer(base: integer, exponent: integer) -> integer:
 	return result
 end
 
-public function factorial(n: integer) -> integer:
+public function factorial(n: integer) returns integer:
 	assert(n >= 0, "factorial of a negative number")
 	mutable variable result: integer = 1
 	for i: integer in 2..=n:
@@ -72,7 +72,7 @@ public function factorial(n: integer) -> integer:
 	return result
 end
 
-public function is_prime(n: integer) -> boolean:
+public function is_prime(n: integer) returns boolean:
 	if n < 2:
 		return false
 	end
@@ -91,18 +91,18 @@ end
 
 // 1 + 2 + ... + n for n >= 0, computed in O(1).
 @inline
-public function sum_to(n: integer) -> integer:
+public function sum_to(n: integer) returns integer:
 	assert(n >= 0, "sum_to of a negative number")
 	return n * (n + 1) / 2
 end
 
 // Linear interpolation; t is not clamped.
 @inline
-public function lerp(a: float, b: float, t: float) -> float:
+public function lerp(a: float, b: float, t: float) returns float:
 	return a + (b - a) * t
 end
 
-public function average(xs: integer[]) -> Option<float>:
+public function average(xs: integer[]) returns Option<float>:
 	if len(xs) == 0:
 		return None
 	end
@@ -111,7 +111,7 @@ end
 
 // Median of a copy; the input order is preserved. For an even
 // count the mean of the two middle values is returned.
-public function median(xs: integer[]) -> Option<float>:
+public function median(xs: integer[]) returns Option<float>:
 	if len(xs) == 0:
 		return None
 	end

@@ -41,7 +41,7 @@ private macro_rules! grid:
     ($([$($e:expr),*]),*) => { [$([$($e),*]),*] }
 end
 
-private function main() -> void:
+private function main() returns void:
     variable rows: integer[][] = grid!([1, 2], [3, 4, 5])
     print(rows[0][1] + rows[1][2])
 end
@@ -69,11 +69,11 @@ a variadic fragment splices as an array literal, and a
 variadic typed parameter binds as an array of its type.
 
 ```freya run
-private template twice(x: integer) -> integer:
+private template twice(x: integer) returns integer:
     return x + x
 end
 
-private template sum_all(values: integer...) -> integer:
+private template sum_all(values: integer...) returns integer:
     mutable variable total: integer = 0
     for v: integer in values:
         total += v
@@ -81,7 +81,7 @@ private template sum_all(values: integer...) -> integer:
     return total
 end
 
-private function main() -> void:
+private function main() returns void:
     print(twice!(21))
     print(sum_all!(1, 2, 3, 4))
 end
@@ -100,14 +100,14 @@ name, so a shadowing binding would be ambiguous, and the error says so.
 
 ```freya run
 private template make_getter(name: ident, value: expr):
-    private function name() -> integer:
+    private function name() returns integer:
         return value
     end
 end
 
 make_getter!(answer, 42)
 
-private function main() -> void:
+private function main() returns void:
     print(answer())
 end
 // output:
@@ -154,17 +154,17 @@ nodes directly.
 a pattern. An unquote outside a quote form is an error.
 
 ```freya run
-private comptime function double_node(node: Ast) -> Ast:
+private comptime function double_node(node: Ast) returns Ast:
     return quote($(node) + $(node))
 end
 
-private macro doubled(node: ast) -> ast:
+private macro doubled(node: ast) returns ast:
     return double_node(node)
 end
 
-private macro make_fn(name: ast, value: ast) -> ast:
+private macro make_fn(name: ast, value: ast) returns ast:
     return quote_item:
-        private function $(name)() -> integer:
+        private function $(name)() returns integer:
             return $(value)
         end
     end
@@ -172,7 +172,7 @@ end
 
 make_fn!(answer, 42)
 
-private function main() -> void:
+private function main() returns void:
     print(doubled!(21))
     print(answer())
 end
@@ -216,7 +216,7 @@ private macro_rules! some_pat:
     ($n:ident) => { Some($n) }
 end
 
-private function main() -> void:
+private function main() returns void:
     variable x: integer_type!() = 7
     print(x)
     match Some(9):
@@ -249,12 +249,12 @@ keeps its written name, which is what makes item macros useful - so use
 `ast_gensym` when a generated name must be private.
 
 ```freya run
-private template with_temp(e: expr) -> integer:
+private template with_temp(e: expr) returns integer:
     variable temp: integer = e
     return temp * 2
 end
 
-private function main() -> void:
+private function main() returns void:
     variable temp: integer = 100
     print(with_temp!(temp + 1))
     print(temp)

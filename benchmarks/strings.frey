@@ -3,7 +3,7 @@
 // runner can prove the work happened.
 import std::strings from std as strings
 
-private function main() -> void:
+private function main() returns void:
 	mutable variable words: string[] = []
 	mutable variable i: integer = 0
 	while i < 4000:

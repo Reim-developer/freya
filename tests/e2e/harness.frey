@@ -43,13 +43,13 @@ public class Harness:
 	// finish, so a moved or dropped check cannot pass
 	// silently.
 	public function check(mutable variable self: Self, name: string, condition: boolean,
-		detail: string) -> void:
+		detail: string) returns void:
 		mutable variable context: hippo::Context = self.context
 		context.check(name, condition, detail)
 		self.context = context
 	end
 	// A fresh empty directory under the work root.
-	public function temp_dir(mutable variable self: Self, label: string) -> string:
+	public function temp_dir(mutable variable self: Self, label: string) returns string:
 		self.counter += 1
 		variable dir: string = path::join(self.work, "{label}-{self.counter}")
 		variable made: Result<integer, string> = fs::mkdir_all(dir)
@@ -61,7 +61,7 @@ public class Harness:
 	end
 	// Writes a file, creating parents; a failure is a harness
 	// error, not a check failure.
-	public function write(self: Self, file: string, content: string) -> void:
+	public function write(self: Self, file: string, content: string) returns void:
 		variable parent: string = path::dirname(file)
 		variable made: Result<integer, string> = fs::mkdir_all(parent)
 		variable written: Result<integer, string> = fs::write(file, content)
@@ -70,14 +70,14 @@ public class Harness:
 			exit(2)
 		end
 	end
-	public function read(self: Self, file: string) -> string:
+	public function read(self: Self, file: string) returns string:
 		return fs::read(file).value_or("")
 	end
 	// A forwarded program argument as an absolute path:
 	// relative arguments resolve against the launcher's
 	// root (the Bazel runfiles directory), never against
 	// the suite's foreign working directory.
-	public function resolve(self: Self, file: string) -> string:
+	public function resolve(self: Self, file: string) returns string:
 		if path::is_absolute(file):
 			return file
 		end
@@ -90,16 +90,16 @@ public class Harness:
 	// timeout kills the child and the Output reports it, so
 	// no hang is masked. A spawn failure becomes a status
 	// -999 Output carrying the message on stderr.
-	public function run(self: Self, arguments: string[]) -> process::Output:
+	public function run(self: Self, arguments: string[]) returns process::Output:
 		return self.run_full(arguments, [], "", false, "", 30000)
 	end
 	// The long bound for package installs and other
 	// subprocess-heavy checks.
-	public function run_long(self: Self, arguments: string[], cwd: string) -> process::Output:
+	public function run_long(self: Self, arguments: string[], cwd: string) returns process::Output:
 		return self.run_full(arguments, [], "", false, cwd, 600000)
 	end
 	public function run_full(self: Self, arguments: string[], env_pairs: string[], stdin_text: string,
-		stdin_piped: boolean, cwd: string, timeout_ms: integer) -> process::Output:
+		stdin_piped: boolean, cwd: string, timeout_ms: integer) returns process::Output:
 		return self.run_env(arguments, env_pairs, [], stdin_text, stdin_piped, cwd, timeout_ms)
 	end
 	// run_full with explicit environment removals, for checks
@@ -107,7 +107,7 @@ public class Harness:
 	// in from the launcher environment.
 	public function run_env(self: Self, arguments: string[], env_pairs: string[],
 		env_removals: string[], stdin_text: string, stdin_piped: boolean, cwd: string,
-		timeout_ms: integer) -> process::Output:
+		timeout_ms: integer) returns process::Output:
 		mutable variable cmd: process::Command = process::command(self.binary)
 		cmd.args(arguments)
 		for pair: string in env_pairs:
@@ -139,13 +139,13 @@ public class Harness:
 		end
 	end
 	// Runs an arbitrary program with the short bound.
-	public function run_program(self: Self, program: string, arguments: string[]) -> process::Output:
+	public function run_program(self: Self, program: string, arguments: string[]) returns process::Output:
 		return self.run_program_full(program, arguments, [], [], "", 30000)
 	end
 	// Runs an arbitrary program in a working directory
 	// (git fixture setup) with the short bound.
 	public function run_program_in(self: Self, program: string, arguments: string[],
-		cwd: string) -> process::Output:
+		cwd: string) returns process::Output:
 		return self.run_program_full(program, arguments, [], [], cwd, 30000)
 	end
 	// Runs an arbitrary program with explicit environment
@@ -157,7 +157,7 @@ public class Harness:
 	// shipped binary.
 	public function run_program_full(self: Self, program: string, arguments: string[],
 		env_pairs: string[], env_removals: string[], cwd: string,
-		timeout_ms: integer) -> process::Output:
+		timeout_ms: integer) returns process::Output:
 		mutable variable cmd: process::Command = process::command(program)
 		cmd.args(arguments)
 		for pair: string in env_pairs:
@@ -188,7 +188,7 @@ public class Harness:
 	// Writes source to a fresh file and runs the binary on it
 	// with the given command ("run" or "check").
 	public function program(mutable variable self: Self, source: string,
-		command: string) -> process::Output:
+		command: string) returns process::Output:
 		variable dir: string = self.temp_dir("program")
 		variable file: string = path::join(dir, "main.frey")
 		self.write(file, source)
@@ -197,7 +197,7 @@ public class Harness:
 	// Writes a multi-file program (parallel name/source
 	// arrays) and runs the binary on its entry file.
 	public function module_program(mutable variable self: Self, names: string[], sources: string[],
-		entry: string, command: string) -> process::Output:
+		entry: string, command: string) returns process::Output:
 		variable dir: string = self.temp_dir("modules")
 		mutable variable declarations: string = ""
 		mutable variable i: integer = 0
@@ -209,12 +209,12 @@ public class Harness:
 			i += 1
 		end
 		self.write(path::join(dir, "build.frey"),
-			"import std::build from std as build\n\npublic function targets(b: build::Builder) -> build::Graph:\n{declarations}\treturn b.graph([])\nend\n")
+			"import std::build from std as build\n\npublic function targets(b: build::Builder) returns build::Graph:\n{declarations}\treturn b.graph([])\nend\n")
 		return self.run([command, path::join(dir, entry)])
 	end
 	// JIT (default, hot functions compile) and --no-jit must
 	// agree on stdout, stderr, and exit code.
-	public function differential(mutable variable self: Self, name: string, source: string) -> void:
+	public function differential(mutable variable self: Self, name: string, source: string) returns void:
 		variable dir: string = self.temp_dir("differential")
 		variable file: string = path::join(dir, "main.frey")
 		self.write(file, source)
@@ -226,16 +226,16 @@ public class Harness:
 	end
 
 	// Whether a path exists / is a directory.
-	public function exists(self: Self, file: string) -> boolean:
+	public function exists(self: Self, file: string) returns boolean:
 		return fs::exists(file)
 	end
-	public function is_dir(self: Self, file: string) -> boolean:
+	public function is_dir(self: Self, file: string) returns boolean:
 		return fs::is_dir(file)
 	end
 	// Removes a file or tree; a missing path is fine. A real
 	// failure is a harness error, because later checks would
 	// silently test stale state.
-	public function remove_all(self: Self, file: string) -> void:
+	public function remove_all(self: Self, file: string) returns void:
 		variable removed: Result<integer, string> = fs::remove_all(file)
 		if removed.is_failure():
 			print("harness: cannot remove {file}")
@@ -243,14 +243,14 @@ public class Harness:
 		end
 	end
 	// Sorted entry names of a directory; empty when missing.
-	public function list_dir(self: Self, dir: string) -> string[]:
+	public function list_dir(self: Self, dir: string) returns string[]:
 		mutable variable names: string[] = fs::read_dir(dir).value_or([])
 		names.sort()
 		return names
 	end
 	// Copies a directory tree of text files (the shipped
 	// example project), creating parents.
-	public function copy_tree(self: Self, from_dir: string, to_dir: string) -> void:
+	public function copy_tree(self: Self, from_dir: string, to_dir: string) returns void:
 		variable made: Result<integer, string> = fs::mkdir_all(to_dir)
 		if made.is_failure():
 			print("harness: cannot create {to_dir}")
@@ -273,14 +273,14 @@ public class Harness:
 	end
 	// The shipped binary name decides the platform artifact
 	// spelling: freya.exe on Windows, freya elsewhere.
-	public function is_windows(self: Self) -> boolean:
+	public function is_windows(self: Self) returns boolean:
 		return self.binary.ends_with(".exe") or env("OS").value_or("") == "Windows_NT"
 	end
 	// Reports the shard through the Hippo runner and
 	// returns its exit code. The expected total is pinned:
 	// a check that moves between shards changes both pins
 	// on purpose, never silently.
-	public function finish(self: Self, shard: string, expected: integer) -> integer:
+	public function finish(self: Self, shard: string, expected: integer) returns integer:
 		variable outcome: hippo::Outcome = self.context.outcome()
 		if outcome.checks != expected:
 			// Report the failures themselves first: a count
@@ -293,12 +293,12 @@ public class Harness:
 		end
 		return hippo::run_suites([hippo::suite("e2e", [
 			hippo::test_case(shard,
-				anonymous function [capture outcome] () -> hippo::Outcome => outcome),
+				anonymous function [capture outcome] () returns hippo::Outcome => outcome),
 		])], [])
 	end
 end
 
-private function pair_index(pair: string) -> integer:
+private function pair_index(pair: string) returns integer:
 	mutable variable i: integer = 0
 	while i < len(pair):
 		if pair.byte_at(i) == 61:
@@ -310,7 +310,7 @@ private function pair_index(pair: string) -> integer:
 end
 
 // Builds the harness from the launcher environment.
-public function harness_new() -> Harness:
+public function harness_new() returns Harness:
 	variable binary: string = env("FREYA_E2E_BINARY").value_or("")
 	variable subject: string = env("FREYA_E2E_SUBJECT").value_or("")
 	variable work: string = env("FREYA_E2E_WORK").value_or("")
@@ -323,18 +323,18 @@ public function harness_new() -> Harness:
 end
 
 // Wall-clock seconds.
-public function now_seconds() -> float:
+public function now_seconds() returns float:
 	return time::now()
 end
 
-public function sleep_ms(milliseconds: integer) -> void:
+public function sleep_ms(milliseconds: integer) returns void:
 	time::sleep_ms(milliseconds)
 end
 
 // Quotes a string as a Freya string literal, for paths
 // interpolated into generated source: backslashes on Windows
 // would otherwise read as escape sequences.
-public function string_literal(value: string) -> string:
+public function string_literal(value: string) returns string:
 	mutable variable out: string = "\""
 	mutable variable i: integer = 0
 	while i < len(value):

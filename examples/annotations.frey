@@ -18,12 +18,12 @@ end
 
 @must_use(reason = "the greeting is the point")
 @inline
-private function greet(name: string) -> string:
+private function greet(name: string) returns string:
 	return "hello, " + name
 end
 
 @noinline
-private function health() -> integer:
+private function health() returns integer:
 	return 200
 end
 
@@ -35,12 +35,12 @@ private class Server:
 	end
 	@Route(path = "/health", priority = 1)
 	@Route(path = "/ready")
-	public function status(self: Self) -> integer:
+	public function status(self: Self) returns integer:
 		return health()
 	end
 end
 
-private function main() -> void:
+private function main() returns void:
 	print(greet("freya"))
 	variable server: Server = new Server(8080)
 	print(server.status())

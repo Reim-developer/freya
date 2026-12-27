@@ -32,14 +32,14 @@ test "env platform identity":
 	assert_eq(env::arch(), arch_name)
 end
 
-private function test_binary() -> string:
+private function test_binary() returns string:
 	return env("FREYA_TEST_BINARY").value_or("")
 end
 
-private function write_child() -> string:
+private function write_child() returns string:
 	variable path: string = "freya-process-test-child.frey"
 	variable source: string =
-		"import std::io from std as io\nprivate function main() -> integer:\n\tprint(args()[0])\n\tprint(env(\"FREYA_CHILD_ENV\").value_or(\"none\"))\n\tprint(io::read_line().value_or(\"eof\"))\n\treturn 3\nend\n"
+		"import std::io from std as io\nprivate function main() returns integer:\n\tprint(args()[0])\n\tprint(env(\"FREYA_CHILD_ENV\").value_or(\"none\"))\n\tprint(io::read_line().value_or(\"eof\"))\n\treturn 3\nend\n"
 	assert_true(fs::write(path, source).is_success())
 	return path
 end
@@ -121,7 +121,7 @@ test "command timeout kills and spawn wait collects once":
 	end
 	variable child: string = "freya-process-test-slow.frey"
 	assert_true(fs::write(child,
-		"import std::time from std as time\nprivate function main() -> void:\n\ttime::sleep_ms(30000)\nend\n")
+		"import std::time from std as time\nprivate function main() returns void:\n\ttime::sleep_ms(30000)\nend\n")
 		.is_success())
 	mutable variable slow: process::Command = process::command(binary)
 	slow.args(["run", child])
@@ -191,7 +191,7 @@ test "spawn_piped writes then reads interactively":
 	end
 	variable child: string = "freya-process-test-echo.frey"
 	assert_true(fs::write(child,
-		"import std::io from std as io\nprivate function main() -> integer:\n\tmutable variable line: Option<string> = io::read_line()\n\twhile line.is_some():\n\t\tprint(\"got:\" + line.value_or(\"\"))\n\t\tline = io::read_line()\n\tend\n\tprint(\"done\")\n\treturn 7\nend\n")
+		"import std::io from std as io\nprivate function main() returns integer:\n\tmutable variable line: Option<string> = io::read_line()\n\twhile line.is_some():\n\t\tprint(\"got:\" + line.value_or(\"\"))\n\t\tline = io::read_line()\n\tend\n\tprint(\"done\")\n\treturn 7\nend\n")
 		.is_success())
 	mutable variable cmd: process::Command = process::command(binary)
 	cmd.args(["run", child])
@@ -298,7 +298,7 @@ test "pipe operations reject explicit misuse":
 end
 
 private async function async_output_run(binary: string,
-	child: string) -> Future<Result<string, string>>:
+	child: string) returns Future<Result<string, string>>:
 	mutable variable cmd: process::Command = process::command(binary)
 	cmd.args(["run", child, "a b"])
 	cmd.env("FREYA_CHILD_ENV", "yes")
@@ -323,7 +323,7 @@ test "command output_async captures argv env stdin and status":
 end
 
 private async function async_piped_run(binary: string,
-	child: string) -> Future<Result<string, string>>:
+	child: string) returns Future<Result<string, string>>:
 	mutable variable cmd: process::Command = process::command(binary)
 	cmd.args(["run", child])
 	variable running: process::Child = await cmd.spawn_piped_async() otherwise error
@@ -365,14 +365,14 @@ test "spawn_piped_async writes then reads interactively":
 	end
 	variable child: string = "freya-process-test-echo.frey"
 	assert_true(fs::write(child,
-		"import std::io from std as io\nprivate function main() -> integer:\n\tmutable variable line: Option<string> = io::read_line()\n\twhile line.is_some():\n\t\tprint(\"got:\" + line.value_or(\"\"))\n\t\tline = io::read_line()\n\tend\n\tprint(\"done\")\n\treturn 7\nend\n")
+		"import std::io from std as io\nprivate function main() returns integer:\n\tmutable variable line: Option<string> = io::read_line()\n\twhile line.is_some():\n\t\tprint(\"got:\" + line.value_or(\"\"))\n\t\tline = io::read_line()\n\tend\n\tprint(\"done\")\n\treturn 7\nend\n")
 		.is_success())
 	assert_eq(block_on(async_piped_run(binary, child)).value_or("failed"), "done")
 	assert_true(fs::remove(child).is_success())
 end
 
 private async function async_deadline_run(binary: string,
-	child: string) -> Future<Result<string, string>>:
+	child: string) returns Future<Result<string, string>>:
 	mutable variable cmd: process::Command = process::command(binary)
 	cmd.args(["run", child])
 	cmd.timeout_ms(300)
@@ -389,14 +389,14 @@ test "command output_async deadline kills the child":
 	end
 	variable child: string = "freya-process-test-slow.frey"
 	assert_true(fs::write(child,
-		"import std::time from std as time\nprivate function main() -> void:\n\ttime::sleep_ms(30000)\nend\n")
+		"import std::time from std as time\nprivate function main() returns void:\n\ttime::sleep_ms(30000)\nend\n")
 		.is_success())
 	assert_eq(block_on(async_deadline_run(binary, child)).value_or("failed"), "done")
 	assert_true(fs::remove(child).is_success())
 end
 
 private async function async_overflow_run(binary: string,
-	child: string) -> Future<Result<string, string>>:
+	child: string) returns Future<Result<string, string>>:
 	mutable variable cmd: process::Command = process::command(binary)
 	cmd.args(["run", child])
 	cmd.timeout_ms(60000)
@@ -418,7 +418,7 @@ test "command output_async bounds captured output":
 	end
 	variable child: string = "freya-process-test-huge.frey"
 	assert_true(fs::write(child,
-		"private function main() -> void:\n\tmutable variable chunk: string = \"0123456789\"\n\twhile len(chunk) < 1048576:\n\t\tchunk = chunk + chunk\n\tend\n\tmutable variable i: integer = 0\n\twhile i < 65:\n\t\tprint(chunk)\n\t\ti = i + 1\n\tend\nend\n")
+		"private function main() returns void:\n\tmutable variable chunk: string = \"0123456789\"\n\twhile len(chunk) < 1048576:\n\t\tchunk = chunk + chunk\n\tend\n\tmutable variable i: integer = 0\n\twhile i < 65:\n\t\tprint(chunk)\n\t\ti = i + 1\n\tend\nend\n")
 		.is_success())
 	assert_eq(block_on(async_overflow_run(binary, child)).value_or("failed"), "done")
 	assert_true(fs::remove(child).is_success())

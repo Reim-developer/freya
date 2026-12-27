@@ -11,19 +11,19 @@ completion and returns its value.
 ```freya run
 import std::async from std as async
 
-private async function fetch(x: integer) -> Future<integer>:
+private async function fetch(x: integer) returns Future<integer>:
     await async::sleep(1)
     return x * 2
 end
 
-private async function both() -> Future<integer>:
+private async function both() returns Future<integer>:
     variable a: integer = await fetch(21)
     variable task: Task<integer> = spawn(fetch(100))
     variable b: integer = await task
     return a + b
 end
 
-private function main() -> void:
+private function main() returns void:
     print(block_on(both()))
 end
 // output:
@@ -74,7 +74,7 @@ multi handle driven by socket readiness in the reactor, so the loop
 never blocks on either. Waiting costs no polling.
 An async anonymous function uses
 the same capture rules as any other: `async anonymous function [capture
-total] (x: integer) -> Future<integer> => x + total`, or the block form
+total] (x: integer) returns Future<integer> => x + total`, or the block form
 ending with `end`. The expression body may `await`; its value is the
 future's result.
 
@@ -120,7 +120,7 @@ the process.
 
 Methods can be async in implement blocks, class bodies (including
 `static async function`), and trait declarations:
-`async function name(self: Self) -> Future<T>: ... end`.
+`async function name(self: Self) returns Future<T>: ... end`.
 Calling one creates the future without running the body, and
 `self` is captured by value at the call, so the future may
 outlive the receiver expression; mutations of `self` inside
@@ -165,18 +165,18 @@ tasks still await.
 ```freya run
 import std::async from std as async
 
-private async function slow() -> Future<integer>:
+private async function slow() returns Future<integer>:
     await async::sleep(10000)
     return 1
 end
 
-private async function run() -> Future<void>:
+private async function run() returns Future<void>:
     variable task: Task<integer> = spawn(slow())
     print(task.cancel())
     print(task.cancel())
 end
 
-private function main() -> void:
+private function main() returns void:
     block_on(run())
 end
 // output:

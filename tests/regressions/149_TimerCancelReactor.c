@@ -25,12 +25,12 @@ void test_regression_149_timer_cancel_reactor(void) {
     timespec_get(&start, TIME_UTC);
     expect_output(
         "import std::async from std as async\n"
-        "private async function slow() -> Future<integer>:\n"
+        "private async function slow() returns Future<integer>:\n"
         "\tdefer print(\"defer slow\")\n"
         "\tawait async::sleep(60000)\n"
         "\treturn 1\n"
         "end\n"
-        "private async function run() -> Future<void>:\n"
+        "private async function run() returns Future<void>:\n"
         "\tvariable task: Task<integer> = spawn(slow())\n"
         "\tawait async::sleep(20)\n"
         "\tprint(task.cancel())\n"
@@ -38,7 +38,7 @@ void test_regression_149_timer_cancel_reactor(void) {
         "\tawait async::sleep(20)\n"
         "\tprint(\"run done\")\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tblock_on(run())\n"
         "\tprint(\"main done\")\n"
         "end\n",
@@ -48,18 +48,18 @@ void test_regression_149_timer_cancel_reactor(void) {
     timespec_get(&start, TIME_UTC);
     expect_output(
         "import std::async from std as async\n"
-        "private async function slow() -> Future<void>:\n"
+        "private async function slow() returns Future<void>:\n"
         "\tdefer print(\"defer huge\")\n"
         "\tawait async::sleep(9223372036854775807)\n"
         "\tprint(\"never\")\n"
         "end\n"
-        "private async function run() -> Future<void>:\n"
+        "private async function run() returns Future<void>:\n"
         "\tvariable task: Task<void> = spawn(slow())\n"
         "\tawait async::sleep(20)\n"
         "\tprint(task.cancel())\n"
         "\tawait async::sleep(20)\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tblock_on(run())\n"
         "\tprint(\"done\")\n"
         "end\n",

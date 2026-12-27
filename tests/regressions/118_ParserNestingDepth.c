@@ -58,24 +58,24 @@ static void expect_runs(char *source, const char *output) {
 void test_regression_118_parser_nesting_depth(void) {
     /* Prefix operator chains. */
     expect_too_deep(repeat_join(
-        "private function main() -> void:\n\tprint(", "not ", 20000,
+        "private function main() returns void:\n\tprint(", "not ", 20000,
         "true)\nend\n"));
     expect_too_deep(repeat_join(
-        "private function main() -> void:\n\tprint(", "- ", 20000,
+        "private function main() returns void:\n\tprint(", "- ", 20000,
         "1)\nend\n"));
     expect_too_deep(repeat_join(
-        "private function main() -> void:\n\tprint(", "~", 20000,
+        "private function main() returns void:\n\tprint(", "~", 20000,
         "1)\nend\n"));
     expect_too_deep(repeat_join(
-        "private function main() -> void:\n\tprint(", "await ",
+        "private function main() returns void:\n\tprint(", "await ",
         20000, "1)\nend\n"));
     expect_too_deep(repeat_join(
-        "private function main() -> void:\n\tprint(", "unsafe ",
+        "private function main() returns void:\n\tprint(", "unsafe ",
         20000, "1)\nend\n"));
 
     /* Right-associative power chain. */
     expect_too_deep(repeat_join(
-        "private function main() -> void:\n\tprint(1", " ** 1",
+        "private function main() returns void:\n\tprint(1", " ** 1",
         20000, ")\nend\n"));
 
     /* Type nesting: parentheses, function return types,
@@ -84,8 +84,8 @@ void test_regression_118_parser_nesting_depth(void) {
         char *open = repeat_join("private function f(x: ", "(",
                                  20000, "integer");
         char *close = repeat_join("", ")", 20000,
-                                  ") -> integer:\n\treturn 1\nend\n"
-                                  "private function main() -> "
+                                  ") returns integer:\n\treturn 1\nend\n"
+                                  "private function main() returns "
                                   "void:\n\tprint(1)\nend\n");
         char *source =
             (char *)malloc(strlen(open) + strlen(close) + 1);
@@ -97,15 +97,15 @@ void test_regression_118_parser_nesting_depth(void) {
         expect_too_deep(source);
     }
     expect_too_deep(repeat_join(
-        "private function f(x: ", "Function(integer) -> ", 20000,
-        "integer) -> integer:\n\treturn 1\nend\n"
-        "private function main() -> void:\n\tprint(1)\nend\n"));
+        "private function f(x: ", "Function(integer) returns ", 20000,
+        "integer) returns integer:\n\treturn 1\nend\n"
+        "private function main() returns void:\n\tprint(1)\nend\n"));
     {
         char *open = repeat_join("private function f(x: ",
                                  "Option<", 20000, "integer");
         char *close = repeat_join("", ">", 20000,
-                                  ") -> integer:\n\treturn 1\nend\n"
-                                  "private function main() -> "
+                                  ") returns integer:\n\treturn 1\nend\n"
+                                  "private function main() returns "
                                   "void:\n\tprint(1)\nend\n");
         char *source =
             (char *)malloc(strlen(open) + strlen(close) + 1);
@@ -118,43 +118,43 @@ void test_regression_118_parser_nesting_depth(void) {
     }
     expect_too_deep(repeat_join(
         "private function f(x: integer", "[]", 20000,
-        ") -> integer:\n\treturn 1\nend\n"
-        "private function main() -> void:\n\tprint(1)\nend\n"));
+        ") returns integer:\n\treturn 1\nend\n"
+        "private function main() returns void:\n\tprint(1)\nend\n"));
     /* Suffixes count toward total type depth, including
        suffixes stacked between generic levels. */
     expect_too_deep(repeat_join(
         "private function f(x: Option<integer", "[]", 64,
-        ">) -> integer:\n\treturn 1\nend\n"
-        "private function main() -> void:\n\tprint(1)\nend\n"));
+        ">) returns integer:\n\treturn 1\nend\n"
+        "private function main() returns void:\n\tprint(1)\nend\n"));
 
     /* Nesting at the limit still compiles, at the same
        boundary the leaf check always enforced: 64 prefix
        operators in return position, 65 power terms, 64
        parenthesized, function, or array type levels. */
     expect_runs(repeat_join(
-                    "private function f() -> boolean:\n\treturn ",
+                    "private function f() returns boolean:\n\treturn ",
                     "not ", 64,
                     "true\nend\n"
-                    "private function main() -> void:\n"
+                    "private function main() returns void:\n"
                     "\tprint(f())\nend\n"),
                 "true\n");
     expect_runs(repeat_join(
-                    "private function main() -> void:\n\tprint(",
+                    "private function main() returns void:\n\tprint(",
                     "- ", 64, "1)\nend\n"),
                 "1\n");
     expect_runs(repeat_join(
-                    "private function f() -> integer:\n\treturn 1",
+                    "private function f() returns integer:\n\treturn 1",
                     " ** 1", 64,
                     "\nend\n"
-                    "private function main() -> void:\n"
+                    "private function main() returns void:\n"
                     "\tprint(f())\nend\n"),
                 "1\n");
     {
         char *open =
             repeat_join("private function f(x: ", "(", 64, "integer");
         char *close = repeat_join("", ")", 64,
-                                  ") -> integer:\n\treturn x\nend\n"
-                                  "private function main() -> "
+                                  ") returns integer:\n\treturn x\nend\n"
+                                  "private function main() returns "
                                   "void:\n\tprint(f(7))\nend\n");
         char *source =
             (char *)malloc(strlen(open) + strlen(close) + 1);
@@ -166,24 +166,24 @@ void test_regression_118_parser_nesting_depth(void) {
         expect_runs(source, "7\n");
     }
     expect_runs(repeat_join(
-                    "private function f(x: ", "Function(integer) -> ",
+                    "private function f(x: ", "Function(integer) returns ",
                     64,
-                    "integer) -> integer:\n\treturn 1\nend\n"
-                    "private function main() -> void:\n"
+                    "integer) returns integer:\n\treturn 1\nend\n"
+                    "private function main() returns void:\n"
                     "\tprint(1)\nend\n"),
                 "1\n");
     expect_runs(repeat_join(
                     "private function f(x: integer", "[]", 64,
-                    ") -> integer:\n\treturn 1\nend\n"
-                    "private function main() -> void:\n"
+                    ") returns integer:\n\treturn 1\nend\n"
+                    "private function main() returns void:\n"
                     "\tprint(1)\nend\n"),
                 "1\n");
     {
         char *open = repeat_join("private function f(x: ",
                                  "Option<", 32, "integer");
         char *close = repeat_join("", ">", 32,
-                                  ") -> integer:\n\treturn 1\nend\n"
-                                  "private function main() -> "
+                                  ") returns integer:\n\treturn 1\nend\n"
+                                  "private function main() returns "
                                   "void:\n\tprint(1)\nend\n");
         char *source =
             (char *)malloc(strlen(open) + strlen(close) + 1);

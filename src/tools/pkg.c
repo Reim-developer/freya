@@ -12,7 +12,7 @@
  * Manifest deps.frey, analyzed in the sandbox like
  * build.frey (see include/freya/deps_file.h):
  *   import std::deps from std as deps
- *   public function manifest(d: deps::Deps) -> deps::Manifest:
+ *   public function manifest(d: deps::Deps) returns deps::Manifest:
  *       d.package("app", version: "0.1.0")
  *       variable greeter: deps::Dependency = d.path("greeter", "../greeter")
  *       variable helper: deps::Dependency = d.git("helper",
@@ -110,7 +110,7 @@ static int scaffold_project(FILE *out, FILE *err,
     }
     snprintf(text, sizeof text,
              "import std::deps from std as deps\n\n"
-             "public function manifest(d: deps::Deps) -> "
+             "public function manifest(d: deps::Deps) returns "
              "deps::Manifest:\n"
              "\td.package(\"%s\", version: \"0.1.0\")\n"
              "\treturn d.manifest([])\nend\n",
@@ -121,7 +121,7 @@ static int scaffold_project(FILE *out, FILE *err,
     }
     snprintf(text, sizeof text,
              "import std::build from std as build\n\n"
-             "public function targets(b: build::Builder) -> "
+             "public function targets(b: build::Builder) returns "
              "build::Graph:\n"
              "\tvariable tests: build::Target = b.freya_test("
              "\"%s-tests\", entry: \"tests/%s_test.frey\")\n"
@@ -133,7 +133,7 @@ static int scaffold_project(FILE *out, FILE *err,
     }
     if (!freya_pkg_make_dir(src_dir) ||
         !freya_pkg_write_file(main_file,
-                    "private function main() -> void:\n"
+                    "private function main() returns void:\n"
                     "\tprint(\"hello, freya\")\nend\n")) {
         fprintf(err, "freya: error[E1105]: cannot write %s\n", main_file);
         return 1;

@@ -114,16 +114,16 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
         snprintf(what, sizeof what, "return value of '%s'",
                  function->name == NULL ? "function"
                                         : function->name);
-        snprintf(prefix, sizeof prefix, "function %s(...) ->",
+        snprintf(prefix, sizeof prefix, "function %s(...) returns",
                  function->name == NULL ? "name" : function->name);
-        /* The example reads "function f(...) ->: type"; trim
+        /* The example reads "function f(...) returns: type"; trim
            the colon the generic helper inserts by using a
            dedicated diagnostic instead. */
         {
             char help[768];
             snprintf(help, sizeof help,
                      "write '%s type:' after the parameter list, "
-                     "as in 'function %s(...) -> integer:'; return "
+                     "as in 'function %s(...) returns integer:'; return "
                      "annotations are required",
                      prefix,
                      function->name == NULL ? "name"
@@ -134,7 +134,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                     "missing type annotation",
                 help,
                 "missing return type annotation for %s: expected "
-                "an explicit '-> type' annotation, found none",
+                "an explicit 'returns type' annotation, found none",
                 what);
         }
     }

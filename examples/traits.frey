@@ -5,8 +5,8 @@
 // Run with: freya run examples/traits.frey
 
 private trait Show:
-	public function show(self: Self) -> string
-	public function label(self: Self) -> string:
+	public function show(self: Self) returns string
+	public function label(self: Self) returns string:
 		return "[" + self.show() + "]"
 	end
 end
@@ -17,25 +17,25 @@ private struct Vec:
 end
 
 implement Show for Vec:
-	public function show(self: Vec) -> string:
+	public function show(self: Vec) returns string:
 		return "vec"
 	end
 end
 
 implement Add for Vec:
-	public function add(self: Vec, other: Vec) -> Vec:
+	public function add(self: Vec, other: Vec) returns Vec:
 		return new Vec(x: self.x + other.x, y: self.y + other.y)
 	end
 end
 
 implement Eq for Vec:
-	public function eq(self: Vec, other: Vec) -> boolean:
+	public function eq(self: Vec, other: Vec) returns boolean:
 		return self.x == other.x and self.y == other.y
 	end
 end
 
 implement Ord for Vec:
-	public function cmp(self: Vec, other: Vec) -> integer:
+	public function cmp(self: Vec, other: Vec) returns integer:
 		if self.x != other.x:
 			return self.x < other.x ? -1 : 1
 		end
@@ -48,7 +48,7 @@ private struct Countdown:
 end
 
 implement Iterator<integer> for Countdown:
-	public function next(mutable variable self: Countdown) -> Option<integer>:
+	public function next(mutable variable self: Countdown) returns Option<integer>:
 		if self.current <= 0:
 			return None
 		end
@@ -58,25 +58,25 @@ implement Iterator<integer> for Countdown:
 	end
 end
 
-private function describe<T: Show>(value: T) -> string:
+private function describe<T: Show>(value: T) returns string:
 	return value.label()
 end
 
-private function total<T: Add>(a: T, b: T) -> T:
+private function total<T: Add>(a: T, b: T) returns T:
 	return a + b
 end
 
 private trait Named: Show:
-	public function name(self: Self) -> string
+	public function name(self: Self) returns string
 end
 
 implement Named for Vec:
-	public function name(self: Vec) -> string:
+	public function name(self: Vec) returns string:
 		return "vec"
 	end
 end
 
-private function drain<I: Iterator<integer>>(mutable variable it: I) -> integer:
+private function drain<I: Iterator<integer>>(mutable variable it: I) returns integer:
 	mutable variable sum: integer = 0
 	for n: integer in it:
 		sum += n
@@ -84,7 +84,7 @@ private function drain<I: Iterator<integer>>(mutable variable it: I) -> integer:
 	return sum
 end
 
-private function main() -> void:
+private function main() returns void:
 	mutable variable a: Vec = new Vec(x: 1, y: 2)
 	variable b: Vec = new Vec(x: 3, y: 4)
 	print(describe<Vec>(a))

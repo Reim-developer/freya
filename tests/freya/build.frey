@@ -7,7 +7,7 @@
 // the suite: freya test --filter math_test tests/freya.
 import std::build from std as build
 
-public function targets(b: build::Builder) -> build::Graph:
+public function targets(b: build::Builder) returns build::Graph:
 	variable async_tests: build::Target = b.freya_test("std-async", entry: "async_test.frey")
 	variable collections_tests: build::Target =
 		b.freya_test("std-collections", entry: "collections_test.frey")

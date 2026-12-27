@@ -6,7 +6,7 @@ import mid from mid
 
 private use mid::add as sum
 
-private function main() -> void:
+private function main() returns void:
 	print(mid::add(1, 2))
 	print(sum(3, 4))
 	print(mid::ANSWER)

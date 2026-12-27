@@ -75,7 +75,7 @@ void test_regression_058_machine_simd_kernels(void) {
     /* The VM recognizes the patterns in IR. */
     {
         RunResult result = run_source(
-            "private function main() -> void:\n"
+            "private function main() returns void:\n"
             "\tmutable variable xs: integer[] = []\n"
             "\tfor i: integer in 0..100:\n"
             "\t\txs.push(i)\n"

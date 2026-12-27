@@ -1,4 +1,4 @@
 import nosuchmodule from nosuchmodule as nope
-private function main() -> void:
+private function main() returns void:
     print(1)
 end

@@ -364,7 +364,7 @@ $ freya repl
 >>> variable x: integer = 40
 >>> x + 2
 42
->>> function double(n: integer) -> integer:
+>>> function double(n: integer) returns integer:
 ...     return n * 2
 ... end
 >>> double(x)

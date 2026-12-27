@@ -271,7 +271,7 @@ static FreyaReflectMethod reflect_method(FreyaArena *arena,
     used = strlen(signature);
     if (used + 1 < sizeof signature) {
         snprintf(signature + used, sizeof signature - used,
-                 ") -> %s%s",
+                 ") returns %s%s",
                  method.return_is_reference ? "reference " : "",
                  method.return_type_name);
     }

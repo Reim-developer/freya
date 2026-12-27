@@ -44,12 +44,12 @@ void test_regression_023_allocation_pooling(void) {
         "\tpublic y: integer\n"
         "\tpublic name: string\n"
         "end\n"
-        "private generator function gen(n: integer) -> Iterator<integer>:\n"
+        "private generator function gen(n: integer) returns Iterator<integer>:\n"
         "\tfor i: integer in 0..n:\n"
         "\t\tyield i % 7\n"
         "\tend\n"
         "end\n"
-        "private function helper() -> integer:\n"
+        "private function helper() returns integer:\n"
         "\tmutable variable total: integer = 0\n"
         "\tfor i: integer in 0..20000:\n"
         "\t\tvariable s: Shape = i % 2 == 0 ? Shape::Circle(i % 5) : Shape::Square(i % 3)\n"
@@ -70,7 +70,7 @@ void test_regression_023_allocation_pooling(void) {
         "\tend\n"
         "\treturn total\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(helper())\n"
         "end\n",
         "709955\n");
@@ -81,7 +81,7 @@ void test_regression_023_allocation_pooling(void) {
        objects are then dropped and smaller ones allocated again,
        so stale capacity or contents would show. */
     expect_pooled(
-        "private function helper() -> integer:\n"
+        "private function helper() returns integer:\n"
         "\tmutable variable total: integer = 0\n"
         "\tfor i: integer in 0..2000:\n"
         "\t\tmutable variable s: string = \"x\"\n"
@@ -102,7 +102,7 @@ void test_regression_023_allocation_pooling(void) {
         "\tend\n"
         "\treturn total\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(helper())\n"
         "end\n",
         "1998000\n");
@@ -129,7 +129,7 @@ void test_regression_023_allocation_pooling(void) {
         "\tpublic p: integer\n"
         "\tpublic q: integer\n"
         "end\n"
-        "private function helper() -> integer:\n"
+        "private function helper() returns integer:\n"
         "\tmutable variable total: integer = 0\n"
         "\tfor i: integer in 0..5000:\n"
         "\t\tvariable w: Wide = new Wide(a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: 9, j: 10, k: 11, l: 12, m: 13, n: 14, o: 15, p: 16, q: i % 7)\n"
@@ -145,7 +145,7 @@ void test_regression_023_allocation_pooling(void) {
         "\tend\n"
         "\treturn total\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(helper())\n"
         "end\n",
         "2514995\n");
@@ -160,7 +160,7 @@ void test_regression_023_allocation_pooling(void) {
             "\tpublic items: Node[]\n"
             "\tpublic value: integer\n"
             "end\n"
-            "private function helper() -> integer:\n"
+            "private function helper() returns integer:\n"
             "\tmutable variable keep: Node[] = [new Node(items: [], value: 7)]\n"
             "\tkeep[0].items = keep\n"
             "\tmutable variable total: integer = 0\n"
@@ -171,7 +171,7 @@ void test_regression_023_allocation_pooling(void) {
             "\tend\n"
             "\treturn total + keep[0].items[0].value\n"
             "end\n"
-            "private function main() -> void:\n"
+            "private function main() returns void:\n"
             "\tprint(helper())\n"
             "end\n";
         size_t baseline = freya_runtime_live_objects();

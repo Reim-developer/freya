@@ -249,13 +249,11 @@ static void parse_capture_list(Parser *parser,
 
 /* Parses an anonymous function literal after its head
    ('anonymous function', optionally preceded by 'async' or
-   'generator', or the removed 'fn' spelling the caller has
-   already diagnosed). The capture list comes before the
-   parameters; '=>' introduces an expression body and ':'
-   a block body closed by 'end'. */
+   'generator'). The capture list comes before the parameters;
+   '=>' introduces an expression body and ':' a block body
+   closed by 'end'. */
 static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
-                               int is_generator, int is_async,
-                               int removed_fn_spelling) {
+                               int is_generator, int is_async) {
     FreyaFunction *function =
         freya_parser_new_function(parser, "<lambda>", span);
     FreyaExpr *expr =
@@ -263,12 +261,7 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
     function->is_lambda = 1;
     function->is_generator = is_generator;
     function->is_async = is_async;
-    /* The removed fn spelling captured implicitly; keep that
-       meaning during recovery so its one migration diagnostic
-       does not cascade into capture errors. */
-    function->capture_mode = removed_fn_spelling
-                                 ? FREYA_CAPTURE_AUTO
-                                 : FREYA_CAPTURE_EXPLICIT;
+    function->capture_mode = FREYA_CAPTURE_EXPLICIT;
     if (check(parser, FREYA_TOK_LT)) {
         int depth = 0;
         freya_parser_error_ex(
@@ -279,7 +272,7 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
             "'identity<integer>', or write the concrete parameter "
             "types here",
             "an anonymous function cannot declare type "
-            "parameters; its type 'Function(T) -> U' is always "
+            "parameters; its type 'Function(T) returns U' is always "
             "concrete");
         do {
             if (check(parser, FREYA_TOK_LT)) depth++;
@@ -337,12 +330,12 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
     }
     skip_newlines(parser);
     freya_parser_expect(parser, FREYA_TOK_RPAREN, "')' after the parameters");
-    if (!check(parser, FREYA_TOK_ARROW)) {
+    if (!at_word(parser, 0, "returns")) {
         function->return_annotation_missing = 1;
         function->return_type =
             freya_parser_new_type(parser, FREYA_TYPE_ERROR, span);
     } else {
-        freya_parser_expect(parser, FREYA_TOK_ARROW, "'->' before the return type");
+        advance(parser); /* returns */
         function->return_type = freya_parser_parse_return_type(
             parser, &function->return_is_reference);
     }
@@ -352,7 +345,7 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
             freya_parser_error_ex(
                 parser, span,
                     FREYA_DIAG_PARSE_UNEXPECTED, "generator expression body",
-                "write 'generator anonymous function (...) -> "
+                "write 'generator anonymous function (...) returns "
                 "Iterator<T>:' with yield statements and 'end'",
                 "a generator anonymous function must use a block "
                 "body with yield statements");
@@ -393,29 +386,8 @@ static int clamp_format_value(int64_t value) {
     return value > INT_MAX ? INT_MAX : (int)value;
 }
 
-/* The removed fn(...) literal spelling. Parsing continues
-   with the old meaning so one diagnostic does not cascade. */
-static void error_removed_fn_literal(Parser *parser, FreyaSpan span,
-                                     const char *prefix) {
-    char help[256];
-    snprintf(help, sizeof help,
-             "write '%sanonymous function [capture name] "
-             "(x: integer) -> integer => x + 1', naming every captured "
-             "binding, or '[auto capture]' for all of them; "
-             "'Function(integer) -> integer' is the type",
-             prefix);
-    freya_parser_error_ex(
-        parser, span,
-            FREYA_DIAG_PARSE_REMOVED_SPELLING,
-            "removed 'fn' literal spelling", help,
-        "the 'fn' anonymous function spelling was removed; "
-        "the function type is spelled 'Function(A) -> B'");
-}
-
 /* Parses an anonymous function literal whose async or
-   generator prefix (possibly empty) the caller consumed:
-   'anonymous function' starts the literal, the removed 'fn'
-   spelling is diagnosed and recovered. */
+   generator prefix (possibly empty) the caller consumed. */
 static FreyaExpr *parse_anonymous_function(Parser *parser,
                                           FreyaSpan span,
                                           int is_generator,
@@ -428,17 +400,12 @@ static FreyaExpr *parse_anonymous_function(Parser *parser,
         peek_at(parser, 1)->kind == FREYA_TOK_FUNCTION) {
         advance(parser); /* anonymous */
         advance(parser); /* function */
-        return parse_lambda(parser, span, is_generator, is_async, 0);
-    }
-    if (check(parser, FREYA_TOK_FN)) {
-        error_removed_fn_literal(parser, peek(parser)->span, prefix);
-        advance(parser); /* fn */
-        return parse_lambda(parser, span, is_generator, is_async, 1);
+        return parse_lambda(parser, span, is_generator, is_async);
     }
     {
         char help[192];
         snprintf(help, sizeof help,
-                 "write '%sanonymous function (x: integer) -> integer "
+                 "write '%sanonymous function (x: integer) returns integer "
                  "=> x + 1'",
                  prefix);
         freya_parser_error_ex(
@@ -446,7 +413,7 @@ static FreyaExpr *parse_anonymous_function(Parser *parser,
             "expected 'anonymous function'", help,
             "expected 'anonymous function' after the prefix");
     }
-    return parse_lambda(parser, span, is_generator, is_async, 1);
+    return parse_lambda(parser, span, is_generator, is_async);
 }
 
 FreyaExpr *freya_parser_parse_primary(Parser *parser) {
@@ -530,8 +497,6 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
         }
         return expr;
     }
-    case FREYA_TOK_FN:
-        return parse_anonymous_function(parser, token->span, 0, 0);
     case FREYA_TOK_GENERATOR:
         advance(parser);
         return parse_anonymous_function(parser, token->span, 1, 0);

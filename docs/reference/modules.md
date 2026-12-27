@@ -13,11 +13,11 @@ public struct Box<T>:
     public value: T
 end
 
-public function identity<T>(value: T) -> T:
+public function identity<T>(value: T) returns T:
     return value
 end
 
-public function wrap<T>(value: T) -> Box<T>:
+public function wrap<T>(value: T) returns Box<T>:
     return new Box<T>(value: value)
 end
 ```
@@ -27,7 +27,7 @@ The crate is declared in `build.frey`, beside the targets:
 ```freya file group=reference-modules file=build.frey
 import std::build from std as build
 
-public function targets(b: build::Builder) -> build::Graph:
+public function targets(b: build::Builder) returns build::Graph:
     b.crate("containers", root: "containers.frey")
     return b.graph([])
 end
@@ -38,7 +38,7 @@ Then `main.frey` imports the crate by name:
 ```freya run group=reference-modules file=main.frey
 import containers from containers
 
-private function main() -> void:
+private function main() returns void:
     variable boxed: containers::Box<containers::Box<integer>> =
         containers::wrap<containers::Box<integer>>(
             new containers::Box<integer>(value: 42))
@@ -93,7 +93,7 @@ end
   are errors naming the declaration involved.
 - Every declaration states its visibility explicitly.
   `public function`, `public struct`, `public class`,
-  `public enum`, `public type`, and `public const` export a
+  `public enum`, `public type`, and `public constant` export a
   declaration, as do `public generator function` and
   `public trait`; the `private` forms are visible only in
   their module. A `public class` exports the class type; its
@@ -259,9 +259,9 @@ written `use`.
 This example is four files. `lib.frey` defines the declarations:
 
 ```freya file group=reference-reexport file=lib.frey
-public const ANSWER: integer = 42
+public constant ANSWER: integer = 42
 
-public function add(a: integer, b: integer) -> integer:
+public function add(a: integer, b: integer) returns integer:
     return a + b
 end
 ```
@@ -271,7 +271,7 @@ end
 ```freya file group=reference-reexport file=build.frey
 import std::build from std as build
 
-public function targets(b: build::Builder) -> build::Graph:
+public function targets(b: build::Builder) returns build::Graph:
     b.crate("lib", root: "lib.frey")
     b.crate("mid", root: "mid.frey")
     return b.graph([])
@@ -294,7 +294,7 @@ import mid from mid
 
 private use mid::add as sum
 
-private function main() -> void:
+private function main() returns void:
     print(mid::add(1, 2))
     print(sum(3, 4))
     print(mid::ANSWER)

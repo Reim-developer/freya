@@ -24,7 +24,7 @@ void test_regression_114_thread_shared_string_constants(void) {
         "\tpublic files: string[]\n"
         "end\n"
         "\n"
-        "private function work(n: integer) -> integer:\n"
+        "private function work(n: integer) returns integer:\n"
         "\tmutable variable total: integer = 0\n"
         "\tmutable variable round: integer = 0\n"
         "\twhile round < n:\n"
@@ -32,7 +32,7 @@ void test_regression_114_thread_shared_string_constants(void) {
         "\t\tmutable variable i: integer = 0\n"
         "\t\twhile i < 40:\n"
         "\t\t\tcases.push(new Case( kind: i, name: \"case-{i}\",\n"
-        "\t\t\t\tsource: \"private function main() -> void:\\n\\tprint({i})\\nend\\n\",\n"
+        "\t\t\t\tsource: \"private function main() returns void:\\n\\tprint({i})\\nend\\n\",\n"
         "\t\t\t\targs: [\"one\", \"two\", \"{i}\"], files: [\"a.frey\", \"sub/b.frey\"] ))\n"
         "\t\t\ti += 1\n"
         "\t\tend\n"
@@ -45,9 +45,9 @@ void test_regression_114_thread_shared_string_constants(void) {
         "\treturn total\n"
         "end\n"
         "\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable spawned: JoinHandle<integer> = thread_spawn(\n"
-        "\t\tanonymous function () -> integer:\n"
+        "\t\tanonymous function () returns integer:\n"
         "\t\t\treturn work(100)\n"
         "\t\tend)\n"
         "\tvariable mine: integer = work(100)\n"
@@ -60,5 +60,5 @@ void test_regression_114_thread_shared_string_constants(void) {
         "\t\tend\n"
         "\tend\n"
         "end\n",
-        "total 514000\n");
+        "total 554000\n");
 }

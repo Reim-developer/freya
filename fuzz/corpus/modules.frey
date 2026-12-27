@@ -3,7 +3,7 @@ public struct Pair<A, B>:
 	public first: A
 	public second: B
 end
-private function main() -> void:
+private function main() returns void:
 	variable p: math::Box<integer> = new math::Box<integer>(value: math::add(1, 2))
 	print(math::identity<integer>(p.value))
 end

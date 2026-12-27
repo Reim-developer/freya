@@ -102,7 +102,7 @@
 #define PRELUDE                                                        \
     "import std::process from std as process\n"                         \
     "import std::async from std as async\n"                             \
-    "private function command_for(script: string) -> "                 \
+    "private function command_for(script: string) returns "                 \
     "process::Command:\n"                                              \
     "\tmutable variable cmd: process::Command = "                      \
     "process::command(\"" CHILD_PROGRAM "\")\n"                         \
@@ -136,7 +136,7 @@ void test_regression_158_async_process_reactor(void) {
        inherited status; spawn failure shapes. */
     expect_output(
         PRELUDE
-        "private async function run() -> "
+        "private async function run() returns "
         "Future<Result<string, string>>:\n"
         "\tmutable variable cmd: process::Command = "
         "command_for(\"" SCRIPT_BASIC "\")\n"
@@ -168,7 +168,7 @@ void test_regression_158_async_process_reactor(void) {
         "\tprint((await bad_env.output_async()).is_failure())\n"
         "\treturn Success(\"basic done\")\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(block_on(run()).value_or(\"failed\"))\n"
         "end\n",
         "3\ntrue\ntrue\ntrue\nfalse\n5\n\ntrue\ntrue\ntrue\n"
@@ -178,7 +178,7 @@ void test_regression_158_async_process_reactor(void) {
        close twice, drain to end of file, wait once. */
     expect_output(
         PRELUDE
-        "private async function run() -> "
+        "private async function run() returns "
         "Future<Result<string, string>>:\n"
         "\tvariable child: process::Child = await "
         "command_for(\"" SCRIPT_ECHO "\")"
@@ -223,7 +223,7 @@ void test_regression_158_async_process_reactor(void) {
         "\tprint((await child.wait_async()).is_failure())\n"
         "\treturn Success(\"piped done\")\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(block_on(run()).value_or(\"failed\"))\n"
         "end\n",
         "true\ntrue\n" WRITTEN_HELLO "\ntrue\n" WRITTEN_BYE "\n" "true\ntrue\ntrue\ntrue\n"
@@ -234,12 +234,12 @@ void test_regression_158_async_process_reactor(void) {
        kills a sleeping child and reports timed_out. */
     expect_output(
         PRELUDE
-        "private async function slow() -> "
+        "private async function slow() returns "
         "Future<Result<process::Output, string>>:\n"
         "\treturn await command_for(\"" SCRIPT_SLEEP30 "\")"
         ".output_async()\n"
         "end\n"
-        "private async function run() -> "
+        "private async function run() returns "
         "Future<Result<string, string>>:\n"
         "\tvariable task: Task<Result<process::Output, "
         "string>> = spawn(slow())\n"
@@ -283,7 +283,7 @@ void test_regression_158_async_process_reactor(void) {
         "\tprint(deadline_out.status)\n"
         "\treturn Success(\"cancel done\")\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(block_on(run()).value_or(\"failed\"))\n"
         "end\n",
         "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n0\ntrue\n"
@@ -295,7 +295,7 @@ void test_regression_158_async_process_reactor(void) {
        misuse. */
     expect_output(
         PRELUDE
-        "private async function run() -> "
+        "private async function run() returns "
         "Future<Result<string, string>>:\n"
         "\tmutable variable children: process::Child[] = []\n"
         "\tmutable variable i: integer = 0\n"
@@ -356,7 +356,7 @@ void test_regression_158_async_process_reactor(void) {
         "\tprint(async_out.stdout.contains(\"ok\"))\n"
         "\treturn Success(\"hostile done\")\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(block_on(run()).value_or(\"failed\"))\n"
         "end\n",
         "20\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n"
@@ -370,18 +370,18 @@ void test_regression_158_async_process_reactor(void) {
         timespec_get(&phase, TIME_UTC);
         expect_output(
             PRELUDE
-            "private async function slow() -> "
+            "private async function slow() returns "
             "Future<Result<process::Output, string>>:\n"
             "\treturn await command_for(\"" SCRIPT_SLEEP30
             "\").output_async()\n"
             "end\n"
-            "private async function run() -> Future<string>:\n"
+            "private async function run() returns Future<string>:\n"
             "\tvariable task: Task<Result<process::Output, "
             "string>> = spawn(slow())\n"
             "\tawait async::sleep(100)\n"
             "\treturn \"dropped\"\n"
             "end\n"
-            "private function main() -> void:\n"
+            "private function main() returns void:\n"
             "\tprint(block_on(run()))\n"
             "end\n",
             "dropped\n");
@@ -400,7 +400,7 @@ void test_regression_158_async_process_reactor(void) {
         timespec_get(&phase, TIME_UTC);
         result = run_source(
             PRELUDE
-            "private async function run() -> "
+            "private async function run() returns "
             "Future<Result<string, string>>:\n"
             "\tvariable child: process::Child = await "
             "command_for(\"" SCRIPT_SLEEP30 "\").spawn_async() "
@@ -408,7 +408,7 @@ void test_regression_158_async_process_reactor(void) {
             "\tprint(child.id())\n"
             "\treturn Success(\"leaving\")\n"
             "end\n"
-            "private function main() -> void:\n"
+            "private function main() returns void:\n"
             "\tprint(block_on(run()).value_or(\"failed\"))\n"
             "end\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,

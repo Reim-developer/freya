@@ -20,7 +20,7 @@ static const char *COUNTER =
     "\tpublic limit: integer\n"
     "end\n"
     "implement Iterator<integer> for Counter:\n"
-    "\tpublic function next(mutable variable self: Counter) -> Option<integer>:\n"
+    "\tpublic function next(mutable variable self: Counter) returns Option<integer>:\n"
     "\t\tif self.current >= self.limit:\n"
     "\t\t\treturn None\n"
     "\t\tend\n"
@@ -37,7 +37,7 @@ static void test_enum_and_match(void) {
         "\tRect(float)\n"
         "\tPoint\n"
         "end\n"
-        "private function describe(shape: Shape) -> string:\n"
+        "private function describe(shape: Shape) returns string:\n"
         "\tmatch shape:\n"
         "\t\tcase Shape::Circle(radius):\n"
         "\t\t\treturn \"circle\"\n"
@@ -47,7 +47,7 @@ static void test_enum_and_match(void) {
         "\t\tend\n"
         "\tend\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable shape: Shape = Shape::Circle(2.0)\n"
         "\tprint(describe(shape))\n"
         "\tprint(describe(Shape::Point))\n"
@@ -62,7 +62,7 @@ static void test_enum_and_match(void) {
                  "\tCircle(float)\n"
                  "\tPoint\n"
                  "end\n"
-                 "private function main() -> void:\n"
+                 "private function main() returns void:\n"
                  "\tvariable shape: Shape = Shape::Point\n"
                  "\tvariable x: integer = match shape { case Circle(r) => 1 }\n"
                  "\tprint(x)\n"
@@ -72,7 +72,7 @@ static void test_enum_and_match(void) {
                  "\tCircle(float)\n"
                  "\tPoint\n"
                  "end\n"
-                 "private function main() -> void:\n"
+                 "private function main() returns void:\n"
                  "\tvariable shape: Shape = Shape::Point\n"
                  "\tvariable x: integer = match shape { case Point => 1, case Point => 2, "
                  "case _ => 3 }\n"
@@ -83,7 +83,7 @@ static void test_enum_and_match(void) {
 
 static void test_option_and_generic_enum(void) {
     expect_output(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable maybe: Option<integer> = Some(41)\n"
         "\tvariable none: Option<integer> = None\n"
         "\tvariable explicit: Option<string> = Some<string>(\"x\")\n"
@@ -94,14 +94,14 @@ static void test_option_and_generic_enum(void) {
         "\tprint(match result { case Success(v) => v, case Failure(message) => -1 })\n"
         "end\n",
         "42\n-1\nx\n7\n");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tvariable maybe: Option<integer> = Some(\"x\")\n"
                  "end\n",
                  "variant payload type mismatch");
 }
 
 static void test_builtin_iterators(void) {
-    expect_output("private function main() -> void:\n"
+    expect_output("private function main() returns void:\n"
                   "\tmutable variable xs: integer[] = [1, 2, 3]\n"
                   "\tfor x: integer in xs:\n"
                   "\t\tprint(x)\n"
@@ -126,13 +126,13 @@ static void test_builtin_iterators(void) {
                   "end\n",
                   "1\n99\n3\na\nb\n0\n1\n2\n0\n1\n2\n"
                   "9223372036854775806\n9223372036854775807\n");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tfor x: string in [1, 2]:\n"
                  "\t\tprint(x)\n"
                  "\tend\n"
                  "end\n",
                  "loop variable type mismatch");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tfor x: integer in 42:\n"
                  "\t\tprint(x)\n"
                  "\tend\n"
@@ -144,7 +144,7 @@ static void test_user_iterator(void) {
     char source[4096];
     snprintf(source, sizeof source,
              "%s"
-             "private function main() -> void:\n"
+             "private function main() returns void:\n"
              "\tmutable variable counter: Counter = new Counter( current: 0, "
              "limit: 3 )\n"
              "\tfor n: integer in counter:\n"
@@ -175,7 +175,7 @@ static void test_generic_iterator_and_method(void) {
         "\tpublic remaining: integer\n"
         "end\n"
         "implement<T> Iterator<T> for Repeat<T>:\n"
-        "\tpublic function next(mutable variable self: Repeat<T>) -> Option<T>:\n"
+        "\tpublic function next(mutable variable self: Repeat<T>) returns Option<T>:\n"
         "\t\tif self.remaining <= 0:\n"
         "\t\t\treturn None\n"
         "\t\tend\n"
@@ -184,11 +184,11 @@ static void test_generic_iterator_and_method(void) {
         "\tend\n"
         "end\n"
         "implement<T> Repeat<T>:\n"
-        "\tpublic function peek<U>(self: Repeat<T>, fallback: U) -> U:\n"
+        "\tpublic function peek<U>(self: Repeat<T>, fallback: U) returns U:\n"
         "\t\treturn fallback\n"
         "\tend\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable repeat: Repeat<string> = new Repeat<string>( value: "
         "\"go\", remaining: 2 )\n"
         "\tprint(repeat.peek<string, integer>(7))\n"
@@ -203,7 +203,7 @@ static void test_iterator_errors(void) {
     char source[4096];
     snprintf(source, sizeof source,
              "%s"
-             "private function main() -> void:\n"
+             "private function main() returns void:\n"
              "\tvariable counter: Counter = new Counter( current: 0, "
              "limit: 3 )\n"
              "\tfor n: integer in counter:\n"
@@ -215,7 +215,7 @@ static void test_iterator_errors(void) {
     expect_error("private struct Plain:\n"
                  "\tpublic value: integer\n"
                  "end\n"
-                 "private function main() -> void:\n"
+                 "private function main() returns void:\n"
                  "\tmutable variable plain: Plain = new Plain(value: 1)\n"
                  "\tfor x: integer in plain:\n"
                  "\t\tprint(x)\n"
@@ -234,7 +234,7 @@ static void test_enum_cycle_collected(void) {
         "\tNode(Node)\n"
         "\tEmpty\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable total: integer = 0\n"
         "\tfor i: integer in 0..100:\n"
         "\t\tmutable variable nodes: Node[] = [new Node(items: [], value: i)]\n"
@@ -252,7 +252,7 @@ static void test_iterator_return_release(void) {
     char source[4096];
     snprintf(source, sizeof source,
              "%s"
-             "private function first() -> integer:\n"
+             "private function first() returns integer:\n"
              "\tmutable variable counter: Counter = new Counter( current: 5, "
              "limit: 9 )\n"
              "\tfor n: integer in counter:\n"
@@ -260,7 +260,7 @@ static void test_iterator_return_release(void) {
              "\tend\n"
              "\treturn -1\n"
              "end\n"
-             "private function main() -> void:\n"
+             "private function main() returns void:\n"
              "\tprint(first())\n"
              "end\n",
              COUNTER);

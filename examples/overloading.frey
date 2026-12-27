@@ -6,7 +6,7 @@
 // selected by its expected Function type.
 
 private trait Show:
-	public function show(self: Self) -> string
+	public function show(self: Self) returns string
 end
 
 private struct Vec:
@@ -14,24 +14,24 @@ private struct Vec:
 end
 
 implement Show for Vec:
-	public function show(self: Vec) -> string:
+	public function show(self: Vec) returns string:
 		return "vec"
 	end
 end
 
-private overload function render(value: integer) -> string:
+private overload function render(value: integer) returns string:
 	return "integer {value}"
 end
 
-private overload function render(value: string) -> string:
+private overload function render(value: string) returns string:
 	return "string {value}"
 end
 
-private overload function describe(value: Vec) -> string:
+private overload function describe(value: Vec) returns string:
 	return "concrete vec"
 end
 
-private overload function describe(value: dynamic Show) -> string:
+private overload function describe(value: dynamic Show) returns string:
 	return "dynamic {value.show()}"
 end
 
@@ -40,21 +40,21 @@ private class Counter:
 	public constructor(n: integer):
 		self.n = n
 	end
-	public overload function add(self: Self, value: integer) -> integer:
+	public overload function add(self: Self, value: integer) returns integer:
 		return self.n + value
 	end
-	public overload function add(self: Self, value: string) -> integer:
+	public overload function add(self: Self, value: string) returns integer:
 		return self.n + len(value)
 	end
-	public static overload function make(value: integer) -> integer:
+	public static overload function make(value: integer) returns integer:
 		return value
 	end
-	public static overload function make(value: string) -> integer:
+	public static overload function make(value: string) returns integer:
 		return len(value)
 	end
 end
 
-private function main() -> void:
+private function main() returns void:
 	print(render(42))
 	print(render(value: "freya"))
 	variable v: Vec = new Vec(x: 1)
@@ -66,6 +66,6 @@ private function main() -> void:
 	print(counter.add("abc"))
 	print(Counter::make(7))
 	print(Counter::make("abcd"))
-	variable render_integer: Function(integer) -> string = render
+	variable render_integer: Function(integer) returns string = render
 	print(render_integer(1))
 end

@@ -5,14 +5,14 @@
 // otherwise.
 import hippo from hippo
 
-private function passing() -> hippo::Outcome:
+private function passing() returns hippo::Outcome:
 	mutable variable ctx: hippo::Context = hippo::context()
 	ctx.eq_integer("one", 1, 1)
 	ctx.contains("text", "hippo", "ipp")
 	return ctx.outcome()
 end
 
-private function failing() -> hippo::Outcome:
+private function failing() returns hippo::Outcome:
 	mutable variable ctx: hippo::Context = hippo::context()
 	ctx.eq_integer("two", 2, 3)
 	ctx.check("truth", false, "detail here")

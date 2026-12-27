@@ -14,7 +14,7 @@ static void expect_type_error(const char *source, const char *needle) {
 
 static void test_initializer_mismatch_blocks_execution(void) {
     expect_type_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(\"before\")\n"
         "\tvariable x: integer = \"nope\"\n"
         "\tprint(x)\n"
@@ -24,7 +24,7 @@ static void test_initializer_mismatch_blocks_execution(void) {
 
 static void test_no_implicit_numeric_conversion(void) {
     expect_type_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1 + 2.5)\n"
         "end\n",
         "no implicit conversion");
@@ -32,7 +32,7 @@ static void test_no_implicit_numeric_conversion(void) {
 
 static void test_immutable_assignment(void) {
     expect_type_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable x: integer = 1\n"
         "\tx = 2\n"
         "end\n",
@@ -41,12 +41,12 @@ static void test_immutable_assignment(void) {
 
 static void test_missing_return_path(void) {
     expect_type_error(
-        "private function f(n: integer) -> integer:\n"
+        "private function f(n: integer) returns integer:\n"
         "\tif n > 0:\n"
         "\t\treturn n\n"
         "\tend\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(f(1))\n"
         "end\n",
         "may finish without returning");
@@ -54,10 +54,10 @@ static void test_missing_return_path(void) {
 
 static void test_void_return_value(void) {
     expect_type_error(
-        "private function f() -> void:\n"
+        "private function f() returns void:\n"
         "\treturn 1\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tf()\n"
         "end\n",
         "returns void");
@@ -65,12 +65,12 @@ static void test_void_return_value(void) {
 
 static void test_unknown_variable_and_function(void) {
     expect_type_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(nope)\n"
         "end\n",
         "unknown variable");
     expect_type_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tnope()\n"
         "end\n",
         "unknown function");
@@ -78,18 +78,18 @@ static void test_unknown_variable_and_function(void) {
 
 static void test_argument_count_and_type(void) {
     expect_type_error(
-        "private function f(n: integer) -> integer:\n"
+        "private function f(n: integer) returns integer:\n"
         "\treturn n\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(f(1, 2))\n"
         "end\n",
         "expects 1 argument");
     expect_type_error(
-        "private function f(n: integer) -> integer:\n"
+        "private function f(n: integer) returns integer:\n"
         "\treturn n\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(f(\"x\"))\n"
         "end\n",
         "argument type mismatch");
@@ -97,7 +97,7 @@ static void test_argument_count_and_type(void) {
 
 static void test_condition_must_be_boolean(void) {
     expect_type_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tif 1:\n"
         "\t\tprint(1)\n"
         "\tend\n"
@@ -107,7 +107,7 @@ static void test_condition_must_be_boolean(void) {
 
 static void test_break_outside_loop(void) {
     expect_type_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tbreak\n"
         "end\n",
         "break outside a loop");
@@ -115,7 +115,7 @@ static void test_break_outside_loop(void) {
 
 static void test_no_main(void) {
     expect_type_error(
-        "private function f() -> void:\n"
+        "private function f() returns void:\n"
         "end\n",
         "no main function");
 }
@@ -126,7 +126,7 @@ static void test_constructor_fields(void) {
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable p: Point = new Point(x: 1)\n"
         "\tprint(p.x)\n"
         "end\n",
@@ -135,7 +135,7 @@ static void test_constructor_fields(void) {
         "private struct Point:\n"
         "\tpublic x: integer\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable p: Point = new Point(x: 1, z: 2)\n"
         "\tprint(p.x)\n"
         "end\n",
@@ -147,14 +147,14 @@ static void test_recursive_struct_by_value(void) {
         "private struct Node:\n"
         "\tpublic next: Node\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "end\n",
         "contains itself by value");
 }
 
 static void test_empty_array_needs_annotation(void) {
     expect_type_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(len([]))\n"
         "end\n",
         "empty array literal");
@@ -162,9 +162,9 @@ static void test_empty_array_needs_annotation(void) {
 
 static void test_void_variable(void) {
     expect_type_error(
-        "private function f() -> void:\n"
+        "private function f() returns void:\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable x: void = f()\n"
         "end\n",
         "void is not a valid type");
@@ -172,7 +172,7 @@ static void test_void_variable(void) {
 
 static void test_duplicate_declaration(void) {
     expect_type_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable x: integer = 1\n"
         "\tvariable x: integer = 2\n"
         "\tprint(x)\n"

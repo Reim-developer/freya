@@ -1,6 +1,6 @@
 // Collections workload: map insert/lookup/update, array push,
 // sort, and set membership. Prints a checksum.
-private function main() -> void:
+private function main() returns void:
 	mutable variable total: integer = 0
 	mutable variable round: integer = 0
 	while round < 10:

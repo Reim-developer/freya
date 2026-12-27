@@ -107,7 +107,7 @@ libcurl, the HTTP client engine.
 ```freya check
 import std::tcp from std as tcp
 
-private function fetch() -> Result<string, string>:
+private function fetch() returns Result<string, string>:
     variable stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", 8080) otherwise error
     variable sent: integer = stream.write("ping") otherwise error
     print(sent)
@@ -116,7 +116,7 @@ private function fetch() -> Result<string, string>:
     return Success(reply)
 end
 
-private function main() -> void:
+private function main() returns void:
     print(fetch().is_success())
 end
 ```

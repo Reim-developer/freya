@@ -11,11 +11,11 @@ private struct Duo<A, B>:
     public second: B
 end
 
-private function identity<T>(value: T) -> T:
+private function identity<T>(value: T) returns T:
     return value
 end
 
-private function main() -> void:
+private function main() returns void:
     variable pair: Duo<string, integer> = new Duo<string, integer>(first: "freya", second: 7)
     print(pair.first)
     print(identity<integer>(pair.second))
@@ -35,11 +35,11 @@ error. A generic function used as a value requires explicit type
 arguments: `identity<integer>`.
 
 ```freya compile-error
-private function identity<T>(value: T) -> T:
+private function identity<T>(value: T) returns T:
     return value
 end
 
-private function main() -> void:
+private function main() returns void:
     print(identity(42))
 end
 // error: type argument
@@ -82,11 +82,11 @@ private struct Heap<T: Ord>:
     public items: T[]
 end
 
-private function largest<T: Ord>(a: T, b: T) -> T:
+private function largest<T: Ord>(a: T, b: T) returns T:
     return a >= b ? a : b
 end
 
-private function main() -> void:
+private function main() returns void:
     print(largest<integer>(3, 7))
     print(largest<string>("a", "b"))
 end
@@ -108,7 +108,7 @@ implement and coerce to `dynamic Trait` like struct values.
 Instantiation is bounded so that recursive generic expansion cannot
 hang or crash the compiler: at most 512 distinct instantiations per
 program, and type nesting depth at most 32. A definition such as
-`function f<T>(value: T) -> integer:` calling `f<Box<T>>` exceeds the
+`function f<T>(value: T) returns integer:` calling `f<Box<T>>` exceeds the
 depth limit and is a compile-time error.
 
 Memory behavior is identical for generic containers: reference

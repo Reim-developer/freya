@@ -1,4 +1,4 @@
 import "std/strings" as strings
-private function main() -> void:
+private function main() returns void:
     print(strings::capitalize("freya"))
 end

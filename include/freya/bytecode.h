@@ -271,7 +271,7 @@ typedef struct {
    declared struct/class/enum/trait types, in declaration order
    (generic instantiations appended in monomorphization order).
    Strings and arrays are arena-owned. Method signatures are
-   rendered "name(param: Type, ...) -> Return"; a property getter
+   rendered "name(param: Type, ...) returns Return"; a property getter
    keeps its property name, a setter is named "$set$<property>".
    declaring_trait is NULL for inherent and class-body methods. */
 /* One runtime-retention custom annotation in the registry.

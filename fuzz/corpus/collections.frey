@@ -6,7 +6,7 @@
 // true
 // 3
 
-private function main() -> void:
+private function main() returns void:
 	variable scores: Map<string, integer> = Map<string, integer> { "b": 2, "a": 1 }
 	print(len(scores))
 	for entry: (string, integer) in scores:

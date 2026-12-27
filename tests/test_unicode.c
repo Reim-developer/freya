@@ -6,7 +6,7 @@ void tearDown(void) {}
 
 static void test_codepoint_semantics(void) {
     expect_output(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable s: string = \"h\xc3\xa9llo\xf0\x9f\x98\x80\"\n"
         "\tprint(len(s))\n"
         "\tprint(s.byte_len())\n"
@@ -24,17 +24,17 @@ static void test_codepoint_semantics(void) {
         "6\n10\n\xc3\xa9\n\xf0\x9f\x98\x80\n\xc3\xa9l\nh\xc3\xa9\n"
         "h\n\xc3\xa9\nl\nl\no\n\xf0\x9f\x98\x80\n"
         "\xf0\x9f\x98\x80\n195\n104\n");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(\"h\xc3\xa9\"[2])\nend\n",
                  "string index 2 is out of bounds for length 2");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(\"hi\".byte_at(2))\nend\n",
                  "byte index 2 is out of bounds");
 }
 
 static void test_character_type(void) {
     expect_output(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable a: character = 'a'\n"
         "\tprint(a)\n"
         "\tprint('\\u{1F600}')\n"
@@ -58,19 +58,19 @@ static void test_character_type(void) {
         "end\n",
         "a\n\xf0\x9f\x98\x80\n97\n\xc3\xa9\ntrue\ntrue\nxyz\n"
         "true\nabc\nmatched\n");
-    expect_error("private function main() -> void:\n\tprint('ab')\nend\n",
+    expect_error("private function main() returns void:\n\tprint('ab')\nend\n",
                  "exactly one character");
-    expect_error("private function main() -> void:\n\tprint('')\nend\n",
+    expect_error("private function main() returns void:\n\tprint('')\nend\n",
                  "empty character literal");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint('\\u{D800}')\nend\n",
                  "surrogate");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(\"\\u{110000}\")\nend\n",
                  "above U+10FFFF");
-    expect_error("private function main() -> void:\n\tprint(character(-1))\nend\n",
+    expect_error("private function main() returns void:\n\tprint(character(-1))\nend\n",
                  "Unicode scalar");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(character(55296))\nend\n",
                  "Unicode scalar");
 }
@@ -78,7 +78,7 @@ static void test_character_type(void) {
 static void test_invalid_utf8_explicit(void) {
     expect_output(
         "import std::strings from std as strings\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(strings::from_bytes([104, 195, 169])"
         ".value_or(\"bad\"))\n"
         "\tprint(strings::from_bytes([255]).is_failure())\n"
@@ -93,7 +93,7 @@ static void test_invalid_utf8_explicit(void) {
 
 static void test_string_methods_unicode(void) {
     expect_output(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(\"a\xc3\xa9" "b\".split(\"\")[1])\n"
         "\tprint(len(\"\".split(\"\")))\n"
         "\tprint(\"x\xc3\xa9y\xc3\xa9z\".split(\"\xc3\xa9\")[1])\n"
@@ -112,7 +112,7 @@ static void test_string_methods_unicode(void) {
 
 static void test_interpolation_format_specs(void) {
     expect_output(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(\"{42:5}|\")\n"
         "\tprint(\"{3.14159:.2}\")\n"
         "\tprint(\"{3.14159:8.2}|\")\n"
@@ -123,19 +123,19 @@ static void test_interpolation_format_specs(void) {
         "end\n",
         "   42|\n3.14\n    3.14|\nh\xc3\xa9\n   ab|\n  true|\n"
         "  x|\n");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(\"{1:.2}\")\nend\n",
                  "format precision");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(\"{1:1001}\")\nend\n",
                  "at most 1000");
 }
 
 static void test_adapters_over_string(void) {
     expect_output(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(\"a\xc3\xa9" "b\".count())\n"
-        "\tprint(\"abc\".map(anonymous function (c: character) -> integer => integer(c)).sum())\n"
+        "\tprint(\"abc\".map(anonymous function (c: character) returns integer => integer(c)).sum())\n"
         "\tprint(\"h\xc3\xa9" "\".collect()[1])\n"
         "end\n",
         "3\n294\n\xc3\xa9\n");
@@ -146,7 +146,7 @@ static void test_full_unicode_case_mapping(void) {
        final sigma, scripts beyond the old ASCII/Latin-1/Greek/
        Cyrillic tables, and no locale tailoring. */
     expect_output(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(\"stra\\u{DF}e\".upper())\n"
         "\tprint(\"\\u{130}I\\u{131}i\".lower())\n"
         "\tprint(\"\\u{130}I\\u{131}i\".upper())\n"
@@ -185,7 +185,7 @@ static void test_trim_unicode_whitespace(void) {
     /* trim removes the whole White_Space set, U+0085 included,
        and nothing else: zero width space and BOM stay. */
     expect_output(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(len(\"\\u{85}hi\\u{85}\".trim()))\n"
         "\tprint(len(\"\\u{200B}hi\\u{200B}\".trim()))\n"
         "\tprint(len(\"\\u{FEFF}hi\".trim()))\n"

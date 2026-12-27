@@ -38,7 +38,7 @@ static char *repeat_join(const char *prefix, const char *piece,
 }
 
 static char *nested_blocks(int blocks, int chain) {
-    char *open = repeat_join("private function main() -> void:\n",
+    char *open = repeat_join("private function main() returns void:\n",
                              "\tif true:\n", blocks, "\tprint(1");
     char *middle = repeat_join("", " + 1", chain, ")\n");
     char *close = repeat_join("", "\tend\n", blocks, "end\n");
@@ -77,7 +77,7 @@ void test_regression_119_total_ast_depth(void) {
     expect_too_deep(repeat_join(
         "private macro_rules! deep:\n\t() => { ", "not ", 60,
         "deep!() }\nend\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(deep!())\nend\n"));
 
     /* Macro amplification in type position. */
@@ -88,9 +88,9 @@ void test_regression_119_total_ast_depth(void) {
         char *close = repeat_join(
             "", ">", 60,
             " }\nend\n"
-            "private function f(x: deep!()) -> integer:\n"
+            "private function f(x: deep!()) returns integer:\n"
             "\treturn 1\nend\n"
-            "private function main() -> void:\n"
+            "private function main() returns void:\n"
             "\tprint(1)\nend\n");
         char *source =
             (char *)malloc(strlen(open) + strlen(close) + 1);
@@ -116,7 +116,7 @@ void test_regression_119_total_ast_depth(void) {
                     "private macro_rules! deep:\n\t() => { ",
                     "not ", 10,
                     "true }\nend\n"
-                    "private function main() -> void:\n"
+                    "private function main() returns void:\n"
                     "\tprint(deep!())\nend\n"),
                 "true\n");
 }

@@ -37,7 +37,7 @@ Mutation rules differ by type, and the difference is explicit:
   retained reference to the same array or string).
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     mutable variable xs: integer[] = [1, 2]
     variable alias: integer[] = xs
     xs[0] = 10
@@ -72,11 +72,11 @@ private struct Counter:
     public value: integer
 end
 
-private function bump(reference counter: Counter) -> void:
+private function bump(reference counter: Counter) returns void:
     counter.value += 1
 end
 
-private function main() -> void:
+private function main() returns void:
     mutable variable counter: Counter = new Counter(value: 41)
     mutable variable copy: Counter = counter
     reference variable alias: Counter = counter
@@ -116,7 +116,7 @@ The rules are explicit:
   `reference` parameter (or `mutable reference`, which may
   rebind locally without affecting the caller). A plain
   argument copies. A function may also return a reference
-  with `-> reference T`; the caller decides whether the
+  with `returns reference T`; the caller decides whether the
   receiving binding may rebind, and a reference to a local
   escapes safely.
 - `==` and `!=` compare place identity when at least one
@@ -186,7 +186,7 @@ private struct Node:
     public value: integer
 end
 
-private function main() -> void:
+private function main() returns void:
     mutable variable total: integer = 0
     for i: integer in 0..1000:
         mutable variable nodes: Node[] = [new Node(items: [], value: i)]

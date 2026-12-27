@@ -48,8 +48,7 @@ declarations, plus test blocks.
 ## Bindings
 
 `variable` declares an immutable variable; `mutable variable` declares a
-mutable one. There is no `let` keyword: writing `let` is diagnosed with
-a suggestion to write `variable` or `mutable variable`. Loop variables
+mutable one. Loop variables
 are immutable unless declared `for mutable variable name: type in ...:`,
 match bindings are immutable, and parameters are immutable unless
 declared `mutable variable`. A `mutable variable` parameter is a mutable
@@ -80,11 +79,11 @@ Pattern bindings take the same prefix: `case Some(reference
 n):`. See [Memory and sharing](memory.md#reference-binding).
 
 ```freya run
-private function divmod(a: integer, b: integer) -> (integer, integer):
+private function divmod(a: integer, b: integer) returns (integer, integer):
     return (a / b, a % b)
 end
 
-private function main() -> void:
+private function main() returns void:
     mutable variable (q: integer, r: integer) = divmod(17, 5)
     q += 1
     print(q)
@@ -111,7 +110,7 @@ pre/post value distinction. Assignment through a struct field or
 tuple index requires a `mutable variable` root.
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     mutable variable total: integer = 10
     total += 5
     total <<= 2
@@ -158,7 +157,7 @@ iteration does not affect the snapshot. A named user iterator
 advances in place; a temporary iterator is owned by the loop.
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     mutable variable xs: integer[] = [1, 2, 3]
     for x: integer in xs:
         if x == 1:
@@ -183,7 +182,7 @@ A match statement returns on every path only when every arm
 returns.
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     variable maybe: Option<integer> = Some(41)
     match maybe:
         case Some(value):
@@ -238,7 +237,7 @@ enclosing loop, and a select returns on every path only
 when every arm returns.
 
 ```freya run
-private function main() -> void:
+private function main() returns void:
     variable ch: Channel<integer> = Channel<integer>::unbounded()
     ch.close()
     select:
@@ -280,12 +279,12 @@ private struct Connection:
 end
 
 implement Connection:
-    public function close(mutable variable self: Connection) -> void:
+    public function close(mutable variable self: Connection) returns void:
         print("closed " + self.name)
     end
 end
 
-private function main() -> void:
+private function main() returns void:
     defer print("main cleanup")
     using conn: Connection = new Connection(name: "db"):
         defer print("block cleanup")

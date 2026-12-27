@@ -81,7 +81,7 @@ static int load_program_common(FreyaArena *arena,
     freya_vec_init(&program_out->implement_blocks, sizeof(FreyaImplementDecl));
     freya_vec_init(&program_out->traits, sizeof(FreyaTraitDecl));
     freya_vec_init(&program_out->aliases, sizeof(FreyaAliasDecl));
-    freya_vec_init(&program_out->constants, sizeof(FreyaConstDecl));
+    freya_vec_init(&program_out->constants, sizeof(FreyaConstantDecl));
     freya_vec_init(&program_out->macros, sizeof(FreyaMacroDecl));
     freya_vec_init(&program_out->item_macros, sizeof(FreyaItemMacro));
     freya_vec_init(&program_out->comptime_functions,
@@ -371,7 +371,7 @@ static int load_program_common(FreyaArena *arena,
             freya_loader_rewrite_type(&rewrite, decl->type);
         }
         for (j = 0; j < module->program.constants.count; j++) {
-            FreyaConstDecl *decl = (FreyaConstDecl *)freya_vec_get(
+            FreyaConstantDecl *decl = (FreyaConstantDecl *)freya_vec_get(
                 &module->program.constants, j);
             rewrite.type_params = NULL;
             freya_loader_rewrite_type(&rewrite, decl->type);
@@ -589,11 +589,11 @@ static int load_program_common(FreyaArena *arena,
                            *decl);
         }
         for (j = 0; j < module->program.constants.count; j++) {
-            FreyaConstDecl *decl = (FreyaConstDecl *)freya_vec_get(
+            FreyaConstantDecl *decl = (FreyaConstantDecl *)freya_vec_get(
                 &module->program.constants, j);
             decl->name = freya_loader_qualified_name(&loader, module, decl->name);
             if (decl->file == NULL) decl->file = module->path;
-            FREYA_VEC_PUSH(arena, &program_out->constants, FreyaConstDecl,
+            FREYA_VEC_PUSH(arena, &program_out->constants, FreyaConstantDecl,
                            *decl);
         }
         for (j = 0; j < module->program.annotation_decls.count; j++) {

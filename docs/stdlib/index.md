@@ -17,7 +17,7 @@ module's typed surface. Import one by crate and module:
 ```freya run
 import std::collections from std as collections
 
-private function main() -> void:
+private function main() returns void:
     mutable variable heap: collections::Heap<integer> = collections::heap_new<integer>()
     heap.push<integer>(3)
     heap.push<integer>(9)

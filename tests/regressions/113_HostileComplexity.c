@@ -78,7 +78,7 @@ void test_regression_113_hostile_complexity(void) {
                     i, i - 1, i - 1);
     }
     source_add(&source,
-               "private function main() -> void:\n"
+               "private function main() returns void:\n"
                "\tprint(1)\nend\n");
     result = run_source(source.data);
     TEST_ASSERT_EQUAL_INT(0, result.status);
@@ -91,10 +91,10 @@ void test_regression_113_hostile_complexity(void) {
     for (i = 0; i < 1200; i++) {
         source_addf(&source,
                     "private function some_long_function_name_%d"
-                    "(x: integer) -> integer:\n\treturn x\nend\n",
+                    "(x: integer) returns integer:\n\treturn x\nend\n",
                     i);
     }
-    source_add(&source, "private function main() -> void:\n");
+    source_add(&source, "private function main() returns void:\n");
     for (i = 0; i < 1200; i++) {
         source_addf(&source,
                     "\tprint(some_long_function_nam_%d(1))\n", i);
@@ -112,7 +112,7 @@ void test_regression_113_hostile_complexity(void) {
        same shape arrives through JSON objects with
        generated keys. */
     result = run_source(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable map: Map<string, integer> = "
         "Map<string, integer> {}\n"
         "\tfor i: integer in 10000..22000:\n"
@@ -140,7 +140,7 @@ void test_regression_113_hostile_complexity(void) {
         char *formatted;
         memset(&source, 0, sizeof source);
         source_add(&source,
-                   "private function main() -> void:\n"
+                   "private function main() returns void:\n"
                    "\tvariable a: integer = 1\n\tprint(a");
         for (i = 0; i < 400; i++) {
             source_add(&source, " < a");
@@ -184,7 +184,7 @@ void test_regression_113_hostile_complexity(void) {
         memset(&source, 0, sizeof source);
         source_add(&source,
                    "import std::fs from std as fs\n"
-                   "private function main() -> void:\n"
+                   "private function main() returns void:\n"
                    "\tmatch fs::glob(\"freya-regression-113-glob\","
                    " \"*");
         for (i = 0; i < 40; i++) {
@@ -250,7 +250,7 @@ void test_regression_113_hostile_complexity(void) {
         snprintf(program, sizeof program,
                  "import std::env from std as env\n"
                  "import std::https from std as https\n"
-                 "private function main() -> void:\n"
+                 "private function main() returns void:\n"
                  "\tenv::set(\"HTTP_PROXY\", "
                  "\"http://127.0.0.1:%d\")\n"
                  "\tenv::set(\"http_proxy\", "

@@ -3,7 +3,7 @@ import e2e from e2e as harness
 import std::path from std as path
 import std::process from std as process
 
-private function main() -> integer:
+private function main() returns integer:
 	mutable variable h: harness::Harness = harness::harness_new()
 	variable names: string[] =
 		["hello.frey", "fib.frey", "structs.frey", "classes.frey", "reflection.frey",
@@ -94,7 +94,7 @@ private function main() -> integer:
 	return h.finish("examples", 67)
 end
 
-private function count_occurrences(text: string, needle: string) -> integer:
+private function count_occurrences(text: string, needle: string) returns integer:
 	mutable variable count: integer = 0
 	mutable variable rest: string = text
 	while rest.contains(needle):
@@ -105,7 +105,7 @@ private function count_occurrences(text: string, needle: string) -> integer:
 	return count
 end
 
-private function index_of(text: string, needle: string) -> integer:
+private function index_of(text: string, needle: string) returns integer:
 	mutable variable i: integer = 0
 	while i + len(needle) <= len(text):
 		if text[i..i + len(needle)] == needle:

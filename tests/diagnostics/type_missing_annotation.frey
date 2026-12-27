@@ -1,4 +1,4 @@
-private function main() -> void:
+private function main() returns void:
     variable count = 1
     print(count)
 end

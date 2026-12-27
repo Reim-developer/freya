@@ -1,8 +1,8 @@
-private function divmod(a: integer, b: integer) -> (integer, integer):
+private function divmod(a: integer, b: integer) returns (integer, integer):
 	return (a / b, a % b)
 end
 
-private function main() -> void:
+private function main() returns void:
 	variable pair: (integer, string) = (42, "freya")
 	print(pair.0)
 	print(pair.1)

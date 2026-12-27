@@ -9,10 +9,10 @@ void test_regression_001_assign_to_temporary(void) {
         "private struct P:\n"
         "\tpublic x: integer\n"
         "end\n"
-        "private function make() -> P:\n"
+        "private function make() returns P:\n"
         "\treturn new P(x: 1)\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(\"before\")\n"
         "\tmake().x = 2\n"
         "end\n");

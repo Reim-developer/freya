@@ -63,7 +63,7 @@ static void emit_type_tokens(Emit *emit, const FreyaType *type,
                              span, origin);
         }
         emit_punct(emit, FREYA_TOK_RPAREN, span, origin);
-        emit_punct(emit, FREYA_TOK_ARROW, span, origin);
+        emit_ident(emit, "returns", span, origin);
         emit_type_tokens(emit, type->return_type, span, origin);
         break;
     case FREYA_TYPE_TUPLE:
@@ -434,7 +434,7 @@ int freya_macro_expand_template(Expand *expand,
             }
         }
         emit_punct(emit, FREYA_TOK_RPAREN, span, origin);
-        emit_punct(emit, FREYA_TOK_ARROW, span, origin);
+        emit_ident(emit, "returns", span, origin);
         emit_type_tokens(emit, decl->return_type, span, origin);
         emit_punct(emit, FREYA_TOK_COLON, span, origin);
         emit_punct(emit, FREYA_TOK_NEWLINE, span, origin);

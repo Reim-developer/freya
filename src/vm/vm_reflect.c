@@ -1060,7 +1060,7 @@ static void descriptor_free(FreyaReflectDescriptor *descriptor) {
 /* Descriptor from a rendered type name, for converting dynamic call
    arguments by the registry signature. Handles the names
    freya_type_name produces: scalars, string, Name<args>, Name[],
-   Map<K, V>, Set<T>, Option<T>, dynamic Trait, (tuple), Function(...) -> T
+   Map<K, V>, Set<T>, Option<T>, dynamic Trait, (tuple), Function(...) returns T
    (rejected later), Iterator<T> (rejected later). The name buffer
    is copied into malloc memory owned by the descriptor tree root
    through name_storage. */

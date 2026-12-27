@@ -889,10 +889,10 @@ struct FreyaFunction {
     FreyaVec declared_captures; /* FreyaCaptureDecl, source list */
     FreyaSpan capture_list_span; /* the [capture ...] list, if any */
     FreyaType *return_type;
-    int return_is_reference; /* -> reference T: caller may alias
+    int return_is_reference; /* returns reference T: caller may alias
                                 the returned place */
     int return_annotation_missing; /* no
-                                      '-> type' written */
+                                      'returns type' written */
     int body_checked; /* checker: body already checked */
     FreyaVec body; /* FreyaStmt* */
     int is_method; /* lowered implement method: self writes back */
@@ -1079,7 +1079,7 @@ typedef struct {
     int annotation_missing;
     FreyaExpr *value;
     FreyaVec annotations; /* FreyaAnnotation */
-} FreyaConstDecl;
+} FreyaConstantDecl;
 
 typedef struct {
     const char *module_alias;
@@ -1190,7 +1190,7 @@ typedef struct {
     FreyaVec implement_blocks;     /* FreyaImplementDecl */
     FreyaVec traits;    /* FreyaTraitDecl */
     FreyaVec aliases;   /* FreyaAliasDecl */
-    FreyaVec constants; /* FreyaConstDecl */
+    FreyaVec constants; /* FreyaConstantDecl */
     FreyaVec macros;    /* FreyaMacroDecl */
     FreyaVec item_macros; /* FreyaItemMacro, expanded in place */
     FreyaVec comptime_functions; /* FreyaComptimeDecl */

@@ -55,19 +55,19 @@ void test_regression_022_osr_loop_in_helper(void) {
     /* Scalar path: integer and float locals, nested loops, and a
        while loop with a short-circuit condition. */
     expect_osr(
-        "private function helper() -> integer:\n"
+        "private function helper() returns integer:\n"
         "\tmutable variable total: integer = 0\n"
         "\tfor i: integer in 0..100000:\n"
         "\t\ttotal += i % 7\n"
         "\tend\n"
         "\treturn total\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(helper())\n"
         "end\n",
         "299995\n");
     expect_osr(
-        "private function helper() -> float:\n"
+        "private function helper() returns float:\n"
         "\tmutable variable total: float = 0.0\n"
         "\tmutable variable i: integer = 0\n"
         "\twhile i < 10000 and total < 100000.0:\n"
@@ -76,12 +76,12 @@ void test_regression_022_osr_loop_in_helper(void) {
         "\tend\n"
         "\treturn total\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(helper())\n"
         "end\n",
         "5000\n");
     expect_osr(
-        "private function helper() -> integer:\n"
+        "private function helper() returns integer:\n"
         "\tmutable variable total: integer = 0\n"
         "\tfor i: integer in 0..200:\n"
         "\t\tfor j: integer in 0..200:\n"
@@ -90,7 +90,7 @@ void test_regression_022_osr_loop_in_helper(void) {
         "\tend\n"
         "\treturn total\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(helper())\n"
         "end\n",
         "40000\n");
@@ -106,7 +106,7 @@ void test_regression_022_osr_loop_in_helper(void) {
         "\tpublic name: string\n"
         "\tpublic count: integer\n"
         "end\n"
-        "private function helper() -> integer:\n"
+        "private function helper() returns integer:\n"
         "\tmutable variable bag: Bag = new Bag(name: \"\", count: 0)\n"
         "\tmutable variable items: integer[] = []\n"
         "\tmutable variable counts: Map<string, integer> = Map<string, integer> { \"k\": 0 }\n"
@@ -129,7 +129,7 @@ void test_regression_022_osr_loop_in_helper(void) {
         "\tend\n"
         "\treturn total + len(items) + counts.get(\"k\").value_or(0) + bag.count\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(helper())\n"
         "end\n",
         "209653\n");
@@ -141,14 +141,14 @@ void test_regression_022_osr_loop_in_helper(void) {
         "\tpublic current: integer\n"
         "end\n"
         "implement Counter:\n"
-        "\tpublic function advance_many(mutable variable self: Counter, n: integer) -> integer:\n"
+        "\tpublic function advance_many(mutable variable self: Counter, n: integer) returns integer:\n"
         "\t\tfor i: integer in 0..n:\n"
         "\t\t\tself.current += 1\n"
         "\t\tend\n"
         "\t\treturn self.current\n"
         "\tend\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable counter: Counter = new Counter(current: 0)\n"
         "\tprint(counter.advance_many(50000))\n"
         "\tprint(counter.current)\n"
@@ -159,19 +159,19 @@ void test_regression_022_osr_loop_in_helper(void) {
        as the VM, on both paths. The faulting iteration is well
        past the back-edge threshold. */
     expect_osr_error(
-        "private function helper() -> integer:\n"
+        "private function helper() returns integer:\n"
         "\tmutable variable total: integer = 0\n"
         "\tfor i: integer in 0..1000:\n"
         "\t\ttotal += 10 / (100 - i)\n"
         "\tend\n"
         "\treturn total\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(helper())\n"
         "end\n",
         "division by zero");
     expect_osr_error(
-        "private function helper() -> integer:\n"
+        "private function helper() returns integer:\n"
         "\tmutable variable xs: integer[] = [1, 2, 3]\n"
         "\tmutable variable total: integer = 0\n"
         "\tfor i: integer in 0..1000:\n"
@@ -179,7 +179,7 @@ void test_regression_022_osr_loop_in_helper(void) {
         "\tend\n"
         "\treturn total\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(helper())\n"
         "end\n",
         "out of bounds");
@@ -187,14 +187,14 @@ void test_regression_022_osr_loop_in_helper(void) {
     /* The shared recursion limit still applies when the looping
        frame tiers up and then recurses natively. */
     expect_osr_error(
-        "private function helper(n: integer) -> integer:\n"
+        "private function helper(n: integer) returns integer:\n"
         "\tmutable variable total: integer = 0\n"
         "\tfor i: integer in 0..100:\n"
         "\t\ttotal += i\n"
         "\tend\n"
         "\treturn total + helper(n + 1)\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(helper(0))\n"
         "end\n",
         "recursion limit");
@@ -209,7 +209,7 @@ void test_regression_022_osr_loop_in_helper(void) {
             "\tpublic items: Node[]\n"
             "\tpublic value: integer\n"
             "end\n"
-            "private function helper() -> integer:\n"
+            "private function helper() returns integer:\n"
             "\tmutable variable keep: Node[] = [new Node(items: [], value: 7)]\n"
             "\tkeep[0].items = keep\n"
             "\tmutable variable total: integer = 0\n"
@@ -220,7 +220,7 @@ void test_regression_022_osr_loop_in_helper(void) {
             "\tend\n"
             "\treturn total + keep[0].items[0].value\n"
             "end\n"
-            "private function main() -> void:\n"
+            "private function main() returns void:\n"
             "\tprint(helper())\n"
             "end\n";
         size_t baseline = freya_runtime_live_objects();

@@ -40,7 +40,7 @@ void test_regression_143_variable_integer_new_construction(void) {
         "\tpublic constructor(owner: string, opening: integer):\n"
         "\t\tself.balance = opening\n"
         "\tend\n"
-        "\tpublic function total(self: Account) -> integer:\n"
+        "\tpublic function total(self: Account) returns integer:\n"
         "\t\treturn self.balance\n"
         "\tend\n"
         "end\n"
@@ -49,26 +49,26 @@ void test_regression_143_variable_integer_new_construction(void) {
         "\tpublic second: integer\n"
         "end\n"
         "private trait Show:\n"
-        "\tpublic function show(self: Self) -> string\n"
+        "\tpublic function show(self: Self) returns string\n"
         "end\n"
         "private struct Tag:\n"
         "\tprivate text: string\n"
         "end\n"
         "implement Show for Tag:\n"
-        "\tpublic function show(self: Tag) -> string:\n"
+        "\tpublic function show(self: Tag) returns string:\n"
         "\t\treturn self.text\n"
         "\tend\n"
         "end\n"
         "private function divmod(a: integer, b: integer)"
-        " -> (integer, integer):\n"
+        " returns (integer, integer):\n"
         "\treturn (a / b, a % b)\n"
         "end\n"
         "private function bump(mutable variable n: integer)"
-        " -> integer:\n"
+        " returns integer:\n"
         "\tn += 1\n"
         "\treturn n\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable var: integer = 1\n"
         "\tvariable int: integer = 2\n"
         "\tmutable variable total: integer = var + int\n"
@@ -107,19 +107,19 @@ void test_regression_143_variable_integer_new_construction(void) {
 
     /* Old spellings: plain errors, no migration hint. */
     expect_rejected_plain(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvar x: integer = 1\n"
         "\tprint(x)\n"
         "end\n",
         "expected a newline after the statement");
     expect_rejected_plain(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable x: int = 1\n"
         "\tprint(x)\n"
         "end\n",
         "unknown type 'int'");
     expect_rejected_plain(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(int(2.9))\n"
         "end\n",
         "unknown function 'int'");
@@ -131,7 +131,7 @@ void test_regression_143_variable_integer_new_construction(void) {
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable p: Point = Point { x: 1, y: 2 }\n"
         "\tprint(p.x)\n"
         "end\n",
@@ -141,7 +141,7 @@ void test_regression_143_variable_integer_new_construction(void) {
         "\tpublic first: integer\n"
         "\tpublic second: integer\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable d: Duo = Duo { first: 1, second: 2 }\n"
         "\tprint(d.first)\n"
         "end\n",
@@ -151,7 +151,7 @@ void test_regression_143_variable_integer_new_construction(void) {
         "\tprivate value: integer\n"
         "\tpublic constructor(value: integer)\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable s: Secret = Secret { value: 1 }\n"
         "\tprint(1)\n"
         "end\n",
@@ -160,7 +160,7 @@ void test_regression_143_variable_integer_new_construction(void) {
         "private struct Box<T>:\n"
         "\tpublic value: T\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable b: Box<integer> ="
         " Box<integer> { value: 1 }\n"
         "\tprint(b.value)\n"
@@ -171,7 +171,7 @@ void test_regression_143_variable_integer_new_construction(void) {
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint([Point { x: 1, y: 2 }][0].x)\n"
         "end\n",
         "expected ']', found '{'");
@@ -181,7 +181,7 @@ void test_regression_143_variable_integer_new_construction(void) {
         "private class Secret:\n"
         "\tprivate value: integer\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable s: Secret = new Secret(value: 1)\n"
         "\tprint(1)\n"
         "end\n",
@@ -194,7 +194,7 @@ void test_regression_143_variable_integer_new_construction(void) {
         "\t\tself.balance = opening\n"
         "\tend\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable a: Account ="
         " new Account(owner: \"ada\", balance: 7)\n"
         "\tprint(1)\n"
@@ -205,7 +205,7 @@ void test_regression_143_variable_integer_new_construction(void) {
         "\tpublic x: integer\n"
         "\tpublic y: integer\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable p: Point = new Point(x: 1)\n"
         "\tprint(p.x)\n"
         "end\n",
@@ -214,7 +214,7 @@ void test_regression_143_variable_integer_new_construction(void) {
         "private struct Point:\n"
         "\tpublic x: integer\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable p: Point = new Point(x: 1, z: 2)\n"
         "\tprint(p.x)\n"
         "end\n",

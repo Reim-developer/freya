@@ -116,7 +116,7 @@ typedef enum {
     FREYA_TYPE_PARAM,
     FREYA_TYPE_MACRO, /* macro invocation in type position;
                          expanded before checking */
-    FREYA_TYPE_CALLBACK, /* Callback<Function(...) -> T>: persistent
+    FREYA_TYPE_CALLBACK, /* Callback<Function(...) returns T>: persistent
                             FFI callback handle */
     /* Runtime-only heap cell for a reference binding: one slot
        holding the pointee. Never a source type; reference is a

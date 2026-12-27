@@ -1,42 +1,42 @@
 #include "../test_util.h"
 #include "unity.h"
 
-/* Regression: the function type was spelled fn(A) -> B, a
+/* Regression: the function type was spelled fn(A) returns B, a
    lowercase keyword form unlike every other named type
    (Iterator<T>, Callback<F>, Map<K, V>), and the canonical
    type string carried the old spelling into diagnostics,
    reflect output, and embedding registration signatures.
-   The type is now Function(A) -> B everywhere, Function is
-   reserved in type position, and fn(A) -> B is diagnosed
-   with the migration. */
+   The type is now Function(A) returns B everywhere, Function is
+   reserved in type position, and fn(A) returns B is a plain
+   error. */
 
 void test_regression_101_function_type_spelling(void) {
     /* Parameter, return, nested, array-of-functions, and
        generic-argument positions, plus the canonical string
-       in reflect output. Function(integer) -> integer[] returns an
-       array; (Function(integer) -> integer)[] is the array form. */
+       in reflect output. Function(integer) returns integer[] returns an
+       array; (Function(integer) returns integer)[] is the array form. */
     expect_output(
         "import std::reflect from std as reflect\n"
         "private struct Handler:\n"
-        "\tpublic f: Function(integer) -> integer\n"
+        "\tpublic f: Function(integer) returns integer\n"
         "end\n"
-        "private function apply(f: Function(integer) -> integer, x: integer) -> integer:\n"
+        "private function apply(f: Function(integer) returns integer, x: integer) returns integer:\n"
         "\treturn f(x)\n"
         "end\n"
-        "private function make(total: integer) -> Function(integer) -> integer:\n"
+        "private function make(total: integer) returns Function(integer) returns integer:\n"
         "\treturn anonymous function [capture total] "
-        "(x: integer) -> integer => x + total\n"
+        "(x: integer) returns integer => x + total\n"
         "end\n"
-        "private function pair(f: Function(integer) -> integer) -> integer[]:\n"
+        "private function pair(f: Function(integer) returns integer) returns integer[]:\n"
         "\treturn [f(1), f(2)]\n"
         "end\n"
-        "private function main() -> void:\n"
-        "\tvariable f: Function(integer) -> integer = make(40)\n"
-        "\tvariable outer: Function() -> Function(integer) -> integer = "
-        "anonymous function [capture f] () -> "
-        "Function(integer) -> integer => f\n"
-        "\tvariable fs: (Function(integer) -> integer)[] = [f, outer()]\n"
-        "\tvariable listed: Function(Function(integer) -> integer) -> integer[] "
+        "private function main() returns void:\n"
+        "\tvariable f: Function(integer) returns integer = make(40)\n"
+        "\tvariable outer: Function() returns Function(integer) returns integer = "
+        "anonymous function [capture f] () returns "
+        "Function(integer) returns integer => f\n"
+        "\tvariable fs: (Function(integer) returns integer)[] = [f, outer()]\n"
+        "\tvariable listed: Function(Function(integer) returns integer) returns integer[] "
         "= pair\n"
         "\tprint(apply(fs[1], 2))\n"
         "\tprint(listed(f)[0])\n"
@@ -49,68 +49,66 @@ void test_regression_101_function_type_spelling(void) {
         "\t\tend\n"
         "\tend\n"
         "end\n",
-        "42\n41\nFunction(integer) -> integer\n");
+        "42\n41\nFunction(integer) returns integer\n");
 
-    /* The FFI surface: Callback<Function(ptr, ptr) -> integer>
-       and ffi::callback<Function(ptr, ptr) -> integer> accept the
+    /* The FFI surface: Callback<Function(ptr, ptr) returns integer>
+       and ffi::callback<Function(ptr, ptr) returns integer> accept the
        spelling inside nested generics, and an extern callback
        parameter is a Function type. */
     expect_output(
         "import std::ffi from std as ffi\n"
         "private unsafe extern function c_qsort(base: ptr, count: u64, "
-        "size: u64, compare: Function(ptr, ptr) -> integer) -> void "
+        "size: u64, compare: Function(ptr, ptr) returns integer) returns void "
         "from \"c\" symbol \"qsort\"\n"
-        "private function main() -> void:\n"
-        "\tvariable cmp: Callback<Function(ptr, ptr) -> integer> = "
-        "unsafe ffi::callback<Function(ptr, ptr) -> integer>("
-        "anonymous function (a: ptr, b: ptr) -> integer => 0)\n"
+        "private function main() returns void:\n"
+        "\tvariable cmp: Callback<Function(ptr, ptr) returns integer> = "
+        "unsafe ffi::callback<Function(ptr, ptr) returns integer>("
+        "anonymous function (a: ptr, b: ptr) returns integer => 0)\n"
         "\tprint(cmp.release())\n"
         "end\n",
         "true\n");
 
     /* A type mismatch names the canonical spelling. */
     expect_error(
-        "private function main() -> void:\n"
-        "\tvariable f: Function(integer) -> integer = 1\n"
+        "private function main() returns void:\n"
+        "\tvariable f: Function(integer) returns integer = 1\n"
         "\tprint(f(2))\n"
         "end\n",
-        "Function(integer) -> integer");
+        "Function(integer) returns integer");
 
-    /* The removed fn(A) -> B type spelling is an error whose
-       diagnostic suggests Function(A) -> B, including inside
-       generics. */
+    /* The fn(A) returns B type form is a plain error, including
+       inside generics. */
     expect_error(
-        "private function main() -> void:\n"
-        "\tvariable f: fn(integer) -> integer = anonymous function "
-        "(x: integer) -> integer => x + 1\n"
+        "private function main() returns void:\n"
+        "\tvariable f: fn(integer) returns integer = anonymous function "
+        "(x: integer) returns integer => x + 1\n"
         "\tprint(f(2))\n"
         "end\n",
-        "error[E0203]: the 'fn' function type spelling was "
-        "removed; the type is spelled 'Function(A) -> B'");
+        "error[E0201]");
     expect_error(
-        "private function main() -> void:\n"
-        "\tvariable ch: Channel<fn(integer) -> integer> = "
-        "Channel<fn(integer) -> integer>::unbounded()\n"
+        "private function main() returns void:\n"
+        "\tvariable ch: Channel<fn(integer) returns integer> = "
+        "Channel<fn(integer) returns integer>::unbounded()\n"
         "\tprint(1)\n"
         "end\n",
-        "the 'fn' function type spelling was removed");
+        "error[E0201]");
     /* Function is reserved in type position: bare, generic,
        qualified, and dynamic uses do not resolve to a user type,
        and no declaration may take the name. */
     expect_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable f: Function = 1\n"
         "\tprint(f)\n"
         "end\n",
         "'Function' is reserved for the function type");
     expect_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable f: Function<integer> = 1\n"
         "\tprint(f)\n"
         "end\n",
         "'Function' is reserved for the function type");
     expect_error(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable f: dynamic Function = 1\n"
         "\tprint(f)\n"
         "end\n",
@@ -119,7 +117,7 @@ void test_regression_101_function_type_spelling(void) {
         "private struct Function:\n"
         "\tpublic x: integer\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
         "struct name 'Function' collides");
@@ -127,37 +125,37 @@ void test_regression_101_function_type_spelling(void) {
         "private enum Function:\n"
         "\tOnly\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
         "enum name 'Function' is reserved");
     expect_error(
         "private trait Function:\n"
-        "\tpublic function show(self: Self) -> string\n"
+        "\tpublic function show(self: Self) returns string\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
         "trait name 'Function' collides");
     expect_error(
         "private type Function = integer\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(1)\n"
         "end\n",
         "'Function' is reserved for the function type");
     expect_error(
-        "private function identity<Function>(x: Function) -> Function:\n"
+        "private function identity<Function>(x: Function) returns Function:\n"
         "\treturn x\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(identity<integer>(1))\n"
         "end\n",
         "reserved for the function type");
     expect_error(
-        "private function apply<T: Function>(x: T) -> T:\n"
+        "private function apply<T: Function>(x: T) returns T:\n"
         "\treturn x\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(apply<integer>(1))\n"
         "end\n",
         "'Function' is reserved for the function type");

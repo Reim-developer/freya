@@ -236,7 +236,7 @@ void freya_checker_validate_supertraits(FreyaChecker *checker,
                 checker, bound->span,
                 FREYA_DIAG_PARSE_INVALID_DECLARATION,
                 "'Function' is reserved for the function type "
-                "Function(A) -> B and cannot name a trait");
+                "Function(A) returns B and cannot name a trait");
             continue;
         }
         if (bound->module_alias != NULL) {
@@ -773,7 +773,7 @@ void freya_checker_validate_bounds(FreyaChecker *checker,
                     checker, bound->span,
                     FREYA_DIAG_PARSE_INVALID_DECLARATION,
                     "'Function' is reserved for the function type "
-                    "Function(A) -> B and cannot name a trait");
+                    "Function(A) returns B and cannot name a trait");
                 continue;
             }
             if (bound->module_alias != NULL) {

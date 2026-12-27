@@ -5,7 +5,7 @@ import std::result from std as result
 
 test "result map_err":
 	assert_eq(result::value_or_else<integer, string>(result::map_err<integer, string, string>(Failure("bad"),
-		anonymous function (e: string) -> string => e + "!"), anonymous function (e: string) -> integer => len(e)), 4)
+		anonymous function (e: string) returns string => e + "!"), anonymous function (e: string) returns integer => len(e)), 4)
 end
 
 test "result collect":

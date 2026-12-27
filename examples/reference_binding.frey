@@ -20,11 +20,11 @@ private struct Node:
 	public mutable reference next: Option<Node>
 end
 
-private function bump(reference counter: Counter) -> void:
+private function bump(reference counter: Counter) returns void:
 	counter.value += 1
 end
 
-private function main() -> void:
+private function main() returns void:
 	mutable variable counter: Counter = new Counter(value: 41)
 	mutable variable copy: Counter = counter
 	reference variable alias: Counter = counter

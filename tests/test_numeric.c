@@ -6,7 +6,7 @@ void tearDown(void) {}
 
 static void test_sized_literals_and_arithmetic(void) {
     expect_output(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tvariable a: i32 = 40i32\n"
         "\tvariable b: u32 = 4294967295u32\n"
         "\tvariable c: u64 = 18446744073709551615u64\n"
@@ -32,70 +32,70 @@ static void test_sized_literals_and_arithmetic(void) {
 }
 
 static void test_no_implicit_conversion(void) {
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tvariable a: i32 = 1\nend\n",
                  "expected i32, found integer");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(1i32 + 1)\nend\n",
                  "same type");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(1f32 + 1.0)\nend\n",
                  "same type");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(-1u32)\nend\n",
                  "unsigned values have no negation");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(1i64)\nend\n",
                  "invalid numeric literal suffix");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(2147483648i32)\nend\n",
                  "integer literal is too large for its type");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(18446744073709551616u64)\nend\n",
                  "integer literal is too large for its type");
 }
 
 static void test_checked_overflow_per_type(void) {
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(2147483647i32 + 1i32)\nend\n",
                  "integer overflow");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(4294967295u32 + 1u32)\nend\n",
                  "integer overflow");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(18446744073709551615u64 + 1u64)\nend\n",
                  "integer overflow");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(0u32 - 1u32)\nend\n",
                  "integer overflow");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(65536u32 * 65536u32)\nend\n",
                  "integer overflow");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tvariable a: i32 = -2147483648i32\n"
                  "\tprint(a / -1i32)\nend\n",
                  "integer overflow");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tvariable a: i32 = -2147483648i32\n"
                  "\tprint(-a)\nend\n",
                  "integer overflow");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(2i32 ** 31i32)\nend\n",
                  "integer overflow");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(1i32 << 32)\nend\n",
                  "shift count out of range");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(1u64 / 0u64)\nend\n",
                  "division by zero");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(abs(-2147483648i32))\nend\n",
                  "integer overflow");
 }
 
 static void test_wrapping_and_conversions(void) {
     expect_output(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(2147483647i32.wrapping_add(1i32))\n"
         "\tprint(0u64.wrapping_sub(1u64))\n"
         "\tprint(65536u32.wrapping_mul(65536u32))\n"
@@ -109,23 +109,23 @@ static void test_wrapping_and_conversions(void) {
         "end\n",
         "-2147483648\n18446744073709551615\n0\n42\n42\n42\n0.5\n"
         "1.5\n-2\n0\n");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(i32(3000000000))\nend\n",
                  "out of i32 range");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(u32(-1))\nend\n",
                  "out of u32 range");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(integer(18446744073709551615u64))\nend\n",
                  "out of integer range");
-    expect_error("private function main() -> void:\n"
+    expect_error("private function main() returns void:\n"
                  "\tprint(i32(1.0 / 0.0))\nend\n",
                  "division by zero");
 }
 
 static void test_parse_and_core(void) {
     expect_output(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(\"42\".parse_i32().value_or(0i32))\n"
         "\tprint(\"-1\".parse_u32().is_failure())\n"
         "\tprint(\"18446744073709551615\".parse_u64().value_or(0u64))\n"
@@ -148,10 +148,10 @@ static void test_parse_and_core(void) {
 
 static void test_patterns_and_generics(void) {
     expect_output(
-        "private function identity<T>(value: T) -> T:\n"
+        "private function identity<T>(value: T) returns T:\n"
         "\treturn value\n"
         "end\n"
-        "private function classify(value: i32) -> string:\n"
+        "private function classify(value: i32) returns string:\n"
         "\tmatch value:\n"
         "\t\tcase 0i32:\n"
         "\t\t\treturn \"zero\"\n"
@@ -164,7 +164,7 @@ static void test_patterns_and_generics(void) {
         "\t\tend\n"
         "\tend\n"
         "end\n"
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tprint(identity<i32>(42i32))\n"
         "\tprint(identity<u64>(7u64))\n"
         "\tprint(classify(5i32))\n"
@@ -184,7 +184,7 @@ static void test_patterns_and_generics(void) {
 
 static void test_interpolation_and_increment(void) {
     expect_output(
-        "private function main() -> void:\n"
+        "private function main() returns void:\n"
         "\tmutable variable n: u32 = 41u32\n"
         "\tn++\n"
         "\tprint(\"n={n} f={1.5f32} big={18446744073709551615u64}\")\n"

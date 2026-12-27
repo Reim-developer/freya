@@ -16,7 +16,7 @@ import e2e from e2e as harness
 import std::path from std as path
 import std::process from std as process
 
-private function main() -> integer:
+private function main() returns integer:
 	mutable variable h: harness::Harness = harness::harness_new()
 	variable gate: string = path::join(h.subject, "tools/coverage_gate.py")
 	// A bare python3 resolves through PATH; Windows has no
@@ -93,7 +93,7 @@ end
 // gate on it, threading the harness so each run gets its
 // own work directory.
 private function run_gate(mutable variable h: harness::Harness, python: string,
-	gate: string, tracefile: string) -> (harness::Harness, process::Output):
+	gate: string, tracefile: string) returns (harness::Harness, process::Output):
 	variable dir: string = h.temp_dir("coverage-gate")
 	variable file: string = path::join(dir, "trace.dat")
 	h.write(file, tracefile)
@@ -101,21 +101,21 @@ private function run_gate(mutable variable h: harness::Harness, python: string,
 	return (h, out)
 end
 
-private function combined(out: process::Output) -> string:
+private function combined(out: process::Output) returns string:
 	return out.stdout + out.stderr
 end
 
-private function detail(out: process::Output) -> string:
+private function detail(out: process::Output) returns string:
 	return "rc={out.status} out={out.stdout} err={out.stderr}"
 end
 
-private function record(file: string, body: string) -> string:
+private function record(file: string, body: string) returns string:
 	return "TN:\nSF:{file}\n{body}end_of_record\n"
 end
 
 // DA records for lines first..last, each with the same hit
 // count.
-private function lines(first: integer, last: integer, hits: integer) -> string:
+private function lines(first: integer, last: integer, hits: integer) returns string:
 	mutable variable body: string = ""
 	mutable variable number: integer = first
 	while number <= last:

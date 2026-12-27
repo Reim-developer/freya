@@ -3,7 +3,7 @@
 // never by a path relative to the importing file.
 import std::build from std as build
 
-public function targets(b: build::Builder) -> build::Graph:
+public function targets(b: build::Builder) returns build::Graph:
 	b.crate("containers", root: "containers.frey")
 	return b.graph([])
 end

@@ -432,7 +432,7 @@ typedef struct {
     const char *file;
     FreyaIrType *type;
     FreyaIrExpr *value;
-} FreyaIrConstDecl;
+} FreyaIrConstantDecl;
 
 typedef struct {
     FreyaVec functions; /* FreyaIrFunction */
@@ -441,7 +441,7 @@ typedef struct {
     FreyaVec implement_blocks;     /* FreyaIrImplementDecl */
     FreyaVec traits;    /* FreyaIrTraitDecl */
     FreyaVec aliases;   /* FreyaIrAliasDecl */
-    FreyaVec constants; /* FreyaIrConstDecl */
+    FreyaVec constants; /* FreyaIrConstantDecl */
 } FreyaIrProgram;
 
 /* Builder: typed node construction in the arena. Nodes are
